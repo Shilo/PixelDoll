@@ -31,7 +31,7 @@
 		openGenerationReview,
 		type Gen
 	} from './state.svelte.ts';
-	import { Check, Info, Pencil, RefreshCw, Trash } from './icons.ts';
+	import { Check, Info, ListChecks, RefreshCw, Trash } from './icons.ts';
 
 	let {
 		id,
@@ -136,7 +136,7 @@
 			onclick={() => {
 				const opener = openingTrigger();
 				act(() => onedit?.(opener));
-			}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
+			}}><ListChecks size={16} aria-hidden="true" />{t('bulkEdit.select')}</button
 		>
 	{/if}
 {/snippet}
@@ -323,7 +323,7 @@
 				ontogglefavorite={() => ontogglefavorite(it.id)}
 				onmove={(target) => onmove(it.id, target)}
 				ondelete={() => (deleting = { id: it.id, name: it.name })}
-				beforeTrash={editAction}
+				select={editAction}
 			/>
 		</div>
 	{/if}

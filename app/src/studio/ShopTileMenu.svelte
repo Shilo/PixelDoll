@@ -2,7 +2,7 @@
 	import { t } from 'svelte-whisper';
 	import DeleteRow from './DeleteRow.svelte';
 	import { openingTrigger, popoverFocus } from './experience/focus.ts';
-	import { Pencil, Plus } from './icons.ts';
+	import { ListChecks, Plus } from './icons.ts';
 	import ItemTileMore from './ItemTileMore.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import TileMarks, { type Mark } from './TileMarks.svelte';
@@ -92,7 +92,7 @@
 						const opener = openingTrigger();
 						menu.hidePopover();
 						onedit?.(opener);
-					}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
+					}}><ListChecks size={16} aria-hidden="true" />{t('bulkEdit.select')}</button
 				>
 			{/if}
 			{#if add || keepAll || onedit}

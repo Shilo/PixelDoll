@@ -32,6 +32,17 @@ result's sprites. On the Customize stage this works only in Preview; in Top-down
 attacks.
 
 **Name: View and edit…** (owner decision, 2026-11-26), with an eye icon; the window is titled with the object's name.
+
+**Open in image editor…** (owner decision, 2026-12-07), with a brush icon, follows View and edit… in every item,
+character, move and State menu, including the menus in their windows. Opening the editor needs nothing inspected first:
+the editor is where the artwork is inspected. It opens on the move, facing and frame the stage shows when that object is
+drawn there, else on its first editable frame. The same label replaces Edit body frames, Edit item frames and the
+preview menu's Edit, so one name means the editor everywhere; the window already names the body, item or move. When it
+cannot open (the demo, Standing's reference pose, another tab working on the character), it stays in place, unavailable,
+with the reason underneath. Shared items, drafts, outfits and slot menus have no artwork of this character to open and do
+not show it. "Edit" alone is avoided: two Edit rows (View and edit… and an editor row) read as the same command.
+
+**Select…** starts choosing several items in the list (formerly Edit, which promised changing the item itself).
 "Details" read as text only, so players could skip the window that fixes their item, and "Inspect" promised a closer look
 but not changes. The stage's frame-by-frame window, formerly Inspect, is now **View frames**.
 
@@ -43,7 +54,9 @@ reach the action with the arrow keys and hear its state. Guard activation before
 changing anything. Omit actions that belong to a different target or workflow, such as an item's
 **Add to favorites** on the Character colors section.
 
-Every menu ends with **Rename…, Download ZIP, Move to Trash…**, in that order.
+Every menu ends with **Rename…, Download ZIP, Move to Trash…**, in that order. Dividers group a menu's rows: opening
+rows (View and edit…, Open in image editor…), then making new art from it (items: Recolor, Make copy with new look…,
+Create a variant…), then organizing it, then Move to Trash… on its own.
 
 **Recolor** opens an item's Colors section from its menu. For an unworn item, Colors adds a temporary **Not worn**
 section and rail entry with an item-only preview. This makes every item with a palette reachable from Wardrobe
@@ -54,13 +67,13 @@ Words: anything the Trash keeps (characters, items, categories, moves, states, o
 in every label, lock reason, history step and error. **Delete** means gone for good: Delete forever in the Trash and
 Delete local work.
 
-| Object    | Menu                                                                                                                                                               | Details                                                                                                                                                                                                                          |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Item      | View and edit, Recolor, Make copy with new look, Create a variant (or Make copy for self as a blocker shortcut), Move to slot, Rename, Download ZIP, Move to Trash | Preview and facings, coverage and drawing missing frames, Quality findings with Fix frames and one-view repair or redraw, the re-fit beside its findings, Outfit (hand settings, layer order, hiding), About; Wear in the footer |
-| Character | View and edit, Make copy with new look, Make editable copy (demo), Rename, Download ZIP, Move to Trash                                                             | Frame & Directions (Adjust frame, Directions), Cost (recorded cost, Cost estimate), About; Open character in the footer when it is not the open one                                                                              |
-| Move      | View and edit, Rename, Download ZIP, Move to Trash                                                                                                                 | Facings and frames, Fix frames, Redraw (after seeing the facings), Add state from frame (the frame in view), which items are drawn for it and drawing the missing ones                                                           |
-| State     | View and edit, Rename, Download ZIP, Move to Trash                                                                                                                 | Facings, Fix frames, Add state from frame, items drawn for it; no Redraw (capture again from a better frame)                                                                                                                     |
-| Outfit    | Rename, Download ZIP, Move to Trash (on a demo, which has no Trash: Delete, which asks first and Undo reverts; its own outfits are locked)                         | None: wearing it is the row itself                                                                                                                                                                                               |
+| Object    | Menu                                                                                                                                                                                                                  | Details                                                                                                                                                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Item      | View and edit, Open in image editor │ Recolor, Make copy with new look, Create a variant (or Make copy for self as a blocker shortcut) │ Add to favorites, Move to slot, Select, Rename, Download ZIP │ Move to Trash | Preview and facings, coverage and drawing missing frames, Quality findings with Fix frames and one-view repair or redraw, the re-fit beside its findings, Outfit (hand settings, layer order, hiding), About; Wear in the footer |
+| Character | View and edit, Open in image editor │ Make copy with new look, Make editable copy (demo), Rename, Download ZIP │ Move to Trash                                                                                        | Frame & Directions (Adjust frame, Directions), Cost (recorded cost, Cost estimate), About; Open character in the footer when it is not the open one                                                                              |
+| Move      | View and edit, Open in image editor │ Rename, Download ZIP │ Move to Trash                                                                                                                                            | Facings and frames, Fix frames, Redraw (after seeing the facings), Add state from frame (the frame in view), which items are drawn for it and drawing the missing ones                                                           |
+| State     | View and edit, Open in image editor (unavailable on Standing) │ Rename, Download ZIP │ Move to Trash                                                                                                                  | Facings, Fix frames, Add state from frame, items drawn for it; no Redraw (capture again from a better frame)                                                                                                                     |
+| Outfit    | Rename, Download ZIP, Move to Trash (on a demo, which has no Trash: Delete, which asks first and Undo reverts; its own outfits are locked)                                                                            | None: wearing it is the row itself                                                                                                                                                                                               |
 
 Redraw sits in the window for moves, as an item's redraw does: you look at the facings before paying. Repairing body
 frames is deferred: every item layer is drawn on the body, so a repair would need to show the affected layers and keep

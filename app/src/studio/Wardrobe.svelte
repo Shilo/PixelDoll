@@ -136,6 +136,7 @@
 		EyeOff,
 		GripVertical,
 		Import,
+		ListChecks,
 		Pencil,
 		PersonStanding,
 		Plus,
@@ -1672,7 +1673,7 @@
 			onclick={() => {
 				close();
 				beginEdit(source);
-			}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
+			}}><ListChecks size={16} aria-hidden="true" />{t('bulkEdit.select')}</button
 		>
 	{/if}
 {/snippet}

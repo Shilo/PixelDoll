@@ -1743,6 +1743,8 @@ test('character directions can be mirrored and unlinked on import and after savi
 		// its window.
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			'View and edit…',
+			// This test character has no editable frames, so the row says why it is unavailable.
+			/^Open in image editor…/,
 			'Make copy with new look…',
 			'Rename…',
 			'Download ZIP',
@@ -3045,9 +3047,9 @@ test('Character details opens measured animation joints without a Standing measu
 	const character = page.locator('dialog.character-window[open]');
 	await openItemSection(character, 'Frame & directions');
 	await expect(character.getByRole('button', { name: 'Edit standing joints' })).toHaveCount(0);
-	await expect(character.getByRole('button', { name: 'Edit body frames', exact: true })).toHaveText(
-		'Edit body frames'
-	);
+	await expect(
+		character.getByRole('button', { name: 'Open in image editor…', exact: true })
+	).toHaveText('Open in image editor…');
 	const trigger = character.getByRole('button', { name: 'Edit joints', exact: true });
 	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
 	await trigger.click();
@@ -3098,7 +3100,7 @@ test('Character details opens measured animation joints without a Standing measu
 		Object.assign(state.ui, { anim: 'walk', details: other, sheet: 'details' });
 	});
 	await character.getByRole('button', { name: /^More options for .* facing South$/ }).click();
-	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expect(editor.getByRole('combobox', { name: 'Facing' })).toBeVisible();
 	expect(
 		await editor.evaluate(async (node) => {
