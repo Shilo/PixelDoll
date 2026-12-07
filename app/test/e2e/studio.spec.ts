@@ -12970,7 +12970,7 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 	);
 	expect(audited.reads, audited.stacks.join('\n')).toBe(0);
 	await expect(sheet).toContainText('Retry 1 unfinished joint check ·');
-	await expect(sheet).toContainText('estimated 0.1 gens or $0.005');
+	await expect(sheet).toContainText('estimated 0.1 gens or $0.006');
 	await expect(sheet).toContainText(
 		'Unknown checks may already have charged; retrying can charge again'
 	);
@@ -13262,7 +13262,7 @@ test('bounded body color correction discloses changed checks and equipment cost 
 	await expect(action).toBeVisible();
 	await expect(sheet).toContainText('Match 216 nearby color pixels');
 	await expect(sheet).toContainText('8 cached West frames');
-	await expect(sheet).toContainText('estimated 0.8 gens or $0.041');
+	await expect(sheet).toContainText('estimated 0.8 gens or $0.044');
 	await expect(sheet).toContainText('estimated 3 additional gens');
 	await expect(sheet).toContainText('Existing body views are kept if a check still fails');
 	await action.click();
