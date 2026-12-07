@@ -99,7 +99,14 @@ import {
 import { accountUsd, modelGuidance, usdFields } from './modelGuidance.ts';
 import { planQuote } from './quote.ts';
 import type { EnhanceFailure, EnhanceKind } from './enhancePlan.ts';
-import { stateFitOutcome, stateOutcome, stoppedStateViews } from './stateOutcome.ts';
+import {
+	paidStateAttempt,
+	stateFitOutcome,
+	stateOutcome,
+	stoppedStateViews
+} from './stateOutcome.ts';
+import { candidateIdOf } from '../reviews.ts';
+import { waitForDecision } from '../activity.ts';
 
 import {
 	AutomaticGrant,
@@ -136,9 +143,13 @@ type Session = {
 };
 const sessions = new Map<string, Session>();
 const active = new Set<string>();
+// A one-start approval can cover a fitting step after review without exposing it as a general session budget.
+const reviewGrants = new Map<string, { grant: Grant; session: string; maximum: number }>();
 const RECEIPTS = 'studio-paid-receipts';
 
 export function revokePaidSession(id: string) {
+	for (const [activityId, approval] of reviewGrants)
+		if (approval.session === id) reviewGrants.delete(activityId);
 	cancelInteractions((session) => session === id);
 	const session = sessions.get(id);
 	sessions.delete(id);
@@ -719,25 +730,29 @@ async function observed(
 						).appearanceOutcome(rec, activityId, receipt.targetId, jobs, active.has(activityId))
 					: undefined;
 	// Each fitted item is saved once every priced facing has its frames from this activity's requests.
-	const fitted = (receipt.price.items as { itemId: string; directions: DirectionName[] }[]) ?? [
-		{ itemId: targetId, directions }
-	];
+	const fitted = (receipt.price.items as {
+		itemId: string;
+		moveId?: string;
+		directions: DirectionName[];
+	}[]) ?? [{ itemId: targetId, directions }];
 	const equipment =
-		kind === 'equipment' && m && moveId
-			? fitted.map(({ itemId, directions }) => {
+		kind === 'equipment' && m
+			? fitted.map(({ itemId, moveId: targetMove = moveId, directions }) => {
 					const fit = m.items.find(({ id }) => id === itemId);
 					return {
 						itemId,
+						...(targetMove && { moveId: targetMove }),
 						saved:
+							!!targetMove &&
 							!!fit &&
 							directions.length > 0 &&
 							directions.every(
 								(dir) =>
-									hasCompleteCells(m, fit, moveId, dir) &&
+									hasCompleteCells(m, fit, targetMove, dir) &&
 									fit.provenance.some(
 										(p) =>
 											!p.replaced &&
-											p.produced.some((cell) => cell.startsWith(`${moveId}/${dir}/`)) &&
+											p.produced.some((cell) => cell.startsWith(`${targetMove}/${dir}/`)) &&
 											recorded(p)
 									)
 							)
@@ -813,7 +828,9 @@ async function observed(
 		draft?.phase === 'failed' ||
 		creates.some((run) => run.spec.activityScope === activityId && run.error) ||
 		(moving.spec?.activityScope === activityId && moving.error) ||
-		(kind === 'setup' && settingUp.spec?.activityScope === activityId && settingUp.error)
+		((kind === 'setup' || receipt.price.rigSetupFirst) &&
+			settingUp.spec?.activityScope === activityId &&
+			settingUp.error)
 	)
 		outcome = 'failed';
 	else if (draft?.phase === 'running') outcome = 'running';
@@ -835,8 +852,9 @@ async function observed(
 		// Several items fitted in one start: what became of each, so a stopped run names the items still to fit.
 		...(equipment &&
 			fitted.length > 1 && {
-				itemOutcomes: equipment.map(({ itemId, saved }) => ({
+				itemOutcomes: equipment.map(({ itemId, moveId, saved }) => ({
 					itemId,
+					...(receipt.price.priced && moveId && { moveId }),
 					outcome: saved ? ('saved' as const) : outcome
 				}))
 			})
@@ -858,6 +876,8 @@ function publicReceipt(receipt: StoredReceipt) {
 	const answer = receipt.approvalAnswer as Request['answer'] | undefined;
 	return {
 		...receiptView(safe),
+		...(receipt.kind === 'equipment' &&
+			Array.isArray(receipt.price.skipped) && { priced: receipt.price.items }),
 		...(receipt.stopReason && { stopAction: WORK_ADMISSION_ACTION[receipt.stopReason] }),
 		...(chargePending(receipt) && { chargePending: true, chargeNote: CHARGE_PENDING_NOTE }),
 		...stoppedSetupView(receipt),
@@ -896,12 +916,16 @@ function queuedView({ outcome, activityId, kind }: StoredReceipt) {
 }
 
 /** A failed setup still held in Studio blocks its character, so say why it failed and what clears it. */
-function stoppedSetupView({ kind, activityId }: StoredReceipt) {
-	if (kind !== 'setup' || stoppedSetup()?.activityScope !== activityId) return undefined;
+function stoppedSetupView({ kind, activityId, price }: StoredReceipt) {
+	if ((kind !== 'setup' && !price.rigSetupFirst) || stoppedSetup()?.activityScope !== activityId)
+		return undefined;
 	return {
 		holdsCharacter: true,
 		error: jobError(settingUp.error),
-		nextAction: WORK_ADMISSION_ACTION.setup_stopped
+		nextAction:
+			kind === 'setup'
+				? WORK_ADMISSION_ACTION.setup_stopped
+				: 'Rig setup stopped before the item could start. Use review_paid_attempt for recovery options.'
 	};
 }
 
@@ -997,7 +1021,30 @@ export async function paidActivity(
 			if (row.owner === owner || presentedIds.includes(row.activityId)) {
 				const current = await refreshReceipt(key, row);
 				// A presented activityId still reports its settled outcome, so a waiting connection learns the work finished.
-				return current && (row.owner === owner ? publicReceipt(current) : earlierView(current));
+				if (!current) return;
+				if (row.owner !== owner) return earlierView(current);
+				const view = publicReceipt(current);
+				if (current.outcome !== 'review') return view;
+				if (current.kind === 'move' && current.moveId) {
+					const rec = await db.get<StoredProject>('projects', current.characterId);
+					const candidate = rec?.moveReviews?.[current.moveId];
+					if (candidate?.spec.activityScope === current.activityId)
+						return { ...view, candidateId: await candidateIdOf(candidate) };
+				}
+				if (current.kind === 'state' && current.targetId) {
+					const rec = await db.get<StoredProject>('projects', current.characterId);
+					const attempt =
+						paidStateAttempt(rec, current.activityId) ??
+						(current.price.continuation === true
+							? Object.values(rec?.stateGenerations ?? {}).find(({ id }) => id === current.targetId)
+							: undefined);
+					if (attempt) {
+						const { stateActivityCandidate } = await import('../stateTools.ts');
+						const candidateId = await stateActivityCandidate(current.characterId, attempt);
+						if (candidateId) return { ...view, candidateId };
+					}
+				}
+				return view;
 			}
 			const current = await observed(row, false, scopeJobs(row.activityId));
 			return mayBeEarlier(current) ? earlierView(current) : undefined;
@@ -1534,7 +1581,8 @@ function handler(
 	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned,
 	/** The calling tool when it is not the kind's own start tool: a recovery choice of earlier work, which gets no model
 	 *  guidance since that describes new work. */
-	choiceTool?: string
+	choiceTool?: string,
+	reviewGrant?: Grant
 ): ToolHandler {
 	const tool = choiceTool ?? PAID_BY_KIND[kind];
 	const guidance = !choiceTool;
@@ -1723,6 +1771,7 @@ function handler(
 			return next.plan;
 		};
 		if (scope?.automatic && hasCoverage(scope, plan.maximum)) await scope.automatic.verify();
+		if (reviewGrant) return launch(plan, signal, reviewGrant);
 		if (!singleUse && !hasCoverage(scope, plan.maximum)) {
 			const waiting = pendingBudget(scope);
 			if (waiting) return waiting;
@@ -1806,7 +1855,7 @@ function handler(
 				singleUse
 					? isBrowserAutomation()
 					: sessions.get(id!) === scope && (scope?.grant === bound || closeScope !== undefined);
-			if (!authorized() || getKeyRevision() !== revision)
+			if (!authorized() || bound.revision !== revision || getKeyRevision() !== revision)
 				throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
 			// Reserve against the current balance after any approval and repricing awaits.
 			let refund = reserveOrRefuse(grant, plan.maximum);
@@ -1883,6 +1932,23 @@ function handler(
 					.jobs.filter((job) => job.activityScope === receipt.activityId);
 				const charged = chargedForOperation(plan.maximum, postCount, jobs);
 				refund(charged);
+				const fitting = plan.price.itemsAfterReview ?? plan.price.jointsAfterReview;
+				if (
+					id &&
+					!canceledBeforeSubmit &&
+					!remainingSubmissionsStopped &&
+					typeof fitting === 'object' &&
+					fitting &&
+					!Array.isArray(fitting) &&
+					typeof fitting.generations === 'number' &&
+					fitting.generations > 0
+				) {
+					for (const [activityId, { grant }] of reviewGrants)
+						if (!grant.active) reviewGrants.delete(activityId);
+					const maximum = Math.min(fitting.generations, +(plan.maximum - charged).toFixed(2));
+					if (maximum > 0)
+						reviewGrants.set(receipt.activityId, { grant: bound, session: id, maximum });
+				}
 				let current: StoredReceipt;
 				try {
 					finishAutomatic?.(charged);
@@ -2028,6 +2094,51 @@ function handler(
 			};
 		}
 	};
+}
+
+export async function startReviewedFit(
+	activityId: string | undefined,
+	kind: 'equipment' | 'stateFit',
+	target: Args,
+	signal: AbortSignal,
+	session?: string,
+	clientName?: string
+) {
+	if (!activityId?.startsWith('paid:') || !session) return;
+	try {
+		if (active.has(activityId))
+			await waitForDecision(undefined, signal, () => active.has(activityId));
+		const approval = reviewGrants.get(activityId);
+		if (!approval || approval.session !== session || !approval.grant.active) return;
+		const found = await operation(activityId);
+		if (!found || found[1].owner !== (await sha256(session))) return;
+		const receipt = found[1];
+		if (
+			reviewGrants.get(activityId) !== approval ||
+			receipt.characterId !== target.characterId ||
+			(kind === 'equipment'
+				? receipt.kind !== 'move' || receipt.moveId !== target.moveId
+				: receipt.kind !== 'state' || receipt.targetId !== target.stateId)
+		)
+			return;
+		const items = receipt.price.itemsAfterReview;
+		const args =
+			kind === 'equipment' && items && typeof items === 'object' && !Array.isArray(items)
+				? { ...target, itemIds: items.itemIds }
+				: target;
+		reviewGrants.delete(activityId);
+		const prepare =
+			kind === 'equipment' ? equipmentPlan : (await import('./stateFitPlan.ts')).stateFitPlan;
+		const { data } = await handler(kind, prepare, undefined, approval.grant)(
+			{ ...args, maxGenerations: approval.maximum, requestId: crypto.randomUUID() },
+			signal,
+			session,
+			clientName
+		);
+		return data;
+	} catch (error) {
+		return { started: false, error: paidStartError(error) };
+	}
 }
 
 /** A move or pose start finds Studio's move flow busy: it queues behind the running work instead, as Studio does. Every
@@ -2566,10 +2677,8 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 	if (!session) throw new AgentError('Reconnect this AI app to dismiss its work.', 'not_ready');
 	const [key, receipt] = await ownedOperation(args.activityId, session);
 	const { activityId, characterId, kind } = receipt;
-	if (
-		characterId !== args.characterId ||
-		(kind !== 'move' && kind !== 'equipment' && kind !== 'setup')
-	)
+	const setup = kind === 'setup' || settingUp.spec?.activityScope === activityId;
+	if (characterId !== args.characterId || (kind !== 'move' && kind !== 'equipment' && !setup))
 		throw new AgentError(
 			'No matching Move, equipment or rig setup run for that character.',
 			'not_found'
@@ -2577,7 +2686,7 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 	checkAbort(signal);
 	const repeat = () => ({ data: { characterId, activityId, dismissed: true, repeated: true } });
 	if (receipt.dismissedStoppedMove) return repeat();
-	if (kind === 'setup') return dismissOwnedSetup(key, receipt, signal);
+	if (setup) return dismissOwnedSetup(key, receipt, signal);
 	const blocked = new AgentError(
 		'Check get_activity for this run. Studio may have cleared it already. Resolve a repair review, and use Studio when other Moves are queued or the saved run cannot be confirmed.',
 		'not_ready'
@@ -2700,21 +2809,39 @@ async function reviewStoppedEquipment(
 	args: Args,
 	signal: AbortSignal
 ): Promise<ToolResult> {
-	const { activityId, characterId, targetId, moveId } = receipt;
+	const { activityId, characterId, targetId } = receipt;
+	const moveId =
+		typeof args.moveId === 'string'
+			? args.moveId
+			: moving.spec?.activityScope === activityId
+				? moving.spec.id
+				: receipt.moveId;
 	if (!receipt.started)
 		throw new AgentError('No stopped equipment run is ready. Check get_activity.', 'not_ready');
 	if (args.frameOffset !== undefined)
 		throw new AgentError(
 			'Omit frameOffset for equipment review. Use inspect_item or render_frames to see frames.'
 		);
-	const priced = [...new Set(receipt.price.directions as DirectionName[])];
+	const batch =
+		Array.isArray(receipt.price.skipped) && Array.isArray(receipt.price.items)
+			? (
+					receipt.price.items as { itemId: string; moveId: string; directions: DirectionName[] }[]
+				).filter((pair) => pair.moveId === moveId)
+			: undefined;
+	const priced = [
+		...new Set(
+			batch?.flatMap(({ directions }) => directions) ??
+				(receipt.price.directions as DirectionName[] | undefined) ??
+				[]
+		)
+	];
 	if (args.direction !== undefined && !priced.some((dir) => dir === args.direction))
 		throw new AgentError('Choose a facing priced by this equipment run.', 'not_found');
 	// Several items posed in one start: each with the facings priced for it.
-	const fitted = (receipt.price.items as
-		{ itemId: string; directions: DirectionName[] }[] | undefined) ?? [
-		{ itemId: targetId ?? '', directions: priced }
-	];
+	const fitted = (batch?.length ? batch : undefined) ??
+		(receipt.price.items as { itemId: string; directions: DirectionName[] }[] | undefined) ?? [
+			{ itemId: targetId ?? '', directions: priced }
+		];
 	const chosen =
 		args.itemId === undefined ? undefined : fitted.find(({ itemId }) => itemId === args.itemId);
 	if (args.itemId !== undefined && !chosen)
@@ -2914,7 +3041,11 @@ const keepStoppedBody: ToolHandler = async (args, signal, session) => {
 const reuseSavedFrames: ToolHandler = async (args, signal, session) => {
 	const [, receipt] = await ownedMove(args, signal, session, true);
 	const { reuseSavedItemFrames } = await import('./stoppedMoveReview.ts');
-	return reuseSavedItemFrames(receipt, signal);
+	const current = moving.spec;
+	return reuseSavedItemFrames(
+		current?.activityScope === receipt.activityId ? { ...receipt, moveId: current.id } : receipt,
+		signal
+	);
 };
 
 const STOPPED_MOVE_ACTIONS: Record<string, ToolHandler> = {
@@ -3361,9 +3492,96 @@ export const paidTools = {
 	},
 	async review_paid_attempt(args, signal, session) {
 		const receipt = await reviewedOperation(args, session);
-		return (await import('./paidReview.ts')).reviewPaidAttempt(receipt, signal);
+		const stoppedHere = stoppedMove() && moving.spec?.activityScope === receipt.activityId;
+		const setup = settingUp.spec?.activityScope === receipt.activityId && stoppedSetup();
+		const options: { id: string; label: string; paid: false; generations: 0; reviewId?: string }[] =
+			[];
+		if (stoppedHere || setup)
+			options.push({
+				id: 'dismiss_stopped_work',
+				label: 'Dismiss stopped work',
+				paid: false,
+				generations: 0
+			});
+		const read = async (readReview: () => Promise<ToolResult>) => {
+			try {
+				return await readReview();
+			} catch (error) {
+				if (!(error instanceof AgentError) || error.code !== 'not_ready') throw error;
+				return { data: { reviewUnavailable: error.message } } satisfies ToolResult;
+			}
+		};
+		const general = setup
+			? {
+					data: {
+						activityId: receipt.activityId,
+						characterId: receipt.characterId,
+						kind: receipt.kind
+					}
+				}
+			: await read(async () =>
+					(await import('./paidReview.ts')).reviewPaidAttempt(receipt, signal)
+				);
+		if (!options.length && !stoppedHere && receipt.kind !== 'equipment') return general;
+		const cached =
+			stoppedHere && receipt.kind === 'move'
+				? await read(async () =>
+						(await import('./stoppedMoveReview.ts')).reviewStoppedMove(receipt, args, signal)
+					)
+				: receipt.kind === 'equipment' && !scopeJobs(receipt.activityId).some(live)
+					? await read(() => reviewStoppedEquipment(receipt, args, signal))
+					: undefined;
+		const info = (cached?.data ?? {}) as Record<string, Json>;
+		if (typeof info.reviewId === 'string' && !moving.queued.length)
+			options.push({
+				id: 'keep_cached_body',
+				label: 'Keep cached body frames',
+				paid: false,
+				generations: 0,
+				reviewId: info.reviewId
+			});
+		if (
+			stoppedHere &&
+			receipt.kind === 'equipment' &&
+			moving.spec &&
+			(await import('../../create.ts')).savedItemFramesUsable(
+				moving.spec,
+				moving.error,
+				queue.snapshot().jobs
+			)
+		)
+			options.push({
+				id: 'reuse_saved_equipment',
+				label: 'Use saved equipment frames',
+				paid: false,
+				generations: 0
+			});
+		const data = general.data as Record<string, Json>;
+		const { nextAction: _next, ...cachedData } = info;
+		return {
+			...general,
+			...cached,
+			data: {
+				...data,
+				...cachedData,
+				activityId: receipt.activityId,
+				characterId: receipt.characterId,
+				options: [...(Array.isArray(data.options) ? data.options : []), ...options]
+			}
+		};
 	},
 	async choose_paid_option(args, signal, session, clientName?: string) {
+		const actions: Record<string, ToolHandler> = {
+			keep_cached_body: keepStoppedBody,
+			reuse_saved_equipment: reuseSavedFrames,
+			dismiss_stopped_work: dismissStoppedOperation
+		};
+		const action = String(args.optionId);
+		if (Object.hasOwn(actions, action)) {
+			if (!session) throw new AgentError('Reconnect this AI app to recover its work.', 'not_ready');
+			const [, receipt] = await ownedOperation(args.activityId, session);
+			return actions[action]({ ...args, characterId: receipt.characterId }, signal, session);
+		}
 		const receipt = await reviewedOperation(args, session);
 		const review = await import('./paidReview.ts');
 		if (args.optionId === 'download')

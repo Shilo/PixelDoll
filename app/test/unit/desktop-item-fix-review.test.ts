@@ -11,7 +11,10 @@ const studio = vi.hoisted(() => ({
 	recordFixDecision: vi.fn()
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({ queue: studio.queue }));
-vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
+vi.mock('../../src/studio/automation/activity.ts', async (original) => ({
+	...(await original<typeof import('../../src/studio/automation/activity.ts')>()),
+	ready: async () => {}
+}));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 	requireDraftOwner: studio.requireDraftOwner,
 	recordFixDecision: studio.recordFixDecision

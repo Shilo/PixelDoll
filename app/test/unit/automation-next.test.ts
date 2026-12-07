@@ -213,9 +213,7 @@ test('a stopped Move points to clearing it instead of a re-price that admission 
 	expect(steps.filter(({ tool }) => tool === 'review_paid_attempt')).toEqual([
 		expect.objectContaining({
 			args: { activityId: 'paid:1' },
-			why: expect.stringMatching(
-				/choose_paid_option.*resolve_stopped_move keep or dismiss.*late jobs/
-			)
+			why: expect.stringMatching(/recovery options.*choose_paid_option/)
 		})
 	]);
 	// Without the review tool, the admission's own action is the way out.
@@ -660,7 +658,7 @@ test('a character without a measured rig prices setup before held items and posi
 	expect(
 		tools(nextSteps('inspect_character', {}, { ...open, rigSetup: { hasMeasuredRig: true } }, all))
 	).not.toContain('setup_character_rig');
-	// A held item's dry run that needs the rig names setup first, before the start.
+	// The item quote now covers its own setup.
 	const dryRun = {
 		dryRun: true,
 		maxGenerations: 4,
@@ -675,8 +673,7 @@ test('a character without a measured rig prices setup before held items and posi
 		dryRun,
 		all
 	);
-	expect(steps[0]).toEqual(setup);
-	expect(tools(steps)).toContain('create_item');
+	expect(tools(steps)).toEqual(['create_item']);
 	// The new character's step says why setup comes next.
 	expect(
 		nextSteps(

@@ -18,7 +18,7 @@ import {
 	saveReviewedMove,
 	type Gen
 } from '../state.svelte.ts';
-import { ready } from './activity.ts';
+import { ready, waitForDecision } from './activity.ts';
 import { coverageGaps } from './coverageGaps.ts';
 import { AgentError, checkAbort, SENT_CHARGE_NOTE, type ToolHandler } from './contract.ts';
 import { draftCandidateId } from './draftReview.ts';
@@ -38,12 +38,18 @@ const DECISION_BASIS = {
 } as const;
 
 function decideMove(accept: boolean): ToolHandler {
-	return async (args, signal) => {
+	return async (args, signal, session, clientName) => {
 		await ready(signal);
 		const characterId = String(args.characterId);
 		if (characterId.startsWith('fixture:'))
 			throw new AgentError('Copy the demo before managing moves.', 'unsupported');
 		await listed(characterId);
+		if (accept)
+			await waitForDecision(
+				args.waitSeconds,
+				signal,
+				() => moveReviewBlocked(characterId) === 'directionsSheet.waitForGeneration'
+			);
 		const record = await get<StoredProject>('projects', characterId);
 		if (!record) throw new AgentError('This character is no longer saved.', 'not_found');
 		const moveId = String(args.moveId);
@@ -99,6 +105,19 @@ function decideMove(accept: boolean): ToolHandler {
 
 		const saved = { ...target, outcome: 'saved' };
 		try {
+			const fitting =
+				session && candidate.spec.activityScope?.startsWith('paid:')
+					? await (
+							await import('./paid/index.ts')
+						).startReviewedFit(
+							candidate.spec.activityScope,
+							'equipment',
+							{ characterId, moveId },
+							signal,
+							session,
+							clientName
+						)
+					: undefined;
 			const { rec, project } = await loadProject(characterId);
 			const { manifest } = rec;
 			const drawing = currentItemDrawing();
@@ -125,7 +144,15 @@ function decideMove(accept: boolean): ToolHandler {
 				if (gaps.has('pose') || gaps.has('remake')) hiddenUntilPosed.push(item.id);
 				else if (gaps.has('followed')) followsAutomatically.push(item.id);
 			}
-			return { data: { ...saved, equipmentToPose, followsAutomatically, hiddenUntilPosed } };
+			return {
+				data: {
+					...saved,
+					equipmentToPose,
+					followsAutomatically,
+					hiddenUntilPosed,
+					...(fitting && { fitting })
+				}
+			};
 		} catch {
 			// The decision is already saved. A quote read failure must not make it look safe to retry.
 			console.error('PixelDoll could not read equipment offers after saving a move');
@@ -163,6 +190,7 @@ export const reviewActions: Record<string, ToolHandler> = {
 	async accept_draft(args, signal, session) {
 		await ready(signal);
 		const { gen } = await ownDraft(args, session);
+		await waitForDecision(args.waitSeconds, signal, () => gen.phase === 'running' && !gen.canceled);
 		if (gen.phase !== 'review' || gen.draft.acceptedAt)
 			throw new AgentError('Only an unsaved item draft in review can be saved.', 'not_ready');
 		const expected = await verifyDraftDecision(gen, args.candidateId);

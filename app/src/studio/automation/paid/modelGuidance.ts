@@ -327,8 +327,9 @@ export function modelGuidance(
 			return {
 				...base,
 				...(typeof price.model === 'string' && { choice: modelChoice('state', price.model) }),
-				joints:
-					'Studio measures a new State’s joints when it is saved, so worn items follow it. This price leaves that out: after accept_new_state, price it with fit_state_joints. Until its joints are measured, worn items that follow a joint and have no frames for this State stay hidden on it.'
+				joints: price.jointsAfterReview
+					? 'Joint fitting is included in this quote and starts after explicit keep, while its approval covers it.'
+					: 'Use fit_state_joints to measure missing joints on a saved State so joint-following items show.'
 			};
 		case 'stateFit':
 			return {

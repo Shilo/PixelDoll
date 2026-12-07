@@ -42,6 +42,8 @@ export interface NewItemInput {
 	model?: StandingItemModel;
 	/** The item this one replaces once it is kept (Redraw: an item without a design to pose gets a new one). */
 	supersedes?: string;
+	/** Saved Move facings included in the same draft as the standing design. */
+	poseOn?: NonNullable<ItemSpec['clipDirs']>;
 } // key: measured by a previous attempt (Try again); method: chosen in Advanced (absent = automatic)
 export interface ItemRoute {
 	label: string;
@@ -75,17 +77,24 @@ export interface ItemRoute {
 
 export { coverage, standingCoverage } from '../lib/items/coverage.ts';
 
-export const newItemSpec = (ctx: RigCtx, i: NewItemInput): Omit<ItemSpec, 'id'> => ({
-	name: i.name,
-	slot: i.slot,
-	slotConfig: structuredClone(requireSlot(ctx.rec.manifest, i.slot)),
-	prompt: i.prompt,
-	...(i.reference ? { reference: i.reference } : {}),
-	key: i.key ?? pickKey(i.prompt),
-	...(i.method ? { method: i.method } : {}),
-	...(i.model ? { model: i.model } : {}),
-	...standingCoverage(ctx)
-});
+export const newItemSpec = (ctx: RigCtx, i: NewItemInput): Omit<ItemSpec, 'id'> => {
+	const standing = standingCoverage(ctx);
+	return {
+		name: i.name,
+		slot: i.slot,
+		slotConfig: structuredClone(requireSlot(ctx.rec.manifest, i.slot)),
+		prompt: i.prompt,
+		...(i.reference ? { reference: i.reference } : {}),
+		key: i.key ?? pickKey(i.prompt),
+		...(i.method ? { method: i.method } : {}),
+		...(i.model ? { model: i.model } : {}),
+		...standing,
+		...(i.poseOn && {
+			anims: [...standing.anims, ...Object.keys(i.poseOn)],
+			clipDirs: { ...standing.clipDirs, ...i.poseOn }
+		})
+	};
+};
 /** A chosen skeleton fits to the exact standing source. A held item defaults to the padded route where it can fit. */
 export function itemMethod(ctx: RigCtx, s: Omit<ItemSpec, 'id'>): Method {
 	const { rig } = ctx.rec.manifest;

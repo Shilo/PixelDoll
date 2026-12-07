@@ -34,7 +34,12 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 		return {
 			doc,
 			gens: [] as {
-				draft: { rigId: string; spec: { id: string; slot: string }; activityScope?: string };
+				draft: {
+					rigId: string;
+					spec: { id: string; slot: string };
+					activityScope?: string;
+					calls?: [];
+				};
 				input?: { name: string; slot: string; prompt: string };
 				phase: 'review';
 			}[],
@@ -1469,11 +1474,15 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 		});
 	await expect(mcpResult(all, { name: 'inspect_item', arguments: args })).resolves.toEqual({
 		content: [
-			delivered({ status: 'partial', delivered: 1, produced: 3, pageCount: 3, imageIndex: 0 }),
+			delivered({ status: 'delivered', delivered: 3, produced: 3, pageCount: 3, imageIndex: 0 }),
 			expect.objectContaining({ type: 'image' })
 		]
 	});
-	expect(encode).toHaveBeenCalledExactlyOnceWith(all.images![0].page);
+	expect(encode).toHaveBeenCalledExactlyOnceWith(
+		all.images![0].page,
+		1,
+		all.images!.slice(1).map(({ page }) => page)
+	);
 
 	for (const [imageIndex, kind] of [
 		[1, 'worn'],
@@ -1831,7 +1840,7 @@ test('activity waits through progress and returns one concise entry when work se
 test('Activity without ids shows Studio drafts but both modes suggest actions only for agent work', async () => {
 	await openDemoFixture();
 	gens.push({
-		draft: { rigId: doc.id, spec: { id: 'studio-draft', slot: 'head' } },
+		draft: { rigId: doc.id, spec: { id: 'studio-draft', slot: 'head' }, calls: [] },
 		input: { name: 'Studio hat', slot: 'head', prompt: 'A tall hat' },
 		phase: 'review'
 	});
@@ -1858,7 +1867,14 @@ test('Activity without ids shows Studio drafts but both modes suggest actions on
 		}
 	];
 	expect(concise.data).toMatchObject({
-		activities: [{ draftId: 'agent-draft' }, { draftId: 'studio-draft', outcome: 'review' }],
+		activities: [
+			{ draftId: 'agent-draft' },
+			{
+				draftId: 'studio-draft',
+				outcome: 'review',
+				candidateId: expect.stringMatching(/^[a-f0-9]{16}$/)
+			}
+		],
 		next
 	});
 	expect(full.data).toMatchObject({ next });
@@ -2166,12 +2182,10 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 			partialResultSaved: true,
 			hasPendingJobs: true,
 			mayHaveUnknownCharge: true,
-			nextAction: expect.stringMatching(
-				/review_stopped_move.*resolve_stopped_move or choose_paid_option now/
-			)
+			nextAction: expect.stringMatching(/review_paid_attempt.*recovery options/)
 		},
 		moveAdmission: {
-			nextAction: expect.stringMatching(/resolve_stopped_move or choose_paid_option now/)
+			nextAction: expect.stringMatching(/review_paid_attempt.*recovery options/)
 		}
 	});
 	stoppedMoveDetails.mockReturnValue({

@@ -7,7 +7,7 @@ import { queue } from '../../lib/pixellab/queue.ts';
 import { cellHash } from '../../lib/rig/rig.ts';
 import { plainReason } from '../model.ts';
 import { moveInProgress, moving, resolveRepairReview } from '../state.svelte.ts';
-import { ready } from './activity.ts';
+import { ready, waitForDecision } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
 import { planEvidence } from './evidence.ts';
 import { jobError } from './jobError.ts';
@@ -116,6 +116,7 @@ const review_item_fix: ToolHandler = async (args, signal, session) => {
 
 const accept_or_delete_item_fix: ToolHandler = async (args, signal, session) => {
 	await ready(signal);
+	if (args.decision === 'keep') await waitForDecision(undefined, signal, moveInProgress);
 	const { activityId, characterId, spec, review } = await ownFix(args, session);
 	if ((await fixCandidateId(activityId, review)) !== args.candidateId)
 		throw new AgentError('This item fix changed. Look at it again with review_item_fix.', 'busy');

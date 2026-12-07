@@ -472,7 +472,6 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 	}
 	if (data.dryRun !== true || typeof data.maxGenerations !== 'number') return [];
 	return [
-		...(isData(data.rigSetupFirst) && characterId ? [setupStep(characterId)] : []),
 		{
 			tool,
 			why: `Start with this requestId. PixelDoll asks if approval is needed. Report the price from the receipt.${warned}${str(data.requestId) ? '' : ' ' + FRESH_ID}`,
@@ -609,7 +608,7 @@ function clearStoppedMove(data: Data, work: Data[], has: (tool: string) => boole
 	if (activityId && characterId && owned && has('review_paid_attempt'))
 		return {
 			tool: 'review_paid_attempt',
-			why: `${blocks} See what it bought and every way on (choose_paid_option), or review_stopped_move for cached frames to keep, then resolve_stopped_move keep or dismiss. Dismissing works while late jobs still run: they keep running and stay in get_activity.`,
+			why: 'Review the stopped work and its recovery options, then use choose_paid_option.',
 			args: { activityId }
 		};
 	return {
@@ -632,6 +631,7 @@ function paidOptions(data: Data): NextStep[] {
 			args: {
 				activityId,
 				optionId: option.id as Json,
+				...(typeof option.reviewId === 'string' && { reviewId: option.reviewId }),
 				...(option.paid === true &&
 					typeof option.generations === 'number' && { maxGenerations: option.generations })
 			}
@@ -1096,6 +1096,19 @@ export function nextSteps(
 				tool: 'accept_new_state',
 				why: `Save the State if it looks right; otherwise delete_new_state.`,
 				args: { characterId, stateId: data.stateId as Json, candidateId: data.candidateId }
+			}
+		];
+	else if (
+		(tool === 'accept_new_move' || tool === 'accept_new_state') &&
+		isData(data.fitting) &&
+		(data.fitting.started === true || data.fitting.outcome === 'queued') &&
+		str(data.fitting.activityId)
+	)
+		steps = [
+			{
+				tool: 'get_activity',
+				why: 'Follow the approved fitting until it settles.',
+				args: { ids: [data.fitting.activityId!], waitSeconds: WAIT_SECONDS }
 			}
 		];
 	else if (tool === 'accept_new_state' && characterId && str(data.stateId))

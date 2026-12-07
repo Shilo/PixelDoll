@@ -127,7 +127,7 @@
 	{
 		"name": "inspect_item",
 		"title": "Inspect item or draft",
-		"description": "Quality checks, cost and frames of one saved item or item draft, without opening its character. See the item alone or worn on the base body. With source true, also see one row of stored dressed source directions. Read row and column labels in evidence. MCP returns one PNG per call. To retrieve another page or view, repeat the same request with imageIndex set to its zero-based position in evidence. defects lists small detached parts in uncropped frame pixels. Some may be intentional.",
+		"description": "Inspect a saved item or draft, with quality checks, cost and previews. MCP combines item-alone and worn views in one PNG by default; source adds the stored dressed views. Use imageIndex for an individual sheet. defects lists detached pixels in uncropped frame coordinates.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1785,11 +1785,23 @@
 	{
 		"name": "create_item",
 		"title": "Create item",
-		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. Optional dryRun (quoteDetail full for coverage and modelGuidance). If there are warnings, review them before passing acceptWarnings and expectedQuote. Use pose_equipment for other moves. Start with requestId. Follow get_activity. Activity reports the draft id and outcome. Use cancel_draft to stop it or delete_draft to delete it once stopped.",
+		"description": "Paid. Draw an item on Standing, and fit compatible saved Moves in the same draft and quote. poseOn defaults to all Moves; pass an array of Move IDs or [] for Standing only. Needed rig setup is included. Follow get_activity and review the draft before keeping it. Use requestId for starts. dryRun with quoteDetail full includes modelGuidance.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["slot", "prompt", "characterId"],
 			"properties": {
+				"poseOn": {
+					"type": "array",
+					"description": "Moves to fit, or [] for Standing only.",
+					"items": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200,
+						"description": "Saved Move ID."
+					},
+					"maxItems": 100,
+					"uniqueItems": true
+				},
 				"characterId": {
 					"type": "string",
 					"description": "Open character guard.",
@@ -1889,11 +1901,17 @@
 	{
 		"name": "accept_draft",
 		"title": "Accept an item draft",
-		"description": "Save a finished item draft in review to its character (worn when that character is open). Inspect the draft first for its candidateId. A draft an earlier connection started needs request_operation_control first. A matching candidateId confirms the draft and its automated checks, not that you saw the art: report a visual review only if inspect_item reported imageDelivery.status delivered. Use trash_wardrobe_item for the saved item. If it replaces another item, the original moves to Trash.",
+		"description": "Keep a finished item draft using its current candidateId. Waits briefly for a running draft. A draft from an earlier connection needs request_operation_control. Visual review requires a delivered image from inspect_item. A replaced item moves to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "draftId", "candidateId"],
 			"properties": {
+				"waitSeconds": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 20,
+					"description": "Time to wait for active work (default 5)."
+				},
 				"characterId": {
 					"type": "string",
 					"description": "From Activity.",
@@ -2096,10 +2114,14 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. Templates: idle, walk, run, slash, hurt, death, cast. For other actions, omit action and describe the body motion in prompt, e.g. draws back the right arm. itemIds prices fitting those items after review. pose_equipment fits them. Check inspect_character addMove for readiness. A new Move covers all drawn directions. Optional dryRun (quoteDetail full for modelGuidance). An incompatible model or frames returns eligible false with a correction to retry. Start with requestId. Follow get_activity, including when the start queues behind active Move work. Use render_frames with review true for the candidateId, then accept_new_move or delete_new_move. Use trash_move_or_state for a saved Move.",
+		"description": "Paid. Add a body Move from a template (idle, walk, run, slash, hurt, death, cast) or prompt, or redraw selected directions. makeRoom applies Studio’s free frame adjustment before drawing when needed. itemIds includes fitting after explicit keep. Start with requestId and follow get_activity. Review with render_frames review true. Accept or delete via the corresponding review tool. dryRun with quoteDetail full includes modelGuidance.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"makeRoom": {
+					"type": "boolean",
+					"description": "Apply a free frame adjustment before generation when needed."
+				},
 				"characterId": {
 					"type": "string",
 					"maxLength": 200,
@@ -2274,7 +2296,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for saved items on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. Optional dryRun (quoteDetail full for coverage and modelGuidance). If there are warnings, review them before passing acceptWarnings and expectedQuote. Start with requestId. Follow get_activity. A start while another move or pose runs queues behind it (outcome queued). A fix with outcome review waits: review_item_fix, then accept_or_delete_item_fix. Use cancel_operation to stop unsent requests. Saved fitting changes are outside Studio Undo.",
+		"description": "Paid. Fit missing frames on saved Moves. Omit itemId and itemIds for worn items, and moveId for all Moves with gaps. Batch quotes list priced and skipped pairs. For repair or redraw of existing frames, name one itemId, moveId and directions. Start with requestId; follow get_activity. A fix stops for review_item_fix. Saved fits are outside Undo. dryRun with quoteDetail full includes modelGuidance.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2357,7 +2379,7 @@
 					"description": "Include the full dry-run quote."
 				}
 			},
-			"required": ["moveId", "characterId"],
+			"required": ["characterId"],
 			"additionalProperties": false
 		},
 		"annotations": {
@@ -2371,10 +2393,16 @@
 	{
 		"name": "accept_new_move",
 		"title": "Accept a Move review",
-		"description": "Save the move review you looked at (render_frames review true) to its character. equipmentToPose lists items the Studio can pose on the new move, also available through pose_equipment. followsAutomatically items already show there by joint follow (approximate frames). hiddenUntilPosed items stay hidden there until posed or made again. A matching candidateId confirms the candidate and PixelDoll's automated checks, not that you saw the art: report a visual review only if render_frames reported imageDelivery.status delivered. Use trash_move_or_state for a new Move. Studio Undo does not reverse a redraw.",
+		"description": "Keep the Move from render_frames review true. Waits briefly for active work. If the original approval covers fitting itemIds from add_move, fitting starts after keep. Reports remaining equipment coverage. Studio Undo does not reverse a redraw; trash_move_or_state can remove a new Move.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"waitSeconds": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 20,
+					"description": "Time to wait for active work (default 5)."
+				},
 				"characterId": {
 					"type": "string",
 					"maxLength": 200,
@@ -2399,7 +2427,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": false
+			"openWorldHint": true
 		}
 	},
 	{
@@ -3951,6 +3979,12 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"waitSeconds": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 20,
+					"description": "Time to wait for active work (default 5)."
+				},
 				"characterId": {
 					"type": "string",
 					"minLength": 1,
@@ -4010,10 +4044,14 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. Optional dryRun (quoteDetail full for modelGuidance and tradeoffs). Start with requestId. Follow get_activity until the outcome is review. A large or 8-direction character may need several requests under one quote. A run that stops early ends stopped with stoppedState: continue_state prices the rest. Then review_new_state, and accept_new_state or delete_new_state. Its price leaves out the joint measurement Studio adds on save: after accept_new_state, price it with fit_state_joints. Warnings are notes.",
+		"description": "Paid. Draw a State by editing a saved frame of the open character. One quote includes all requests and joint fitting after keep, unless fitJoints is false. Follow get_activity, then review_new_state and accept_new_state or delete_new_state. continue_state can price unsent views after a stop. Start with requestId. dryRun with quoteDetail full includes modelGuidance.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"fitJoints": {
+					"type": "boolean",
+					"description": "Include joint fitting after keep (default true)."
+				},
 				"characterId": {
 					"type": "string",
 					"minLength": 1,
@@ -4188,10 +4226,16 @@
 	{
 		"name": "accept_new_state",
 		"title": "Accept a reviewed State",
-		"description": "Save the State you reviewed with review_new_state. Free: no new PixelLab charge. It does not measure the State's joints: when jointFitNeeded is true, price that with fit_state_joints, or worn items that follow a joint and have no frames for the State stay hidden on it. Use trash_move_or_state to move the saved State to Trash.",
+		"description": "Keep the State reviewed with review_new_state. Starts joint fitting if the original approval still covers it. Otherwise use fit_state_joints when needed. Waits briefly for active setup. Move saved States to Trash with trash_move_or_state.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"waitSeconds": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 20,
+					"description": "Time to wait for active work (default 5)."
+				},
 				"characterId": {
 					"type": "string",
 					"minLength": 1,
@@ -4226,7 +4270,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": false,
 			"destructiveHint": false,
-			"openWorldHint": false
+			"openWorldHint": true
 		}
 	},
 	{
@@ -5277,10 +5321,20 @@
 	{
 		"name": "review_paid_attempt",
 		"title": "Review a paid attempt",
-		"description": "Review a failed or stopped character, item, Move or equipment start by this connection, as Studio shows it: what was paid, the views with evidence images, and the ways on. Each option lists its generations and whether it is paid. Free options and download run with choose_paid_option directly. Paid ones are priced through it. Sends no provider requests.",
+		"description": "Review stopped or failed paid work and its recovery options, including cached Move frames. Pass direction and frameOffset to page cached body art. Use choose_paid_option for an offered option. This review is free.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"direction": {
+					"type": "string",
+					"maxLength": 20,
+					"description": "Facing of the cached body frames to inspect."
+				},
+				"frameOffset": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Start at this cached frame."
+				},
 				"activityId": {
 					"type": "string",
 					"description": "From Activity or the start.",
@@ -5306,6 +5360,11 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"reviewId": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "Required for keep_cached_body; use the option’s reviewId."
+				},
 				"activityId": {
 					"type": "string",
 					"description": "From Activity or the start.",

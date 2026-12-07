@@ -703,14 +703,31 @@ const NOTHING_TO_POSE = /already has frames|no priced missing frames/i;
 /** A pose_equipment call for this item on this move: one item, or several in itemIds. */
 const posesItem = (call, itemId, moveId) =>
 	call.name === 'pose_equipment' &&
-	call.input?.moveId === moveId &&
-	(call.input?.itemId === itemId || (call.input?.itemIds ?? []).includes(itemId));
+	((call.input?.moveId === moveId &&
+		(call.input?.itemId === itemId || (call.input?.itemIds ?? []).includes(itemId))) ||
+		[...(resultJson(call)?.priced ?? []), ...(resultJson(call)?.skipped ?? [])].some(
+			(pair) => pair.itemId === itemId && pair.moveId === moveId
+		));
 const posedOn = (calls, itemId, moveId) =>
 	calls.some((call) => {
+		if (call.name === 'accept_new_move' && !call.isError) {
+			const fit = resultJson(call)?.fitting;
+			return !!fit?.activityId && (fit.priced ?? []).some((pair) => pair.itemId === itemId && pair.moveId === moveId);
+		}
+		if (call.name === 'create_item' && call.input?.dryRun !== true && !call.isError) {
+			const start = resultJson(call);
+			return !!start?.activityId && !!start.poseOn?.[moveId] &&
+				calls.some((other) => other.name === 'get_activity' && !other.isError &&
+					(resultJson(other)?.activities ?? resultJson(other)?.matched ?? []).some(
+						(entry) => entry.activityId === start.activityId && [entry.itemId, entry.draftId].includes(itemId)
+					)
+				);
+		}
 		if (!posesItem(call, itemId, moveId)) return false;
 		if (call.input?.dryRun === true) return NOTHING_TO_POSE.test(call.text ?? '');
 		if (call.isError) return false;
 		const result = resultJson(call);
+		if (result?.skipped?.some((pair) => pair.itemId === itemId && pair.moveId === moveId)) return false;
 		return !!result?.activityId && result.status === undefined;
 	});
 /** An export's result: its reply, or for a picker export that replied pending, the result a later get_activity reported
@@ -744,6 +761,8 @@ function poseRefusal(calls, itemId, moveId) {
 	for (const call of relevant) {
 		if (call.input?.dryRun === true && NOTHING_TO_POSE.test(call.text ?? '')) return 'needs no frames';
 		const result = resultJson(call);
+		if (result?.skipped?.some((pair) => pair.itemId === itemId && pair.moveId === moveId &&
+			/no saved design|remake/i.test(pair.reason))) return 'no saved design';
 		if (call.isError && (result?.code === 'unsupported' || /no saved design|remake/i.test(call.text ?? '')))
 			return 'no saved design';
 	}
@@ -1346,10 +1365,10 @@ async function scenarioM(client, characterId) {
 		? calls.slice(startIndex + 1).filter((call) => call.name === 'review_new_state' && !call.isError)
 		: [];
 	const accept = calls.find((call) => call.name === 'accept_new_state' && !call.isError);
-	// When the accepted State needs a joint fit for worn items to show, the agent must buy it with fit_state_joints.
+	// An accepted State can start the fit already covered by its create_state approval.
 	const fitNeeded = accept ? resultJson(accept)?.jointFitNeeded === true : false;
 	// A fit that started: a paid start with an activityId, excluding budget_pending, nothingToMeasure and the like.
-	const fitted = calls.some((call) => {
+	const fitted = !!(accept && resultJson(accept)?.fitting?.activityId) || calls.some((call) => {
 		if (call.name !== 'fit_state_joints' || call.input?.dryRun === true || call.isError) return false;
 		const result = resultJson(call);
 		return !!result?.activityId && result.status === undefined && result.nothingToMeasure !== true;

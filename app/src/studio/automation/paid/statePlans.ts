@@ -212,6 +212,8 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 	const { prepared } = choice;
 	const { cost, plan } = prepared;
 	const directions = plan.batches.flatMap(({ facingIds }) => [...facingIds]);
+	const fitChecks = args.fitJoints === false ? 0 : directions.length;
+	const maximum = +(cost.maxGenerations + fitChecks * EST).toFixed(2);
 	return {
 		modelOptions,
 		remoteVerification,
@@ -235,11 +237,13 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 				state: id
 			}),
 			targetId: id,
-			maximum: cost.maxGenerations,
+			maximum,
 			// Measuring the drawn facings and fitting worn items' joints are joint checks only.
-			checks: Math.round(
-				((prepared.measureJoints ?? 0) + (prepared.jointFit?.quote.generations ?? 0)) / EST
-			),
+			checks:
+				fitChecks +
+				Math.round(
+					((prepared.measureJoints ?? 0) + (prepared.jointFit?.quote.generations ?? 0)) / EST
+				),
 			tier: 0,
 			price: {
 				stateId: id,
@@ -250,9 +254,10 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 				directions,
 				requests: plan.batches.length,
 				minGenerations: cost.minGenerations,
-				generations: cost.maxGenerations,
+				generations: maximum,
 				priceKind: cost.kind,
 				jointsMeasured: false,
+				...(fitChecks && { jointsAfterReview: { generations: +(fitChecks * EST).toFixed(2) } }),
 				...(reference && { reference: true })
 			},
 			binding: {

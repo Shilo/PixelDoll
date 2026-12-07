@@ -362,3 +362,22 @@ test('accepting a move quotes equipment without interrupting a character switch'
 		images
 	});
 });
+
+test('keeping a Move waits for running work and saves the reviewed candidate once', async () => {
+	const args = {
+		characterId: 'rig-one',
+		moveId: 'wave',
+		candidateId: await candidateIdOf(candidate)
+	};
+	studio.moveReviewBlocked
+		.mockReturnValueOnce('directionsSheet.waitForGeneration')
+		.mockReturnValue('');
+	studio.loadProject.mockResolvedValue({
+		rec: { manifest: { rig: { baseItem: 'body' }, items: [] } },
+		project: {}
+	});
+	await expect(reviewActions.accept_new_move(args, signal())).resolves.toMatchObject({
+		data: { moveId: 'wave', outcome: 'saved' }
+	});
+	expect(studio.saveReviewedMove).toHaveBeenCalledExactlyOnceWith('rig-one', candidate, true);
+});

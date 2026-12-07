@@ -235,6 +235,8 @@ export interface Draft {
 	log: (string | LoggedMessage)[];
 	acceptedAt?: string;
 	activityScope?: string;
+	/** The caller chose explicit review even when all automated checks pass. */
+	explicitReview?: true;
 	/** Standing source captured for each independently drawn view of an implicit dress plan. */
 	standingInputs?: ItemStandingInputs;
 	/** Padding of an accepted item's canvas, reused when editing frozen move frames. */

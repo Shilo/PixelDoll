@@ -5,7 +5,7 @@ import { LocalizedError } from '../../lib/message.ts';
 import { cellHash } from '../../lib/rig/rig.ts';
 import { loadProject, type StoredProject } from '../../lib/store/project.ts';
 import { get } from '../../lib/store/db.ts';
-import { doc, openingProjectId, store } from '../state.svelte.ts';
+import { doc, openingProjectId, setupWorkBlock, store } from '../state.svelte.ts';
 import {
 	asDrawn,
 	discardState,
@@ -19,7 +19,7 @@ import { stateGenerationSource } from '../stateGenerationSource.ts';
 import { stateJointFitTarget } from '../stateJointFit.ts';
 import { refreshStateAttempts } from '../stateJobs.svelte.ts';
 import { stateAttempts } from '../stateRecovery.ts';
-import { ready } from './activity.ts';
+import { ready, waitForDecision } from './activity.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -31,7 +31,7 @@ import {
 import { planEvidence, type SheetCell } from './evidence.ts';
 
 const JOINTS =
-	'Saving does not measure joints for a State an AI app made. After accept_new_state, fit_state_joints buys that measurement (paid); until then, worn items that follow a joint and have no frames for it stay hidden on it. An item whose follow mode is off needs pose_equipment on the State.';
+	'Keeping starts any joint fitting still covered by the original approval. Use fit_state_joints for any remaining joint fit, or pose_equipment on this State for an item whose follow mode is off.';
 
 /** Whether the saved State still has drawn facings without joints, so fit_state_joints has work. Null when unreadable. */
 async function jointFitNeeded(characterId: string, stateId: string) {
@@ -97,6 +97,16 @@ async function candidateIdOf(review: StateReview) {
 		review.views.map(async ({ direction, image }) => [direction, await cellHash(image)])
 	);
 	return sha256(stableStringify({ token: review.token, views, missing: review.missing }));
+}
+
+export async function stateActivityCandidate(characterId: string, attempt: StateAttempt) {
+	try {
+		return await candidateIdOf(await reviewOf(characterId, attempt));
+	} catch (error) {
+		if (error instanceof AgentError && (error.code === 'not_ready' || error.code === 'not_found'))
+			return undefined;
+		throw error;
+	}
 }
 
 const review_new_state: ToolHandler = async (args, signal, session) => {
@@ -174,8 +184,9 @@ const review_new_state: ToolHandler = async (args, signal, session) => {
 	};
 };
 
-const accept_new_state: ToolHandler = async (args, signal, session) => {
+const accept_new_state: ToolHandler = async (args, signal, session, clientName) => {
 	await ready(signal);
+	await waitForDecision(args.waitSeconds, signal, () => setupWorkBlock() === 'running');
 	const { characterId, stateId, attempt } = await ownAttempt(args, session);
 	const review = await reviewOf(characterId, attempt);
 	if ((await candidateIdOf(review)) !== args.candidateId)
@@ -195,6 +206,15 @@ const accept_new_state: ToolHandler = async (args, signal, session) => {
 		if (error instanceof LocalizedError) throw new AgentError(error.message, 'busy');
 		throw error;
 	}
+	const { startReviewedFit } = await import('./paid/index.ts');
+	const fitting = await startReviewedFit(
+		attempt.scope,
+		'stateFit',
+		{ characterId, stateId },
+		signal,
+		session,
+		clientName
+	);
 	return {
 		data: {
 			saved: true,
@@ -203,7 +223,8 @@ const accept_new_state: ToolHandler = async (args, signal, session) => {
 			dropped: review.missing,
 			grounded: args.grounded !== false,
 			jointFitNeeded: await jointFitNeeded(characterId, stateId),
-			joints: JOINTS
+			joints: JOINTS,
+			...(fitting && { fitting })
 		}
 	};
 };

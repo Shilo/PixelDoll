@@ -35,7 +35,8 @@ import {
 	reconcilePaidActivity,
 	recordFixDecision,
 	requireDraftOwner,
-	revokePaidSession
+	revokePaidSession,
+	startReviewedFit
 } from '../../src/studio/automation/paid/index.ts';
 
 const fixture = vi.hoisted(() => ({
@@ -217,7 +218,7 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 				characterId: 'rig-fixture',
 				name: 'Fixture',
 				purpose: message('desktop.generationPurpose.character', { character: 'Fixture' }),
-				maximum: 2,
+				maximum: 2 + Number(args.fitAllowance ?? 0),
 				tier: 0,
 				...(kind === 'equipment'
 					? { moveId: 'walk', targetId: 'hat', price: { generations: 1, directions: ['south'] } }
@@ -225,12 +226,16 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 							price: {
 								generations: 1,
 								...(fixture.warnings && { warnings: ['Fit warning'] }),
-								...(kind === 'move' && { model: fixture.model })
+								...(kind === 'move' && { model: fixture.model }),
+								...(typeof args.fitAllowance === 'number' && {
+									itemsAfterReview: { itemIds: ['hat'], generations: args.fitAllowance }
+								})
 							}
 						}),
 				start: fixture.start,
 				...(kind === 'move' || kind === 'equipment'
 					? {
+							moveId: 'walk',
 							admit: fixture.admit,
 							moveSpecs: (activityScope: string) => [{ id: 'walk', activityScope }]
 						}
@@ -734,6 +739,7 @@ describe('desktop paid tools', () => {
 	test('reviews and runs paid-attempt options only for the owning connection', async () => {
 		const { activityId } = await stoppedAttempt();
 		fixture.review.reviewPaidAttempt.mockResolvedValue({ data: { activityId, options: [] } });
+		fixture.reviewMoveRecovery.mockResolvedValueOnce({});
 		fixture.review.runFreeChoice.mockResolvedValue({ data: { started: true } });
 		fixture.review.downloadPaidChoice.mockResolvedValue({ data: { status: 'started' } });
 		for (const tool of [
@@ -2098,6 +2104,58 @@ describe('desktop paid tools', () => {
 			run({ expectedQuote: (warning.data as { quote: string }).quote, acceptWarnings: true })
 		).resolves.toMatchObject({ data: { started: true } });
 	});
+
+	test.each([1, 2])(
+		'reviewed Move fitting stays within its original allowance of %s',
+		async (fitAllowance) => {
+			await approve();
+			fixture.start.mockImplementationOnce(async (start) => {
+				fixture.jobs.push({
+					id: 'body',
+					activityScope: start!.receipt!.activityId,
+					label: 'Body Move',
+					method: 'POST',
+					endpoint: '/animate-with-skeleton-v3',
+					params: {},
+					inputs: [],
+					requestHash: 'body',
+					attempts: 1,
+					nextAt: 0,
+					createdAt: 1,
+					state: 'done',
+					submittedAt: 1,
+					gens: 2,
+					usd: 0,
+					jobs: []
+				});
+			});
+			const { data } = await paidTools.add_move(
+				{ action: 'walk', fitAllowance, requestId: crypto.randomUUID() },
+				signal(),
+				'client-a'
+			);
+			const { activityId } = data as { activityId: string };
+			await vi.waitFor(() => expect(fixture.start).toHaveBeenCalledOnce());
+			// The mocked body start has an observed two-generation charge. It cannot start fitting before the keep.
+			await vi.waitFor(async () =>
+				expect((await paidActivity('client-a', [activityId])).agentWork).toContainEqual(
+					expect.objectContaining({ outcome: 'stopped' })
+				)
+			);
+			const target = { characterId: 'rig-fixture', moveId: 'walk' };
+			const result = await startReviewedFit(activityId, 'equipment', target, signal(), 'client-a');
+			if (fitAllowance === 1) {
+				expect(result).toMatchObject({ started: false, status: 'price_above_cap' });
+				expect(fixture.start).toHaveBeenCalledOnce();
+			} else {
+				expect(result).toMatchObject({ started: true, maxGenerations: 2 });
+				expect(fixture.start).toHaveBeenCalledTimes(2);
+			}
+			expect(
+				await startReviewedFit(activityId, 'equipment', target, signal(), 'client-a')
+			).toBeUndefined();
+		}
+	);
 
 	test('changes to the plan while approval is pending leave the budget untouched', async () => {
 		const args = { action: 'walk', requestId: fixtureId(406) };

@@ -56,6 +56,36 @@ const reviewRequest = {
 	arguments: { characterId: 'rig-hero', clipId: 'walk', review: true, imageIndex: 0 }
 };
 
+test('shrinks a large frame sheet in the same reply without changing the requested page', async () => {
+	const sheet = review(4, ['east', 'west'], [0, 1, 2]);
+	vi.mocked(encodeSheet).mockClear();
+	vi.mocked(encodeSheet).mockResolvedValueOnce('A'.repeat(120_000)).mockResolvedValueOnce('png');
+	const result = await mcpResult({ data: { evidence: [{}] }, images: [sheet] }, reviewRequest);
+	expect(encodeSheet).toHaveBeenNthCalledWith(2, sheet.page, expect.any(Number), []);
+	expect(vi.mocked(encodeSheet).mock.calls[1][1]).toBeLessThan(1);
+	expect(result.content[1]).toMatchObject({ type: 'image', data: 'png' });
+	expect(JSON.parse((result.content[0] as { text: string }).text).imageDelivery).toMatchObject({
+		status: 'delivered',
+		imageIndex: 0,
+		nextImageIndex: null
+	});
+});
+
+test('delivers both item views in one PNG', async () => {
+	const worn = review(2, ['east'], [0]);
+	vi.mocked(encodeSheet).mockResolvedValueOnce('combined');
+	const response = await mcpResult(
+		{ data: { evidence: [{}, {}] }, images: [image, worn] },
+		{ name: 'inspect_item', arguments: {} }
+	);
+	expect(encodeSheet).toHaveBeenLastCalledWith(image.page, 1, [worn.page]);
+	expect(response.content[1]).toMatchObject({ data: 'combined' });
+	expect(JSON.parse((response.content[0] as { text: string }).text).imageDelivery).toMatchObject({
+		status: 'delivered',
+		nextImageIndex: null
+	});
+});
+
 test('names a smaller request for the same review: scale first, then frames, then directions', () => {
 	// imageIndex stays, so the retry asks for the same page; the fraction keeps headroom for the retried response's text.
 	const target = { characterId: 'rig-hero', clipId: 'walk', review: true, imageIndex: 0 };
@@ -147,12 +177,13 @@ test('reports delivered, partial and omitted sheets with paging and text-only tr
 	expect(later.note).toMatch(/renumber/);
 });
 
-test('a sheet too large for the response is omitted in the primary result with a smaller request', async () => {
-	vi.mocked(encodeSheet).mockResolvedValueOnce('a'.repeat(200 * 1024));
+test('a sheet still too large after shrinking is omitted in the primary result with a smaller request', async () => {
+	vi.mocked(encodeSheet).mockResolvedValue('a'.repeat(200 * 1024));
 	const result = await mcpResult(
 		{ data: { characterId: 'rig-hero', evidence: [{}] }, images: [review(4, ['south'], [0, 1])] },
 		reviewRequest
 	);
+	vi.mocked(encodeSheet).mockReset();
 	expect(result.isError).toBeUndefined();
 	expect(result.content).toHaveLength(1);
 	const primary = JSON.parse((result.content[0] as { text: string }).text);

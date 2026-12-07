@@ -15,6 +15,7 @@ const attempt = { id: 'angry', token: 'attempt', scope: 'paid:state' };
 
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-state' },
+	setupWorkBlock: () => undefined,
 	openingProjectId: () => undefined,
 	store: { project: {} }
 }));
@@ -33,8 +34,14 @@ vi.mock('../../src/studio/stateRecovery.ts', () => ({ stateAttempts: () => [atte
 vi.mock('../../src/studio/stateJointFit.ts', () => ({ stateJointFitTarget: async () => null }));
 vi.mock('../../src/studio/stateJobs.svelte.ts', () => ({ refreshStateAttempts: async () => {} }));
 vi.mock('../../src/studio/stateGenerationSource.ts', () => ({ stateGenerationSource: () => null }));
-vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
-vi.mock('../../src/studio/automation/paid/index.ts', () => ({ requireDraftOwner: async () => {} }));
+vi.mock('../../src/studio/automation/activity.ts', async (original) => ({
+	...(await original<typeof import('../../src/studio/automation/activity.ts')>()),
+	ready: async () => {}
+}));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({
+	requireDraftOwner: async () => {},
+	startReviewedFit: async () => undefined
+}));
 vi.mock('../../src/studio/stateGeneration.ts', async (original) => ({
 	...(await original<typeof import('../../src/studio/stateGeneration.ts')>()),
 	pendingState: async () => structuredClone(fixture.review),

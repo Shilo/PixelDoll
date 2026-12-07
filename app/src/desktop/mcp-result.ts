@@ -45,8 +45,38 @@ export async function mcpResult(result: ToolResult, request: DeliveryRequest): P
 	if (!fits({ content: [describe(0, 'size_limit', 0.5)] })) return tooLarge();
 
 	let data: string;
+	const combine = request.name === 'inspect_item' && images.length > 1;
+	const shrink = combine || request.name === 'render_frames' || request.name === 'inspect_item';
+	const pages = combine ? images.slice(1).map(({ page }) => page) : [];
+	const delivered = combine ? images.length : 1;
+	const preview = (data: string, fraction = 1): McpResult => ({
+		content: [
+			fraction === 1
+				? describe(delivered, 'one_image_per_response')
+				: text(
+						withImageDelivery(result.data, {
+							...imageDelivery({ request, data: result.data, images, delivered }),
+							scaleFraction: fraction
+						})
+					),
+			{ type: 'image', mimeType: 'image/png', data }
+		]
+	});
 	try {
-		data = await encodeSheet(images[0].page);
+		data = combine
+			? await encodeSheet(images[0].page, 1, pages)
+			: await encodeSheet(images[0].page);
+		let response = preview(data);
+		if (fits(response)) return response;
+		if (shrink) {
+			const room = Math.max(1, MAX_RESULT_BYTES - (size(response) - data.length));
+			let fraction = Math.min(0.9, Math.sqrt(room / data.length) * 0.9);
+			for (let attempt = 0; attempt < 7; attempt++, fraction *= 0.65) {
+				data = await encodeSheet(images[0].page, fraction, pages);
+				response = preview(data, fraction);
+				if (fits(response)) return response;
+			}
+		}
 	} catch {
 		console.warn('PixelDoll could not encode an MCP preview.');
 		return mcpError(
@@ -56,11 +86,8 @@ export async function mcpResult(result: ToolResult, request: DeliveryRequest): P
 			)
 		);
 	}
-	const png: Content = { type: 'image', mimeType: 'image/png', data };
-	const preview: McpResult = { content: [describe(1, 'one_image_per_response'), png] };
-	if (fits(preview)) return preview;
 	// What the PNG may use once the rest of the response is counted.
-	const room = MAX_RESULT_BYTES - (size(preview) - data.length);
+	const room = MAX_RESULT_BYTES - (size(preview(data)) - data.length);
 	return { content: [describe(0, 'size_limit', Math.max(0, room) / data.length)] };
 }
 
