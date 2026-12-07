@@ -399,4 +399,43 @@ Confirmed as stated: 136 tools, 164KB minified, the largest definitions, 1,969 b
 
 ## 9. Outcomes
 
-One line per finding once the debate with the coordinating session settles it (accepted, rejected or changed).
+Settled with the coordinating session on 2026-12-07 (one round; it checked the code citations at `30d9ad71f`). Where an outcome differs from the finding's row in section 4, the outcome wins. The coordinating session implements; Phases 4 and 5 and K33 still wait for the owner.
+
+- K1: accepted.
+- K2: accepted.
+- K3: changed. Launch argument and Settings override as proposed. `clientInfo` is only the fallback for hand-written configs, and an unknown client gets Full, not Compact, because Compact's proxies are unproven. I conceded for launch and asked to revisit once Compact passes the kill criterion, since Full on an unknown upfront client costs accuracy on weak models (R12), not only tokens.
+- K4: accepted.
+- K5: changed. VS Code's snippet gets Compact now. The 120-tool gate on Full waits for the narrow Phase 4, which is what brings the count down. Conceded.
+- K6: accepted.
+- K7: accepted.
+- K8: changed. Orphan hints and tail journeys accepted. My reading of `activity.ts:243` was incomplete: the branch covers a paused queue or a follower tab. Paused gets a `resume_queue` hint; a follower tab keeps the message to the user. Conceded.
+- K9: changed. Accepted: a no-change reply of at most 150 bytes and progress notifications during waits. The wait cap becomes 50 s for Codex and unknown clients and 110 s for the rest (under the broker's 120 s limit), not 600 s: I could not show that Claude Code or OpenCode render progress during a held call. MCP Tasks deferred until a target client declares the extension in a live session. Conceded, with a request to record client capabilities in the Phase 3 live round.
+- K10: accepted.
+- K11: changed. Dry runs leave the default hints and descriptions. One mention stays for comparing options, and `quoteDetail full` stays reachable. Agreed.
+- K12: accepted.
+- K13: accepted.
+- K14: accepted.
+- K15: changed. One hint by default, a second only for a real fork, and the requestId sentence goes. "Send why once per connection" rejected: the first copy is lost when the client compacts, and replies would depend on connection history. The first hint keeps a why of about 80 characters. Conceded.
+- K16: accepted as a wide allowlist of meaningful falsy fields in `presentResult`, with a unit test per field.
+- K17: accepted.
+- K18: split. `set_item_follow` with `itemIds` accepted. `create_item` with `items` deferred: it would rework receipts, the duplicate guard and replay in the paid module to save about four calls per outfit. Conceded. For several pieces the hints should point at `estimate_costs` then `request_budget`, or `budgetGenerations` on the first start, never one dry run per piece.
+- K19: accepted.
+- K20: changed. Only explicit denials count toward the lockout; two still lock. A timeout, dismissal or client cancel does not count, and the request falls back to the next answer route in the AI app (local page plus OS notification), one pending request at a time. My fallback to the PixelDoll window was rejected, correctly: the window is optional by owner policy. Conceded.
+- K21: accepted. The 2,048 byte self-limit stays for clients other than Claude Code. The coordinating session writes and tests the text.
+- K22: accepted, moved to the front of the order with K20.
+- K23: accepted.
+- K24: accepted at low confidence: `ttlMs` 300,000 with private scope (0 was the library default, not a choice).
+- K25: accepted.
+- K26: accepted.
+- K27: accepted, no change needed.
+- K28: accepted. The coordinating session adds the unit test for a lost reply followed by a dry run and a start under a new requestId.
+- K29: accepted.
+- K30: accepted. The control approval moves inside the decision call.
+- K31: accepted. Swap `list_characters` for `inspect_item` only after K12 lands.
+- K32: accepted.
+- K33: forwarded to the owner as a decision. The coordinating session leans: (a) intended, (b) check the handlers, (c) intended because cloud deletes propagate.
+- K34: accepted, no change.
+- Phase 5: go with the five changes in section 6 and the K3 fallback above; the kill criterion is adopted. Needs the owner's approval.
+- Phase 4: go for the narrow list in section 6 (118 definitions). Needs the owner's approval.
+- Handoff corrections 1 to 9 (section 7): accepted.
+- Order: the Phase 3 live round first, then K20 and K22, then the order in section 6.
