@@ -3,7 +3,7 @@ PixelDoll dresses pixel-art game characters in swappable, frame-aligned equipmen
 1. Call pixeldoll_overview first: open character, connection, budget, tools and recipes.
 2. Get ids from list_characters and inspect_character. Never invent ids. Errors list the valid values.
 3. render_frames is free and read-only, also for the demo. To edit the demo, copy_demo_character. Call open_character before editing.
-4. Directions: front = south, back = north, left = west, right = east. Omit move for the standing pose (or the first move).
+4. Directions: front = south, back = north, left = west, right = east. Omit clipId for the standing pose (or the first move).
 5. Paid work (create_character, create_item, add_move, pose_equipment and similar): dryRun true for the price, request_budget when listed, then the same call with expectedQuote and the dry run's requestId. On quote_changed, start with the new quote; on warnings_required, add acceptWarnings true only after the user agrees. Follow the activityId with get_activity. If a start reply is lost, repeat that start with the same requestId; never re-price to recover. If an outcome is unknown, never resend. After reconnecting, never cancel or restart running work.
 6. Review before accepting: inspect_item for drafts, render_frames review true for moves. Accept only after imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio.
 7. Export with export_character, delivery folder when listed or picker. Only delivery verified is complete; for started, tell the user to check downloads.

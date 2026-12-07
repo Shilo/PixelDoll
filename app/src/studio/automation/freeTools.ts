@@ -104,7 +104,9 @@ import {
 	noOpenCharacter,
 	checkAbort,
 	isEditableCharacter,
+	pageAfter,
 	planOutfit,
+	playbackIndexOf,
 	readOnlyDemo,
 	unknownSlot,
 	type Json,
@@ -165,7 +167,7 @@ async function renderReview(
 	const id = typeof args.characterId === 'string' && args.characterId ? args.characterId : doc.id;
 	if (!id) throw noOpenCharacter();
 	const { project, record } = await readSavedCharacter(id);
-	const candidate = reviewFor(record, String(args.move));
+	const candidate = reviewFor(record, String(args.clipId));
 	const p = await withReview(project, candidate),
 		move = candidate.spec.id;
 	checkAbort(signal);
@@ -184,7 +186,7 @@ async function renderReview(
 		]
 	});
 	return {
-		data: { characterId: id, move, review: await reviewOf(candidate), evidence, defects },
+		data: { characterId: id, clipId: move, review: await reviewOf(candidate), evidence, defects },
 		images
 	};
 }
@@ -272,7 +274,7 @@ const moveOf = (p: Project, id: unknown) => {
 	const move = moves.find((m) => m.id === (id ?? DEFAULT_MOVE)) ?? (id ? undefined : moves[0]);
 	if (!move)
 		throw new AgentError(
-			`No move "${String(id)}". Moves: ${moves
+			`No Move or State "${String(id)}". Clips: ${moves
 				.map((m) => (m.id === DEFAULT_MOVE ? `${m.id} (standing pose)` : m.id))
 				.join(', ')}. Use add_move for a new one.`,
 			'not_found'
@@ -707,16 +709,13 @@ export const freeTools: Record<string, ToolHandler> = {
 		if (!(await refreshProjects()))
 			throw new AgentError('PixelDoll could not read the saved characters.', 'not_ready');
 		checkAbort(signal);
-		const projects = store.projects;
-		const cursor = args.cursor;
-		const start = cursor === undefined ? 0 : projects.findIndex(({ id }) => id === cursor) + 1;
-		if (cursor !== undefined && start === 0)
-			throw new AgentError(
-				'The character list changed. Start again without a cursor.',
-				'not_found'
-			);
-		const end = start + Number(args.limit ?? 50);
-		const page = projects.slice(start, end);
+		const { page, nextCursor } = pageAfter(
+			store.projects,
+			({ id }) => id,
+			args.cursor,
+			Number(args.limit ?? 50),
+			'character list'
+		);
 		return {
 			data: {
 				open: doc.id,
@@ -731,7 +730,7 @@ export const freeTools: Record<string, ToolHandler> = {
 						facts: (p.facts ?? null) as Json
 					};
 				}),
-				nextCursor: end < projects.length ? page.at(-1)!.id : null
+				nextCursor
 			}
 		};
 	},
@@ -824,10 +823,10 @@ export const freeTools: Record<string, ToolHandler> = {
 			view: m.rig.view ?? null,
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
 			// Every view render_frames can show: these move ids in these directions.
-			moveIds: m.rig.animations.map((a) => a.id),
-			mountSeatOffsets: DIRECTIONS.flatMap((facing) => {
-				const offset = availableMountSeat(m.rig, facing);
-				return offset ? [{ facing, ...offset }] : [];
+			clipIds: m.rig.animations.map((a) => a.id),
+			mountSeatOffsets: DIRECTIONS.flatMap((direction) => {
+				const offset = availableMountSeat(m.rig, direction);
+				return offset ? [{ direction, ...offset }] : [];
 			}),
 			swatches: Object.keys(SWATCHES),
 			addMove: moveAvailability,
@@ -846,7 +845,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		};
 		if (args.images !== true) return { data };
 		checkAbort(signal);
-		const move = moveOf(p, args.move);
+		const move = moveOf(p, args.clipId);
 		// Drawn as Play mode and every export show the character: joint follow fills item gaps.
 		const { images, evidence, defects } = frameSheet(followView(p), {
 			move: move.id,
@@ -901,7 +900,7 @@ export const freeTools: Record<string, ToolHandler> = {
 					: `No item "${String(itemId)}" on character "${c!.id}".`,
 				'not_found'
 			);
-		const move = moveOf(p, args.move),
+		const move = moveOf(p, args.clipId),
 			dirs = dirsOf(p, args.directions),
 			frames = args.frames as number[] | undefined,
 			scale = Number(args.scale ?? 4);
@@ -1003,7 +1002,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				outfit = settleHands(p.manifest, { ...outfit, ...previews, ...drafts }, previewHand).items;
 			}
 		}
-		const move = moveOf(p, args.move);
+		const move = moveOf(p, args.clipId);
 		// Drawn as Play mode and every export show the character: joint follow fills item gaps.
 		const { images, evidence, defects } = frameSheet(followView(p), {
 			move: move.id,
@@ -1016,7 +1015,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		return {
 			data: {
 				characterId: c.id,
-				move: move.id,
+				clipId: move.id,
 				playback: move.frames,
 				loop: move.loop,
 				loopIntent: move.moveLoop ?? null,
@@ -1308,21 +1307,21 @@ export const freeTools: Record<string, ToolHandler> = {
 		if (!wardrobeItem(manifest, item))
 			throw new AgentError('Layer order can be adjusted for saved Wardrobe items.', 'unsupported');
 		const clip = manifest.rig.animations.find(({ id }) => id === args.clipId);
-		const facing = manifest.rig.directions.find(({ id }) => id === args.facing)?.id;
+		const facing = manifest.rig.directions.find(({ id }) => id === args.direction)?.id;
 		const slot = manifest.slots.find(({ id }) => id === item.slot);
 		if (!clip || !facing || !slot)
 			throw new AgentError(
-				'Choose an available item, clip and facing from inspect_character.',
+				'Choose an available item, clipId and direction from inspect_character.',
 				'not_found'
 			);
-		const onlyFacing = args.onlyFacing === true;
+		const onlyFacing = args.onlyDirection === true;
 		const context = {
 			characterId: id,
 			itemId: item.id,
 			slot: slot.id,
 			clipId: clip.id,
-			facing,
-			onlyFacing
+			direction: facing,
+			onlyDirection: onlyFacing
 		};
 		const revision = doc.rev;
 		const orderRevision = await sha256(
@@ -1388,8 +1387,9 @@ export const freeTools: Record<string, ToolHandler> = {
 			data: {
 				...context,
 				step,
-				playbackFrame,
-				playbackFacing: crossing.facing,
+				// The saved frame (cell) as render_frames numbers it, where the change shows.
+				visibleFrame: clip.frames[playbackFrame]?.cell ?? null,
+				visibleDirection: crossing.facing,
 				changed: true,
 				saved:
 					persistence.saved &&
@@ -1402,10 +1402,13 @@ export const freeTools: Record<string, ToolHandler> = {
 		await ready(signal);
 		const { id, project } = editing(args.characterId);
 		const rig = project.manifest.rig;
-		const facing = DIRECTIONS.find((direction) => direction === args.facing);
+		const facing = DIRECTIONS.find((direction) => direction === args.direction);
 		const before = facing && availableMountSeat(rig, facing);
 		if (!facing || !before)
-			throw new AgentError('Choose a facing from inspect_character.mountSeatOffsets.', 'not_found');
+			throw new AgentError(
+				'Choose a direction from inspect_character.mountSeatOffsets.',
+				'not_found'
+			);
 		const after = { x: Number(args.x), y: Number(args.y) };
 		if (!validMountSeatOffset(after))
 			throw new AgentError(
@@ -1416,7 +1419,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				checkAbort(signal);
 				if (storedRig && !availableMountSeat(storedRig, facing))
 					throw new AgentError(
-						'That facing is no longer available. Inspect the character again.',
+						'That direction is no longer available. Inspect the character again.',
 						'not_found'
 					);
 			});
@@ -1424,7 +1427,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			return {
 				data: {
 					characterId: id,
-					facing,
+					direction: facing,
 					offset: { ...offset },
 					automatic: offset.x === 0 && offset.y === 0,
 					saved: true
@@ -1514,10 +1517,10 @@ export const freeTools: Record<string, ToolHandler> = {
 		checkAbort(signal);
 		const { id, project } = editingSaved(args.characterId);
 		const clipId = moveOf(project, args.sourceClipId).id;
-		const frame = Number(args.frame);
+		const cell = Number(args.frame);
 		const source = stateCaptureSource(project.manifest, clipId);
-		const cell = source?.move.frames[frame]?.cell;
-		if (!source || cell === undefined || !source.drawn.some(({ id }) => source.cells[id]?.[cell]))
+		const frame = source ? playbackIndexOf(source.move, cell) : -1;
+		if (!source || frame < 0 || !source.drawn.some(({ id }) => source.cells[id]?.[cell]))
 			throw new AgentError('Choose a frame with saved body artwork in the source clip.', 'invalid');
 		const destination = stateId(String(args.name));
 		if (!destination) throw new AgentError('Choose a State name.');
@@ -1561,8 +1564,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				characterId: id,
 				stateId: destination,
 				sourceClipId: clipId,
-				frame,
-				cell,
+				frame: cell,
 				saved: true
 			}
 		};

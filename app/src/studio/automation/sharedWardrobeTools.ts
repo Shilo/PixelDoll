@@ -6,6 +6,7 @@ import {
 	AgentError,
 	checkAbort,
 	noOpenCharacter,
+	pageAfter,
 	type Json,
 	type ToolHandler
 } from './contract.ts';
@@ -157,15 +158,12 @@ const ids = (value: unknown, key: string) => {
 	return value;
 };
 
-/** A bounded page request. The schema enforces the same bounds; a direct caller gets the same clear refusal. */
-function page(args: Record<string, unknown>) {
-	const offset = args.offset ?? 0;
-	if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0)
-		throw new AgentError('input.offset must be a whole number of candidates to skip.');
+/** A bounded page size. The schema enforces the same bounds; a direct caller gets the same clear refusal. */
+function pageLimit(args: Record<string, unknown>) {
 	const limit = args.limit ?? DEFAULT_LIMIT;
 	if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT)
 		throw new AgentError(`input.limit must be a whole number from 1 to ${MAX_LIMIT}.`);
-	return { offset, limit };
+	return limit;
 }
 
 export const sharedWardrobeTools: Record<string, ToolHandler> = {
@@ -174,7 +172,7 @@ export const sharedWardrobeTools: Record<string, ToolHandler> = {
 	async list_shared_items(args, signal) {
 		await ready(signal);
 		const characterId = reading(args.characterId);
-		const { offset, limit } = page(args);
+		const limit = pageLimit(args);
 		const slot = typeof args.slot === 'string' ? args.slot : undefined;
 		if (slot !== undefined && !store.project!.manifest.slots.some((s) => s.id === slot))
 			throw new AgentError(
@@ -187,23 +185,28 @@ export const sharedWardrobeTools: Record<string, ToolHandler> = {
 		const compatible = listed.filter((entry) => entry.fit !== 'remake');
 		const offered =
 			slot === undefined ? compatible : compatible.filter((entry) => entry.item.slot === slot);
+		const { page, nextCursor } = pageAfter(
+			offered,
+			({ sourceId, item }) => `${sourceId}/${item.id}`,
+			args.cursor,
+			limit,
+			'shared item list'
+		);
 		const active = await activePreviewIds();
 		const candidatesPage = await Promise.all(
-			offered.slice(offset, offset + limit).map(async (entry) => {
+			page.map(async (entry) => {
 				const candidateId = await sharedCandidateId(entry);
 				return candidateSummary(entry, active.get(entry.item.slot), candidateId);
 			})
 		);
-		const nextOffset = offset + candidatesPage.length;
 		checkAbort(signal);
 		return {
 			data: {
 				characterId,
 				candidates: candidatesPage,
 				total: offered.length,
-				offset,
 				limit,
-				nextOffset: nextOffset < offered.length ? nextOffset : null,
+				nextCursor,
 				unavailable: listed.length - compatible.length,
 				previews: Array.from(active, ([slot, candidateId]) => ({ slot, candidateId }))
 			}

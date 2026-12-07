@@ -361,7 +361,9 @@ test('Studio errors that are not about the model refuse the call', async () => {
 		)
 	);
 	await expect(create({ dryRun: true })).rejects.toMatchObject({ code: 'needs_user' });
-	await expect(create({ dryRun: true, frame: 3 })).rejects.toThrow(/frame from 0 to 0/);
+	await expect(create({ dryRun: true, frame: 3 })).rejects.toThrow(
+		/Choose a frame of "default" as render_frames numbers it: 0\./
+	);
 	await expect(create({ dryRun: true, model: 'legacy' })).rejects.toThrow(/Choose a State model/);
 });
 

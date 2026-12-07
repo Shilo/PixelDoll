@@ -142,7 +142,7 @@ test('activity outcomes lead to review, the new character or recovery without re
 		}),
 		expect.objectContaining({
 			tool: 'render_frames',
-			args: { characterId: 'rig-1', review: true, move: 'jump' }
+			args: { characterId: 'rig-1', review: true, clipId: 'jump' }
 		}),
 		expect.objectContaining({ tool: 'open_character', args: { characterId: 'rig-2' } }),
 		expect.objectContaining({
@@ -750,7 +750,7 @@ test('a paid State leads to its review, its decision and the saved State, or fre
 	expect(steps('saved')).toEqual([
 		expect.objectContaining({
 			tool: 'render_frames',
-			args: { characterId: 'rig-1', move: 'angry' }
+			args: { characterId: 'rig-1', clipId: 'angry' }
 		})
 	]);
 	expect(tools(steps('failed'))).toEqual(['discard_state']);
@@ -768,7 +768,7 @@ test('a paid State leads to its review, its decision and the saved State, or fre
 	).toEqual([
 		expect.objectContaining({
 			tool: 'render_frames',
-			args: { characterId: 'rig-1', move: 'angry' }
+			args: { characterId: 'rig-1', clipId: 'angry' }
 		})
 	]);
 });
@@ -824,7 +824,10 @@ test('an item fix in review leads to review_item_fix, then decide_item_fix, then
 	expect(
 		nextSteps('decide_item_fix', reviewed, { characterId: 'rig-1', moveId: 'walk' }, all)
 	).toEqual([
-		expect.objectContaining({ tool: 'render_frames', args: { characterId: 'rig-1', move: 'walk' } })
+		expect.objectContaining({
+			tool: 'render_frames',
+			args: { characterId: 'rig-1', clipId: 'walk' }
+		})
 	]);
 	// A discarded fix offers another try, priced again only if the user wants it.
 	const discarded = {

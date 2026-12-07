@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest';
-import { validate, type JsonSchema } from '../../src/studio/automation/contract.ts';
+import {
+	playbackIndexOf,
+	validate,
+	type JsonSchema
+} from '../../src/studio/automation/contract.ts';
 
 test('the validator enforces pattern, minItems and uniqueItems', () => {
 	const schema: JsonSchema = {
@@ -19,4 +23,12 @@ test('the validator enforces pattern, minItems and uniqueItems', () => {
 	expect(() => validate(schema, { directions: ['south', 'south'] })).toThrow(
 		'input.directions may not repeat an entry'
 	);
+});
+
+test('a frame is the saved cell render_frames shows, found at its first playback position', () => {
+	// A ping-pong move plays cells 0, 1, 2, 1: cell 2 is the third playback entry and cell 3 is never shown.
+	const move = { frames: [0, 1, 2, 1].map((cell) => ({ cell })) };
+	expect(playbackIndexOf(move, 2)).toBe(2);
+	expect(playbackIndexOf(move, 1)).toBe(1);
+	expect(playbackIndexOf(move, 3)).toBe(-1);
 });

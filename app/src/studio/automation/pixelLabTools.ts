@@ -71,7 +71,10 @@ export const pixelLabTools: Record<string, ToolHandler> = {
 				'PixelDoll is not connected to PixelLab. Ask the user to connect their account.',
 				'needs_user'
 			);
-		const offset = args.offset === undefined ? 0 : Number(args.offset),
+		// PixelLab pages by offset; the cursor carries it as an opaque string like the other list tools.
+		if (args.cursor !== undefined && !/^[1-9]\d*$/.test(String(args.cursor)))
+			throw new AgentError('input.cursor must be the nextCursor of the previous page.');
+		const offset = args.cursor === undefined ? 0 : Number(args.cursor),
 			limit = args.limit === undefined ? PAGE : Number(args.limit);
 		let page;
 		try {
@@ -112,9 +115,8 @@ export const pixelLabTools: Record<string, ToolHandler> = {
 			data: {
 				request: NO_POST,
 				total,
-				offset,
 				characters,
-				nextOffset: next < total && rows.length ? next : null
+				nextCursor: next < total && rows.length ? String(next) : null
 			}
 		};
 	},

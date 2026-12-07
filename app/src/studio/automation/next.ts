@@ -80,7 +80,7 @@ const OWNED_REVIEWS = new Set(['item', 'state', 'equipment']);
 function show(characterId: string | undefined, extra: Data = {}): NextStep {
 	return {
 		tool: 'render_frames',
-		why: `See the result as a PNG (free, read-only). Omit move for the standing pose, or the first move when there is none. ${DIRECTION_WORDS} ${SEE_ART}`,
+		why: `See the result as a PNG (free, read-only). Omit clipId for the standing pose, or the first move when there is none. ${DIRECTION_WORDS} ${SEE_ART}`,
 		args: { ...(characterId ? { characterId } : {}), ...extra }
 	};
 }
@@ -353,7 +353,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 	const stateId = str(data.stateId);
 	if (tool === 'fit_state_joints' && characterId && stateId) {
 		if (data.saved === true || data.nothingToMeasure === true)
-			return [show(characterId, { move: stateId })];
+			return [show(characterId, { clipId: stateId })];
 		if (data.checksRunning === true)
 			return [
 				{
@@ -420,7 +420,7 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 			why: `Review the new State beside its source, then accept_state with its candidateId, or discard_state. ${REVIEW_ART}`,
 			args: { characterId, stateId }
 		};
-	if (entry.outcome === 'saved') return show(characterId, { move: stateId });
+	if (entry.outcome === 'saved') return show(characterId, { clipId: stateId });
 	if (entry.outcome === 'failed')
 		return {
 			tool: 'discard_state',
@@ -443,7 +443,7 @@ function stateFitSteps(entry: Data, characterId: string): NextStep[] | undefined
 	if (entry.outcome === 'saved')
 		return [
 			{
-				...show(characterId, { move: stateId }),
+				...show(characterId, { clipId: stateId }),
 				why: `See the State with the outfit. Worn items that follow a joint show on it; an item whose follow mode is off, or that looks misplaced, needs its own frames: pose_equipment with its itemId (inspect_character items) and moveId ${stateId}, paid. ${SEE_ART}`
 			}
 		];
@@ -463,7 +463,7 @@ function stateFitSteps(entry: Data, characterId: string): NextStep[] | undefined
 			: '';
 		return [
 			{
-				...show(characterId, { move: stateId }),
+				...show(characterId, { clipId: stateId }),
 				why: `No usable joints were measured for this State${gates ? ` (${gates})` : ''}, so items without frames for it stay hidden on it. Tell the user why; do not resend the fit. To show an item on it, pose_equipment with its itemId and moveId ${stateId} gives it its own frames (paid). ${SEE_ART}`
 			}
 		];
@@ -532,7 +532,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 			steps.push({
 				tool: 'render_frames',
 				why: `Review the new move, then accept_move or discard_move with its candidateId. ${REVIEW_ART}`,
-				args: { characterId, review: true, ...(move ? { move } : {}) }
+				args: { characterId, review: true, ...(move ? { clipId: move } : {}) }
 			});
 		else if (
 			outcome === 'review' &&
@@ -577,7 +577,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 				args: { characterId, itemId: entry.itemId! }
 			});
 		else if (outcome === 'saved' && characterId)
-			steps.push(show(characterId, move ? { move } : {}));
+			steps.push(show(characterId, move ? { clipId: move } : {}));
 		else if (
 			(outcome === 'failed' || outcome === 'canceled') &&
 			moveStopped &&
@@ -762,7 +762,7 @@ export function nextSteps(
 						}
 					]
 				: []),
-			show(characterId, { move: data.stateId })
+			show(characterId, { clipId: data.stateId })
 		];
 	else if (tool === 'review_item_fix' && str(data.candidateId) && characterId)
 		steps = [
@@ -779,7 +779,7 @@ export function nextSteps(
 		];
 	else if (tool === 'decide_item_fix' && characterId)
 		steps = [
-			show(characterId, str(data.moveId) ? { move: data.moveId! } : {}),
+			show(characterId, str(data.moveId) ? { clipId: data.moveId! } : {}),
 			...(data.outcome === 'discarded' && str(data.itemId) && str(data.moveId)
 				? [
 						{

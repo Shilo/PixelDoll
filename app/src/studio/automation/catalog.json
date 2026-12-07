@@ -31,7 +31,7 @@
 				},
 				"cursor": {
 					"type": "string",
-					"maxLength": 200,
+					"maxLength": 500,
 					"description": "The nextCursor from the previous response. Omit for the first page."
 				}
 			},
@@ -91,9 +91,9 @@
 					"minimum": 0,
 					"description": "With images true, return only the PNG at this zero-based index in evidence. Omit for all browser sheets or the first MCP sheet."
 				},
-				"move": {
+				"clipId": {
 					"type": "string",
-					"description": "Move for the sheet (default \"default\", the standing pose).",
+					"description": "A Move or State id from inspect_character clipIds. The sheet shows it with images true. Default: the standing pose.",
 					"maxLength": 200
 				},
 				"scale": {
@@ -135,19 +135,28 @@
 					"description": "Draft id from get_activity. Requires characterId.",
 					"maxLength": 200
 				},
-				"move": {
+				"clipId": {
 					"type": "string",
-					"description": "Move to show (default \"default\").",
+					"description": "A Move or State id from inspect_character clipIds. Default: the standing pose.",
 					"maxLength": 200
 				},
 				"directions": {
 					"type": "array",
 					"items": {
 						"type": "string",
-						"description": "Direction id",
-						"maxLength": 20
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
 					},
-					"maxItems": 8
+					"maxItems": 8,
+					"uniqueItems": true
 				},
 				"frames": {
 					"type": "array",
@@ -196,9 +205,9 @@
 					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
 					"maxLength": 200
 				},
-				"move": {
+				"clipId": {
 					"type": "string",
-					"description": "Move id from inspect_character moveIds. Omit for the standing pose (\"default\"), or the first move if the character has none.",
+					"description": "A Move or State id from inspect_character clipIds. Omit for the standing pose, or the first move when there is none.",
 					"maxLength": 200
 				},
 				"directions": {
@@ -379,10 +388,10 @@
 	{
 		"name": "adjust_item_layer_order",
 		"title": "Adjust item layer order",
-		"description": "Inspect the layers a saved Wardrobe item can cross in a clip and facing. Omit step to inspect. To move one overlapping layer forward or backward, use the returned revision as expectedRevision with the same context. The adjustment applies to the item's category. Set onlyFacing to true to restrict changes to the selected facing.",
+		"description": "Inspect the layers a saved Wardrobe item can cross in a clip and direction. Omit step to inspect. To move one overlapping layer forward or backward, use the returned revision as expectedRevision with the same context. The adjustment applies to the item's category. Set onlyDirection true to change only that direction. The result names visibleFrame and visibleDirection, where the change shows.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["characterId", "itemId", "clipId", "facing"],
+			"required": ["characterId", "itemId", "clipId", "direction"],
 			"properties": {
 				"characterId": {
 					"type": "string",
@@ -399,12 +408,20 @@
 					"minLength": 1,
 					"maxLength": 200
 				},
-				"facing": {
+				"direction": {
 					"type": "string",
-					"minLength": 1,
-					"maxLength": 20
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					]
 				},
-				"onlyFacing": {
+				"onlyDirection": {
 					"type": "boolean",
 					"description": "True for this facing. Defaults to all facings."
 				},
@@ -526,7 +543,7 @@
 		"description": "Save the open character's test-mount seat offset for one facing. Mirrored facings have separate offsets. Engine exports include these whole-pixel adjustments. Set x and y to zero to restore Automatic for that facing.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["characterId", "facing", "x", "y"],
+			"required": ["characterId", "direction", "x", "y"],
 			"properties": {
 				"characterId": {
 					"type": "string",
@@ -534,9 +551,9 @@
 					"minLength": 1,
 					"maxLength": 200
 				},
-				"facing": {
+				"direction": {
 					"type": "string",
-					"description": "Facing from inspect_character.mountSeatOffsets.",
+					"description": "A direction from inspect_character mountSeatOffsets.",
 					"enum": [
 						"south",
 						"south-east",
@@ -708,9 +725,10 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
-				"offset": {
-					"type": "integer",
-					"minimum": 0
+				"cursor": {
+					"type": "string",
+					"maxLength": 500,
+					"description": "The nextCursor of the previous page. Omit for the first page."
 				},
 				"limit": {
 					"type": "integer",
@@ -764,7 +782,7 @@
 					"type": "string",
 					"description": "ID from a list_trash entry with kind character.",
 					"minLength": 1,
-					"maxLength": 128
+					"maxLength": 200
 				}
 			},
 			"additionalProperties": false
@@ -882,7 +900,7 @@
 					"type": "string",
 					"description": "ID from a list_trash entry with kind items, move, or outfit.",
 					"minLength": 1,
-					"maxLength": 128
+					"maxLength": 200
 				},
 				"characterId": {
 					"type": "string",
@@ -1007,7 +1025,7 @@
 				"expectedStepId": {
 					"type": "string",
 					"description": "The stepId from inspect_character.history.undo. Omit to undo the latest step.",
-					"maxLength": 100,
+					"maxLength": 200,
 					"minLength": 1
 				}
 			},
@@ -1038,7 +1056,7 @@
 				"expectedStepId": {
 					"type": "string",
 					"description": "The stepId from inspect_character.history.redo. Omit to redo the latest undone step.",
-					"maxLength": 100,
+					"maxLength": 200,
 					"minLength": 1
 				}
 			},
@@ -1346,7 +1364,7 @@
 				"candidateId": {
 					"type": "string",
 					"description": "The candidateId from inspect_item for this draft.",
-					"maxLength": 80,
+					"maxLength": 200,
 					"minLength": 1
 				}
 			},
@@ -1382,7 +1400,7 @@
 				"candidateId": {
 					"type": "string",
 					"description": "The candidateId from inspect_item. Required for a draft in review.",
-					"maxLength": 80,
+					"maxLength": 200,
 					"minLength": 1
 				}
 			},
@@ -1536,7 +1554,7 @@
 				"redraw": {
 					"type": "string",
 					"description": "Id of a saved move to redraw (inspect_character moves).",
-					"maxLength": 60
+					"maxLength": 200
 				},
 				"startFrom": {
 					"type": "object",
@@ -1560,11 +1578,20 @@
 					"type": "array",
 					"items": {
 						"type": "string",
-						"description": "Direction id",
-						"maxLength": 20
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
 					},
 					"maxItems": 8,
-					"description": "For redraw, choose independently drawn directions to redraw. Omit or pass [] for all. Mirrored directions follow their source."
+					"description": "For redraw, choose independently drawn directions to redraw. Omit or pass [] for all. Mirrored directions follow their source.",
+					"uniqueItems": true
 				},
 				"loop": {
 					"type": "boolean",
@@ -1634,7 +1661,7 @@
 				"moveId": {
 					"type": "string",
 					"description": "Saved move id from inspect_character.",
-					"maxLength": 60
+					"maxLength": 200
 				},
 				"fix": {
 					"type": "string",
@@ -1710,12 +1737,12 @@
 				"moveId": {
 					"type": "string",
 					"description": "The move id reported by add_move.",
-					"maxLength": 60
+					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
 					"description": "The candidateId from render_frames (review true).",
-					"maxLength": 40
+					"maxLength": 200
 				}
 			},
 			"required": ["moveId", "candidateId", "characterId"],
@@ -1745,12 +1772,12 @@
 				"moveId": {
 					"type": "string",
 					"description": "The move id reported by add_move.",
-					"maxLength": 60
+					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
 					"description": "The candidateId from render_frames (review true).",
-					"maxLength": 40
+					"maxLength": 200
 				}
 			},
 			"required": ["moveId", "candidateId", "characterId"],
@@ -1771,10 +1798,10 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
-				"offset": {
-					"type": "integer",
-					"minimum": 0,
-					"maximum": 1000000
+				"cursor": {
+					"type": "string",
+					"maxLength": 500,
+					"description": "The nextCursor of the previous page. Omit for the first page."
 				},
 				"limit": {
 					"type": "integer",
@@ -1870,7 +1897,7 @@
 				"standingStateId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 128,
+					"maxLength": 200,
 					"description": "State to evaluate as the standing artwork. Omit to inspect the archive's default."
 				},
 				"itemOffset": {
@@ -2046,7 +2073,7 @@
 				"planId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 36
+					"maxLength": 200
 				}
 			},
 			"required": ["characterId", "linkedAt", "planId"],
@@ -2076,13 +2103,23 @@
 					"type": "string",
 					"enum": ["png", "gif"]
 				},
-				"move": {
+				"clipId": {
 					"type": "string",
-					"maxLength": 100
+					"description": "A Move or State id from inspect_character clipIds. Default: the first move for a GIF, the standing pose for a PNG.",
+					"maxLength": 200
 				},
 				"direction": {
 					"type": "string",
-					"maxLength": 32
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					]
 				},
 				"scale": {
 					"type": "integer",
@@ -2121,9 +2158,10 @@
 					"minLength": 1,
 					"maxLength": 100
 				},
-				"offset": {
-					"type": "integer",
-					"minimum": 0
+				"cursor": {
+					"type": "string",
+					"maxLength": 500,
+					"description": "The nextCursor of the previous page. Omit for the first page."
 				},
 				"limit": {
 					"type": "integer",
@@ -2156,7 +2194,7 @@
 				"candidateId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 200
 				}
 			},
 			"required": ["characterId", "candidateId"],
@@ -2185,7 +2223,7 @@
 				"candidateId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 200
 				},
 				"acknowledgeFit": {
 					"type": "string",
@@ -2218,7 +2256,7 @@
 				"cursor": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 500
 				},
 				"limit": {
 					"type": "integer",
@@ -2252,12 +2290,12 @@
 				"batchId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 200
 				},
 				"scale": {
 					"type": "integer",
@@ -2378,7 +2416,7 @@
 				"planId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 200
 				}
 			},
 			"required": ["planId"],
@@ -2441,12 +2479,12 @@
 				"batchId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 200
 				},
 				"dryRun": {
 					"type": "boolean"
@@ -2491,12 +2529,12 @@
 				"batchId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 300
+					"maxLength": 200
 				}
 			},
 			"required": ["characterId", "batchId", "candidateId"],
@@ -2636,7 +2674,7 @@
 					"type": "string",
 					"description": "candidateId from review_state.",
 					"minLength": 64,
-					"maxLength": 64
+					"maxLength": 200
 				}
 			},
 			"required": ["characterId", "stateId", "candidateId"],
@@ -2736,7 +2774,7 @@
 					"type": "string",
 					"description": "candidateId from review_item_fix.",
 					"minLength": 64,
-					"maxLength": 64
+					"maxLength": 200
 				},
 				"decision": {
 					"type": "string",
@@ -3057,7 +3095,7 @@
 				"reviewId": {
 					"type": "string",
 					"minLength": 64,
-					"maxLength": 64
+					"maxLength": 200
 				}
 			},
 			"required": ["activityId", "characterId", "reviewId"],

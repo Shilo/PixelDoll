@@ -188,6 +188,27 @@ export function errorData(e: unknown): {
 	return { error: FAILED, code: 'failed' };
 }
 
+/** The first playback position that shows a saved frame (cell). Agents name a frame by its cell everywhere, as
+ *  render_frames shows it, while Studio's State tools take a playback position. -1 when no playback entry shows it. */
+export const playbackIndexOf = (move: { frames: readonly { cell: number }[] }, cell: unknown) =>
+	move.frames.findIndex((frame) => frame.cell === cell);
+
+/** One page of a list after `cursor`, the key of the last entry the previous page returned. A list that changed so the
+ *  cursor is gone is refused instead of skipping or repeating entries. */
+export function pageAfter<T>(
+	list: readonly T[],
+	key: (entry: T) => string,
+	cursor: unknown,
+	limit: number,
+	what: string
+) {
+	const start = cursor === undefined ? 0 : list.findIndex((entry) => key(entry) === cursor) + 1;
+	if (cursor !== undefined && start === 0)
+		throw new AgentError(`The ${what} changed. Start again without a cursor.`, 'not_found');
+	const page = list.slice(start, start + limit);
+	return { page, nextCursor: start + limit < list.length ? key(page.at(-1)!) : null };
+}
+
 export function checkAbort(signal: AbortSignal) {
 	if (signal.aborted) throw new AgentError('The call was canceled.', 'canceled');
 }

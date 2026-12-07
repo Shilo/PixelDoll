@@ -86,9 +86,8 @@ test('lists free candidates with their fit and leaves out items that need a new 
 		characterId: 'rig-open',
 		unavailable: 1,
 		total: 3,
-		offset: 0,
 		limit: 20,
-		nextOffset: null,
+		nextCursor: null,
 		candidates: [
 			{
 				candidateId: await candidateId(copy),
@@ -122,40 +121,40 @@ test('lists free candidates with their fit and leaves out items that need a new 
 	});
 });
 
-test('pages candidates by offset and limit with a bounded page', async () => {
+test('pages candidates by cursor and limit with a bounded page', async () => {
 	const items = Array.from({ length: 25 }, (_, i) => shared(`item-${i}`, 'copy'));
 	state.refreshShared.mockResolvedValue(items);
+	type Page = { candidates: { candidateId: string }[]; nextCursor: string | null };
 
-	const first = await sharedWardrobeTools.list_shared_items({}, signal());
-	expect(first.data).toMatchObject({ total: 25, offset: 0, limit: 20, nextOffset: 20 });
-	expect((first.data as unknown as { candidates: unknown[] }).candidates).toHaveLength(20);
+	const first = (await sharedWardrobeTools.list_shared_items({}, signal())).data as unknown as Page;
+	expect(first).toMatchObject({ total: 25, limit: 20, nextCursor: expect.any(String) });
+	expect(first.candidates).toHaveLength(20);
 
-	const second = await sharedWardrobeTools.list_shared_items({ offset: 20 }, signal());
-	expect(second.data).toMatchObject({ total: 25, offset: 20, limit: 20, nextOffset: null });
-	const secondPage = (second.data as unknown as { candidates: { candidateId: string }[] })
-		.candidates;
-	expect(secondPage).toHaveLength(5);
-	expect(secondPage[0].candidateId).toBe(await candidateId(items[20]));
+	const second = (
+		await sharedWardrobeTools.list_shared_items({ cursor: first.nextCursor }, signal())
+	).data as unknown as Page;
+	expect(second).toMatchObject({ total: 25, limit: 20, nextCursor: null });
+	expect(second.candidates).toHaveLength(5);
+	expect(second.candidates[0].candidateId).toBe(await candidateId(items[20]));
 
-	const middle = await sharedWardrobeTools.list_shared_items({ offset: 5, limit: 3 }, signal());
-	expect(middle.data).toMatchObject({ total: 25, offset: 5, limit: 3, nextOffset: 8 });
+	const small = (await sharedWardrobeTools.list_shared_items({ limit: 3 }, signal()))
+		.data as unknown as Page;
+	const middle = await sharedWardrobeTools.list_shared_items(
+		{ cursor: small.nextCursor, limit: 3 },
+		signal()
+	);
 	expect(middle.data).toMatchObject({
 		candidates: [
-			{ candidateId: await candidateId(items[5]) },
-			{ candidateId: await candidateId(items[6]) },
-			{ candidateId: await candidateId(items[7]) }
+			{ candidateId: await candidateId(items[3]) },
+			{ candidateId: await candidateId(items[4]) },
+			{ candidateId: await candidateId(items[5]) }
 		]
 	});
 
-	const beyond = await sharedWardrobeTools.list_shared_items({ offset: 40 }, signal());
-	expect(beyond.data).toMatchObject({
-		total: 25,
-		offset: 40,
-		nextOffset: null,
-		candidates: []
-	});
-
-	for (const bad of [{ offset: -1 }, { offset: 1.5 }, { limit: 0 }, { limit: 31 }])
+	await expect(
+		sharedWardrobeTools.list_shared_items({ cursor: 'gone' }, signal())
+	).rejects.toMatchObject({ code: 'not_found', message: expect.stringContaining('Start again') });
+	for (const bad of [{ limit: 0 }, { limit: 31 }])
 		await expect(sharedWardrobeTools.list_shared_items(bad, signal())).rejects.toMatchObject({
 			code: 'invalid'
 		});

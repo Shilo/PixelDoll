@@ -118,7 +118,14 @@ const review_state: ToolHandler = async (args, signal, session) => {
 		stateId,
 		candidateId: await candidateIdOf(review),
 		prompt: review.description ?? null,
-		source: { clipId: review.source.clip, frame: review.source.frame },
+		// The saved frame (cell) as render_frames numbers it, not Studio's playback position.
+		source: {
+			clipId: review.source.clip,
+			frame:
+				project.manifest.rig.animations.find(({ id }) => id === review.source.clip)?.frames[
+					review.source.frame
+				]?.cell ?? null
+		},
 		// Saving drops these facings and their mirrors; a missing facing is never bought again here.
 		missing: review.missing,
 		// Moved back onto the source's ground line, as Studio's review shows them.

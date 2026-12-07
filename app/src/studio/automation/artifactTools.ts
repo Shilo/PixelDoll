@@ -229,14 +229,14 @@ export const saveShareMedia: ToolHandler = async (args, signal, _session, client
 		throw new AgentError('Choose a declared direction for this character.', 'not_found');
 	const clips = playbackClips(project.manifest.rig.animations);
 	const clip =
-		args.move === undefined
+		args.clipId === undefined
 			? format === 'gif'
 				? clips.find(
 						(clip) => clip.kind === 'move' && canAnimateShare(availability, clip.key, direction)
 					)
 				: (clips.find((clip) => clip.id === 'standing' && clip.kind === 'state') ?? clips[0])
-			: (clips.find((clip) => clip.key === args.move) ??
-				clips.find((clip) => clip.id === args.move));
+			: (clips.find((clip) => clip.key === args.clipId) ??
+				clips.find((clip) => clip.id === args.clipId));
 	if (!clip)
 		throw new AgentError(
 			'No matching State or Move is available. Inspect the open character for its playback clips.',
@@ -265,7 +265,7 @@ export const saveShareMedia: ToolHandler = async (args, signal, _session, client
 			result: 'saved',
 			characterId,
 			format,
-			move: clip.id,
+			clipId: clip.id,
 			direction,
 			scale,
 			...saved,

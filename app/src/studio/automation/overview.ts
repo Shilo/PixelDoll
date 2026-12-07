@@ -55,17 +55,17 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles, once per piece the user named. A held item needs a set-up rig (inspect_character rigSetup.hasMeasuredRig). Outcome saved: it passed checks and is saved, and worn if its slot was empty (inspect_item itemId shows worn; otherwise set_outfit). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
 		animate: `add_move (action is a template: idle, walk, run, slash for a melee swing, hurt, death or cast; for anything else, such as shooting a bow, omit action and describe it in prompt; describe body motion only, never worn or held items, or they are painted into the body) ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each item in equipmentToPose, one at a time (paid, same steps) -> export`,
-		fix: `render_frames the move to find the facing -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: review_item_fix -> decide_item_fix keep or discard with its candidateId. Only whole item layers, never single pixels or the body. Never use add_move redraw or create_item to fix one item`,
+		fix: `render_frames the move to find the direction -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: review_item_fix -> decide_item_fix keep or discard with its candidateId. Only whole item layers, never single pixels or the body. Never use add_move redraw or create_item to fix one item`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
 		...(has('create_state') && {
-			state: `create_state ${start} until outcome review -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames move stateId`
+			state: `create_state ${start} until outcome review -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames clipId stateId`
 		}),
 		...(has('set_color') && {
 			recolor:
 				'inspect_character section colors (owner is the item or body each material colors; items list their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:; for a shade like dark red, a #rrggbb darker than its color) -> render_frames to show it -> save_outfit to keep the look'
 		}),
-		capture: `render_frames characterId, optional move (omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
+		capture: `render_frames characterId, optional clipId (a Move or State; omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
 		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery === 'folder' ? '. Omit delivery to save to the approved folder; use picker only when the user asks to choose a location' : `${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker`}; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads`
 	};
 }

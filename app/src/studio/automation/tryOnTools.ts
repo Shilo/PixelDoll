@@ -15,6 +15,7 @@ import {
 	AgentError,
 	checkAbort,
 	noOpenCharacter,
+	pageAfter,
 	type Json,
 	type ToolHandler
 } from './contract.ts';
@@ -121,21 +122,17 @@ const list_try_on_candidates: ToolHandler = async (args, signal) => {
 	const all = batches.flatMap((batch) =>
 		batch.candidates.map((candidate) => ({ batch, candidate }))
 	);
-	const rawCursor = args.cursor;
-	if (rawCursor !== undefined && typeof rawCursor !== 'string')
-		throw new AgentError(
-			'input.cursor must be a candidate id from the previous response.',
-			'invalid'
-		);
-	const start =
-		rawCursor === undefined ? 0 : all.findIndex(({ candidate }) => candidate.id === rawCursor) + 1;
-	if (rawCursor !== undefined && start === 0)
-		throw new AgentError('The try-on list changed. Start again without a cursor.', 'not_found');
 	const requested = Number(args.limit ?? DEFAULT_LIMIT);
 	const limit = Number.isInteger(requested)
 		? Math.min(CANDIDATE_LIMIT, Math.max(1, requested))
 		: DEFAULT_LIMIT;
-	const page = all.slice(start, start + limit);
+	const { page, nextCursor } = pageAfter(
+		all,
+		({ candidate }) => candidate.id,
+		args.cursor,
+		limit,
+		'try-on list'
+	);
 	const candidates = await Promise.all(
 		page.map(async ({ batch, candidate }) =>
 			summary(batch, candidate, await finishReadiness(batch, candidate))
@@ -147,7 +144,7 @@ const list_try_on_candidates: ToolHandler = async (args, signal) => {
 			characterId,
 			total: all.length,
 			candidates,
-			nextCursor: start + limit < all.length ? page.at(-1)!.candidate.id : null
+			nextCursor
 		}
 	};
 };

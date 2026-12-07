@@ -218,7 +218,7 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 	const inspected = data(await runTool(client, 'inspect_character', { characterId: demo.id }));
 	const renderArgs = {
 		characterId: demo.id,
-		move: inspected.moves[0].id,
+		clipId: inspected.moves[0].id,
 		directions: [inspected.directions[0].id],
 		frames: [0],
 		scale: 1
@@ -522,7 +522,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const inspected = data(await runTool(a, 'inspect_character', { characterId: demo.id }));
 	const renderArgs = {
 		characterId: demo.id,
-		move: inspected.moves[0].id,
+		clipId: inspected.moves[0].id,
 		directions: [inspected.directions[0].id],
 		frames: [0],
 		scale: 1
@@ -541,7 +541,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const copiedWardrobe = data(await runTool(a, 'inspect_character', { characterId }));
 	const wizardHat = copiedWardrobe.items.find(({ name }) => name === 'Wizard hat');
 	assert(wizardHat, 'The copied demo has the Wizard hat used to test overlapping layers.');
-	const layerArgs = { characterId, itemId: wizardHat.id, clipId: 'default', facing: 'south', onlyFacing: true };
+	const layerArgs = { characterId, itemId: wizardHat.id, clipId: 'default', direction: 'south', onlyDirection: true };
 	const order = data(await runTool(a, 'adjust_item_layer_order', layerArgs));
 	assert(order.behind || order.ahead, 'The Wizard hat overlaps at least one other layer.');
 	const step = order.behind ? 'backward' : 'forward';
@@ -549,7 +549,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const stepped = data(await runTool(b, 'adjust_item_layer_order', shift));
 	assert.equal(stepped.saved, true);
 	assert.equal(stepped.changed, true);
-	assert.equal(stepped.playbackFacing, layerArgs.facing);
+	assert.equal(stepped.visibleDirection, layerArgs.direction);
 	errorMatching(await runTool(b, 'adjust_item_layer_order', shift), /layer order changed/i);
 	const shiftedOrder = data(await runTool(a, 'adjust_item_layer_order', layerArgs));
 	assert.equal(shiftedOrder.position, order.position + (step === 'backward' ? -1 : 1));
@@ -595,7 +595,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const afterFollow = data(await runTool(a, 'inspect_character', { characterId }));
 	assert.deepEqual(afterFollow.items.find(({ id }) => id === held.id).follow, hiddenFollow);
 	const itemInspection = data(await runTool(a, 'inspect_item', {
-		characterId, itemId: held.id, move: 'walk', directions: ['south'], frames: [0], scale: 1
+		characterId, itemId: held.id, clipId: 'walk', directions: ['south'], frames: [0], scale: 1
 	}));
 	assert.deepEqual(itemInspection.follow, hiddenFollow);
 	cdp = await f.attach();
@@ -840,13 +840,13 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			assert.equal(selection.saved, true);
 			assert.equal(selection.candidates[0].clip, idleClip.id);
 			const seat = data(await runTool(b, 'set_mount_seat', {
-				characterId: direct.characterId, facing: 'south', x: 3, y: -2
+				characterId: direct.characterId, direction: 'south', x: 3, y: -2
 			}));
 			assert.equal(seat.saved, true);
 			assert.deepEqual(seat.offset, { x: 3, y: -2 });
 			const adjusted = data(await runTool(b, 'inspect_character', { characterId: direct.characterId }));
-			assert.deepEqual(adjusted.mountSeatOffsets.find(({ facing }) => facing === 'south'),
-				{ facing: 'south', x: 3, y: -2 });
+			assert.deepEqual(adjusted.mountSeatOffsets.find(({ direction }) => direction === 'south'),
+				{ direction: 'south', x: 3, y: -2 });
 		} finally {
 			if (previousCharacter) data(await runTool(b, 'open_character', { characterId: previousCharacter }));
 		}
@@ -935,7 +935,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		try {
 			data(await runTool(b, 'open_character', { characterId: direct.characterId }));
 			const reset = data(await runTool(b, 'set_mount_seat', {
-				characterId: direct.characterId, facing: 'south', x: 0, y: 0
+				characterId: direct.characterId, direction: 'south', x: 0, y: 0
 			}));
 			assert.equal(reset.automatic, true);
 		} finally {
@@ -988,7 +988,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			assert.equal(trashedItem.movedToTrash, true);
 			assert.equal(trashedItem.itemId, selected.id);
 			const trash = data(await runTool(b, 'list_trash'));
-			assert(trash.entries.some(({ id, projectId }) => id === trashedItem.trashId && projectId === direct.characterId));
+			assert(trash.entries.some(({ id, characterId }) => id === trashedItem.trashId && characterId === direct.characterId));
 			const withoutItem = await readWardrobe();
 			assert(!withoutItem.items.some(({ id }) => id === selected.id));
 			assert.equal(withoutItem.categories.find(({ slot }) => slot === equipped.slot)?.worn, null);
@@ -1273,7 +1273,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		details: 'Short brown hair, brown eyes, round face',
 		bodySize,
 		directions: 'four',
-		requestId: 'desktop-test-character',
+		requestId: '00000000-0000-4000-8000-0000000000d1',
 		acceptWarnings: true
 	};
 	const quote = data(await runTool(b, 'create_character', { ...create, dryRun: true }));
@@ -1541,7 +1541,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 
 	data(await runTool(observer, 'open_character', { characterId }));
 	const capture = data(await runTool(observer, 'capture_state', {
-		characterId, sourceClipId: renderArgs.move, frame: 0, name: 'Fixture starting pose'
+		characterId, sourceClipId: renderArgs.clipId, frame: 0, name: 'Fixture starting pose'
 	}));
 	assert.equal(capture.saved, true);
 	assert.equal(capture.stateId, 'fixture-starting-pose');
@@ -1556,7 +1556,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(moveQuote.startFrom, moveFromState.startFrom);
 	assert.match(moveQuote.quote, /^[a-f0-9]{64}$/);
 	assert.equal(data(await runTool(observer, 'add_move', {
-		...moveFromState, expectedQuote: '0'.repeat(64)
+		...moveFromState, requestId: randomUUID(), expectedQuote: '0'.repeat(64)
 	})).status, 'quote_changed');
 	assert.equal(cdp.mocks.creates, 2);
 	assert.deepEqual(cdp.mocks.unexpected, [], 'State capture and Move quoting sent no provider requests.');
@@ -1578,7 +1578,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(cdp.mocks.unexpected, [], 'Rig setup quoting sent no provider requests.');
 	t.diagnostic('MCP quoted rig setup and refused a mismatched quote before provider work.');
 
-	const stateFrames = { ...renderArgs, characterId, move: capture.stateId };
+	const stateFrames = { ...renderArgs, characterId, clipId: capture.stateId };
 	const statePng = async () => {
 		const result = await runTool(observer, 'render_frames', stateFrames);
 		data(result);
@@ -1619,7 +1619,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(trashed.characterId, characterId);
 	assert(!data(await runTool(observer, 'list_characters')).characters.some(({ id }) => id === characterId));
 	const trash = data(await runTool(observer, 'list_trash'));
-	assert(trash.entries.some(({ id, projectId }) => id === trashed.trashId && projectId === characterId));
+	assert(trash.entries.some(({ id, characterId: owner }) => id === trashed.trashId && owner === characterId));
 	const recoveredCharacter = data(await runTool(observer, 'restore_character_from_trash', { trashId: trashed.trashId }));
 	assert.equal(recoveredCharacter.characterId, characterId);
 	assert.equal(recoveredCharacter.copied, false);

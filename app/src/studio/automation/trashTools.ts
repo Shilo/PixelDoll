@@ -17,27 +17,37 @@ import {
 	trashWardrobeSelection
 } from '../state.svelte.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
+import {
+	AgentError,
+	checkAbort,
+	pageAfter,
+	type ToolHandler,
+	type ToolResult
+} from './contract.ts';
 
 const list_trash: ToolHandler = async (args, signal) => {
 	await ready(signal);
 	const entries = await readDeleted();
 	checkAbort(signal);
-	const offset = Number(args.offset ?? 0);
-	const limit = Number(args.limit ?? 25);
-	const page = entries.slice(offset, offset + limit);
+	const { page, nextCursor } = pageAfter(
+		entries,
+		({ id }) => id,
+		args.cursor,
+		Number(args.limit ?? 25),
+		'Trash'
+	);
 	return {
 		data: {
 			entries: page.map(({ id, kind, projectId, name, context, deletedAt }) => ({
 				id,
 				kind,
-				projectId,
+				characterId: projectId,
 				name: name.slice(0, 160),
 				context: context.slice(0, 160),
 				deletedAt
 			})),
 			total: entries.length,
-			nextOffset: offset + page.length < entries.length ? offset + page.length : null
+			nextCursor
 		}
 	};
 };

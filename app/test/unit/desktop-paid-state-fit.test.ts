@@ -425,7 +425,7 @@ test('next prices the fit after accept_state, then shows the State, saves finish
 		)
 	).toEqual([
 		['fit_state_joints', { characterId, stateId: 'angry', dryRun: true }],
-		['render_frames', { characterId, move: 'angry' }]
+		['render_frames', { characterId, clipId: 'angry' }]
 	]);
 	expect(
 		nextSteps('accept_state', args, { ...saved, jointFitNeeded: false }, all).map(
@@ -452,7 +452,7 @@ test('next prices the fit after accept_state, then shows the State, saves finish
 	expect(activity('saved')).toEqual([
 		expect.objectContaining({
 			tool: 'render_frames',
-			args: { characterId, move: 'angry' },
+			args: { characterId, clipId: 'angry' },
 			why: expect.stringMatching(/follow a joint.*pose_equipment with its itemId/)
 		})
 	]);
@@ -489,7 +489,7 @@ test('finished checks save at no charge without a budget, and running checks are
 	expect(fixture.authorize).not.toHaveBeenCalled();
 	expect(fixture.records.size).toBe(0);
 	expect(nextSteps('fit_state_joints', args, data as Json, () => true)).toEqual([
-		expect.objectContaining({ tool: 'render_frames', args: { characterId, move: 'angry' } })
+		expect.objectContaining({ tool: 'render_frames', args: { characterId, clipId: 'angry' } })
 	]);
 
 	fixture.measure.mockClear();
@@ -504,7 +504,7 @@ test('finished checks save at no charge without a budget, and running checks are
 	fixture.target.mockResolvedValue({ stateId: 'angry', views: [], fitted: ['south'] });
 	const nothing = (await fit({ dryRun: true })).data as Json;
 	expect(nextSteps('fit_state_joints', args, nothing, () => true)).toEqual([
-		expect.objectContaining({ tool: 'render_frames', args: { characterId, move: 'angry' } })
+		expect.objectContaining({ tool: 'render_frames', args: { characterId, clipId: 'angry' } })
 	]);
 });
 

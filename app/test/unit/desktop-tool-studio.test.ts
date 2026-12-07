@@ -344,7 +344,7 @@ test('mount seat edits target one facing and carry cancellation to the write', a
 		({ id }) => id !== 'north-east'
 	);
 	project.manifest.rig.mountSeatOffsets = { 'north-east': { x: 2, y: -1 } };
-	const args = { characterId, facing: 'north-east', x: 0, y: 0 };
+	const args = { characterId, direction: 'north-east', x: 0, y: 0 };
 	vi.spyOn(db, 'get').mockResolvedValue({ id: characterId, manifest: project.manifest });
 	const inspected = await callTool(
 		'inspect_character',
@@ -352,7 +352,7 @@ test('mount seat edits target one facing and carry cancellation to the write', a
 		new AbortController().signal
 	);
 	expect(inspected.data).toMatchObject({
-		mountSeatOffsets: expect.arrayContaining([{ facing: 'north-east', x: 2, y: -1 }])
+		mountSeatOffsets: expect.arrayContaining([{ direction: 'north-east', x: 2, y: -1 }])
 	});
 	const controller = new AbortController();
 	saveMountSeatOffsets.mockImplementationOnce(async (_id, _changes, check) => {
@@ -371,7 +371,7 @@ test('mount seat edits target one facing and carry cancellation to the write', a
 	).resolves.toMatchObject({
 		data: {
 			characterId,
-			facing: 'north-east',
+			direction: 'north-east',
 			offset: { x: 0, y: 0 },
 			automatic: true,
 			saved: true
@@ -537,21 +537,27 @@ test('make_frame_room names the item draft that holds the frame and the step tha
 	expect(makeRoomFor).not.toHaveBeenCalled();
 });
 
-test('layer order binds a step to the inspected outfit, clip and facing', async () => {
+test('layer order binds a step to the inspected outfit, clip and direction', async () => {
 	const { manifest } = await openDemoFixture();
 	const characterId = (doc.id = 'rig-other');
 	const item = manifest.items.find(({ slot }) => slot === 'head')!;
-	const args = { characterId, itemId: item.id, clipId: 'walk', facing: 'south', onlyFacing: false };
+	const args = {
+		characterId,
+		itemId: item.id,
+		clipId: 'walk',
+		direction: 'south',
+		onlyDirection: false
+	};
 	itemLayerPosition.mockReturnValue({ position: 2, count: 3 });
 	itemLayerNeighbors.mockReturnValue({
 		behind: { itemId: 'hair', name: 'Hair', slot: 'hair', back: false, frame: 0, facing: 'east' }
 	});
 	const signal = new AbortController().signal;
 	const preview = () => callTool('adjust_item_layer_order', args, signal);
-	const edit = (expectedRevision: string, facing = args.facing) =>
+	const edit = (expectedRevision: string, direction = args.direction) =>
 		callTool(
 			'adjust_item_layer_order',
-			{ ...args, facing, expectedRevision, step: 'backward' },
+			{ ...args, direction, expectedRevision, step: 'backward' },
 			signal
 		);
 	const first = await preview();
@@ -580,8 +586,8 @@ test('layer order binds a step to the inspected outfit, clip and facing', async 
 		data: {
 			...args,
 			step: 'backward',
-			playbackFrame: 0,
-			playbackFacing: 'east',
+			visibleFrame: 0,
+			visibleDirection: 'east',
 			changed: true,
 			saved: true
 		}
@@ -671,14 +677,14 @@ test('Trash discovery returns only summaries and character restore returns the s
 				{
 					id: entry.id,
 					kind: 'character',
-					projectId: 'rig-old',
+					characterId: 'rig-old',
 					name: 'Adventurer',
 					context: '',
 					deletedAt: entry.deletedAt
 				}
 			],
 			total: 1,
-			nextOffset: null
+			nextCursor: null
 		}
 	});
 	restoreDeletedCharacter.mockResolvedValue({
@@ -705,10 +711,12 @@ test('Trash discovery returns only summaries and character restore returns the s
 		{ ...entry, id: 'recently-deleted:older' }
 	]);
 	await expect(callTool('list_trash', { limit: 1 }, signal)).resolves.toMatchObject({
-		data: { entries: [{ id: entry.id }], total: 2, nextOffset: 1 }
+		data: { entries: [{ id: entry.id }], total: 2, nextCursor: entry.id }
 	});
-	await expect(callTool('list_trash', { offset: 1, limit: 1 }, signal)).resolves.toMatchObject({
-		data: { entries: [{ id: 'recently-deleted:older' }], total: 2, nextOffset: null }
+	await expect(
+		callTool('list_trash', { cursor: entry.id, limit: 1 }, signal)
+	).resolves.toMatchObject({
+		data: { entries: [{ id: 'recently-deleted:older' }], total: 2, nextCursor: null }
 	});
 });
 
@@ -1065,14 +1073,14 @@ test('renders real demo frames and checks that another client cannot edit the wr
 		'render_frames',
 		{
 			characterId: doc.id,
-			move: 'walk',
+			clipId: 'walk',
 			directions: ['south', 'west'],
 			frames: [0]
 		},
 		signal,
 		'first'
 	);
-	expect(result.data).toMatchObject({ characterId: 'fixture:s2', move: 'walk', loop: true });
+	expect(result.data).toMatchObject({ characterId: 'fixture:s2', clipId: 'walk', loop: true });
 	expect(result.images).toHaveLength(1);
 	const page = result.images![0].page;
 	expect(page.columns).toEqual(['south', 'west']);
@@ -1108,7 +1116,7 @@ test('keeps the newly selected hand item when previewing a conflicting outfit', 
 	await expect(
 		callTool(
 			'render_frames',
-			{ move: 'walk', outfit: { off_hand: shield.id }, directions: ['south'], frames: [0] },
+			{ clipId: 'walk', outfit: { off_hand: shield.id }, directions: ['south'], frames: [0] },
 			new AbortController().signal
 		)
 	).resolves.toMatchObject({ data: { outfit: { main_hand: null, off_hand: shield.id } } });
@@ -1121,7 +1129,7 @@ test('keeps the newly selected hand item when previewing a conflicting outfit', 
 	await expect(
 		callTool(
 			'render_frames',
-			{ move: 'walk', outfit: { off_hand: null }, directions: ['south'], frames: [0] },
+			{ clipId: 'walk', outfit: { off_hand: null }, directions: ['south'], frames: [0] },
 			new AbortController().signal
 		)
 	).resolves.toMatchObject({ data: { outfit: { main_hand: sword.id, off_hand: null } } });
@@ -1216,7 +1224,7 @@ test('selects a later character render page without changing its evidence indice
 	const walk = project.manifest.rig.animations.find(({ id }) => id === 'walk')!;
 	walk.cells = 32;
 	const { signal } = new AbortController();
-	const args = { characterId: doc.id, move: 'walk', scale: 2 };
+	const args = { characterId: doc.id, clipId: 'walk', scale: 2 };
 	const all = await callTool('render_frames', args, signal);
 	expect(all.images!.length).toBeGreaterThan(1);
 	const selected = await callTool('render_frames', { ...args, imageIndex: 1 }, signal);
@@ -1231,9 +1239,9 @@ test('renders without a move and names valid moves, directions and slots', async
 	expect(moves).not.toContain('default');
 	const { signal } = new AbortController();
 	const back = await callTool('render_frames', { directions: ['north'], frames: [0] }, signal);
-	expect(back.data).toMatchObject({ characterId: doc.id, move: moves[0] });
-	await expect(callTool('render_frames', { move: 'wave' }, signal)).rejects.toThrow(
-		`Moves: ${moves.join(', ')}. Use add_move`
+	expect(back.data).toMatchObject({ characterId: doc.id, clipId: moves[0] });
+	await expect(callTool('render_frames', { clipId: 'wave' }, signal)).rejects.toThrow(
+		`Clips: ${moves.join(', ')}. Use add_move`
 	);
 	await expect(callTool('render_frames', { directions: ['back'] }, signal)).rejects.toThrow(
 		/must be one of "south"/
@@ -1334,7 +1342,7 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 	expect(items).toEqual(expected);
 
 	manifest.rig.animations.find(({ id }) => id === 'walk')!.cells = 32;
-	const args = { images: true, move: 'walk', scale: 2 };
+	const args = { images: true, clipId: 'walk', scale: 2 };
 	const all = await callTool('inspect_character', args, signal);
 	expect(all.images!.length).toBeGreaterThan(1);
 	const selected = await callTool(
@@ -1379,7 +1387,7 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 	const args = {
 		characterId: doc.id,
 		itemId: item.id,
-		move: 'walk',
+		clipId: 'walk',
 		directions: ['south'],
 		frames: [0],
 		source: true
@@ -1552,7 +1560,7 @@ test('a saved item names only its own missing moves, so its next step poses it w
 	});
 	const { data } = await callTool(
 		'inspect_item',
-		{ characterId: doc.id, itemId: item.id, move: 'walk', directions: ['south'], frames: [0] },
+		{ characterId: doc.id, itemId: item.id, clipId: 'walk', directions: ['south'], frames: [0] },
 		new AbortController().signal
 	);
 	const gaps = (data as { missingCoverage: { itemId: string; moveId: string }[] }).missingCoverage;
@@ -1697,7 +1705,7 @@ test('inspecting a draft that saved meanwhile shows the saved item it became', a
 	await openDemoFixture();
 	vi.spyOn(evidence, 'encodeSheet').mockResolvedValue('cG5n');
 	const { signal } = new AbortController();
-	const args = { characterId: doc.id, move: 'walk', directions: ['south'], frames: [0] };
+	const args = { characterId: doc.id, clipId: 'walk', directions: ['south'], frames: [0] };
 	const { data } = await callTool('inspect_item', { ...args, draftId: 'sword_steel' }, signal);
 	expect(data).toMatchObject({ id: 'sword_steel', status: 'accepted' });
 	await expect(

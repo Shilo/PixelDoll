@@ -25,7 +25,7 @@ test('reports an image encoding failure separately from a size-based omission', 
 	vi.mocked(encodeSheet).mockRejectedValueOnce(new Error('Internal encoder details'));
 	const result = await mcpResult(
 		{ data: { characterId: 'rig-demo' }, images: [image] },
-		{ name: 'render_frames', arguments: { move: 'walk' } }
+		{ name: 'render_frames', arguments: { clipId: 'walk' } }
 	);
 	expect(result.isError).toBe(true);
 	expect(JSON.stringify(result)).toContain('imageEncodingFailed');
@@ -50,12 +50,12 @@ const review = (scale: number, directions: string[], frames: number[]): Evidence
 });
 const reviewRequest = {
 	name: 'render_frames',
-	arguments: { characterId: 'rig-hero', move: 'walk', review: true, imageIndex: 0 }
+	arguments: { characterId: 'rig-hero', clipId: 'walk', review: true, imageIndex: 0 }
 };
 
 test('names a smaller request for the same review: scale first, then frames, then directions', () => {
 	// imageIndex stays, so the retry asks for the same page; the fraction keeps headroom for the retried response's text.
-	const target = { characterId: 'rig-hero', move: 'walk', review: true, imageIndex: 0 };
+	const target = { characterId: 'rig-hero', clipId: 'walk', review: true, imageIndex: 0 };
 	const all = ['south', 'east', 'north', 'west'];
 	expect(smallerRequest(reviewRequest, review(4, all, [0, 1, 2, 3]), 0.3)).toEqual({
 		tool: 'render_frames',
@@ -79,7 +79,7 @@ test('names a smaller request for the same review: scale first, then frames, the
 test('reports delivered, partial and omitted sheets with paging and text-only transports', () => {
 	const sheets = [review(2, ['south'], [0, 1]), review(2, ['east'], [0, 1])];
 	const data = { evidence: [{}, {}, {}] };
-	const request = { name: 'render_frames', arguments: { move: 'walk' } };
+	const request = { name: 'render_frames', arguments: { clipId: 'walk' } };
 	expect(
 		imageDelivery({ request, data, images: sheets, delivered: 1, reason: 'one_image_per_response' })
 	).toMatchObject({
@@ -94,7 +94,7 @@ test('reports delivered, partial and omitted sheets with paging and text-only tr
 	});
 	expect(
 		imageDelivery({
-			request: { ...request, arguments: { move: 'walk', imageIndex: 2 } },
+			request: { ...request, arguments: { clipId: 'walk', imageIndex: 2 } },
 			data,
 			images: sheets.slice(0, 1),
 			delivered: 1
@@ -126,11 +126,11 @@ test('reports delivered, partial and omitted sheets with paging and text-only tr
 	).toMatchObject({
 		status: 'omitted',
 		reason: 'size_limit',
-		retry: { tool: 'render_frames', arguments: { move: 'walk', scale: 1 } }
+		retry: { tool: 'render_frames', arguments: { clipId: 'walk', scale: 1 } }
 	});
 	// A later page keeps its index, and the note warns when fewer frames can renumber pages.
 	const later = imageDelivery({
-		request: { ...request, arguments: { move: 'walk', imageIndex: 2 } },
+		request: { ...request, arguments: { clipId: 'walk', imageIndex: 2 } },
 		data,
 		images: [review(1, ['south'], [0, 1, 2, 3])],
 		delivered: 0,
@@ -139,7 +139,7 @@ test('reports delivered, partial and omitted sheets with paging and text-only tr
 	});
 	expect(later.retry).toEqual({
 		tool: 'render_frames',
-		arguments: { move: 'walk', imageIndex: 2, frames: [0] }
+		arguments: { clipId: 'walk', imageIndex: 2, frames: [0] }
 	});
 	expect(later.note).toMatch(/renumber/);
 });
@@ -159,7 +159,7 @@ test('a sheet too large for the response is omitted in the primary result with a
 			status: 'omitted',
 			delivered: 0,
 			reason: 'size_limit',
-			retry: { tool: 'render_frames', arguments: { move: 'walk', review: true, scale: 2 } }
+			retry: { tool: 'render_frames', arguments: { clipId: 'walk', review: true, scale: 2 } }
 		}
 	});
 });

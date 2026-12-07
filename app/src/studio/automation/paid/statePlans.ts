@@ -13,7 +13,7 @@ import { prepareState, type PreparedState } from '../../stateGeneration.ts';
 import type { StateGenerationModel } from '../../stateGenerationPlan.ts';
 import { stateGenerationSource, type StateSourceFrame } from '../../stateGenerationSource.ts';
 import { generateState } from '../../stateJobs.svelte.ts';
-import { AgentError, notOpenCharacter, type Json } from '../contract.ts';
+import { AgentError, notOpenCharacter, playbackIndexOf, type Json } from '../contract.ts';
 import { modelChoice, modelSelection, retryArgs } from './modelGuidance.ts';
 import { changed, characterTarget, text, type Planned } from './plans.ts';
 
@@ -109,12 +109,15 @@ export async function statePlan(args: Args): Promise<Planned> {
 	const id = stateId(name);
 	if (!id) throw new AgentError('Choose a State name.');
 	const clip = args.sourceClipId === undefined ? DEFAULT_MOVE : text(args.sourceClipId);
-	const frame = args.frame === undefined ? 0 : args.frame;
 	const move = rec.manifest.rig.animations.find((entry) => entry.id === clip);
 	if (!move)
 		throw new AgentError(`No clip "${clip}". Read moves in inspect_character.`, 'not_found');
-	if (typeof frame !== 'number' || !Number.isInteger(frame) || !move.frames[frame])
-		throw new AgentError(`Choose a frame from 0 to ${move.frames.length - 1} of "${clip}".`);
+	const cell = args.frame === undefined ? move.frames[0]?.cell : args.frame;
+	const frame = playbackIndexOf(move, cell);
+	if (frame < 0)
+		throw new AgentError(
+			`Choose a frame of "${clip}" as render_frames numbers it: ${[...new Set(move.frames.map((entry) => entry.cell))].join(', ')}.`
+		);
 	const source: StateSourceFrame = { clip, frame };
 	const views = stateGenerationSource(project, source);
 	if (!views)
@@ -154,9 +157,9 @@ export async function statePlan(args: Args): Promise<Planned> {
 			}))
 		: undefined;
 	const fit: { job: string } & { [key: string]: Json } = {
-		job: `a "${id}" State from ${clip} frame ${frame}`,
+		job: `a "${id}" State from ${clip} frame ${cell}`,
 		sourceClipId: clip,
-		frame,
+		frame: cell as number,
 		directions: views.views.map(({ direction }) => direction),
 		cell: { width: views.size.width, height: views.size.height }
 	};
@@ -220,7 +223,7 @@ export async function statePlan(args: Args): Promise<Planned> {
 			price: {
 				stateId: id,
 				sourceClipId: clip,
-				frame,
+				frame: cell as number,
 				model: chosen,
 				endpoint: plan.endpoint,
 				directions,

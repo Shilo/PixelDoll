@@ -450,13 +450,13 @@ test('share encodes real PNG and GIF bytes from the studio fixture', async () =>
 		['gif', [71, 73, 70, 56]]
 	] as const) {
 		prompt = undefined;
-		const share = saveShareMedia({ format, move: 'walk' }, new AbortController().signal);
+		const share = saveShareMedia({ format, clipId: 'walk' }, new AbortController().signal);
 		await vi.waitFor(() => expect(prompt).toBeDefined());
 		chooseFile();
 		expect((await share).data).toMatchObject({
 			result: 'saved',
 			format,
-			move: 'walk',
+			clipId: 'walk',
 			direction: 'south'
 		});
 		expect(Array.from(write.mock.lastCall![0].slice(0, 4))).toEqual(signature);

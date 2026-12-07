@@ -79,12 +79,11 @@ test('lists a page without prompts, preview URLs or the token', async () => {
 			{ id: 'not-a-uuid', name: 'bad', directions: 4, animation_count: 0 }
 		]
 	});
-	const { data } = await pixelLabTools.list_pixellab_characters({ offset: 20 }, signal());
+	const { data } = await pixelLabTools.list_pixellab_characters({ cursor: '20' }, signal());
 	expect(h.listCharacters).toHaveBeenCalledWith('secret-token', 20, expect.any(AbortSignal));
 	expect(data).toMatchObject({
 		total: 25,
-		offset: 20,
-		nextOffset: 22,
+		nextCursor: '22',
 		characters: [{ id: ID, name: 'Hero', directions: 8, animationCount: 2 }]
 	});
 	const text = JSON.stringify(data);
