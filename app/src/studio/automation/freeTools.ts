@@ -10,6 +10,7 @@ import {
 	layerFrame,
 	over,
 	handSide,
+	hidesOf,
 	settleHands,
 	twoHanded,
 	unionFrame,
@@ -21,6 +22,7 @@ import {
 	followMode,
 	followInfo,
 	followOverride,
+	followJoint,
 	followView,
 	itemFollowJoint,
 	type FollowMode
@@ -68,6 +70,10 @@ import {
 	readGenReview,
 	reconcileWornPreview,
 	redo,
+	renameOutfit,
+	resetColors,
+	resetLayer,
+	saveDescription,
 	refreshProjects,
 	saveIdentity,
 	saveMountSeatOffsets,
@@ -81,7 +87,9 @@ import {
 	view,
 	wearDraft
 } from '../state.svelte.ts';
-import { categories, defaultFrontOrder } from '../slots.ts';
+import { categories, defaultFrontOrder, drawsAbove, iconOf, type Category } from '../slots.ts';
+import { favoritesPreference } from '../favoritesPreference.ts';
+import { characterLooks } from '../appearanceDescription.ts';
 import { healthOf } from '../model.ts';
 import { coverageGaps } from './coverageGaps.ts';
 import {
@@ -206,7 +214,7 @@ function editing(guard: unknown): { id: string; project: Project } {
 }
 
 /** The open character, refusing the read-only demo. */
-function editingSaved(guard: unknown) {
+export function editingSaved(guard: unknown) {
 	const open = editing(guard);
 	if (!isEditableCharacter(open.id)) throw readOnlyDemo();
 	return open;
@@ -260,7 +268,7 @@ function checkHistoryStep(stack: typeof doc.undo, expected: unknown) {
 const BARELY_VISIBLE = 0.04;
 
 /** After an edit: whether the dress state is saved (a failed save was shown to the person). */
-const saved = async () => {
+export const saved = async () => {
 	try {
 		await prepareWorkspaceExport();
 		return { saved: true };
@@ -476,7 +484,7 @@ function qaOf(it: Item) {
 	};
 }
 
-const wardrobeItem = (manifest: Project['manifest'], item: Item) =>
+export const wardrobeItem = (manifest: Project['manifest'], item: Item) =>
 	item.id !== manifest.rig.baseItem && !item.variantOf && !outfitOnlyItem(item);
 
 const itemHandedness = (manifest: Project['manifest'], item: Item) =>
@@ -494,16 +502,23 @@ function itemFollow(manifest: Project['manifest'], item: Item | undefined) {
 	};
 }
 
-function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
+/** `favorites`: the character's favorite item ids on this device. */
+function itemSummary(p: Project, it: Item, outfit: Preset['items'], favorites: readonly string[]) {
 	const m = p.manifest,
-		cost = generationDetails(m, it).cost;
+		cost = generationDetails(m, it).cost,
+		worn = (outfit[it.slot] ?? null) === it.id;
 	return {
 		id: it.id,
 		name: it.name,
 		slot: it.slot,
 		status: it.status ?? null,
 		health: healthOf(m, it),
-		worn: (outfit[it.slot] ?? null) === it.id,
+		worn,
+		favorite: favorites.includes(it.id),
+		// Layer rules edit_item sets: slots hidden while worn, tucked slots shown whole, and the worn items hiding it now.
+		hides: hidesOf(m, it),
+		untucks: it.untucks ?? [],
+		hiddenBy: worn ? itemHiders(it.slot, m, outfit).map(({ id }) => id) : [],
 		twoHanded: itemHandedness(m, it),
 		follow: itemFollow(m, it),
 		moves: Object.keys(it.layers[0]?.cells ?? {}),
@@ -511,6 +526,24 @@ function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
 		materials: it.materials,
 		qaStatus: it.qa?.status ?? null,
 		cost: { generations: cost.generations, usd: cost.usd, unknownCalls: cost.unknown ?? 0 }
+	};
+}
+
+/** A category as inspect_character and edit_slot report it: what edit_slot can change. */
+export function categorySummary(m: Project['manifest'], cat: Category, outfit: Preset['items']) {
+	const slot = m.slots.find(({ id }) => id === cat.key);
+	return {
+		slot: cat.key,
+		label: cat.label,
+		hidden: cat.hidden,
+		worn: outfit[cat.key] ?? null,
+		custom: cat.custom,
+		worksLike: cat.profile,
+		icon: iconOf(m, cat.key),
+		hand: handSide(m, cat.key) ?? null,
+		followJoint: followJoint(slot) ?? null,
+		drawsAbove: drawsAbove(m, cat.key) || null,
+		hint: slot?.promptTemplate ?? null
 	};
 }
 
@@ -781,16 +814,15 @@ export const freeTools: Record<string, ToolHandler> = {
 			name: clip.name ?? clip.id,
 			kind: clipKind(clip)
 		}));
-		sections.add('categories', categories(m), (cat) => ({
-			slot: cat.key,
-			label: cat.label,
-			hidden: cat.hidden,
-			worn: c.outfit[cat.key] ?? null
-		}));
+		sections.add('categories', categories(m), (cat) => categorySummary(m, cat, c.outfit));
+		const favorites = favoritesPreference(c.id).read();
 		sections.add(
 			'items',
 			m.items.filter((it) => it.id !== m.rig.baseItem && !it.variantOf),
-			(it) => ({ ...itemSummary(p, it, c.outfit), exportId: itemExportIds.get(it.id) ?? null })
+			(it) => ({
+				...itemSummary(p, it, c.outfit, favorites),
+				exportId: itemExportIds.get(it.id) ?? null
+			})
 		);
 		sections.add('colors', m.materials, (mat) => ({
 			material: mat.id,
@@ -820,6 +852,8 @@ export const freeTools: Record<string, ToolHandler> = {
 					? { undo: historyStep(doc.undo), redo: historyStep(doc.redo), busy: historyBusy() }
 					: null,
 			editable: isEditableCharacter(c.id),
+			// The appearance text new Moves describe the body with; edit_identity description changes it.
+			description: record ? (characterLooks(record) ?? null) : null,
 			frame: m.rig.cell,
 			view: m.rig.view ?? null,
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
@@ -930,7 +964,9 @@ export const freeTools: Record<string, ToolHandler> = {
 		checkAbort(signal);
 		return {
 			data: {
-				...(draft ? draftSummary(draft, queue.snapshot().jobs) : itemSummary(p, it, c!.outfit)),
+				...(draft
+					? draftSummary(draft, queue.snapshot().jobs)
+					: itemSummary(p, it, c!.outfit, favoritesPreference(c!.id).read())),
 				prompt: it.prompt ?? null,
 				route: it.route ?? null,
 				qa: qaOf(it) as Json,
@@ -1144,6 +1180,38 @@ export const freeTools: Record<string, ToolHandler> = {
 	async set_color(args, signal) {
 		await ready(signal);
 		const { project } = editing(args.characterId);
+		if (args.reset === true) {
+			if (args.material !== undefined || args.variant !== undefined)
+				throw new AgentError(
+					'reset takes no material or variant. To restore one material, omit reset and variant.'
+				);
+			const m = project.manifest;
+			const item =
+				args.itemId === undefined ? undefined : m.items.find(({ id }) => id === args.itemId);
+			if (args.itemId !== undefined && !item)
+				throw new AgentError(`No item "${String(args.itemId)}".`, 'not_found');
+			const ids = item && m.materials.filter((x) => x.owner === item.id).map((x) => x.id);
+			const cleared = Object.keys(doc.variants).filter((id) => !ids || ids.includes(id));
+			// As in Studio, a reset with nothing to reset adds no undo step.
+			if (cleared.length)
+				resetColors(
+					ids,
+					item
+						? message('colorSections.resetLowerColors', { lower: item.name })
+						: message('colorSections.resetAllColors')
+				);
+			return {
+				data: {
+					itemId: item?.id ?? null,
+					reset: cleared,
+					changed: cleared.length > 0,
+					...(await saved())
+				}
+			};
+		}
+		if (args.material === undefined)
+			throw new AgentError('Give material, or reset true to restore default colors.');
+		if (args.itemId !== undefined) throw new AgentError('itemId goes with reset true.');
 		const mat = project.manifest.materials.find((x) => x.id === args.material);
 		if (!mat) throw new AgentError(`No material "${String(args.material)}".`, 'not_found');
 		if (mat.linkTo)
@@ -1354,8 +1422,17 @@ export const freeTools: Record<string, ToolHandler> = {
 			);
 		if (editing(id).project !== project || doc.rev !== revision) throw stale();
 		const { step } = args;
+		if (step === 'reset') {
+			// Studio's Reset order: the category's authored front order, for every clip and facing.
+			const ladder = defaultFrontOrder(manifest, item);
+			const changed =
+				stableStringify(slot.zOverrides?.filter((rule) => rule.layer === 'fg') ?? []) !==
+				stableStringify(ladder);
+			if (changed) resetLayer(item.id, ladder);
+			return { data: { ...context, step, changed, ...(await saved()) } };
+		}
 		if (step !== undefined && step !== 'forward' && step !== 'backward')
-			throw new AgentError('Choose a forward or backward layer step.');
+			throw new AgentError('Choose a forward, backward or reset layer step.');
 		if (step && typeof args.expectedRevision !== 'string')
 			throw new AgentError('Pass expectedRevision from an inspection with the same context.');
 		if (step && args.expectedRevision !== orderRevision) throw stale();
@@ -1493,13 +1570,55 @@ export const freeTools: Record<string, ToolHandler> = {
 			);
 		return { data: { ...destination, ...(await saved()) } };
 	},
-	async edit_identity(args, signal) {
+	async edit_identity(args, signal): Promise<ToolResult> {
 		await ready(signal);
-		const { id } = editingSaved(args.characterId);
-		const { itemId, clipId, name, exportId } = args as Record<string, string | undefined>;
-		if (itemId && clipId) throw new AgentError('Choose one saved item or clip to edit.');
-		if (name === undefined && exportId === undefined)
-			throw new AgentError('Provide the name, the Export ID, or both.');
+		const { id, project } = editingSaved(args.characterId);
+		const { itemId, clipId, outfitId, name, exportId, description } = args as Record<
+			string,
+			string | undefined
+		>;
+		if ([itemId, clipId, outfitId].filter((target) => target !== undefined).length > 1)
+			throw new AgentError('Choose one saved item, clip or outfit to edit.');
+		if (description !== undefined && (itemId || clipId || outfitId))
+			throw new AgentError(
+				'description belongs to the character: omit itemId, clipId and outfitId.'
+			);
+		if (name === undefined && exportId === undefined && description === undefined)
+			throw new AgentError('Provide the name, the Export ID, or the description.');
+		if (outfitId !== undefined) {
+			const outfits = project.manifest.presets;
+			const before = outfits.find((outfit) => outfit.id === outfitId);
+			if (!before)
+				throw new AgentError(
+					`No saved outfit "${outfitId}". Outfits: ${outfits.map((o) => o.id).join(', ') || 'none'}.`,
+					'not_found'
+				);
+			const changed =
+				(name !== undefined && name.trim() !== before.name) ||
+				(exportId !== undefined && exportId !== before.id);
+			try {
+				// An unchanged outfit adds no undo step; a refused name or ID throws before anything changes.
+				if (changed) renameOutfit(outfitId, name, exportId);
+			} catch (error) {
+				if (error instanceof LocalizedError) throw new AgentError(error.message);
+				throw error;
+			}
+			const after = project.manifest.presets.find((outfit) => outfit.id === (exportId ?? outfitId));
+			return {
+				data: {
+					characterId: id,
+					outfitId: after?.id ?? outfitId,
+					name: after?.name ?? before.name,
+					changed,
+					...(await saved())
+				}
+			};
+		}
+		if (name === undefined && exportId === undefined) {
+			await saveDescription(id, description!);
+			checkAbort(signal);
+			return { data: { characterId: id, description: description!.trim(), saved: true } };
+		}
 		let result;
 		try {
 			result = await saveIdentity(id, { itemId, moveId: clipId }, name, exportId, () => {
@@ -1522,12 +1641,14 @@ export const freeTools: Record<string, ToolHandler> = {
 			store.projects.some((project) => project.id !== id && project.exportId === result.exportId)
 				? [displayMessage(message('renameSheet.characterIdConflict'))]
 				: [];
+		if (description !== undefined) await saveDescription(id, description);
 		return {
 			data: {
 				characterId: id,
 				itemId: itemId ?? null,
 				clipId: clipId ?? null,
 				...result,
+				...(description !== undefined && { description: description.trim() }),
 				warnings,
 				saved: true
 			}

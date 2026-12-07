@@ -20,10 +20,6 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: ['move', 'equipment', 'state']
 	},
 	{
-		text: 'Wardrobe organization is only in Studio: item layer rules, moving an item to another slot, favorites, categories, matching colors and random looks.',
-		kinds: []
-	},
-	{
 		text: 'Permanent deletion from Trash, trashing several items or Try On looks at once, and restoring categories or Try On drafts are only in Studio.',
 		kinds: []
 	},

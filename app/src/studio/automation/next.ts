@@ -82,6 +82,15 @@ export function waitSeconds(...minutes: unknown[]) {
 const LIVE = new Set(['running', 'queued', 'submitting']);
 /** Reviews whose decision tools accept only the connection that owns the paid work. */
 const OWNED_REVIEWS = new Set(['item', 'state', 'equipment']);
+/** Free wardrobe edits whose result shows in a render. */
+const WARDROBE_EDITS = new Set([
+	'edit_item',
+	'edit_slot',
+	'match_colors',
+	'restore_item_views',
+	'accept_item_issues',
+	'randomize_look'
+]);
 
 function show(characterId: string | undefined, extra: Data = {}): NextStep {
 	return {
@@ -807,6 +816,28 @@ export function nextSteps(
 		];
 	else if (tool === 'accept_move' && characterId)
 		steps = movePoses(characterId, input, data, delivery);
+	else if (WARDROBE_EDITS.has(tool) && characterId)
+		steps = [
+			show(characterId, str(input.clipId) ? { clipId: input.clipId! } : {}),
+			...(tool === 'randomize_look'
+				? [
+						{
+							tool: 'save_outfit',
+							why: 'Keep this look as a named outfit if the user likes it. Add name: what the user called it, or a short description of the look.',
+							args: { characterId }
+						}
+					]
+				: []),
+			...(tool === 'edit_slot'
+				? [
+						{
+							tool: 'inspect_character',
+							why: 'Read the categories as they are now.',
+							args: { characterId, section: 'categories' }
+						}
+					]
+				: [])
+		];
 	else if ((tool === 'set_outfit' || tool === 'apply_outfit') && characterId)
 		steps = [
 			show(characterId),

@@ -39,6 +39,13 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'trash_clip':
 		case 'trash_outfit':
 			return import('./trashTools.ts').then(({ trashTools }) => trashTools[name]);
+		case 'edit_item':
+		case 'edit_slot':
+		case 'match_colors':
+		case 'restore_item_views':
+		case 'accept_item_issues':
+		case 'randomize_look':
+			return import('./wardrobeTools.ts').then(({ wardrobeTools }) => wardrobeTools[name]);
 		case 'list_shared_items':
 		case 'preview_shared_item':
 		case 'keep_shared_item':
