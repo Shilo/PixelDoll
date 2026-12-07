@@ -176,7 +176,7 @@ async function renderReview(
 	const id = typeof args.characterId === 'string' && args.characterId ? args.characterId : doc.id;
 	if (!id) throw noOpenCharacter();
 	const { project, record } = await readSavedCharacter(id);
-	const candidate = reviewFor(record, String(args.clipId));
+	const candidate = reviewFor(record, typeof args.clipId === 'string' ? args.clipId : undefined);
 	const p = await withReview(project, candidate),
 		move = candidate.spec.id;
 	checkAbort(signal);
@@ -1365,6 +1365,15 @@ export const freeTools: Record<string, ToolHandler> = {
 		} catch (error) {
 			if (error instanceof LocalizedError && error.translation.key === 'adjustFrame.roomy')
 				return { data: { characterId: id, changed: false, note: error.message } };
+			// Studio's Make room refuses the same way: reframing would invalidate the reviewed body fitting.
+			if (
+				error instanceof LocalizedError &&
+				error.translation.key === 'imageEditor.fittingChangeBlocked'
+			)
+				throw new AgentError(
+					'Make room cannot change this character: it has a saved body fitting review, which a new frame would invalidate. Describe a smaller motion for add_move instead, or, only if the user agrees, start it with acceptWarnings so frames may be cut at the edge.',
+					'unsupported'
+				);
 			throw error;
 		}
 		const after = (await get<StoredProject>('projects', id))?.manifest.rig.cell.w ?? null;

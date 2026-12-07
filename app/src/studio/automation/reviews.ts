@@ -76,12 +76,17 @@ export async function reviewOf(candidate: MoveCandidate) {
 	return { ...reviewFacts(candidate), candidateId: await candidateIdOf(candidate) };
 }
 
-/** The character's move review, or a refusal naming the ones that wait. */
-export function reviewFor(record: Pick<StoredProject, 'moveReviews'> | undefined, moveId: string) {
+/** The character's move review, or a refusal naming the ones that wait. Without a move id, the only waiting one. */
+export function reviewFor(
+	record: Pick<StoredProject, 'moveReviews'> | undefined,
+	moveId: string | undefined
+) {
 	const reviews = record?.moveReviews ?? {};
-	if (Object.hasOwn(reviews, moveId)) return reviews[moveId];
+	const waiting = Object.keys(reviews);
+	if (moveId === undefined && waiting.length === 1) return reviews[waiting[0]];
+	if (moveId !== undefined && Object.hasOwn(reviews, moveId)) return reviews[moveId];
 	throw new AgentError(
-		`No move review for "${moveId}". Waiting: ${Object.keys(reviews).join(', ') || 'none'}.`,
+		`${moveId === undefined ? 'Pass clipId: the Move to review.' : `No move review for "${moveId}".`} Waiting: ${waiting.join(', ') || 'none'}.`,
 		'not_found'
 	);
 }
