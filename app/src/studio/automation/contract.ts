@@ -49,6 +49,8 @@ export interface ToolMetadata {
 		consequentialHint: boolean;
 		untrustedContentHint: boolean;
 		destructiveHint: boolean;
+		/** Only on a mutating tool whose repeat with the same input changes nothing more. */
+		idempotentHint?: true;
 		openWorldHint: boolean;
 	};
 }

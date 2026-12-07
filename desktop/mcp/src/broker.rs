@@ -1417,6 +1417,7 @@ mod tests {
             "annotations": {
                 "desktop": {"timeout": "pickerDelivery", "clientName": true, "futureHint": true},
                 "untrustedContentHint": true,
+                "idempotentHint": true,
             },
             "_meta": {"grant": "localFiles"},
         }, {
@@ -1492,6 +1493,7 @@ mod tests {
             json!({"pixeldoll.app/untrustedContentHint": true})
         );
         assert!(advertised["annotations"].get("desktop").is_none());
+        assert_eq!(advertised["annotations"]["idempotentHint"], true);
     }
 
     fn ready_state() -> Shared {

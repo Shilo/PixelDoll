@@ -513,6 +513,24 @@ test('every tool sets each hint and the catalog keeps room under its 128 KiB cap
 	expect(JSON.stringify(catalog).length).toBeLessThan(110_000);
 });
 
+test('only mutating tools whose repeat changes nothing more are marked idempotent', () => {
+	const idempotent = catalog.filter(
+		({ annotations }) => (annotations as { idempotentHint?: boolean }).idempotentHint
+	);
+	expect(idempotent.filter(({ annotations }) => annotations.readOnlyHint)).toEqual([]);
+	// Not set_color (each call adds an undo step) or the exports and imports that replay only with a requestId.
+	expect(idempotent.map(({ name }) => name).sort()).toEqual([
+		'cancel_operation',
+		'dismiss_stopped_move',
+		'edit_identity',
+		'open_character',
+		'set_item_follow',
+		'set_item_handedness',
+		'set_mount_seat',
+		'set_play_role'
+	]);
+});
+
 test('a refusal leaves callTool with the default next step for its code, filtered by transport', async () => {
 	const signal = new AbortController().signal;
 	exportCharacter.mockRejectedValue(

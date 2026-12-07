@@ -330,6 +330,7 @@
 			"consequentialHint": false,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
+			"idempotentHint": true,
 			"openWorldHint": false
 		}
 	},
@@ -493,6 +494,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
+			"idempotentHint": true,
 			"openWorldHint": false
 		}
 	},
@@ -554,6 +556,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
+			"idempotentHint": true,
 			"openWorldHint": false
 		}
 	},
@@ -605,6 +608,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": false,
 			"destructiveHint": false,
+			"idempotentHint": true,
 			"openWorldHint": false
 		}
 	},
@@ -640,6 +644,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
+			"idempotentHint": true,
 			"openWorldHint": false
 		}
 	},
@@ -987,6 +992,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": false,
 			"destructiveHint": false,
+			"idempotentHint": true,
 			"openWorldHint": false
 		}
 	},
@@ -3040,7 +3046,7 @@
 	{
 		"name": "cancel_operation",
 		"title": "Stop paid submissions",
-		"description": "Use the Activity ID to stop unsent paid requests from this connection's operation. After a provider request starts, remainingSubmissionsStopped confirms the saved stop while submitted jobs, results, and charges remain in Activity. If the operation already used cached provider work and has sent no request of its own, this tool refuses the stop. Repeating a confirmed stop returns the same result. Use get_activity to check pending work and charges.",
+		"description": "Use the Activity ID to stop unsent paid requests from this connection's operation. After a provider request starts, remainingSubmissionsStopped confirms the saved stop while submitted jobs, results, and charges remain in get_activity. If the operation already used cached provider work and has sent no request of its own, this tool refuses the stop. Repeating a confirmed stop returns the same result. Use get_activity to check pending work and charges.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3059,6 +3065,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
+			"idempotentHint": true,
 			"openWorldHint": false
 		}
 	},
@@ -3090,6 +3097,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": false,
 			"destructiveHint": true,
+			"idempotentHint": true,
 			"openWorldHint": false
 		}
 	},
