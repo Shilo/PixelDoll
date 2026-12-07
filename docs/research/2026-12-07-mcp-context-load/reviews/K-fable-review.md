@@ -490,3 +490,19 @@ Its reported checks: `npm run check` passes; 5,568 unit tests, all passing; no R
 - C7 answered: the baseline's two failures came from the test's spending caps (40 per request, 120 per run), not from Phase 3. Run 18:06 used higher caps, so the two runs are not comparable.
 - Still open: D1, an earlier start whose outcome stays unknown now blocks an identical start with no way out named; D2, scenario b cannot pass under a 40 generation cap, so the multi-item budget flow has no live evidence yet; D3, check in the live runs where agents get the number they request a budget for.
 - D1 closed in `5b8332c5f`: only work that is still running refuses a second purchase; a start that was lost warns that it may have been charged and allows another copy after a reviewed quote. D2 agreed: scenario b counts as a denial scenario in the capped runs (the agent stopped correctly after the denial), and one run of b alone with caps that fit follows on the final build. D3 will be checked in the live runs. Batch 2 is closed.
+
+### Batch 3 (`cbb7e3218..8da4b6278`): Compact profile, proxies, the Settings choice and the narrow Phase 4
+
+Its reported checks: `npm run check` exit 0; 5,573 unit tests passed; Rust tests passed (38 companion, 30 registration, 15 spending); no end-to-end, `test:mcp` or live run on this build yet, and the Settings select was not checked in a browser. Read: the full source diff and the catalog. Measured from `catalog.json`: Full lists 129 definitions (128 on desktop), 159,439 bytes; Compact lists 24, 39,336 bytes, about a quarter.
+
+Verified as agreed: no proxy is listed beside its targets; a permanent delete cannot run through `pixeldoll_change`, also not under an old name; every `next` hint for an unlisted tool is a ready proxy call; old names run unlisted and keep their waiting rules; reads stay read-only; a proxy call waits and names the AI app as its target would; chat confirmation cannot be bypassed through a proxy; merged definitions are smaller than what they replace and no input schema exceeds 4,500 bytes.
+
+- E1 (important, to confirm with a test): `review_paid_attempt` now tries the stopped-Move review for every finished Move, where it can only fail, so the reply for a failed or saved Move carries "The stopped Move changed. Check get_activity again." Asked to restore the earlier condition.
+- E2: the install snippets put OpenCode and VS Code on Compact before the kill-criterion run. Accepted as provisional; OpenCode returns to Full before release if Compact misses the criterion. VS Code stays Compact, since its 128 limit counts every server.
+- E3: text outside `next` (reasons, error text, recipes, instructions) names unlisted tools bare, and rejecting a reviewed result has no ready call. Decide on live counts of schema lookups, wrong-proxy refusals, failed proxy calls and unknown-tool errors.
+- E4: a read sent through `pixeldoll_change` is refused although nothing is protected by that; proposed to allow it and keep `pixeldoll_delete` pure.
+- E5: the proxies claim `openWorldHint` false while reaching tools that call PixelLab.
+- E6: `edit_or_delete_prompt_suggestions` stays mixed, so adding a suggestion runs through `pixeldoll_delete` in Compact. Accepted until the next merge.
+- E7: the Settings choice exists only for apps that have asked a question, and its hint omits OpenCode.
+- E8: on the batch 2 build every budget request followed a dry run; asked for dry runs per paid start in the next runs.
+- Deviations: the profile order (Settings, launch argument, client name, Full) matches section 6. Full at 128 instead of 118 is accepted: the remaining merges wait for the live data and are no release blocker, because Compact reached its size without them. Full has no headroom left, so the next new tool needs a merge. If Compact passes, the default for unknown clients is revisited (K3).
