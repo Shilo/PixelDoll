@@ -362,11 +362,12 @@ async function writeClientConfigs() {
 	await mkdir(join(f.root, 'oc-xdg'), { recursive: true });
 	if (plan.some(({ client }) => client === 'opencode')) {
 		const { stdout } = await exec('opencode.exe', ['--version'], { windowsHide: true });
-		const major = Number(/\b(\d+)\.\d+\.\d+\b/.exec(stdout)?.[1]);
+		// opencode --version prints "v2.2.6", so the major has no word boundary before it.
+		const major = Number(/(\d+)\.\d+\.\d+/.exec(stdout)?.[1]);
 		assert(Number.isFinite(major), 'Expected an OpenCode version from opencode --version.');
 		const local = { type: 'local', command: [...command, wireFile('opencode')] };
 		const mcp = major >= 2
-			? { servers: { pixeldoll_test: { ...local, codemode: deferTools } } }
+			? { servers: { pixeldoll_test: { ...local, environment: f.env, codemode: deferTools } } }
 			: { pixeldoll_test: { ...local, environment: f.env, enabled: true } };
 		await writeFile(join(f.root, 'oc-config', 'opencode.json'), JSON.stringify({
 			$schema: 'https://opencode.ai/config.json',
