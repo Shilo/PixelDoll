@@ -15,6 +15,8 @@ export interface NextStep {
 	tool: string;
 	why: string;
 	args?: { [key: string]: Json };
+	/** A different path the user may want, kept beside the first hint; any other later hint is dropped. */
+	fork?: true;
 }
 
 type Data = { [key: string]: Json };
@@ -52,9 +54,6 @@ export function pausedAction(paused: string, has: (tool: string) => boolean) {
 }
 
 export const DIRECTION_WORDS = 'Front is south, back is north, left is west and right is east.';
-// A placeholder id would be copied verbatim and collide across paid tools, so the start leaves requestId to the model.
-const FRESH_ID =
-	'Add requestId: generate a new random UUID v4 for this start only. To recover this same start, repeat that id.';
 /** Paid tools by receipt kind. */
 export const PAID_BY_KIND: Record<string, string> = {
 	character: 'create_character',
@@ -148,10 +147,10 @@ function exportStep(characterId: string, delivery?: string, when = ''): NextStep
 const SHOWN_GAPS = 2;
 const AFTER_ALL =
 	'Only when every piece and move the user asked for is made and every item is posed on each move: ';
-const MORE_ITEMS = `Only if the user's request names another piece not made yet: start it in its own slot. ${ITEM_ARGS} Paid. ${FRESH_ID}`;
+const MORE_ITEMS = `Only if the user's request names another piece not made yet: start it in its own slot. ${ITEM_ARGS} Paid.`;
 export const NEW_CHARACTER: NextStep = {
 	tool: 'create_character',
-	why: `Only when the user asks for a new character: pass its details to start. Paid. ${FRESH_ID}`,
+	why: `Only when the user asks for a new character: pass its details to start. Paid.`,
 	args: {}
 };
 
@@ -239,7 +238,9 @@ function exported(data: Data, characterId: string | undefined): NextStep[] {
 				args: { characterId, redraw: moveId, dryRun: true }
 			});
 	}
-	const shown = [...steps.values()].slice(0, SHOWN_GAPS);
+	const shown = [...steps.values()]
+		.slice(0, SHOWN_GAPS)
+		.map((step): NextStep => ({ ...step, fork: true }));
 	const more = steps.size - shown.length;
 	const rest = [
 		...(more > 0
@@ -275,7 +276,8 @@ function characters(data: Data): NextStep[] {
 	if (list.some((c) => c.demo === true))
 		steps.push({
 			tool: 'copy_demo_character',
-			why: 'Only to edit: the demo is read-only, so copy it for an editable character.'
+			why: 'Only to edit: the demo is read-only, so copy it for an editable character.',
+			fork: true
 		});
 	return [...steps, NEW_CHARACTER];
 }
@@ -283,7 +285,7 @@ function characters(data: Data): NextStep[] {
 /** Held items and posing items on moves need measured hands and joints, which a new character does not have yet. */
 const setupStep = (characterId: string): NextStep => ({
 	tool: 'setup_character_rig',
-	why: `Measure its rig (paid) before creating a held item or posing items on moves. ${FRESH_ID}`,
+	why: `Measure its rig (paid) before creating a held item or posing items on moves.`,
 	args: { characterId }
 });
 
@@ -295,7 +297,8 @@ function character(data: Data, delivery?: string): NextStep[] {
 			show(id),
 			{
 				tool: 'copy_demo_character',
-				why: 'Only to edit: this character is read-only. Copy it, then open the copy.'
+				why: 'Only to edit: this character is read-only. Copy it, then open the copy.',
+				fork: true
 			}
 		];
 	if (data.open !== true)
@@ -312,12 +315,12 @@ function character(data: Data, delivery?: string): NextStep[] {
 		rig ? setupStep(id) : show(id),
 		{
 			tool: 'create_item',
-			why: `Dress it with a new item. ${ITEM_ARGS} Paid. ${FRESH_ID}`,
+			why: `Dress it with a new item. ${ITEM_ARGS} Paid.`,
 			args: { characterId: id }
 		},
 		{
 			tool: 'add_move',
-			why: `Animate it with a new body Move. Paid. ${FRESH_ID}`,
+			why: `Animate it with a new body Move. Paid.`,
 			args: { characterId: id }
 		},
 		exportStep(id, delivery, 'When dressing and posing are complete: ')
@@ -336,8 +339,8 @@ function itemSteps(
 	const moves = gaps.flatMap((gap) =>
 		gap.itemId === itemId && gap.fixable === 'pose' ? (str(gap.moveId) ?? []) : []
 	);
+	// What the item still needs leads: only the first hint and a fork reach the agent.
 	return [
-		show(characterId),
 		...(itemId && data.worn === false
 			? [
 					{
@@ -351,12 +354,14 @@ function itemSteps(
 			? [
 					{
 						tool: 'pose_equipment',
-						why: `This item has no frames yet on ${moves.join(', ')}. Pose it on ${moves[0]}${moves.length > 1 ? ', then each remaining move' : ''}. Paid. ${FRESH_ID}`,
-						args: { characterId, itemId, moveId: moves[0] }
+						why: `This item has no frames yet on ${moves.join(', ')}. Pose it on ${moves[0]}${moves.length > 1 ? ', then each remaining move' : ''}. Paid.`,
+						args: { characterId, itemId, moveId: moves[0] },
+						fork: true as const
 					}
 				]
 			: []),
-		{ tool: 'create_item', why: MORE_ITEMS, args: { characterId } },
+		show(characterId),
+		{ tool: 'create_item', why: MORE_ITEMS, args: { characterId }, fork: true },
 		exportStep(characterId, delivery, AFTER_ALL)
 	];
 }
@@ -435,15 +440,14 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		...(quote ? { expectedQuote: quote } : {}),
 		...(id ? { requestId: id } : {})
 	};
-	const fresh = id ? '' : ` ${FRESH_ID}`;
 	if ((data.status === 'quote_changed' || data.status === 'price_above_cap') && quote)
 		return [
 			{
 				tool,
 				why:
 					data.status === 'price_above_cap'
-						? `Nothing started. Show the new maxGenerations. Start with this quote only if the user agrees to the higher price.${warned}${fresh}`
-						: `The plan changed and nothing started. Review the new quote before starting.${warned}${fresh}`,
+						? `Nothing started. Show the new maxGenerations. Start with this quote only if the user agrees to the higher price.${warned}`
+						: `The plan changed and nothing started. Review the new quote before starting.${warned}`,
 				args: retry
 			}
 		];
@@ -459,7 +463,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		return [
 			{
 				tool,
-				why: `Nothing started. Review the warnings with the user; only after they agree, start again with acceptWarnings true and the same expectedQuote.${fresh}`,
+				why: `Nothing started. Review the warnings with the user; only after they agree, start again with acceptWarnings true and the same expectedQuote.`,
 				args: retry
 			}
 		];
@@ -503,7 +507,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 	return [
 		{
 			tool,
-			why: `Start with this requestId. PixelDoll asks if approval is needed. Report the price from the receipt.${warned}${str(data.requestId) ? '' : ' ' + FRESH_ID}`,
+			why: `Start${str(data.requestId) ? ' with this requestId' : ' with a new requestId'}. PixelDoll asks if approval is needed. Report the price from the receipt.${warned}`,
 			args: {
 				...start,
 				maxGenerations: data.maxGenerations,
@@ -655,7 +659,7 @@ function paidOptions(data: Data): NextStep[] {
 			tool: 'choose_paid_option',
 			why:
 				option.paid === true
-					? `Paid, up to ${String(option.generations)} generations: Ask the user before starting this retry. ${FRESH_ID}`
+					? `Paid, up to ${String(option.generations)} generations: Ask the user before starting this retry.`
 					: 'Free: reuses what was already paid. Only after the user picks it.',
 			args: {
 				activityId,
@@ -879,8 +883,8 @@ function movePoses(characterId: string, input: Data, data: Data, delivery?: stri
 		{
 			tool: 'pose_equipment',
 			why: items
-				? `Pose the items on the new move in one start: ${items.join(', ')}. Paid. ${FRESH_ID}`
-				: `Pose the worn items on the new move in one start. Get itemIds from inspect_character section items. Paid. ${FRESH_ID}`,
+				? `Pose the items on the new move in one start: ${items.join(', ')}. Paid.`
+				: `Pose the worn items on the new move in one start. Get itemIds from inspect_character section items. Paid.`,
 			args: {
 				characterId,
 				...(items?.length === 1 ? { itemId: items[0] } : items ? { itemIds: items } : {}),
@@ -1165,7 +1169,7 @@ export function nextSteps(
 				? [
 						{
 							tool: 'fit_state_joints',
-							why: `Measure this State’s joints so worn items can follow them. Items with follow off need pose_equipment. Paid. ${FRESH_ID}`,
+							why: `Measure this State’s joints so worn items can follow them. Items with follow off need pose_equipment. Paid.`,
 							args: { characterId, stateId: data.stateId! }
 						}
 					]
@@ -1223,7 +1227,8 @@ export function nextSteps(
 						{
 							tool: 'pose_equipment',
 							why: 'Only if the user wants another try: add fix (repair keeps the design, redraw is a new attempt) and the same directions, then quote the new price. A new start needs a new requestId.',
-							args: { characterId, itemId: data.itemId!, moveId: data.moveId!, dryRun: true }
+							args: { characterId, itemId: data.itemId!, moveId: data.moveId!, dryRun: true },
+							fork: true as const
 						}
 					]
 				: [])
@@ -1287,7 +1292,8 @@ export function nextSteps(
 			},
 			{
 				tool: 'disconnect_pixellab',
-				why: 'Only when the user asks to forget the key: they approve it in PixelDoll.'
+				why: 'Only when the user asks to forget the key: they approve it in PixelDoll.',
+				fork: true
 			}
 		];
 	else if (
@@ -1502,7 +1508,12 @@ export function errorNext(
 }
 
 /** Adds next to an object result unless the tool already reports its own. */
+/** Hints after the first were almost never followed, so a reply carries one, plus one fork when the user may want another path. */
 export function withNext(result: ToolResult, steps: NextStep[]): ToolResult {
 	if (!steps.length || !isData(result.data) || 'next' in result.data) return result;
-	return { ...result, data: { ...result.data, next: steps as unknown as Json } };
+	const kept = steps
+		.filter((step, at) => at === 0 || step.fork)
+		.slice(0, 2)
+		.map(({ fork: _fork, ...step }) => step);
+	return { ...result, data: { ...result.data, next: kept as unknown as Json } };
 }

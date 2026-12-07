@@ -58,7 +58,7 @@ test('a dry run leads directly to a capped start on desktop and WebMCP', () => {
 			expect.objectContaining({
 				tool: 'create_item',
 				args: { characterId: 'rig-1', slot: 'head', prompt: 'fur hat', maxGenerations: 3 },
-				why: expect.stringContaining('new random UUID v4')
+				why: expect.stringContaining('Start with a new requestId.')
 			})
 		]);
 	expect(nextSteps('create_item', input, { started: false, code: 'needs_user' }, all)).toEqual([]);
@@ -410,13 +410,14 @@ test('a saved item poses on the moves it lacks with real ids, then more pieces, 
 		{ saved: true, itemId: 'hat', characterId: 'rig-1', missingCoverage },
 		all
 	);
+	// The pose the item still needs leads, because a reply carries only the first hint and a fork.
 	expect(tools(steps)).toEqual([
-		'render_frames',
 		'pose_equipment',
+		'render_frames',
 		'create_item',
 		'export_character'
 	]);
-	expect(steps[1]).toMatchObject({
+	expect(steps[0]).toMatchObject({
 		args: { characterId: 'rig-1', itemId: 'hat', moveId: 'walk' },
 		why: expect.stringContaining('walk, attack')
 	});
@@ -628,7 +629,7 @@ test('a saved item that is not worn is put on before its moves are posed', () =>
 		{ id: 'hood_2', characterId: 'rig-1', worn: false },
 		all
 	);
-	expect(steps[1]).toEqual(
+	expect(steps[0]).toEqual(
 		expect.objectContaining({
 			tool: 'wear_items',
 			args: { characterId: 'rig-1', wear: ['hood_2'] }
@@ -921,7 +922,8 @@ test('an item fix in review leads to review_item_fix, then accept_or_delete_item
 		{
 			tool: 'pose_equipment',
 			why: expect.stringMatching(/^Only if the user wants another try: add fix/),
-			args: { characterId: 'rig-1', itemId: 'helmet', moveId: 'walk', dryRun: true }
+			args: { characterId: 'rig-1', itemId: 'helmet', moveId: 'walk', dryRun: true },
+			fork: true
 		}
 	]);
 });
