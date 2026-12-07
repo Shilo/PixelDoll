@@ -83,7 +83,9 @@ export type Outcome =
 	| 'failed'
 	| 'canceled'
 	| 'stopped'
-	| 'unknown';
+	| 'unknown'
+	/** A queued start whose quote no longer held when its turn came: nothing was sent. */
+	| 'quote_changed';
 
 export interface Receipt {
 	fingerprint: string;
@@ -141,7 +143,8 @@ const outcomes: readonly Outcome[] = [
 	'failed',
 	'canceled',
 	'stopped',
-	'unknown'
+	'unknown',
+	'quote_changed'
 ];
 const optionalString = (value: unknown) => value === undefined || typeof value === 'string';
 const usage = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0;

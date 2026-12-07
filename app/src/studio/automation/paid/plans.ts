@@ -171,6 +171,8 @@ export interface Plan {
 	binding: unknown;
 	admit?: () => void;
 	start: (start: Start) => Promise<void>;
+	/** A move or pose: the Moves it runs, queued behind running move work as Studio queues them. */
+	moveSpecs?: (activityId: string) => MoveSpec[];
 }
 
 /** unacceptedWarnings: the plan is priced but needs acceptWarnings before it can start. */
@@ -1080,6 +1082,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			price,
 			binding: { characterId, version, spec: { ...spec, seed: null } },
 			admit: requireMoveWorkAvailable,
+			moveSpecs: (activityScope) => [{ ...spec, activityScope }],
 			async start({ receipt }) {
 				const now = await db.get<StoredProject>('projects', characterId);
 				requireMoveWorkAvailable();
@@ -1427,6 +1430,8 @@ function equipmentPlanned(
 			price,
 			binding: offerHash,
 			admit: requireMoveWorkAvailable,
+			moveSpecs: (activityScope) =>
+				specs.map((spec) => ({ ...spec, seed: freshSeed(), activityScope })),
 			async start({ receipt }) {
 				const current = await prepareEquipmentQuote(args).catch((error: unknown) => {
 					if (

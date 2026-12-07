@@ -1802,7 +1802,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the body motion in prompt (\"draws back the right arm\", not the bow). itemIds prices fitting those items after review; pose_equipment fits them. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Then use render_frames with review true before accept_move or discard_move with its candidateId.",
+		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the body motion in prompt (\"draws back the right arm\", not the bow). itemIds prices fitting those items after review; pose_equipment fits them. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. A start while another move or pose runs queues behind it (outcome queued). Then use render_frames with review true before accept_move or discard_move with its candidateId.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1933,7 +1933,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for saved items on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. A fix with outcome review waits: review_item_fix, then decide_item_fix.",
+		"description": "Paid. Fill missing frames for saved items on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. A start while another move or pose runs queues behind it (outcome queued). A fix with outcome review waits: review_item_fix, then decide_item_fix.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3896,7 +3896,7 @@
 	{
 		"name": "cancel_operation",
 		"title": "Stop paid submissions",
-		"description": "Use the Activity ID to stop unsent paid requests from this connection's operation. After a provider request starts, remainingSubmissionsStopped confirms the saved stop while submitted jobs, results, and charges remain in get_activity. If the operation already used cached provider work and has sent no request of its own, this tool refuses the stop. Repeating a confirmed stop returns the same result. Work another connection or Studio started stops only after the user confirms it in PixelDoll; requests already sent may still charge. Use get_activity to check pending work and charges.",
+		"description": "Use the Activity ID to stop unsent paid requests from this connection's operation. After a provider request starts, remainingSubmissionsStopped confirms the saved stop while submitted jobs, results, and charges remain in get_activity. If the operation already used cached provider work and has sent no request of its own, this tool refuses the stop. Repeating a confirmed stop returns the same result. A queued start leaves the queue, charged nothing. Work another connection or Studio started stops only after the user confirms it in PixelDoll; requests already sent may still charge. Use get_activity to check pending work and charges.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

@@ -719,7 +719,10 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 				why: 'This paid work failed. See what it bought and its ways on: free reuse of finished results, a priced retry, or a download of the paid results. Tell the user before choosing.',
 				args: { activityId: entry.activityId! }
 			});
-		else if ((outcome === 'failed' || outcome === 'canceled') && retry)
+		else if (
+			(outcome === 'failed' || outcome === 'canceled' || outcome === 'quote_changed') &&
+			retry
+		)
 			steps.push(reprice(entry, retry));
 	}
 	// Posed equipment finishes a move's look, so the export that ships it comes after seeing it. A fix only changes

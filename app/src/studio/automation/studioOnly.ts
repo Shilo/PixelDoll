@@ -8,10 +8,6 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: ['state', 'appearance']
 	},
 	{
-		text: 'Queueing a paid Move behind running work is only in Studio.',
-		kinds: ['move']
-	},
-	{
 		text: 'Redrawing this character in another body’s imported Move (plan_import action motion, paid) is only in Studio.',
 		kinds: ['move']
 	},

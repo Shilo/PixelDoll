@@ -7660,11 +7660,57 @@ function storeMove(record = moveRecord) {
 	moveWrites = write.catch(() => {}); // ordering only: each caller handles its own write's error
 	return write;
 }
+/** A paid start an AI app queued behind running move work. Its spending approval lives in this page only, so the
+ *  registration does too: a reloaded page drops its Moves unstarted (resumeMove). */
+export interface PaidMoveWork {
+	/** Its first Move reached the front, with its Moves out of the queue: true starts them, false drops them. */
+	turn: () => Promise<boolean>;
+	/** Its Moves ended: the last one finished or one stopped (the rest are dropped, as a paid start stops), or they left
+	 *  the queue unstarted. Called once. */
+	settled: () => void;
+}
+/** `runs`: its Moves that started running, so a start that startMove refused is told apart. */
+const paidMoves = new Map<
+	string,
+	{ work: PaidMoveWork; admitted: boolean; turning: boolean; runs: number }
+>();
+const paidScopeOf = (spec: MoveSpec) =>
+	spec.activityScope && paidMoves.has(spec.activityScope) ? spec.activityScope : undefined;
+
+/** Ends a queued paid start once: its Moves still waiting leave the queue unstarted. */
+async function settlePaidMoves(scope: string) {
+	const entry = paidMoves.get(scope);
+	if (!entry) return;
+	paidMoves.delete(scope);
+	const rest = moving.queued.filter((q) => q.spec.activityScope !== scope);
+	const dropped = rest.length !== moving.queued.length;
+	if (dropped) moving.queued = rest;
+	entry.work.settled();
+	if (dropped) await storeMove();
+}
+
+/** Cancels a paid start still waiting in the queue. False once it reached the front: its run is stopped like running work. */
+export async function cancelQueuedPaidMoves(scope: string) {
+	const entry = paidMoves.get(scope);
+	if (!entry || entry.admitted || entry.turning) return false;
+	await settlePaidMoves(scope);
+	return true;
+}
+
 /** Queue moves behind the current one; start the first now when nothing is pending. A failed move holds the queue until it
- * is retried (the queue continues) or dismissed (the queue is dropped). */
-export async function queueMoves(projectId: string, specs: MoveSpec[]) {
-	if (hmrReloading || !specs.length) return;
-	if (reportEditRecovery()) return;
+ * is retried (the queue continues) or dismissed (the queue is dropped). `paid`: an AI app's paid start, whose Moves share
+ * one paid activity scope; false when they were not queued. */
+export async function queueMoves(projectId: string, specs: MoveSpec[], paid?: PaidMoveWork) {
+	if (hmrReloading || !specs.length) return false;
+	if (reportEditRecovery()) return false;
+	const scope = paid && specs[0].activityScope;
+	if (
+		paid &&
+		(!scope?.startsWith('paid:') ||
+			paidMoves.has(scope) ||
+			specs.some((spec) => spec.activityScope !== scope))
+	)
+		throw new Error('A paid queued start needs one unused paid activity scope.');
 	const ownsQueue = () => {
 		if (queue.role !== 'follower') return true;
 		toast(ownerGuidance(displayMessage(message('state.manageMovesInOtherTab'))), {
@@ -7673,8 +7719,8 @@ export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 		});
 		return false;
 	};
-	if (!ownsQueue()) return;
-	await duringCharacterEdit(async () => {
+	if (!ownsQueue()) return false;
+	return duringCharacterEdit(async () => {
 		if (specs.some((spec) => !spec.itemsOnly && spec.appearance === undefined)) {
 			const rec = await db.get<StoredProject>('projects', projectId);
 			if (rec) {
@@ -7687,18 +7733,33 @@ export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 		if (moveDismissal) await moveDismissal.catch(() => {}); // the dismissal caller handles its write error
 		// A cached recovery must finish before an independently requested Move enters the paid queue.
 		while (cachedMoveRun) await cachedMoveRun;
-		if (hmrReloading || !ownsQueue()) return;
+		if (hmrReloading || !ownsQueue()) return false;
 		const added = specs.map((spec) => {
 			const entry = $state<QueuedMove>({ projectId, spec });
-			localQueuedMoves.add(entry);
+			if (!paid) localQueuedMoves.add(entry);
 			return entry;
 		});
 		moving.queued = [...moving.queued, ...added];
-		if (moveRunning || (moving.spec && !moving.done)) {
+		const waits = moveRunning || (moving.spec && !moving.done);
+		if (paid && scope) {
+			paidMoves.set(scope, { work: paid, admitted: false, turning: false, runs: 0 });
+			try {
+				await storeMove();
+			} catch (error) {
+				paidMoves.delete(scope);
+				moving.queued = moving.queued.filter((q) => !added.includes(q));
+				throw error;
+			}
+			// The AI app's call returns once its Moves are queued; they start in the background like any queued Move.
+			if (!waits) void startQueuedMove();
+			return true;
+		}
+		if (waits) {
 			await storeMove();
-			return;
+			return true;
 		}
 		await startQueuedMove();
+		return true;
 	});
 }
 
@@ -7712,8 +7773,43 @@ async function startQueuedMove() {
 		});
 		if (!queue.key || moving.queued[0] !== next) return;
 	}
-	moving.queued = moving.queued.slice(1);
+	const scope = paidScopeOf(next.spec),
+		paid = scope ? paidMoves.get(scope) : undefined;
+	if (scope && paid && !paid.admitted) {
+		// Its Moves leave the queue while the AI app checks its quote, so the check sees Studio as these Moves will run in it.
+		const own = moving.queued.filter((q) => q.spec.activityScope === scope);
+		moving.queued = moving.queued.filter((q) => q.spec.activityScope !== scope);
+		paid.turning = true;
+		let start = false;
+		try {
+			start = await paid.work.turn();
+		} catch (error) {
+			await settlePaidMoves(scope);
+			throw error;
+		} finally {
+			paid.turning = false;
+		}
+		// Declined, or settled meanwhile: its Moves stay out of the queue and the next waiting one starts.
+		if (!start || paidMoves.get(scope) !== paid) {
+			await settlePaidMoves(scope);
+			await storeMove();
+			if (!moveInProgress() && !moving.repairReview && (moving.done || !moving.spec))
+				await startQueuedMove();
+			return;
+		}
+		paid.admitted = true;
+		// Other work started while it checked: its Moves wait at the front, already approved.
+		if (moveInProgress() || moving.repairReview || (moving.spec && !moving.done)) {
+			moving.queued = [...own, ...moving.queued];
+			return;
+		}
+		moving.queued = [...own.slice(1), ...moving.queued];
+	} else moving.queued = moving.queued.slice(1);
+	const runs = paid?.runs;
 	await startMove(next.projectId, next.spec, localQueuedMoves.has(next));
+	// startMove refused it without running it: the paid start ends, its other Moves unstarted.
+	if (scope && paid && paidMoves.get(scope) === paid && paid.runs === runs)
+		await settlePaidMoves(scope);
 }
 
 const savedMoveOnly = (spec: MoveSpec) => spec.reuseItemFrames || spec.measurementRecovery?.keep;
@@ -7955,6 +8051,8 @@ export async function startMove(
 	}
 	spec = withActivityScope($state.snapshot(spec), 'move'); // queued specs are reactive proxies, which storage cannot clone
 	moveRunning = true;
+	const paidScope = paidScopeOf(spec);
+	if (paidScope) paidMoves.get(paidScope)!.runs++;
 	let releaseCachedMove: (() => void) | undefined;
 	if (spec.measurementRecovery?.keep && spec.activityScope?.startsWith('paid:'))
 		cachedMoveRun = new Promise<void>((resolve) => {
@@ -8189,6 +8287,17 @@ export async function startMove(
 			cachedMoveRun = undefined;
 			releaseCachedMove();
 		}
+		// A queued paid start ends with its last Move, or when one stops or waits for review: the rest would run under an
+		// approval it closes.
+		if (
+			paidScope &&
+			!(
+				revision === moveRevision &&
+				moving.done &&
+				moving.queued.some((q) => q.spec.activityScope === paidScope)
+			)
+		)
+			await settlePaidMoves(paidScope);
 	}
 	// the live queue after the finish steps: a move queued while this one finished is never left behind
 	if (revision === moveRevision && moving.done && moving.queued.length) {
@@ -8451,7 +8560,13 @@ export async function resumeMove() {
 		return;
 	}
 	const { queued, ...record } = r;
-	moving.queued = queued ?? [];
+	// A paid Move an AI app queued never sent anything, and its spending approval ended with the page that queued it.
+	const kept = (queued ?? []).filter(
+		({ spec }) => !spec.activityScope?.startsWith('paid:') || savedMoveOnly(spec)
+	);
+	if (kept.length !== (queued ?? []).length)
+		console.warn('Removed Moves an AI app queued: their spending approval ended with the page.');
+	moving.queued = kept;
 	moveRecord = record; // a halted move keeps its stored record while moves are queued behind it
 	if (halted(r))
 		Object.assign(moving, {
@@ -8523,6 +8638,10 @@ function clearMove(queued: QueuedMove[]) {
 		repairApplied: false,
 		queued
 	});
+	// Paid starts an AI app queued that left with the cleared Moves end unstarted.
+	for (const [scope, entry] of paidMoves)
+		if (!entry.turning && !queued.some((q) => q.spec.activityScope === scope))
+			void settlePaidMoves(scope);
 }
 
 /** Dismiss only the recorded stopped run; the receipt and the removal share one transaction. */
