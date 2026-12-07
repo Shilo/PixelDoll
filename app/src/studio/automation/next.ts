@@ -893,7 +893,7 @@ export function errorNext(
 	error: AgentError,
 	has: (tool: string) => boolean
 ): { next: NextStep[]; stopAction?: string } {
-	const ids = error.activityId ? { ids: [error.activityId] } : {};
+	const ids: Data = error.activityId ? { ids: [error.activityId] } : {};
 	const named = namesTool(error.message);
 	let steps: NextStep[] = [];
 	if (error.code === 'busy' && tool !== 'get_activity' && !named)

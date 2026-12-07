@@ -273,12 +273,15 @@ export function pageAfter<T>(
 
 /** One Try On look by its batch and candidate id. A miss names the ids that exist, since agents often pass a draft or
  *  activity id here instead. */
-export function tryOnLook<
-	C extends { id: string },
-	B extends { id: string; candidates: readonly C[] }
->(batches: readonly B[], batchId: string, candidateId: string) {
+export function tryOnLook<B extends { id: string; candidates: readonly { id: string }[] }>(
+	batches: readonly B[],
+	batchId: string,
+	candidateId: string
+) {
 	const batch = batches.find((entry) => entry.id === batchId);
-	const candidate = batch?.candidates.find((entry) => entry.id === candidateId);
+	const candidate: B['candidates'][number] | undefined = batch?.candidates.find(
+		(entry) => entry.id === candidateId
+	);
 	if (batch && candidate) return { batch, candidate };
 	const known = batch
 		? `Its candidateIds: ${batch.candidates.map((entry) => entry.id).join(', ') || 'none'}.`
