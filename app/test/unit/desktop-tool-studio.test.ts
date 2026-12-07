@@ -17,6 +17,11 @@ import { callTool } from '../../src/studio/automation/tools.ts';
 import { missingCoverage } from '../../src/studio/automation/freeTools.ts';
 import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { store } from '../../src/studio/state.svelte.ts';
+import catalog from '../../src/studio/automation/catalog.json';
+import instructions from '../../src/studio/automation/instructions.md?raw';
+import nextSource from '../../src/studio/automation/next.ts?raw';
+import interactionsSource from '../../src/studio/automation/interactions.ts?raw';
+import { recipes, TIPS } from '../../src/studio/automation/overview.ts';
 
 const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
 	vi.hoisted(() => {
@@ -2236,4 +2241,15 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 	expect(queued.data).toMatchObject({
 		moveAdmission: { nextAction: expect.stringMatching(/ask the user.*moves waiting/i) }
 	});
+});
+
+test('every tool is named by a recipe, the instructions or a next step', () => {
+	const words = (text: string) => new Set(text.match(/[a-z_]+/g));
+	const named = words(
+		JSON.stringify([recipes(() => true, 'folder'), TIPS]) +
+			instructions +
+			nextSource +
+			interactionsSource
+	);
+	expect(catalog.map(({ name }) => name).filter((name) => !named.has(name))).toEqual([]);
 });

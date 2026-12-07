@@ -1131,3 +1131,12 @@ test('an approved item fit is followed after keep', () => {
 		})
 	]);
 });
+
+test('a paused queue points to resume_queue only where this tab can resume it', () => {
+	const paused = (fields: Record<string, Json>) =>
+		tools(nextSteps('get_activity', {}, { agentWork: [], ...fields }, all));
+	expect(paused({ paused: 'credits', tabRole: 'leader' })[0]).toBe('resume_queue');
+	expect(paused({ paused: 'credits', tabRole: 'follower' })).not.toContain('resume_queue');
+	expect(paused({ paused: 'auth', tabRole: 'leader' })).not.toContain('resume_queue');
+	expect(paused({ paused: null, tabRole: 'leader' })).not.toContain('resume_queue');
+});

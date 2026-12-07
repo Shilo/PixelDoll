@@ -110,6 +110,8 @@ const outcomeRevision = (entries: ActivityEntry[]) =>
 	);
 
 export const MAX_ACTIVITY_WAIT_SECONDS = 50;
+const RESUME_ACTION =
+	'The queue is paused. Call resume_queue to send its held requests, then follow get_activity before retrying.';
 
 export async function waitForDecision(
 	waitSeconds: unknown,
@@ -240,9 +242,11 @@ async function activity(ids: string[], session?: string) {
 	let recoveryAction: string = MOVE_ADMISSION_ACTION.stopped_work;
 	if (stopped?.repairReviewPending) {
 		recoveryAction = MOVE_ADMISSION_ACTION.move_review;
-	} else if (stopped?.hasPendingJobs && (snapshot.paused || snapshot.role === 'follower')) {
+	} else if (stopped?.hasPendingJobs && snapshot.role === 'follower') {
 		recoveryAction =
 			'Ask the user to check the queue in the PixelDoll tab that runs generation before retrying.';
+	} else if (stopped?.hasPendingJobs && snapshot.paused) {
+		recoveryAction = RESUME_ACTION;
 	} else if (stopped?.hasPendingJobs === null) {
 		recoveryAction =
 			'Whether requests are still pending is unknown. Wait, then call get_activity again before retrying this Move.';

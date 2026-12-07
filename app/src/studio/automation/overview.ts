@@ -15,7 +15,7 @@ import { isListed, unavailableTools, type ToolTransport } from './toolCatalog.ts
 
 export const GUIDE = instructions.trim();
 
-const TIPS: [tool: string, tip: string][] = [
+export const TIPS: [tool: string, tip: string][] = [
 	[
 		'create_try_on_looks',
 		'For looks to compare, use create_try_on_looks, then finish_try_on_look for the chosen preview. accept_try_on_look keeps finished looks (candidateIds for several) or one drawn in the original pose (directionFit). wear_items cannot wear a Try On look; inspect_try_on_look shows it.'
@@ -53,8 +53,8 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		...(has('request_budget') && {
 			budget: `${has('estimate_costs') ? 'Before any character exists, estimate_costs prices the whole plan. ' : ''}Starts price themselves and ask if the budget falls short. Use dryRun for a preview, budgetGenerations for a larger budget with the first start, or request_budget before a batch. A new budget adds to what is left`
 		}),
-		dress: `create_item ${start}: draws Standing first. Held slots use the gripping hand. If review, inspect_item then accept_draft; if saved, it is already kept. Use wear_items if its slot was occupied. poseOn fits selected Moves after keep; use pose_equipment for remaining gaps.`,
-		animate: `add_move ${start} -> render_frames review true -> accept_new_move. itemIds includes fitting after keep; makeRoom applies Studio’s free frame adjustment first. pose_equipment without IDs fits worn items across saved Moves.`,
+		dress: `create_item ${start}: draws Standing first. Held slots use the gripping hand. If review, inspect_item then accept_draft; if saved, it is already kept. Use wear_items if its slot was occupied. poseOn fits selected Moves after keep; use pose_equipment for remaining gaps. How an item fills frames it has no art for: set_item_follow.`,
+		animate: `add_move ${start} -> render_frames review true -> accept_new_move. itemIds includes fitting after keep; makeRoom applies Studio’s free frame adjustment first (alone: make_frame_room). pose_equipment without IDs fits worn items across saved Moves.`,
 		fix: `render_frames the move to find the direction -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: review_item_fix -> accept_or_delete_item_fix keep or delete with its candidateId. Only whole item layers, never single pixels or the body${has('edit_frame_pixels') ? ' (those are free: the pixels recipe)' : ''}. Never use add_move redraw or create_item to fix one item, except one pose_equipment cannot pose: create_item replaces and referenceItem its id makes it again in its place`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
@@ -65,7 +65,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 			appearance: `edit_appearance (choice underwear for a paper-doll base, or custom with prompt; itemId for an item) ${start} until outcome review -> review_appearance_edit -> accept_or_delete_appearance_edit keep candidateId (acceptPartial true when complete is false): a new character, or item to wear with wear_items`
 		}),
 		...(has('review_paid_attempt') && {
-			recover: `review_paid_attempt -> choose_paid_option. Free options run directly; paid options start ${start}.`
+			recover: `A stopped Move: review_stopped_move -> resolve_stopped_move. Other stopped paid work: review_paid_attempt -> choose_paid_option. Free options run directly; paid options start ${start}. Only when the user asks to stop work: cancel_operation, or cancel_draft for an item draft.${has('resume_queue') ? ' Paused queue: resume_queue.' : ''}${has('request_tab_handoff') ? ' Generation runs in another browser tab: request_tab_handoff.' : ''}${has('get_problem_report') ? ' A failed request or Studio problem: get_problem_report, which only the user files.' : ''}`
 		}),
 		...(has('set_color') && {
 			recolor:
@@ -73,11 +73,11 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('delete_trash_entry') && {
 			trash:
-				'trash_wardrobe_item (itemIds and tryOn looks from list_try_on_looks in one entry), trash_move_or_state, trash_outfit or trash_character -> list_trash -> restore_asset_from_trash or restore_character_from_trash. Only when the user asks to free Trash or delete for good: delete_trash_entry. With Cloud Sync connected, trashing also leaves other devices, so the user approves it in PixelDoll; delete_trash_entry always asks'
+				'trash_wardrobe_item (itemIds and tryOn looks from list_try_on_looks in one entry), trash_move_or_state, trash_outfit or trash_character -> list_trash -> restore_asset_from_trash or restore_character_from_trash. Only when the user asks to free Trash or delete for good: delete_trash_entry. With Cloud Sync connected, trashing also leaves other devices, so the user approves it in PixelDoll; delete_trash_entry always asks. Only when the user asks to clear finished Activity: delete_finished_activity'
 		}),
 		...(has('edit_item') && {
 			organize:
-				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, trash), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues'
+				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, trash), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues. Layers crossing in a clip: adjust_item_layer_order; one or two hands: set_item_handedness; test-mount seat: set_mount_seat. undo and redo step through Studio history'
 		}),
 		...(has('set_preferences') && {
 			settings: `get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, language, panel, audio, tips); edit_or_delete_prompt_suggestions; reset_preferences_or_delete_suggestions restores defaults.${has('connect_pixellab') ? ' PixelLab: connect_pixellab asks the user to connect or replace the key in PixelDoll (you never see it); disconnect_pixellab forgets it after their approval.' : ''} AI app access: open_studio, then tell the user. Updates: get_release_notes -> install_app_update`
@@ -102,14 +102,14 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('plan_import') && {
 			import:
-				'Character ZIP: inspect_local_character_zip -> import_local_character archiveSha256 (directions and mirrored choose views). Items, an outfit, Moves or States into the open character: plan_import kind items or moves -> apply_import importable ids (free); a motion row redraws with add_move importedMotion (paid). PixelLab: import_pixellab_character dryRun lists States -> again with standingStateId, moveStateIds, poseStateIds, directions, mirrored'
+				'Character ZIP: inspect_local_character_zip -> import_local_character archiveSha256 (directions and mirrored choose views). Items, an outfit, Moves or States into the open character: plan_import kind items or moves -> apply_import importable ids (free); a motion row redraws with add_move importedMotion (paid). PixelLab: import_pixellab_character dryRun lists States -> again with standingStateId, moveStateIds, poseStateIds, directions, mirrored; list_pixellab_characters pages the account; link_pixellab_character links a saved character to its PixelLab original'
 		}),
 		...(has('export_library_backup') && {
 			backup:
 				'export_library_backup (archive N saves archived data pack N); preview_library_backup -> restore_library_backup planId (keepArchived keeps archived data)'
 		}),
 		capture: `render_frames characterId, optional clipId (a Move or State; omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
-		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery === 'folder' ? '. Omit delivery to save to the approved folder; use picker only when the user asks to choose a location' : `${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker`}; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads. options playOnce, actionLayers and rpgMakerWalk match Studio's Export choices. export_item, export_move and share_media (clipId all, direction all for sheets) save the same way`
+		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery === 'folder' ? '. Omit delivery to save to the approved folder; use picker only when the user asks to choose a location' : `${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker`}; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads. options playOnce, actionLayers and rpgMakerWalk match Studio's Export choices. export_item, export_move and share_media (clipId all, direction all for sheets) save the same way${has('request_folder_access') ? '. No folder yet: request_folder_access' : ''}${has('export_original_generations') ? '. Raw PixelLab results: export_original_generations' : ''}`
 	};
 }
 

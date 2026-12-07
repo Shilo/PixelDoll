@@ -652,6 +652,17 @@ function paidOptions(data: Data): NextStep[] {
 function activity(data: Data, has: (tool: string) => boolean, delivery?: string): NextStep[] {
 	const work = ((data.matched ?? data.agentWork ?? []) as Json[]).filter(isData);
 	const steps: NextStep[] = [];
+	// Only the tab that runs generation can resume; a rejected key needs the user to reconnect instead.
+	if (
+		str(data.paused) &&
+		data.paused !== 'auth' &&
+		data.tabRole !== 'follower' &&
+		has('resume_queue')
+	)
+		steps.push({
+			tool: 'resume_queue',
+			why: `The queue is paused (${data.paused}). Resume it to send held requests; they were already approved.`
+		});
 	const moveStopped = isData(data.moveAdmission) && data.moveAdmission.code === 'stopped_work';
 	let clearing = false;
 	for (const entry of work) {
