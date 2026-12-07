@@ -478,3 +478,14 @@ Its reported checks: `npm run check` exit 0; 5,555 unit tests passed, with one t
 - C5, C6: live checks for the 110 second wait margin and topic-first overview calls.
 - C7: the Phase 3 baseline run was worse than run 18:06 (11 of 13 passing, 282 calls); asked for the cause before comparing later builds against it.
 - Accepted deviations: no progress notifications yet; default stripping by "drop empty and null, keep a short list" instead of an allowlist; an aborted call withdraws its prompt.
+
+### Batch 2 follow-ups (`378d184ae`, `55ac1e5d1`, `ec8a0461f`)
+
+Its reported checks: `npm run check` passes; 5,568 unit tests, all passing; no Rust changed. Read: the source diff.
+
+- C1 fixed: a quiet prompt still asks in the AI app and in chat; only the notification and window focus are silenced.
+- K28 extended as I asked: any identical start that is still running is refused under a new requestId, whichever connection started it, and its dry run gives no quote.
+- C2 confirmed as a real failure and fixed: a decision that needs the control approval now returns a pending reply and finishes after the user answers.
+- C3 and C4 fixed.
+- C7 answered: the baseline's two failures came from the test's spending caps (40 per request, 120 per run), not from Phase 3. Run 18:06 used higher caps, so the two runs are not comparable.
+- Still open: D1, an earlier start whose outcome stays unknown now blocks an identical start with no way out named; D2, scenario b cannot pass under a 40 generation cap, so the multi-item budget flow has no live evidence yet; D3, check in the live runs where agents get the number they request a budget for.
