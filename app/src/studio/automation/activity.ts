@@ -21,6 +21,7 @@ import {
 	type ToolHandler
 } from './contract.ts';
 import { jobError } from './jobError.ts';
+import { pausedAction } from './next.ts';
 import { draftCandidateId } from './draftReview.ts';
 
 export function pollDelay(ms: number, signal: AbortSignal) {
@@ -110,8 +111,6 @@ const outcomeRevision = (entries: ActivityEntry[]) =>
 	);
 
 export const MAX_ACTIVITY_WAIT_SECONDS = 50;
-const RESUME_ACTION =
-	'The queue is paused. Call resume_queue to send its held requests, then follow get_activity before retrying.';
 
 export async function waitForDecision(
 	waitSeconds: unknown,
@@ -246,7 +245,8 @@ async function activity(ids: string[], session?: string) {
 		recoveryAction =
 			'Ask the user to check the queue in the PixelDoll tab that runs generation before retrying.';
 	} else if (stopped?.hasPendingJobs && snapshot.paused) {
-		recoveryAction = RESUME_ACTION;
+		// The hint beside it checks what this connection lists; this sentence names the usual tool.
+		recoveryAction = pausedAction(snapshot.paused, () => true);
 	} else if (stopped?.hasPendingJobs === null) {
 		recoveryAction =
 			'Whether requests are still pending is unknown. Wait, then call get_activity again before retrying this Move.';

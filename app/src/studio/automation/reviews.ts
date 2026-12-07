@@ -85,8 +85,13 @@ export function reviewFor(
 	const waiting = Object.keys(reviews);
 	if (moveId === undefined && waiting.length === 1) return reviews[waiting[0]];
 	if (moveId !== undefined && Object.hasOwn(reviews, moveId)) return reviews[moveId];
+	if (!waiting.length)
+		throw new AgentError(
+			`No Move review is waiting${moveId === undefined ? '' : ` for "${moveId}"`}.`,
+			'not_found'
+		);
 	throw new AgentError(
-		`${moveId === undefined ? 'Pass clipId: the Move to review.' : `No move review for "${moveId}".`} Waiting: ${waiting.join(', ') || 'none'}.`,
+		`${moveId === undefined ? 'Pass clipId: the Move to review.' : `No move review for "${moveId}".`} Waiting: ${waiting.join(', ')}.`,
 		'not_found'
 	);
 }

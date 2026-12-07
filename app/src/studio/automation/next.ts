@@ -22,6 +22,35 @@ const isData = (value: unknown): value is Data =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
 const str = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
 
+/** What a paused queue needs, by why it paused: a rejected key needs the user to reconnect, missing credits need the
+ *  user to add some first, and an offline or storage pause resumes as is. Shared by get_activity's hint and the stopped
+ *  Move's nextAction, so both say the same. */
+export function pausedStep(paused: string, has: (tool: string) => boolean): NextStep | undefined {
+	if (paused === 'auth')
+		return has('connect_pixellab')
+			? {
+					tool: 'connect_pixellab',
+					why: 'PixelLab rejected the saved key. This asks the user to reconnect it in PixelDoll; the queue resumes then.'
+				}
+			: undefined;
+	if (!has('resume_queue')) return undefined;
+	return {
+		tool: 'resume_queue',
+		why:
+			paused === 'credits'
+				? 'PixelLab is out of credits. Tell the user; resume only after they add credits, or it pauses again.'
+				: `The queue is paused (${paused}). Resume it to send held requests; they were already approved.`
+	};
+}
+
+/** pausedStep as one sentence for a nextAction. */
+export function pausedAction(paused: string, has: (tool: string) => boolean) {
+	const step = pausedStep(paused, has);
+	return step
+		? `${step.why} Use ${step.tool}, then follow get_activity before retrying.`
+		: 'PixelLab rejected the saved key. Ask the user to reconnect it in PixelDoll before retrying.';
+}
+
 export const DIRECTION_WORDS = 'Front is south, back is north, left is west and right is east.';
 // A placeholder id would be copied verbatim and collide across paid tools, so the start leaves requestId to the model.
 const FRESH_ID =
@@ -652,17 +681,10 @@ function paidOptions(data: Data): NextStep[] {
 function activity(data: Data, has: (tool: string) => boolean, delivery?: string): NextStep[] {
 	const work = ((data.matched ?? data.agentWork ?? []) as Json[]).filter(isData);
 	const steps: NextStep[] = [];
-	// Only the tab that runs generation can resume; a rejected key needs the user to reconnect instead.
-	if (
-		str(data.paused) &&
-		data.paused !== 'auth' &&
-		data.tabRole !== 'follower' &&
-		has('resume_queue')
-	)
-		steps.push({
-			tool: 'resume_queue',
-			why: `The queue is paused (${data.paused}). Resume it to send held requests; they were already approved.`
-		});
+	// Only the tab that runs generation can resume.
+	const reason = str(data.paused);
+	const paused = reason && data.tabRole !== 'follower' && pausedStep(reason, has);
+	if (paused) steps.push(paused);
 	const moveStopped = isData(data.moveAdmission) && data.moveAdmission.code === 'stopped_work';
 	let clearing = false;
 	for (const entry of work) {

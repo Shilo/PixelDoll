@@ -76,7 +76,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('delete_trash_entry') && {
 			trash:
-				'trash_wardrobe_item (itemIds and tryOn looks from list_try_on_looks in one entry), trash_move_or_state, trash_outfit or trash_character -> list_trash -> restore_asset_from_trash or restore_character_from_trash. Only when the user asks to free Trash or delete for good: delete_trash_entry. With Cloud Sync connected, trashing also leaves other devices, so the user approves it in PixelDoll; delete_trash_entry always asks. Only when the user asks to clear finished Activity: delete_finished_activity'
+				'trash_wardrobe_item (itemIds and tryOn looks from list_try_on_looks in one entry), trash_move_or_state, trash_outfit or trash_character -> list_trash -> restore_asset_from_trash or restore_character_from_trash. Only when the user asks to free Trash or delete for good: delete_trash_entry. With Cloud Sync, trashing also leaves the other devices of the user; a team library needs approval in PixelDoll. delete_trash_entry always asks. Only when the user asks to clear finished Activity: delete_finished_activity'
 		}),
 		...(has('edit_item') && {
 			organize:
@@ -86,7 +86,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 			settings: `get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, language, panel, audio, tips); edit_or_delete_prompt_suggestions; reset_preferences_or_delete_suggestions restores defaults.${has('connect_pixellab') ? ' PixelLab: connect_pixellab asks the user to connect or replace the key in PixelDoll (you never see it); disconnect_pixellab forgets it after their approval.' : ''} AI app access: open_studio, then tell the user. Updates: get_release_notes -> install_app_update`
 		}),
 		...(has('get_sync_status') && {
-			sync: `get_sync_status (characterId adds its earlier versions)${has('manage_sync') ? ' -> manage_sync sync. Conflicts: resolve_sync_conflict keep this, other or both; earlier version: apply_sync_revision. Deleted in the cloud: list_cloud_recovery -> restore_from_cloud. manage_or_delete_cloud_copy disconnect, rebuild or delete. Choices that reach other devices need the user to approve them in PixelDoll' : ''}${has('import_cloud_folder') ? '. Downloaded cloud folder ZIPs: import_cloud_folder' : ''}${has('connect_cloud_sync') ? '. Connecting: connect_cloud_sync (the user approves, then signs in in their browser) -> get_activity' : '. Connecting: open_studio cloud'}`
+			sync: `get_sync_status (characterId adds its earlier versions)${has('manage_sync') ? ' -> manage_sync sync. Conflicts: resolve_sync_conflict keep this, other or both; earlier version: apply_sync_revision. Deleted in the cloud: list_cloud_recovery -> restore_from_cloud. manage_or_delete_cloud_copy disconnect, rebuild or delete. Conflict choices and disconnect, rebuild or delete need approval in PixelDoll' : ''}${has('import_cloud_folder') ? '. Downloaded cloud folder ZIPs: import_cloud_folder' : ''}${has('connect_cloud_sync') ? '. Connecting: connect_cloud_sync (the user approves, then signs in in their browser) -> get_activity' : '. Connecting: open_studio cloud'}`
 		}),
 		...(has('list_github_repositories') && {
 			github:
@@ -188,7 +188,15 @@ export async function overview(
 		? [{ tool: 'list_characters', why: 'Page the rest of the characters.' }]
 		: open?.editable
 			? []
-			: [NEW_CHARACTER];
+			: open
+				? [
+						{
+							tool: 'copy_demo_character',
+							why: 'Only to edit: the open character is read-only, so copy it for an editable one.'
+						},
+						NEW_CHARACTER
+					]
+				: [NEW_CHARACTER];
 	// Work in progress is a convenience here: a damaged receipt store must not hide the status, so it points to Activity.
 	const work: Record<string, Json> = await workSummary(session).catch((error: unknown) => {
 		console.warn('PixelDoll could not summarize work in progress for the overview.', error);
@@ -204,6 +212,12 @@ export async function overview(
 			connection: {
 				connected,
 				tier: accountTier(app.balance),
+				// What the account has left, so paid work needs no get_account_status call first.
+				...(connected &&
+					app.balance?.subscription && {
+						generationsLeft: app.balance.subscription.generations
+					}),
+				...(connected && app.balance?.credits?.usd && { creditsUsd: app.balance.credits.usd }),
 				...(connected
 					? {}
 					: {

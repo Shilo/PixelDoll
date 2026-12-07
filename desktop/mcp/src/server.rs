@@ -42,7 +42,6 @@ const ELICIT_TIMEOUT: Duration = Duration::from_secs(300);
 /// The rounds one call may take, like the MRTR clients' own default cap.
 const MAX_ROUNDS: usize = rmcp::model::DEFAULT_MRTR_MAX_ROUNDS;
 const MAX_QUESTIONS: usize = 4;
-/// Shared with Studio's pixeldoll_overview guide, so clients that read server instructions get the same workflow.
 /// The list is per connection and listChanged announces every change, so a client need not fetch 155 KB again for each
 /// use, which a zero TTL ("immediately stale") would allow.
 const LIST_TTL_MS: u64 = 300_000;
@@ -54,6 +53,7 @@ fn cached_list(tools: Vec<rmcp::model::Tool>) -> ListToolsResult {
     list
 }
 
+/// Shared with Studio's pixeldoll_overview guide, so clients that read server instructions get the same workflow.
 const INSTRUCTIONS: &str = include_str!("../../../app/src/studio/automation/instructions.md");
 
 #[cfg(test)]

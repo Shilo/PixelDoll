@@ -17,6 +17,7 @@ import { callTool } from '../../src/studio/automation/tools.ts';
 import { missingCoverage } from '../../src/studio/automation/freeTools.ts';
 import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { store } from '../../src/studio/state.svelte.ts';
+import { app } from '../../src/lib/app.svelte.ts';
 import catalog from '../../src/studio/automation/catalog.json';
 import instructions from '../../src/studio/automation/instructions.md?raw';
 import nextSource from '../../src/studio/automation/next.ts?raw';
@@ -954,15 +955,24 @@ test('overview grounds a session in one call: characters, the open character, wo
 		agentWork: [{ kind: 'item', activityId: 'paid:1', outcome: 'running' }],
 		budget: null
 	});
+	Object.assign(app, {
+		key: 'key',
+		keyRejected: false,
+		balance: { credits: { type: 'usd', usd: 0 }, subscription: { generations: 42, total: 100 } }
+	});
 	const result = await callTool('pixeldoll_overview', {}, new AbortController().signal, 'desktop');
+	Object.assign(app, { key: undefined, balance: undefined });
 	expect(result.data).toMatchObject({
 		transport: 'desktop',
+		// Generations left, so paid work needs no get_account_status call first.
+		connection: { connected: true, generationsLeft: 42 },
 		openCharacter: { id: doc.id, editable: false, slots: expect.arrayContaining(['head']) },
 		characters: expect.any(Array),
 		work: { running: 1 },
 		budget: { active: true, remaining: 2 },
 		recipes: { dress: 'Make, wear and pose equipment.' },
-		next: [{ tool: 'create_character', args: {} }]
+		// The demo is open and read-only, so the first step is the copy that makes it editable.
+		next: [{ tool: 'copy_demo_character' }, { tool: 'create_character', args: {} }]
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
 	// Desktop sends the rules as server instructions, and the rest waits behind a topic.
@@ -2256,12 +2266,10 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 });
 
 test('every tool is named by a recipe, the instructions or a next step', () => {
-	const words = (text: string) => new Set(text.match(/[a-z_]+/g));
-	const named = words(
-		JSON.stringify([recipes(() => true, 'folder'), TIPS]) +
-			instructions +
-			nextSource +
-			interactionsSource
+	// A name in a comment never reaches the agent, so comments cannot hide an orphan.
+	const code = (nextSource + interactionsSource).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+	const named = new Set(
+		(JSON.stringify([recipes(() => true, 'folder'), TIPS]) + instructions + code).match(/[a-z_]+/g)
 	);
 	expect(catalog.map(({ name }) => name).filter((name) => !named.has(name))).toEqual([]);
 });

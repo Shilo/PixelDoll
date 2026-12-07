@@ -13,5 +13,6 @@ test('a review without a move id uses the only waiting one and never names undef
 	expect(() => reviewFor(record(['walk', 'run']), undefined)).toThrow(
 		'Pass clipId: the Move to review. Waiting: walk, run.'
 	);
-	expect(() => reviewFor(record([]), 'walk')).toThrow('No move review for "walk". Waiting: none.');
+	expect(() => reviewFor(record([]), 'walk')).toThrow('No Move review is waiting for "walk".');
+	expect(() => reviewFor(record([]), undefined)).toThrow('No Move review is waiting.');
 });

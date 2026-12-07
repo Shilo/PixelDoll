@@ -1137,6 +1137,11 @@ test('a paused queue points to resume_queue only where this tab can resume it', 
 		tools(nextSteps('get_activity', {}, { agentWork: [], ...fields }, all));
 	expect(paused({ paused: 'credits', tabRole: 'leader' })[0]).toBe('resume_queue');
 	expect(paused({ paused: 'credits', tabRole: 'follower' })).not.toContain('resume_queue');
-	expect(paused({ paused: 'auth', tabRole: 'leader' })).not.toContain('resume_queue');
+	// A rejected key needs the user to reconnect, and missing credits need the user before a resume.
+	expect(paused({ paused: 'auth', tabRole: 'leader' })).toEqual(['connect_pixellab']);
+	expect(
+		nextSteps('get_activity', {}, { agentWork: [], paused: 'credits', tabRole: 'leader' }, all)[0]
+			.why
+	).toContain('after they add credits');
 	expect(paused({ paused: null, tabRole: 'leader' })).not.toContain('resume_queue');
 });
