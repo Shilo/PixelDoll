@@ -25,7 +25,7 @@ use tauri::{AppHandle, State};
 use zeroize::{Zeroize, Zeroizing};
 
 /// Studio listens for this on the main webview only.
-pub const KEY_EVENT: &str = "pixellab-key";
+pub const KEY_EVENT: &str = "pixeldoll-key-page";
 
 const TICKET_LIFE: Duration = Duration::from_secs(10 * 60);
 /// How long a finished or closed ticket still shows its last state, so the open page can say how it ended.

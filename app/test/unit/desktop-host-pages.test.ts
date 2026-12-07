@@ -51,7 +51,7 @@ vi.mock('../../src/desktop/native.ts', () => ({
 	isDesktop: () => true,
 	invoke: s.invoke,
 	listenDesktop: async (event: string, handle: (payload: unknown) => void) => {
-		expect(event).toBe('pixellab-key');
+		expect(event).toBe('pixeldoll-key-page');
 		s.keyListener = handle;
 		return () => (s.keyListener = undefined);
 	}

@@ -116,7 +116,7 @@ export function onKey(
 	handle: (key: string, remember: boolean) => void
 ): Promise<() => void> {
 	return listenDesktop<{ ticket: string; key: string; remember: boolean }>(
-		'pixellab-key',
+		'pixeldoll-key-page',
 		(payload) => {
 			if (payload?.ticket === ticket && typeof payload.key === 'string')
 				handle(payload.key, payload.remember === true);
