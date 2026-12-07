@@ -19,6 +19,14 @@ export const SYNC_CONFIG = {
 	tokenEndpoint: 'https://pixeldoll-sync-token.shilo86.workers.dev'
 };
 
+/** Whether some provider can be connected here, and the browser can share one sync across tabs (Web Locks). */
+export const syncConfigured = () =>
+	!!(
+		(SYNC_CONFIG.dropboxAppKey ||
+			(SYNC_CONFIG.tokenEndpoint && (SYNC_CONFIG.googleClientId || SYNC_CONFIG.githubClientId))) &&
+		globalThis.navigator?.locks
+	);
+
 /** Where both providers send the browser back after sign-in: the app root, which the service worker already serves. */
 export const redirectUri = () => new URL(import.meta.env.BASE_URL, location.origin).href;
 

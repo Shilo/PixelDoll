@@ -4557,6 +4557,17 @@
 			"deleteForever": "Delete “{name}” from Trash on this device",
 			"deleteForeverCharacter": "Delete the character “{name}” from Trash on this device, with everything else of it in Trash"
 		},
+		"syncPurpose": {
+			"keepThis": "Keep this device’s version of “{what}”. Cloud Sync replaces the other version on your other devices.",
+			"keepOther": "Keep the other device’s version of “{what}”. This device’s version is replaced.",
+			"keepDeletion": "Keep the deletion of “{what}”. It is removed from all your devices.",
+			"keepBoth": "Keep both versions of “{what}”, the other one as a copy. Cloud Sync sends this to your other devices.",
+			"restore": "Restore “{character}” to its version from {date}. Cloud Sync sends it to your other devices."
+		},
+		"folderPurpose": {
+			"unlink": "Stop publishing to the project folder {folder}. Files already there stay; linking it again needs you to pick the folder.",
+			"replace": "Replace {count} changed files in the project folder {folder}. What is in them now is lost."
+		},
 		"cancelWork": "Cancel “{work}” in Activity. Requests already sent may still charge.",
 		"requestFrom": "Requested by {app}",
 		"genericRequester": "an AI app",

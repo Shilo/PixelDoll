@@ -4554,6 +4554,17 @@
 			"deleteForever": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}”",
 			"deleteForeverCharacter": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}” karakteri ve çöp kutusundaki diğer her şeyi"
 		},
+		"syncPurpose": {
+			"keepThis": "“{what}” için bu cihazın sürümünü koru. Cloud Sync diğer cihazlarındaki diğer sürümü değiştirir.",
+			"keepOther": "“{what}” için diğer cihazın sürümünü koru. Bu cihazın sürümü değiştirilir.",
+			"keepDeletion": "“{what}” silinmesini koru. Tüm cihazlarından kaldırılır.",
+			"keepBoth": "“{what}” için iki sürümü de koru, diğerini kopya olarak. Cloud Sync bunu diğer cihazlarına gönderir.",
+			"restore": "“{character}” karakterini {date} tarihli sürümüne geri yükle. Cloud Sync bunu diğer cihazlarına gönderir."
+		},
+		"folderPurpose": {
+			"unlink": "{folder} proje klasörüne yayınlamayı durdur. Oradaki dosyalar kalır; yeniden bağlamak için klasörü seçmen gerekir.",
+			"replace": "{folder} proje klasöründe değişmiş {count} dosyayı değiştir. Şu anki içerikleri kaybolur."
+		},
 		"cancelWork": "Etkinlik’te “{work}” işini iptal et. Zaten gönderilen istekler yine de ücretlendirilebilir.",
 		"requestFrom": "İstekte bulunan uygulama {app}",
 		"genericRequester": "bir yapay zekâ uygulaması",

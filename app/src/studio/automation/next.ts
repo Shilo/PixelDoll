@@ -788,6 +788,32 @@ function movePoses(characterId: string, input: Data, data: Data, delivery?: stri
 }
 
 /** After a Trash change: how to undo it, and where to see the result. */
+/** What Cloud Sync needs next: the user for a connection, a decision for a conflict, or a later look while it syncs. */
+function syncSteps(data: Data): NextStep[] {
+	const open: NextStep = {
+		tool: 'open_studio',
+		why: 'Only the user connects or signs in to Cloud Sync: open its screen and tell them.',
+		args: { screen: 'cloud' }
+	};
+	if (data.available === true && data.connected === false) return [open];
+	if (data.state === 'reconnect') return [open];
+	if (data.state === 'syncing')
+		return [{ tool: 'get_sync_status', why: 'Cloud Sync is still running: check it again.' }];
+	const conflicts = Array.isArray(data.conflicts) ? data.conflicts : [];
+	const first = conflicts.find(isData);
+	if (first && str(first.characterId) && str(first.conflictId))
+		return [
+			{
+				tool: 'resolve_sync_conflict',
+				why: 'Ask the user which version to keep for each conflict (this, other, or both when keepBoth), then settle it.',
+				args: { characterId: first.characterId!, conflictId: first.conflictId! }
+			}
+		];
+	if (typeof data.conflicts === 'number' && data.conflicts > 0)
+		return [{ tool: 'get_sync_status', why: 'List the open conflicts.' }];
+	return [];
+}
+
 function trashSteps(tool: string, data: Data, characterId: string | undefined): NextStep[] {
 	const trashId = str(data.trashId);
 	if (tool === 'restore_character_from_trash' && characterId)
@@ -1094,6 +1120,15 @@ export function nextSteps(
 				tool: 'open_studio',
 				why: 'Paid work needs PixelLab: open its screen, then ask the user to connect.',
 				args: { screen: 'pixellab' }
+			}
+		];
+	else if (tool === 'get_sync_status' || tool === 'manage_sync') steps = syncSteps(data);
+	else if (tool === 'manage_project_folder' && characterId && data.linked)
+		steps = [
+			{
+				tool: 'get_project_folder',
+				why: 'Check the folder after this change.',
+				args: { characterId }
 			}
 		];
 	else if (tool === 'set_play_role' && characterId)

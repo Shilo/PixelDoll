@@ -418,7 +418,7 @@ it('previews the same folder plan as publish, bound to saved edits and the exact
 				{ path: 'hero/new.png', kind: 'create' },
 				{ path: 'hero/manifest.json', kind: 'foreign' }
 			],
-			next: expect.stringContaining('Project folder')
+			next: expect.stringContaining('manage_project_folder keep_conflicts')
 		}
 	});
 	expect(studio.readCharacterForExport).toHaveBeenCalledWith('hero');

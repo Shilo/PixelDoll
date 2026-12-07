@@ -30,7 +30,13 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'link_pixellab_character':
 			return import('./pixelLabTools.ts').then(({ pixelLabTools }) => pixelLabTools[name]);
 		case 'get_project_folder':
+		case 'manage_project_folder':
 			return import('./folderTools.ts').then(({ folderTools }) => folderTools[name]);
+		case 'get_sync_status':
+		case 'manage_sync':
+		case 'resolve_sync_conflict':
+		case 'apply_sync_revision':
+			return import('./cloudTools.ts').then(({ cloudTools }) => cloudTools[name]);
 		case 'list_trash':
 		case 'restore_character_from_trash':
 		case 'restore_asset_from_trash':

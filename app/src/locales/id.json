@@ -4439,6 +4439,17 @@
 			"deleteForever": "Hapus “{name}” dari tempat sampah di perangkat ini secara permanen",
 			"deleteForeverCharacter": "Hapus karakter “{name}” dari tempat sampah di perangkat ini secara permanen, beserta semua bagiannya yang lain di tempat sampah"
 		},
+		"syncPurpose": {
+			"keepThis": "Simpan versi perangkat ini dari “{what}”. Cloud Sync mengganti versi lainnya di perangkat Anda yang lain.",
+			"keepOther": "Simpan versi perangkat lain dari “{what}”. Versi perangkat ini diganti.",
+			"keepDeletion": "Pertahankan penghapusan “{what}”. Ini dihapus dari semua perangkat Anda.",
+			"keepBoth": "Simpan kedua versi “{what}”, yang lain sebagai salinan. Cloud Sync mengirimkannya ke perangkat Anda yang lain.",
+			"restore": "Pulihkan “{character}” ke versinya dari {date}. Cloud Sync mengirimkannya ke perangkat Anda yang lain."
+		},
+		"folderPurpose": {
+			"unlink": "Berhenti menerbitkan ke folder proyek {folder}. File yang sudah ada tetap; untuk menautkannya lagi, Anda perlu memilih folder.",
+			"replace": "Ganti {count} file yang berubah di folder proyek {folder}. Isinya saat ini hilang."
+		},
 		"cancelWork": "Batalkan “{work}” di Aktivitas. Permintaan yang sudah terkirim tetap dapat dikenai biaya.",
 		"requestFrom": "Diminta oleh {app}",
 		"genericRequester": "aplikasi AI",

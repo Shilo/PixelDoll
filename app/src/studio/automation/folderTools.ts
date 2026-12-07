@@ -1,5 +1,6 @@
-// An agent's inspection, preview and publish of the project folder the user linked for the open character. The agent never
-// picks a folder, asks for access, approves a replacement or keeps a file: those stay with the user in Settings.
+// An agent's inspection, preview, publish and management of the project folder the user linked for the open character.
+// The agent never picks a folder or asks for access (open_studio screen project-folder); replacing conflicting files and
+// unlinking need the user's approval in PixelDoll.
 import {
 	AgentError,
 	noOpenCharacter,
@@ -10,15 +11,25 @@ import {
 } from './contract.ts';
 import { ready } from './activity.ts';
 import { plain } from './delivery.ts';
+import { confirmIrreversible } from './paid/approval.ts';
+import { message } from '../../lib/message.ts';
+import { keepable } from '../../lib/project-folder/layout.ts';
 import { doc, openingProjectId, store } from '../state.svelte.ts';
 import {
+	adoptMatchingFiles,
 	checkFolderSupport,
 	folderPath,
+	keepProjectFolderFiles,
+	leaveMatchingFiles,
 	loadFolderLink,
 	previewFolderPublish,
 	projectFolder,
 	publishObserved,
+	publishProjectFolder,
+	releaseKeptFiles,
 	runtimePath,
+	setFolderAutoPublish,
+	unlinkProjectFolder,
 	type FolderPublishBinding,
 	type PublishObservation
 } from '../projectFolder.svelte.ts';
@@ -26,7 +37,6 @@ import { isBrowserToolSession } from '../../lib/renderer.ts';
 import type { FolderLink } from '../../lib/project-folder/links.ts';
 import type { Plan, PlanAction, PlanKind } from '../../lib/project-folder/plan.ts';
 
-const WHERE = 'Settings, Export, Project folder';
 const MAX_FILES = 50;
 const HASH = /^[0-9a-f]{64}$/;
 const PLAN_TTL_MS = 5 * 60_000;
@@ -69,7 +79,9 @@ function conflictsOf(conflicts: readonly PlanAction[]): Json {
 	};
 }
 
-const REVIEW = `The user decides in ${WHERE}; PixelDoll never replaces these files for an agent.`;
+const REVIEW =
+	'Ask the user: manage_project_folder keep_conflicts leaves them as they are; replace_conflicts overwrites them once the user approves.';
+const PICK = 'Only the user picks a folder or allows access: open_studio screen project-folder.';
 
 function summarizePlan(plan: Plan): Record<string, Json> {
 	const counts: Record<PlanKind, number> = {
@@ -120,12 +132,12 @@ function describe(end: PublishObservation): Record<string, Json> {
 		case 'reconnect':
 			return {
 				state: 'reconnect',
-				next: `The browser needs the user to allow the folder again: ask them to click Reconnect in ${WHERE}.`
+				next: `The browser needs the user to allow the folder again (Reconnect). ${PICK}`
 			};
 		case 'missing':
 			return {
 				state: 'missing',
-				next: `The linked folder is gone. The user can pick it again in ${WHERE}.`
+				next: `The linked folder is gone. ${PICK}`
 			};
 		case 'outdated':
 			return {
@@ -141,7 +153,7 @@ function describe(end: PublishObservation): Record<string, Json> {
 			return { state: 'failed', reason: end.reason };
 		case 'taken':
 		case 'overlap':
-			return { state: end.kind, next: `The user can choose another folder in ${WHERE}.` };
+			return { state: end.kind, next: `The user can choose another folder. ${PICK}` };
 		case 'superseded':
 			return { state: 'link_changed', next: 'The folder link changed. Call get_project_folder.' };
 		case 'stale_plan':
@@ -216,7 +228,7 @@ export const folderTools: Record<string, ToolHandler> = {
 					characterId: id,
 					supported: true,
 					linked: false,
-					next: `The user links a game folder in ${WHERE}; an agent cannot.`
+					next: PICK
 				}
 			};
 		const permission = await access(link);
@@ -228,6 +240,9 @@ export const folderTools: Record<string, ToolHandler> = {
 				linked: true,
 				link: shown(link),
 				access: permission,
+				...(projectFolder.offer?.linkedAt === link.linkedAt && {
+					matchingFiles: projectFolder.offer.files.length
+				}),
 				...describe(
 					permission !== 'granted' && projectFolder.status.kind === 'idle'
 						? { kind: 'reconnect' }
@@ -261,7 +276,7 @@ export const folderTools: Record<string, ToolHandler> = {
 					data: {
 						characterId,
 						result: 'not_linked',
-						next: `The user links a game folder in ${WHERE}; an agent cannot.`
+						next: PICK
 					}
 				};
 			case 'character_changed':
@@ -336,5 +351,95 @@ export const folderTools: Record<string, ToolHandler> = {
 			};
 		const { state, ...detail } = describe(end);
 		return { data: { ...base, result: state, ...detail } };
+	},
+
+	/** Studio's project folder choices for an existing link. Each acts on the link the agent read, never a newer one. */
+	async manage_project_folder(args, signal, _session, clientName): Promise<ToolResult> {
+		const id = await openCharacter(args, signal);
+		const link = await linkOf(id, signal);
+		if (link === 'unsupported')
+			return { data: { characterId: id, result: 'unsupported', next: folderUnavailable } };
+		if (!link || link.linkedAt !== args.linkedAt)
+			return {
+				data: {
+					characterId: id,
+					result: link ? 'link_changed' : 'not_linked',
+					next: link ? 'The folder link changed. Call get_project_folder.' : PICK
+				}
+			};
+		const { linkedAt } = link;
+		const where = plain(folderPath(link), 400);
+		const action = args.action as string;
+		const status = projectFolder.status;
+		const conflicts =
+			status.kind === 'blocked' && status.linkedAt === linkedAt ? status.conflicts : [];
+		const offer = projectFolder.offer?.linkedAt === linkedAt ? projectFolder.offer : null;
+		if ((action === 'keep_conflicts' || action === 'replace_conflicts') && !conflicts.length)
+			throw new AgentError(
+				'This folder has no conflicts to decide. Call get_project_folder.',
+				'not_ready'
+			);
+		if ((action === 'adopt_matching' || action === 'leave_matching') && !offer)
+			throw new AgentError('No matching files are waiting for an answer.', 'not_ready');
+		switch (action) {
+			case 'auto_on':
+			case 'auto_off':
+				await setFolderAutoPublish(action === 'auto_on');
+				break;
+			case 'unlink':
+				await confirmIrreversible(
+					message('desktop.folderPurpose.unlink', { folder: where }),
+					clientName,
+					signal
+				);
+				checkAbort(signal);
+				await unlinkProjectFolder();
+				break;
+			case 'keep_conflicts': {
+				const kept = conflicts.filter(keepable).map((c) => c.path);
+				if (!kept.length)
+					throw new AgentError(
+						'These conflicts are folders or missing files, which cannot be kept. The user moves them, or replace_conflicts.',
+						'needs_user'
+					);
+				await keepProjectFolderFiles(kept, linkedAt);
+				break;
+			}
+			case 'replace_conflicts':
+				// A folder where a file belongs cannot be replaced by a file: the user moves it.
+				if (!conflicts.every((c) => c.reason !== 'folder' && c.found))
+					throw new AgentError(
+						'A folder sits where PixelDoll writes a file. The user moves it, then call get_project_folder.',
+						'needs_user'
+					);
+				await confirmIrreversible(
+					message('desktop.folderPurpose.replace', { count: conflicts.length, folder: where }),
+					clientName,
+					signal
+				);
+				checkAbort(signal);
+				// Approves exactly the bytes listed: a file changed since then is reported again.
+				await publishProjectFolder(new Map(conflicts.map((c) => [c.path, c.found!])), linkedAt);
+				break;
+			case 'adopt_matching':
+				await adoptMatchingFiles();
+				break;
+			case 'leave_matching':
+				await leaveMatchingFiles();
+				break;
+			case 'release_kept':
+				await releaseKeptFiles();
+				break;
+		}
+		const now = projectFolder.link?.linkedAt === linkedAt ? projectFolder.link : null;
+		return {
+			data: {
+				characterId: id,
+				action,
+				linked: !!now,
+				...(now && { link: shown(now) }),
+				...describe(projectFolder.status)
+			}
+		};
 	}
 };
