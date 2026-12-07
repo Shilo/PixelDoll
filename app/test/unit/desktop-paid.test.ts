@@ -1782,7 +1782,16 @@ describe('desktop paid tools', () => {
 				expect((await paidBudget('client-a')).request).toMatchObject({ answer: 'timeout' })
 			);
 		}
+		// After two unanswered prompts, later ones wait in PixelDoll without a notification or focus.
 		await request('client-a', 5);
+		expect(visible).toMatchObject({ quiet: true, silent: true });
+		expect(answerApproval(visible!.id, false)).toBe(true);
+		await vi.waitFor(async () =>
+			expect((await paidBudget('client-a')).request).toMatchObject({ answer: 'denied' })
+		);
+		// An answer shows the user is back, so the next prompt asks normally again.
+		await request('client-a', 5);
+		expect(visible?.quiet).toBeUndefined();
 	});
 
 	test('canceling the native call closes its pending approval and prevents a late grant', async () => {

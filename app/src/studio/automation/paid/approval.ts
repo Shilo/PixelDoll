@@ -23,13 +23,16 @@ export interface Approval {
 	clientLabel: string;
 	singleUse?: boolean;
 	/** What the user approves instead of a budget, spending nothing: control of earlier paid work, one action that
-	 *  cannot be undone, or a sign-in the user finishes in their browser. */
-	kind?: 'control' | 'irreversible' | 'signIn';
+	 *  cannot be undone, one that leaves a way back but reaches beyond this device, or a sign-in the user finishes in
+	 *  their browser. */
+	kind?: 'control' | 'irreversible' | 'recoverable' | 'signIn';
 	autoApproval?: { limit: number; enabled: boolean; blocked: boolean; approvedToday?: number };
 	/** Asked in the AI app: the window still shows it as a second place to answer, without taking focus. */
 	silent?: boolean;
 	/** Never asked in the AI app, such as a budget over the AI app's daily allowance. */
 	windowOnly?: boolean;
+	/** Shown only in PixelDoll, without a notification or focus: the user left earlier prompts unanswered. */
+	quiet?: boolean;
 	/** The connection or chat that asked, from the call's context. */
 	session?: string;
 	/** Shown as a card in the asking chat of the in-app assistant, so the window dialog stays closed. Set on publish. */
@@ -123,17 +126,6 @@ function hostAnswer(
 	else prompt.answer(answer.content?.[APPROVE_FIELD] === true, undefined, continuation);
 }
 
-/** Actions that cannot be undone but leave a way back, which an AI app may confirm in chat when its owner allows them.
- *  Every other one (deleting forever, deleting a cloud copy, clearing Activity, replacing files, updating, publishing,
- *  restoring) always needs the user in PixelDoll. */
-const RECOVERABLE = new Set([
-	'desktop.trashPurpose.synced',
-	'desktop.syncPurpose.disconnect',
-	'desktop.folderPurpose.unlink',
-	'desktop.accountPurpose.forget',
-	'desktop.accountPurpose.forgetTab'
-]);
-
 /** Why chat confirmation cannot answer this approval, or nothing when it can. Chat replies cannot be told from the AI's
  *  own decision, so they never cover secrets, accounts, other connections' work, permanent deletion or spending over
  *  the owner's chat limits. */
@@ -144,14 +136,13 @@ export function chatRefusal(
 	if (approval.kind === 'signIn') return 'Sign-ins and accounts always need the user in PixelDoll.';
 	if (approval.kind === 'control')
 		return 'Managing work another connection or Studio started always needs the user in PixelDoll.';
-	if (approval.kind === 'irreversible') {
-		if (preferences.chat.irreversible === 'never')
-			return 'The user keeps actions that cannot be undone in PixelDoll.';
-		const key = typeof approval.purpose === 'string' ? undefined : approval.purpose.key;
-		return key && RECOVERABLE.has(key)
-			? undefined
-			: 'Deleting forever and other actions without a way back always need the user in PixelDoll.';
-	}
+	// Deleting forever, deleting a cloud copy, clearing Activity, replacing files, updating and publishing.
+	if (approval.kind === 'irreversible')
+		return 'Deleting forever and other actions without a way back always need the user in PixelDoll.';
+	if (approval.kind === 'recoverable')
+		return preferences.chat.irreversible === 'never'
+			? 'The user keeps these actions in PixelDoll.'
+			: undefined;
 	const { requestLimit, limit, usedToday } = preferences.chat;
 	if (!approval.chatRecordable || approval.singleUse)
 		return 'This approval needs the user in PixelDoll.';
@@ -268,6 +259,13 @@ export function askApproval(
 		const prompt = pending;
 		const open = () => !settled && pending === prompt;
 		const report = (route: Route) => context?.routed?.(route);
+		// The user is away: wait in the window without a notification or focus until they answer one.
+		if (approval.quiet) {
+			approval.silent = true;
+			publish();
+			report({ answer: 'window' });
+			return;
+		}
 		// A call with no way to ask outside the window shows the window prompt at once, exactly as before.
 		if (!context?.preferences && (approval.windowOnly || !mayAskInAiApp(signal))) {
 			publish();
@@ -378,13 +376,14 @@ export function askApproval(
 	return answered;
 }
 
-/** Asks the user before an AI app does something that cannot be undone, or (signIn) starts a sign-in the user finishes. It spends nothing and returns only once the
- *  user allows it; any other answer is a refusal the agent must not retry on its own. */
+/** Asks the user before an AI app does something that cannot be undone, something recoverable that reaches beyond
+ *  this device or this AI app (recoverable), or (signIn) starts a sign-in the user finishes. It spends nothing and
+ *  returns only once the user allows it; any other answer is a refusal the agent must not retry on its own. */
 export async function confirmIrreversible(
 	purpose: Message | string,
 	clientName: string | undefined,
 	signal: AbortSignal,
-	kind: 'irreversible' | 'signIn' = 'irreversible'
+	kind: 'irreversible' | 'recoverable' | 'signIn' = 'irreversible'
 ): Promise<void> {
 	let answer: ApprovalAnswer;
 	try {

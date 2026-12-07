@@ -137,10 +137,14 @@ type Session = {
 	inlineStart?: string;
 	refusals: number;
 	inlineRefused?: boolean;
+	/** Spending prompts in a row the user left unanswered, so an unattended agent stops raising notifications. */
+	unanswered?: number;
 	/** Declined control prompts, so one connection cannot ask the user forever. */
 	controlRefusals: number;
 };
 const sessions = new Map<string, Session>();
+/** Unanswered spending prompts in a row after which the next ones wait quietly in PixelDoll. */
+const QUIET_AFTER_UNANSWERED = 2;
 const active = new Set<string>();
 // A one-start approval can cover a fitting step after review without exposing it as a general session budget.
 type ReviewGrant = {
@@ -447,6 +451,7 @@ async function requestBudget(
 				usd: request.approxUsd,
 				clientLabel,
 				...(windowOnly && { windowOnly }),
+				...((scope.unanswered ?? 0) >= QUIET_AFTER_UNANSWERED && { quiet: true }),
 				...(pendingSpending && { chatRecordable: true }),
 				...(pendingSpending && {
 					autoApproval: {
@@ -523,6 +528,8 @@ async function requestBudget(
 					scope.refusals++;
 					scope.inlineRefused = true;
 				}
+				if (request.answer === 'timeout') scope.unanswered = (scope.unanswered ?? 0) + 1;
+				else if (request.answer === 'allowed' || request.answer === 'denied') scope.unanswered = 0;
 			})
 			.catch(failDecision)
 			.finally(finishDecision);
