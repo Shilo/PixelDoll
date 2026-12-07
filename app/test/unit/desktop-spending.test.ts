@@ -80,7 +80,8 @@ test('closing an automatic grant waits for both in-flight operations and settles
 				limit: 100,
 				usedToday: 5,
 				approvedToday: 5,
-				audit: []
+				hostLimit: 200,
+				hostUsedToday: 0
 			},
 			approve: vi.fn(),
 			cancel: vi.fn(),

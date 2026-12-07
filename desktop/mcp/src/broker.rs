@@ -45,6 +45,9 @@ pub struct Call {
     pub(crate) reported_client_name: Option<String>,
     pub name: String,
     pub arguments: Value,
+    /// Set only by the companion, for a client that can answer questions in its own UI (MCP elicitation).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<CallInput>,
 }
 
 impl Call {
@@ -56,6 +59,63 @@ impl Call {
             reported_client_name: None,
             name: name.into(),
             arguments: Value::Object(Default::default()),
+            input: None,
+        }
+    }
+
+    fn resumes(&self) -> Option<&Resume> {
+        self.input.as_ref()?.resume.as_ref()
+    }
+}
+
+/// What the client can answer for this request, and the answers to a question Studio asked on an earlier round.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct CallInput {
+    pub modes: Vec<ElicitMode>,
+    /// The client's self-reported name, which the broker fills in so Studio can apply that app's answer preference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<Resume>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ElicitMode {
+    Form,
+    Url,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Resume {
+    pub continuation: String,
+    pub answers: std::collections::BTreeMap<String, ElicitAnswer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ElicitAnswer {
+    pub action: ElicitAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<serde_json::Map<String, Value>>,
+    /// Why the companion answered for the client: `unsupported` (the client failed or lacks the mode) or `timeout`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ElicitAction {
+    Accept,
+    Decline,
+    Cancel,
+}
+
+impl ElicitAnswer {
+    pub(crate) fn cancel(reason: &str) -> Self {
+        Self {
+            action: ElicitAction::Cancel,
+            content: None,
+            reason: Some(reason.into()),
         }
     }
 }
@@ -68,7 +128,20 @@ struct State {
     pending: HashMap<String, PendingReply>,
     sessions: HashMap<String, LeaseEntry>,
     renderer: Renderer,
+    continuations: HashMap<String, Continuation>,
 }
+
+/// A question Studio asked through an AI app, so native spending can require that the app really answered it.
+struct Continuation {
+    session: String,
+    created: Instant,
+    /// Set when the companion resumes it: whether any answer was `accept`.
+    accepted: Option<bool>,
+    used: bool,
+}
+
+const CONTINUATIONS_PER_SESSION: usize = 16;
+const CONTINUATION_AGE: Duration = Duration::from_secs(15 * 60);
 
 struct Renderer(watch::Sender<RendererState>);
 
@@ -123,6 +196,8 @@ struct PendingReply {
     sender: Option<oneshot::Sender<Reply>>,
     delivered: bool,
     timeout: Option<oneshot::Sender<Duration>>,
+    /// The delivered call carried elicitation modes, so its reply may ask a question.
+    elicits: bool,
 }
 
 struct LeaseEntry {
@@ -376,15 +451,27 @@ impl Broker {
     }
 
     pub async fn reply(&self, id: &str, value: Value) -> Result<(), BridgeError> {
-        let sender = self
-            .state
-            .lock()
-            .map_err(|_| BridgeError::Transport)?
-            .pending
-            .get_mut(id)
-            .filter(|reply| reply.delivered)
-            .and_then(|reply| reply.sender.take())
-            .ok_or(BridgeError::UnknownCall)?;
+        let sender = {
+            let mut state = self.state.lock().map_err(|_| BridgeError::Transport)?;
+            let reply = state
+                .pending
+                .get_mut(id)
+                .filter(|reply| reply.delivered)
+                .ok_or(BridgeError::UnknownCall)?;
+            let sender = reply.sender.take().ok_or(BridgeError::UnknownCall)?;
+            let asked = reply.elicits.then(|| reply.session.clone());
+            // Recorded before the companion sees the question, so its resume always finds it.
+            if let Some(session) = asked
+                && let Some(continuation) = value
+                    .get("inputRequired")
+                    .and_then(|required| required.get("continuation"))
+                    .and_then(Value::as_str)
+                    .filter(|continuation| uuid::Uuid::parse_str(continuation).is_ok())
+            {
+                record_continuation(&mut state, session, continuation);
+            }
+            sender
+        };
         let result = match crate::is_enabled() {
             Ok(true) => ipc::encode(&Response::Result(value), REPLY_LIMIT),
             Ok(false) => {
@@ -408,6 +495,54 @@ impl Broker {
             }
         };
         sender.send(Ok(bytes)).map_err(|_| BridgeError::UnknownCall)
+    }
+
+    /// Whether the AI app connected as `session` answered Studio's question `continuation` with accept. Each answer
+    /// attests one host approval only, so a renderer cannot reuse it for a second grant.
+    pub fn take_host_answer(&self, session: &str, continuation: &str) -> bool {
+        let Ok(mut state) = self.state.lock() else {
+            return false;
+        };
+        let generation = *self.revocation.borrow();
+        let active = state
+            .sessions
+            .get(session)
+            .is_some_and(|lease| lease.generation == generation && lease.token.is_some());
+        match state.continuations.get_mut(continuation) {
+            Some(entry)
+                if active
+                    && entry.session == session
+                    && entry.accepted == Some(true)
+                    && !entry.used
+                    && entry.created.elapsed() < CONTINUATION_AGE =>
+            {
+                entry.used = true;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+fn record_continuation(state: &mut State, session: String, continuation: &str) {
+    state
+        .continuations
+        .retain(|_, entry| entry.created.elapsed() < CONTINUATION_AGE);
+    let open = state
+        .continuations
+        .values()
+        .filter(|entry| entry.session == session)
+        .count();
+    if open < CONTINUATIONS_PER_SESSION {
+        state
+            .continuations
+            .entry(continuation.to_owned())
+            .or_insert(Continuation {
+                session,
+                created: Instant::now(),
+                accepted: None,
+                used: false,
+            });
     }
 }
 
@@ -535,6 +670,7 @@ fn mark_delivered(
         pending,
         sessions,
         renderer,
+        continuations,
     } = &mut *state;
     let Some(reply) = pending.get_mut(&call.id) else {
         return false;
@@ -561,15 +697,49 @@ fn mark_delivered(
         .get(&call.name)
         .copied()
         .unwrap_or_default();
+    if let Some(resume) = call.resumes() {
+        // A resume answers a question this broker delivered to the same AI app, once.
+        let Some(asked) = continuations
+            .get_mut(&resume.continuation)
+            .filter(|entry| entry.session == reply.session && entry.accepted.is_none())
+        else {
+            if let Some(sender) = reply.sender.take() {
+                let _ = sender.send(Err(RemoteError::InvalidMessage));
+            }
+            return false;
+        };
+        asked.accepted = Some(
+            resume
+                .answers
+                .values()
+                .any(|answer| answer.action == ElicitAction::Accept),
+        );
+    }
     let reported = call.reported_client_name.take();
+    if let Some(input) = &mut call.input {
+        input.client = reported
+            .as_deref()
+            .map(sanitize_client_name)
+            .filter(|name| !name.is_empty());
+    }
     call.client_name = reported
         .filter(|_| policy.client_name)
         .as_deref()
         .map(sanitize_client_name)
         .filter(|name| !name.is_empty());
     if let Some(timeout) = reply.timeout.take() {
-        let _ = timeout.send(policy.deadline(&call.arguments));
+        // A resume waits while the user finishes answering, like any interactive call.
+        let deadline = if call.resumes().is_some() {
+            MAX_CALL_TIMEOUT
+        } else {
+            policy.deadline(&call.arguments)
+        };
+        let _ = timeout.send(deadline);
     }
+    reply.elicits = call
+        .input
+        .as_ref()
+        .is_some_and(|input| !input.modes.is_empty());
     reply.delivered = true;
     lease.delivered = true;
     true
@@ -805,6 +975,10 @@ impl Drop for LeaseGuard {
         };
         let delivered = lease.delivered;
         lease.token = None;
+        let session = &self.session;
+        state
+            .continuations
+            .retain(|_, entry| &entry.session != session);
         for (id, reply) in &mut state.pending {
             if reply.session == self.session {
                 if let Some(sender) = reply.sender.take() {
@@ -949,6 +1123,7 @@ impl PendingCall {
                 sender: Some(sender),
                 delivered: false,
                 timeout,
+                elicits: false,
             });
         }
         Ok(Self {
@@ -990,6 +1165,7 @@ mod tests {
             reported_client_name: None,
             name: "pixeldoll_overview".into(),
             arguments: json!({}),
+            input: None,
         }
     }
 
@@ -1068,6 +1244,114 @@ mod tests {
             call_slots: Arc::new(Semaphore::new(MAX_CALLS)),
         };
         (broker, peers)
+    }
+
+    #[tokio::test]
+    async fn host_answers_are_attested_once_per_question_and_end_with_the_session() {
+        let (broker, peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(
+                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
+                ),
+            )
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, stream, task) = peers.open(&session).await;
+        let input = |resume: Option<(&str, ElicitAction)>| CallInput {
+            modes: vec![ElicitMode::Form],
+            client: None,
+            resume: resume.map(|(continuation, action)| Resume {
+                continuation: continuation.into(),
+                answers: [(
+                    "approve".into(),
+                    ElicitAnswer {
+                        action,
+                        content: None,
+                        reason: None,
+                    },
+                )]
+                .into(),
+            }),
+        };
+        let deliver = |input: CallInput| {
+            let mut call = test_call(session.clone());
+            call.input = Some(input);
+            call.reported_client_name = Some("Claude Code".into());
+            let (sender, receiver) = oneshot::channel();
+            let pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                None,
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            let delivered = mark_delivered(&broker.state, &mut call, 0, 0);
+            (call, delivered, receiver, pending)
+        };
+        async fn ask(broker: &Broker, id: &str) -> String {
+            let continuation = uuid::Uuid::new_v4().to_string();
+            broker
+                .reply(
+                    id,
+                    json!({ "inputRequired": { "continuation": continuation, "requests": {} } }),
+                )
+                .await
+                .unwrap();
+            continuation
+        }
+
+        let (call, delivered, _receiver, _pending) = deliver(input(None));
+        assert!(delivered);
+        assert_eq!(
+            call.input.unwrap().client.as_deref(),
+            Some("Claude Code"),
+            "the broker names the app for its answer preference"
+        );
+        let accepted = ask(&broker, &call.id).await;
+        assert!(
+            !broker.take_host_answer(&session, &accepted),
+            "not answered yet"
+        );
+
+        // A resume for a question this broker never delivered is refused before Studio sees it.
+        let stray = uuid::Uuid::new_v4().to_string();
+        let (_, delivered, receiver, _pending) =
+            deliver(input(Some((&stray, ElicitAction::Accept))));
+        assert!(!delivered);
+        assert!(matches!(
+            receiver.await.unwrap(),
+            Err(RemoteError::InvalidMessage)
+        ));
+
+        let (_, delivered, _receiver, _pending) =
+            deliver(input(Some((&accepted, ElicitAction::Accept))));
+        assert!(delivered);
+        assert!(!broker.take_host_answer("other", &accepted));
+        assert!(broker.take_host_answer(&session, &accepted));
+        assert!(!broker.take_host_answer(&session, &accepted), "used once");
+        // The same question cannot be answered twice.
+        let (_, delivered, _receiver, _pending) =
+            deliver(input(Some((&accepted, ElicitAction::Accept))));
+        assert!(!delivered);
+
+        let (call, _, _receiver, _pending) = deliver(input(None));
+        let declined = ask(&broker, &call.id).await;
+        deliver(input(Some((&declined, ElicitAction::Decline))));
+        assert!(!broker.take_host_answer(&session, &declined));
+
+        // A question still parked when the AI app disconnects can never attest an approval.
+        let (call, _, _receiver, _pending) = deliver(input(None));
+        let parked = ask(&broker, &call.id).await;
+        drop(stream);
+        task.await.unwrap();
+        assert!(broker.state.lock().unwrap().continuations.is_empty());
+        assert!(!broker.take_host_answer(&session, &parked));
     }
 
     #[tokio::test]
@@ -1205,6 +1489,7 @@ mod tests {
                     sender: Some(sender),
                     delivered,
                     timeout: None,
+                    elicits: false,
                 },
             );
         }

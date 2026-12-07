@@ -93,7 +93,9 @@ export async function checkDesktopRendererAbi() {
 		agentExportFolder: build.rendererFeatures?.includes('agent-export-folder') === true,
 		agentExportReplay: build.rendererFeatures?.includes('agent-export-replay') === true,
 		agentBackupFolder: build.rendererFeatures?.includes('agent-backup-folder') === true,
-		signIn: build.rendererFeatures?.includes(DESKTOP_SIGN_IN) === true
+		signIn: build.rendererFeatures?.includes(DESKTOP_SIGN_IN) === true,
+		/** The shell's companion and broker ask questions in the AI app (IPC revision 4). */
+		agentElicitation: build.rendererFeatures?.includes('agent-elicitation') === true
 	};
 }
 

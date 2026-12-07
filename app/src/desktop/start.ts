@@ -7,6 +7,7 @@ import {
 	listenDesktop,
 	type DesktopRendererBuild
 } from './native.ts';
+import type { CallInput } from './hostQuestions.ts';
 import { desktopDispatcherFailure } from './studioWork.ts';
 
 interface Call {
@@ -15,6 +16,8 @@ interface Call {
 	client_name?: string;
 	name: string;
 	arguments: unknown;
+	/** Set by the companion for an AI app that can answer questions in its own UI. */
+	input?: CallInput;
 }
 
 interface CloseRequest {
@@ -25,23 +28,45 @@ interface CloseRequest {
 const MAX_ACTIVE_CALLS = 16;
 const POLL_RETRY_DELAY = 1_000;
 
-async function respond(call: Call, signal: AbortSignal, exportFolder: boolean) {
-	const { mcpResult, mcpError } = await import('./mcp-result.ts');
+const answersInAiApp = async (client?: string) => {
+	// An AI app that reports no name has no row in Settings, so it keeps the default.
+	if (!client) return true;
+	const { answersInAiApp } = await import('./spending.ts');
+	return answersInAiApp(client);
+};
+
+async function respond(
+	call: Call,
+	signal: AbortSignal,
+	exportFolder: boolean,
+	elicitation: boolean
+) {
+	const [{ mcpResult, mcpError }, { answerCall }] = await Promise.all([
+		import('./mcp-result.ts'),
+		import('./hostQuestions.ts')
+	]);
+	const run = async (signal: AbortSignal) => {
+		try {
+			const { callTool } = await import('../studio/automation/tools.ts');
+			return await mcpResult(
+				await callTool(
+					call.name,
+					call.arguments,
+					signal,
+					call.session,
+					call.client_name,
+					'desktop',
+					exportFolder
+				),
+				{ name: call.name, arguments: call.arguments }
+			);
+		} catch (error) {
+			return mcpError(error);
+		}
+	};
 	let value;
 	try {
-		const { callTool } = await import('../studio/automation/tools.ts');
-		value = await mcpResult(
-			await callTool(
-				call.name,
-				call.arguments,
-				signal,
-				call.session,
-				call.client_name,
-				'desktop',
-				exportFolder
-			),
-			{ name: call.name, arguments: call.arguments }
-		);
+		value = await answerCall(call, signal, run, elicitation, answersInAiApp);
 	} catch (error) {
 		value = mcpError(error);
 	}
@@ -213,6 +238,7 @@ export function startDesktop() {
 			for (const request of active.values()) request.abort();
 		}
 		const results = await Promise.allSettled([
+			import('./hostQuestions.ts').then(({ closeQuestions }) => closeQuestions(session)),
 			import('../studio/automation/paid/index.ts').then(
 				({ revokeAllPaidSessions, revokePaidSession }) => {
 					if (session === undefined) revokeAllPaidSessions();
@@ -313,7 +339,7 @@ export function startDesktop() {
 			}
 			const request = new AbortController();
 			active.set(call.id, request);
-			void respond(call, request.signal, renderer.agentExportFolder)
+			void respond(call, request.signal, renderer.agentExportFolder, renderer.agentElicitation)
 				.catch(() => console.warn('PixelDoll could not reply to the MCP client.'))
 				.finally(() => active.delete(call.id));
 		}

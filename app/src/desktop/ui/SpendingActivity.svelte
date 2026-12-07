@@ -24,7 +24,11 @@
 	function describe(entry: SpendingAudit) {
 		if (entry.kind !== 'settings')
 			return t(
-				entry.kind === 'manual' ? 'desktop.spendingActivityManual' : 'desktop.spendingActivityAuto',
+				entry.kind === 'manual'
+					? 'desktop.spendingActivityManual'
+					: entry.kind === 'host'
+						? 'desktop.spendingActivityHost'
+						: 'desktop.spendingActivityAuto',
 				{
 					app: entry.client,
 					maximum: formatNumber(entry.maximum)

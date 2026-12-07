@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::{self, File},
     io::{Read, Write},
     path::PathBuf,
@@ -16,6 +16,11 @@ const INVALID_REQUEST: &str = "spending_invalid_request";
 const APPROVAL_EXPIRED: &str = "spending_approval_expired";
 const INVALID_GRANT: &str = "spending_invalid_grant";
 const FULL: &str = "spending_journal_full";
+const HOST_LIMIT: &str = "spending_host_limit";
+const CLIENTS_FULL: &str = "spending_clients_full";
+/// Generations a day that AI apps may approve in their own UI, in hundredths.
+const DEFAULT_HOST_LIMIT: u64 = 20_000;
+const MAX_CLIENTS: usize = 32;
 const MAX_AMOUNT: u64 = 50_000;
 const MAX_DAILY_LIMIT: u64 = 9_007_199_254_740_991;
 const MAX_ENTRIES: usize = 4096;
@@ -42,6 +47,17 @@ pub(crate) enum Action {
     Manual {
         id: String,
         limit: Option<f64>,
+        /// The question the AI app answered in its own UI, which the broker must attest.
+        #[serde(default)]
+        host: Option<String>,
+    },
+    HostSettings {
+        limit: f64,
+    },
+    Client {
+        name: String,
+        #[serde(default, rename = "answerInAiApp")]
+        answer_in_ai_app: Option<bool>,
     },
     Cancel {
         id: String,
@@ -89,6 +105,15 @@ struct Journal {
     #[serde(default)]
     credential: Option<String>,
     entries: Vec<Entry>,
+    #[serde(default = "default_host_limit")]
+    host_limit: u64,
+    /// Each AI app that asked a question, by its self-reported name: whether it may ask in its own UI.
+    #[serde(default)]
+    clients: BTreeMap<String, bool>,
+}
+
+fn default_host_limit() -> u64 {
+    DEFAULT_HOST_LIMIT
 }
 
 #[derive(Serialize, Deserialize)]
@@ -118,6 +143,8 @@ enum Event {
         epoch: u64,
     },
     Manual(Approval),
+    /// Approved in the AI app's own UI. It counts its full maximum against the host allowance.
+    Host(Approval),
     Settings {
         enabled: bool,
         limit: u64,
@@ -154,6 +181,11 @@ fn credential_id(value: &str) -> bool {
 
 fn valid_text(value: &str, max_bytes: usize) -> bool {
     !value.trim().is_empty() && value.len() <= max_bytes && !value.chars().any(char::is_control)
+}
+
+/// An AI app's self-reported name as the broker cleans it: at most 80 characters, none of them control characters.
+fn client_name(value: &str) -> bool {
+    valid_text(value, 320) && value.chars().count() <= 80
 }
 
 fn amount(value: f64, ceiling: u64) -> Result<u64, &'static str> {
@@ -212,7 +244,9 @@ impl Reservation {
 impl Entry {
     fn approval(&self) -> Option<&Approval> {
         match &self.event {
-            Event::Auto { approval, .. } | Event::Manual(approval) => Some(approval),
+            Event::Auto { approval, .. } | Event::Manual(approval) | Event::Host(approval) => {
+                Some(approval)
+            }
             Event::Settings { .. } => None,
         }
     }
@@ -225,6 +259,7 @@ impl Entry {
                 ..
             } => approval.audit("auto", self.at, reservation.used(approval.maximum)),
             Event::Manual(approval) => approval.audit("manual", self.at, approval.maximum),
+            Event::Host(approval) => approval.audit("host", self.at, approval.maximum),
             Event::Settings { enabled, limit } => json!({
                 "kind": "settings",
                 "at": self.at,
@@ -245,6 +280,8 @@ impl Journal {
             epoch: 0,
             credential: None,
             entries: Vec::new(),
+            host_limit: DEFAULT_HOST_LIMIT,
+            clients: BTreeMap::new(),
         }
     }
 
@@ -255,6 +292,9 @@ impl Journal {
                 .as_deref()
                 .is_some_and(|value| !credential_id(value))
             || self.limit > MAX_DAILY_LIMIT
+            || self.host_limit > MAX_DAILY_LIMIT
+            || self.clients.len() > MAX_CLIENTS
+            || self.clients.keys().any(|name| !client_name(name))
             || self.entries.len() > MAX_ENTRIES
             || (self.enabled && self.entries.len() == MAX_ENTRIES)
         {
@@ -313,9 +353,20 @@ impl Journal {
                     used + reservation.used(approval.maximum),
                     approved + approval.maximum,
                 ),
-                Event::Manual(approval) => (used, approved + approval.maximum),
+                Event::Manual(approval) | Event::Host(approval) => {
+                    (used, approved + approval.maximum)
+                }
                 Event::Settings { .. } => (used, approved),
             })
+    }
+
+    fn host_used(&self) -> u64 {
+        self.today()
+            .filter_map(|entry| match &entry.event {
+                Event::Host(approval) => Some(approval.maximum),
+                _ => None,
+            })
+            .sum()
     }
 
     fn summary(&self) -> Value {
@@ -325,12 +376,19 @@ impl Journal {
             "limit": generations(self.limit),
             "usedToday": generations(used),
             "approvedToday": generations(approved),
+            "hostLimit": generations(self.host_limit),
+            "hostUsedToday": generations(self.host_used()),
         })
     }
 
     fn status(&self) -> Value {
         let mut value = self.summary();
         value["audit"] = Value::Array(self.today().map(Entry::audit).collect());
+        value["clients"] = self
+            .clients
+            .iter()
+            .map(|(name, answer)| json!({ "name": name, "answerInAiApp": answer }))
+            .collect();
         value
     }
 
@@ -387,8 +445,16 @@ impl Spending {
         session: Option<&str>,
         renderer: Option<u64>,
         session_active: impl FnOnce() -> bool,
+        host_attested: impl FnOnce(&str) -> bool,
     ) -> Result<Value, &'static str> {
-        self.dispatch_with(action, session, renderer, Reading::now, session_active)
+        self.dispatch_with(
+            action,
+            session,
+            renderer,
+            Reading::now,
+            session_active,
+            host_attested,
+        )
     }
 
     fn load(&self, runtime: &mut Runtime, now: Reading) -> Result<Journal, &'static str> {
@@ -468,6 +534,7 @@ impl Spending {
         renderer: Option<u64>,
         clock: impl Fn() -> Reading,
         session_active: impl FnOnce() -> bool,
+        host_attested: impl FnOnce(&str) -> bool,
     ) -> Result<Value, &'static str> {
         let mut runtime = self.runtime.lock().map_err(|_| UNAVAILABLE)?;
         let now = clock();
@@ -494,6 +561,37 @@ impl Spending {
                 self.save(&journal)?;
                 runtime.policy_revision += 1;
                 Ok(journal.status())
+            }
+            Action::HostSettings { limit } => {
+                journal.host_limit = amount(limit, MAX_DAILY_LIMIT)?;
+                self.save(&journal)?;
+                Ok(journal.status())
+            }
+            Action::Client {
+                name,
+                answer_in_ai_app,
+            } => {
+                if !client_name(&name) {
+                    return Err(INVALID_REQUEST);
+                }
+                let known = journal.clients.contains_key(&name);
+                if !known && journal.clients.len() >= MAX_CLIENTS {
+                    // The list is full: a new app keeps the default and is not listed.
+                    if answer_in_ai_app.is_some() {
+                        return Err(CLIENTS_FULL);
+                    }
+                } else if answer_in_ai_app
+                    .is_some_and(|answer| journal.clients.get(&name) != Some(&answer))
+                    || !known
+                {
+                    journal
+                        .clients
+                        .insert(name.clone(), answer_in_ai_app.unwrap_or(true));
+                    self.save(&journal)?;
+                }
+                Ok(json!({
+                    "answerInAiApp": journal.clients.get(&name).copied().unwrap_or(true)
+                }))
             }
             Action::Reset { credential } => {
                 if credential.as_deref().is_some_and(|id| !credential_id(id)) {
@@ -576,7 +674,7 @@ impl Spending {
                 value["automatic"] = json!(automatic);
                 Ok(value)
             }
-            Action::Manual { id, limit } => {
+            Action::Manual { id, limit, host } => {
                 let pending = runtime.pending.get(&id).ok_or(INVALID_REQUEST)?;
                 if !pending.approval.belongs_to(session, renderer)
                     || !session_active()
@@ -593,12 +691,29 @@ impl Spending {
                     runtime.pending.remove(&id);
                     return Err(APPROVAL_EXPIRED);
                 }
+                let event = match host {
+                    // An answer in the AI app cannot change policy, and stays within its own allowance.
+                    Some(_) if limit.is_some() => return Err(INVALID_REQUEST),
+                    Some(continuation) => {
+                        let maximum = pending.approval.maximum;
+                        if journal.host_limit == 0
+                            || journal.host_used() + maximum > journal.host_limit
+                        {
+                            return Err(HOST_LIMIT);
+                        }
+                        if !host_attested(&continuation) {
+                            return Err(INVALID_REQUEST);
+                        }
+                        Event::Host(pending.approval.clone())
+                    }
+                    None => Event::Manual(pending.approval.clone()),
+                };
                 let policy_saved =
                     limit.is_some() && pending.policy_revision == runtime.policy_revision;
                 if policy_saved {
                     journal.settings(now.at, true, amount(limit.unwrap(), MAX_DAILY_LIMIT)?)?;
                 }
-                journal.append(now.at, Event::Manual(pending.approval.clone()))?;
+                journal.append(now.at, event)?;
                 self.replace(&journal)?;
                 runtime.pending.remove(&id);
                 if policy_saved {
@@ -700,8 +815,14 @@ mod tests {
             session: &str,
             renderer: u64,
         ) -> Result<Value, &'static str> {
-            self.spending
-                .dispatch_with(action, Some(session), Some(renderer), || self.now, || true)
+            self.spending.dispatch_with(
+                action,
+                Some(session),
+                Some(renderer),
+                || self.now,
+                || true,
+                |_| false,
+            )
         }
 
         fn settings(&self, enabled: bool, limit: f64) {
@@ -738,7 +859,123 @@ mod tests {
         Action::Manual {
             id: id.into(),
             limit,
+            host: None,
         }
+    }
+
+    fn hosted(id: &str) -> Action {
+        Action::Manual {
+            id: id.into(),
+            limit: None,
+            host: Some(format!("asked-{id}")),
+        }
+    }
+
+    #[test]
+    fn spending_host_answers_need_attestation_and_stay_within_their_allowance() {
+        let mut fixture = Fixture::new();
+        let attested = |action: Action, answered: bool| {
+            fixture.spending.dispatch_with(
+                action,
+                Some("session"),
+                Some(7),
+                || fixture.now,
+                || true,
+                |continuation: &str| answered && continuation.starts_with("asked-"),
+            )
+        };
+        let status = fixture.run(Action::Status).unwrap();
+        assert_eq!(status["hostLimit"], 200.0);
+        assert_eq!(status["hostUsedToday"], 0.0);
+
+        fixture.run(request("unanswered", 20.0)).unwrap();
+        assert_eq!(attested(hosted("unanswered"), false), Err(INVALID_REQUEST));
+        // A host answer can never turn on automatic approval.
+        assert_eq!(
+            attested(
+                Action::Manual {
+                    id: "unanswered".into(),
+                    limit: Some(50.0),
+                    host: Some("asked-unanswered".into()),
+                },
+                true
+            ),
+            Err(INVALID_REQUEST)
+        );
+        assert_eq!(
+            attested(hosted("unanswered"), true),
+            Ok(json!({ "policySaved": false }))
+        );
+        let status = fixture.run(Action::Status).unwrap();
+        assert_eq!(status["enabled"], false);
+        assert_eq!(status["hostUsedToday"], 20.0);
+        assert_eq!(status["approvedToday"], 20.0);
+        assert_eq!(status["audit"][0]["kind"], "host");
+
+        fixture.run(request("over", 180.01)).unwrap();
+        assert_eq!(attested(hosted("over"), true), Err(HOST_LIMIT));
+        // Refused over the allowance, the same prompt can still be answered in PixelDoll.
+        assert_eq!(
+            fixture.run(manual("over", None)),
+            Ok(json!({ "policySaved": false }))
+        );
+        fixture.run(request("fits", 180.0)).unwrap();
+        assert_eq!(
+            attested(hosted("fits"), true),
+            Ok(json!({ "policySaved": false }))
+        );
+        assert_eq!(fixture.run(Action::Status).unwrap()["hostUsedToday"], 200.0);
+
+        let status = fixture.run(Action::HostSettings { limit: 0.0 }).unwrap();
+        assert_eq!(status["hostLimit"], 0.0);
+        fixture.run(request("off", 0.01)).unwrap();
+        assert_eq!(attested(hosted("off"), true), Err(HOST_LIMIT));
+        fixture.spending = Spending::new(fixture.spending.path.clone());
+        assert_eq!(fixture.run(Action::Status).unwrap()["hostLimit"], 0.0);
+    }
+
+    #[test]
+    fn spending_remembers_each_ai_app_answer_preference() {
+        let fixture = Fixture::new();
+        let client = |name: &str, answer: Option<bool>| {
+            fixture.run(Action::Client {
+                name: name.into(),
+                answer_in_ai_app: answer,
+            })
+        };
+        assert_eq!(
+            client("claude-code", None),
+            Ok(json!({ "answerInAiApp": true }))
+        );
+        assert_eq!(
+            client("claude-code", Some(false)),
+            Ok(json!({ "answerInAiApp": false }))
+        );
+        assert_eq!(
+            client("claude-code", None),
+            Ok(json!({ "answerInAiApp": false }))
+        );
+        assert_eq!(client("bad\nname", None), Err(INVALID_REQUEST));
+        assert_eq!(client(&"x".repeat(81), None), Err(INVALID_REQUEST));
+        assert_eq!(
+            fixture.run(Action::Status).unwrap()["clients"],
+            json!([{ "name": "claude-code", "answerInAiApp": false }])
+        );
+        for index in 1..MAX_CLIENTS {
+            client(&format!("app {index}"), None).unwrap();
+        }
+        assert_eq!(
+            client("one more", None),
+            Ok(json!({ "answerInAiApp": true }))
+        );
+        assert_eq!(client("one more", Some(false)), Err(CLIENTS_FULL));
+        assert_eq!(
+            fixture.run(Action::Status).unwrap()["clients"]
+                .as_array()
+                .unwrap()
+                .len(),
+            MAX_CLIENTS
+        );
     }
 
     #[test]
@@ -822,6 +1059,7 @@ mod tests {
                     now
                 },
                 || true,
+                |_| false,
             ),
             Err(APPROVAL_EXPIRED)
         );
@@ -833,6 +1071,7 @@ mod tests {
                 Some(7),
                 || fixture.now,
                 || false,
+                |_| false,
             ),
             Err(INVALID_REQUEST)
         );
@@ -861,6 +1100,7 @@ mod tests {
                 Some(7),
                 || fixture.now,
                 || false,
+                |_| false,
             ),
             Err(INVALID_GRANT)
         );
@@ -999,6 +1239,7 @@ mod tests {
                 Some(7),
                 || fixture.now,
                 || true,
+                |_| false,
             )
             .unwrap();
         assert_eq!(result["automatic"], false);

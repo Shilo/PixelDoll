@@ -21,8 +21,9 @@ type Destination = 'export' | 'backup';
 
 export const zipFolderStatus = (destination: Destination) =>
 	invoke<FolderStatus | null>(`desktop_${destination}_folder_status`);
-export const chooseZipFolder = (destination: Destination) =>
-	invoke<void>(`desktop_choose_${destination}_folder`);
+/** `path`: a folder the user typed in their AI app instead of choosing one in the OS dialog. */
+export const chooseZipFolder = (destination: Destination, path?: string) =>
+	invoke<void>(`desktop_choose_${destination}_folder`, path === undefined ? undefined : { path });
 export const removeZipFolder = (destination: Destination) =>
 	invoke<void>(`desktop_remove_${destination}_folder`);
 

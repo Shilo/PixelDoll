@@ -61,11 +61,13 @@ import {
 	type ToolResult
 } from '../contract.ts';
 import {
+	APPROVAL_DISMISSED,
 	APPROVAL_UNAVAILABLE,
 	askApproval,
 	confirmIrreversible,
 	type ApprovalAnswer
 } from './approval.ts';
+import { aiAppRoute, derive } from '../callContext.ts';
 import {
 	claimReceipt,
 	Grant,
@@ -156,7 +158,9 @@ const BUDGET_NEXT: Partial<Record<Request['answer'], string>> = {
 		'Start the priced call as its dry run said. This budget also covers later starts until it runs out or expires; a later request adds to what is left.',
 	denied:
 		'The user declined. Stop, tell them what was not made, and ask before requesting spending again.',
-	timeout: 'The user did not answer in time. Ask whether to request this budget again.'
+	timeout: 'The user did not answer in time. Ask whether to request this budget again.',
+	dismissed:
+		'The user closed the prompt without answering. Ask whether to request this budget again.'
 };
 
 /** A budget request with what the agent does next, so a denial reads as a stop and not as a retry. */
@@ -257,7 +261,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			controller.abort();
 	});
 	scope.pending = controller;
-	const approvalSignal = AbortSignal.any([signal, controller.signal]);
+	const approvalSignal = derive(signal, controller.signal);
 	const valid = () =>
 		sessions.get(id) === scope &&
 		!approvalSignal.aborted &&
@@ -317,6 +321,12 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 		}
 		const pendingSpending = spending;
 		let committed = false;
+		// The AI app may ask only within its own daily allowance, which native spending checks again when recording.
+		const hostRoom = pendingSpending
+			? pendingSpending.result.hostLimit - pendingSpending.result.hostUsedToday
+			: 0;
+		const windowOnly = total > hostRoom;
+		const host = windowOnly ? undefined : await aiAppRoute(approvalSignal);
 		const decision = askApproval(
 			{
 				id: request.activityId,
@@ -325,6 +335,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				...(carried && { carried }),
 				usd: request.approxUsd,
 				clientLabel,
+				...(windowOnly && { windowOnly }),
 				...(pendingSpending && {
 					autoApproval: {
 						...pendingSpending.result,
@@ -335,8 +346,20 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			},
 			approvalSignal,
 			pendingSpending &&
-				(async (limit): Promise<ApprovalAnswer | void> => {
+				(async (limit, answered): Promise<ApprovalAnswer | void> => {
 					if (!valid()) return 'canceled';
+					if (answered) {
+						// Approved in the AI app: it counts only once native spending records it.
+						try {
+							await pendingSpending.approve(undefined, answered);
+							committed = true;
+							return;
+						} catch (error) {
+							if (error === 'spending_approval_expired') return 'timeout';
+							console.warn('PixelDoll could not record an approval made in the AI app.', error);
+							return error === 'spending_host_limit' ? 'unavailable' : 'canceled';
+						}
+					}
 					try {
 						const result = await pendingSpending.approve(limit);
 						committed = true;
@@ -362,7 +385,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			cancelPending
 		);
 		scope.request = request;
-		void decision
+		const decided = decision
 			.then((answer) => {
 				request.answer = committed || valid() || answer === 'timeout' ? answer : 'canceled';
 				if (request.answer === 'unavailable')
@@ -374,6 +397,8 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				if (request.answer === 'denied' || request.answer === 'timeout') scope.refusals++;
 			})
 			.finally(finish);
+		// Asked in the AI app, the call stays open until the user answers there, so it returns the decision itself.
+		if (host) await decided;
 		return { data: { ...requestView(request), budget: budgetView(scope) } };
 	} catch (error) {
 		finish();
@@ -1714,7 +1739,9 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 			throw new AgentError(
 				answer === 'denied'
 					? 'The user declined. The operation stays with the connection that started it; ask the user to manage it in Studio.'
-					: 'The user did not answer in time. Ask before requesting control again.',
+					: answer === 'dismissed'
+						? APPROVAL_DISMISSED
+						: 'The user did not answer in time. Ask before requesting control again.',
 				answer === 'canceled' ? 'canceled' : 'needs_user'
 			);
 		const changed = new AgentError(

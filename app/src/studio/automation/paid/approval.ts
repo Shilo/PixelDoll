@@ -1,4 +1,5 @@
 import type { Message } from '../../../lib/message.ts';
+import { APPROVE_FIELD, aiAppRoute, mayAskInAiApp, type ElicitAnswer } from '../callContext.ts';
 import { AgentError, cleanClientName } from '../contract.ts';
 
 export interface Approval {
@@ -14,18 +15,26 @@ export interface Approval {
 	 *  cannot be undone, or a sign-in the user finishes in their browser. */
 	kind?: 'control' | 'irreversible' | 'signIn';
 	autoApproval?: { limit: number; enabled: boolean; blocked: boolean; approvedToday?: number };
+	/** Asked in the AI app: the window still shows it as a second place to answer, without taking focus. */
+	silent?: boolean;
+	/** Never asked in the AI app, such as a budget over the AI app's daily allowance. */
+	windowOnly?: boolean;
 }
 
 type Listener = (approval: Approval | null) => void;
-/** 'unavailable': PixelDoll could not show the prompt, so the user never refused. */
-export type ApprovalAnswer = 'allowed' | 'denied' | 'timeout' | 'canceled' | 'unavailable';
+/** 'unavailable': PixelDoll could not show the prompt, so the user never refused. 'dismissed': the user closed the AI
+ *  app's prompt without choosing, which is no refusal either. */
+export type ApprovalAnswer =
+	'allowed' | 'denied' | 'timeout' | 'canceled' | 'unavailable' | 'dismissed';
 export const APPROVAL_UNAVAILABLE =
 	'PixelDoll could not show the approval prompt. Ask the user to open PixelDoll, then try again.';
+export const APPROVAL_DISMISSED =
+	'The user closed the prompt without answering, so nothing changed. Ask the user before asking again.';
 const listeners = new Set<Listener>();
 let pending:
 	| {
 			approval: Approval;
-			answer: (approved: boolean, dailyLimit?: number) => void;
+			answer: (approved: boolean, dailyLimit?: number, host?: string) => void;
 			fail: () => void;
 	  }
 	| undefined;
@@ -59,10 +68,26 @@ export function failApproval(id: string): boolean {
 	return true;
 }
 
+/** How an answer in the AI app settles the prompt. A missing or failed answer moves the question to the window. */
+function hostAnswer(
+	answer: ElicitAnswer | undefined,
+	continuation: string,
+	prompt: NonNullable<typeof pending>,
+	settle: (result: ApprovalAnswer) => void,
+	toWindow: () => void
+) {
+	if (!answer || (answer.action === 'cancel' && answer.reason === 'unsupported')) toWindow();
+	else if (answer.action === 'cancel')
+		settle(answer.reason === 'timeout' ? 'timeout' : 'dismissed');
+	else if (answer.action === 'decline') prompt.answer(false);
+	else prompt.answer(answer.content?.[APPROVE_FIELD] === true, undefined, continuation);
+}
+
+/** `record(dailyLimit, host)`: `host` names the AI app's answered question when the user approved there. */
 export function askApproval(
 	approval: Approval,
 	signal: AbortSignal,
-	record?: (dailyLimit?: number) => Promise<ApprovalAnswer | void>,
+	record?: (dailyLimit?: number, host?: string) => Promise<ApprovalAnswer | void>,
 	cancelRecord?: () => void
 ): Promise<ApprovalAnswer> {
 	if (pending)
@@ -96,7 +121,7 @@ export function askApproval(
 			fail() {
 				if (!answering) settle('unavailable');
 			},
-			answer(approved, dailyLimit) {
+			answer(approved, dailyLimit, host) {
 				if (answering || settled) return;
 				if (performance.now() >= deadline) {
 					settle('timeout');
@@ -109,7 +134,7 @@ export function askApproval(
 				answering = true;
 				// Once submitted, native expiry and cancellation arbitrate the same journal write.
 				clearTimeout(timer);
-				void record(dailyLimit).then(
+				void (host === undefined ? record(dailyLimit) : record(dailyLimit, host)).then(
 					(result) => settle(result ?? 'allowed'),
 					(error) => {
 						console.error('PixelDoll could not record the spending approval.', error);
@@ -120,7 +145,38 @@ export function askApproval(
 				);
 			}
 		};
-		publish();
+		const prompt = pending;
+		// A call that cannot ask in the AI app shows the window prompt at once, exactly as before.
+		if (approval.windowOnly || !mayAskInAiApp(signal)) {
+			publish();
+			return;
+		}
+		// The forms load lazily, so the window route keeps no dependency on the localized form text.
+		void Promise.all([aiAppRoute(signal), import('./hostForms.ts')]).then(
+			([context, { approvalForm }]) => {
+				if (settled || pending !== prompt) return;
+				if (!context?.raise) {
+					publish();
+					return;
+				}
+				approval.silent = true;
+				publish();
+				context.raise({
+					requests: { [APPROVE_FIELD]: approvalForm(approval) },
+					answer: (answers, continuation) =>
+						hostAnswer(answers[APPROVE_FIELD], continuation, prompt, settle, () => {
+							if (settled || pending !== prompt) return;
+							// The AI app could not ask: the window, still open, now asks with focus.
+							approval.silent = false;
+							publish();
+						})
+				});
+			},
+			(error) => {
+				console.error('PixelDoll could not ask in the AI app; asking in its window.', error);
+				if (!settled && pending === prompt) publish();
+			}
+		);
 	});
 }
 
@@ -140,7 +196,9 @@ export async function confirmIrreversible(
 				purpose,
 				generations: 0,
 				clientLabel: cleanClientName(clientName) ?? 'AI app',
-				kind
+				kind,
+				// A sign-in finishes in the browser, which the AI app's form cannot open yet.
+				...(kind === 'signIn' && { windowOnly: true })
 			},
 			signal
 		);
@@ -151,6 +209,7 @@ export async function confirmIrreversible(
 	if (answer === 'allowed') return;
 	if (answer === 'canceled') throw new AgentError('The call was canceled.', 'canceled');
 	if (answer === 'unavailable') throw new AgentError(APPROVAL_UNAVAILABLE, 'not_ready');
+	if (answer === 'dismissed') throw new AgentError(APPROVAL_DISMISSED, 'needs_user');
 	throw new AgentError(
 		answer === 'timeout'
 			? 'The user did not answer in PixelDoll, so nothing changed. Ask the user before trying again.'

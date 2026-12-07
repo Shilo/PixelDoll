@@ -1,6 +1,7 @@
 import { installApprovals } from '../../desktop/approvals.ts';
 import { beginAssistantSession } from '../../lib/renderer.ts';
 import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
+import { derive } from './callContext.ts';
 import { AgentError, checkAbort } from './contract.ts';
 import { revokePaidSession } from './paid/index.ts';
 import { listTools } from './toolCatalog.ts';
@@ -31,7 +32,7 @@ export function openStudioAssistant() {
 			return callTool(
 				name,
 				args,
-				signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal,
+				signal ? derive(lifetime.signal, signal) : lifetime.signal,
 				chat.id,
 				undefined,
 				'assistant'

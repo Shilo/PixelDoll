@@ -80,21 +80,30 @@ pub async fn desktop_import_folder_status(
         .map_err(|_| UNAVAILABLE)
 }
 
+/// `path`: a folder the user typed in their AI app instead of choosing one in the OS dialog.
 #[tauri::command]
-pub async fn desktop_choose_import_folder(window: WebviewWindow) -> Result<(), &'static str> {
+pub async fn desktop_choose_import_folder(
+    window: WebviewWindow,
+    path: Option<String>,
+) -> Result<(), &'static str> {
     let revision = folder_work(&window, |_, revision| Ok(*revision)).await?;
-    let (send, receive) = tokio::sync::oneshot::channel();
-    window
-        .dialog()
-        .file()
-        .set_parent(&window)
-        .pick_folder(move |chosen| {
-            let _ = send.send(chosen);
-        });
-    let Some(path) = receive.await.map_err(|_| UNAVAILABLE)? else {
-        return Ok(());
+    let path = match path {
+        Some(typed) => agent_folder::resolve_typed(window.app_handle(), typed).await?,
+        None => {
+            let (send, receive) = tokio::sync::oneshot::channel();
+            window
+                .dialog()
+                .file()
+                .set_parent(&window)
+                .pick_folder(move |chosen| {
+                    let _ = send.send(chosen);
+                });
+            let Some(path) = receive.await.map_err(|_| UNAVAILABLE)? else {
+                return Ok(());
+            };
+            path.into_path().map_err(|_| UNAVAILABLE)?
+        }
     };
-    let path = path.into_path().map_err(|_| UNAVAILABLE)?;
     folder_work(&window, move |app, current| {
         if *current != revision {
             return Err(EXPIRED);

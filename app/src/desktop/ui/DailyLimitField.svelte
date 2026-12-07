@@ -22,15 +22,26 @@
 	let {
 		value = $bindable(),
 		disabled = false,
-		oncommit
-	}: { value: string; disabled?: boolean; oncommit?: () => void } = $props();
+		oncommit,
+		label,
+		hint,
+		zeroHint
+	}: {
+		value: string;
+		disabled?: boolean;
+		oncommit?: () => void;
+		/** Text for a limit other than auto-approval's; `zeroHint` says what 0 means for it. */
+		label?: string;
+		hint?: string;
+		zeroHint?: string;
+	} = $props();
 	const id = $props.id();
 	const limit = $derived(parseDailyLimit(value));
 	const invalid = $derived(limit === undefined);
 </script>
 
 <div class="daily-limit">
-	<label for={id}>{t('desktop.dailyLimit')}</label>
+	<label for={id}>{label ?? t('desktop.dailyLimit')}</label>
 	<div class="limit-value">
 		<input
 			{id}
@@ -52,13 +63,11 @@
 		<span class="bu-muted">{t('desktop.gensUnit')}</span>
 	</div>
 	<span id="{id}-hint" class="bu-small bu-muted">
-		{t(
-			invalid
-				? 'desktop.invalidDailyLimit'
-				: limit === 0
-					? 'desktop.noDailyLimit'
-					: 'desktop.dailyLimitHint'
-		)}
+		{invalid
+			? t('desktop.invalidDailyLimit')
+			: limit === 0
+				? (zeroHint ?? t('desktop.noDailyLimit'))
+				: (hint ?? t('desktop.dailyLimitHint'))}
 	</span>
 </div>
 

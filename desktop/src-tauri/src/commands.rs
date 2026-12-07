@@ -50,7 +50,7 @@ pub fn desktop_build(app: AppHandle) -> Value {
         "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
-        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "agent-export-folder", "agent-export-replay", "agent-import-folder", "agent-backup-folder", "agent-export-media", "agent-backup-archive", "oauth-deep-link"],
+        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "agent-export-folder", "agent-export-replay", "agent-import-folder", "agent-backup-folder", "agent-export-media", "agent-backup-archive", "oauth-deep-link", "agent-elicitation"],
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })
@@ -533,18 +533,29 @@ pub async fn desktop_spending(
             })
         };
         match &action {
-            Action::Status | Action::Settings { .. } => {}
+            Action::Status
+            | Action::Settings { .. }
+            | Action::HostSettings { .. }
+            | Action::Client { .. } => {}
             Action::Request { .. } | Action::Verify { .. } if current && session_active() => {}
             Action::Manual { .. } if current => {}
             Action::Manual { .. } => return Err("spending_invalid_request"),
             Action::Cancel { .. } | Action::Settle { .. } | Action::Reset { .. } if current => {}
             _ => return Err("spending_unavailable"),
         }
+        let host_attested = |continuation: &str| {
+            session.as_deref().is_some_and(|id| {
+                broker
+                    .as_ref()
+                    .is_some_and(|broker| broker.take_host_answer(id, continuation))
+            })
+        };
         spending.dispatch(
             action,
             session.as_deref(),
             Some(*generation),
             session_active,
+            host_attested,
         )
     })
     .await

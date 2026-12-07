@@ -6,7 +6,7 @@ import type { JobRec } from '../lib/pixellab/queue.ts';
 import { creditChargeGens } from '../lib/pixellab/plans.ts';
 
 export type SpendingAudit =
-	| { kind: 'auto' | 'manual'; at: number; client: string; maximum: number; used: number }
+	| { kind: 'auto' | 'manual' | 'host'; at: number; client: string; maximum: number; used: number }
 	| { kind: 'settings'; at: number; enabled: boolean; limit: number };
 
 export interface SpendingStatus {
@@ -14,7 +14,12 @@ export interface SpendingStatus {
 	limit: number;
 	usedToday: number;
 	approvedToday: number;
+	/** Generations a day AI apps may approve in their own UI; 0 keeps every spending approval in PixelDoll. */
+	hostLimit: number;
+	hostUsedToday: number;
 	audit: SpendingAudit[];
+	/** AI apps that asked a question, and whether each asks in its own UI. */
+	clients: { name: string; answerInAiApp: boolean }[];
 }
 
 async function withSpendingBridge() {
@@ -45,6 +50,17 @@ const changed = <T>(value: T) => {
 export async function spendingStatus() {
 	const bridge = await withSpendingBridge();
 	return bridge<SpendingStatus>({ kind: 'status' });
+}
+
+/** Whether questions from the AI app named `client` are asked in that app. A new name is listed in Settings with the
+ *  default, answer in the AI app. */
+export async function answersInAiApp(client: string) {
+	const bridge = await withSpendingBridge();
+	const { answerInAiApp } = await bridge<{ answerInAiApp: boolean }>({
+		kind: 'client',
+		name: client
+	});
+	return answerInAiApp;
 }
 
 let reset: Promise<void> | undefined;
@@ -90,18 +106,23 @@ export async function requestSpending(
 	await resetSpendingForCredential(revision, key);
 	const credential = await credentialFingerprint(key);
 	if (signal.aborted) return;
-	const result = await bridge<SpendingStatus & { automatic: boolean }>(
+	const result = await bridge<Omit<SpendingStatus, 'audit' | 'clients'> & { automatic: boolean }>(
 		{ kind: 'request', id, maximum, client, credential },
 		session
 	);
 	if (result.automatic) changed(result);
 	return {
 		result,
-		approve: (limit?: number) =>
-			bridge<{ policySaved: boolean }>({ kind: 'manual', id, limit }, session).then(
+		/** `host`: the AI app's answered question, when the user approved there. */
+		approve: (limit?: number, host?: string) =>
+			bridge<{ policySaved: boolean }>({ kind: 'manual', id, limit, host }, session).then(
 				changed,
 				(error) => {
-					if (error !== 'spending_invalid_request' && error !== 'spending_approval_expired')
+					if (
+						error !== 'spending_invalid_request' &&
+						error !== 'spending_approval_expired' &&
+						error !== 'spending_host_limit'
+					)
 						markSpendingAuditIncomplete();
 					throw error;
 				}
