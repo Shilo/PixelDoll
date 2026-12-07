@@ -48,7 +48,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Move ids (moveIds) and directions that render_frames can show, rig setup facts (rigSetup), Play role choices (playRoles), saved mount seat offsets (mountSeatOffsets), directions, move availability (addMove), moves, slots, items with quality and cost, colors, swatches, outfits, drafts and move reviews of any character, without opening it. The open character also includes the next Undo and Redo step IDs in history. Read rigReferences for available standing references and moves[].unposedDirections for views saved without poses. For each incomplete list, pagination gives the section name and nextOffset. Request that section and offset until nextOffset is null. With images true, also get evidence of the current outfit in every direction with a detached-pixel digest. Use render_frames to choose directions and frames.",
+		"description": "Move and State ids (clipIds) and directions that render_frames can show, rig setup facts (rigSetup), Play role choices (playRoles), saved mount seat offsets (mountSeatOffsets), directions, move availability (addMove), moves, slots, items with quality and cost, colors, swatches, outfits, drafts and move reviews of any character, without opening it. The open character also includes the next Undo and Redo step IDs in history. Read rigReferences for available standing references and moves[].unposedDirections for views saved without poses. For each incomplete list, pagination gives the section name and nextOffset. Request that section and offset until nextOffset is null. With images true, also get evidence of the current outfit in every direction with a detached-pixel digest. Use render_frames to choose directions and frames.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2202,7 +2202,7 @@
 	{
 		"name": "list_shared_items",
 		"title": "List shared wardrobe items",
-		"description": "List free wardrobe fits for the open character. Page with nextOffset. Use the exact candidateId to preview.",
+		"description": "List free wardrobe fits for the open character. Pass nextCursor as cursor until it is null. Use the exact candidateId to preview.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
