@@ -8,6 +8,7 @@ mod i18n;
 mod loopback;
 mod native_update;
 mod oauth_link;
+mod project_folder;
 mod spending;
 
 use std::{
@@ -87,6 +88,7 @@ fn main() {
         .manage(agent_export::ExportFolders::default())
         .manage(agent_import::ImportFolder::default())
         .manage(oauth_link::PendingCallback::default())
+        .manage(project_folder::ProjectFolders::default())
         .invoke_handler(tauri::generate_handler![
             commands::desktop_build,
             commands::desktop_next,
@@ -126,7 +128,15 @@ fn main() {
             agent_import::desktop_choose_import_folder,
             agent_import::desktop_remove_import_folder,
             agent_import::desktop_read_agent_zip,
-            agent_import::desktop_check_import_grant
+            agent_import::desktop_check_import_grant,
+            project_folder::desktop_choose_project_folder,
+            project_folder::desktop_project_folder_check,
+            project_folder::desktop_project_folder_read,
+            project_folder::desktop_project_folder_entry,
+            project_folder::desktop_project_folder_within,
+            project_folder::desktop_project_folder_stage,
+            project_folder::desktop_project_folder_commit,
+            project_folder::desktop_project_folder_discard
         ])
         .setup(move |app| {
             match own_profile(app) {

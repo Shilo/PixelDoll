@@ -4650,6 +4650,7 @@
 		"hostFolderDialog": "Open a folder window on this computer",
 		"hostFolderPath": "Use the path I type below",
 		"hostFolderPathField": "Full folder path (only when typing a path)",
+		"assistantDecline": "Decline",
 		"spendingActivityAuto": "{app}: auto-approved up to {maximum} gens",
 		"spendingActivityEnabled": "Auto-approval on: {limit}",
 		"spendingActivityDisabled": "Auto-approval off",

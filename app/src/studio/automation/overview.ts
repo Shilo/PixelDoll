@@ -7,6 +7,7 @@ import { accountTier } from '../../lib/pixellab/plans.ts';
 import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
 import { doc, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
+import { answersFor } from './callContext.ts';
 import { isEditableCharacter, type ToolResult } from './contract.ts';
 import { DIRECTION_WORDS, NEW_CHARACTER, type NextStep } from './next.ts';
 import { studioOnlyFor } from './studioOnly.ts';
@@ -155,6 +156,8 @@ export async function overview(
 								: 'Paid work needs the user to connect PixelLab in PixelDoll first.'
 						})
 			},
+			// Where the user answers this connection's approvals and folder questions, so the agent can tell them.
+			answers: await answersFor(signal),
 			openCharacter: open,
 			budget: await (await import('./paid/index.ts')).paidBudget(session),
 			tabRole: queue.role,

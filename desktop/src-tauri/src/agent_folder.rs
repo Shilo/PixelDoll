@@ -39,6 +39,15 @@ impl Grant {
         Ok(dir)
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Whether both grants name the same folder, even when it was reached through another path.
+    pub fn same_folder(&self, other: &Self) -> bool {
+        (self.device, self.inode) == (other.device, other.inode)
+    }
+
     pub fn status(&self) -> FolderStatus {
         FolderStatus {
             id: self.id.to_string(),
@@ -224,7 +233,22 @@ pub(crate) fn zip_name(name: &str) -> bool {
 pub(crate) fn safe_name(name: &str, extension: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let stem = lower.split('.').next().unwrap_or_default().trim_end();
-    let device = matches!(stem, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
+    name.len() <= 255
+        && !stem.is_empty()
+        && lower.ends_with(extension)
+        && !windows_device(name)
+        && !name.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                || r#"\/:*?"<>|"#.contains(c)
+        })
+}
+
+/// Whether Windows reads `name` as a device (CON, NUL, COM1 and the like), whatever follows its first dot.
+pub(crate) fn windows_device(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let stem = lower.split('.').next().unwrap_or_default().trim_end();
+    matches!(stem, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
         || ["com", "lpt"].iter().any(|prefix| {
             stem.strip_prefix(prefix).is_some_and(|n| {
                 matches!(
@@ -232,15 +256,6 @@ pub(crate) fn safe_name(name: &str, extension: &str) -> bool {
                     "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
                 )
             })
-        });
-    name.len() <= 255
-        && !stem.is_empty()
-        && lower.ends_with(extension)
-        && !device
-        && !name.chars().any(|c| {
-            c.is_control()
-                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-                || r#"\/:*?"<>|"#.contains(c)
         })
 }
 

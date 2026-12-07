@@ -38,7 +38,10 @@ import {
 	type PublishObservation
 } from '../projectFolder.svelte.ts';
 import { isBrowserToolSession } from '../../lib/renderer.ts';
+import { folderPermission } from '../../lib/project-folder/folder.ts';
 import type { FolderLink } from '../../lib/project-folder/links.ts';
+import { isDesktop } from '../../lib/renderer.ts';
+import type { Elicit } from './interactions.ts';
 import type { Plan, PlanAction, PlanKind } from '../../lib/project-folder/plan.ts';
 
 const MAX_FILES = 50;
@@ -213,7 +216,7 @@ const folderUnavailable =
 
 async function access(link: FolderLink) {
 	try {
-		return await link.handle.queryPermission({ mode: 'readwrite' });
+		return await folderPermission(link.handle);
 	} catch {
 		return 'prompt'; // the browser could not say: treated as needing the user, as a publish does
 	}
@@ -494,16 +497,80 @@ export const folderTools: Record<string, ToolHandler> = {
 			signal,
 			clientName
 		);
-		const now = projectFolder.link?.characterId === id ? projectFolder.link : null;
-		const changed = reconnect
-			? !!now && now.linkedAt === link!.linkedAt && (await access(now)) === 'granted'
-			: !!now && now.linkedAt !== link?.linkedAt;
-		const { data } = await folderTools.get_project_folder({ characterId: id }, signal, session);
-		return {
-			data: {
-				...(data as Record<string, Json>),
-				result: changed ? (reconnect ? 'reconnected' : 'linked') : 'unchanged'
-			}
-		};
+		return linkedResult(id, link, reconnect, signal, session);
 	}
 };
+
+/** request_project_folder's result once the user answered: what is linked now, and whether it changed. */
+async function linkedResult(
+	id: string,
+	link: FolderLink | null,
+	reconnect: boolean,
+	signal: AbortSignal,
+	session: string | undefined
+): Promise<ToolResult> {
+	const now = projectFolder.link?.characterId === id ? projectFolder.link : null;
+	const changed = reconnect
+		? !!now && now.linkedAt === link!.linkedAt && (await access(now)) === 'granted'
+		: !!now && now.linkedAt !== link?.linkedAt;
+	const { data } = await folderTools.get_project_folder({ characterId: id }, signal, session);
+	return {
+		data: {
+			...(data as Record<string, Json>),
+			result: changed ? (reconnect ? 'reconnected' : 'linked') : 'unchanged'
+		}
+	};
+}
+
+/** request_project_folder answered in the AI app's form, on a Desktop that grants project folders natively: the shell
+ *  opens its own folder window, or checks a path the user typed, with no click inside PixelDoll. A native link never
+ *  needs reconnecting, and a browser folder's permission needs a click in PixelDoll, so only linking is asked here. */
+export function projectFolderQuestion(
+	args: Record<string, unknown>,
+	session: string | undefined,
+	clientName?: string
+): Elicit {
+	let link: FolderLink | null = null;
+	return {
+		async form(signal) {
+			if (args.action === 'reconnect' || !isDesktop()) return;
+			const { nativeProjectFolders } = await import('../../desktop/projectFolder.ts');
+			if (!(await nativeProjectFolders())) return;
+			const id = await openCharacter(args, signal);
+			const found = await linkOf(id, signal);
+			if (found === 'unsupported') return;
+			link = found;
+			const { folderForm } = await import('./appTools.ts');
+			return folderForm(
+				t('projectFolder.title'),
+				clientName,
+				`${characterName()}: ${t('projectFolder.hint')}`,
+				plain(String(args.reason), 300)
+			);
+		},
+		async accept(content, signal) {
+			const [{ typedFolder, typedFolderError }, { chooseNativeFolder }] = await Promise.all([
+				import('./appTools.ts'),
+				import('../../desktop/projectFolder.ts')
+			]);
+			const typed = typedFolder(content);
+			// Read before the folder window opens, as the window route does.
+			const { engine } = await readExportSettings();
+			const folder = await chooseNativeFolder(typed).catch((error: unknown) => {
+				throw typedFolderError(error);
+			});
+			checkAbort(signal);
+			const id = String(args.characterId);
+			if (folder) {
+				// Studio links the open character: never another one the user opened while the AI app asked.
+				if (doc.id !== id || openingProjectId())
+					throw new AgentError(
+						'The open character changed. Call get_project_folder again.',
+						'invalid'
+					);
+				await linkProjectFolder(engine, folder);
+			}
+			return linkedResult(id, link, false, signal, session);
+		}
+	};
+}

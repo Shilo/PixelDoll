@@ -31,7 +31,8 @@ function mountApprovals() {
 			void unmount(displayed);
 			displayed = undefined;
 		}
-		if (!approval) return;
+		// The in-app assistant's chat shows its own approvals as cards.
+		if (!approval || approval.inline) return;
 
 		void (async () => {
 			try {

@@ -4650,6 +4650,7 @@
 		"hostFolderDialog": "Abrir una ventana de carpetas en este equipo",
 		"hostFolderPath": "Usar la ruta que escriba abajo",
 		"hostFolderPathField": "Ruta completa de la carpeta (solo al escribir una ruta)",
+		"assistantDecline": "Rechazar",
 		"spendingActivityAuto": "{app}: hasta {maximum} generaciones aprobadas automáticamente",
 		"spendingActivityEnabled": "Aprobación automática activada: {limit}",
 		"spendingActivityDisabled": "Aprobación automática desactivada",

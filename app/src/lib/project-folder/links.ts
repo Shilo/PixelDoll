@@ -1,12 +1,13 @@
 // Linked project folders, one per character, and PixelDoll's trusted record of what it wrote into each, in their own small
 // database. Kept apart from the library so the feature can be absent, fail or be cleared without touching saved
 // characters, so backups never carry a device's folder handle, and so nothing in the user's folder can claim ownership.
+import { isFolderHandle, type ProjectFolderHandle } from './folder.ts';
 import { PENDING, type FolderRecord, type PlanAction } from './plan.ts';
 import type { Engine } from '../store/manifest.ts';
 
 export interface FolderLink {
 	characterId: string;
-	handle: FileSystemDirectoryHandle;
+	handle: ProjectFolderHandle;
 	/** The picked folder, the same for every link to it (found with isSameEntry when linking), so the characters there
 	 *  share one trusted record and one lock for their engine's runtime. */
 	destinationId: string;
@@ -115,7 +116,7 @@ const isLink = (value: unknown): value is FolderLink => {
 		typeof v.engine === 'string' &&
 		typeof v.auto === 'boolean' &&
 		typeof v.linkedAt === 'string' &&
-		typeof (v.handle as FileSystemDirectoryHandle | undefined)?.getDirectoryHandle === 'function'
+		isFolderHandle(v.handle)
 	);
 };
 
@@ -367,7 +368,7 @@ export function raiseFloor(key: string, revision: number): Promise<number> {
 
 export interface Destination {
 	id: string;
-	handle: FileSystemDirectoryHandle;
+	handle: ProjectFolderHandle;
 	/** A Unity character was linked here: its runtime may be in the folder even without a record of writing it. */
 	unity?: boolean;
 }
@@ -378,7 +379,7 @@ export const allDestinations = () =>
 		values.filter(
 			(v): v is Destination =>
 				typeof (v as Partial<Destination> | undefined)?.id === 'string' &&
-				typeof (v as Partial<Destination>).handle?.getDirectoryHandle === 'function'
+				isFolderHandle((v as Partial<Destination>).handle)
 		)
 	);
 

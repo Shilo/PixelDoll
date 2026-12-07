@@ -81,7 +81,9 @@ const TYPED_PATH_ERRORS: Record<string, string> = {
 	folder_path_network:
 		'PixelDoll cannot use a network folder by typed path. Ask the user to answer again and choose it in the folder window.',
 	folder_path_not_allowed:
-		'PixelDoll cannot use that folder: it is a drive, the home folder itself, a system folder or PixelDoll’s own data. Ask the user to choose another.'
+		'PixelDoll cannot use that folder: it is a drive, the home folder itself, a system folder or PixelDoll’s own data. Ask the user to choose another.',
+	project_folder_not_writable:
+		'PixelDoll cannot save files in that folder. Ask the user to choose another.'
 };
 
 async function grantedFolder(kind: FolderKind, signal: AbortSignal) {
@@ -96,6 +98,62 @@ async function grantedFolder(kind: FolderKind, signal: AbortSignal) {
 		}
 	};
 }
+
+/** A folder question for the AI app's form: allow, and how to choose the folder (the folder window, or a path the user
+ *  types). The model never supplies the path: only the user's answer does. */
+export function folderForm(
+	title: string,
+	clientName: string | undefined,
+	help: string,
+	reason: string
+) {
+	const client = cleanClientName(clientName);
+	const app = client
+		? String.fromCodePoint(0x2068) + client + String.fromCodePoint(0x2069)
+		: t('desktop.genericRequester');
+	const form = confirmForm(
+		[
+			title,
+			t('desktop.requestFrom', { app }),
+			help,
+			`${t('desktop.purposeProvided')}: “${reason}”`
+		],
+		t('desktop.hostFolderAllow')
+	);
+	form.requestedSchema.properties.how = {
+		type: 'string',
+		title: t('desktop.hostFolderHow'),
+		oneOf: [
+			{ const: 'dialog', title: t('desktop.hostFolderDialog') },
+			{ const: 'path', title: t('desktop.hostFolderPath') }
+		],
+		default: 'dialog'
+	};
+	form.requestedSchema.properties.path = {
+		type: 'string',
+		title: t('desktop.hostFolderPathField'),
+		maxLength: 1024
+	};
+	return form;
+}
+
+/** The path the user typed in an accepted folderForm, or undefined for the folder window. Throws when they declined. */
+export function typedFolder(content: Record<string, unknown>) {
+	if (content[APPROVE_FIELD] !== true)
+		throw new AgentError(
+			'The user declined, so nothing changed. Ask the user before trying again.',
+			'needs_user'
+		);
+	const typed = content.how === 'path' ? String(content.path ?? '').trim() : undefined;
+	if (typed === '') throw new AgentError(TYPED_PATH_ERRORS.folder_path_invalid, 'needs_user');
+	return typed;
+}
+
+/** The native check's refusal of a typed path, as the user's next step. */
+export const typedFolderError = (error: unknown) =>
+	typeof error === 'string' && TYPED_PATH_ERRORS[error]
+		? new AgentError(TYPED_PATH_ERRORS[error], 'needs_user')
+		: error;
 
 /** request_folder_access answered in the AI app's form: open the native folder window, or use a path the user typed,
  *  which the desktop shell checks before granting it. A tool argument can never supply the path. */
@@ -113,43 +171,15 @@ export function folderAccessQuestion(args: Record<string, unknown>, clientName?:
 				!(await (await import('../../desktop/agentFolder.ts')).usesNativeFolder())
 			)
 				return;
-			const client = cleanClientName(clientName);
-			const app = client
-				? String.fromCodePoint(0x2068) + client + String.fromCodePoint(0x2069)
-				: t('desktop.genericRequester');
-			const form = confirmForm(
-				[
-					t(FOLDERS[kind].title),
-					t('desktop.requestFrom', { app }),
-					t(FOLDERS[kind].help),
-					`${t('desktop.purposeProvided')}: “${plain(String(args.reason), 300)}”`
-				],
-				t('desktop.hostFolderAllow')
+			return folderForm(
+				t(FOLDERS[kind].title),
+				clientName,
+				t(FOLDERS[kind].help),
+				plain(String(args.reason), 300)
 			);
-			form.requestedSchema.properties.how = {
-				type: 'string',
-				title: t('desktop.hostFolderHow'),
-				oneOf: [
-					{ const: 'dialog', title: t('desktop.hostFolderDialog') },
-					{ const: 'path', title: t('desktop.hostFolderPath') }
-				],
-				default: 'dialog'
-			};
-			form.requestedSchema.properties.path = {
-				type: 'string',
-				title: t('desktop.hostFolderPathField'),
-				maxLength: 1024
-			};
-			return form;
 		},
 		async accept(content, signal) {
-			if (content[APPROVE_FIELD] !== true)
-				throw new AgentError(
-					'The user declined, so nothing changed. Ask the user before trying again.',
-					'needs_user'
-				);
-			const typed = content.how === 'path' ? String(content.path ?? '').trim() : undefined;
-			if (typed === '') throw new AgentError(TYPED_PATH_ERRORS.folder_path_invalid, 'needs_user');
+			const typed = typedFolder(content);
 			try {
 				if (kind === 'intake')
 					await (await import('../../desktop/agentFolder.ts')).chooseAgentFolder(typed);
@@ -162,9 +192,7 @@ export function folderAccessQuestion(args: Record<string, unknown>, clientName?:
 							throw zipFolderError(error);
 						});
 			} catch (error) {
-				if (typeof error === 'string' && TYPED_PATH_ERRORS[error])
-					throw new AgentError(TYPED_PATH_ERRORS[error], 'needs_user');
-				throw error;
+				throw typedFolderError(error);
 			}
 			return grantedFolder(kind, signal);
 		}

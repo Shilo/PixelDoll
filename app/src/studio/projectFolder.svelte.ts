@@ -54,7 +54,18 @@ import {
 	type FolderFile
 } from '../lib/project-folder/publish.ts';
 import { folderSupport, type FolderSupport } from '../lib/project-folder/support.ts';
-import { directoryTarget, type FolderTarget } from '../lib/project-folder/target.ts';
+import {
+	folderPermission,
+	folderTarget,
+	folderWithin,
+	hasSubfolder,
+	requestFolderPermission,
+	sameFolderEntry,
+	type NativeFolder,
+	type ProjectFolderHandle
+} from '../lib/project-folder/folder.ts';
+import type { FolderTarget } from '../lib/project-folder/target.ts';
+import { isDesktop } from '../lib/renderer.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
 import { SHEET_LAYOUT, type Engine } from '../lib/store/manifest.ts';
 import { editableData } from './download.svelte.ts';
@@ -353,7 +364,7 @@ const layoutOf = (link: FolderLink) =>
 
 const samePlanLink = async (a: FolderLink, b: FolderLink) =>
 	layoutOf(a).every((value, i) => value === layoutOf(b)[i]) &&
-	(a.handle === b.handle || (await a.handle.isSameEntry(b.handle)));
+	(await sameFolderEntry(a.handle, b.handle));
 
 /** Runtime upgrades ignore older keeps in the plan, but bind the actual keeps and floor as well. */
 const plannedRecord = (record: FolderRecord, revision: number | undefined, floor: number) =>
@@ -469,7 +480,7 @@ async function buildFiles(
 
 async function permission(link: FolderLink): Promise<PermissionState> {
 	try {
-		return await link.handle.queryPermission(RW);
+		return await folderPermission(link.handle);
 	} catch (error) {
 		console.warn('Could not check project folder access', error);
 		return 'prompt';
@@ -736,7 +747,7 @@ async function publish(link: FolderLink, request: Request) {
 				// Keeping a runtime file is a decision about this revision: record it, so the keep stands until a newer one.
 				if (runtime && scope.key === runtime.key) await raiseFloor(runtime.key, runtime.revision);
 			}
-		const target = directoryTarget(link.handle);
+		const target = await folderTarget(link.handle);
 		const rawRecord = await readRecords(scopes);
 		const record = bound ? plannedRecord(rawRecord, runtime?.revision, floor) : rawRecord;
 		const MANIFEST = manifestOf(link);
@@ -1217,7 +1228,7 @@ export async function previewFolderPublish(
 			const runtime = hasRuntime(link.engine) ? await sharedRuntime(link) : null;
 			const floor = runtime ? await readFloor(runtime.key) : 0;
 			if (runtime && floor > runtime.revision) return { kind: 'outdated' };
-			const target = directoryTarget(link.handle);
+			const target = await folderTarget(link.handle);
 			const rawRecord = await readRecords(scopesOf(link));
 			const record = plannedRecord(rawRecord, runtime?.revision, floor);
 			const required = runtime ? isSharedPath : undefined;
@@ -1293,7 +1304,7 @@ export async function adoptMatchingFiles() {
 			// Unknown is retried by clicking again; a link stopped or replaced elsewhere has nothing left to adopt.
 			if (latest === 'unknown') throw new Error('Could not recheck the linked project folder');
 			if (!latest) return;
-			const target = directoryTarget(link.handle);
+			const target = await folderTarget(link.handle);
 			const scopes = scopesOf(latest);
 			for (const file of offer.files)
 				if (file.found && (await hashAt(target, file.path)) === file.found)
@@ -1342,19 +1353,35 @@ export function releaseKeptFiles() {
 		: Promise.resolve();
 }
 
-/** Must run straight from a click: the folder picker needs the user's gesture. */
-export async function linkProjectFolder(engine: Engine) {
+/** The folder the user picks: on Desktop, in the shell's own folder dialog, which needs no click and is never asked
+ *  again; in a browser, in its picker, which must open straight from a click. Null when the user closed it. */
+async function pickFolder(): Promise<ProjectFolderHandle | null> {
+	if (isDesktop()) {
+		const native = await import('../desktop/projectFolder.ts');
+		if (await native.nativeProjectFolders()) return native.chooseNativeFolder();
+	}
+	try {
+		return await showDirectoryPicker({ ...RW, id: 'pixeldoll-project' });
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return null;
+		throw error;
+	}
+}
+
+/** Links a folder for the open character. Must run straight from a click, unless `chosen` is a folder the desktop shell
+ *  already granted (such as one the user chose in their AI app). */
+export async function linkProjectFolder(engine: Engine, chosen?: NativeFolder) {
 	const project = store.project;
 	if (!usable() || !project) return;
 	const characterId = doc.id;
-	let handle: FileSystemDirectoryHandle;
+	let handle: ProjectFolderHandle;
 	try {
-		handle = await showDirectoryPicker({ ...RW, id: 'pixeldoll-project' });
+		const picked = chosen ?? (await pickFolder());
+		if (!picked) return;
+		handle = picked;
 	} catch (error) {
-		if (!(error instanceof DOMException && error.name === 'AbortError')) {
-			console.warn('Could not open the folder picker', error);
-			setStatus(characterId, { kind: 'failed', reason: 'permission' });
-		}
+		console.warn('Could not open the folder picker', error);
+		setStatus(characterId, { kind: 'failed', reason: 'permission' });
 		return;
 	}
 	let link: FolderLink;
@@ -1442,9 +1469,9 @@ export async function linkProjectFolder(engine: Engine) {
 }
 
 /** Where `inner` is inside `outer`, as folder names, or null when it is not (or that cannot be told). */
-async function within(outer: FileSystemDirectoryHandle, inner: FileSystemDirectoryHandle) {
+async function within(outer: ProjectFolderHandle, inner: ProjectFolderHandle) {
 	try {
-		return await outer.resolve(inner);
+		return await folderWithin(outer, inner);
 	} catch {
 		return null; // a vanished folder holds nothing
 	}
@@ -1452,12 +1479,11 @@ async function within(outer: FileSystemDirectoryHandle, inner: FileSystemDirecto
 
 /** Whether an earlier Unity folder no character is linked to still holds its runtime. Only a folder known to be gone
  *  frees the spot: anything else (no access, a file in the way) counts as still there. */
-async function unityRuntimeThere(handle: FileSystemDirectoryHandle) {
+async function unityRuntimeThere(handle: ProjectFolderHandle) {
 	try {
-		await handle.getDirectoryHandle(runtimeDir('unity'));
+		return await hasSubfolder(handle, runtimeDir('unity'));
+	} catch {
 		return true;
-	} catch (error) {
-		return !(error instanceof DOMException && error.name === 'NotFoundError');
 	}
 }
 
@@ -1498,9 +1524,9 @@ async function overlapping(
 	return null;
 }
 
-async function sameFolder(a: FileSystemDirectoryHandle, b: FileSystemDirectoryHandle) {
+async function sameFolder(a: ProjectFolderHandle, b: ProjectFolderHandle) {
 	try {
-		return await a.isSameEntry(b);
+		return await sameFolderEntry(a, b);
 	} catch {
 		// A vanished folder is simply not the same one.
 		return false;
@@ -1521,7 +1547,7 @@ export async function reconnectProjectFolder(expected?: FolderLink) {
 		return;
 	}
 	try {
-		if ((await link.handle.requestPermission(RW)) !== 'granted') return;
+		if ((await requestFolderPermission(link.handle)) !== 'granted') return;
 	} catch (error) {
 		console.warn('Could not reconnect the project folder', error);
 		return;
