@@ -860,8 +860,12 @@ test('a recolor leads to seeing the look, then saving it', () => {
 });
 
 test('a refusal without its own step gets the safe default for its code', () => {
-	const refuse = (tool: string, input: Record<string, Json>, error: AgentError, has = all) =>
-		errorNext(tool, input, error, has);
+	const refuse = (
+		tool: string,
+		input: Record<string, Json>,
+		error: AgentError,
+		has: (tool: string) => boolean = all
+	) => errorNext(tool, input, error, has);
 	// busy waits on the blocking work; a refusal that names its fix gets no competing step.
 	expect(
 		refuse('accept_move', {}, new AgentError('Blocked.', 'busy', undefined, 'paid:9'))

@@ -33,17 +33,18 @@ export async function deferInteraction(
 	const stop = () => controller.abort();
 	signal.addEventListener('abort', stop, { once: true });
 	const work = run(controller.signal);
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	let endGrace = () => {};
 	const early = await Promise.race([
 		work.then(
 			(result) => ({ result }),
 			(error: unknown) => ({ error })
 		),
 		new Promise<undefined>((resolve) => {
-			timer = setTimeout(resolve, INTERACTION_GRACE_MS);
+			const timer = setTimeout(resolve, INTERACTION_GRACE_MS);
+			endGrace = () => clearTimeout(timer);
 		})
 	]);
-	clearTimeout(timer);
+	endGrace();
 	signal.removeEventListener('abort', stop);
 	if (early && 'error' in early) throw early.error;
 	if (early) return early.result;

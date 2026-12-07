@@ -516,7 +516,7 @@ const properties = catalog.flatMap(({ name, inputSchema }) => {
 		}
 		if (schema.items) walk(schema.items, path);
 	};
-	walk(inputSchema as Schema, '');
+	walk(inputSchema as unknown as Schema, '');
 	return found;
 });
 
@@ -548,7 +548,7 @@ test('every catalog property is described and uses only keywords the validator c
 		if (schema.items) walk(schema.items);
 		if (typeof schema.additionalProperties === 'object') walk(schema.additionalProperties);
 	};
-	for (const { inputSchema } of catalog) walk(inputSchema as Schema);
+	for (const { inputSchema } of catalog) walk(inputSchema as unknown as Schema);
 	expect([...unchecked]).toEqual([]);
 });
 
