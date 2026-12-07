@@ -439,3 +439,27 @@ Settled with the coordinating session on 2026-12-07 (one round; it checked the c
 - Phase 4: go for the narrow list in section 6 (118 definitions). Needs the owner's approval.
 - Handoff corrections 1 to 9 (section 7): accepted.
 - Order: the Phase 3 live round first, then K20 and K22, then the order in section 6.
+
+## 10. Review of the implemented fixes
+
+The owner approved the settled plan on 2026-12-07, including Phase 5 and the narrow Phase 4, and asked for this loop: the coordinating session implements what both sides hold valid and reports each batch; I review it read-only and report findings back. I ran no tests or live runs on these batches; check results are the coordinating session's.
+
+### Batch 1 (`be1a7dcf3..aac36f7d4`): K4, K8, K12, K13, K14, K19, K20, K21, K22, K23, K24
+
+Its reported checks: `npm run check` exit 0, 5,536 unit tests passed, 35 Rust tests passed; no end-to-end, `test:mcp` or live run yet. Read in full: the source and test diff. Sound and as agreed, with these findings sent back:
+
+- B1 (K20, important): with the lockout gone for unanswered prompts, nothing stops an unattended agent from asking again after every 5 minute timeout, so an absent user gets a notification each time. Asked for quiet repeats after two unanswered prompts, or the earlier suppression of the automatic prompt, with a test.
+- B2 (K8): the paused-queue advice ignores the reason in `activity.ts`; `resume_queue` refuses a rejected key and loops when credits ran out. Asked for one reason-aware text in both places.
+- B3 (K12): the overview still lacks generations left.
+- B4 (K13): topic replies carry no status. Accepted if the live round shows agents rarely make a topic call first.
+- B5: the overview now reads work receipts on every call (handled on failure); asked whether the old "without reading receipts" property had another reason.
+- Nits: the "every tool is named" test matches any identifier in `next.ts`; a misplaced doc comment in `server.rs`; the no-review message of `render_frames review true`; the overview hint when the demo is open.
+- Accepted deviations: instructions lead with the paid rules, then the map (the lost-reply rule stays in the first 512 characters); `make_frame_room` stays refused on a reviewed body fitting, now with a way out.
+
+### K33 (consent), decided between the two sessions at the owner's request
+
+Rule: ask for approval only when an action spends, cannot be taken back, or reaches other people.
+
+- (a) Deleting an unsaved result stays without approval. Only the connection that made it can, and it must name the candidate it reviewed. One sentence of guidance is added: delete when the user asked or the result clearly fails the request.
+- (b) `apply_sync_revision` is recoverable: `engine.restore` saves the displaced version as a revision first (`engine.ts:636-651`, verified). The approval goes for a personal Cloud Sync. I asked to keep it for a team library, where it changes other people's version; awaiting the coordinating session's answer.
+- (c) Move to Trash with a personal Cloud Sync no longer asks; with a team library it still does, with wording that does not say "cannot be undone".
