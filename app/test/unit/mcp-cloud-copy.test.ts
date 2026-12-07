@@ -367,9 +367,16 @@ test('publish_github asks before replacing others files and refuses a branch tha
 test('cloud copy and GitHub tools are listed only where they can work', async () => {
 	const { listTools } = await import('../../src/studio/automation/toolCatalog.ts');
 	const names = () => listTools('assistant').map(({ name }) => name);
-	const cloud = ['manage_or_delete_cloud_copy', 'list_cloud_recovery', 'restore_from_cloud'];
+	const cloud = [
+		'manage_cloud_copy',
+		'delete_cloud_copy',
+		'list_cloud_recovery',
+		'restore_from_cloud'
+	];
 	const github = ['list_github_repositories', 'connect_team_library', 'publish_github'];
 	expect(names()).toEqual(expect.arrayContaining([...cloud, ...github]));
+	// The split tool still runs under its old name, but only its two halves are listed.
+	expect(names()).not.toContain('manage_or_delete_cloud_copy');
 	expect(names()).not.toContain('import_cloud_folder');
 	s.configured = false;
 	s.github = false;

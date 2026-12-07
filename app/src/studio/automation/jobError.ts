@@ -22,10 +22,10 @@ function localClass(error: unknown, text: string): string | null {
 			paid?.step === 'motion'
 				? ' If room was already made, or the move turns or steps sideways, price add_move with model v3 instead (short moves).'
 				: '';
-		return `frame: The motion does not fit the ${frame}. review_stopped_move shows any frames that were kept, then resolve_stopped_move action dismiss. Run make_frame_room (free) and price add_move again with dryRun.${model} Or describe a smaller motion.`;
+		return `frame: The motion does not fit the ${frame}. review_paid_attempt shows any frames that were kept, then resolve_stopped_move action dismiss. Run make_frame_room (free) and price add_move again with dryRun.${model} Or describe a smaller motion.`;
 	}
 	if (paid?.failure === 'joints' || /\bjoint checks?\b/i.test(text))
-		return 'joints: Joint checks did not finish or returned invalid joints, so these frames could not be posed. Check get_activity until no job is pending, then review_stopped_move, and ask before any new paid try.';
+		return 'joints: Joint checks did not finish or returned invalid joints, so these frames could not be posed. Check get_activity until no job is pending, then review_paid_attempt, and ask before any new paid try.';
 	if (/\b(?:character|body)\b[^.]*\bchanged\b/i.test(text))
 		return 'changed: The character changed while this ran (another tab, setup_character_rig or an edit), so nothing was saved. Call inspect_character, then price the work again with dryRun.';
 	return null;

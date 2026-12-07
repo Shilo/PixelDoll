@@ -2452,12 +2452,12 @@ const UNKNOWN_EARLIER =
 const ASKS_FREE = 'It asks the user in PixelDoll and spends nothing.';
 /** The free decision for each kind of work that can wait in review. */
 const REVIEW_NEXT: Partial<Record<StoredReceipt['kind'], string>> = {
-	item: 'Review the draft with inspect_item, then accept_draft or delete_draft with its candidateId.',
-	move: 'Review the move with render_frames review true, then accept_new_move or delete_new_move with its candidateId.',
-	state: 'Use review_new_state, then accept_new_state with its candidateId, or delete_new_state.',
+	item: 'Review the draft with inspect_item, then accept_draft or delete_result with its candidateId.',
+	move: 'Review the move with render_frames review true, then accept_new_move or delete_result with its candidateId.',
+	state: 'Use review_new_state, then accept_new_state with its candidateId, or delete_result.',
 	appearance:
-		'Use review_appearance_edit, then accept_or_delete_appearance_edit keep with its candidateId, or delete.',
-	equipment: 'Use review_item_fix, then accept_or_delete_item_fix with its candidateId.',
+		'Use review_appearance_edit, then accept_appearance_edit with its candidateId, or delete_result.',
+	equipment: 'Use review_item_fix, then accept_item_fix or delete_result with its candidateId.',
 	variation:
 		'Compare the looks with list_try_on_looks and inspect_try_on_look, then accept_try_on_look for a finished look.',
 	variationFinish: 'Inspect the finished look with inspect_try_on_look, then accept_try_on_look.'
@@ -2576,7 +2576,7 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 				current.outcome === 'review'
 					? `${REVIEW_NEXT[current.kind] ?? 'Check get_activity for this review.'} Deciding is free; new paid work needs request_budget.`
 					: current.kind === 'move' || current.kind === 'equipment'
-						? 'Use review_stopped_move, then resolve_stopped_move to keep cached frames with no new charge or dismiss the run, or review_paid_attempt for its priced ways on. Use cancel_operation for remaining requests. Buying more is a paid start that needs request_budget and a new requestId.'
+						? 'Use review_paid_attempt for the cached frames and every way on, then resolve_stopped_move to keep cached frames with no new charge or dismiss the run, or choose_paid_option for a priced way on. Use cancel_operation for remaining requests. Buying more is a paid start that needs request_budget and a new requestId.'
 						: current.kind === 'setup'
 							? `${WORK_ADMISSION_ACTION.setup_stopped} New paid work needs request_budget.`
 							: 'Use get_activity and cancel_operation for this work. New paid work needs request_budget.'
@@ -3164,7 +3164,7 @@ const keepStoppedBody: ToolHandler = async (args, signal, session) => {
 	const [key, receipt] = await ownedMove(args, signal, session);
 	const reviewId = String(args.reviewId ?? '');
 	if (!/^[a-f0-9]{64}$/.test(reviewId))
-		throw new AgentError('Pass reviewId from review_stopped_move.');
+		throw new AgentError('Pass reviewId from review_paid_attempt.');
 	const latest = requireReceipt(await refreshReceipt(key, receipt));
 	const stillStopped = () => moving.spec?.activityScope === receipt.activityId && stoppedMove();
 	if (latest.outcome === 'saved')
@@ -3686,15 +3686,19 @@ export const paidTools = {
 			: await read(async () =>
 					(await import('./paidReview.ts')).reviewPaidAttempt(receipt, signal)
 				);
-		if (!options.length && !stoppedHere && receipt.kind !== 'equipment') return general;
-		const cached =
-			stoppedHere && receipt.kind === 'move'
-				? await read(async () =>
-						(await import('./stoppedMoveReview.ts')).reviewStoppedMove(receipt, args, signal)
-					)
-				: receipt.kind === 'equipment' && !scopeJobs(receipt.activityId).some(live)
-					? await read(() => reviewStoppedEquipment(receipt, args, signal))
-					: undefined;
+		// The cached frames of any stopped Move this connection still holds, not only the one at the head of the queue, so
+		// this one review replaces review_stopped_move.
+		const stoppedMoveHeld =
+			receipt.kind === 'move' &&
+			(stoppedHere || (!receipt.dismissedStoppedMove && !active.has(receipt.activityId)));
+		if (!options.length && !stoppedMoveHeld && receipt.kind !== 'equipment') return general;
+		const cached = stoppedMoveHeld
+			? await read(async () =>
+					(await import('./stoppedMoveReview.ts')).reviewStoppedMove(receipt, args, signal)
+				)
+			: receipt.kind === 'equipment' && !scopeJobs(receipt.activityId).some(live)
+				? await read(() => reviewStoppedEquipment(receipt, args, signal))
+				: undefined;
 		const info = (cached?.data ?? {}) as Record<string, Json>;
 		if (typeof info.reviewId === 'string' && !moving.queued.length)
 			options.push({

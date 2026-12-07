@@ -347,13 +347,15 @@ test('Trash results name how to undo them and where to look', () => {
 		)
 	).toEqual([
 		expect.objectContaining({
-			tool: 'restore_asset_from_trash',
+			tool: 'restore_from_trash',
 			args: { trashId: 'recently-deleted:x', characterId: 'rig-a' }
 		})
 	]);
 	expect(
 		nextSteps('trash_character', {}, { trashId: 'recently-deleted:x', movedToTrash: true }, has)
-	).toEqual([expect.objectContaining({ tool: 'restore_character_from_trash' })]);
+	).toEqual([
+		expect.objectContaining({ tool: 'restore_from_trash', args: { trashId: 'recently-deleted:x' } })
+	]);
 	expect(
 		nextSteps('restore_asset_from_trash', {}, { characterId: 'rig-a', kind: 'shop-draft' }, has)
 	).toEqual([expect.objectContaining({ tool: 'list_try_on_looks' })]);

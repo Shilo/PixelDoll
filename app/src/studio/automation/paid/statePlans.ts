@@ -313,7 +313,7 @@ function continuationRefusal(error: LocalizedError) {
 	if (key === 'stateGeneration.changed') return changed();
 	if (key === 'stateGeneration.unfinished')
 		return new AgentError(
-			'This State has no unsent views to buy, or a request is still running. Follow get_activity; when it settles, review_new_state or delete_new_state it.',
+			'This State has no unsent views to buy, or a request is still running. Follow get_activity; when it settles, review_new_state or delete_result it.',
 			'not_ready'
 		);
 	return new AgentError(error.message, 'unsupported');

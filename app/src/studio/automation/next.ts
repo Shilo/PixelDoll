@@ -76,7 +76,7 @@ const RETRY_NEEDS: Record<string, string> = {
 	move: 'the same action or prompt (and any options) as before',
 	variation: 'the same slot and prompt as before',
 	variationFinish: 'the same batchId and candidateId as before',
-	state: 'the same name and prompt as before (delete_new_state the failed one first)',
+	state: 'the same name and prompt as before (delete_result result state the failed one first)',
 	appearance: 'the same choice and prompt (if used) as before'
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
@@ -541,7 +541,7 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 	if (entry.outcome === 'review')
 		return {
 			tool: 'review_new_state',
-			why: `Review the new State beside its source, then accept_new_state with its candidateId, or delete_new_state.`,
+			why: `Review the new State beside its source, then accept_new_state with its candidateId, or delete_result.`,
 			args: { characterId, stateId }
 		};
 	if (entry.outcome === 'saved') return show(characterId, { clipId: stateId });
@@ -549,15 +549,15 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 		const { keptViews, remainingViews } = entry.stoppedState;
 		return {
 			tool: 'continue_state',
-			why: `The State stopped before ${Array.isArray(remainingViews) ? remainingViews.join(', ') : 'some views'} were sent; ${Array.isArray(keptViews) && keptViews.length ? `${keptViews.join(', ')} came back` : 'no view came back'}. Tell the user, then continue the rest (paid), or review_new_state and accept_new_state withoutViews true to save what came back, or delete_new_state.`,
+			why: `The State stopped before ${Array.isArray(remainingViews) ? remainingViews.join(', ') : 'some views'} were sent; ${Array.isArray(keptViews) && keptViews.length ? `${keptViews.join(', ')} came back` : 'no view came back'}. Tell the user, then continue the rest (paid), or review_new_state and accept_new_state withoutViews true to save what came back, or delete_result.`,
 			args: { characterId, stateId }
 		};
 	}
 	if (entry.outcome === 'failed')
 		return {
-			tool: 'delete_new_state',
+			tool: 'delete_result',
 			why: 'The State has no usable views. Tell the user, and ask before starting it again; deleting it frees its name.',
-			args: { characterId, stateId }
+			args: { result: 'state', characterId, stateId }
 		};
 	if (entry.outcome === 'discarded')
 		return {
@@ -573,14 +573,14 @@ function appearanceStep(entry: Data, characterId: string): NextStep | undefined 
 	if (entry.outcome === 'review')
 		return {
 			tool: 'review_appearance_edit',
-			why: `Review the edit beside the original, then accept_or_delete_appearance_edit keep with its candidateId, or delete.`,
+			why: `Review the edit beside the original, then accept_appearance_edit with its candidateId, or delete_result.`,
 			args: target
 		};
 	if (entry.outcome === 'failed')
 		return {
-			tool: 'accept_or_delete_appearance_edit',
+			tool: 'delete_result',
 			why: 'No usable view came back. Tell the user; deleting the unsaved edit frees the source for other edits.',
-			args: { ...target, decision: 'delete' }
+			args: { result: 'appearance_edit', ...target }
 		};
 	if (entry.outcome === 'saved' && !str(entry.itemId))
 		return {
@@ -669,9 +669,9 @@ function paidOptions(data: Data): NextStep[] {
 		...(data.kind === 'character'
 			? [
 					{
-						tool: 'delete_failed_character',
+						tool: 'delete_result',
 						why: 'Only if the user gives up on it: its paid receipt stays in get_activity.',
-						args: { activityId }
+						args: { result: 'failed_character', activityId }
 					}
 				]
 			: [])
@@ -720,7 +720,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if (outcome === 'review' && entry.kind === 'move' && characterId)
 			steps.push({
 				tool: 'render_frames',
-				why: `Review the new move, then accept_new_move or delete_new_move with its candidateId.`,
+				why: `Review the new move, then accept_new_move or delete_result with its candidateId.`,
 				args: { characterId, review: true, ...(move ? { clipId: move } : {}) }
 			});
 		else if (
@@ -732,7 +732,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		)
 			steps.push({
 				tool: 'review_item_fix',
-				why: `The item fix waits for a decision. Compare each frame now and fixed, then accept_or_delete_item_fix keep or delete with its candidateId.`,
+				why: `The item fix waits for a decision. Compare each frame now and fixed, then accept_item_fix or delete_result with its candidateId.`,
 				args: { characterId, activityId: entry.activityId! }
 			});
 		else if (outcome === 'review' && entry.kind === 'variation' && characterId)
@@ -750,7 +750,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if (outcome === 'review' && characterId && draftId)
 			steps.push({
 				tool: 'inspect_item',
-				why: `Review the draft, then accept_draft or delete_draft with its candidateId.`,
+				why: `Review the draft, then accept_draft or delete_result with its candidateId.`,
 				args: { characterId, draftId }
 			});
 		else if (outcome === 'created' && entry.kind === 'character' && characterId)
@@ -950,7 +950,7 @@ function trashSteps(tool: string, data: Data, characterId: string | undefined): 
 	return tool === 'trash_character'
 		? [
 				{
-					tool: 'restore_character_from_trash',
+					tool: 'restore_from_trash',
 					why: 'Only if the user wants it back.',
 					args: { trashId }
 				}
@@ -958,7 +958,7 @@ function trashSteps(tool: string, data: Data, characterId: string | undefined): 
 		: characterId
 			? [
 					{
-						tool: 'restore_asset_from_trash',
+						tool: 'restore_from_trash',
 						why: 'Only if the user wants it back.',
 						args: { trashId, characterId }
 					}
@@ -1126,7 +1126,7 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_draft',
-				why: `Keep the draft if the frames look right; otherwise delete_draft.`,
+				why: `Keep the draft if the frames look right; otherwise delete_result.`,
 				args: { characterId, draftId: input.draftId as Json, candidateId: data.candidateId }
 			}
 		];
@@ -1153,7 +1153,7 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_new_state',
-				why: `Save the State if it looks right; otherwise delete_new_state.`,
+				why: `Save the State if it looks right; otherwise delete_result.`,
 				args: { characterId, stateId: data.stateId as Json, candidateId: data.candidateId }
 			}
 		];
@@ -1173,12 +1173,11 @@ export function nextSteps(
 	else if (tool === 'review_appearance_edit' && str(data.candidateId) && characterId)
 		steps = [
 			{
-				tool: 'accept_or_delete_appearance_edit',
-				why: `Keep the copy if every facing looks right; otherwise choose delete.`,
+				tool: 'accept_appearance_edit',
+				why: `Keep the copy if every facing looks right; otherwise delete_result.`,
 				args: {
 					characterId,
 					...(str(input.itemId) ? { itemId: input.itemId! } : {}),
-					decision: 'keep',
 					candidateId: data.candidateId
 				}
 			}
@@ -1203,13 +1202,12 @@ export function nextSteps(
 	else if (tool === 'review_item_fix' && str(data.candidateId) && characterId)
 		steps = [
 			{
-				tool: 'accept_or_delete_item_fix',
-				why: `Keep the fix if the fixed frames look right; otherwise decision delete keeps the current frames.${data.keepNeedsFailedViews === true ? ' No view passed the checks: keep needs keepFailedViews true, only after the user agrees.' : ''}`,
+				tool: 'accept_item_fix',
+				why: `Keep the fix if the fixed frames look right; otherwise delete_result keeps the current frames.${data.keepNeedsFailedViews === true ? ' No view passed the checks: keeping needs keepFailedViews true, only after the user agrees.' : ''}`,
 				args: {
 					characterId,
 					activityId: data.activityId as Json,
-					candidateId: data.candidateId,
-					decision: 'keep'
+					candidateId: data.candidateId
 				}
 			}
 		];

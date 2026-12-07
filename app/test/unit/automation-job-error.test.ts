@@ -19,7 +19,7 @@ test('local frame, joint and character-change failures name their step and the t
 		{ step: 'motion', failure: 'overflow', recordId: 'r1' }
 	);
 	expect(jobError(overflow)).toMatch(
-		/^frame: Failing step motion\. The motion does not fit the 64 px frame\..*review_stopped_move.*make_frame_room.*model v3/
+		/^frame: Failing step motion\. The motion does not fit the 64 px frame\..*review_paid_attempt.*make_frame_room.*model v3/
 	);
 	expect(jobError(overflow)).not.toContain('in Studio');
 	// A skeleton render that overflows is not a motion-source problem, so another model is not offered.

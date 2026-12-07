@@ -14,6 +14,7 @@ import { errorNext, nextSteps, withNext, type NextStep } from './next.ts';
 import {
 	assertToolSupported,
 	inCompact,
+	isAvailable,
 	isListed,
 	preferredExportDelivery,
 	PROXIES,
@@ -191,8 +192,8 @@ function proxied(transport: ToolTransport, name: string, args: unknown) {
 		arguments?: { [key: string]: Json };
 	};
 	if (PROXIES.has(tool)) throw new AgentError(`Call ${tool} directly.`, 'invalid');
-	// An unknown or unavailable name gets the tool's own refusal, with its closest names.
-	if (!isListed(transport, tool)) return { tool, arguments: inner };
+	// An unknown or unavailable name gets the tool's own refusal, with its closest names. An alias keeps its risk class.
+	if (!isAvailable(transport, tool)) return { tool, arguments: inner };
 	const proxy = proxyFor(tool);
 	if (proxy !== name)
 		throw new AgentError(
@@ -240,6 +241,75 @@ function throughProxies(value: Json): Json {
 	);
 }
 
+type Args = Record<string, unknown>;
+
+/** Fields of `input` that are set, so a routed call carries only what its target accepts. */
+function pick(input: Args, ...fields: string[]): Args {
+	return Object.fromEntries(
+		fields.flatMap((field) => (input[field] === undefined ? [] : [[field, input[field]]]))
+	);
+}
+
+/** The old tool that deletes each kind of result, and what it needs besides the given fields. Their schemas refuse a
+ *  field that belongs to another kind. */
+const DELETED_RESULTS: Record<string, [string, Args?]> = {
+	draft: ['delete_draft'],
+	move: ['delete_new_move'],
+	state: ['delete_new_state'],
+	item_fix: ['accept_or_delete_item_fix', { decision: 'delete' }],
+	appearance_edit: ['accept_or_delete_appearance_edit', { decision: 'delete' }],
+	failed_character: ['delete_failed_character']
+};
+
+/** The tool that does the work of `name` with `input`. A merged or split tool runs the handler of the old name it
+ *  took over (still callable as an alias), so both names share one implementation, one schema check and its hints. */
+function routed(name: string, input: Args): [string, Args] {
+	const without = (field: string) => {
+		const { [field]: _field, ...rest } = input;
+		return rest;
+	};
+	switch (name) {
+		case 'undo':
+			return [input.redo === true ? 'redo' : 'undo', without('redo')];
+		case 'wear_items':
+			if (input.outfitId === undefined) return [name, input];
+			if (input.wear !== undefined || input.takeOff !== undefined)
+				throw new AgentError('Pass outfitId alone, or wear and takeOff without it.', 'invalid');
+			return ['wear_outfit', pick(input, 'characterId', 'outfitId')];
+		case 'restore_from_trash':
+			return input.characterId === undefined
+				? ['restore_character_from_trash', pick(input, 'trashId')]
+				: ['restore_asset_from_trash', input];
+		case 'delete_result': {
+			const [tool, extra] = DELETED_RESULTS[String(input.result)];
+			return [tool, { ...without('result'), ...extra }];
+		}
+		case 'accept_item_fix':
+			return ['accept_or_delete_item_fix', { ...input, decision: 'keep' }];
+		case 'accept_appearance_edit':
+			return ['accept_or_delete_appearance_edit', { ...input, decision: 'keep' }];
+		case 'manage_cloud_copy':
+			return ['manage_or_delete_cloud_copy', input];
+		case 'delete_cloud_copy':
+			return ['manage_or_delete_cloud_copy', { action: 'delete' }];
+		case 'set_preferences':
+			if (input.reset === undefined) {
+				if (input.values === undefined)
+					throw new AgentError('Pass values to change or reset to reset sections.', 'invalid');
+				return [name, input];
+			}
+			if (input.values !== undefined)
+				throw new AgentError('Pass values or reset, not both.', 'invalid');
+			return ['reset_preferences_or_delete_suggestions', { sections: input.reset }];
+		case 'edit_or_delete_prompt_suggestions':
+			if (input.list !== undefined) return [name, input];
+			if (input.action !== 'restore')
+				throw new AgentError('Pass list: only restore works on every list at once.', 'invalid');
+			return ['reset_preferences_or_delete_suggestions', { sections: ['promptSuggestions'] }];
+	}
+	return [name, input];
+}
+
 /** Activity polling runs beside the shared Studio operation queue, so it cannot delay another caller's edit. */
 async function runTool(
 	name: string,
@@ -254,8 +324,10 @@ async function runTool(
 	checkAbort(signal);
 	const raw = args === undefined ? {} : args;
 	const tool = assertToolSupported(transport, name, raw);
-	const input = structuredClone(raw) as Record<string, unknown>;
-	validate(tool.inputSchema, input);
+	const called = structuredClone(raw) as Record<string, unknown>;
+	validate(tool.inputSchema, called);
+	const [route, input] = routed(name, called);
+	if (route !== name) assertToolSupported(transport, route, input);
 	const quoteDetail = tool.inputSchema.properties?.quoteDetail ? input.quoteDetail : 'full';
 	delete input.quoteDetail;
 	const has = (tool: string) => isListed(transport, tool);
@@ -276,7 +348,7 @@ async function runTool(
 				: undefined;
 		try {
 			const result = await dispatchTool(
-				name,
+				route,
 				input,
 				signal,
 				session,
@@ -285,14 +357,14 @@ async function runTool(
 				delivery,
 				profile
 			);
-			const next = nextSteps(name, input as Record<string, Json>, result.data, has, delivery);
-			return presentResult(name, input, quoteDetail, withNext(result, next));
+			const next = nextSteps(route, input as Record<string, Json>, result.data, has, delivery);
+			return presentResult(route, input, quoteDetail, withNext(result, next));
 		} catch (error) {
 			// Every refusal leaves with a way forward: its own next step, or the default for its code.
 			const refusal = toAgentError(error);
 			if (!refusal) throw error;
 			if (!refusal.next?.length && !refusal.stopAction) {
-				const { next, stopAction } = errorNext(name, input as Record<string, Json>, refusal, has);
+				const { next, stopAction } = errorNext(route, input as Record<string, Json>, refusal, has);
 				if (next.length) refusal.next = next;
 				refusal.stopAction = stopAction;
 			}

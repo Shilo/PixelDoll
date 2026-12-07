@@ -1933,7 +1933,7 @@ async function frameDraftBlock(gen: (typeof gens)[number], session?: string) {
 			'busy'
 		);
 	return new AgentError(
-		`${named} Show it with inspect_item draftId ${draftId}, then accept_draft or delete_draft with its candidateId, then run make_frame_room again.`,
+		`${named} Show it with inspect_item draftId ${draftId}, then accept_draft or delete_result with its candidateId, then run make_frame_room again.`,
 		'not_ready',
 		[
 			{

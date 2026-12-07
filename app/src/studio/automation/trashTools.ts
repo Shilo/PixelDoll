@@ -320,7 +320,7 @@ const trash_move_or_state: ToolHandler = async (args, signal, _session, clientNa
 					);
 				case 'moveRemoval.resolveDrafts':
 					throw new AgentError(
-						`${error.message} Use accept_draft or delete_draft for drafts available to this connection.`,
+						`${error.message} Use accept_draft or delete_result for drafts available to this connection.`,
 						'not_ready'
 					);
 			}
@@ -376,7 +376,7 @@ const restore_asset_from_trash: ToolHandler = async (args, signal): Promise<Tool
 		const result = await restoreDeletedAsset(id, (entry, current) => {
 			checkAbort(signal);
 			if (entry.kind === 'character')
-				throw new AgentError('Restore a character with restore_character_from_trash.');
+				throw new AgentError('Restore a character with restore_from_trash without characterId.');
 			if (entry.projectId !== characterId)
 				throw new AgentError(
 					'The entry belongs to another character. Check projectId in list_trash.'

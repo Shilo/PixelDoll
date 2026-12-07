@@ -27,6 +27,7 @@ import interactionsSource from '../../src/studio/automation/interactions.ts?raw'
 import { INTERACTION_GRACE_MS } from '../../src/studio/automation/interactions.ts';
 import { bindContext } from '../../src/studio/automation/callContext.ts';
 import { recipes, TIPS } from '../../src/studio/automation/overview.ts';
+import { ALIASES } from '../../src/studio/automation/toolCatalog.ts';
 
 const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
 	vi.hoisted(() => {
@@ -117,6 +118,7 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 }));
 const paidTools = vi.hoisted(() => ({
 	cancel_operation: vi.fn(),
+	delete_failed_character: vi.fn(),
 	request_operation_control: vi.fn(),
 	resolve_stopped_move: vi.fn()
 }));
@@ -568,7 +570,7 @@ test('make_frame_room names the item draft that holds the frame and the step tha
 	await expect(callTool('make_frame_room', { characterId }, signal)).rejects.toMatchObject({
 		code: 'not_ready',
 		message: expect.stringMatching(
-			/"Longbow" \(draftId bow-draft\).*inspect_item draftId bow-draft.*accept_draft or delete_draft/
+			/"Longbow" \(draftId bow-draft\).*inspect_item draftId bow-draft.*accept_draft or delete_result/
 		),
 		next: [{ tool: 'inspect_item', args: { characterId, draftId: 'bow-draft' } }]
 	});
@@ -873,7 +875,7 @@ test('moving a character to Trash protects existing entries and returns a recove
 			trashId: entry.id,
 			name: entry.name,
 			movedToTrash: true,
-			next: [expect.objectContaining({ tool: 'restore_character_from_trash' })]
+			next: [expect.objectContaining({ tool: 'restore_from_trash' })]
 		}
 	});
 	removeProject.mockImplementationOnce(async (_id, checkWrite) => {
@@ -922,7 +924,7 @@ test('Wardrobe Trash checks the open target at the write and returns the saved r
 			trashId,
 			name: item.name,
 			movedToTrash: true,
-			next: [expect.objectContaining({ tool: 'restore_asset_from_trash' })]
+			next: [expect.objectContaining({ tool: 'restore_from_trash' })]
 		}
 	});
 });
@@ -951,7 +953,7 @@ test('outfit Trash checks the open character before writing and returns its reco
 			trashId,
 			name: 'Saved look',
 			movedToTrash: true,
-			next: [expect.objectContaining({ tool: 'restore_asset_from_trash' })]
+			next: [expect.objectContaining({ tool: 'restore_from_trash' })]
 		}
 	});
 });
@@ -2289,10 +2291,10 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 	expect(review.data).toMatchObject({
 		move: {
 			repairReviewPending: true,
-			nextAction: expect.stringMatching(/review_item_fix, then accept_or_delete_item_fix/)
+			nextAction: expect.stringMatching(/review_item_fix, then accept_item_fix or delete_result/)
 		},
 		moveAdmission: {
-			nextAction: expect.stringMatching(/review_item_fix, then accept_or_delete_item_fix/)
+			nextAction: expect.stringMatching(/review_item_fix, then accept_item_fix or delete_result/)
 		}
 	});
 	stoppedMoveDetails.mockReturnValue({ hasPendingJobs: null, mayHaveUnknownCharge: null });
@@ -2322,17 +2324,27 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 	});
 });
 
-test('every tool is named by a recipe, the instructions or a next step', () => {
+test('every tool is named by a recipe, the instructions or a next step, and no alias is', () => {
 	// A name in a comment never reaches the agent, so comments cannot hide an orphan.
 	const code = (nextSource + interactionsSource).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-	const named = new Set(
-		(JSON.stringify([recipes(() => true, 'folder'), TIPS]) + instructions + code).match(/[a-z_]+/g)
-	);
-	// Compact lists the proxies beside the core loop, and every hint there calls them.
+	const guidance = JSON.stringify([recipes(() => true, 'folder'), TIPS]) + instructions;
+	const named = new Set((guidance + code).match(/[a-z_]+/g));
+	// Compact lists the proxies beside the core loop, and every hint there calls them. Aliases are listed nowhere.
 	const proxies = ['pixeldoll_read', 'pixeldoll_change', 'pixeldoll_delete'];
 	expect(
-		catalog.map(({ name }) => name).filter((name) => !named.has(name) && !proxies.includes(name))
+		catalog
+			.map(({ name }) => name)
+			.filter((name) => !named.has(name) && !proxies.includes(name) && !ALIASES.has(name))
 	).toEqual([]);
+	// next.ts still keys hints on the old names a merged tool runs through, but never suggests one.
+	const suggested = new Set(
+		[...(guidance + code).matchAll(/tool: '([a-z_]+)'/g), ...guidance.matchAll(/[a-z_]+/g)].map(
+			(match) => match[1] ?? match[0]
+		)
+	);
+	expect([...ALIASES.keys()].filter((alias) => alias !== 'redo' && suggested.has(alias))).toEqual(
+		[]
+	);
 });
 
 test('a Compact proxy runs the tool it names, only within its own risk class', async () => {
@@ -2380,9 +2392,48 @@ test('a Compact proxy runs the tool it names, only within its own risk class', a
 	).rejects.toMatchObject({ code: 'unsupported' });
 });
 
+test('a merged tool runs the handler of the old name it took over, which still runs unlisted', async () => {
+	const signal = new AbortController().signal;
+	paidTools.delete_failed_character.mockResolvedValue({ data: { deleted: true } });
+	const remove = (args: object) => callTool('delete_result', args, signal, 'client-a');
+	await expect(remove({ result: 'failed_character', activityId: 'paid:x' })).resolves.toMatchObject(
+		{
+			data: { deleted: true }
+		}
+	);
+	expect(paidTools.delete_failed_character).toHaveBeenLastCalledWith(
+		{ activityId: 'paid:x' },
+		expect.any(AbortSignal),
+		'client-a',
+		undefined
+	);
+	// A field of another kind of result is refused, not dropped.
+	await expect(
+		remove({ result: 'failed_character', activityId: 'paid:x', draftId: 'd' })
+	).rejects.toMatchObject({ code: 'invalid' });
+	await expect(
+		callTool('delete_failed_character', { activityId: 'paid:x' }, signal, 'client-a')
+	).resolves.toMatchObject({ data: { deleted: true } });
+	expect(paidTools.delete_failed_character).toHaveBeenCalledTimes(2);
+	paidTools.delete_failed_character.mockReset();
+	// An alias keeps its risk class: the old Keep-or-Delete tool never runs through the change proxy.
+	await expect(
+		callTool(
+			'pixeldoll_change',
+			{ tool: 'accept_or_delete_item_fix', arguments: {} },
+			signal,
+			'client-a',
+			undefined,
+			'desktop',
+			false,
+			'compact'
+		)
+	).rejects.toMatchObject({ code: 'invalid', next: [{ tool: 'pixeldoll_delete' }] });
+});
+
 test('in Compact, every hint for a tool it leaves out is a ready proxy call', async () => {
 	const review = {
-		tool: 'review_stopped_move',
+		tool: 'review_paid_attempt',
 		why: 'See it.',
 		args: { activityId: 'paid:stopped' }
 	};
@@ -2411,7 +2462,7 @@ test('in Compact, every hint for a tool it leaves out is a ready proxy call', as
 				{
 					tool: 'pixeldoll_read',
 					why: 'See it.',
-					args: { tool: 'review_stopped_move', arguments: { activityId: 'paid:stopped' } }
+					args: { tool: 'review_paid_attempt', arguments: { activityId: 'paid:stopped' } }
 				},
 				{ tool: 'get_activity' }
 			]
@@ -2421,7 +2472,7 @@ test('in Compact, every hint for a tool it leaves out is a ready proxy call', as
 		new AgentError('Review it first.', 'busy', [review])
 	);
 	await expect(call('compact')).rejects.toMatchObject({
-		next: [{ tool: 'pixeldoll_read', args: { tool: 'review_stopped_move' } }]
+		next: [{ tool: 'pixeldoll_read', args: { tool: 'review_paid_attempt' } }]
 	});
 	paidTools.resolve_stopped_move.mockReset();
 });

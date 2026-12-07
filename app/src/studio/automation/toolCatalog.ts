@@ -7,12 +7,13 @@ import { AgentError, validate, type ToolMetadata } from './contract.ts';
 
 export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
 
-/** Desktop routing metadata, which the broker reads and strips from discovery. `list`: the profiles that list a tool. */
+/** Desktop routing metadata, which the broker reads and strips from discovery. `list`: the profiles that list a tool
+ *  (`none` for an alias, which keeps its routing). */
 interface DesktopMetadata {
 	timeout?: string;
 	clientName?: boolean;
 	chatConfirm?: boolean;
-	list?: 'both' | 'compact';
+	list?: 'both' | 'compact' | 'none';
 }
 
 type CatalogTool = ToolMetadata & { annotations: { desktop?: DesktopMetadata } };
@@ -74,6 +75,24 @@ export const PROXIES: ReadonlySet<string> = new Set([
 
 export type ToolProfile = 'full' | 'compact';
 
+/** Old names that still run for one release, as their own definitions and handlers, but are listed nowhere: each
+ *  split a mixed risk class or merged into the tool named here. */
+export const ALIASES: ReadonlyMap<string, string> = new Map([
+	['delete_draft', 'delete_result'],
+	['delete_new_move', 'delete_result'],
+	['delete_new_state', 'delete_result'],
+	['delete_failed_character', 'delete_result'],
+	['accept_or_delete_item_fix', 'accept_item_fix'],
+	['accept_or_delete_appearance_edit', 'accept_appearance_edit'],
+	['redo', 'undo'],
+	['wear_outfit', 'wear_items'],
+	['restore_character_from_trash', 'restore_from_trash'],
+	['restore_asset_from_trash', 'restore_from_trash'],
+	['review_stopped_move', 'review_paid_attempt'],
+	['manage_or_delete_cloud_copy', 'manage_cloud_copy'],
+	['reset_preferences_or_delete_suggestions', 'set_preferences']
+]);
+
 /** The proxy that runs `name` in the Compact profile: its risk class decides, so no proxy mixes reads, changes and
  *  permanent deletes. */
 export function proxyFor(name: string) {
@@ -119,6 +138,8 @@ const syncTools = new Set([
 	'resolve_sync_conflict',
 	'apply_sync_revision',
 	'manage_or_delete_cloud_copy',
+	'manage_cloud_copy',
+	'delete_cloud_copy',
 	'list_cloud_recovery',
 	'restore_from_cloud'
 ]);
@@ -319,14 +340,16 @@ export function preferredExportDelivery(transport: ToolTransport, exportFolder =
 	return exportFolder && !workspaceCopy ? 'folder' : supportsArtifactSave() ? 'picker' : undefined;
 }
 
-/** Marks the profiles that list a tool, which the broker reads: the core in both, a proxy in Compact only, the rest in
- *  Full only (the default). */
+/** Marks the profiles that list a tool, which the broker reads: the core in both, a proxy in Compact only, an alias in
+ *  neither, the rest in Full only (the default). */
 function listedIn(tool: CatalogTool): CatalogTool {
 	const list = COMPACT_TOOLS.has(tool.name)
 		? 'both'
 		: PROXIES.has(tool.name)
 			? 'compact'
-			: undefined;
+			: ALIASES.has(tool.name)
+				? 'none'
+				: undefined;
 	return list
 		? {
 				...tool,
@@ -443,7 +466,9 @@ export function listTools(
 					desktopSignIn,
 					chatConfirm
 				)
-			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
+			: [...catalogByTransport[transport].values()].filter(
+					({ name }) => canDiscover(name) && !ALIASES.has(name)
+				)
 	);
 }
 
@@ -474,9 +499,14 @@ export function assertToolSupported(transport: ToolTransport, name: string, args
 	return structuredClone(tool);
 }
 
+/** Whether this transport runs the tool, ignoring per-connection folder options; aliases included. */
+export function isAvailable(transport: ToolTransport, name: string) {
+	return catalogByTransport[transport].has(name) && canDiscover(name);
+}
+
 /** Whether discovery on this transport lists the tool, ignoring per-connection folder options. */
 export function isListed(transport: ToolTransport, name: string) {
-	return catalogByTransport[transport].has(name) && canDiscover(name);
+	return isAvailable(transport, name) && !ALIASES.has(name);
 }
 
 function missingReason(transport: ToolTransport, name: string) {
@@ -500,7 +530,7 @@ export function unavailableTools(transport: ToolTransport) {
 	const listed = new Set(listTools(transport).map(({ name }) => name));
 	const groups = new Map<string, string[]>();
 	for (const { name } of desktop) {
-		if (listed.has(name) || PROXIES.has(name)) continue;
+		if (listed.has(name) || PROXIES.has(name) || ALIASES.has(name)) continue;
 		const why = missingReason(transport, name);
 		groups.set(why, [...(groups.get(why) ?? []), name]);
 	}

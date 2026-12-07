@@ -1,7 +1,7 @@
 // Account status, cost planning, preferences, setup screens, Preview and problem reports for AI apps. Every tool is free. Preferences
 // are a fixed allowlist of the Studio settings an agent may change: never the PixelLab key, AI app access, spending,
 // folders, Cloud Sync or Developer mode, so an agent cannot widen its own authority. They live outside Studio history:
-// set them back or use reset_preferences_or_delete_suggestions.
+// set them back or reset them with set_preferences reset.
 import { get as readStore } from 'svelte/store';
 import { getLocales } from 'svelte-whisper';
 import { languagePreference, selectLanguage } from '../../lib/i18n.ts';
@@ -464,7 +464,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 				notSaved: unsaved,
 				note: unsaved.length
 					? 'These apply in this tab only: the browser could not save them.'
-					: 'Saved on this device. Undo does not reverse preferences: set them back or reset_preferences_or_delete_suggestions.'
+					: 'Saved on this device. Undo does not reverse preferences: set them back, or reset sections with set_preferences reset.'
 			}
 		};
 	},

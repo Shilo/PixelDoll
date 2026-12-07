@@ -246,7 +246,7 @@
 	{
 		"name": "render_frames",
 		"title": "Render frames",
-		"description": "Show any outfit on any move and direction of any character, without opening it: a labeled sheet of composed frames and a detached-pixel digest. Omit move for the standing pose (or the first move) and directions for all of them. Front is south, back is north, left is west and right is east. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for what the character wears now. With review true, see the unsaved move's body frames, checks and candidateId for accept_new_move or delete_new_move. playRole shows the clip a Play action plays (instead of clipId). mounted true shows the rider on the test mount.",
+		"description": "Show any outfit on any move and direction of any character, without opening it: a labeled sheet of composed frames and a detached-pixel digest. Omit move for the standing pose (or the first move) and directions for all of them. Front is south, back is north, left is west and right is east. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for what the character wears now. With review true, see the unsaved move's body frames, checks and candidateId for accept_new_move or delete_result. playRole shows the clip a Play action plays (instead of clipId). mounted true shows the rider on the test mount.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -586,7 +586,7 @@
 	{
 		"name": "wear_items",
 		"title": "Wear or take off individual items",
-		"description": "Wear or take off individual saved items and temporary draft previews on the open character. Read item IDs in inspect_character section items and draft IDs in get_activity. Recorded in Studio Undo for changes to worn saved items. Change draft previews again with this tool.",
+		"description": "Wear or take off individual saved items and temporary draft previews on the open character. Read item IDs in inspect_character section items and draft IDs in get_activity. Recorded in Studio Undo for changes to worn saved items. outfitId wears a saved outfit's items and colors and takes off draft previews. Change draft previews again with this tool.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -615,6 +615,11 @@
 						"maxLength": 60
 					},
 					"maxItems": 30
+				},
+				"outfitId": {
+					"type": "string",
+					"description": "From inspect_character section outfits. Not with wear or takeOff.",
+					"maxLength": 200
 				}
 			},
 			"additionalProperties": false,
@@ -1035,7 +1040,7 @@
 	{
 		"name": "trash_character",
 		"title": "Move character to Trash",
-		"description": "Move one saved character and its drafts to Trash and return its recovery entry. Requires room in Trash. A team library needs user approval in PixelDoll. Recover it with restore_character_from_trash.",
+		"description": "Move one saved character and its drafts to Trash and return its recovery entry. Requires room in Trash. A team library needs user approval in PixelDoll. Recover it with restore_from_trash.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -1089,7 +1094,7 @@
 	{
 		"name": "trash_outfit",
 		"title": "Move a saved outfit to Trash",
-		"description": "Move one saved outfit on the open character to Trash and return its recovery ID. The current look and regular Wardrobe items stay available. Artwork used only by this saved outfit is archived with it. Requires room in Trash. A team library needs user approval in PixelDoll. Recorded in Studio Undo. Recover it with restore_asset_from_trash.",
+		"description": "Move one saved outfit on the open character to Trash and return its recovery ID. The current look and regular Wardrobe items stay available. Artwork used only by this saved outfit is archived with it. Requires room in Trash. A team library needs user approval in PixelDoll. Recorded in Studio Undo. Recover it with restore_from_trash.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "outfitId"],
@@ -1123,7 +1128,7 @@
 	{
 		"name": "trash_move_or_state",
 		"title": "Move a saved Move or State to Trash",
-		"description": "Move one saved Move or State on the open character to Trash and return its recovery ID. Standing, the last clip, and poses required by saved items stay protected. Requires room in Trash. A team library needs user approval in PixelDoll. Recorded in Studio Undo. Recover it with restore_asset_from_trash.",
+		"description": "Move one saved Move or State on the open character to Trash and return its recovery ID. Standing, the last clip, and poses required by saved items stay protected. Requires room in Trash. A team library needs user approval in PixelDoll. Recorded in Studio Undo. Recover it with restore_from_trash.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "clipId"],
@@ -1157,7 +1162,7 @@
 	{
 		"name": "trash_wardrobe_item",
 		"title": "Move Wardrobe items to Trash",
-		"description": "Move saved Wardrobe items and Try On looks on the open character to Trash as one recovery entry. Requires room in Trash. A team library needs user approval in PixelDoll. Use restore_asset_from_trash to recover it. Recorded in Studio Undo when the move affects the open character.",
+		"description": "Move saved Wardrobe items and Try On looks on the open character to Trash as one recovery entry. Requires room in Trash. A team library needs user approval in PixelDoll. Use restore_from_trash to recover it. Recorded in Studio Undo when the move affects the open character.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -1386,7 +1391,7 @@
 	{
 		"name": "undo",
 		"title": "Undo",
-		"description": "Undo the next step in the open character's shared Studio history. Use redo to reapply it.",
+		"description": "Undo the next step in the open character's shared Studio history, or redo true to reapply the latest undone step.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1398,9 +1403,13 @@
 				},
 				"expectedStepId": {
 					"type": "string",
-					"description": "Use history.undo.stepId from inspect_character with detail full. Omit to undo the latest step.",
+					"description": "history.undo.stepId (or history.redo.stepId with redo) from inspect_character with detail full. Omit for the latest step.",
 					"maxLength": 200,
 					"minLength": 1
+				},
+				"redo": {
+					"type": "boolean",
+					"description": "Redo instead of undo."
 				}
 			},
 			"additionalProperties": false,
@@ -2955,7 +2964,7 @@
 	{
 		"name": "connect_cloud_sync",
 		"title": "Start Cloud Sync sign-in",
-		"description": "Ask the user to connect Cloud Sync with google or dropbox (get_sync_status canConnect). Requires user approval in PixelDoll. On Desktop, an AI app with URL support can show the approval and open sign-in. The user picks their account and signs in in their browser. You never see it. Desktop returns an activityId: get_activity reports connected, or a decline or failure. In a browser tab the sign-in reloads the page and ends calls in flight, so it is refused while work is busy. Call get_sync_status after the reload. Use manage_or_delete_cloud_copy with disconnect to end the connection.",
+		"description": "Ask the user to connect Cloud Sync with google or dropbox (get_sync_status canConnect). Requires user approval in PixelDoll. On Desktop, an AI app with URL support can show the approval and open sign-in. The user picks their account and signs in in their browser. You never see it. Desktop returns an activityId: get_activity reports connected, or a decline or failure. In a browser tab the sign-in reloads the page and ends calls in flight, so it is refused while work is busy. Call get_sync_status after the reload. Use manage_cloud_copy disconnect to end the connection.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["provider", "reason"],
@@ -3254,7 +3263,7 @@
 	{
 		"name": "connect_team_library",
 		"title": "Connect a GitHub team library",
-		"description": "Join or create a team library in a folder of a private repository. Refused while another cloud library is connected: to change it, manage_or_delete_cloud_copy disconnect first. Requires user approval in PixelDoll. Use manage_or_delete_cloud_copy with disconnect to leave the library.",
+		"description": "Join or create a team library in a folder of a private repository. Refused while another cloud library is connected: to change it, manage_cloud_copy disconnect first. Requires user approval in PixelDoll. Use manage_cloud_copy disconnect to leave the library.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["repository"],
@@ -4089,7 +4098,7 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Draw a State by editing a saved frame of the open character. Paid. One quote includes all requests and joint fitting after keep, unless fitJoints is false. Follow get_activity, then review_new_state and accept_new_state or delete_new_state. continue_state can price unsent views after a stop. Start with requestId.",
+		"description": "Draw a State by editing a saved frame of the open character. Paid. One quote includes all requests and joint fitting after keep, unless fitJoints is false. Follow get_activity, then review_new_state and accept_new_state or delete_result. continue_state can price unsent views after a stop. Start with requestId.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4351,7 +4360,7 @@
 	{
 		"name": "review_item_fix",
 		"title": "Review an item fix",
-		"description": "Show an item fix from pose_equipment that ended in review: each frame as it is now beside the fixed one, with findings, failed views and the candidateId accept_or_delete_item_fix needs. Free and read-only. A fix an earlier connection started needs request_operation_control first.",
+		"description": "Show an item fix from pose_equipment that ended in review: each frame as it is now beside the fixed one, with findings, failed views and the candidateId accept_item_fix needs. Free and read-only. A fix an earlier connection started needs request_operation_control first.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4485,7 +4494,7 @@
 	{
 		"name": "edit_appearance",
 		"title": "Edit the body or an item as a copy",
-		"description": "Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. Paid. Start with requestId. Follow get_activity until review. A large edit may take several requests under one quote. Then review_appearance_edit and accept_or_delete_appearance_edit. Use accept_or_delete_appearance_edit with delete to permanently delete the unsaved edit.",
+		"description": "Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. Paid. Start with requestId. Follow get_activity until review. A large edit may take several requests under one quote. Then review_appearance_edit and accept_appearance_edit. Use delete_result to permanently delete the unsaved edit.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4576,7 +4585,7 @@
 	{
 		"name": "review_appearance_edit",
 		"title": "Review an edited copy",
-		"description": "Show an edit from edit_appearance beside the original, per direction, with the candidateId accept_or_delete_appearance_edit needs. Free and read-only. complete false: keeping it needs acceptPartial, and keptOriginalDirections keep the original art.",
+		"description": "Show an edit from edit_appearance beside the original, per direction, with the candidateId accept_appearance_edit needs. Free and read-only. complete false: keeping it needs acceptPartial, and keptOriginalDirections keep the original art.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -5018,7 +5027,7 @@
 	{
 		"name": "edit_slot",
 		"title": "Edit categories or move a category to Trash",
-		"description": "Add, edit, show, hide, or move Wardrobe categories. Use action trash to move a custom category and its items to Trash. Use inspect_character section categories. If it has saved items, get user approval before passing their itemCount. A team library also needs user approval in PixelDoll for those items. Recorded in Studio Undo. Use restore_asset_from_trash to recover a category from Trash.",
+		"description": "Add, edit, show, hide, or move Wardrobe categories. Use action trash to move a custom category and its items to Trash. Use inspect_character section categories. If it has saved items, get user approval before passing their itemCount. A team library also needs user approval in PixelDoll for those items. Recorded in Studio Undo. Use restore_from_trash to recover a category from Trash.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "action"],
@@ -5328,7 +5337,7 @@
 	{
 		"name": "resolve_stopped_move",
 		"title": "Resolve stopped Move work",
-		"description": "Free ways on for a stopped Move, equipment run or rig setup started by this connection. None sends a provider request. keep saves the cached body frames you reviewed with review_stopped_move (pass its reviewId). Replacing a body clears fitted equipment on the affected facings. reuse_saved_frames continues a stopped equipment run from the item frames it already saved. Dismiss closes the run and keeps saved results and the paid receipt. A stopped rig setup holds its character until dismissed. Requires no repair review or queued Moves. Paid ways on are in review_paid_attempt. Studio Undo cannot reverse the decision. Use trash_move_or_state to move a newly saved Move to Trash.",
+		"description": "Free ways on for a stopped Move, equipment run or rig setup started by this connection. None sends a provider request. keep saves the cached body frames you reviewed with review_paid_attempt (pass its reviewId). Replacing a body clears fitted equipment on the affected facings. reuse_saved_frames continues a stopped equipment run from the item frames it already saved. Dismiss closes the run and keeps saved results and the paid receipt. A stopped rig setup holds its character until dismissed. Requires no repair review or queued Moves. Paid ways on are in review_paid_attempt. Studio Undo cannot reverse the decision. Use trash_move_or_state to move a newly saved Move to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -5351,7 +5360,7 @@
 				},
 				"reviewId": {
 					"type": "string",
-					"description": "keep only: reviewId from review_stopped_move.",
+					"description": "keep only: reviewId from review_paid_attempt.",
 					"minLength": 64,
 					"maxLength": 200
 				}
@@ -5371,7 +5380,7 @@
 	{
 		"name": "review_paid_attempt",
 		"title": "Review a paid attempt",
-		"description": "Review stopped paid work and recovery options for choose_paid_option. Page cached body art with direction and frameOffset, or filter equipment coverage.",
+		"description": "Review stopped paid work and its options for choose_paid_option, including a stopped Move's cached frames (reviewId for resolve_stopped_move keep). Page cached body art with direction and frameOffset, or filter equipment coverage.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -5642,14 +5651,34 @@
 	{
 		"name": "set_preferences",
 		"title": "Set preferences",
-		"description": "Change Studio settings by key from get_preferences, such as {\"moves.model\":\"v3\",\"export.engine\":\"godot\",\"general.language\":\"auto\",\"general.panelSide\":\"left\"}. \"tips.showAgain\": true shows the tips again. Only when the user asks. Credentials, AI app access, spending, folders, Cloud Sync and Developer mode are refused. Restore earlier values here or use reset_preferences_or_delete_suggestions.",
+		"description": "Change Studio settings by key from get_preferences, such as {\"moves.model\":\"v3\",\"export.engine\":\"godot\",\"general.language\":\"auto\",\"general.panelSide\":\"left\"}. \"tips.showAgain\": true shows the tips again. Only when the user asks. Credentials, AI app access, spending, folders, Cloud Sync and Developer mode are refused. reset puts whole sections back to their defaults. Restore earlier values here.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["values"],
+			"required": [],
 			"properties": {
 				"values": {
 					"type": "object",
 					"description": "Key -> new value."
+				},
+				"reset": {
+					"type": "array",
+					"minItems": 1,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"enum": [
+							"characters",
+							"moves",
+							"states",
+							"items",
+							"export",
+							"wardrobe",
+							"mount",
+							"general",
+							"audio"
+						]
+					},
+					"description": "Sections to reset instead of values."
 				}
 			},
 			"additionalProperties": false
@@ -5706,10 +5735,10 @@
 	{
 		"name": "edit_or_delete_prompt_suggestions",
 		"title": "Edit or delete prompt suggestions",
-		"description": "Add, edit, reorder, or delete suggestions in one list from get_preferences. Delete permanently removes custom suggestions and hides built-in ones. Restoring a list brings back built-ins and permanently deletes its custom suggestions. Only when the user asks. Studio Undo does not track these changes. Set values back manually or restore the list.",
+		"description": "Add, edit, reorder, or delete suggestions in one list from get_preferences. Delete permanently removes custom suggestions and hides built-in ones. Restoring a list (every list without list) brings back built-ins and permanently deletes its custom suggestions. Only when the user asks. Studio Undo does not track these changes. Set values back manually or restore the list.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["list", "action"],
+			"required": ["action"],
 			"properties": {
 				"list": {
 					"type": "string",
@@ -5729,7 +5758,7 @@
 						"item.shoulders",
 						"item.accessory"
 					],
-					"description": "Which list."
+					"description": "Which list. Omit only to restore every list."
 				},
 				"action": {
 					"type": "string",
@@ -6783,6 +6812,233 @@
 			"untrustedContentHint": true,
 			"destructiveHint": true,
 			"openWorldHint": false
+		}
+	},
+	{
+		"name": "accept_item_fix",
+		"title": "Keep an item fix",
+		"description": "After review_item_fix, save the fixed frames. Studio Undo cannot reverse this. No new generations start and existing charges stay. Moves queued behind this review resume under their own approval (resumedQueuedMoves). To discard the fix: delete_result.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "From Activity.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"activityId": {
+					"type": "string",
+					"description": "activityId of the fix in get_activity.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "candidateId from review_item_fix.",
+					"minLength": 64,
+					"maxLength": 200
+				},
+				"keepFailedViews": {
+					"type": "boolean",
+					"description": "Also save the views that failed a check (failedViews). Only after the user agrees."
+				}
+			},
+			"required": ["characterId", "activityId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "accept_appearance_edit",
+		"title": "Keep an appearance edit",
+		"description": "After review_appearance_edit, save the result as a new character or item. No new generations start and existing charges stay. To discard it: delete_result.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item to edit instead of the body.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "From review_appearance_edit.",
+					"minLength": 64,
+					"maxLength": 200
+				},
+				"acceptPartial": {
+					"type": "boolean",
+					"description": "When review_appearance_edit says complete false: keep the original art in keptOriginalDirections."
+				}
+			},
+			"required": ["characterId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "delete_result",
+		"title": "Delete an unsaved result",
+		"description": "Permanently delete an unsaved paid result, by result: draft (draftId; candidateId from inspect_item while in review), move (moveId, candidateId from render_frames review true), state (stateId), item_fix (activityId, candidateId), appearance_edit (itemId for an item) or failed_character (activityId only). Saved work is unaffected. Only when the user asked or it clearly fails their request; tell them. Generations stay spent.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["result"],
+			"properties": {
+				"result": {
+					"type": "string",
+					"enum": ["draft", "move", "state", "item_fix", "appearance_edit", "failed_character"],
+					"description": "What to delete."
+				},
+				"characterId": {
+					"type": "string",
+					"description": "From Activity. Every result but failed_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"draftId": {
+					"type": "string",
+					"description": "From get_activity.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"moveId": {
+					"type": "string",
+					"description": "From add_move.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"stateId": {
+					"type": "string",
+					"description": "From create_state.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"activityId": {
+					"type": "string",
+					"description": "From Activity or the start.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item an appearance edit changed.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "From the review.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "restore_from_trash",
+		"title": "Restore from Trash",
+		"description": "Restore one list_trash entry. A character returns its saved ID; if its old ID is taken, the restore is a separate copy. Any other kind (Wardrobe item, category, Move, State, outfit, Try On look) needs characterId and returns to that saved character. To move it back, use the matching trash tool.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["trashId"],
+			"properties": {
+				"trashId": {
+					"type": "string",
+					"description": "From list_trash.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"characterId": {
+					"type": "string",
+					"description": "The entry's projectId, for every kind but character.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "manage_cloud_copy",
+		"title": "Disconnect or rebuild the cloud copy",
+		"description": "Disconnect removes this device's Cloud Sync connection and keeps the cloud copy; reconnect with connect_cloud_sync or connect_team_library. Rebuild uploads this device's characters when get_sync_status reports missing. Requires user approval in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["action"],
+			"properties": {
+				"action": {
+					"type": "string",
+					"enum": ["disconnect", "rebuild"],
+					"description": "disconnect or rebuild."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
+		"name": "delete_cloud_copy",
+		"title": "Delete the cloud copy",
+		"description": "Permanently delete the Google Drive or Dropbox cloud copy and disconnect. PixelDoll cannot restore it. Local work stays. A team library is managed in GitHub: use manage_cloud_copy disconnect. Requires user approval in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	}
 ]

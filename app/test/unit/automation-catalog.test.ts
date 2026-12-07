@@ -11,6 +11,7 @@ import instructions from '../../src/studio/automation/instructions.md?raw';
 import { AgentError, UUID_V4_PATTERN } from '../../src/studio/automation/contract.ts';
 import {
 	assertToolSupported,
+	ALIASES,
 	COMPACT_TOOLS,
 	listTools,
 	PROXIES,
@@ -53,16 +54,20 @@ afterEach(() => {
 const intakeCatalog = catalog
 	// confirm_request is listed only for AI apps whose owner lets them confirm in chat.
 	.filter(({ name }) => name !== 'request_tab_handoff' && name !== 'confirm_request')
-	// The broker reads which profiles list each tool: the core loop in both, a proxy in Compact only.
+	// The broker reads which profiles list each tool: the core loop in both, a proxy in Compact only, an alias in neither.
 	.map((tool) =>
-		COMPACT_TOOLS.has(tool.name) || PROXIES.has(tool.name)
+		COMPACT_TOOLS.has(tool.name) || PROXIES.has(tool.name) || ALIASES.has(tool.name)
 			? {
 					...tool,
 					annotations: {
 						...tool.annotations,
 						desktop: {
 							...(tool.annotations as { desktop?: object }).desktop,
-							list: COMPACT_TOOLS.has(tool.name) ? 'both' : 'compact'
+							list: COMPACT_TOOLS.has(tool.name)
+								? 'both'
+								: PROXIES.has(tool.name)
+									? 'compact'
+									: 'none'
 						}
 					}
 				}
@@ -81,9 +86,16 @@ const folderPublishTools = [
 
 test('keeps the one-page catalog and server instructions within their context budgets', () => {
 	const size = (tools: typeof catalog) => new TextEncoder().encode(JSON.stringify(tools)).length;
-	// Full never lists the proxies; Compact lists only the core loop and the proxies.
-	const bytes = size(catalog.filter(({ name }) => !PROXIES.has(name)));
-	expect(catalog).toHaveLength(139);
+	// Full never lists the proxies or the aliases; Compact lists only the core loop and the proxies.
+	const full = catalog.filter(({ name }) => !PROXIES.has(name) && !ALIASES.has(name));
+	const bytes = size(full);
+	expect(catalog).toHaveLength(145);
+	// VS Code sends at most 128 tools per request: Full stays within it with every option and connection on.
+	expect(full.filter(({ name }) => name !== 'request_tab_handoff').length).toBeLessThanOrEqual(128);
+	for (const [alias, tool] of ALIASES) {
+		expect(catalog.some(({ name }) => name === alias)).toBe(true);
+		expect(catalog.some(({ name }) => name === tool) && !ALIASES.has(tool)).toBe(true);
+	}
 	expect(bytes).toBeLessThanOrEqual(165_000);
 	expect(Math.ceil(bytes / 4)).toBeLessThanOrEqual(41_250);
 	const compact = catalog.filter(({ name }) => COMPACT_TOOLS.has(name) || PROXIES.has(name));

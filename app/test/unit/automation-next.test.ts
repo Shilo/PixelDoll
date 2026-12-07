@@ -270,7 +270,10 @@ test('a failed paid creation or item leads to its paid review, whose options are
 			tool: 'choose_paid_option',
 			args: { activityId: 'paid:1', optionId: 'retry', maxGenerations: 4 }
 		}),
-		expect.objectContaining({ tool: 'delete_failed_character', args: { activityId: 'paid:1' } })
+		expect.objectContaining({
+			tool: 'delete_result',
+			args: { result: 'failed_character', activityId: 'paid:1' }
+		})
 	]);
 	// A paid option's dry run leads on like any paid start; a download has nothing to follow.
 	const priced = nextSteps(
@@ -843,7 +846,12 @@ test('a paid State leads to its review, its decision and the saved State, or fre
 			args: { characterId: 'rig-1', clipId: 'angry' }
 		})
 	]);
-	expect(tools(steps('failed'))).toEqual(['delete_new_state']);
+	expect(steps('failed')).toEqual([
+		expect.objectContaining({
+			tool: 'delete_result',
+			args: expect.objectContaining({ result: 'state' })
+		})
+	]);
 	const reviewed = { characterId: 'rig-1', stateId: 'angry', candidateId: 'c'.repeat(64) };
 	expect(nextSteps('review_new_state', reviewed, reviewed, all)).toEqual([
 		expect.objectContaining({ tool: 'accept_new_state', args: reviewed })
@@ -878,13 +886,13 @@ test('a discarded State offers a fresh start instead of another discard', () => 
 	]);
 });
 
-test('an item fix in review leads to review_item_fix, then accept_or_delete_item_fix, then the move', () => {
+test('an item fix in review leads to review_item_fix, then accept_item_fix, then the move', () => {
 	const fix = receipt({ kind: 'equipment', outcome: 'review', moveId: 'walk' });
 	expect(nextSteps('get_activity', {}, { matched: [fix] }, all)).toEqual([
 		expect.objectContaining({
 			tool: 'review_item_fix',
 			args: { characterId: 'rig-1', activityId: 'paid:1' },
-			why: expect.stringContaining('accept_or_delete_item_fix')
+			why: expect.stringContaining('accept_item_fix or delete_result')
 		})
 	]);
 	// Another connection's fix is decided here only after the user approves control.
@@ -901,13 +909,12 @@ test('an item fix in review leads to review_item_fix, then accept_or_delete_item
 	};
 	expect(nextSteps('review_item_fix', reviewed, reviewed, all)).toEqual([
 		{
-			tool: 'accept_or_delete_item_fix',
+			tool: 'accept_item_fix',
 			why: expect.stringContaining('keepFailedViews'),
 			args: {
 				characterId: 'rig-1',
 				activityId: 'paid:1',
-				candidateId: 'c'.repeat(64),
-				decision: 'keep'
+				candidateId: 'c'.repeat(64)
 			}
 		}
 	]);
@@ -1096,8 +1103,8 @@ test('an edited copy is reviewed, a failed one discarded to free its source, and
 	]);
 	expect(after('failed')).toEqual([
 		expect.objectContaining({
-			tool: 'accept_or_delete_appearance_edit',
-			args: { characterId: 'rig-1', decision: 'delete' }
+			tool: 'delete_result',
+			args: { result: 'appearance_edit', characterId: 'rig-1' }
 		})
 	]);
 	expect(
@@ -1109,8 +1116,8 @@ test('an edited copy is reviewed, a failed one discarded to free its source, and
 		)
 	).toEqual([
 		expect.objectContaining({
-			tool: 'accept_or_delete_appearance_edit',
-			args: { characterId: 'rig-1', decision: 'keep', candidateId: 'c'.repeat(64) }
+			tool: 'accept_appearance_edit',
+			args: { characterId: 'rig-1', candidateId: 'c'.repeat(64) }
 		})
 	]);
 	const kept = (data: Json) =>

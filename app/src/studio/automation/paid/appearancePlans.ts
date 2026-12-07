@@ -86,7 +86,7 @@ async function price(
 		const plan = await quoteAppearance(source, model, reference);
 		if (!plan) return { model, reason: `${name} cannot edit these views at their current size.` };
 		// One approval reserves every request. An edit that stops early can still be kept, with the original art in the
-		// directions it did not draw (accept_or_delete_appearance_edit acceptPartial), as in Studio.
+		// directions it did not draw (accept_appearance_edit acceptPartial), as in Studio.
 		return { model, plan };
 	} catch (error) {
 		if (!(error instanceof LocalizedError)) throw error;
@@ -100,7 +100,7 @@ export async function appearancePlan(args: Args, signal: AbortSignal): Promise<P
 	const { source, attempt } = await load(args);
 	if (attempt)
 		throw new AgentError(
-			'An edited copy already waits for review here. Use review_appearance_edit, then accept_or_delete_appearance_edit.',
+			'An edited copy already waits for review here. Use review_appearance_edit, then accept_appearance_edit or delete_result.',
 			'busy'
 		);
 	if (!source)
@@ -341,7 +341,7 @@ const review_appearance_edit: ToolHandler = async (args, signal, session) => {
 			data: {
 				...data,
 				nextAction:
-					'No usable view came back. Tell the user, then accept_or_delete_appearance_edit delete.'
+					'No usable view came back. Tell the user, then delete_result result appearance_edit.'
 			}
 		};
 	data.candidateId = await candidateIdOf(attempt, review.views);

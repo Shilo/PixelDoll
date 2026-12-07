@@ -661,7 +661,8 @@ pub(crate) struct ToolPolicy {
     list: Listing,
 }
 
-/// The profiles that list a tool. A proxy is listed only where its targets are not.
+/// The profiles that list a tool. A proxy is listed only where its targets are not; an old name kept as an alias is
+/// listed nowhere but still routed by its policy.
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 enum Listing {
@@ -669,6 +670,7 @@ enum Listing {
     Full,
     Compact,
     Both,
+    None,
     #[serde(other)]
     Unknown,
 }
@@ -1639,7 +1641,7 @@ mod tests {
     }
 
     #[test]
-    fn each_profile_lists_its_tools_and_never_a_proxy_beside_its_targets() {
+    fn each_profile_lists_its_tools_never_a_proxy_beside_its_targets_and_no_alias() {
         let catalog = catalog_packet(
             RENDERER_ABI,
             json!([
@@ -1649,10 +1651,16 @@ mod tests {
                 { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "list": "compact" } } },
                 { "name": "confirm_request", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "chatConfirm": true, "list": "both" } } }
+                  "annotations": { "desktop": { "chatConfirm": true, "list": "both" } } },
+                { "name": "manage_or_delete_cloud_copy", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "timeout": "interactive", "clientName": true, "list": "none" } } }
             ]),
         )
         .unwrap();
+        // An alias is listed nowhere, but its calls still wait for the user and name the AI app.
+        let alias = catalog.policies["manage_or_delete_cloud_copy"];
+        assert!(alias.client_name);
+        assert_eq!(alias.deadline(&json!({})), MAX_CALL_TIMEOUT);
         let names = |profile, chat| {
             let Ok(Response::Catalog(tools)) =
                 serde_json::from_slice(&catalog.packets[view_index(profile, chat)])
