@@ -4489,6 +4489,7 @@
 			"state": "「{character}」のステート「{state}」を生成",
 			"stateFit": "「{character}」のステート「{state}」の関節を計測",
 			"appearance": "「{character}」の「{name}」の編集コピーを作成",
+			"enhance": "PixelLabでプロンプトを書き直す",
 			"paidOption": "「{name}」の{option}"
 		},
 		"approve": "{gens}を承認",

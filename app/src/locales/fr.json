@@ -4604,6 +4604,7 @@
 			"state": "Générer l’état « {state} » de « {character} »",
 			"stateFit": "Mesurer les articulations de l’état « {state} » de « {character} »",
 			"appearance": "Créer une copie modifiée de « {name} » pour « {character} »",
+			"enhance": "Améliorer un prompt avec PixelLab",
 			"paidOption": "{option} pour « {name} »"
 		},
 		"approve": "Autoriser {gens}",

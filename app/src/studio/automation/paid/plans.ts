@@ -283,15 +283,11 @@ const CHARACTER_STEPS: Record<CharacterModel, string> = {
 	standard: 'Draws all eight standing views in standard mode.'
 };
 
-export async function characterPlan(args: Args, signal: AbortSignal): Promise<Planned> {
-	const details = text(args.details);
-	if (!details) throw new AgentError('Describe the character first.');
-	if (args.model !== undefined && !MODEL_IDS.some((id) => id === args.model))
-		throw new AgentError(`Choose a character model: ${MODEL_IDS.join(', ')}.`);
-	const model = MODEL_IDS.find((id) => id === args.model) ?? 'v3';
+/** Studio's New character form filled from create_character's options: custom facings and mirrors, camera, frame and
+ *  seed, body, underwear, traits and details. draftErrors checks the result. */
+export function characterDraft(args: Args, details: string) {
 	const draft = newCharacterDraft();
 	setPreset(draft, String(args.directions ?? 'eight'));
-	// Studio's New character form: custom facings and mirrors, camera, frame and seed, validated by draftErrors below.
 	if (args.facings !== undefined) {
 		if (args.directions !== undefined)
 			throw new AgentError('Use either directions (a preset) or facings, not both.');
@@ -305,8 +301,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 		draft.auto = false;
 		draft.frame = args.frameSize;
 	}
-	const seed = typeof args.seed === 'number' ? args.seed : undefined;
-	if (seed !== undefined) draft.seed = String(seed);
+	if (typeof args.seed === 'number') draft.seed = String(args.seed);
 	if (typeof args.bodySize === 'number') draft.body = args.bodySize;
 	if (args.underwear === false) writeNudeBase(draft, true);
 	for (const [trait, value] of Object.entries(args.traits ?? {})) {
@@ -319,6 +314,17 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 		writeTrait(draft, key, option);
 	}
 	writeDetails(draft, details);
+	return draft;
+}
+
+export async function characterPlan(args: Args, signal: AbortSignal): Promise<Planned> {
+	const details = text(args.details);
+	if (!details) throw new AgentError('Describe the character first.');
+	if (args.model !== undefined && !MODEL_IDS.some((id) => id === args.model))
+		throw new AgentError(`Choose a character model: ${MODEL_IDS.join(', ')}.`);
+	const model = MODEL_IDS.find((id) => id === args.model) ?? 'v3';
+	const draft = characterDraft(args, details);
+	const seed = typeof args.seed === 'number' ? args.seed : undefined;
 	const frame = draft.auto ? autoFrame(draft.body ?? 0) : (draft.frame ?? 0);
 	if (args.referenceZip !== undefined) {
 		draft.reference = await referenceFromZip(
