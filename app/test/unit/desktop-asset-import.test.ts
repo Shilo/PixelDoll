@@ -161,7 +161,7 @@ test('apply_import imports only importable rows of the planned bytes into the op
 	expect(mocks.importMoves).toHaveBeenCalledWith('saved', plan, ['wave'], rec);
 });
 
-test('a motion row is priced for add_move importedMotion, which reads it again from the planned ZIP', async () => {
+test('a motion row leads to add_move importedMotion, which reads it again from the planned ZIP', async () => {
 	mocks.motionOffer.mockReturnValue({ gens: 11.2 });
 	const moves = await call(plan_import, { kind: 'moves' });
 	expect(moves.data).toMatchObject({
@@ -175,8 +175,7 @@ test('a motion row is priced for add_move importedMotion, which reads it again f
 			tool: 'add_move',
 			args: {
 				characterId: 'saved',
-				importedMotion: { fileName: 'look.zip', archiveSha256: checksum, clipId: 'kick' },
-				dryRun: true
+				importedMotion: { fileName: 'look.zip', archiveSha256: checksum, clipId: 'kick' }
 			}
 		})
 	]);

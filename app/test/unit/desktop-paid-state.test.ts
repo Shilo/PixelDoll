@@ -357,7 +357,7 @@ test('a State in several requests is bought under one quote and refunds what a s
 	expect(nextSteps('get_activity', {}, activity as unknown as Json, () => true)).toEqual([
 		expect.objectContaining({
 			tool: 'continue_state',
-			args: { characterId, stateId: 'angry', dryRun: true }
+			args: { characterId, stateId: 'angry' }
 		})
 	]);
 });

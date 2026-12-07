@@ -473,7 +473,7 @@ test('next starts the fit after accept_new_state, then shows the State, saves fi
 	expect(activity('canceled')).toEqual([
 		expect.objectContaining({
 			tool: 'fit_state_joints',
-			args: { characterId, stateId: 'angry', dryRun: true },
+			args: { characterId, stateId: 'angry' },
 			why: expect.not.stringContaining('adding')
 		})
 	]);

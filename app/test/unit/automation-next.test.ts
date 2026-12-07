@@ -312,7 +312,7 @@ test('a failed setup that still holds its character points to dismissing it, not
 	expect(tools(cleared)).toContain('setup_character_rig');
 });
 
-test('failed work is priced again with what its receipt knows, and stopped foreign work asks for control', () => {
+test('failed work starts again with what its receipt knows, and stopped foreign work asks for control', () => {
 	const failed = nextSteps(
 		'get_activity',
 		{},
@@ -328,12 +328,12 @@ test('failed work is priced again with what its receipt knows, and stopped forei
 	expect(failed).toEqual([
 		expect.objectContaining({
 			tool: 'pose_equipment',
-			args: { characterId: 'rig-1', moveId: 'walk', dryRun: true },
+			args: { characterId: 'rig-1', moveId: 'walk' },
 			why: expect.stringContaining('itemId')
 		}),
 		expect.objectContaining({
 			tool: 'create_item',
-			args: { characterId: 'rig-1', dryRun: true },
+			args: { characterId: 'rig-1' },
 			why: expect.stringContaining('slot and prompt')
 		}),
 		// A failed creation has a paid review first: its results may be reused for free.
@@ -528,7 +528,7 @@ test('a saved item is inspected by itemId, since no draft is left to accept', ()
 	]);
 });
 
-test('an export with missing item frames prices posing them; Desktop exports name their verified delivery', () => {
+test('an export with missing item frames poses them; Desktop exports name their verified delivery', () => {
 	const missingCoverage = [
 		{
 			itemId: 'cloak',
@@ -553,8 +553,8 @@ test('an export with missing item frames prices posing them; Desktop exports nam
 		all
 	);
 	expect(steps.map(({ args }) => args)).toEqual([
-		{ characterId: 'rig-1', itemId: 'cloak', moveId: 'walk', dryRun: true },
-		{ characterId: 'rig-1', itemId: 'cloak', moveId: 'jump', dryRun: true }
+		{ characterId: 'rig-1', itemId: 'cloak', moveId: 'walk' },
+		{ characterId: 'rig-1', itemId: 'cloak', moveId: 'jump' }
 	]);
 	// The third gap is not a step, but the agent learns it exists.
 	expect(steps[1].why).toContain('1 more gap is in missingCoverage');
@@ -610,14 +610,13 @@ test('an export gap names the tool that can fill it: pose, remake or the body mo
 			characterId: 'rig-1',
 			slot: 'back',
 			prompt: 'a red cape',
-			name: 'Red cape',
-			dryRun: true
+			name: 'Red cape'
 		},
 		why: expect.stringContaining('no saved design')
 	});
 	// One body gap per move, however many items it hides.
 	expect(steps[1]).toMatchObject({
-		args: { characterId: 'rig-1', redraw: 'punch', dryRun: true },
+		args: { characterId: 'rig-1', redraw: 'punch' },
 		why: expect.stringContaining('The body itself has no punch frames facing east')
 	});
 });
@@ -854,7 +853,7 @@ test('a paid State leads to its review, its decision and the saved State, or fre
 	]);
 });
 
-test('a discarded State offers a fresh dry run instead of another discard', () => {
+test('a discarded State offers a fresh start instead of another discard', () => {
 	const discarded = receipt({
 		kind: 'state',
 		outcome: 'discarded',
@@ -864,7 +863,7 @@ test('a discarded State offers a fresh dry run instead of another discard', () =
 	expect(nextSteps('get_activity', {}, { matched: [discarded] }, all)).toEqual([
 		expect.objectContaining({
 			tool: 'create_state',
-			args: { characterId: 'rig-1', dryRun: true }
+			args: { characterId: 'rig-1' }
 		})
 	]);
 });
@@ -922,7 +921,7 @@ test('an item fix in review leads to review_item_fix, then accept_or_delete_item
 		{
 			tool: 'pose_equipment',
 			why: expect.stringMatching(/^Only if the user wants another try: add fix/),
-			args: { characterId: 'rig-1', itemId: 'helmet', moveId: 'walk', dryRun: true },
+			args: { characterId: 'rig-1', itemId: 'helmet', moveId: 'walk' },
 			fork: true
 		}
 	]);

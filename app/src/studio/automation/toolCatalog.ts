@@ -313,7 +313,7 @@ function desktopTools(
 					return {
 						...tool,
 						description:
-							'Desktop only. Save a private library backup ZIP. Requires user approval in the save dialog. Manage the saved file at its destination.',
+							'Save a private library backup ZIP. Requires user approval in the save dialog. Manage the saved file at its destination.',
 						inputSchema: { ...tool.inputSchema, properties: {} }
 					};
 				return save

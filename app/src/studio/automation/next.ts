@@ -67,7 +67,7 @@ export const PAID_BY_KIND: Record<string, string> = {
 	stateFit: 'fit_state_joints',
 	appearance: 'edit_appearance'
 };
-/** What a public receipt cannot supply for a new dry run of its kind: the original request's other inputs. */
+/** What a public receipt cannot supply for a new start of its kind: the original request's other inputs. */
 const RETRY_NEEDS: Record<string, string> = {
 	character: 'the same details (and name or directions, if used) as before',
 	item: 'the same slot and prompt as before',
@@ -158,7 +158,7 @@ export const NEW_CHARACTER: NextStep = {
  *  fillable by pose_equipment: a `remake` item has no saved design to pose from, and a `bodyMissing` gap is a facing the
  *  move itself was never drawn in. */
 /** apply_import with every row plan_import marked importable; the user may choose fewer. A motion row can be redrawn
- *  (paid), priced first. */
+ *  (paid). */
 function importSteps(input: Data, data: Data): NextStep[] {
 	const all = [
 		...(Array.isArray(data.items) ? data.items : []),
@@ -171,15 +171,14 @@ function importSteps(input: Data, data: Data): NextStep[] {
 		? [
 				{
 					tool: 'add_move',
-					why: `Price redrawing this character in ${str(motion.id)}'s motion (paid) if the user wants it.`,
+					why: `Redraw this character in ${str(motion.id)}'s motion (paid) only if the user wants it.`,
 					args: {
 						characterId: input.characterId as Json,
 						importedMotion: {
 							fileName: input.fileName as Json,
 							archiveSha256: data.archiveSha256 as Json,
 							clipId: motion.id as Json
-						},
-						dryRun: true
+						}
 					}
 				}
 			]
@@ -214,8 +213,8 @@ function exported(data: Data, characterId: string | undefined): NextStep[] {
 		if (gap.fixable === 'pose')
 			steps.set(`pose:${itemId}:${moveId}`, {
 				tool: 'pose_equipment',
-				why: `The export has no ${name} frames for ${moveId} facing ${facing}. This dry run returns the price; quote it to the user and never estimate it. Fit it (paid), then export again.`,
-				args: { characterId, itemId, moveId, dryRun: true }
+				why: `The export has no ${name} frames for ${moveId} facing ${facing}. Pose it (paid), then export again.`,
+				args: { characterId, itemId, moveId }
 			});
 		else if (gap.fixable === 'remake')
 			steps.set(`remake:${itemId}`, {
@@ -227,15 +226,14 @@ function exported(data: Data, characterId: string | undefined): NextStep[] {
 					...(str(gap.prompt) ? { prompt: gap.prompt! } : {}),
 					name,
 					replaces: itemId,
-					referenceItem: itemId,
-					dryRun: true
+					referenceItem: itemId
 				}
 			});
 		else if (gap.fixable === 'bodyMissing')
 			steps.set(`body:${moveId}`, {
 				tool: 'add_move',
 				why: `The body itself has no ${moveId} frames facing ${facing}, so no item can be posed there and the export leaves those facings empty. Only if the user wants them: redraw ${moveId} in just those facings (paid; use drawn facings from inspect_character directions, a mirrored one follows its source), then pose each item on them.`,
-				args: { characterId, redraw: moveId, dryRun: true }
+				args: { characterId, redraw: moveId }
 			});
 	}
 	const shown = [...steps.values()]
@@ -366,7 +364,7 @@ function itemSteps(
 	];
 }
 
-/** Enhanced text goes to the tool it was written for, priced with a dry run once the user agrees to it. */
+/** Enhanced text goes to the tool it was written for, started once the user agrees to it. */
 function enhanced(input: Data, data: Data): NextStep[] {
 	const text = str(data.enhancedText);
 	const target = isData(data.usedFor) ? data.usedFor : undefined;
@@ -518,21 +516,20 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 	];
 }
 
-/** A paid tool's dry run for failed or canceled work: what the receipt knows, and what the original request must add. */
-function reprice(entry: Data, retry: string): NextStep {
+/** A paid tool's new start for failed or canceled work: what the receipt knows, and what the original request must add. */
+function restart(entry: Data, retry: string): NextStep {
 	const kind = String(entry.kind);
 	const characterId = str(entry.characterId);
 	const args: Data = {
 		...(kind !== 'character' && characterId ? { characterId } : {}),
 		...(kind === 'equipment' && str(entry.moveId) ? { moveId: entry.moveId! } : {}),
 		...(kind === 'stateFit' && str(entry.stateId) ? { stateId: entry.stateId! } : {}),
-		...(kind === 'appearance' && str(entry.itemId) ? { itemId: entry.itemId! } : {}),
-		dryRun: true
+		...(kind === 'appearance' && str(entry.itemId) ? { itemId: entry.itemId! } : {})
 	};
 	const needs = RETRY_NEEDS[kind];
 	return {
 		tool: retry,
-		why: `This work did not finish. Price it again${needs ? `, adding ${needs}` : ''}; a new start needs a new requestId.`,
+		why: `This work did not finish. Tell the user, and start it again${needs ? `, adding ${needs},` : ''} with a new requestId if they still want it.`,
 		args
 	};
 }
@@ -552,21 +549,21 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 		const { keptViews, remainingViews } = entry.stoppedState;
 		return {
 			tool: 'continue_state',
-			why: `The State stopped before ${Array.isArray(remainingViews) ? remainingViews.join(', ') : 'some views'} were sent; ${Array.isArray(keptViews) && keptViews.length ? `${keptViews.join(', ')} came back` : 'no view came back'}. Tell the user, then price the rest with this dry run (paid to start), or review_new_state and accept_new_state withoutViews true to save what came back, or delete_new_state.`,
-			args: { characterId, stateId, dryRun: true }
+			why: `The State stopped before ${Array.isArray(remainingViews) ? remainingViews.join(', ') : 'some views'} were sent; ${Array.isArray(keptViews) && keptViews.length ? `${keptViews.join(', ')} came back` : 'no view came back'}. Tell the user, then continue the rest (paid), or review_new_state and accept_new_state withoutViews true to save what came back, or delete_new_state.`,
+			args: { characterId, stateId }
 		};
 	}
 	if (entry.outcome === 'failed')
 		return {
 			tool: 'delete_new_state',
-			why: 'The State has no usable views. Tell the user, and ask before pricing it again; deleting it frees its name.',
+			why: 'The State has no usable views. Tell the user, and ask before starting it again; deleting it frees its name.',
 			args: { characterId, stateId }
 		};
 	if (entry.outcome === 'discarded')
 		return {
 			tool: 'create_state',
-			why: 'The unsaved State was deleted. Only if the user wants another try, price it again (free dry run), adding the same name and prompt as before; a new start needs a new requestId.',
-			args: { characterId, dryRun: true }
+			why: 'The unsaved State was deleted. Only if the user wants another try, start it again with the same name and prompt as before and a new requestId (paid).',
+			args: { characterId }
 		};
 }
 
@@ -637,7 +634,7 @@ function clearStoppedMove(data: Data, work: Data[], has: (tool: string) => boole
 		(entry) => entry.activityId === activityId && entry.ownedByThisConnection !== false
 	);
 	const blocks =
-		'A stopped Move blocks every new Move, so pricing it again is refused until it is cleared.';
+		'A stopped Move blocks every new Move, so starting it again is refused until it is cleared.';
 	if (activityId && characterId && owned && has('review_paid_attempt'))
 		return {
 			tool: 'review_paid_attempt',
@@ -806,7 +803,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 			(outcome === 'failed' || outcome === 'canceled' || outcome === 'quote_changed') &&
 			retry
 		)
-			steps.push(reprice(entry, retry));
+			steps.push(restart(entry, retry));
 	}
 	// Posed equipment finishes a move's look, so the export that ships it comes after seeing it. A fix only changes
 	// frames the user already had.
@@ -1226,8 +1223,8 @@ export function nextSteps(
 				? [
 						{
 							tool: 'pose_equipment',
-							why: 'Only if the user wants another try: add fix (repair keeps the design, redraw is a new attempt) and the same directions, then quote the new price. A new start needs a new requestId.',
-							args: { characterId, itemId: data.itemId!, moveId: data.moveId!, dryRun: true },
+							why: 'Only if the user wants another try: add fix (repair keeps the design, redraw is a new attempt), the same directions and a new requestId (paid).',
+							args: { characterId, itemId: data.itemId!, moveId: data.moveId! },
 							fork: true as const
 						}
 					]
@@ -1280,7 +1277,7 @@ export function nextSteps(
 				why: 'Ask the user once for the whole plan. Add purpose: one sentence naming the plan. Then start each part with a fresh requestId.',
 				args: { generations: Math.max(0.01, Number(data.generations.total)) }
 			},
-			NEW_CHARACTER
+			...(str(input.characterId) ? [] : [NEW_CHARACTER])
 		];
 	else if (tool === 'get_account_status' && isData(data.pixelLab) && !data.pixelLab.connected)
 		steps = connectSteps(has);

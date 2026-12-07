@@ -22,6 +22,7 @@ import {
 	interactionsFor
 } from '../../src/studio/automation/interactions.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
+import { PAID_BY_KIND } from '../../src/studio/automation/next.ts';
 
 const { exportCharacter, exportToPicker, requestBudget, requestControl } = vi.hoisted(() => ({
 	exportCharacter: vi.fn(),
@@ -94,7 +95,7 @@ test('keeps the one-page catalog and server instructions within their context bu
 	]);
 });
 
-test('generation tool discovery advertises dry-run model guidance on each transport', () => {
+test('generation tool discovery offers model guidance beside dryRun, not in the description', () => {
 	const generationNames = [
 		'create_character',
 		'setup_character_rig',
@@ -121,10 +122,22 @@ test('generation tool discovery advertises dry-run model guidance on each transp
 		expect(new TextEncoder().encode(JSON.stringify(tools)).length).toBeLessThan(256 * 1024);
 		for (const name of generationNames) {
 			const tool = tools.find((candidate) => candidate.name === name);
-			expect(tool?.description).toContain('dryRun');
-			expect(tool?.description).toContain('modelGuidance');
+			// A dry run is for comparing options, so the description leads with starting the work.
+			expect(tool?.description).not.toContain('dryRun');
+			expect(
+				(tool?.inputSchema.properties?.quoteDetail as { description: string }).description
+			).toContain('modelGuidance');
 		}
 	}
+});
+
+test('every description opens with what the tool does, and paid tools say so', () => {
+	const paid = new Set([...Object.values(PAID_BY_KIND), 'enhance_prompt']);
+	for (const transport of ['desktop', 'assistant', 'webmcp'] as const)
+		for (const { name, description } of listTools(transport)) {
+			expect(description, name).not.toMatch(/^(Paid|Free|Desktop only)\./);
+			if (paid.has(name)) expect(description, name).toContain('Paid.');
+		}
 });
 
 test('preserves desktop metadata and restricts discovery by connection', () => {
@@ -810,6 +823,12 @@ test('tool wording matches deletion, approval, and transport contracts', () => {
 		unavailableTools('assistant').find(({ why }) => why === 'Needs PixelDoll Desktop.')?.tools
 	);
 	expect(desktopOnly.size).toBeGreaterThan(0);
+	// Desktop-only tools are listed only on Desktop, so their descriptions need no "Desktop only." prefix.
+	const elsewhere = new Set(
+		(['assistant', 'webmcp'] as const).flatMap((transport) =>
+			listTools(transport).map(({ name }) => name)
+		)
+	);
 	for (const name of [
 		'set_preferences',
 		'reset_preferences_or_delete_suggestions',
@@ -838,7 +857,7 @@ test('tool wording matches deletion, approval, and transport contracts', () => {
 		// Tab handoff waits for another tab to finish its jobs without prompting the user.
 		if (waitsForUser(name, { delivery: 'picker' }) && name !== 'request_tab_handoff')
 			expect(description, name).toMatch(/\buser approval\b/i);
-		if (desktopOnly.has(name)) expect(description, name).toMatch(/^Desktop only\./);
+		if (desktopOnly.has(name)) expect(elsewhere.has(name), name).toBe(false);
 		if (annotations.readOnlyHint) expect(annotations.untrustedContentHint, name).toBe(true);
 	}
 });
