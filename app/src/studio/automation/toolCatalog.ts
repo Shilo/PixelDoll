@@ -74,6 +74,7 @@ const githubTools = new Set(['list_github_repositories', 'connect_team_library',
 const needsSession = new Set([
 	...sessionControls,
 	'create_character',
+	'enhance_prompt',
 	'create_item',
 	'add_move',
 	'pose_equipment',
@@ -98,6 +99,7 @@ export function waitsForUser(name: string, input: Record<string, unknown>) {
 /** Tools with fields that read a ZIP from the desktop's approved intake folder. */
 const REFERENCE_TOOLS = new Set([
 	'create_character',
+	'enhance_prompt',
 	'create_state',
 	'edit_appearance',
 	'add_move'

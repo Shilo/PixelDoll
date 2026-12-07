@@ -4489,6 +4489,7 @@
 			"state": "캐릭터 ‘{character}’의 ‘{state}’ 상태 만들기",
 			"stateFit": "캐릭터 ‘{character}’의 ‘{state}’ 상태 관절 측정",
 			"appearance": "캐릭터 ‘{character}’의 ‘{name}’ 편집된 복사본 만들기",
+			"enhance": "PixelLab으로 프롬프트 개선",
 			"paidOption": "‘{name}’ {option}"
 		},
 		"approve": "{gens} 승인",

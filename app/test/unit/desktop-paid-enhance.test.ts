@@ -1,0 +1,251 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import {
+	answerApproval,
+	subscribeApproval,
+	type Approval
+} from '../../src/studio/automation/paid/approval.ts';
+import {
+	paidActivity,
+	paidTools,
+	revokePaidSession
+} from '../../src/studio/automation/paid/index.ts';
+import { NotConnectedError } from '../../src/studio/automation/contract.ts';
+
+const fixture = vi.hoisted(() => ({
+	records: new Map<string, unknown>(),
+	app: { key: 'fake-credential', keyRejected: false, balance: null },
+	api: vi.fn()
+}));
+
+vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('../../src/lib/i18n.ts', () => ({
+	displayMessage: (value: string | { key: string }) =>
+		typeof value === 'string' ? value : value.key
+}));
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app, getKeyRevision: () => 0 }));
+vi.mock('../../src/lib/pixellab/client.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/pixellab/client.ts')>()),
+	api: fixture.api
+}));
+vi.mock('../../src/lib/pixellab/queue.ts', () => ({
+	authorizePaidScope: vi.fn(),
+	live: () => false,
+	queue: {
+		key: fixture.app.key,
+		role: 'leader',
+		snapshot: () => ({ jobs: [] }),
+		subscribe: () => () => {}
+	}
+}));
+vi.mock('../../src/lib/store/db.ts', () => ({
+	get: async (_store: string, key: string) => structuredClone(fixture.records.get(key)),
+	update: async (_store: string, key: string, update: (value: unknown) => unknown) => {
+		const result = update(structuredClone(fixture.records.get(key)));
+		fixture.records.set(key, structuredClone(result));
+		return structuredClone(result);
+	}
+}));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	paidStudioReady: () => true,
+	doc: { id: 'rig-fixture' },
+	creates: [],
+	gens: [],
+	moving: {}
+}));
+vi.mock('../../src/studio/automation/paid/plans.ts', () => {
+	const stub = () => ({ blocked: {} });
+	return {
+		characterPlan: stub,
+		itemPlan: stub,
+		movePlan: stub,
+		importedMotionPlan: stub,
+		equipmentPlan: stub
+	};
+});
+// The per-kind inputs are covered in enhance-plan.test.ts; here one item plan exercises the paid contract.
+vi.mock('../../src/studio/automation/paid/enhancePlan.ts', async (original) => ({
+	...(await original<typeof import('../../src/studio/automation/paid/enhancePlan.ts')>()),
+	enhancePlan: async (args: { kind: 'character' | 'item'; prompt: string }) => ({
+		kind: args.kind,
+		spec:
+			args.kind === 'character'
+				? { kind: 'character', input: { image_size: { width: 64, height: 64 } } }
+				: { kind: 'item', width: 64, height: 64, view: 'low top-down' },
+		text: args.prompt,
+		outputLimit: 600,
+		label: 'Enhance item prompt',
+		accept: (enhanced: string) => enhanced
+	})
+}));
+
+const signal = () => new AbortController().signal;
+const base = { kind: 'item', characterId: 'rig-fixture', slot: 'head', prompt: 'iron helmet' };
+const enhance = (args: Record<string, unknown>) =>
+	paidTools.enhance_prompt(args, signal(), 'client-a');
+async function quoted(args: Record<string, unknown> = base) {
+	const { data } = await enhance({ ...args, dryRun: true });
+	const { quote, requestId } = data as { quote: string; requestId: string };
+	return { ...args, expectedQuote: quote, requestId };
+}
+let visible: Approval | null;
+let unsubscribe: () => void;
+async function approve(generations = 1) {
+	await paidTools.request_budget({ generations, purpose: 'Enhance' }, signal(), 'client-a');
+	answerApproval(visible!.id, true);
+	await vi.waitFor(async () =>
+		expect((await paidActivity('client-a')).budget).toMatchObject({ active: true })
+	);
+}
+const remaining = async () =>
+	((await paidActivity('client-a')).budget as { remaining: number }).remaining;
+
+beforeEach(() => {
+	fixture.records.clear();
+	fixture.app.key = 'fake-credential';
+	fixture.api
+		.mockReset()
+		.mockResolvedValue({ enhanced_prompt: 'A dented iron helmet with rivets' });
+	vi.stubGlobal('window', Object.assign({}, { top: undefined }));
+	Object.assign(window, { top: window });
+	unsubscribe = subscribeApproval((approval) => (visible = approval));
+});
+afterEach(() => {
+	revokePaidSession('client-a');
+	unsubscribe();
+	vi.unstubAllGlobals();
+});
+
+test('a dry run quotes the enhancer and its limits without calling PixelLab', async () => {
+	const { data } = await enhance({ ...base, dryRun: true });
+	expect(data).toMatchObject({
+		started: false,
+		dryRun: true,
+		kind: 'item',
+		endpoint: '/enhance-pixen-prompt',
+		generations: 0.1,
+		maxGenerations: 0.1,
+		inputLimit: 2000,
+		outputLimit: 600,
+		usedFor: { tool: 'create_item', field: 'prompt' },
+		quote: expect.stringMatching(/^[0-9a-f]{64}$/),
+		requestId: expect.any(String)
+	});
+	expect(fixture.api).not.toHaveBeenCalled();
+	await expect(
+		enhance({ kind: 'character', prompt: 'ranger', dryRun: true })
+	).resolves.toMatchObject({
+		data: { endpoint: '/enhance-character-v3-prompt', maxGenerations: 0.05 }
+	});
+	// Changed text is a changed request, so the quote changes with it.
+	const { data: other } = await enhance({ ...base, prompt: 'bronze helmet', dryRun: true });
+	expect((other as { quote: string }).quote).not.toBe((data as { quote: string }).quote);
+});
+
+test('a start needs a reviewed quote and an approved budget, and refuses a changed request', async () => {
+	await expect(enhance({ ...base, requestId: crypto.randomUUID() })).resolves.toMatchObject({
+		data: { started: false, status: 'quote_required' }
+	});
+	await expect(enhance({ ...base, requestId: 'not-a-uuid', expectedQuote: 'x' })).rejects.toThrow(
+		/requestId/
+	);
+	const start = await quoted();
+	await expect(enhance(start)).rejects.toMatchObject({ code: 'budget' });
+	await approve(0.09);
+	await expect(enhance(start)).rejects.toMatchObject({
+		code: 'budget',
+		message: expect.stringMatching(/short by 0\.01/)
+	});
+	await approve();
+	await expect(enhance({ ...start, prompt: 'bronze helmet' })).resolves.toMatchObject({
+		data: { started: false, status: 'quote_changed' }
+	});
+	expect(fixture.api).not.toHaveBeenCalled();
+});
+
+test('a start returns the enhanced text in the same call, spends the quote and records Studio’s Activity label', async () => {
+	await approve();
+	const start = await quoted();
+	const { data } = await enhance(start);
+	expect(data).toMatchObject({
+		outcome: 'enhanced',
+		enhancedText: 'A dented iron helmet with rivets',
+		usedFor: { tool: 'create_item', field: 'prompt' },
+		activityId: expect.stringMatching(/^enhance:/),
+		budget: { remaining: 0.9 }
+	});
+	expect(fixture.api).toHaveBeenCalledExactlyOnceWith(
+		'fake-credential',
+		'POST',
+		'/enhance-pixen-prompt',
+		expect.objectContaining({ description: 'iron helmet' }),
+		expect.any(AbortSignal),
+		{ activityScope: (data as { activityId: string }).activityId, label: 'Enhance item prompt' }
+	);
+});
+
+test('a lost reply is recovered with the same requestId and never sent again', async () => {
+	await approve();
+	const start = await quoted();
+	const first = await enhance(start);
+	const again = await enhance(start);
+	expect(again.data).toMatchObject({
+		outcome: 'enhanced',
+		enhancedText: 'A dented iron helmet with rivets',
+		repeated: true
+	});
+	expect(fixture.api).toHaveBeenCalledTimes(1);
+	expect(await remaining()).toBe(0.9);
+	expect((again.data as { activityId: string }).activityId).toBe(
+		(first.data as { activityId: string }).activityId
+	);
+	// The id is bound to its arguments.
+	await expect(enhance({ ...start, prompt: 'bronze helmet' })).rejects.toThrow(/another call/);
+});
+
+test('overlapping starts with the same requestId submit only once', async () => {
+	await approve();
+	const start = await quoted();
+	let finish!: () => void;
+	fixture.api.mockReturnValueOnce(
+		new Promise((resolve) => {
+			finish = () => resolve({ enhanced_prompt: 'A dented helmet' });
+		})
+	);
+	const first = enhance(start);
+	try {
+		await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledTimes(1));
+		await expect(enhance(start)).resolves.toMatchObject({
+			data: { outcome: 'running', repeated: true }
+		});
+	} finally {
+		finish();
+	}
+	await expect(first).resolves.toMatchObject({ data: { outcome: 'enhanced' } });
+	expect(fixture.api).toHaveBeenCalledTimes(1);
+	expect(await remaining()).toBe(0.9);
+});
+
+test('an unanswered call keeps its charge and is never resent; a refused one is refunded', async () => {
+	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+	await approve();
+	fixture.api.mockRejectedValueOnce(new ApiError(0, 'retry', 'network error'));
+	const lost = await quoted();
+	await expect(enhance(lost)).resolves.toMatchObject({
+		data: { outcome: 'unknown', nextAction: expect.stringMatching(/Do not resend/) }
+	});
+	expect(await remaining()).toBe(0.9);
+	await expect(enhance(lost)).resolves.toMatchObject({
+		data: { outcome: 'unknown', repeated: true }
+	});
+	expect(fixture.api).toHaveBeenCalledTimes(1);
+	fixture.api.mockRejectedValueOnce(new ApiError(402, 'credits', 'no credits', {}));
+	await expect(enhance(await quoted())).resolves.toMatchObject({ data: { outcome: 'failed' } });
+	expect(await remaining()).toBe(0.9);
+});
+
+test('a disconnected account can get a quote and cannot submit it', async () => {
+	fixture.app.key = '';
+	const start = await quoted();
+	await expect(enhance(start)).rejects.toBeInstanceOf(NotConnectedError);
+	expect(fixture.api).not.toHaveBeenCalled();
+});

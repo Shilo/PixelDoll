@@ -4604,6 +4604,7 @@
 			"state": "“{character}” için “{state}” durumunu oluştur",
 			"stateFit": "“{character}” için “{state}” durumunun eklemlerini ölç",
 			"appearance": "“{character}” için “{name}” öğesinin düzenlenmiş kopyasını oluştur",
+			"enhance": "PixelLab ile bir istemi geliştirin",
 			"paidOption": "“{name}” için {option}"
 		},
 		"approve": "{gens} onayla",

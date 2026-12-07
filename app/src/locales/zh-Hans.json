@@ -4489,6 +4489,7 @@
 			"state": "为“{character}”生成“{state}”状态",
 			"stateFit": "测量“{character}”的“{state}”状态的关节",
 			"appearance": "为“{character}”创建“{name}”的编辑副本",
+			"enhance": "使用 PixelLab 增强提示词",
 			"paidOption": "“{name}”：{option}"
 		},
 		"approve": "批准 {gens}",

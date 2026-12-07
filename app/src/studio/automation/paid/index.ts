@@ -1,7 +1,11 @@
 import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';
-import { tierDecision } from '../../../lib/pixellab/plans.ts';
+import {
+	CREDIT_USD_PER_GENERATION,
+	paysWithCredits,
+	tierDecision
+} from '../../../lib/pixellab/plans.ts';
 import {
 	authorizePaidScope,
 	live,
@@ -91,6 +95,7 @@ import {
 } from './plans.ts';
 import { accountUsd, modelGuidance, usdFields } from './modelGuidance.ts';
 import { planQuote } from './quote.ts';
+import type { EnhanceFailure, EnhanceKind } from './enhancePlan.ts';
 import { stateFitOutcome, stateOutcome, stoppedStateViews } from './stateOutcome.ts';
 
 import {
@@ -1050,6 +1055,74 @@ async function confirmOperationStop(
 	);
 }
 
+/** The budget a paid start spends from: the connection's approved budget, or on a browser tool session a one-call
+ *  approval asked now. Refuses an expired, missing or replaced budget before anything is reserved. */
+async function spendingGrant(
+	scope: Session | undefined,
+	singleUse: boolean,
+	plan: Pick<Plan, 'purpose' | 'maximum' | 'checks' | 'tier'>,
+	revision: number,
+	signal: AbortSignal
+) {
+	let grant = scope?.grant;
+	if (singleUse) {
+		if (!isBrowserAutomation()) throw new AgentError('Browser AI access is off.', 'canceled');
+		const maximum = Math.ceil(plan.maximum * 100 - 1e-9) / 100;
+		if (maximum > MAX_GENERATIONS)
+			throw new AgentError('This generation exceeds the approval maximum.', 'budget');
+		const answer = await askApproval(
+			{
+				id: crypto.randomUUID(),
+				purpose: plan.purpose,
+				generations: maximum,
+				usd: accountUsd(maximum, plan.checks).usd,
+				clientLabel: 'AI app',
+				singleUse: true
+			},
+			signal
+		);
+		checkAbort(signal);
+		if (answer === 'unavailable') throw new AgentError(APPROVAL_UNAVAILABLE, 'not_ready');
+		if (answer !== 'allowed')
+			throw new AgentError('PixelDoll did not approve this generation.', 'canceled');
+		preflight(plan.tier);
+		grant = new Grant(revision, maximum);
+		grant.activate();
+	}
+	// Only an activated grant is kept, so an inactive one has run past its time.
+	if (grant && !grant.active && !singleUse)
+		throw new AgentError(
+			`The budget expired (budgets last ${GRANT_DURATION_MS / 60_000} minutes). This start needs up to ${plan.maximum} generations. Request a new budget for the remaining work; nothing started.`,
+			'budget'
+		);
+	if (!grant?.active || grant.revision !== revision || getKeyRevision() !== revision)
+		throw new AgentError('Call request_budget and wait for approval before starting.', 'budget');
+	const automatic = scope?.automatic;
+	if (automatic && !(await automatic.verify()))
+		throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
+	checkAbort(signal);
+	return grant;
+}
+
+/** Holds `maximum` on the budget; returns how to give back all but the charged part. */
+function reserveOrRefuse(grant: Grant, maximum: number) {
+	const left = grant.view().remaining;
+	const reserved = grant.reserve(maximum);
+	if (!reserved)
+		throw new AgentError(
+			`This start needs up to ${maximum} generations. The budget has ${left} left, short by ${Math.round((maximum - left) * 100) / 100}. Request a budget for this and the remaining work; it adds to what is left. Nothing started.`,
+			'budget'
+		);
+	return reserved;
+}
+
+/** On Desktop, whether this AI app's connection is still active, checked before each paid submission. */
+const sessionVerifier = (id: string | undefined, automatic?: AutomaticGrant) =>
+	id && isDesktop() && !isAssistantSession(id)
+		? (automatic?.verify ??
+			(() => invoke<boolean>('desktop_session_active', { session: id }).catch(() => false)))
+		: undefined;
+
 function handler(
 	kind: Receipt['kind'],
 	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned,
@@ -1172,44 +1245,8 @@ function handler(
 				}
 			};
 		preflight(plan.tier);
-		let grant = scope?.grant;
-		if (singleUse) {
-			if (!isBrowserAutomation()) throw new AgentError('Browser AI access is off.', 'canceled');
-			const maximum = Math.ceil(plan.maximum * 100 - 1e-9) / 100;
-			if (maximum > MAX_GENERATIONS)
-				throw new AgentError('This generation exceeds the approval maximum.', 'budget');
-			const answer = await askApproval(
-				{
-					id: crypto.randomUUID(),
-					purpose: plan.purpose,
-					generations: maximum,
-					usd: accountUsd(maximum, plan.checks).usd,
-					clientLabel: 'AI app',
-					singleUse: true
-				},
-				signal
-			);
-			checkAbort(signal);
-			if (answer === 'unavailable') throw new AgentError(APPROVAL_UNAVAILABLE, 'not_ready');
-			if (answer !== 'allowed')
-				throw new AgentError('PixelDoll did not approve this generation.', 'canceled');
-			preflight(plan.tier);
-			grant = new Grant(revision, maximum);
-			grant.activate();
-		}
-		const needs = `This start needs up to ${plan.maximum} generations.`;
-		// Only an activated grant is kept, so an inactive one has run past its time.
-		if (grant && !grant.active && !singleUse)
-			throw new AgentError(
-				`The budget expired (budgets last ${GRANT_DURATION_MS / 60_000} minutes). ${needs} Request a new budget for the remaining work; nothing started.`,
-				'budget'
-			);
-		if (!grant?.active || grant.revision !== revision || getKeyRevision() !== revision)
-			throw new AgentError('Call request_budget and wait for approval before starting.', 'budget');
+		const grant = await spendingGrant(scope, singleUse, plan, revision, signal);
 		const automatic = scope?.automatic;
-		if (automatic && !(await automatic.verify()))
-			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
-		checkAbort(signal);
 		/** The grant this start's reservation is held on: a queued start moves onto the budget that replaces it. */
 		let bound = grant;
 		let closeScope: ReturnType<typeof authorizePaidScope> | undefined;
@@ -1221,14 +1258,7 @@ function handler(
 				: sessions.get(id!) === scope && (scope?.grant === bound || closeScope !== undefined);
 		if (!authorized() || getKeyRevision() !== revision)
 			throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
-		const left = grant.view().remaining;
-		const reserved = grant.reserve(plan.maximum);
-		if (!reserved)
-			throw new AgentError(
-				`${needs} The budget has ${left} left, short by ${Math.round((plan.maximum - left) * 100) / 100}. Request a budget for this and the remaining work; it adds to what is left. Nothing started.`,
-				'budget'
-			);
-		let refund = reserved;
+		let refund = reserveOrRefuse(grant, plan.maximum);
 		const finishAutomatic = automatic?.begin();
 		if (automatic && !finishAutomatic) {
 			refund();
@@ -1282,11 +1312,7 @@ function handler(
 			app.key === queue.key &&
 			!app.keyRejected &&
 			queue.role !== 'follower';
-		const verify =
-			id && isDesktop() && !isAssistantSession(id)
-				? (automatic?.verify ??
-					(() => invoke<boolean>('desktop_session_active', { session: id }).catch(() => false)))
-				: undefined;
+		const verify = sessionVerifier(id, automatic);
 		let released = false;
 		const release = () => {
 			if (released) return;
@@ -2309,6 +2335,285 @@ async function reviewedOperation(args: Args, session?: string) {
 	return receipt;
 }
 
+/** One measured character call used 0.05 plan generations. For unmeasured routes and credit billing, round
+ *  PixelLab's $0.002 example up to a hundredth of a generation at the credit rate. See cost-model.md. */
+const ENHANCE_CREDIT_EQUIVALENT = Math.ceil((0.002 / CREDIT_USD_PER_GENERATION) * 100) / 100;
+const ENHANCE_RECEIPTS = 'studio-enhance-receipts';
+/** Keep rewritten text available for a day and retain the request ID to prevent another submission. */
+const ENHANCE_TEXT_MS = 24 * 60 * 60_000;
+const ENHANCE_LOST_MS = 150_000;
+type EnhanceOutcome = 'running' | 'enhanced' | 'expired' | 'canceled' | EnhanceFailure['outcome'];
+type EnhanceReceipt = {
+	owner: string;
+	fingerprint: string;
+	at: string;
+	activityId: string;
+	outcome: EnhanceOutcome;
+	kind: EnhanceKind;
+	inputLimit: number;
+	usedFor: { tool: string; field: string };
+	enhancedText?: string;
+	reason?: string;
+};
+const ENHANCE_NEXT: Record<EnhanceOutcome, string> = {
+	running:
+		'This exact call is still waiting for PixelLab. Repeat it with the same requestId shortly; never start it with a new one.',
+	enhanced:
+		'Show the user the enhanced text. If they want it, pass it unchanged to the tool in usedFor; that call prices and starts the generation separately.',
+	expired: 'The saved reply is no longer available. This requestId has already been used.',
+	canceled: 'PixelDoll stopped before contacting PixelLab. No budget was spent.',
+	rejected:
+		'PixelLab answered and the call was charged, but the answer does not fit this field, as in Studio. Keep the original text or edit it by hand; do not enhance it again without asking the user.',
+	failed:
+		'PixelLab refused this request, so it was not charged. Tell the user why; their text is unchanged.',
+	unknown:
+		'The answer was lost, so the call may have been charged. Do not resend it; keep the original text or ask the user.'
+};
+
+const readEnhanceReceipts = async () => {
+	const rows = (await db.get<unknown>('projects', ENHANCE_RECEIPTS)) ?? {};
+	if (!isReceiptRecord(rows)) throw damagedReceipt();
+	return rows as Record<string, EnhanceReceipt>;
+};
+function expireEnhanceText(row: EnhanceReceipt, now: number): EnhanceReceipt {
+	if (row.outcome !== 'enhanced' || now - Date.parse(row.at) < ENHANCE_TEXT_MS) return row;
+	const { enhancedText: _text, ...rest } = row;
+	return { ...rest, outcome: 'expired' };
+}
+
+/** Returns the row already stored under `key` when `claim` is set. */
+async function saveEnhanceReceipt(key: string, row: EnhanceReceipt, claim = false) {
+	let earlier: EnhanceReceipt | undefined;
+	await db.update<Record<string, unknown>>('projects', ENHANCE_RECEIPTS, (value = {}) => {
+		if (!isReceiptRecord(value)) throw damagedReceipt();
+		const rows = value as Record<string, EnhanceReceipt>;
+		if (claim && Object.hasOwn(rows, key)) {
+			earlier = rows[key];
+			return rows;
+		}
+		const now = Date.now();
+		return {
+			...Object.fromEntries(
+				Object.entries(rows).map(([key, row]) => [key, expireEnhanceText(row, now)])
+			),
+			[key]: row
+		};
+	});
+	return earlier;
+}
+
+const enhanceView = (
+	row: EnhanceReceipt,
+	scope: Session | undefined,
+	extra: Record<string, Json>
+): ToolResult => ({
+	data: {
+		activityId: row.activityId,
+		outcome: row.outcome,
+		kind: row.kind,
+		inputLimit: row.inputLimit,
+		usedFor: row.usedFor,
+		...(row.enhancedText !== undefined && { enhancedText: row.enhancedText }),
+		...(row.reason && { reason: row.reason }),
+		...extra,
+		...(scope && { budget: budgetView(scope) }),
+		nextAction: ENHANCE_NEXT[row.outcome]
+	}
+});
+
+/** Studio's Enhance button for an AI app: one foreground call that returns improved text and never starts generation.
+ *  Paid like any start (dry run quote, budget, expectedQuote, requestId), but answered in the same call, so a lost reply
+ *  is recovered by repeating the start with its requestId, which returns the saved answer instead of sending again. */
+const enhancePromptTool: ToolHandler = async (args, signal, session): Promise<ToolResult> => {
+	checkAbort(signal);
+	const id = session;
+	const singleUse = isBrowserToolSession(id);
+	const scope = id && !singleUse ? sessions.get(id) : undefined;
+	const { dryRun, requestId: rawId, expectedQuote, ...input } = args;
+	const requestId = typeof rawId === 'string' ? rawId.toLowerCase() : '';
+	const fingerprint = await sha256(stableStringify({ tool: 'enhance_prompt', input }));
+	const owner = id ? await sha256(id) : '';
+	const key = `id:${await sha256(requestId)}`;
+	const replay = (row: EnhanceReceipt) => {
+		if (row.owner !== owner || row.fingerprint !== fingerprint)
+			throw new AgentError(
+				'This requestId belongs to another call. Use a new requestId from a new dry run for new work.',
+				'invalid'
+			);
+		// A call still marked running after its two-minute timeout ended without a saved answer (the page closed).
+		const now = Date.now();
+		const lost = row.outcome === 'running' && now - Date.parse(row.at) > ENHANCE_LOST_MS;
+		return enhanceView(lost ? { ...row, outcome: 'unknown' } : expireEnhanceText(row, now), scope, {
+			repeated: true
+		});
+	};
+	if (!dryRun) {
+		if (!UUID_V4.test(requestId))
+			throw new AgentError(
+				"A paid start needs requestId: the UUID v4 its dry run returned. Repeat the same id only to recover this start's lost reply."
+			);
+		if (!id) throw new AgentError('Reconnect this AI app to start work.', 'not_ready');
+		const earlier = (await readEnhanceReceipts())[key];
+		if (earlier) return replay(earlier);
+		if (import.meta.env.DEV && import.meta.env.MODE === 'agent')
+			throw new AgentError(
+				'Enhancing through an AI app is unavailable in Agent mode.',
+				'unsupported'
+			);
+		if (typeof expectedQuote !== 'string' || !expectedQuote)
+			return {
+				data: {
+					started: false,
+					status: 'quote_required',
+					nextAction: `Run dryRun${singleUse ? '' : ', then request_budget'}. Start with expectedQuote and the requestId from the dry run.`
+				}
+			};
+	}
+	if (!paidStudioReady())
+		throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
+	const revision = getKeyRevision();
+	const [{ enhancePlan, enhanceFailure, ENHANCE_TARGET, enhanceInputLimit }, enhancer] =
+		await Promise.all([import('./enhancePlan.ts'), import('../../promptEnhance.ts')]);
+	const plan = await enhancePlan(input, signal);
+	const request = await enhancer.encodedRequest(plan.spec, plan.text);
+	checkAbort(signal);
+	const maximum =
+		plan.kind === 'character' && !paysWithCredits(app.balance) ? 0.05 : ENHANCE_CREDIT_EQUIVALENT;
+	const quote = await sha256(
+		stableStringify({ kind: 'enhance', path: request.path, body: request.body, maximum })
+	);
+	const price = {
+		kind: plan.kind,
+		endpoint: request.path,
+		generations: maximum,
+		maxGenerations: maximum,
+		...usdFields(maximum, 'approxMaxUsd'),
+		inputLimit: enhanceInputLimit(plan.kind),
+		outputLimit: plan.outputLimit,
+		usedFor: ENHANCE_TARGET[plan.kind],
+		quote
+	};
+	if (dryRun) {
+		const { request: _request, ...budget } = budgetView(scope);
+		return {
+			data: {
+				started: false,
+				dryRun: true,
+				...price,
+				requestId: crypto.randomUUID(),
+				...(!singleUse && { budget })
+			}
+		};
+	}
+	if (expectedQuote !== quote)
+		return {
+			data: {
+				started: false,
+				status: 'quote_changed',
+				...price,
+				nextAction:
+					'The text, settings or frames changed since the dry run. Review the new quote, then start again with it as expectedQuote.'
+			}
+		};
+	if (scope?.pending && scope.request?.answer === 'pending')
+		return {
+			data: {
+				started: false,
+				status: 'budget_pending',
+				budgetActivityId: scope.request.activityId,
+				nextAction:
+					'A budget request is waiting for the user. Wait for its answer with get_activity, then start with the same arguments.'
+			}
+		};
+	preflight(0);
+	const purpose = message('desktop.generationPurpose.enhance');
+	const grant = await spendingGrant(
+		scope,
+		singleUse,
+		{ purpose, maximum, checks: 0, tier: 0 },
+		revision,
+		signal
+	);
+	const automatic = scope?.automatic;
+	const verify = sessionVerifier(id, automatic);
+	const authorized = () =>
+		(singleUse ? isBrowserAutomation() : sessions.get(id!) === scope && scope?.grant === grant) &&
+		grant.active &&
+		!signal.aborted &&
+		getKeyRevision() === revision &&
+		!!app.key &&
+		!app.keyRejected &&
+		app.key === queue.key &&
+		queue.role !== 'follower';
+	if (!authorized())
+		throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
+	const refund = reserveOrRefuse(grant, maximum);
+	const finishAutomatic = automatic?.begin();
+	if (automatic && !finishAutomatic) {
+		refund();
+		throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
+	}
+	const row: EnhanceReceipt = {
+		owner,
+		fingerprint,
+		at: new Date().toISOString(),
+		activityId: `enhance:${crypto.randomUUID()}`,
+		outcome: 'running',
+		kind: price.kind,
+		inputLimit: price.inputLimit,
+		usedFor: price.usedFor
+	};
+	// Recorded before sending, so a repeated start replays this one instead of paying again.
+	let earlier: EnhanceReceipt | undefined;
+	try {
+		earlier = await saveEnhanceReceipt(key, row, true);
+	} catch (error) {
+		refund();
+		finishAutomatic?.();
+		throw error;
+	}
+	if (earlier) {
+		refund();
+		finishAutomatic?.();
+		return replay(earlier);
+	}
+	let charged = maximum;
+	try {
+		if ((verify && !(await verify())) || !authorized()) {
+			row.outcome = 'canceled';
+			charged = 0;
+		} else {
+			const enhanced = await enhancer.submitEnhancement(
+				app.key,
+				plan.spec.kind,
+				request,
+				plan.outputLimit,
+				signal,
+				{ scope: row.activityId, label: plan.label }
+			);
+			const accepted = plan.accept(enhanced);
+			if (typeof accepted === 'string') {
+				row.outcome = 'enhanced';
+				row.enhancedText = accepted;
+			} else {
+				row.outcome = 'rejected';
+				row.reason = accepted.rejected;
+			}
+		}
+	} catch (error) {
+		const failure = enhanceFailure(error, request.path);
+		row.outcome = failure.outcome;
+		row.reason = failure.reason;
+		if (failure.outcome === 'failed') charged = 0;
+	} finally {
+		// What PixelLab charged is in Studio's Activity; the budget keeps the quoted amount unless the call was refused.
+		refund(charged);
+		finishAutomatic?.(charged);
+	}
+	await saveEnhanceReceipt(key, row);
+	return enhanceView(row, scope, {});
+};
+
 export const paidTools = {
 	cancel_operation: cancelOperation,
 	resume_queue: resumeQueue,
@@ -2346,6 +2651,7 @@ export const paidTools = {
 		return (await import('./paidReview.ts')).discardFailedCreate(receipt, signal);
 	},
 	request_budget: ask,
+	enhance_prompt: enhancePromptTool,
 	request_operation_control: requestOperationControl,
 	create_character: handler('character', characterPlan),
 	create_item: handler('item', itemPlan),

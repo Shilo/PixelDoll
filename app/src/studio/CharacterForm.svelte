@@ -9,7 +9,7 @@
 	import DirectionCompass from './DirectionCompass.svelte';
 	import DirectionPresets from './DirectionPresets.svelte';
 	import { app } from '../lib/app.svelte.ts';
-	import { characterEnhanceInput } from './enhanceCharacter.ts';
+	import { characterEnhanceInput, enhancedDetails } from './enhanceCharacter.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import { Check, ChevronRight } from './icons.ts';
 	import PromptField from './PromptField.svelte';
@@ -18,7 +18,7 @@
 	import { displayDirectionShort } from './displayDirection.ts';
 	import { isHorizontalFacing, sideFacingAvailable } from '../lib/rig/sideFacing.ts';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { message as notice, type Message } from '../lib/message.ts';
+	import type { Message } from '../lib/message.ts';
 	import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
 	import {
 		autoFrame,
@@ -198,17 +198,6 @@
 	const enhanceBlocked = $derived(
 		referenceLoading || !validBodySize(d.body) || d.prompt.length > 2000
 	);
-	function acceptDetails(enhanced: string): string | Message {
-		// The enhancer sees the whole appearance. Its prose improves Details; selected hints remain authoritative.
-		const parsed = { ...d };
-		readPrompt(parsed, enhanced);
-		for (const key of TRAIT_KEYS) writeTrait(parsed, key, UNSET);
-		if (!parsed.details.trim()) return notice('create.form.noDetails');
-		const candidate = { ...d };
-		writeDetails(candidate, parsed.details);
-		if (candidate.prompt.length > 2000) return notice('create.form.tooLong');
-		return parsed.details;
-	}
 	function edited() {
 		message = '';
 	}
@@ -303,7 +292,7 @@
 							readPrompt(d, saved);
 						}}
 						spec={detailsSpec}
-						accept={acceptDetails}
+						accept={(enhanced) => enhancedDetails(d, enhanced)}
 						activity={{ scope: `${enhanceScope}:details`, label: 'Enhance character prompt' }}
 						maxOutput={2000}
 						enhanceDisabled={enhanceBlocked}

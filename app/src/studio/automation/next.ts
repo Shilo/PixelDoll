@@ -342,6 +342,29 @@ function itemSteps(
 	];
 }
 
+/** Enhanced text goes to the tool it was written for, priced with a dry run once the user agrees to it. */
+function enhanced(input: Data, data: Data): NextStep[] {
+	const text = str(data.enhancedText);
+	const target = isData(data.usedFor) ? data.usedFor : undefined;
+	const tool = str(target?.tool);
+	const field = str(target?.field);
+	if (data.outcome !== 'enhanced' || !text || !tool || !field) return [];
+	const characterId = str(input.characterId);
+	const slot = str(input.slot);
+	return [
+		{
+			tool,
+			why: 'If the user wants the enhanced text, price the generation with it. Add the other arguments that tool needs.',
+			args: {
+				...(characterId ? { characterId } : {}),
+				...(tool === 'create_item' && slot ? { slot } : {}),
+				[field]: text,
+				dryRun: true
+			}
+		}
+	];
+}
+
 function paid(tool: string, input: Data, data: Data, has: (tool: string) => boolean): NextStep[] {
 	const activityId = str(data.activityId);
 	if (activityId)
@@ -1022,6 +1045,8 @@ export function nextSteps(
 	else if (tool === 'inspect_character') steps = character(data, delivery);
 	else if (tool === 'export_character') steps = exported(data, characterId);
 	else if (PAID.has(tool)) steps = paid(tool, input, data, has);
+	else if (tool === 'enhance_prompt')
+		steps = typeof data.outcome === 'string' ? enhanced(input, data) : paid(tool, input, data, has);
 	else if (tool === 'get_activity') steps = activity(data, has, delivery);
 	else if (tool === 'request_operation_control' && data.outcome === 'review')
 		steps = activity({ agentWork: [data] }, has, delivery);
