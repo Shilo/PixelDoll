@@ -1812,6 +1812,55 @@ describe('desktop paid tools', () => {
 		expect(visible?.quiet).toBeUndefined();
 	});
 
+	test('a quiet prompt still asks in the AI app, without a notification', async () => {
+		for (let i = 0; i < 2; i++) {
+			const id = await request('client-a', 5);
+			const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 301_000);
+			try {
+				expect(answerApproval(id, true)).toBe(true);
+			} finally {
+				clock.mockRestore();
+			}
+			await vi.waitFor(async () =>
+				expect((await paidBudget('client-a')).request).toMatchObject({ answer: 'timeout' })
+			);
+		}
+		const invoke = vi.fn(async (command: string) =>
+			command === 'desktop_build'
+				? { rendererGeneration: 1 }
+				: command === 'desktop_session_active'
+					? true
+					: { automatic: false, hostLimit: 20, hostUsedToday: 0 }
+		);
+		Object.assign(window, { __TAURI__: { core: { invoke } } });
+		vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
+		const caller = signal();
+		const raise = vi.fn();
+		const notify = vi.fn(async () => {});
+		bindContext(caller, {
+			transport: 'desktop',
+			session: 'client-a',
+			modes: ['form'],
+			raise,
+			notify,
+			preferences: async () => ({
+				answerInAiApp: true,
+				confirmInChat: false,
+				notify: true,
+				chat: { requestLimit: 10, limit: 30, usedToday: 0, irreversible: 'never' }
+			})
+		});
+		void paidTools.request_budget({ generations: 5, purpose: 'Draw a knight' }, caller, 'client-a');
+		await vi.waitFor(() => expect(raise).toHaveBeenCalledOnce());
+		expect(visible).toMatchObject({ quiet: true, silent: true });
+		// Canceled in a headless AI app, it falls back to the window, still without a notification.
+		raise.mock.calls[0][0].answer({ [APPROVE_FIELD]: { action: 'cancel' } }, 'form');
+		await vi.waitFor(() => expect(visible).toMatchObject({ quiet: true, silent: true }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(notify).not.toHaveBeenCalled();
+		answerApproval(visible!.id, false);
+	});
+
 	test('canceling the native call closes its pending approval and prevents a late grant', async () => {
 		const controller = new AbortController();
 		await paidTools.request_budget(
@@ -2280,6 +2329,8 @@ describe('desktop paid tools', () => {
 				})
 		);
 		const args = { details: 'A green knight', requestId: fixtureId(407) };
+		// Priced before the first start, as a client that reconnects mid-run already holds a quote.
+		const reviewed = await quoted('create_character', { ...args, requestId: fixtureId(427) });
 		const first = await paidTools.create_character(args, signal(), 'client-a');
 		try {
 			const { activityId } = first.data as { activityId: string };
@@ -2297,13 +2348,23 @@ describe('desktop paid tools', () => {
 			expect(refusal).not.toHaveProperty('quote');
 			expect(await carriedFrom('client-b')).toBe(5);
 			expect(fixture.start).toHaveBeenCalledOnce();
-			const reviewed = await quoted('create_character', { ...args, requestId: fixtureId(426) });
+			// A reconnected client cannot replay the earlier requestId, so a quoted start must not buy it again either.
+			const { data: dry } = await paidTools.create_character(
+				{ ...args, requestId: fixtureId(426), dryRun: true },
+				signal(),
+				'client-b'
+			);
+			expect(dry).toMatchObject({
+				existingActivityId: activityId,
+				nextAction: expect.stringMatching(/wait until/)
+			});
+			expect(dry).not.toHaveProperty('quote');
 			await expect(
 				paidTools.create_character(reviewed, signal(), 'client-b')
 			).resolves.toMatchObject({
-				data: { started: true }
+				data: { started: false, status: 'already_started', existingActivityId: activityId }
 			});
-			expect(fixture.start).toHaveBeenCalledTimes(2);
+			expect(fixture.start).toHaveBeenCalledOnce();
 		} finally {
 			finish();
 		}

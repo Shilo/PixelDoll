@@ -259,22 +259,18 @@ export function askApproval(
 		const prompt = pending;
 		const open = () => !settled && pending === prompt;
 		const report = (route: Route) => context?.routed?.(route);
-		// The user is away: wait in the window without a notification or focus until they answer one.
-		if (approval.quiet) {
-			approval.silent = true;
-			publish();
-			report({ answer: 'window' });
-			return;
-		}
+		// The user may be away: the AI app and chat still ask, but nothing notifies or takes focus until they answer one.
+		const quiet = approval.quiet === true;
 		// A call with no way to ask outside the window shows the window prompt at once, exactly as before.
 		if (!context?.preferences && (approval.windowOnly || !mayAskInAiApp(signal))) {
+			if (quiet) approval.silent = true;
 			publish();
 			report({ answer: 'window' });
 			return;
 		}
 		const toWindow = (refused?: string) => {
 			if (!open()) return;
-			approval.silent = false;
+			approval.silent = quiet;
 			publish();
 			report({ answer: 'window', ...(refused && { refused }) });
 		};
@@ -283,7 +279,7 @@ export function askApproval(
 			const route = await outsideAiApp(approval, signal, context);
 			if (!open()) return;
 			// Asked elsewhere, the window still shows the prompt as a second place to answer, without taking focus.
-			if (route.answer === 'window') {
+			if (route.answer === 'window' || (quiet && route.answer === 'notification')) {
 				toWindow(route.refused);
 				return;
 			}

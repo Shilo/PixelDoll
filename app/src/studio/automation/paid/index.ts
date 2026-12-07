@@ -1402,7 +1402,7 @@ async function waitForStart(options: {
 }
 
 const ALREADY_STARTED =
-	'This exact request already started. Follow it with get_activity and existingActivityId.';
+	'This exact request already started. Follow it with get_activity and existingActivityId; to buy another copy, wait until this one finishes.';
 
 /** The newest receipt for the same kind and arguments (from any connection) that is running, lost, or finished in the
  *  last 30 minutes. Its requestId is offered only where a start with it replays the receipt instead of buying again. */
@@ -1426,8 +1426,7 @@ async function startedEarlier(fingerprint: string, owner: string) {
 				existingActivityId: current.activityId,
 				pendingReceipt,
 				status: 'already_finished',
-				nextAction: ALREADY_FINISHED,
-				own: row.owner === owner
+				nextAction: ALREADY_FINISHED
 			};
 		const replays = !!row.requestId && (row.owner === owner || row.replayByRequestId === true);
 		return {
@@ -1435,8 +1434,7 @@ async function startedEarlier(fingerprint: string, owner: string) {
 			pendingReceipt,
 			...(replays && { requestId: row.requestId }),
 			status: 'already_started',
-			nextAction: ALREADY_STARTED,
-			own: row.owner === owner
+			nextAction: ALREADY_STARTED
 		};
 	}
 	return undefined;
@@ -1669,10 +1667,10 @@ function handler(
 			throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
 		// A client that lost a start reply and prices the same request again must follow that start, not buy it twice.
 		const earlierStart = await startedEarlier(fingerprint, owner);
-		const { status: duplicateStatus, own, ...pending } = earlierStart ?? { own: false };
-		// This connection's own identical start is still running, so its reply was likely lost: only replaying its
-		// requestId follows it. A quote would let a new requestId buy it again; a second copy waits until it finishes.
-		const ownRunning = duplicateStatus === 'already_started' && own === true;
+		const { status: duplicateStatus, ...pending } = earlierStart ?? {};
+		// An identical start is still running, often one whose reply was lost or that a reconnect cannot replay: a quote
+		// would let a new requestId buy it again, so a second copy waits until it finishes.
+		const running = duplicateStatus === 'already_started';
 		checkAbort(signal);
 		const revision = getKeyRevision();
 		const result = await prepare(args, signal);
@@ -1710,9 +1708,9 @@ function handler(
 				data: {
 					started: false,
 					dryRun: true,
-					...(ownRunning ? estimate : price),
+					...(running ? estimate : price),
 					...pending,
-					...(duplicateStatus !== 'already_started' && { requestId: crypto.randomUUID() }),
+					...(!running && { requestId: crypto.randomUUID() }),
 					...(!singleUse && { budget }),
 					...(guidance && { modelGuidance: modelGuidance(kind, plan.price, singleUse, result) })
 				}
@@ -1727,7 +1725,7 @@ function handler(
 			}
 		}
 		const reviewed = args.expectedQuote === quote;
-		if (duplicateStatus && (!reviewed || ownRunning))
+		if (duplicateStatus && (!reviewed || running))
 			return { data: { ...estimate, started: false, status: duplicateStatus, ...pending } };
 		const refused = priceRefusal(args, price, plan.maximum, scope);
 		if (refused) return refused;
