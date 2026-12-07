@@ -15,7 +15,7 @@ import * as evidence from '../../src/studio/automation/evidence.ts';
 import { livePreferences, LIVE_KEY } from '../../src/studio/experience/liveSettings.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 import { withoutDefaults } from '../../src/studio/automation/presentResult.ts';
-import type { Json } from '../../src/studio/automation/contract.ts';
+import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
 import { missingCoverage } from '../../src/studio/automation/freeTools.ts';
 import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { store } from '../../src/studio/state.svelte.ts';
@@ -113,7 +113,15 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadOutfitZip: downloadOutfit,
 	exportSource
 }));
-vi.mock('../../src/studio/automation/paid/index.ts', () => ({ paidActivity, paidBudget }));
+const paidTools = vi.hoisted(() => ({
+	cancel_operation: vi.fn(),
+	request_operation_control: vi.fn()
+}));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({
+	paidActivity,
+	paidBudget,
+	paidTools
+}));
 vi.mock('../../src/studio/outfitActions.svelte.ts', () => ({ removeOutfit }));
 const saveCopy = vi.hoisted(() => vi.fn());
 vi.mock('../../src/studio/create.ts', () => ({
@@ -2298,4 +2306,34 @@ test('the overview topic enum names every recipe and nothing else', () => {
 		'unavailable',
 		'studioOnly'
 	]);
+});
+
+test('a decision on work an earlier connection started asks for control itself, then decides', async () => {
+	const args = { activityId: 'paid:earlier', characterId: doc.id };
+	const control = { tool: 'request_operation_control', why: 'Ask.', args };
+	paidTools.cancel_operation
+		.mockRejectedValueOnce(new AgentError('No matching operation.', 'not_found', [control]))
+		.mockResolvedValueOnce({ data: { canceled: true } });
+	paidTools.request_operation_control.mockResolvedValueOnce({ data: { control: 'granted' } });
+	const signal = new AbortController().signal;
+	await expect(
+		callTool('cancel_operation', { activityId: 'paid:earlier' }, signal, 'client-b', 'Agent B')
+	).resolves.toMatchObject({ data: { canceled: true } });
+	expect(paidTools.request_operation_control).toHaveBeenCalledExactlyOnceWith(
+		args,
+		expect.any(AbortSignal),
+		'client-b',
+		'Agent B'
+	);
+	// A declined control prompt is the answer: the decision is not tried again.
+	paidTools.cancel_operation.mockRejectedValueOnce(
+		new AgentError('No matching operation.', 'not_found', [control])
+	);
+	paidTools.request_operation_control.mockRejectedValueOnce(
+		new AgentError('The user declined.', 'needs_user')
+	);
+	await expect(
+		callTool('cancel_operation', { activityId: 'paid:earlier' }, signal, 'client-b', 'Agent B')
+	).rejects.toThrow('The user declined.');
+	expect(paidTools.cancel_operation).toHaveBeenCalledTimes(3);
 });

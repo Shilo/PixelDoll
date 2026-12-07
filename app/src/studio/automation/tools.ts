@@ -177,7 +177,7 @@ export async function callTool(
 		if (delivery === 'folder') input.delivery = 'folder';
 		else if (name !== 'export_character') input.delivery = 'picker';
 	}
-	const run = async (signal: AbortSignal) => {
+	const once = async (signal: AbortSignal) => {
 		// Read-only tools may finish or receive a retryable error during a page reload.
 		const finish =
 			isDesktop() && tool.annotations.readOnlyHint !== true && !RELOADS_STUDIO.has(name)
@@ -207,6 +207,32 @@ export async function callTool(
 			throw refusal;
 		} finally {
 			finish?.();
+		}
+	};
+	const run = async (signal: AbortSignal) => {
+		try {
+			return await once(signal);
+		} catch (error) {
+			// A decision on work this AI app started before reconnecting raises the control approval itself, instead of
+			// a separate request_operation_control round trip, then decides once more under the user's answer.
+			const control = error instanceof AgentError ? error.next?.[0] : undefined;
+			if (
+				control?.tool !== 'request_operation_control' ||
+				name === 'request_operation_control' ||
+				tool.annotations.readOnlyHint === true ||
+				!has('request_operation_control')
+			)
+				throw error;
+			await dispatchTool(
+				'request_operation_control',
+				control.args ?? {},
+				signal,
+				session,
+				clientName,
+				transport,
+				delivery
+			);
+			return once(signal);
 		}
 	};
 	if (!waitsForUser(name, input)) return run(signal);
