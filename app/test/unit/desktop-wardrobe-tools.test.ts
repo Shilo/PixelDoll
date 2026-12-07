@@ -231,9 +231,12 @@ test('edit_item moves an item only to a slot Studio offers and surfaces a refuse
 test('favorites and layer rules show in inspect_character, with category settings and the description', async () => {
 	await callTool('edit_item', { characterId, itemId: 'cape_red', favorite: true }, signal);
 	itemOf('helmet_steel').hides = ['hair'];
+	const summary = await callTool('inspect_character', { characterId, detail: 'full' }, signal);
+	expect(summary.data).toMatchObject({ description: 'A knight in steel' });
 	const items = await callTool('inspect_character', { characterId, section: 'items' }, signal);
+	// A section page carries only its rows; the summary holds the header.
+	expect(items.data).not.toHaveProperty('description');
 	expect(items.data).toMatchObject({
-		description: 'A knight in steel',
 		items: expect.arrayContaining([
 			expect.objectContaining({ id: 'cape_red', favorite: true, hides: [], hiddenBy: [] }),
 			expect.objectContaining({ id: 'helmet_steel', favorite: false, hides: ['hair'] })

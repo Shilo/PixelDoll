@@ -1974,7 +1974,12 @@ test('character summary points to detailed sections without embedding their rows
 	expect(data).toMatchObject({
 		id: doc.id,
 		sections: { categories: expect.any(Number) },
-		clips: expect.any(Array)
+		clips: expect.any(Array),
+		// Slot ids and item ids are enough to create or wear an item without a detail full read.
+		slots: expect.arrayContaining(['head']),
+		items: expect.arrayContaining([
+			expect.objectContaining({ id: expect.any(String), slot: expect.any(String) })
+		])
 	});
 	expect(data).not.toHaveProperty('categories');
 	expect(data).not.toHaveProperty('mountSeatOffsets');

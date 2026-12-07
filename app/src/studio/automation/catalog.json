@@ -1810,7 +1810,7 @@
 				},
 				"slot": {
 					"type": "string",
-					"description": "Category slot id from inspect_character section categories. Held items: main_hand is the right hand (sword, axe, staff); off_hand is the left hand (bow, shield, lantern). A two-handed item goes in the hand that grips it: a great sword in main_hand, a bow in off_hand.",
+					"description": "Slot id from inspect_character slots (hiddenSlots need edit_slot show). Held items: main_hand is the right hand (sword, axe, staff); off_hand is the left hand (bow, shield, lantern). A two-handed item goes in the hand that grips it: a great sword in main_hand, a bow in off_hand.",
 					"maxLength": 60
 				},
 				"prompt": {
@@ -3712,7 +3712,7 @@
 				},
 				"slot": {
 					"type": "string",
-					"description": "Category slot id from inspect_character section categories.",
+					"description": "Slot id from inspect_character slots (hiddenSlots need edit_slot show).",
 					"minLength": 1,
 					"maxLength": 100
 				},

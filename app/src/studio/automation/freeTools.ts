@@ -549,6 +549,21 @@ export function categorySummary(m: Project['manifest'], cat: Category, outfit: P
 	};
 }
 
+const CONCISE_ITEMS = 30;
+
+/** The slot ids and saved wardrobe items a summary lists; section categories and items hold the details. */
+function conciseWardrobe(m: Project['manifest']): Record<string, Json> {
+	const cats = categories(m);
+	const hiddenSlots = cats.filter(({ hidden }) => hidden).map(({ key }) => key);
+	const items = m.items.filter((it) => it.id !== m.rig.baseItem && !it.variantOf);
+	return {
+		slots: cats.filter(({ hidden }) => !hidden).map(({ key }) => key),
+		...(hiddenSlots.length && { hiddenSlots }),
+		items: items.slice(0, CONCISE_ITEMS).map(({ id, name, slot }) => ({ id, name, slot })),
+		...(items.length > CONCISE_ITEMS && { itemsTruncated: true })
+	};
+}
+
 const INSPECT_PAGE_ROWS = 50;
 // Reserve space for the rig facts, evidence metadata and the MCP response envelope.
 const INSPECT_PAGE_BYTES = 32 * 1024;
@@ -862,46 +877,60 @@ export const freeTools: Record<string, ToolHandler> = {
 					})
 				}
 			: null;
-		const data: Record<string, Json> = {
-			id: c.id,
-			name: m.name,
-			...(full && { exportId: savedCharacterExportId(c.id, m.name, m.exportId) }),
-			open: c.open,
-			...(full && {
-				history:
-					c.open && doc.id === c.id && !openingProjectId()
-						? { undo: historyStep(doc.undo), redo: historyStep(doc.redo), busy: historyBusy() }
-						: null
-			}),
-			editable: isEditableCharacter(c.id),
-			// The appearance text new Moves describe the body with; edit_identity description changes it.
-			...(full && { description: record ? (characterLooks(record) ?? null) : null }),
-			frame: m.rig.cell,
-			view: m.rig.view ?? null,
-			directions: m.rig.directions.map((d) => ({
-				id: d.id,
-				...(full || d.mirrorOf ? { mirrorOf: d.mirrorOf ?? null } : {})
-			})),
-			// Every view render_frames can show: these move ids in these directions.
-			...(full
-				? { clipIds: m.rig.animations.map((a) => a.id) }
+		// A section page is a follow-up read: the summary it came from already carries the header.
+		const data: Record<string, Json> =
+			args.section !== undefined
+				? { id: c.id, ...sections.result() }
 				: {
-						clips: m.rig.animations.map((a) => ({ id: a.id, frames: a.cells, kind: clipKind(a) })),
-						worn: Object.fromEntries(
-							Object.entries(c.outfit).filter(([slot, item]) => item && slot !== 'body')
-						)
-					}),
-			...(full && {
-				mountSeatOffsets: DIRECTIONS.flatMap((direction) => {
-					const offset = availableMountSeat(m.rig, direction);
-					return offset ? [{ direction, ...offset }] : [];
-				}),
-				swatches: Object.keys(SWATCHES)
-			}),
-			addMove: moveAvailability,
-			rigSetup,
-			...sections.result()
-		};
+						id: c.id,
+						name: m.name,
+						...(full && { exportId: savedCharacterExportId(c.id, m.name, m.exportId) }),
+						open: c.open,
+						...(full && {
+							history:
+								c.open && doc.id === c.id && !openingProjectId()
+									? {
+											undo: historyStep(doc.undo),
+											redo: historyStep(doc.redo),
+											busy: historyBusy()
+										}
+									: null
+						}),
+						editable: isEditableCharacter(c.id),
+						// The appearance text new Moves describe the body with; edit_identity description changes it.
+						...(full && { description: record ? (characterLooks(record) ?? null) : null }),
+						frame: m.rig.cell,
+						view: m.rig.view ?? null,
+						directions: m.rig.directions.map((d) => ({
+							id: d.id,
+							...(full || d.mirrorOf ? { mirrorOf: d.mirrorOf ?? null } : {})
+						})),
+						// Every view render_frames can show: these move ids in these directions.
+						...(full
+							? { clipIds: m.rig.animations.map((a) => a.id) }
+							: {
+									clips: m.rig.animations.map((a) => ({
+										id: a.id,
+										frames: a.cells,
+										kind: clipKind(a)
+									})),
+									worn: Object.fromEntries(
+										Object.entries(c.outfit).filter(([slot, item]) => item && slot !== 'body')
+									),
+									// Slot ids and saved items, so create_item and wear_items need no detail full read.
+									...conciseWardrobe(m)
+								}),
+						...(full && {
+							mountSeatOffsets: DIRECTIONS.flatMap((direction) => {
+								const offset = availableMountSeat(m.rig, direction);
+								return offset ? [{ direction, ...offset }] : [];
+							}),
+							swatches: Object.keys(SWATCHES)
+						}),
+						addMove: moveAvailability,
+						rigSetup,
+						...sections.result()
+					};
 		if (args.images !== true) return { data };
 		checkAbort(signal);
 		const move = moveOf(p, args.clipId);
