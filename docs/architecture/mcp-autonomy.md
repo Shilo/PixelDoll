@@ -141,6 +141,8 @@ The catalog has **114 tool definitions**. Read the [machine-readable input schem
 
 ## Current workflow coverage
 
+Every remaining gap, the reason given for it and whether it holds is in [what AI apps cannot do yet, and why](mcp-gaps.md).
+
 Each app area lists its shipped tools and the gaps that remain. The authoritative gap list is [`studioOnly.ts`](../../app/src/studio/automation/studioOnly.ts), which `pixeldoll_overview` and paid dry runs return so an agent tells the user instead of substituting another tool, plus the **Integration needed** table in the [setup guide](../agent-integration.md#tool-coverage). Known deferrals are listed after the table.
 
 | App area                                     | Shipped tools                                                                                                                                                                                                                                                                                                                                                                                                          | Remaining gaps                                                                                                                                                             |
