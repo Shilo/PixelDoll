@@ -57,7 +57,13 @@ import {
 } from '../wardrobeVisibility.svelte.ts';
 import type { MountLegMode } from '../experience/mountLegs.ts';
 import { setMountLegs, setShowMount } from '../experience/riderPose.ts';
-import { customize, experience } from '../experience/state.svelte.ts';
+import {
+	customize,
+	experience,
+	setMode,
+	sharedZoom,
+	type WorldMode
+} from '../experience/state.svelte.ts';
 import { ready } from './activity.ts';
 import {
 	AgentError,
@@ -467,10 +473,18 @@ export const settingsTools: Record<string, ToolHandler> = {
 		await ready(signal);
 		const id = String(args.characterId);
 		if (id !== doc.id || !store.project) throw notOpenCharacter(id);
+		const mode = (args.mode as WorldMode | undefined) ?? 'preview';
+		if (
+			mode !== 'preview' &&
+			['clipId', 'frame', 'playing', 'allDirections'].some((key) => args[key] !== undefined)
+		)
+			throw new AgentError(
+				'clipId, frame, playing and allDirections choose what Preview shows. Play shows the Play actions: render_play_sequence draws them.'
+			);
 		const { animations, directions } = store.project.manifest.rig;
 		const clipId = (args.clipId as string | undefined) ?? ui.anim;
 		const clip = animations.find((a) => a.id === clipId);
-		if (!clip)
+		if (mode === 'preview' && !clip)
 			throw new AgentError(
 				`No Move or State "${clipId}". inspect_character lists clipIds.`,
 				'not_found'
@@ -481,26 +495,50 @@ export const settingsTools: Record<string, ToolHandler> = {
 				`No direction "${direction}". This character has: ${directions.map((d) => d.id).join(', ')}.`,
 				'not_found'
 			);
+		if (args.frame !== undefined && !clip!.frames.some((f) => f.cell === args.frame))
+			throw new AgentError(`Frame ${args.frame} is not in ${clip!.id} (0 to ${clip!.cells - 1}).`);
 		checkAbort(signal);
-		if (experience.screen !== 'studio' || experience.mode !== 'preview') customize();
-		if (args.frame !== undefined) {
-			const cell = args.frame as number;
-			if (!clip.frames.some((f) => f.cell === cell))
-				throw new AgentError(`Frame ${cell} is not in ${clip.id} (0 to ${clip.cells - 1}).`);
-			showFrame(clip.id, direction, cell);
-		} else {
-			if (clip.id !== ui.anim) ui.frame = 0;
-			ui.anim = clip.id;
+		if (experience.screen !== 'studio') customize();
+		if (experience.mode !== mode) setMode(mode);
+		if (mode !== 'preview') ui.dir = direction;
+		else if (args.frame !== undefined) showFrame(clip!.id, direction, args.frame as number);
+		else {
+			if (clip!.id !== ui.anim) ui.frame = 0;
+			ui.anim = clip!.id;
 			ui.dir = direction;
 			ui.all = false;
 			if (args.playing !== undefined) ui.playing = args.playing as boolean;
 		}
+		if (args.allDirections !== undefined) ui.all = args.allDirections as boolean;
+		if (args.zoom !== undefined) {
+			// A multiple of the view's fit, kept within the bounds the zoom controls step through.
+			const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
+			if (args.zoom !== null && !fit)
+				throw new AgentError(
+					'The view has not been drawn yet. Try again in a moment.',
+					'not_ready'
+				);
+			const zoom = sharedZoom('studio', fit);
+			experience.sceneZoom =
+				args.zoom === null
+					? null
+					: Math.min(zoom.max, Math.max(zoom.min, (args.zoom as number) * fit));
+		}
+		const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
 		return {
 			data: {
 				characterId: id,
-				clipId: ui.anim,
+				mode,
 				direction: ui.dir,
-				playing: ui.playing
+				...(mode === 'preview' && {
+					clipId: ui.anim,
+					playing: ui.playing,
+					allDirections: ui.all
+				}),
+				zoom:
+					experience.sceneZoom === null || !fit
+						? null
+						: Math.round((experience.sceneZoom / fit) * 100) / 100
 			}
 		};
 	},

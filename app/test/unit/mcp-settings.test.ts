@@ -20,10 +20,18 @@ const s = vi.hoisted(() => ({
 	ui: { theme: 'dark', anim: 'walk', dir: 'south', frame: 0, playing: true, all: true },
 	doc: { id: 'rig-a' },
 	store: { project: null as unknown },
-	experience: { screen: 'studio', mode: 'preview', testMount: false, mountLegs: 'far' },
+	experience: {
+		screen: 'studio',
+		mode: 'preview',
+		testMount: false,
+		mountLegs: 'far',
+		sceneZoom: null as number | null,
+		zoomFits: { studio: 2, preview: 2, topdown: 0, side: 0 }
+	},
 	setTheme: vi.fn(() => true),
 	showFrame: vi.fn(),
 	customize: vi.fn(),
+	setMode: vi.fn((mode: string) => (s.experience.mode = mode)),
 	resetSettings: vi.fn(async () => [] as string[]),
 	saveCreation: vi.fn(() => true),
 	saveExport: vi.fn(),
@@ -67,7 +75,9 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 }));
 vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: s.experience,
-	customize: s.customize
+	customize: s.customize,
+	setMode: s.setMode,
+	sharedZoom: (_screen: string, fit: number) => ({ min: 1, max: 4 * fit })
 }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({
 	audioPreferences: () => ({
@@ -342,6 +352,19 @@ test('set_view shows a frame of the open character in Preview', async () => {
 	);
 	await call('set_view', { characterId: 'rig-a', clipId: 'walk', direction: 'east', frame: 2 });
 	expect(s.showFrame).toHaveBeenCalledWith('walk', 'east', 2);
+	// Every direction side by side, zoomed to twice the fit within Studio's bounds.
+	const { data } = await call('set_view', { characterId: 'rig-a', allDirections: true, zoom: 2 });
+	expect(data).toMatchObject({ mode: 'preview', allDirections: true, zoom: 2 });
+	expect(s.ui.all).toBe(true);
+	expect(s.experience.sceneZoom).toBe(4);
+	// A Play view takes the starting facing; Preview's choices are refused there.
+	await expect(
+		call('set_view', { characterId: 'rig-a', mode: 'side', clipId: 'walk' })
+	).rejects.toThrow('render_play_sequence');
+	const side = await call('set_view', { characterId: 'rig-a', mode: 'side', direction: 'east' });
+	expect(s.setMode).toHaveBeenCalledWith('side');
+	expect(side.data).toMatchObject({ mode: 'side', direction: 'east' });
+	s.experience.mode = 'preview';
 });
 
 test('get_problem_report needs a failed request', async () => {

@@ -96,8 +96,26 @@ function withoutPicker(tool: CatalogTool): CatalogTool {
 	};
 }
 
+/** render_play_sequence where nothing can save its GIF: frames only. */
+function framesOnly(tool: CatalogTool): CatalogTool {
+	const {
+		delivery: _delivery,
+		requestId: _requestId,
+		...properties
+	} = tool.inputSchema.properties ?? {};
+	return {
+		...tool,
+		inputSchema: {
+			...tool.inputSchema,
+			properties: { ...properties, output: { ...properties.output, enum: ['frames'] } }
+		}
+	};
+}
+
 function withoutNativeDelivery({ annotations, ...tool }: CatalogTool): CatalogTool {
 	const { desktop: _desktop, ...publicAnnotations } = annotations;
+	if (tool.name === 'render_play_sequence')
+		return framesOnly({ ...tool, annotations: publicAnnotations });
 	if (REFERENCE_TOOLS.has(tool.name))
 		return withoutReferenceZip({ ...tool, annotations: publicAnnotations });
 	if (tool.name === 'choose_paid_option')
@@ -211,6 +229,12 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean, b
 		.map((tool) => {
 			if (savedFiles.has(tool.name))
 				return save && folder && replay ? tool : withDeliveries(tool, save, folder, replay);
+			if (tool.name === 'render_play_sequence')
+				return save && folder && replay
+					? tool
+					: save || folder
+						? withDeliveries(tool, save, folder, replay)
+						: framesOnly(tool);
 			if (tool.name === 'create_character')
 				return canUseIntakeFolder(nativeImport)
 					? {

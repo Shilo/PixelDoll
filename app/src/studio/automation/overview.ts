@@ -90,7 +90,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 				'get_project_folder -> plan_project_folder_publish -> publish_project_folder planId. manage_project_folder linkedAt: auto_on or auto_off, keep_conflicts or replace_conflicts, adopt_matching or leave_matching, release_kept, unlink (replace and unlink need the user to approve). Linking or Reconnect: open_studio project-folder'
 		}),
 		...(has('set_play_role') && {
-			play: 'set_play_role characterId (alone reads the choices): role with clipId, ridingPose, walkWhileAttacking, waist -> render_frames playRole or mounted true to see it. set_view shows the user a move, direction or frame in Preview'
+			play: 'set_play_role characterId (alone reads the choices): role with clipId, ridingPose, walkWhileAttacking, waist -> render_frames playRole or mounted true to see it; render_play_sequence mode and steps (walk east, jump, attack) to see it play. set_view shows the user a move, direction, frame or a Play view (mode)'
 		}),
 		...(has('edit_frame_pixels') && {
 			pixels:
