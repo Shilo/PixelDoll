@@ -6,6 +6,7 @@ mod agent_import;
 mod commands;
 mod i18n;
 mod native_update;
+mod notify;
 mod oauth_link;
 mod spending;
 
@@ -82,10 +83,12 @@ fn main() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(i18n::Language::new())
         .manage(agent_export::ExportFolders::default())
         .manage(agent_import::ImportFolder::default())
         .manage(oauth_link::PendingCallback::default())
+        .manage(notify::Questions::default())
         .invoke_handler(tauri::generate_handler![
             commands::desktop_build,
             commands::desktop_next,
@@ -121,9 +124,11 @@ fn main() {
             agent_import::desktop_choose_import_folder,
             agent_import::desktop_remove_import_folder,
             agent_import::desktop_read_agent_zip,
-            agent_import::desktop_check_import_grant
+            agent_import::desktop_check_import_grant,
+            notify::desktop_notify
         ])
         .setup(move |app| {
+            notify::listen(app.handle());
             match own_profile(app) {
                 Ok(profile) => app.manage(profile),
                 Err(error) => {

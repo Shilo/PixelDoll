@@ -35,6 +35,7 @@ fn main() {
         "desktop_remove_import_folder",
         "desktop_read_agent_zip",
         "desktop_check_import_grant",
+        "desktop_notify",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("Build PixelDoll desktop command manifest");

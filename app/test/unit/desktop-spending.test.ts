@@ -81,7 +81,9 @@ test('closing an automatic grant waits for both in-flight operations and settles
 				usedToday: 5,
 				approvedToday: 5,
 				hostLimit: 200,
-				hostUsedToday: 0
+				hostUsedToday: 0,
+				chat: { requestLimit: 10, limit: 30, usedToday: 0, irreversible: 'recoverable' },
+				notify: true
 			},
 			approve: vi.fn(),
 			cancel: vi.fn(),

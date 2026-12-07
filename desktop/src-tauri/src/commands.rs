@@ -50,10 +50,19 @@ pub fn desktop_build(app: AppHandle) -> Value {
         "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
-        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "agent-export-folder", "agent-export-replay", "agent-import-folder", "agent-backup-folder", "agent-export-media", "agent-backup-archive", "oauth-deep-link", "agent-elicitation"],
+        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "agent-export-folder", "agent-export-replay", "agent-import-folder", "agent-backup-folder", "agent-export-media", "agent-backup-archive", "oauth-deep-link", "agent-elicitation", "agent-answer-routes"],
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })
+}
+
+/// Lists `confirm_request` only for the AI apps whose owner lets them confirm in chat. Without the journal, none.
+fn sync_chat_clients(spending: &crate::spending::Spending, broker: &Broker) {
+    let clients = spending.chat_clients().unwrap_or_else(|error| {
+        eprintln!("PixelDoll could not read which AI apps confirm in chat: {error}");
+        Vec::new()
+    });
+    broker.set_chat_clients(clients);
 }
 
 impl Desktop {
@@ -113,6 +122,9 @@ impl Desktop {
                 None
             }
         };
+        if let Some(broker) = &broker {
+            sync_chat_clients(&spending, broker);
+        }
         Ok(Self {
             broker,
             spending: Arc::new(spending),
@@ -536,6 +548,8 @@ pub async fn desktop_spending(
             Action::Status
             | Action::Settings { .. }
             | Action::HostSettings { .. }
+            | Action::ChatSettings { .. }
+            | Action::NotifySettings { .. }
             | Action::Client { .. } => {}
             Action::Request { .. } | Action::Verify { .. } if current && session_active() => {}
             Action::Manual { .. } if current => {}
@@ -550,13 +564,22 @@ pub async fn desktop_spending(
                     .is_some_and(|broker| broker.take_host_answer(id, continuation))
             })
         };
-        spending.dispatch(
+        // Which AI apps may confirm in chat changes only through these, so the broker's listing follows them.
+        let chat_changed = matches!(
+            action,
+            Action::Client { .. } | Action::Request { .. } | Action::Reset { .. }
+        );
+        let result = spending.dispatch(
             action,
             session.as_deref(),
             Some(*generation),
             session_active,
             host_attested,
-        )
+        );
+        if chat_changed && let Some(broker) = &broker {
+            sync_chat_clients(&spending, broker);
+        }
+        result
     })
     .await
     .map_err(|_| "spending_unavailable")?

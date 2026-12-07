@@ -234,6 +234,10 @@ async function dispatchTool(
 		const { getActivity } = await import('./activity.ts');
 		return getActivity(input, signal, session);
 	}
+	if (name === 'confirm_request') {
+		const { confirmRequest } = await import('./confirmRequest.ts');
+		return confirmRequest(input, signal, session);
+	}
 	if (name === 'import_local_character') {
 		const { importLocalCharacter } = await import('./localImport.ts');
 		checkAbort(signal);

@@ -9,6 +9,8 @@
 	const id = $props.id();
 	let status = $state.raw<SpendingStatus>();
 	let limitInput = $state('');
+	let chatRequestInput = $state('');
+	let chatLimitInput = $state('');
 	let problem = $state<'answersLoadFailed' | 'answersSaveFailed'>();
 	const locked = $derived(disabled || problem === 'answersLoadFailed');
 	let writes = Promise.resolve();
@@ -21,6 +23,10 @@
 			});
 			if (!status || parseDailyLimit(limitInput) === status.hostLimit)
 				limitInput = formatDailyLimit(updated.hostLimit);
+			if (!status || parseDailyLimit(chatRequestInput) === status.chat.requestLimit)
+				chatRequestInput = formatDailyLimit(updated.chat.requestLimit);
+			if (!status || parseDailyLimit(chatLimitInput) === status.chat.limit)
+				chatLimitInput = formatDailyLimit(updated.chat.limit);
 			status = updated;
 			if (problem === 'answersLoadFailed') problem = undefined;
 		} catch {
@@ -46,6 +52,19 @@
 		if (limit !== undefined && limit !== status?.hostLimit) write({ kind: 'hostSettings', limit });
 	}
 
+	function commitChat(irreversible = status?.chat.irreversible) {
+		const requestLimit = parseDailyLimit(chatRequestInput);
+		const limit = parseDailyLimit(chatLimitInput);
+		if (!status || requestLimit === undefined || limit === undefined) return;
+		const { chat } = status;
+		if (
+			requestLimit !== chat.requestLimit ||
+			limit !== chat.limit ||
+			irreversible !== chat.irreversible
+		)
+			write({ kind: 'chatSettings', requestLimit, limit, irreversible });
+	}
+
 	onMount(() => spendingChanged.subscribe(() => void refresh()));
 </script>
 
@@ -55,7 +74,20 @@
 	<h4 id="{id}-answers" class="settings-label">{t('desktop.aiAppQuestions')}</h4>
 	<p class="bu-muted">{t('desktop.aiAppQuestionsHelp')}</p>
 	{#if status}
+		<label class="toggle">
+			<input
+				type="checkbox"
+				disabled={locked}
+				checked={status.notify}
+				onchange={(event) =>
+					write({ kind: 'notifySettings', enabled: event.currentTarget.checked })}
+			/>
+			<span>{t('desktop.notifyQuestions')}</span>
+		</label>
 		{#if status.clients.length}
+			<p id="{id}-chat-disclosure" class="bu-notice" data-size="compact" data-tone="warning">
+				{t('desktop.chatDisclosure')}
+			</p>
 			<ul class="app-list" role="list">
 				{#each status.clients as client (client.name)}
 					<li class="app-row">
@@ -75,6 +107,21 @@
 							<option value="ai-app">{t('desktop.answerInAiApp')}</option>
 							<option value="pixeldoll">{t('desktop.askInPixelDoll')}</option>
 						</select>
+						<label class="toggle chat-toggle">
+							<input
+								type="checkbox"
+								disabled={locked}
+								checked={client.confirmInChat}
+								aria-describedby="{id}-chat-disclosure"
+								onchange={(event) =>
+									write({
+										kind: 'client',
+										name: client.name,
+										confirmInChat: event.currentTarget.checked
+									})}
+							/>
+							<span>{t('desktop.confirmInChat', { app: client.name })}</span>
+						</label>
 					</li>
 				{/each}
 			</ul>
@@ -93,6 +140,44 @@
 			<p class="bu-muted">
 				{t('desktop.hostApprovedToday', { gens: formatNumber(status.hostUsedToday) })}
 			</p>
+		{/if}
+		{#if status.clients.some((client) => client.confirmInChat)}
+			<h5 class="settings-label">{t('desktop.chatLimits')}</h5>
+			<DailyLimitField
+				bind:value={chatRequestInput}
+				disabled={locked}
+				oncommit={() => commitChat()}
+				label={t('desktop.chatRequestLimit')}
+				zeroHint={t('desktop.chatLimitOff')}
+				hint={t('desktop.chatRequestLimitHint')}
+			/>
+			<DailyLimitField
+				bind:value={chatLimitInput}
+				disabled={locked}
+				oncommit={() => commitChat()}
+				label={t('desktop.chatDailyLimit')}
+				zeroHint={t('desktop.chatLimitOff')}
+				hint={t('desktop.hostDailyLimitHint')}
+			/>
+			<div class="field">
+				<label for="{id}-irreversible">{t('desktop.chatIrreversible')}</label>
+				<select
+					id="{id}-irreversible"
+					class="bu-input"
+					disabled={locked}
+					value={status.chat.irreversible}
+					onchange={(event) =>
+						commitChat(event.currentTarget.value === 'never' ? 'never' : 'recoverable')}
+				>
+					<option value="recoverable">{t('desktop.chatIrreversibleRecoverable')}</option>
+					<option value="never">{t('desktop.chatIrreversibleNever')}</option>
+				</select>
+			</div>
+			{#if status.chat.usedToday > 0}
+				<p class="bu-muted">
+					{t('desktop.chatApprovedToday', { gens: formatNumber(status.chat.usedToday) })}
+				</p>
+			{/if}
 		{/if}
 	{:else if !problem}
 		<p class="bu-muted" role="status">{t('desktop.spendingLoading')}</p>
@@ -113,9 +198,23 @@
 		border-block-start: 1px solid var(--bu-line);
 	}
 	h4,
+	h5,
 	p,
 	ul {
 		margin: 0;
+	}
+	.toggle {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--bu-space-2);
+	}
+	.chat-toggle {
+		flex-basis: 100%;
+	}
+	.field {
+		display: grid;
+		gap: var(--bu-space-1);
+		justify-items: start;
 	}
 	.app-list {
 		list-style: none;

@@ -19,7 +19,7 @@ pub(crate) mod platform;
 #[path = "ipc/windows.rs"]
 pub(crate) mod platform;
 
-pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 4\n";
+pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 5\n";
 pub(crate) const REQUEST_LIMIT: usize = 64 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
 pub(crate) const CATALOG_LIMIT: usize = 256 * 1024;
@@ -102,9 +102,18 @@ pub(crate) enum Response {
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Request {
-    Call { call: Call, lease: String },
-    OpenSession { session: String },
-    ListTools,
+    Call {
+        call: Call,
+        lease: String,
+    },
+    OpenSession {
+        session: String,
+    },
+    /// `client`: the AI app's self-reported name, which decides whether chat-only tools are listed.
+    ListTools {
+        #[serde(default)]
+        client: Option<String>,
+    },
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -162,12 +171,12 @@ impl Session {
         }
     }
 
-    pub async fn list_tools(&self) -> Result<Vec<Tool>, BridgeError> {
+    pub async fn list_tools(&self, client: Option<String>) -> Result<Vec<Tool>, BridgeError> {
         let mut closed = self.closed.clone();
         tokio::select! {
             biased;
             _ = closed.changed() => Err(BridgeError::Disconnected),
-            result = timeout(STARTUP_TIMEOUT, list_tools()) => {
+            result = timeout(STARTUP_TIMEOUT, list_tools(client)) => {
                 result.map_err(|_| BridgeError::StartupTimeout)?
             }
         }
@@ -251,13 +260,13 @@ impl Session {
     }
 }
 
-async fn list_tools() -> Result<Vec<Tool>, BridgeError> {
+async fn list_tools(client: Option<String>) -> Result<Vec<Tool>, BridgeError> {
     if !is_enabled()? {
         return Err(BridgeError::Disabled);
     }
     let gui = sibling("pixeldoll").map_err(|_| BridgeError::Launch)?;
     let mut stream = connect(&gui).await?;
-    let request = encode(&Request::ListTools, REQUEST_LIMIT)?;
+    let request = encode(&Request::ListTools { client }, REQUEST_LIMIT)?;
     write_frame(&mut stream, &request).await?;
     match read_frame(&mut stream, CATALOG_LIMIT).await? {
         Response::Catalog(tools) => Ok(tools),

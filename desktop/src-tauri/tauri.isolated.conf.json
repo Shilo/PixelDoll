@@ -27,7 +27,7 @@
             "allow-desktop-backup-folder-status", "allow-desktop-choose-backup-folder",
             "allow-desktop-remove-backup-folder", "allow-desktop-write-backup-zip", "allow-desktop-recover-backup-zip",
             "allow-desktop-import-folder-status", "allow-desktop-choose-import-folder", "allow-desktop-remove-import-folder",
-            "allow-desktop-read-agent-zip", "allow-desktop-check-import-grant"
+            "allow-desktop-read-agent-zip", "allow-desktop-check-import-grant", "allow-desktop-notify"
           ]
         },
         {
@@ -52,7 +52,7 @@
             "allow-desktop-backup-folder-status", "allow-desktop-choose-backup-folder",
             "allow-desktop-remove-backup-folder", "allow-desktop-write-backup-zip", "allow-desktop-recover-backup-zip",
             "allow-desktop-import-folder-status", "allow-desktop-choose-import-folder", "allow-desktop-remove-import-folder",
-            "allow-desktop-read-agent-zip", "allow-desktop-check-import-grant"
+            "allow-desktop-read-agent-zip", "allow-desktop-check-import-grant", "allow-desktop-notify"
           ]
         }
       ]

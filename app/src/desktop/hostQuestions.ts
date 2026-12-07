@@ -3,12 +3,16 @@
 // companion asks the AI app, then resumes with the answers: the tool continues and replies with its result, or with its
 // next question. The broker attests each delivered and answered continuation, so native spending can tell a real answer
 // in the AI app from a renderer that only claims one. Answers are read only from the resume the companion writes, never
-// from tool arguments.
+// from tool arguments. A client that still takes server-initiated requests holds the question inside its call, so the
+// companion also watches it: when the user answers in PixelDoll first, the watch replies and the companion withdraws the
+// client's question; when the client stops the call, the watch ends and the question closes.
 import {
 	bindContext,
+	type ClientPreferences,
 	type ElicitAnswer,
 	type ElicitMode,
 	type FormQuestion,
+	type Notice,
 	type Question
 } from '../studio/automation/callContext.ts';
 import { AgentError } from '../studio/automation/contract.ts';
@@ -18,6 +22,8 @@ export interface CallInput {
 	modes: ElicitMode[];
 	client?: string;
 	resume?: { continuation: string; answers: Record<string, ElicitAnswer> };
+	/** A question the companion is asking the client, which this call follows until it closes. */
+	watch?: string;
 }
 
 export interface HostCall {
@@ -28,11 +34,39 @@ export interface HostCall {
 }
 
 export type Reply =
-	McpResult | { inputRequired: { continuation: string; requests: Record<string, FormQuestion> } };
+	| McpResult
+	| {
+			inputRequired: {
+				continuation: string;
+				requests: Record<string, FormQuestion>;
+				/** The companion may watch this question (shells with agent-answer-routes). */
+				watch?: true;
+			};
+	  }
+	/** A watch whose question the companion's own resume answered: nothing for the client. */
+	| { superseded: true };
 
-/** How long a settled call stays answerable, so an answer that arrives just after its prompt closed still gets the
- *  outcome instead of an error. */
-const SETTLED_KEEP_MS = 60_000;
+/** What the desktop shell supports, and how to read and reach the user for one AI app. */
+export interface HostSupport {
+	/** The shell asks questions in the AI app (agent-elicitation). */
+	elicitation: boolean;
+	/** The shell watches questions, posts notifications and lists chat confirmation per AI app (agent-answer-routes). */
+	routes: boolean;
+	preferences(client: string): Promise<ClientPreferences>;
+	notify(notice: Notice): Promise<void>;
+}
+
+/** An AI app that reports no name has no row in Settings, so it keeps the defaults and asks in PixelDoll otherwise. */
+const UNNAMED: ClientPreferences = {
+	answerInAiApp: true,
+	confirmInChat: false,
+	notify: false,
+	chat: { requestLimit: 0, limit: 0, usedToday: 0, irreversible: 'never' }
+};
+
+/** How long a settled call stays answerable, as long as its question could stay open, so a client that answers after
+ *  the user answered in PixelDoll gets the outcome instead of an error. */
+const SETTLED_KEEP_MS = 5 * 60_000;
 
 class Execution {
 	readonly controller = new AbortController();
@@ -46,12 +80,13 @@ class Execution {
 		start: (execution: Execution) => Promise<McpResult>
 	) {
 		this.result = start(this);
-		void this.result.finally(() =>
-			setTimeout(() => {
-				for (const [continuation, entry] of parked)
-					if (entry.execution === this) parked.delete(continuation);
-			}, SETTLED_KEEP_MS)
-		);
+		void this.result.finally(() => {
+			if ([...parked.values()].some((entry) => entry.execution === this))
+				setTimeout(() => {
+					for (const [continuation, entry] of parked)
+						if (entry.execution === this) parked.delete(continuation);
+				}, SETTLED_KEEP_MS);
+		});
 	}
 
 	raise = (question: Question) => {
@@ -84,7 +119,11 @@ export function fingerprint(name: string, args: unknown): string {
 	return JSON.stringify([name, canonical(args)]);
 }
 
-async function drive(execution: Execution, cancel: AbortSignal): Promise<Reply> {
+async function drive(
+	execution: Execution,
+	cancel: AbortSignal,
+	watchable: boolean
+): Promise<Reply> {
 	const stop = () => execution.controller.abort();
 	cancel.addEventListener('abort', stop, { once: true });
 	try {
@@ -95,7 +134,13 @@ async function drive(execution: Execution, cancel: AbortSignal): Promise<Reply> 
 		if ('result' in next) return next.result;
 		const continuation = crypto.randomUUID();
 		parked.set(continuation, { execution, question: next.question });
-		return { inputRequired: { continuation, requests: next.question.requests } };
+		return {
+			inputRequired: {
+				continuation,
+				requests: next.question.requests,
+				...(watchable && { watch: true as const })
+			}
+		};
 	} finally {
 		cancel.removeEventListener('abort', stop);
 	}
@@ -103,17 +148,50 @@ async function drive(execution: Execution, cancel: AbortSignal): Promise<Reply> 
 
 const refusal = (text: string) => mcpError(new AgentError(text, 'invalid'));
 
-/** Replies to one IPC call: a new tool call, or the resume of one parked on a question. `cancel` is this IPC call's
- *  own abort. `run` starts the tool with a signal that carries the call context, and never rejects. `elicitation`: the
- *  desktop shell supports this route, so a call that carries the AI app's modes may ask there. */
+/** Follows question `continuation` until it closes. Closed in PixelDoll first, the reply is the call's next step, which
+ *  the companion gives the client instead of its answer. Stopped by the companion, the AI app gave up the call, so its
+ *  question closes. */
+async function watchQuestion(
+	call: HostCall,
+	continuation: string,
+	cancel: AbortSignal
+): Promise<Reply> {
+	const entry = parked.get(continuation);
+	if (!entry || entry.execution.session !== call.session)
+		return refusal('PixelDoll no longer has that question open.');
+	const stopped = new Promise<'stopped'>((resolve) =>
+		cancel.aborted
+			? resolve('stopped')
+			: cancel.addEventListener('abort', () => resolve('stopped'), { once: true })
+	);
+	const how = await Promise.race([
+		Promise.race([
+			entry.question.closed ?? new Promise<never>(() => {}),
+			entry.execution.result
+		]).then(() => 'closed' as const),
+		stopped
+	]);
+	// The companion's own resume answered it, so this watch has nothing to add.
+	if (parked.get(continuation) !== entry) return { superseded: true };
+	parked.delete(continuation);
+	if (how === 'stopped') {
+		entry.execution.controller.abort();
+		return refusal('The call was canceled.');
+	}
+	return drive(entry.execution, cancel, true);
+}
+
+/** Replies to one IPC call: a new tool call, the resume of one parked on a question, or a watch of that question.
+ *  `cancel` is this IPC call's own abort. `run` starts the tool with a signal that carries the call context, and never
+ *  rejects. */
 export function answerCall(
 	call: HostCall,
 	cancel: AbortSignal,
 	run: (signal: AbortSignal) => Promise<McpResult>,
-	elicitation: boolean,
-	answersInAiApp: (client?: string) => Promise<boolean>
+	host: HostSupport
 ): Promise<Reply> {
-	const input = elicitation ? call.input : undefined;
+	const input = host.elicitation ? call.input : undefined;
+	if (host.routes && input?.watch) return watchQuestion(call, input.watch, cancel);
 	const resume = input?.resume;
 	if (resume) {
 		const entry = parked.get(resume.continuation);
@@ -127,9 +205,12 @@ export function answerCall(
 			return Promise.resolve(refusal('Retry with the original arguments.'));
 		parked.delete(resume.continuation);
 		entry.question.answer(resume.answers, resume.continuation);
-		return drive(entry.execution, cancel);
+		return drive(entry.execution, cancel, host.routes);
 	}
 	const asks = !!input?.modes.includes('form');
+	const client = input?.client;
+	// Chat confirmation and notifications need to know the AI app, and a shell that supports them.
+	const routes = host.routes && !!client;
 	const execution = new Execution(
 		call.session,
 		fingerprint(call.name, call.arguments),
@@ -138,15 +219,17 @@ export function answerCall(
 				session: call.session,
 				transport: 'desktop',
 				modes: asks ? (input?.modes ?? []) : [],
-				...(asks && {
-					raise: execution.raise,
-					answersInAiApp: () => answersInAiApp(input?.client)
-				})
+				...(client && { client }),
+				...(asks && { raise: execution.raise }),
+				...((asks || routes) && {
+					preferences: () => (client ? host.preferences(client) : Promise.resolve(UNNAMED))
+				}),
+				...(routes && { notify: host.notify })
 			});
 			return run(execution.controller.signal);
 		}
 	);
-	return drive(execution, cancel);
+	return drive(execution, cancel, host.routes);
 }
 
 /** Stops the parked calls of an ended connection (`session`), or of every connection, closing their prompts. */

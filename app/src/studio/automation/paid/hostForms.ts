@@ -3,7 +3,7 @@
 // required boolean that defaults to false, so a host that submits defaults approves nothing.
 import { formatNumber, t } from 'svelte-whisper';
 import { displayNestedMessage } from '../../../lib/i18n.ts';
-import { APPROVE_FIELD, type FormQuestion } from '../callContext.ts';
+import { APPROVE_FIELD, type FormQuestion, type Notice } from '../callContext.ts';
 import type { Approval } from './approval.ts';
 
 const isolate = (text: string) =>
@@ -22,14 +22,24 @@ export function confirmForm(lines: string[], title: string): FormQuestion {
 	};
 }
 
-export function approvalForm(approval: Approval): FormQuestion {
+/** The AI app's name as the user reads it, isolated so its text cannot reorder PixelDoll's. */
+export function requesterName(approval: Approval) {
 	const requester = approval.clientLabel?.trim();
-	const app =
-		requester && requester !== 'AI app' ? isolate(requester) : t('desktop.genericRequester');
+	return requester && requester !== 'AI app' ? isolate(requester) : t('desktop.genericRequester');
+}
+
+export function approvalForm(approval: Approval): FormQuestion {
+	const { lines, title } = approvalLines(approval);
+	return confirmForm(lines, title);
+}
+
+/** The approval's text, in the words of PixelDoll's own prompt: the lines to read and the label of approving. */
+export function approvalLines(approval: Approval): { lines: string[]; title: string } {
+	const app = requesterName(approval);
 	const purpose = displayNestedMessage(approval.purpose);
 	if (approval.kind)
-		return confirmForm(
-			[
+		return {
+			lines: [
 				t(approval.kind === 'control' ? 'desktop.controlTitle' : 'desktop.irreversibleTitle'),
 				t('desktop.requestFrom', { app }),
 				purpose,
@@ -37,14 +47,14 @@ export function approvalForm(approval: Approval): FormQuestion {
 					app
 				})
 			],
-			t('desktop.controlAllow')
-		);
+			title: t('desktop.controlAllow')
+		};
 	const gens = t('desktop.generations', {
 		count: approval.generations,
 		n: formatNumber(approval.generations)
 	});
-	return confirmForm(
-		[
+	return {
+		lines: [
 			t(approval.singleUse ? 'desktop.approveRequestTitle' : 'desktop.approveTitle'),
 			t('desktop.requestFrom', { app }),
 			`${t('desktop.purposeProvided')}: “${isolate(purpose)}”`,
@@ -64,6 +74,23 @@ export function approvalForm(approval: Approval): FormQuestion {
 						})
 					])
 		],
-		t('desktop.approve', { gens })
-	);
+		title: t('desktop.approve', { gens })
+	};
+}
+
+/** The notice after an AI app confirmed in chat, so the user learns of an approval PixelDoll could not check. */
+export function chatApprovedNotice(approval: Approval): Notice {
+	const app = requesterName(approval);
+	return {
+		title: t('desktop.chatApprovedTitle', { app }),
+		body: approval.kind
+			? displayNestedMessage(approval.purpose)
+			: t('desktop.chatApprovedGenerations', {
+					app,
+					gens: t('desktop.generations', {
+						count: approval.generations,
+						n: formatNumber(approval.generations)
+					})
+				})
+	};
 }

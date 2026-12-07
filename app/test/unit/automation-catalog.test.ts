@@ -46,7 +46,8 @@ afterEach(() => {
 
 // Desktop has one window, so it never lists the browser tab handoff.
 const intakeCatalog = catalog
-	.filter(({ name }) => name !== 'request_tab_handoff')
+	// confirm_request is listed only for AI apps whose owner lets them confirm in chat.
+	.filter(({ name }) => name !== 'request_tab_handoff' && name !== 'confirm_request')
 	.map((tool) =>
 		tool.name === 'create_character'
 			? { ...tool, description: expect.stringContaining('Use referenceZip') }
@@ -92,6 +93,9 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 	expect(listTools('desktop', true, true, true, true, true)).toEqual(
 		intakeCatalog.filter(({ name }) => !folderPublishTools.includes(name))
 	);
+	expect(
+		listTools('desktop', true, true, true, true, true, true).map(({ name }) => name)
+	).toContain('confirm_request');
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
 		const tools = listTools(transport);
 		const names = tools.map(({ name }) => name);

@@ -22,6 +22,12 @@
 	}
 
 	function describe(entry: SpendingAudit) {
+		if (entry.kind === 'chat')
+			return t('desktop.spendingActivityChat', {
+				app: entry.client,
+				maximum: formatNumber(entry.maximum),
+				reply: entry.reply ?? ''
+			});
 		if (entry.kind !== 'settings')
 			return t(
 				entry.kind === 'manual'
