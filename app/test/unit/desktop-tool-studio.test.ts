@@ -34,7 +34,12 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 		return {
 			doc,
 			gens: [] as {
-				draft: { rigId: string; spec: { id: string; slot: string }; activityScope?: string };
+				draft: {
+					rigId: string;
+					spec: { id: string; slot: string };
+					activityScope?: string;
+					calls?: [];
+				};
 				input?: { name: string; slot: string; prompt: string };
 				phase: 'review';
 			}[],
@@ -1446,6 +1451,13 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 	expect(JSON.parse(parts.join(''))).toEqual({ ...expected.at(-1), name: last.name });
 });
 
+test('the dress recipe accepts only items that stop in review', async () => {
+	const { recipes } = await import('../../src/studio/automation/overview.ts');
+	expect(recipes(() => true).dress).toMatch(
+		/If review, inspect_item then accept_draft; if saved, it is already kept/
+	);
+});
+
 test('can return the worn and source sheets by evidence index within the MCP image cap', async () => {
 	const project = await openDemoFixture();
 	const item = project.manifest.items.find(({ id }) => id === 'sword_steel')!;
@@ -1469,11 +1481,14 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 		});
 	await expect(mcpResult(all, { name: 'inspect_item', arguments: args })).resolves.toEqual({
 		content: [
-			delivered({ status: 'partial', delivered: 1, produced: 3, pageCount: 3, imageIndex: 0 }),
+			delivered({ status: 'delivered', delivered: 3, produced: 3, pageCount: 3, imageIndex: 0 }),
 			expect.objectContaining({ type: 'image' })
 		]
 	});
-	expect(encode).toHaveBeenCalledExactlyOnceWith(all.images![0].page);
+	expect(encode).toHaveBeenCalledExactlyOnceWith(
+		all.images![0].page,
+		all.images!.slice(1).map(({ page }) => page)
+	);
 
 	for (const [imageIndex, kind] of [
 		[1, 'worn'],
@@ -1493,12 +1508,12 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 				expect.objectContaining({ type: 'image' })
 			]
 		});
-		expect(encode).toHaveBeenCalledExactlyOnceWith(result.images![0].page);
+		expect(encode).toHaveBeenCalledExactlyOnceWith(result.images![0].page, []);
 	}
 
 	encode.mockResolvedValue('a'.repeat(100 * 1024));
 	const large = await callTool('inspect_item', { ...args, imageIndex: 2 }, signal);
-	// The tool still succeeds, but the primary result says no PNG arrived and names a smaller request for the same target.
+	// This single frame and facing was tried at source scale, so there is no smaller request for this target.
 	const omitted = await mcpResult(large, {
 		name: 'inspect_item',
 		arguments: { ...args, imageIndex: 2 }
@@ -1512,12 +1527,9 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 		reason: 'size_limit',
 		imageIndex: 2,
 		nextImageIndex: null,
-		retry: {
-			tool: 'inspect_item',
-			arguments: { ...args, imageIndex: 2, scale: expect.any(Number) }
-		}
+		retry: null
 	});
-	expect(status.retry.arguments.scale).toBeLessThan(large.images![0].scale);
+	expect(encode).toHaveBeenLastCalledWith(expect.objectContaining({ scale: 1 }), []);
 	expect(status.note).not.toMatch(/renumber/);
 	await expect(callTool('inspect_item', { ...args, imageIndex: 3 }, signal)).rejects.toThrow(
 		'imageIndex'
@@ -1831,7 +1843,7 @@ test('activity waits through progress and returns one concise entry when work se
 test('Activity without ids shows Studio drafts but both modes suggest actions only for agent work', async () => {
 	await openDemoFixture();
 	gens.push({
-		draft: { rigId: doc.id, spec: { id: 'studio-draft', slot: 'head' } },
+		draft: { rigId: doc.id, spec: { id: 'studio-draft', slot: 'head' }, calls: [] },
 		input: { name: 'Studio hat', slot: 'head', prompt: 'A tall hat' },
 		phase: 'review'
 	});
@@ -1858,7 +1870,14 @@ test('Activity without ids shows Studio drafts but both modes suggest actions on
 		}
 	];
 	expect(concise.data).toMatchObject({
-		activities: [{ draftId: 'agent-draft' }, { draftId: 'studio-draft', outcome: 'review' }],
+		activities: [
+			{ draftId: 'agent-draft' },
+			{
+				draftId: 'studio-draft',
+				outcome: 'review',
+				candidateId: expect.stringMatching(/^[a-f0-9]{16}$/)
+			}
+		],
 		next
 	});
 	expect(full.data).toMatchObject({ next });
@@ -2166,12 +2185,10 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 			partialResultSaved: true,
 			hasPendingJobs: true,
 			mayHaveUnknownCharge: true,
-			nextAction: expect.stringMatching(
-				/review_stopped_move.*resolve_stopped_move or choose_paid_option now/
-			)
+			nextAction: expect.stringMatching(/review_paid_attempt.*recovery options/)
 		},
 		moveAdmission: {
-			nextAction: expect.stringMatching(/resolve_stopped_move or choose_paid_option now/)
+			nextAction: expect.stringMatching(/review_paid_attempt.*recovery options/)
 		}
 	});
 	stoppedMoveDetails.mockReturnValue({

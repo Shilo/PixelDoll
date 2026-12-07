@@ -21,6 +21,7 @@ import {
 	type ToolHandler
 } from './contract.ts';
 import { jobError } from './jobError.ts';
+import { draftCandidateId } from './draftReview.ts';
 
 export function pollDelay(ms: number, signal: AbortSignal) {
 	if (signal.aborted) return Promise.resolve();
@@ -110,6 +111,19 @@ const outcomeRevision = (entries: ActivityEntry[]) =>
 
 export const MAX_ACTIVITY_WAIT_SECONDS = 50;
 
+export async function waitForDecision(
+	waitSeconds: unknown,
+	signal: AbortSignal,
+	busy: () => boolean
+) {
+	const end = performance.now() + 1000 * Number(waitSeconds ?? 5);
+	while (busy() && performance.now() < end) {
+		checkAbort(signal);
+		await pollDelay(Math.min(100, Math.max(0, end - performance.now())), signal);
+	}
+	checkAbort(signal);
+}
+
 const ACTIVITY_LIMIT = 30;
 /** Another connection's queue jobs that show unasked: live ones, and lost ones whose charge is unknown. */
 const SHOWN_EARLIER_JOB = new Set<JobRec['state']>(['queued', 'submitting', 'running', 'lost']);
@@ -169,18 +183,24 @@ async function activity(ids: string[], session?: string) {
 	const work = recent(
 		workEntries.filter((entry) => matches(entry.id, entry.activityId, entry.targetId))
 	);
-	const itemDrafts = recent(
-		gens
-			.filter(
-				({ draft, phase }) =>
-					visible(draft.activityScope, phase === 'running') &&
-					matches(draft.spec.id, draft.activityScope)
-			)
-			.reverse()
-	).map((g) =>
-		earlier(g.draft.activityScope)
-			? earlierDraft(g, snapshot.jobs)
-			: draftSummary(g, snapshot.jobs, true)
+	const itemDrafts = await Promise.all(
+		recent(
+			gens
+				.filter(
+					({ draft, phase }) =>
+						visible(draft.activityScope, phase === 'running') &&
+						matches(draft.spec.id, draft.activityScope)
+				)
+				.reverse()
+		).map(async (g) =>
+			earlier(g.draft.activityScope)
+				? earlierDraft(g, snapshot.jobs)
+				: {
+						...draftSummary(g, snapshot.jobs, true),
+						draftId: g.draft.spec.id,
+						candidateId: (await draftCandidateId(g)) ?? null
+					}
+		)
 	);
 	const characterCreations = recent(
 		creates
@@ -204,6 +224,7 @@ async function activity(ids: string[], session?: string) {
 		activityId: spec.activityScope ?? null,
 		characterId: projectId,
 		move: spec.id,
+		moveId: spec.id,
 		...mark(spec.activityScope)
 	});
 	const moveBlock = moveWorkBlock();
@@ -242,9 +263,7 @@ async function activity(ids: string[], session?: string) {
 		recoveryAction =
 			'Ask the user to recover or dismiss this Move in the PixelDoll tab that runs generation.';
 	} else if (stopped && receipt && !isBrowserToolSession(session)) {
-		recoveryAction = stopped.hasPendingJobs
-			? 'Some jobs are still running. Use review_stopped_move and review_paid_attempt, then resolve_stopped_move or choose_paid_option now: late jobs keep running and their receipts stay in get_activity.'
-			: `Use review_paid_attempt for a run this connection started, or resolve_stopped_move action dismiss${moving.queued.length ? ', which also cancels the starts this connection queued behind it, with no charge' : ''}; otherwise ask the user to recover it in PixelDoll.`;
+		recoveryAction = 'Call review_paid_attempt with this activityId for recovery options.';
 	} else if (stopped?.hasPendingJobs) {
 		recoveryAction =
 			'Wait for these jobs to settle and check get_activity again, or ask the user to dismiss this Move in Studio.';

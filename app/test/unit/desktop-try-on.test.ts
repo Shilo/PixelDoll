@@ -26,7 +26,10 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 		}
 	}
 }));
-vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
+vi.mock('../../src/studio/automation/activity.ts', async (original) => ({
+	...(await original<typeof import('../../src/studio/automation/activity.ts')>()),
+	ready: async () => {}
+}));
 vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
 	acceptItemVariation: h.accept,
 	keepItemVariations: h.keep,

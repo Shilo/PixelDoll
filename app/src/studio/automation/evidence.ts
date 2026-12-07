@@ -548,11 +548,35 @@ export function paintSheet(
 }
 
 /** A page as base64 PNG, for script clients that asked for image data. */
-export async function encodeSheet(page: SheetPage): Promise<string> {
+export async function encodeSheet(
+	page: SheetPage,
+	additionalPages: readonly SheetPage[] = []
+): Promise<string> {
 	const canvas = makeCanvas();
 	const context = canvas.getContext('2d') as SheetContext | null;
 	if (!context) throw new AgentError('PixelDoll could not open a canvas for this sheet.', 'failed');
-	paintSheet(context, page);
+	if (!additionalPages.length) paintSheet(context, page);
+	else {
+		const pages = [page, ...additionalPages];
+		const layout = pages.map((sheet) =>
+			sheetLayout(sheet.crop, sheet.scale, sheet.columns.length, sheet.rows.length)
+		);
+		canvas.width = Math.max(...layout.map(({ width }) => width));
+		canvas.height = layout.reduce((sum, { height }) => sum + height, 0);
+		context.fillStyle = PALETTE.sheet;
+		context.fillRect(0, 0, canvas.width, canvas.height);
+		context.imageSmoothingEnabled = false;
+		const scratch = makeCanvas();
+		const drawing = scratch.getContext('2d') as SheetContext | null;
+		if (!drawing)
+			throw new AgentError('PixelDoll could not open a canvas for this sheet.', 'failed');
+		let top = 0;
+		for (const [i, sheet] of pages.entries()) {
+			paintSheet(drawing, sheet);
+			context.drawImage(scratch, 0, top);
+			top += layout[i].height;
+		}
+	}
 	const blob =
 		'convertToBlob' in canvas
 			? await canvas.convertToBlob({ type: 'image/png' })

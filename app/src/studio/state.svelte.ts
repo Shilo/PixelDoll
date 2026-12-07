@@ -6032,6 +6032,7 @@ interface ItemAttemptConsent {
 	standingInputs?: Draft['standingInputs'];
 	replaces?: { id: string; reviewed: string };
 	paidScope?: string;
+	explicitReview?: true;
 }
 export async function startItem(input: NewItemInput, consent?: ItemAttemptConsent) {
 	if (hmrReloading) return false;
@@ -6161,6 +6162,7 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		requestText: REQUEST_TEXT
 	});
 	if (consent?.paidScope) g.draft.activityScope = consent.paidScope;
+	if (consent?.explicitReview) g.draft.explicitReview = true;
 	const index = replaced ? gens.indexOf(replaced) : -1;
 	if (replaced) gens.splice(index, 1, g);
 	else gens.push(g);
@@ -6416,7 +6418,7 @@ async function runGenOnce(
 	// Review is optional (round 10, changes D7): a clean draft saves itself; warned or failed ones wait with their badge.
 	const res = store.results[g.draft.spec.id];
 	const clean = res && (await itemRun()).isClean(res);
-	if (signal.aborted || (clean && (await autoSave(g)))) return;
+	if (signal.aborted || (clean && (g.draft.explicitReview || (await autoSave(g))))) return;
 	toast(message('state.nameHasIssuesToReviewNoPaid', { name: g.input.name }), {
 		tone: 'warning',
 		report: false,

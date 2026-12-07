@@ -12,6 +12,7 @@ import type { Project } from '../../src/lib/store/manifest.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
+import * as reframe from '../../src/lib/rig/reframe.ts';
 import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { itemRoute } from '../../src/studio/itemRoute.ts';
 import { estimate, moveEstimate } from '../../src/studio/movePricing.ts';
@@ -32,7 +33,7 @@ import { planQuote } from '../../src/studio/automation/paid/quote.ts';
 import { setupRigPlan } from '../../src/studio/automation/paid/setupPlan.ts';
 import * as setup from '../../src/studio/setup.ts';
 import * as create from '../../src/studio/create.ts';
-import { PreflightWarning } from '../../src/lib/message.ts';
+import { LocalizedError, message, PreflightWarning } from '../../src/lib/message.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 const fixture = vi.hoisted(() => ({
@@ -43,11 +44,13 @@ const fixture = vi.hoisted(() => ({
 	startItem: vi.fn(),
 	startMove: vi.fn(),
 	startSetup: vi.fn(),
+	adjustCharacter: vi.fn(),
 	setupWorkBlock: vi.fn<() => 'running' | 'stopped' | undefined>(),
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'move_review' | 'busy' | undefined>(),
 	moving: { spec: null as { activityScope?: string } | null },
 	settingUp: { spec: null as { activityScope?: string } | null },
-	desktop: true
+	desktop: true,
+	worn: {} as Record<string, string>
 }));
 vi.mock('../../src/desktop/native.ts', async (original) => ({
 	...(await original<typeof import('../../src/desktop/native.ts')>()),
@@ -66,7 +69,7 @@ vi.mock('../../src/lib/i18n.ts', () => ({
 		typeof value === 'string' ? value : value.key
 }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
-	doc: { id: 'rig-fixture' },
+	doc: { id: 'rig-fixture', items: fixture.worn },
 	openingProjectId: () => '',
 	flushSave: async () => {},
 	pendingMoves: () => [],
@@ -77,6 +80,8 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	startItem: fixture.startItem,
 	startMove: fixture.startMove,
 	startSetup: fixture.startSetup,
+	adjustCharacter: fixture.adjustCharacter,
+	frameEditsBlocked: () => '',
 	setupWorkBlock: fixture.setupWorkBlock,
 	stoppedSetup: () =>
 		fixture.setupWorkBlock() === 'stopped'
@@ -442,7 +447,7 @@ test('posing an item that already covers a move says so and steers away from oth
 
 test('item automation passes the current standing quote and its credential revision to Studio', async () => {
 	fixture.startItem.mockResolvedValue('hood');
-	const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+	const args = { characterId, slot: 'head', prompt: 'A brown hood', poseOn: [] };
 	const result = await itemPlan(args);
 	expect(result).toHaveProperty('plan');
 	if (!('plan' in result)) return;
@@ -477,7 +482,7 @@ test('item pose issues are priced warnings to review, as in Studio, not a refusa
 		poseIssues: ['Pose needs review.']
 	}));
 	try {
-		const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+		const args = { characterId, slot: 'head', prompt: 'A brown hood', poseOn: [] };
 		const dryRun = await itemPlan({ ...args, dryRun: true });
 		if (!('plan' in dryRun)) throw new Error('Expected a priced item plan.');
 		expect(dryRun.plan.price.warnings).toEqual(['Pose needs review.']);
@@ -490,71 +495,111 @@ test('item pose issues are priced warnings to review, as in Studio, not a refusa
 	}
 });
 
-test('a held item on an unrigged character waits for rig setup instead of drawing without hands', async () => {
-	fixture.project!.manifest.slots.push({
-		id: 'main_hand',
-		class: 'held',
-		anchor: 'hand_r',
-		z: 140
-	} as never);
-	vi.spyOn(setup, 'savedSetupPlan').mockResolvedValue({} as never);
-	vi.spyOn(setup, 'setupGens').mockResolvedValue(0.75);
-	const original = itemRoute.plan.bind(itemRoute);
-	// Unmeasured standing joints: the skeleton route would need them, so the direct edit is priced instead.
-	const plan = vi.spyOn(itemRoute, 'plan').mockImplementation((rig, ctx, input) => ({
-		...original(rig, ctx, { ...input, method: 'anchor' }),
-		jointViews: input.method ? [] : ([{ hash: 'joints' }] as never)
-	}));
-	try {
-		const held = await itemPlan({
-			characterId,
-			slot: 'main_hand',
-			prompt: 'a sword',
-			dryRun: true
-		});
-		if (!('plan' in held)) throw new Error('Expected a priced item plan.');
-		expect(held.plan.price).toMatchObject({
-			warnings: [expect.stringMatching(/setup_character_rig first \(about 0\.75 generations\)/)],
-			rigSetupFirst: { tool: 'setup_character_rig', generations: 0.75 }
-		});
-		expect(held).toMatchObject({ unacceptedWarnings: true });
-		// A worn item keeps the silent direct edit: it has no grip to check.
-		const worn = await itemPlan({ characterId, slot: 'head', prompt: 'a hood', dryRun: true });
-		if (!('plan' in worn)) throw new Error('Expected a priced item plan.');
-		expect(worn.plan.price).not.toHaveProperty('rigSetupFirst');
-		expect(worn).toMatchObject({ unacceptedWarnings: false });
-	} finally {
-		plan.mockRestore();
-	}
+test('a held item prices the padded Studio route, setup warnings and fitting before any paid work', async () => {
+	const { rig, slots } = fixture.record!.manifest;
+	slots.push({ id: 'main_hand', class: 'held', anchor: 'hand_r', z: 140 });
+	const rest = rig.rest!;
+	rig.rest = {};
+	mockItemSetup(() => {
+		rig.rest = rest;
+	}, ['Imported poses will be checked.']);
+	const held = await itemPlan({
+		characterId,
+		slot: 'main_hand',
+		prompt: 'a sword',
+		poseOn: 'all'
+	});
+	if (!('plan' in held)) throw new Error('Expected a priced item.');
+	expect(held.plan.price).toMatchObject({
+		method: 'skel',
+		cell: expect.any(Number),
+		rigSetupFirst: {
+			tool: 'setup_character_rig',
+			generations: 0.75,
+			warnings: ['Imported poses will be checked.']
+		},
+		warnings: ['Imported poses will be checked.'],
+		itemsAfterReview: { moveIds: ['walk'], generations: expect.any(Number) }
+	});
+	expect(held.plan.price.cell).toBeGreaterThan(rig.cell.w);
+	expect(held.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.chained',
+		vars: {
+			parts: [
+				message('desktop.generationPurpose.rigFirst'),
+				message('desktop.generationPurpose.movesAfterKeep', { moves: [message('moveNames.walk')] })
+			]
+		}
+	});
+	expect(held.plan.checks).toBe(2);
+	expect(held).toMatchObject({ unacceptedWarnings: true });
+	expect(fixture.startSetup).not.toHaveBeenCalled();
+	await held.plan.start(launch('item'));
+	expect(fixture.startSetup).toHaveBeenCalledWith(
+		expect.objectContaining({ activityScope: activityId, approvedGens: 0.75 })
+	);
+	expect(fixture.startItem).toHaveBeenCalledWith(
+		expect.objectContaining({ method: 'skel' }),
+		expect.objectContaining({ explicitReview: true, paidScope: activityId })
+	);
+	expect(fixture.startSetup.mock.invocationCallOrder[0]).toBeLessThan(
+		fixture.startItem.mock.invocationCallOrder[0]
+	);
+	expect(fixture.startMove).not.toHaveBeenCalled();
 });
 
-test('a held item on a brand-new character with no joints at all still waits for rig setup', async () => {
-	fixture.project!.manifest.slots.push({
-		id: 'off_hand',
-		class: 'held',
-		anchor: 'hand_l',
-		z: 140
-	} as never);
-	// Never measured: no standing joints anywhere.
-	fixture.record!.manifest.rig.rest = {};
-	vi.spyOn(setup, 'savedSetupPlan').mockResolvedValue({} as never);
-	vi.spyOn(setup, 'setupGens').mockResolvedValue(0.75);
-	const original = itemRoute.plan.bind(itemRoute);
-	// No rig to pose with: the direct edit is planned at once, so there are no standing joint views to measure.
-	const plan = vi.spyOn(itemRoute, 'plan').mockImplementation((rig, ctx, input) => ({
-		...original(rig, ctx, { ...input, method: 'anchor' }),
-		jointViews: []
-	}));
-	try {
-		const held = await itemPlan({ characterId, slot: 'off_hand', prompt: 'a bow', dryRun: true });
-		if (!('plan' in held)) throw new Error('Expected a priced item plan.');
-		expect(held.plan.price).toMatchObject({
-			rigSetupFirst: { tool: 'setup_character_rig', generations: 0.75 }
-		});
-		expect(held).toMatchObject({ unacceptedWarnings: true });
-	} finally {
-		plan.mockRestore();
-	}
+function mockItemSetup(afterSetup: () => void = () => {}, warnings: string[] = []) {
+	vi.spyOn(setup, 'savedSetupPlan').mockResolvedValue({ frames: new Map(), warnings } as never);
+	vi.spyOn(setup, 'setupQuote').mockResolvedValue({ gens: 0.75, checks: 2 });
+	vi.spyOn(setup, 'setupInputs').mockResolvedValue({} as never);
+	vi.spyOn(setup, 'setupArtwork').mockResolvedValue({} as never);
+	fixture.record!.character = { ...fixture.record!.character, looks: 'a knight' } as never;
+	fixture.startSetup.mockImplementationOnce(async () => {
+		fixture.record!.setupReceipt = activityId;
+		afterSetup();
+	});
+	fixture.startItem.mockResolvedValueOnce('draft-sword');
+}
+
+test('a held item stops with a new quote action when its Studio route changes after setup', async () => {
+	const { rig, slots } = fixture.record!.manifest;
+	slots.push({ id: 'off_hand', class: 'held', anchor: 'hand_l', z: 140 });
+	rig.rest = {};
+	mockItemSetup();
+	const held = await itemPlan({ characterId, slot: 'off_hand', prompt: 'a bow' });
+	if (!('plan' in held)) throw new Error('Expected a priced item.');
+	expect(held.plan.price.method).toBe('skel');
+	await expect(held.plan.start(launch('item'))).rejects.toMatchObject({
+		reason: 'item_after_setup_changed',
+		message: expect.stringContaining('fresh create_item dry run')
+	});
+	expect(fixture.startItem).not.toHaveBeenCalled();
+});
+
+test('held item setup needing setup-only inputs points to setup_character_rig', async () => {
+	const { rig, slots } = fixture.record!.manifest;
+	slots.push({ id: 'off_hand', class: 'held', anchor: 'hand_l', z: 140 });
+	rig.rest = {};
+	fixture.record!.manifest.items[0].prompt = '';
+	const args = { characterId, slot: 'off_hand', prompt: 'a bow' };
+	await expect(itemPlan(args)).resolves.toMatchObject({
+		blocked: {
+			reason: expect.stringContaining('appearance'),
+			nextAction: expect.stringContaining('setup_character_rig')
+		}
+	});
+	mockItemSetup();
+	vi.mocked(setup.savedSetupPlan).mockRejectedValueOnce(
+		new LocalizedError('Choose a reference.', 'setup.errors.chooseReference')
+	);
+	await expect(itemPlan(args)).resolves.toMatchObject({
+		blocked: {
+			reason: expect.stringContaining('standingClipId'),
+			nextAction: expect.stringContaining('setup_character_rig')
+		}
+	});
+	expect(fixture.startSetup).not.toHaveBeenCalled();
+	expect(fixture.startItem).not.toHaveBeenCalled();
 });
 
 test('a bow priced for the right hand is a warning that names off_hand, as Studio hints', async () => {
@@ -1372,7 +1417,7 @@ test('create_character takes custom facings, camera, frame and seed, and each on
 
 test('create_item takes a color hint and a model like the New item form, each bound into the quote', async () => {
 	fixture.startItem.mockResolvedValue('hood');
-	const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+	const args = { characterId, slot: 'head', prompt: 'A brown hood', poseOn: [] };
 	const plain = await itemPlan(args);
 	const [swatch] = Object.keys(dress.SWATCHES);
 	const colored = await itemPlan({ ...args, color: swatch });
@@ -1399,7 +1444,7 @@ test('create_item takes a color hint and a model like the New item form, each bo
 
 test('create_item reads a reference from an intake ZIP or a saved item and binds it into the quote', async () => {
 	fixture.startItem.mockResolvedValue('hood');
-	const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+	const args = { characterId, slot: 'head', prompt: 'A brown hood', poseOn: [] };
 	const plain = await quoteOf(await itemPlan(args));
 	const keyCollisions = { green: 9, magenta: 0, blue: 3, azure: 4 };
 	vi.mocked(readReference).mockResolvedValue({
@@ -1444,7 +1489,7 @@ test('create_item reads a reference from an intake ZIP or a saved item and binds
 
 test('create_item replaces a saved item in its slot, as Studio redraws it, and binds that into the quote', async () => {
 	fixture.startItem.mockResolvedValue('hood');
-	const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+	const args = { characterId, slot: 'head', prompt: 'A brown hood', poseOn: [] };
 	const plain = await quoteOf(await itemPlan(args));
 	const result = await itemPlan({ ...args, replaces: 'hat' });
 	if (!('plan' in result)) throw new Error('Expected a priced replacement.');
@@ -1462,24 +1507,61 @@ test('create_item replaces a saved item in its slot, as Studio redraws it, and b
 	);
 });
 
-test('add_move itemIds prices fitting those items after review without buying them in the move', async () => {
+test('add_move reserves fitting in the same quote but stages the body alone for review', async () => {
 	const args = { characterId, prompt: 'Jump forward in place', acceptWarnings: true, dryRun: true };
 	const plain = await movePlan(args, signal);
 	const result = await movePlan({ ...args, itemIds: ['hat'] }, signal);
 	if (!('plan' in plain) || !('plan' in result)) throw new Error('Expected priced moves.');
 	expect(result.plan.price.itemsAfterReview).toMatchObject({
 		itemIds: ['hat'],
-		generations: expect.any(Number),
-		note: expect.stringContaining('pose_equipment')
+		generations: expect.any(Number)
+	});
+	expect(result.plan.purpose).toMatchObject({
+		vars: { parts: [message('desktop.generationPurpose.itemsAfterKeep', { items: ['hat'] })] }
 	});
 	// Studio reviews a move body-only first: this start buys only the body.
-	expect(result.plan.maximum).toBe(plain.plan.maximum);
+	expect(result.plan.maximum).toBeGreaterThan(plain.plan.maximum);
 	expect(await quoteOf(result)).not.toBe(await quoteOf(plain));
 	await result.plan.start(launch('move'));
 	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({ items: [] });
 	await expect(movePlan({ ...args, itemIds: ['cloak'] }, signal)).rejects.toMatchObject({
 		code: 'not_found'
 	});
+});
+
+test('Make room is priced using the expanded frame and runs before the body review starts', async () => {
+	const before = fixture.record!;
+	const project = fixture.project!;
+	const size = before.manifest.rig.cell.w;
+	const expanded = structuredClone(before);
+	const after = size + 16;
+	expanded.manifest.rig.cell = { w: after, h: after };
+	vi.spyOn(create, 'movePreflightWarnings')
+		.mockReturnValueOnce([new PreflightWarning('frame-room-move', 'Tight.', 'moveSheet.frameRoom')])
+		.mockReturnValueOnce([]);
+	vi.spyOn(reframe, 'frameFacts').mockResolvedValueOnce({ size } as reframe.FrameFacts);
+	vi.spyOn(reframe, 'makeRoom').mockReturnValueOnce({ size: after, dy: 0 } as reframe.RoomPlan);
+	vi.spyOn(reframe, 'reframeCharacter').mockResolvedValueOnce({
+		record: expanded,
+		newImages: project.images as Map<`sha256:${string}`, never>
+	});
+	fixture.adjustCharacter.mockImplementationOnce(async () => {
+		fixture.record = expanded;
+	});
+	const result = await movePlan({ characterId, prompt: 'Jump up', makeRoom: true }, signal);
+	if (!('plan' in result)) throw new Error('Expected a priced Move.');
+	expect(result.plan.price.frameRoomFirst).toEqual({ before: size, after, generations: 0 });
+	expect(fixture.adjustCharacter).not.toHaveBeenCalled();
+	await result.plan.start(launch('move'));
+	expect(fixture.adjustCharacter.mock.invocationCallOrder[0]).toBeLessThan(
+		fixture.startMove.mock.invocationCallOrder[0]
+	);
+	expect(fixture.startMove).toHaveBeenCalledWith(
+		characterId,
+		expect.objectContaining({ reviewBeforePublish: true }),
+		false,
+		expect.any(Function)
+	);
 });
 
 test('pose_equipment itemIds fits several items on one move in one start and prices each one', async () => {
@@ -1518,7 +1600,7 @@ test('pose_equipment itemIds fits several items on one move in one start and pri
 		'either itemId or itemIds'
 	);
 	await expect(equipmentPlan({ ...args, fix: 'repair', directions: ['south'] })).rejects.toThrow(
-		'A fix takes one itemId'
+		'A fix requires one itemId'
 	);
 	manifest.items.push({
 		...structuredClone(manifest.items[1]),
@@ -1526,7 +1608,91 @@ test('pose_equipment itemIds fits several items on one move in one start and pri
 		name: 'Wool scarf',
 		route: undefined
 	});
-	await expect(equipmentPlan({ ...args, itemIds: ['hat', 'scarf'] })).rejects.toThrow(
-		/^Wool scarf: "Wool scarf" has no saved design/
+	await expect(equipmentPlan({ ...args, itemIds: ['hat', 'scarf'] })).resolves.toMatchObject({
+		plan: {
+			price: {
+				priced: [{ itemId: 'hat', moveId: 'walk' }],
+				skipped: [
+					{ itemId: 'scarf', moveId: 'walk', reason: expect.stringContaining('no saved design') }
+				]
+			}
+		}
+	});
+});
+
+test('omitted equipment targets price only worn items across Moves with gaps', async () => {
+	fixture.worn.head = 'hat';
+	try {
+		const plan = await equipmentPlan({ characterId, dryRun: true });
+		expect(plan).toMatchObject({
+			plan: { price: { priced: [{ itemId: 'hat', moveId: 'walk' }], skipped: [] } }
+		});
+		expect(fixture.startMove).not.toHaveBeenCalled();
+		if ('plan' in plan) await plan.plan.start(launch('equipment'));
+		expect(fixture.startMove).toHaveBeenCalledTimes(1);
+	} finally {
+		delete fixture.worn.head;
+	}
+});
+
+test('create_item keeps the Studio Standing route and prices only explicitly requested fitting after keep', async () => {
+	const input = { characterId, prompt: 'an orange hood', slot: 'head' };
+	const defaultPlan = await itemPlan(input);
+	const empty = await itemPlan({ ...input, poseOn: [] });
+	const fitted = await itemPlan({ ...input, poseOn: ['walk'] });
+	const all = await itemPlan({ ...input, poseOn: 'all' });
+	if (!('plan' in defaultPlan) || !('plan' in fitted)) throw new Error('Expected prices.');
+	const standing = defaultPlan.plan;
+	expect(await quoteOf(empty)).toBe(await quoteOf(defaultPlan));
+	expect(await quoteOf(all)).toBe(await quoteOf(fitted));
+	expect(standing.price).not.toHaveProperty('itemsAfterReview');
+	expect(standing.price).toMatchObject({ posingNotIncluded: { moves: ['walk'] } });
+	expect(fitted.plan.maximum).toBeGreaterThan(standing.maximum);
+	expect(fitted.plan.price).toMatchObject({
+		method: standing.price.method,
+		model: standing.price.model,
+		clipDirections: standing.price.clipDirections,
+		itemsAfterReview: { moveIds: ['walk'] }
+	});
+	fixture.startItem.mockResolvedValue('draft-hood');
+	await standing.start(launch('item'));
+	expect(fixture.startItem.mock.calls[0][1]).not.toHaveProperty('explicitReview');
+	await fitted.plan.start(launch('item'));
+	expect(fixture.startItem).toHaveBeenLastCalledWith(
+		expect.objectContaining({ method: standing.price.method, model: standing.price.model }),
+		expect.objectContaining({ explicitReview: true, gens: standing.maximum, paidScope: activityId })
 	);
+	expect(fixture.startItem.mock.calls[1][0]).not.toHaveProperty('poseOn');
+	expect(fixture.startMove).not.toHaveBeenCalled();
+});
+
+test('equipment batch names every priced Move and records a later admission refusal', async () => {
+	const { manifest } = fixture.record!;
+	const walk = manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	manifest.rig.animations.push({ ...walk, id: 'run' });
+	const body = manifest.items[0].layers[0].cells!;
+	body.run = body.walk;
+	const result = await equipmentPlan({ characterId, itemId: 'hat' });
+	if (!('plan' in result)) throw new Error('Expected a priced equipment batch.');
+	const { plan } = result;
+	expect(plan).toMatchObject({
+		name: 'walk, run',
+		purpose: message('desktop.generationPurpose.equipmentMoves', {
+			character: manifest.name,
+			items: ['hat'],
+			moves: [message('moveNames.walk'), message('moveNames.run')]
+		}),
+		price: { priced: [{ moveId: 'walk' }, { moveId: 'run' }], generations: plan.maximum }
+	});
+	expect(plan.maximum).toBeCloseTo(
+		2 * (plan.price.priced as { generations: number }[])[0].generations
+	);
+	fixture.startMove.mockImplementationOnce(async () => {
+		fixture.moveWorkBlock.mockReturnValue('busy');
+	});
+	await expect(plan.start(launch('equipment'))).rejects.toMatchObject({ reason: 'busy' });
+	expect(fixture.startMove).toHaveBeenCalledTimes(1);
+	fixture.moveWorkBlock.mockReturnValue('stopped_work');
+	await expect(plan.start(launch('equipment'))).rejects.toMatchObject({ reason: 'stopped_work' });
+	expect(fixture.startMove).toHaveBeenCalledTimes(1);
 });

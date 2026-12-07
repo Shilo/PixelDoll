@@ -5,7 +5,13 @@ import { pngSize } from '../../../lib/image/png.ts';
 import { encodePngBytes } from '../../../lib/image/pngraw.ts';
 import { referenceKey } from '../../../lib/image/chroma.ts';
 import { SWATCHES } from '../../../lib/dress/dress.ts';
-import { padOf, standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
+import {
+	padOf,
+	itemSheetLayout,
+	standingItemModels,
+	type StandingItemModel
+} from '../../../lib/items/items.ts';
+import { itemMoveFrame } from '../../../lib/items/move-frame.ts';
 import {
 	readReference,
 	REFERENCE_MAX_MB,
@@ -13,15 +19,17 @@ import {
 } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../../lib/rig/rig.ts';
+import { frameFacts, makeRoom, reframeCharacter, standingRoom } from '../../../lib/rig/reframe.ts';
 import { clipKind } from '../../../lib/runtime/timeline.js';
 import { rigReady, setupRedoMoves } from '../../../lib/rig/setup.ts';
 import {
 	loadProject,
 	ProjectNotFoundError,
+	readStoredImage,
 	type StoredProject
 } from '../../../lib/store/project.ts';
 import * as db from '../../../lib/store/db.ts';
-import type { Manifest, Project } from '../../../lib/store/manifest.ts';
+import type { Item, Manifest, Project } from '../../../lib/store/manifest.ts';
 import { unzip } from '../../../lib/store/zip.ts';
 import { LocalizedError, message, PreflightWarning, type Message } from '../../../lib/message.ts';
 import { handSide } from '../../../lib/compose/compose.ts';
@@ -66,7 +74,6 @@ import {
 import { quickFitOffer, quotedItemOffer } from '../../itemFitLabels.ts';
 import { ITEM_FIXES, itemFixSpec, type ItemFix } from '../../itemFix.ts';
 import { reviewItemStanding } from '../../../lib/items/run.ts';
-import { savedSetupPlan, setupGens } from '../../setup.ts';
 import { itemRoute, newItemSpec, standingCoverage, type NewItemInput } from '../../itemRoute.ts';
 import {
 	defaultMoveFrameCount,
@@ -122,10 +129,13 @@ import {
 	type ModelSelectionInput
 } from './modelGuidance.ts';
 import { MODEL_NAMES } from '../../modelPickerOptions.ts';
+import { chainedPurpose } from './quote.ts';
 import { stoppedSetupRefusal } from './setupStopped.ts';
 import { categories, slotDef, slotLabelMessage } from '../../slots.ts';
 import {
+	adjustCharacter,
 	doc,
+	frameEditsBlocked,
 	flushSave,
 	paidItemCompletion,
 	moveWorkBlock,
@@ -457,19 +467,6 @@ export async function characterTarget(args: Args) {
 	return { id, ...(await loadProject(id)) };
 }
 
-/** Setup's price now, or null when it needs a choice first (its own dry run then says which). */
-async function rigSetupGens(saved: Awaited<ReturnType<typeof loadProject>>) {
-	try {
-		return await setupGens(await savedSetupPlan(saved));
-	} catch (error) {
-		if (error instanceof LocalizedError) return null;
-		throw error;
-	}
-}
-
-const heldWithoutRig = (generations: number | null) =>
-	`This held item would be drawn without measured hand positions, because the character's rig is not set up, so it would likely fail its grip checks. Run setup_character_rig first (${generations === null ? 'its dry run gives the price' : `about ${generations} generations`}), then price this item again.`;
-
 const OFF_HAND_ITEM =
 	'A bow or shield is held in the off hand (the left hand), but this slot is checked against the right hand, so it would likely fail its grip checks. Unless the user asked for the right hand, price it again with slot off_hand.';
 
@@ -539,9 +536,15 @@ export async function itemPlan(
 		if (route === 'ea2-anchor') input.method = 'anchor';
 		else if (route === 'skeleton-pose') input.method = 'skel';
 	}
+	const needsSetup = handSide(manifest, input.slot) && !rigReady(ctx.rec, false);
+	const setup = needsSetup
+		? await (await import('./setupPlan.ts')).setupRigPlan({ characterId: id }, signal, true)
+		: undefined;
+	if (setup && 'blocked' in setup) return setup;
+	const prerequisite = setup?.plan;
 	const route = () => {
 		try {
-			return itemRoute.plan(manifest.rig, ctx, input);
+			return itemRoute.plan(manifest.rig, ctx, input, !!prerequisite);
 		} catch (error) {
 			// Like Studio: a saved Pro Flash default that cannot draw this item falls back to automatic, and a redraw
 			// whose old route is unavailable uses the automatic route.
@@ -583,39 +586,45 @@ export async function itemPlan(
 		};
 		quote = route();
 	}
-	// A held item drawn without measured hand positions fails its grip checks, so it waits for the rig instead. A brand-new
-	// character has no joints at all and is planned as a direct edit from the start, so its rig is checked directly.
-	const rigSetup =
-		handSide(manifest, input.slot) && (quote.jointViews.length > 0 || !rigReady(ctx.rec, false))
-			? { tool: 'setup_character_rig' as const, generations: await rigSetupGens(ctx) }
-			: undefined;
-	if (quote.jointViews.length) {
-		// Direct edit is itself priced. Measuring new standing joints needs a separate Studio review.
-		input.method = 'anchor';
-		quote = itemRoute.plan(manifest.rig, ctx, input);
-	}
-	const { gens, minimumTier, calls, cells, minutes, method, model } = quote;
+	const { anims, dirs, clipDirs, standing } = standingCoverage(ctx);
+	const moves = manifest.rig.animations.filter(
+		(clip) => clipKind(clip) === 'move' && !anims.includes(clip.id)
+	);
+	const selected = Array.isArray(args.poseOn)
+		? [...new Set(args.poseOn as string[])]
+		: args.poseOn === 'all'
+			? moves.map(({ id }) => id)
+			: [];
+	for (const moveId of selected)
+		if (!moves.some(({ id }) => id === moveId))
+			throw new AgentError('No saved Move "' + moveId + '" to fit.', 'not_found');
+	const { gens, minimumTier, calls, cells, minutes, method, model, cell } = quote;
+	const setupWarnings = prerequisite?.price.warnings as string[] | undefined;
 	const poseIssues = [
-		...(rigSetup ? [heldWithoutRig(rigSetup.generations)] : []),
 		// Studio's New item hint: its grip checks expect the slot's own hand.
 		...(handSide(manifest, input.slot) === 'right' && namesOffHandItem(prompt)
 			? [OFF_HAND_ITEM]
 			: []),
-		...quote.poseIssues
+		...quote.poseIssues,
+		...(setupWarnings ?? [])
 	];
-	const { anims, dirs, clipDirs, standing } = standingCoverage(ctx);
-	// The item's frames on saved Moves are separate paid work, so the user approving this price learns it is not all.
-	const otherMoves = manifest.rig.animations.flatMap((clip) =>
-		clipKind(clip) === 'move' && !anims.includes(clip.id) ? [clip.id] : []
-	);
+	const fitting = selected.length
+		? newItemFitQuote(ctx, newItemSpec(ctx, input), method, selected)
+		: undefined;
+	const pricedMoves = fitting?.moves ?? [];
+	const fitMaximum = +(fitting?.generations ?? 0).toFixed(2);
+	const otherMoves = moves.filter(({ id }) => !pricedMoves.includes(id)).map(({ id }) => id);
+	const maximum = +(gens + (prerequisite?.maximum ?? 0) + fitMaximum).toFixed(2);
+	const tier = Math.max(minimumTier, prerequisite?.tier ?? 0, fitting?.tier ?? 0);
 	const price = {
 		calls,
 		frames: cells,
-		generations: gens,
+		generations: maximum,
 		minutes,
-		minimumTier,
+		minimumTier: tier,
 		method,
 		model,
+		...(cell && { cell }),
 		standingClip: standing!,
 		...(color && { color }),
 		...(reference && { reference }),
@@ -623,18 +632,29 @@ export async function itemPlan(
 		directions: dirs,
 		clipDirections: Object.fromEntries(anims.map((clip) => [clip, clipDirs?.[clip] ?? dirs])),
 		...(poseIssues.length > 0 && { warnings: poseIssues }),
-		...(rigSetup && { rigSetupFirst: rigSetup }),
+		...(prerequisite && {
+			rigSetupFirst: {
+				tool: 'setup_character_rig',
+				generations: prerequisite.maximum,
+				warnings: setupWarnings ?? []
+			}
+		}),
+		...(fitMaximum > 0 && {
+			itemsAfterReview: { moveIds: pricedMoves, generations: fitMaximum }
+		}),
+		...(fitting?.skipped.length && { skipped: fitting.skipped }),
 		...(otherMoves.length > 0 && {
 			posingNotIncluded: {
 				moves: otherMoves,
-				note: 'This price draws the item only on the standing pose. On these saved Moves it stays hidden (or follows a joint approximately) until pose_equipment fits it there: paid, priced with its dry run once the item is saved. When the request needs the item on them, such as an export of the finished character, tell the user posing comes next and costs more, then pose before exporting.'
+				note: 'Fit these separately with pose_equipment after the Standing design is saved.'
 			}
 		})
 	};
 	const modelFitRoutes = quote.fitRoutes;
-	input.method = method;
-	input.model = model;
-	const standingInputs = reviewItemStanding(ctx.rec, { ...newItemSpec(ctx, input), method });
+	const pricedInput = { ...input, method, model };
+	const standingInputs = prerequisite
+		? undefined
+		: reviewItemStanding(ctx.rec, newItemSpec(ctx, pricedInput));
 	return {
 		modelFitRoutes,
 		// Studio shows pose issues as a notice and still draws, so they need the user's review, not a refusal.
@@ -643,32 +663,145 @@ export async function itemPlan(
 			kind: 'item',
 			characterId: id,
 			name: input.name,
-			purpose: message('desktop.generationPurpose.item', {
-				character: manifest.name,
-				item: input.name,
-				slot: slotLabelMessage(manifest, input.slot)
-			}),
-			maximum: gens,
-			checks: 0,
-			tier: minimumTier,
+			purpose: chainedPurpose(
+				message('desktop.generationPurpose.item', {
+					character: manifest.name,
+					item: input.name,
+					slot: slotLabelMessage(manifest, input.slot)
+				}),
+				...(prerequisite ? [message('desktop.generationPurpose.rigFirst')] : []),
+				...(fitMaximum > 0
+					? [
+							message('desktop.generationPurpose.movesAfterKeep', {
+								moves: pricedMoves.map((id) => moveName(id, manifest.rig.animations))
+							})
+						]
+					: [])
+			),
+			maximum,
+			checks: prerequisite?.checks ?? 0,
+			tier,
 			price,
 			// The requested model too: Studio's default comes from Settings, and the route resolves it.
-			binding: { characterId: id, input, rig: manifest.rig, standingInputs, requestedModel },
-			async start({ receipt, revision, setTarget }) {
-				const draft = await startItem(input, {
+			binding: {
+				characterId: id,
+				input: pricedInput,
+				rig: manifest.rig,
+				standingInputs,
+				requestedModel,
+				setup: prerequisite?.binding
+			},
+			admit: prerequisite?.admit,
+			async start(start) {
+				const { receipt, revision, setTarget } = start;
+				let saved = ctx;
+				let approvedStanding = standingInputs;
+				const setupChanged = () =>
+					new WorkAdmissionError('item_after_setup_changed', 'not_ready', '');
+				if (prerequisite) {
+					await prerequisite.start(start);
+					saved = await loadProject(id, signal);
+					if (saved.rec.setupReceipt !== receipt.activityId) return;
+					try {
+						const current = itemRoute.plan(saved.rec.manifest.rig, saved, input);
+						const currentStanding = standingCoverage(saved);
+						if (
+							current.gens !== gens ||
+							current.method !== method ||
+							current.model !== model ||
+							current.cell !== cell ||
+							current.jointViews.length ||
+							currentStanding.standing !== standing ||
+							stableStringify(currentStanding.clipDirs) !== stableStringify(clipDirs) ||
+							current.poseIssues.some((warning) => !poseIssues.includes(warning))
+						)
+							throw setupChanged();
+						approvedStanding = reviewItemStanding(saved.rec, newItemSpec(saved, pricedInput));
+					} catch (error) {
+						if (!(error instanceof LocalizedError)) throw error;
+						throw setupChanged();
+					}
+				}
+				const draft = await startItem(pricedInput, {
 					projectId: id,
 					gens: +gens.toFixed(2),
-					rig: JSON.stringify(manifest.rig),
+					rig: JSON.stringify(saved.rec.manifest.rig),
 					keyRevision: revision,
-					standingInputs,
+					standingInputs: approvedStanding,
+					...((fitMaximum > 0 || prerequisite) && {
+						explicitReview: true as const
+					}),
 					paidScope: receipt.activityId
 				});
-				if (typeof draft !== 'string') throw changed();
+				if (typeof draft !== 'string') throw prerequisite ? setupChanged() : changed();
 				const completion = paidItemCompletion(draft);
 				await Promise.all([setTarget(draft), completion]);
 			}
 		}
 	};
+}
+
+/** Quote the expected saved design using Standing hashes as placeholders. No artwork is generated by this estimate.
+ * The actual item and its Studio fitting offer are checked again after keep, within this maximum. */
+function newItemFitQuote(
+	ctx: Awaited<ReturnType<typeof loadProject>>,
+	spec: ReturnType<typeof newItemSpec>,
+	method: typeof spec.method,
+	moveIds: string[]
+) {
+	const { manifest } = ctx.rec;
+	const { rig } = manifest;
+	const body = manifest.items.find(({ id }) => id === rig.baseItem)!;
+	const slot = slotDef(manifest, spec.slot) ?? spec.slot;
+	const pad = padOf(slot, method, rig.cell);
+	const frame = itemMoveFrame(rig, { layers: [] }, pad);
+	const item: Item = {
+		id: '__new_item__',
+		name: spec.name,
+		prompt: spec.prompt,
+		slot: spec.slot,
+		status: 'accepted',
+		mirror: 'generate',
+		materials: [],
+		layers: [{ id: 'main', role: 'fg', z: 0, cell: frame, pivot: { x: frame.x, y: frame.y } }],
+		baseHash: rig.baseHash,
+		standing: spec.standing,
+		route: spec.key === 'none' ? 'diff' : method === 'skel' ? 'skeleton-pose' : 'ea2-anchor',
+		key: spec.key === 'none' ? undefined : spec.key,
+		dressed: Object.fromEntries(
+			spec.dirs.map((dir) => [dir, body.layers[0].cells?.[spec.standing!]?.[dir]?.[0] ?? undefined])
+		),
+		provenance: []
+	};
+	while (manifest.items.some(({ id }) => id === item.id)) item.id += '_';
+	const withItem = { ...manifest, items: [...manifest.items, item] };
+	const record = { ...ctx.rec, manifest: withItem };
+	const drawing = currentItemDrawing();
+	const moves: string[] = [];
+	const skipped: { moveId: string; reason: string }[] = [];
+	let generations = 0;
+	let tier = 0;
+	for (const moveId of moveIds) {
+		const offer = quotedItemOffer(withItem, item.id, moveId, drawing, {
+			redo: setupRedoMoves(record),
+			record
+		});
+		if (!offer?.gens || !offer.specs.length) {
+			skipped.push({
+				moveId,
+				reason: offer?.error ? displayNestedMessage(offer.error) : 'No priced fitting route.'
+			});
+			continue;
+		}
+		// A sheet's crop is only known after the art exists. Its full-cell price bounds any smaller crop.
+		const directions = new Set(offer.specs.flatMap(({ dirs }) => dirs ?? []));
+		const clip = rig.animations.find(({ id }) => id === moveId)!;
+		const sheet = drawing === 'sheet' && itemSheetLayout(frame, directions.size, clip.cells);
+		generations += Math.max(offer.gens, sheet ? sheet.gens : 0);
+		tier = Math.max(tier, ...offer.specs.map((spec) => moveMinimumTier(withItem, spec, record)));
+		moves.push(moveId);
+	}
+	return { moves, skipped, generations, tier };
 }
 
 /** Studio runs one move flow at a time (one `moving` record with its progress, review and queue), so a start waits for
@@ -708,8 +841,12 @@ function requireMoveWorkAvailable(changedWhileSaving = false) {
 	if (changedWhileSaving) throw new WorkAdmissionError('move_changed', 'not_ready');
 }
 
-export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned> {
-	const { id: characterId, rec, project } = await characterTarget(args);
+export async function movePlan(
+	args: Args,
+	signal: AbortSignal,
+	target?: Awaited<ReturnType<typeof characterTarget>>
+): Promise<Planned> {
+	const { id: characterId, rec, project } = target ?? (await characterTarget(args));
 	const manifest = rec.manifest;
 	const action = text(args.action);
 	const redraw = text(args.redraw);
@@ -1062,6 +1199,41 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	)
 		throw new AgentError('The character is missing usable starting frames.', 'needs_user');
 	const preflight = movePreflightWarnings(project, spec);
+	if (args.makeRoom === true && preflight.some(({ id }) => id === 'frame-room-move')) {
+		if (frameImages)
+			throw new AgentError('Make room before supplying custom frame images for the new canvas.');
+		const blocked = frameEditsBlocked(characterId);
+		if (blocked) throw new AgentError(blocked.message, 'busy');
+		const facts = await frameFacts(rec, project.images, readStoredImage);
+		const starts = dirs.flatMap((dir) => {
+			const view = moveReferenceView(manifest, spec, dir);
+			const image = view && project.images.get(view.image);
+			return image ? [image] : [];
+		});
+		facts.room = standingRoom(starts, facts.size) ?? facts.room;
+		const change = makeRoom(facts);
+		if (!change.limit && (change.size !== facts.size || change.dy)) {
+			const projected = await reframeCharacter(rec, project.images, change, readStoredImage);
+			const expanded = await movePlan({ ...args, makeRoom: false }, signal, {
+				id: characterId,
+				rec: projected.record,
+				project: { manifest: projected.record.manifest, images: projected.newImages }
+			});
+			if ('blocked' in expanded) return expanded;
+			const { plan } = expanded;
+			const { start, admit, binding } = plan;
+			plan.price.frameRoomFirst = { before: facts.size, after: change.size, generations: 0 };
+			plan.binding = { binding, original: moveRigVersion(rec), change };
+			// The queue's raw MoveSpec path would bypass the approved free frame edit.
+			delete plan.moveSpecs;
+			plan.start = async (context) => {
+				admit?.();
+				await adjustCharacter(characterId, change, { expect: rec });
+				await start(context);
+			};
+			return expanded;
+		}
+	}
 	spec.acceptedWarnings = preflight.map(({ id }) => id);
 	if (startImages && model === 'skeleton-v3')
 		preflight.push(
@@ -1113,11 +1285,12 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			currentItemDrawing(),
 			rec
 		);
+		const fitting = +(fit?.gens ?? 0).toFixed(2);
 		price.itemsAfterReview = {
 			itemIds,
-			generations: +(fit?.gens ?? 0).toFixed(2),
-			note: 'Not in this start. After accept_new_move, pose_equipment with these itemIds fits them in one start, priced by its dry run. Request one budget for both.'
+			generations: fitting
 		};
+		price.generations = +(maximum + fitting).toFixed(2);
 	}
 	if (selectedSource) {
 		price.startFrom = { clip: selectedSource.clip, cell: selectedSource.cell };
@@ -1153,11 +1326,20 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			characterId,
 			rec,
 			spec,
-			purpose: message(
-				redraw ? 'desktop.generationPurpose.redrawMove' : 'desktop.generationPurpose.addMove',
-				{ character: manifest.name, move: moveName(id, manifest.rig.animations) }
+			purpose: chainedPurpose(
+				message(
+					redraw ? 'desktop.generationPurpose.redrawMove' : 'desktop.generationPurpose.addMove',
+					{ character: manifest.name, move: moveName(id, manifest.rig.animations) }
+				),
+				...(itemIds.length && Number(price.generations) > maximum
+					? [
+							message('desktop.generationPurpose.itemsAfterKeep', {
+								items: itemIds.map((id) => manifest.items.find((item) => item.id === id)!.name)
+							})
+						]
+					: [])
 			),
-			maximum,
+			maximum: Number(price.generations),
 			checks: quote.checks,
 			tier: minimumTier,
 			price,
@@ -1493,6 +1675,116 @@ async function prepareEquipmentQuote(args: Args) {
 	};
 }
 
+async function equipmentBatch(args: Args, signal: AbortSignal): Promise<Planned> {
+	const { id: characterId, rec } = await characterTarget(args);
+	const { manifest } = rec;
+	const defaultItems = args.itemId === undefined && args.itemIds === undefined;
+	const outfit = defaultItems
+		? doc.id === characterId
+			? doc.items
+			: (await (await import('../freeTools.ts')).look(characterId, signal)).outfit
+		: undefined;
+	const itemIds = defaultItems
+		? [...new Set(Object.values(outfit ?? {}))].filter(
+				(id): id is string => !!id && id !== manifest.rig.baseItem
+			)
+		: [...new Set(equipmentItemIds(args))];
+	const moveId = text(args.moveId);
+	const moveIds = Array.isArray(args.moveIds)
+		? (args.moveIds as string[])
+		: moveId
+			? [moveId]
+			: manifest.rig.animations.filter((clip) => clipKind(clip) === 'move').map(({ id }) => id);
+	const priced: {
+		itemId: string;
+		moveId: string;
+		directions: DirectionName[];
+		generations: number;
+	}[] = [];
+	const skipped: { itemId: string; moveId: string; reason: string }[] = [];
+	const parts: Plan[] = [];
+	for (const moveId of moveIds) {
+		const eligible: string[] = [];
+		for (const itemId of itemIds) {
+			const item = manifest.items.find(({ id }) => id === itemId);
+			if (item && !text(args.moveId) && !coverageGaps(manifest, item, moveId).size) continue;
+			try {
+				const offer = await prepareEquipmentQuote({ ...args, itemIds: undefined, itemId, moveId });
+				priced.push({
+					itemId,
+					moveId,
+					directions: offer.price.directions,
+					generations: offer.price.generations
+				});
+				eligible.push(itemId);
+			} catch (error) {
+				if (!(error instanceof AgentError) || error.code !== 'unsupported') throw error;
+				skipped.push({ itemId, moveId, reason: error.message });
+			}
+		}
+		if (!eligible.length) continue;
+		const input = { ...args, itemId: undefined, itemIds: eligible, moveId };
+		const prepared = equipmentPlanned(input, await prepareEquipmentQuote(input));
+		if ('plan' in prepared) parts.push(prepared.plan);
+	}
+	if (!parts.length)
+		return {
+			blocked: {
+				characterId,
+				priced,
+				skipped,
+				generations: 0,
+				reason: 'There are no eligible item frames to fit.'
+			}
+		};
+	const maximum = +parts.reduce((sum, part) => sum + part.maximum, 0).toFixed(2);
+	const warnings = [...new Set(parts.flatMap(({ price }) => price.warnings as string[]))];
+	const first = parts[0];
+	const fittedMoves = parts.map(({ moveId }) => moveId!);
+	const fittedItems = [...new Set(priced.map(({ itemId }) => itemId))];
+	return {
+		unacceptedWarnings: warnings.length > 0 && args.acceptWarnings !== true,
+		plan: {
+			...first,
+			moveId: fittedMoves.length === 1 ? fittedMoves[0] : undefined,
+			name: fittedMoves.join(', '),
+			purpose:
+				fittedMoves.length === 1
+					? first.purpose
+					: message('desktop.generationPurpose.equipmentMoves', {
+							character: manifest.name,
+							items: fittedItems.map((id) => manifest.items.find((item) => item.id === id)!.name),
+							moves: fittedMoves.map((id) => moveName(id, manifest.rig.animations))
+						}),
+			targetId: undefined,
+			maximum,
+			checks: parts.reduce((sum, part) => sum + part.checks, 0),
+			tier: Math.max(...parts.map(({ tier }) => tier)),
+			price: {
+				characterId,
+				...(moveId && { moveId }),
+				...(args.itemIds !== undefined && { itemIds }),
+				items: priced,
+				directions: [...new Set(priced.flatMap(({ directions }) => directions))],
+				priced,
+				skipped,
+				generations: maximum,
+				warnings,
+				minimumTier: Math.max(...parts.map(({ tier }) => tier))
+			},
+			binding: parts.map(({ binding }) => binding),
+			moveSpecs: (scope) => parts.flatMap(({ moveSpecs }) => moveSpecs!(scope)),
+			async start(start) {
+				for (const [index, part] of parts.entries()) {
+					if (index && moveWorkBlock() === 'move_review') break;
+					requireMoveWorkAvailable();
+					await part.start(start);
+				}
+			}
+		}
+	};
+}
+
 /** Both fixes priced for the same item, move and facings, so an agent can compare them or retry with the other one. */
 async function itemFixOptions(args: Args, chosen: ItemFix) {
 	return Promise.all(
@@ -1524,9 +1816,19 @@ async function itemFixOptions(args: Args, chosen: ItemFix) {
 	);
 }
 
-export async function equipmentPlan(args: Args): Promise<Planned> {
+export async function equipmentPlan(
+	args: Args,
+	signal = new AbortController().signal
+): Promise<Planned> {
 	const dryRun = args.dryRun === true;
 	const fix = ITEM_FIXES.find((option) => option === args.fix);
+	if (
+		!fix &&
+		(args.moveIds !== undefined || args.itemId === undefined || args.moveId === undefined)
+	)
+		return equipmentBatch(args, signal);
+	if (fix && (!text(args.itemId) || !text(args.moveId)))
+		throw new AgentError('A fix requires one itemId and one moveId.');
 	if (!fix) return equipmentPlanned(args, await prepareEquipmentQuote(args));
 	// A fix shows both choices priced in a dry run, and an ineligible one answers with the other as a correction.
 	const prepared = await prepareEquipmentQuote(args).catch((error: unknown) => {
@@ -1638,7 +1940,8 @@ function equipmentPlanned(
 					throw error;
 				});
 				if (current.offerHash !== offerHash) throw new WorkAdmissionError('move_changed', 'busy');
-				for (const spec of specs) {
+				for (const [index, spec] of specs.entries()) {
+					if (index && moveWorkBlock() === 'move_review') break;
 					requireMoveWorkAvailable();
 					if (pendingMoves(characterId).some((move) => move.id === moveId)) throw changed();
 					await startMove(

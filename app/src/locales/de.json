@@ -4590,6 +4590,12 @@
 		"purposeProvided": "Vom Anfragenden angegebener Zweck",
 		"clearActivityPurpose": "Abgeschlossene Aufträge mit ihren Bildern aus der Aktivität auf diesem Gerät entfernen. Ihre Kostennachweise werden gelöscht; laufende Arbeit und Aufträge, die Entwürfe noch nutzen, bleiben erhalten.",
 		"generationPurpose": {
+			"chained": "{work}, einschließlich {parts}",
+			"rigFirst": "vorherige Rig-Einrichtung",
+			"movesAfterKeep": "Anpassen an {moves} nach dem Speichern",
+			"itemsAfterKeep": "Anpassen von {items} nach dem Speichern",
+			"jointsAfterKeep": "Gelenke nach dem Speichern anpassen",
+			"equipmentMoves": "{items} für {character} an {moves} anpassen",
 			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "Rig für „{character}“ einrichten",
 			"character": "Figur „{character}“ erstellen",

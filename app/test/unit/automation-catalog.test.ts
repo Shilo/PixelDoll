@@ -187,6 +187,7 @@ test('only tools that can reach PixelLab are marked open world', () => {
 		'cancel_draft',
 		'add_move',
 		'pose_equipment',
+		'accept_new_move',
 		'list_pixellab_characters',
 		'import_pixellab_character',
 		'link_pixellab_character',
@@ -194,6 +195,7 @@ test('only tools that can reach PixelLab are marked open world', () => {
 		'finish_try_on_look',
 		'create_state',
 		'continue_state',
+		'accept_new_state',
 		'fit_state_joints',
 		'edit_appearance',
 		'resume_queue',
@@ -696,6 +698,7 @@ type Schema = Record<string, unknown> & {
 	required?: string[];
 	properties?: Record<string, Schema>;
 	items?: Schema;
+	anyOf?: Schema[];
 	additionalProperties?: boolean | Schema;
 };
 /** Every property schema in the catalog with its tool and path. */
@@ -736,6 +739,7 @@ test('every catalog property is described or covered by the shared instructions'
 test('catalog schemas use only keywords the validator checks', () => {
 	const checked = new Set([
 		'type',
+		'anyOf',
 		'description',
 		'properties',
 		'required',
@@ -756,6 +760,7 @@ test('catalog schemas use only keywords the validator checks', () => {
 		for (const key of Object.keys(schema)) if (!checked.has(key)) unchecked.add(key);
 		for (const value of Object.values(schema.properties ?? {})) walk(value);
 		if (schema.items) walk(schema.items);
+		for (const option of schema.anyOf ?? []) walk(option);
 		if (typeof schema.additionalProperties === 'object') walk(schema.additionalProperties);
 	};
 	for (const { inputSchema } of catalog) walk(inputSchema as unknown as Schema);
@@ -886,4 +891,22 @@ test('render_play_sequence offers a GIF only where a verified save can take it',
 	const folder = schema(listTools('desktop', true));
 	expect(folder.output?.enum).toEqual(['frames', 'gif']);
 	expect(folder.delivery?.enum).toEqual(['folder']);
+});
+
+test('the catalog supports explicit item fitting scopes and per-pair paid review', () => {
+	const item = { characterId: 'rig-fixture', slot: 'head', prompt: 'a hat' };
+	for (const poseOn of [undefined, 'all', ['walk'], []])
+		expect(assertToolSupported('desktop', 'create_item', { ...item, poseOn }).name).toBe(
+			'create_item'
+		);
+	expect(() =>
+		assertToolSupported('desktop', 'create_item', { ...item, poseOn: 'walk' })
+	).toThrow();
+	const review = { activityId: 'paid:fixture', itemId: 'hat', moveId: 'walk', direction: 'south' };
+	expect(assertToolSupported('desktop', 'review_paid_attempt', review).name).toBe(
+		'review_paid_attempt'
+	);
+	expect(() =>
+		assertToolSupported('desktop', 'review_paid_attempt', { ...review, direction: 'up' })
+	).toThrow();
 });

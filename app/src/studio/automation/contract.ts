@@ -16,7 +16,8 @@ export const UUID_V4 = new RegExp(UUID_V4_PATTERN);
 type JsonType = 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
 export interface JsonSchema {
 	/** One type, or one type and 'null' for a value that may also be null. */
-	type: JsonType | readonly [JsonType, 'null'];
+	type?: JsonType | readonly [JsonType, 'null'];
+	anyOf?: readonly JsonSchema[];
 	description?: string;
 	properties?: Record<string, JsonSchema>;
 	required?: string[];
@@ -132,6 +133,8 @@ export const WORK_ADMISSION_ACTION = {
 		'Wait for the rig setup to finish before starting a Move or pose: it re-measures the rig they are drawn on.',
 	setup_stopped:
 		'A stopped rig setup holds its character. If this AI app started it, resolve_stopped_move action dismiss with its activityId and characterId clears it (request_operation_control first if an earlier connection started it); then price setup_character_rig again. Otherwise ask the user to retry or dismiss it in Studio.',
+	item_after_setup_changed:
+		'Rig setup finished. Run a fresh create_item dry run for the updated Standing design quote.',
 	setup_target_changed: 'Open the selected character with open_character, then retry.',
 	budget_expired:
 		'The budget expired while this start waited in the queue, so nothing was sent or charged. Call request_budget, then price it again with a dry run and start it with the new requestId.'
@@ -414,6 +417,17 @@ export function validate(schema: JsonSchema, value: unknown, path = 'input'): vo
 	const fail = (why: string) => {
 		throw new AgentError(`${path} ${why}`);
 	};
+	if (schema.anyOf) {
+		for (const option of schema.anyOf) {
+			try {
+				validate(option, value, path);
+				return;
+			} catch (error) {
+				if (!(error instanceof AgentError)) throw error;
+			}
+		}
+		fail('does not match any allowed form');
+	}
 	if (Array.isArray(schema.type)) {
 		if (value === null) return;
 		return validate({ ...schema, type: schema.type[0] }, value, path);

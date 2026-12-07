@@ -4590,6 +4590,12 @@
 		"purposeProvided": "İstekte bulunanın belirttiği amaç",
 		"clearActivityPurpose": "Bu cihazdaki Etkinlik’ten tamamlanan işleri görselleriyle birlikte temizle. Maliyet kayıtları silinir; süren işler ve taslakların hâlâ kullandığı işler kalır.",
 		"generationPurpose": {
+			"chained": "{work}, şunlar dahil: {parts}",
+			"rigFirst": "önce rig kurulumu",
+			"movesAfterKeep": "kaydedildikten sonra {moves} için uyarlama",
+			"itemsAfterKeep": "kaydedildikten sonra {items} uyarlaması",
+			"jointsAfterKeep": "kaydedildikten sonra eklem uyarlaması",
+			"equipmentMoves": "{character} için {items} öğelerini {moves} hareketlerine uyarla",
 			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "“{character}” için iskeleti kur",
 			"character": "“{character}” karakterini oluştur",

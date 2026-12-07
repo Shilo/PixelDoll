@@ -42,30 +42,30 @@ const TIPS: [tool: string, tip: string][] = [
 	],
 	[
 		'fit_state_joints',
-		'After accept_new_state, fit_state_joints measures the State’s joints (paid), as Studio does on save, so worn items that follow a joint and have no frames for it show on it.'
+		'Joint fitting included in create_state starts after accept_new_state while the original approval covers it. fit_state_joints also prices a saved State explicitly.'
 	]
 ];
 
 export function recipes(has: (tool: string) => boolean, delivery?: string) {
 	const start = 'with requestId -> get_activity';
 	return {
-		create: `create_character ${start} -> open_character${has('setup_character_rig') ? ` -> setup_character_rig ${start}, before any held item (weapon, shield, bow) or posing items on moves` : ''}`,
+		create: `create_character ${start} -> open_character`,
 		...(has('request_budget') && {
 			budget: `${has('estimate_costs') ? 'Before any character exists, estimate_costs prices the whole plan. ' : ''}Starts price themselves and ask if the budget falls short. Use dryRun for a preview, budgetGenerations for a larger budget with the first start, or request_budget before a batch. A new budget adds to what is left`
 		}),
-		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles, once per piece the user named. A held item needs a set-up rig (inspect_character rigSetup.hasMeasuredRig). Outcome saved: it passed checks and is saved, and worn if its slot was empty (inspect_item itemId shows worn; otherwise wear_items). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
-		animate: `add_move (action is a template: idle, walk, run, slash for a melee swing, hurt, death or cast; for anything else, such as shooting a bow, omit action and describe it in prompt; describe body motion only, never worn or held items, or they are painted into the body) ${start} (itemIds adds the price of fitting those items after review, for one budget) -> render_frames review true -> accept_new_move candidateId -> pose_equipment itemIds equipmentToPose, all in one start (paid, same steps) -> export. A move or pose started while another runs queues behind it (outcome queued, queuePosition) and starts by itself`,
+		dress: `create_item ${start}: draws Standing first. Held slots use the gripping hand. If review, inspect_item then accept_draft; if saved, it is already kept. Use wear_items if its slot was occupied. poseOn fits selected Moves after keep; use pose_equipment for remaining gaps.`,
+		animate: `add_move ${start} -> render_frames review true -> accept_new_move. itemIds includes fitting after keep; makeRoom applies Studio’s free frame adjustment first. pose_equipment without IDs fits worn items across saved Moves.`,
 		fix: `render_frames the move to find the direction -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: review_item_fix -> accept_or_delete_item_fix keep or delete with its candidateId. Only whole item layers, never single pixels or the body${has('edit_frame_pixels') ? ' (those are free: the pixels recipe)' : ''}. Never use add_move redraw or create_item to fix one item, except one pose_equipment cannot pose: create_item replaces and referenceItem its id makes it again in its place`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
 		...(has('create_state') && {
-			state: `create_state ${start} until outcome review (outcome stopped with stoppedState: continue_state ${start} buys the remainingViews, or accept_new_state withoutViews true) -> review_new_state -> accept_new_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames clipId stateId`
+			state: `create_state ${start} -> review_new_state -> accept_new_state. The quote includes joint fitting after keep unless fitJoints is false. continue_state prices unsent views if stopped.`
 		}),
 		...(has('edit_appearance') && {
 			appearance: `edit_appearance (choice underwear for a paper-doll base, or custom with prompt; itemId for an item) ${start} until outcome review -> review_appearance_edit -> accept_or_delete_appearance_edit keep candidateId (acceptPartial true when complete is false): a new character, or item to wear with wear_items`
 		}),
 		...(has('review_paid_attempt') && {
-			recover: `outcome failed or stopped -> review_paid_attempt -> choose_paid_option optionId: free options and download run at once; a paid one runs ${start}. A stopped Move: review_stopped_move -> resolve_stopped_move keep, reuse_saved_frames or dismiss${has('resume_queue') ? '. Queue paused (get_activity paused): resume_queue' : ''}`
+			recover: `review_paid_attempt -> choose_paid_option. Free options run directly; paid options start ${start}.`
 		}),
 		...(has('set_color') && {
 			recolor:

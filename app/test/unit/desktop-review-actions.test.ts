@@ -26,7 +26,8 @@ const studio = vi.hoisted(() => ({
 	refreshMoveReviews: vi.fn(),
 	loadProject: vi.fn(),
 	clipItemOffer: vi.fn(),
-	requireDraftOwner: vi.fn()
+	requireDraftOwner: vi.fn(),
+	startReviewedFit: vi.fn()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
@@ -37,7 +38,8 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 }));
 vi.mock('../../src/lib/store/db.ts', () => ({ get: studio.get }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
-	requireDraftOwner: studio.requireDraftOwner
+	requireDraftOwner: studio.requireDraftOwner,
+	startReviewedFit: studio.startReviewedFit
 }));
 vi.mock('../../src/lib/store/project.ts', () => ({ loadProject: studio.loadProject }));
 vi.mock('../../src/lib/rig/setup.ts', () => ({ setupRedoMoves: () => [] }));
@@ -360,5 +362,61 @@ test('accepting a move quotes equipment without interrupting a character switch'
 		reviewedMoveItems: true,
 		redo: [],
 		images
+	});
+});
+
+test('keeping a Move waits for running work and saves the reviewed candidate once', async () => {
+	const args = {
+		characterId: 'rig-one',
+		moveId: 'wave',
+		candidateId: await candidateIdOf(candidate)
+	};
+	studio.moveReviewBlocked
+		.mockReturnValueOnce('directionsSheet.waitForGeneration')
+		.mockReturnValue('');
+	studio.loadProject.mockResolvedValue({
+		rec: { manifest: { rig: { baseItem: 'body' }, items: [] } },
+		project: {}
+	});
+	await expect(reviewActions.accept_new_move(args, signal())).resolves.toMatchObject({
+		data: { moveId: 'wave', outcome: 'saved' }
+	});
+	expect(studio.saveReviewedMove).toHaveBeenCalledExactlyOnceWith('rig-one', candidate, true);
+});
+
+test('keeping a paid draft saves the design before starting its quoted fitting', async () => {
+	const gen = studio.gens[0];
+	gen.draft.activityScope = 'paid:item';
+	const args = { ...draftArgs, candidateId: await draftCandidateId(gen) };
+	const fitting = { activityId: 'paid:fit', started: true };
+	studio.acceptGen.mockResolvedValueOnce(true);
+	studio.startReviewedFit.mockResolvedValueOnce(fitting);
+	await expect(reviewActions.accept_draft(args, signal(), 'owner')).resolves.toMatchObject({
+		data: { saved: true, fitting }
+	});
+	expect(studio.startReviewedFit).toHaveBeenCalledWith(
+		'paid:item',
+		'equipment',
+		{ characterId: 'rig-one', itemId: 'draft-one' },
+		expect.anything(),
+		'owner',
+		undefined
+	);
+	expect(studio.acceptGen.mock.invocationCallOrder[0]).toBeLessThan(
+		studio.startReviewedFit.mock.invocationCallOrder[0]
+	);
+});
+
+test('keeping a Move reports started fitting even if reading the later offers fails', async () => {
+	const args = {
+		characterId: 'rig-two',
+		moveId: 'wave',
+		candidateId: await candidateIdOf(candidate)
+	};
+	const fitting = { activityId: 'paid:fit', started: true };
+	studio.startReviewedFit.mockResolvedValueOnce(fitting);
+	studio.loadProject.mockRejectedValueOnce(new Error('Offer read failed'));
+	await expect(reviewActions.accept_new_move(args, signal(), 'owner')).resolves.toMatchObject({
+		data: { outcome: 'saved', fitting, equipmentToPose: null, equipmentError: expect.any(String) }
 	});
 });

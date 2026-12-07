@@ -4475,6 +4475,12 @@
 		"purposeProvided": "リクエスト元が提示した目的",
 		"clearActivityPurpose": "このデバイスのアクティビティから完了したジョブとその画像を消去します。費用の記録も削除されます。実行中の作業と下書きがまだ使っているジョブは残ります。",
 		"generationPurpose": {
+			"chained": "{work}（{parts}を含む）",
+			"rigFirst": "先にリグを設定",
+			"movesAfterKeep": "採用後に{moves}に合わせる処理",
+			"itemsAfterKeep": "採用後に{items}を合わせる処理",
+			"jointsAfterKeep": "採用後に関節を合わせる処理",
+			"equipmentMoves": "{character}の{items}を{moves}に合わせる",
 			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "「{character}」のリグをセットアップ",
 			"character": "キャラクター「{character}」を作成",

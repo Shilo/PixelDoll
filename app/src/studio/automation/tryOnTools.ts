@@ -14,7 +14,7 @@ import {
 	saveDirectionFit
 } from '../itemVariations.svelte.ts';
 import { doc, openingProjectId, store } from '../state.svelte.ts';
-import { ready } from './activity.ts';
+import { ready, waitForDecision } from './activity.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -234,6 +234,16 @@ const accept_try_on_look: ToolHandler = async (args, signal) => {
 	if (many === (args.candidateId !== undefined))
 		throw new AgentError('Choose candidateId or candidateIds.', 'invalid');
 	const candidateIds = many ? (args.candidateIds as string[]) : [textOf(args, 'candidateId')];
+	await waitForDecision(args.waitSeconds, signal, () =>
+		itemVariationBatches().some(
+			(batch) =>
+				batch.id === batchId &&
+				batch.candidates.some(
+					(candidate) => candidateIds.includes(candidate.id) && candidate.phase === 'finishing'
+				)
+		)
+	);
+	openEditable(characterId);
 	const batches = batchesFor(characterId);
 	const looks = candidateIds.map((id) => tryOnLook(batches, batchId, id));
 	const direction = args.directionFit;

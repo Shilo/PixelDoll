@@ -71,6 +71,9 @@ vi.mock('../../src/studio/creationSettings.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../src/studio/creationSettings.ts')>()),
 	openingCreationSettings: () => ({ model: fixture.defaultModel })
 }));
+vi.mock('../../src/studio/automation/stateTools.ts', () => ({
+	stateActivityCandidate: async () => 'state-candidate'
+}));
 vi.mock('../../src/studio/stateGeneration.ts', () => ({
 	prepareState: fixture.prepare,
 	quoteStateContinuation: fixture.quoteContinuation,
@@ -204,6 +207,18 @@ test('a State for a character that is not open names open_character, not a chang
 	expect(fixture.prepare).not.toHaveBeenCalled();
 });
 
+test('the owner approval names joint fitting after the State is kept', async () => {
+	await create({ requestId: crypto.randomUUID() });
+	expect(visible?.purpose).toMatchObject({
+		vars: {
+			work: {
+				key: 'desktop.generationPurpose.chained',
+				vars: { parts: [{ key: 'desktop.generationPurpose.jointsAfterKeep' }] }
+			}
+		}
+	});
+	expect(visible?.generations).toBe(20.3);
+});
 test('a dry run prices every State model with the picker copy and explains the default', async () => {
 	const { data } = await create({ dryRun: true });
 	expect(data).toMatchObject({
@@ -213,8 +228,9 @@ test('a dry run prices every State model with the picker copy and explains the d
 		model: 'pro',
 		endpoint: '/create-character-state',
 		minGenerations: 10,
-		generations: 20,
-		maxGenerations: 20,
+		generations: 20.3,
+		maxGenerations: 20.3,
+		jointsAfterReview: { generations: 0.3 },
 		jointsMeasured: false,
 		modelGuidance: {
 			choice: { id: 'pro', model: 'Pro', recommended: true },
@@ -223,7 +239,7 @@ test('a dry run prices every State model with the picker copy and explains the d
 				resolvedModels: ['Pro'],
 				default: { source: 'stateSettings', reason: expect.stringMatching(/Settings for States/) }
 			},
-			joints: expect.stringMatching(/after accept_new_state, price it with fit_state_joints/),
+			joints: expect.stringMatching(/included in this quote.*after explicit keep/),
 			dryRun: { submitsGeneration: false, remoteVerification: expect.any(String) },
 			options: [
 				expect.objectContaining({
@@ -288,7 +304,7 @@ function stoppedRecord(scope: string) {
 test('a State in several requests is bought under one quote and refunds what a stopped run did not spend', async () => {
 	await approve();
 	const { data: dry } = await create({ dryRun: true, model: 'pixen' });
-	expect(dry).toMatchObject({ model: 'pixen', requests: 2, maxGenerations: 4 });
+	expect(dry).toMatchObject({ model: 'pixen', requests: 2, maxGenerations: 4.3 });
 	let stop!: (error: Error) => void;
 	fixture.generate.mockResolvedValue({
 		token: 't',
@@ -472,7 +488,7 @@ test('the quote binds the model and the plan, and a changed plan returns quote_c
 		prepared(call[4] as string, 'source-2')
 	);
 	const { data } = await create({ expectedQuote: pro.quote });
-	expect(data).toMatchObject({ started: false, status: 'quote_changed', maxGenerations: 20 });
+	expect(data).toMatchObject({ started: false, status: 'quote_changed', maxGenerations: 20.3 });
 	expect((data as { quote: string }).quote).not.toBe(pro.quote);
 	expect(fixture.generate).not.toHaveBeenCalled();
 });
@@ -489,7 +505,7 @@ test('a start buys the State under its receipt and a repeat replays it instead o
 		started: true,
 		kind: 'state',
 		stateId: 'angry',
-		maxGenerations: 20
+		maxGenerations: 20.3
 	});
 	const { activityId } = first.data as { activityId: string };
 	expect(activityId).toMatch(/^paid:/);
@@ -543,6 +559,7 @@ test('a start buys the State under its receipt and a repeat replays it instead o
 					kind: 'state',
 					stateId: 'angry',
 					outcome: 'review',
+					candidateId: 'state-candidate',
 					reportedGenerations: 18
 				})
 			])
