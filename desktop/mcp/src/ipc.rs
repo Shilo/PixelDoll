@@ -19,7 +19,7 @@ pub(crate) mod platform;
 #[path = "ipc/windows.rs"]
 pub(crate) mod platform;
 
-pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 3\n";
+pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 4\n";
 pub(crate) const REQUEST_LIMIT: usize = 64 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
 pub(crate) const CATALOG_LIMIT: usize = 256 * 1024;
