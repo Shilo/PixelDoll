@@ -552,10 +552,33 @@ export class Cdp {
 }
 
 export async function runTool(client, name, args = {}) {
+	let result;
 	try {
-		return await client.callTool({ name, arguments: args }, undefined, { timeout: childTimeout });
+		result = await client.callTool({ name, arguments: args }, undefined, { timeout: childTimeout });
 	} catch (error) {
 		throw new Error(`${name}: ${error.message}`, { cause: error });
+	}
+	return settleInteraction(client, name, result);
+}
+
+/** A call that waits for the user answers with a pending activityId; follow it to the answer the call used to block for. */
+async function settleInteraction(client, name, result) {
+	const text = !result.isError && result.content?.find(({ type }) => type === 'text')?.text;
+	const pending = text && JSON.parse(text);
+	if (pending?.outcome !== 'pending' || pending.tool !== name || !pending.activityId) return result;
+	for (;;) {
+		const activity = data(
+			await client.callTool(
+				{ name: 'get_activity', arguments: { ids: [pending.activityId], waitSeconds: 25 } },
+				undefined,
+				{ timeout: childTimeout }
+			)
+		);
+		const [entry] = activity.matched;
+		if (entry.outcome === 'pending') continue;
+		return entry.outcome === 'done'
+			? { content: [{ type: 'text', text: JSON.stringify(entry.result) }] }
+			: { isError: true, content: [{ type: 'text', text: JSON.stringify(entry.error) }] };
 	}
 }
 
