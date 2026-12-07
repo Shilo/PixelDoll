@@ -7,7 +7,13 @@ import type { ImageReference } from '../lib/image/reference.ts';
 import { LocalizedError, message, type Message } from '../lib/message.ts';
 import { api, API_BASE, ApiError } from '../lib/pixellab/client.ts';
 import { planRestriction, localizedPlanRestriction } from '../lib/pixellab/plans.ts';
-import { live, managedStateSubmitChildId, queue, type JobRec } from '../lib/pixellab/queue.ts';
+import {
+	managedStateSubmitChildId,
+	queue,
+	requestIdentity,
+	type JobRec
+} from '../lib/pixellab/queue.ts';
+import { stateBatchScope } from '../lib/pixellab/activity.ts';
 import { routes, type Req, type Size } from '../lib/pixellab/routes.ts';
 import { regionMarker } from '../lib/dress/regions.ts';
 import { stateColorMatcher } from '../lib/dress/stateColors.ts';
@@ -43,6 +49,7 @@ import {
 } from './state.svelte.ts';
 import {
 	attemptBatchScope,
+	attemptLive,
 	claimStateBatch,
 	stateAttempts,
 	stateContinuationBatches,
@@ -89,8 +96,11 @@ export interface StateAttempt {
 	plan: ReadyStatePlan & { cost: StateGenerationCost };
 	/** Approved in the shown price: measuring the saved State's joints so gear can follow it, with the approving account. */
 	measureJoints?: ApprovedMeasuring;
-	/** The AI app's paid activity its one request is billed to, so the app's approval fences the purchase. */
+	/** The AI app's paid activity its requests are billed to, so the app's approval fences the purchase. */
 	scope?: string;
+	/** Each batch's request hash when an AI app bought the attempt in several requests: they share its paid scope, and a
+	 *  continuation sends under its own, so recovery knows each batch by its request (attemptBatchRecords). */
+	batchHashes?: string[];
 	continuation?: {
 		model: StateGenerationModel;
 		description: string;
@@ -131,7 +141,7 @@ export interface PreparedState {
 	measureJoints?: number;
 	/** Priced without measuring the saved State's joints: an AI app buys that as its own priced step. */
 	unmeasured?: true;
-	/** See StateAttempt.scope: only a plan with one request can be bought under it. */
+	/** See StateAttempt.scope. */
 	scope?: string;
 	parentName?: string;
 }
@@ -878,7 +888,7 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		if (!prepared.jointFit && stableStringify(plan) !== stableStringify(prepared.plan))
 			throw changed();
 	}
-	if (!plan || (prepared.scope && plan.batches.length !== 1)) throw changed();
+	if (!plan) throw changed();
 	const attempt: StateAttempt = {
 		token,
 		id,
@@ -899,6 +909,10 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 	const parentLooks = characterLooks(rec);
 	const requests = await stateRequests(plan, source, id, description, seed, reference, parentLooks);
 	const blobs = new Map<string, Blob>();
+	if (requests.length > 1 && prepared.scope)
+		attempt.batchHashes = await Promise.all(
+			requests.map(async (request) => (await requestIdentity(request)).requestHash)
+		);
 	if (requests.length > 1) {
 		const savedReference = reference ? base64ToBytes(reference.base64) : undefined;
 		const hash = savedReference && (await sha256(savedReference));
@@ -1060,7 +1074,11 @@ export function quoteStateContinuation(projectId: string, token: string) {
 	return withStateLock(token, async () => (await prepareContinuation(projectId, token)).quote);
 }
 
-export function continueState(approved: StateContinuationQuote): Promise<StateReview> {
+/** `scope`: the AI app's paid activity that bought this continuation; Studio's own sends under the attempt's scopes. */
+export function continueState(
+	approved: StateContinuationQuote,
+	scope?: string
+): Promise<StateReview> {
 	return withPaidStateOwnership(() =>
 		withStateLock(approved.token, async () => {
 			const { projectId, token, keyRevision } = approved;
@@ -1079,7 +1097,7 @@ export function continueState(approved: StateContinuationQuote): Promise<StateRe
 				reference,
 				saved.parentLooks
 			);
-			return submitStateBatches(projectId, attempt, keyRevision, requests, quote.missing);
+			return submitStateBatches(projectId, attempt, keyRevision, requests, quote.missing, scope);
 		})
 	);
 }
@@ -1089,7 +1107,8 @@ async function submitStateBatches(
 	attempt: StateAttempt,
 	keyRevision: number,
 	requests: Req[],
-	remaining?: number[]
+	remaining?: number[],
+	paidScope?: string
 ) {
 	const controller = new AbortController();
 	const stop = queue.subscribe(() => {
@@ -1099,6 +1118,11 @@ async function submitStateBatches(
 		const submitted: JobRec[] = [];
 		for (const [index, request] of requests.entries()) {
 			if (remaining && !remaining.includes(index)) continue;
+			// A continuation's batches go under the activity that bought it, or the State's own scopes: an AI app's earlier
+			// approval does not cover them.
+			const scope =
+				paidScope ??
+				(remaining ? stateBatchScope(attempt.token, index) : attemptBatchScope(attempt, index));
 			// States run in the background, so the character may be edited or closed meanwhile. Other edits are fine, but
 			// no further view is paid for once its source frame changed: it would be drawn from another look than the views
 			// already bought and was not what the quote approved. A State whose views all finished is still saved while it fits
@@ -1130,7 +1154,8 @@ async function submitStateBatches(
 							records,
 							candidate,
 							!!remaining,
-							changed
+							changed,
+							scope
 						);
 					if (records.some((record) => record.activityScope === candidate.activityScope))
 						throw changed();
@@ -1146,7 +1171,7 @@ async function submitStateBatches(
 					false,
 					true,
 					controller.signal,
-					attemptBatchScope(attempt, index),
+					scope,
 					undefined,
 					projectAdmission
 				)
@@ -1211,14 +1236,7 @@ async function clearStateAttempt(projectId: string, token: string): Promise<void
 	assertSelected(projectId);
 	const attempt = (await db.get<StoredProject>('projects', projectId))?.stateGenerations?.[token];
 	if (!attempt) return;
-	const scopes = new Set(attempt.plan.batches.map((_, index) => attemptBatchScope(attempt, index)));
-	const records = await db.all<JobRec>('jobs');
-	if (
-		records.some(
-			(record) => record.activityScope && scopes.has(record.activityScope) && live(record)
-		)
-	)
-		throw unfinished();
+	if (attemptLive(attempt, await db.all<JobRec>('jobs'))) throw unfinished();
 	await db.update<StoredProject>('projects', projectId, (record) => {
 		if (!record?.stateGenerations?.[token]) throw changed();
 		delete record.stateGenerations[token];

@@ -194,7 +194,7 @@ async function approve(generations = 50) {
 	);
 }
 
-test('a dry run prices each model with Studio’s quote and refuses one that needs several requests', async () => {
+test('a dry run prices each model with Studio’s quote, including one that needs several requests', async () => {
 	const { data } = await edit({ dryRun: true });
 	expect(data).toMatchObject({
 		started: false,
@@ -209,30 +209,25 @@ test('a dry run prices each model with Studio’s quote and refuses one that nee
 		modelGuidance: {
 			choice: { id: 'pro', model: 'Pro' },
 			selection: { eligible: true, default: { source: 'appearance' } },
-			studioOnly: [expect.stringMatching(/edited copies made in several requests/)],
 			options: [
 				expect.objectContaining({ id: 'pro', default: true, eligible: true, generations: 20 }),
 				expect.objectContaining({ id: 'pro-flash', eligible: true, generations: 6 }),
-				expect.objectContaining({
-					id: 'pixen',
-					eligible: false,
-					ineligibleReason: expect.stringMatching(/needs 2 separate requests/)
-				})
+				expect.objectContaining({ id: 'pixen', eligible: true, generations: 6 })
 			]
 		}
 	});
+	expect((data as { modelGuidance: object }).modelGuidance).not.toHaveProperty('studioOnly');
 	expect(fixture.generate).not.toHaveBeenCalled();
 	expect(fixture.records.size).toBe(0);
 
+	// Its two requests are bought under one quote that reserves the maximum.
 	const pixen = await edit({ dryRun: true, model: 'pixen' });
-	expect(pixen.data).toMatchObject({
-		started: false,
-		eligible: false,
-		correction: { model: 'pro' }
-	});
-	const start = await edit({ model: 'pixen', expectedQuote: 'f'.repeat(64) });
-	expect(start.data).toMatchObject({ started: false, eligible: false });
-	expect(fixture.generate).not.toHaveBeenCalled();
+	expect(pixen.data).toMatchObject({ model: 'pixen', requests: 2, maxGenerations: 6 });
+	await approve();
+	const start = await edit({ model: 'pixen' });
+	expect(start.data).toMatchObject({ started: true, requests: 2, maxGenerations: 6 });
+	await vi.waitFor(() => expect(fixture.generate).toHaveBeenCalledTimes(1));
+	expect(fixture.generate.mock.calls[0][2]).toEqual(quoted('pixen'));
 });
 
 test('refuses inputs Studio’s form cannot make and a source that waits for review', async () => {
@@ -358,7 +353,8 @@ test('review and keep are bound to the reviewed views and to the connection that
 		characterId,
 		savesAs: 'new character',
 		editedDirections: ['south'],
-		keptDirections: ['east', 'north'],
+		complete: false,
+		keptOriginalDirections: ['east', 'north'],
 		sourceChanged: false,
 		canKeep: true,
 		candidateId: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -382,9 +378,18 @@ test('review and keep are bound to the reviewed views and to the connection that
 	).rejects.toThrow(/review_appearance first/);
 	expect(fixture.save).not.toHaveBeenCalled();
 
+	// An incomplete edit keeps the original art in the undrawn directions only when the agent accepts that.
 	fixture.read.mockResolvedValue(review());
+	await expect(
+		appearanceTools.decide_appearance(
+			{ ...args, decision: 'keep', candidateId },
+			signal(),
+			'client-a'
+		)
+	).rejects.toMatchObject({ code: 'invalid', message: expect.stringMatching(/acceptPartial/) });
+	expect(fixture.save).not.toHaveBeenCalled();
 	const kept = await appearanceTools.decide_appearance(
-		{ ...args, decision: 'keep', candidateId },
+		{ ...args, decision: 'keep', candidateId, acceptPartial: true },
 		signal(),
 		'client-a'
 	);

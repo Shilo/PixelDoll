@@ -2,7 +2,12 @@ import type { JobRec } from '../../../lib/pixellab/queue.ts';
 import type { DirectionName } from '../../../lib/rig/rig.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
 import { facingFitted } from '../../stateJointFit.ts';
-import { stateAttemptStatus, stateAttempts } from '../../stateRecovery.ts';
+import {
+	stateAttemptStatus,
+	stateAttempts,
+	stateContinuationBatches,
+	stateReviewBatches
+} from '../../stateRecovery.ts';
 import type { Outcome } from './ledger.ts';
 
 /** The unsaved State attempt an AI app's paid start bought: it carries that start's activityId as its scope. */
@@ -11,23 +16,64 @@ export const paidStateAttempt = (
 	activityId: string
 ) => stateAttempts(record).find((attempt) => attempt.scope === activityId);
 
-/** A paid State's outcome from Studio's saved attempt and its job. Undefined when neither decides it: the shared rules
- *  then read the jobs (lost, running, stopped) and a State whose review ended without saving reads as discarded. A
- *  failed attempt that is gone was discarded too (`previous` is the receipt's stored outcome). */
+/** The attempt a paid State receipt follows: the one its start bought, or for continue_state the State it continues. */
+const receiptAttempt = (
+	record: Pick<StoredProject, 'stateGenerations'> | null | undefined,
+	activityId: string,
+	stateId: string | undefined,
+	continued: boolean
+) =>
+	paidStateAttempt(record, activityId) ??
+	(continued
+		? stateAttempts(record).find((attempt) => attempt.id === stateId && attempt.scope)
+		: undefined);
+
+/** What a State that stopped with views missing kept, and what continue_state can still buy. Undefined unless it stopped
+ *  that way. `ledger` is every job: a continuation's batches are billed to its own activity. */
+export function stoppedStateViews(
+	record: Pick<StoredProject, 'stateGenerations'> | null | undefined,
+	activityId: string,
+	stateId: string | undefined,
+	ledger: readonly JobRec[],
+	continued = false
+) {
+	const attempt = receiptAttempt(record, activityId, stateId, continued);
+	const batches = attempt && stateContinuationBatches(attempt, ledger);
+	if (!attempt || !batches || stateAttemptStatus(attempt, ledger) === 'generating')
+		return undefined;
+	const facings = (indexes: number[]) =>
+		indexes.flatMap((index) => [...attempt.plan.batches[index].facingIds]);
+	return {
+		keptViews: facings(
+			batches.records.filter(({ record }) => record.state === 'done').map(({ index }) => index)
+		),
+		remainingViews: facings(batches.missing),
+		continuable: true
+	};
+}
+
+/** A paid State's outcome from Studio's saved attempt and its jobs (`ledger`: every job, since a continuation's batches
+ *  are billed to its own activity). Undefined when neither decides it: the shared rules then read the jobs (lost,
+ *  running, stopped) and a State whose review ended without saving reads as discarded. A failed attempt that is gone was
+ *  discarded too (`previous` is the receipt's stored outcome). `continued`: the receipt is a continue_state start. */
 export function stateOutcome(
 	record: Pick<StoredProject, 'stateGenerations' | 'manifest'> | null | undefined,
 	activityId: string,
 	stateId: string | undefined,
-	jobs: readonly JobRec[],
+	ledger: readonly JobRec[],
 	running: boolean,
-	previous?: Outcome
+	previous?: Outcome,
+	continued = false
 ): Outcome | undefined {
-	const attempt = paidStateAttempt(record, activityId);
+	const attempt = receiptAttempt(record, activityId, stateId, continued);
 	if (attempt) {
-		const status = stateAttemptStatus(attempt, jobs);
+		const status = stateAttemptStatus(attempt, ledger);
 		// Ready views are still being read until the start settles; an attempt with no usable views needs a discard.
 		if (status === 'generating' || running) return 'running';
-		return status === 'ready' ? 'review' : 'failed';
+		// Batches never sent because the run stopped can still be bought with continue_state.
+		if (status === 'ready')
+			return stateReviewBatches(attempt, ledger)?.unmade.length ? 'stopped' : 'review';
+		return stateContinuationBatches(attempt, ledger) ? 'stopped' : 'failed';
 	}
 	if (
 		stateId &&

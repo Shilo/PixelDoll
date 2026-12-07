@@ -477,6 +477,14 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 			args: { characterId, stateId }
 		};
 	if (entry.outcome === 'saved') return show(characterId, { clipId: stateId });
+	if (entry.outcome === 'stopped' && isData(entry.stoppedState)) {
+		const { keptViews, remainingViews } = entry.stoppedState;
+		return {
+			tool: 'continue_state',
+			why: `The State stopped before ${Array.isArray(remainingViews) ? remainingViews.join(', ') : 'some views'} were sent; ${Array.isArray(keptViews) && keptViews.length ? `${keptViews.join(', ')} came back` : 'no view came back'}. Tell the user, then price the rest with this dry run (paid to start), or review_state and accept_state withoutViews true to save what came back, or discard_state.`,
+			args: { characterId, stateId, dryRun: true }
+		};
+	}
 	if (entry.outcome === 'failed')
 		return {
 			tool: 'discard_state',
@@ -745,7 +753,8 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 	// A stopped fit's own step saves it for free, so it needs no general warning.
 	const stopped = work.filter(
 		(entry) =>
-			entry.outcome === 'unknown' || (entry.outcome === 'stopped' && entry.kind !== 'stateFit')
+			entry.outcome === 'unknown' ||
+			(entry.outcome === 'stopped' && entry.kind !== 'stateFit' && !isData(entry.stoppedState))
 	);
 	const earlierRunning = [
 		...work,

@@ -1,4 +1,4 @@
-// Review tools for a State an AI app bought with create_state. They read and decide Studio's saved attempt with its own
+// Review tools for a State an AI app bought with create_state (and continue_state). They read and decide Studio's saved attempt with its own
 // review, save and discard; nothing here sends a request or charges. States started in Studio stay with Studio's review.
 import { sha256, stableStringify } from '../../lib/image/hash.ts';
 import { LocalizedError } from '../../lib/message.ts';
@@ -136,6 +136,11 @@ const review_state: ToolHandler = async (args, signal, session) => {
 		unmade: review.unmade,
 		// accept_state needs withoutViews true to give those up.
 		savesWithoutViews: savesWithoutViews(review),
+		// The run stopped before these were sent: continue_state buys them (paid), as Studio's Generate remaining does.
+		...(review.unmade.length && {
+			nextAction:
+				'The run stopped before every view was sent. Tell the user: continue_state prices the views in unmade (paid), or accept_state withoutViews true saves without them.'
+		}),
 		// Moved back onto the source's ground line, as Studio's review shows them.
 		regrounded: Object.keys(review.ungrounded),
 		sourceChanged: source?.version !== review.sourceVersion,
@@ -177,7 +182,7 @@ const accept_state: ToolHandler = async (args, signal, session) => {
 		throw new AgentError('This State changed. Look at it again with review_state first.', 'busy');
 	if (savesWithoutViews(review) && args.withoutViews !== true)
 		throw new AgentError(
-			`Saving now gives up views that could still come back (${[...review.unfetched, ...review.canceled, ...review.unmade].join(', ')}). Pass withoutViews true to save without them.`,
+			`Saving now gives up views that could still come back (${[...review.unfetched, ...review.canceled, ...review.unmade].join(', ')}). Pass withoutViews true to save without them${review.unmade.length ? ', or buy the unsent ones first with continue_state' : ''}.`,
 			'invalid'
 		);
 	checkAbort(signal);
