@@ -47,6 +47,7 @@
 		createPresentation,
 		startCreate,
 		studioRetrySpec,
+		createRetrySpec,
 		discardCreate,
 		openProject,
 		withKey,
@@ -492,12 +493,7 @@
 							onclick={() => {
 								if (!creating) return;
 								const id = creating.id;
-								const spec = {
-									...studioRetrySpec($state.snapshot(creating.spec)),
-									approvedRecovery: undefined,
-									projectId: undefined,
-									seed: freshSeed()
-								};
+								const spec = createRetrySpec($state.snapshot(creating.spec));
 								withKey(
 									() => {
 										if (

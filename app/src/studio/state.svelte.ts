@@ -239,6 +239,7 @@ import {
 	type FrameChange
 } from '../lib/rig/reframe.ts';
 import { forgetRidingPose, syncRiderPose } from './experience/riderPose.ts';
+import { freshSeed } from './characterConfig.ts';
 import { moveLooks } from './appearanceDescription.ts';
 import { forgetLiveChoices } from './experience/liveViews.ts';
 import { clearDebugLog, recordDebug } from '../lib/debug/log.ts';
@@ -6750,6 +6751,32 @@ export function retryGen(
 	key?: Key,
 	minimumTier = requestTier({ method: 'POST', endpoint: '/edit-animation-v2', params: null })
 ) {
+	const retry = retryDraft(g, reviewedGens, key);
+	withKey(
+		() =>
+			void retry()
+				.then((draftId) => {
+					if (draftId === 'changed')
+						toast(message('state.thisCharacterOrItemChangedReopenIt'), {
+							tone: 'warning',
+							report: false
+						});
+				})
+				.catch((error) =>
+					toast(
+						error instanceof Error || (typeof error === 'string' && error)
+							? errorMessage(error)
+							: message('state.thisRetryCouldNotStartExistingArtwork'),
+						{ tone: 'danger' }
+					)
+				),
+		minimumTier
+	); // closing Connect keeps the draft
+}
+/** Generate again for a stopped draft, bound now to the draft and price reviewed: a new attempt replaces it. The returned
+ *  start gives the new draft's id, false when Studio refused it, or 'changed' when the character or item changed.
+ *  `paidScope`: the AI app's paid activity it is billed to. */
+export function retryDraft(g: Gen, reviewedGens: number, key?: Key) {
 	const input = { ...structuredClone($state.snapshot(g.input)), ...(key ? { key } : {}) };
 	const reviewedDraft = structuredClone($state.snapshot(g.draft));
 	const consent = {
@@ -6767,86 +6794,82 @@ export function retryGen(
 			})
 		}
 	};
-	withKey(
-		() =>
-			void (async () => {
-				const { assertItemStanding, ItemStandingChangedError } =
-					await import('../lib/items/run.ts');
-				const { rec } = await loadProject(consent.projectId);
-				try {
-					assertItemStanding(reviewedDraft, rec);
-				} catch (error) {
-					if (!(error instanceof ItemStandingChangedError)) throw error;
-					toast(message('state.thisCharacterOrItemChangedReopenIt'), {
-						tone: 'warning',
-						report: false
-					});
-					return;
-				}
-				await startItem(input, consent);
-			})().catch((error) =>
-				toast(
-					error instanceof Error || (typeof error === 'string' && error)
-						? errorMessage(error)
-						: message('state.thisRetryCouldNotStartExistingArtwork'),
-					{ tone: 'danger' }
-				)
-			),
-		minimumTier
-	); // closing Connect keeps the draft
+	return async (paidScope?: string, keyRevision?: number) => {
+		const { assertItemStanding, ItemStandingChangedError } = await import('../lib/items/run.ts');
+		const { rec } = await loadProject(consent.projectId);
+		try {
+			assertItemStanding(reviewedDraft, rec);
+		} catch (error) {
+			if (!(error instanceof ItemStandingChangedError)) throw error;
+			return 'changed' as const;
+		}
+		return startItem(input, { ...consent, ...(paidScope && { paidScope, keyRevision }) });
+	};
 }
-
 /** Re-roll only the failed calls of a stopped draft at the reviewed price; every other completed call is reused. */
 export function rerollGen(g: Gen, calls: number[], reviewedGens: number, minimumTier: number) {
 	withKey(() => {
-		const id = g.draft.spec.id;
-		if (
-			follower() ||
-			settling.has(id) ||
-			runningGens.has(id) ||
-			g.phase === 'running' ||
-			!gens.includes(g)
-		)
-			return;
-		// Claimed before the first await: a second click finds it taken instead of buying the failed calls again with new seeds.
-		settling.add(id);
-		void (async () => {
-			try {
-				const { rec } = await loadProject(g.draft.rigId);
-				const next = (await itemRun()).rerollFailed(
-					$state.snapshot(g.draft) as Draft,
-					calls,
-					rec.manifest.rig
-				);
-				if (next.gens !== reviewedGens) {
+		void rerollDraft(g, calls, reviewedGens)
+			.then((outcome) => {
+				if (outcome === 'priceChanged')
 					toast(message('state.rerollPriceChanged'), { tone: 'warning', report: false });
-					return;
-				}
-				// This is a new, user-approved purchase. The old receipt still owns its original job records.
-				if (next.draft.activityScope?.startsWith('paid:')) delete next.draft.activityScope;
-				const before = {
-					draft: g.draft,
-					phase: g.phase,
-					status: g.status,
-					error: g.error,
-					canceled: g.canceled
-				};
-				Object.assign(g, { draft: next.draft, phase: 'running', status: '', error: undefined });
-				g.canceled = false;
-				try {
-					await saveGens([g.draft.spec.id]);
-				} catch (error) {
-					Object.assign(g, before); // nothing was bought: the draft stays stopped, ready to re-roll again
-					throw error;
-				}
-				// An explicit re-roll replaces an earlier cancel whose save failed; that cancel no longer holds the draft.
-				cancellationRequested.delete(id);
-			} finally {
-				settling.delete(id);
-			}
-			if (g.phase === 'running') void runGen(g, undefined, true);
-		})().catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }));
+			})
+			.catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }));
 	}, minimumTier);
+}
+/** The re-roll behind rerollGen, resolving once its run started (paidItemCompletion follows it). `scope`: the AI app's
+ *  paid activity it is billed to; a Studio re-roll is a new, user-approved purchase without one. */
+export async function rerollDraft(
+	g: Gen,
+	calls: number[],
+	reviewedGens: number,
+	scope?: string
+): Promise<'started' | 'priceChanged' | 'busy'> {
+	const id = g.draft.spec.id;
+	if (
+		follower() ||
+		settling.has(id) ||
+		runningGens.has(id) ||
+		g.phase === 'running' ||
+		!gens.includes(g)
+	)
+		return 'busy';
+	// Claimed before the first await: a second click finds it taken instead of buying the failed calls again with new seeds.
+	settling.add(id);
+	try {
+		const { rec } = await loadProject(g.draft.rigId);
+		const next = (await itemRun()).rerollFailed(
+			$state.snapshot(g.draft) as Draft,
+			calls,
+			rec.manifest.rig
+		);
+		if (next.gens !== reviewedGens) return 'priceChanged';
+		// This is a new purchase. The old receipt still owns its original job records.
+		if (scope) next.draft.activityScope = scope;
+		else if (next.draft.activityScope?.startsWith('paid:')) delete next.draft.activityScope;
+		const before = {
+			draft: g.draft,
+			phase: g.phase,
+			status: g.status,
+			error: g.error,
+			canceled: g.canceled
+		};
+		Object.assign(g, { draft: next.draft, phase: 'running', status: '', error: undefined });
+		g.canceled = false;
+		try {
+			await saveGens([g.draft.spec.id]);
+		} catch (error) {
+			Object.assign(g, before); // nothing was bought: the draft stays stopped, ready to re-roll again
+			throw error;
+		}
+		// An explicit re-roll replaces an earlier cancel whose save failed; that cancel no longer holds the draft.
+		cancellationRequested.delete(id);
+	} finally {
+		settling.delete(id);
+	}
+	// A cancel while it was saving leaves it stopped (TypeScript still narrows phase from the check above).
+	if ((g.phase as Gen['phase']) === 'running') void runGen(g, undefined, true);
+	return 'started';
 }
 /** Saving, canceling or re-rolling this draft has started and not finished: its paid choices wait. */
 export const settlingGen = (id: string) => settling.has(id);
@@ -7320,6 +7343,13 @@ async function persistFlowFailure(
 export function studioRetrySpec<T extends { activityScope?: string }>(spec: T): T {
 	return spec.activityScope?.startsWith('paid:') ? { ...spec, activityScope: undefined } : spec;
 }
+/** Generate again for a failed creation: a new seed and character, with none of the stopped attempt's recovery. */
+export const createRetrySpec = (spec: CreateSpec): CreateSpec => ({
+	...studioRetrySpec(spec),
+	approvedRecovery: undefined,
+	projectId: undefined,
+	seed: freshSeed()
+});
 
 // Persist the inspector identity with the resumable spec. A new seed starts a distinct run.
 function withActivityScope<T extends { seed: number; activityScope?: string }>(
@@ -8134,11 +8164,39 @@ export async function startMove(
 		await startQueuedMove();
 	}
 }
+/** A reviewed way on for a stopped move. Make room adjusts the frame first (free; the stopped move waits for it), then the
+ *  same move continues with `spec`. Throws moveSheet.checkpoint.changed when the move stopped being this one meanwhile. */
+export async function continueStoppedMove(
+	projectId: string,
+	spec: MoveSpec,
+	stillStopped: () => boolean,
+	change?: FrameChange,
+	reviewed?: StoredProject
+) {
+	const changed = () =>
+		new LocalizedError(
+			'The character or move changed. Reopen the review before continuing.',
+			'moveSheet.checkpoint.changed'
+		);
+	if (!stillStopped()) throw changed();
+	if (change) {
+		await adjustCharacter(projectId, change, {
+			stoppedMove: true,
+			quiet: true,
+			expect: reviewed,
+			continuing: spec
+		});
+		if (!stillStopped()) throw changed();
+	}
+	await startMove(projectId, spec);
+}
 /** Explicit consent to reuse cached body frames or retry only the reviewed checks, keeping the original body identity. */
 export async function retryMoveMeasurements(
 	projectId: string,
 	spec: MoveSpec,
-	reviewed: MeasurementRecoveryPlan
+	reviewed: MeasurementRecoveryPlan,
+	/** The AI app's paid activity the checks are billed to; a Studio retry is its own approved purchase. */
+	paidScope?: string
 ) {
 	const pending = JSON.stringify($state.snapshot(spec));
 	const unchanged = () =>
@@ -8184,7 +8242,8 @@ export async function retryMoveMeasurements(
 	const next = {
 		...$state.snapshot(spec),
 		// This is a new purchase approved in Studio. Reviewed receipts still bind the recovered work.
-		activityScope: spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope,
+		activityScope:
+			paidScope ?? (spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope),
 		moveReplay: undefined,
 		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
 		measurementRecovery: {
@@ -8262,7 +8321,9 @@ export async function keepMoveBody(
 export async function matchMoveBodyColors(
 	projectId: string,
 	spec: MoveSpec,
-	reviewed: BodyPaletteRepairPlan
+	reviewed: BodyPaletteRepairPlan,
+	/** As retryMoveMeasurements. */
+	paidScope?: string
 ) {
 	const pending = JSON.stringify($state.snapshot(spec));
 	const unchanged = () =>
@@ -8303,7 +8364,8 @@ export async function matchMoveBodyColors(
 	}
 	await startMove(projectId, {
 		...$state.snapshot(spec),
-		activityScope: spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope,
+		activityScope:
+			paidScope ?? (spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope),
 		measurementRecovery: undefined,
 		moveReplay: undefined,
 		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
