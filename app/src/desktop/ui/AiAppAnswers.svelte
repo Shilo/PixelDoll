@@ -107,6 +107,19 @@
 							<option value="ai-app">{t('desktop.answerInAiApp')}</option>
 							<option value="pixeldoll">{t('desktop.askInPixelDoll')}</option>
 						</select>
+						<select
+							class="bu-input"
+							disabled={locked}
+							aria-label={t('desktop.toolProfile', { app: client.name })}
+							aria-describedby="{id}-profile-hint"
+							value={client.profile}
+							onchange={(event) =>
+								write({ kind: 'client', name: client.name, profile: event.currentTarget.value })}
+						>
+							<option value="auto">{t('desktop.toolProfileAuto')}</option>
+							<option value="full">{t('desktop.toolProfileFull')}</option>
+							<option value="compact">{t('desktop.toolProfileCompact')}</option>
+						</select>
 						<label class="toggle chat-toggle">
 							<input
 								type="checkbox"
@@ -125,6 +138,7 @@
 					</li>
 				{/each}
 			</ul>
+			<p id="{id}-profile-hint" class="bu-muted">{t('desktop.toolProfileHint')}</p>
 		{:else}
 			<p class="bu-muted">{t('desktop.noQuestionApps')}</p>
 		{/if}

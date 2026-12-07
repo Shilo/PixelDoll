@@ -56,13 +56,19 @@ pub fn desktop_build(app: AppHandle) -> Value {
     })
 }
 
-/// Lists `confirm_request` only for the AI apps whose owner lets them confirm in chat. Without the journal, none.
-fn sync_chat_clients(spending: &crate::spending::Spending, broker: &Broker) {
+/// Lists `confirm_request` only for the AI apps whose owner lets them confirm in chat, and each app's tools by the
+/// profile its owner chose. Without the journal, no chat confirmation and no chosen profiles.
+fn sync_clients(spending: &crate::spending::Spending, broker: &Broker) {
     let clients = spending.chat_clients().unwrap_or_else(|error| {
         eprintln!("PixelDoll could not read which AI apps confirm in chat: {error}");
         Vec::new()
     });
     broker.set_chat_clients(clients);
+    let profiles = spending.profiles().unwrap_or_else(|error| {
+        eprintln!("PixelDoll could not read which tools each AI app lists: {error}");
+        Vec::new()
+    });
+    broker.set_profiles(profiles);
 }
 
 impl Desktop {
@@ -123,7 +129,7 @@ impl Desktop {
             }
         };
         if let Some(broker) = &broker {
-            sync_chat_clients(&spending, broker);
+            sync_clients(&spending, broker);
         }
         Ok(Self {
             broker,
@@ -564,7 +570,7 @@ pub async fn desktop_spending(
                     .is_some_and(|broker| broker.take_host_answer(id, continuation))
             })
         };
-        // Which AI apps may confirm in chat changes only through these, so the broker's listing follows them.
+        // Which AI apps may confirm in chat, and their profiles, change only through these, so the broker's listing follows them.
         let chat_changed = matches!(
             action,
             Action::Client { .. } | Action::Request { .. } | Action::Reset { .. }
@@ -577,7 +583,7 @@ pub async fn desktop_spending(
             host_attested,
         );
         if chat_changed && let Some(broker) = &broker {
-            sync_chat_clients(&spending, broker);
+            sync_clients(&spending, broker);
         }
         result
     })

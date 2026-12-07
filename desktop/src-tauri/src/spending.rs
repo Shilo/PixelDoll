@@ -8,6 +8,7 @@ use std::{
 };
 
 use chrono::{Local, NaiveDate, Utc};
+use pixeldoll_mcp::Profile;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -82,6 +83,9 @@ pub(crate) enum Action {
         answer_in_ai_app: Option<bool>,
         #[serde(default, rename = "confirmInChat")]
         confirm_in_chat: Option<bool>,
+        /// The tools this AI app lists: `auto` leaves it to the launch argument and the app's name.
+        #[serde(default)]
+        profile: Option<ProfileChoice>,
     },
     Cancel {
         id: String,
@@ -154,6 +158,9 @@ struct Journal {
     /// The listed AI apps whose owner lets them confirm requests in chat. Cleared when the PixelLab key changes.
     #[serde(default)]
     chat_clients: BTreeSet<String>,
+    /// The listed AI apps whose owner chose which tools they list; an app on Auto is absent.
+    #[serde(default)]
+    profiles: BTreeMap<String, Profile>,
     #[serde(default = "default_chat_request_limit")]
     chat_request_limit: u64,
     #[serde(default = "default_chat_limit")]
@@ -254,6 +261,25 @@ fn valid_text(value: &str, max_bytes: usize) -> bool {
 }
 
 /// An AI app's self-reported name as the broker cleans it: at most 80 characters, none of them control characters.
+/// The owner's choice of which tools an AI app lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ProfileChoice {
+    Auto,
+    Full,
+    Compact,
+}
+
+impl ProfileChoice {
+    fn profile(self) -> Option<Profile> {
+        match self {
+            Self::Auto => None,
+            Self::Full => Some(Profile::Full),
+            Self::Compact => Some(Profile::Compact),
+        }
+    }
+}
+
 fn client_name(value: &str) -> bool {
     valid_text(value, 320) && value.chars().count() <= 80
 }
@@ -359,6 +385,7 @@ impl Journal {
             host_limit: DEFAULT_HOST_LIMIT,
             clients: BTreeMap::new(),
             chat_clients: BTreeSet::new(),
+            profiles: BTreeMap::new(),
             chat_request_limit: DEFAULT_CHAT_REQUEST_LIMIT,
             chat_limit: DEFAULT_CHAT_LIMIT,
             chat_irreversible: Irreversible::Recoverable,
@@ -470,9 +497,18 @@ impl Journal {
         json!({
             "answerInAiApp": self.clients.get(name).copied().unwrap_or(true),
             "confirmInChat": self.chat_clients.contains(name),
+            "profile": self.profile(name),
             "notify": self.notify,
             "chat": self.chat_policy(),
         })
+    }
+
+    fn profile(&self, name: &str) -> ProfileChoice {
+        match self.profiles.get(name) {
+            Some(Profile::Full) => ProfileChoice::Full,
+            Some(Profile::Compact) => ProfileChoice::Compact,
+            None => ProfileChoice::Auto,
+        }
     }
 
     fn chat_policy(&self) -> Value {
@@ -515,6 +551,7 @@ impl Journal {
                     "name": name,
                     "answerInAiApp": answer,
                     "confirmInChat": self.chat_clients.contains(name),
+                    "profile": self.profile(name),
                 })
             })
             .collect();
@@ -593,6 +630,13 @@ impl Spending {
         let mut runtime = self.runtime.lock().map_err(|_| UNAVAILABLE)?;
         let journal = self.load(&mut runtime, Reading::now())?;
         Ok(journal.chat_clients.into_iter().collect())
+    }
+
+    /// The tool profile the owner chose per AI app, which the broker lists tools by.
+    pub(crate) fn profiles(&self) -> Result<Vec<(String, Profile)>, &'static str> {
+        let mut runtime = self.runtime.lock().map_err(|_| UNAVAILABLE)?;
+        let journal = self.load(&mut runtime, Reading::now())?;
+        Ok(journal.profiles.into_iter().collect())
     }
 
     fn load(&self, runtime: &mut Runtime, now: Reading) -> Result<Journal, &'static str> {
@@ -725,12 +769,14 @@ impl Spending {
                 name,
                 answer_in_ai_app,
                 confirm_in_chat,
+                profile,
             } => {
                 if !client_name(&name) {
                     return Err(INVALID_REQUEST);
                 }
                 let known = journal.clients.contains_key(&name);
-                let changes = answer_in_ai_app.is_some() || confirm_in_chat.is_some();
+                let changes =
+                    answer_in_ai_app.is_some() || confirm_in_chat.is_some() || profile.is_some();
                 if !known && journal.clients.len() >= MAX_CLIENTS {
                     // The list is full: a new app keeps the defaults and is not listed.
                     if changes {
@@ -741,9 +787,11 @@ impl Spending {
                         .or_else(|| journal.clients.get(&name).copied())
                         .unwrap_or(true);
                     let chat = confirm_in_chat.unwrap_or(journal.chat_clients.contains(&name));
+                    let profile = profile.unwrap_or(journal.profile(&name));
                     if !known
                         || journal.clients.get(&name) != Some(&answer)
                         || journal.chat_clients.contains(&name) != chat
+                        || journal.profile(&name) != profile
                     {
                         journal.clients.insert(name.clone(), answer);
                         if chat {
@@ -751,6 +799,10 @@ impl Spending {
                         } else {
                             journal.chat_clients.remove(&name);
                         }
+                        match profile.profile() {
+                            Some(profile) => journal.profiles.insert(name.clone(), profile),
+                            None => journal.profiles.remove(&name),
+                        };
                         self.save(&journal)?;
                     }
                 }
@@ -1133,6 +1185,7 @@ mod tests {
                     name: name.into(),
                     answer_in_ai_app: answer,
                     confirm_in_chat: None,
+                    profile: None,
                 })
                 .map(|value| value["answerInAiApp"].clone())
         };
@@ -1143,8 +1196,31 @@ mod tests {
         assert_eq!(client(&"x".repeat(81), None), Err(INVALID_REQUEST));
         assert_eq!(
             fixture.run(Action::Status).unwrap()["clients"],
-            json!([{ "name": "claude-code", "answerInAiApp": false, "confirmInChat": false }])
+            json!([{ "name": "claude-code", "answerInAiApp": false, "confirmInChat": false, "profile": "auto" }])
         );
+        let choose = |choice: ProfileChoice| {
+            fixture
+                .run(Action::Client {
+                    name: "claude-code".into(),
+                    answer_in_ai_app: None,
+                    confirm_in_chat: None,
+                    profile: Some(choice),
+                })
+                .unwrap()["profile"]
+                .clone()
+        };
+        assert_eq!(choose(ProfileChoice::Compact), json!("compact"));
+        assert_eq!(
+            fixture.spending.profiles(),
+            Ok(vec![("claude-code".into(), Profile::Compact)])
+        );
+        assert_eq!(
+            client("claude-code", None),
+            Ok(json!(false)),
+            "a later answer keeps the profile"
+        );
+        assert_eq!(choose(ProfileChoice::Auto), json!("auto"));
+        assert_eq!(fixture.spending.profiles(), Ok(vec![]));
         for index in 1..MAX_CLIENTS {
             client(&format!("app {index}"), None).unwrap();
         }
@@ -1177,6 +1253,7 @@ mod tests {
                 name: name.into(),
                 answer_in_ai_app: None,
                 confirm_in_chat: Some(on),
+                profile: None,
             })
             .unwrap()
     }

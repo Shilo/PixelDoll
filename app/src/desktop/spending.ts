@@ -28,8 +28,14 @@ export interface SpendingStatus {
 	hostLimit: number;
 	hostUsedToday: number;
 	audit: SpendingAudit[];
-	/** AI apps that asked a question: whether each asks in its own UI, and whether it may confirm in chat. */
-	clients: { name: string; answerInAiApp: boolean; confirmInChat: boolean }[];
+	/** AI apps that asked a question: whether each asks in its own UI, whether it may confirm in chat, and which
+	 *  tools it lists (automatic follows the app's launch argument and name). */
+	clients: {
+		name: string;
+		answerInAiApp: boolean;
+		confirmInChat: boolean;
+		profile: 'auto' | 'full' | 'compact';
+	}[];
 	chat: ClientPreferences['chat'];
 	/** Questions an AI app cannot show are also posted as system notifications. */
 	notify: boolean;

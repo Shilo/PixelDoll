@@ -10,7 +10,7 @@ Install PixelDoll and open **Settings > AI apps**. Select **Add** beside the app
 
 For manual setup, register a **stdio** server named `pixeldoll` in the configuration the client actually uses. Copy the installed companion's absolute path from **Set up** and use an empty argument list, except where a row below adds `--profile compact`. Pass the path as a single value and leave credentials out of the command and config. Windows paths in JSON require escaped backslashes.
 
-Clients that load every tool into each request (OpenCode, VS Code, Windsurf) work better with the Compact profile: about 20 core tools plus three proxies, `pixeldoll_read`, `pixeldoll_change` and `pixeldoll_delete`, that run any other tool by name. Other clients get the Full list.
+Clients that load every tool into each request (OpenCode, VS Code, Windsurf) work better with the Compact profile: about 20 core tools plus three proxies, `pixeldoll_read`, `pixeldoll_change` and `pixeldoll_delete`, that run any other tool by name. Other clients get the Full list. **Settings > AI apps** can change the choice for each app that has asked a question.
 
 In the examples below, replace `EXE` with that path. Merge the new entry into the existing configuration.
 
