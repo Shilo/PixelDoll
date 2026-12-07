@@ -10,11 +10,11 @@ use std::{
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceError, ServiceExt,
     model::{
-        CallToolRequestParams, CallToolResponse, CallToolResult, CancelledNotificationParam,
-        ClientResult, ContentBlock, ElicitRequest, ElicitRequestParams, ElicitResult,
-        ElicitationAction, Implementation, InputRequest, InputRequiredResult, InputResponses,
-        ListToolsResult, PaginatedRequestParams, ResultType, ServerCapabilities, ServerConfig,
-        ServerRequest,
+        CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult,
+        CancelledNotificationParam, ClientResult, ContentBlock, ElicitRequest, ElicitRequestParams,
+        ElicitResult, ElicitationAction, Implementation, InputRequest, InputRequiredResult,
+        InputResponses, ListToolsResult, PaginatedRequestParams, ResultType, ServerCapabilities,
+        ServerConfig, ServerRequest,
     },
     service::{PeerRequestOptions, RequestContext},
     transport::async_rw::AsyncRwTransport,
@@ -43,6 +43,17 @@ const ELICIT_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_ROUNDS: usize = rmcp::model::DEFAULT_MRTR_MAX_ROUNDS;
 const MAX_QUESTIONS: usize = 4;
 /// Shared with Studio's pixeldoll_overview guide, so clients that read server instructions get the same workflow.
+/// The list is per connection and listChanged announces every change, so a client need not fetch 155 KB again for each
+/// use, which a zero TTL ("immediately stale") would allow.
+const LIST_TTL_MS: u64 = 300_000;
+
+fn cached_list(tools: Vec<rmcp::model::Tool>) -> ListToolsResult {
+    let mut list = ListToolsResult::with_all_items(tools);
+    list.ttl_ms = Some(LIST_TTL_MS);
+    list.cache_scope = Some(CacheScope::Private);
+    list
+}
+
 const INSTRUCTIONS: &str = include_str!("../../../app/src/studio/automation/instructions.md");
 
 #[cfg(test)]
@@ -335,14 +346,14 @@ impl ServerHandler for PixelDoll {
                 .enable_tool_list_changed()
                 .build(),
         )
-            .with_server_info(
-                Implementation::new(
-                    "pixeldoll",
-                    option_env!("PIXELDOLL_DESKTOP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
-                )
-                .with_title("PixelDoll"),
+        .with_server_info(
+            Implementation::new(
+                "pixeldoll",
+                option_env!("PIXELDOLL_DESKTOP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
             )
-            .with_instructions(INSTRUCTIONS.trim())
+            .with_title("PixelDoll"),
+        )
+        .with_instructions(INSTRUCTIONS.trim())
     }
 
     async fn list_tools(
@@ -352,7 +363,7 @@ impl ServerHandler for PixelDoll {
     ) -> Result<ListToolsResult, ErrorData> {
         #[cfg(test)]
         if let Some(tools) = &self.fixture_catalog {
-            return Ok(ListToolsResult::with_all_items(tools.clone()));
+            return Ok(cached_list(tools.clone()));
         }
         let Ok(_permit) = self.calls.try_acquire() else {
             return Err(list_error(BridgeError::Busy));
@@ -365,8 +376,9 @@ impl ServerHandler for PixelDoll {
             _ = context.ct.cancelled() => Err(ErrorData::internal_error("Tool discovery was canceled.", None)),
             result = self.session.list_tools(client.clone()) => result.map_err(list_error),
         }?;
-        self.watch_catalog(&tools, client, context.peer).map_err(list_error)?;
-        Ok(ListToolsResult::with_all_items(tools))
+        self.watch_catalog(&tools, client, context.peer)
+            .map_err(list_error)?;
+        Ok(cached_list(tools))
     }
 
     async fn call_tool(
@@ -630,7 +642,11 @@ mod tests {
                 );
                 assert_eq!(
                     list.ttl_ms,
-                    (version == ProtocolVersion::LATEST).then_some(0)
+                    (version == ProtocolVersion::LATEST).then_some(LIST_TTL_MS)
+                );
+                assert_eq!(
+                    list.cache_scope,
+                    (version == ProtocolVersion::LATEST).then_some(CacheScope::Private)
                 );
                 client.cancel().await.unwrap();
                 server.await.unwrap().unwrap();

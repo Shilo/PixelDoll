@@ -107,8 +107,17 @@ test('generation tool discovery advertises dry-run model guidance on each transp
 		'fit_state_joints',
 		'edit_appearance'
 	];
+	// Codex rejects an input schema over 5,000 bytes by default; the margin leaves room for one more option.
+	const oversized = (tools: ReturnType<typeof listTools>) =>
+		tools
+			.filter(
+				({ inputSchema }) => new TextEncoder().encode(JSON.stringify(inputSchema)).length > 4_500
+			)
+			.map(({ name }) => name);
+	expect(oversized(listTools('desktop', true, true, true, true, true, true))).toEqual([]);
 	for (const transport of ['desktop', 'assistant', 'webmcp'] as const) {
 		const tools = listTools(transport);
+		expect(oversized(tools)).toEqual([]);
 		expect(new TextEncoder().encode(JSON.stringify(tools)).length).toBeLessThan(256 * 1024);
 		for (const name of generationNames) {
 			const tool = tools.find((candidate) => candidate.name === name);
