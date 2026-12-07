@@ -451,6 +451,15 @@ impl Broker {
     }
 
     pub async fn reply(&self, id: &str, value: Value) -> Result<(), BridgeError> {
+        self.reply_with(id, value, crate::is_enabled)
+    }
+
+    fn reply_with(
+        &self,
+        id: &str,
+        value: Value,
+        is_enabled: impl FnOnce() -> Result<bool, BridgeError>,
+    ) -> Result<(), BridgeError> {
         let sender = {
             let mut state = self.state.lock().map_err(|_| BridgeError::Transport)?;
             let reply = state
@@ -472,7 +481,7 @@ impl Broker {
             }
             sender
         };
-        let result = match crate::is_enabled() {
+        let result = match is_enabled() {
             Ok(true) => ipc::encode(&Response::Result(value), REPLY_LIMIT),
             Ok(false) => {
                 let _ = sender.send(Err(RemoteError::Disabled));
@@ -1294,14 +1303,15 @@ mod tests {
             let delivered = mark_delivered(&broker.state, &mut call, 0, 0);
             (call, delivered, receiver, pending)
         };
+        // Access is injected so the test never depends on this machine's real AI app access setting.
         async fn ask(broker: &Broker, id: &str) -> String {
             let continuation = uuid::Uuid::new_v4().to_string();
             broker
-                .reply(
+                .reply_with(
                     id,
                     json!({ "inputRequired": { "continuation": continuation, "requests": {} } }),
+                    || Ok(true),
                 )
-                .await
                 .unwrap();
             continuation
         }
