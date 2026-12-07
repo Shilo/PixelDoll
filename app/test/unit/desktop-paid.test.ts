@@ -2130,11 +2130,18 @@ describe('desktop paid tools', () => {
 		const first = await paidTools.create_character(args, signal(), 'client-a');
 		try {
 			const { activityId } = first.data as { activityId: string };
-			await expect(
-				paidTools.create_character({ ...args, requestId: fixtureId(408) }, signal(), 'client-b')
-			).resolves.toMatchObject({
-				data: { started: false, status: 'already_started', existingActivityId: activityId }
+			const { data: refusal } = await paidTools.create_character(
+				{ ...args, requestId: fixtureId(408) },
+				signal(),
+				'client-b'
+			);
+			expect(refusal).toMatchObject({
+				started: false,
+				status: 'already_started',
+				existingActivityId: activityId,
+				requestId: args.requestId
 			});
+			expect(refusal).not.toHaveProperty('quote');
 			expect(await carriedFrom('client-b')).toBe(5);
 			expect(fixture.start).toHaveBeenCalledOnce();
 			const reviewed = await quoted('create_character', { ...args, requestId: fixtureId(426) });
@@ -2278,15 +2285,16 @@ describe('desktop paid tools', () => {
 				expect.objectContaining({ requestId: fixtureId(1), outcome: 'stopped' })
 			)
 		);
-		await expect(
-			paidTools.create_character(
-				{ details: 'A green knight', requestId: fixtureId(2) },
+		for (const options of [{}, { expectedQuote: 'stale-quote' }]) {
+			const { data: refusal } = await paidTools.create_character(
+				{ details: 'A green knight', requestId: fixtureId(2), ...options },
 				signal(),
 				'client-a'
-			)
-		).resolves.toMatchObject({
-			data: { started: false, status: 'already_finished' }
-		});
+			);
+			expect(refusal).toMatchObject({ started: false, status: 'already_finished' });
+			expect(refusal).not.toHaveProperty('quote');
+			expect(refusal).not.toHaveProperty('requestId');
+		}
 		await expect(start('client-a', fixtureId(2))).resolves.toMatchObject({
 			data: { requestId: fixtureId(2), started: true }
 		});

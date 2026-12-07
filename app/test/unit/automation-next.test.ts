@@ -97,6 +97,26 @@ test('price and warning refusals return a revised quote for review', () => {
 	expect(step.why).toMatch(/only after they agree, start again with acceptWarnings true/);
 });
 
+test('a changed choice leads to a dry run without reusing spending arguments', () => {
+	const input = {
+		characterId: 'rig-1',
+		action: 'walk',
+		model: 'pixminimax',
+		requestId: 'r1',
+		expectedQuote: 'q1',
+		maxGenerations: 2,
+		acceptWarnings: true
+	};
+	const data = { started: false, status: 'choice_changed', model: 'skeleton-v3', quote: 'q2' };
+	expect(nextSteps('add_move', input, data, all)).toEqual([
+		{
+			tool: 'add_move',
+			why: expect.stringContaining('Preview the available model, directions and frames'),
+			args: { characterId: 'rig-1', action: 'walk', model: 'pixminimax', dryRun: true }
+		}
+	]);
+});
+
 test.each([
 	['create_item', { characterId: 'rig-1', slot: 'head' }, { characterId: 'rig-1', slot: 'head' }],
 	[
