@@ -508,6 +508,20 @@ test('item follow checks eligibility and confirms the normalized override on the
 	).resolves.toMatchObject({
 		data: { changed: true, saved: false }
 	});
+	// Several items in one call: every one is checked before any changes.
+	doc.id = characterId;
+	setFollow.mockClear();
+	const many = { characterId, mode: 'move', itemIds: [held.id, 'missing'] };
+	await expect(callTool('set_item_follow', many, signal)).rejects.toMatchObject({
+		code: 'not_found'
+	});
+	expect(setFollow).not.toHaveBeenCalled();
+	await expect(
+		callTool('set_item_follow', { ...many, itemIds: [held.id] }, signal)
+	).resolves.toMatchObject({
+		data: { items: [{ itemId: held.id, follow: { mode: 'move' }, changed: true }] }
+	});
+	expect(setFollow).toHaveBeenCalledExactlyOnceWith(held.id, 'move');
 });
 
 test("make_frame_room runs Studio's free Make room and reports a character that already has room", async () => {
@@ -1613,7 +1627,7 @@ function withDesign(project: Project, item: Item) {
 	});
 }
 
-test('an export names the worn item moves it has no frames for and prices posing them', async () => {
+test('an export names the worn item moves it has no frames for and poses them', async () => {
 	const project = structuredClone(await openDemoFixture());
 	const [unworn, item] = project.manifest.items.filter(
 		({ id, status }) => id !== project.manifest.rig.baseItem && status === 'accepted'
@@ -1641,8 +1655,8 @@ test('an export names the worn item moves it has no frames for and prices posing
 	expect((data as { next: unknown[] }).next).toContainEqual(
 		expect.objectContaining({
 			tool: 'pose_equipment',
-			why: expect.stringContaining('never estimate'),
-			args: expect.objectContaining({ itemId: item.id, dryRun: true })
+			why: expect.stringContaining('Pose it (paid)'),
+			args: expect.objectContaining({ itemId: item.id })
 		})
 	);
 });

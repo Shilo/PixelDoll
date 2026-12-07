@@ -24,7 +24,8 @@ import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 import { audioPreferences, changeAudioPreferences } from '../audio.svelte.ts';
 import type { AudioPreferences } from '../audioPreferences.ts';
 import { autoFrame, facingOf, setPreset, type CharacterModel } from '../characterConfig.ts';
-import { characterCost, newCharacter, seedInputs } from '../costEstimate.ts';
+import { characterCost, characterOf, newCharacter, seedInputs } from '../costEstimate.ts';
+import { listProjects } from '../../lib/store/project.ts';
 import {
 	characterDraftWithDefaults,
 	saveCreationSettings,
@@ -367,6 +368,8 @@ export const settingsTools: Record<string, ToolHandler> = {
 		};
 	},
 	async estimate_costs(args) {
+		if (typeof args.characterId === 'string')
+			return { data: await addedCost(args.characterId, args) };
 		const settings = currentCreationSettings('characters').values;
 		const draft = characterDraftWithDefaults(settings);
 		const model = (args.model as CharacterModel | undefined) ?? draft.model ?? 'v3';
@@ -691,3 +694,43 @@ export const settingsTools: Record<string, ToolHandler> = {
 		return { data: { text: reportText(report), issueUrl: reportUrl(report), note } };
 	}
 };
+
+/** What more items, moves or States cost on a saved character, with what it still lacks, as Studio's cost sheet prices it. */
+async function addedCost(characterId: string, args: Record<string, unknown>) {
+	const fixed = ['characters', 'model', 'bodySize', 'directions'].filter((key) => key in args);
+	if (fixed.length)
+		throw new AgentError(
+			`characterId prices the saved character as it is: leave out ${fixed.join(', ')}.`
+		);
+	const rec = (await listProjects()).find(
+		({ id, origin }) => id === characterId && origin === 'studio'
+	);
+	if (!rec)
+		throw new AgentError(`No saved character "${characterId}". Call list_characters.`, 'not_found');
+	const character = characterOf(rec.id, rec.manifest, costDefaults(), !!rec.character?.id);
+	const seed = seedInputs(character);
+	const added = (key: 'moves' | 'items' | 'states') => (args[key] as number | undefined) ?? 0;
+	const inputs = {
+		...seed,
+		moves: seed.moves + added('moves'),
+		items: seed.items + added('items'),
+		states: seed.states + added('states'),
+		retries: (args.retries as number | undefined) ?? 1
+	};
+	const result = characterCost(character, inputs, accountTier(app.balance) === 1);
+	return {
+		plan: {
+			characterId,
+			added: { moves: added('moves'), items: added('items'), states: added('states') },
+			retries: inputs.retries
+		},
+		generations: {
+			moves: result.moves.toGo,
+			items: result.items.toGo,
+			states: result.states.toGo,
+			total: result.toGo
+		},
+		approxUsd: approxUsd(result.toGo, app.balance),
+		note: 'A planning estimate with retries, in generations, including what the character still lacks: new items posed on every move. Each start is bound by its own quote, which is usually lower.'
+	};
+}

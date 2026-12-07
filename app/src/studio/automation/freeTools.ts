@@ -1423,23 +1423,29 @@ export const freeTools: Record<string, ToolHandler> = {
 		await ready(signal);
 		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
-		const item = manifest.items.find(({ id }) => id === args.itemId);
-		if (!item)
-			throw new AgentError(
-				'Choose a saved item from inspect_character with section items.',
-				'not_found'
-			);
-		const previous = itemFollow(manifest, item);
-		if (!previous)
-			throw new AgentError(
-				'Choose an accepted Wardrobe item fitted to this body in a category with a follow joint.',
-				'unsupported'
-			);
-		checkAbort(signal);
+		const ids = Array.isArray(args.itemIds) ? (args.itemIds as string[]) : [args.itemId as string];
+		if (!ids.every(Boolean) || (args.itemId !== undefined && args.itemIds !== undefined))
+			throw new AgentError('Pass itemId for one item or itemIds for several.');
 		const mode = args.mode as FollowMode | 'category';
-		const override = followOverride(mode, previous.categoryDefault);
-		const changed = item.follow !== override;
-		if (changed) setFollow(item.id, override);
+		// Every item is checked before any changes, so a refused one leaves the others as they were.
+		const targets = ids.map((itemId) => {
+			const item = manifest.items.find(({ id }) => id === itemId);
+			if (!item)
+				throw new AgentError(
+					`No saved item "${itemId}". Choose one from inspect_character with section items.`,
+					'not_found'
+				);
+			const previous = itemFollow(manifest, item);
+			if (!previous)
+				throw new AgentError(
+					`${item.name} has no follow rule: choose accepted Wardrobe items fitted to this body in a category with a follow joint.`,
+					'unsupported'
+				);
+			const override = followOverride(mode, previous.categoryDefault);
+			return { item, override, changed: item.follow !== override };
+		});
+		checkAbort(signal);
+		for (const { item, override, changed } of targets) if (changed) setFollow(item.id, override);
 		const persistence = await saved();
 		const stillOpen = () => doc.id === id && !openingProjectId();
 		let stored: StoredProject | undefined;
@@ -1453,28 +1459,32 @@ export const freeTools: Record<string, ToolHandler> = {
 			}
 		}
 		const current = stillOpen() ? store.project?.manifest : undefined;
-		const setting = (m: Project['manifest'] | undefined) =>
+		const setting = (m: Project['manifest'] | undefined, itemId: string) =>
 			m
 				? itemFollow(
 						m,
-						m.items.find(({ id }) => id === item.id)
+						m.items.find(({ id }) => id === itemId)
 					)
 				: null;
-		const follow = setting(current);
-		const persisted = setting(stored?.manifest);
-		return {
-			data: {
-				requirement: FOLLOW_REQUIREMENT,
-				characterId: id,
+		const results = targets.map(({ item, override, changed }) => {
+			const follow = setting(current, item.id);
+			return {
 				itemId: item.id,
 				follow,
 				changed,
-				...(warning && { warning }),
 				saved:
 					!!follow &&
 					follow.override === (override ?? null) &&
 					(mode === 'category' || follow.mode === mode) &&
-					stableStringify(follow) === stableStringify(persisted)
+					stableStringify(follow) === stableStringify(setting(stored?.manifest, item.id))
+			};
+		});
+		return {
+			data: {
+				requirement: FOLLOW_REQUIREMENT,
+				characterId: id,
+				...(args.itemIds === undefined ? results[0] : { items: results }),
+				...(warning && { warning })
 			}
 		};
 	},

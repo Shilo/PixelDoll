@@ -296,6 +296,44 @@ test('estimate_costs prices a plan with the Cost estimate model and changes noth
 	});
 });
 
+test('estimate_costs with characterId prices more items on a saved character as the cost sheet does', async () => {
+	const { readFile } = await import('node:fs/promises');
+	const { loadFixture } = await import('../../src/lib/compose/fixture.ts');
+	const projects = await import('../../src/lib/store/project.ts');
+	const { characterOf } = await import('../../src/studio/costEstimate.ts');
+	const { manifest } = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
+	);
+	const rec = { id: 'rig-a', origin: 'studio', manifest } as unknown as Awaited<
+		ReturnType<typeof projects.listProjects>
+	>[number];
+	vi.spyOn(projects, 'listProjects').mockResolvedValue([rec]);
+	const character = characterOf('rig-a', manifest, {
+		moveModel: creationDefaults.moves.model,
+		itemDrawing: creationDefaults.moves.itemDrawing,
+		itemModel: creationDefaults.items.model,
+		stateModel: creationDefaults.states.model
+	});
+	const seed = seedInputs(character);
+	const expected = characterCost(character, { ...seed, items: seed.items + 2, retries: 1 }).toGo;
+	const { data } = await call('estimate_costs', { characterId: 'rig-a', items: 2 });
+	expect(expected).toBeGreaterThan(0);
+	expect(data).toMatchObject({
+		plan: { characterId: 'rig-a', added: { items: 2, moves: 0, states: 0 } },
+		generations: { total: expected }
+	});
+	// Adding to a saved character asks for one budget and never suggests a new character.
+	expect(nextSteps('estimate_costs', { characterId: 'rig-a' }, data, () => true)).toEqual([
+		expect.objectContaining({ tool: 'request_budget', args: { generations: expected } })
+	]);
+	await expect(call('estimate_costs', { characterId: 'rig-a', model: 'pro' })).rejects.toThrow(
+		'leave out model'
+	);
+	await expect(call('estimate_costs', { characterId: 'rig-gone' })).rejects.toMatchObject({
+		code: 'not_found'
+	});
+});
+
 test('set_preferences refuses keys outside the allowlist and changes nothing', async () => {
 	for (const key of [
 		'pixellabApiKey',
