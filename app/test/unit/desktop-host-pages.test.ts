@@ -232,22 +232,20 @@ test('a replacement refuses a key once paid work started while the user typed', 
 	expect(s.replaceKey).toHaveBeenCalledTimes(1);
 });
 
-test('a decline or dismissal in the AI app is a refusal the agent must not retry', async () => {
-	for (const [answer, code] of [
-		[{ action: 'decline' }, 'needs_user'],
-		[{ action: 'cancel' }, 'needs_user'],
-		[{ action: 'cancel', reason: 'timeout' }, 'needs_user']
-	] as const) {
-		const { continuation } = asked(await start(['form', 'url']));
-		const reply = await resume(continuation, answer);
-		expect(result(reply)).toMatchObject({ code });
-		expect(s.invoke).toHaveBeenCalledWith('desktop_ticket_close', { ticket: TICKET });
-	}
+test('a decline in the AI app is a refusal the agent must not retry', async () => {
+	const { continuation } = asked(await start(['form', 'url']));
+	const reply = await resume(continuation, { action: 'decline' });
+	expect(result(reply)).toMatchObject({ code: 'needs_user' });
+	expect(s.invoke).toHaveBeenCalledWith('desktop_ticket_close', { ticket: TICKET });
 });
 
-test('an AI app that could not open the page falls back to Connect in PixelDoll', async () => {
+test.each([
+	{ action: 'cancel', reason: 'unsupported' },
+	{ action: 'cancel' },
+	{ action: 'cancel', reason: 'timeout' }
+] as const)('an AI app answer %j falls back to Connect in PixelDoll', async (answer) => {
 	const { continuation } = asked(await start(['form', 'url']));
-	const pending = resume(continuation, { action: 'cancel', reason: 'unsupported' });
+	const pending = resume(continuation, answer);
 	await vi.waitFor(() => expect(s.end).toBeDefined());
 	expect(s.request).toMatchObject({ app: 'Claude', reason: 'Make a knight', replace: false });
 	expect(s.invoke).toHaveBeenCalledWith('desktop_ticket_close', { ticket: TICKET });

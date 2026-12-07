@@ -5,7 +5,6 @@
 import { getLocale, t } from 'svelte-whisper';
 import { aiAppRoute, type CallContext } from '../studio/automation/callContext.ts';
 import { AgentError } from '../studio/automation/contract.ts';
-import { APPROVAL_DISMISSED } from '../studio/automation/paid/approval.ts';
 import { questionText, quotedPurpose, requesterName } from '../studio/automation/paid/hostForms.ts';
 import { invoke, listenDesktop } from './native.ts';
 
@@ -43,22 +42,13 @@ export function askToOpen(
 			answer(answers) {
 				signal.removeEventListener('abort', abort);
 				const answer = answers[OPEN_FIELD];
-				if (!answer || (answer.action === 'cancel' && answer.reason === 'unsupported'))
-					resolve('window');
+				// Closed, timed out or unsupported in the AI app: the user never chose, so the window asks instead.
+				if (!answer || answer.action === 'cancel') resolve('window');
 				else if (answer.action === 'accept') resolve('opened');
-				else if (answer.action === 'decline')
-					reject(
-						new AgentError(
-							'The user declined, so nothing changed. Ask the user before trying again.',
-							'needs_user'
-						)
-					);
 				else
 					reject(
 						new AgentError(
-							answer.reason === 'timeout'
-								? 'The user did not answer in the AI app, so nothing changed. Ask the user before trying again.'
-								: APPROVAL_DISMISSED,
+							'The user declined, so nothing changed. Ask the user before trying again.',
 							'needs_user'
 						)
 					);
