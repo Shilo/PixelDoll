@@ -68,16 +68,18 @@ test('keeps the one-page catalog and server instructions within their context bu
 	expect(Math.ceil(bytes / 4)).toBeLessThanOrEqual(41_250);
 	expect(new TextEncoder().encode(instructions).length).toBeLessThanOrEqual(2_048);
 	const first = instructions.slice(0, 512);
+	// The entry point and the paid recovery rules come first, so a client that truncates still keeps them.
 	for (const rule of [
-		'dryRun',
-		'request_budget',
-		'maxGenerations',
-		'expectedQuote',
-		'requestId',
-		'never resend',
-		'only after the user agrees'
+		'pixeldoll_overview',
+		'UUID v4 requestId',
+		'same requestId',
+		'never buys twice',
+		'Never send that work under a new requestId'
 	])
 		expect(first).toContain(rule);
+	for (const option of ['dryRun', 'request_budget', 'maxGenerations', 'expectedQuote'])
+		expect(instructions).toContain(option);
+	expect(instructions).toContain('acceptWarnings only after the user agrees');
 	const enhance = catalog.find(({ name }) => name === 'enhance_prompt')!;
 	expect(Object.keys(enhance.inputSchema.properties!)).toEqual([
 		'kind',
