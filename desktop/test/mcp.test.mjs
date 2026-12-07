@@ -1222,7 +1222,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	t.diagnostic('Without a Chromium folder picker, MCP read a real native ZIP and respected grant removal.');
 	t.diagnostic('MCP previewed the exported backup by name without a picker, restored one missing character, and refused a second restore after native grant removal.');
 	const { saved: sharedPng, realPicker } = await saveToOpfs(
-		'share_media', 'mcp-share-test.png', { characterId, format: 'png' }, 'desktop-save-share.png'
+		'share_media', 'mcp-share-test.png', { characterId, format: 'png', delivery: 'picker' }, 'desktop-save-share.png'
 	);
 	const sharedFile = await cdp.evaluate(`(async () => {
 		const file = await window.__desktopTestSavedFile.getFile();
