@@ -451,6 +451,8 @@
 		"demoNoAccount": "Für die Demo brauchst du kein Konto.",
 		"resumePurchase": "Beim Verbinden beginnt die Generierung für {name}.",
 		"sentOnlyToApiPixellabAi": "Der Schlüssel wird nur an api.pixellab.ai gesendet.",
+		"agentAsks": "{app} bittet dich, PixelLab zu verbinden, und sieht deinen Schlüssel nie. Angegebener Grund: {reason}",
+		"agentAsksReplace": "{app} bittet dich, deinen PixelLab-Schlüssel zu ersetzen, und sieht ihn nie. Angegebener Grund: {reason}",
 		"forgetKey": "Schlüssel entfernen",
 		"forgetTitle": "PixelLab-Schlüssel entfernen?",
 		"forgetShared": "PixelDoll trennt die Verbindung und entfernt den Schlüssel von diesem Gerät. Andere geöffnete PixelDoll-Tabs und PixelLab-Apps auf dieser Website werden ebenfalls getrennt.",
@@ -4553,6 +4555,10 @@
 			"synced": "{names} in den Papierkorb verschieben. Cloud Sync ist verbunden, daher wird es auch von deinen anderen Geräten entfernt.",
 			"deleteForever": "„{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen",
 			"deleteForeverCharacter": "Figur „{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen, mit allem anderen davon im Papierkorb"
+		},
+		"accountPurpose": {
+			"forget": "Den PixelLab-Schlüssel auf diesem Gerät vergessen. Andere geöffnete PixelDoll-Tabs und PixelLab-Apps auf dieser Website werden ebenfalls getrennt. Angegebener Grund: {reason}",
+			"forgetTab": "PixelLab in diesem Tab trennen. Ein auf diesem Gerät gespeicherter Schlüssel bleibt erhalten. Angegebener Grund: {reason}"
 		},
 		"syncPurpose": {
 			"keepThis": "Die Version dieses Geräts von „{what}“ behalten. Cloud Sync ersetzt die andere Version auf deinen anderen Geräten.",

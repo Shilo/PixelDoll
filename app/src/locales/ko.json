@@ -444,6 +444,8 @@
 		"demoNoAccount": "데모에는 계정이 필요 없어요.",
 		"resumePurchase": "연결하면 {name} 생성이 시작돼요.",
 		"sentOnlyToApiPixellabAi": "api.pixellab.ai로만 전송돼요.",
+		"agentAsks": "{app} 앱이 PixelLab 연결을 요청해요. 키는 이 앱에 보이지 않아요. 사유: {reason}",
+		"agentAsksReplace": "{app} 앱이 PixelLab 키 교체를 요청해요. 키는 이 앱에 보이지 않아요. 사유: {reason}",
 		"forgetKey": "키 잊기",
 		"forgetTitle": "PixelLab 키를 잊을까요?",
 		"forgetShared": "PixelDoll 연결을 끊고 이 기기에서 키를 삭제합니다. 이 사이트에서 열려 있는 다른 PixelDoll 탭과 PixelLab 앱도 연결이 끊깁니다.",
@@ -4438,6 +4440,10 @@
 			"synced": "{names} 항목을 휴지통으로 옮겨요. Cloud Sync가 연결되어 있어서 다른 기기에서도 삭제돼요.",
 			"deleteForever": "이 기기의 휴지통에서 ‘{name}’ 영구 삭제",
 			"deleteForeverCharacter": "이 기기의 휴지통에서 캐릭터 ‘{name}’ 및 휴지통에 있는 이 캐릭터의 다른 항목을 모두 영구 삭제"
+		},
+		"accountPurpose": {
+			"forget": "이 기기에서 PixelLab 키를 삭제해요. 이 사이트에서 열려 있는 다른 PixelDoll 탭과 PixelLab 앱도 연결이 끊겨요. 사유: {reason}",
+			"forgetTab": "이 탭에서 PixelLab 연결을 끊어요. 이 기기에 기억된 키는 그대로 저장돼요. 사유: {reason}"
 		},
 		"syncPurpose": {
 			"keepThis": "‘{what}’에 대해 이 기기의 버전을 유지해요. Cloud Sync가 다른 기기의 버전을 바꿔요.",

@@ -4716,7 +4716,7 @@
 	{
 		"name": "open_studio",
 		"title": "Open a setup screen",
-		"description": "Open the screen where the user connects PixelLab (pixellab), manages AI app access, spending and folders (ai-apps), connects Cloud Sync (cloud) or links a project folder (project-folder). Only for setup an AI app must never do itself; tell the user what to do there.",
+		"description": "Open the screen where the user connects PixelLab (pixellab), manages AI app access, spending and folders (ai-apps), connects Cloud Sync (cloud) or links a project folder (project-folder). Only for setup an AI app must never do itself; tell the user what to do there. connect_pixellab asks for PixelLab and waits instead.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["screen"],
@@ -4735,6 +4735,69 @@
 			"untrustedContentHint": false,
 			"destructiveHint": false,
 			"openWorldHint": false
+		}
+	},
+	{
+		"name": "connect_pixellab",
+		"title": "Ask the user to connect PixelLab",
+		"description": "Open PixelDoll's own PixelLab key form, naming this AI app and reason, and wait. The user enters the key there; it never reaches the AI app. Returns connected, tier and remembered (the user's choice). connect when connected returns the status without asking. replace is refused while paid work is queued or running. A call still waiting after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["reason"],
+			"properties": {
+				"reason": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300,
+					"description": "Why PixelDoll needs PixelLab, shown to the user."
+				},
+				"mode": {
+					"type": "string",
+					"enum": ["connect", "replace"],
+					"description": "connect (default) or replace the connected key."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
+		"name": "disconnect_pixellab",
+		"title": "Forget the PixelLab key",
+		"description": "Forget the PixelLab key on this device after the user approves it in PixelDoll; other PixelDoll tabs on this site disconnect too. Refused while paid work is queued or running. Returns connected false. A call still waiting after 2 seconds returns outcome pending and an activityId.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["reason"],
+			"properties": {
+				"reason": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300,
+					"description": "Why to forget the key, shown to the user."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	},
 	{

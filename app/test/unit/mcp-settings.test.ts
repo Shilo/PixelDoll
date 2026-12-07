@@ -220,9 +220,11 @@ test('account status never contains the PixelLab key, even when an error names i
 	s.app.key = '';
 	const offline = await call('get_account_status');
 	expect(nextSteps('get_account_status', {}, offline.data, () => true)[0]).toMatchObject({
-		tool: 'open_studio',
-		args: { screen: 'pixellab' }
+		tool: 'connect_pixellab'
 	});
+	expect(
+		nextSteps('get_account_status', {}, offline.data, (tool) => tool !== 'connect_pixellab')[0]
+	).toMatchObject({ tool: 'open_studio', args: { screen: 'pixellab' } });
 });
 
 test('estimate_costs prices a plan with the Cost estimate model and changes nothing', async () => {

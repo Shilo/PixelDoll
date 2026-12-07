@@ -451,6 +451,8 @@
 		"demoNoAccount": "No account needed for the demo.",
 		"resumePurchase": "Connecting starts generation for {name}.",
 		"sentOnlyToApiPixellabAi": "Sent only to api.pixellab.ai.",
+		"agentAsks": "{app} asks you to connect PixelLab and never sees your key. Reason given: {reason}",
+		"agentAsksReplace": "{app} asks you to replace your PixelLab key and never sees it. Reason given: {reason}",
 		"forgetKey": "Forget key",
 		"forgetTitle": "Forget PixelLab key?",
 		"forgetShared": "PixelDoll disconnects and removes the key from this device. Other PixelDoll tabs and PixelLab apps open on this site disconnect too.",
@@ -4556,6 +4558,10 @@
 			"synced": "Move {names} to Trash. Cloud Sync is connected, so this also removes it from your other devices.",
 			"deleteForever": "Delete “{name}” from Trash on this device",
 			"deleteForeverCharacter": "Delete the character “{name}” from Trash on this device, with everything else of it in Trash"
+		},
+		"accountPurpose": {
+			"forget": "Forget the PixelLab key on this device. Other PixelDoll tabs and PixelLab apps open on this site disconnect too. Reason given: {reason}",
+			"forgetTab": "Disconnect PixelLab in this tab. A key remembered on this device stays saved. Reason given: {reason}"
 		},
 		"syncPurpose": {
 			"keepThis": "Keep this device’s version of “{what}”. Cloud Sync replaces the other version on your other devices.",

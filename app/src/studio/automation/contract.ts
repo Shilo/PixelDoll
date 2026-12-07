@@ -101,6 +101,14 @@ export class AgentError extends Error {
 	}
 }
 
+/** PixelLab is not connected. errorNext offers connect_pixellab where the connection lists it, else tells the agent to ask
+ *  the user. */
+export class NotConnectedError extends AgentError {
+	constructor(detail = '') {
+		super(`PixelDoll is not connected to PixelLab.${detail}`, 'needs_user');
+	}
+}
+
 /** For a stop after paid requests went out: those requests can still be charged, so the stop never means "free". */
 export const SENT_CHARGE_NOTE =
 	'Paid requests were already sent to PixelLab, so their charge may already be spent. Do not tell the user nothing was charged; check get_activity for the reported cost.';

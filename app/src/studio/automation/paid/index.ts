@@ -46,6 +46,7 @@ import { PAID_BY_KIND, WAIT_SECONDS, type NextStep } from '../next.ts';
 import { cancelInteractions } from '../interactions.ts';
 import {
 	AgentError,
+	NotConnectedError,
 	checkAbort,
 	ALREADY_FINISHED,
 	cleanClientName,
@@ -182,8 +183,7 @@ function preflight(minimumTier: number) {
 		throw new AgentError('Studio is still loading or unavailable. Check PixelDoll.', 'not_ready');
 	if (window.top !== window)
 		throw new AgentError('Open PixelDoll in its own window for spending.', 'not_ready');
-	if (!app.key || app.keyRejected || app.key !== queue.key)
-		throw new AgentError('Connect your PixelLab account in PixelDoll first.', 'needs_user');
+	if (!app.key || app.keyRejected || app.key !== queue.key) throw new NotConnectedError();
 	if (queue.role === 'follower')
 		throw new AgentError('Another PixelDoll tab runs generation jobs. Use that window.', 'busy');
 	if (tierDecision(app.balance, { required: minimumTier }).kind === 'required')
