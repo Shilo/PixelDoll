@@ -187,6 +187,8 @@ async function zipOf(
 	});
 	return {
 		zip: r.zip,
+		// Repository publishing takes only the engine files, as Export's Commit to GitHub does.
+		files: r.kind === 'requested' ? (r.withoutEditable ?? r.entries) : undefined,
 		recovery: r.kind === 'recovery',
 		hasNotes: r.warnings.length > 0,
 		problem: r.problemMessage ?? r.problem
@@ -316,6 +318,17 @@ export function downloadCharacterZip(
 		signal,
 		deliver
 	);
+}
+
+/** A character's export files for a GitHub commit and the folder name Export suggests, or why none could be built. */
+export async function githubExportFiles(projectId: string, engine: Engine) {
+	const snapshot = await exportSource(projectId, true);
+	const built = await zipOf(snapshot, () => {}, { engine });
+	return {
+		files: built.files,
+		fileId: characterZipId(snapshot.project.manifest),
+		problem: built.problem
+	};
 }
 
 export function downloadDirectionVersion(

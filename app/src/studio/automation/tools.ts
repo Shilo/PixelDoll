@@ -40,7 +40,15 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'manage_sync':
 		case 'resolve_sync_conflict':
 		case 'apply_sync_revision':
+		case 'manage_cloud_copy':
+		case 'list_cloud_recovery':
+		case 'restore_from_cloud':
+		case 'import_cloud_folder':
 			return import('./cloudTools.ts').then(({ cloudTools }) => cloudTools[name]);
+		case 'list_github_repositories':
+		case 'connect_team_library':
+		case 'publish_github':
+			return import('./githubTools.ts').then(({ githubTools }) => githubTools[name]);
 		case 'list_trash':
 		case 'restore_character_from_trash':
 		case 'restore_asset_from_trash':

@@ -4562,7 +4562,16 @@
 			"keepOther": "Keep the other device’s version of “{what}”. This device’s version is replaced.",
 			"keepDeletion": "Keep the deletion of “{what}”. It is removed from all your devices.",
 			"keepBoth": "Keep both versions of “{what}”, the other one as a copy. Cloud Sync sends this to your other devices.",
-			"restore": "Restore “{character}” to its version from {date}. Cloud Sync sends it to your other devices."
+			"restore": "Restore “{character}” to its version from {date}. Cloud Sync sends it to your other devices.",
+			"disconnect": "Stop Cloud Sync on this device for {destination}. The cloud copy and your other devices stay; connecting again needs you to sign in.",
+			"rebuild": "Rebuild the missing cloud copy in {destination} from the characters on this device. Some earlier versions may be unavailable.",
+			"deleteCloud": "Delete the whole cloud copy in {destination}, with its earlier versions and deleted characters, and disconnect. Your work on this device stays.",
+			"joinLibrary": "Connect this device to the team library in {destination}. Its characters sync with this device.",
+			"createLibrary": "Create a team library in {destination} and upload the characters on this device to it.",
+			"githubCommit": "Commit the {format} export of “{character}” to {repository}, branch {branch}, folder {folder}.",
+			"githubPullRequest": "Open a pull request into {repository}, branch {branch}, with the {format} export of “{character}” in folder {folder}.",
+			"githubCommitReplacing": "Commit the {format} export of “{character}” to {repository}, branch {branch}, folder {folder}. Files there that PixelDoll did not write and that it replaces: {count}.",
+			"githubPullRequestReplacing": "Open a pull request into {repository}, branch {branch}, with the {format} export of “{character}” in folder {folder}. Files there that PixelDoll did not write and that it replaces: {count}."
 		},
 		"folderPurpose": {
 			"unlink": "Stop publishing to the project folder {folder}. Files already there stay; linking it again needs you to pick the folder.",

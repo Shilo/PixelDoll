@@ -44,7 +44,10 @@ vi.mock('svelte-whisper', () => ({ t: (key: string) => key }));
 vi.mock('../../src/lib/i18n.ts', () => ({
 	displayDate: (at: number) => new Date(at).toISOString().slice(0, 10)
 }));
-vi.mock('../../src/lib/sync/config.ts', () => ({ syncConfigured: () => s.configured }));
+vi.mock('../../src/lib/sync/config.ts', () => ({
+	syncConfigured: () => s.configured,
+	githubConfigured: () => s.configured
+}));
 vi.mock('../../src/lib/sync/client.ts', () => ({
 	start: async () => {},
 	cloudSync: {

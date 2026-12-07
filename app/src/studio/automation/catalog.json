@@ -2606,6 +2606,285 @@
 		}
 	},
 	{
+		"name": "manage_cloud_copy",
+		"title": "Disconnect, rebuild or delete the cloud copy",
+		"description": "disconnect stops Cloud Sync here, a team library too; the cloud copy and other devices stay. rebuild uploads this device's characters when get_sync_status state is missing. delete erases the Google Drive or Dropbox cloud copy and disconnects; local work stays. The user approves each in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["action"],
+			"properties": {
+				"action": {
+					"type": "string",
+					"enum": ["disconnect", "rebuild", "delete"],
+					"description": "disconnect, rebuild or delete."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
+		"name": "list_cloud_recovery",
+		"title": "List Cloud Recovery",
+		"description": "Without record: characters deleted in the cloud. With record: its saved versions, newest first, and the deleted items and States each can bring back (parts). head and nextOffset page on. Free.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"record": {
+					"type": "string",
+					"description": "record from list_cloud_recovery, or a characterId.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"head": {
+					"type": "string",
+					"description": "head from the previous page.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"offset": {
+					"type": "integer",
+					"description": "nextOffset from the previous page.",
+					"minimum": 0,
+					"maximum": 10000
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "restore_from_cloud",
+		"title": "Restore from Cloud Recovery",
+		"description": "Bring back a version from list_cloud_recovery: restore character (deleted characters), item or state (a part, with partId), or copy (a separate character). It syncs to other devices.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["record", "head", "versionId", "restore"],
+			"properties": {
+				"record": {
+					"type": "string",
+					"description": "record from list_cloud_recovery, or a characterId.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"head": {
+					"type": "string",
+					"description": "head from list_cloud_recovery.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"versionId": {
+					"type": "string",
+					"description": "versionId from list_cloud_recovery.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"restore": {
+					"type": "string",
+					"enum": ["character", "copy", "item", "state"],
+					"description": "What to bring back."
+				},
+				"partId": {
+					"type": "string",
+					"description": "partId for item or state.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "import_cloud_folder",
+		"title": "Import a downloaded cloud folder",
+		"description": "Desktop only. Add the characters this device lacks from ZIPs of a cloud folder the user downloaded from Google Drive, Dropbox or GitHub, read from the approved folder. Free; returns how many were added.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["fileNames"],
+			"properties": {
+				"fileNames": {
+					"type": "array",
+					"description": "Names of ZIPs directly inside the folder chosen in Settings > AI apps.",
+					"minItems": 1,
+					"maxItems": 20,
+					"items": {
+						"type": "string",
+						"description": "ZIP name.",
+						"minLength": 5,
+						"maxLength": 255
+					}
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "list_github_repositories",
+		"title": "List GitHub repositories",
+		"description": "The repositories the user's GitHub sign-in can use, with private and canPush. With repository, also its branches. The user signs in: open_studio cloud.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"repository": {
+					"type": "string",
+					"description": "owner/name from list_github_repositories.",
+					"minLength": 3,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "connect_team_library",
+		"title": "Connect a GitHub team library",
+		"description": "Join or create a team library in a folder of a private repository. Refused while another cloud library is connected: to change it, manage_cloud_copy disconnect first. The user approves in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["repository"],
+			"properties": {
+				"repository": {
+					"type": "string",
+					"description": "owner/name from list_github_repositories.",
+					"minLength": 3,
+					"maxLength": 200
+				},
+				"folder": {
+					"type": "string",
+					"description": "Folder in the repository. Omit for pixeldoll-sync.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
+		"name": "publish_github",
+		"title": "Commit an export to GitHub",
+		"description": "Commit a character's export to a GitHub repository as Export does, or open a pull request where the branch needs one. The user approves the repository and branch in PixelDoll. Files this character's last export did not write are replaced only with replaceOthers, after the user agrees.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "engine", "repository"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Saved character ID from list_characters.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"engine": {
+					"type": "string",
+					"enum": [
+						"generic",
+						"godot",
+						"unity",
+						"phaser",
+						"phaser-ae",
+						"javascript",
+						"gdevelop",
+						"aseprite",
+						"rpg-maker",
+						"rpg-maker-xp"
+					],
+					"description": "Export format."
+				},
+				"repository": {
+					"type": "string",
+					"description": "owner/name from list_github_repositories.",
+					"minLength": 3,
+					"maxLength": 200
+				},
+				"branch": {
+					"type": "string",
+					"description": "Omit for the default branch.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"folder": {
+					"type": "string",
+					"description": "Omit for pixeldoll/<character>/<engine>.",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"message": {
+					"type": "string",
+					"description": "Commit message. Omit for Studio's.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"pullRequest": {
+					"type": "boolean",
+					"description": "Open a pull request instead of committing."
+				},
+				"replaceOthers": {
+					"type": "boolean",
+					"description": "Replace the files the refusal listed."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
 		"name": "manage_project_folder",
 		"title": "Manage linked project folder",
 		"description": "For the link from get_project_folder: auto_on or auto_off (publish on save), keep_conflicts, replace_conflicts, adopt_matching or leave_matching (matchingFiles), release_kept, unlink. Replace and unlink need the user's approval. Linking: open_studio project-folder.",

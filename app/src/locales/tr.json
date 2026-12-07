@@ -4559,7 +4559,16 @@
 			"keepOther": "“{what}” için diğer cihazın sürümünü koru. Bu cihazın sürümü değiştirilir.",
 			"keepDeletion": "“{what}” silinmesini koru. Tüm cihazlarından kaldırılır.",
 			"keepBoth": "“{what}” için iki sürümü de koru, diğerini kopya olarak. Cloud Sync bunu diğer cihazlarına gönderir.",
-			"restore": "“{character}” karakterini {date} tarihli sürümüne geri yükle. Cloud Sync bunu diğer cihazlarına gönderir."
+			"restore": "“{character}” karakterini {date} tarihli sürümüne geri yükle. Cloud Sync bunu diğer cihazlarına gönderir.",
+			"disconnect": "{destination} için bu cihazda Cloud Sync durdurulsun. Bulut kopyası ve diğer cihazların olduğu gibi kalır; yeniden bağlanmak için oturum açman gerekir.",
+			"rebuild": "{destination} içindeki eksik bulut kopyası bu cihazdaki karakterlerden yeniden oluşturulsun. Bazı eski sürümler kullanılamayabilir.",
+			"deleteCloud": "{destination} içindeki bulut kopyasının tamamı, eski sürümleri ve silinen karakterleriyle birlikte silinsin ve bağlantı kesilsin. Bu cihazdaki çalışman kalır.",
+			"joinLibrary": "Bu cihaz {destination} içindeki ekip kitaplığına bağlansın. Kitaplığın karakterleri bu cihazla eşitlenir.",
+			"createLibrary": "{destination} içinde bir ekip kitaplığı oluşturulsun ve bu cihazdaki karakterler oraya yüklensin.",
+			"githubCommit": "“{character}” için {format} dışa aktarımı {repository} deposunda {branch} dalına, {folder} klasörüne commit edilsin.",
+			"githubPullRequest": "“{character}” için {format} dışa aktarımı {folder} klasöründe olacak şekilde {repository} deposunun {branch} dalına pull request açılsın.",
+			"githubCommitReplacing": "“{character}” için {format} dışa aktarımı {repository} deposunda {branch} dalına, {folder} klasörüne commit edilsin. PixelDoll’un yazmadığı ve değiştirilecek dosyalar: {count}.",
+			"githubPullRequestReplacing": "“{character}” için {format} dışa aktarımı {folder} klasöründe olacak şekilde {repository} deposunun {branch} dalına pull request açılsın. PixelDoll’un yazmadığı ve değiştirilecek dosyalar: {count}."
 		},
 		"folderPurpose": {
 			"unlink": "{folder} proje klasörüne yayınlamayı durdur. Oradaki dosyalar kalır; yeniden bağlamak için klasörü seçmen gerekir.",

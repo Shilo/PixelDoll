@@ -1,7 +1,8 @@
-// Cloud Sync for AI apps: status, a sync now, the setup reminder, and the conflict and version choices Settings › Cloud
-// Sync offers. A choice reaches the user's other devices, so the user approves each one in PixelDoll first. Connecting,
-// reconnecting, disconnecting, rebuilding and deleting the cloud copy stay with the user (open_studio screen cloud).
-// Nothing here returns a token, an account email or a provider folder ID.
+// Cloud Sync for AI apps: status, a sync now, the setup reminder, the conflict and version choices Settings › Cloud
+// Sync offers, Cloud Recovery, a downloaded cloud folder import, and disconnecting, rebuilding or deleting the cloud
+// copy. A choice reaches the user's other devices, so the user approves each one in PixelDoll first, where Studio asks.
+// Connecting and signing in stay with the user (open_studio screen cloud). Nothing here returns a token, an account
+// email or a provider folder ID.
 import { get as readStore } from 'svelte/store';
 import { t } from 'svelte-whisper';
 import { message } from '../../lib/message.ts';
@@ -16,7 +17,8 @@ import {
 	enableCloudSyncReminders,
 	stopCloudSyncReminders
 } from '../cloudSyncReminder.svelte.ts';
-import { store } from '../state.svelte.ts';
+import { refreshRecentlyDeleted, store } from '../state.svelte.ts';
+import { recoveredName } from '../cloudRecoveryName.ts';
 import { ready } from './activity.ts';
 import {
 	AgentError,
@@ -30,13 +32,16 @@ import { confirmIrreversible } from './paid/approval.ts';
 
 const MAX_CONFLICTS = 50;
 const MAX_REVISIONS = 20;
-const OPEN_CLOUD = {
+const MAX_RECOVERY = 50;
+/** Cloud Recovery pages through at most this many versions to find the one an agent named. */
+const MAX_RECOVERY_PAGES = 25;
+export const OPEN_CLOUD = {
 	tool: 'open_studio',
 	why: 'Show the user Cloud Sync.',
 	args: { screen: 'cloud' }
 };
 
-async function client(signal: AbortSignal) {
+export async function client(signal: AbortSignal) {
 	await ready(signal);
 	const sync = await import('../../lib/sync/client.ts');
 	await sync.start();
@@ -259,9 +264,249 @@ const apply_sync_revision: ToolHandler = async (args, signal, _session, clientNa
 	return { data: { characterId, revisionId: revision.id, restored: true } };
 };
 
+const PROVIDER_NAMES = { google: 'Google Drive', dropbox: 'Dropbox', github: 'GitHub' } as const;
+
+/** Where the cloud copy is, as the user's own prompt names it. Only PixelDoll shows it: no result carries the email. */
+function destinationOf(state: CloudState) {
+	return state.provider === 'github'
+		? [state.repository, state.folder].filter(Boolean).join(' · ')
+		: PROVIDER_NAMES[state.provider!] + (state.email ? ' · ' + state.email : '');
+}
+
+/** The Settings dialogs' check: the same provider, account and library as when the user was asked. */
+const sameTarget = (a: CloudState, b: CloudState) =>
+	a.provider === b.provider &&
+	a.email === b.email &&
+	a.repository === b.repository &&
+	a.folder === b.folder;
+
+const localCharacters = () => store.projects.filter((entry) => !entry.demo && !entry.dev);
+
+const manage_cloud_copy: ToolHandler = async (args, signal, _session, clientName) => {
+	if (!syncConfigured())
+		throw new AgentError('Cloud Sync is not available in this app.', 'unsupported');
+	const { sync, state } = await client(signal);
+	const action = args.action as 'disconnect' | 'rebuild' | 'delete';
+	if (!state.provider) throw new AgentError('Cloud Sync is not connected.', 'not_ready');
+	if (action === 'rebuild') {
+		if (state.readOnly)
+			throw new AgentError('This team library is read-only on this device.', 'unsupported');
+		if (state.status !== 'missing')
+			throw new AgentError(
+				'Rebuild is only for a cloud copy that went missing (get_sync_status state missing).',
+				'not_ready'
+			);
+		if (!localCharacters().length)
+			throw new AgentError('This device has no characters to rebuild the cloud copy from.');
+	}
+	if (action === 'delete') {
+		if (state.provider === 'github')
+			throw new AgentError(
+				'A team library is managed in GitHub. Use action disconnect to stop syncing it here.',
+				'unsupported'
+			);
+		if (state.error === sync.SYNC_LOCKS_REQUIRED)
+			throw new AgentError(sync.SYNC_LOCKS_REQUIRED, 'unsupported');
+	}
+	// As in Settings, deleting is bound to the connection open when it was asked for.
+	const remove = action === 'delete' ? sync.prepareCloudDeletion() : undefined;
+	const destination = destinationOf(state);
+	await confirmIrreversible(
+		action === 'disconnect'
+			? message('desktop.syncPurpose.disconnect', { destination })
+			: action === 'rebuild'
+				? message('desktop.syncPurpose.rebuild', { destination })
+				: message('desktop.syncPurpose.deleteCloud', { destination }),
+		clientName,
+		signal
+	);
+	checkAbort(signal);
+	const now = readStore(sync.cloudSync);
+	if (!sameTarget(now, state) || (action === 'rebuild' && now.readOnly))
+		throw new AgentError(
+			'Nothing changed: the Cloud Sync connection changed while the user was asked. Call get_sync_status.',
+			'not_ready'
+		);
+	if (action === 'disconnect') await sync.disconnect();
+	else if (action === 'rebuild') await sync.rebuild();
+	else await remove!();
+	const after = readStore(sync.cloudSync);
+	return { data: { action, connected: !!after.provider, state: after.status } };
+};
+
+/** Cloud Recovery bound to the library connected now, which must be writable, as in Settings. */
+async function recovery(signal: AbortSignal) {
+	if (!syncConfigured())
+		throw new AgentError('Cloud Sync is not available in this app.', 'unsupported');
+	const { sync, state } = await client(signal);
+	requireWritable(state);
+	return sync.openCloudRecovery();
+}
+
+const RECOVERY_CHANGED =
+	'The character or the cloud connection changed. Call list_cloud_recovery again after manage_sync sync.';
+
+const list_cloud_recovery: ToolHandler = async (args, signal): Promise<ToolResult> => {
+	const session = await recovery(signal);
+	const record = args.record as string | undefined;
+	if (!record) {
+		const listed = await session.records();
+		checkAbort(signal);
+		if (!listed) throw new AgentError(RECOVERY_CHANGED, 'not_ready');
+		return {
+			data: {
+				deleted: listed.records.slice(0, MAX_RECOVERY).map(({ record, at, name }) => ({
+					record,
+					name: plain(name ?? '', 200),
+					deletedAt: iso(at)
+				})),
+				truncated: listed.records.length > MAX_RECOVERY,
+				incomplete: listed.incomplete
+			}
+		};
+	}
+	const page = await session.versions(
+		record,
+		(args.offset as number | undefined) ?? 0,
+		args.head as string | undefined
+	);
+	checkAbort(signal);
+	if (!page) throw new AgentError(RECOVERY_CHANGED, 'not_ready');
+	return {
+		data: {
+			record,
+			head: page.head,
+			versions: page.versions.map(({ id, at, name, parts }) => ({
+				versionId: id,
+				at: iso(at),
+				name: plain(name, 200),
+				...(parts
+					? {
+							parts: parts.map(({ kind, id, name }) => ({
+								kind,
+								partId: id,
+								name: plain(name, 200)
+							}))
+						}
+					: {})
+			})),
+			nextOffset: page.more ?? null,
+			incomplete: page.incomplete
+		}
+	};
+};
+
+const RECOVERY_REFUSALS = {
+	stale: [RECOVERY_CHANGED, 'not_ready'],
+	occupied: [
+		'A character with this ID is on this device. Use restore copy to keep both.',
+		'not_ready'
+	],
+	incompatible: [
+		'This part no longer fits the character. Use restore copy to save the older character separately.',
+		'not_ready'
+	],
+	unavailable: [
+		'Some history or artwork of this version is unavailable. Try another version.',
+		'failed'
+	],
+	alreadyCopied: [
+		'A copy of this version was already created. Check list_characters or list_trash.',
+		'not_ready'
+	]
+} as const;
+
+const restore_from_cloud: ToolHandler = async (args, signal) => {
+	const session = await recovery(signal);
+	const record = args.record as string;
+	const head = args.head as string;
+	const what = args.restore as 'character' | 'copy' | 'item' | 'state';
+	let version:
+		{ id: string; name: string; parts?: { kind: string; id: string; name: string }[] } | undefined;
+	let offset: number | undefined = 0;
+	for (let pages = 0; !version && offset !== undefined && pages < MAX_RECOVERY_PAGES; pages++) {
+		const page = await session.versions(record, offset, head);
+		checkAbort(signal);
+		if (!page) throw new AgentError(RECOVERY_CHANGED, 'not_ready');
+		version = page.versions.find(({ id }) => id === args.versionId);
+		offset = page.more;
+	}
+	if (!version)
+		throw new AgentError(
+			`No version "${String(args.versionId)}" of "${record}". list_cloud_recovery with record lists them.`,
+			'not_found'
+		);
+	const part =
+		what === 'item' || what === 'state'
+			? version.parts?.find(({ kind, id }) => kind === what && id === args.partId)
+			: undefined;
+	if ((what === 'item' || what === 'state') && !part)
+		throw new AgentError(
+			`This version has no deleted ${what} "${String(args.partId)}". Use a partId from its parts.`,
+			'not_found'
+		);
+	if (what === 'character' && version.parts)
+		throw new AgentError(
+			'This character is on this device. Restore one of its parts, or use restore copy.',
+			'not_ready'
+		);
+	const copyName = what === 'copy' ? recoveredName(version.name) : undefined;
+	const result = await session.restore(
+		record,
+		head,
+		version.id,
+		copyName
+			? { copyName }
+			: part
+				? { part: { kind: part.kind as 'item' | 'state', id: part.id, name: part.name } }
+				: 'character'
+	);
+	if (result !== 'restored') {
+		const [text, code] = RECOVERY_REFUSALS[result];
+		throw new AgentError(text, code);
+	}
+	void refreshRecentlyDeleted();
+	return {
+		data: {
+			record,
+			versionId: version.id,
+			restored: what,
+			...(part && { partId: part.id }),
+			...(copyName && { name: plain(copyName, 200) })
+		}
+	};
+};
+
+const import_cloud_folder: ToolHandler = async (args, signal) => {
+	await ready(signal);
+	const { readAgentZip } = await import('../../desktop/agentFolder.ts');
+	const zips: Uint8Array[] = [];
+	for (const name of new Set(args.fileNames as string[])) {
+		const { file } = await readAgentZip(name, signal);
+		zips.push(new Uint8Array(await file.arrayBuffer()));
+		checkAbort(signal);
+	}
+	const { importFolder } = await import('../../lib/sync/client.ts');
+	const { SyncError } = await import('../../lib/sync/providers/types.ts');
+	try {
+		return { data: { added: await importFolder(zips) } };
+	} catch (error) {
+		if (error instanceof SyncError && error.code === 'update')
+			throw new AgentError(
+				'These files need a newer PixelDoll. The user updates the app.',
+				'needs_user'
+			);
+		throw error;
+	}
+};
+
 export const cloudTools: Record<string, ToolHandler> = {
 	get_sync_status,
 	manage_sync,
 	resolve_sync_conflict,
-	apply_sync_revision
+	apply_sync_revision,
+	manage_cloud_copy,
+	list_cloud_recovery,
+	restore_from_cloud,
+	import_cloud_folder
 };

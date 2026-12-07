@@ -4559,7 +4559,16 @@
 			"keepOther": "Garder la version de l’autre appareil de « {what} ». La version de cet appareil est remplacée.",
 			"keepDeletion": "Garder la suppression de « {what} ». L’élément est retiré de tous vos appareils.",
 			"keepBoth": "Garder les deux versions de « {what} », l’autre en copie. Cloud Sync l’envoie à vos autres appareils.",
-			"restore": "Restaurer « {character} » à sa version du {date}. Cloud Sync l’envoie à vos autres appareils."
+			"restore": "Restaurer « {character} » à sa version du {date}. Cloud Sync l’envoie à vos autres appareils.",
+			"disconnect": "Arrêter Cloud Sync sur cet appareil pour {destination}. La copie cloud et tes autres appareils restent ; pour te reconnecter, tu devras te connecter à nouveau.",
+			"rebuild": "Reconstruire la copie cloud manquante dans {destination} à partir des personnages de cet appareil. Certaines versions antérieures peuvent être indisponibles.",
+			"deleteCloud": "Supprimer toute la copie cloud dans {destination}, avec ses versions antérieures et ses personnages supprimés, puis déconnecter. Ton travail sur cet appareil reste.",
+			"joinLibrary": "Connecter cet appareil à la bibliothèque d’équipe dans {destination}. Ses personnages se synchronisent avec cet appareil.",
+			"createLibrary": "Créer une bibliothèque d’équipe dans {destination} et y envoyer les personnages de cet appareil.",
+			"githubCommit": "Commiter l’export {format} de « {character} » dans {repository}, branche {branch}, dossier {folder}.",
+			"githubPullRequest": "Ouvrir une pull request vers {repository}, branche {branch}, avec l’export {format} de « {character} » dans le dossier {folder}.",
+			"githubCommitReplacing": "Commiter l’export {format} de « {character} » dans {repository}, branche {branch}, dossier {folder}. Fichiers non écrits par PixelDoll qui seront remplacés : {count}.",
+			"githubPullRequestReplacing": "Ouvrir une pull request vers {repository}, branche {branch}, avec l’export {format} de « {character} » dans le dossier {folder}. Fichiers non écrits par PixelDoll qui seront remplacés : {count}."
 		},
 		"folderPurpose": {
 			"unlink": "Arrêter de publier dans le dossier de projet {folder}. Les fichiers déjà présents restent ; pour le relier à nouveau, vous devrez choisir le dossier.",

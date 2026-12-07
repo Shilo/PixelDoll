@@ -15,19 +15,12 @@
 	} from '../lib/sync/github-connection.ts';
 	import { returnedFromSignIn } from '../lib/sync/connection.ts';
 	import { SyncError } from '../lib/sync/providers/types.ts';
-	import { foldersOverlap, TEAM_FOLDER } from '../lib/sync/team-folder.ts';
 	import {
-		exportChanges,
-		exportNeedsDecision,
 		GitHubApi,
 		GitHubUncertainWrite,
-		type GitHubBranch,
 		type GitHubBranchOption,
-		type GitHubExportOwner,
-		type GitHubExportPreview,
 		type GitHubRepository
 	} from '../lib/sync/providers/github-api.ts';
-	import { sha256 } from '../lib/image/hash.ts';
 	import type { Engine } from '../lib/store/manifest.ts';
 	import type { ZipEntry } from '../lib/store/zip.ts';
 	import { SYNC_CONFIG } from '../lib/sync/config.ts';
@@ -36,6 +29,11 @@
 	import Sheet from './Sheet.svelte';
 	import { characterName } from './state.svelte.ts';
 	import { rememberGitHubExport, type GitHubExportChoices } from './githubExportResume.ts';
+	import {
+		publishGitHubExport,
+		reviewGitHubExport,
+		type GitHubExportReview
+	} from './githubExport.ts';
 
 	let {
 		entries,
@@ -54,15 +52,7 @@
 		onclose: () => void;
 	} = $props();
 
-	interface Review {
-		repo: GitHubRepository;
-		/** The exact head the counts were read from; the commit is built on it or not at all. */
-		head: GitHubBranch;
-		folder: string;
-		preview: GitHubExportPreview;
-		owner: GitHubExportOwner;
-		pullRequest: boolean;
-	}
+	type Review = GitHubExportReview;
 
 	type Receipt =
 		| { kind: 'committed'; commit: string; folder: string; branch: string }
@@ -216,13 +206,6 @@
 		});
 	}
 
-	/** Team library folders this export must keep out of: the one this device syncs with, on its branch. */
-	function reserved(destination: GitHubRepository, name: string) {
-		return library && library.repo.id === destination.id && library.repo.defaultBranch === name
-			? [library.folder]
-			: [];
-	}
-
 	/** Read the destination as it is now and show what this export changes there. A folder that already matches needs
 	 *  no commit. `previous` keeps a pull request a rule asked for after an earlier review. */
 	async function readReview(
@@ -247,41 +230,30 @@
 			leftBranch = pending.from;
 			return;
 		}
-		const fresh = await github.getRepository(destination);
-		if (fresh.id !== destination.id || !fresh.canPush) {
-			problem = t('github.changed');
-			review = undefined;
-			return;
-		}
-		const { branch: current } = await github.getBranch(fresh, name);
-		if (
-			(await github.exportTouchesLibrary(fresh, current, path)) ||
-			[TEAM_FOLDER, ...reserved(fresh, current.name)].some((library) =>
-				foldersOverlap(path, library)
-			)
-		) {
-			problem = t('github.outsideLibrary');
-			review = undefined;
-			return;
-		}
-		// The character's storage ID never leaves the device as is: its digest only tells its exports apart.
-		const owner = { character: (await sha256(resume.character)).slice(0, 16), format };
-		const preview = await github.previewSubtree(fresh, current.treeSha, path, entries, owner);
-		const next: Review = {
-			repo: { ...fresh, canOpenPullRequest: destination.canOpenPullRequest },
-			head: current,
+		const found = await reviewGitHubExport({
+			github,
+			destination,
+			branch: name,
 			folder: path,
-			preview,
-			owner,
-			pullRequest: current.protected || previous?.pullRequest === true
-		};
+			entries,
+			characterId: resume.character,
+			format,
+			library,
+			pullRequest: previous?.pullRequest
+		});
+		if (found.kind === 'changed' || found.kind === 'outside') {
+			problem = t(found.kind === 'changed' ? 'github.changed' : 'github.outsideLibrary');
+			review = undefined;
+			return;
+		}
+		const current = found.kind === 'unchanged' ? found.head : found.review.head;
 		if (previous && previous.head.sha !== current.sha) moved = true;
 		uncertain = false;
 		replaceTheirs = false;
-		if (!exportChanges(preview) && !exportNeedsDecision(preview)) {
+		if (found.kind === 'unchanged') {
 			receipt = { kind: 'unchanged', folder: path, branch: current.name };
 			review = undefined;
-		} else review = next;
+		} else review = found.review;
 	}
 
 	function startReview() {
@@ -324,27 +296,18 @@
 			phase = 'checking';
 			completedFiles = 0;
 			try {
-				const published = await github.exportSubtree({
-					repo: reviewed.repo,
-					branch: reviewed.head.name,
-					folder: reviewed.folder,
+				const published = await publishGitHubExport(
+					github,
+					reviewed,
 					entries,
-					message: subject,
-					mode: reviewed.pullRequest ? 'pull-request' : 'direct',
-					expectedHead: reviewed.head,
-					expectedRepository: reviewed.repo,
-					reserved: reserved(reviewed.repo, reviewed.head.name),
-					owner: reviewed.owner,
-					overwrite: new Map(
-						replaceTheirs
-							? reviewed.preview.overwritten.map(({ path, found }) => [path, found])
-							: []
-					),
-					onFile: (count) => {
+					subject,
+					library,
+					replaceTheirs,
+					(count) => {
 						completedFiles = count;
 						phase = count >= entries.length ? 'committing' : 'uploading';
 					}
-				});
+				);
 				if (published.kind === 'requires-pull-request') {
 					await readReview(github, reviewed.repo, reviewed.head.name, reviewed.folder, {
 						...reviewed,

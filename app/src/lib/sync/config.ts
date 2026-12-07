@@ -27,6 +27,10 @@ export const syncConfigured = () =>
 		globalThis.navigator?.locks
 	);
 
+/** Whether the user can sign in to GitHub here (Export's commit and the team library), sharing it across tabs. */
+export const githubConfigured = () =>
+	!!(SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint && globalThis.navigator?.locks);
+
 /** Where both providers send the browser back after sign-in: the app root, which the service worker already serves. */
 export const redirectUri = () => new URL(import.meta.env.BASE_URL, location.origin).href;
 

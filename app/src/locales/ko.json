@@ -4444,7 +4444,16 @@
 			"keepOther": "‘{what}’에 대해 다른 기기의 버전을 유지해요. 이 기기의 버전은 바뀌어요.",
 			"keepDeletion": "‘{what}’ 삭제를 유지해요. 모든 기기에서 제거돼요.",
 			"keepBoth": "‘{what}’ 두 버전을 모두 유지하고, 다른 하나는 사본으로 둬요. Cloud Sync가 다른 기기로 보내요.",
-			"restore": "‘{character}’을(를) {date} 버전으로 복원해요. Cloud Sync가 다른 기기로 보내요."
+			"restore": "‘{character}’을(를) {date} 버전으로 복원해요. Cloud Sync가 다른 기기로 보내요.",
+			"disconnect": "이 기기에서 {destination}의 Cloud Sync를 중지합니다. 클라우드 사본과 다른 기기는 그대로 유지되며, 다시 연결하려면 로그인해야 합니다.",
+			"rebuild": "이 기기의 캐릭터로 {destination}의 사라진 클라우드 사본을 다시 만듭니다. 일부 이전 버전은 사용할 수 없을 수 있습니다.",
+			"deleteCloud": "{destination}의 클라우드 사본 전체를 이전 버전과 삭제된 캐릭터까지 삭제하고 연결을 해제합니다. 이 기기의 작업은 유지됩니다.",
+			"joinLibrary": "이 기기를 {destination}의 팀 라이브러리에 연결합니다. 라이브러리의 캐릭터가 이 기기와 동기화됩니다.",
+			"createLibrary": "{destination}에 팀 라이브러리를 만들고 이 기기의 캐릭터를 업로드합니다.",
+			"githubCommit": "“{character}”의 {format} 내보내기를 {repository}의 {branch} 브랜치, {folder} 폴더에 커밋합니다.",
+			"githubPullRequest": "“{character}”의 {format} 내보내기를 {folder} 폴더에 담아 {repository}의 {branch} 브랜치로 풀 리퀘스트를 엽니다.",
+			"githubCommitReplacing": "“{character}”의 {format} 내보내기를 {repository}의 {branch} 브랜치, {folder} 폴더에 커밋합니다. PixelDoll이 쓰지 않았지만 교체되는 파일: {count}개.",
+			"githubPullRequestReplacing": "“{character}”의 {format} 내보내기를 {folder} 폴더에 담아 {repository}의 {branch} 브랜치로 풀 리퀘스트를 엽니다. PixelDoll이 쓰지 않았지만 교체되는 파일: {count}개."
 		},
 		"folderPurpose": {
 			"unlink": "프로젝트 폴더 {folder}에 게시를 멈춰요. 이미 있는 파일은 그대로 남아요. 다시 연결하려면 폴더를 선택해야 해요.",

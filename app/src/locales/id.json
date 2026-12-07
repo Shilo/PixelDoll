@@ -4444,7 +4444,16 @@
 			"keepOther": "Simpan versi perangkat lain dari “{what}”. Versi perangkat ini diganti.",
 			"keepDeletion": "Pertahankan penghapusan “{what}”. Ini dihapus dari semua perangkat Anda.",
 			"keepBoth": "Simpan kedua versi “{what}”, yang lain sebagai salinan. Cloud Sync mengirimkannya ke perangkat Anda yang lain.",
-			"restore": "Pulihkan “{character}” ke versinya dari {date}. Cloud Sync mengirimkannya ke perangkat Anda yang lain."
+			"restore": "Pulihkan “{character}” ke versinya dari {date}. Cloud Sync mengirimkannya ke perangkat Anda yang lain.",
+			"disconnect": "Hentikan Cloud Sync di perangkat ini untuk {destination}. Salinan cloud dan perangkat lainmu tetap ada; untuk menyambung lagi kamu perlu masuk.",
+			"rebuild": "Bangun ulang salinan cloud yang hilang di {destination} dari karakter di perangkat ini. Beberapa versi lama mungkin tidak tersedia.",
+			"deleteCloud": "Hapus seluruh salinan cloud di {destination}, beserta versi lama dan karakter yang dihapus, lalu putuskan sambungan. Pekerjaanmu di perangkat ini tetap ada.",
+			"joinLibrary": "Sambungkan perangkat ini ke pustaka tim di {destination}. Karakternya disinkronkan dengan perangkat ini.",
+			"createLibrary": "Buat pustaka tim di {destination} dan unggah karakter di perangkat ini ke sana.",
+			"githubCommit": "Commit ekspor {format} dari “{character}” ke {repository}, branch {branch}, folder {folder}.",
+			"githubPullRequest": "Buka pull request ke {repository}, branch {branch}, dengan ekspor {format} dari “{character}” di folder {folder}.",
+			"githubCommitReplacing": "Commit ekspor {format} dari “{character}” ke {repository}, branch {branch}, folder {folder}. File di sana yang tidak ditulis PixelDoll dan akan diganti: {count}.",
+			"githubPullRequestReplacing": "Buka pull request ke {repository}, branch {branch}, dengan ekspor {format} dari “{character}” di folder {folder}. File di sana yang tidak ditulis PixelDoll dan akan diganti: {count}."
 		},
 		"folderPurpose": {
 			"unlink": "Berhenti menerbitkan ke folder proyek {folder}. File yang sudah ada tetap; untuk menautkannya lagi, Anda perlu memilih folder.",
