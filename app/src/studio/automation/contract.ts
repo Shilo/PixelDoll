@@ -110,7 +110,7 @@ export const MOVE_ADMISSION_ACTION = {
 		'Ask the user to resume or dismiss the stopped Move in Studio. If this AI app started it before reconnecting, request_operation_control can let this connection manage it.',
 	move_review:
 		'An item fix waits for review. If this AI app started it, use review_item_fix, then decide_item_fix; otherwise ask the user to decide it in Studio.',
-	busy: 'Studio runs one move or pose at a time and one is running now; start this after it settles. Dry runs still price meanwhile.'
+	busy: 'Studio runs one move or pose at a time and one is running now; start this after it settles. A paid add_move or pose_equipment start queues behind it instead. Dry runs still price meanwhile.'
 } as const;
 
 export type MoveAdmissionReason = keyof typeof MOVE_ADMISSION_ACTION;

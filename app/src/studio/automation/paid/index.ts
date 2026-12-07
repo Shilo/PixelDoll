@@ -26,16 +26,20 @@ import { shopCandidateKey } from '../../../lib/store/shop-batches.ts';
 import { hasCompleteCells, missingFrames } from '../../../lib/dress/dress.ts';
 import { editedFrames } from '../../../lib/frames/history.ts';
 import type { CellKey, DirectionName, Provenance } from '../../../lib/store/manifest.ts';
+import type { MoveSpec } from '../../create.ts';
 import {
+	cancelQueuedPaidMoves,
 	creates,
 	dismissStoppedMove,
 	dismissStoppedSetup,
 	gens,
 	moving,
 	paidStudioReady,
+	queueMoves,
 	settingUp,
 	stoppedMove,
-	stoppedSetup
+	stoppedSetup,
+	type PaidMoveWork
 } from '../../state.svelte.ts';
 import { jobError } from '../jobError.ts';
 import { PAID_BY_KIND, WAIT_SECONDS, type NextStep } from '../next.ts';
@@ -46,6 +50,7 @@ import {
 	ALREADY_FINISHED,
 	cleanClientName,
 	finishedOutcome,
+	MoveAdmissionError,
 	SENT_CHARGE_NOTE,
 	WORK_ADMISSION_ACTION,
 	WorkAdmissionError,
@@ -72,7 +77,14 @@ import {
 	type Outcome,
 	type StoredReceipt
 } from './ledger.ts';
-import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
+import {
+	characterPlan,
+	equipmentPlan,
+	itemPlan,
+	movePlan,
+	type Plan,
+	type Planned
+} from './plans.ts';
 import { accountUsd, modelGuidance, usdFields } from './modelGuidance.ts';
 import { planQuote } from './quote.ts';
 import { stateFitOutcome, stateOutcome } from './stateOutcome.ts';
@@ -410,7 +422,11 @@ async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<R
 }
 
 const terminal = (state: Outcome) =>
-	state === 'created' || state === 'saved' || state === 'discarded' || state === 'canceled';
+	state === 'created' ||
+	state === 'saved' ||
+	state === 'discarded' ||
+	state === 'canceled' ||
+	state === 'quote_changed';
 const discardedVariation = (receipt: Receipt) =>
 	receipt.kind === 'variation' && receipt.outcome === 'discarded';
 
@@ -442,7 +458,9 @@ async function observed(
 	loadedProject?: StoredProject | null
 ) {
 	if (receipt.started === false)
-		return active.has(receipt.activityId) ? receipt : { ...receipt, outcome: 'canceled' as const };
+		return active.has(receipt.activityId) || receipt.outcome === 'quote_changed'
+			? receipt
+			: { ...receipt, outcome: 'canceled' as const };
 	const submitted = jobs.filter((job) => job.method === 'POST');
 	const charge = observedCharge(receipt, submitted);
 	if (terminal(receipt.outcome) && !discardedVariation(receipt)) return { ...receipt, ...charge };
@@ -659,7 +677,28 @@ function publicReceipt(receipt: StoredReceipt) {
 		...receiptView(safe),
 		...(receipt.stopReason && { stopAction: WORK_ADMISSION_ACTION[receipt.stopReason] }),
 		...(chargePending(receipt) && { chargePending: true, chargeNote: CHARGE_PENDING_NOTE }),
-		...stoppedSetupView(receipt)
+		...stoppedSetupView(receipt),
+		...queuedView(receipt),
+		...(receipt.outcome === 'quote_changed' && { nextAction: QUOTE_CHANGED_AT_TURN })
+	};
+}
+
+const QUOTE_CHANGED_AT_TURN =
+	'The work ahead changed this character before this queued start ran, so its quote no longer held. Nothing was sent or charged, and its budget was released. Price it again with a dry run and tell the user the new price.';
+const QUEUE_HELD =
+	'The Move ahead stopped and holds the queue, as in Studio. Resolve it first: review_paid_attempt for its ways on, or resolve_stopped_move action dismiss, which also cancels the Moves this connection queued behind it for that character. Or cancel_operation this start to release its budget.';
+
+/** Where a queued start waits in Studio's Move queue (1 starts next), and the stopped Move that holds it, if any. */
+function queuedView({ outcome, activityId, kind }: StoredReceipt) {
+	if (outcome !== 'queued' || (kind !== 'move' && kind !== 'equipment')) return undefined;
+	const index = moving.queued.findIndex((q) => q.spec.activityScope === activityId);
+	if (index < 0) return undefined;
+	return {
+		queuePosition: index + 1,
+		...(stoppedMove() && {
+			heldBy: moving.spec?.activityScope ?? null,
+			nextAction: QUEUE_HELD
+		})
 	};
 }
 
@@ -1106,11 +1145,12 @@ function handler(
 			outcome: 'queued'
 		};
 		active.add(receipt.activityId);
+		let queueBehind = false;
 		let claimed: StoredReceipt;
 		try {
 			const rows = await db.update<Record<string, unknown>>('projects', RECEIPTS, (current) => {
 				const records = requireReceiptRecords(current);
-				if (!Object.hasOwn(records, key)) plan.admit?.();
+				if (!Object.hasOwn(records, key)) queueBehind = admitOrQueue(plan);
 				return claimReceipt(records, key, receipt);
 			});
 			claimed = requireReceipt(rows[key]);
@@ -1136,33 +1176,114 @@ function handler(
 			app.key === queue.key &&
 			!app.keyRejected &&
 			queue.role !== 'follower';
-		let closeScope: ReturnType<typeof authorizePaidScope>;
+		const verify =
+			id && isDesktop() && !isAssistantSession(id)
+				? (automatic?.verify ??
+					(() => invoke<boolean>('desktop_session_active', { session: id }).catch(() => false)))
+				: undefined;
+		let released = false;
+		const release = () => {
+			if (released) return;
+			released = true;
+			active.delete(receipt.activityId);
+			refund();
+			finishAutomatic?.();
+		};
+		/** Ends a start that sent nothing: its whole reservation returns. */
+		const unstarted = async (patch: Partial<Receipt>) => {
+			try {
+				return requireReceipt(await saveReceipt(key, receipt, patch));
+			} finally {
+				release();
+			}
+		};
+		const canceledView = (canceled: StoredReceipt) => ({
+			data: { ...publicReceipt(canceled), budget: budgetView(scope || undefined) }
+		});
+		let closeScope: ReturnType<typeof authorizePaidScope> | undefined;
+		/** The settled operation keeps only what it was charged; an unknown or unfinished charge keeps the maximum. */
+		const settle = async () => {
+			const { postCount, canceledBeforeSubmit, remainingSubmissionsStopped } = closeScope!();
+			const jobs = queue.snapshot().jobs.filter((job) => job.activityScope === receipt.activityId);
+			const charged = chargedForOperation(plan.maximum, postCount, jobs);
+			refund(charged);
+			let current: StoredReceipt;
+			try {
+				finishAutomatic?.(charged);
+				const records = requireReceiptRecords(await readReceipts());
+				current = requireReceipt(records[key]);
+				if (current.activityId !== receipt.activityId) throw damagedReceipt();
+				if (remainingSubmissionsStopped || canceledBeforeSubmit) {
+					try {
+						current = await confirmOperationStop(
+							key,
+							current,
+							remainingSubmissionsStopped ? 'remaining' : 'canceled',
+							AbortSignal.timeout(10_000)
+						);
+					} catch {
+						console.warn('PixelDoll could not confirm the saved operation stop at completion.');
+					}
+				}
+			} finally {
+				active.delete(receipt.activityId);
+			}
+			requireReceipt(await refreshReceipt(key, current, true));
+		};
+		if (queueBehind)
+			return queueStart({
+				activityId: receipt.activityId,
+				owner,
+				characterId: plan.characterId,
+				specs: plan.moveSpecs!(receipt.activityId),
+				approved,
+				unstarted,
+				settle,
+				view: canceledView,
+				/** Admits the queued start at the front of the queue: its quote must still hold, as at a new start. */
+				admit: async () => {
+					const again = await Promise.resolve(prepare(args, signal)).catch(() => undefined);
+					if (
+						!again ||
+						!('plan' in again) ||
+						again.unacceptedWarnings ||
+						(await planQuote(again.plan)) !== quote
+					)
+						return { outcome: 'quote_changed' } as const;
+					try {
+						plan.admit?.();
+					} catch (error) {
+						if (!(error instanceof WorkAdmissionError)) throw error;
+						return { ...UNSENT, stopReason: error.reason };
+					}
+					if (!approved()) return UNSENT;
+					requireReceipt(await saveReceipt(key, receipt, { started: true, outcome: 'running' }));
+					receipt.started = true;
+					receipt.outcome = 'running';
+					return undefined;
+				},
+				authorize: () => {
+					closeScope = authorizePaidScope(receipt.activityId, approved, verify);
+				},
+				done: () =>
+					({
+						data: {
+							...publicReceipt(receipt),
+							budget: budgetView(scope || undefined),
+							nextAction: QUEUED_FOLLOW
+						}
+					}) satisfies ToolResult
+			});
 		try {
 			if (approved()) {
 				requireReceipt(await saveReceipt(key, receipt, { started: true }));
 				receipt.started = true;
 			}
-			if (!receipt.started || !approved()) {
-				const canceled = requireReceipt(
-					await saveReceipt(key, receipt, { outcome: 'canceled', started: false })
-				);
-				active.delete(receipt.activityId);
-				refund();
-				finishAutomatic?.();
-				return {
-					data: { ...publicReceipt(canceled), budget: budgetView(scope || undefined) }
-				};
-			}
-			const verify =
-				id && isDesktop() && !isAssistantSession(id)
-					? (automatic?.verify ??
-						(() => invoke<boolean>('desktop_session_active', { session: id }).catch(() => false)))
-					: undefined;
+			if (!receipt.started || !approved())
+				return canceledView(await unstarted({ outcome: 'canceled', started: false }));
 			closeScope = authorizePaidScope(receipt.activityId, approved, verify);
 		} catch (error) {
-			active.delete(receipt.activityId);
-			refund();
-			finishAutomatic?.();
+			release();
 			throw error;
 		}
 		const complete = async () => {
@@ -1188,35 +1309,7 @@ function handler(
 					throw error;
 				}
 			} finally {
-				const { postCount, canceledBeforeSubmit, remainingSubmissionsStopped } = closeScope();
-				const jobs = queue
-					.snapshot()
-					.jobs.filter((job) => job.activityScope === receipt.activityId);
-				// The settled operation keeps only what it was charged; an unknown or unfinished charge keeps the maximum.
-				const charged = chargedForOperation(plan.maximum, postCount, jobs);
-				refund(charged);
-				let current: StoredReceipt;
-				try {
-					finishAutomatic?.(charged);
-					const records = requireReceiptRecords(await readReceipts());
-					current = requireReceipt(records[key]);
-					if (current.activityId !== receipt.activityId) throw damagedReceipt();
-					if (remainingSubmissionsStopped || canceledBeforeSubmit) {
-						try {
-							current = await confirmOperationStop(
-								key,
-								current,
-								remainingSubmissionsStopped ? 'remaining' : 'canceled',
-								AbortSignal.timeout(10_000)
-							);
-						} catch {
-							console.warn('PixelDoll could not confirm the saved operation stop at completion.');
-						}
-					}
-				} finally {
-					active.delete(receipt.activityId);
-				}
-				requireReceipt(await refreshReceipt(key, current, true));
+				await settle();
 			}
 		};
 		void complete().catch(() =>
@@ -1230,6 +1323,110 @@ function handler(
 			}
 		};
 	};
+}
+
+/** A move or pose start finds Studio's move flow busy: it queues behind the running work instead, as Studio does. Every
+ *  other refusal stays one. Runs inside the receipt claim, so it is synchronous. */
+function admitOrQueue(plan: Plan) {
+	try {
+		plan.admit?.();
+		return false;
+	} catch (error) {
+		if (plan.moveSpecs && error instanceof MoveAdmissionError && error.reason === 'busy')
+			return true;
+		throw error;
+	}
+}
+
+const UNSENT = { outcome: 'canceled', canceledBeforeSubmit: true } as const;
+const QUEUED_FOLLOW =
+	'Queued behind the move or pose running now; it starts by itself when that settles, in queuePosition order. Its budget stays reserved, and nothing is charged until it starts. Keep calling get_activity with this activityId until its outcome settles; cancel_operation takes it out of the queue and releases its budget.';
+
+/** Paid starts waiting in Studio's Move queue, by activityId: cancel_operation and a dismissal take them out. */
+const queuedStarts = new Map<
+	string,
+	{ owner: string; characterId: string; cancel: () => Promise<StoredReceipt | undefined> }
+>();
+
+/** Queues a paid move or pose start behind running move work. Its budget stays reserved and nothing is sent until its turn,
+ *  when its quote must still hold (otherwise it ends quote_changed) and its approval must still be live. */
+async function queueStart(start: {
+	activityId: string;
+	owner: string;
+	characterId: string;
+	specs: MoveSpec[];
+	approved: () => boolean;
+	unstarted: (patch: Partial<Receipt>) => Promise<StoredReceipt>;
+	settle: () => Promise<void>;
+	view: (receipt: StoredReceipt) => ToolResult;
+	admit: () => Promise<Partial<Receipt> | undefined>;
+	authorize: () => void;
+	done: () => ToolResult;
+}): Promise<ToolResult> {
+	const { activityId } = start;
+	if (!start.approved()) return start.view(await start.unstarted({ ...UNSENT, started: false }));
+	let ending: Promise<StoredReceipt> | undefined,
+		admitted = false,
+		canceling = false,
+		markEnded: (receipt?: StoredReceipt) => void = () => {};
+	const ended = new Promise<StoredReceipt | undefined>((resolve) => (markEnded = resolve));
+	/** Ends it before it sent anything, once. */
+	const end = (patch: Partial<Receipt>) => {
+		queuedStarts.delete(activityId);
+		ending ??= start.unstarted(patch).then(
+			(receipt) => (markEnded(receipt), receipt),
+			(error: unknown) => {
+				markEnded();
+				throw error;
+			}
+		);
+		return ending;
+	};
+	const failed = () =>
+		console.error('PixelDoll could not end a queued paid start. Check its activity receipt.');
+	const work: PaidMoveWork = {
+		async turn() {
+			try {
+				if (ending) return false;
+				const stop = canceling || !start.approved() ? UNSENT : await start.admit();
+				if (ending) return false;
+				if (stop || canceling || !start.approved()) {
+					await end(stop ?? UNSENT);
+					return false;
+				}
+				start.authorize();
+				admitted = true;
+				queuedStarts.delete(activityId);
+				markEnded();
+				return true;
+			} catch {
+				await end(UNSENT).catch(failed);
+				return false;
+			}
+		},
+		settled() {
+			if (admitted) void start.settle().catch(failed);
+			else void end(UNSENT).catch(failed);
+		}
+	};
+	queuedStarts.set(activityId, {
+		owner: start.owner,
+		characterId: start.characterId,
+		async cancel() {
+			canceling = true;
+			// At its turn the check sees canceling and ends it; while it waits, it leaves the queue now.
+			await cancelQueuedPaidMoves(activityId);
+			return ended;
+		}
+	});
+	try {
+		if (!(await queueMoves(start.characterId, start.specs, work)))
+			return start.view(await end({ ...UNSENT, started: false }));
+	} catch (error) {
+		await end({ ...UNSENT, started: false }).catch(failed);
+		throw error;
+	}
+	return start.done();
 }
 
 /** Only stopped work changes connections: running work would keep spending under a budget the new connection never saw. */
@@ -1520,6 +1717,24 @@ const cancelOperation: ToolHandler = async (args, signal, session, clientName) =
 	if (receipt.remainingSubmissionsStopped) return stopped;
 	if (queue.role === 'follower')
 		throw new AgentError('Another PixelDoll tab runs generation jobs. Use that window.', 'busy');
+	// A start still waiting in the queue leaves it: nothing was sent and its whole budget returns.
+	const waiting = queuedStarts.get(receipt.activityId);
+	if (waiting) {
+		const ended = await waiting.cancel();
+		if (ended)
+			return {
+				data: {
+					activityId: receipt.activityId,
+					canceled: true,
+					providerRequestSent: false
+				}
+			};
+		if (queuedStarts.has(receipt.activityId))
+			throw new AgentError(
+				'PixelDoll could not confirm the saved cancellation of this queued start. Check get_activity before retrying.',
+				'busy'
+			);
+	}
 	const result = stopPaidScopeSubmissions(receipt.activityId);
 	if (result === 'reused')
 		throw new AgentError(
@@ -1593,6 +1808,7 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 		'not_ready'
 	);
 	if (active.has(activityId)) throw blocked;
+	const canceledQueued = await cancelQueuedBehind(receipt);
 	const dismissed = await dismissStoppedMove(characterId, activityId, async (flowKey, matches) => {
 		await db.update<Record<string, unknown>>(
 			'projects',
@@ -1628,8 +1844,29 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 			return repeat();
 		throw blocked;
 	}
-	return { data: { characterId, activityId, dismissed: true } };
+	return {
+		data: {
+			characterId,
+			activityId,
+			dismissed: true,
+			...(canceledQueued.length && { canceledQueued })
+		}
+	};
 };
+
+/** Studio's dismissal drops the Moves queued behind a stopped Move for its character. When every Move waiting behind this
+ *  connection's stopped Move is a start this connection queued for that character, those starts are canceled first (nothing
+ *  was sent, so nothing is charged) and the dismissal goes on; anything else queued still needs Studio. */
+async function cancelQueuedBehind({ activityId, characterId, owner }: StoredReceipt) {
+	if (!moving.queued.length || !stoppedMove() || moving.spec?.activityScope !== activityId)
+		return [];
+	const scopes = [...new Set(moving.queued.map(({ spec }) => spec.activityScope ?? ''))];
+	const starts = scopes.map((scope) => queuedStarts.get(scope));
+	if (!starts.every((start) => start && start.owner === owner && start.characterId === characterId))
+		return [];
+	const ended = await Promise.all(starts.map((start) => start!.cancel()));
+	return scopes.filter((_, index) => ended[index]);
+}
 
 /** A stopped rig setup holds its character (move reviews, new setups, Trash) until it is cleared, so the AI app that owns
  *  its receipt clears it here instead of waiting for the user in Studio. Its receipt and charge history stay. */

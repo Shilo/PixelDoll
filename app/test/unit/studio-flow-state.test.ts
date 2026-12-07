@@ -3769,6 +3769,111 @@ describe('move queue', () => {
 		);
 		await queued;
 	});
+
+	describe('paid starts an AI app queued', () => {
+		const paid = (id: string) => ({ ...walk, id, activityScope: 'paid:a' });
+		async function behindIdle() {
+			const records = storage(),
+				running = pending<typeof done>();
+			mocks.move.mockReturnValueOnce(running.promise);
+			const s = await import('../../src/studio/state.svelte.ts');
+			const first = s.queueMoves('project', [idle]);
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+			return { records, s, first, finish: () => running.resolve(done) };
+		}
+
+		test('they wait behind running work, are checked at their turn and settle when their last Move ends', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			const last = pending<typeof done>();
+			mocks.move.mockResolvedValueOnce(done).mockReturnValueOnce(last.promise);
+			const settled = vi.fn();
+			const turn = vi.fn(async () => {
+				// Its Moves are out of the queue while the AI app checks its quote.
+				expect(s.moving.queued).toEqual([]);
+				return true;
+			});
+			await expect(
+				s.queueMoves('project', [paid('walk'), paid('jump')], { turn, settled })
+			).resolves.toBe(true);
+			expect(turn).not.toHaveBeenCalled();
+			expect(records.get('studio-move').queued).toHaveLength(2);
+			finish();
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(3));
+			expect(turn).toHaveBeenCalledOnce();
+			expect(mocks.move.mock.calls.slice(1).map((call) => call[1].id)).toEqual(['walk', 'jump']);
+			expect(settled).not.toHaveBeenCalled();
+			last.resolve(done);
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+		});
+
+		test('a turn that declines drops their Moves and the queue goes on', async () => {
+			const { s, first, finish } = await behindIdle();
+			mocks.move.mockResolvedValueOnce(done);
+			const settled = vi.fn();
+			await s.queueMoves('project', [paid('walk')], { turn: async () => false, settled });
+			await s.queueMoves('project', [{ ...walk, id: 'run' }]);
+			finish();
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+			expect(mocks.move).toHaveBeenCalledTimes(2);
+			expect(mocks.move.mock.calls[1][1]).toMatchObject({ id: 'run' });
+			expect(s.moving.queued).toEqual([]);
+		});
+
+		test('one of their Moves that stops ends the start: its other Moves leave and the rest stay held', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			mocks.move.mockRejectedValueOnce(new Error('Walk failed'));
+			const settled = vi.fn();
+			await s.queueMoves('project', [paid('walk'), paid('jump')], {
+				turn: async () => true,
+				settled
+			});
+			await s.queueMoves('project', [{ ...walk, id: 'run' }]);
+			finish();
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+			expect(mocks.move).toHaveBeenCalledTimes(2);
+			expect(s.stoppedMove()).toBe(true);
+			const run = [{ projectId: 'project', spec: { ...walk, id: 'run' } }];
+			expect(s.moving.queued).toEqual(run);
+			expect(records.get('studio-move')).toMatchObject({ status: 'failed', queued: run });
+		});
+
+		test('a waiting start can be canceled once, taking its Moves out of the queue', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			const turn = vi.fn(async () => true),
+				settled = vi.fn();
+			await s.queueMoves('project', [paid('walk')], { turn, settled });
+			await expect(s.cancelQueuedPaidMoves('paid:a')).resolves.toBe(true);
+			await expect(s.cancelQueuedPaidMoves('paid:a')).resolves.toBe(false);
+			expect(settled).toHaveBeenCalledOnce();
+			expect(s.moving.queued).toEqual([]);
+			expect(records.get('studio-move').queued).toEqual([]);
+			finish();
+			await first;
+			expect(turn).not.toHaveBeenCalled();
+			expect(mocks.move).toHaveBeenCalledOnce();
+		});
+
+		test('a reload drops them unstarted: their spending approval ended with the page', async () => {
+			const records = storage();
+			const kept = [{ projectId: 'project', spec: { ...walk, id: 'run' } }];
+			records.set('studio-move', {
+				id: 'studio-move',
+				spec: idle,
+				projectId: 'project',
+				status: 'failed',
+				error: 'Idle failed',
+				queued: [{ projectId: 'project', spec: paid('walk') }, ...kept]
+			});
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const s = await import('../../src/studio/state.svelte.ts');
+			await s.resumeMove();
+			expect(s.moving.queued).toEqual(kept);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('AI app queued'));
+		});
+	});
 });
 
 type GenOf<S> = S extends { gens: (infer G)[] } ? G : never;

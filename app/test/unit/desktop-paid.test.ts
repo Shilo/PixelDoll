@@ -55,7 +55,15 @@ const fixture = vi.hoisted(() => ({
 	stoppedSetup: null as { projectId: string; activityScope: string } | null,
 	reviewMoveRecovery: vi.fn(),
 	keepMoveBody: vi.fn(),
-	moving: { projectId: '', spec: null as { id: string; activityScope: string } | null, queued: [] },
+	moving: {
+		projectId: '',
+		spec: null as { id: string; activityScope: string } | null,
+		queued: [] as { projectId: string; spec: { id: string; activityScope?: string } }[]
+	},
+	/** The paid start Studio holds in its Move queue, as queueMoves received it. */
+	queued: undefined as import('../../src/studio/state.svelte.ts').PaidMoveWork | undefined,
+	queueMoves: vi.fn(),
+	cancelQueuedPaidMoves: vi.fn(),
 	scopeCanceled: false,
 	remainingStopped: false,
 	admit: vi.fn(),
@@ -149,6 +157,8 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	}),
 	dismissStoppedMove: fixture.dismissStoppedMove,
 	dismissStoppedSetup: fixture.dismissStoppedSetup,
+	queueMoves: fixture.queueMoves,
+	cancelQueuedPaidMoves: fixture.cancelQueuedPaidMoves,
 	stoppedSetup: () => fixture.stoppedSetup,
 	keepMoveBody: fixture.keepMoveBody,
 	settingUp: {}
@@ -199,7 +209,12 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 				? { moveId: 'walk', targetId: 'hat', price: { generations: 1, directions: ['south'] } }
 				: { price: { generations: 1, ...(kind === 'move' && { model: fixture.model }) } }),
 			start: fixture.start,
-			...(kind === 'move' || kind === 'equipment' ? { admit: fixture.admit } : {})
+			...(kind === 'move' || kind === 'equipment'
+				? {
+						admit: fixture.admit,
+						moveSpecs: (activityScope: string) => [{ id: 'walk', activityScope }]
+					}
+				: {})
 		}
 	});
 	return {
@@ -261,6 +276,30 @@ beforeEach(() => {
 	fixture.keepMoveBody.mockReset();
 	fixture.moving.projectId = '';
 	fixture.moving.spec = null;
+	fixture.moving.queued = [];
+	fixture.queued = undefined;
+	// Studio's queue as the paid start sees it: queued Moves wait, and a waiting start can leave it once.
+	fixture.queueMoves
+		.mockReset()
+		.mockImplementation(
+			async (
+				projectId: string,
+				specs: { id: string; activityScope: string }[],
+				work: NonNullable<typeof fixture.queued>
+			) => {
+				fixture.queued = work;
+				fixture.moving.queued = specs.map((spec) => ({ projectId, spec }));
+				return true;
+			}
+		);
+	fixture.cancelQueuedPaidMoves.mockReset().mockImplementation(async () => {
+		const work = fixture.queued;
+		if (!work) return false;
+		fixture.queued = undefined;
+		fixture.moving.queued = [];
+		work.settled();
+		return true;
+	});
 	fixture.scopeCanceled = false;
 	fixture.remainingStopped = false;
 	fixture.records.clear();
@@ -2630,5 +2669,155 @@ describe('desktop paid tools', () => {
 		expect(grant.reserve(0.1)).toBeTypeOf('function');
 		expect(grant.reserve(0.1 + 0.1)).toBeTypeOf('function');
 		expect(grant.reserve(0.01)).toBeUndefined();
+	});
+});
+
+describe('paid moves queued behind running move work', () => {
+	const busy = () => {
+		throw new MoveAdmissionError('busy', 'paid:ahead');
+	};
+	/** A paid add_move started while another move runs, under a budget of 4. */
+	async function queuedMove(session = 'client-a', requestId = fixtureId(60)) {
+		fixture.admit.mockImplementation(busy);
+		expect(answerApproval(await request(session, 4), true)).toBe(true);
+		const input = await quoted('add_move', {
+			requestId,
+			characterId: 'rig-fixture',
+			action: 'walk'
+		});
+		const { data } = await paidTools.add_move(input, signal(), session);
+		// The work ahead settles: the queued start is admitted at its turn.
+		fixture.admit.mockReset();
+		return { input, data: data as { activityId: string } & Record<string, unknown> };
+	}
+	const receipt = async (activityId: string, session = 'client-a') =>
+		(await paidActivity(session, [activityId])).agentWork.find(
+			(row) => (row as { activityId?: string }).activityId === activityId
+		);
+
+	test('a start while another move runs is queued with its budget held, and its requestId replays the queued receipt', async () => {
+		const { input, data } = await queuedMove();
+		const { activityId } = data;
+		expect(data).toMatchObject({
+			outcome: 'queued',
+			started: false,
+			queuePosition: 1,
+			budget: { remaining: 2 },
+			nextAction: expect.stringContaining('Queued behind')
+		});
+		expect(fixture.queueMoves).toHaveBeenCalledWith(
+			'rig-fixture',
+			[{ id: 'walk', activityScope: activityId }],
+			expect.objectContaining({ turn: expect.any(Function) })
+		);
+		expect(fixture.start).not.toHaveBeenCalled();
+		expect(authorizePaidScope).not.toHaveBeenCalledWith(activityId, expect.anything(), undefined);
+		await expect(paidTools.add_move(input, signal(), 'client-a')).resolves.toMatchObject({
+			data: { activityId, outcome: 'queued', queuePosition: 1, repeated: true }
+		});
+		expect(fixture.queueMoves).toHaveBeenCalledOnce();
+		expect(await receipt(activityId)).toMatchObject({ outcome: 'queued', queuePosition: 1 });
+	});
+
+	test('at its turn it starts under its own approval and is charged only for what it sent', async () => {
+		vi.mocked(authorizePaidScope).mockClear();
+		const { data } = await queuedMove();
+		const { activityId } = data;
+		await expect(fixture.queued!.turn()).resolves.toBe(true);
+		expect(authorizePaidScope).toHaveBeenCalledWith(activityId, expect.any(Function), undefined);
+		expect(await receipt(activityId)).toMatchObject({ started: true, outcome: 'running' });
+		// Studio runs its Moves; plan.start is the direct path and is not used.
+		expect(fixture.start).not.toHaveBeenCalled();
+		fixture.postInvoked = false;
+		fixture.queued!.settled();
+		await vi.waitFor(async () =>
+			expect(await paidBudget('client-a')).toMatchObject({ remaining: 4 })
+		);
+	});
+
+	test('canceling a queued start takes it out of the queue, charges nothing and releases its budget', async () => {
+		const { data } = await queuedMove();
+		const { activityId } = data;
+		await expect(paidTools.cancel_operation({ activityId }, signal(), 'client-a')).resolves.toEqual(
+			{ data: { activityId, canceled: true, providerRequestSent: false } }
+		);
+		expect(fixture.cancelQueuedPaidMoves).toHaveBeenCalledWith(activityId);
+		expect(fixture.cancelScope).not.toHaveBeenCalled();
+		expect(await paidBudget('client-a')).toMatchObject({ remaining: 4 });
+		expect(await receipt(activityId)).toMatchObject({
+			outcome: 'canceled',
+			canceledBeforeSubmit: true,
+			started: false
+		});
+	});
+
+	test('a queued start whose quote no longer holds at its turn ends quote_changed and sends nothing', async () => {
+		vi.mocked(authorizePaidScope).mockClear();
+		const { data } = await queuedMove();
+		const { activityId } = data;
+		// The work ahead changed what this Move resolves to.
+		fixture.model = 'pixminimax';
+		await expect(fixture.queued!.turn()).resolves.toBe(false);
+		expect(authorizePaidScope).not.toHaveBeenCalled();
+		expect(await paidBudget('client-a')).toMatchObject({ remaining: 4 });
+		expect(await receipt(activityId)).toMatchObject({
+			outcome: 'quote_changed',
+			started: false,
+			nextAction: expect.stringContaining('Price it again')
+		});
+	});
+
+	test('after a reconnect it waits like running work and ends unsent at its turn', async () => {
+		const { data } = await queuedMove();
+		const { activityId } = data;
+		revokePaidSession('client-a');
+		// The new connection sees the earlier queued start and waits for it.
+		expect(await receipt(activityId, 'client-b')).toMatchObject({
+			outcome: 'queued',
+			ownedByThisConnection: false
+		});
+		await expect(fixture.queued!.turn()).resolves.toBe(false);
+		expect(await receipt(activityId, 'client-b')).toBeUndefined();
+		const [, row] = Object.entries(
+			fixture.records.get('studio-paid-receipts') as Record<string, StoredReceipt>
+		).find(([, row]) => row.activityId === activityId)!;
+		expect(row).toMatchObject({ outcome: 'canceled', canceledBeforeSubmit: true, started: false });
+	});
+
+	test('dismissing the stopped Move ahead cancels the starts this connection queued behind it, as Studio drops them', async () => {
+		const { data } = await queuedMove();
+		const stopped = {
+			characterId: 'rig-fixture',
+			activityId: 'paid:stopped-move',
+			owner: await sha256('client-a'),
+			fingerprint: 'exact-start',
+			kind: 'move',
+			name: 'Walk',
+			startedAt: '2026-12-05T05:00:00Z',
+			started: true,
+			outcome: 'failed',
+			price: {}
+		};
+		fixture.records.set('studio-paid-receipts', {
+			...(fixture.records.get('studio-paid-receipts') as object),
+			stopped
+		});
+		fixture.moving.projectId = stopped.characterId;
+		fixture.moving.spec = { id: 'run', activityScope: stopped.activityId };
+		expect(await receipt(data.activityId)).toMatchObject({
+			outcome: 'queued',
+			heldBy: stopped.activityId,
+			nextAction: expect.stringContaining('holds the queue')
+		});
+		fixture.dismissStoppedMove.mockImplementation(async () => !fixture.moving.queued.length);
+		await expect(
+			paidTools.resolve_stopped_move(
+				{ characterId: stopped.characterId, activityId: stopped.activityId, action: 'dismiss' },
+				signal(),
+				'client-a'
+			)
+		).resolves.toMatchObject({ data: { dismissed: true, canceledQueued: [data.activityId] } });
+		expect(await receipt(data.activityId)).toMatchObject({ outcome: 'canceled' });
+		expect(await paidBudget('client-a')).toMatchObject({ remaining: 4 });
 	});
 });

@@ -243,7 +243,17 @@ async function activity(ids: string[], session?: string) {
 	} else if (stopped?.hasPendingJobs === null) {
 		recoveryAction =
 			'Whether requests are still pending is unknown. Wait, then call get_activity again before retrying this Move.';
-	} else if (stopped && moving.queued.length) {
+	} else if (
+		stopped &&
+		moving.queued.length &&
+		!(
+			receipt &&
+			moving.queued.every(
+				({ projectId, spec }) =>
+					projectId === moving.projectId && owned.has(spec.activityScope ?? '')
+			)
+		)
+	) {
 		recoveryAction =
 			'Ask the user to recover or dismiss this Move in PixelDoll and review the Moves waiting behind it.';
 	} else if (stopped && snapshot.role === 'follower') {
@@ -252,7 +262,7 @@ async function activity(ids: string[], session?: string) {
 	} else if (stopped && receipt && !isBrowserToolSession(session)) {
 		recoveryAction = stopped.hasPendingJobs
 			? 'Some jobs are still running. Use review_stopped_move and review_paid_attempt, then resolve_stopped_move or choose_paid_option now: late jobs keep running and their receipts stay in get_activity.'
-			: 'Use review_paid_attempt for a run this connection started, or resolve_stopped_move action dismiss; otherwise ask the user to recover it in PixelDoll.';
+			: `Use review_paid_attempt for a run this connection started, or resolve_stopped_move action dismiss${moving.queued.length ? ', which also cancels the starts this connection queued behind it, with no charge' : ''}; otherwise ask the user to recover it in PixelDoll.`;
 	} else if (stopped?.hasPendingJobs) {
 		recoveryAction =
 			'Wait for these jobs to settle and check get_activity again, or ask the user to dismiss this Move in Studio.';
@@ -276,8 +286,13 @@ async function activity(ids: string[], session?: string) {
 			: null;
 	const queuedMoves = recent(
 		moving.queued
-			.filter(({ spec }) => visible(spec.activityScope, true))
-			.map(({ projectId, spec }) => ({ ...moveEntry(projectId, spec), state: 'queued' }))
+			// position 1 starts next
+			.map(({ projectId, spec }, index) => ({
+				...moveEntry(projectId, spec),
+				state: 'queued',
+				position: index + 1
+			}))
+			.filter(({ activityId }) => visible(activityId ?? undefined, true))
 			.filter((entry) => matches(entry.id, entry.activityId))
 	);
 	const jobs = recent(

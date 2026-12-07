@@ -8,10 +8,6 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: ['state', 'appearance']
 	},
 	{
-		text: 'Queueing a paid Move behind running work is only in Studio.',
-		kinds: ['move']
-	},
-	{
 		text: 'Importing an outfit ZIP, choosing directions and mirrors during import, export options (play once, action layers, RPG Maker walk) and archived backups are only in Studio.',
 		kinds: []
 	},
