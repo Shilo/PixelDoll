@@ -1426,7 +1426,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const success = { ...create, name: 'Hidden test character', requestId: crypto.randomUUID() };
 	success.expectedQuote = data(await runTool(b, 'create_character', { ...success, dryRun: true })).quote;
 	await answerBudget(b, cdp, { generations, purpose: 'Approve the hidden fixture generation' }, true);
-	await until('the native budget approval window to be visible', windowVisible);
+	// A client without forms is asked by system notification, so the approval no longer raises the window.
+	await cdp.invoke('desktop_show');
+	await until('the native Studio window to be visible', windowVisible);
 	assert.equal(await f.studioWindow(paidOwner.ProcessId, true), true, 'Close the visible Studio window.');
 	await until('the native Studio window to hide', async () => !(await windowVisible()));
 	await cdp.prepareCharacterImages(bodySize);
