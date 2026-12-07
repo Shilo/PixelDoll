@@ -8,7 +8,7 @@ import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
 import { doc, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { answersFor } from './callContext.ts';
-import { isEditableCharacter, type ToolResult } from './contract.ts';
+import { AgentError, isEditableCharacter, type ToolResult } from './contract.ts';
 import { DIRECTION_WORDS, NEW_CHARACTER, type NextStep } from './next.ts';
 import { studioOnlyFor } from './studioOnly.ts';
 import { isListed, unavailableTools, type ToolTransport } from './toolCatalog.ts';
@@ -117,10 +117,21 @@ export async function overview(
 	signal: AbortSignal,
 	session: string | undefined,
 	transport: ToolTransport,
-	delivery?: string
+	delivery?: string,
+	topic?: string
 ): Promise<ToolResult> {
 	await ready(signal);
 	const has = (tool: string) => isListed(transport, tool);
+	const available = recipes(has, delivery);
+	const topics = [...Object.keys(available), 'guide', 'tips'];
+	if (topic === 'guide') return { data: { guide: GUIDE } };
+	if (topic === 'tips')
+		return { data: { tips: TIPS.filter(([tool]) => has(tool)).map(([, tip]) => tip) } };
+	if (topic !== undefined) {
+		if (Object.hasOwn(available, topic))
+			return { data: { topic, recipe: available[topic as keyof typeof available] } };
+		throw new AgentError(`Choose a topic: ${topics.join(', ')}.`, 'invalid');
+	}
 	const connected = !!app.key && !app.keyRejected;
 	const open = doc.id
 		? {
@@ -144,7 +155,7 @@ export async function overview(
 			app: 'PixelDoll',
 			version: __APP_VERSION__,
 			transport,
-			guide: GUIDE,
+			...(transport === 'desktop' ? {} : { guide: GUIDE }),
 			connection: {
 				connected,
 				tier: accountTier(app.balance),
@@ -161,8 +172,7 @@ export async function overview(
 			openCharacter: open,
 			budget: await (await import('./paid/index.ts')).paidBudget(session),
 			tabRole: queue.role,
-			recipes: recipes(has, delivery),
-			tips: TIPS.filter(([tool]) => has(tool)).map(([, tip]) => tip),
+			topics,
 			unavailableTools: unavailableTools(transport),
 			studioOnly: studioOnlyFor(),
 			next: next.filter((step) => has(step.tool)) as unknown as ToolResult['data']

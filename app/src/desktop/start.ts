@@ -273,6 +273,7 @@ export function startDesktop() {
 		let renderer: Awaited<ReturnType<typeof checkDesktopRendererAbi>> | undefined;
 		let retryDelay = 0;
 		let firstPoll = true;
+		let publishedCatalog: string | undefined;
 		while (!closed) {
 			let call: Call | null;
 			try {
@@ -287,7 +288,8 @@ export function startDesktop() {
 					renderer = negotiated;
 				}
 				let catalog: unknown;
-				if (firstPoll) {
+				let snapshot: string | undefined;
+				if (firstPoll || renderer.liveToolCatalog) {
 					const { listTools } = await import('../studio/automation/toolCatalog.ts');
 					catalog = listTools(
 						'desktop',
@@ -298,13 +300,15 @@ export function startDesktop() {
 						renderer.signIn,
 						renderer.agentAnswerRoutes
 					);
+					snapshot = JSON.stringify(catalog);
 				}
 				if (closed) break;
 				call = await invoke<Call | null>('desktop_next', {
 					abi: renderer.abi,
 					rendererGeneration: renderer.rendererGeneration,
-					...(firstPoll ? { catalog } : {})
+					...(snapshot !== undefined && snapshot !== publishedCatalog ? { catalog } : {})
 				});
+				if (snapshot !== undefined) publishedCatalog = snapshot;
 			} catch (error) {
 				if (closed) break;
 				if (

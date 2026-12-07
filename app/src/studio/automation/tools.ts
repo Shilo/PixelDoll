@@ -232,7 +232,7 @@ async function dispatchTool(
 ): Promise<ToolResult> {
 	if (name === 'pixeldoll_overview') {
 		const { overview } = await import('./overview.ts');
-		return overview(signal, session, transport, delivery);
+		return overview(signal, session, transport, delivery, input.topic as string | undefined);
 	}
 	if (name === 'get_activity') {
 		const { getActivity } = await import('./activity.ts');

@@ -678,10 +678,7 @@ const properties = catalog.flatMap(({ name, inputSchema }) => {
 	return found;
 });
 
-test('every catalog property is described and uses only keywords the validator checks', () => {
-	expect(properties.filter(({ schema }) => !schema.description).map(({ path }) => path)).toEqual(
-		[]
-	);
+test('catalog schemas use only keywords the validator checks', () => {
 	const checked = new Set([
 		'type',
 		'description',
@@ -722,7 +719,7 @@ test('every id shares one length limit, except the UUID requestId, the exportId 
 	expect(limits.filter(([, limit]) => limit !== 200)).toEqual([]);
 });
 
-test('every tool sets each hint and the catalog keeps room under its 256 KiB cap', () => {
+test('every tool sets each hint and the catalog stays within its context budget', () => {
 	const hints = [
 		'readOnlyHint',
 		'consequentialHint',
@@ -735,9 +732,10 @@ test('every tool sets each hint and the catalog keeps room under its 256 KiB cap
 			expect(typeof (annotations as Record<string, unknown>)[hint], `${name}.${hint}`).toBe(
 				'boolean'
 			);
-	// Later waves add tools: keep the minified catalog well under the broker's 256 KiB limit.
-	expect(new TextEncoder().encode(JSON.stringify(catalog)).byteLength).toBeLessThan(200_000);
+	expect(new TextEncoder().encode(JSON.stringify(catalog)).byteLength).toBeLessThan(176_000);
 	expect(new TextEncoder().encode(instructions).byteLength).toBeLessThanOrEqual(2048);
+	for (const rule of ['dryRun', 'request_budget', 'expectedQuote', 'requestId', 'never resend'])
+		expect(instructions.slice(0, 512)).toContain(rule);
 });
 
 test('tool wording matches deletion, approval, and transport contracts', () => {

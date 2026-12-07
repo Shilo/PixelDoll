@@ -940,18 +940,22 @@ test('overview reports the current budget without reading generation receipts', 
 	const result = await callTool('pixeldoll_overview', {}, new AbortController().signal, 'desktop');
 	expect(result.data).toMatchObject({
 		transport: 'desktop',
-		guide: expect.stringContaining('copy_demo_character'),
 		openCharacter: { id: doc.id, editable: false },
 		budget: { active: true, remaining: 2 },
-		recipes: {
-			dress: expect.stringContaining('request_budget'),
-			recolor: expect.stringMatching(/colors.*set_color.*save_outfit/)
-		},
+		topics: expect.arrayContaining(['dress', 'recolor', 'guide']),
 		studioOnly: studioOnlyFor(),
 		next: [{ tool: 'list_characters' }, { tool: 'create_character', args: { dryRun: true } }]
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
 	expect(paidActivity).not.toHaveBeenCalled();
+	expect(result.data).not.toHaveProperty('guide');
+	const signal = new AbortController().signal;
+	await expect(callTool('pixeldoll_overview', { topic: 'dress' }, signal)).resolves.toMatchObject({
+		data: { topic: 'dress', recipe: expect.stringContaining('request_budget') }
+	});
+	await expect(callTool('pixeldoll_overview', { topic: 'guide' }, signal)).resolves.toMatchObject({
+		data: { guide: expect.stringContaining('copy_demo_character') }
+	});
 });
 
 test('teaching errors name the call that opens a character and the colors that exist', async () => {

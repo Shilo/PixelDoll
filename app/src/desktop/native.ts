@@ -100,7 +100,8 @@ export async function checkDesktopRendererAbi() {
 		 *  the Cloud Sync sign-in launcher. */
 		agentKeyPage: build.rendererFeatures?.includes('agent-key-page') === true,
 		/** The shell watches those questions, posts notifications and lists confirm_request per AI app (IPC revision 5). */
-		agentAnswerRoutes: build.rendererFeatures?.includes('agent-answer-routes') === true
+		agentAnswerRoutes: build.rendererFeatures?.includes('agent-answer-routes') === true,
+		liveToolCatalog: build.rendererFeatures?.includes('live-tool-catalog') === true
 	};
 }
 

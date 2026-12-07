@@ -2,10 +2,16 @@
 	{
 		"name": "pixeldoll_overview",
 		"title": "PixelDoll overview",
-		"description": "Start here. Returns the workflow guide, short recipes (create, dress, animate, review, capture, export), the open character, connection, budget and the tools missing on this connection with the reason. Use get_activity for running work and pending reviews.",
+		"description": "Start here for Studio status, workflow topics and unavailable capabilities. Ask for one topic to read its recipe. Use get_activity for running work and pending reviews.",
 		"inputSchema": {
 			"type": "object",
-			"properties": {},
+			"properties": {
+				"topic": {
+					"type": "string",
+					"maxLength": 40,
+					"description": "A recipe topic from the index, guide for the shared rules, or tips for extra workflow notes."
+				}
+			},
 			"additionalProperties": false
 		},
 		"annotations": {
@@ -54,7 +60,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
+					"description": "Defaults to the open character.",
 					"maxLength": 200
 				},
 				"section": {
@@ -100,7 +106,7 @@
 					"type": "integer",
 					"minimum": 1,
 					"maximum": 16,
-					"description": "Whole-pixel enlargement of each frame in the sheet data (default 4). Lowered to keep each sheet within 1568 px, and to keep every sheet of the call on one page when it can stay 2 or more; otherwise sheets split into pages. The panel may show a sheet smaller to fit the window; the browser supplies the displayed scale in its result."
+					"description": "Pixel enlargement, default 4. Reduced or paginated to fit 1568 px sheets."
 				}
 			},
 			"additionalProperties": false
@@ -122,12 +128,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
+					"description": "Defaults to the open character.",
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item id from inspect_character.",
+					"description": "From inspect_character.",
 					"maxLength": 200
 				},
 				"draftId": {
@@ -161,7 +167,7 @@
 				},
 				"frames": {
 					"type": "array",
-					"description": "Frame numbers (cells) to show, as render_frames numbers them (default all).",
+					"description": "Frame saved cells (default all).",
 					"items": {
 						"type": "integer",
 						"minimum": 0,
@@ -173,7 +179,7 @@
 					"type": "integer",
 					"minimum": 1,
 					"maximum": 16,
-					"description": "Whole-pixel enlargement of each frame in the sheet data (default 4). Lowered to keep each sheet within 1568 px, and to keep every sheet of the call on one page when it can stay 2 or more; otherwise sheets split into pages. The panel may show a sheet smaller to fit the window; the browser supplies the displayed scale in its result."
+					"description": "Pixel enlargement, default 4. Reduced or paginated to fit 1568 px sheets."
 				},
 				"source": {
 					"type": "boolean",
@@ -204,7 +210,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
+					"description": "Defaults to the open character.",
 					"maxLength": 200
 				},
 				"clipId": {
@@ -232,7 +238,7 @@
 				},
 				"frames": {
 					"type": "array",
-					"description": "Frame numbers (cells) to show, as render_frames numbers them (default all).",
+					"description": "Frame saved cells (default all).",
 					"items": {
 						"type": "integer",
 						"minimum": 0,
@@ -261,7 +267,7 @@
 					"type": "integer",
 					"minimum": 1,
 					"maximum": 16,
-					"description": "Whole-pixel enlargement of each frame in the sheet data (default 4). Lowered to keep each sheet within 1568 px, and to keep every sheet of the call on one page when it can stay 2 or more; otherwise sheets split into pages. The panel may show a sheet smaller to fit the window; the browser supplies the displayed scale in its result."
+					"description": "Pixel enlargement, default 4. Reduced or paginated to fit 1568 px sheets."
 				},
 				"playRole": {
 					"type": "string",
@@ -534,7 +540,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"description": "Open character guard.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -580,19 +586,18 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item id from inspect_character.",
+					"description": "From inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"clipId": {
 					"type": "string",
-					"description": "A Move or State id from inspect_character clipIds.",
+					"description": "Saved Move or State ID.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -646,13 +651,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item id from inspect_character.",
+					"description": "From inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -682,7 +686,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"description": "Open character guard.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -707,13 +711,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item id from inspect_character.",
+					"description": "From inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -744,7 +747,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Open character ID from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -796,7 +798,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Open character ID from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -847,7 +848,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"description": "Open character guard.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -892,7 +893,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"description": "Open character guard.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -922,7 +923,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"description": "Open character guard.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -952,7 +953,7 @@
 				"cursor": {
 					"type": "string",
 					"maxLength": 500,
-					"description": "The nextCursor of the previous page. Omit for the first page."
+					"description": "Previous nextCursor."
 				},
 				"limit": {
 					"type": "integer",
@@ -1035,7 +1036,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open saved character ID from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -1070,7 +1070,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open saved character ID from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -1105,7 +1104,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open saved character ID from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -1132,13 +1130,13 @@
 								"type": "string",
 								"minLength": 1,
 								"maxLength": 200,
-								"description": "batchId from list_try_on_looks."
+								"description": "From list_try_on_looks."
 							},
 							"candidateId": {
 								"type": "string",
 								"minLength": 1,
 								"maxLength": 200,
-								"description": "candidateId from list_try_on_looks."
+								"description": "From list_try_on_looks."
 							}
 						},
 						"additionalProperties": false
@@ -1294,7 +1292,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -1335,7 +1332,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"description": "Open character guard.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -1366,7 +1363,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"description": "Open character guard.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -1500,12 +1497,12 @@
 					"properties": {
 						"fileName": {
 							"type": "string",
-							"description": "ZIP file name in the approved intake folder.",
+							"description": "ZIP in the approved intake folder.",
 							"maxLength": 255
 						},
 						"archiveSha256": {
 							"type": "string",
-							"description": "Lowercase SHA-256 of the ZIP.",
+							"description": "Lowercase SHA-256.",
 							"minLength": 64,
 							"maxLength": 64
 						}
@@ -1584,20 +1581,17 @@
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				}
 			},
 			"additionalProperties": false
@@ -1613,7 +1607,7 @@
 	{
 		"name": "enhance_prompt",
 		"title": "Enhance a prompt",
-		"description": "Paid. Studio Enhance rewrites text and returns enhancedText and inputLimit in the same call, without starting generation. kind maps to create_character (character), create_item (item), add_move (move), or create_state (state). Run dryRun, request_budget, then start with expectedQuote and the returned requestId. Repeat the same call and requestId to recover a lost reply. Show the rewritten text to the user before using it. The character quote is 0.05 plan generations as observed. Item, Move, State and USD-credit calls reserve 0.10 generations, rounded up from PixelLab's $0.002 example at the credit rate. Studio Activity records the call.",
+		"description": "Paid. Studio Enhance rewrites a character, item, Move or State prompt without generating art. Returns enhancedText and inputLimit. Run dryRun, then request_budget, then start with expectedQuote and requestId. Show the user the rewrite before using it.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["kind", "prompt"],
@@ -1621,23 +1615,23 @@
 				"kind": {
 					"type": "string",
 					"enum": ["character", "item", "move", "state"],
-					"description": "Which enhancer: the text for create_character, create_item, add_move or create_state."
+					"description": "Use the corresponding creation tool for field details."
 				},
 				"prompt": {
 					"type": "string",
-					"description": "The text to enhance: character details, an item prompt, a Move motion or a State pose. Up to 2000 characters for character and item (character counts its traits), 500 for move and state.",
+					"description": "Character and item: up to 2000 characters including traits. Move and State: 500.",
 					"minLength": 1,
 					"maxLength": 2000
 				},
 				"characterId": {
 					"type": "string",
-					"description": "item, move and state: the editable character whose frames and canvas the enhancer reads.",
+					"description": "Item, Move, State: editable character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"slot": {
 					"type": "string",
-					"description": "item: Category slot id from inspect_character categories. Held items: main_hand is the right hand (sword, axe, staff); off_hand is the left hand (bow, shield, lantern). A two-handed item goes in the hand that grips it: a great sword in main_hand, a bow in off_hand.",
+					"description": "Item: category ID from inspect_character.",
 					"maxLength": 60
 				},
 				"direction": {
@@ -1652,16 +1646,16 @@
 						"west",
 						"south-west"
 					],
-					"description": "move and state: the drawn facing whose frame is read (default: the character's first drawn facing)."
+					"description": "Move, State: source facing. Default: first drawn facing."
 				},
 				"directions": {
 					"type": "string",
 					"enum": ["eight", "four", "diagonal", "side", "unique"],
-					"description": "character: eight (default), four, diagonal, side (side-scroller 2) or unique (8 drawn, none mirrored)."
+					"description": "Character: facing preset. Default: eight."
 				},
 				"facings": {
 					"type": "array",
-					"description": "character: Custom facings instead of a directions preset.",
+					"description": "Character: custom facing set.",
 					"items": {
 						"type": "string",
 						"enum": [
@@ -1681,7 +1675,7 @@
 				},
 				"mirrors": {
 					"type": "object",
-					"description": "character: With facings: a facing drawn as the mirror of its opposite, e.g. {\"west\":\"east\"}.",
+					"description": "Character: map mirrored facings to their sources.",
 					"additionalProperties": {
 						"type": "string",
 						"enum": [
@@ -1699,21 +1693,21 @@
 				"camera": {
 					"type": "string",
 					"enum": ["low top-down", "high top-down", "side"],
-					"description": "character: Default: from directions."
+					"description": "Character: defaults to the facing preset."
 				},
 				"bodySize": {
 					"type": "integer",
 					"minimum": 32,
 					"maximum": 256,
-					"description": "character: Body height in px in steps of four (default 64). The chosen model may cap the size lower."
+					"description": "Character: body height in px, multiple of four. Default: 64. Model limits apply."
 				},
 				"underwear": {
 					"type": "boolean",
-					"description": "character: Plain underwear on the base (default true)."
+					"description": "Character: defaults to true."
 				},
 				"traits": {
 					"type": "object",
-					"description": "character: Optional: kind (Human, Elf, Dwarf, Orc, Undead); build (Slender, Broad, Muscular, Rounded); proportions (Natural, Chibi); skin (Deep brown, Brown, Tan, Light tan, Light, Pale).",
+					"description": "Character: kind, build, proportions and skin, as in create_character.",
 					"additionalProperties": {
 						"type": "string",
 						"maxLength": 40
@@ -1722,45 +1716,45 @@
 				"model": {
 					"type": "string",
 					"enum": ["v3", "pro", "pro-flash", "standard", "pixminimax", "skeleton-v3"],
-					"description": "character: the drawing model (v3, pro, pro-flash, standard; default v3). move: the animation model (pixminimax, skeleton-v3, v3; default Studio Settings), which decides the end frame and frame count sent."
+					"description": "Character: v3, pro, pro-flash, standard. Move: pixminimax, skeleton-v3, v3. Studio defaults apply."
 				},
 				"outline": {
 					"type": "string",
 					"enum": ["single color outline", "selective outline", "lineless"],
-					"description": "character: Outline style with v3 or standard. Omit for the Studio default."
+					"description": "Character: v3 or standard."
 				},
 				"detail": {
 					"type": "string",
 					"enum": ["low detail", "highly detailed"],
-					"description": "character: Detail level with v3 or standard. Omit for the Studio default."
+					"description": "Character: v3 or standard."
 				},
 				"startFrom": {
 					"type": "object",
-					"description": "move: Use body artwork from a saved State or Move as the starting pose. Omit startFrom to use Standing.",
+					"description": "Move: saved start frame. Default: Standing.",
 					"required": ["clip", "cell"],
 					"properties": {
 						"clip": {
 							"type": "string",
-							"description": "A Move or State id from inspect_character clipIds.",
+							"description": "Saved Move or State ID.",
 							"minLength": 1,
 							"maxLength": 200
 						},
 						"cell": {
 							"type": "integer",
 							"minimum": 0,
-							"description": "Saved cell number, as used by render_frames. For a playback frame, use its cell value from inspect_character."
+							"description": "Saved cell, not playback index."
 						}
 					},
 					"additionalProperties": false
 				},
 				"endFrom": {
 					"type": "object",
-					"description": "move: End on this saved frame with pixminimax or v3. If omitted, a loop ends on its start frame.",
+					"description": "Move: saved end frame for pixminimax or v3. Defaults to start for loops.",
 					"required": ["clip", "cell"],
 					"properties": {
 						"clip": {
 							"type": "string",
-							"description": "A Move or State id from inspect_character clipIds.",
+							"description": "Saved Move or State ID.",
 							"minLength": 1,
 							"maxLength": 200
 						},
@@ -1774,17 +1768,17 @@
 				},
 				"frameZip": {
 					"type": "object",
-					"description": "move: Desktop: start and end frames from images, as Studio’s From device. A ZIP of start/<direction>.png and end/<direction>.png, each a PNG of the exact frame size with transparency. End frames need pixminimax or v3.",
+					"description": "Move: approved intake ZIP with start/<direction>.png and end/<direction>.png. Match canvas size. End frames need pixminimax or v3.",
 					"required": ["fileName", "archiveSha256"],
 					"properties": {
 						"fileName": {
 							"type": "string",
-							"description": "ZIP file name in the approved intake folder.",
+							"description": "ZIP in the approved intake folder.",
 							"maxLength": 255
 						},
 						"archiveSha256": {
 							"type": "string",
-							"description": "Lowercase SHA-256 of the ZIP.",
+							"description": "Lowercase SHA-256.",
 							"minLength": 64,
 							"maxLength": 64
 						}
@@ -1795,36 +1789,36 @@
 					"type": "integer",
 					"minimum": 1,
 					"maximum": 40,
-					"description": "move: Frame count; must suit the model and frame size (a dry run lists them)."
+					"description": "Move: frame count. Dry run lists model limits."
 				},
 				"loop": {
 					"type": "boolean",
-					"description": "move: default false. A loop uses its start as its end when no end frame was chosen."
+					"description": "Move: default false."
 				},
 				"sourceClipId": {
 					"type": "string",
-					"description": "state: Saved Move or State to draw from, as listed by inspect_character. Omit for the standing pose.",
+					"description": "State: source Move or State. Default: Standing.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"frame": {
 					"type": "integer",
-					"description": "state: Saved frame (cell) number of the source clip, as render_frames numbers it. For a playback frame, use its cell value from inspect_character. Default: the cell of the clip's first playback frame.",
+					"description": "State: saved cell. Default: first playback frame’s cell.",
 					"minimum": 0
 				},
 				"referenceZip": {
 					"type": "object",
-					"description": "state: Optional pose reference. Place a ZIP containing only reference.png (up to 8 MB) in the desktop approved intake folder.",
+					"description": "State: approved intake ZIP with only reference.png (up to 8 MB).",
 					"required": ["fileName", "archiveSha256"],
 					"properties": {
 						"fileName": {
 							"type": "string",
-							"description": "ZIP file name in the approved intake folder.",
+							"description": "ZIP in the approved intake folder.",
 							"maxLength": 255
 						},
 						"archiveSha256": {
 							"type": "string",
-							"description": "Lowercase SHA-256 of the ZIP.",
+							"description": "Lowercase SHA-256.",
 							"minLength": 64,
 							"maxLength": 64
 						}
@@ -1833,20 +1827,17 @@
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote and limits without calling PixelLab."
+					"type": "boolean"
 				}
 			},
 			"additionalProperties": false
@@ -1891,13 +1882,11 @@
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -1954,7 +1943,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"description": "Open character guard.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -1985,17 +1974,17 @@
 				},
 				"referenceZip": {
 					"type": "object",
-					"description": "Optional reference image, packed as for create_character.",
+					"description": "Packed as for create_character.",
 					"required": ["fileName", "archiveSha256"],
 					"properties": {
 						"fileName": {
 							"type": "string",
-							"description": "ZIP file name in the approved intake folder.",
+							"description": "ZIP in the approved intake folder.",
 							"maxLength": 255
 						},
 						"archiveSha256": {
 							"type": "string",
-							"description": "Lowercase SHA-256 of the ZIP.",
+							"description": "Lowercase SHA-256.",
 							"minLength": 64,
 							"maxLength": 64
 						}
@@ -2018,20 +2007,17 @@
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				}
 			},
 			"additionalProperties": false
@@ -2054,13 +2040,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Character id from get_activity.",
+					"description": "From Activity.",
 					"maxLength": 200,
 					"minLength": 1
 				},
 				"draftId": {
 					"type": "string",
-					"description": "Draft id from get_activity.",
+					"description": "From get_activity.",
 					"maxLength": 200
 				},
 				"candidateId": {
@@ -2090,13 +2076,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Character id from get_activity.",
+					"description": "From Activity.",
 					"maxLength": 200,
 					"minLength": 1
 				},
 				"draftId": {
 					"type": "string",
-					"description": "Draft id from get_activity.",
+					"description": "From get_activity.",
 					"maxLength": 200
 				},
 				"candidateId": {
@@ -2126,13 +2112,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Character id from get_activity.",
+					"description": "From Activity.",
 					"maxLength": 200,
 					"minLength": 1
 				},
 				"draftId": {
 					"type": "string",
-					"description": "Draft id from get_activity.",
+					"description": "From get_activity.",
 					"maxLength": 200
 				}
 			},
@@ -2167,7 +2153,7 @@
 				},
 				"characterId": {
 					"type": "string",
-					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
+					"description": "Defaults to the open character.",
 					"maxLength": 200
 				},
 				"outfitId": {
@@ -2260,7 +2246,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Explicit target character id, from list_characters.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -2291,14 +2276,14 @@
 					"properties": {
 						"clip": {
 							"type": "string",
-							"description": "A Move or State id from inspect_character clipIds.",
+							"description": "Saved Move or State ID.",
 							"minLength": 1,
 							"maxLength": 200
 						},
 						"cell": {
 							"type": "integer",
 							"minimum": 0,
-							"description": "Saved cell number, as used by render_frames. For a playback frame, use its cell value from inspect_character."
+							"description": "Saved cell, not playback index."
 						}
 					},
 					"additionalProperties": false
@@ -2310,12 +2295,12 @@
 					"properties": {
 						"fileName": {
 							"type": "string",
-							"description": "ZIP file name in the approved intake folder.",
+							"description": "ZIP in the approved intake folder.",
 							"maxLength": 255
 						},
 						"archiveSha256": {
 							"type": "string",
-							"description": "Lowercase SHA-256 of the ZIP.",
+							"description": "Lowercase SHA-256.",
 							"minLength": 64,
 							"maxLength": 64
 						}
@@ -2399,20 +2384,17 @@
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				}
 			},
 			"additionalProperties": false,
@@ -2435,7 +2417,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Explicit target character id, from list_characters.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -2492,13 +2473,11 @@
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -2528,7 +2507,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Explicit target character id, from list_characters.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -2539,7 +2517,7 @@
 				},
 				"candidateId": {
 					"type": "string",
-					"description": "The candidateId from render_frames (review true).",
+					"description": "From render_frames (review true).",
 					"maxLength": 200
 				}
 			},
@@ -2563,7 +2541,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Explicit target character id, from list_characters.",
 					"maxLength": 200,
 					"minLength": 1
 				},
@@ -2574,7 +2551,7 @@
 				},
 				"candidateId": {
 					"type": "string",
-					"description": "The candidateId from render_frames (review true).",
+					"description": "From render_frames (review true).",
 					"maxLength": 200
 				}
 			},
@@ -2599,7 +2576,7 @@
 				"cursor": {
 					"type": "string",
 					"maxLength": 500,
-					"description": "The nextCursor of the previous page. Omit for the first page."
+					"description": "Previous nextCursor."
 				},
 				"limit": {
 					"type": "integer",
@@ -2627,7 +2604,7 @@
 			"properties": {
 				"pixelLabId": {
 					"type": "string",
-					"description": "Character id from list_pixellab_characters.",
+					"description": "From list_pixellab_characters.",
 					"minLength": 1,
 					"maxLength": 500
 				},
@@ -2655,7 +2632,7 @@
 							"south-west"
 						]
 					},
-					"description": "Import only these directions, as Studio’s Directions choice. Omit for all."
+					"description": "Import only these directions, Omit for all."
 				},
 				"mirrored": {
 					"type": "array",
@@ -2732,13 +2709,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"pixelLabId": {
 					"type": "string",
-					"description": "Character id from list_pixellab_characters.",
+					"description": "From list_pixellab_characters.",
 					"minLength": 1,
 					"maxLength": 500
 				},
@@ -2770,7 +2746,7 @@
 					"type": "string",
 					"minLength": 5,
 					"maxLength": 255,
-					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+					"description": "ZIP in the approved intake folder."
 				},
 				"standingStateId": {
 					"type": "string",
@@ -2806,7 +2782,7 @@
 					"type": "string",
 					"minLength": 5,
 					"maxLength": 255,
-					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+					"description": "ZIP in the approved intake folder."
 				},
 				"archiveSha256": {
 					"type": "string",
@@ -2883,7 +2859,7 @@
 							"south-west"
 						]
 					},
-					"description": "Import only these directions, as Studio’s Directions choice. Omit for all."
+					"description": "Import only these directions, Omit for all."
 				},
 				"mirrored": {
 					"type": "array",
@@ -2928,7 +2904,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2953,13 +2928,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"linkedAt": {
 					"type": "string",
-					"description": "linkedAt from get_project_folder.",
+					"description": "From get_project_folder.",
 					"minLength": 1,
 					"maxLength": 64
 				}
@@ -2984,13 +2958,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"linkedAt": {
 					"type": "string",
-					"description": "linkedAt from get_project_folder.",
+					"description": "From get_project_folder.",
 					"minLength": 1,
 					"maxLength": 64
 				},
@@ -3144,7 +3117,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3381,7 +3353,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3458,13 +3429,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"linkedAt": {
 					"type": "string",
-					"description": "linkedAt from get_project_folder.",
+					"description": "From get_project_folder.",
 					"minLength": 1,
 					"maxLength": 64
 				},
@@ -3507,7 +3477,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3520,7 +3489,7 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 300,
-					"description": "One sentence PixelDoll shows the user: why you need it."
+					"description": "One sentence why you need it."
 				}
 			},
 			"additionalProperties": false
@@ -3554,7 +3523,7 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 300,
-					"description": "One sentence PixelDoll shows the user: why you need it."
+					"description": "One sentence why you need it."
 				}
 			},
 			"additionalProperties": false
@@ -3580,7 +3549,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3617,11 +3585,11 @@
 				"delivery": {
 					"type": "string",
 					"enum": ["folder", "picker"],
-					"description": "Omit for the approved export folder when listed, else the picker."
+					"description": "Approved folder or picker by default."
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Fresh UUID v4 for folder delivery; repeat the same arguments and id to recover a lost reply.",
+					"description": "Fresh UUID v4 for folder delivery.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -3651,7 +3619,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3664,7 +3631,7 @@
 				"cursor": {
 					"type": "string",
 					"maxLength": 500,
-					"description": "The nextCursor of the previous page. Omit for the first page."
+					"description": "Previous nextCursor."
 				},
 				"limit": {
 					"type": "integer",
@@ -3692,13 +3659,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
-					"description": "candidateId from list_shared_items.",
+					"description": "From list_shared_items.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -3723,13 +3689,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
-					"description": "candidateId from list_shared_items.",
+					"description": "From list_shared_items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3759,13 +3724,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"cursor": {
 					"type": "string",
-					"description": "The nextCursor of the previous page. Omit for the first page.",
+					"description": "Previous nextCursor.",
 					"minLength": 1,
 					"maxLength": 500
 				},
@@ -3796,25 +3760,24 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"batchId": {
 					"type": "string",
-					"description": "batchId from list_try_on_looks.",
+					"description": "From list_try_on_looks.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
-					"description": "candidateId from list_try_on_looks.",
+					"description": "From list_try_on_looks.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"scale": {
 					"type": "integer",
-					"description": "Whole-pixel enlargement of the image (default 4).",
+					"description": "Pixel enlargement, default 4.",
 					"minimum": 1,
 					"maximum": 16
 				}
@@ -3839,7 +3802,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3873,17 +3835,17 @@
 				},
 				"referenceZip": {
 					"type": "object",
-					"description": "Optional reference image, packed as for create_character.",
+					"description": "Packed as for create_character.",
 					"required": ["fileName", "archiveSha256"],
 					"properties": {
 						"fileName": {
 							"type": "string",
-							"description": "ZIP file name in the approved intake folder.",
+							"description": "ZIP in the approved intake folder.",
 							"maxLength": 255
 						},
 						"archiveSha256": {
 							"type": "string",
-							"description": "Lowercase SHA-256 of the ZIP.",
+							"description": "Lowercase SHA-256.",
 							"minLength": 64,
 							"maxLength": 64
 						}
@@ -3892,20 +3854,17 @@
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				}
 			},
 			"required": ["characterId", "slot", "prompt"],
@@ -4025,11 +3984,11 @@
 				"delivery": {
 					"type": "string",
 					"enum": ["folder", "picker"],
-					"description": "Omit for the approved export folder when listed, else the picker."
+					"description": "Approved folder or picker by default."
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Fresh UUID v4 for folder delivery; repeat the same arguments and id to recover a lost reply.",
+					"description": "Fresh UUID v4 for folder delivery.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -4058,35 +4017,31 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"batchId": {
 					"type": "string",
-					"description": "batchId from list_try_on_looks.",
+					"description": "From list_try_on_looks.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
-					"description": "candidateId from list_try_on_looks.",
+					"description": "From list_try_on_looks.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -4112,19 +4067,18 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"batchId": {
 					"type": "string",
-					"description": "batchId from list_try_on_looks.",
+					"description": "From list_try_on_looks.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
-					"description": "candidateId from list_try_on_looks.",
+					"description": "From list_try_on_looks.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4176,7 +4130,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4198,12 +4151,12 @@
 					"properties": {
 						"fileName": {
 							"type": "string",
-							"description": "ZIP file name in the approved intake folder.",
+							"description": "ZIP in the approved intake folder.",
 							"maxLength": 255
 						},
 						"archiveSha256": {
 							"type": "string",
-							"description": "Lowercase SHA-256 of the ZIP.",
+							"description": "Lowercase SHA-256.",
 							"minLength": 64,
 							"maxLength": 64
 						}
@@ -4227,18 +4180,15 @@
 					"minimum": 0
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -4264,29 +4214,25 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"stateId": {
 					"type": "string",
-					"description": "stateId from create_state.",
+					"description": "From create_state.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -4312,19 +4258,18 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"stateId": {
 					"type": "string",
-					"description": "stateId from create_state.",
+					"description": "From create_state.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"scale": {
 					"type": "integer",
-					"description": "Whole-pixel enlargement of the image (default 4).",
+					"description": "Pixel enlargement, default 4.",
 					"minimum": 1,
 					"maximum": 16
 				}
@@ -4349,13 +4294,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"stateId": {
 					"type": "string",
-					"description": "stateId from create_state.",
+					"description": "From create_state.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4394,13 +4338,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"stateId": {
 					"type": "string",
-					"description": "stateId from create_state.",
+					"description": "From create_state.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -4425,7 +4368,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "characterId of the fix in get_activity.",
+					"description": "From Activity.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4437,7 +4380,7 @@
 				},
 				"scale": {
 					"type": "integer",
-					"description": "Whole-pixel enlargement of the image (default 4).",
+					"description": "Pixel enlargement, default 4.",
 					"minimum": 1,
 					"maximum": 16
 				}
@@ -4462,7 +4405,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "characterId of the fix in get_activity.",
+					"description": "From Activity.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4480,7 +4423,7 @@
 				},
 				"decision": {
 					"type": "string",
-					"description": "Keep saves the reviewed result. Delete permanently deletes the unsaved result.",
+					"description": "Keep saves the result. Delete is permanent.",
 					"enum": ["keep", "delete"]
 				},
 				"keepFailedViews": {
@@ -4508,7 +4451,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4519,18 +4461,15 @@
 					"maxLength": 200
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -4556,7 +4495,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4589,12 +4527,12 @@
 					"properties": {
 						"fileName": {
 							"type": "string",
-							"description": "ZIP file name in the approved intake folder.",
+							"description": "ZIP in the approved intake folder.",
 							"maxLength": 255
 						},
 						"archiveSha256": {
 							"type": "string",
-							"description": "Lowercase SHA-256 of the ZIP.",
+							"description": "Lowercase SHA-256.",
 							"minLength": 64,
 							"maxLength": 64
 						}
@@ -4607,18 +4545,15 @@
 					"description": "Default pro."
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -4644,7 +4579,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4656,7 +4590,7 @@
 				},
 				"scale": {
 					"type": "integer",
-					"description": "Whole-pixel enlargement of the image (default 4).",
+					"description": "Pixel enlargement, default 4.",
 					"minimum": 1,
 					"maximum": 16
 				}
@@ -4681,7 +4615,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4693,7 +4626,7 @@
 				},
 				"decision": {
 					"type": "string",
-					"description": "Keep saves the reviewed result. Delete permanently deletes the unsaved result.",
+					"description": "Keep saves the result. Delete is permanent.",
 					"enum": ["keep", "delete"]
 				},
 				"candidateId": {
@@ -4727,24 +4660,23 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item id from inspect_character.",
+					"description": "From inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"delivery": {
 					"type": "string",
 					"enum": ["folder", "picker"],
-					"description": "Omit for the approved export folder when listed, else the picker."
+					"description": "Approved folder or picker by default."
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Fresh UUID v4 for folder delivery; repeat the same arguments and id to recover a lost reply.",
+					"description": "Fresh UUID v4 for folder delivery.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -4774,24 +4706,23 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"clipId": {
 					"type": "string",
-					"description": "A Move or State id from inspect_character clipIds.",
+					"description": "Saved Move or State ID.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"delivery": {
 					"type": "string",
 					"enum": ["folder", "picker"],
-					"description": "Omit for the approved export folder when listed, else the picker."
+					"description": "Approved folder or picker by default."
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Fresh UUID v4 for folder delivery; repeat the same arguments and id to recover a lost reply.",
+					"description": "Fresh UUID v4 for folder delivery.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -4822,7 +4753,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4830,7 +4760,7 @@
 					"type": "string",
 					"minLength": 5,
 					"maxLength": 255,
-					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+					"description": "ZIP in the approved intake folder."
 				},
 				"kind": {
 					"type": "string",
@@ -4858,7 +4788,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4866,7 +4795,7 @@
 					"type": "string",
 					"minLength": 5,
 					"maxLength": 255,
-					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+					"description": "ZIP in the approved intake folder."
 				},
 				"archiveSha256": {
 					"type": "string",
@@ -4941,13 +4870,13 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
-					"description": "activityId from get_activity or the start.",
+					"description": "From Activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"characterId": {
 					"type": "string",
-					"description": "Character id from get_activity.",
+					"description": "From Activity.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -4976,13 +4905,13 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
-					"description": "activityId from get_activity or the start.",
+					"description": "From Activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"characterId": {
 					"type": "string",
-					"description": "Character id from get_activity.",
+					"description": "From Activity.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5034,13 +4963,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item id from inspect_character.",
+					"description": "From inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5089,7 +5017,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5225,7 +5152,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5237,7 +5163,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item id from inspect_character.",
+					"description": "From inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5276,13 +5202,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item id from inspect_character.",
+					"description": "From inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5312,13 +5237,12 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item id from inspect_character.",
+					"description": "From inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5347,7 +5271,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5403,13 +5326,13 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
-					"description": "activityId from get_activity or the start.",
+					"description": "From Activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"characterId": {
 					"type": "string",
-					"description": "Character id from get_activity.",
+					"description": "From Activity.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5446,7 +5369,7 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
-					"description": "activityId from get_activity or the start.",
+					"description": "From Activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -5471,7 +5394,7 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
-					"description": "activityId from get_activity or the start.",
+					"description": "From Activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5482,18 +5405,15 @@
 					"maxLength": 200
 				},
 				"dryRun": {
-					"type": "boolean",
-					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+					"type": "boolean"
 				},
 				"expectedQuote": {
 					"type": "string",
-					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
 					"minLength": 64,
 					"maxLength": 64
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
@@ -5528,7 +5448,7 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
-					"description": "activityId from get_activity or the start.",
+					"description": "From Activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -6042,7 +5962,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6064,11 +5983,11 @@
 				},
 				"dryRun": {
 					"type": "boolean",
-					"description": "Return the review and revision without saving."
+					"description": "Preview without saving."
 				},
 				"expectedRevision": {
 					"type": "string",
-					"description": "The revision of your last read or dry run.",
+					"description": "From the last read or dry run.",
 					"minLength": 1,
 					"maxLength": 64
 				},
@@ -6097,7 +6016,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6151,11 +6069,11 @@
 				},
 				"dryRun": {
 					"type": "boolean",
-					"description": "Return the review and revision without saving."
+					"description": "Preview without saving."
 				},
 				"expectedRevision": {
 					"type": "string",
-					"description": "The revision of your last read or dry run.",
+					"description": "From the last read or dry run.",
 					"minLength": 1,
 					"maxLength": 64
 				},
@@ -6184,7 +6102,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6196,7 +6113,7 @@
 				},
 				"delivery": {
 					"type": "string",
-					"description": "Omit for the approved export folder; picker only when the user asks.",
+					"description": "Approved folder by default; picker by request.",
 					"enum": ["folder", "picker"]
 				}
 			},
@@ -6224,7 +6141,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6236,13 +6152,13 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Omit for the standing pose.",
+					"description": "Omit for Standing.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"delivery": {
 					"type": "string",
-					"description": "Omit for the approved export folder; picker only when the user asks.",
+					"description": "Approved folder by default; picker by request.",
 					"enum": ["folder", "picker"]
 				}
 			},
@@ -6270,7 +6186,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6282,7 +6197,7 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Omit for the standing pose.",
+					"description": "Omit for Standing.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6300,11 +6215,11 @@
 				},
 				"dryRun": {
 					"type": "boolean",
-					"description": "Return the review and revision without saving."
+					"description": "Preview without saving."
 				},
 				"expectedRevision": {
 					"type": "string",
-					"description": "The revision of your last read or dry run.",
+					"description": "From the last read or dry run.",
 					"minLength": 1,
 					"maxLength": 64
 				}
@@ -6329,7 +6244,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6360,7 +6274,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6372,13 +6285,12 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Omit for the standing pose.",
+					"description": "Omit for Standing.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"direction": {
 					"type": "string",
-					"description": "Facing.",
 					"enum": [
 						"south",
 						"south-east",
@@ -6392,7 +6304,7 @@
 				},
 				"frame": {
 					"type": "integer",
-					"description": "Saved frame (cell) number, as render_frames numbers it.",
+					"description": "Saved cell.",
 					"minimum": 0,
 					"maximum": 63
 				},
@@ -6409,12 +6321,12 @@
 					"properties": {
 						"x": {
 							"type": "integer",
-							"description": "Left, in pixels.",
+							"description": "Left in px.",
 							"minimum": 0
 						},
 						"y": {
 							"type": "integer",
-							"description": "Top, in pixels.",
+							"description": "Top in px.",
 							"minimum": 0
 						},
 						"w": {
@@ -6451,7 +6363,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6463,13 +6374,12 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Omit for the standing pose.",
+					"description": "Omit for Standing.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"direction": {
 					"type": "string",
-					"description": "Facing.",
 					"enum": [
 						"south",
 						"south-east",
@@ -6483,7 +6393,7 @@
 				},
 				"frame": {
 					"type": "integer",
-					"description": "Saved frame (cell) number, as render_frames numbers it.",
+					"description": "Saved cell.",
 					"minimum": 0,
 					"maximum": 63
 				},
@@ -6495,7 +6405,7 @@
 				},
 				"expectedRevision": {
 					"type": "string",
-					"description": "The revision of your last read or dry run.",
+					"description": "From the last read or dry run.",
 					"minLength": 1,
 					"maxLength": 64
 				},
@@ -6510,12 +6420,12 @@
 						"properties": {
 							"x": {
 								"type": "integer",
-								"description": "Left, in pixels.",
+								"description": "Left in px.",
 								"minimum": 0
 							},
 							"y": {
 								"type": "integer",
-								"description": "Top, in pixels.",
+								"description": "Top in px.",
 								"minimum": 0
 							},
 							"w": {
@@ -6593,19 +6503,17 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Omit for the standing pose.",
+					"description": "Omit for Standing.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"direction": {
 					"type": "string",
-					"description": "Facing.",
 					"enum": [
 						"south",
 						"south-east",
@@ -6619,13 +6527,13 @@
 				},
 				"frame": {
 					"type": "integer",
-					"description": "Saved frame (cell) number, as render_frames numbers it.",
+					"description": "Saved cell.",
 					"minimum": 0,
 					"maximum": 63
 				},
 				"expectedRevision": {
 					"type": "string",
-					"description": "The revision of your last read or dry run.",
+					"description": "From the last read or dry run.",
 					"minLength": 1,
 					"maxLength": 64
 				},
@@ -6679,7 +6587,6 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6697,7 +6604,6 @@
 				},
 				"direction": {
 					"type": "string",
-					"description": "Facing.",
 					"enum": [
 						"south",
 						"south-east",
@@ -6711,7 +6617,7 @@
 				},
 				"frame": {
 					"type": "integer",
-					"description": "Saved frame (cell) number, as render_frames numbers it.",
+					"description": "Saved cell.",
 					"minimum": 0,
 					"maximum": 63
 				},

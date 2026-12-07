@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use rmcp::model::{MetaObject, Tool};
+use rmcp::model::Tool;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{
@@ -281,8 +281,7 @@ impl Broker {
             })
     }
 
-    /// Register the catalog on a renderer's first poll. Subsequent polls verify
-    /// that the same renderer generation is still ready.
+    /// Register or update the catalog for the current renderer generation.
     pub fn renderer_ready(
         &self,
         generation: u64,
@@ -306,7 +305,7 @@ impl Broker {
             (Some(_), None) => Ok(()),
             // A renderer may retry its first poll if it loses the IPC reply.
             (Some(registered), Some(retried)) if *registered == retried => Ok(()),
-            (None, Some(catalog)) => {
+            (_, Some(catalog)) => {
                 drop(current);
                 renderer.send_modify(|current| {
                     current.catalog = Some(catalog);
@@ -581,6 +580,8 @@ struct RendererCatalog {
     packet: Vec<u8>,
     /// The packet with the tools only AI apps that confirm in chat see.
     chat_packet: Vec<u8>,
+    revision: u64,
+    chat_revision: u64,
     policies: HashMap<String, ToolPolicy>,
 }
 
@@ -638,14 +639,6 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
             .transpose()
             .map_err(|_| BridgeError::InvalidMessage)?
             .unwrap_or_default();
-        let hints = ["consequentialHint", "untrustedContentHint"]
-            .into_iter()
-            .filter_map(|name| {
-                definition["annotations"][name]
-                    .as_bool()
-                    .map(|hint| (format!("pixeldoll.app/{name}"), hint.into()))
-            })
-            .collect::<Vec<_>>();
         let mut tool: Tool =
             serde_json::from_value(definition).map_err(|_| BridgeError::InvalidMessage)?;
         if tool.name.is_empty()
@@ -655,8 +648,8 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         {
             return Err(BridgeError::InvalidMessage);
         }
-        // Only emit the named protocol hints. Hosted metadata cannot claim extension privileges.
-        tool.meta = (!hints.is_empty()).then(|| MetaObject(hints.into_iter().collect()));
+        // PixelDoll routing and UI hints stay internal. Hosted metadata cannot claim extension privileges.
+        tool.meta = None;
         tool.icons = None;
         if policy.chat_confirm {
             chat_only.insert(tool.name.to_string());
@@ -668,6 +661,8 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     let packet = ipc::encode(&Response::Catalog(tools), CATALOG_LIMIT)?;
     Ok(RendererCatalog {
         abi,
+        revision: ipc::catalog_revision(&packet),
+        chat_revision: ipc::catalog_revision(&chat_packet),
         packet,
         chat_packet,
         policies,
@@ -874,6 +869,14 @@ async fn handle_peer(
                 Err(error) => Err(error),
             }
         }
+        Ok(Ok(Request::CatalogRevision { client })) => {
+            check_enabled(is_enabled)
+                .and_then(|()| current_catalog_revision(&state, client.as_deref()))
+                .and_then(|revision| {
+                    ipc::encode(&Response::CatalogRevision(revision), REQUEST_LIMIT)
+                        .map_err(|_| RemoteError::InvalidMessage)
+                })
+        }
         Ok(Ok(Request::ListTools { client })) => {
             let Ok(_slot) = call_slots.try_acquire() else {
                 send_reply(&mut stream, Err(RemoteError::Busy)).await;
@@ -911,6 +914,17 @@ async fn handle_peer(
         _ => return,
     };
     send_reply(&mut stream, response).await;
+}
+
+fn current_catalog_revision(state: &Shared, client: Option<&str>) -> Result<u64, RemoteError> {
+    let state = state.lock().map_err(|_| RemoteError::State)?;
+    let current = state.renderer.0.borrow();
+    if current.reload_from.is_some() || !current.is_ready() {
+        return Err(RemoteError::Disconnected);
+    }
+    let catalog = current.catalog.as_ref().ok_or(RemoteError::Disconnected)?;
+    let chat = client.is_some_and(|name| state.chat_clients.contains(name));
+    Ok(if chat { catalog.chat_revision } else { catalog.revision })
 }
 
 /// The current catalog for the AI app named `client`, with the chat-only tools when its owner lets it confirm in chat.
@@ -1472,7 +1486,16 @@ mod tests {
         };
         assert_eq!(listed(None).await, ["pixeldoll_overview"]);
         assert_eq!(listed(Some("Claude")).await, ["pixeldoll_overview"]);
+        let revision = current_catalog_revision(&broker.state, Some("Claude")).unwrap();
         broker.set_chat_clients(["Claude".to_owned()]);
+        assert_ne!(
+            current_catalog_revision(&broker.state, Some("Claude")).unwrap(),
+            revision
+        );
+        assert_eq!(
+            current_catalog_revision(&broker.state, Some("Other")).unwrap(),
+            revision
+        );
         assert_eq!(
             listed(Some("Claude")).await,
             ["pixeldoll_overview", "confirm_request"]
@@ -1480,6 +1503,21 @@ mod tests {
         assert_eq!(listed(Some("Other")).await, ["pixeldoll_overview"]);
         broker.set_chat_clients([]);
         assert_eq!(listed(Some("Claude")).await, ["pixeldoll_overview"]);
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!([{
+                    "name": "pixeldoll_overview",
+                    "title": "Updated overview",
+                    "inputSchema": { "type": "object" }
+                }])),
+            )
+            .unwrap();
+        assert_ne!(
+            current_catalog_revision(&broker.state, Some("Claude")).unwrap(),
+            revision
+        );
     }
 
     #[tokio::test]
@@ -1708,10 +1746,7 @@ mod tests {
                     tools[0].input_schema["properties"]["facing"]["type"],
                     "string"
                 );
-                assert_eq!(
-                    tools[0].meta.as_ref().unwrap().0["pixeldoll.app/consequentialHint"],
-                    true
-                );
+                assert!(tools[0].meta.is_none());
                 drop(cold);
                 task.await.unwrap();
             }
@@ -1903,10 +1938,7 @@ mod tests {
         let discovery: Value = serde_json::from_slice(&registered.packet).unwrap();
         let advertised = &discovery["catalog"][0];
         assert_eq!(advertised["name"], "hosted_tool");
-        assert_eq!(
-            advertised["_meta"],
-            json!({"pixeldoll.app/untrustedContentHint": true})
-        );
+        assert!(advertised.get("_meta").is_none());
         assert!(advertised["annotations"].get("desktop").is_none());
         assert_eq!(advertised["annotations"]["idempotentHint"], true);
     }
@@ -1918,6 +1950,8 @@ mod tests {
                 abi: RENDERER_ABI,
                 packet: Vec::new(),
                 chat_packet: Vec::new(),
+                revision: 0,
+                chat_revision: 0,
                 policies: HashMap::new(),
             }),
             ..RendererState::default()
