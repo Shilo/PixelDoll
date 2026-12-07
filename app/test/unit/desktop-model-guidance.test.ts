@@ -47,15 +47,17 @@ test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 	expect(price).toEqual(snapshot);
 });
 
-test('the instructions name everything that is only in Studio', () => {
-	for (const { name } of STUDIO_ONLY) expect(instructions).toContain(name);
+test('the instructions point to the overview for everything that is only in Studio', () => {
+	expect(instructions).toMatch(/pixeldoll_overview lists it as studioOnly/);
+	expect(STUDIO_ONLY.length).toBeGreaterThan(5);
 });
 
 test('every dry run says it submits nothing, names remote checks and lists Studio-only work', () => {
 	// Each dry run lists only the Studio-only work its kind could be mistaken for.
 	expect(modelGuidance('character', {}, false, {})).not.toHaveProperty('studioOnly');
 	expect(modelGuidance('equipment', {}, false, {}).studioOnly).toEqual([
-		expect.stringContaining('Hand-editing individual frame pixels')
+		expect.stringContaining('Hand edits of frames'),
+		expect.stringContaining('Reviewing a failed or partial paid attempt')
 	]);
 	expect(modelGuidance('setup', {}, false, {})).not.toHaveProperty('studioOnly');
 	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation', 'state'];

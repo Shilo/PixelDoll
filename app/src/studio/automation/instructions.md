@@ -9,4 +9,4 @@ PixelDoll dresses pixel-art game characters in swappable, frame-aligned equipmen
 7. Export with export_character, delivery folder when listed or picker. Only delivery verified is complete; for started, tell the user to check downloads.
 8. Results include next: likely next tools and ids. Follow nextAction and stopAction too; stop when told.
 9. Price each planned part; you may request_budget once for their sum. A budget covers later starts until spent or expired; new requests add to it.
-10. Not available here: hand edits of frame pixels (pose_equipment fix repairs or redraws a whole item layer), simulating the character in Play, Cloud Sync and settings. Tell the user they are in Studio; never substitute another tool (such as capture_state or a paid move).
+10. Some Studio work is not available here: pixeldoll_overview lists it as studioOnly. Tell the user it is in Studio; never substitute another tool (such as capture_state or a paid move).
