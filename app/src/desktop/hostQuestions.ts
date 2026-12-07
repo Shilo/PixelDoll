@@ -25,6 +25,8 @@ export interface CallInput {
 	resume?: { continuation: string; answers: Record<string, ElicitAnswer> };
 	/** A question the companion is asking the client, which this call follows until it closes. */
 	watch?: string;
+	/** The tools this AI app lists, which the broker resolves from Settings, the launch argument and the app's name. */
+	profile?: 'full' | 'compact';
 }
 
 export interface HostCall {

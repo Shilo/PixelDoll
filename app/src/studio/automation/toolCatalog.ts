@@ -7,9 +7,15 @@ import { AgentError, validate, type ToolMetadata } from './contract.ts';
 
 export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
 
-type CatalogTool = ToolMetadata & {
-	annotations: { desktop?: (typeof catalog)[number]['annotations']['desktop'] };
-};
+/** Desktop routing metadata, which the broker reads and strips from discovery. `list`: the profiles that list a tool. */
+interface DesktopMetadata {
+	timeout?: string;
+	clientName?: boolean;
+	chatConfirm?: boolean;
+	list?: 'both' | 'compact';
+}
+
+type CatalogTool = ToolMetadata & { annotations: { desktop?: DesktopMetadata } };
 
 const desktopOnly = new Set([
 	'import_local_character',
@@ -33,6 +39,54 @@ const desktopOnly = new Set([
 
 /** Desktop has one window, which always runs the generation jobs. */
 const browserOnly = new Set(['request_tab_handoff']);
+
+/** The core loop, which both profiles list. Compact lists only these and the proxies, which reach every other tool. */
+export const COMPACT_TOOLS: ReadonlySet<string> = new Set([
+	'pixeldoll_overview',
+	'list_characters',
+	'inspect_character',
+	'open_character',
+	'render_frames',
+	'inspect_item',
+	'wear_items',
+	'set_color',
+	'save_outfit',
+	'undo',
+	'create_character',
+	'create_item',
+	'add_move',
+	'pose_equipment',
+	'get_activity',
+	'accept_draft',
+	'accept_new_move',
+	'cancel_operation',
+	'request_budget',
+	'export_character',
+	'confirm_request'
+]);
+
+/** Compact's proxies, one per risk class, so a host can still gate reads, changes and permanent deletes apart. */
+export const PROXIES: ReadonlySet<string> = new Set([
+	'pixeldoll_read',
+	'pixeldoll_change',
+	'pixeldoll_delete'
+]);
+
+export type ToolProfile = 'full' | 'compact';
+
+/** The proxy that runs `name` in the Compact profile: its risk class decides, so no proxy mixes reads, changes and
+ *  permanent deletes. */
+export function proxyFor(name: string) {
+	const { annotations } = everyTool.get(name) ?? {};
+	return annotations?.readOnlyHint
+		? 'pixeldoll_read'
+		: annotations?.destructiveHint
+			? 'pixeldoll_delete'
+			: 'pixeldoll_change';
+}
+
+/** Whether the Compact profile lists `name` itself, so hints call it directly. */
+export const inCompact = (name: string) => COMPACT_TOOLS.has(name) || PROXIES.has(name);
 
 const sessionControls = new Set([
 	'cancel_operation',
@@ -191,7 +245,10 @@ function browserPaidTool(tool: CatalogTool): CatalogTool {
 }
 
 const desktop = catalog as CatalogTool[];
-const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(withoutNativeDelivery);
+// Only the desktop broker serves profiles, so only it lists the proxies.
+const assistant = desktop
+	.filter(({ name }) => !desktopOnly.has(name) && !PROXIES.has(name))
+	.map(withoutNativeDelivery);
 // Browser and WebMCP callers have no trusted conversation ID. WebMCP asks inside each paid call.
 const browser = index(assistant.filter(({ name }) => !needsSession.has(name)));
 const everyTool = index(desktop);
@@ -262,6 +319,22 @@ export function preferredExportDelivery(transport: ToolTransport, exportFolder =
 	return exportFolder && !workspaceCopy ? 'folder' : supportsArtifactSave() ? 'picker' : undefined;
 }
 
+/** Marks the profiles that list a tool, which the broker reads: the core in both, a proxy in Compact only, the rest in
+ *  Full only (the default). */
+function listedIn(tool: CatalogTool): CatalogTool {
+	const list = COMPACT_TOOLS.has(tool.name)
+		? 'both'
+		: PROXIES.has(tool.name)
+			? 'compact'
+			: undefined;
+	return list
+		? {
+				...tool,
+				annotations: { ...tool.annotations, desktop: { ...tool.annotations.desktop, list } }
+			}
+		: tool;
+}
+
 function desktopTools(
 	folder: boolean,
 	replay: boolean,
@@ -283,6 +356,7 @@ function desktopTools(
 				(save ||
 					((folder || !savedFiles.has(name)) && (name !== 'export_library_backup' || backup)))
 		)
+		.map(listedIn)
 		.map((tool) => {
 			if (savedFiles.has(tool.name))
 				return save && folder && replay ? tool : withDeliveries(tool, save, folder, replay);
@@ -426,7 +500,7 @@ export function unavailableTools(transport: ToolTransport) {
 	const listed = new Set(listTools(transport).map(({ name }) => name));
 	const groups = new Map<string, string[]>();
 	for (const { name } of desktop) {
-		if (listed.has(name)) continue;
+		if (listed.has(name) || PROXIES.has(name)) continue;
 		const why = missingReason(transport, name);
 		groups.set(why, [...(groups.get(why) ?? []), name]);
 	}

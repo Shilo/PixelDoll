@@ -65,7 +65,8 @@ async function respond(
 					call.session,
 					call.client_name,
 					'desktop',
-					exportFolder
+					exportFolder,
+					call.input?.profile
 				),
 				{ name: call.name, arguments: call.arguments }
 			);

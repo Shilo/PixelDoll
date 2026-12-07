@@ -10,12 +10,16 @@ import {
 	type ToolResult
 } from './contract.ts';
 import { presentResult } from './presentResult.ts';
-import { errorNext, nextSteps, withNext } from './next.ts';
+import { errorNext, nextSteps, withNext, type NextStep } from './next.ts';
 import {
 	assertToolSupported,
+	inCompact,
 	isListed,
 	preferredExportDelivery,
+	PROXIES,
+	proxyFor,
 	waitsForUser,
+	type ToolProfile,
 	type ToolTransport
 } from './toolCatalog.ts';
 
@@ -149,7 +153,8 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 	}
 }
 
-/** Activity polling runs beside the shared Studio operation queue, so it cannot delay another caller's edit. */
+/** Runs a tool by name. In the Compact profile a proxy runs the tool it names once that tool's risk class matches the
+ *  proxy's, and every hint for a tool Compact leaves out comes back as a ready proxy call. */
 export async function callTool(
 	name: string,
 	args: unknown,
@@ -158,7 +163,93 @@ export async function callTool(
 	clientName?: string,
 	transport: ToolTransport = 'desktop',
 	/** Whether this connection's catalog listed folder delivery (Desktop only). */
-	exportFolder = false
+	exportFolder = false,
+	profile: ToolProfile = 'full'
+): Promise<ToolResult> {
+	if (PROXIES.has(name)) {
+		const { tool, arguments: inner } = proxied(transport, name, args);
+		return callTool(tool, inner, signal, session, clientName, transport, exportFolder, profile);
+	}
+	const run = () =>
+		runTool(name, args, signal, session, clientName, transport, exportFolder, profile);
+	if (profile !== 'compact') return run();
+	try {
+		const result = await run();
+		return { ...result, data: throughProxies(result.data) };
+	} catch (error) {
+		if (error instanceof AgentError && error.next)
+			error.next = error.next.map((step) => throughProxy(step));
+		throw error;
+	}
+}
+
+/** The tool a proxy call names, refused when it belongs to another proxy's risk class. */
+function proxied(transport: ToolTransport, name: string, args: unknown) {
+	assertToolSupported(transport, name, args ?? {});
+	const { tool, arguments: inner = {} } = args as {
+		tool: string;
+		arguments?: { [key: string]: Json };
+	};
+	if (PROXIES.has(tool)) throw new AgentError(`Call ${tool} directly.`, 'invalid');
+	// An unknown or unavailable name gets the tool's own refusal, with its closest names.
+	if (!isListed(transport, tool)) return { tool, arguments: inner };
+	const proxy = proxyFor(tool);
+	if (proxy !== name)
+		throw new AgentError(
+			`${tool} ${proxy === 'pixeldoll_read' ? 'only reads' : proxy === 'pixeldoll_delete' ? 'deletes permanently' : 'changes something'}, so it runs through ${proxy}.`,
+			'invalid',
+			[
+				{
+					tool: proxy,
+					why: 'The same call through its own proxy.',
+					args: { tool, arguments: inner }
+				}
+			]
+		);
+	return { tool, arguments: inner };
+}
+
+/** A hint for a tool Compact leaves out, as the proxy call that runs it. */
+function throughProxy(step: NextStep): NextStep {
+	if (inCompact(step.tool)) return step;
+	return {
+		...step,
+		tool: proxyFor(step.tool),
+		args: { tool: step.tool, arguments: step.args ?? {} }
+	};
+}
+
+/** Every `next` list in a reply, including the ones nested in Activity entries, through `throughProxy`. */
+function throughProxies(value: Json): Json {
+	if (Array.isArray(value)) return value.map(throughProxies);
+	if (!value || typeof value !== 'object') return value;
+	return Object.fromEntries(
+		Object.entries(value).map(([key, field]) => [
+			key,
+			key === 'next' && Array.isArray(field)
+				? field.map((step) =>
+						step &&
+						typeof step === 'object' &&
+						!Array.isArray(step) &&
+						typeof step.tool === 'string'
+							? (throughProxy(step as unknown as NextStep) as unknown as Json)
+							: throughProxies(step)
+					)
+				: throughProxies(field)
+		])
+	);
+}
+
+/** Activity polling runs beside the shared Studio operation queue, so it cannot delay another caller's edit. */
+async function runTool(
+	name: string,
+	args: unknown,
+	signal: AbortSignal,
+	session: string | undefined,
+	clientName: string | undefined,
+	transport: ToolTransport,
+	exportFolder: boolean,
+	profile: ToolProfile
 ): Promise<ToolResult> {
 	checkAbort(signal);
 	const raw = args === undefined ? {} : args;
@@ -191,7 +282,8 @@ export async function callTool(
 				session,
 				clientName,
 				transport,
-				delivery
+				delivery,
+				profile
 			);
 			const next = nextSteps(name, input as Record<string, Json>, result.data, has, delivery);
 			return presentResult(name, input, quoteDetail, withNext(result, next));
@@ -231,7 +323,8 @@ export async function callTool(
 					session,
 					clientName,
 					transport,
-					delivery
+					delivery,
+					profile
 				);
 				return once(signal);
 			};
@@ -262,11 +355,15 @@ async function dispatchTool(
 	session: string | undefined,
 	clientName: string | undefined,
 	transport: ToolTransport,
-	delivery: string | undefined
+	delivery: string | undefined,
+	profile: ToolProfile
 ): Promise<ToolResult> {
 	if (name === 'pixeldoll_overview') {
 		const { overview } = await import('./overview.ts');
-		return overview(signal, session, transport, delivery, input.topic as string | undefined);
+		return overview(signal, session, transport, delivery, input.topic as string | undefined, {
+			tool: input.tool as string | undefined,
+			profile
+		});
 	}
 	if (name === 'get_activity') {
 		const { getActivity } = await import('./activity.ts');

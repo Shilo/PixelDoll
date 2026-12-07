@@ -25,6 +25,7 @@ import instructions from '../../src/studio/automation/instructions.md?raw';
 import nextSource from '../../src/studio/automation/next.ts?raw';
 import interactionsSource from '../../src/studio/automation/interactions.ts?raw';
 import { INTERACTION_GRACE_MS } from '../../src/studio/automation/interactions.ts';
+import { bindContext } from '../../src/studio/automation/callContext.ts';
 import { recipes, TIPS } from '../../src/studio/automation/overview.ts';
 
 const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
@@ -1834,6 +1835,38 @@ test('an Activity wait on ids with an explicit wait ignores progress and wakes w
 	}
 });
 
+test('an AI app known to allow long calls waits past 50 seconds, by the name its call carries', async () => {
+	await openDemoFixture();
+	const activityId = 'paid:long-wait';
+	paidActivity.mockImplementation(async () => ({
+		agentWork: [{ activityId, kind: 'item', outcome: 'running' }],
+		budget: null
+	}));
+	vi.useFakeTimers();
+	try {
+		const wait = (client?: string) => {
+			const { signal } = new AbortController();
+			if (client)
+				bindContext(signal, { transport: 'desktop', session: 'first', modes: [], client });
+			const finished = vi.fn();
+			void callTool('get_activity', { ids: [activityId], waitSeconds: 110 }, signal, 'first').then(
+				finished
+			);
+			return finished;
+		};
+		const unnamed = wait();
+		await vi.advanceTimersByTimeAsync(51_000);
+		expect(unnamed).toHaveBeenCalledOnce();
+		const opencode = wait('opencode');
+		await vi.advanceTimersByTimeAsync(55_000);
+		expect(opencode).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(56_000);
+		expect(opencode).toHaveBeenCalledOnce();
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
 test('activity waits through progress and returns one concise entry when work settles', async () => {
 	await openDemoFixture();
 	const activityId = 'paid:compact-item';
@@ -2295,7 +2328,142 @@ test('every tool is named by a recipe, the instructions or a next step', () => {
 	const named = new Set(
 		(JSON.stringify([recipes(() => true, 'folder'), TIPS]) + instructions + code).match(/[a-z_]+/g)
 	);
-	expect(catalog.map(({ name }) => name).filter((name) => !named.has(name))).toEqual([]);
+	// Compact lists the proxies beside the core loop, and every hint there calls them.
+	const proxies = ['pixeldoll_read', 'pixeldoll_change', 'pixeldoll_delete'];
+	expect(
+		catalog.map(({ name }) => name).filter((name) => !named.has(name) && !proxies.includes(name))
+	).toEqual([]);
+});
+
+test('a Compact proxy runs the tool it names, only within its own risk class', async () => {
+	const args = { activityId: 'paid:stopped', characterId: doc.id, action: 'dismiss' };
+	paidTools.resolve_stopped_move.mockResolvedValueOnce({ data: { dismissed: true } });
+	const signal = new AbortController().signal;
+	const proxy = (name: string, tool: string, inner: object = args) =>
+		callTool(
+			name,
+			{ tool, arguments: inner },
+			signal,
+			'client-a',
+			undefined,
+			'desktop',
+			false,
+			'compact'
+		);
+	await expect(proxy('pixeldoll_change', 'resolve_stopped_move')).resolves.toMatchObject({
+		data: { dismissed: true }
+	});
+	expect(paidTools.resolve_stopped_move).toHaveBeenCalledExactlyOnceWith(
+		args,
+		expect.any(AbortSignal),
+		'client-a',
+		undefined
+	);
+	// A read proxy never runs a change, and a change proxy never a permanent delete: the refusal names the right one.
+	await expect(proxy('pixeldoll_read', 'resolve_stopped_move')).rejects.toMatchObject({
+		code: 'invalid',
+		next: [{ tool: 'pixeldoll_change', args: { tool: 'resolve_stopped_move', arguments: args } }]
+	});
+	await expect(
+		proxy('pixeldoll_change', 'delete_trash_entry', { entryId: 'trash:1' })
+	).rejects.toMatchObject({ code: 'invalid', next: [{ tool: 'pixeldoll_delete' }] });
+	await expect(proxy('pixeldoll_change', 'pixeldoll_read')).rejects.toMatchObject({
+		code: 'invalid'
+	});
+	await expect(proxy('pixeldoll_change', 'no_such_tool')).rejects.toMatchObject({
+		code: 'not_found'
+	});
+	expect(paidTools.resolve_stopped_move).toHaveBeenCalledOnce();
+	// Only the desktop broker serves profiles.
+	await expect(
+		callTool('pixeldoll_read', { tool: 'list_trash' }, signal, undefined, undefined, 'assistant')
+	).rejects.toMatchObject({ code: 'unsupported' });
+});
+
+test('in Compact, every hint for a tool it leaves out is a ready proxy call', async () => {
+	const review = {
+		tool: 'review_stopped_move',
+		why: 'See it.',
+		args: { activityId: 'paid:stopped' }
+	};
+	const args = { activityId: 'paid:stopped', characterId: doc.id, action: 'dismiss' };
+	const signal = new AbortController().signal;
+	const call = (profile?: 'compact') =>
+		callTool(
+			'resolve_stopped_move',
+			args,
+			signal,
+			'client-a',
+			undefined,
+			'desktop',
+			false,
+			profile
+		);
+	paidTools.resolve_stopped_move.mockResolvedValue({
+		data: { dismissed: true, next: [review, { tool: 'get_activity', why: 'Follow.' }] }
+	});
+	await expect(call()).resolves.toMatchObject({
+		data: { next: [review, { tool: 'get_activity' }] }
+	});
+	await expect(call('compact')).resolves.toMatchObject({
+		data: {
+			next: [
+				{
+					tool: 'pixeldoll_read',
+					why: 'See it.',
+					args: { tool: 'review_stopped_move', arguments: { activityId: 'paid:stopped' } }
+				},
+				{ tool: 'get_activity' }
+			]
+		}
+	});
+	paidTools.resolve_stopped_move.mockRejectedValueOnce(
+		new AgentError('Review it first.', 'busy', [review])
+	);
+	await expect(call('compact')).rejects.toMatchObject({
+		next: [{ tool: 'pixeldoll_read', args: { tool: 'review_stopped_move' } }]
+	});
+	paidTools.resolve_stopped_move.mockReset();
+});
+
+test('the overview gives one tool’s arguments and, in Compact, the proxy for every tool it leaves out', async () => {
+	vi.stubGlobal('__APP_VERSION__', 'test');
+	const signal = new AbortController().signal;
+	const described = await callTool(
+		'pixeldoll_overview',
+		{ tool: 'delete_trash_entry' },
+		signal,
+		'client-a',
+		undefined,
+		'desktop',
+		false,
+		'compact'
+	);
+	expect(described.data).toMatchObject({
+		tool: 'delete_trash_entry',
+		call: 'pixeldoll_delete',
+		arguments: { type: 'object' }
+	});
+	const full = await callTool('pixeldoll_overview', { tool: 'render_frames' }, signal, 'client-a');
+	expect(full.data).not.toHaveProperty('call');
+	const { data } = await callTool(
+		'pixeldoll_overview',
+		{},
+		signal,
+		'client-a',
+		undefined,
+		'desktop',
+		false,
+		'compact'
+	);
+	const unlisted = (data as { unlisted: Record<string, string[]> }).unlisted;
+	expect(unlisted.pixeldoll_read).toContain('list_trash');
+	expect(unlisted.pixeldoll_change).toContain('edit_slot');
+	expect(unlisted.pixeldoll_delete).toContain('delete_trash_entry');
+	expect(Object.values(unlisted).flat()).not.toContain('render_frames');
+	expect((await callTool('pixeldoll_overview', {}, signal, 'client-a')).data).not.toHaveProperty(
+		'unlisted'
+	);
 });
 
 test('the overview topic enum names every recipe and nothing else', () => {

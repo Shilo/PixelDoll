@@ -20,6 +20,7 @@ import {
 	type Json,
 	type ToolHandler
 } from './contract.ts';
+import { contextOf } from './callContext.ts';
 import { jobError } from './jobError.ts';
 import { pausedAction, waitCapSeconds } from './next.ts';
 import { draftCandidateId } from './draftReview.ts';
@@ -412,8 +413,9 @@ function activityEntries(state: Awaited<ReturnType<typeof activity>>, ids: strin
 	);
 }
 
-export const getActivity: ToolHandler = async (args, signal, session, clientName) => {
-	const cap = waitCapSeconds(clientName);
+export const getActivity: ToolHandler = async (args, signal, session) => {
+	// The AI app's reported name, which every desktop call carries; the catalog does not ask the broker to pass it.
+	const cap = waitCapSeconds(contextOf(signal)?.client);
 	const until = Date.now() + 1000 * Math.min(cap, Number(args.waitSeconds ?? cap));
 	await ready(signal);
 	const ids = (args.ids as string[] | undefined) ?? [];

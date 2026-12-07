@@ -11,7 +11,9 @@ import instructions from '../../src/studio/automation/instructions.md?raw';
 import { AgentError, UUID_V4_PATTERN } from '../../src/studio/automation/contract.ts';
 import {
 	assertToolSupported,
+	COMPACT_TOOLS,
 	listTools,
+	PROXIES,
 	preferredExportDelivery,
 	unavailableTools,
 	waitsForUser
@@ -51,6 +53,21 @@ afterEach(() => {
 const intakeCatalog = catalog
 	// confirm_request is listed only for AI apps whose owner lets them confirm in chat.
 	.filter(({ name }) => name !== 'request_tab_handoff' && name !== 'confirm_request')
+	// The broker reads which profiles list each tool: the core loop in both, a proxy in Compact only.
+	.map((tool) =>
+		COMPACT_TOOLS.has(tool.name) || PROXIES.has(tool.name)
+			? {
+					...tool,
+					annotations: {
+						...tool.annotations,
+						desktop: {
+							...(tool.annotations as { desktop?: object }).desktop,
+							list: COMPACT_TOOLS.has(tool.name) ? 'both' : 'compact'
+						}
+					}
+				}
+			: tool
+	)
 	.map((tool) =>
 		tool.name === 'create_character'
 			? { ...tool, description: expect.stringContaining('Use referenceZip') }
@@ -63,10 +80,15 @@ const folderPublishTools = [
 ];
 
 test('keeps the one-page catalog and server instructions within their context budgets', () => {
-	const bytes = new TextEncoder().encode(JSON.stringify(catalog)).length;
-	expect(catalog).toHaveLength(136);
+	const size = (tools: typeof catalog) => new TextEncoder().encode(JSON.stringify(tools)).length;
+	// Full never lists the proxies; Compact lists only the core loop and the proxies.
+	const bytes = size(catalog.filter(({ name }) => !PROXIES.has(name)));
+	expect(catalog).toHaveLength(139);
 	expect(bytes).toBeLessThanOrEqual(165_000);
 	expect(Math.ceil(bytes / 4)).toBeLessThanOrEqual(41_250);
+	const compact = catalog.filter(({ name }) => COMPACT_TOOLS.has(name) || PROXIES.has(name));
+	expect(compact).toHaveLength(COMPACT_TOOLS.size + PROXIES.size);
+	expect(size(compact)).toBeLessThanOrEqual(40_000);
 	expect(new TextEncoder().encode(instructions).length).toBeLessThanOrEqual(2_048);
 	const first = instructions.slice(0, 512);
 	// The entry point and the paid recovery rules come first, so a client that truncates still keeps them.

@@ -37,6 +37,11 @@
 						"studioOnly"
 					],
 					"description": "One recipe, guide for shared rules, tips, unavailable for omitted tools, or studioOnly for work only Studio does."
+				},
+				"tool": {
+					"type": "string",
+					"maxLength": 64,
+					"description": "One tool's arguments and how to call it."
 				}
 			},
 			"additionalProperties": false
@@ -4832,7 +4837,7 @@
 	{
 		"name": "cancel_operation",
 		"title": "Stop paid submissions",
-		"description": "Use the Activity ID to stop unsent paid requests from this connection's operation. After a provider request starts, remainingSubmissionsStopped confirms the saved stop while submitted jobs, results, and charges remain in get_activity. If the operation already used cached provider work and has sent no request of its own, this tool refuses the stop. Repeating a confirmed stop returns the same result. A queued start leaves the queue, charged nothing. Work another connection or Studio started requires user approval in PixelDoll to stop. Requests already sent may still charge. Use get_activity to check pending work and charges. For another attempt, review the available options in get_activity. Generations stay spent.",
+		"description": "Use the Activity ID to stop unsent paid requests from this connection's operation. After a provider request starts, remainingSubmissionsStopped confirms the saved stop while submitted jobs, results, and charges remain in get_activity. If the operation already used cached provider work and has sent no request of its own, this tool refuses the stop. Repeating a confirmed stop returns the same result. A queued start leaves the queue, charged nothing. Work another connection or Studio started requires user approval in PixelDoll to stop. Requests already sent may still charge. For another attempt, review the available options in get_activity. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -5323,7 +5328,7 @@
 	{
 		"name": "resolve_stopped_move",
 		"title": "Resolve stopped Move work",
-		"description": "Free ways on for a stopped Move, equipment run or rig setup started by this connection. None sends a provider request. keep saves the cached body frames you reviewed with review_stopped_move (pass its reviewId). Replacing a body clears fitted equipment on the affected facings. reuse_saved_frames continues a stopped equipment run from the item frames it already saved. Dismiss closes the run and keeps saved results and the paid receipt. A stopped rig setup holds its character until dismissed. Requires no repair review or queued Moves. Repeating a confirmed action returns its result. Paid ways on are in review_paid_attempt. Studio Undo cannot reverse the decision. Use trash_move_or_state to move a newly saved Move to Trash.",
+		"description": "Free ways on for a stopped Move, equipment run or rig setup started by this connection. None sends a provider request. keep saves the cached body frames you reviewed with review_stopped_move (pass its reviewId). Replacing a body clears fitted equipment on the affected facings. reuse_saved_frames continues a stopped equipment run from the item frames it already saved. Dismiss closes the run and keeps saved results and the paid receipt. A stopped rig setup holds its character until dismissed. Requires no repair review or queued Moves. Paid ways on are in review_paid_attempt. Studio Undo cannot reverse the decision. Use trash_move_or_state to move a newly saved Move to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -6687,6 +6692,96 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "pixeldoll_read",
+		"title": "Run a read tool",
+		"description": "Run a read-only tool this list leaves out, by name. Free.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"tool": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 64,
+					"description": "The tool to run, as pixeldoll_overview names it."
+				},
+				"arguments": {
+					"type": "object",
+					"additionalProperties": true,
+					"description": "That tool's arguments; pixeldoll_overview tool shows them."
+				}
+			},
+			"required": ["tool"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "pixeldoll_change",
+		"title": "Run a change tool",
+		"description": "Run a tool this list leaves out that changes something, by name; not permanent deletes. Paid tools spend as they would directly.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"tool": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 64,
+					"description": "The tool to run, as pixeldoll_overview names it."
+				},
+				"arguments": {
+					"type": "object",
+					"additionalProperties": true,
+					"description": "That tool's arguments; pixeldoll_overview tool shows them."
+				}
+			},
+			"required": ["tool"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "pixeldoll_delete",
+		"title": "Run a permanent delete",
+		"description": "Permanently delete through a tool this list leaves out, by name.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"tool": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 64,
+					"description": "The tool to run, as pixeldoll_overview names it."
+				},
+				"arguments": {
+					"type": "object",
+					"additionalProperties": true,
+					"description": "That tool's arguments; pixeldoll_overview tool shows them."
+				}
+			},
+			"required": ["tool"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
 			"openWorldHint": false
 		}
 	}

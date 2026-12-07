@@ -12,7 +12,16 @@ import { AgentError, isEditableCharacter, type Json, type ToolResult } from './c
 import { conciseWardrobe } from './freeTools.ts';
 import { DIRECTION_WORDS, NEW_CHARACTER, type NextStep } from './next.ts';
 import { studioOnlyFor } from './studioOnly.ts';
-import { isListed, unavailableTools, type ToolTransport } from './toolCatalog.ts';
+import {
+	assertToolSupported,
+	inCompact,
+	isListed,
+	listTools,
+	proxyFor,
+	unavailableTools,
+	type ToolProfile,
+	type ToolTransport
+} from './toolCatalog.ts';
 
 export const GUIDE = instructions.trim();
 const OVERVIEW_CHARACTERS = 10;
@@ -141,13 +150,39 @@ const RECIPE_INDEX: Record<keyof ReturnType<typeof recipes>, string> = {
 	export: 'Deliver spritesheets and other artifacts.'
 };
 
+/** One tool's arguments, and in the Compact profile the proxy that runs a tool it leaves out. */
+function describe(transport: ToolTransport, name: string, profile: ToolProfile): ToolResult {
+	const { description, inputSchema } = assertToolSupported(transport, name);
+	const call = profile === 'compact' && !inCompact(name) ? proxyFor(name) : name;
+	return {
+		data: {
+			tool: name,
+			...(call !== name && { call }),
+			description,
+			arguments: inputSchema as unknown as Json
+		}
+	};
+}
+
+/** The tools Compact leaves out, by the proxy that runs each, so the agent can find any of them by name. */
+function unlistedByProxy(transport: ToolTransport) {
+	const groups: Record<string, string[]> = {};
+	for (const { name } of listTools(transport)) {
+		if (inCompact(name)) continue;
+		(groups[proxyFor(name)] ??= []).push(name);
+	}
+	return groups;
+}
+
 export async function overview(
 	signal: AbortSignal,
 	session: string | undefined,
 	transport: ToolTransport,
 	delivery?: string,
-	topic?: string
+	topic?: string,
+	{ tool, profile = 'full' }: { tool?: string; profile?: ToolProfile } = {}
 ): Promise<ToolResult> {
+	if (tool !== undefined) return describe(transport, tool, profile);
 	await ready(signal);
 	const has = (tool: string) => isListed(transport, tool);
 	const available = recipes(has, delivery);
@@ -237,6 +272,8 @@ export async function overview(
 			recipes: Object.fromEntries(
 				Object.keys(available).map((key) => [key, RECIPE_INDEX[key as keyof typeof RECIPE_INDEX]])
 			),
+			// Compact lists only the core loop: every other tool runs through the proxy named here.
+			...(profile === 'compact' && { unlisted: unlistedByProxy(transport) }),
 			...(next.some((step) => has(step.tool)) && {
 				next: next.filter((step) => has(step.tool)) as unknown as ToolResult['data']
 			})
