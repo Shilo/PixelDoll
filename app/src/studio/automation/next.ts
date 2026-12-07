@@ -139,13 +139,34 @@ export const NEW_CHARACTER: NextStep = {
 /** The next step for each export gap by how it can be filled, at most two so the list stays readable. Only a `pose` gap is
  *  fillable by pose_equipment: a `remake` item has no saved design to pose from, and a `bodyMissing` gap is a facing the
  *  move itself was never drawn in. */
-/** apply_import with every row plan_import marked importable; the user may choose fewer. */
+/** apply_import with every row plan_import marked importable; the user may choose fewer. A motion row can be redrawn
+ *  (paid), priced first. */
 function importSteps(input: Data, data: Data): NextStep[] {
-	const rows = [
+	const all = [
 		...(Array.isArray(data.items) ? data.items : []),
 		...(Array.isArray(data.clips) ? data.clips : [])
-	].filter((row): row is Data => isData(row) && row.importable === true && !!str(row.id));
-	if (!rows.length || str(data.blocked)) return [];
+	].filter((row): row is Data => isData(row) && !!str(row.id));
+	if (str(data.blocked)) return [];
+	const rows = all.filter((row) => row.importable === true);
+	const motion = all.find((row) => typeof row.redrawGenerations === 'number');
+	const redraw: NextStep[] = motion
+		? [
+				{
+					tool: 'add_move',
+					why: `Price redrawing this character in ${str(motion.id)}'s motion (paid) if the user wants it.`,
+					args: {
+						characterId: input.characterId as Json,
+						importedMotion: {
+							fileName: input.fileName as Json,
+							archiveSha256: data.archiveSha256 as Json,
+							clipId: motion.id as Json
+						},
+						dryRun: true
+					}
+				}
+			]
+		: [];
+	if (!rows.length) return redraw;
 	return [
 		{
 			tool: 'apply_import',
@@ -157,7 +178,8 @@ function importSteps(input: Data, data: Data): NextStep[] {
 				kind: data.kind as Json,
 				ids: rows.map((row) => row.id as Json)
 			}
-		}
+		},
+		...redraw
 	];
 }
 

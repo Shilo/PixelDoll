@@ -101,7 +101,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('plan_import') && {
 			import:
-				'Character ZIP: inspect_local_character_zip -> import_local_character archiveSha256 (directions and mirrored choose views). Items, an outfit, Moves or States into the open character: plan_import kind items or moves -> apply_import importable ids (free). PixelLab: import_pixellab_character (directions, mirrored)'
+				'Character ZIP: inspect_local_character_zip -> import_local_character archiveSha256 (directions and mirrored choose views). Items, an outfit, Moves or States into the open character: plan_import kind items or moves -> apply_import importable ids (free); a motion row redraws with add_move importedMotion (paid). PixelLab: import_pixellab_character dryRun lists States -> again with standingStateId, moveStateIds, poseStateIds, directions, mirrored'
 		}),
 		...(has('export_library_backup') && {
 			backup:

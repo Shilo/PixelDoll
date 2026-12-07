@@ -22,9 +22,11 @@ import * as itemFitLabels from '../../src/studio/itemFitLabels.ts';
 import {
 	characterPlan,
 	equipmentPlan,
+	importedMotionPlan,
 	itemPlan,
 	movePlan
 } from '../../src/studio/automation/paid/plans.ts';
+import { importedMotionRow } from '../../src/studio/automation/assetImport.ts';
 import type { Receipt } from '../../src/studio/automation/paid/ledger.ts';
 import { planQuote } from '../../src/studio/automation/paid/quote.ts';
 import { setupRigPlan } from '../../src/studio/automation/paid/setupPlan.ts';
@@ -44,8 +46,14 @@ const fixture = vi.hoisted(() => ({
 	setupWorkBlock: vi.fn<() => 'running' | 'stopped' | undefined>(),
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'move_review' | 'busy' | undefined>(),
 	moving: { spec: null as { activityScope?: string } | null },
-	settingUp: { spec: null as { activityScope?: string } | null }
+	settingUp: { spec: null as { activityScope?: string } | null },
+	desktop: true
 }));
+vi.mock('../../src/desktop/native.ts', async (original) => ({
+	...(await original<typeof import('../../src/desktop/native.ts')>()),
+	isDesktop: () => fixture.desktop
+}));
+vi.mock('../../src/studio/automation/assetImport.ts', () => ({ importedMotionRow: vi.fn() }));
 vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip: vi.fn() }));
 vi.mock('../../src/lib/image/reference.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/image/reference.ts')>()),
@@ -885,6 +893,125 @@ test('an incompatible Move model and frame count returns a typed correction inst
 	const start = await movePlan({ ...args, requestId: crypto.randomUUID() }, signal);
 	expect(start).toMatchObject({ blocked: { eligible: false, correction: { retry } } });
 	expect(fixture.startMove).not.toHaveBeenCalled();
+});
+
+/** A frame ZIP in the approved folder, as add_move frameZip reads it; each PNG decodes to its own name. */
+async function frameZip(names: string[]) {
+	const png = await encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray([20, 40, 80, 255]) });
+	const archive = await zip(names.map((name) => ({ name, data: png })));
+	vi.mocked(readAgentZip).mockResolvedValue({
+		file: new File([archive as Uint8Array<ArrayBuffer>], 'frames.zip'),
+		commit: (save) => save()
+	});
+	vi.mocked(readReference).mockImplementation(async (file) => ({
+		base64: file.name,
+		width: 64,
+		height: 64,
+		name: file.name,
+		previewBox: '0 0 64 64'
+	}));
+	return { fileName: 'frames.zip', archiveSha256: await sha256(archive) };
+}
+
+test('add_move frameZip starts and ends a Move on images checked as Studio checks a picked frame', async () => {
+	const args = { characterId, prompt: 'Jump forward in place', acceptWarnings: true };
+	const both = await frameZip(['start/south.png', 'end/south.png']);
+	const result = await movePlan({ ...args, model: 'v3', frameZip: both }, signal);
+	if (!('plan' in result)) throw new Error('Expected a priced Move.');
+	const cell = fixture.record!.manifest.rig.cell;
+	expect(readReference).toHaveBeenCalledWith(
+		expect.any(File),
+		{ width: cell.w, height: cell.h },
+		false,
+		true
+	);
+	expect(result.plan.price.frameImages).toEqual({ start: ['south'], end: ['south'] });
+	await result.plan.start(launch('move'));
+	const [[, spec]] = fixture.startMove.mock.calls as [string, MoveSpec][];
+	expect(spec.animation?.references).toEqual({
+		south: {
+			start: { base64: 'start/south.png', width: 64, height: 64 },
+			end: { base64: 'end/south.png', width: 64, height: 64 }
+		}
+	});
+
+	// Skeleton V3 takes no end frame, as in Studio's form: a correction instead of a silent drop.
+	const skeleton = await movePlan({ ...args, model: 'skeleton-v3', frameZip: both }, signal);
+	expect(skeleton).toMatchObject({
+		blocked: { eligible: false, reason: expect.stringContaining('takes no end frame') }
+	});
+	// A custom Skeleton V3 start is a warning to accept, as Studio confirms it.
+	const start = await movePlan(
+		{
+			characterId,
+			prompt: 'Jump forward in place',
+			model: 'skeleton-v3',
+			frameZip: await frameZip(['start/south.png']),
+			dryRun: true
+		},
+		signal
+	);
+	expect(start).toMatchObject({
+		unacceptedWarnings: true,
+		plan: {
+			price: { warnings: expect.arrayContaining([expect.objectContaining({ id: 'custom-start' })]) }
+		}
+	});
+	await expect(
+		movePlan({ ...args, frameZip: await frameZip(['start/north.png']) }, signal)
+	).rejects.toMatchObject({ code: 'invalid' });
+});
+
+test('add_move importedMotion is Studio’s Use motion request on the imported poses', async () => {
+	const points = LABELS.map((label) => ({ label, x: 0.5, y: 0.5 }));
+	vi.mocked(importedMotionRow).mockResolvedValue({
+		rec: fixture.record!,
+		row: {
+			id: 'leap',
+			kind: 'move',
+			cells: 2,
+			action: 'motion',
+			targetId: 'leap',
+			items: [],
+			left: [],
+			poses: { south: [points, points] }
+		},
+		clips: [{ id: 'leap', cells: 2, frames: [], loop: false }]
+	} as unknown as Awaited<ReturnType<typeof importedMotionRow>>);
+	const importedMotion = { fileName: 'friend.zip', archiveSha256: 'a'.repeat(64), clipId: 'leap' };
+	await expect(
+		importedMotionPlan({ characterId, importedMotion, prompt: 'leap' }, signal)
+	).rejects.toMatchObject({ code: 'invalid' });
+	fixture.desktop = false;
+	await expect(importedMotionPlan({ characterId, importedMotion }, signal)).rejects.toMatchObject({
+		code: 'unsupported'
+	});
+	fixture.desktop = true;
+	const result = await importedMotionPlan(
+		{ characterId, importedMotion, acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in result)) throw new Error('Expected a priced redraw.');
+	expect(importedMotionRow).toHaveBeenCalledWith({ characterId, ...importedMotion }, signal);
+	expect(result.plan.price).toMatchObject({
+		moveId: 'leap',
+		model: 'skeleton-v3',
+		directions: ['south'],
+		importedMotion: { fileName: 'friend.zip', clipId: 'leap' }
+	});
+	expect(result.modelSelection).toMatchObject({ default: { source: 'importedMotion' } });
+	await result.plan.start(launch('move'));
+	const [[target, spec]] = fixture.startMove.mock.calls as [string, MoveSpec][];
+	expect(target).toBe(characterId);
+	expect(result.plan.maximum).toBe(Math.ceil(moveEstimate(fixture.record!.manifest, spec).gens));
+	expect(spec).toMatchObject({
+		id: 'leap',
+		poses: { south: [points, points] },
+		animation: { model: 'skeleton-v3', loop: false },
+		reviewBeforePublish: true,
+		approvedDirs: ['south'],
+		activityScope: activityId
+	});
 });
 
 test('Move guidance names the steps, the job it fits and where the default came from', async () => {

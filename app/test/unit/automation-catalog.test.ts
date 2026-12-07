@@ -338,6 +338,19 @@ test('read-only native folder discovery does not advertise browser folder publis
 			expect(assertToolSupported(transport, tool).inputSchema.properties).not.toHaveProperty(
 				'referenceZip'
 			);
+	// add_move reads a planned import's motion or its frames from the same folder.
+	const addMove = (nativeImport: boolean) =>
+		listTools('desktop', false, false, nativeImport).find(({ name }) => name === 'add_move')
+			?.inputSchema.properties;
+	for (const field of ['importedMotion', 'frameZip']) {
+		expect(addMove(true)).toHaveProperty(field);
+		expect(addMove(false)).not.toHaveProperty(field);
+		for (const transport of ['assistant', 'webmcp'] as const)
+			expect(assertToolSupported(transport, 'add_move').inputSchema.properties).not.toHaveProperty(
+				field
+			);
+	}
+	expect(addMove(false)).toHaveProperty('startFrom');
 });
 
 test('paid results save through the picker only where the desktop can confirm a save', () => {

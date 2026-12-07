@@ -103,7 +103,7 @@ vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 		referenceFromZip: fixture.referenceFromZip,
 		characterTarget: async (args: { characterId?: string }) => ({
 			id: args.characterId,
-			rec: { manifest: { name: 'Ranger' } },
+			rec: { manifest: { name: 'Ranger', rig: { animations: [{ id: 'attack' }] } } },
 			project: {}
 		})
 	};
@@ -228,6 +228,23 @@ test('a dry run prices each model with Studio’s quote, including one that need
 	expect(start.data).toMatchObject({ started: true, requests: 2, maxGenerations: 6 });
 	await vi.waitFor(() => expect(fixture.generate).toHaveBeenCalledTimes(1));
 	expect(fixture.generate.mock.calls[0][2]).toEqual(quoted('pixen'));
+});
+
+test('sourceClipId edits from that Move and refuses one without the artwork', async () => {
+	fixture.load.mockResolvedValue({ source: { ...source, clip: 'attack' }, attempt: undefined });
+	const { data } = await edit({ dryRun: true, sourceClipId: 'attack' });
+	expect(fixture.load).toHaveBeenCalledWith({ projectId: characterId, clip: 'attack' });
+	expect(data).toMatchObject({ modelGuidance: { selection: { fit: { clipId: 'attack' } } } });
+
+	// Studio falls back to another clip when the chosen one lacks views: an agent is told instead.
+	fixture.load.mockResolvedValue({ source, attempt: undefined });
+	await expect(edit({ dryRun: true, sourceClipId: 'attack' })).rejects.toMatchObject({
+		code: 'invalid'
+	});
+	await expect(edit({ dryRun: true, sourceClipId: 'jump' })).rejects.toMatchObject({
+		code: 'not_found'
+	});
+	expect(fixture.generate).not.toHaveBeenCalled();
 });
 
 test('refuses inputs Studio’s form cannot make and a source that waits for review', async () => {

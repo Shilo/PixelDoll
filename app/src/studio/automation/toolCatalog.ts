@@ -89,11 +89,19 @@ export function waitsForUser(name: string, input: Record<string, unknown>) {
 	return timeout === 'interactive' || (timeout === 'pickerDelivery' && input.delivery === 'picker');
 }
 
-/** Tools that read referenceZip from the desktop's approved intake folder. */
-const REFERENCE_TOOLS = new Set(['create_character', 'create_state', 'edit_appearance']);
+/** Tools with fields that read a ZIP from the desktop's approved intake folder. */
+const REFERENCE_TOOLS = new Set([
+	'create_character',
+	'create_state',
+	'edit_appearance',
+	'add_move'
+]);
+const INTAKE_FIELDS = new Set(['referenceZip', 'importedMotion', 'frameZip']);
 
 function withoutReferenceZip(tool: CatalogTool): CatalogTool {
-	const { referenceZip: _referenceZip, ...properties } = tool.inputSchema.properties ?? {};
+	const properties = Object.fromEntries(
+		Object.entries(tool.inputSchema.properties ?? {}).filter(([name]) => !INTAKE_FIELDS.has(name))
+	);
 	return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
 }
 

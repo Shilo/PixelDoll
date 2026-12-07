@@ -16,6 +16,7 @@ import {
 } from '../state.svelte.ts';
 import { listZipItems, zipCharacter } from '../itemImporter.svelte.ts';
 import { importableMove, planZipMoves } from '../moveImporter.svelte.ts';
+import { importedMotionOffer } from '../importedMotion.ts';
 import { readZipFiles } from '../zipImport.ts';
 import { ready } from './activity.ts';
 import {
@@ -82,6 +83,23 @@ async function planItems(characterId: string, imported: Parameters<typeof zipCha
 	};
 }
 
+/** A motion row's paid redraw (add_move importedMotion): its estimate, or the facings it lacks a starting view for. */
+function motionRedraw(
+	rec: Awaited<ReturnType<typeof planZipMoves>>['rec'],
+	row: Awaited<ReturnType<typeof planZipMoves>>['plan']['rows'][number],
+	imported: Parameters<typeof planZipMoves>[1]
+): Record<string, Json> {
+	try {
+		const offer = importedMotionOffer(rec.manifest, row, imported.project.manifest.rig.animations);
+		if (!offer) return {};
+		return offer.missing
+			? { redrawBlocked: `No starting view facing ${offer.missing.join(', ')}.` }
+			: { redrawGenerations: Math.ceil(offer.gens) };
+	} catch (error) {
+		return { redrawBlocked: errorText(error).slice(0, 320) };
+	}
+}
+
 async function planClips(characterId: string, imported: Parameters<typeof planZipMoves>[1]) {
 	const { rec, plan } = await planZipMoves(characterId, imported);
 	return {
@@ -94,9 +112,34 @@ async function planClips(characterId: string, imported: Parameters<typeof planZi
 			importable: importableMove(row),
 			importsAs: row.targetName ?? row.targetId,
 			...(row.items.length && { items: row.items }),
-			...(row.left.length && { leftOut: row.left.map(name) })
+			...(row.left.length && { leftOut: row.left.map(name) }),
+			...(row.action === 'motion' && motionRedraw(rec, row, imported))
 		}))
 	};
+}
+
+/** add_move importedMotion: a motion row of a planned ZIP, planned again against the character as saved now. */
+export async function importedMotionRow(
+	args: { characterId: string; fileName: string; archiveSha256: string; clipId: string },
+	signal: AbortSignal
+) {
+	const { characterId, imported } = await readArchive(args, signal);
+	const { rec, plan } = await planZipMoves(characterId, imported);
+	checkAbort(signal);
+	const row = plan.rows.find((candidate) => candidate.id === args.clipId);
+	if (!row)
+		throw new AgentError(
+			`No Move or State “${args.clipId}” in this ZIP. Call plan_import again.`,
+			'not_found'
+		);
+	if (row.action !== 'motion')
+		throw new AgentError(
+			importableMove(row)
+				? `“${args.clipId}” imports free with apply_import.`
+				: `“${args.clipId}” has no motion this character can be redrawn in.`,
+			'invalid'
+		);
+	return { rec, row, clips: imported.project.manifest.rig.animations };
 }
 
 export const assetImportTools: Record<string, ToolHandler> = {
@@ -130,7 +173,7 @@ export const assetImportTools: Record<string, ToolHandler> = {
 				clips: rows,
 				clipCount: plan.rows.length,
 				...(blocked && { blocked: errorText(blocked) }),
-				note: 'add and copy import free. present is here already. motion is another body’s Move, which only Studio redraws (paid).'
+				note: 'add and copy import free. present is here already. motion is another body’s Move: add_move importedMotion redraws this character in it (paid).'
 			}
 		};
 	},
@@ -192,7 +235,7 @@ export const assetImportTools: Record<string, ToolHandler> = {
 					row?.action === 'present'
 						? `“${id}” is already on this character.`
 						: row?.action === 'motion'
-							? `“${id}” is another body’s Move. Only Studio can redraw this character in its motion (paid).`
+							? `“${id}” is another body’s Move. Redraw this character in it with add_move importedMotion (paid).`
 							: `No importable Move or State “${id}” in this ZIP for this character now. Call plan_import again.`,
 					row ? 'invalid' : 'not_found'
 				);

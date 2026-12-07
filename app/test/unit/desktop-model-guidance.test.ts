@@ -56,13 +56,10 @@ test('the instructions point to the overview for everything that is only in Stud
 test('every dry run says it submits nothing, names remote checks and lists Studio-only work', () => {
 	// Each dry run lists only the Studio-only work its kind could be mistaken for.
 	expect(modelGuidance('character', {}, false, {})).not.toHaveProperty('studioOnly');
-	// Paid-attempt review, queue resume, frame edits and queueing behind running moves now have tools
-	// (review_paid_attempt, resume_queue, edit_frame_pixels, add_move and pose_equipment).
+	// Paid-attempt review, queue resume, frame edits, queueing behind running moves and redrawing in an imported Move now
+	// have tools (review_paid_attempt, resume_queue, edit_frame_pixels, add_move and pose_equipment).
 	expect(modelGuidance('equipment', {}, false, {})).not.toHaveProperty('studioOnly');
-	// A move dry run still names the paid redraw in another body's imported Move, which only Studio runs.
-	expect(modelGuidance('move', {}, false, {}).studioOnly).toEqual([
-		expect.stringMatching(/another body’s imported Move/)
-	]);
+	expect(modelGuidance('move', {}, false, {})).not.toHaveProperty('studioOnly');
 	expect(modelGuidance('setup', {}, false, {})).not.toHaveProperty('studioOnly');
 	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation', 'state'];
 	for (const kind of kinds) {

@@ -1,16 +1,17 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { sha256 } from '../../src/lib/image/hash.ts';
-import { assetImportTools } from '../../src/studio/automation/assetImport.ts';
+import { assetImportTools, importedMotionRow } from '../../src/studio/automation/assetImport.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
 
 const mocks = vi.hoisted(() => ({
 	readAgentZip: vi.fn(),
-	readZipFiles: vi.fn(async () => ({ project: { manifest: {} } })),
+	readZipFiles: vi.fn(async () => ({ project: { manifest: { rig: { animations: [] } } } })),
 	listZipItems: vi.fn(),
 	planZipMoves: vi.fn(),
 	importItems: vi.fn(),
 	importMoves: vi.fn(),
 	moveImportBlocked: vi.fn(() => ''),
+	motionOffer: vi.fn(),
 	doc: { id: 'saved', loading: false, error: '' }
 }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key }));
@@ -26,6 +27,7 @@ vi.mock('../../src/studio/moveImporter.svelte.ts', () => ({
 	importableMove: (row: { action: string }) => row.action === 'add' || row.action === 'copy',
 	planZipMoves: mocks.planZipMoves
 }));
+vi.mock('../../src/studio/importedMotion.ts', () => ({ importedMotionOffer: mocks.motionOffer }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: mocks.doc,
 	importItems: mocks.importItems,
@@ -126,7 +128,7 @@ test('apply_import imports only importable rows of the planned bytes into the op
 	});
 	await expect(apply({ kind: 'moves', ids: ['kick'] })).rejects.toMatchObject({
 		code: 'invalid',
-		message: expect.stringMatching(/Only Studio/)
+		message: expect.stringMatching(/add_move importedMotion/)
 	});
 	mocks.doc.id = 'other';
 	await expect(apply({ ids: ['cap'] })).rejects.toMatchObject({ code: 'not_ready' });
@@ -157,4 +159,40 @@ test('apply_import imports only importable rows of the planned bytes into the op
 	});
 	const { rec, plan } = await mocks.planZipMoves.mock.results[0].value;
 	expect(mocks.importMoves).toHaveBeenCalledWith('saved', plan, ['wave'], rec);
+});
+
+test('a motion row is priced for add_move importedMotion, which reads it again from the planned ZIP', async () => {
+	mocks.motionOffer.mockReturnValue({ gens: 11.2 });
+	const moves = await call(plan_import, { kind: 'moves' });
+	expect(moves.data).toMatchObject({
+		clips: [{ id: 'wave' }, { id: 'idle' }, { id: 'kick', redrawGenerations: 12 }]
+	});
+	expect(
+		nextSteps('plan_import', { characterId: 'saved', fileName: 'look.zip' }, moves.data, () => true)
+	).toEqual([
+		expect.objectContaining({ tool: 'apply_import' }),
+		expect.objectContaining({
+			tool: 'add_move',
+			args: {
+				characterId: 'saved',
+				importedMotion: { fileName: 'look.zip', archiveSha256: checksum, clipId: 'kick' },
+				dryRun: true
+			}
+		})
+	]);
+	const motion = (clipId: string) =>
+		importedMotionRow(
+			{ characterId: 'saved', fileName: 'look.zip', archiveSha256: checksum, clipId },
+			signal
+		);
+	await expect(motion('kick')).resolves.toMatchObject({ row: { id: 'kick', action: 'motion' } });
+	await expect(motion('wave')).rejects.toMatchObject({ code: 'invalid' });
+	await expect(motion('gone')).rejects.toMatchObject({ code: 'not_found' });
+	await expect(
+		importedMotionRow(
+			{ characterId: 'saved', fileName: 'look.zip', archiveSha256: 'f'.repeat(64), clipId: 'kick' },
+			signal
+		)
+	).rejects.toMatchObject({ code: 'not_ready' });
+	expect(mocks.importMoves).not.toHaveBeenCalled();
 });

@@ -1851,6 +1851,50 @@
 					},
 					"additionalProperties": false
 				},
+				"frameZip": {
+					"type": "object",
+					"description": "Desktop: start and end frames from images, as Studio’s From device. A ZIP of start/<direction>.png and end/<direction>.png, each a PNG of the exact frame size with transparency. End frames need pixminimax or v3.",
+					"required": ["fileName", "archiveSha256"],
+					"properties": {
+						"fileName": {
+							"type": "string",
+							"description": "ZIP file name in the approved intake folder.",
+							"maxLength": 255
+						},
+						"archiveSha256": {
+							"type": "string",
+							"description": "Lowercase SHA-256 of the ZIP.",
+							"minLength": 64,
+							"maxLength": 64
+						}
+					},
+					"additionalProperties": false
+				},
+				"importedMotion": {
+					"type": "object",
+					"description": "Desktop: redraw this character in a motion row of plan_import kind moves, as Studio’s Use motion (Skeleton V3, every drawn direction). Only with acceptWarnings and the paid fields.",
+					"required": ["fileName", "archiveSha256", "clipId"],
+					"properties": {
+						"fileName": {
+							"type": "string",
+							"description": "ZIP name from plan_import.",
+							"maxLength": 255
+						},
+						"archiveSha256": {
+							"type": "string",
+							"description": "archiveSha256 from plan_import.",
+							"minLength": 64,
+							"maxLength": 64
+						},
+						"clipId": {
+							"type": "string",
+							"description": "The motion row id.",
+							"minLength": 1,
+							"maxLength": 200
+						}
+					},
+					"additionalProperties": false
+				},
 				"directions": {
 					"type": "array",
 					"items": {
@@ -2125,7 +2169,7 @@
 	{
 		"name": "import_pixellab_character",
 		"title": "Import PixelLab character",
-		"description": "Import the body and compatible clips supplied in a public PixelLab character ZIP as a new character. Accepts a UUID or PixelLab creator link. This uses no generations.",
+		"description": "Import a PixelLab character as a new character: the body, its States’ compatible Moves and poses, and, when PixelLab is connected, each imported State’s items (free GETs). Accepts a UUID or PixelLab creator link. dryRun lists its States and what would import without saving. This uses no generations.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2180,6 +2224,40 @@
 						]
 					},
 					"description": "Of directions, those drawn as mirrors of their partner."
+				},
+				"standingStateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "State to stand in (default: the character itself). From states in a dry run."
+				},
+				"moveStateIds": {
+					"type": "array",
+					"minItems": 0,
+					"maxItems": 50,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": "States whose Moves to import (default: every compatible State). [] for none."
+				},
+				"poseStateIds": {
+					"type": "array",
+					"minItems": 0,
+					"maxItems": 50,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": "States to import as poses (default: every compatible State). [] for none."
+				},
+				"dryRun": {
+					"type": "boolean",
+					"description": "List the States and what would import without saving."
 				}
 			},
 			"required": ["pixelLabId"],
@@ -3928,6 +4006,12 @@
 					"minLength": 1,
 					"maxLength": 200
 				},
+				"sourceClipId": {
+					"type": "string",
+					"description": "Move or State to edit from (inspect_character clipIds; default Standing). The dry run reports the clip used.",
+					"minLength": 1,
+					"maxLength": 200
+				},
 				"choice": {
 					"type": "string",
 					"enum": ["underwear", "bare", "custom"],
@@ -4171,7 +4255,7 @@
 	{
 		"name": "plan_import",
 		"title": "Plan a ZIP import",
-		"description": "Desktop only. Read a character or outfit ZIP from the approved folder and list the items, or the Moves and States, the open character can take, with how each imports. Free and changes nothing. Pass archiveSha256 to apply_import.",
+		"description": "Desktop only. Read a character or outfit ZIP from the approved folder and list the items, or the Moves and States, the open character can take, with how each imports. Free and changes nothing. Pass archiveSha256 to apply_import, or with a motion row to add_move importedMotion.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "fileName", "kind"],
@@ -4326,7 +4410,7 @@
 	{
 		"name": "review_stopped_move",
 		"title": "Review stopped Move work",
-		"description": "Review a stopped Move, even while late jobs still run, or a settled equipment run started by this connection. Use the activityId and characterId from get_activity. For a body Move, pass direction from cachedBody to see up to eight frames and use nextFrameOffset for the next page. For pose_equipment, get counts of verified saved frames, saved frames with unverified origin, and missing frames for the receipt's item and Move. Pass a priced direction to narrow frame coverage. The review also counts retained completed POST records across the activity and shows how many match saved provenance on the target item, including replaced sources. Cleanup can reduce these counts, and original cached results may disappear after dismissal. Use inspect_item or render_frames to see the saved artwork. The review sends no provider requests and changes no saved work.",
+		"description": "Review a stopped Move, even while late jobs still run, or a settled equipment run started by this connection. Use the activityId and characterId from get_activity. For a body Move, pass direction from cachedBody to see up to eight frames and use nextFrameOffset for the next page. For pose_equipment, get counts of verified saved frames, saved frames with unverified origin, and missing frames for each item and the Move; with several items, pass itemId for one item by facing. Pass a priced direction to narrow frame coverage. The review also counts retained completed POST records across the activity and shows how many match saved provenance on the target item, including replaced sources. Cleanup can reduce these counts, and original cached results may disappear after dismissal. Use inspect_item or render_frames to see the saved artwork. The review sends no provider requests and changes no saved work.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4339,6 +4423,12 @@
 				"characterId": {
 					"type": "string",
 					"description": "Character id from get_activity.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Equipment only: one item the run posed.",
 					"minLength": 1,
 					"maxLength": 200
 				},
