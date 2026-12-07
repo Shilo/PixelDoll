@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -10,11 +11,21 @@ const child = spawn(executable, [], {
 });
 const pending = new Map();
 let sequence = 0;
-const record = (entry) => appendFileSync(log, JSON.stringify(entry) + "\n");
+const processKey = randomUUID();
+const record = (entry) =>
+  appendFileSync(log, JSON.stringify({ processKey, pid: process.pid, ...entry }) + "\n");
 const lines = (input, output, observe) => {
   createInterface({ input, crlfDelay: Infinity }).on("line", (line) => {
+    if (!line.trim()) return;
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      process.stderr.write("PixelDoll journey proxy ignored a non-JSON line.\n");
+      return;
+    }
     output.write(line + "\n");
-    if (line.trim()) observe(JSON.parse(line));
+    if (message && typeof message === "object") observe(message);
   });
 };
 lines(process.stdin, child.stdin, (message) => {

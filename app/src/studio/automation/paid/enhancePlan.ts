@@ -134,6 +134,11 @@ export async function enhancePlan(input: Args, signal: AbortSignal): Promise<Enh
 		KIND_FIELDS[kind].map((field) => [field, contextFields[field as keyof typeof contextFields]])
 	) as Record<string, JsonSchema>;
 	const args = (input.context ?? {}) as Args;
+	if (typeof args === 'object' && !Array.isArray(args)) {
+		for (const [key, value] of Object.entries(args))
+			if (value !== undefined && !Object.hasOwn(properties, key))
+				throw new AgentError(`context field "${key}" does not apply to kind ${kind}.`);
+	}
 	validate({ type: 'object', properties, additionalProperties: false }, args, 'context');
 	const prompt = text(input.text);
 	if (!prompt) throw new AgentError('Write the prompt to enhance first.');
@@ -219,7 +224,7 @@ export async function enhancePlan(input: Args, signal: AbortSignal): Promise<Enh
 			: undefined;
 		if (selection && !startFrom)
 			throw new AgentError(
-				'Choose a saved source clip and an available cell from inspect_character.'
+				'Choose a saved source clip and an available cell from inspect_character with section moves.'
 			);
 		const zipped =
 			args.frameZip === undefined
@@ -240,7 +245,9 @@ export async function enhancePlan(input: Args, signal: AbortSignal): Promise<Enh
 			? resolveMoveSource(manifest, endSelection, [direction], false, rec.bodyFitting)
 			: undefined;
 		if (endSelection && !endFrom)
-			throw new AgentError('Choose a saved end clip and cell from inspect_character.');
+			throw new AgentError(
+				'Choose a saved end clip and cell from inspect_character with section moves.'
+			);
 		const endView = endSelection && moveReferenceView(manifest, { startFrom: endFrom }, direction);
 		const end = zipped?.end?.base64 ?? (endView && project.images.get(endView.image));
 		if (endSelection && !end) throw new AgentError(`No end frame is saved facing ${direction}.`);
@@ -290,7 +297,7 @@ export async function enhancePlan(input: Args, signal: AbortSignal): Promise<Enh
 	const clip = args.sourceClipId === undefined ? DEFAULT_MOVE : text(args.sourceClipId);
 	const move = manifest.rig.animations.find((entry) => entry.id === clip);
 	if (!move)
-		throw new AgentError(`No clip "${clip}". Read moves in inspect_character.`, 'not_found');
+		throw new AgentError(`No clip "${clip}". Read clips[].id in inspect_character.`, 'not_found');
 	const frame = playbackIndexOf(move, args.frame === undefined ? move.frames[0]?.cell : args.frame);
 	if (frame < 0)
 		throw new AgentError(

@@ -849,19 +849,19 @@ export const freeTools: Record<string, ToolHandler> = {
 		);
 		sections.add('moveReviews', moveReviews, (review) => review);
 		const full = args.detail === 'full' || args.section !== undefined;
-		const rigSetup: Json = !full
-			? { hasMeasuredRig, hasRegistration }
-			: references
-				? {
-						hasMeasuredRig,
-						hasRegistration,
+		const rigSetup: Json = references
+			? {
+					hasMeasuredRig,
+					hasRegistration,
+					...(full && {
 						standingReference: {
 							canonicalClipId: references.canonical?.id ?? null,
 							missingStandingOriginals: references.needsReference,
 							availableChoices: referenceChoices.length
 						}
-					}
-				: null;
+					})
+				}
+			: null;
 		const data: Record<string, Json> = {
 			id: c.id,
 			name: m.name,
@@ -1319,7 +1319,11 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
-		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
+		if (!item)
+			throw new AgentError(
+				'Choose a saved item from inspect_character with section items.',
+				'not_found'
+			);
 		if (itemHandedness(manifest, item) === null)
 			throw new AgentError('Handedness can be set for a saved held Wardrobe item.', 'unsupported');
 		checkAbort(signal);
@@ -1379,7 +1383,11 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
-		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
+		if (!item)
+			throw new AgentError(
+				'Choose a saved item from inspect_character with section items.',
+				'not_found'
+			);
 		const previous = itemFollow(manifest, item);
 		if (!previous)
 			throw new AgentError(
@@ -1434,7 +1442,11 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
-		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
+		if (!item)
+			throw new AgentError(
+				'Choose a saved item from inspect_character with section items.',
+				'not_found'
+			);
 		if (!wardrobeItem(manifest, item))
 			throw new AgentError('Layer order can be adjusted for saved Wardrobe items.', 'unsupported');
 		const clip = manifest.rig.animations.find(({ id }) => id === args.clipId);
@@ -1442,7 +1454,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const slot = manifest.slots.find(({ id }) => id === item.slot);
 		if (!clip || !facing || !slot)
 			throw new AgentError(
-				'Choose an available item, clipId and direction from inspect_character.',
+				'Choose a clip and direction from inspect_character, and an item from section items.',
 				'not_found'
 			);
 		const onlyFacing = args.onlyDirection === true;
@@ -1546,7 +1558,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const before = facing && availableMountSeat(rig, facing);
 		if (!facing || !before)
 			throw new AgentError(
-				'Choose a direction from inspect_character.mountSeatOffsets.',
+				'Choose a direction from mountSeatOffsets in inspect_character with detail full.',
 				'not_found'
 			);
 		const after = { x: Number(args.x), y: Number(args.y) };

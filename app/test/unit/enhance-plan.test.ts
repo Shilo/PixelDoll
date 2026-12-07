@@ -195,16 +195,19 @@ test('refuses arguments Studio would not send', async () => {
 	await refused({ kind: 'item', prompt: 'helmet', characterId, slot: 'wings' }, /slot/i);
 	await refused(
 		{ kind: 'item', prompt: 'helmet', characterId, frame: 0 },
-		/context has unknown property "frame"/
+		/^context field "frame" does not apply to kind item\.$/
 	);
 	await refused({ kind: 'move', prompt: 'wave', characterId, direction: 'north' }, /south/);
 	await refused(
 		{ kind: 'move', prompt: 'wave', characterId, model: 'pro' },
-		/Move model|context.model/
+		/^Choose a Move model: pixminimax, skeleton-v3, v3\.$/
 	);
 	await refused({ kind: 'move', prompt: 'wave', characterId, model: 'v3', frames: 5 }, /frames/);
 	await refused({ kind: 'state', prompt: 'calm', characterId, sourceClipId: 'jump' }, /No clip/);
-	await refused({ kind: 'character', prompt: 'elf', bodySize: 7 }, /body size|context.bodySize/);
+	await refused(
+		{ kind: 'character', prompt: 'elf', bodySize: 7 },
+		/^context\.bodySize must be at least 32$/
+	);
 	await refused(
 		{ kind: 'item', prompt: 'helmet', characterId: 'fixture:demo', slot: 'head' },
 		/demo|copy/i

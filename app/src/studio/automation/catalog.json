@@ -54,7 +54,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Read a character summary. Pass section for paged detail or detail full for all sections. Set images true to render the character.",
+		"description": "Character summary. Pass section for a paged list or detail full for all sections. images true renders the character.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -76,7 +76,7 @@
 						"drafts",
 						"moveReviews"
 					],
-					"description": "Get one list alongside the rig facts, up to 50 entries or the response size limit. Omit for the overview."
+					"description": "Read one list (up to 50 entries or the size limit). Omit for the overview."
 				},
 				"offset": {
 					"type": "integer",
@@ -95,11 +95,11 @@
 				"imageIndex": {
 					"type": "integer",
 					"minimum": 0,
-					"description": "With images true, return only the PNG at this zero-based index in evidence. Omit for all browser sheets or the first MCP sheet."
+					"description": "Zero-based evidence PNG with images true. Default: all browser sheets or the first MCP sheet."
 				},
 				"clipId": {
 					"type": "string",
-					"description": "A Move or State id from inspect_character clipIds. The sheet shows it with images true. Default: the standing pose.",
+					"description": "A Move or State id from inspect_character clips[].id. With images true. Default: standing.",
 					"maxLength": 200
 				},
 				"scale": {
@@ -138,7 +138,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "From inspect_character.",
+					"description": "From inspect_character section items.",
 					"maxLength": 200
 				},
 				"draftId": {
@@ -148,7 +148,7 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "A Move or State id from inspect_character clipIds. Default: the standing pose.",
+					"description": "A Move or State id from inspect_character clips[].id. Default: the standing pose.",
 					"maxLength": 200
 				},
 				"directions": {
@@ -225,7 +225,7 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "A Move or State id from inspect_character clipIds. Omit for the standing pose, or the first move when there is none.",
+					"description": "A Move or State id from inspect_character clips[].id. Omit for the standing pose, or the first move when there is none.",
 					"maxLength": 200
 				},
 				"directions": {
@@ -430,7 +430,7 @@
 	{
 		"name": "get_activity",
 		"title": "Get activity",
-		"description": "Read work, approvals and review outcomes. Pass ids to focus on specific work; waitSeconds waits for an outcome. Full detail includes queue jobs, quotes and session totals.",
+		"description": "Read work, approvals and outcomes. Pass ids to focus. Use detail full for quotes, receipt diagnostics, queue jobs and session totals.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -446,7 +446,7 @@
 				},
 				"waitSeconds": {
 					"type": "integer",
-					"description": "Wait this long for an outcome (default 50). Use 0 for a snapshot.",
+					"description": "Wait for outcomes. Omit to wait up to 50 seconds for specified ids or active work you own. Use 0 for a snapshot.",
 					"minimum": 0,
 					"maximum": 50
 				},
@@ -554,7 +554,7 @@
 	{
 		"name": "wear_items",
 		"title": "Wear or take off individual items",
-		"description": "Wear or take off individual saved items and temporary draft previews on the open character. Read item IDs in inspect_character and draft IDs in get_activity. Recorded in Studio Undo for changes to worn saved items. Change draft previews again with this tool.",
+		"description": "Wear or take off individual saved items and temporary draft previews on the open character. Read item IDs in inspect_character section items and draft IDs in get_activity. Recorded in Studio Undo for changes to worn saved items. Change draft previews again with this tool.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -611,7 +611,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "From inspect_character.",
+					"description": "From inspect_character section items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -664,7 +664,7 @@
 	{
 		"name": "set_item_handedness",
 		"title": "Set item handedness",
-		"description": "Set a saved held Wardrobe item to one-handed or two-handed on the open character. Read twoHanded in inspect_character.items. If the target is worn, a two-handed setting may unequip items in the other hand. Reports saved status and any items unequipped by the edit. Recorded in Studio Undo.",
+		"description": "Set a saved held Wardrobe item to one-handed or two-handed on the open character. Read twoHanded in inspect_character section items. If the target is worn, a two-handed setting may unequip items in the other hand. Reports saved status and any items unequipped by the edit. Recorded in Studio Undo.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "itemId", "twoHanded"],
@@ -676,7 +676,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "From inspect_character.",
+					"description": "From inspect_character section items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -724,7 +724,7 @@
 	{
 		"name": "set_item_follow",
 		"title": "Set how an item follows its joint",
-		"description": "Set how an accepted, fitted Wardrobe item on the open saved character fills missing frames. Read follow in inspect_character.items or inspect_item. A null follow means the item has no editable follow rule. Category uses the category default. Off hides the item in views with missing frames, move follows the joint's position, and turn also follows its angle. Choosing the category default clears the override. Recorded in Studio Undo.",
+		"description": "Set how an accepted, fitted Wardrobe item on the open saved character fills missing frames. Read follow in inspect_character section items or inspect_item. A null follow means the item has no editable follow rule. Category uses the category default. Off hides the item in views with missing frames, move follows the joint's position, and turn also follows its angle. Choosing the category default clears the override. Recorded in Studio Undo.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "itemId", "mode"],
@@ -736,7 +736,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "From inspect_character.",
+					"description": "From inspect_character section items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -772,7 +772,7 @@
 				},
 				"direction": {
 					"type": "string",
-					"description": "A direction from inspect_character mountSeatOffsets.",
+					"description": "A direction from mountSeatOffsets in the full inspect_character result.",
 					"enum": [
 						"south",
 						"south-east",
@@ -861,7 +861,7 @@
 	{
 		"name": "set_color",
 		"title": "Set color",
-		"description": "Recolor a material of the open character by exact palette ramp: a variant it stores, a swatch name, \"#rrggbb\" (the material's new average tone, shading kept. Compare it with its color in inspect_character colors), \"tint:<swatch or #rrggbb>\" (shading kept, hue replaced), or omit variant to restore the material default. A shade such as dark red is no swatch: pass a #rrggbb (for example #7a1c1c) or the nearest swatch (crimson). reset true restores itemId's colors, or all. Recorded in Studio Undo.",
+		"description": "Recolor a material of the open character by exact palette ramp: a variant it stores, a swatch name, \"#rrggbb\" (the material's new average tone, shading kept. Compare it with its color in inspect_character section colors), \"tint:<swatch or #rrggbb>\" (shading kept, hue replaced), or omit variant to restore the material default. A shade such as dark red is no swatch: pass a #rrggbb (for example #7a1c1c) or the nearest swatch (crimson). reset true restores itemId's colors, or all. Recorded in Studio Undo.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -874,7 +874,7 @@
 				},
 				"material": {
 					"type": "string",
-					"description": "Material id from inspect_character colors.",
+					"description": "Material id from inspect_character section colors.",
 					"maxLength": 200
 				},
 				"variant": {
@@ -906,7 +906,7 @@
 	{
 		"name": "wear_outfit",
 		"title": "Wear a saved outfit",
-		"description": "Wear the items and colors from an outfit in inspect_character and take off all draft previews. Recorded in Studio Undo for the saved look. Put previews back with wear_items.",
+		"description": "Wear the items and colors from an outfit (inspect_character section outfits) and take off all draft previews. Recorded in Studio Undo for the saved look. Put previews back with wear_items.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["outfitId", "characterId"],
@@ -1061,7 +1061,7 @@
 				},
 				"outfitId": {
 					"type": "string",
-					"description": "A saved outfit ID from the outfits section of inspect_character.",
+					"description": "A saved outfit ID from inspect_character section outfits.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -1095,7 +1095,7 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Move or State ID from moves in inspect_character.",
+					"description": "Move or State ID from inspect_character section moves.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -1256,19 +1256,19 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "ID from inspect_character items. Omit when editing the character or a clip.",
+					"description": "ID from inspect_character section items. Omit when editing the character or a clip.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Move or State ID from inspect_character moves.",
+					"description": "Move or State ID from inspect_character section moves.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"outfitId": {
 					"type": "string",
-					"description": "Saved outfit id from inspect_character outfits.",
+					"description": "Saved outfit id from inspect_character section outfits.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -1323,7 +1323,7 @@
 				},
 				"frame": {
 					"type": "integer",
-					"description": "Saved frame (cell) number, as render_frames numbers it. For a playback frame, use its cell value from inspect_character.",
+					"description": "Saved frame (cell) number, as render_frames numbers it. For a playback frame, use its cell from inspect_character section moves.",
 					"minimum": 0
 				},
 				"name": {
@@ -1346,7 +1346,7 @@
 	{
 		"name": "undo",
 		"title": "Undo",
-		"description": "Undo the next step in the open character's shared Studio history. Use expectedStepId from inspect_character to require the step you inspected. Use redo to reapply it.",
+		"description": "Undo the next step in the open character's shared Studio history. Use redo to reapply it.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1358,7 +1358,7 @@
 				},
 				"expectedStepId": {
 					"type": "string",
-					"description": "The stepId from inspect_character.history.undo. Omit to undo the latest step.",
+					"description": "Use history.undo.stepId from inspect_character with detail full. Omit to undo the latest step.",
 					"maxLength": 200,
 					"minLength": 1
 				}
@@ -1377,7 +1377,7 @@
 	{
 		"name": "redo",
 		"title": "Redo",
-		"description": "Redo the next step in the open character's shared Studio history. Use expectedStepId from inspect_character to require the step you inspected. Use undo to reverse it again.",
+		"description": "Redo the next step in the open character's shared Studio history. Use undo to reverse it again.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1389,7 +1389,7 @@
 				},
 				"expectedStepId": {
 					"type": "string",
-					"description": "The stepId from inspect_character.history.redo. Omit to redo the latest undone step.",
+					"description": "Use history.redo.stepId from inspect_character with detail full. Omit to redo the latest undone step.",
 					"maxLength": 200,
 					"minLength": 1
 				}
@@ -1637,7 +1637,7 @@
 	{
 		"name": "enhance_prompt",
 		"title": "Enhance a prompt",
-		"description": "Enhance the same text as Studio for a character, item, Move or State. Price with dryRun before starting.",
+		"description": "Paid. Enhance Studio prompt text. Price with dryRun. Start with expectedQuote and the dry run's requestId. Returns enhancedText. Show the rewritten text to the user before using it.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["kind", "text"],
@@ -1645,7 +1645,7 @@
 				"kind": {
 					"type": "string",
 					"enum": ["character", "item", "move", "state"],
-					"description": "Use the corresponding creation tool for field details."
+					"description": "Form: create_character, create_item, add_move or create_state."
 				},
 				"text": {
 					"type": "string",
@@ -1656,7 +1656,7 @@
 				"context": {
 					"type": "object",
 					"additionalProperties": true,
-					"description": "Use creation-tool field names. character: directions, facings, mirrors, camera, bodySize, underwear, traits, model, outline, detail. item: characterId, slot. move: characterId, direction, model, startFrom, endFrom, frameZip, frames, loop. state: characterId, direction, sourceClipId, frame, referenceZip."
+					"description": "Use matching fields from the creation tool. Character: directions or facings with optional mirrors, camera, bodySize in 4 px steps from 32 to 256 (max 168 pro, 128 standard), underwear, traits, model, outline (single color outline, selective outline, lineless), detail (low detail, highly detailed). Outline and detail: v3 or standard. Item: characterId, slot. Move: characterId, direction, model, startFrom, endFrom (same {clip, cell} as startFrom; no end for skeleton-v3), frameZip, frames, loop. State: characterId, direction, sourceClipId, frame, referenceZip. Direction: any drawn facing, e.g. south or north-east; default first drawn."
 				},
 				"dryRun": {
 					"type": "boolean"
@@ -1792,7 +1792,7 @@
 				},
 				"slot": {
 					"type": "string",
-					"description": "Category slot id from inspect_character categories. Held items: main_hand is the right hand (sword, axe, staff); off_hand is the left hand (bow, shield, lantern). A two-handed item goes in the hand that grips it: a great sword in main_hand, a bow in off_hand.",
+					"description": "Category slot id from inspect_character section categories. Held items: main_hand is the right hand (sword, axe, staff); off_hand is the left hand (bow, shield, lantern). A two-handed item goes in the hand that grips it: a great sword in main_hand, a bow in off_hand.",
 					"maxLength": 60
 				},
 				"prompt": {
@@ -1807,7 +1807,7 @@
 				},
 				"color": {
 					"type": "string",
-					"description": "Color hint: a swatch from inspect_character colors.",
+					"description": "Color hint: a swatch from inspect_character section colors.",
 					"maxLength": 40
 				},
 				"model": {
@@ -2006,7 +2006,7 @@
 				},
 				"outfitId": {
 					"type": "string",
-					"description": "Export just this saved outfit from inspect_character without changing what the character wears. Omit to export the full character.",
+					"description": "Export just this saved outfit (inspect_character section outfits) without changing what the character wears. Omit to export the full character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -2114,7 +2114,7 @@
 				},
 				"redraw": {
 					"type": "string",
-					"description": "Id of a saved move to redraw (inspect_character moves).",
+					"description": "Id of a saved move to redraw (inspect_character section moves).",
 					"maxLength": 200
 				},
 				"startFrom": {
@@ -2131,7 +2131,7 @@
 						"cell": {
 							"type": "integer",
 							"minimum": 0,
-							"description": "Saved cell, not playback index."
+							"description": "Saved cell from inspect_character section moves."
 						}
 					},
 					"additionalProperties": false
@@ -3407,6 +3407,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "Defaults to the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3417,7 +3418,7 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "A Move or State id from inspect_character clipIds, or all, all-moves or all-states for a sheet of them. Default: the first move for a GIF, the standing pose for a PNG.",
+					"description": "A Move or State id from inspect_character clips[].id, or all, all-moves or all-states for a sheet of them. Default: the first move for a GIF, the standing pose for a PNG.",
 					"maxLength": 200
 				},
 				"direction": {
@@ -3477,6 +3478,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "Defaults to the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3665,7 +3667,7 @@
 				},
 				"slot": {
 					"type": "string",
-					"description": "Category slot id from inspect_character categories.",
+					"description": "Category slot id from inspect_character section categories.",
 					"minLength": 1,
 					"maxLength": 100
 				},
@@ -4044,7 +4046,7 @@
 				},
 				"frame": {
 					"type": "integer",
-					"description": "Saved frame (cell) number of the source clip, as render_frames numbers it. For a playback frame, use its cell value from inspect_character. Default: the cell of the clip's first playback frame.",
+					"description": "Saved frame (cell) number of the source clip, as render_frames numbers it. For a playback frame, use its cell from inspect_character section moves. Default: the cell of the clip's first playback frame.",
 					"minimum": 0
 				},
 				"dryRun": {
@@ -4389,7 +4391,7 @@
 				},
 				"sourceClipId": {
 					"type": "string",
-					"description": "Move or State to edit from (inspect_character clipIds; default Standing). The dry run reports the clip used.",
+					"description": "Move or State to edit from (inspect_character clips[].id; default Standing). The dry run reports the clip used.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4553,7 +4555,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "From inspect_character.",
+					"description": "From inspect_character section items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4844,7 +4846,7 @@
 	{
 		"name": "edit_item",
 		"title": "Edit item rules",
-		"description": "Free. Set a saved Wardrobe item's layer rules on the open character: hides (slots hidden while it is worn), untuck (tucked slots shown whole under it). Or move it to another slot (alone in its call). Or favorite it on this device. Read hides, untucks, hiddenBy and favorite in inspect_character items. To show a hidden item, set its hider's hides to false. Recorded in Studio Undo for layer and category changes. Set favorite back separately.",
+		"description": "Free. Set a saved Wardrobe item's layer rules on the open character: hides (slots hidden while it is worn), untuck (tucked slots shown whole under it). Or move it to another slot (alone in its call). Or favorite it on this device. Read hides, untucks, hiddenBy and favorite in inspect_character section items. To show a hidden item, set its hider's hides to false. Recorded in Studio Undo for layer and category changes. Set favorite back separately.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "itemId"],
@@ -4856,7 +4858,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "From inspect_character.",
+					"description": "From inspect_character section items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -4898,7 +4900,7 @@
 	{
 		"name": "edit_slot",
 		"title": "Edit categories or move a category to Trash",
-		"description": "Free. Add, edit, show, hide, or move Wardrobe categories. Use action trash to move a custom category and its items to Trash. Read categories in inspect_character. If it has saved items, get user approval before passing their itemCount. With Cloud Sync, PixelDoll also prompts for approval for those items. Recorded in Studio Undo. Use restore_asset_from_trash to recover a category from Trash.",
+		"description": "Free. Add, edit, show, hide, or move Wardrobe categories. Use action trash to move a custom category and its items to Trash. Use inspect_character section categories. If it has saved items, get user approval before passing their itemCount. With Cloud Sync, PixelDoll also prompts for approval for those items. Recorded in Studio Undo. Use restore_asset_from_trash to recover a category from Trash.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "action"],
@@ -5051,7 +5053,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "From inspect_character.",
+					"description": "From inspect_character section items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5095,7 +5097,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "From inspect_character.",
+					"description": "From inspect_character section items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -5130,7 +5132,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "From inspect_character.",
+					"description": "From inspect_character section items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6184,6 +6186,7 @@
 				},
 				"direction": {
 					"type": "string",
+					"description": "Facing of the frame.",
 					"enum": [
 						"south",
 						"south-east",
@@ -6273,6 +6276,7 @@
 				},
 				"direction": {
 					"type": "string",
+					"description": "Facing of the frame.",
 					"enum": [
 						"south",
 						"south-east",
@@ -6407,6 +6411,7 @@
 				},
 				"direction": {
 					"type": "string",
+					"description": "Facing of the frame.",
 					"enum": [
 						"south",
 						"south-east",
@@ -6497,6 +6502,7 @@
 				},
 				"direction": {
 					"type": "string",
+					"description": "Facing of the frame.",
 					"enum": [
 						"south",
 						"south-east",

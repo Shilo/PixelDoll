@@ -479,7 +479,10 @@ function replacedItem(manifest: Manifest, id: unknown, slot: string) {
 		(item) => item.id === id && item.id !== manifest.rig.baseItem && item.status === 'accepted'
 	);
 	if (!item)
-		throw new AgentError('replaces must be a saved item id from inspect_character.', 'not_found');
+		throw new AgentError(
+			'replaces must be a saved item id from inspect_character with section items.',
+			'not_found'
+		);
 	if (item.slot !== slot)
 		throw new AgentError(`replaces needs the new item in the same slot: ${item.slot}.`);
 	return item;
@@ -778,7 +781,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 				'invalid'
 			);
 		throw new AgentError(
-			'Choose a saved source clip and an available cell from inspect_character.'
+			'Choose a saved source clip and an available cell from inspect_character with section moves.'
 		);
 	}
 	const frameImages =
@@ -1385,7 +1388,7 @@ function itemFixOffer(
 function unposedReason(manifest: Manifest, itemId: string, moveId: string) {
 	const item = manifest.items.find(({ id }) => id === itemId);
 	if (!item || !manifest.rig.animations.some(({ id }) => id === moveId))
-		return 'Choose a saved item and move from inspect_character.';
+		return 'Choose a Move from inspect_character and an item from section items.';
 	const gaps = coverageGaps(manifest, item, moveId);
 	// Complete coverage: posing again would not change how it looks, and other paid tools would make new artwork.
 	if (!gaps.size)

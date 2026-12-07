@@ -59,7 +59,7 @@ const ACCEPTS_WARNINGS = new Set(
 	)
 );
 const ITEM_ARGS =
-	"Add slot (a slot id from inspect_character categories) and prompt (the user's description, with colors).";
+	"Add slot (a slot id from inspect_character with section categories) and prompt (the user's description, with colors).";
 const MAX_STEPS = 4;
 export const WAIT_SECONDS = 25;
 const MAX_WAIT_SECONDS = 50;
@@ -339,15 +339,26 @@ function enhanced(input: Data, data: Data): NextStep[] {
 	const tool = str(target?.tool);
 	const field = str(target?.field);
 	if (data.outcome !== 'enhanced' || !text || !tool || !field) return [];
-	const characterId = str(input.characterId);
-	const slot = str(input.slot);
+	const context = isData(input.context) ? input.context : {};
+	// Preserve the target and the saved frames used as references. The creation tools can
+	// have different model limits or require reference artwork for additional facings.
+	const keys =
+		tool === 'create_item'
+			? ['characterId', 'slot']
+			: tool === 'add_move'
+				? ['characterId', 'startFrom']
+				: tool === 'create_state'
+					? ['characterId', 'sourceClipId', 'frame', 'referenceZip']
+					: [];
+	const creationArgs = Object.fromEntries(
+		keys.filter((key) => key in context).map((key) => [key, context[key]])
+	);
 	return [
 		{
 			tool,
-			why: 'If the user wants the enhanced text, price the generation with it. Add the other arguments that tool needs.',
+			why: 'Show the enhanced text to the user. If they want to use it, price the generation. Add any other arguments the tool needs.',
 			args: {
-				...(characterId ? { characterId } : {}),
-				...(tool === 'create_item' && slot ? { slot } : {}),
+				...creationArgs,
 				[field]: text,
 				dryRun: true
 			}
@@ -566,7 +577,7 @@ function stateFitSteps(entry: Data, characterId: string): NextStep[] | undefined
 		return [
 			{
 				...show(characterId, { clipId: stateId }),
-				why: `See the State with the outfit. Worn items that follow a joint show on it; an item whose follow mode is off, or that looks misplaced, needs its own frames: pose_equipment with its itemId (inspect_character items) and moveId ${stateId}, paid.`
+				why: `See the State with the outfit. Worn items that follow a joint show on it; an item whose follow mode is off, or that looks misplaced, needs its own frames: pose_equipment with its itemId (inspect_character with section items) and moveId ${stateId}, paid.`
 			}
 		];
 	if (entry.outcome === 'stopped')
@@ -646,7 +657,7 @@ function paidOptions(data: Data): NextStep[] {
 
 /** One step per settled receipt: what the user reviews or sees next. */
 function activity(data: Data, has: (tool: string) => boolean, delivery?: string): NextStep[] {
-	const work = ((data.activities ?? data.matched ?? data.agentWork ?? []) as Json[]).filter(isData);
+	const work = ((data.matched ?? data.agentWork ?? []) as Json[]).filter(isData);
 	const steps: NextStep[] = [];
 	const moveStopped = isData(data.moveAdmission) && data.moveAdmission.code === 'stopped_work';
 	let clearing = false;
@@ -843,7 +854,7 @@ function movePoses(characterId: string, input: Data, data: Data, delivery?: stri
 			tool: 'pose_equipment',
 			why: items
 				? `Pose the items on the new move in one start: ${items.join(', ')}. Quote the dry run's price to the user. Paid.`
-				: 'Pose the worn items on the new move: itemIds from inspect_character items, in one dry run. Paid.',
+				: 'Pose the worn items on the new move: itemIds from inspect_character with section items, in one dry run. Paid.',
 			args: {
 				characterId,
 				...(items?.length === 1 ? { itemId: items[0] } : items ? { itemIds: items } : {}),
@@ -1346,13 +1357,28 @@ function lookup(tool: string, input: Data, message: string): NextStep | undefine
 	if (!found || found.list === tool) return undefined;
 	const characterId = str(input.characterId);
 	const scoped = ['inspect_character', 'list_try_on_looks', 'list_shared_items'];
+	const sections: Record<string, string> = {
+		itemId: 'items',
+		slot: 'categories',
+		standingClipId: 'rigReferences',
+		outfitId: 'outfits',
+		wear: 'items',
+		takeOff: 'categories',
+		outfit: 'items'
+	};
+	const section = found.list === 'inspect_character' ? sections[found.key] : undefined;
+	const args = {
+		...(characterId && scoped.includes(found.list) && { characterId }),
+		...(section && { section }),
+		...(found.list === 'get_activity' && { waitSeconds: 0 })
+	};
 	return {
 		tool: found.list,
 		why:
 			found.key === 'draftId'
-				? 'Find the draft id under itemDrafts or the item receipt; never derive one from a name.'
+				? 'Find the draft id in activities[].draftId; never derive one from a name.'
 				: `Find a valid ${LOOKED_UP[found.key] ?? found.key} here instead of "${found.value}"; never guess one.`,
-		...(characterId && scoped.includes(found.list) && { args: { characterId } })
+		...(Object.keys(args).length && { args })
 	};
 }
 

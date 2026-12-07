@@ -126,6 +126,34 @@ test('typed refusals lead to a dry run, the new quote or the user reviewing warn
 	expect(step.why).toMatch(/only after they agree, start again with acceptWarnings true/);
 });
 
+test.each([
+	['create_item', { characterId: 'rig-1', slot: 'head' }, { characterId: 'rig-1', slot: 'head' }],
+	[
+		'add_move',
+		{ characterId: 'rig-1', startFrom: { clip: 'walk', cell: 2 }, direction: 'south' },
+		{ characterId: 'rig-1', startFrom: { clip: 'walk', cell: 2 } }
+	],
+	[
+		'create_state',
+		{ characterId: 'rig-1', sourceClipId: 'walk', frame: 0 },
+		{ characterId: 'rig-1', sourceClipId: 'walk', frame: 0 }
+	]
+] as const)('enhance follows up with %s using the target from context', (tool, context, target) => {
+	const steps = nextSteps(
+		'enhance_prompt',
+		{ context },
+		{ outcome: 'enhanced', enhancedText: 'Rewritten prompt', usedFor: { tool, field: 'prompt' } },
+		all
+	);
+	expect(steps).toEqual([
+		{
+			tool,
+			why: expect.stringContaining('Show the enhanced text to the user.'),
+			args: { ...target, prompt: 'Rewritten prompt', dryRun: true }
+		}
+	]);
+});
+
 test('activity outcomes lead to review, the new character or recovery without resending', () => {
 	const data: Json = {
 		stillRunning: false,
@@ -956,7 +984,11 @@ test('a refusal without its own step gets the safe default for its code', () => 
 	expect(
 		refuse('inspect_item', item, new AgentError('No item "hat" on "rig-1".', 'not_found')).next
 	).toEqual([
-		{ tool: 'inspect_character', why: expect.any(String), args: { characterId: 'rig-1' } }
+		{
+			tool: 'inspect_character',
+			why: expect.any(String),
+			args: { characterId: 'rig-1', section: 'items' }
+		}
 	]);
 	expect(
 		refuse(
@@ -964,7 +996,13 @@ test('a refusal without its own step gets the safe default for its code', () => 
 			{ characterId: 'rig-1', draftId: 'hood' },
 			new AgentError('No draft "hood".', 'not_found')
 		).next
-	).toEqual([{ tool: 'get_activity', why: expect.stringContaining('never derive') }]);
+	).toEqual([
+		{
+			tool: 'get_activity',
+			why: 'Find the draft id in activities[].draftId; never derive one from a name.',
+			args: { waitSeconds: 0 }
+		}
+	]);
 	expect(
 		refuse(
 			'inspect_try_on_look',
@@ -988,7 +1026,7 @@ test('a refusal without its own step gets the safe default for its code', () => 
 		{
 			tool: 'inspect_character',
 			why: expect.stringContaining('item or draft id'),
-			args: { characterId: 'k1' }
+			args: { characterId: 'k1', section: 'items' }
 		}
 	]);
 	expect(
@@ -997,7 +1035,13 @@ test('a refusal without its own step gets the safe default for its code', () => 
 			{ characterId: 'k1', outfit: { head: 'bogus', feet: null } },
 			new AgentError('No item "bogus" in slot "head".', 'not_found')
 		).next
-	).toEqual([{ tool: 'inspect_character', why: expect.any(String), args: { characterId: 'k1' } }]);
+	).toEqual([
+		{
+			tool: 'inspect_character',
+			why: expect.any(String),
+			args: { characterId: 'k1', section: 'items' }
+		}
+	]);
 	// A quoted value no input holds gets no step rather than the character lookup.
 	expect(
 		refuse(

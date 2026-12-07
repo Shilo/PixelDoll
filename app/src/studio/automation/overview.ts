@@ -69,7 +69,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('set_color') && {
 			recolor:
-				'inspect_character section colors (owner is the item or body each material colors; items list their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:; for a shade like dark red, a #rrggbb darker than its color) -> render_frames to show it -> save_outfit to keep the look'
+				'inspect_character section colors (owner is the item or body each material colors; section items lists their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:; for a shade like dark red, a #rrggbb darker than its color) -> render_frames to show it -> save_outfit to keep the look'
 		}),
 		...(has('delete_trash_entry') && {
 			trash:
@@ -183,7 +183,12 @@ export async function overview(
 			app: 'PixelDoll',
 			version: __APP_VERSION__,
 			transport,
-			...(transport === 'desktop' ? {} : { guide: GUIDE }),
+			...(transport === 'desktop'
+				? {
+						guide:
+							'Describe only visible images. Accept only with imageDelivery.status delivered. If partial, fetch nextImageIndex; if omitted, ask the user to review in Studio. Recover a lost paid start reply with the same start and requestId. Never re-price to recover or resend an unknown outcome. See topic guide for the full rules.'
+					}
+				: { guide: GUIDE }),
 			connection: {
 				connected,
 				tier: accountTier(app.balance),

@@ -384,9 +384,18 @@ async function resetWire(client) {
 async function wireCalls(client) {
 	const calls = new Map();
 	for (const line of (await readFile(wireFile(client), 'utf8')).trim().split('\n').filter(Boolean)) {
-		const { call, sequence, ...response } = JSON.parse(line);
-		if (call) calls.set(call.sequence, { ...call, isError: null, text: '', images: 0, resultBytes: 0 });
-		else Object.assign(calls.get(sequence), response);
+		let record;
+		try {
+			record = JSON.parse(line);
+		} catch {
+			process.stderr.write('PixelDoll journey ignored a malformed wire record.\n');
+			continue;
+		}
+		if (!record?.processKey) continue;
+		const { call, sequence, processKey, pid, ...response } = record;
+		const key = processKey + ':' + (call?.sequence ?? sequence);
+		if (call) calls.set(key, { ...call, isError: null, text: '', images: 0, resultBytes: 0 });
+		else if (calls.has(key)) Object.assign(calls.get(key), response);
 	}
 	return [...calls.values()];
 }

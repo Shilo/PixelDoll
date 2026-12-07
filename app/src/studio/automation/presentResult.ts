@@ -12,22 +12,48 @@ function budgetSummary(budget: Json | undefined) {
 	return pick(row(budget), 'active remaining expiresAt');
 }
 
+// Outcome and Activity identity already cover these Studio display fields.
+const ACTIVITY_DISPLAY_FIELDS = new Set([
+	'phase',
+	'running',
+	'done',
+	'started',
+	'startedAt',
+	'percent'
+]);
+
 function activitySummary(data: Row): Row {
 	const activities = Array.isArray(data.activities) ? data.activities : [];
+	let moreDetail = false;
+	const summaries = activities.map((value) => {
+		const entry = row(value);
+		const summary = pick(
+			entry,
+			'id activityId kind name label outcome state answer characterId itemId draftId moveId move stateId batchId candidateId targetId error result tool controlAction nextAction stopAction ' +
+				'ownedByThisConnection reportedGenerations reportedUsd mayHaveUnknownCharge chargePending ' +
+				'costUnknown generations usd approxUsd usdBasis carried position queuePosition heldBy stoppedState hasPendingJobs ' +
+				'chargeNote itemOutcomes facingGates keptReviewId stopReason canceledBeforeSubmit ' +
+				'remainingSubmissionsStopped dismissedStoppedMove holdsCharacter slot worn partialResultSaved repairReviewPending'
+		);
+		moreDetail ||= Object.entries(entry).some(
+			([key, value]) =>
+				value != null &&
+				!Object.hasOwn(summary, key) &&
+				!ACTIVITY_DISPLAY_FIELDS.has(key) &&
+				(!Array.isArray(value) || value.length > 0)
+		);
+		// Null explicitly means the state of the outstanding requests is unknown.
+		if (entry.hasPendingJobs === null) summary.hasPendingJobs = null;
+		if (summary.id === summary.activityId) delete summary.id;
+		if (summary.outcome === 'running' && typeof entry.percent === 'number')
+			summary.percent = entry.percent;
+		return summary;
+	});
 	return {
-		activities: activities.map((value) => {
-			const entry = row(value);
-			const summary = pick(
-				entry,
-				'id activityId kind name outcome state answer characterId itemId draftId moveId move stateId batchId candidateId targetId error result tool controlAction nextAction stopAction ' +
-					'ownedByThisConnection reportedGenerations reportedUsd mayHaveUnknownCharge chargePending ' +
-					'costUnknown generations usd approxUsd queuePosition heldBy stoppedState hasPendingJobs'
-			);
-			if (summary.id === summary.activityId) delete summary.id;
-			if (summary.outcome === 'running' && typeof entry.percent === 'number')
-				summary.percent = entry.percent;
-			return summary;
-		}),
+		activities: summaries,
+		...(moreDetail
+			? { moreDetail: 'Use detail full for quotes, draft prompts and recovery diagnostics.' }
+			: {}),
 		...(row(data.budget).active === true && { budget: budgetSummary(data.budget) }),
 		...(data.paused === true && { paused: true }),
 		...(data.tabRole === 'follower' && { tabRole: data.tabRole }),

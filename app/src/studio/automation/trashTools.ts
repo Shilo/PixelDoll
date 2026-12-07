@@ -224,7 +224,7 @@ const trash_wardrobe_item: ToolHandler = async (args, signal, _session, clientNa
 					);
 				if (item.id === manifest.rig.baseItem || item.variantOf)
 					throw new AgentError(
-						`"${itemId}" is not a Wardrobe item. Choose one from inspect_character.`,
+						`"${itemId}" is not a Wardrobe item. Choose one from inspect_character with section items.`,
 						'unsupported'
 					);
 			}

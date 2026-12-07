@@ -49,7 +49,7 @@ export async function zipOptionsFor(
 			const clip = clips.find(({ key, id }) => key === wanted || id === wanted);
 			if (!clip)
 				throw new AgentError(
-					`No Move or State "${wanted}" on this character. Use clipIds from inspect_character.`,
+					`No Move or State "${wanted}" on this character. Use clips[].id from inspect_character.`,
 					'not_found'
 				);
 			return clip.id.toLowerCase();

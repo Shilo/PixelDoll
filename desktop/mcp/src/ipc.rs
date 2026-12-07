@@ -269,10 +269,10 @@ impl Session {
 }
 
 pub(crate) fn catalog_revision(packet: &[u8]) -> u64 {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut hash = DefaultHasher::new();
-    packet.hash(&mut hash);
-    hash.finish()
+    // FNV-1a keeps the revision stable across Rust versions and processes.
+    packet.iter().fold(0xcbf29ce484222325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+    })
 }
 
 /// Observe an existing broker without starting Studio again if the user closes it.
@@ -388,6 +388,31 @@ mod tests {
     use super::*;
     use serde_json::{Value, json};
     use tokio::io::duplex;
+
+    #[test]
+    fn catalog_revision_is_stable_across_the_ipc_round_trip() {
+        assert_eq!(catalog_revision(b"hello"), 0xa430d84680aabd0b);
+        let tool: Tool = serde_json::from_value(json!({
+            "name": "get_activity",
+            "title": "Get activity",
+            "description": "Read work.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"waitSeconds": {"type": "integer", "maximum": 50}}
+            },
+            "annotations": {"readOnlyHint": true},
+            "_meta": {"anthropic/alwaysLoad": true}
+        }))
+        .unwrap();
+        let packet = encode(&Response::Catalog(vec![tool]), CATALOG_LIMIT).unwrap();
+        let decoded: Response = serde_json::from_slice(&packet).unwrap();
+        let reencoded = encode(&decoded, CATALOG_LIMIT).unwrap();
+        assert_eq!(catalog_revision(&packet), catalog_revision(&reencoded));
+        assert_ne!(
+            catalog_revision(&packet),
+            catalog_revision(b"{\"catalog\":[]}")
+        );
+    }
 
     #[tokio::test]
     async fn rejects_oversize_header_without_reading_payload() {

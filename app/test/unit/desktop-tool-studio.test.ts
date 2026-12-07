@@ -282,6 +282,9 @@ test('rig readiness comes from the saved rig even when the prepared body referen
 	await expect(callTool('inspect_character', { detail: 'full' }, signal)).resolves.toMatchObject({
 		data: { rigSetup: null, rigReferences: [] }
 	});
+	await expect(callTool('inspect_character', {}, signal)).resolves.toMatchObject({
+		data: { rigSetup: null }
+	});
 });
 
 test('Play role editing saves one valid clip, rejects missing clips, and restores Automatic', async () => {
@@ -949,10 +952,24 @@ test('overview reports the current budget without reading generation receipts', 
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
 	expect(paidActivity).not.toHaveBeenCalled();
-	expect(result.data).not.toHaveProperty('guide');
+	expect(result.data).toHaveProperty(
+		'guide',
+		expect.stringContaining('Never re-price to recover or resend an unknown outcome.')
+	);
+	expect(result.data).toHaveProperty(
+		'guide',
+		expect.stringContaining('Accept only with imageDelivery.status delivered.')
+	);
 	const signal = new AbortController().signal;
 	await expect(callTool('pixeldoll_overview', { topic: 'dress' }, signal)).resolves.toMatchObject({
 		data: { topic: 'dress', recipe: expect.stringContaining('request_budget') }
+	});
+	await expect(callTool('pixeldoll_overview', { topic: 'recolor' }, signal)).resolves.toEqual({
+		data: {
+			topic: 'recolor',
+			recipe:
+				'inspect_character section colors (owner is the item or body each material colors; section items lists their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:; for a shade like dark red, a #rrggbb darker than its color) -> render_frames to show it -> save_outfit to keep the look'
+		}
 	});
 	await expect(callTool('pixeldoll_overview', { topic: 'guide' }, signal)).resolves.toMatchObject({
 		data: { guide: expect.stringContaining('copy_demo_character') }
@@ -1738,7 +1755,7 @@ test('activity waits through progress and returns one concise entry when work se
 	paidActivity.mockImplementation(async () => ({ agentWork: [receipt], budget: null }));
 	vi.useFakeTimers();
 	try {
-		const args = { ids: [activityId], waitSeconds: 5 };
+		const args = {};
 		const pending = callTool('get_activity', args, new AbortController().signal, 'first');
 		const finished = vi.fn();
 		void pending.then(finished);
@@ -1771,6 +1788,131 @@ test('activity waits through progress and returns one concise entry when work se
 			'first'
 		);
 		expect(full.data).toMatchObject({ agentWork: [{ activityId, quote: 'long quote' }] });
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test('Activity without ids shows Studio drafts but both modes suggest actions only for agent work', async () => {
+	await openDemoFixture();
+	gens.push({
+		draft: { rigId: doc.id, spec: { id: 'studio-draft', slot: 'head' } },
+		input: { name: 'Studio hat', slot: 'head', prompt: 'A tall hat' },
+		phase: 'review'
+	});
+	paidActivity.mockResolvedValue({
+		agentWork: [
+			{
+				activityId: 'paid:own',
+				kind: 'item',
+				outcome: 'review',
+				characterId: doc.id,
+				draftId: 'agent-draft'
+			}
+		],
+		budget: null
+	});
+	const { signal } = new AbortController();
+	const concise = await callTool('get_activity', {}, signal, 'first');
+	const full = await callTool('get_activity', { detail: 'full' }, signal, 'first');
+	const next = [
+		{
+			tool: 'inspect_item',
+			args: { characterId: doc.id, draftId: 'agent-draft' },
+			why: expect.stringContaining('candidateId')
+		}
+	];
+	expect(concise.data).toMatchObject({
+		activities: [{ draftId: 'agent-draft' }, { draftId: 'studio-draft', outcome: 'review' }],
+		next
+	});
+	expect(full.data).toMatchObject({ next });
+});
+
+test('Activity reports a waited-on id that vanishes', async () => {
+	const activityId = 'paid:vanishing';
+	paidActivity
+		.mockResolvedValueOnce({ agentWork: [{ activityId, outcome: 'running' }], budget: null })
+		.mockResolvedValue({ agentWork: [], budget: null });
+	vi.useFakeTimers();
+	try {
+		const { signal } = new AbortController();
+		const pending = callTool('get_activity', { ids: [activityId] }, signal, 'first');
+		await vi.advanceTimersByTimeAsync(1_000);
+		await expect(pending).resolves.toEqual({
+			data: {
+				activities: [{ activityId, outcome: 'not_found' }],
+				changed: true,
+				stillRunning: false
+			}
+		});
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test('concise Activity retains decisions about charges, saved items and fitting failures', async () => {
+	const detail = {
+		activityId: 'paid:fit',
+		kind: 'equipment',
+		outcome: 'stopped',
+		chargePending: true,
+		chargeNote: 'Do not tell the user what it cost yet.',
+		itemOutcomes: [
+			{ itemId: 'hat', outcome: 'saved' },
+			{ itemId: 'boots', outcome: 'stopped' }
+		],
+		facingGates: { south: 'No joints found' },
+		canceledBeforeSubmit: true,
+		keptReviewId: 'review',
+		hasPendingJobs: null
+	};
+	paidActivity.mockResolvedValue({
+		agentWork: [{ ...detail, quote: 'original quote' }],
+		budget: null
+	});
+	const { signal } = new AbortController();
+	const { data } = await callTool(
+		'get_activity',
+		{ ids: [detail.activityId], waitSeconds: 0 },
+		signal,
+		'first'
+	);
+	expect(data).toMatchObject({
+		activities: [detail],
+		moreDetail: 'Use detail full for quotes, draft prompts and recovery diagnostics.'
+	});
+	expect(JSON.stringify(data)).not.toContain('original quote');
+});
+
+test('a plain Activity lookup returns immediately during unrelated Studio work', async () => {
+	const snapshot = queue.snapshot();
+	vi.spyOn(queue, 'snapshot').mockReturnValue({
+		...snapshot,
+		counts: { ...snapshot.counts, running: 1 }
+	});
+	paidActivity.mockResolvedValue({ agentWork: [], budget: null });
+	vi.useFakeTimers();
+	try {
+		const { signal } = new AbortController();
+		const finished = vi.fn();
+		const lookup = callTool('get_activity', {}, signal, 'first').then(finished);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(finished).toHaveBeenCalledExactlyOnceWith({
+			data: {
+				activities: [],
+				stillRunning: true,
+				changed: false,
+				next: [
+					{
+						tool: 'get_activity',
+						why: 'Work is still running. Wait for it here.',
+						args: { waitSeconds: 25 }
+					}
+				]
+			}
+		});
+		await lookup;
 	} finally {
 		vi.useRealTimers();
 	}

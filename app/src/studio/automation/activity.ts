@@ -397,12 +397,19 @@ export const getActivity: ToolHandler = async (args, signal, session) => {
 	// Unlisted queue work (such as a Studio retry) still counts, so stillRunning agrees with jobs.
 	const busy = () =>
 		entries.some(active) || (!ids.length && state.jobs.running + state.jobs.pending > 0);
+	// A plain lookup waits only for this connection's work. Pass ids or an explicit wait to follow other work.
+	const ownWorkOnly = !ids.length && args.waitSeconds === undefined;
+	const ownWork = () => [
+		...state.agentWork.filter((entry) => entry.ownedByThisConnection !== false),
+		...state.interactions
+	];
+	const waiting = () => (ownWorkOnly ? ownWork().some(active) : busy());
 	const current = () =>
-		outcomeRevision(activityEntries(state, ids)) +
+		outcomeRevision(ownWorkOnly ? ownWork() : activityEntries(state, ids)) +
 		JSON.stringify([state.paused, state.moveAdmission]);
 	const initial = current();
 	let changed = false;
-	while (!changed && busy() && Date.now() < until) {
+	while (!changed && waiting() && Date.now() < until) {
 		await pollDelay(Math.min(1000, until - Date.now()), signal);
 		checkAbort(signal);
 		state = await activity(ids, session);
@@ -414,7 +421,12 @@ export const getActivity: ToolHandler = async (args, signal, session) => {
 		data: {
 			...state,
 			...(ids.length ? { matched: entries } : {}),
-			...(args.detail !== 'full' && { activities: activityEntries(state, ids) }),
+			...(args.detail !== 'full' && {
+				activities: [
+					...activityEntries(state, ids),
+					...entries.filter((entry) => entry.outcome === 'not_found')
+				]
+			}),
 			stillRunning: busy(),
 			changed
 		} as Json

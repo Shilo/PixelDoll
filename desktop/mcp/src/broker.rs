@@ -932,7 +932,8 @@ fn current_catalog_revision(state: &Shared, client: Option<&str>) -> Result<u64,
         return Err(RemoteError::Disconnected);
     }
     let catalog = current.catalog.as_ref().ok_or(RemoteError::Disconnected)?;
-    let chat = client.is_some_and(|name| state.chat_clients.contains(name));
+    let chat =
+        client.is_some_and(|name| state.chat_clients.contains(&sanitize_client_name(name)));
     Ok(if chat { catalog.chat_revision } else { catalog.revision })
 }
 

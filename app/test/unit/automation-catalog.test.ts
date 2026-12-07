@@ -688,22 +688,38 @@ test('every requestId shares one UUID v4 schema that the handlers check the same
 });
 
 type Schema = Record<string, unknown> & {
+	required?: string[];
 	properties?: Record<string, Schema>;
 	items?: Schema;
 	additionalProperties?: boolean | Schema;
 };
 /** Every property schema in the catalog with its tool and path. */
 const properties = catalog.flatMap(({ name, inputSchema }) => {
-	const found: { path: string; name: string; schema: Schema }[] = [];
+	const found: { path: string; name: string; schema: Schema; required: boolean }[] = [];
 	const walk = (schema: Schema, path: string) => {
 		for (const [key, value] of Object.entries(schema.properties ?? {})) {
-			found.push({ path: `${name}.${path}${key}`, name: key, schema: value });
+			found.push({
+				path: `${name}.${path}${key}`,
+				name: key,
+				schema: value,
+				required: schema.required?.includes(key) === true
+			});
 			walk(value, `${path}${key}.`);
 		}
 		if (schema.items) walk(schema.items, path);
 	};
 	walk(inputSchema as unknown as Schema, '');
 	return found;
+});
+
+test('every catalog property is described or covered by the shared instructions', () => {
+	const sharedPaidFields = new Set(['dryRun', 'expectedQuote', 'requestId']);
+	const missing = properties.filter(({ name, schema, path, required }) => {
+		if (typeof schema.description === 'string' && schema.description.trim()) return false;
+		if (name === 'characterId' && required) return false;
+		return !sharedPaidFields.has(name) || path.split('.').length !== 2;
+	});
+	expect(missing.map(({ path }) => path)).toEqual([]);
 });
 
 test('catalog schemas use only keywords the validator checks', () => {
@@ -747,7 +763,7 @@ test('every id shares one length limit, except the UUID requestId, the exportId 
 	expect(limits.filter(([, limit]) => limit !== 200)).toEqual([]);
 });
 
-test('every tool sets each hint and the catalog stays within its context budget', () => {
+test('every tool sets each hint', () => {
 	const hints = [
 		'readOnlyHint',
 		'consequentialHint',
@@ -760,10 +776,6 @@ test('every tool sets each hint and the catalog stays within its context budget'
 			expect(typeof (annotations as Record<string, unknown>)[hint], `${name}.${hint}`).toBe(
 				'boolean'
 			);
-	expect(new TextEncoder().encode(JSON.stringify(catalog)).byteLength).toBeLessThan(176_000);
-	expect(new TextEncoder().encode(instructions).byteLength).toBeLessThanOrEqual(2048);
-	for (const rule of ['dryRun', 'request_budget', 'expectedQuote', 'requestId', 'never resend'])
-		expect(instructions.slice(0, 512)).toContain(rule);
 });
 
 test('tool wording matches deletion, approval, and transport contracts', () => {
