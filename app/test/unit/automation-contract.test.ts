@@ -6,6 +6,7 @@ import {
 	planOutfit,
 	playbackIndexOf,
 	tryOnLook,
+	UUID_V4_PATTERN,
 	validate,
 	type JsonSchema
 } from '../../src/studio/automation/contract.ts';
@@ -20,6 +21,15 @@ test('the validator enforces pattern, minItems and uniqueItems', () => {
 	};
 	expect(() => validate(schema, { id: 'abc', directions: ['south', 'east'] })).not.toThrow();
 	expect(() => validate(schema, { id: 'ab1' })).toThrow('input.id has the wrong format');
+	const request = {
+		type: 'object',
+		properties: {
+			requestId: { type: 'string', minLength: 36, maxLength: 36, pattern: UUID_V4_PATTERN }
+		}
+	} satisfies JsonSchema;
+	expect(() => validate(request, { requestId: 'req-1' })).toThrow(
+		'input.requestId must be a random UUID v4, such as the requestId a dry run returns.'
+	);
 	// A pattern matches the whole value only through its anchors, as JSON Schema defines it.
 	expect(() => validate({ type: 'string', pattern: 'b' }, 'abc')).not.toThrow();
 	expect(() => validate(schema, { directions: [] })).toThrow(

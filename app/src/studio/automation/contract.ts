@@ -448,6 +448,11 @@ export function validate(schema: JsonSchema, value: unknown, path = 'input'): vo
 			return;
 		case 'string': {
 			if (typeof value !== 'string') fail('must be a string');
+			// Checked before its length, which a short invented id would fail first with no hint of the format.
+			if (schema.pattern === UUID_V4_PATTERN && !UUID_V4.test(value as string))
+				fail(
+					'must be a random UUID v4, such as the requestId a dry run returns. A dry run needs none.'
+				);
 			const length = [...(value as string)].length;
 			if (schema.minLength !== undefined && length < schema.minLength)
 				fail(`must have at least ${schema.minLength} characters`);
