@@ -58,10 +58,10 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
 		...(has('create_state') && {
-			state: `create_state ${start} until outcome review -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames clipId stateId`
+			state: `create_state ${start} until outcome review (outcome stopped with stoppedState: continue_state ${start} buys the remainingViews, or accept_state withoutViews true) -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames clipId stateId`
 		}),
 		...(has('edit_appearance') && {
-			appearance: `edit_appearance (choice underwear for a paper-doll base, or custom with prompt; itemId for an item) ${start} until outcome review -> review_appearance -> decide_appearance keep candidateId: a new character, or item to wear with set_outfit`
+			appearance: `edit_appearance (choice underwear for a paper-doll base, or custom with prompt; itemId for an item) ${start} until outcome review -> review_appearance -> decide_appearance keep candidateId (acceptPartial true when complete is false): a new character, or item to wear with set_outfit`
 		}),
 		...(has('review_paid_attempt') && {
 			recover: `outcome failed or stopped -> review_paid_attempt -> choose_paid_option optionId: free options and download run at once; a paid one runs ${start}. A stopped Move: review_stopped_move -> resolve_stopped_move keep, reuse_saved_frames or dismiss${has('resume_queue') ? '. Queue paused (get_activity queue.paused): resume_queue' : ''}`

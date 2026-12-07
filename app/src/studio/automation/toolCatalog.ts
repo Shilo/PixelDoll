@@ -75,6 +75,7 @@ const needsSession = new Set([
 	'create_item_variations',
 	'finish_item_variation',
 	'create_state',
+	'continue_state',
 	'fit_state_joints',
 	'edit_appearance',
 	'choose_paid_option'

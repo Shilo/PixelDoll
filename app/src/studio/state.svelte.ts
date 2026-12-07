@@ -6974,11 +6974,22 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 			)
 		)
 	);
+	// An AI app's attempt in several requests knows its batches by request hash (attemptBatchRecords).
+	const batchHashes = new Set(
+		projects.flatMap((value) => [
+			...stateAttempts(value as StoredProject).flatMap((attempt) => attempt.batchHashes ?? []),
+			...Object.values(
+				(value as Partial<StoredProject> | undefined)?.appearanceEdits ?? {}
+			).flatMap((attempt) => attempt.batchHashes ?? [])
+		])
+	);
 	const jobs = await queue.clearFinished(
 		(r) =>
 			!candidates.has(r.id) ||
 			refs.has(r.id) ||
 			(r.tag === 'studio-state' && !!r.activityScope && stateScopes.has(r.activityScope)) ||
+			((r.tag === 'studio-state' || r.tag === 'studio-appearance') &&
+				batchHashes.has(r.requestHash)) ||
 			(r.tag === 'studio-appearance' &&
 				!!r.activityScope &&
 				appearanceScopes.has(r.activityScope)) ||

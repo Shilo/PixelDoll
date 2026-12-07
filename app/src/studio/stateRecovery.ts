@@ -7,17 +7,35 @@ import type { StateAttempt } from './stateGeneration.ts';
 type RecoveryAttempt = {
 	token: StateAttempt['token'];
 	scope?: StateAttempt['scope'];
+	batchHashes?: StateAttempt['batchHashes'];
 	plan: Pick<StateAttempt['plan'], 'endpoint'> & {
 		batches: readonly unknown[];
 		parentId?: string;
 	};
 };
 
-/** A batch's Activity scope: the AI app's paid activity for an attempt it bought (one request), or the attempt's own. */
+/** A batch's Activity scope: the AI app's paid activity for an attempt it bought, or the attempt's own. */
 export const attemptBatchScope = (
 	attempt: Pick<RecoveryAttempt, 'token' | 'scope'>,
 	index: number
 ) => attempt.scope ?? stateBatchScope(attempt.token, index);
+
+/** The records that may be a batch. An AI app's attempt in several requests shares its paid scope across batches (and a
+ *  continuation sends under its own), so its batches are known by the request hashes saved when it started. */
+export function attemptBatchRecords(
+	attempt: Pick<RecoveryAttempt, 'token' | 'scope' | 'batchHashes'>,
+	index: number,
+	ledger: readonly JobRec[]
+) {
+	const hash = attempt.batchHashes?.[index];
+	if (hash) return ledger.filter((entry) => entry.requestHash === hash);
+	const scope = attemptBatchScope(attempt, index);
+	return ledger.filter((entry) => entry.activityScope === scope);
+}
+
+/** Whether any of the attempt's batches is still queued or running. */
+export const attemptLive = (attempt: RecoveryAttempt, ledger: readonly JobRec[]) =>
+	attempt.plan.batches.some((_, index) => attemptBatchRecords(attempt, index, ledger).some(live));
 
 function stateRecoveryBatches(attempt: RecoveryAttempt, ledger: readonly JobRec[]) {
 	const { endpoint, batches } = attempt.plan;
@@ -28,8 +46,7 @@ function stateRecoveryBatches(attempt: RecoveryAttempt, ledger: readonly JobRec[
 	// Batches that ended without results: their facings are missing from review and never resent.
 	const ended: number[] = [];
 	for (const [index] of batches.entries()) {
-		const scope = attemptBatchScope(attempt, index);
-		const matches = ledger.filter((entry) => entry.activityScope === scope);
+		const matches = attemptBatchRecords(attempt, index, ledger);
 		if (!matches.length && !managed) {
 			missing.push(index);
 			continue;
@@ -78,7 +95,8 @@ export function stateContinuationBatches(attempt: ContinuableAttempt, ledger: re
 		: null;
 }
 
-/** Consume the unsent marker only in the transaction that inserts the batch's durable request. */
+/** Consume the unsent marker only in the transaction that inserts the batch's durable request. `scope` is the Activity
+ *  scope the batch is sent under. */
 export function claimStateBatch(
 	project: StoredProject,
 	attempt: StateAttempt,
@@ -86,21 +104,26 @@ export function claimStateBatch(
 	ledger: readonly JobRec[],
 	candidate: JobRec,
 	continuing: boolean,
-	changed: () => Error
+	changed: () => Error,
+	scope = attemptBatchScope(attempt, index)
 ): StoredProject {
 	const pending = project.stateGenerations?.[attempt.token];
 	const continuation = pending?.continuation;
-	const scope = attemptBatchScope(attempt, index);
-	// A receipt in another scope cannot represent this batch in recovery, even if its request is identical.
+	const hash = pending?.batchHashes?.[index];
+	// A receipt in another scope cannot represent this batch in recovery, even if its request is identical. Batches known
+	// by their request hash share a paid scope, so only the hash must be new.
 	if (
 		!pending ||
 		pending.sourceVersion !== attempt.sourceVersion ||
 		pending.plan.endpoint !== candidate.endpoint ||
 		candidate.activityScope !== scope ||
+		(pending.batchHashes && hash !== candidate.requestHash) ||
 		!continuation?.unqueued.includes(index) ||
 		(project.character?.id || undefined) !== continuation.parentId ||
 		ledger.some(
-			(job) => job.activityScope === scope || job.requestHash === candidate.requestHash
+			(job) =>
+				(!pending.batchHashes && job.activityScope === scope) ||
+				job.requestHash === candidate.requestHash
 		) ||
 		(continuing && !stateContinuationBatches(pending, ledger)?.missing.includes(index))
 	)
@@ -131,13 +154,7 @@ export function stateAttemptStatus(
 	attempt: ContinuableAttempt & { source?: unknown },
 	ledger: readonly JobRec[]
 ): StateAttemptStatus {
-	const scopes = new Set(attempt.plan.batches.map((_, index) => attemptBatchScope(attempt, index)));
-	if (
-		ledger.some(
-			(record) => record.activityScope && scopes.has(record.activityScope) && live(record)
-		)
-	)
-		return 'generating';
+	if (attemptLive(attempt, ledger)) return 'generating';
 	return attempt.source && stateReviewBatches(attempt, ledger) ? 'ready' : 'attention';
 }
 
@@ -161,10 +178,7 @@ export function stateProgressOf(
 	const between = saved === 'attention' || !!stateReviewBatches(attempt, ledger)?.unmade.length;
 	const status = run && !run.error && saved !== 'generating' && between ? 'generating' : saved;
 	const done = attempt.plan.batches.filter((_, index) =>
-		ledger.some(
-			(record) =>
-				record.activityScope === attemptBatchScope(attempt, index) && record.state === 'done'
-		)
+		attemptBatchRecords(attempt, index, ledger).some((record) => record.state === 'done')
 	).length;
 	return {
 		status,

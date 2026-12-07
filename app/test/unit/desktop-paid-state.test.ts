@@ -12,6 +12,8 @@ import {
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
 import { stateOutcome } from '../../src/studio/automation/paid/stateOutcome.ts';
+import type { Json } from '../../src/studio/automation/contract.ts';
+import { nextSteps } from '../../src/studio/automation/next.ts';
 
 const fixture = vi.hoisted(() => ({
 	records: new Map<string, unknown>(),
@@ -19,6 +21,8 @@ const fixture = vi.hoisted(() => ({
 	app: { key: 'fake-credential', keyRejected: false, balance: null },
 	prepare: vi.fn(),
 	generate: vi.fn(),
+	quoteContinuation: vi.fn(),
+	continueRun: vi.fn(),
 	referenceFromZip: vi.fn(),
 	authorize: vi.fn(),
 	defaultModel: 'pro',
@@ -69,13 +73,17 @@ vi.mock('../../src/studio/creationSettings.ts', async (importOriginal) => ({
 }));
 vi.mock('../../src/studio/stateGeneration.ts', () => ({
 	prepareState: fixture.prepare,
+	quoteStateContinuation: fixture.quoteContinuation,
 	// Studio's rule (stateModelInput): Pro Flash with a reference drops the prompt and Pixen takes no reference.
 	stateModelInput: (model: string, description: string, reference?: unknown) => ({
 		description: model === 'pro-flash' && reference ? '' : description.trim(),
 		reference: model === 'pixen' ? undefined : reference
 	})
 }));
-vi.mock('../../src/studio/stateJobs.svelte.ts', () => ({ generateState: fixture.generate }));
+vi.mock('../../src/studio/stateJobs.svelte.ts', () => ({
+	generateState: fixture.generate,
+	continueStateRun: fixture.continueRun
+}));
 vi.mock('../../src/studio/stateGenerationSource.ts', () => ({
 	stateGenerationSource: () => ({
 		size: { width: 64, height: 64 },
@@ -97,6 +105,9 @@ vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 		characterTarget: async (args: { characterId?: string }) => ({
 			id: args.characterId,
 			rec: {
+				stateGenerations: (
+					fixture.records.get(args.characterId ?? '') as { stateGenerations?: unknown }
+				)?.stateGenerations,
 				manifest: {
 					name: 'Ranger',
 					rig: { animations: [{ id: 'default', frames: [{ cell: 0, ms: 100 }] }] }
@@ -112,7 +123,7 @@ const facings = ['south', 'east', 'north'];
 const quotes: Record<string, { endpoint: string; batches: number; min: number; max: number }> = {
 	pro: { endpoint: '/create-character-state', batches: 1, min: 10, max: 20 },
 	'pro-flash': { endpoint: '/edit-image-pro-flash', batches: 1, min: 6, max: 6 },
-	pixen: { endpoint: '/edit-image-pixen', batches: 2, min: 2, max: 2 }
+	pixen: { endpoint: '/edit-image-pixen', batches: 2, min: 2, max: 4 }
 };
 function prepared(model: string, sourceVersion = 'source-1') {
 	const { endpoint, batches, min, max } = quotes[model];
@@ -231,11 +242,8 @@ test('a dry run prices every State model with the picker copy and explains the d
 					eligible: true,
 					generations: 6
 				}),
-				expect.objectContaining({
-					id: 'pixen',
-					eligible: false,
-					ineligibleReason: expect.stringMatching(/Pixen needs 2 separate requests/)
-				})
+				// Several requests are bought under one quote, as Studio's single approval does.
+				expect.objectContaining({ id: 'pixen', eligible: true, generations: 4 })
 			]
 		}
 	});
@@ -256,22 +264,162 @@ test('a dry run prices every State model with the picker copy and explains the d
 	expect(fixture.records.size).toBe(0);
 });
 
-test('a model that needs several requests is refused with a correction, before any spend', async () => {
-	const { data } = await create({ dryRun: true, model: 'pixen' });
-	const correction = {
-		model: 'pro',
-		retry: { ...args, model: 'pro', dryRun: true }
+/** Studio's saved attempt after a Pixen State's first request finished and the run stopped before the second. */
+function stoppedRecord(scope: string) {
+	return {
+		manifest: { items: [], rig: { animations: [] } },
+		stateGenerations: {
+			t: {
+				token: 't',
+				id: 'angry',
+				scope,
+				batchHashes: ['hash-0', 'hash-1'],
+				source: { clip: 'default', frame: 0 },
+				plan: {
+					endpoint: '/edit-image-pixen',
+					batches: [{ facingIds: ['south'] }, { facingIds: ['east', 'north'] }]
+				},
+				continuation: { unqueued: [1] }
+			}
+		}
 	};
-	expect(data).toMatchObject({
-		started: false,
-		eligible: false,
-		model: 'pixen',
-		correction,
-		modelGuidance: { selection: { eligible: false, default: { source: 'explicit' }, correction } }
+}
+
+test('a State in several requests is bought under one quote and refunds what a stopped run did not spend', async () => {
+	await approve();
+	const { data: dry } = await create({ dryRun: true, model: 'pixen' });
+	expect(dry).toMatchObject({ model: 'pixen', requests: 2, maxGenerations: 4 });
+	let stop!: (error: Error) => void;
+	fixture.generate.mockResolvedValue({
+		token: 't',
+		finished: new Promise<void>((_, reject) => (stop = reject))
 	});
-	const start = await create({ model: 'pixen', expectedQuote: 'f'.repeat(64) });
-	expect(start.data).toMatchObject({ started: false, eligible: false });
-	expect(fixture.generate).not.toHaveBeenCalled();
+	const first = await create({ model: 'pixen', expectedQuote: (dry as { quote: string }).quote });
+	expect(first.data).toMatchObject({ started: true, kind: 'state', requests: 2 });
+	const { activityId } = first.data as { activityId: string };
+	await vi.waitFor(() => expect(fixture.generate).toHaveBeenCalledTimes(1));
+	expect(fixture.generate.mock.calls[0][0]).toMatchObject({ model: 'pixen', scope: activityId });
+
+	// The first request finished (2 generations); the run stopped before it sent the second.
+	fixture.records.set(characterId, stoppedRecord(activityId));
+	fixture.jobs = [
+		{
+			activityScope: activityId,
+			requestHash: 'hash-0',
+			tag: 'studio-state',
+			method: 'POST',
+			endpoint: '/edit-image-pixen',
+			state: 'done',
+			submittedAt: 1,
+			gens: 2,
+			usd: 0,
+			jobs: []
+		}
+	];
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	stop(new Error('PixelLab stopped the run.'));
+	await vi.waitFor(async () =>
+		expect((await paidActivity('client-a', [activityId])).agentWork).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					activityId,
+					outcome: 'stopped',
+					stoppedState: {
+						keptViews: ['south'],
+						remainingViews: ['east', 'north'],
+						continuable: true
+					},
+					reportedGenerations: 2
+				})
+			])
+		)
+	);
+	// The budget reserved all 4 and keeps only the 2 charged.
+	const activity = await paidActivity('client-a', [activityId]);
+	expect(activity.budget).toMatchObject({ remaining: 48 });
+	// get_activity points to continue_state, not to a warning against resending.
+	expect(nextSteps('get_activity', {}, activity as unknown as Json, () => true)).toEqual([
+		expect.objectContaining({
+			tool: 'continue_state',
+			args: { characterId, stateId: 'angry', dryRun: true }
+		})
+	]);
+});
+
+test('continue_state prices the unsent views, starts under its own receipt and replays a repeated requestId', async () => {
+	await approve();
+	let stop!: (error: Error) => void;
+	fixture.generate.mockResolvedValue({
+		token: 't',
+		finished: new Promise<void>((_, reject) => (stop = reject))
+	});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const first = await create({ model: 'pixen' });
+	const original = (first.data as { activityId: string }).activityId;
+	fixture.records.set(characterId, stoppedRecord(original));
+	fixture.jobs = [
+		{
+			activityScope: original,
+			requestHash: 'hash-0',
+			tag: 'studio-state',
+			method: 'POST',
+			endpoint: '/edit-image-pixen',
+			state: 'done',
+			gens: 2,
+			usd: 0,
+			jobs: []
+		}
+	];
+	stop(new Error('PixelLab stopped the run.'));
+	await vi.waitFor(async () =>
+		expect((await paidActivity('client-a', [original])).agentWork).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ activityId: original, outcome: 'stopped' })
+			])
+		)
+	);
+	const quote = {
+		projectId: characterId,
+		token: 't',
+		keyRevision: 0,
+		missing: [1],
+		keptViews: 1,
+		remainingViews: 2,
+		cost: { kind: 'fixed', minGenerations: 2, maxGenerations: 2 }
+	};
+	fixture.quoteContinuation.mockReset().mockResolvedValue(quote);
+	fixture.continueRun.mockReset().mockResolvedValue(undefined);
+	const proceed = (extra: Record<string, unknown>, session = 'client-a') =>
+		paidTools.continue_state({ characterId, stateId: 'angry', ...extra }, signal(), session);
+
+	const { data: dry } = await proceed({ dryRun: true });
+	expect(dry).toMatchObject({
+		dryRun: true,
+		stateId: 'angry',
+		continuation: true,
+		keptViews: ['south'],
+		remainingViews: ['east', 'north'],
+		requests: 1,
+		maxGenerations: 2,
+		quote: expect.stringMatching(/^[0-9a-f]{64}$/),
+		requestId: expect.any(String)
+	});
+	expect(fixture.quoteContinuation).toHaveBeenCalledWith(characterId, 't');
+	// Only the connection that started the State may continue it.
+	await expect(proceed({ dryRun: true }, 'client-b')).rejects.toThrow(/another connection started/);
+
+	const { quote: expectedQuote, requestId } = dry as { quote: string; requestId: string };
+	await expect(proceed({ requestId: 'not-a-uuid', expectedQuote })).rejects.toThrow(/UUID v4/);
+	const started = await proceed({ expectedQuote, requestId });
+	expect(started.data).toMatchObject({ started: true, kind: 'state', continuation: true });
+	const { activityId } = started.data as { activityId: string };
+	expect(activityId).not.toBe(original);
+	await vi.waitFor(() =>
+		expect(fixture.continueRun).toHaveBeenCalledWith(quote, 'angry', activityId)
+	);
+	const again = await proceed({ expectedQuote, requestId });
+	expect(again.data).toMatchObject({ activityId, repeated: true });
+	expect(fixture.continueRun).toHaveBeenCalledTimes(1);
 });
 
 test('a reference ZIP is sent as Studio sends it and makes the prompt optional, except for Pixen', async () => {

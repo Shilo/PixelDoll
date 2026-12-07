@@ -1,5 +1,5 @@
-// Edited copies of the base body or an item (Studio's "Make copy with new look"): one priced request, reviewed before it is
-// saved as a new character or item. Studio's own appearance-edit code quotes, sends, reads, saves and discards.
+// Edited copies of the base body or an item (Studio's "Make copy with new look"): one quote for every request it needs,
+// reviewed before it is saved as a new character or item. Studio's own appearance-edit code quotes, sends, reads, saves and discards.
 import { t } from 'svelte-whisper';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import type { ImageReference } from '../../../lib/image/reference.ts';
@@ -84,12 +84,8 @@ async function price(
 	try {
 		const plan = await quoteAppearance(source, model, reference);
 		if (!plan) return { model, reason: `${name} cannot edit these views at their current size.` };
-		// One approval fences one request, as for States: a split edit could be left half bought.
-		if (plan.batches.length !== 1)
-			return {
-				model,
-				reason: `${name} needs ${plan.batches.length} separate requests for these views. AI apps can buy an edit made in one request; use another model, or Studio.`
-			};
+		// One approval reserves every request. An edit that stops early can still be kept, with the original art in the
+		// directions it did not draw (decide_appearance acceptPartial), as in Studio.
 		return { model, plan };
 	} catch (error) {
 		if (!(error instanceof LocalizedError)) throw error;
@@ -191,7 +187,10 @@ export async function appearancePlan(args: Args, signal: AbortSignal): Promise<P
 			steps: [
 				{
 					model: modelChoice('look', chosen).model,
-					role: 'Edits every drawn facing of the source frame in one request.'
+					role:
+						plan.batches.length > 1
+							? `Edits every drawn facing of the source frame in ${plan.batches.length} requests; the budget reserves them all and keeps only what is charged.`
+							: 'Edits every drawn facing of the source frame in one request.'
 				}
 			],
 			defaultSource,
@@ -214,6 +213,7 @@ export async function appearancePlan(args: Args, signal: AbortSignal): Promise<P
 				model: chosen,
 				endpoint: plan.endpoint,
 				directions: plan.batches.flatMap(({ facingIds }) => [...facingIds]),
+				requests: plan.batches.length,
 				minGenerations: plan.cost.minGenerations,
 				generations: plan.cost.maxGenerations,
 				priceKind: plan.cost.kind,
@@ -318,8 +318,10 @@ const review_appearance: ToolHandler = async (args, signal, session) => {
 		description: attempt.description,
 		savesAs: attempt.target.itemId ? 'new item' : 'new character',
 		editedDirections: [...edited],
+		// An edit that stopped early or lost a view: keeping it needs acceptPartial.
+		complete: review.complete,
 		// Facings without a usable edit keep the original artwork in the copy.
-		keptDirections: (current?.views ?? []).flatMap(({ direction }) =>
+		keptOriginalDirections: (current?.views ?? []).flatMap(({ direction }) =>
 			edited.has(direction) ? [] : [direction]
 		),
 		sourceChanged: !current,
@@ -384,6 +386,11 @@ const decide_appearance: ToolHandler = async (args, signal, session) => {
 		throw new AgentError(
 			'This edit changed or has no views to keep. Look at it again with review_appearance first.',
 			'busy'
+		);
+	if (!review.complete && args.acceptPartial !== true)
+		throw new AgentError(
+			'This edit is incomplete: the directions it did not draw keep the original art (review_appearance keptOriginalDirections). Tell the user, then keep it with acceptPartial true, or discard it.',
+			'invalid'
 		);
 	checkAbort(signal);
 	const saved = await saveAppearance(attempt, review, t('appearance.editedSuffix')).catch(

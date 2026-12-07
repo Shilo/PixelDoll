@@ -3532,7 +3532,7 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. Then review_state, and accept_state or discard_state. Its price leaves out the joint measurement Studio adds on save: after accept_state, price it with fit_state_joints. Its warnings are notes and never block; there is no acceptWarnings.",
+		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. A large or 8-direction character may need several requests under one quote; a run that stops early ends stopped with stoppedState: continue_state prices the rest. Then review_state, and accept_state or discard_state. Its price leaves out the joint measurement Studio adds on save: after accept_state, price it with fit_state_joints. Its warnings are notes and never block; there is no acceptWarnings.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3618,9 +3618,57 @@
 		}
 	},
 	{
+		"name": "continue_state",
+		"title": "Finish a stopped State",
+		"description": "Paid. Buy the views a State from create_state never sent after its run stopped (outcome stopped, stoppedState.remainingViews), as Studio's Generate remaining does. Views that came back are kept, and a request that stopped or failed is never resent. Needs the PixelLab account that started it. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"stateId": {
+					"type": "string",
+					"description": "stateId from create_state.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"dryRun": {
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+				},
+				"expectedQuote": {
+					"type": "string",
+					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
+					"minLength": 64,
+					"maxLength": 64
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				}
+			},
+			"required": ["characterId", "stateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
 		"name": "review_state",
 		"title": "Review a generated State",
-		"description": "Show a State from create_state beside its source frame, per direction, with the candidateId accept_state needs. Free and read-only. A State an earlier connection started needs request_operation_control first.",
+		"description": "Show a State from create_state beside its source frame, per direction, with the candidateId accept_state needs. Free and read-only. A State that stopped early lists its unsent views in unmade. A State an earlier connection started needs request_operation_control first.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3864,7 +3912,7 @@
 	{
 		"name": "edit_appearance",
 		"title": "Edit the body or an item as a copy",
-		"description": "Paid. Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. dryRun prices each model in modelGuidance.options; then request_budget, start with expectedQuote and the dry run's requestId, and get_activity until review. Then review_appearance and decide_appearance.",
+		"description": "Paid. Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. dryRun prices each model in modelGuidance.options; then request_budget, start with expectedQuote and the dry run's requestId, and get_activity until review. A large edit may take several requests under one quote. Then review_appearance and decide_appearance.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3946,7 +3994,7 @@
 	{
 		"name": "review_appearance",
 		"title": "Review an edited copy",
-		"description": "Show an edit from edit_appearance beside the original, per direction, with the candidateId decide_appearance needs. Free and read-only.",
+		"description": "Show an edit from edit_appearance beside the original, per direction, with the candidateId decide_appearance needs. Free and read-only. complete false: keeping it needs acceptPartial, and keptOriginalDirections keep the original art.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4009,6 +4057,10 @@
 					"description": "For keep: candidateId from review_appearance.",
 					"minLength": 64,
 					"maxLength": 200
+				},
+				"acceptPartial": {
+					"type": "boolean",
+					"description": "For keep when review_appearance says complete false: keep the original art in keptOriginalDirections."
 				}
 			},
 			"required": ["characterId", "decision"],

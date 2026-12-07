@@ -10,12 +10,24 @@ import {
 import { MODEL_NAMES, pickerOption } from '../../modelPickerOptions.ts';
 import { stateId } from '../../moveActions.svelte.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
-import { prepareState, stateModelInput, type PreparedState } from '../../stateGeneration.ts';
+import { queue } from '../../../lib/pixellab/queue.ts';
+import { get } from '../../../lib/store/db.ts';
+import type { StoredProject } from '../../../lib/store/project.ts';
+import {
+	prepareState,
+	quoteStateContinuation,
+	stateModelInput,
+	type PreparedState,
+	type StateAttempt,
+	type StateContinuationQuote
+} from '../../stateGeneration.ts';
 import type { StateGenerationModel } from '../../stateGenerationPlan.ts';
 import { stateGenerationSource, type StateSourceFrame } from '../../stateGenerationSource.ts';
-import { generateState } from '../../stateJobs.svelte.ts';
+import { continueStateRun, generateState } from '../../stateJobs.svelte.ts';
+import { stateAttempts } from '../../stateRecovery.ts';
 import { AgentError, notOpenCharacter, playbackIndexOf, type Json } from '../contract.ts';
 import { modelChoice, modelSelection, retryArgs } from './modelGuidance.ts';
+import { stoppedStateViews } from './stateOutcome.ts';
 import { changed, characterTarget, referenceFromZip, text, type Planned } from './plans.ts';
 
 /** Studio's State reference picker fits images within this size. */
@@ -88,14 +100,9 @@ async function price(
 			false,
 			false
 		);
-		const requests = prepared.plan?.batches.length ?? 0;
-		// One approval fences one request: a State split into several could be left half bought, and Studio buys the rest
-		// as a separately priced continuation.
-		if (!prepared.plan || requests !== 1)
-			return {
-				model,
-				reason: `${name} needs ${requests} separate requests for this character's size and facings. AI apps can buy a State made in one request; use another model, or Studio.`
-			};
+		if (!prepared.plan) return { model, reason: `${name} cannot draw this State.` };
+		// One approval reserves every request; a run that stops early keeps what came back, and continue_state prices the
+		// rest, as Studio's Generate remaining does.
 		return { model, prepared: { ...prepared, plan: prepared.plan } };
 	} catch (error) {
 		if (!(error instanceof LocalizedError)) throw error;
@@ -105,7 +112,8 @@ async function price(
 	}
 }
 
-/** A new State drawn from a saved frame: one priced request, reviewed before it is saved (review_state, accept_state). */
+/** A new State drawn from a saved frame in one or more requests under one quote, reviewed before it is saved
+ *  (review_state, accept_state). */
 export async function statePlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	// Studio prices and admits States against the open character only.
@@ -212,7 +220,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 			steps: [
 				{
 					model: modelName(chosen),
-					role: ENDPOINT_ROLES[plan.endpoint] ?? 'Edits the source frame.'
+					role: `${ENDPOINT_ROLES[plan.endpoint] ?? 'Edits the source frame.'}${plan.batches.length > 1 ? ` Split into ${plan.batches.length} requests for this size; the budget reserves them all and keeps only what is charged.` : ''}`
 				}
 			],
 			defaultSource,
@@ -240,6 +248,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 				model: chosen,
 				endpoint: plan.endpoint,
 				directions,
+				requests: plan.batches.length,
 				minGenerations: cost.minGenerations,
 				generations: cost.maxGenerations,
 				priceKind: cost.kind,
@@ -259,6 +268,95 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 				// Studio checks the plan and price again before it sends; the attempt carries this activity as its scope.
 				const { finished } = await generateState({ ...prepared, scope: receipt.activityId }, false);
 				await finished;
+			}
+		}
+	};
+}
+
+/** A paid State this connection's create_state bought, still unsaved, by name. */
+function pausedAttempt(rec: { stateGenerations?: Record<string, StateAttempt> }, stateId: string) {
+	const attempt = stateAttempts(rec).find(({ id }) => id === stateId);
+	if (!attempt)
+		throw new AgentError(
+			`No unsaved State "${stateId}" on this character. Check get_activity: a saved State is listed by inspect_character.`,
+			'not_found'
+		);
+	if (!attempt.scope)
+		throw new AgentError(
+			'This State was started in Studio. Ask the user to use Generate remaining in Studio.',
+			'unsupported'
+		);
+	return attempt;
+}
+
+/** Only the connection that started a State may continue it. A start whose State is already saved replays its receipt. */
+export async function requireStateOwner(args: Args, session?: string) {
+	const record = await get<StoredProject>('projects', text(args.characterId));
+	const attempt = stateAttempts(record).find(({ id }) => id === text(args.stateId));
+	if (!attempt?.scope) return;
+	const { requireDraftOwner } = await import('./index.ts');
+	await requireDraftOwner(attempt.scope, session);
+}
+
+function continuationRefusal(error: LocalizedError) {
+	const key = error.translation.key;
+	if (key === 'stateGeneration.continueAccount') return new AgentError(error.message, 'needs_user');
+	if (key === 'stateGeneration.changed') return changed();
+	if (key === 'stateGeneration.unfinished')
+		return new AgentError(
+			'This State has no unsent views to buy, or a request is still running. Follow get_activity; when it settles, review_state or discard_state it.',
+			'not_ready'
+		);
+	return new AgentError(error.message, 'unsupported');
+}
+
+/** continue_state: Studio's Generate remaining. Buys only the batches a stopped State never sent, under its own quote;
+ *  one that stopped or failed is never resent. */
+export async function continueStatePlan(args: Args): Promise<Planned> {
+	const { id: characterId, rec } = await characterTarget(args);
+	if (openingProjectId()) throw changed();
+	if (doc.id !== characterId) throw notOpenCharacter(characterId);
+	const stateId = text(args.stateId);
+	const attempt = pausedAttempt(rec, stateId);
+	let quote: StateContinuationQuote;
+	try {
+		quote = await quoteStateContinuation(characterId, attempt.token);
+	} catch (error) {
+		if (error instanceof LocalizedError) throw continuationRefusal(error);
+		throw error;
+	}
+	const views = stoppedStateViews(rec, attempt.scope!, stateId, queue.snapshot().jobs);
+	const remainingViews = quote.missing.flatMap((index) => [
+		...attempt.plan.batches[index].facingIds
+	]);
+	return {
+		plan: {
+			kind: 'state',
+			characterId,
+			name: stateId,
+			purpose: message('desktop.generationPurpose.state', {
+				character: rec.manifest.name,
+				state: stateId
+			}),
+			targetId: stateId,
+			maximum: quote.cost.maxGenerations,
+			checks: 0,
+			tier: 0,
+			price: {
+				stateId,
+				continuation: true,
+				endpoint: attempt.plan.endpoint,
+				keptViews: views?.keptViews ?? [],
+				remainingViews,
+				requests: quote.missing.length,
+				minGenerations: quote.cost.minGenerations,
+				generations: quote.cost.maxGenerations,
+				priceKind: quote.cost.kind
+			},
+			binding: { characterId, stateId, quote },
+			async start({ receipt }) {
+				// Studio checks the remaining batches and price again under the State's lock before it sends.
+				await continueStateRun(quote, stateId, receipt.activityId);
 			}
 		}
 	};

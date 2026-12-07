@@ -88,7 +88,7 @@ import {
 } from './plans.ts';
 import { accountUsd, modelGuidance, usdFields } from './modelGuidance.ts';
 import { planQuote } from './quote.ts';
-import { stateFitOutcome, stateOutcome } from './stateOutcome.ts';
+import { stateFitOutcome, stateOutcome, stoppedStateViews } from './stateOutcome.ts';
 
 import {
 	AutomaticGrant,
@@ -540,15 +540,19 @@ async function observed(
 	const body = m?.items.find((item) => item.id === m.rig.baseItem);
 	const recorded = (source: Provenance) => provenanceRecorded(jobs, source);
 	const directions = (receipt.price.directions ?? []) as DirectionName[];
+	// A State's batches can be billed to its start and its continue_state starts, so it reads every job.
+	const continued = receipt.price.continuation === true;
+	const ledger = kind === 'state' ? queue.snapshot().jobs : jobs;
 	const state =
 		kind === 'state'
 			? stateOutcome(
 					rec,
 					activityId,
 					receipt.targetId,
-					jobs,
+					ledger,
 					active.has(activityId),
-					receipt.outcome
+					receipt.outcome,
+					continued
 				)
 			: kind === 'stateFit'
 				? stateFitOutcome(rec, receipt.targetId, directions, jobs, active.has(activityId))
@@ -660,11 +664,17 @@ async function observed(
 		outcome = jobs.length ? 'running' : outcome;
 	else if (outcome === 'review') outcome = 'discarded';
 	else if (finishedHere || outcome === 'queued' || outcome === 'running') outcome = 'stopped';
+	const stoppedState =
+		kind === 'state' && outcome === 'stopped'
+			? stoppedStateViews(rec, activityId, receipt.targetId, ledger, continued)
+			: undefined;
 	return {
 		...receipt,
 		targetId,
 		outcome,
 		...charge,
+		// What a State that stopped kept, and the views continue_state can still buy. Read each time, never stored.
+		...(stoppedState && { stoppedState }),
 		// Several items fitted in one start: what became of each, so a stopped run names the items still to fit.
 		...(equipment &&
 			fitted.length > 1 && {
@@ -750,9 +760,13 @@ async function refreshReceipt(
 			reportedGenerations,
 			mayHaveUnknownCharge
 		});
-		// Per-item outcomes are read from the saved artwork each time, never stored.
-		return saved && 'itemOutcomes' in updated
-			? { ...saved, itemOutcomes: updated.itemOutcomes }
+		// Per-item outcomes and a stopped State's views are read each time, never stored.
+		return saved && ('itemOutcomes' in updated || 'stoppedState' in updated)
+			? {
+					...saved,
+					...('itemOutcomes' in updated && { itemOutcomes: updated.itemOutcomes }),
+					...('stoppedState' in updated && { stoppedState: updated.stoppedState })
+				}
 			: saved;
 	}
 	return updated;
@@ -2229,6 +2243,11 @@ export const paidTools = {
 	create_state: handler('state', async (args, signal) =>
 		(await import('./statePlans.ts')).statePlan(args, signal)
 	),
+	async continue_state(args, signal, session) {
+		const plans = await import('./statePlans.ts');
+		await plans.requireStateOwner(args, session);
+		return handler('state', plans.continueStatePlan, 'continue_state')(args, signal, session);
+	},
 	fit_state_joints: handler('stateFit', async (args) =>
 		(await import('./stateFitPlan.ts')).stateFitPlan(args)
 	),

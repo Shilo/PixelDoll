@@ -6,7 +6,7 @@ import type { ImageReference } from '../lib/image/reference.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 import { localizedPlanRestriction, planRestriction } from '../lib/pixellab/plans.ts';
-import { live, type JobRec } from '../lib/pixellab/queue.ts';
+import { live, requestIdentity, type JobRec } from '../lib/pixellab/queue.ts';
 import { cellHash } from '../lib/rig/rig.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import * as db from '../lib/store/db.ts';
@@ -46,8 +46,10 @@ export interface AppearanceAttempt {
 	choice: AppearanceChoice;
 	model: StateGenerationModel;
 	plan: EditPlan;
-	/** The AI app's paid activity that bought this attempt in one request; Studio's attempts use their own scopes. */
+	/** The AI app's paid activity that bought this attempt; Studio's attempts use their own scopes. */
 	scope?: string;
+	/** Each batch's request hash when an AI app bought it in several requests, which share its paid scope. */
+	batchHashes?: string[];
 }
 
 export interface AppearanceReview {
@@ -148,11 +150,7 @@ export async function generateAppearance(
 		const { source, attempt: existing } = await loadAppearance(target);
 		if (existing || source?.version !== reviewed.version) throw changed();
 		const repriced = await quoteAppearance(source, model, reference);
-		if (
-			stableStringify(repriced) !== stableStringify(quote) ||
-			(scope && quote.batches.length !== 1)
-		)
-			throw changed();
+		if (stableStringify(repriced) !== stableStringify(quote)) throw changed();
 		await refreshBalance();
 		if (app.keyRejected || app.balanceError)
 			throw new LocalizedError(
@@ -178,7 +176,13 @@ export async function generateAppearance(
 			choice,
 			model,
 			plan: quote,
-			...(scope && { scope })
+			...(scope && { scope }),
+			...(scope &&
+				requests.length > 1 && {
+					batchHashes: await Promise.all(
+						requests.map(async (request) => (await requestIdentity(request)).requestHash)
+					)
+				})
 		};
 		await updateAttempt(target, (before, record) => {
 			if (
@@ -218,8 +222,9 @@ export async function generateAppearance(
 
 export function appearanceReceipts(attempt: AppearanceAttempt, ledger: readonly JobRec[]) {
 	return attempt.plan.batches.flatMap((batch, index) => {
-		const matches = ledger.filter(
-			({ activityScope }) => activityScope === appearanceAttemptScope(attempt, index)
+		const hash = attempt.batchHashes?.[index];
+		const matches = ledger.filter(({ activityScope, requestHash }) =>
+			hash ? requestHash === hash : activityScope === appearanceAttemptScope(attempt, index)
 		);
 		const [record] = matches;
 		if (

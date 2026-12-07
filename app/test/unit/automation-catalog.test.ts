@@ -152,6 +152,7 @@ test('only tools that can reach PixelLab are marked open world', () => {
 		'create_item_variations',
 		'finish_item_variation',
 		'create_state',
+		'continue_state',
 		'fit_state_joints',
 		'edit_appearance',
 		'resume_queue',
