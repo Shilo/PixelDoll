@@ -831,12 +831,22 @@ const DISCOVERY: Record<string, string> = {
 	standingClipId: 'inspect_character',
 	outfitId: 'inspect_character',
 	redraw: 'inspect_character',
+	// Lists of item ids or slots, and render_frames' slot -> item map.
+	wear: 'inspect_character',
+	takeOff: 'inspect_character',
+	outfit: 'inspect_character',
 	draftId: 'get_activity',
 	activityId: 'get_activity',
 	batchId: 'list_try_on_candidates',
 	trashId: 'list_trash',
 	// Last: most refusals that name another id also name the character it was looked up on.
 	characterId: 'list_characters'
+};
+/** What a list input holds, for the step's wording. */
+const LOOKED_UP: Record<string, string> = {
+	wear: 'item or draft id',
+	takeOff: 'slot',
+	outfit: 'item id for that slot'
 };
 const CANDIDATES: Record<string, string> = {
 	inspect_try_on_candidate: 'list_try_on_candidates',
@@ -852,25 +862,29 @@ const namesTool = (message: string) => {
 	return TOOL_NAMES.some((name) => words.has(name));
 };
 
-/** The input a not_found refusal is about: the one whose value it quotes, else the only one that can be looked up. */
+/** The ids an input holds: one, a list, or the values of a slot map. */
+const idsIn = (value: Json | undefined): string[] =>
+	typeof value === 'string'
+		? [value]
+		: value && typeof value === 'object'
+			? Object.values(value).flatMap((entry) => (typeof entry === 'string' ? [entry] : []))
+			: [];
+
+/** The input a not_found refusal is about: the one whose value it quotes. A refusal that quotes no value falls back to
+ *  the only input that can be looked up; one that quotes an unlisted value gets no step rather than a wrong lookup. */
 function lookup(tool: string, input: Data, message: string): NextStep | undefined {
 	const keys = Object.keys(DISCOVERY).filter((key) => key in input);
 	if ('candidateId' in input && CANDIDATES[tool]) keys.unshift('candidateId');
-	const ids = keys.flatMap((key) => {
-		const value = str(input[key]);
-		return value
-			? [
-					{
-						key,
-						value,
-						list: CANDIDATES[tool] && key === 'candidateId' ? CANDIDATES[tool] : DISCOVERY[key]
-					}
-				]
-			: [];
-	});
+	const ids = keys.flatMap((key) =>
+		idsIn(input[key]).map((value) => ({
+			key,
+			value,
+			list: CANDIDATES[tool] && key === 'candidateId' ? CANDIDATES[tool] : DISCOVERY[key]
+		}))
+	);
 	const found =
 		ids.find(({ value }) => message.includes(`"${value}"`)) ??
-		(ids.length === 1 ? ids[0] : undefined);
+		(!/"[^"]+"/.test(message) && ids.length === 1 ? ids[0] : undefined);
 	if (!found || found.list === tool) return undefined;
 	const characterId = str(input.characterId);
 	const scoped = ['inspect_character', 'list_try_on_candidates', 'list_shared_items'];
@@ -879,7 +893,7 @@ function lookup(tool: string, input: Data, message: string): NextStep | undefine
 		why:
 			found.key === 'draftId'
 				? 'Find the draft id under itemDrafts or the item receipt; never derive one from a name.'
-				: `Find a valid ${found.key} here; never guess one.`,
+				: `Find a valid ${LOOKED_UP[found.key] ?? found.key} here instead of "${found.value}"; never guess one.`,
 		...(characterId && scoped.includes(found.list) && { args: { characterId } })
 	};
 }

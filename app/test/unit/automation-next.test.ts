@@ -913,6 +913,35 @@ test('a refusal without its own step gets the safe default for its code', () => 
 	expect(
 		refuse('open_character', { characterId: 'x' }, new AgentError('No "x".', 'not_found')).next
 	).toEqual([{ tool: 'list_characters', why: expect.any(String) }]);
+	// An item, slot or outfit id the refusal quotes is looked up, never the character it was on.
+	expect(
+		refuse(
+			'set_outfit',
+			{ characterId: 'k1', wear: ['hat', 'bogus'] },
+			new AgentError('No item or draft "bogus" on this character.', 'not_found')
+		).next
+	).toEqual([
+		{
+			tool: 'inspect_character',
+			why: expect.stringContaining('item or draft id'),
+			args: { characterId: 'k1' }
+		}
+	]);
+	expect(
+		refuse(
+			'render_frames',
+			{ characterId: 'k1', outfit: { head: 'bogus', feet: null } },
+			new AgentError('No item "bogus" in slot "head".', 'not_found')
+		).next
+	).toEqual([{ tool: 'inspect_character', why: expect.any(String), args: { characterId: 'k1' } }]);
+	// A quoted value no input holds gets no step rather than the character lookup.
+	expect(
+		refuse(
+			'set_color',
+			{ characterId: 'k1', material: 'steel' },
+			new AgentError('No material "steel".', 'not_found')
+		).next
+	).toEqual([]);
 	// needs_user tells the agent to stop and ask, unless the refusal names a tool that resolves it.
 	expect(refuse('accept_draft', {}, new AgentError('Decide in PixelDoll.', 'needs_user'))).toEqual({
 		next: [],
