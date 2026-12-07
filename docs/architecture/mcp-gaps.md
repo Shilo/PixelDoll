@@ -12,6 +12,8 @@ An agent never grants itself authority and never handles the owner's secrets. It
 - **Waiting call.** A tool whose answer needs the user returns `outcome: pending` with an `activityId` after 2 seconds; `get_activity` reports the answer.
 - **Trusted click.** PixelDoll shows a button the user clicks, for browser APIs that need a user gesture (folder pickers, permission prompts).
 
+On Desktop, an AI app that supports MCP elicitation shows the approval prompt and `request_folder_access` in its own UI as well ([questions answered in the AI app](desktop-mcp.md#questions-answered-in-the-ai-app)). PixelDoll still writes every word of the question, the window keeps the same prompt open as a second place to answer, and the answer can never approve anything by default. Because the AI app relays that answer, spending approved there needs a broker-attested answer and stays within its own daily allowance; secrets and sign-ins are never asked there.
+
 What follows from the rule:
 
 - **Secrets never pass through the agent.** An API key as a tool argument would land in the model's context, transcripts and logs ([shared token security](../shared-token-security.md)). MCP elicitation does not fix this: the MCP specification forbids requesting API keys or passwords in form mode, and its URL mode opens the system browser, which cannot store a key in the Desktop app's storage. So PixelDoll asks in its own window instead: `connect_pixellab` (shipped) opens the Connect sheet and returns only `connected`, tier and whether the user chose to remember the key, and `disconnect_pixellab` forgets it after an irreversible approval. Both refuse while paid work is queued or running, and in Agent mode.
