@@ -14,6 +14,8 @@ import { LocalizedError, type Message } from '../../src/lib/message.ts';
 import * as evidence from '../../src/studio/automation/evidence.ts';
 import { livePreferences, LIVE_KEY } from '../../src/studio/experience/liveSettings.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
+import { withoutDefaults } from '../../src/studio/automation/presentResult.ts';
+import type { Json } from '../../src/studio/automation/contract.ts';
 import { missingCoverage } from '../../src/studio/automation/freeTools.ts';
 import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { store } from '../../src/studio/state.svelte.ts';
@@ -293,9 +295,8 @@ test('rig readiness comes from the saved rig even when the prepared body referen
 	await expect(callTool('inspect_character', { detail: 'full' }, signal)).resolves.toMatchObject({
 		data: { rigSetup: null, rigReferences: [] }
 	});
-	await expect(callTool('inspect_character', {}, signal)).resolves.toMatchObject({
-		data: { rigSetup: null }
-	});
+	// The concise summary leaves out what does not apply, here the rig setup of the read-only demo.
+	expect((await callTool('inspect_character', {}, signal)).data).not.toHaveProperty('rigSetup');
 });
 
 test('Play role editing saves one valid clip, rejects missing clips, and restores Automatic', async () => {
@@ -330,9 +331,7 @@ test('Play role editing saves one valid clip, rejects missing clips, and restore
 		data: {
 			clipId,
 			saved: true,
-			candidates: expect.arrayContaining([
-				expect.objectContaining({ clip: clipId, derivedFrom: null })
-			])
+			candidates: expect.arrayContaining([expect.objectContaining({ clip: clipId })])
 		}
 	});
 	expect(livePreferences.read().roles[characterId]?.attack).toBe(clipId);
@@ -436,7 +435,7 @@ test('setting handedness refuses non-held items and reports the saved outfit cha
 		view.items.off_hand = 'shield-preview';
 	});
 	await expect(callTool('set_item_handedness', args, signal)).resolves.toMatchObject({
-		data: { twoHanded: false, changed: true, saved: false, unequipped: [] }
+		data: { twoHanded: false, changed: true, saved: false }
 	});
 
 	doc.items = { main_hand: held.id };
@@ -449,7 +448,7 @@ test('setting handedness refuses non-held items and reports the saved outfit cha
 		doc.id = 'rig-newly-open';
 	});
 	await expect(callTool('set_item_handedness', args, signal)).resolves.toMatchObject({
-		data: { twoHanded: null, changed: true, saved: false, unequipped: [] }
+		data: { changed: true, saved: false }
 	});
 });
 
@@ -489,7 +488,7 @@ test('item follow checks eligibility and confirms the normalized override on the
 	await expect(
 		callTool('set_item_follow', { ...args, mode: 'category' }, signal)
 	).resolves.toMatchObject({
-		data: { follow: { mode: 'turn', override: null }, changed: true, saved: true }
+		data: { follow: { mode: 'turn' }, changed: true, saved: true }
 	});
 	expect(setFollow).toHaveBeenLastCalledWith(held.id, undefined);
 	readSaved.mockRejectedValueOnce(new Error('Storage unavailable'));
@@ -507,7 +506,7 @@ test('item follow checks eligibility and confirms the normalized override on the
 	await expect(
 		callTool('set_item_follow', { ...args, mode: 'turn' }, signal)
 	).resolves.toMatchObject({
-		data: { follow: null, changed: true, saved: false }
+		data: { changed: true, saved: false }
 	});
 });
 
@@ -578,9 +577,9 @@ test('layer order binds a step to the inspected outfit, clip and direction', asy
 	expect(first.data).toMatchObject({
 		position: 2,
 		count: 3,
-		behind: { itemId: 'hair', frame: 0 },
-		ahead: null
+		behind: { itemId: 'hair', frame: 0 }
 	});
+	expect(first.data).not.toHaveProperty('ahead');
 	const { revision } = first.data as { revision: string };
 	expect(revision).toMatch(/^[a-f0-9]{64}$/);
 	await expect(
@@ -697,8 +696,7 @@ test('Trash discovery returns only summaries and character restore returns the s
 					deletedAt: entry.deletedAt
 				}
 			],
-			total: 1,
-			nextCursor: null
+			total: 1
 		}
 	});
 	restoreDeletedCharacter.mockResolvedValue({
@@ -731,7 +729,7 @@ test('Trash discovery returns only summaries and character restore returns the s
 	await expect(
 		callTool('list_trash', { cursor: entry.id, limit: 1 }, signal)
 	).resolves.toMatchObject({
-		data: { entries: [{ id: 'recently-deleted:older' }], total: 2, nextCursor: null }
+		data: { entries: [{ id: 'recently-deleted:older' }], total: 2 }
 	});
 });
 
@@ -1111,11 +1109,11 @@ test('reports the reconciled outfit when saving drops a concurrently removed ite
 		data: {
 			worn: base,
 			changed: false,
-			changes: [],
 			unchanged: ['head'],
 			alsoTookOff: [{ slot: 'head', item: item.id }],
 			saved: true,
-			next: ['render_frames', 'save_outfit', 'export_character'].map((tool) =>
+			// One hint: previewing is what follows a change; saving and exporting are in the recipes.
+			next: ['render_frames'].map((tool) =>
 				expect.objectContaining({ tool, args: expect.objectContaining({ characterId: doc.id }) })
 			)
 		}
@@ -1323,7 +1321,8 @@ test('selects a later character render page without changing its evidence indice
 	expect(all.images!.length).toBeGreaterThan(1);
 	const selected = await callTool('render_frames', { ...args, imageIndex: 1 }, signal);
 	expect(selected.images!.map(({ label }) => label)).toEqual([all.images![1].label]);
-	expect(selected.data).toEqual(all.data);
+	// The later page keeps the same evidence list, so its indices match, and repeats nothing else.
+	expect(selected.data).toEqual({ evidence: (all.data as { evidence: unknown }).evidence });
 });
 
 test('renders without a move and names valid moves, directions and slots', async () => {
@@ -1368,7 +1367,7 @@ test('lists a large library page by page and reports an invalidated cursor', asy
 			[first, next, last].flatMap((result) => read(result).characters.map(({ id }) => id))
 		).toEqual(projects.map(({ id }) => id));
 		expect(read(first).characters[0].name).toBe(projects[0].name);
-		expect(read(last).nextCursor).toBe(null);
+		expect(read(last).nextCursor).toBeUndefined();
 		await expect(
 			mcpResult(first, { name: 'list_characters', arguments: {} })
 		).resolves.not.toHaveProperty('isError');
@@ -1411,13 +1410,13 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 
 	const first = await callTool('inspect_character', { detail: 'full' }, signal);
 	const items: ItemSummary[] = [...read(first).items];
-	let nextOffset = read(first).pagination!.items.nextOffset;
+	let nextOffset: number | null | undefined = read(first).pagination!.items.nextOffset;
 	expect(nextOffset).toBe(items.length);
 	expect(read(first).pagination!.items.total).toBe(expected.length);
 	await expect(
 		mcpResult(first, { name: 'inspect_character', arguments: {} })
 	).resolves.not.toHaveProperty('isError');
-	while (nextOffset !== null) {
+	while (nextOffset !== undefined) {
 		const page = await callTool(
 			'inspect_character',
 			{ section: 'items', offset: nextOffset },
@@ -1430,10 +1429,14 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 		const current = read(page);
 		expect(current.items.length).toBeGreaterThan(0);
 		items.push(...current.items);
-		nextOffset = current.pagination!.items.nextOffset;
-		expect(nextOffset).toBe(items.length < expected.length ? items.length : null);
+		// The last page leaves nextOffset out, and with it the pagination it was the only field of.
+		nextOffset = current.pagination?.items?.nextOffset;
+		expect(nextOffset).toBe(items.length < expected.length ? items.length : undefined);
 	}
-	expect(items).toEqual(expected);
+	// detail full keeps default fields that the section pages leave out.
+	expect(withoutDefaults(items as unknown as Json)).toEqual(
+		withoutDefaults(expected as unknown as Json)
+	);
 
 	manifest.rig.animations.find(({ id }) => id === 'walk')!.cells = 32;
 	const args = { images: true, clipId: 'walk', scale: 2 };
@@ -1445,18 +1448,15 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 		signal
 	);
 	expect(selected.images!.map(({ label }) => label)).toEqual([all.images![1].label]);
-	expect(selected.data).toMatchObject({
-		items: [expected.at(-1)],
-		evidence: (all.data as { evidence: unknown }).evidence,
-		pagination: { items: { total: expected.length, nextOffset: null } }
-	});
+	// A later image page carries only its image and the evidence list, not the section again.
+	expect(selected.data).toEqual({ evidence: (all.data as { evidence: unknown }).evidence });
 
 	const last = copies.at(-1)!;
 	last.name = '🗡️"'.repeat(6000);
 	const entryArgs = { section: 'items', offset: items.length - 1 };
 	const parts: string[] = [];
-	let part: number | null = 0;
-	while (part !== null) {
+	let part: number | undefined = 0;
+	while (part !== undefined) {
 		const page = await callTool(
 			'inspect_character',
 			part === 0 ? entryArgs : { ...entryArgs, part },
@@ -1465,9 +1465,9 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 		await expect(
 			mcpResult(page, { name: 'inspect_character', arguments: {} })
 		).resolves.not.toHaveProperty('isError');
-		const { entry } = page.data as { entry: { json: string; nextPart: number | null } };
+		const { entry } = page.data as { entry: { json: string; nextPart?: number } };
 		parts.push(entry.json);
-		expect(entry.nextPart).toBe(entry.nextPart === null ? null : parts.length);
+		expect(entry.nextPart).toBe(entry.nextPart === undefined ? undefined : parts.length);
 		part = entry.nextPart;
 	}
 	expect(JSON.parse(parts.join(''))).toEqual({ ...expected.at(-1), name: last.name });
@@ -1976,7 +1976,7 @@ test('a plain Activity lookup returns immediately during unrelated Studio work',
 		await vi.advanceTimersByTimeAsync(0);
 		// Unrelated Studio work is neither waited for nor suggested as the next wait.
 		expect(finished).toHaveBeenCalledExactlyOnceWith({
-			data: { activities: [], stillRunning: false, changed: false }
+			data: { stillRunning: false, changed: false }
 		});
 		await lookup;
 	} finally {

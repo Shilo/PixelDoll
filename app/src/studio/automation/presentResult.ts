@@ -137,8 +137,59 @@ function shortQuote(data: Row): Row {
 	};
 }
 
+/** Empty or null fields whose presence says something: nothing changed, an unknown state, a slot that became empty or a role reset. */
+const MEANINGFUL_EMPTY = new Set([
+	'changed',
+	'hasPendingJobs',
+	'from',
+	'to',
+	'openCharacter',
+	'clipId'
+]);
+/** False or zero only where it is the field's default, since elsewhere false or 0 is a real answer (a failed check, frame 0). */
+const DEFAULT_FALSY = new Set(['favorite', 'frameEdits']);
+/** Hints carry the arguments to send, where an empty list is a real value, and in a slot map null means emptied. */
+const VERBATIM = new Set(['next', 'args', 'outfit', 'worn']);
+
+/** Absent means default: drop empty lists, empty objects, nulls and default flags so replies carry only what differs. */
+export function withoutDefaults(value: Json): Json {
+	if (Array.isArray(value)) return value.map(withoutDefaults);
+	if (!value || typeof value !== 'object') return value;
+	const kept: Row = {};
+	for (const [key, field] of Object.entries(value)) {
+		if (VERBATIM.has(key)) {
+			kept[key] = field;
+			continue;
+		}
+		const shown = withoutDefaults(field);
+		const empty =
+			shown === null ||
+			(Array.isArray(shown) && !shown.length) ||
+			(typeof shown === 'object' && !Array.isArray(shown) && !Object.keys(shown).length);
+		if (empty && !MEANINGFUL_EMPTY.has(key)) continue;
+		if ((shown === false || shown === 0) && DEFAULT_FALSY.has(key)) continue;
+		kept[key] = shown;
+	}
+	return kept;
+}
+
 /** Keep the full handler result available to next-step selection and explicit detail reads. */
 export function presentResult(
+	name: string,
+	input: Record<string, unknown>,
+	quoteDetail: unknown,
+	result: ToolResult
+): ToolResult {
+	// A later image page repeats nothing the first page said: its image and the evidence list to label it.
+	if (typeof input.imageIndex === 'number' && input.imageIndex > 0 && result.images?.length)
+		return { ...result, data: withoutDefaults(pick(renderSummary(row(result.data)), 'evidence')) };
+	const shown = summarize(name, input, quoteDetail, result);
+	return input.detail === 'full' || shown.data === undefined
+		? shown
+		: { ...shown, data: withoutDefaults(shown.data) };
+}
+
+function summarize(
 	name: string,
 	input: Record<string, unknown>,
 	quoteDetail: unknown,

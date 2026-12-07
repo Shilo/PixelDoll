@@ -347,7 +347,7 @@ test('adjust_frame prices a change, then applies only the reviewed revision and 
 		body: []
 	});
 	const review = await data('adjust_frame', { characterId, size: 96, dryRun: true });
-	expect(review).toMatchObject({ frame: { before: 64, after: 96 }, cuts: [], costsMoreAbove: 80 });
+	expect(review).toMatchObject({ frame: { before: 64, after: 96 }, costsMoreAbove: 80 });
 	expect(fns.adjustCharacter).not.toHaveBeenCalled();
 	await expect(
 		callTool('adjust_frame', { characterId, size: 96, expectedRevision: 'old' }, signal)
@@ -389,7 +389,7 @@ test('adjust_frame prices a change, then applies only the reviewed revision and 
 test('edit_character_directions reviews removals, asks for consent and saves through Studio', async () => {
 	const keep = { characterId, directions: ['south', 'east', 'west'], mirrored: ['west'] };
 	const review = await data('edit_character_directions', { ...keep, dryRun: true });
-	expect(review).toMatchObject({ removed: ['north'], nowMirrored: [], fits: [] });
+	expect(review).toMatchObject({ removed: ['north'] });
 	await expect(
 		callTool('edit_character_directions', { ...keep, expectedRevision: review.revision }, signal)
 	).rejects.toMatchObject({ message: expect.stringContaining('confirmRemoval') });
@@ -510,7 +510,6 @@ test('mark_body_fit_compatible confirms only a pending frame, with Studio’s re
 	fns.saveEditorFittingReview.mockImplementation(studio.step('imageEditor.fitting.review'));
 	await expect(data('mark_body_fit_compatible', { ...target, frame: 1 })).resolves.toMatchObject({
 		compatible: true,
-		pending: [],
 		history: { undo: { stepId: expect.any(String) } }
 	});
 	expect(fns.saveEditorFittingReview).toHaveBeenCalledWith(

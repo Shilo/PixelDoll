@@ -52,7 +52,7 @@
 	{
 		"name": "list_characters",
 		"title": "List characters",
-		"description": "Browse the local library with size and direction facts. The demo appears first and is read-only (editable false): use copy_demo_character to edit a copy. Saved characters follow, newest first. Continue with nextCursor until it is null.",
+		"description": "Browse the local library with size and direction facts. The demo appears first and is read-only (editable false): use copy_demo_character to edit a copy. Saved characters follow, newest first. Continue with nextCursor until it is absent.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -122,7 +122,7 @@
 				"imageIndex": {
 					"type": "integer",
 					"minimum": 0,
-					"description": "Zero-based evidence PNG with images true. Default: all browser sheets or the first MCP sheet."
+					"description": "Zero-based evidence PNG with images true. Default: all browser sheets or the first MCP sheet. Later pages return only the image and evidence."
 				},
 				"clipId": {
 					"type": "string",
@@ -220,7 +220,7 @@
 				"imageIndex": {
 					"type": "integer",
 					"minimum": 0,
-					"description": "Return only the PNG at this zero-based index in evidence. Keep the same move, directions, frames, scale and source when selecting another page. Omit to request all sheets from browser adapters or the first sheet from MCP."
+					"description": "Return only the PNG at this zero-based index in evidence. Keep the same move, directions, frames, scale and source when selecting another page. Omit to request all sheets from browser adapters or the first sheet from MCP. Later pages return only the image and evidence."
 				},
 				"detail": {
 					"type": "string",
@@ -298,7 +298,7 @@
 				"imageIndex": {
 					"type": "integer",
 					"minimum": 0,
-					"description": "Return only the PNG at this zero-based index in evidence. Keep the same arguments when selecting another page. Omit for all browser sheets or the first MCP sheet."
+					"description": "Return only the PNG at this zero-based index in evidence. Keep the same arguments when selecting another page. Omit for all browser sheets or the first MCP sheet. Later pages return only the image and evidence."
 				},
 				"scale": {
 					"type": "integer",
@@ -424,7 +424,7 @@
 				"imageIndex": {
 					"type": "integer",
 					"minimum": 0,
-					"description": "Frames only: return only the sheet at this index in evidence."
+					"description": "Frames only: return only the sheet at this index in evidence. Later pages return only the image and evidence."
 				},
 				"delivery": {
 					"type": "string",
@@ -751,7 +751,7 @@
 	{
 		"name": "set_item_follow",
 		"title": "Set how an item follows its joint",
-		"description": "Set how an accepted, fitted Wardrobe item on the open saved character fills missing frames. Read follow in inspect_character section items or inspect_item. A null follow means the item has no editable follow rule. Category uses the category default. Off hides the item in views with missing frames, move follows the joint's position, and turn also follows its angle. Choosing the category default clears the override. Recorded in Studio Undo.",
+		"description": "Set how an accepted, fitted Wardrobe item on the open saved character fills missing frames. Read follow in inspect_character section items or inspect_item. No follow means the item has no editable follow rule. Category uses the category default. Off hides the item in views with missing frames, move follows the joint's position, and turn also follows its angle. Choosing the category default clears the override. Recorded in Studio Undo.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "itemId", "mode"],
@@ -3544,7 +3544,7 @@
 	{
 		"name": "list_shared_items",
 		"title": "List shared wardrobe items",
-		"description": "List free wardrobe fits for the open character. Pass nextCursor as cursor until it is null. Use the exact candidateId to preview.",
+		"description": "List free wardrobe fits for the open character. Pass nextCursor as cursor until it is absent. Use the exact candidateId to preview.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -5777,7 +5777,7 @@
 	{
 		"name": "get_release_notes",
 		"title": "Get release notes",
-		"description": "What's new in a PixelDoll release (newest when version is omitted), with this app's version, versions to choose from and updateReady (the update install_app_update can install, or null).",
+		"description": "What's new in a PixelDoll release (newest when version is omitted), with this app's version, versions to choose from and updateReady (the update install_app_update can install, when there is one).",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

@@ -212,7 +212,7 @@ test('edit_item sets layer rules to exact values and checks them all before chan
 	expect(studio.toggleHide).toHaveBeenCalledTimes(1);
 	await edit({ hides: { hair: false } });
 	await expect(edit({ untuck: { hair: true } })).resolves.toMatchObject({
-		data: { hides: [], untucks: ['hair'], changed: ['untuck.hair'] }
+		data: { untucks: ['hair'], changed: ['untuck.hair'] }
 	});
 	expect(studio.toggleUntuck).toHaveBeenCalledWith('helmet_steel', 'hair');
 });
@@ -248,10 +248,14 @@ test('favorites and layer rules show in inspect_character, with category setting
 	expect(items.data).not.toHaveProperty('description');
 	expect(items.data).toMatchObject({
 		items: expect.arrayContaining([
-			expect.objectContaining({ id: 'cape_red', favorite: true, hides: [], hiddenBy: [] }),
-			expect.objectContaining({ id: 'helmet_steel', favorite: false, hides: ['hair'] })
+			expect.objectContaining({ id: 'cape_red', favorite: true }),
+			expect.objectContaining({ id: 'helmet_steel', hides: ['hair'] })
 		])
 	});
+	// Absent means default: no rules and not a favorite.
+	const rows = (items.data as { items: Record<string, unknown>[] }).items;
+	expect(rows.find(({ id }) => id === 'cape_red')).not.toHaveProperty('hides');
+	expect(rows.find(({ id }) => id === 'helmet_steel')).not.toHaveProperty('favorite');
 	const cats = await callTool('inspect_character', { characterId, section: 'categories' }, signal);
 	expect(cats.data).toMatchObject({
 		categories: expect.arrayContaining([
