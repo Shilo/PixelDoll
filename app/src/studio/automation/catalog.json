@@ -142,6 +142,7 @@
 				},
 				"directions": {
 					"type": "array",
+					"description": "Directions to show (default all the character has).",
 					"items": {
 						"type": "string",
 						"enum": [
@@ -160,6 +161,7 @@
 				},
 				"frames": {
 					"type": "array",
+					"description": "Frame numbers (cells) to show, as render_frames numbers them (default all).",
 					"items": {
 						"type": "integer",
 						"minimum": 0,
@@ -230,6 +232,7 @@
 				},
 				"frames": {
 					"type": "array",
+					"description": "Frame numbers (cells) to show, as render_frames numbers them (default all).",
 					"items": {
 						"type": "integer",
 						"minimum": 0,
@@ -280,6 +283,7 @@
 			"properties": {
 				"ids": {
 					"type": "array",
+					"description": "Activity or queue ids to report (default all recent work).",
 					"items": {
 						"type": "string",
 						"description": "Activity id or queue id from a start or get_activity.",
@@ -289,6 +293,7 @@
 				},
 				"waitSeconds": {
 					"type": "integer",
+					"description": "Seconds to wait for a change before answering (default 0). Use the value next suggests.",
 					"minimum": 0,
 					"maximum": 110
 				}
@@ -360,6 +365,7 @@
 				},
 				"wear": {
 					"type": "array",
+					"description": "Saved item or draft ids to wear. Each replaces what its slot holds.",
 					"items": {
 						"type": "string",
 						"description": "Item or draft id",
@@ -369,6 +375,7 @@
 				},
 				"takeOff": {
 					"type": "array",
+					"description": "Slot ids to empty. A slot that wear fills is not emptied.",
 					"items": {
 						"type": "string",
 						"description": "Slot id",
@@ -398,21 +405,25 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
+					"description": "Saved item id from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"clipId": {
 					"type": "string",
+					"description": "A Move or State id from inspect_character clipIds.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"direction": {
 					"type": "string",
+					"description": "Direction to inspect or change.",
 					"enum": [
 						"south",
 						"south-east",
@@ -430,6 +441,7 @@
 				},
 				"step": {
 					"type": "string",
+					"description": "Move the item one overlapping layer forward or backward. Omit to inspect.",
 					"enum": ["forward", "backward"]
 				},
 				"expectedRevision": {
@@ -459,11 +471,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
+					"description": "Saved item id from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -517,16 +531,19 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
+					"description": "Saved item id from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"mode": {
 					"type": "string",
+					"description": "category (its default), off, move or turn.",
 					"enum": ["category", "off", "move", "turn"]
 				}
 			},
@@ -735,6 +752,7 @@
 				},
 				"limit": {
 					"type": "integer",
+					"description": "Maximum entries in this page (default 25).",
 					"minimum": 1,
 					"maximum": 25
 				}
@@ -743,6 +761,7 @@
 		},
 		"annotations": {
 			"readOnlyHint": true,
+			"consequentialHint": false,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
 			"openWorldHint": false
@@ -998,6 +1017,7 @@
 				},
 				"name": {
 					"type": "string",
+					"description": "New State name, such as Angry. It sets the stateId.",
 					"minLength": 1,
 					"maxLength": 80
 				}
@@ -1084,6 +1104,7 @@
 			"properties": {
 				"generations": {
 					"type": "number",
+					"description": "Generations to request, such as the dry run maximum.",
 					"minimum": 0.01,
 					"maximum": 500
 				},
@@ -1147,10 +1168,12 @@
 					"properties": {
 						"fileName": {
 							"type": "string",
+							"description": "ZIP file name in the approved intake folder.",
 							"maxLength": 255
 						},
 						"archiveSha256": {
 							"type": "string",
+							"description": "Lowercase SHA-256 of the ZIP.",
 							"minLength": 64,
 							"maxLength": 64
 						}
@@ -1187,7 +1210,8 @@
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
 				}
 			},
 			"additionalProperties": false
@@ -1332,7 +1356,8 @@
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
 				}
 			},
 			"additionalProperties": false
@@ -1571,6 +1596,7 @@
 					"properties": {
 						"clip": {
 							"type": "string",
+							"description": "A Move or State id from inspect_character clipIds.",
 							"minLength": 1,
 							"maxLength": 200
 						},
@@ -1634,7 +1660,8 @@
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
 				}
 			},
 			"additionalProperties": false,
@@ -1813,6 +1840,7 @@
 				},
 				"limit": {
 					"type": "integer",
+					"description": "Maximum characters in this page (default 20).",
 					"minimum": 1,
 					"maximum": 20
 				}
@@ -1836,11 +1864,13 @@
 			"properties": {
 				"pixelLabId": {
 					"type": "string",
+					"description": "Character id from list_pixellab_characters.",
 					"minLength": 1,
 					"maxLength": 500
 				},
 				"name": {
 					"type": "string",
+					"description": "Character name (default: its PixelLab name).",
 					"minLength": 1,
 					"maxLength": 60
 				}
@@ -1865,16 +1895,19 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"pixelLabId": {
 					"type": "string",
+					"description": "Character id from list_pixellab_characters.",
 					"minLength": 1,
 					"maxLength": 500
 				},
 				"replace": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Replace an existing link. Only when the user asked."
 				}
 			},
 			"required": ["characterId", "pixelLabId"],
@@ -1963,12 +1996,13 @@
 				},
 				"selection": {
 					"type": "object",
+					"description": "What to import from an approved-folder ZIP. Omit to use the picker.",
 					"required": ["standingStateId", "moveStateIds", "poseStateIds"],
 					"properties": {
 						"standingStateId": {
 							"type": "string",
 							"minLength": 1,
-							"maxLength": 128,
+							"maxLength": 200,
 							"description": "Use this State's artwork for the standing character."
 						},
 						"moveStateIds": {
@@ -1977,7 +2011,7 @@
 							"items": {
 								"type": "string",
 								"minLength": 1,
-								"maxLength": 128
+								"maxLength": 200
 							},
 							"description": "Import Moves from these State IDs. Include the standing State ID to import its own Moves. An empty array imports no Moves."
 						},
@@ -1987,7 +2021,7 @@
 							"items": {
 								"type": "string",
 								"minLength": 1,
-								"maxLength": 128
+								"maxLength": 200
 							},
 							"description": "Import the standing artwork from these additional State IDs as poses."
 						}
@@ -2017,6 +2051,7 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2041,11 +2076,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"linkedAt": {
 					"type": "string",
+					"description": "linkedAt from get_project_folder.",
 					"minLength": 1,
 					"maxLength": 64
 				}
@@ -2070,16 +2107,19 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "Saved character ID from list_characters.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"linkedAt": {
 					"type": "string",
+					"description": "linkedAt from get_project_folder.",
 					"minLength": 1,
 					"maxLength": 64
 				},
 				"planId": {
 					"type": "string",
+					"description": "planId from plan_project_folder_publish.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2104,11 +2144,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"format": {
 					"type": "string",
+					"description": "png for a still frame, gif for the animation.",
 					"enum": ["png", "gif"]
 				},
 				"clipId": {
@@ -2118,6 +2160,7 @@
 				},
 				"direction": {
 					"type": "string",
+					"description": "Direction to show (default: the one shown now).",
 					"enum": [
 						"south",
 						"south-east",
@@ -2131,6 +2174,7 @@
 				},
 				"scale": {
 					"type": "integer",
+					"description": "Whole-pixel enlargement (default 1).",
 					"enum": [1, 2, 3, 4, 6, 8, 10]
 				}
 			},
@@ -2158,11 +2202,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"slot": {
 					"type": "string",
+					"description": "Only items for this slot.",
 					"minLength": 1,
 					"maxLength": 100
 				},
@@ -2173,6 +2219,7 @@
 				},
 				"limit": {
 					"type": "integer",
+					"description": "Maximum items in this page (default 30).",
 					"minimum": 1,
 					"maximum": 30
 				}
@@ -2196,11 +2243,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
+					"description": "candidateId from list_shared_items.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2225,16 +2274,19 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
+					"description": "candidateId from list_shared_items.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"acknowledgeFit": {
 					"type": "string",
+					"description": "The fit preview_shared_item reported: refit or unfitted.",
 					"enum": ["refit", "unfitted"]
 				}
 			},
@@ -2258,16 +2310,19 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"cursor": {
 					"type": "string",
+					"description": "The nextCursor of the previous page. Omit for the first page.",
 					"minLength": 1,
 					"maxLength": 500
 				},
 				"limit": {
 					"type": "integer",
+					"description": "Maximum candidates in this page (default 50).",
 					"minimum": 1,
 					"maximum": 50
 				}
@@ -2292,21 +2347,25 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"batchId": {
 					"type": "string",
+					"description": "batchId from list_try_on_candidates.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
+					"description": "candidateId from list_try_on_candidates.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"scale": {
 					"type": "integer",
+					"description": "Whole-pixel enlargement of the image (default 4).",
 					"minimum": 1,
 					"maximum": 16
 				}
@@ -2331,21 +2390,25 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"slot": {
 					"type": "string",
+					"description": "Category slot id from inspect_character categories.",
 					"minLength": 1,
 					"maxLength": 100
 				},
 				"prompt": {
 					"type": "string",
+					"description": "What the item looks like, including colors.",
 					"minLength": 1,
 					"maxLength": 2000
 				},
 				"name": {
 					"type": "string",
+					"description": "Item name (default: from the prompt).",
 					"minLength": 1,
 					"maxLength": 80
 				},
@@ -2373,7 +2436,8 @@
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
 				}
 			},
 			"required": ["characterId", "slot", "prompt"],
@@ -2423,6 +2487,7 @@
 			"properties": {
 				"planId": {
 					"type": "string",
+					"description": "planId from preview_library_backup.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2481,21 +2546,25 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"batchId": {
 					"type": "string",
+					"description": "batchId from list_try_on_candidates.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
+					"description": "candidateId from list_try_on_candidates.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
 				},
 				"expectedQuote": {
 					"type": "string",
@@ -2531,16 +2600,19 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"batchId": {
 					"type": "string",
+					"description": "batchId from list_try_on_candidates.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"candidateId": {
 					"type": "string",
+					"description": "candidateId from list_try_on_candidates.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2598,7 +2670,8 @@
 					"minimum": 0
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
 				},
 				"expectedQuote": {
 					"type": "string",
@@ -2646,6 +2719,7 @@
 				},
 				"scale": {
 					"type": "integer",
+					"description": "Whole-pixel enlargement of the image (default 4).",
 					"minimum": 1,
 					"maximum": 16
 				}
@@ -2670,11 +2744,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"stateId": {
 					"type": "string",
+					"description": "stateId from create_state.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -2705,11 +2781,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"stateId": {
 					"type": "string",
+					"description": "stateId from create_state.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2746,6 +2824,7 @@
 				},
 				"scale": {
 					"type": "integer",
+					"description": "Whole-pixel enlargement of the image (default 4).",
 					"minimum": 1,
 					"maximum": 16
 				}
@@ -2770,11 +2849,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "characterId of the fix in get_activity.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"activityId": {
 					"type": "string",
+					"description": "activityId of the fix in get_activity.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -2786,6 +2867,7 @@
 				},
 				"decision": {
 					"type": "string",
+					"description": "keep saves the fixed frames; discard keeps the current ones.",
 					"enum": ["keep", "discard"]
 				},
 				"keepFailedViews": {
@@ -2824,7 +2906,8 @@
 					"maxLength": 200
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
 				},
 				"expectedQuote": {
 					"type": "string",
@@ -2860,11 +2943,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"itemId": {
 					"type": "string",
+					"description": "Saved item id from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2893,11 +2978,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"clipId": {
 					"type": "string",
+					"description": "A Move or State id from inspect_character clipIds.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2926,11 +3013,13 @@
 			"properties": {
 				"characterId": {
 					"type": "string",
+					"description": "ID of the open character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"kind": {
 					"type": "string",
+					"description": "What the ZIP holds: items, moves or states.",
 					"enum": ["items", "moves", "states"]
 				}
 			},
@@ -2957,6 +3046,7 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
+					"description": "activityId from get_activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -2981,11 +3071,13 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
+					"description": "activityId from get_activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"characterId": {
 					"type": "string",
+					"description": "Character id from get_activity.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -3010,11 +3102,13 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
+					"description": "activityId from get_activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"characterId": {
 					"type": "string",
+					"description": "Character id from get_activity.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -3043,11 +3137,13 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
+					"description": "activityId from get_activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"characterId": {
 					"type": "string",
+					"description": "Character id from get_activity.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -3092,16 +3188,19 @@
 			"properties": {
 				"activityId": {
 					"type": "string",
+					"description": "activityId from get_activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"characterId": {
 					"type": "string",
+					"description": "Character id from get_activity.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"reviewId": {
 					"type": "string",
+					"description": "reviewId from review_stopped_move.",
 					"minLength": 64,
 					"maxLength": 200
 				}

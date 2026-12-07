@@ -433,6 +433,86 @@ test('every requestId shares one UUID v4 schema that the handlers check the same
 		});
 });
 
+type Schema = Record<string, unknown> & {
+	properties?: Record<string, Schema>;
+	items?: Schema;
+	additionalProperties?: boolean | Schema;
+};
+/** Every property schema in the catalog with its tool and path. */
+const properties = catalog.flatMap(({ name, inputSchema }) => {
+	const found: { path: string; name: string; schema: Schema }[] = [];
+	const walk = (schema: Schema, path: string) => {
+		for (const [key, value] of Object.entries(schema.properties ?? {})) {
+			found.push({ path: `${name}.${path}${key}`, name: key, schema: value });
+			walk(value, `${path}${key}.`);
+		}
+		if (schema.items) walk(schema.items, path);
+	};
+	walk(inputSchema as Schema, '');
+	return found;
+});
+
+test('every catalog property is described and uses only keywords the validator checks', () => {
+	expect(properties.filter(({ schema }) => !schema.description).map(({ path }) => path)).toEqual(
+		[]
+	);
+	const checked = new Set([
+		'type',
+		'description',
+		'properties',
+		'required',
+		'items',
+		'enum',
+		'minimum',
+		'maximum',
+		'minLength',
+		'maxLength',
+		'pattern',
+		'minItems',
+		'maxItems',
+		'uniqueItems',
+		'additionalProperties'
+	]);
+	const unchecked = new Set<string>();
+	const walk = (schema: Schema) => {
+		for (const key of Object.keys(schema)) if (!checked.has(key)) unchecked.add(key);
+		for (const value of Object.values(schema.properties ?? {})) walk(value);
+		if (schema.items) walk(schema.items);
+		if (typeof schema.additionalProperties === 'object') walk(schema.additionalProperties);
+	};
+	for (const { inputSchema } of catalog) walk(inputSchema as Schema);
+	expect([...unchecked]).toEqual([]);
+});
+
+test('every id shares one length limit, except the UUID requestId, the exportId name and PixelLab links', () => {
+	const exceptions = new Set(['requestId', 'exportId', 'pixelLabId']);
+	const limits = properties.flatMap(({ path, name, schema }) => {
+		const id = schema.type === 'array' ? schema.items : schema;
+		return /Ids?$/.test(name) && !exceptions.has(name) && id?.type === 'string'
+			? [[path, id.maxLength]]
+			: [];
+	});
+	expect(limits.length).toBeGreaterThan(100);
+	expect(limits.filter(([, limit]) => limit !== 200)).toEqual([]);
+});
+
+test('every tool sets each hint and the catalog keeps room under its 128 KiB cap', () => {
+	const hints = [
+		'readOnlyHint',
+		'consequentialHint',
+		'untrustedContentHint',
+		'destructiveHint',
+		'openWorldHint'
+	];
+	for (const { name, annotations } of catalog)
+		for (const hint of hints)
+			expect(typeof (annotations as Record<string, unknown>)[hint], `${name}.${hint}`).toBe(
+				'boolean'
+			);
+	// Later waves add tools: keep the minified catalog well under the broker's 128 KiB limit.
+	expect(JSON.stringify(catalog).length).toBeLessThan(110_000);
+});
+
 test('a refusal leaves callTool with the default next step for its code, filtered by transport', async () => {
 	const signal = new AbortController().signal;
 	exportCharacter.mockRejectedValue(
