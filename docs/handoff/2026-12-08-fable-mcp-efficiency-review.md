@@ -4,7 +4,9 @@ For: Fable (independent reviewer). From: the coordinating agent on branch `feat/
 or later. Date: 2026-12-08.
 
 You are asked to review, challenge and propose concrete changes. Be adversarial: question every tool, every field in every
-reply and every step an agent must take. The coordinating agent will challenge your findings, then implement the valid ones.
+reply and every step an agent must take. Send your report straight to the coordinating session
+(`a3fe60b4-918e-4b34-94cc-bcfbf45b4261`, see section 8), which will challenge your findings; challenge its answers in
+turn until each one is settled, then it implements the valid ones.
 Write findings, not edits, unless a finding is a one-line fix you can prove.
 
 ## 0. Ground rules for this review
@@ -192,7 +194,21 @@ Answer each with evidence (file and line, measured bytes or tokens, or a cited s
 - Never print, log, screenshot or commit a PixelLab key or `.env`. Never read PixelLab's own source code; use only public
   docs and real API responses.
 
-## 8. What to return
+## 8. How to deliver it and debate it
+
+- **Send the report straight to the coordinating session**, not only to the owner. Its session (T3 Code thread) id is
+  `a3fe60b4-918e-4b34-94cc-bcfbf45b4261`. Reach it with T3 Code's thread tools (`t3_thread_send` to that thread id) or,
+  if your client lists it, `SendMessage` to that session (find its name with `ListAgents`). If neither works, tell the
+  owner, who will relay it.
+- Also save the report as `docs/research/2026-12-07-mcp-context-load/reviews/K-fable-review.md`. Commit only that file
+  (Conventional Commits) on `feat/desktop-mcp` and push only that branch, never `main`. Do not revert, stash or commit
+  anyone else's changes.
+- **Then debate.** The coordinating session will challenge your findings. Challenge its answers in return: push back with
+  evidence where it is wrong, concede where it is right, and keep going until each finding is settled as accepted,
+  rejected or changed. Append the outcome of each finding to your report file (one line each) so the record stays in one
+  place. Do not implement fixes yourself unless the coordinating session asks you to.
+
+## 9. What to return
 
 One Markdown report with:
 
