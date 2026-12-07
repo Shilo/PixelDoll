@@ -1328,6 +1328,12 @@ try {
 	await writeFile(join(results, 'quote-create_item.json'), JSON.stringify(quote.content, null, 2));
 	log('Preflight create_item quote:', JSON.stringify(quote.isError ? quote.content : data(quote)).slice(0, 900));
 	if (plan.some((entry) => entry.client === 'claude')) await checkAiAppAnswers();
+	// opencode run cancels any question it is asked ("this run cannot answer"), which PixelDoll reads as dismissed and
+	// which ends the run, so its questions go to the window, where the watcher answers them.
+	if (plan.some((entry) => entry.client === 'opencode')) {
+		await cdp.invoke('desktop_spending', { action: { kind: 'client', name: 'opencode', answerInAiApp: false } });
+		log('OpenCode: set "Ask in PixelDoll instead" for opencode.');
+	}
 	if (probeOnly) throw Object.assign(new Error('probe only'), { probe: true });
 
 	for (const { client, scenarios } of plan) {
