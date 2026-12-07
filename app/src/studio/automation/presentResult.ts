@@ -137,14 +137,21 @@ function shortQuote(data: Row): Row {
 	};
 }
 
-/** Empty or null fields whose presence says something: nothing changed, an unknown state, a slot that became empty or a role reset. */
+/** Empty or null fields whose presence says something: nothing changed, an unknown state, a slot that became empty, a
+ *  role reset, or a list tool's own list, which empty is the answer. */
 const MEANINGFUL_EMPTY = new Set([
 	'changed',
 	'hasPendingJobs',
 	'from',
 	'to',
 	'openCharacter',
-	'clipId'
+	'clipId',
+	'characters',
+	'entries',
+	'deleted',
+	'versions',
+	'repositories',
+	'candidates'
 ]);
 /** False or zero only where it is the field's default, since elsewhere false or 0 is a real answer (a failed check, frame 0). */
 const DEFAULT_FALSY = new Set(['favorite', 'frameEdits']);

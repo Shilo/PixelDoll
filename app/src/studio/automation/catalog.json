@@ -1481,7 +1481,7 @@
 	{
 		"name": "request_budget",
 		"title": "Request a generation budget",
-		"description": "Request approval for PixelLab generations for this AI connection. The user's auto-approval policy can allow it immediately. Otherwise PixelDoll prompts for up to five minutes; the call returns the answer, or if pending, follow activityId in get_activity. A new approval adds to what is left of the current budget. The user sees the total. After one refusal, ask the user before requesting again. After two refusals or timeouts, this connection cannot request spending until the user reconnects this AI app. Unspent approval expires or ends when the user disconnects the AI app. Spent generations cannot be reversed. Requires user approval in PixelDoll unless auto-approval applies.",
+		"description": "Request approval for PixelLab generations for this AI connection. The user's auto-approval policy can allow it immediately. Otherwise PixelDoll prompts for up to five minutes; the call returns the answer, or if pending, follow activityId in get_activity. A new approval adds to what is left of the current budget. The user sees the total. After one refusal, ask the user before requesting again. After two refusals (not timeouts), this connection cannot request spending until the user reconnects this AI app. Unspent approval expires or ends when the user disconnects the AI app. Spent generations cannot be reversed. Requires user approval in PixelDoll unless auto-approval applies.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["generations", "purpose"],

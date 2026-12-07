@@ -28,6 +28,12 @@ test.each([
 	['to', null],
 	['openCharacter', null],
 	['clipId', null],
+	['characters', []],
+	['entries', []],
+	['deleted', []],
+	['versions', []],
+	['repositories', []],
+	['candidates', []],
 	['started', false],
 	['stillRunning', false]
 ])('%s keeps %j because its presence means something', (key, value) => {
