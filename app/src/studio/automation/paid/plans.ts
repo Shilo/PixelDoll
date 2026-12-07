@@ -2,6 +2,10 @@ import { app } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { pngSize } from '../../../lib/image/png.ts';
+import { encodePngBytes } from '../../../lib/image/pngraw.ts';
+import { referenceKey } from '../../../lib/image/chroma.ts';
+import { SWATCHES } from '../../../lib/dress/dress.ts';
+import { padOf, standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
 import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../../lib/rig/rig.ts';
@@ -13,7 +17,7 @@ import {
 	type StoredProject
 } from '../../../lib/store/project.ts';
 import * as db from '../../../lib/store/db.ts';
-import type { Manifest } from '../../../lib/store/manifest.ts';
+import type { Manifest, Project } from '../../../lib/store/manifest.ts';
 import { unzip } from '../../../lib/store/zip.ts';
 import { LocalizedError, message, PreflightWarning, type Message } from '../../../lib/message.ts';
 import { handSide } from '../../../lib/compose/compose.ts';
@@ -27,7 +31,9 @@ import {
 	freshSeed,
 	MODEL_IDS,
 	newCharacterDraft,
+	type CharacterDraft,
 	type CharacterModel,
+	type Mirrors,
 	setPreset,
 	styleOf,
 	TRAITS,
@@ -52,7 +58,7 @@ import {
 	openingCreationSettings,
 	resolveMoveFramePreference
 } from '../../creationSettings.ts';
-import { quotedItemOffer } from '../../itemFitLabels.ts';
+import { quickFitOffer, quotedItemOffer } from '../../itemFitLabels.ts';
 import { ITEM_FIXES, itemFixSpec, type ItemFix } from '../../itemFix.ts';
 import { reviewItemStanding } from '../../../lib/items/run.ts';
 import { savedSetupPlan, setupGens } from '../../setup.ts';
@@ -70,6 +76,7 @@ import {
 	extendable,
 	fixedPoses,
 	genDirs,
+	itemFitEstimate,
 	isAuthoredAction,
 	itemJointChecks,
 	moveEstimate,
@@ -88,7 +95,13 @@ import {
 	savedReplacementSource,
 	type MoveSourceSelection
 } from '../../moveSource.ts';
-import { itemNameFrom, moveName, nameFrom, namesOffHandItem } from '../../model.ts';
+import {
+	itemNameFrom,
+	itemReferenceFrame,
+	moveName,
+	nameFrom,
+	namesOffHandItem
+} from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
@@ -104,7 +117,7 @@ import {
 } from './modelGuidance.ts';
 import { MODEL_NAMES } from '../../modelPickerOptions.ts';
 import { stoppedSetupRefusal } from './setupStopped.ts';
-import { categories, slotLabelMessage } from '../../slots.ts';
+import { categories, slotDef, slotLabelMessage } from '../../slots.ts';
 import {
 	doc,
 	flushSave,
@@ -167,7 +180,8 @@ const warningsOf = (warnings: PreflightWarning[]) =>
 export const changed = () =>
 	new AgentError('The character or price changed. Review a new dry run.', 'busy');
 
-async function characterReferenceFromZip(input: unknown, frame: number, signal: AbortSignal) {
+/** The one reference.png of an approved intake ZIP, checked against its checksum and size before it is decoded. */
+export async function referenceZipFile(input: unknown, signal: AbortSignal) {
 	const { fileName, archiveSha256 } = input as { fileName: string; archiveSha256: string };
 	if (!/^[0-9a-f]{64}$/.test(archiveSha256))
 		throw new AgentError('archiveSha256 must be a 64-character lowercase hexadecimal checksum.');
@@ -192,11 +206,12 @@ async function characterReferenceFromZip(input: unknown, frame: number, signal: 
 	if (!dimensions?.w || !dimensions.h || Math.max(dimensions.w, dimensions.h) > limit)
 		throw new AgentError(`Use a valid reference PNG no larger than ${limit} × ${limit} px.`);
 	checkAbort(signal);
-	const reference = await readReference(
-		new File([png as Uint8Array<ArrayBuffer>], 'reference.png', { type: 'image/png' }),
-		{ width: frame, height: frame },
-		false
-	);
+	return new File([png as Uint8Array<ArrayBuffer>], 'reference.png', { type: 'image/png' });
+}
+
+async function characterReferenceFromZip(input: unknown, frame: number, signal: AbortSignal) {
+	const file = await referenceZipFile(input, signal);
+	const reference = await readReference(file, { width: frame, height: frame }, false);
 	checkAbort(signal);
 	return reference;
 }
@@ -216,6 +231,22 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 	const model = MODEL_IDS.find((id) => id === args.model) ?? 'v3';
 	const draft = newCharacterDraft();
 	setPreset(draft, String(args.directions ?? 'eight'));
+	// Studio's New character form: custom facings and mirrors, camera, frame and seed, validated by draftErrors below.
+	if (args.facings !== undefined) {
+		if (args.directions !== undefined)
+			throw new AgentError('Use either directions (a preset) or facings, not both.');
+		draft.selected = [...(args.facings as DirectionName[])];
+		draft.mirrors = { ...(args.mirrors as Mirrors | undefined) };
+		if (Object.keys(draft.mirrors).some((facing) => !draft.selected.includes(facing as never)))
+			throw new AgentError('Each mirrors key must be one of facings.');
+	} else if (args.mirrors !== undefined) throw new AgentError('mirrors needs facings.');
+	if (typeof args.camera === 'string') draft.view = args.camera as CharacterDraft['view'];
+	if (typeof args.frameSize === 'number') {
+		draft.auto = false;
+		draft.frame = args.frameSize;
+	}
+	const seed = typeof args.seed === 'number' ? args.seed : undefined;
+	if (seed !== undefined) draft.seed = String(seed);
 	if (typeof args.bodySize === 'number') draft.body = args.bodySize;
 	if (args.underwear === false) writeNudeBase(draft, true);
 	for (const [trait, value] of Object.entries(args.traits ?? {})) {
@@ -228,7 +259,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 		writeTrait(draft, key, option);
 	}
 	writeDetails(draft, details);
-	const frame = autoFrame(draft.body ?? 0);
+	const frame = draft.auto ? autoFrame(draft.body ?? 0) : (draft.frame ?? 0);
 	if (args.referenceZip !== undefined) {
 		draft.reference = await characterReferenceFromZip(args.referenceZip, frame, signal);
 	}
@@ -248,7 +279,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 			frame,
 			view: draft.view,
 			directions: facingOf(draft),
-			seed: freshSeed(),
+			seed: seed ?? freshSeed(),
 			acceptedWarnings: warnings.map(({ id }) => id),
 			...styleOf({ model: option })
 		};
@@ -308,6 +339,8 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 	});
 	const price = {
 		model,
+		frame,
+		camera: draft.view,
 		generations: quote.gens,
 		maxGenerations: quote.maxGens,
 		minutes: quote.minutes,
@@ -336,7 +369,8 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 			checks: 0,
 			tier: 0,
 			price,
-			binding: { ...spec, seed: null },
+			// A seed the user chose is part of the request; otherwise each run gets a fresh one.
+			binding: { ...spec, seed: seed ?? null },
 			start: ({ receipt }) =>
 				startCreate({ ...spec, projectId: receipt.characterId, activityScope: receipt.activityId })
 		}
@@ -367,23 +401,113 @@ const heldWithoutRig = (generations: number | null) =>
 const OFF_HAND_ITEM =
 	'A bow or shield is held in the off hand (the left hand), but this slot is checked against the right hand, so it would likely fail its grip checks. Unless the user asked for the right hand, price it again with slot off_hand.';
 
-export async function itemPlan(args: Args): Promise<Planned> {
+/** The saved item a new one replaces once it is kept (Studio's Redraw): outfits follow it and the old one goes to Trash. */
+function replacedItem(manifest: Manifest, id: unknown, slot: string) {
+	if (id === undefined) return undefined;
+	const item = manifest.items.find(
+		(item) => item.id === id && item.id !== manifest.rig.baseItem && item.status === 'accepted'
+	);
+	if (!item)
+		throw new AgentError('replaces must be a saved item id from inspect_character.', 'not_found');
+	if (item.slot !== slot)
+		throw new AgentError(`replaces needs the new item in the same slot: ${item.slot}.`);
+	return item;
+}
+
+/** A saved item's first frame as a reference PNG, as Make copy for self and Redraw attach it in Studio. */
+async function itemReferenceFile(project: Project, id: unknown) {
+	const item = project.manifest.items.find(
+		(item) => item.id === id && item.id !== project.manifest.rig.baseItem
+	);
+	if (!item) throw new AgentError('referenceItem must be a saved item id.', 'not_found');
+	const frame = itemReferenceFrame(project, item);
+	if (!frame) throw new AgentError('That item has no artwork to use as a reference.');
+	const png = await encodePngBytes(frame);
+	return new File([png as Uint8Array<ArrayBuffer>], 'reference.png', { type: 'image/png' });
+}
+
+export async function itemPlan(
+	args: Args,
+	signal = new AbortController().signal
+): Promise<Planned> {
 	const { id, ...ctx } = await characterTarget(args);
 	if (doc.id !== id) throw changed();
 	const { manifest } = ctx.rec;
 	const prompt = text(args.prompt);
 	if (!prompt) throw new AgentError('Describe the item first.');
-	const input: NewItemInput = {
-		slot: text(args.slot),
-		name: text(args.name) || itemNameFrom(prompt),
-		prompt
-	};
+	const slot = text(args.slot);
 	// A new item is drawn for a Wardrobe slot, never the base body.
 	requireSlotIn(
-		input.slot,
+		slot,
 		categories(manifest).map(({ key }) => key)
 	);
-	let quote = itemRoute.plan(manifest.rig, ctx, input);
+	// Studio's New item form: a color hint ends the prompt, and the model defaults to Settings.
+	const color = text(args.color);
+	if (color && !Object.hasOwn(SWATCHES, color))
+		throw new AgentError(`Choose a color hint: ${Object.keys(SWATCHES).join(', ')}.`);
+	const fullPrompt = `${prompt}${color ? `, ${color} colored` : ''}`;
+	const explicitModel = args.model !== undefined;
+	const requestedModel = explicitModel ? args.model : openingCreationSettings('items').model;
+	if (!standingItemModels.some((option) => option === requestedModel))
+		throw new AgentError(`Choose an item model: ${standingItemModels.join(', ')}.`);
+	const input: NewItemInput = {
+		slot,
+		name: text(args.name) || itemNameFrom(prompt),
+		prompt: fullPrompt,
+		model: requestedModel as StandingItemModel
+	};
+	const replaced = replacedItem(manifest, args.replaces, slot);
+	if (replaced) {
+		input.supersedes = replaced.id;
+		// Redraw keeps the route the old item was drawn with when it can.
+		const route = replaced.drawnFor ? undefined : replaced.route;
+		if (route === 'ea2-anchor') input.method = 'anchor';
+		else if (route === 'skeleton-pose') input.method = 'skel';
+	}
+	const route = () => {
+		try {
+			return itemRoute.plan(manifest.rig, ctx, input);
+		} catch (error) {
+			// Like Studio: a saved Pro Flash default that cannot draw this item falls back to automatic, and a redraw
+			// whose old route is unavailable uses the automatic route.
+			if (!explicitModel && input.model === 'pro-flash') input.model = 'automatic';
+			else if (replaced && input.method) delete input.method;
+			else throw error;
+			return route();
+		}
+	};
+	let quote = route();
+	if (args.referenceZip !== undefined && args.referenceItem !== undefined)
+		throw new AgentError('Use either referenceZip or referenceItem, not both.');
+	const referenceFile =
+		args.referenceZip !== undefined
+			? await referenceZipFile(args.referenceZip, signal)
+			: args.referenceItem !== undefined
+				? await itemReferenceFile(ctx.project, args.referenceItem)
+				: undefined;
+	let reference: Record<string, Json> | undefined;
+	if (referenceFile) {
+		// Sized for the item's own canvas, as the New item form reads a picked image.
+		const pad = padOf(slotDef(manifest, slot) ?? slot, quote.method, manifest.rig.cell);
+		const picked = await readReference(
+			referenceFile,
+			{
+				width: Math.min(256, manifest.rig.cell.w + 2 * pad),
+				height: Math.min(256, manifest.rig.cell.h + 2 * pad)
+			},
+			true
+		);
+		checkAbort(signal);
+		const { base64, width, height } = picked;
+		input.reference = { base64, width, height };
+		if (picked.keyCollisions) input.key = referenceKey(fullPrompt, picked.keyCollisions);
+		reference = {
+			source: args.referenceZip !== undefined ? 'zip' : String(args.referenceItem),
+			width,
+			height
+		};
+		quote = route();
+	}
 	// A held item drawn without measured hand positions fails its grip checks, so it waits for the rig instead. A brand-new
 	// character has no joints at all and is planned as a direct edit from the start, so its rig is checked directly.
 	const rigSetup =
@@ -418,6 +542,9 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		method,
 		model,
 		standingClip: standing!,
+		...(color && { color }),
+		...(reference && { reference }),
+		...(replaced && { replaces: replaced.id }),
 		directions: dirs,
 		clipDirections: Object.fromEntries(anims.map((clip) => [clip, clipDirs?.[clip] ?? dirs])),
 		...(poseIssues.length > 0 && { warnings: poseIssues }),
@@ -450,7 +577,8 @@ export async function itemPlan(args: Args): Promise<Planned> {
 			checks: 0,
 			tier: minimumTier,
 			price,
-			binding: { characterId: id, input, rig: manifest.rig, standingInputs },
+			// The requested model too: Studio's default comes from Settings, and the route resolves it.
+			binding: { characterId: id, input, rig: manifest.rig, standingInputs, requestedModel },
 			async start({ receipt, revision, setTarget }) {
 				const draft = await startItem(input, {
 					projectId: id,
@@ -548,6 +676,15 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	const dirs = requested.length
 		? drawn.filter((direction) => requested.includes(direction))
 		: drawn;
+	// Items to fit once the move is kept: Studio reviews a move body-only first, then fits the chosen items in one purchase.
+	const itemIds = ((args.itemIds as string[] | undefined) ?? []).map(text);
+	for (const itemId of itemIds) {
+		const item = manifest.items.find(
+			(item) => item.id === itemId && item.id !== manifest.rig.baseItem
+		);
+		if (!item) throw new AgentError(`No saved item "${itemId}".`, 'not_found');
+		if (!extendable(manifest, itemId)) throw new AgentError(remakeReason(item, id), 'unsupported');
+	}
 	const selectedSource = args.startFrom as (MoveSourceSelection & { cell: number }) | undefined;
 	if (selectedSource) {
 		if (selectedSource.clip === DEFAULT_MOVE)
@@ -870,6 +1007,21 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		minimumTier,
 		warnings
 	};
+	if (itemIds.length) {
+		const fit = itemFitEstimate(
+			manifest,
+			{ id, frames: quote.frames },
+			dirs,
+			itemIds,
+			currentItemDrawing(),
+			rec
+		);
+		price.itemsAfterReview = {
+			itemIds,
+			generations: +(fit?.gens ?? 0).toFixed(2),
+			note: 'Not in this start. After accept_move, pose_equipment with these itemIds fits them in one start, priced by its dry run. Request one budget for both.'
+		};
+	}
 	if (selectedSource) {
 		price.startFrom = { clip: selectedSource.clip, cell: selectedSource.cell };
 		price.startingJointChecks = spec.approvedStartChecks ?? [];
@@ -1031,34 +1183,71 @@ function unposedReason(manifest: Manifest, itemId: string, moveId: string) {
 	return 'There are no priced missing frames to pose for this item and move.';
 }
 
+/** The item ids a pose request names: itemId alone, or several itemIds fitted on one move in one purchase. */
+function equipmentItemIds(args: Args) {
+	if (args.itemIds === undefined) return [text(args.itemId)];
+	if (args.itemId !== undefined) throw new AgentError('Use either itemId or itemIds, not both.');
+	if (args.fix !== undefined) throw new AgentError('A fix takes one itemId.');
+	return (args.itemIds as string[]).map(text);
+}
+
 async function prepareEquipmentQuote(args: Args) {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	const { manifest } = rec;
-	const itemId = text(args.itemId);
+	const itemIds = equipmentItemIds(args);
+	const [itemId] = itemIds;
 	const moveId = text(args.moveId);
 	const request = itemFixRequest(args, manifest);
 	const item = request
 		? manifest.items.find((entry) => entry.id === itemId)
 		: extendable(manifest, itemId);
 	const redo = setupRedoMoves(rec);
-	// The offer uses its fixed planning seed. A fresh seed belongs to the admitted run.
+	const options = { images: project.images, redo, record: rec };
+	// Each item's own offer, as Studio's item list prices it; one that cannot be fitted names itself.
+	const offers = request
+		? []
+		: itemIds.map((id) => {
+				const offer = quotedItemOffer(manifest, id, moveId, currentItemDrawing(), options);
+				const fitted = extendable(manifest, id);
+				if (!fitted || offer?.gens == null || !offer.specs.length || offer.gens <= 0) {
+					const reason = offer?.error
+						? displayNestedMessage(offer.error)
+						: unposedReason(manifest, id, moveId);
+					throw new AgentError(
+						itemIds.length > 1
+							? `${manifest.items.find((item) => item.id === id)?.name ?? id}: ${reason}`
+							: reason,
+						'unsupported'
+					);
+				}
+				return { item: fitted, offer };
+			});
+	// The offer uses its fixed planning seed. A fresh seed belongs to the admitted run. Several items are priced together,
+	// in Studio's queue order (quick fit).
 	const offer = request
 		? itemFixOffer(manifest, itemId, moveId, request, redo, rec)
-		: quotedItemOffer(manifest, itemId, moveId, currentItemDrawing(), {
-				images: project.images,
-				redo,
-				record: rec
-			});
+		: offers.length > 1
+			? quickFitOffer(manifest, itemIds, moveId, currentItemDrawing(), options)
+			: offers[0].offer;
 	if (!item || offer?.gens == null || !offer.specs.length || offer.gens <= 0)
 		throw new AgentError(
 			offer?.error ? displayNestedMessage(offer.error) : unposedReason(manifest, itemId, moveId),
 			'unsupported'
 		);
-	const directions = offer.specs.flatMap((spec) => spec.dirs ?? []);
+	const directions = [...new Set(offer.specs.flatMap((spec) => spec.dirs ?? []))];
 	const minimumTier = Math.max(...offer.specs.map((spec) => moveMinimumTier(manifest, spec, rec)));
 	const price = {
 		characterId,
-		itemId,
+		...(offers.length > 1
+			? {
+					itemIds,
+					items: offers.map(({ item, offer }) => ({
+						itemId: item.id,
+						directions: [...new Set(offer!.specs.flatMap((spec) => spec.dirs ?? []))],
+						generations: offer!.gens!
+					}))
+				}
+			: { itemId }),
 		moveId,
 		...(request && {
 			fix: request.fix,
@@ -1079,7 +1268,7 @@ async function prepareEquipmentQuote(args: Args) {
 	);
 	return {
 		manifest,
-		item,
+		items: offers.length > 1 ? offers.map(({ item }) => item) : [item],
 		specs: offer.specs,
 		offerHash,
 		price: { ...price, unposed: offer.unposed.map(displayNestedMessage) }
@@ -1178,9 +1367,11 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 
 function equipmentPlanned(
 	args: Args,
-	{ manifest, item, specs, offerHash, price }: Awaited<ReturnType<typeof prepareEquipmentQuote>>
+	{ manifest, items, specs, offerHash, price }: Awaited<ReturnType<typeof prepareEquipmentQuote>>
 ): Planned {
-	const { characterId, moveId, itemId } = price;
+	const { characterId, moveId } = price;
+	const [item] = items;
+	const move = moveName(moveId, manifest.rig.animations);
 	const checks = specs.reduce((sum, spec) => sum + itemJointChecks(manifest, spec), 0);
 	return {
 		unacceptedWarnings: price.warnings.length > 0 && args.acceptWarnings !== true,
@@ -1188,21 +1379,29 @@ function equipmentPlanned(
 			kind: 'equipment',
 			characterId,
 			moveId,
-			targetId: itemId,
+			// Several items share one receipt, which reports each one's outcome from price.items.
+			targetId: 'itemId' in price ? price.itemId : undefined,
 			name: moveId,
-			purpose: message(
-				price.fix === 'redraw'
-					? 'desktop.generationPurpose.redrawEquipment'
-					: price.fix === 'repair'
-						? 'desktop.generationPurpose.repairEquipment'
-						: 'desktop.generationPurpose.equipment',
-				{
-					character: manifest.name,
-					item: item.name,
-					slot: slotLabelMessage(manifest, item.slot),
-					move: moveName(moveId, manifest.rig.animations)
-				}
-			),
+			purpose:
+				items.length > 1
+					? message('desktop.generationPurpose.equipmentItems', {
+							character: manifest.name,
+							items: items.map(({ name }) => name).join(', '),
+							move
+						})
+					: message(
+							price.fix === 'redraw'
+								? 'desktop.generationPurpose.redrawEquipment'
+								: price.fix === 'repair'
+									? 'desktop.generationPurpose.repairEquipment'
+									: 'desktop.generationPurpose.equipment',
+							{
+								character: manifest.name,
+								item: item.name,
+								slot: slotLabelMessage(manifest, item.slot),
+								move
+							}
+						),
 			maximum: price.generations,
 			checks,
 			tier: price.minimumTier,

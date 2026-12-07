@@ -1297,6 +1297,60 @@
 						"maxLength": 40
 					}
 				},
+				"facings": {
+					"type": "array",
+					"description": "Custom facings instead of a directions preset.",
+					"items": {
+						"type": "string",
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
+					},
+					"minItems": 1,
+					"maxItems": 8,
+					"uniqueItems": true
+				},
+				"mirrors": {
+					"type": "object",
+					"description": "With facings: a facing drawn as the mirror of its opposite, e.g. {\"west\":\"east\"}.",
+					"additionalProperties": {
+						"type": "string",
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
+					}
+				},
+				"camera": {
+					"type": "string",
+					"enum": ["low top-down", "high top-down", "side"],
+					"description": "Default: from directions."
+				},
+				"frameSize": {
+					"type": "integer",
+					"minimum": 32,
+					"maximum": 256,
+					"description": "Frame px (default: fits bodySize)."
+				},
+				"seed": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254640991,
+					"description": "Repeatable result (default: random)."
+				},
 				"acceptWarnings": {
 					"type": "boolean",
 					"description": "Generate past fit warnings returned by a dry run (the user should agree)."
@@ -1442,6 +1496,45 @@
 					"type": "string",
 					"description": "Item name (default: from the prompt).",
 					"maxLength": 80
+				},
+				"color": {
+					"type": "string",
+					"description": "Color hint: a swatch from inspect_character colors.",
+					"maxLength": 40
+				},
+				"model": {
+					"type": "string",
+					"enum": ["automatic", "pro-flash", "pro"],
+					"description": "Default: Studio Settings."
+				},
+				"referenceZip": {
+					"type": "object",
+					"description": "Optional reference image, packed as for create_character.",
+					"required": ["fileName", "archiveSha256"],
+					"properties": {
+						"fileName": {
+							"type": "string",
+							"description": "ZIP file name in the approved intake folder.",
+							"maxLength": 255
+						},
+						"archiveSha256": {
+							"type": "string",
+							"description": "Lowercase SHA-256 of the ZIP.",
+							"minLength": 64,
+							"maxLength": 64
+						}
+					},
+					"additionalProperties": false
+				},
+				"referenceItem": {
+					"type": "string",
+					"description": "Saved item id whose art is the reference.",
+					"maxLength": 200
+				},
+				"replaces": {
+					"type": "string",
+					"description": "Saved item id in this slot that the new item replaces in outfits once kept; the old one goes to Trash.",
+					"maxLength": 200
 				},
 				"acceptWarnings": {
 					"type": "boolean",
@@ -1664,7 +1757,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the body motion in prompt (\"draws back the right arm\", not the bow). Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Then use render_frames with review true before accept_move or discard_move with its candidateId.",
+		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the body motion in prompt (\"draws back the right arm\", not the bow). itemIds prices fitting those items after review; pose_equipment fits them. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Then use render_frames with review true before accept_move or discard_move with its candidateId.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1747,6 +1840,18 @@
 					"maximum": 40,
 					"description": "Frame count; must suit the model and frame size (a dry run lists them)."
 				},
+				"itemIds": {
+					"type": "array",
+					"description": "Saved items to price for fitting once the move is kept.",
+					"items": {
+						"type": "string",
+						"description": "Saved item id",
+						"maxLength": 200
+					},
+					"minItems": 1,
+					"maxItems": 30,
+					"uniqueItems": true
+				},
 				"acceptWarnings": {
 					"type": "boolean",
 					"description": "Generate past preflight warnings a dry run returned (the user should agree)."
@@ -1783,7 +1888,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. A fix with outcome review waits: review_item_fix, then decide_item_fix.",
+		"description": "Paid. Fill missing frames for saved items on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. A fix with outcome review waits: review_item_fix, then decide_item_fix.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1797,6 +1902,18 @@
 					"type": "string",
 					"description": "Saved item id from inspect_character or accept_move.",
 					"maxLength": 200
+				},
+				"itemIds": {
+					"type": "array",
+					"description": "Instead of itemId: fit these items in one start (not with fix).",
+					"items": {
+						"type": "string",
+						"description": "Saved item id",
+						"maxLength": 200
+					},
+					"minItems": 1,
+					"maxItems": 30,
+					"uniqueItems": true
 				},
 				"moveId": {
 					"type": "string",
@@ -1850,7 +1967,7 @@
 					"description": "Return the current quote, cost, and warnings without starting PixelLab work."
 				}
 			},
-			"required": ["itemId", "moveId", "characterId"],
+			"required": ["moveId", "characterId"],
 			"additionalProperties": false
 		},
 		"annotations": {
@@ -2527,6 +2644,25 @@
 					"enum": ["automatic", "pro-flash", "pro"],
 					"description": "Default automatic picks the route that can draw the count."
 				},
+				"referenceZip": {
+					"type": "object",
+					"description": "Optional reference image, packed as for create_character.",
+					"required": ["fileName", "archiveSha256"],
+					"properties": {
+						"fileName": {
+							"type": "string",
+							"description": "ZIP file name in the approved intake folder.",
+							"maxLength": 255
+						},
+						"archiveSha256": {
+							"type": "string",
+							"description": "Lowercase SHA-256 of the ZIP.",
+							"minLength": 64,
+							"maxLength": 64
+						}
+					},
+					"additionalProperties": false
+				},
 				"expectedQuote": {
 					"type": "string",
 					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
@@ -2699,7 +2835,7 @@
 	{
 		"name": "accept_try_on_candidate",
 		"title": "Keep a completed Try On look",
-		"description": "Keep a completed Try On look with no additional PixelLab charge.",
+		"description": "Keep completed Try On looks with no PixelLab charge, or one drawn in the original pose on a directionFit facing.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2720,9 +2856,36 @@
 					"description": "candidateId from list_try_on_candidates.",
 					"minLength": 1,
 					"maxLength": 200
+				},
+				"candidateIds": {
+					"type": "array",
+					"description": "Instead of candidateId: several looks of this batch.",
+					"items": {
+						"type": "string",
+						"description": "candidateId",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"minItems": 1,
+					"maxItems": 30,
+					"uniqueItems": true
+				},
+				"directionFit": {
+					"type": "string",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					],
+					"description": "A facing from inspect_try_on_candidate directionFits."
 				}
 			},
-			"required": ["characterId", "batchId", "candidateId"],
+			"required": ["characterId", "batchId"],
 			"additionalProperties": false
 		},
 		"annotations": {

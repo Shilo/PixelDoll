@@ -4570,6 +4570,7 @@
 			"addMove": "Add the “{move}” move to “{character}”",
 			"redrawMove": "Redraw the “{move}” move for “{character}”",
 			"equipment": "Fit “{item}” ({slot}) to the “{move}” move for “{character}”",
+			"equipmentItems": "Fit {items} to the “{move}” move for “{character}”",
 			"repairEquipment": "Repair “{item}” ({slot}) on the “{move}” move for “{character}”",
 			"redrawEquipment": "Redraw “{item}” ({slot}) on the “{move}” move for “{character}”",
 			"variation": "Preview variations of “{item}” in {slot} for “{character}”",

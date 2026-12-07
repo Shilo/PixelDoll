@@ -12,8 +12,8 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: ['state']
 	},
 	{
-		text: 'Item references and a model choice for create_item, States made in several requests, and items drawn into a new Move are only in Studio.',
-		kinds: ['item', 'move', 'state', 'variation']
+		text: 'States made in several requests are only in Studio.',
+		kinds: ['state']
 	},
 	{
 		text: 'Reviewing a failed or partial paid attempt to retry it or choose an option, resuming a paused queue, and queueing a paid Move behind running work are only in Studio.',
