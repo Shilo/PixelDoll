@@ -3493,6 +3493,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "Görsel düzenleyici",
+			"aiConnect": "Oluşturmak için PixelLab’i bağlayın.",
 			"enlarge": "Büyüt",
 			"edit": "Düzenle",
 			"openBody": "Gövde karelerini düzenle",

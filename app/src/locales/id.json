@@ -3407,6 +3407,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "Editor gambar",
+			"aiConnect": "Hubungkan PixelLab untuk membuat gambar.",
 			"enlarge": "Perbesar",
 			"edit": "Edit",
 			"openBody": "Edit frame tubuh dasar",

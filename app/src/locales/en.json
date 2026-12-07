@@ -3495,6 +3495,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "Image editor",
+			"aiConnect": "Connect PixelLab to generate.",
 			"enlarge": "Enlarge",
 			"edit": "Edit",
 			"openBody": "Edit body frames",

@@ -48,8 +48,10 @@
 		doc,
 		flushSave,
 		finishUnifiedFrameSave,
-		ui
+		ui,
+		withKey
 	} from './state.svelte.ts';
+	import { editorAi } from './editorAi.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { claimSheetExit } from './sheetExit.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
@@ -338,6 +340,19 @@
 	});
 	$effect(() => editorController?.setHostChrome(chrome));
 
+	// Generate's Sign in: PixelDoll's Connect sheet opens over the editor; Generate looks again once it closes.
+	let connectClosed: (() => void) | undefined;
+	$effect(() => {
+		if (ui.sheet === 'connect' || !connectClosed) return;
+		connectClosed();
+		connectClosed = undefined;
+	});
+	const connectForEditor = () =>
+		new Promise<void>((done) => {
+			withKey(done); // already connected: settles at once
+			if (ui.sheet === 'connect') connectClosed = done;
+		});
+
 	$effect(() => {
 		if (!editorController || loading || error) return;
 		const detail = [
@@ -423,6 +438,8 @@
 			closeLabel: untrack(() => t('common.close')),
 			theme: untrack(() => ui.theme),
 			projectDownload: false,
+			// Read once: a key change must not remount the editor (Generate follows it by itself).
+			ai: untrack(() => editorAi(connectForEditor)),
 			imageDownload: {
 				prepare: (signal) => {
 					signal.throwIfAborted();

@@ -3407,6 +3407,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "画像エディター",
+			"aiConnect": "生成するには PixelLab に接続してください。",
 			"enlarge": "拡大",
 			"edit": "編集",
 			"openBody": "素体のフレームを編集",

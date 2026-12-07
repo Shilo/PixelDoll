@@ -3407,6 +3407,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "이미지 편집기",
+			"aiConnect": "생성하려면 PixelLab을 연결하세요.",
 			"enlarge": "확대",
 			"edit": "편집",
 			"openBody": "기본 몸체 프레임 편집",

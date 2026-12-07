@@ -3493,6 +3493,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "Éditeur d’images",
+			"aiConnect": "Connectez PixelLab pour générer.",
 			"enlarge": "Agrandir",
 			"edit": "Modifier",
 			"openBody": "Modifier les images du corps",

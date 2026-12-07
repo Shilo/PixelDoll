@@ -3407,6 +3407,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "图像编辑器",
+			"aiConnect": "连接 PixelLab 后即可生成。",
 			"enlarge": "放大",
 			"edit": "编辑",
 			"openBody": "编辑基础身体帧",
