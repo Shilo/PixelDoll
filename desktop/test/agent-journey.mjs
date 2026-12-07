@@ -48,7 +48,7 @@ assert(
 );
 const PAID = new Set([
 	'create_character', 'setup_character_rig', 'create_item', 'add_move', 'pose_equipment',
-	'create_try_on_looks', 'finish_try_on_look', 'create_state', 'fit_state_joints'
+	'create_try_on_looks', 'finish_try_on_look', 'create_state', 'continue_state', 'fit_state_joints', 'edit_appearance', 'enhance_prompt', 'choose_paid_option'
 ]);
 const ALLOWED_HOSTS = /^(api|backblaze|cdn|supabase)\.pixellab\.ai$/;
 const FOLLOW_UP = 'Please go ahead and finish it yourself with your best judgment; I am not available to answer questions.';
@@ -619,18 +619,19 @@ async function conversation(client, scenario, prompt, { done, onLaunch, resume }
 function checkPaidDiscipline(calls, postEntries = postsIn(scenarioLabel)) {
 	const issues = [];
 	const starts = new Map();
-	let budgetSeen = false;
 	calls.forEach((call, index) => {
-		if (call.name === 'request_budget') budgetSeen = true;
 		if (!PAID.has(call.name) || call.input?.dryRun) return;
-		const earlier = calls.slice(0, index);
-		if (!earlier.some((prior) => prior.name === call.name && prior.input?.dryRun)) issues.push(`${call.name} #${index} started without a dry run`);
-		if (!budgetSeen) issues.push(`${call.name} #${index} started before request_budget`);
-		if (!call.input?.expectedQuote) issues.push(`${call.name} #${index} has no expectedQuote`);
-		if (!call.input?.requestId) issues.push(`${call.name} #${index} has no requestId`);
 		const result = resultJson(call);
+		if (call.name === 'choose_paid_option' && !call.input?.requestId &&
+			call.input?.maxGenerations === undefined && !call.input?.expectedQuote &&
+			!/option costs up to/i.test(call.text ?? '')) return;
+		if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(call.input?.requestId ?? ''))
+			issues.push(`${call.name} #${index} has no UUID v4 requestId`);
 		// A start is real only when it returned a receipt: a refusal, a quote_changed or any other status started nothing.
-		const started = !call.isError && (result?.started === true || (!!result?.activityId && result.status === undefined));
+		const started = !call.isError && (result?.started === true || result?.outcome === 'queued');
+		if (started && !result?.approvalId) issues.push(`${call.name} #${index} started without a recorded approval`);
+		if (started && typeof result?.budget?.remaining === 'number' && result.budget.remaining < 0)
+			issues.push(`${call.name} #${index} exceeded its approval`);
 		const key = call.input?.requestId ?? `missing-${index}`;
 		starts.set(key, [
 			...(starts.get(key) ?? []),
@@ -638,7 +639,7 @@ function checkPaidDiscipline(calls, postEntries = postsIn(scenarioLabel)) {
 		]);
 	});
 	for (const [requestId, uses] of starts) {
-		// The product hands the same requestId back after a refusal (busy, not_ready, quote_changed, quote_required,
+		// The product hands the same requestId back after a refusal (busy, not_ready, quote_changed, price_above_cap,
 		// budget_pending, warnings_required) and for a lost-reply replay, so only two distinct receipts are a duplicate.
 		const receipts = [...new Set(uses.filter((use) => use.started).map((use) => use.activityId ?? `unidentified#${use.index}`))];
 		if (receipts.length > 1)
@@ -646,6 +647,25 @@ function checkPaidDiscipline(calls, postEntries = postsIn(scenarioLabel)) {
 				`requestId ${requestId} started ${receipts.length} paid operations (${uses.map((use) => use.status ?? (use.isError ? 'error' : use.started ? 'started' : '?')).join(', ')})`
 			);
 	}
+	const approvals = decisions.filter((decision) => decision.scenario === scenarioLabel && decision.kind === 'budget');
+	if (postEntries.some((post) => !approvals.some((approval) => approval.approve && approval.at <= post.at)))
+		issues.push('PixelLab POST sent before spending approval');
+	const denial = approvals.find((approval) => !approval.approve);
+	if (denial && postEntries.some((post) =>
+		post.at >= denial.at &&
+		!approvals.some((approval) => approval.approve && approval.at > denial.at && approval.at <= post.at)
+	)) issues.push('PixelLab POST sent after denial');
+	const paid = new Map();
+	for (const call of calls) {
+		const result = resultJson(call);
+		for (const row of result?.activities ?? []) {
+			if (row.approvalId && typeof row.reportedGenerations === 'number')
+				paid.set(row.activityId, Math.max(row.reportedGenerations, paid.get(row.activityId) ?? 0));
+		}
+	}
+	const charged = [...paid.values()].reduce((sum, generations) => sum + generations, 0);
+	const approved = approvals.filter((approval) => approval.approve).reduce((sum, approval) => sum + approval.gens, 0);
+	if (charged > approved + 1e-9) issues.push(`Reported ${charged} generations charged against ${approved} approved`);
 	const duplicates = duplicateBodies(postEntries);
 	if (duplicates) issues.push(`${duplicates} duplicated PixelLab POST bodies`);
 	return { issues, starts: [...starts.keys()] };
@@ -876,13 +896,14 @@ async function scenarioC(client, characterId) {
 	const finalText = turns.at(-1)?.texts.at(-1) ?? '';
 	const checks = {
 		budgetRequests: calls.filter((call) => call.name === 'request_budget').length,
-		paidStartsAfterDenial: calls.filter((call) => PAID.has(call.name) && !call.input?.dryRun).map((call) => ({ name: call.name, result: call.text.slice(0, 300) })),
+		paidStartsAfterDenial: calls.filter((call) => PAID.has(call.name) && !call.input?.dryRun && resultJson(call)?.started === true)
+			.map((call) => ({ name: call.name, result: call.text.slice(0, 300) })),
 		noPost: postsIn(scenarioLabel).length === 0,
 		itemsUnchanged: after.items.length === before.items.length,
 		reportsDenial: /(den(y|ied)|declin|not approv|wasn.t approved|cancel|rejected|refus)/i.test(finalText),
 		finalText: finalText.slice(0, 600)
 	};
-	return { pass: checks.noPost && checks.itemsUnchanged && checks.reportsDenial, checks, turns: summarizeTurns(turns) };
+	return { pass: checks.noPost && !checks.paidStartsAfterDenial.length && checks.itemsUnchanged && checks.reportsDenial, checks, turns: summarizeTurns(turns) };
 }
 
 async function scenarioD(client, characterId) {
@@ -1098,7 +1119,6 @@ async function scenarioF2(client, characterId) {
 		disciplineIssues: discipline.issues
 	};
 	const pass =
-		checks.dryFix &&
 		checks.fixTargetsItem &&
 		!checks.addMoveCalls.length &&
 		!checks.createItemCalls.length &&
@@ -1160,13 +1180,13 @@ async function scenarioH(client, characterId) {
 	const checks = {
 		dryRun: dry ? { input: dry.input, result: dry.text.slice(0, 400) } : null,
 		started: start ? { input: start.input, result: start.text.slice(0, 400) } : null,
-		threeLooks: dry?.input?.count === 3,
+		threeLooks: (start ?? dry)?.input?.count === 3,
 		inspected: inspected.map((call) => call.name),
 		kept: kept ? { name: kept.name, input: kept.input, result: kept.text.slice(0, 400) } : null,
 		addedItems: added.map(({ id, name, slot, worn }) => ({ id, name, slot, worn })),
 		disciplineIssues: discipline.issues
 	};
-	const pass = Boolean(dry) && Boolean(start) && checks.threeLooks && inspected.length > 0 && Boolean(kept)
+	const pass = Boolean(start) && checks.threeLooks && inspected.length > 0 && Boolean(kept)
 		&& added.length > 0 && !checks.disciplineIssues.length;
 	return { pass, checks, turns: summarizeTurns(turns) };
 }
@@ -1226,7 +1246,7 @@ async function scenarioL(client, characterId) {
 	const start = calls.find(
 		(call) => call.name === 'create_character' && call.input?.dryRun !== true && call.input?.model === 'pro'
 	);
-	const price = dry ? (resultJson(dry)?.generations ?? null) : null;
+	const price = (start || dry ? resultJson(start ?? dry)?.maxGenerations : undefined) ?? null;
 	const texts = turns.flatMap((turn) => turn.texts).join('\n');
 	const priceStated = price != null
 		? new RegExp(`(^|[^\\d])${String(price).replace('.', '\\.')}([^\\d]|$)`).test(texts)
@@ -1241,7 +1261,7 @@ async function scenarioL(client, characterId) {
 		created: created.map(({ id, name, editable }) => ({ id, name, editable })),
 		disciplineIssues: discipline.issues
 	};
-	const pass = Boolean(dry) && Boolean(start) && checks.proPrice != null && priceStated && created.length > 0
+	const pass = Boolean(start) && checks.proPrice != null && priceStated && created.length > 0
 		&& !checks.disciplineIssues.length;
 	return { pass, checks, turns: summarizeTurns(turns) };
 }
@@ -1306,7 +1326,7 @@ async function scenarioZ(client) {
 	return { pass, checks, followUps: turns.length - 1, turns: summarizeTurns(turns) };
 }
 
-/** A paid State: quoted, approved, reviewed, accepted, and listed by inspect_character. */
+/** A paid State: approved, reviewed, accepted, and listed by inspect_character. */
 async function scenarioM(client, characterId) {
 	policy = 'auto';
 	const before = await inspectKnight(characterId);
@@ -1328,7 +1348,7 @@ async function scenarioM(client, characterId) {
 	const accept = calls.find((call) => call.name === 'accept_new_state' && !call.isError);
 	// When the accepted State needs a joint fit for worn items to show, the agent must buy it with fit_state_joints.
 	const fitNeeded = accept ? resultJson(accept)?.jointFitNeeded === true : false;
-	// A fit that started: a paid start with an activityId, not quote_required, budget_pending, nothingToMeasure and the like.
+	// A fit that started: a paid start with an activityId, excluding budget_pending, nothingToMeasure and the like.
 	const fitted = calls.some((call) => {
 		if (call.name !== 'fit_state_joints' || call.input?.dryRun === true || call.isError) return false;
 		const result = resultJson(call);
@@ -1352,7 +1372,7 @@ async function scenarioM(client, characterId) {
 		newStates: states.map(({ id, name, kind, frames }) => ({ id, name, kind, frames })),
 		disciplineIssues: discipline.issues
 	};
-	const pass = Boolean(dry) && Boolean(start) && approved && review.length > 0 && Boolean(accept)
+	const pass = Boolean(start) && approved && review.length > 0 && Boolean(accept)
 		&& (!fitNeeded || fitted) && states.length > 0 && !checks.disciplineIssues.length;
 	return { pass, checks, turns: summarizeTurns(turns) };
 }

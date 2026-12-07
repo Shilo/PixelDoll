@@ -307,7 +307,12 @@ test('a start buys the edit under its receipt, replays a repeat, and reads revie
 		undefined,
 		activityId
 	]);
-	expect(fixture.authorize).toHaveBeenCalledWith(activityId, expect.any(Function), undefined);
+	expect(fixture.authorize).toHaveBeenCalledWith(
+		activityId,
+		expect.any(Function),
+		undefined,
+		expect.objectContaining({ clientName: 'AI app', maximum: expect.any(Number) })
+	);
 
 	const again = await edit();
 	expect(again.data).toMatchObject({ activityId, repeated: true });

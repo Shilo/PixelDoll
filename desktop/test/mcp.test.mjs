@@ -1489,8 +1489,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(quote.dryRun && quote.maxGenerations > 0);
 	assert.equal(quote.modelGuidance.choice.id, 'v3');
 	assert.match(quote.modelGuidance.approval, /budget/);
-	assert.equal(data(await runTool(b, 'create_character', create)).status, 'quote_required');
-	create.expectedQuote = quote.quote;
+	const capped = data(await runTool(b, 'create_character', { ...create, maxGenerations: 0 }));
+	assert.equal(capped.status, 'price_above_cap');
+	assert.equal(capped.maxGenerations, quote.maxGenerations);
+	if (quote.warnings?.length) create.expectedQuote = quote.quote;
 	const generations = Math.ceil(quote.maxGenerations);
 	const lostClient = await f.connect('Isolated budget requester');
 	const purpose = 'Close the fixture companion before approving';
@@ -1506,6 +1508,20 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	await until('the lost client approval to close', async () => !(await visibleApproval()));
 	assert.equal(cdp.mocks.creates, 0);
 	t.diagnostic('Abrupt companion exit revoked a pending approval without affecting the surviving session.');
+	const inlineClient = await f.connect('Inline spending fixture');
+	const inlineStart = { ...create, requestId: randomUUID(), maxGenerations: quote.maxGenerations };
+	const waiting = data(await runTool(inlineClient, 'create_character', inlineStart));
+	assert.equal(waiting.outcome, 'waiting_approval');
+	assert.equal(waiting.started, false);
+	assert.equal(waiting.maxGenerations, quote.maxGenerations);
+	assert.equal(data(await runTool(inlineClient, 'create_character', inlineStart)).activityId, waiting.activityId);
+	await resolveBudget(inlineClient, cdp, create.name, waiting.budget.request, false);
+	await until('the declined start receipt', async () => {
+		const activity = data(await runTool(inlineClient, 'get_activity', { ids: [waiting.activityId], waitSeconds: 0 }));
+		return activity.activities[0].outcome === 'canceled' && activity.activities[0].approvalAnswer === 'denied';
+	});
+	assert.equal(cdp.mocks.creates, 0, 'The declined inline start sends no provider request.');
+
 	await answerBudget(b, cdp, { generations, purpose: 'Decline the fixture generation budget' }, false);
 	errorMatching(await runTool(b, 'create_character', create), /request_budget/i);
 	assert.equal(cdp.mocks.creates, 0);
@@ -1513,6 +1529,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 
 	await answerBudget(b, cdp, { generations, purpose: 'Approve the fixture generation budget' }, true);
 	cdp.mocks.createMode = 'ambiguous';
+	create.maxGenerations = quote.maxGenerations;
 	const started = data(await runTool(b, 'create_character', create));
 	assert.equal(started.started, true);
 	assert(started.activityId);

@@ -469,13 +469,17 @@ export async function runFreeChoice(receipt: StoredReceipt, args: Args, signal: 
 	const { attempt, choice } = await findChoice(receipt, args.optionId);
 	if (choice.paid)
 		throw new AgentError(
-			`This option costs up to ${choice.generations} generations: price it with dryRun first.`,
+			`This option costs up to ${choice.generations} generations: start with a fresh UUID v4 requestId or preview with dryRun.`,
 			'invalid',
 			[
 				{
 					tool: 'choose_paid_option',
-					why: 'Price the paid option (free dry run).',
-					args: { activityId: receipt.activityId, optionId: choice.id, dryRun: true }
+					why: 'Only if the user wants to buy this option. Add a fresh UUID v4 requestId.',
+					args: {
+						activityId: receipt.activityId,
+						optionId: choice.id,
+						maxGenerations: choice.generations
+					}
 				}
 			]
 		);

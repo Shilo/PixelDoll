@@ -47,11 +47,11 @@ const TIPS: [tool: string, tip: string][] = [
 ];
 
 export function recipes(has: (tool: string) => boolean, delivery?: string) {
-	const start = `dryRun true${has('request_budget') ? ' -> request_budget' : ''} -> same call with expectedQuote and the dry run's requestId -> get_activity`;
+	const start = 'with requestId -> get_activity';
 	return {
 		create: `create_character ${start} -> open_character${has('setup_character_rig') ? ` -> setup_character_rig ${start}, before any held item (weapon, shield, bow) or posing items on moves` : ''}`,
 		...(has('request_budget') && {
-			budget: `${has('estimate_costs') ? 'Before any character exists, estimate_costs prices the whole plan. ' : ''}Price each part you plan with its free dry run, then you may request_budget once for their sum, within what the user allows. A dry run the approved budget covers starts without another request; a new request adds to what is left`
+			budget: `${has('estimate_costs') ? 'Before any character exists, estimate_costs prices the whole plan. ' : ''}Starts price themselves and ask if the budget falls short. Use dryRun for a preview, budgetGenerations for a larger budget with the first start, or request_budget before a batch. A new budget adds to what is left`
 		}),
 		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles, once per piece the user named. A held item needs a set-up rig (inspect_character rigSetup.hasMeasuredRig). Outcome saved: it passed checks and is saved, and worn if its slot was empty (inspect_item itemId shows worn; otherwise wear_items). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
 		animate: `add_move (action is a template: idle, walk, run, slash for a melee swing, hurt, death or cast; for anything else, such as shooting a bow, omit action and describe it in prompt; describe body motion only, never worn or held items, or they are painted into the body) ${start} (itemIds adds the price of fitting those items after review, for one budget) -> render_frames review true -> accept_new_move candidateId -> pose_equipment itemIds equipmentToPose, all in one start (paid, same steps) -> export. A move or pose started while another runs queues behind it (outcome queued, queuePosition) and starts by itself`,

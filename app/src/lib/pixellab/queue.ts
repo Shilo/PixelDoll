@@ -52,7 +52,8 @@ import {
 	requestCost,
 	restoreActivityRequest,
 	usageOf,
-	type ActivityContext
+	type ActivityContext,
+	type PaidEstimate
 } from './activity.ts';
 
 import { workspaceCopy } from '../store/workspace-mode.ts';
@@ -109,6 +110,7 @@ export interface JobRec {
 	title?: Message;
 	tag?: string;
 	activityScope?: string;
+	paidEstimate?: PaidEstimate;
 	method: Req['method'];
 	endpoint: string;
 	params: unknown; // request body; images replaced by {$blob: sha256}; never the key
@@ -521,6 +523,7 @@ const paidScopes = new Map<
 	{
 		approved: () => boolean;
 		verify?: () => Promise<boolean>;
+		estimate?: PaidEstimate;
 		postCount: number;
 		submissionsStopped: boolean;
 		reused: boolean;
@@ -535,13 +538,15 @@ function paidPostScope(method: JobRec['method'], scope?: string) {
 export function authorizePaidScope(
 	scope: string,
 	approved: () => boolean,
-	verify?: () => Promise<boolean>
+	verify?: () => Promise<boolean>,
+	estimate?: PaidEstimate
 ) {
 	if (!scope.startsWith('paid:') || paidScopes.has(scope))
 		throw new Error('This spending approval is unavailable.');
 	const approval = {
 		approved: (): boolean => !approval.submissionsStopped && approved(),
 		verify,
+		estimate,
 		postCount: 0,
 		submissionsStopped: false,
 		reused: false
@@ -1841,6 +1846,7 @@ export class Queue {
 			bindSubmit && key
 				? (meta.approvedCredential ?? (await captureSubmitCredential(key)))
 				: undefined;
+		const paidEstimate = paid ? paidScopes.get(paid)?.estimate : undefined;
 		const rec: JobRec = {
 			id: meta.estimateRetry
 				? `estimate-recovery-${await sha256(retryOf ?? requestHash)}`
@@ -1852,6 +1858,7 @@ export class Queue {
 			...(meta.title ? { title: meta.title } : {}),
 			tag: meta.tag,
 			activityScope: meta.activityScope,
+			...(paidEstimate && { paidEstimate }),
 			minimumTier: meta.minimumTier,
 			method: req.method,
 			endpoint: req.path,

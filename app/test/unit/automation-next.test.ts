@@ -34,7 +34,7 @@ test('points a demo-only library to an editable copy and the back view', () => {
 		}),
 		expect.objectContaining({ tool: 'copy_demo_character' }),
 		// A request for a new character is not steered to the demo.
-		expect.objectContaining({ tool: 'create_character', args: { dryRun: true } })
+		expect.objectContaining({ tool: 'create_character', args: {} })
 	]);
 });
 
@@ -50,64 +50,27 @@ test('sends a read-only character to copy and an unopened one to open', () => {
 	).toEqual(['render_frames', 'create_item', 'add_move', 'export_character']);
 });
 
-test('a dry run leads to a budget and a quoted start, only where the budget tool exists', () => {
-	const input = {
-		characterId: 'rig-1',
-		slot: 'head',
-		prompt: 'fur hat',
-		dryRun: true,
-		requestId: 'old-id'
-	};
+test('a dry run leads directly to a capped start on desktop and WebMCP', () => {
+	const input = { characterId: 'rig-1', slot: 'head', prompt: 'fur hat', dryRun: true };
 	const data = { started: false, dryRun: true, maxGenerations: 3, quote: 'q1' };
-	const desktop = nextSteps('create_item', input, data, all);
-	expect(desktop).toEqual([
-		expect.objectContaining({
-			tool: 'request_budget',
-			args: expect.objectContaining({ generations: 3 })
-		}),
-		expect.objectContaining({
-			tool: 'create_item',
-			args: {
-				characterId: 'rig-1',
-				slot: 'head',
-				prompt: 'fur hat',
-				expectedQuote: 'q1'
-			},
-			why: expect.stringContaining('new random UUID v4')
-		})
-	]);
-	const webmcp = nextSteps('create_item', input, data, (tool) => tool !== 'request_budget');
-	expect(tools(webmcp)).toEqual(['create_item']);
+	for (const has of [all, (tool: string) => tool !== 'request_budget'])
+		expect(nextSteps('create_item', input, data, has)).toEqual([
+			expect.objectContaining({
+				tool: 'create_item',
+				args: { characterId: 'rig-1', slot: 'head', prompt: 'fur hat', maxGenerations: 3 },
+				why: expect.stringContaining('new random UUID v4')
+			})
+		]);
 	expect(nextSteps('create_item', input, { started: false, code: 'needs_user' }, all)).toEqual([]);
-	expect(nextSteps('create_item', {}, { activityId: 'paid:1', outcome: 'queued' }, all)).toEqual([
+	expect(
+		nextSteps('create_item', {}, { activityId: 'paid:1', outcome: 'waiting_approval' }, all)
+	).toEqual([
 		expect.objectContaining({ tool: 'get_activity', args: { ids: ['paid:1'], waitSeconds: 25 } })
 	]);
-	// A dry run the approved budget already covers starts without another prompt; one it does not cover still asks.
-	const budget = (remaining: number) => ({ ...data, budget: { active: true, remaining } });
-	const covered = nextSteps('create_item', input, budget(3), all);
-	expect(tools(covered)).toEqual(['create_item']);
-	expect(covered[0].why).toMatch(/^The approved budget covers it \(3 generations left\)/);
-	expect(tools(nextSteps('create_item', input, budget(2.9), all))).toEqual([
-		'request_budget',
-		'create_item'
-	]);
-	expect(
-		tools(
-			nextSteps('create_item', input, { ...data, budget: { active: false, remaining: 0 } }, all)
-		)
-	).toEqual(['request_budget', 'create_item']);
 });
 
-test('typed refusals lead to a dry run, the new quote or the user reviewing warnings', () => {
+test('price and warning refusals return a revised quote for review', () => {
 	const input = { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', expectedQuote: 'q1' };
-	expect(
-		nextSteps('pose_equipment', input, { started: false, status: 'quote_required' }, all)
-	).toEqual([
-		expect.objectContaining({
-			tool: 'pose_equipment',
-			args: { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', dryRun: true }
-		})
-	]);
 	const changed = { started: false, status: 'quote_changed', maxGenerations: 4, quote: 'q2' };
 	expect(nextSteps('pose_equipment', { ...input, requestId: 'r1' }, changed, all)).toEqual([
 		expect.objectContaining({
@@ -120,10 +83,38 @@ test('typed refusals lead to a dry run, the new quote or the user reviewing warn
 			}
 		})
 	]);
+	expect(
+		nextSteps(
+			'pose_equipment',
+			{ ...input, maxGenerations: 3 },
+			{ ...changed, status: 'price_above_cap' },
+			all
+		)[0]?.why
+	).toContain('only if the user agrees to the higher price');
 	const warned = { started: false, status: 'warnings_required', warnings: ['w'], quote: 'q1' };
 	const [step] = nextSteps('pose_equipment', input, warned, all);
 	expect(step.args).not.toHaveProperty('acceptWarnings');
 	expect(step.why).toMatch(/only after they agree, start again with acceptWarnings true/);
+});
+
+test('a changed choice leads to a dry run without reusing spending arguments', () => {
+	const input = {
+		characterId: 'rig-1',
+		action: 'walk',
+		model: 'pixminimax',
+		requestId: 'r1',
+		expectedQuote: 'q1',
+		maxGenerations: 2,
+		acceptWarnings: true
+	};
+	const data = { started: false, status: 'choice_changed', model: 'skeleton-v3', quote: 'q2' };
+	expect(nextSteps('add_move', input, data, all)).toEqual([
+		{
+			tool: 'add_move',
+			why: expect.stringContaining('Preview the available model, directions and frames'),
+			args: { characterId: 'rig-1', action: 'walk', model: 'pixminimax', dryRun: true }
+		}
+	]);
 });
 
 test.each([
@@ -149,7 +140,7 @@ test.each([
 		{
 			tool,
 			why: expect.stringContaining('Show the enhanced text to the user.'),
-			args: { ...target, prompt: 'Rewritten prompt', dryRun: true }
+			args: { ...target, prompt: 'Rewritten prompt' }
 		}
 	]);
 });
@@ -274,7 +265,7 @@ test('a failed paid creation or item leads to its paid review, whose options are
 		}),
 		expect.objectContaining({
 			tool: 'choose_paid_option',
-			args: { activityId: 'paid:1', optionId: 'retry', dryRun: true }
+			args: { activityId: 'paid:1', optionId: 'retry', maxGenerations: 4 }
 		}),
 		expect.objectContaining({ tool: 'delete_failed_character', args: { activityId: 'paid:1' } })
 	]);
@@ -285,7 +276,9 @@ test('a failed paid creation or item leads to its paid review, whose options are
 		{ started: false, dryRun: true, maxGenerations: 3, quote: 'q'.repeat(64), requestId: 'r' },
 		all
 	);
-	expect(tools(priced)).toContain('request_budget');
+	expect(priced).toMatchObject([
+		{ tool: 'choose_paid_option', args: { requestId: 'r', maxGenerations: 3 } }
+	]);
 	expect(
 		nextSteps(
 			'choose_paid_option',
@@ -426,7 +419,7 @@ test('a saved item poses on the moves it lacks with real ids, then more pieces, 
 		'export_character'
 	]);
 	expect(steps[1]).toMatchObject({
-		args: { characterId: 'rig-1', itemId: 'hat', moveId: 'walk', dryRun: true },
+		args: { characterId: 'rig-1', itemId: 'hat', moveId: 'walk' },
 		why: expect.stringContaining('walk, attack')
 	});
 	expect(steps[2].why).toMatch(/^Only if the user's request names another piece/);
@@ -459,8 +452,8 @@ test('a dry run passes on its own requestId for the start', () => {
 	);
 	expect(start).toMatchObject({
 		tool: 'pose_equipment',
-		args: { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', expectedQuote: 'q1', requestId },
-		why: expect.stringContaining('same arguments and the quote')
+		args: { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', maxGenerations: 2, requestId },
+		why: expect.stringContaining('Start with this requestId')
 	});
 });
 
@@ -658,7 +651,7 @@ test('a saved item that is not worn is put on before its moves are posed', () =>
 test('a character without a measured rig prices setup before held items and posing', () => {
 	const setup = expect.objectContaining({
 		tool: 'setup_character_rig',
-		args: { characterId: 'rig-1', dryRun: true }
+		args: { characterId: 'rig-1' }
 	});
 	const open = { id: 'rig-1', editable: true, open: true };
 	expect(
@@ -706,7 +699,7 @@ test('asks for acceptWarnings only on tools whose start takes it', () => {
 	expect(why('setup_character_rig')).toContain('takes no acceptWarnings');
 });
 
-test('a kept move prices posing all its items in one start and ends with export', () => {
+test('a kept move poses all its items in one start and ends with export', () => {
 	const input = { characterId: 'rig-1', moveId: 'slash', candidateId: 'c' };
 	const steps = nextSteps(
 		'accept_new_move',
@@ -718,8 +711,7 @@ test('a kept move prices posing all its items in one start and ends with export'
 	expect(steps[0].args).toEqual({
 		characterId: 'rig-1',
 		itemIds: ['sword', 'cape'],
-		moveId: 'slash',
-		dryRun: true
+		moveId: 'slash'
 	});
 	expect(steps[0].why).toContain('sword, cape');
 	const one = { ...input, equipmentToPose: ['sword'] };

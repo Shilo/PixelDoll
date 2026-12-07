@@ -948,7 +948,7 @@ test('overview reports the current budget without reading generation receipts', 
 		topics: expect.arrayContaining(['dress', 'recolor', 'guide']),
 		recipes: { dress: 'Make, wear and pose equipment.' },
 		studioOnly: studioOnlyFor(),
-		next: [{ tool: 'list_characters' }, { tool: 'create_character', args: { dryRun: true } }]
+		next: [{ tool: 'list_characters' }, { tool: 'create_character', args: {} }]
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
 	expect(paidActivity).not.toHaveBeenCalled();
@@ -962,7 +962,10 @@ test('overview reports the current budget without reading generation receipts', 
 	);
 	const signal = new AbortController().signal;
 	await expect(callTool('pixeldoll_overview', { topic: 'dress' }, signal)).resolves.toMatchObject({
-		data: { topic: 'dress', recipe: expect.stringContaining('request_budget') }
+		data: {
+			topic: 'dress',
+			recipe: expect.stringContaining('create_item with requestId -> get_activity')
+		}
 	});
 	await expect(callTool('pixeldoll_overview', { topic: 'recolor' }, signal)).resolves.toEqual({
 		data: {
@@ -1640,7 +1643,7 @@ test('a saved item names only its own missing moves, so its next step poses it w
 	expect((data as { next: unknown[] }).next).toContainEqual(
 		expect.objectContaining({
 			tool: 'pose_equipment',
-			args: { characterId: doc.id, itemId: item.id, moveId: 'walk', dryRun: true }
+			args: { characterId: doc.id, itemId: item.id, moveId: 'walk' }
 		})
 	);
 });

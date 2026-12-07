@@ -410,6 +410,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 	});
 	const price = {
 		model,
+		directions: spec.directions.map(({ id }) => id),
 		frame,
 		camera: draft.view,
 		generations: quote.gens,

@@ -8,6 +8,7 @@ const cents = (generations: number) => Math.ceil(generations * 100 - 1e-9);
 export class Grant {
 	readonly limit: number;
 	#remaining: number;
+	approvalId?: string;
 	#expiresAt?: number;
 	#deadline?: number;
 
@@ -23,7 +24,8 @@ export class Grant {
 		this.limit = this.#remaining = amount;
 	}
 
-	activate() {
+	activate(approvalId?: string) {
+		this.approvalId ??= approvalId;
 		this.#expiresAt ??= Date.now() + GRANT_DURATION_MS;
 		this.#deadline ??= performance.now() + GRANT_DURATION_MS;
 	}
@@ -74,6 +76,7 @@ export type Kind =
 	| 'stateFit'
 	| 'appearance';
 export type Outcome =
+	| 'waiting_approval'
 	| 'queued'
 	| 'running'
 	| 'review'
@@ -100,6 +103,7 @@ export interface Receipt {
 	started: boolean;
 	outcome: Outcome;
 	stopReason?: WorkAdmissionReason;
+	error?: string;
 	canceledBeforeSubmit?: true;
 	remainingSubmissionsStopped?: true;
 	dismissedStoppedMove?: true;
@@ -109,6 +113,7 @@ export interface Receipt {
 	/** A joint fit that saved nothing: the local check that stopped each facing. */
 	facingGates?: Partial<Record<DirectionName, string>>;
 	price: Record<string, Json>;
+	approvalAnswer?: string;
 }
 
 export type StoredReceipt = Receipt & { owner: string; replayByRequestId?: true };
@@ -134,6 +139,7 @@ const kinds: readonly Kind[] = [
 	'appearance'
 ];
 const outcomes: readonly Outcome[] = [
+	'waiting_approval',
 	'queued',
 	'running',
 	'review',
@@ -176,6 +182,7 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 		optionalString(value.requestId) &&
 		optionalString(value.targetId) &&
 		optionalString(value.moveId) &&
+		optionalString(value.error) &&
 		(value.stopReason === undefined ||
 			(typeof value.stopReason === 'string' &&
 				Object.hasOwn(WORK_ADMISSION_ACTION, value.stopReason))) &&

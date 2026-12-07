@@ -1485,7 +1485,7 @@
 	{
 		"name": "create_character",
 		"title": "Create character",
-		"description": "Paid. Draw and register a new base body. The default model is v3 for consistent views, Moves, items and rigging. Alternatives are pro, pro-flash and standard. Use quoteDetail full for modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Use trash_character on a saved result. Generations stay spent.",
+		"description": "Paid. Draw and register a new base body. Default v3; alternatives pro, pro-flash and standard. Optional dryRun (quoteDetail full for modelGuidance). Start with requestId. Follow get_activity. Use trash_character on a saved result.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["details"],
@@ -1604,6 +1604,8 @@
 					"type": "boolean",
 					"description": "Generate past fit warnings returned by a dry run (the user should agree)."
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -1637,7 +1639,7 @@
 	{
 		"name": "enhance_prompt",
 		"title": "Enhance a prompt",
-		"description": "Paid. Enhance Studio prompt text. Price with dryRun. Start with expectedQuote and the dry run's requestId. Returns enhancedText. Show the rewritten text to the user before using it.",
+		"description": "Paid. Enhance Studio prompt text. Start with requestId. Returns enhancedText. Show the rewritten text to the user before using it.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["kind", "text"],
@@ -1661,6 +1663,8 @@
 				"dryRun": {
 					"type": "boolean"
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -1691,7 +1695,7 @@
 	{
 		"name": "setup_character_rig",
 		"title": "Set up a saved character rig",
-		"description": "Paid. Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Use quoteDetail full for modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block. There is no acceptWarnings. Studio Undo does not revert registration or measurements. Generations stay spent.",
+		"description": "Paid. Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Optional dryRun (quoteDetail full for modelGuidance). Start with requestId. Follow get_activity. Warnings are notes. Studio Undo does not revert registration or measurements.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -1718,6 +1722,8 @@
 					"type": "boolean",
 					"description": "Return the quote, maximum cost, and warnings without starting PixelLab work."
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -1779,7 +1785,7 @@
 	{
 		"name": "create_item",
 		"title": "Create item",
-		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. Use quoteDetail full for coverage and modelGuidance. If there are warnings, pass acceptWarnings after reviewing them. Use pose_equipment for other moves. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Activity reports the draft id and outcome. Use cancel_draft to stop it or delete_draft to delete it once stopped. Generations stay spent.",
+		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. Optional dryRun (quoteDetail full for coverage and modelGuidance). If there are warnings, review them before passing acceptWarnings and expectedQuote. Use pose_equipment for other moves. Start with requestId. Follow get_activity. Activity reports the draft id and outcome. Use cancel_draft to stop it or delete_draft to delete it once stopped.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["slot", "prompt", "characterId"],
@@ -1848,6 +1854,8 @@
 					"type": "boolean",
 					"description": "Confirm that you reviewed and accept the pose warnings in this item quote."
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -2088,7 +2096,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the body motion in prompt (\"draws back the right arm\", not the bow). itemIds prices fitting those items after review. pose_equipment fits them. Check inspect_character addMove for readiness. A new Move covers all drawn directions. Use quoteDetail full for modelGuidance. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the dry run's requestId. Follow get_activity, including when the start queues behind active Move work. Use render_frames with review true for the candidateId, then accept_new_move or delete_new_move. Use trash_move_or_state for a saved Move. Generations stay spent.",
+		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. Templates: idle, walk, run, slash, hurt, death, cast. For other actions, omit action and describe the body motion in prompt, e.g. draws back the right arm. itemIds prices fitting those items after review. pose_equipment fits them. Check inspect_character addMove for readiness. A new Move covers all drawn directions. Optional dryRun (quoteDetail full for modelGuidance). An incompatible model or frames returns eligible false with a correction to retry. Start with requestId. Follow get_activity, including when the start queues behind active Move work. Use render_frames with review true for the candidateId, then accept_new_move or delete_new_move. Use trash_move_or_state for a saved Move.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2230,6 +2238,8 @@
 					"type": "boolean",
 					"description": "Generate past preflight warnings a dry run returned (the user should agree)."
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -2264,7 +2274,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for saved items on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. Use quoteDetail full for coverage and modelGuidance. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. A start while another move or pose runs queues behind it (outcome queued). A fix with outcome review waits: review_item_fix, then accept_or_delete_item_fix. Use cancel_operation to stop unsent requests. Saved fitting changes are outside Studio Undo.",
+		"description": "Paid. Fill missing frames for saved items on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. Optional dryRun (quoteDetail full for coverage and modelGuidance). If there are warnings, review them before passing acceptWarnings and expectedQuote. Start with requestId. Follow get_activity. A start while another move or pose runs queues behind it (outcome queued). A fix with outcome review waits: review_item_fix, then accept_or_delete_item_fix. Use cancel_operation to stop unsent requests. Saved fitting changes are outside Studio Undo.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2324,6 +2334,8 @@
 					"type": "boolean",
 					"description": "Confirm that you reviewed and accept the pose warnings in this equipment quote."
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -3656,7 +3668,7 @@
 	{
 		"name": "create_try_on_looks",
 		"title": "Create Try On looks",
-		"description": "Paid. Price and generate Try On wardrobe previews. Use quoteDetail full for modelGuidance. An incompatible model or count returns eligible false with a correction. Use automatic for multiple looks, then inspect and choose one candidate to finish. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block. There is no acceptWarnings. Use trash_wardrobe_item to move looks to Trash. Generations stay spent.",
+		"description": "Paid. Price and generate Try On wardrobe previews. Optional dryRun (quoteDetail full for modelGuidance). An incompatible model or count returns eligible false with a correction. Use automatic for multiple looks, then inspect and choose one candidate to finish. Start with requestId. Follow get_activity. Warnings are notes. Use trash_wardrobe_item to move looks to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3712,6 +3724,8 @@
 					},
 					"additionalProperties": false
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -3876,7 +3890,7 @@
 	{
 		"name": "finish_try_on_look",
 		"title": "Finish a Try On look",
-		"description": "Paid. Fit the selected Try On preview to its remaining standing views. Use accept_try_on_look for a completed look. Use quoteDetail full for modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block. There is no acceptWarnings. Use trash_wardrobe_item to move the look to Trash. Generations stay spent.",
+		"description": "Paid. Fit the selected Try On preview to its remaining standing views. Use accept_try_on_look for a completed look. Optional dryRun (quoteDetail full for modelGuidance). Start with requestId. Follow get_activity. Warnings are notes. Use trash_wardrobe_item to move the look to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3900,6 +3914,8 @@
 				"dryRun": {
 					"type": "boolean"
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -3994,7 +4010,7 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. Use quoteDetail full for modelGuidance and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. A large or 8-direction character may need several requests under one quote. A run that stops early ends stopped with stoppedState: continue_state prices the rest. Then review_new_state, and accept_new_state or delete_new_state. Its price leaves out the joint measurement Studio adds on save: after accept_new_state, price it with fit_state_joints. Its warnings are notes and never block. There is no acceptWarnings. Use delete_new_state on an unsaved State. Generations stay spent.",
+		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. Optional dryRun (quoteDetail full for modelGuidance and tradeoffs). Start with requestId. Follow get_activity until the outcome is review. A large or 8-direction character may need several requests under one quote. A run that stops early ends stopped with stoppedState: continue_state prices the rest. Then review_new_state, and accept_new_state or delete_new_state. Its price leaves out the joint measurement Studio adds on save: after accept_new_state, price it with fit_state_joints. Warnings are notes.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4052,6 +4068,8 @@
 				"dryRun": {
 					"type": "boolean"
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -4083,7 +4101,7 @@
 	{
 		"name": "continue_state",
 		"title": "Finish a stopped State",
-		"description": "Paid. Buy the views a State from create_state never sent after its run stopped (outcome stopped, stoppedState.remainingViews), as Studio's Generate remaining does. Views that came back are kept, and a request that stopped or failed is never resent. Needs the PixelLab account that started it. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. Use delete_new_state on an unsaved State. Generations stay spent.",
+		"description": "Paid. Buy the views a State from create_state never sent after its run stopped (outcome stopped, stoppedState.remainingViews), as Studio's Generate remaining does. Views that came back are kept, and a request that stopped or failed is never resent. Needs the PixelLab account that started it. Start with requestId. Follow get_activity until the outcome is review.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4101,6 +4119,8 @@
 				"dryRun": {
 					"type": "boolean"
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -4325,7 +4345,7 @@
 	{
 		"name": "fit_state_joints",
 		"title": "Measure a State's joints",
-		"description": "Paid. Measure missing joints on each drawn facing of a saved State so items with joint follow can line up there. Items with follow off need pose_equipment. If no facings need measurement, returns nothingToMeasure. When earlier paid measurements are already finished, even dryRun saves them, with saved true and no new charge. Otherwise run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until saved. Use quoteDetail full for modelGuidance. The measurements save without a review. Use edit_rig_joints to adjust them. Warnings are informational.",
+		"description": "Paid. Measure missing joints on each drawn facing of a saved State so items with joint follow can line up there. Items with follow off need pose_equipment. If no facings need measurement, returns nothingToMeasure. When earlier paid measurements are already finished, even dryRun saves them, with saved true and no new charge. Otherwise start with requestId. Follow get_activity until saved. Optional dryRun (quoteDetail full for modelGuidance). The measurements save without a review. Use edit_rig_joints to adjust them. Warnings are informational.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4343,6 +4363,8 @@
 				"dryRun": {
 					"type": "boolean"
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -4374,7 +4396,7 @@
 	{
 		"name": "edit_appearance",
 		"title": "Edit the body or an item as a copy",
-		"description": "Paid. Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. Use dryRun to price and quoteDetail full for modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until review. A large edit may take several requests under one quote. Then review_appearance_edit and accept_or_delete_appearance_edit. Use accept_or_delete_appearance_edit with delete to permanently delete the unsaved edit. Generations stay spent.",
+		"description": "Paid. Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. Optional dryRun (quoteDetail full for modelGuidance). Start with requestId. Follow get_activity until review. A large edit may take several requests under one quote. Then review_appearance_edit and accept_or_delete_appearance_edit. Use accept_or_delete_appearance_edit with delete to permanently delete the unsaved edit.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4432,6 +4454,8 @@
 				"dryRun": {
 					"type": "boolean"
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,
@@ -5278,7 +5302,7 @@
 	{
 		"name": "choose_paid_option",
 		"title": "Choose a paid attempt option",
-		"description": "Run an option from review_paid_attempt. A free option (generations 0) or download runs at once and reuses what was already paid. A paid option (a retry or re-roll) is a new paid start: run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome settles. download saves the paid results as PixelLab returned them in a ZIP. Use picker only when the user asks to choose a location. Reversal depends on the option. Generations stay spent, and saved ZIPs are managed at their destination. Picker delivery requires user approval in the save dialog.",
+		"description": "Run an option from review_paid_attempt. A free option (generations 0) or download runs at once and reuses what was already paid. A paid option (a retry or re-roll) is a new paid start: start with requestId. Follow get_activity until the outcome settles. download saves the paid results as PixelLab returned them in a ZIP. Use picker only when the user asks to choose a location. Reversal depends on the option. Generations stay spent, and saved ZIPs are managed at their destination. Picker delivery requires user approval in the save dialog.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -5297,6 +5321,8 @@
 				"dryRun": {
 					"type": "boolean"
 				},
+				"maxGenerations": { "type": "number", "minimum": 0 },
+				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {
 					"type": "string",
 					"minLength": 64,

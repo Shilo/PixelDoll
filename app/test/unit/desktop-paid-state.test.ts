@@ -499,7 +499,12 @@ test('a start buys the State under its receipt and a repeat replays it instead o
 		expect.objectContaining({ id: 'angry', model: 'pro', unmeasured: true, scope: activityId }),
 		false
 	]);
-	expect(fixture.authorize).toHaveBeenCalledWith(activityId, expect.any(Function), undefined);
+	expect(fixture.authorize).toHaveBeenCalledWith(
+		activityId,
+		expect.any(Function),
+		undefined,
+		expect.objectContaining({ clientName: 'AI app', maximum: expect.any(Number) })
+	);
 
 	const again = await create();
 	expect(again.data).toMatchObject({ activityId, repeated: true });

@@ -243,7 +243,7 @@ export function modelGuidance(
 		intent: workflows[kind],
 		approval: perCallApproval
 			? 'Approve each paid call in PixelDoll.'
-			: 'Approve a budget in PixelDoll before starting paid work.',
+			: 'The start uses an approved budget or asks for approval in PixelDoll.',
 		dryRun: {
 			submitsGeneration: false,
 			remoteVerification: remoteVerification ?? null,

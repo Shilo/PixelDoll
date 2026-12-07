@@ -71,6 +71,7 @@ test('keeps the one-page catalog and server instructions within their context bu
 	for (const rule of [
 		'dryRun',
 		'request_budget',
+		'maxGenerations',
 		'expectedQuote',
 		'requestId',
 		'never resend',
@@ -83,6 +84,8 @@ test('keeps the one-page catalog and server instructions within their context bu
 		'text',
 		'context',
 		'dryRun',
+		'maxGenerations',
+		'budgetGenerations',
 		'expectedQuote',
 		'requestId',
 		'quoteDetail'
@@ -435,7 +438,9 @@ test('WebMCP Try On descriptions tell callers to expect individual approval prom
 		expect(tool.description).toContain('asks the user to approve each paid tool call');
 		expect(tool.description).not.toContain('budget');
 		for (const transport of ['desktop', 'assistant'] as const)
-			expect(assertToolSupported(transport, name).description).toContain('request_budget');
+			expect(assertToolSupported(transport, name).inputSchema.properties).toHaveProperty(
+				'budgetGenerations'
+			);
 	}
 });
 
@@ -713,7 +718,13 @@ const properties = catalog.flatMap(({ name, inputSchema }) => {
 });
 
 test('every catalog property is described or covered by the shared instructions', () => {
-	const sharedPaidFields = new Set(['dryRun', 'expectedQuote', 'requestId']);
+	const sharedPaidFields = new Set([
+		'dryRun',
+		'expectedQuote',
+		'requestId',
+		'maxGenerations',
+		'budgetGenerations'
+	]);
 	const missing = properties.filter(({ name, schema, path, required }) => {
 		if (typeof schema.description === 'string' && schema.description.trim()) return false;
 		if (name === 'characterId' && required) return false;

@@ -1,8 +1,14 @@
 import { writable } from 'svelte/store';
 import { API_BASE, isPolicy, jobErrorCode, jobFailureText, paidRequestRejected } from './client.ts';
 
+import type { Message } from '../message.ts';
+
+export type PaidEstimate = { clientName: string; maximum: number };
+
 export interface ActivityContext {
 	label?: string;
+	title?: Message;
+	paidEstimate?: PaidEstimate;
 	queueId?: string;
 	queueTag?: string;
 	activityScope?: string;
@@ -137,6 +143,8 @@ export function beginActivityCall(
 	const free = method !== 'POST';
 	const call: ApiCall = {
 		label: context.label,
+		...(context.title && { title: context.title }),
+		...(context.paidEstimate && { paidEstimate: context.paidEstimate }),
 		queueId: context.queueId,
 		queueTag: context.queueTag,
 		activityScope: context.activityScope,
