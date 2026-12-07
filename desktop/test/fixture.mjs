@@ -248,9 +248,10 @@ export async function fixture(t, liveUrl, { onProxy } = {}) {
 		...(liveUrl ? { PIXELDOLL_DESKTOP_TEST_LIVE_URL: liveUrl } : {})
 	};
 
-	async function connect(name = 'PixelDoll desktop integration') {
+	// `capabilities` declares MCP client capabilities, such as form elicitation, on the SDK's 2025-11-25 protocol.
+	async function connect(name = 'PixelDoll desktop integration', capabilities) {
 		assert(!cleanupPromise, 'The desktop fixture is shutting down.');
-		const client = new Client({ name, version: '1.0.0' });
+		const client = new Client({ name, version: '1.0.0' }, capabilities && { capabilities });
 		const transport = new StdioClientTransport({
 			command: launcher,
 			cwd: root,
@@ -268,6 +269,20 @@ export async function fixture(t, liveUrl, { onProxy } = {}) {
 		} catch (error) {
 			throw new Error(`MCP initialize failed. ${errors.join(' ')}`, { cause: error });
 		}
+		return client;
+	}
+
+	/** A 2026-07-28 client, which the SDK does not speak yet: it declares `capabilities` on every request. */
+	async function connectModern(name, capabilities) {
+		assert(!cleanupPromise, 'The desktop fixture is shutting down.');
+		const child = spawn(launcher, [], {
+			cwd: root, env: { ...getDefaultEnvironment(), ...env }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true
+		});
+		await once(child, 'spawn');
+		const client = new ModernClient(child, { name, version: '1.0.0' }, capabilities);
+		clients.add(client);
+		transports.set(client, child);
+		await client.request('server/discover', {});
 		return client;
 	}
 
@@ -400,7 +415,7 @@ export async function fixture(t, liveUrl, { onProxy } = {}) {
 		if (error.code !== 'ENOENT') throw error;
 		return '';
 	});
-	return { appProcesses, attach, config, connect, env, killCompanion, lastBridgeError, launcher, openApp, original, root, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
+	return { appProcesses, attach, config, connect, connectModern, env, killCompanion, lastBridgeError, launcher, openApp, original, root, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
 }
 
 export class Cdp {
@@ -408,6 +423,7 @@ export class Cdp {
 	#nextId = 0;
 	#pending = new Map();
 	#intercept;
+	/** `plan`: the subscription plan the mocked balance reports, such as 'Tier 2'. */
 	mocks = { balance: 0, creates: 0, createMode: 'blocked', polls: 0, successCalls: [], unexpected: [] };
 	/** Receive every CDP event, for observers such as Network request logs. */
 	listeners = new Set();
@@ -489,7 +505,8 @@ export class Cdp {
 		this.mocks.images = new Map(Object.values(storageUrls).map((url, index) => [url, Buffer.from(images[index], 'base64')]));
 	}
 
-	async mockPixelLab(assertHidden, size) {
+	/** `studioOrigin`: the page origin PixelLab's CORS headers allow, the hosted fixture's loopback origin there. */
+	async mockPixelLab(assertHidden, size, studioOrigin = origin) {
 		this.#intercept = async ({ request: { url, method, postData }, requestId }) => {
 			const { createMode } = this.mocks;
 			const balance = url === balanceUrl && ['GET', 'OPTIONS'].includes(method);
@@ -507,7 +524,10 @@ export class Cdp {
 			else if (balance) {
 				this.mocks.balance++;
 				response = Response.json({
-					subscription: { type: 'generations', status: 'active', generations: 42, total: 100 },
+					subscription: {
+						type: 'generations', status: 'active', generations: 42, total: 100,
+						...(this.mocks.plan && { plan: this.mocks.plan })
+					},
 					credits: { usd: 0 }
 				});
 			} else if (create && createMode === 'ambiguous') {
@@ -539,7 +559,7 @@ export class Cdp {
 				requestId,
 				responseCode: response.status,
 				responseHeaders: Object.entries({
-					'Access-Control-Allow-Origin': origin,
+					'Access-Control-Allow-Origin': studioOrigin,
 					'Access-Control-Allow-Headers': 'authorization,content-type',
 					'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
 					'Content-Type': response.headers.get('content-type') ?? 'application/json'
@@ -549,6 +569,120 @@ export class Cdp {
 		};
 		await this.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*.pixellab.ai/*' }] });
 	}
+}
+
+/** A minimal MCP 2026-07-28 client over stdio: stateless requests with the client context in `_meta`, and tool calls
+ *  that answer an `input_required` result by retrying with `requestState` and `inputResponses` (MRTR). It keeps every
+ *  line in both directions, so a test can check what crossed MCP. */
+export class ModernClient {
+	#child;
+	#meta;
+	#nextId = 0;
+	#pending = new Map();
+	#buffer = '';
+	lines = [];
+
+	constructor(child, clientInfo, capabilities) {
+		this.#child = child;
+		this.#meta = {
+			'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+			'io.modelcontextprotocol/clientInfo': clientInfo,
+			'io.modelcontextprotocol/clientCapabilities': capabilities
+		};
+		child.stdout.setEncoding('utf8');
+		child.stdout.on('data', (chunk) => {
+			this.#buffer += chunk;
+			for (let end; (end = this.#buffer.indexOf('\n')) >= 0; ) {
+				const line = this.#buffer.slice(0, end).trim();
+				this.#buffer = this.#buffer.slice(end + 1);
+				if (line) this.#receive(line);
+			}
+		});
+		child.stderr.resume();
+		child.once('exit', () => {
+			for (const settle of this.#pending.values()) settle({ error: { message: 'The companion exited.' } });
+			this.#pending.clear();
+		});
+	}
+
+	#receive(line) {
+		this.lines.push(line);
+		const message = JSON.parse(line);
+		if (message.method !== undefined) {
+			// This client asks nothing of the server's requests: 2026-07-28 questions arrive as results.
+			if (message.id !== undefined)
+				this.#send({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Method not found' } });
+			return;
+		}
+		this.#pending.get(message.id)?.(message);
+		this.#pending.delete(message.id);
+	}
+
+	#send(message) {
+		const line = JSON.stringify(message);
+		this.lines.push(line);
+		this.#child.stdin.write(line + '\n');
+	}
+
+	request(method, params, timeout = childTimeout) {
+		const id = ++this.#nextId;
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.#pending.delete(id);
+				reject(new Error(`${[method, params.name].filter(Boolean).join(' ')} timed out.`));
+			}, timeout);
+			this.#pending.set(id, ({ result, error }) => {
+				clearTimeout(timer);
+				if (error) reject(new Error(`${[method, params.name].filter(Boolean).join(' ')}: ${error.message}`));
+				else resolve(result);
+			});
+			this.#send({ jsonrpc: '2.0', id, method, params: { ...params, _meta: this.#meta } });
+		});
+	}
+
+	/** One round of a tool call. `retry` carries the previous round's `requestState` and this round's answers. */
+	callTool(name, args = {}, retry) {
+		return this.request('tools/call', { name, arguments: args, ...retry });
+	}
+
+	async close() {
+		if (this.#child.exitCode !== null || this.#child.signalCode !== null) return;
+		const exited = once(this.#child, 'exit');
+		this.#child.stdin.end();
+		const timer = setTimeout(() => this.#child.kill(), 2000);
+		await exited;
+		clearTimeout(timer);
+	}
+}
+
+/** The one question an `input_required` result asks: its answer key and elicitation params. */
+export function question(result) {
+	assert.equal(result.resultType, 'input_required', JSON.stringify(result));
+	assert.match(result.requestState, /^[0-9a-f-]{36}$/);
+	const entries = Object.entries(result.inputRequests ?? {});
+	assert.equal(entries.length, 1);
+	const [[key, { method, params }]] = entries;
+	assert.equal(method, 'elicitation/create');
+	assert.match(params.message, /^PixelDoll: /);
+	return { key, params, requestState: result.requestState };
+}
+
+/** PixelDoll's yes-or-no form: one required boolean that defaults to false. */
+export function approvalQuestion(result) {
+	const asked = question(result);
+	assert.equal(asked.params.mode, 'form');
+	assert.deepEqual(asked.params.requestedSchema.required, [asked.key]);
+	assert.equal(asked.params.requestedSchema.properties[asked.key].type, 'boolean');
+	assert.equal(asked.params.requestedSchema.properties[asked.key].default, false);
+	return asked;
+}
+
+/** The retry that answers `asked` with `answer`: an approve boolean, or 'decline' or 'cancel'. */
+export function answering(asked, answer) {
+	const response = typeof answer === 'boolean'
+		? { action: 'accept', content: { [asked.key]: answer } }
+		: { action: answer };
+	return { requestState: asked.requestState, inputResponses: { [asked.key]: response } };
 }
 
 export async function runTool(client, name, args = {}) {

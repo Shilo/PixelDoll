@@ -5,9 +5,12 @@ import { copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/p
 import { createServer as createHttpServer } from 'node:http';
 import { extname, isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
-	accessOff, answerBudget, budgetDialog, characterUrl, childTimeout, data, errorMatching, exec, fixture, jobUrl, listen,
-	origin, png, processingPolls, readZipInventory, resolveBudget, runTool, storageUrls, until, windows
+	accessOff, answerBudget, answering, approvalQuestion, budgetDialog, characterUrl, childTimeout, data, errorMatching,
+	exec, fixture, jobUrl, listen, origin, png, processingPolls, question, readZipInventory, resolveBudget, runTool,
+	storageUrls, until, windows
 } from './fixture.mjs';
 
 async function holdRender(cdp, { width, height }) {
@@ -82,6 +85,210 @@ async function nextHostedRelease(dist) {
 		.replace(desktopLine, () => `const DESKTOP_FILES = ${JSON.stringify(updated.slice(precache.length))};`));
 	return { ...next, files, desktopPaths: updated.slice(precache.length).map(({ path }) => path),
 		previousDesktopPaths: desktop.map(({ path }) => path), previousBuild: current.build };
+}
+
+/** Submits `key` on the shell's one-time key page as its form would: same-origin, with the page's one-use token. */
+async function submitKeyPage(url, key) {
+	const page = await fetch(url, { redirect: 'error' });
+	assert.equal(page.status, 200);
+	assert.equal(page.headers.get('cache-control'), 'no-store');
+	const token = (await page.text()).match(/name="token" value="([0-9a-f]{64})"/)?.[1];
+	assert(token, 'The key page carries a form token.');
+	const posted = await fetch(url, {
+		method: 'POST',
+		redirect: 'manual',
+		headers: { Origin: new URL(url).origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+		body: new URLSearchParams({ token, key, remember: '1' })
+	});
+	assert.equal(posted.status, 303, 'The page accepted the key.');
+}
+
+/** Clicks Approve or Cancel in the window prompt whose text includes `text`. */
+function answerInWindow(cdp, text, approve) {
+	const selector = approve ? 'button[data-variant]:not([data-trail])' : 'button[data-trail="confirm.cancel"]';
+	return until(`the PixelDoll prompt for ${text}`, () => cdp.evaluate(`(() => {
+		const button = (${budgetDialog(text)})?.querySelector(${JSON.stringify(selector)});
+		if (!button || button.disabled) return false;
+		button.click();
+		return true;
+	})()`));
+}
+
+/** A 2026-07-28 client that declares URL mode connects PixelLab through the shell's one-time key page. The shell hands
+ *  a key only to the hosted Studio origin, so this runs against hosted Studio. Expects AI access on and no key. */
+async function connectThroughKeyPage(t, f, studio) {
+	const modern = await f.connectModern('Key page fixture app', { elicitation: { form: {}, url: {} } });
+	try {
+		assert.equal(data(await modern.callTool('pixeldoll_overview')).connection.connected, false);
+		// A synthetic key: the mocked balance accepts any token, and nothing reaches PixelLab.
+		const key = `fixture-${randomUUID()}`;
+		studio.mocks.plan = 'Tier 2';
+		const connect = { reason: 'Connect the fixture account' };
+		const asked = question(await modern.callTool('connect_pixellab', connect));
+		assert.equal(asked.params.mode, 'url');
+		assert.match(asked.params.url, /^http:\/\/127\.0\.0\.1:[1-9]\d*\/k\/[0-9a-f]{64}$/);
+		assert.match(asked.params.message, /Key page fixture app[^]*Connect the fixture account/);
+		const connecting = modern.callTool('connect_pixellab', connect, answering(asked, 'accept'));
+		await submitKeyPage(asked.params.url, key);
+		const { connected, tier, remembered } = data(await connecting);
+		assert.deepEqual({ connected, tier, remembered }, { connected: true, tier: 2, remembered: true });
+		assert(studio.mocks.balance > 0, 'Studio checked the key with GET /balance before installing it.');
+		assert.deepEqual(studio.mocks.unexpected, []);
+		assert.equal(await studio.evaluate(`localStorage.getItem('pixellabApiKey')`), key, 'The remembered key is the one typed.');
+		assert(!modern.lines.some((line) => line.includes(key)), 'The key never crossed MCP.');
+		const page = await (await fetch(asked.params.url)).text();
+		assert(!page.includes(key) && !page.includes('name="token"'), 'The finished page shows no key and takes no other.');
+	} finally {
+		await modern.close();
+	}
+	t.diagnostic('A URL-mode client connected PixelLab through the one-time page without the key crossing MCP.');
+}
+
+/** Questions answered outside PixelDoll's window: in the AI app on 2026-07-28 (MRTR) and 2025-11-25
+ *  (elicitation/create), and confirmed in chat; and an app whose owner keeps them in PixelDoll. Expects AI access on, a
+ *  connected mock PixelLab account and no open prompt. */
+async function answerOutsideTheWindow(t, f, cdp, { create, characterId }) {
+	// Longer than Studio's two-second grace for calls that wait for the user.
+	const slowAnswer = 2_500;
+	const spending = (action) => cdp.invoke('desktop_spending', { action });
+	await spending({ kind: 'settings', enabled: false, limit: 100 });
+	// A question an AI app cannot show then goes to the window rather than a system notification on this desktop.
+	await spending({ kind: 'notifySettings', enabled: false });
+	const providerCalls = () => cdp.mocks.successCalls.length + cdp.mocks.unexpected.length;
+	const audit = async (kind) => (await spending({ kind: 'status' })).audit.filter((entry) => entry.kind === kind);
+
+	const modern = await f.connectModern('MRTR fixture app', { elicitation: { form: {}, url: {} } });
+	assert.equal(data(await modern.callTool('pixeldoll_overview')).answers, 'ai_app');
+	let asked = approvalQuestion(await modern.callTool('clear_activity'));
+	assert.match(asked.params.message, /Clear finished jobs/);
+	// A user takes a while to answer: past the grace in which a call that waits for the user may still reply directly.
+	await delay(slowAnswer);
+	assert.equal(data(await modern.callTool('clear_activity', {}, answering(asked, true))).result, 'cleared');
+	const before = providerCalls();
+	const declined = { generations: 1, purpose: 'Decline in the MRTR AI app' };
+	asked = approvalQuestion(await modern.callTool('request_budget', declined));
+	assert.match(asked.params.message, /Decline in the MRTR AI app/);
+	assert(await cdp.evaluate(`Boolean(${budgetDialog(declined.purpose)})`), 'The window keeps a second place to answer.');
+	assert.equal(data(await modern.callTool('request_budget', declined, answering(asked, 'decline'))).answer, 'denied');
+	assert.equal(await cdp.evaluate(`Boolean(${budgetDialog(declined.purpose)})`), false);
+	const start = { ...create, requestId: randomUUID(), expectedQuote: undefined };
+	const quote = data(await modern.callTool('create_character', { ...start, dryRun: true }));
+	errorMatching(await modern.callTool('create_character', { ...start, expectedQuote: quote.quote }), /request_budget/i);
+	assert.equal(providerCalls(), before, 'A declined budget sends nothing to PixelLab.');
+	const hostApprovals = (await audit('host')).length;
+	const approved = { generations: Math.ceil(quote.maxGenerations), purpose: 'Approve in the MRTR AI app' };
+	asked = approvalQuestion(await modern.callTool('request_budget', approved));
+	assert.equal(data(await modern.callTool('request_budget', approved, answering(asked, true))).answer, 'allowed');
+	// The broker takes one answer per delivered question, so a replayed answer cannot attest a second approval.
+	errorMatching(await modern.callTool('request_budget', approved, answering(asked, true)), /invalid request/);
+	const host = await audit('host');
+	assert.equal(host.length, hostApprovals + 1);
+	assert.deepEqual({ client: host.at(-1).client, maximum: host.at(-1).maximum },
+		{ client: 'MRTR fixture app', maximum: approved.generations });
+	assert.equal(providerCalls(), before);
+	await modern.close();
+	t.diagnostic('The MRTR client approved clearing Activity, declined and approved budgets, and refused a replayed answer.');
+
+	const legacy = await f.connect('Legacy fixture app', { elicitation: { form: {} } });
+	const legacyAsks = [];
+	let reply;
+	legacy.setRequestHandler(ElicitRequestSchema, (request, extra) => {
+		legacyAsks.push(request.params);
+		return reply(request.params, extra);
+	});
+	const accept = ({ requestedSchema }) => ({ action: 'accept', content: { [requestedSchema.required[0]]: true } });
+	reply = accept;
+	const legacyApproved = { generations: 1, purpose: 'Approve in the legacy AI app' };
+	assert.equal(data(await runTool(legacy, 'request_budget', legacyApproved)).answer, 'allowed');
+	assert.match(legacyAsks.at(-1).message, /^PixelDoll: [^]*Approve in the legacy AI app/);
+	assert.equal((await audit('host')).at(-1).client, 'Legacy fixture app');
+	reply = () => ({ action: 'decline' });
+	const legacyDeclined = { generations: 1, purpose: 'Decline in the legacy AI app' };
+	assert.equal(data(await runTool(legacy, 'request_budget', legacyDeclined)).answer, 'denied');
+	errorMatching(await runTool(legacy, 'clear_activity'), /declined/);
+	assert.match(legacyAsks.at(-1).message, /Clear finished jobs/);
+	const withdrawn = Promise.withResolvers();
+	reply = (_params, { signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => {
+		withdrawn.resolve(signal.reason);
+		reject(new Error('The question was withdrawn.'));
+	}, { once: true }));
+	const inWindow = { generations: 1, purpose: 'Answer the legacy question in PixelDoll' };
+	const answered = runTool(legacy, 'request_budget', inWindow);
+	await until('the legacy question in the AI app', () => legacyAsks.some(({ message }) => message.includes(inWindow.purpose)));
+	const manualApprovals = (await audit('manual')).length;
+	await answerInWindow(cdp, inWindow.purpose, true);
+	assert.match(String(await withdrawn.promise), /Answered in PixelDoll/);
+	assert.equal(data(await answered).answer, 'allowed');
+	assert.equal((await audit('manual')).length, manualApprovals + 1, 'The window answer is a manual approval.');
+	t.diagnostic('A 2025-11-25 client approved and declined in its own UI, and PixelDoll withdrew a question answered in its window.');
+
+	const windowed = await f.connect('Window fixture app', { elicitation: { form: {} } });
+	const windowedAsks = [];
+	windowed.setRequestHandler(ElicitRequestSchema, (request) => {
+		windowedAsks.push(request.params);
+		return { action: 'cancel' };
+	});
+	await spending({ kind: 'client', name: 'Window fixture app', answerInAiApp: false });
+	assert.equal(data(await runTool(windowed, 'pixeldoll_overview')).answers, 'pixeldoll');
+	const windowBudget = { generations: 1, purpose: 'Asked only in the PixelDoll window' };
+	const windowRequest = data(await runTool(windowed, 'request_budget', windowBudget));
+	assert.equal(windowRequest.answer, 'pending');
+	assert.match(windowRequest.nextAction, /prompt in PixelDoll/);
+	await resolveBudget(windowed, cdp, windowBudget.purpose, windowRequest, true);
+	assert.deepEqual(windowedAsks, [], 'Ask in PixelDoll instead keeps the question out of the AI app.');
+	t.diagnostic('An AI app set to Ask in PixelDoll instead was asked in the window.');
+
+	const chat = await f.connect('Chat fixture app');
+	const listed = async (client) => (await client.listTools({}, { timeout: childTimeout })).tools.some(({ name }) => name === 'confirm_request');
+	assert.equal(await listed(chat), false);
+	await spending({ kind: 'client', name: 'Chat fixture app', confirmInChat: true });
+	assert.equal(await listed(chat), true);
+	assert.equal(await listed(legacy), false, 'confirm_request is listed only for the app allowed to confirm in chat.');
+	assert.equal(data(await runTool(chat, 'pixeldoll_overview')).answers, 'chat');
+	const small = { generations: 5, purpose: 'Confirm this budget in chat' };
+	const confirmation = data(await runTool(chat, 'request_budget', small));
+	assert.equal(confirmation.outcome, 'needs_confirmation');
+	assert.match(confirmation.ask, /^PixelDoll: [^]*Confirm this budget in chat/);
+	assert(Date.parse(confirmation.expiresAt) > Date.now());
+	const userReply = 'Yes, approve 5 generations.';
+	assert.equal(data(await runTool(chat, 'confirm_request', {
+		activityId: confirmation.activityId, answer: 'allow', userReply
+	})).answer, 'allowed');
+	await until('the chat approval to be recorded', async () =>
+		data(await runTool(chat, 'get_activity', { ids: [confirmation.activityId] })).matched[0].answer === 'allowed');
+	const confirmed = (await audit('chat')).at(-1);
+	assert.deepEqual({ client: confirmed.client, maximum: confirmed.maximum, reply: confirmed.reply },
+		{ client: 'Chat fixture app', maximum: small.generations, reply: userReply });
+	const large = { generations: 11, purpose: 'Over the chat request limit' };
+	const overLimit = data(await runTool(chat, 'request_budget', large));
+	assert.equal(overLimit.answer, 'pending');
+	assert.match(overLimit.stopAction, /over what the user lets AI apps approve in chat \(10 generations a request/);
+	errorMatching(await runTool(chat, 'confirm_request', {
+		activityId: overLimit.activityId, answer: 'allow', userReply: 'Yes'
+	}), /No question is waiting for confirmation/);
+	await resolveBudget(chat, cdp, large.purpose, overLimit, false);
+	const trashed = data(await runTool(chat, 'trash_character', { characterId }));
+	// Called directly: runTool would wait for the window answer this call reports as pending.
+	const forever = data(await chat.callTool(
+		{ name: 'delete_trash_entry', arguments: { trashId: trashed.trashId } }, undefined, { timeout: childTimeout }
+	));
+	assert.equal(forever.outcome, 'pending');
+	assert.match(forever.stopAction, /Deleting forever/);
+	await answerInWindow(cdp, 'from Trash on this device', false);
+	await until('the declined permanent deletion', async () => {
+		const [entry] = data(await runTool(chat, 'get_activity', { ids: [forever.activityId] })).matched;
+		return entry.outcome === 'failed' && /declined/.test(entry.error.error);
+	});
+	assert.equal(data(await runTool(chat, 'restore_character_from_trash', { trashId: trashed.trashId })).characterId, characterId);
+	assert.equal(providerCalls(), before);
+	t.diagnostic('Chat confirmed a budget within its limits and refused one over the limit and a permanent deletion.');
+
+	reply = async (params) => {
+		await delay(slowAnswer);
+		return accept(params);
+	};
+	assert.equal(data(await runTool(legacy, 'clear_activity')).result, 'cleared');
+	t.diagnostic('The legacy client approved clearing Activity in its own UI after a slow answer, without a withdrawal.');
 }
 
 test('hosted Studio starts offline, configures AI access and updates within the MCP session', {
@@ -285,6 +492,8 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 	t.diagnostic('The hosted update loaded a new release in the same shell and MCP session.');
 
 	await waitForDesktopCache(next.build, next.desktopPaths);
+	await studio.mockPixelLab(() => assert.fail('Connecting sends no paid request.'), 0, new URL(url).origin);
+	await connectThroughKeyPage(t, f, studio);
 	await client.close();
 	await f.stopApp();
 	await f.waitForAppExit();
@@ -1684,4 +1893,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	);
 	assert.equal(await cdp.invoke('desktop_enabled'), false, 'The tip never grants access.');
 	t.diagnostic('A saved character exposed AI apps discovery only while Desktop access was off.');
+
+	await cdp.invoke('desktop_set_enabled', { enabled: true });
+	await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
+	await answerOutsideTheWindow(t, f, cdp, { create, characterId });
 });
