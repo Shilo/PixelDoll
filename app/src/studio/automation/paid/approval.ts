@@ -4,8 +4,13 @@ import {
 	aiAppRoute,
 	contextOf,
 	mayAskInAiApp,
-	type ElicitAnswer
+	preferencesOf,
+	type CallContext,
+	type ClientPreferences,
+	type ElicitAnswer,
+	type Route
 } from '../callContext.ts';
+import { openConfirmation, type ChatReply } from '../confirmRequest.ts';
 import { AgentError, cleanClientName } from '../contract.ts';
 
 export interface Approval {
@@ -29,6 +34,8 @@ export interface Approval {
 	session?: string;
 	/** Shown as a card in the asking chat of the in-app assistant, so the window dialog stays closed. Set on publish. */
 	inline?: boolean;
+	/** A budget that native spending can record as confirmed in chat, within the chat allowance. */
+	chatRecordable?: boolean;
 }
 
 type Listener = (approval: Approval | null) => void;
@@ -46,7 +53,7 @@ const inlineChats = new Map<string, number>();
 let pending:
 	| {
 			approval: Approval;
-			answer: (approved: boolean, dailyLimit?: number, host?: string) => void;
+			answer: (approved: boolean, dailyLimit?: number, host?: string, chat?: ChatReply) => void;
 			fail: () => void;
 	  }
 	| undefined;
@@ -120,11 +127,70 @@ function hostAnswer(
 	else prompt.answer(answer.content?.[APPROVE_FIELD] === true, undefined, continuation);
 }
 
-/** `record(dailyLimit, host)`: `host` names the AI app's answered question when the user approved there. */
+/** Actions that cannot be undone but leave a way back, which an AI app may confirm in chat when its owner allows them.
+ *  Every other one (deleting forever, deleting a cloud copy, clearing Activity, replacing files, updating, publishing,
+ *  restoring) always needs the user in PixelDoll. */
+const RECOVERABLE = new Set([
+	'desktop.trashPurpose.synced',
+	'desktop.syncPurpose.disconnect',
+	'desktop.folderPurpose.unlink',
+	'desktop.accountPurpose.forget',
+	'desktop.accountPurpose.forgetTab'
+]);
+
+/** Why chat confirmation cannot answer this approval, or nothing when it can. Chat replies cannot be told from the AI's
+ *  own decision, so they never cover secrets, accounts, other connections' work, permanent deletion or spending over
+ *  the owner's chat limits. */
+export function chatRefusal(
+	approval: Approval,
+	preferences: ClientPreferences
+): string | undefined {
+	if (approval.kind === 'signIn') return 'Sign-ins and accounts always need the user in PixelDoll.';
+	if (approval.kind === 'control')
+		return 'Managing work another connection or Studio started always needs the user in PixelDoll.';
+	if (approval.kind === 'irreversible') {
+		if (preferences.chat.irreversible === 'never')
+			return 'The user keeps actions that cannot be undone in PixelDoll.';
+		const key = typeof approval.purpose === 'string' ? undefined : approval.purpose.key;
+		return key && RECOVERABLE.has(key)
+			? undefined
+			: 'Deleting forever and other actions without a way back always need the user in PixelDoll.';
+	}
+	const { requestLimit, limit, usedToday } = preferences.chat;
+	if (!approval.chatRecordable || approval.singleUse)
+		return 'This approval needs the user in PixelDoll.';
+	if (approval.generations > requestLimit || usedToday + approval.generations > limit)
+		return `This is over what the user lets AI apps approve in chat (${requestLimit} generations a request, ${limit} a day, ${usedToday} used today), so the user approves it in PixelDoll.`;
+	return undefined;
+}
+
+/** Where a question that cannot be asked in the AI app's own UI goes: chat when its owner allows it for this question,
+ *  a system notification when available, otherwise the window. */
+async function outsideAiApp(
+	approval: Approval,
+	signal: AbortSignal,
+	context: CallContext | undefined
+): Promise<
+	{ answer: 'chat'; client: string } | { answer: 'notification' | 'window'; refused?: string }
+> {
+	const preferences = context?.preferences && (await preferencesOf(signal));
+	if (!preferences || approval.kind === 'signIn') return { answer: 'window' };
+	const refused =
+		preferences.confirmInChat && context?.client ? chatRefusal(approval, preferences) : undefined;
+	if (preferences.confirmInChat && context?.client && !refused)
+		return { answer: 'chat', client: context.client };
+	return {
+		answer: preferences.notify && context?.notify ? 'notification' : 'window',
+		...(refused && { refused })
+	};
+}
+
+/** `record(dailyLimit, host, chat)`: `host` names the AI app's answered question when the user approved there; `chat`
+ *  carries the reply when the AI app confirmed in chat. */
 export function askApproval(
 	approval: Approval,
 	signal: AbortSignal,
-	record?: (dailyLimit?: number, host?: string) => Promise<ApprovalAnswer | void>,
+	record?: (dailyLimit?: number, host?: string, chat?: ChatReply) => Promise<ApprovalAnswer | void>,
 	cancelRecord?: () => void
 ): Promise<ApprovalAnswer> {
 	if (pending)
@@ -143,9 +209,18 @@ export function askApproval(
 			if (answering) cancelRecord?.();
 			else settle('canceled');
 		};
+		let closeConfirmation = () => {};
+		// Set when the AI app confirmed in chat: the user hears about it after the fact.
+		let confirmedInChat: (() => void) | undefined;
+		let close = () => {};
+		// Settles when the prompt closes, wherever it was answered, so an AI app still asking can withdraw its question.
+		const closed = new Promise<void>((resolve) => (close = resolve));
 		const settle = (result: ApprovalAnswer) => {
 			if (settled) return;
 			settled = true;
+			close();
+			closeConfirmation();
+			if (result === 'allowed') confirmedInChat?.();
 			clearTimeout(timer);
 			signal.removeEventListener('abort', cancel);
 			pending = undefined;
@@ -160,7 +235,7 @@ export function askApproval(
 			fail() {
 				if (!answering) settle('unavailable');
 			},
-			answer(approved, dailyLimit, host) {
+			answer(approved, dailyLimit, host, chat) {
 				if (answering || settled) return;
 				if (performance.now() >= deadline) {
 					settle('timeout');
@@ -173,7 +248,13 @@ export function askApproval(
 				answering = true;
 				// Once submitted, native expiry and cancellation arbitrate the same journal write.
 				clearTimeout(timer);
-				void (host === undefined ? record(dailyLimit) : record(dailyLimit, host)).then(
+				void (
+					chat
+						? record(undefined, undefined, chat)
+						: host === undefined
+							? record(dailyLimit)
+							: record(dailyLimit, host)
+				).then(
 					(result) => settle(result ?? 'allowed'),
 					(error) => {
 						console.error('PixelDoll could not record the spending approval.', error);
@@ -185,37 +266,94 @@ export function askApproval(
 			}
 		};
 		const prompt = pending;
-		// A call that cannot ask in the AI app shows the window prompt at once, exactly as before.
-		if (approval.windowOnly || !mayAskInAiApp(signal)) {
+		const open = () => !settled && pending === prompt;
+		const report = (route: Route) => context?.routed?.(route);
+		// A call with no way to ask outside the window shows the window prompt at once, exactly as before.
+		if (!context?.preferences && (approval.windowOnly || !mayAskInAiApp(signal))) {
 			publish();
 			return;
 		}
+		const toWindow = (refused?: string) => {
+			if (!open()) return;
+			approval.silent = false;
+			publish();
+			report({ answer: 'window', ...(refused && { refused }) });
+		};
 		// The forms load lazily, so the window route keeps no dependency on the localized form text.
-		void Promise.all([aiAppRoute(signal), import('./hostForms.ts')]).then(
-			([context, { approvalForm }]) => {
-				if (settled || pending !== prompt) return;
-				if (!context?.raise) {
-					publish();
-					return;
-				}
+		void (async () => {
+			const host = approval.windowOnly ? undefined : await aiAppRoute(signal);
+			const forms = await import('./hostForms.ts');
+			if (!open()) return;
+			if (host?.raise) {
 				approval.silent = true;
 				publish();
-				context.raise({
-					requests: { [APPROVE_FIELD]: approvalForm(approval) },
+				report({ answer: 'ai_app' });
+				host.raise({
+					requests: { [APPROVE_FIELD]: forms.approvalForm(approval) },
 					answer: (answers, continuation) =>
-						hostAnswer(answers[APPROVE_FIELD], continuation, prompt, settle, () => {
-							if (settled || pending !== prompt) return;
-							// The AI app could not ask: the window, still open, now asks with focus.
-							approval.silent = false;
-							publish();
-						})
+						hostAnswer(answers[APPROVE_FIELD], continuation, prompt, settle, () => toWindow()),
+					closed
 				});
-			},
-			(error) => {
-				console.error('PixelDoll could not ask in the AI app; asking in its window.', error);
-				if (!settled && pending === prompt) publish();
+				return;
 			}
-		);
+			const route = await outsideAiApp(approval, signal, context);
+			if (!open()) return;
+			// Asked elsewhere, the window still shows the prompt as a second place to answer, without taking focus.
+			if (route.answer === 'window') {
+				toWindow(route.refused);
+				return;
+			}
+			approval.silent = true;
+			publish();
+			if (route.answer === 'chat') {
+				const ask = forms.approvalForm(approval).message;
+				const expiresAt = new Date(Date.now() + deadline - performance.now()).toISOString();
+				closeConfirmation = openConfirmation({
+					id: approval.id,
+					session: context?.session ?? '',
+					client: route.client,
+					deadline,
+					answer(allow, reply) {
+						if (!open() || answering) return false;
+						if (allow)
+							confirmedInChat = () =>
+								void context
+									?.notify?.(forms.chatApprovedNotice(approval))
+									.catch((error: unknown) =>
+										console.warn('PixelDoll could not post the chat approval notice.', error)
+									);
+						prompt.answer(
+							allow,
+							undefined,
+							undefined,
+							allow ? { client: route.client, reply } : undefined
+						);
+						return true;
+					}
+				});
+				report({ answer: 'chat', activityId: approval.id, ask, expiresAt });
+				return;
+			}
+			const { lines } = forms.approvalLines(approval);
+			try {
+				await context!.notify!({
+					id: approval.id,
+					title: lines[0],
+					body: lines.slice(1).join('\n')
+				});
+				if (open())
+					report({ answer: 'notification', ...(route.refused && { refused: route.refused }) });
+			} catch (error) {
+				console.warn(
+					'PixelDoll could not post the approval notification; asking in its window.',
+					error
+				);
+				toWindow(route.refused);
+			}
+		})().catch((error: unknown) => {
+			console.error('PixelDoll could not ask in the AI app; asking in its window.', error);
+			toWindow();
+		});
 	});
 	// Answered in PixelDoll: a browser agent pauses until the user does.
 	if (!mayAskInAiApp(signal)) context?.waitForUser?.(answered);

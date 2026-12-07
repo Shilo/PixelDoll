@@ -53,6 +53,7 @@
     "allow-desktop-project-folder-within",
     "allow-desktop-project-folder-stage",
     "allow-desktop-project-folder-commit",
-    "allow-desktop-project-folder-discard"
+    "allow-desktop-project-folder-discard",
+    "allow-desktop-notify"
   ]
 }

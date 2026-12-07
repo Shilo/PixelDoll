@@ -98,7 +98,9 @@ export async function checkDesktopRendererAbi() {
 		agentElicitation: build.rendererFeatures?.includes('agent-elicitation') === true,
 		/** The shell serves one-time pages on 127.0.0.1 that an AI app opens for the user: the PixelLab key page and
 		 *  the Cloud Sync sign-in launcher. */
-		agentKeyPage: build.rendererFeatures?.includes('agent-key-page') === true
+		agentKeyPage: build.rendererFeatures?.includes('agent-key-page') === true,
+		/** The shell watches those questions, posts notifications and lists confirm_request per AI app (IPC revision 5). */
+		agentAnswerRoutes: build.rendererFeatures?.includes('agent-answer-routes') === true
 	};
 }
 

@@ -10,3 +10,4 @@ PixelDoll dresses pixel-art game characters in swappable, frame-aligned equipmen
 8. Results include next: likely next tools and ids. Follow nextAction and stopAction too; stop when told.
 9. Price each planned part; you may request_budget once for their sum. A budget covers later starts until spent or expired; new requests add to it.
 10. Some Studio work is not available here: pixeldoll_overview lists it as studioOnly. Tell the user it is in Studio; never substitute another tool (such as capture_state or a paid move).
+11. On needs_confirmation, show ask word for word, then wait for the user to answer.

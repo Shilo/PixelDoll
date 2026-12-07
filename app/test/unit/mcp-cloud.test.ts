@@ -363,8 +363,7 @@ test('connect_cloud_sync on Desktop opens the sign-in launcher in an AI app that
 			raise(question) {
 				asked.push(question);
 				question.answer({ open: answer }, 'continuation');
-			},
-			answersInAiApp: async () => true
+			}
 		});
 		const result = cloudTools.connect_cloud_sync(
 			{ provider: 'google', reason: 'Sync' },

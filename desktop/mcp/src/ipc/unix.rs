@@ -73,6 +73,9 @@ impl Drop for Listener {
     }
 }
 
+/// Windows alone restricts which process may take the foreground.
+pub fn allow_foreground() {}
+
 pub async fn connect(gui: &Path) -> Result<Option<Client>, BridgeError> {
     let directory = runtime_directory()?;
     if !private_directory_exists(&directory).map_err(|_| BridgeError::Unauthorized)? {

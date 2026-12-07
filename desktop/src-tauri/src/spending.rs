@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs::{self, File},
     io::{Read, Write},
     path::PathBuf,
@@ -18,8 +18,15 @@ const INVALID_GRANT: &str = "spending_invalid_grant";
 const FULL: &str = "spending_journal_full";
 const HOST_LIMIT: &str = "spending_host_limit";
 const CLIENTS_FULL: &str = "spending_clients_full";
+const CHAT_LIMIT: &str = "spending_chat_limit";
 /// Generations a day that AI apps may approve in their own UI, in hundredths.
 const DEFAULT_HOST_LIMIT: u64 = 20_000;
+/// What one request confirmed in chat may approve, in hundredths: 10 generations, at most 50.
+const DEFAULT_CHAT_REQUEST_LIMIT: u64 = 1_000;
+const MAX_CHAT_REQUEST_LIMIT: u64 = 5_000;
+/// Generations a day that requests confirmed in chat may approve, in hundredths.
+const DEFAULT_CHAT_LIMIT: u64 = 3_000;
+const MAX_CHAT_REPLY: usize = 500;
 const MAX_CLIENTS: usize = 32;
 const MAX_AMOUNT: u64 = 50_000;
 const MAX_DAILY_LIMIT: u64 = 9_007_199_254_740_991;
@@ -50,14 +57,31 @@ pub(crate) enum Action {
         /// The question the AI app answered in its own UI, which the broker must attest.
         #[serde(default)]
         host: Option<String>,
+        /// Confirmed in chat: the AI app whose owner turned on chat confirmation, and the user's words as the AI app
+        /// reported them. Neither is verified; the chat allowance bounds what they can approve.
+        #[serde(default)]
+        chat: Option<ChatAnswer>,
     },
     HostSettings {
         limit: f64,
+    },
+    /// The owner's limits for requests confirmed in chat. Only PixelDoll's own UI can change them.
+    ChatSettings {
+        #[serde(rename = "requestLimit")]
+        request_limit: f64,
+        limit: f64,
+        irreversible: Irreversible,
+    },
+    /// Whether questions an AI app cannot show are also posted as system notifications.
+    NotifySettings {
+        enabled: bool,
     },
     Client {
         name: String,
         #[serde(default, rename = "answerInAiApp")]
         answer_in_ai_app: Option<bool>,
+        #[serde(default, rename = "confirmInChat")]
+        confirm_in_chat: Option<bool>,
     },
     Cancel {
         id: String,
@@ -72,6 +96,23 @@ pub(crate) enum Action {
     Reset {
         credential: Option<String>,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChatAnswer {
+    client: String,
+    reply: String,
+}
+
+/// Which actions that cannot be undone an AI app may confirm in chat. There is no "all": deleting forever and the
+/// rest of the severe class always need PixelDoll.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Irreversible {
+    Never,
+    #[default]
+    Recoverable,
 }
 
 pub(crate) struct Spending {
@@ -110,10 +151,33 @@ struct Journal {
     /// Each AI app that asked a question, by its self-reported name: whether it may ask in its own UI.
     #[serde(default)]
     clients: BTreeMap<String, bool>,
+    /// The listed AI apps whose owner lets them confirm requests in chat. Cleared when the PixelLab key changes.
+    #[serde(default)]
+    chat_clients: BTreeSet<String>,
+    #[serde(default = "default_chat_request_limit")]
+    chat_request_limit: u64,
+    #[serde(default = "default_chat_limit")]
+    chat_limit: u64,
+    #[serde(default)]
+    chat_irreversible: Irreversible,
+    #[serde(default = "default_notify")]
+    notify: bool,
 }
 
 fn default_host_limit() -> u64 {
     DEFAULT_HOST_LIMIT
+}
+
+fn default_chat_request_limit() -> u64 {
+    DEFAULT_CHAT_REQUEST_LIMIT
+}
+
+fn default_chat_limit() -> u64 {
+    DEFAULT_CHAT_LIMIT
+}
+
+fn default_notify() -> bool {
+    true
 }
 
 #[derive(Serialize, Deserialize)]
@@ -145,6 +209,12 @@ enum Event {
     Manual(Approval),
     /// Approved in the AI app's own UI. It counts its full maximum against the host allowance.
     Host(Approval),
+    /// Confirmed in the AI app's chat, which PixelDoll cannot tell from the AI's own decision. It counts its full
+    /// maximum against the chat allowance and keeps the reply the AI app reported.
+    Chat {
+        approval: Approval,
+        reply: String,
+    },
     Settings {
         enabled: bool,
         limit: u64,
@@ -244,9 +314,10 @@ impl Reservation {
 impl Entry {
     fn approval(&self) -> Option<&Approval> {
         match &self.event {
-            Event::Auto { approval, .. } | Event::Manual(approval) | Event::Host(approval) => {
-                Some(approval)
-            }
+            Event::Auto { approval, .. }
+            | Event::Manual(approval)
+            | Event::Host(approval)
+            | Event::Chat { approval, .. } => Some(approval),
             Event::Settings { .. } => None,
         }
     }
@@ -260,6 +331,11 @@ impl Entry {
             } => approval.audit("auto", self.at, reservation.used(approval.maximum)),
             Event::Manual(approval) => approval.audit("manual", self.at, approval.maximum),
             Event::Host(approval) => approval.audit("host", self.at, approval.maximum),
+            Event::Chat { approval, reply } => {
+                let mut audit = approval.audit("chat", self.at, approval.maximum);
+                audit["reply"] = json!(reply);
+                audit
+            }
             Event::Settings { enabled, limit } => json!({
                 "kind": "settings",
                 "at": self.at,
@@ -282,6 +358,11 @@ impl Journal {
             entries: Vec::new(),
             host_limit: DEFAULT_HOST_LIMIT,
             clients: BTreeMap::new(),
+            chat_clients: BTreeSet::new(),
+            chat_request_limit: DEFAULT_CHAT_REQUEST_LIMIT,
+            chat_limit: DEFAULT_CHAT_LIMIT,
+            chat_irreversible: Irreversible::Recoverable,
+            notify: true,
         }
     }
 
@@ -295,6 +376,12 @@ impl Journal {
             || self.host_limit > MAX_DAILY_LIMIT
             || self.clients.len() > MAX_CLIENTS
             || self.clients.keys().any(|name| !client_name(name))
+            || self
+                .chat_clients
+                .iter()
+                .any(|name| !self.clients.contains_key(name))
+            || self.chat_request_limit > MAX_CHAT_REQUEST_LIMIT
+            || self.chat_limit > MAX_DAILY_LIMIT
             || self.entries.len() > MAX_ENTRIES
             || (self.enabled && self.entries.len() == MAX_ENTRIES)
         {
@@ -353,7 +440,7 @@ impl Journal {
                     used + reservation.used(approval.maximum),
                     approved + approval.maximum,
                 ),
-                Event::Manual(approval) | Event::Host(approval) => {
+                Event::Manual(approval) | Event::Host(approval) | Event::Chat { approval, .. } => {
                     (used, approved + approval.maximum)
                 }
                 Event::Settings { .. } => (used, approved),
@@ -367,6 +454,42 @@ impl Journal {
                 _ => None,
             })
             .sum()
+    }
+
+    fn chat_used(&self) -> u64 {
+        self.today()
+            .filter_map(|entry| match &entry.event {
+                Event::Chat { approval, .. } => Some(approval.maximum),
+                _ => None,
+            })
+            .sum()
+    }
+
+    /// What the AI app named `name` may do: answer in its own UI, confirm in chat, and the chat limits.
+    fn client(&self, name: &str) -> Value {
+        json!({
+            "answerInAiApp": self.clients.get(name).copied().unwrap_or(true),
+            "confirmInChat": self.chat_clients.contains(name),
+            "notify": self.notify,
+            "chat": self.chat_policy(),
+        })
+    }
+
+    fn chat_policy(&self) -> Value {
+        json!({
+            "requestLimit": generations(self.chat_request_limit),
+            "limit": generations(self.chat_limit),
+            "usedToday": generations(self.chat_used()),
+            "irreversible": self.chat_irreversible,
+        })
+    }
+
+    /// A new PixelLab key ends every chat confirmation the owner allowed for the old one.
+    fn change_credential(&mut self, credential: Option<String>) {
+        if self.credential.is_some() && self.credential != credential {
+            self.chat_clients.clear();
+        }
+        self.credential = credential;
     }
 
     fn summary(&self) -> Value {
@@ -387,8 +510,16 @@ impl Journal {
         value["clients"] = self
             .clients
             .iter()
-            .map(|(name, answer)| json!({ "name": name, "answerInAiApp": answer }))
+            .map(|(name, answer)| {
+                json!({
+                    "name": name,
+                    "answerInAiApp": answer,
+                    "confirmInChat": self.chat_clients.contains(name),
+                })
+            })
             .collect();
+        value["chat"] = self.chat_policy();
+        value["notify"] = json!(self.notify);
         value
     }
 
@@ -455,6 +586,13 @@ impl Spending {
             session_active,
             host_attested,
         )
+    }
+
+    /// The AI apps whose owner lets them confirm requests in chat, which the broker lists `confirm_request` for.
+    pub(crate) fn chat_clients(&self) -> Result<Vec<String>, &'static str> {
+        let mut runtime = self.runtime.lock().map_err(|_| UNAVAILABLE)?;
+        let journal = self.load(&mut runtime, Reading::now())?;
+        Ok(journal.chat_clients.into_iter().collect())
     }
 
     fn load(&self, runtime: &mut Runtime, now: Reading) -> Result<Journal, &'static str> {
@@ -567,38 +705,63 @@ impl Spending {
                 self.save(&journal)?;
                 Ok(journal.status())
             }
+            Action::ChatSettings {
+                request_limit,
+                limit,
+                irreversible,
+            } => {
+                journal.chat_request_limit = amount(request_limit, MAX_CHAT_REQUEST_LIMIT)?;
+                journal.chat_limit = amount(limit, MAX_DAILY_LIMIT)?;
+                journal.chat_irreversible = irreversible;
+                self.save(&journal)?;
+                Ok(journal.status())
+            }
+            Action::NotifySettings { enabled } => {
+                journal.notify = enabled;
+                self.save(&journal)?;
+                Ok(journal.status())
+            }
             Action::Client {
                 name,
                 answer_in_ai_app,
+                confirm_in_chat,
             } => {
                 if !client_name(&name) {
                     return Err(INVALID_REQUEST);
                 }
                 let known = journal.clients.contains_key(&name);
+                let changes = answer_in_ai_app.is_some() || confirm_in_chat.is_some();
                 if !known && journal.clients.len() >= MAX_CLIENTS {
-                    // The list is full: a new app keeps the default and is not listed.
-                    if answer_in_ai_app.is_some() {
+                    // The list is full: a new app keeps the defaults and is not listed.
+                    if changes {
                         return Err(CLIENTS_FULL);
                     }
-                } else if answer_in_ai_app
-                    .is_some_and(|answer| journal.clients.get(&name) != Some(&answer))
-                    || !known
-                {
-                    journal
-                        .clients
-                        .insert(name.clone(), answer_in_ai_app.unwrap_or(true));
-                    self.save(&journal)?;
+                } else {
+                    let answer = answer_in_ai_app
+                        .or_else(|| journal.clients.get(&name).copied())
+                        .unwrap_or(true);
+                    let chat = confirm_in_chat.unwrap_or(journal.chat_clients.contains(&name));
+                    if !known
+                        || journal.clients.get(&name) != Some(&answer)
+                        || journal.chat_clients.contains(&name) != chat
+                    {
+                        journal.clients.insert(name.clone(), answer);
+                        if chat {
+                            journal.chat_clients.insert(name.clone());
+                        } else {
+                            journal.chat_clients.remove(&name);
+                        }
+                        self.save(&journal)?;
+                    }
                 }
-                Ok(json!({
-                    "answerInAiApp": journal.clients.get(&name).copied().unwrap_or(true)
-                }))
+                Ok(journal.client(&name))
             }
             Action::Reset { credential } => {
                 if credential.as_deref().is_some_and(|id| !credential_id(id)) {
                     return Err(INVALID_REQUEST);
                 }
                 journal.settings(now.at, false, journal.limit)?;
-                journal.credential = credential;
+                journal.change_credential(credential);
                 self.save(&journal)?;
                 runtime.reset_required = false;
                 Ok(journal.status())
@@ -621,7 +784,7 @@ impl Spending {
                         runtime.issued.clear();
                         runtime.policy_revision += 1;
                     }
-                    journal.credential = Some(credential);
+                    journal.change_credential(Some(credential));
                 }
                 let approval = Approval {
                     id: id.clone(),
@@ -674,7 +837,12 @@ impl Spending {
                 value["automatic"] = json!(automatic);
                 Ok(value)
             }
-            Action::Manual { id, limit, host } => {
+            Action::Manual {
+                id,
+                limit,
+                host,
+                chat,
+            } => {
                 let pending = runtime.pending.get(&id).ok_or(INVALID_REQUEST)?;
                 if !pending.approval.belongs_to(session, renderer)
                     || !session_active()
@@ -691,10 +859,29 @@ impl Spending {
                     runtime.pending.remove(&id);
                     return Err(APPROVAL_EXPIRED);
                 }
-                let event = match host {
+                let event = match (host, chat) {
                     // An answer in the AI app cannot change policy, and stays within its own allowance.
-                    Some(_) if limit.is_some() => return Err(INVALID_REQUEST),
-                    Some(continuation) => {
+                    (Some(_), _) | (_, Some(_)) if limit.is_some() => return Err(INVALID_REQUEST),
+                    (Some(_), Some(_)) => return Err(INVALID_REQUEST),
+                    (None, Some(ChatAnswer { client, reply })) => {
+                        let maximum = pending.approval.maximum;
+                        if !journal.chat_clients.contains(&client)
+                            || !valid_text(&reply, MAX_CHAT_REPLY)
+                        {
+                            return Err(INVALID_REQUEST);
+                        }
+                        if maximum > journal.chat_request_limit
+                            || journal.chat_limit == 0
+                            || journal.chat_used() + maximum > journal.chat_limit
+                        {
+                            return Err(CHAT_LIMIT);
+                        }
+                        Event::Chat {
+                            approval: pending.approval.clone(),
+                            reply,
+                        }
+                    }
+                    (Some(continuation), None) => {
                         let maximum = pending.approval.maximum;
                         if journal.host_limit == 0
                             || journal.host_used() + maximum > journal.host_limit
@@ -706,7 +893,7 @@ impl Spending {
                         }
                         Event::Host(pending.approval.clone())
                     }
-                    None => Event::Manual(pending.approval.clone()),
+                    (None, None) => Event::Manual(pending.approval.clone()),
                 };
                 let policy_saved =
                     limit.is_some() && pending.policy_revision == runtime.policy_revision;
@@ -860,6 +1047,7 @@ mod tests {
             id: id.into(),
             limit,
             host: None,
+            chat: None,
         }
     }
 
@@ -868,6 +1056,7 @@ mod tests {
             id: id.into(),
             limit: None,
             host: Some(format!("asked-{id}")),
+            chat: None,
         }
     }
 
@@ -897,6 +1086,7 @@ mod tests {
                     id: "unanswered".into(),
                     limit: Some(50.0),
                     host: Some("asked-unanswered".into()),
+                    chat: None,
                 },
                 true
             ),
@@ -938,36 +1128,27 @@ mod tests {
     fn spending_remembers_each_ai_app_answer_preference() {
         let fixture = Fixture::new();
         let client = |name: &str, answer: Option<bool>| {
-            fixture.run(Action::Client {
-                name: name.into(),
-                answer_in_ai_app: answer,
-            })
+            fixture
+                .run(Action::Client {
+                    name: name.into(),
+                    answer_in_ai_app: answer,
+                    confirm_in_chat: None,
+                })
+                .map(|value| value["answerInAiApp"].clone())
         };
-        assert_eq!(
-            client("claude-code", None),
-            Ok(json!({ "answerInAiApp": true }))
-        );
-        assert_eq!(
-            client("claude-code", Some(false)),
-            Ok(json!({ "answerInAiApp": false }))
-        );
-        assert_eq!(
-            client("claude-code", None),
-            Ok(json!({ "answerInAiApp": false }))
-        );
+        assert_eq!(client("claude-code", None), Ok(json!(true)));
+        assert_eq!(client("claude-code", Some(false)), Ok(json!(false)));
+        assert_eq!(client("claude-code", None), Ok(json!(false)));
         assert_eq!(client("bad\nname", None), Err(INVALID_REQUEST));
         assert_eq!(client(&"x".repeat(81), None), Err(INVALID_REQUEST));
         assert_eq!(
             fixture.run(Action::Status).unwrap()["clients"],
-            json!([{ "name": "claude-code", "answerInAiApp": false }])
+            json!([{ "name": "claude-code", "answerInAiApp": false, "confirmInChat": false }])
         );
         for index in 1..MAX_CLIENTS {
             client(&format!("app {index}"), None).unwrap();
         }
-        assert_eq!(
-            client("one more", None),
-            Ok(json!({ "answerInAiApp": true }))
-        );
+        assert_eq!(client("one more", None), Ok(json!(true)));
         assert_eq!(client("one more", Some(false)), Err(CLIENTS_FULL));
         assert_eq!(
             fixture.run(Action::Status).unwrap()["clients"]
@@ -975,6 +1156,134 @@ mod tests {
                 .unwrap()
                 .len(),
             MAX_CLIENTS
+        );
+    }
+
+    fn chatted(id: &str, client: &str) -> Action {
+        Action::Manual {
+            id: id.into(),
+            limit: None,
+            host: None,
+            chat: Some(ChatAnswer {
+                client: client.into(),
+                reply: "Yes, go ahead".into(),
+            }),
+        }
+    }
+
+    fn confirm_in_chat(fixture: &Fixture, name: &str, on: bool) -> Value {
+        fixture
+            .run(Action::Client {
+                name: name.into(),
+                answer_in_ai_app: None,
+                confirm_in_chat: Some(on),
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn spending_chat_confirmation_is_opt_in_per_app_and_capped() {
+        let fixture = Fixture::new();
+        let status = fixture.run(Action::Status).unwrap();
+        assert_eq!(
+            status["chat"],
+            json!({ "requestLimit": 10.0, "limit": 30.0, "usedToday": 0.0, "irreversible": "recoverable" })
+        );
+        assert_eq!(status["notify"], true);
+
+        // Off by default: an app that never got the owner's opt-in cannot confirm in chat.
+        fixture.run(request("off", 5.0)).unwrap();
+        assert_eq!(fixture.run(chatted("off", "Claude")), Err(INVALID_REQUEST));
+        let client = confirm_in_chat(&fixture, "Claude", true);
+        assert_eq!(client["confirmInChat"], true);
+        assert_eq!(client["answerInAiApp"], true);
+        assert_eq!(fixture.run(chatted("off", "Other")), Err(INVALID_REQUEST));
+
+        // Per request: at most 10 generations by default.
+        fixture.run(request("large", 10.01)).unwrap();
+        assert_eq!(fixture.run(chatted("large", "Claude")), Err(CHAT_LIMIT));
+        // An answer in chat can never change policy.
+        assert_eq!(
+            fixture.run(Action::Manual {
+                id: "off".into(),
+                limit: Some(50.0),
+                host: None,
+                chat: Some(ChatAnswer {
+                    client: "Claude".into(),
+                    reply: "yes".into()
+                }),
+            }),
+            Err(INVALID_REQUEST)
+        );
+        assert_eq!(
+            fixture.run(chatted("off", "Claude")),
+            Ok(json!({ "policySaved": false }))
+        );
+        let status = fixture.run(Action::Status).unwrap();
+        assert_eq!(status["chat"]["usedToday"], 5.0);
+        assert_eq!(status["audit"][0]["kind"], "chat");
+        assert_eq!(status["audit"][0]["reply"], "Yes, go ahead");
+
+        // Per day: 30 generations by default, separate from the host allowance.
+        for id in ["a", "b"] {
+            fixture.run(request(id, 10.0)).unwrap();
+            fixture.run(chatted(id, "Claude")).unwrap();
+        }
+        fixture.run(request("over", 5.01)).unwrap();
+        assert_eq!(fixture.run(chatted("over", "Claude")), Err(CHAT_LIMIT));
+        assert_eq!(fixture.run(Action::Status).unwrap()["hostUsedToday"], 0.0);
+
+        // The owner's limits: the per-request ceiling is 50, and 0 a day turns chat approvals off.
+        assert_eq!(
+            fixture.run(Action::ChatSettings {
+                request_limit: 50.01,
+                limit: 30.0,
+                irreversible: Irreversible::Never
+            }),
+            Err("spending_invalid_amount")
+        );
+        let status = fixture
+            .run(Action::ChatSettings {
+                request_limit: 50.0,
+                limit: 0.0,
+                irreversible: Irreversible::Never,
+            })
+            .unwrap();
+        assert_eq!(status["chat"]["irreversible"], "never");
+        fixture.run(request("closed", 1.0)).unwrap();
+        assert_eq!(fixture.run(chatted("closed", "Claude")), Err(CHAT_LIMIT));
+
+        let status = fixture
+            .run(Action::NotifySettings { enabled: false })
+            .unwrap();
+        assert_eq!(status["notify"], false);
+    }
+
+    #[test]
+    fn spending_chat_confirmation_ends_with_the_pixellab_key() {
+        let fixture = Fixture::new();
+        fixture.run(request("first", 1.0)).unwrap();
+        confirm_in_chat(&fixture, "Claude", true);
+        assert_eq!(
+            fixture.spending.chat_clients(),
+            Ok(vec!["Claude".to_owned()])
+        );
+        // The same key keeps it.
+        fixture
+            .run(Action::Reset {
+                credential: Some("1".repeat(64)),
+            })
+            .unwrap();
+        assert_eq!(fixture.spending.chat_clients().unwrap().len(), 1);
+        fixture
+            .run(Action::Reset {
+                credential: Some("2".repeat(64)),
+            })
+            .unwrap();
+        assert!(fixture.spending.chat_clients().unwrap().is_empty());
+        assert_eq!(
+            fixture.run(Action::Status).unwrap()["clients"][0]["confirmInChat"],
+            false
         );
     }
 

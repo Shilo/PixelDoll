@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     future::poll_fn,
     sync::{Arc, Mutex},
     task::Poll,
@@ -66,6 +66,10 @@ impl Call {
     fn resumes(&self) -> Option<&Resume> {
         self.input.as_ref()?.resume.as_ref()
     }
+
+    fn watches(&self) -> Option<&str> {
+        self.input.as_ref()?.watch.as_deref()
+    }
 }
 
 /// What the client can answer for this request, and the answers to a question Studio asked on an earlier round.
@@ -77,6 +81,10 @@ pub struct CallInput {
     pub client: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<Resume>,
+    /// A question the companion is asking a client that still uses server-initiated requests. Studio answers this
+    /// call when the question closes elsewhere (PixelDoll's window or a notification), so the companion can withdraw it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +137,8 @@ struct State {
     sessions: HashMap<String, LeaseEntry>,
     renderer: Renderer,
     continuations: HashMap<String, Continuation>,
+    /// AI apps, by sanitized self-reported name, whose owner lets them confirm requests in chat.
+    chat_clients: HashSet<String>,
 }
 
 /// A question Studio asked through an AI app, so native spending can require that the app really answered it.
@@ -506,6 +516,16 @@ impl Broker {
         sender.send(Ok(bytes)).map_err(|_| BridgeError::UnknownCall)
     }
 
+    /// Sets the AI apps that may confirm requests in chat, which alone see tools marked `chatConfirm`.
+    pub fn set_chat_clients(&self, clients: impl IntoIterator<Item = String>) {
+        if let Ok(mut state) = self.state.lock() {
+            state.chat_clients = clients
+                .into_iter()
+                .map(|name| sanitize_client_name(&name))
+                .collect();
+        }
+    }
+
     /// Whether the AI app connected as `session` answered Studio's question `continuation` with accept. Each answer
     /// attests one host approval only, so a renderer cannot reuse it for a second grant.
     pub fn take_host_answer(&self, session: &str, continuation: &str) -> bool {
@@ -559,6 +579,8 @@ fn record_continuation(state: &mut State, session: String, continuation: &str) {
 struct RendererCatalog {
     abi: u32,
     packet: Vec<u8>,
+    /// The packet with the tools only AI apps that confirm in chat see.
+    chat_packet: Vec<u8>,
     policies: HashMap<String, ToolPolicy>,
 }
 
@@ -567,6 +589,8 @@ struct RendererCatalog {
 pub(crate) struct ToolPolicy {
     timeout: TimeoutClass,
     pub(crate) client_name: bool,
+    /// Listed only for AI apps whose owner lets them confirm requests in chat.
+    chat_confirm: bool,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -605,9 +629,10 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         return Err(BridgeError::InvalidMessage);
     }
     let mut tools = Vec::with_capacity(definitions.len());
+    let mut chat_only = HashSet::new();
     let mut policies = HashMap::new();
     for definition in definitions {
-        let policy = definition["annotations"]
+        let policy: ToolPolicy = definition["annotations"]
             .get("desktop")
             .map(|metadata| serde_json::from_value(metadata.clone()))
             .transpose()
@@ -633,12 +658,18 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         // Only emit the named protocol hints. Hosted metadata cannot claim extension privileges.
         tool.meta = (!hints.is_empty()).then(|| MetaObject(hints.into_iter().collect()));
         tool.icons = None;
+        if policy.chat_confirm {
+            chat_only.insert(tool.name.to_string());
+        }
         tools.push(tool);
     }
+    let chat_packet = ipc::encode(&Response::Catalog(tools.clone()), CATALOG_LIMIT)?;
+    tools.retain(|tool| !chat_only.contains(tool.name.as_ref()));
     let packet = ipc::encode(&Response::Catalog(tools), CATALOG_LIMIT)?;
     Ok(RendererCatalog {
         abi,
         packet,
+        chat_packet,
         policies,
     })
 }
@@ -680,6 +711,7 @@ fn mark_delivered(
         sessions,
         renderer,
         continuations,
+        ..
     } = &mut *state;
     let Some(reply) = pending.get_mut(&call.id) else {
         return false;
@@ -706,6 +738,19 @@ fn mark_delivered(
         .get(&call.name)
         .copied()
         .unwrap_or_default();
+    if let Some(watched) = call.watches() {
+        // A watch follows an open question this broker delivered to the same AI app, and answers nothing.
+        if call.resumes().is_some()
+            || !continuations
+                .get(watched)
+                .is_some_and(|entry| entry.session == reply.session && entry.accepted.is_none())
+        {
+            if let Some(sender) = reply.sender.take() {
+                let _ = sender.send(Err(RemoteError::InvalidMessage));
+            }
+            return false;
+        }
+    }
     if let Some(resume) = call.resumes() {
         // A resume answers a question this broker delivered to the same AI app, once.
         let Some(asked) = continuations
@@ -737,8 +782,8 @@ fn mark_delivered(
         .map(sanitize_client_name)
         .filter(|name| !name.is_empty());
     if let Some(timeout) = reply.timeout.take() {
-        // A resume waits while the user finishes answering, like any interactive call.
-        let deadline = if call.resumes().is_some() {
+        // A resume or watch waits while the user finishes answering, like any interactive call.
+        let deadline = if call.resumes().is_some() || call.watches().is_some() {
             MAX_CALL_TIMEOUT
         } else {
             policy.deadline(&call.arguments)
@@ -829,7 +874,7 @@ async fn handle_peer(
                 Err(error) => Err(error),
             }
         }
-        Ok(Ok(Request::ListTools)) => {
+        Ok(Ok(Request::ListTools { client })) => {
             let Ok(_slot) = call_slots.try_acquire() else {
                 send_reply(&mut stream, Err(RemoteError::Busy)).await;
                 return;
@@ -844,7 +889,7 @@ async fn handle_peer(
                 biased;
                 _ = revoked.changed() => Err(RemoteError::Disabled),
                 _ = stream.read_u8() => return,
-                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state)) => {
+                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state, client.as_deref())) => {
                     result.unwrap_or(Err(RemoteError::StartupTimeout))
                 }
             };
@@ -868,13 +913,14 @@ async fn handle_peer(
     send_reply(&mut stream, response).await;
 }
 
-async fn ready_catalog(state: &Shared) -> Reply {
-    let mut renderer = state
-        .lock()
-        .map_err(|_| RemoteError::State)?
-        .renderer
-        .0
-        .subscribe();
+/// The current catalog for the AI app named `client`, with the chat-only tools when its owner lets it confirm in chat.
+async fn ready_catalog(state: &Shared, client: Option<&str>) -> Reply {
+    let (mut renderer, chat) = {
+        let state = state.lock().map_err(|_| RemoteError::State)?;
+        let chat =
+            client.is_some_and(|name| state.chat_clients.contains(&sanitize_client_name(name)));
+        (state.renderer.0.subscribe(), chat)
+    };
     let ready = renderer
         .wait_for(|current| current.reload_from.is_some() || current.is_ready())
         .await
@@ -885,7 +931,13 @@ async fn ready_catalog(state: &Shared) -> Reply {
     ready
         .catalog
         .as_ref()
-        .map(|catalog| catalog.packet.clone())
+        .map(|catalog| {
+            if chat {
+                catalog.chat_packet.clone()
+            } else {
+                catalog.packet.clone()
+            }
+        })
         .ok_or(RemoteError::Disconnected)
 }
 
@@ -1284,6 +1336,11 @@ mod tests {
                 )]
                 .into(),
             }),
+            watch: None,
+        };
+        let watch = |continuation: &str| CallInput {
+            watch: Some(continuation.into()),
+            ..input(None)
         };
         let deliver = |input: CallInput| {
             let mut call = test_call(session.clone());
@@ -1329,8 +1386,19 @@ mod tests {
             "not answered yet"
         );
 
-        // A resume for a question this broker never delivered is refused before Studio sees it.
+        // Watching an open question waits like an interactive call and answers nothing.
+        let (_, delivered, _receiver, _pending) = deliver(watch(&accepted));
+        assert!(delivered);
+        assert!(!broker.take_host_answer(&session, &accepted));
         let stray = uuid::Uuid::new_v4().to_string();
+        let (_, delivered, receiver, _pending) = deliver(watch(&stray));
+        assert!(!delivered);
+        assert!(matches!(
+            receiver.await.unwrap(),
+            Err(RemoteError::InvalidMessage)
+        ));
+
+        // A resume for a question this broker never delivered is refused before Studio sees it.
         let (_, delivered, receiver, _pending) =
             deliver(input(Some((&stray, ElicitAction::Accept))));
         assert!(!delivered);
@@ -1362,6 +1430,56 @@ mod tests {
         task.await.unwrap();
         assert!(broker.state.lock().unwrap().continuations.is_empty());
         assert!(!broker.take_host_answer(&session, &parked));
+    }
+
+    #[tokio::test]
+    async fn chat_confirmation_tools_are_listed_only_for_apps_that_confirm_in_chat() {
+        let (broker, _peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!([
+                    { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
+                    {
+                        "name": "confirm_request",
+                        "inputSchema": { "type": "object" },
+                        "annotations": { "desktop": { "chatConfirm": true } }
+                    }
+                ])),
+            )
+            .unwrap();
+        // Discovery waits for a live poll.
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.polling = true);
+        let listed = |client: Option<&'static str>| {
+            let state = broker.state.clone();
+            async move {
+                let packet = ready_catalog(&state, client).await.unwrap();
+                let Ok(Response::Catalog(tools)) = serde_json::from_slice(&packet) else {
+                    panic!("catalog")
+                };
+                tools
+                    .into_iter()
+                    .map(|tool| tool.name.to_string())
+                    .collect::<Vec<_>>()
+            }
+        };
+        assert_eq!(listed(None).await, ["pixeldoll_overview"]);
+        assert_eq!(listed(Some("Claude")).await, ["pixeldoll_overview"]);
+        broker.set_chat_clients(["Claude".to_owned()]);
+        assert_eq!(
+            listed(Some("Claude")).await,
+            ["pixeldoll_overview", "confirm_request"]
+        );
+        assert_eq!(listed(Some("Other")).await, ["pixeldoll_overview"]);
+        broker.set_chat_clients([]);
+        assert_eq!(listed(Some("Claude")).await, ["pixeldoll_overview"]);
     }
 
     #[tokio::test]
@@ -1404,7 +1522,7 @@ mod tests {
             Err(RemoteError::Reloading)
         ));
         assert!(matches!(
-            ready_catalog(&broker.state).await,
+            ready_catalog(&broker.state, None).await,
             Err(RemoteError::Reloading)
         ));
         broker.fence_reload(0, false).unwrap();
@@ -1437,7 +1555,7 @@ mod tests {
             Err(BridgeError::Disconnected)
         ));
         assert!(matches!(
-            ready_catalog(&broker.state).await,
+            ready_catalog(&broker.state, None).await,
             Err(RemoteError::Reloading)
         ));
         let call = test_call(session);
@@ -1467,7 +1585,7 @@ mod tests {
         let (broker, _) = test_broker();
         broker.fence_reload(0, true).unwrap();
         assert!(matches!(
-            ready_catalog(&broker.state).await,
+            ready_catalog(&broker.state, None).await,
             Err(RemoteError::Reloading)
         ));
         tokio::time::advance(Duration::from_secs(46)).await;
@@ -1528,7 +1646,9 @@ mod tests {
     async fn discovery_waits_for_current_renderer_and_requires_consent() {
         timeout(Duration::from_secs(5), async {
             let (broker, peers) = test_broker();
-            let (mut disabled, task) = peers.request_with_access(Request::ListTools, false).await;
+            let (mut disabled, task) = peers
+                .request_with_access(Request::ListTools { client: None }, false)
+                .await;
             assert!(matches!(
                 ipc::read_frame(&mut disabled, CATALOG_LIMIT).await.unwrap(),
                 Response::Error(RemoteError::Disabled)
@@ -1538,7 +1658,7 @@ mod tests {
 
             for (generation, name) in [(0, "first"), (1, "second")] {
                 broker.renderer_loading(generation);
-                let (mut cold, task) = peers.request(Request::ListTools).await;
+                let (mut cold, task) = peers.request(Request::ListTools { client: None }).await;
                 assert!(
                     timeout(Duration::from_millis(30), cold.read_u8())
                         .await
@@ -1606,7 +1726,7 @@ mod tests {
         let (broker, peers) = test_broker();
         let catalog = json!([{"name": "overview", "inputSchema": {"type": "object"}}]);
         let cx = &mut Context::from_waker(Waker::noop());
-        let mut discovery = std::pin::pin!(ready_catalog(&broker.state));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None));
         broker
             .renderer_ready(0, RENDERER_ABI, Some(catalog.clone()))
             .unwrap();
@@ -1617,7 +1737,7 @@ mod tests {
             assert!(poll.as_mut().poll(cx).is_pending());
             assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
         }
-        let mut discovery = std::pin::pin!(ready_catalog(&broker.state));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None));
         assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
         broker
             .state
@@ -1626,7 +1746,7 @@ mod tests {
             .renderer
             .0
             .send_modify(|renderer| renderer.last_poll = Some(Instant::now() - POLL_GRACE));
-        let mut discovery = std::pin::pin!(ready_catalog(&broker.state));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None));
         assert!(discovery.as_mut().poll(cx).is_pending());
 
         broker
@@ -1655,7 +1775,7 @@ mod tests {
             std::pin::pin!(broker.next(0)).poll(cx),
             Poll::Ready(None)
         ));
-        let mut discovery = std::pin::pin!(ready_catalog(&broker.state));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None));
         assert!(discovery.as_mut().poll(cx).is_pending());
         let mut current_poll = std::pin::pin!(broker.next(1));
         assert!(matches!(
@@ -1797,6 +1917,7 @@ mod tests {
             catalog: Some(RendererCatalog {
                 abi: RENDERER_ABI,
                 packet: Vec::new(),
+                chat_packet: Vec::new(),
                 policies: HashMap::new(),
             }),
             ..RendererState::default()

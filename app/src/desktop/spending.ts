@@ -4,9 +4,19 @@ import { invoke, type DesktopRendererBuild } from './native.ts';
 import { GRANT_DURATION_MS, type Grant } from '../studio/automation/paid/ledger.ts';
 import type { JobRec } from '../lib/pixellab/queue.ts';
 import { creditChargeGens } from '../lib/pixellab/plans.ts';
+import type { ClientPreferences } from '../studio/automation/callContext.ts';
+import type { ChatReply } from '../studio/automation/confirmRequest.ts';
 
 export type SpendingAudit =
-	| { kind: 'auto' | 'manual' | 'host'; at: number; client: string; maximum: number; used: number }
+	| {
+			kind: 'auto' | 'manual' | 'host' | 'chat';
+			at: number;
+			client: string;
+			maximum: number;
+			used: number;
+			/** Confirmed in chat: the user's reply as the AI app reported it. */
+			reply?: string;
+	  }
 	| { kind: 'settings'; at: number; enabled: boolean; limit: number };
 
 export interface SpendingStatus {
@@ -18,8 +28,11 @@ export interface SpendingStatus {
 	hostLimit: number;
 	hostUsedToday: number;
 	audit: SpendingAudit[];
-	/** AI apps that asked a question, and whether each asks in its own UI. */
-	clients: { name: string; answerInAiApp: boolean }[];
+	/** AI apps that asked a question: whether each asks in its own UI, and whether it may confirm in chat. */
+	clients: { name: string; answerInAiApp: boolean; confirmInChat: boolean }[];
+	chat: ClientPreferences['chat'];
+	/** Questions an AI app cannot show are also posted as system notifications. */
+	notify: boolean;
 }
 
 async function withSpendingBridge() {
@@ -52,15 +65,11 @@ export async function spendingStatus() {
 	return bridge<SpendingStatus>({ kind: 'status' });
 }
 
-/** Whether questions from the AI app named `client` are asked in that app. A new name is listed in Settings with the
- *  default, answer in the AI app. */
-export async function answersInAiApp(client: string) {
+/** The owner's choices for the AI app named `client`. A new name is listed in Settings with the defaults: answer in
+ *  the AI app, no chat confirmation. */
+export async function clientPreferences(client: string) {
 	const bridge = await withSpendingBridge();
-	const { answerInAiApp } = await bridge<{ answerInAiApp: boolean }>({
-		kind: 'client',
-		name: client
-	});
-	return answerInAiApp;
+	return bridge<ClientPreferences>({ kind: 'client', name: client });
 }
 
 let reset: Promise<void> | undefined;
@@ -113,15 +122,17 @@ export async function requestSpending(
 	if (result.automatic) changed(result);
 	return {
 		result,
-		/** `host`: the AI app's answered question, when the user approved there. */
-		approve: (limit?: number, host?: string) =>
-			bridge<{ policySaved: boolean }>({ kind: 'manual', id, limit, host }, session).then(
+		/** `host`: the AI app's answered question, when the user approved there. `chat`: what the AI app reported when it
+		 *  confirmed in chat. */
+		approve: (limit?: number, host?: string, chat?: ChatReply) =>
+			bridge<{ policySaved: boolean }>({ kind: 'manual', id, limit, host, chat }, session).then(
 				changed,
 				(error) => {
 					if (
 						error !== 'spending_invalid_request' &&
 						error !== 'spending_approval_expired' &&
-						error !== 'spending_host_limit'
+						error !== 'spending_host_limit' &&
+						error !== 'spending_chat_limit'
 					)
 						markSpendingAuditIncomplete();
 					throw error;

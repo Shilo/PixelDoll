@@ -29,7 +29,7 @@
             "allow-desktop-import-folder-status", "allow-desktop-choose-import-folder", "allow-desktop-remove-import-folder",
             "allow-desktop-read-agent-zip", "allow-desktop-check-import-grant",
             "allow-desktop-choose-project-folder", "allow-desktop-project-folder-check", "allow-desktop-project-folder-read", "allow-desktop-project-folder-entry",
-            "allow-desktop-project-folder-within", "allow-desktop-project-folder-stage", "allow-desktop-project-folder-commit", "allow-desktop-project-folder-discard"
+            "allow-desktop-project-folder-within", "allow-desktop-project-folder-stage", "allow-desktop-project-folder-commit", "allow-desktop-project-folder-discard", "allow-desktop-notify"
           ]
         },
         {
@@ -56,7 +56,7 @@
             "allow-desktop-import-folder-status", "allow-desktop-choose-import-folder", "allow-desktop-remove-import-folder",
             "allow-desktop-read-agent-zip", "allow-desktop-check-import-grant",
             "allow-desktop-choose-project-folder", "allow-desktop-project-folder-check", "allow-desktop-project-folder-read", "allow-desktop-project-folder-entry",
-            "allow-desktop-project-folder-within", "allow-desktop-project-folder-stage", "allow-desktop-project-folder-commit", "allow-desktop-project-folder-discard"
+            "allow-desktop-project-folder-within", "allow-desktop-project-folder-stage", "allow-desktop-project-folder-commit", "allow-desktop-project-folder-discard", "allow-desktop-notify"
           ]
         }
       ]

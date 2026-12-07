@@ -27,7 +27,8 @@ const desktopOnly = new Set([
 	'replace_frames',
 	'import_cloud_folder',
 	'export_original_generations',
-	'request_folder_access'
+	'request_folder_access',
+	'confirm_request'
 ]);
 
 /** Desktop has one window, which always runs the generation jobs. */
@@ -251,7 +252,8 @@ function desktopTools(
 	replay: boolean,
 	nativeImport: boolean,
 	backup: boolean,
-	signIn: boolean
+	signIn: boolean,
+	chatConfirm: boolean
 ) {
 	const save = supportsArtifactSave();
 	return desktop
@@ -261,6 +263,8 @@ function desktopTools(
 				canDiscover(name, nativeImport) &&
 				// Only a shell that takes the sign-in back from the browser can finish it.
 				(signIn || name !== 'connect_cloud_sync') &&
+				// Only a broker that lists it per AI app may carry it: the AI apps without chat confirmation never see it.
+				(chatConfirm || name !== 'confirm_request') &&
 				(save ||
 					((folder || !savedFiles.has(name)) && (name !== 'export_library_backup' || backup)))
 		)
@@ -337,7 +341,8 @@ export function listTools(
 	agentExportReplay = false,
 	agentImportFolder = false,
 	agentBackupFolder = false,
-	desktopSignIn = false
+	desktopSignIn = false,
+	chatConfirm = false
 ) {
 	return structuredClone(
 		transport === 'desktop'
@@ -346,7 +351,8 @@ export function listTools(
 					agentExportReplay,
 					agentImportFolder,
 					agentBackupFolder && !workspaceCopy,
-					desktopSignIn
+					desktopSignIn,
+					chatConfirm
 				)
 			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
 	);
@@ -376,6 +382,8 @@ export function isListed(transport: ToolTransport, name: string) {
 
 function missingReason(transport: ToolTransport, name: string) {
 	if (desktopOnly.has(name) && transport !== 'desktop') return 'Needs PixelDoll Desktop.';
+	if (name === 'confirm_request')
+		return 'Listed only for AI apps the user lets confirm requests in chat (Settings > AI apps).';
 	if (browserOnly.has(name) && transport === 'desktop')
 		return 'Desktop has one window, which always runs the jobs.';
 	if (transport === 'webmcp' && sessionControls.has(name))

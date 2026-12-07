@@ -43,31 +43,62 @@ export interface UrlQuestion {
 export interface Question {
 	requests: Record<string, FormQuestion | UrlQuestion>;
 	answer(answers: Record<string, ElicitAnswer>, continuation: string): void;
+	/** Settles when the question closes, including when the user answers it in PixelDoll first. */
+	closed?: Promise<void>;
 }
+
+/** What the owner set for one AI app in Settings > AI apps, and the limits of confirming in chat. */
+export interface ClientPreferences {
+	answerInAiApp: boolean;
+	/** The owner lets this AI app confirm requests in chat, where PixelDoll cannot tell the user's reply from the AI's. */
+	confirmInChat: boolean;
+	/** Questions this AI app cannot show are also posted as system notifications with Approve and Deny. */
+	notify: boolean;
+	chat: {
+		requestLimit: number;
+		limit: number;
+		usedToday: number;
+		irreversible: 'never' | 'recoverable';
+	};
+}
+
+/** A system notification: a question with Approve and Deny when it has an `id`, otherwise a notice. */
+export interface Notice {
+	id?: string;
+	title: string;
+	body: string;
+}
+
+/** Where a helper asked its question, so the reply can tell the agent what happens next. `refused`: chat confirmation
+ *  is on for this AI app but does not cover this question, and says why. */
+export type Route =
+	| { answer: 'ai_app' }
+	| { answer: 'window' | 'notification'; refused?: string }
+	| { answer: 'chat'; activityId: string; ask: string; expiresAt: string };
 
 export interface CallContext {
 	session?: string;
 	transport: ToolTransport;
 	/** The question modes the AI app declared for this call. Empty: it can only be answered in PixelDoll. */
 	modes: readonly ElicitMode[];
+	/** The AI app's self-reported name, which its Settings row and chat confirmation go by. */
+	client?: string;
 	/** Hands questions to the reply layer, which asks them in the AI app. Absent when nothing can. */
 	raise?(question: Question): void;
-	/** Whether the AI app's owner keeps questions in the AI app (Settings > AI apps). */
-	answersInAiApp?(): Promise<boolean>;
+	/** The owner's choices for this AI app (Settings > AI apps). */
+	preferences?(): Promise<ClientPreferences>;
+	/** Posts a system notification. Absent when the desktop shell cannot. */
+	notify?(notice: Notice): Promise<void>;
+	/** Told where each question went. */
+	routed?(route: Route): void;
 	/** Tells the host that the call now waits for the user in PixelDoll until `answered` settles, so a browser agent
 	 *  pauses and hands control to them (WebMCP's requestUserInteraction). */
 	waitForUser?(answered: Promise<unknown>): void;
 }
 
-/** Where this call's questions are answered, as pixeldoll_overview reports it: in the AI app's own UI, or in
- *  PixelDoll (its window, or the in-app assistant's chat). */
-export async function answersFor(signal: AbortSignal): Promise<'ai_app' | 'pixeldoll'> {
-	return (await aiAppRoute(signal)) ? 'ai_app' : 'pixeldoll';
-}
-
 const contexts = new WeakMap<AbortSignal, CallContext>();
 // Keyed by the preference reader, which contexts derived from one call share.
-const routes = new WeakMap<object, Promise<boolean>>();
+const preferences = new WeakMap<object, Promise<ClientPreferences | undefined>>();
 
 export function bindContext(signal: AbortSignal, context: CallContext) {
 	contexts.set(signal, context);
@@ -91,22 +122,40 @@ export function mayAskInAiApp(signal: AbortSignal, mode: ElicitMode = 'form'): b
 	return !!context?.raise && context.modes.includes(mode);
 }
 
+/** The owner's choices for this call's AI app, read once per call so every helper in it routes the same way.
+ *  Undefined when they cannot be read, which keeps every question in PixelDoll. */
+export function preferencesOf(signal: AbortSignal): Promise<ClientPreferences | undefined> {
+	const read = contextOf(signal)?.preferences;
+	if (!read) return Promise.resolve(undefined);
+	let preference = preferences.get(read);
+	if (!preference) {
+		preference = read().catch((error: unknown) => {
+			console.warn('PixelDoll could not read where this AI app answers questions.', error);
+			return undefined;
+		});
+		preferences.set(read, preference);
+	}
+	return preference;
+}
+
 /** The context to ask through when this call's question goes to the AI app: it can ask in `mode` and its owner did
- *  not choose to answer in PixelDoll. The owner's choice is read once per call, so every helper in it agrees. */
-export function aiAppRoute(
+ *  not choose to answer in PixelDoll. */
+export async function aiAppRoute(
 	signal: AbortSignal,
 	mode: ElicitMode = 'form'
 ): Promise<CallContext | undefined> {
 	const context = contextOf(signal);
-	if (!context || !mayAskInAiApp(signal, mode)) return Promise.resolve(undefined);
-	const key = context.answersInAiApp ?? context;
-	let route = routes.get(key);
-	if (!route) {
-		route = (context.answersInAiApp?.() ?? Promise.resolve(true)).catch((error: unknown) => {
-			console.warn('PixelDoll could not read where this AI app answers questions.', error);
-			return false;
-		});
-		routes.set(key, route);
-	}
-	return route.then((inAiApp) => (inAiApp ? context : undefined));
+	if (!context || !mayAskInAiApp(signal, mode)) return undefined;
+	if (!context.preferences) return context;
+	return (await preferencesOf(signal))?.answerInAiApp ? context : undefined;
+}
+
+/** Where this call's questions are answered, as pixeldoll_overview reports it: in the AI app's own UI, confirmed in
+ *  its chat (when the owner allows it for this AI app), or in PixelDoll (its window, a system notification, or the
+ *  in-app assistant's chat). */
+export async function answersFor(signal: AbortSignal): Promise<'ai_app' | 'chat' | 'pixeldoll'> {
+	if (await aiAppRoute(signal)) return 'ai_app';
+	const context = contextOf(signal);
+	if (context?.client && (await preferencesOf(signal))?.confirmInChat) return 'chat';
+	return 'pixeldoll';
 }

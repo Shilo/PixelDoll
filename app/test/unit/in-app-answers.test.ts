@@ -102,11 +102,23 @@ describe('pixeldoll_overview answers', () => {
 		expect(await answersFor(contextSignal({}))).toBe('pixeldoll');
 		expect(await answersFor(new AbortController().signal)).toBe('pixeldoll');
 		const host = { transport: 'desktop' as const, modes: ['form' as const], raise: () => {} };
-		expect(await answersFor(contextSignal({ ...host, answersInAiApp: async () => true }))).toBe(
+		const preferences =
+			(answerInAiApp: boolean, confirmInChat = false) =>
+			async () => ({
+				answerInAiApp,
+				confirmInChat,
+				notify: false,
+				chat: { requestLimit: 10, limit: 30, usedToday: 0, irreversible: 'never' as const }
+			});
+		expect(await answersFor(contextSignal({ ...host, preferences: preferences(true) }))).toBe(
 			'ai_app'
 		);
-		expect(await answersFor(contextSignal({ ...host, answersInAiApp: async () => false }))).toBe(
+		expect(await answersFor(contextSignal({ ...host, preferences: preferences(false) }))).toBe(
 			'pixeldoll'
+		);
+		const chat = { transport: 'desktop' as const, modes: [], client: 'Claude' };
+		expect(await answersFor(contextSignal({ ...chat, preferences: preferences(true, true) }))).toBe(
+			'chat'
 		);
 	});
 });

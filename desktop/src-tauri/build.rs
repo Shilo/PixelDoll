@@ -47,6 +47,7 @@ fn main() {
         "desktop_project_folder_stage",
         "desktop_project_folder_commit",
         "desktop_project_folder_discard",
+        "desktop_notify",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("Build PixelDoll desktop command manifest");

@@ -43,7 +43,7 @@ import {
 } from '../../state.svelte.ts';
 import { jobError } from '../jobError.ts';
 import { PAID_BY_KIND, WAIT_SECONDS, type NextStep } from '../next.ts';
-import { cancelInteractions } from '../interactions.ts';
+import { cancelInteractions, confirmationReply, routeAdvice } from '../interactions.ts';
 import {
 	AgentError,
 	NotConnectedError,
@@ -67,7 +67,7 @@ import {
 	confirmIrreversible,
 	type ApprovalAnswer
 } from './approval.ts';
-import { aiAppRoute, derive } from '../callContext.ts';
+import { aiAppRoute, bindContext, contextOf, derive, type Route } from '../callContext.ts';
 import {
 	claimReceipt,
 	Grant,
@@ -262,6 +262,18 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 	});
 	scope.pending = controller;
 	const approvalSignal = derive(signal, controller.signal);
+	// Where the prompt went, so the reply can tell the agent where the user answers.
+	const caller = contextOf(approvalSignal);
+	let reportRoute = (_route: Route) => {};
+	const routed = new Promise<Route>((resolve) => (reportRoute = resolve));
+	if (caller)
+		bindContext(approvalSignal, {
+			...caller,
+			routed: (route) => {
+				caller.routed?.(route);
+				reportRoute(route);
+			}
+		});
 	const valid = () =>
 		sessions.get(id) === scope &&
 		!approvalSignal.aborted &&
@@ -336,6 +348,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				usd: request.approxUsd,
 				clientLabel,
 				...(windowOnly && { windowOnly }),
+				...(pendingSpending && { chatRecordable: true }),
 				...(pendingSpending && {
 					autoApproval: {
 						...pendingSpending.result,
@@ -346,8 +359,20 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			},
 			approvalSignal,
 			pendingSpending &&
-				(async (limit, answered): Promise<ApprovalAnswer | void> => {
+				(async (limit, answered, chat): Promise<ApprovalAnswer | void> => {
 					if (!valid()) return 'canceled';
+					if (chat) {
+						// Confirmed in chat: it counts only once native spending records it within the chat allowance.
+						try {
+							await pendingSpending.approve(undefined, undefined, chat);
+							committed = true;
+							return;
+						} catch (error) {
+							if (error === 'spending_approval_expired') return 'timeout';
+							console.warn('PixelDoll could not record an approval confirmed in chat.', error);
+							return error === 'spending_chat_limit' ? 'unavailable' : 'canceled';
+						}
+					}
 					if (answered) {
 						// Approved in the AI app: it counts only once native spending records it.
 						try {
@@ -398,8 +423,23 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			})
 			.finally(finish);
 		// Asked in the AI app, the call stays open until the user answers there, so it returns the decision itself.
+		const route =
+			host || !caller?.preferences
+				? undefined
+				: await Promise.race([routed, decided.then(() => undefined)]);
 		if (host) await decided;
-		return { data: { ...requestView(request), budget: budgetView(scope) } };
+		const view = { ...requestView(request), budget: budgetView(scope) };
+		if (route?.answer === 'chat')
+			return { data: confirmationReply(request.activityId, route, view as Record<string, Json>) };
+		if (route?.answer === 'notification' || route?.answer === 'window')
+			return {
+				data: {
+					...view,
+					...(route.answer === 'notification' ? { askedIn: 'notification' } : {}),
+					...routeAdvice(route)
+				}
+			};
+		return { data: view };
 	} catch (error) {
 		finish();
 		cancelPending();

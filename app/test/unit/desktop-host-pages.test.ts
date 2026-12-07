@@ -5,6 +5,7 @@ import {
 	answerCall,
 	closeQuestions,
 	type HostCall,
+	type HostSupport,
 	type Reply
 } from '../../src/desktop/hostQuestions.ts';
 import { mcpError, type McpResult } from '../../src/desktop/mcp-result.ts';
@@ -117,6 +118,18 @@ const run = (signal: AbortSignal, args: Record<string, unknown>): Promise<McpRes
 		.then(({ data }) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] }))
 		.catch(mcpError);
 
+const host = (answerInAiApp: boolean): HostSupport => ({
+	elicitation: true,
+	routes: false,
+	preferences: async () => ({
+		answerInAiApp,
+		confirmInChat: false,
+		notify: false,
+		chat: { requestLimit: 0, limit: 0, usedToday: 0, irreversible: 'never' }
+	}),
+	notify: async () => {}
+});
+
 function start(
 	modes: ('form' | 'url')[],
 	args: Record<string, unknown> = { reason: 'Make a knight' },
@@ -126,8 +139,7 @@ function start(
 		call(modes, args),
 		new AbortController().signal,
 		(signal) => run(signal, args),
-		true,
-		async () => inAiApp
+		host(inAiApp)
 	);
 }
 
@@ -140,8 +152,7 @@ function resume(
 		call(['form', 'url'], args, { continuation, answers: { open: answer } }),
 		new AbortController().signal,
 		() => Promise.reject(new Error('A resume never starts a tool.')),
-		true,
-		async () => true
+		host(true)
 	);
 }
 

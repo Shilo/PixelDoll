@@ -7,7 +7,7 @@ import {
 	listenDesktop,
 	type DesktopRendererBuild
 } from './native.ts';
-import type { CallInput } from './hostQuestions.ts';
+import type { CallInput, HostSupport } from './hostQuestions.ts';
 import { desktopDispatcherFailure } from './studioWork.ts';
 
 interface Call {
@@ -28,22 +28,24 @@ interface CloseRequest {
 const MAX_ACTIVE_CALLS = 16;
 const POLL_RETRY_DELAY = 1_000;
 
-const answersInAiApp = async (client?: string) => {
-	// An AI app that reports no name has no row in Settings, so it keeps the default.
-	if (!client) return true;
-	const { answersInAiApp } = await import('./spending.ts');
-	return answersInAiApp(client);
+const preferences = async (client: string) => {
+	const { clientPreferences } = await import('./spending.ts');
+	return clientPreferences(client);
+};
+
+const notify: HostSupport['notify'] = async (notice) => {
+	const { notify } = await import('./notifications.ts');
+	return notify(notice);
 };
 
 async function respond(
 	call: Call,
 	signal: AbortSignal,
 	exportFolder: boolean,
-	elicitation: boolean,
-	pages: boolean
+	shell: { elicitation: boolean; routes: boolean; pages: boolean }
 ) {
 	// A shell without the one-time pages on 127.0.0.1 has nothing an AI app could open for the user.
-	if (!pages && call.input)
+	if (!shell.pages && call.input)
 		call = {
 			...call,
 			input: { ...call.input, modes: call.input.modes.filter((mode) => mode !== 'url') }
@@ -73,7 +75,7 @@ async function respond(
 	};
 	let value;
 	try {
-		value = await answerCall(call, signal, run, elicitation, answersInAiApp);
+		value = await answerCall(call, signal, run, { ...shell, preferences, notify });
 	} catch (error) {
 		value = mcpError(error);
 	}
@@ -87,6 +89,9 @@ export function startDesktop() {
 	const downloads = listenForDownloads().catch((error) =>
 		console.warn('PixelDoll could not listen for download results.', error)
 	);
+	const notificationAnswers = import('./notifications.ts')
+		.then(({ listenForNotificationAnswers }) => listenForNotificationAnswers())
+		.catch((error) => console.warn('PixelDoll could not listen for notification answers.', error));
 	const openAiApps = async () => {
 		if (closed || !(await invoke<boolean>('desktop_take_ai_apps_request'))) return;
 		const { openSettings } = await import('../studio/settingsNavigation.svelte.ts');
@@ -232,6 +237,7 @@ export function startDesktop() {
 			for (const request of active.values()) request.abort();
 			unsubscribe();
 			void downloads.then((unlisten) => unlisten?.());
+			void notificationAnswers.then((unlisten) => unlisten?.());
 			unlistenSettings?.();
 			unlistenLocale?.();
 			void closeRequests.then((unlisten) => unlisten?.());
@@ -289,7 +295,8 @@ export function startDesktop() {
 						renderer.agentExportReplay,
 						renderer.agentImportFolder,
 						renderer.agentBackupFolder,
-						renderer.signIn
+						renderer.signIn,
+						renderer.agentAnswerRoutes
 					);
 				}
 				if (closed) break;
@@ -346,13 +353,11 @@ export function startDesktop() {
 			}
 			const request = new AbortController();
 			active.set(call.id, request);
-			void respond(
-				call,
-				request.signal,
-				renderer.agentExportFolder,
-				renderer.agentElicitation,
-				renderer.agentKeyPage
-			)
+			void respond(call, request.signal, renderer.agentExportFolder, {
+				elicitation: renderer.agentElicitation,
+				routes: renderer.agentAnswerRoutes,
+				pages: renderer.agentKeyPage
+			})
 				.catch(() => console.warn('PixelDoll could not reply to the MCP client.'))
 				.finally(() => active.delete(call.id));
 		}

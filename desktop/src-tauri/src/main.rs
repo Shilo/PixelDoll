@@ -7,6 +7,7 @@ mod commands;
 mod i18n;
 mod loopback;
 mod native_update;
+mod notify;
 mod oauth_link;
 mod project_folder;
 mod spending;
@@ -84,11 +85,13 @@ fn main() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(i18n::Language::new())
         .manage(agent_export::ExportFolders::default())
         .manage(agent_import::ImportFolder::default())
         .manage(oauth_link::PendingCallback::default())
         .manage(project_folder::ProjectFolders::default())
+        .manage(notify::Questions::default())
         .invoke_handler(tauri::generate_handler![
             commands::desktop_build,
             commands::desktop_next,
@@ -136,9 +139,11 @@ fn main() {
             project_folder::desktop_project_folder_within,
             project_folder::desktop_project_folder_stage,
             project_folder::desktop_project_folder_commit,
-            project_folder::desktop_project_folder_discard
+            project_folder::desktop_project_folder_discard,
+            notify::desktop_notify
         ])
         .setup(move |app| {
+            notify::listen(app.handle());
             match own_profile(app) {
                 Ok(profile) => app.manage(profile),
                 Err(error) => {

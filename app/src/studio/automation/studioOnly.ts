@@ -14,6 +14,10 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 	{
 		text: 'Deleting all local work (Settings > Library) is only in Studio, on purpose: it permanently removes the whole library on this device.',
 		kinds: []
+	},
+	{
+		text: 'Turning on confirmation in chat or notifications and changing their limits is only in Studio (Settings > AI apps), on purpose: an AI app cannot raise its own authority. confirm_request never covers sign-ins, keys, folder access or permanent deletion.',
+		kinds: []
 	}
 ];
 

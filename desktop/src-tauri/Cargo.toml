@@ -26,6 +26,7 @@ sha2 = "0.10"
 tauri = { version = "=2.12.7", features = ["tray-icon"] }
 tauri-plugin-deep-link = "=2.6.3"
 tauri-plugin-dialog = "=2.6.0"
+tauri-plugin-notification = "=2.8.1"
 tauri-plugin-single-instance = { version = "=2.5.5", features = ["deep-link"] }
 tauri-plugin-updater = "=2.14.1"
 tempfile = "3"
