@@ -43,7 +43,7 @@
 	import { displayMove } from './displayMove.ts';
 	import { displayKey } from './displayKey.ts';
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
-	import { hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
+	import { hidesOf, twoHanded } from '../lib/compose/compose.ts';
 	import { repairGridPlan, SLOTS } from '../lib/items/items.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import {
@@ -109,7 +109,7 @@
 		unfitText,
 		uniqueBy
 	} from './model.ts';
-	import { defaultFrontOrder, slotLabelMessage } from './slots.ts';
+	import { defaultFrontOrder, layerRuleChoices, slotLabelMessage } from './slots.ts';
 	import {
 		ui,
 		doc,
@@ -929,35 +929,22 @@
 		)?.focus({ preventScroll: true });
 	}
 	const otherHand = $derived(m && it ? otherHandOf(m, it.slot) : undefined);
-	const oppositeSlots = $derived(m && it && otherHand ? oppositeHands(m, it.slot) : []);
-	const others = $derived(
-		m && it
-			? m.slots
-					.filter(
-						(s) => s.id !== 'body' && s.id !== it.slot && m.items.some((x) => x.slot === s.id)
-					)
-					.map((slot) => slot.id)
-			: []
-	);
-	// The opposite hand, custom categories assigned to it included, is the Two-handed switch's, not a hiding choice.
-	const hideChoices = $derived(others.filter((slot) => !oppositeSlots.includes(slot)));
 	// The project manifest is raw state: an edit to an item's or slot's fields is announced by `bump()` through doc.rev.
 	const hides = $derived.by(() => {
 		void doc.rev;
 		return m && it ? hidesOf(m, it) : [];
 	});
+	const ruleChoices = $derived.by(() => {
+		void doc.rev;
+		return m && it ? layerRuleChoices(m, it) : { hide: [], untuck: [] };
+	});
+	// The opposite hand, custom categories assigned to it included, is the Two-handed switch's, not a hiding choice.
+	const hideChoices = $derived(ruleChoices.hide);
 	const hideCount = $derived(
 		hideChoices.filter((slot) => hides.includes(slot)).length +
 			(m && it && twoHanded(m, it) ? 1 : 0)
 	);
-	const tucks = $derived.by(() => {
-		void doc.rev;
-		return it
-			? (m?.slots.find((s) => s.id === it.slot)?.clips ?? []).filter(
-					(s) => others.includes(s) && !hides.includes(s)
-				)
-			: [];
-	});
+	const tucks = $derived(ruleChoices.untuck);
 	// The slots this item still trims; one shown whole under it is not "partly covered".
 	const trimmed = $derived.by(() => {
 		void doc.rev;

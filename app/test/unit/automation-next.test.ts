@@ -924,3 +924,24 @@ test('a refusal without its own step gets the safe default for its code', () => 
 	for (const code of ['invalid', 'unsupported', 'canceled', 'failed', 'not_ready'] as const)
 		expect(refuse('add_move', {}, new AgentError('No.', code))).toEqual({ next: [] });
 });
+
+test('free wardrobe edits point to a render of the result, then the follow-up their family needs', () => {
+	const character = { characterId: 'rig-1' };
+	expect(nextSteps('match_colors', { ...character, clipId: 'walk' }, character, all)).toEqual([
+		expect.objectContaining({
+			tool: 'render_frames',
+			args: { characterId: 'rig-1', clipId: 'walk' }
+		})
+	]);
+	expect(tools(nextSteps('randomize_look', character, character, all))).toEqual([
+		'render_frames',
+		'save_outfit'
+	]);
+	expect(nextSteps('edit_slot', character, { slot: 'back' }, all)).toEqual([
+		expect.objectContaining({ tool: 'render_frames' }),
+		expect.objectContaining({
+			tool: 'inspect_character',
+			args: { characterId: 'rig-1', section: 'categories' }
+		})
+	]);
+});

@@ -442,14 +442,14 @@
 				},
 				"step": {
 					"type": "string",
-					"description": "Move the item one overlapping layer forward or backward. Omit to inspect.",
-					"enum": ["forward", "backward"]
+					"description": "forward or backward moves one overlapping layer; reset restores the category's default order everywhere. Omit to inspect.",
+					"enum": ["forward", "backward", "reset"]
 				},
 				"expectedRevision": {
 					"type": "string",
 					"minLength": 64,
 					"maxLength": 64,
-					"description": "Required with step. The revision returned when inspecting the same context."
+					"description": "Required with forward or backward. The revision returned when inspecting the same context."
 				}
 			},
 			"additionalProperties": false
@@ -651,10 +651,10 @@
 	{
 		"name": "set_color",
 		"title": "Set color",
-		"description": "Recolor a material of the open character by exact palette ramp: a variant it stores, a swatch name, \"#rrggbb\" (the material's new average tone, shading kept; compare it with its color in inspect_character colors), \"tint:<swatch or #rrggbb>\" (shading kept, hue replaced), or omit variant to restore the material default. A shade such as dark red is no swatch: pass a #rrggbb (for example #7a1c1c) or the nearest swatch (crimson). One undo step.",
+		"description": "Recolor a material of the open character by exact palette ramp: a variant it stores, a swatch name, \"#rrggbb\" (the material's new average tone, shading kept; compare it with its color in inspect_character colors), \"tint:<swatch or #rrggbb>\" (shading kept, hue replaced), or omit variant to restore the material default. A shade such as dark red is no swatch: pass a #rrggbb (for example #7a1c1c) or the nearest swatch (crimson). reset true restores itemId's colors, or all. One undo step.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["material", "characterId"],
+			"required": ["characterId"],
 			"properties": {
 				"characterId": {
 					"type": "string",
@@ -671,6 +671,16 @@
 					"type": "string",
 					"maxLength": 40,
 					"description": "Variant, swatch, #rrggbb or tint:...; omit to restore the material default."
+				},
+				"reset": {
+					"type": "boolean",
+					"description": "True restores default colors."
+				},
+				"itemId": {
+					"type": "string",
+					"description": "With reset: the item whose colors to restore.",
+					"minLength": 1,
+					"maxLength": 200
 				}
 			},
 			"additionalProperties": false
@@ -1026,14 +1036,14 @@
 	{
 		"name": "edit_identity",
 		"title": "Edit saved name or Export ID",
-		"description": "Edit the open character's name or Export ID, or the name or Export ID of one of its saved items, Moves or States. The result gives the effective Export ID. An edit with changed: false adds no undo step.",
+		"description": "Edit the name or Export ID of the open character or one of its saved items, Moves, States or outfits, or the character's description. The result gives the effective Export ID. An edit with changed: false adds no undo step.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "ID of the open editable character. If itemId and clipId are omitted, edit the character.",
+					"description": "ID of the open editable character. Omit itemId, clipId and outfitId to edit the character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -1049,6 +1059,12 @@
 					"minLength": 1,
 					"maxLength": 200
 				},
+				"outfitId": {
+					"type": "string",
+					"description": "Saved outfit id from inspect_character outfits.",
+					"minLength": 1,
+					"maxLength": 200
+				},
 				"name": {
 					"type": "string",
 					"description": "New display name. Omit to keep the current name.",
@@ -1060,6 +1076,12 @@
 					"description": "New ID used in exports. Use lowercase letters, digits, underscores or hyphens. Omit to keep the current Export ID.",
 					"minLength": 1,
 					"maxLength": 40
+				},
+				"description": {
+					"type": "string",
+					"description": "Character only: the appearance text new Moves use.",
+					"minLength": 1,
+					"maxLength": 2000
 				}
 			},
 			"additionalProperties": false
@@ -3298,6 +3320,354 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "edit_item",
+		"title": "Edit item rules",
+		"description": "Free; one undo step per change. Set a saved Wardrobe item's layer rules on the open character: hides (slots hidden while it is worn), untuck (tucked slots shown whole under it); or move it to another slot (alone in its call); or favorite it on this device. Read hides, untucks, hiddenBy and favorite in inspect_character items. To show a hidden item, set its hider's hides to false.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "itemId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item id from inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"hides": {
+					"type": "object",
+					"description": "Slot to true (hide while worn) or false (show).",
+					"additionalProperties": {
+						"type": "boolean"
+					}
+				},
+				"untuck": {
+					"type": "object",
+					"description": "Tucked slot to true (show whole) or false (trim under it).",
+					"additionalProperties": {
+						"type": "boolean"
+					}
+				},
+				"slot": {
+					"type": "string",
+					"description": "Slot to move the item to.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"favorite": {
+					"type": "boolean",
+					"description": "True marks it a favorite."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "edit_slot",
+		"title": "Edit a category",
+		"description": "Free; undoable. Manage the open character's categories (slots) as Studio does: add (name; like copies a category's behavior), edit a custom one, show (optionally at position), hide an empty one, move to a Wardrobe position, or delete a custom one to Trash. Read settings in inspect_character section categories. A delete with saved items needs itemCount, only if the user agreed; restore it from Trash.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "action"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"action": {
+					"type": "string",
+					"description": "What to do.",
+					"enum": ["add", "edit", "show", "hide", "move", "delete"]
+				},
+				"slot": {
+					"type": "string",
+					"description": "Category to change; omit for add.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"name": {
+					"type": "string",
+					"description": "Custom category name.",
+					"minLength": 1,
+					"maxLength": 24
+				},
+				"like": {
+					"type": "string",
+					"description": "add: category whose behavior to copy.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"worksLike": {
+					"type": "string",
+					"description": "edit: what it generates and how it attaches; only while empty.",
+					"enum": [
+						"accessory",
+						"head",
+						"hair",
+						"face_acc",
+						"torso_inner",
+						"arms",
+						"legs",
+						"feet",
+						"back",
+						"main_hand",
+						"off_hand",
+						"facial_hair",
+						"torso_outer",
+						"underwear",
+						"waist",
+						"neck",
+						"shoulders",
+						"arm_acc"
+					]
+				},
+				"hand": {
+					"type": "string",
+					"enum": ["left", "right"],
+					"description": "edit: hand of a held category."
+				},
+				"followJoint": {
+					"type": "string",
+					"enum": ["head", "neck", "hip", "hand_r", "hand_l", "foot_r", "foot_l"],
+					"description": "edit: joint items follow where they lack frames."
+				},
+				"drawsAbove": {
+					"type": "string",
+					"description": "edit: category (or body) it draws directly above.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"icon": {
+					"type": "string",
+					"description": "edit: Wardrobe icon.",
+					"enum": [
+						"head",
+						"hair",
+						"face_acc",
+						"torso_inner",
+						"arms",
+						"legs",
+						"feet",
+						"back",
+						"main_hand",
+						"off_hand",
+						"facial_hair",
+						"torso_outer",
+						"underwear",
+						"waist",
+						"neck",
+						"shoulders",
+						"arm_acc",
+						"accessory",
+						"tag",
+						"star",
+						"gem"
+					]
+				},
+				"hint": {
+					"type": "string",
+					"description": "edit: creative hint for new items; empty clears it.",
+					"maxLength": 120
+				},
+				"position": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 99,
+					"description": "Index among shown categories."
+				},
+				"itemCount": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 10000,
+					"description": "delete: its saved item count, which go to Trash too."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "match_colors",
+		"title": "Match colors",
+		"description": "Free; undoable. With itemId and direction, snap an item's drawn view in clipId to its own color ramps (mirrored facings follow). Without itemId, match State clipId to the body's colors. Try it before a paid pose_equipment fix for off colors.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "clipId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Move or State id from inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item id from inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"direction": {
+					"type": "string",
+					"description": "Drawn direction of the item view.",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					]
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "restore_item_views",
+		"title": "Restore item views",
+		"description": "Free; generates nothing. Refill a saved item's missing frames: from design restores standing views from its saved designs; from source copies frames its source item gained since it was copied here.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "itemId", "from"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item id from inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"from": {
+					"type": "string",
+					"description": "design or source.",
+					"enum": ["design", "source"]
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "accept_item_issues",
+		"title": "Accept item issues",
+		"description": "Free. Accept a saved item's check warnings as is, when inspect_item shows frames the user is happy with, or keep it without the moves it lacks frames in, to pose later. Drafts use accept_draft.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "itemId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item id from inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"withoutMissingMoves": {
+					"type": "boolean",
+					"description": "True keeps it without moves it lacks frames in."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "randomize_look",
+		"title": "Random look",
+		"description": "Free; one undo step. Wear random items (items, default true) and with colors true random colors too; items false re-rolls only the worn colors. slot limits it to one category. Returns worn and colors.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"slot": {
+					"type": "string",
+					"description": "Only this category.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"items": {
+					"type": "boolean",
+					"description": "False keeps the worn items."
+				},
+				"colors": {
+					"type": "boolean",
+					"description": "True also randomizes colors."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
 			"openWorldHint": false
 		}
 	}

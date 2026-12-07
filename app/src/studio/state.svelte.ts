@@ -3696,9 +3696,13 @@ const hideTargets = (m: Manifest, it: Item) =>
 const withoutHide = (m: Manifest, it: Item, slot: string) =>
 	hideTargets(m, it).filter((target) => !handHides(m, it.slot, [target]).includes(slot));
 
-export function itemHiders(slot: string) {
-	const m = store.project!.manifest;
-	const worn = equipped(m, doc.items);
+/** The worn items that hide `slot`: in the open outfit, or in `items` of manifest `m` (another character's look). */
+export function itemHiders(
+	slot: string,
+	m: Manifest = store.project!.manifest,
+	items: Preset['items'] = doc.items
+) {
+	const worn = equipped(m, items);
 	if (!hiddenSlots(m, worn).has(slot)) return [];
 	const candidates = worn.filter((it) => it.slot !== slot && hidesOf(m, it).includes(slot));
 	if (candidates.length < 2) return candidates;
@@ -4360,8 +4364,9 @@ export async function saveEditorFittingReview(
 }
 
 /** Put a State saved before States were matched to the body's colors onto those colors: free and local, one history step
- *  that the notice's Undo (or Restore originals in Fix frames) reverses. `name` is how the Studio shows the State. */
-export async function matchStateColors(anim: string, name: string) {
+ *  that the notice's Undo (or Restore originals in Fix frames) reverses. `name` is how the Studio shows the State. Returns
+ *  whether it changed the State; `rethrow` throws a failure instead of showing it, for a caller that reports it. */
+export async function matchStateColors(anim: string, name: string, { rethrow = false } = {}) {
 	const projectId = doc.id,
 		request = openRequest;
 	try {
@@ -4369,7 +4374,7 @@ export async function matchStateColors(anim: string, name: string) {
 		const prepared = await (await framesModule()).prepareStateColorMatch(projectId, anim);
 		if (!prepared) {
 			toast(message('stateColors.alreadyMatched', { name }));
-			return;
+			return false;
 		}
 		const { step } = await withItemStep(
 			projectId,
@@ -4385,12 +4390,15 @@ export async function matchStateColors(anim: string, name: string) {
 				action: () => undoStep(projectId, step),
 				actionLabel: message('fixFrames.undo')
 			});
+		return true;
 	} catch (error) {
+		if (rethrow) throw error;
 		console.error('match state colors', error);
 		toast(errorTranslation(error) ?? message('fixFrames.errors.saveFailed'), {
 			tone: 'danger',
 			error
 		});
+		return false;
 	}
 }
 /** Restore every edited frame of an item, as one history step. */
@@ -4679,14 +4687,20 @@ export async function moveItemToSlot(
 	targetId: string,
 	{
 		showDestination = false,
-		replay
-	}: { showDestination?: boolean; replay?: RelocationHistory } = {}
+		replay,
+		rethrow = false
+	}: {
+		showDestination?: boolean;
+		replay?: RelocationHistory;
+		/** Throw a refusal or failure instead of showing it, for a caller that reports it (AI apps). */
+		rethrow?: boolean;
+	} = {}
 ): Promise<boolean> {
 	const item = itemById(itemId),
 		projectId = doc.id,
 		request = openRequest;
 	const refuse = (why: () => LocalizedError) => {
-		if (!replay) return false;
+		if (!replay && !rethrow) return false;
 		throw why();
 	};
 	if (!item || isDemo()) return refuse(historyChanged);
@@ -4891,7 +4905,7 @@ export async function moveItemToSlot(
 		return true;
 	});
 	const handled = work.catch((error: unknown) => {
-		if (replay) throw error;
+		if (replay || rethrow) throw error;
 		const reason = errorMessage(error);
 		if (typeof reason !== 'string' && reason.key === 'wardrobe.itemMoveBusy')
 			toast(reason, {
@@ -5237,10 +5251,11 @@ export function takeImport(kind: ImportKind): { files?: File[] } | undefined {
 	return opening?.kind === kind && opening.projectId === doc.id && !isDemo() ? opening : undefined;
 }
 
-/** Free: an exact copy takes the frames its source item gained since (moves added there), into the same item. */
-export async function copyFromSource(itemId: string) {
+/** Free: an exact copy takes the frames its source item gained since (moves added there), into the same item. Returns how
+ *  many frames it copied. `rethrow` throws a failure instead of showing it, for a caller that reports it (AI apps). */
+export async function copyFromSource(itemId: string, { rethrow = false } = {}) {
 	const it = itemById(itemId);
-	if (isDemo() || !it?.copiedFrom || shared.adding) return;
+	if (isDemo() || !it?.copiedFrom || shared.adding) return 0;
 	const projectId = doc.id,
 		request = openRequest,
 		from = it.copiedFrom.name;
@@ -5248,13 +5263,15 @@ export async function copyFromSource(itemId: string) {
 	try {
 		await flushSave();
 		const n = await copyMoreFrames(projectId, itemId);
-		if (doc.id !== projectId || request !== openRequest) return;
+		if (doc.id !== projectId || request !== openRequest) return n;
 		if (n) {
 			await openProject(projectId, { quiet: true });
 			toast(message('state.copiedMoreFrames', { count: n, name: it.name, from }));
 		} else toast(message('state.fromHasNoMoreFramesOfName', { from, name: it.name }));
 		await refreshShared();
+		return n;
 	} catch (e) {
+		if (rethrow) throw e;
 		toast(
 			message('state.couldNotCopyFramesOfNameReason', {
 				name: it.name,
@@ -5262,35 +5279,44 @@ export async function copyFromSource(itemId: string) {
 			}),
 			{ tone: 'danger' }
 		);
+		return 0;
 	} finally {
 		shared.adding = '';
 	}
 }
 
-/** Free: an item takes the standing frames it lacks from its own saved designs. Nothing is generated. */
-export async function restoreFromDesign(itemId: string) {
+/** Free: an item takes the standing frames it lacks from its own saved designs. Nothing is generated. Returns the restored
+ *  views ("move/direction"). `rethrow` throws a failure instead of showing it, for a caller that reports it (AI apps). */
+export async function restoreFromDesign(itemId: string, { rethrow = false } = {}) {
 	const it = itemById(itemId);
-	if (isDemo() || !it || shared.adding) return;
+	if (isDemo() || !it || shared.adding) return [];
 	const projectId = doc.id,
 		request = openRequest;
 	shared.adding = itemId;
 	try {
 		await flushSave();
 		let views: string[] = [],
+			failure: unknown,
 			failed = false;
 		try {
 			views = await (await itemRun()).restoreStandingViews(projectId, itemId);
 		} catch (e) {
 			failed = true;
-			toast(message('state.restoreFailed', { name: it.name, reason: errorMessage(e) }), {
-				error: e,
-				tone: 'danger'
-			});
+			failure = e;
+			if (!rethrow)
+				toast(message('state.restoreFailed', { name: it.name, reason: errorMessage(e) }), {
+					error: e,
+					tone: 'danger'
+				});
 		}
-		if (doc.id !== projectId || request !== openRequest) return;
+		if (doc.id !== projectId || request !== openRequest) {
+			if (failed && rethrow) throw failure;
+			return views;
+		}
 		// After a failure too: one of several standing moves may have been saved before it.
 		if (views.length || failed) await openProject(projectId, { quiet: true });
-		if (doc.id !== projectId) return; // another character was opened meanwhile: nothing here is about it
+		if (failed && rethrow) throw failure;
+		if (doc.id !== projectId) return views; // another character was opened meanwhile: nothing here is about it
 		if (views.length) {
 			// Show what came back: the standing move, facing the first restored view.
 			[ui.anim, ui.dir] = views[0].split('/') as [string, DirectionName];
@@ -5312,11 +5338,14 @@ export async function restoreFromDesign(itemId: string) {
 			);
 		} else if (!failed) toast(message('state.noStandingToRestore', { name: it.name }));
 		await refreshShared();
+		return views;
 	} catch (e) {
+		if (rethrow) throw e;
 		toast(message('state.restoreFinishFailed', { name: it.name, reason: errorMessage(e) }), {
 			error: e,
 			tone: 'danger'
 		});
+		return [];
 	} finally {
 		shared.adding = '';
 	}

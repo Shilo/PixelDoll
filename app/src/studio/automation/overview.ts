@@ -69,6 +69,10 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 			trash:
 				'trash_wardrobe_item (itemIds and tryOn looks from list_try_on_candidates in one entry), trash_clip, trash_outfit or trash_character -> list_trash -> restore_asset_from_trash or restore_character_from_trash. Only when the user asks to free Trash or delete for good: delete_trash_entry. With Cloud Sync connected, trashing also leaves other devices, so the user approves it in PixelDoll; delete_trash_entry always asks'
 		}),
+		...(has('edit_item') && {
+			organize:
+				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, delete), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues'
+		}),
 		capture: `render_frames characterId, optional clipId (a Move or State; omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
 		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery === 'folder' ? '. Omit delivery to save to the approved folder; use picker only when the user asks to choose a location' : `${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker`}; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads`
 	};

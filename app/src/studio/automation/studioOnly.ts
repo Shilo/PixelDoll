@@ -20,10 +20,6 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: ['move', 'equipment', 'state']
 	},
 	{
-		text: 'Wardrobe organization is only in Studio: item layer rules, moving an item to another slot, favorites, categories, matching colors and random looks.',
-		kinds: []
-	},
-	{
 		text: 'Importing an outfit ZIP, choosing directions and mirrors during import, export options (play once, action layers, RPG Maker walk) and archived backups are only in Studio.',
 		kinds: []
 	},
