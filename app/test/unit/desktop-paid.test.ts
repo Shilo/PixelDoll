@@ -1649,6 +1649,24 @@ describe('desktop paid tools', () => {
 		expect(await paidBudget('client-a')).toMatchObject({ approved: 7, remaining: 7 });
 	});
 
+	test('work already sending keeps its approval when a newer budget replaces the one it reserved on', async () => {
+		await approve('client-a', 5);
+		vi.mocked(authorizePaidScope).mockClear();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const running = start('client-a');
+		await vi.waitFor(() => expect(authorizePaidScope).toHaveBeenCalled());
+		const approved = vi.mocked(authorizePaidScope).mock.calls[0][1];
+		expect(approved()).toBe(true);
+		// The agent asks for more while it runs, as agents do between Moves.
+		await approve('client-a', 4);
+		expect(approved()).toBe(true);
+		revokePaidSession('client-a');
+		expect(approved()).toBe(false);
+		finish();
+		await running;
+	});
+
 	test('two refusals name the reconnect that lifts them', async () => {
 		for (let i = 0; i < 2; i++) {
 			const id = await request('client-a', 5);

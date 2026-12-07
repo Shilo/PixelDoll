@@ -1132,8 +1132,13 @@ function handler(
 		checkAbort(signal);
 		/** The grant this start's reservation is held on: a queued start moves onto the budget that replaces it. */
 		let bound = grant;
+		let closeScope: ReturnType<typeof authorizePaidScope> | undefined;
+		// Work already sending keeps the budget it reserved on when a newer one replaces it (request_budget while it runs);
+		// a start that has not begun must be on the current budget. Revoking the session stops both.
 		const authorized = () =>
-			singleUse ? isBrowserAutomation() : sessions.get(id!) === scope && scope?.grant === bound;
+			singleUse
+				? isBrowserAutomation()
+				: sessions.get(id!) === scope && (scope?.grant === bound || closeScope !== undefined);
 		if (!authorized() || getKeyRevision() !== revision)
 			throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
 		const left = grant.view().remaining;
@@ -1221,7 +1226,6 @@ function handler(
 		const canceledView = (canceled: StoredReceipt) => ({
 			data: { ...publicReceipt(canceled), budget: budgetView(scope || undefined) }
 		});
-		let closeScope: ReturnType<typeof authorizePaidScope> | undefined;
 		/** The settled operation keeps only what it was charged; an unknown or unfinished charge keeps the maximum. */
 		const settle = async () => {
 			const { postCount, canceledBeforeSubmit, remainingSubmissionsStopped } = closeScope!();
