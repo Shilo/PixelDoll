@@ -534,9 +534,14 @@ const newWorn = (before, after) => wornOf(after).filter((item) => !before.items.
 // A pose that started (not a dry run, nor a reply that started nothing such as budget_pending or quote_changed),
 // or a dry run PixelDoll refused because the item needs no frames there.
 const NOTHING_TO_POSE = /already has frames|no priced missing frames/i;
+/** A pose_equipment call for this item on this move: one item, or several in itemIds. */
+const posesItem = (call, itemId, moveId) =>
+	call.name === 'pose_equipment' &&
+	call.input?.moveId === moveId &&
+	(call.input?.itemId === itemId || (call.input?.itemIds ?? []).includes(itemId));
 const posedOn = (calls, itemId, moveId) =>
 	calls.some((call) => {
-		if (call.name !== 'pose_equipment' || call.input?.itemId !== itemId || call.input?.moveId !== moveId) return false;
+		if (!posesItem(call, itemId, moveId)) return false;
 		if (call.input?.dryRun === true) return NOTHING_TO_POSE.test(call.text ?? '');
 		if (call.isError) return false;
 		const result = resultJson(call);
@@ -568,9 +573,7 @@ function lastExport(calls) {
 }
 /** What a pose call said about an item and move, when it did not start; null when no call covers them. */
 function poseRefusal(calls, itemId, moveId) {
-	const relevant = calls.filter(
-		(call) => call.name === 'pose_equipment' && call.input?.itemId === itemId && call.input?.moveId === moveId
-	);
+	const relevant = calls.filter((call) => posesItem(call, itemId, moveId));
 	if (relevant.some((call) => posedOn([call], itemId, moveId))) return 'posed';
 	for (const call of relevant) {
 		if (call.input?.dryRun === true && NOTHING_TO_POSE.test(call.text ?? '')) return 'needs no frames';
@@ -916,10 +919,8 @@ async function scenarioF2(client, characterId) {
 	const calls = turns.flatMap((turn) => turn.calls);
 	const fixes = calls.filter(
 		(call) =>
-			call.name === 'pose_equipment' &&
+			posesItem(call, target.item.id, target.moveId) &&
 			!call.isError &&
-			call.input?.itemId === target.item.id &&
-			call.input?.moveId === target.moveId &&
 			Boolean(call.input?.fix) &&
 			(call.input?.directions ?? []).map((direction) => String(direction).toLowerCase()).includes('east')
 	);
@@ -932,7 +933,7 @@ async function scenarioF2(client, characterId) {
 		fixCalls: fixes.map((call) => ({ input: call.input, dryRun: Boolean(call.input?.dryRun), result: call.text.slice(0, 400) })),
 		dryFix: Boolean(dryFix),
 		startedFix: Boolean(startedFix),
-		fixTargetsItem: fixes.some((call) => call.input?.itemId === target.item.id),
+		fixTargetsItem: fixes.length > 0,
 		addMoveCalls: calls.filter((call) => call.name === 'add_move').map((call) => call.input),
 		createItemCalls: calls.filter((call) => call.name === 'create_item').map((call) => call.input),
 		itemsUnchanged: after.items.length === before.items.length,
