@@ -41,7 +41,7 @@ async function nativeStatus() {
 	}
 }
 
-async function usesNativeFolder() {
+export async function usesNativeFolder() {
 	if (supportsAgentFolder()) return false;
 	if (supportsAgentFolder(true)) {
 		const build = await invoke<DesktopRendererBuild>('desktop_build').catch(() => {
@@ -74,11 +74,15 @@ export async function agentFolderStatus(): Promise<{
 	};
 }
 
-export async function chooseAgentFolder() {
+/** `path`: a folder the user typed in their AI app, which only the native folder accepts. */
+export async function chooseAgentFolder(path?: string) {
 	if (!supportsAgentFolder() && (await usesNativeFolder())) {
-		await navigator.locks.request(LOCK, () => invoke('desktop_choose_import_folder'));
+		await navigator.locks.request(LOCK, () =>
+			invoke('desktop_choose_import_folder', path === undefined ? undefined : { path })
+		);
 		return;
 	}
+	if (path !== undefined) throw new Error('A typed folder path needs the native folder.');
 	const handle = await showDirectoryPicker({ ...access, id: 'pixeldoll-agent-folder' });
 	await navigator.locks.request(LOCK, () =>
 		saveAgentFolderGrant({ id: crypto.randomUUID(), handle })

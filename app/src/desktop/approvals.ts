@@ -45,7 +45,8 @@ function mountApprovals() {
 							answerApproval(approval.id, approved, dailyLimit)
 					}
 				});
-				await [...readers.values()].find(Boolean)?.();
+				// A prompt the AI app asks stays here as a second place to answer, without taking focus.
+				if (!approval.silent) await [...readers.values()].find(Boolean)?.();
 			} catch (error) {
 				failApproval(approval.id);
 				console.error('PixelDoll could not open the approval dialog.', error);

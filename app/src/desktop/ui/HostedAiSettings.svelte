@@ -10,6 +10,7 @@
 	import AgentFolderSettings from './AgentFolderSettings.svelte';
 	import ConnectAiApps from './ConnectAiApps.svelte';
 	import SpendingSettings from './SpendingSettings.svelte';
+	import AiAppAnswers from './AiAppAnswers.svelte';
 
 	let {
 		disabled = false,
@@ -59,6 +60,9 @@
 			$desktopDispatcherFailure !== 'disconnected'}
 	/>
 	<SpendingSettings {disabled} />
+	{#if build.rendererFeatures?.includes('agent-elicitation')}
+		<AiAppAnswers {disabled} />
+	{/if}
 	{#if supportsAgentFolder(build.rendererFeatures?.includes('agent-import-folder'))}
 		<AgentFolderSettings {disabled} />
 	{/if}

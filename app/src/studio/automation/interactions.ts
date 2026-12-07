@@ -1,6 +1,14 @@
 // Calls that wait for the user (a save picker, an in-app prompt) can take minutes, which no client should have to hold
 // open. Like request_budget, such a call that has not finished shortly returns an activityId at once, and get_activity
 // reports its result or refusal when the user answers. They run outside the shared tool queue, so other calls proceed.
+import {
+	aiAppRoute,
+	bindContext,
+	contextOf,
+	type ElicitAnswer,
+	type FormQuestion,
+	type Question
+} from './callContext.ts';
 import { AgentError, errorData, type Json, type ToolResult } from './contract.ts';
 import { WAIT_SECONDS } from './next.ts';
 
@@ -51,16 +59,89 @@ function refuseWhileOpen(session: string) {
 	throw refusal;
 }
 
+/** How a call that waits for the user asks in the AI app instead of PixelDoll's window. */
+export interface Elicit {
+	/** The form to ask, or nothing when the call can finish without the user (for example, already granted). */
+	form(signal: AbortSignal): Promise<FormQuestion | undefined>;
+	/** Finishes the call with the user's accepted form content. */
+	accept(content: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult>;
+}
+
+/** How long a question in the AI app may stay unanswered, like PixelDoll's own prompts. */
+const HOST_ANSWER_MS = 5 * 60_000;
+const FIELD = 'answer';
+
+/** Asks `elicit`'s form in the AI app and finishes with its answer. An AI app that could not ask falls back to `run`,
+ *  PixelDoll's window route. */
+function askInAiApp(
+	elicit: Elicit,
+	run: (signal: AbortSignal) => Promise<ToolResult>,
+	raise: (question: Question) => void
+) {
+	return async (signal: AbortSignal): Promise<ToolResult> => {
+		const form = await elicit.form(signal);
+		if (!form) return run(signal);
+		const answer = await new Promise<ElicitAnswer | undefined>((resolve, reject) => {
+			const stop = () => {
+				clearTimeout(timer);
+				reject(new AgentError('The call was canceled.', 'canceled'));
+			};
+			const timer = setTimeout(() => {
+				signal.removeEventListener('abort', stop);
+				resolve({ action: 'cancel', reason: 'timeout' });
+			}, HOST_ANSWER_MS);
+			signal.addEventListener('abort', stop, { once: true });
+			raise({
+				requests: { [FIELD]: form },
+				answer: (answers) => {
+					clearTimeout(timer);
+					signal.removeEventListener('abort', stop);
+					resolve(answers[FIELD]);
+				}
+			});
+		});
+		if (!answer || (answer.action === 'cancel' && answer.reason === 'unsupported'))
+			return run(signal);
+		if (answer.action === 'accept' && answer.content) return elicit.accept(answer.content, signal);
+		throw new AgentError(
+			answer.action === 'decline'
+				? 'The user declined, so nothing changed. Ask the user before trying again.'
+				: answer.reason === 'timeout'
+					? 'The user did not answer in the AI app, so nothing changed. Ask the user before trying again.'
+					: 'The user closed the prompt without answering, so nothing changed. Ask the user before asking again.',
+			'needs_user'
+		);
+	};
+}
+
 /** Runs `run` and answers with its result if it settles within the grace period; otherwise answers with an activityId
- *  and keeps it running under its own signal, which only the end of the connection aborts. */
+ *  and keeps it running under its own signal, which only the end of the connection aborts. A call that asks its
+ *  question in the AI app skips the grace: the AI app holds the call open until the user answers there. `elicit` asks
+ *  this call's question in the AI app when the call can; without it, the call asks in PixelDoll's window. */
 export async function deferInteraction(
 	tool: string,
 	session: string | undefined,
 	signal: AbortSignal,
-	run: (signal: AbortSignal) => Promise<ToolResult>
+	run: (signal: AbortSignal) => Promise<ToolResult>,
+	elicit?: Elicit
 ): Promise<ToolResult> {
 	refuseWhileOpen(session ?? '');
 	const controller = new AbortController();
+	// The work outlives this call's signal, so it inherits the call's context without its abort.
+	const context = contextOf(signal);
+	let raised = () => {};
+	const asked = new Promise<void>((resolve) => (raised = resolve));
+	if (context)
+		bindContext(controller.signal, {
+			...context,
+			...(context.raise && {
+				raise: (question) => {
+					raised();
+					context.raise!(question);
+				}
+			})
+		});
+
 	// Registered from the start, so a second prompt is refused even while this one could still answer directly.
 	const entry: Interaction = {
 		activityId: crypto.randomUUID(),
@@ -72,7 +153,10 @@ export async function deferInteraction(
 	interactions.push(entry);
 	const stop = () => controller.abort();
 	signal.addEventListener('abort', stop, { once: true });
-	const work = run(controller.signal);
+	const host = elicit && context?.raise ? await aiAppRoute(controller.signal) : undefined;
+	const work = (host?.raise && elicit ? askInAiApp(elicit, run, host.raise) : run)(
+		controller.signal
+	);
 	const settled = work.then(
 		(result) => {
 			entry.outcome = 'done';
@@ -85,11 +169,17 @@ export async function deferInteraction(
 		}
 	);
 	let endGrace = () => {};
+	const outcome = work.then(
+		(result) => ({ result }),
+		(error: unknown) => ({ error })
+	);
+	let inAiApp = false;
 	const early = await Promise.race([
-		work.then(
-			(result) => ({ result }),
-			(error: unknown) => ({ error })
-		),
+		outcome,
+		asked.then(() => {
+			inAiApp = true;
+			return outcome;
+		}),
 		new Promise<undefined>((resolve) => {
 			const timer = setTimeout(resolve, INTERACTION_GRACE_MS);
 			endGrace = () => clearTimeout(timer);
@@ -98,8 +188,8 @@ export async function deferInteraction(
 	endGrace();
 	signal.removeEventListener('abort', stop);
 	if (early) {
-		// Answered directly, so get_activity never needs it.
-		forget(entry);
+		// Answered directly, so get_activity never needs it, unless the AI app asked and may lose the reply.
+		if (!inAiApp) forget(entry);
 		if ('error' in early) throw early.error;
 		return early.result;
 	}
