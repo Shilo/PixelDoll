@@ -4549,6 +4549,11 @@
 		"controlAllow": "Permitir",
 		"irreversibleTitle": "¿Permitir un cambio que no se puede deshacer?",
 		"irreversibleScope": "{app} pide hacer esto ahora. No se puede deshacer. No gasta generaciones de PixelLab.",
+		"trashPurpose": {
+			"synced": "Mover {names} a la papelera. Cloud Sync está conectado, así que también se quita de tus otros dispositivos.",
+			"deleteForever": "Eliminar «{name}» de la papelera de este dispositivo",
+			"deleteForeverCharacter": "Eliminar el personaje «{name}» de la papelera de este dispositivo, con todo lo demás suyo que está en la papelera"
+		},
 		"requestFrom": "Solicitud de {app}",
 		"genericRequester": "una aplicación de IA",
 		"artifactSaveTitle": "¿Guardar este archivo?",

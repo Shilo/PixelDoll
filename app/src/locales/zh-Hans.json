@@ -4434,6 +4434,11 @@
 		"controlAllow": "允许",
 		"irreversibleTitle": "允许无法撤销的更改？",
 		"irreversibleScope": "{app}请求立即执行此操作。此操作无法撤销。不会消耗 PixelLab 生成次数。",
+		"trashPurpose": {
+			"synced": "将 {names} 移到回收站。Cloud Sync 已连接，因此也会从你的其他设备中移除。",
+			"deleteForever": "从此设备的回收站中永久删除“{name}”",
+			"deleteForeverCharacter": "从此设备的回收站中永久删除角色“{name}”及其在回收站中的所有其他内容"
+		},
 		"requestFrom": "请求来自 {app}",
 		"genericRequester": "AI 应用",
 		"artifactSaveTitle": "保存此文件吗？",

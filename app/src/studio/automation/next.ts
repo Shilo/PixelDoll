@@ -695,6 +695,43 @@ function movePoses(characterId: string, input: Data, data: Data, delivery?: stri
 	];
 }
 
+/** After a Trash change: how to undo it, and where to see the result. */
+function trashSteps(tool: string, data: Data, characterId: string | undefined): NextStep[] {
+	const trashId = str(data.trashId);
+	if (tool === 'restore_character_from_trash' && characterId)
+		return [{ tool: 'open_character', why: 'Open the restored character.', args: { characterId } }];
+	if (tool === 'restore_asset_from_trash' && characterId)
+		return [
+			String(data.kind).startsWith('shop-')
+				? {
+						tool: 'list_try_on_candidates',
+						why: 'See the restored Try On looks.',
+						args: { characterId }
+					}
+				: { tool: 'inspect_character', why: 'See what was restored.', args: { characterId } }
+		];
+	if (tool === 'delete_trash_entry')
+		return [{ tool: 'list_trash', why: 'See what is left in Trash.' }];
+	if (!trashId || data.movedToTrash !== true) return [];
+	return tool === 'trash_character'
+		? [
+				{
+					tool: 'restore_character_from_trash',
+					why: 'Only if the user wants it back.',
+					args: { trashId }
+				}
+			]
+		: characterId
+			? [
+					{
+						tool: 'restore_asset_from_trash',
+						why: 'Only if the user wants it back.',
+						args: { trashId, characterId }
+					}
+				]
+			: [];
+}
+
 export function nextSteps(
 	tool: string,
 	input: Data,
@@ -720,6 +757,7 @@ export function nextSteps(
 				args: { ids: [data.activityId!], waitSeconds: WAIT_SECONDS }
 			}
 		];
+	else if (/trash/.test(tool)) steps = trashSteps(tool, data, characterId);
 	else if (tool === 'copy_demo_character' && characterId)
 		steps = [
 			{

@@ -4549,6 +4549,11 @@
 		"controlAllow": "Autoriser",
 		"irreversibleTitle": "Autoriser une modification irréversible ?",
 		"irreversibleScope": "{app} demande à effectuer cette action maintenant. Elle est irréversible. Elle ne consomme aucune génération PixelLab.",
+		"trashPurpose": {
+			"synced": "Placer {names} dans la corbeille. Cloud Sync est connecté : cela le retire aussi de vos autres appareils.",
+			"deleteForever": "Supprimer « {name} » de la corbeille de cet appareil",
+			"deleteForeverCharacter": "Supprimer le personnage « {name} » de la corbeille de cet appareil, avec tout le reste de ce personnage dans la corbeille"
+		},
 		"requestFrom": "Demande envoyée par {app}",
 		"genericRequester": "une application d’IA",
 		"artifactSaveTitle": "Enregistrer ce fichier ?",

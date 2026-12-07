@@ -775,7 +775,7 @@
 	{
 		"name": "trash_character",
 		"title": "Move character to Trash",
-		"description": "Move one saved character and its drafts to local Trash and return its recovery entry. Requires room in Trash and a library with Cloud Sync disconnected.",
+		"description": "Move one saved character and its drafts to local Trash and return its recovery entry. Requires room in Trash. While Cloud Sync is connected, the user approves it in PixelDoll first.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -794,7 +794,11 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
-			"openWorldHint": false
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	},
 	{
@@ -825,7 +829,7 @@
 	{
 		"name": "trash_outfit",
 		"title": "Move a saved outfit to Trash",
-		"description": "Move one saved outfit on the open character to local Trash and return its recovery ID. The current look and regular Wardrobe items stay available. Artwork used only by this saved outfit is archived with it. Requires room in Trash and a library with Cloud Sync disconnected.",
+		"description": "Move one saved outfit on the open character to local Trash and return its recovery ID. The current look and regular Wardrobe items stay available. Artwork used only by this saved outfit is archived with it. Requires room in Trash. While Cloud Sync is connected, the user approves it in PixelDoll first.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "outfitId"],
@@ -850,13 +854,17 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
-			"openWorldHint": false
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	},
 	{
 		"name": "trash_clip",
 		"title": "Move a saved Move or State to Trash",
-		"description": "Move one saved Move or State on the open character to local Trash and return its recovery ID. Standing, the last clip, and poses required by saved items stay protected. Requires room in Trash and a library with Cloud Sync disconnected.",
+		"description": "Move one saved Move or State on the open character to local Trash and return its recovery ID. Standing, the last clip, and poses required by saved items stay protected. Requires room in Trash. While Cloud Sync is connected, the user approves it in PixelDoll first.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "clipId"],
@@ -881,16 +889,20 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
-			"openWorldHint": false
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	},
 	{
 		"name": "trash_wardrobe_item",
-		"title": "Move a Wardrobe item to Trash",
-		"description": "Move one saved Wardrobe item on the open character to local Trash and return its recovery ID. Requires room in Trash and a library with Cloud Sync disconnected. For an item with dependent variants, review the removal in Studio.",
+		"title": "Move Wardrobe items to Trash",
+		"description": "Move saved Wardrobe items and Try On looks on the open character to local Trash as one recovery entry. Requires room in Trash. While Cloud Sync is connected, the user approves it in PixelDoll first.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["characterId", "itemId"],
+			"required": ["characterId"],
 			"properties": {
 				"characterId": {
 					"type": "string",
@@ -898,11 +910,43 @@
 					"minLength": 1,
 					"maxLength": 200
 				},
-				"itemId": {
-					"type": "string",
-					"description": "Saved Wardrobe item ID from inspect_character.",
-					"minLength": 1,
-					"maxLength": 200
+				"itemIds": {
+					"type": "array",
+					"description": "Saved Wardrobe item IDs from inspect_character.",
+					"items": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"minItems": 1,
+					"maxItems": 50,
+					"uniqueItems": true
+				},
+				"tryOn": {
+					"type": "array",
+					"description": "Try On looks, one entry per look.",
+					"items": {
+						"type": "object",
+						"required": ["batchId", "candidateId"],
+						"properties": {
+							"batchId": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 200,
+								"description": "batchId from list_try_on_candidates."
+							},
+							"candidateId": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 200,
+								"description": "candidateId from list_try_on_candidates."
+							}
+						},
+						"additionalProperties": false
+					},
+					"minItems": 1,
+					"maxItems": 50,
+					"uniqueItems": true
 				}
 			},
 			"additionalProperties": false
@@ -912,20 +956,24 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
-			"openWorldHint": false
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	},
 	{
 		"name": "restore_asset_from_trash",
 		"title": "Restore a saved asset from Trash",
-		"description": "Restore a Wardrobe item, Move, State, or outfit to the character it came from. Read the saved asset ID or item counts from the result. The parent character must be saved first.",
+		"description": "Restore a Wardrobe item, category, Move, State, outfit or Try On look to the character it came from. Read the saved asset ID or item counts from the result. The parent character must be saved first.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["trashId", "characterId"],
 			"properties": {
 				"trashId": {
 					"type": "string",
-					"description": "ID from a list_trash entry with kind items, move, or outfit.",
+					"description": "ID from a list_trash entry of any kind except character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -944,6 +992,35 @@
 			"untrustedContentHint": true,
 			"destructiveHint": false,
 			"openWorldHint": false
+		}
+	},
+	{
+		"name": "delete_trash_entry",
+		"title": "Delete a Trash entry forever",
+		"description": "Permanently delete one list_trash entry; a character's entry takes its other entries with it. The user approves it in PixelDoll. Free, and it cannot be undone.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["trashId"],
+			"properties": {
+				"trashId": {
+					"type": "string",
+					"description": "ID from a list_trash entry.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	},
 	{

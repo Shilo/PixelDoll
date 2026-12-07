@@ -24,10 +24,6 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: []
 	},
 	{
-		text: 'Permanent deletion from Trash, trashing several items or Try On looks at once, and restoring categories or Try On drafts are only in Studio.',
-		kinds: []
-	},
-	{
 		text: 'Importing an outfit ZIP, choosing directions and mirrors during import, export options (play once, action layers, RPG Maker walk) and archived backups are only in Studio.',
 		kinds: []
 	},

@@ -1,7 +1,8 @@
-import { LocalizedError } from '../../lib/message.ts';
+import { LocalizedError, message } from '../../lib/message.ts';
 import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
 import {
 	hasTrashRoom,
+	MAX_ENTRIES,
 	readDeleted,
 	RECENTLY_DELETED_PREFIX
 } from '../../lib/store/recently-deleted.ts';
@@ -9,11 +10,13 @@ import { connectedHint } from '../../lib/sync/connection.ts';
 import { removeMove } from '../moveActions.svelte.ts';
 import { removeOutfit } from '../outfitActions.svelte.ts';
 import {
+	deleteDeletedForever,
 	doc,
 	openingProjectId,
 	removeProject,
 	restoreDeletedAsset,
 	restoreDeletedCharacter,
+	store,
 	trashWardrobeSelection
 } from '../state.svelte.ts';
 import { ready } from './activity.ts';
@@ -21,9 +24,11 @@ import {
 	AgentError,
 	checkAbort,
 	pageAfter,
+	tryOnLook,
 	type ToolHandler,
 	type ToolResult
 } from './contract.ts';
+import { confirmIrreversible } from './paid/approval.ts';
 
 const list_trash: ToolHandler = async (args, signal) => {
 	await ready(signal);
@@ -95,16 +100,34 @@ const restore_character_from_trash: ToolHandler = async (args, signal) => {
 	}
 };
 
-function requireLocalTrashRoom(records: readonly unknown[]) {
-	if (connectedHint())
+/** While Cloud Sync is connected a removal also reaches the user's other devices (a character's writes a cloud deletion),
+ *  so the user approves it in PixelDoll first, naming exactly what goes. Returns whether they did. */
+async function approveSyncedRemoval(
+	names: readonly string[],
+	clientName: string | undefined,
+	signal: AbortSignal
+) {
+	if (!connectedHint()) return false;
+	await confirmIrreversible(
+		message('desktop.trashPurpose.synced', { names: names.map((name) => `“${name}”`).join(', ') }),
+		clientName,
+		signal
+	);
+	return true;
+}
+
+/** Checked at the write, against the records it changes. */
+function requireTrashRoom(records: readonly unknown[], approved: boolean) {
+	if (connectedHint() && !approved)
 		throw new AgentError(
-			'Use Studio to review this removal while Cloud Sync is connected.',
-			'needs_user'
+			'Cloud Sync connected during this call, so nothing changed. Make the same call again: PixelDoll asks the user to approve it.',
+			'not_ready'
 		);
 	if (!hasTrashRoom(records))
 		throw new AgentError(
-			'Trash is full. Restore an entry before moving another asset to Trash.',
-			'needs_user'
+			`Trash is full (${MAX_ENTRIES} entries), so nothing changed. Ask the user which entry to delete forever with delete_trash_entry (they approve it in PixelDoll) or to restore, then try again.`,
+			'needs_user',
+			[{ tool: 'list_trash', why: 'Show the user the entries, oldest last.' }]
 		);
 }
 
@@ -139,11 +162,14 @@ function rethrowTrashRemoval(error: unknown): never {
 	throw error;
 }
 
-const trash_character: ToolHandler = async (args, signal) => {
+const trash_character: ToolHandler = async (args, signal, _session, clientName) => {
 	const id = String(args.characterId);
 	if (!id.startsWith('rig-'))
 		throw new AgentError('Choose a saved, editable character from list_characters.', 'unsupported');
 	await ready(signal);
+	// A character that is gone needs no approval: the write below reports it.
+	const saved = store.projects.find((project) => project.id === id);
+	const approved = saved ? await approveSyncedRemoval([saved.name], clientName, signal) : false;
 	try {
 		const entry = await removeProject(id, (record, records) => {
 			checkAbort(signal);
@@ -152,7 +178,7 @@ const trash_character: ToolHandler = async (args, signal) => {
 					'The character is no longer saved. Check list_trash if a prior move may have completed.',
 					'not_found'
 				);
-			requireLocalTrashRoom(records);
+			requireTrashRoom(records, approved);
 		});
 		if (!entry) throw new AgentError('PixelDoll could not confirm the Trash entry.', 'failed');
 		return { data: { characterId: id, trashId: entry.id, name: entry.name, movedToTrash: true } };
@@ -161,63 +187,115 @@ const trash_character: ToolHandler = async (args, signal) => {
 	}
 };
 
-const trash_wardrobe_item: ToolHandler = async (args, signal) => {
+const trash_wardrobe_item: ToolHandler = async (args, signal, _session, clientName) => {
 	const characterId = String(args.characterId);
-	const itemId = String(args.itemId);
+	const itemIds = (args.itemIds ?? []) as string[];
+	const tryOn = (args.tryOn ?? []) as { batchId: string; candidateId: string }[];
 	if (!characterId.startsWith('rig-'))
 		throw new AgentError('Choose a saved, editable character from list_characters.', 'unsupported');
+	if (!itemIds.length && !tryOn.length)
+		throw new AgentError('Add itemIds, tryOn or both: what to move to Trash.');
 	await ready(signal);
 	const missing = () =>
 		new AgentError(
-			'This item is no longer in the Wardrobe. Check list_trash if a prior call may have completed.',
+			'An item is no longer in the Wardrobe. Check list_trash if a prior call may have completed.',
 			'not_found'
 		);
 	checkOpenTrashTarget(characterId, signal);
+	const items = itemIds.map((id) => {
+		const item = store.project?.manifest.items.find((saved) => saved.id === id);
+		if (!item) throw missing();
+		return item;
+	});
+	// Grouped by folder, as Studio's bulk edit passes them. Only looks Studio lets the user select can go.
+	const looks = new Map<string, string[]>();
+	const { itemVariationBatches, itemVariationSaving } = tryOn.length
+		? await import('../itemVariations.svelte.ts')
+		: { itemVariationBatches: () => [], itemVariationSaving: () => false };
+	const lookNames = tryOn.map(({ batchId, candidateId }) => {
+		const { candidate } = tryOnLook(itemVariationBatches(), batchId, candidateId);
+		if (!candidate.discardable || itemVariationSaving(candidateId))
+			throw new AgentError(
+				`The look "${candidateId}" is being kept or finished. Check get_activity, then list_try_on_candidates.`,
+				'busy'
+			);
+		looks.set(batchId, [...(looks.get(batchId) ?? []), candidateId]);
+		return candidate.name;
+	});
+	const approved = await approveSyncedRemoval(
+		[...items.map((item) => item.name), ...lookNames],
+		clientName,
+		signal
+	);
+	checkOpenTrashTarget(characterId, signal);
+	let dependentVariants: string[] = [];
 	try {
-		const entry = await trashWardrobeSelection([itemId], new Map(), (record, records) => {
+		const entry = await trashWardrobeSelection(itemIds, looks, (record, records) => {
 			checkOpenTrashTarget(characterId, signal);
 			const manifest = record?.manifest;
-			const item = manifest?.items.find((saved) => saved.id === itemId);
-			if (!manifest || !item) throw missing();
-			if (outfitOnlyItem(item))
-				throw new AgentError(
-					'This item belongs to a saved outfit. Use trash_outfit to move the outfit itself to Trash.',
-					'unsupported'
-				);
-			if (item.id === manifest.rig.baseItem || item.variantOf)
-				throw new AgentError('Choose a saved Wardrobe item from inspect_character.', 'unsupported');
-			if (
-				manifest.items.some(
-					(saved) =>
-						saved.variantOf === itemId || saved.under === itemId || saved.underAll?.includes(itemId)
+			if (!manifest) throw missing();
+			for (const itemId of itemIds) {
+				const item = manifest.items.find((saved) => saved.id === itemId);
+				if (!item) throw missing();
+				if (outfitOnlyItem(item))
+					throw new AgentError(
+						`"${itemId}" belongs to a saved outfit. Use trash_outfit to move the outfit itself to Trash.`,
+						'unsupported'
+					);
+				if (item.id === manifest.rig.baseItem || item.variantOf)
+					throw new AgentError(
+						`"${itemId}" is not a Wardrobe item. Choose one from inspect_character.`,
+						'unsupported'
+					);
+			}
+			// Export-only baked copies stay, as in Studio: export drops a copy whose item is gone, and a restore brings both back.
+			dependentVariants = manifest.items
+				.filter(({ variantOf, under, underAll }) =>
+					[variantOf, under, ...(underAll ?? [])].some((id) => !!id && itemIds.includes(id))
 				)
-			)
-				throw new AgentError(
-					'This item has dependent export variants. Review the item in Studio.',
-					'needs_user'
-				);
-			requireLocalTrashRoom(records);
+				.map(({ id }) => id);
+			requireTrashRoom(records, approved);
 		});
 		if (!entry) throw missing();
 		return {
-			data: { characterId, itemId, trashId: entry.id, name: entry.name, movedToTrash: true }
+			data: {
+				characterId,
+				trashId: entry.id,
+				name: entry.name,
+				movedToTrash: true,
+				...(itemIds.length && { itemIds }),
+				...(tryOn.length && { tryOn }),
+				...(dependentVariants.length && { dependentVariants })
+			}
 		};
 	} catch (error) {
-		if (error instanceof LocalizedError && error.translation.key === 'bulkEdit.changed')
+		if (
+			error instanceof LocalizedError &&
+			(error.translation.key === 'bulkEdit.changed' ||
+				error.translation.key === 'itemRoute.errors.variantChanged')
+		)
 			throw new AgentError(
-				'Check that the item is still on the open character and that its generation work is settled. Use inspect_character and get_activity.',
+				'Check that the items and looks are still on the open character and that their generation work is settled. Use inspect_character, list_try_on_candidates and get_activity.',
 				'not_ready'
 			);
 		rethrowTrashRemoval(error);
 	}
 };
 
-const trash_clip: ToolHandler = async (args, signal) => {
+const trash_clip: ToolHandler = async (args, signal, _session, clientName) => {
 	const characterId = String(args.characterId);
 	const clipId = String(args.clipId);
 	if (!characterId.startsWith('rig-'))
 		throw new AgentError('Choose a saved, editable character from list_characters.', 'unsupported');
 	await ready(signal);
+	checkOpenTrashTarget(characterId, signal);
+	const clip = store.project?.manifest.rig.animations.find((saved) => saved.id === clipId);
+	if (!clip)
+		throw new AgentError(
+			'The clip is no longer on this character. Check list_trash if a prior removal may have completed.',
+			'not_found'
+		);
+	const approved = await approveSyncedRemoval([clip.name ?? clip.id], clientName, signal);
 	checkOpenTrashTarget(characterId, signal);
 	try {
 		const entry = await removeMove(clipId, (record, records) => {
@@ -227,7 +305,7 @@ const trash_clip: ToolHandler = async (args, signal) => {
 					'This character is no longer saved. Check list_characters.',
 					'not_found'
 				);
-			requireLocalTrashRoom(records);
+			requireTrashRoom(records, approved);
 		});
 		if (!entry) throw new AgentError('PixelDoll could not confirm the Trash entry.', 'failed');
 		return {
@@ -271,17 +349,20 @@ const trash_clip: ToolHandler = async (args, signal) => {
 	}
 };
 
-const trash_outfit: ToolHandler = async (args, signal) => {
+const trash_outfit: ToolHandler = async (args, signal, _session, clientName) => {
 	const characterId = String(args.characterId);
 	const outfitId = String(args.outfitId);
 	if (!characterId.startsWith('rig-'))
 		throw new AgentError('Choose a saved, editable character from list_characters.', 'unsupported');
 	await ready(signal);
 	checkOpenTrashTarget(characterId, signal);
+	const outfit = store.project?.manifest.presets.find((saved) => saved.id === outfitId);
+	const approved = outfit ? await approveSyncedRemoval([outfit.name], clientName, signal) : false;
+	checkOpenTrashTarget(characterId, signal);
 	try {
 		const entry = await removeOutfit(outfitId, (_record, records) => {
 			checkOpenTrashTarget(characterId, signal);
-			requireLocalTrashRoom(records);
+			requireTrashRoom(records, approved);
 		});
 		if (!entry) throw new AgentError('PixelDoll could not confirm the Trash entry.', 'failed');
 		return {
@@ -314,8 +395,8 @@ const restore_asset_from_trash: ToolHandler = async (args, signal): Promise<Tool
 	try {
 		const result = await restoreDeletedAsset(id, (entry, current) => {
 			checkAbort(signal);
-			if (entry.kind !== 'items' && entry.kind !== 'move' && entry.kind !== 'outfit')
-				throw new AgentError('Choose an items, move, or outfit entry from list_trash.');
+			if (entry.kind === 'character')
+				throw new AgentError('Restore a character with restore_character_from_trash.');
 			if (entry.projectId !== characterId)
 				throw new AgentError(
 					'The entry belongs to another character. Check projectId in list_trash.'
@@ -350,6 +431,7 @@ const restore_asset_from_trash: ToolHandler = async (args, signal): Promise<Tool
 			case 'move':
 				return { data: { ...data, clipId: result.clipId } };
 			case 'items':
+			case 'category':
 				return {
 					data: {
 						...data,
@@ -358,6 +440,8 @@ const restore_asset_from_trash: ToolHandler = async (args, signal): Promise<Tool
 						skipped: result.skipped
 					}
 				};
+			default:
+				return { data };
 		}
 	} catch (error) {
 		if (error instanceof LocalizedError) {
@@ -409,6 +493,36 @@ const restore_asset_from_trash: ToolHandler = async (args, signal): Promise<Tool
 	}
 };
 
+const delete_trash_entry: ToolHandler = async (args, signal, _session, clientName) => {
+	const id = String(args.trashId);
+	if (!id.startsWith(RECENTLY_DELETED_PREFIX))
+		throw new AgentError('Choose an entry ID from list_trash.');
+	await ready(signal);
+	const entry = (await readDeleted()).find((deleted) => deleted.id === id);
+	if (!entry)
+		throw new AgentError(
+			'This entry is no longer in Trash. Check list_trash if a prior call may have completed.',
+			'not_found'
+		);
+	// Deleting a character's entry also deletes every entry of it, as Studio's Trash says.
+	const withChildren = entry.kind === 'character' && !entry.retainedAfterRevival;
+	await confirmIrreversible(
+		message(
+			withChildren
+				? 'desktop.trashPurpose.deleteForeverCharacter'
+				: 'desktop.trashPurpose.deleteForever',
+			{ name: entry.name }
+		),
+		clientName,
+		signal
+	);
+	checkAbort(signal);
+	await deleteDeletedForever(id);
+	return {
+		data: { trashId: id, kind: entry.kind, name: entry.name, deletedForever: true }
+	};
+};
+
 export const trashTools = {
 	list_trash,
 	restore_character_from_trash,
@@ -416,5 +530,6 @@ export const trashTools = {
 	restore_asset_from_trash,
 	trash_wardrobe_item,
 	trash_clip,
-	trash_outfit
+	trash_outfit,
+	delete_trash_entry
 };

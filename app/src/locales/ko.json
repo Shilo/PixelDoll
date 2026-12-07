@@ -4434,6 +4434,11 @@
 		"controlAllow": "허용",
 		"irreversibleTitle": "되돌릴 수 없는 변경을 허용할까요?",
 		"irreversibleScope": "{app} 앱이 지금 이 작업을 하도록 요청해요. 되돌릴 수 없어요. PixelLab 생성은 사용하지 않아요.",
+		"trashPurpose": {
+			"synced": "{names} 항목을 휴지통으로 옮겨요. Cloud Sync가 연결되어 있어서 다른 기기에서도 삭제돼요.",
+			"deleteForever": "이 기기의 휴지통에서 ‘{name}’ 영구 삭제",
+			"deleteForeverCharacter": "이 기기의 휴지통에서 캐릭터 ‘{name}’ 및 휴지통에 있는 이 캐릭터의 다른 항목을 모두 영구 삭제"
+		},
 		"requestFrom": "요청 앱 {app}",
 		"genericRequester": "AI 앱",
 		"artifactSaveTitle": "이 파일을 저장할까요?",

@@ -4434,6 +4434,11 @@
 		"controlAllow": "許可",
 		"irreversibleTitle": "元に戻せない変更を許可しますか？",
 		"irreversibleScope": "{app}がこの操作を今すぐ実行することを求めています。元に戻すことはできません。PixelLab の生成は消費しません。",
+		"trashPurpose": {
+			"synced": "{names} をゴミ箱に移動します。Cloud Sync が接続されているため、他の端末からも削除されます。",
+			"deleteForever": "この端末のゴミ箱から「{name}」を完全に削除",
+			"deleteForeverCharacter": "この端末のゴミ箱からキャラクター「{name}」と、ゴミ箱にあるその他のものをすべて完全に削除"
+		},
 		"requestFrom": "リクエスト元：{app}",
 		"genericRequester": "AI アプリ",
 		"artifactSaveTitle": "このファイルを保存しますか？",
