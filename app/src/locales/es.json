@@ -4550,8 +4550,10 @@
 		"controlAllow": "Permitir",
 		"irreversibleTitle": "¿Permitir un cambio que no se puede deshacer?",
 		"irreversibleScope": "{app} pide hacer esto ahora. No se puede deshacer. No gasta generaciones de PixelLab.",
+		"recoverableTitle": "¿Permitir este cambio?",
+		"recoverableScope": "{app} pide hacer esto ahora. Se puede deshacer. No gasta generaciones de PixelLab.",
 		"trashPurpose": {
-			"synced": "Mover {names} a la papelera. Cloud Sync está conectado, así que también se quita de tus otros dispositivos.",
+			"synced": "Mover {names} a la papelera. Hay una biblioteca de equipo conectada, así que también se quita para todos los que la usan.",
 			"deleteForever": "Eliminar «{name}» de la papelera de este dispositivo",
 			"deleteForeverCharacter": "Eliminar el personaje «{name}» de la papelera de este dispositivo, con todo lo demás suyo que está en la papelera"
 		},
@@ -4564,7 +4566,7 @@
 			"keepOther": "Conservar la versión del otro dispositivo de «{what}». Se reemplaza la versión de este dispositivo.",
 			"keepDeletion": "Mantener la eliminación de «{what}». Se quita de todos tus dispositivos.",
 			"keepBoth": "Conservar ambas versiones de «{what}», la otra como copia. Cloud Sync lo envía a tus otros dispositivos.",
-			"restore": "Restaurar «{character}» a su versión del {date}. Cloud Sync la envía a tus otros dispositivos.",
+			"restore": "Restaurar “{character}” a su versión del {date} para todos los que usan la biblioteca de equipo. La versión actual se queda en su historial.",
 			"connect": "Conectar Cloud Sync con {provider}. Tu navegador abre su página de inicio de sesión.",
 			"connectReload": "Conectar Cloud Sync con {provider}. Esta pestaña va a su página de inicio de sesión y se recarga cuando vuelvas.",
 			"disconnect": "Detener Cloud Sync en este dispositivo para {destination}. La copia en la nube y tus otros dispositivos se mantienen; para volver a conectar tendrás que iniciar sesión.",

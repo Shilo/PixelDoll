@@ -4435,8 +4435,10 @@
 		"controlAllow": "許可",
 		"irreversibleTitle": "元に戻せない変更を許可しますか？",
 		"irreversibleScope": "{app}がこの操作を今すぐ実行することを求めています。元に戻すことはできません。PixelLab の生成は消費しません。",
+		"recoverableTitle": "この変更を許可しますか？",
+		"recoverableScope": "{app}がこの操作を今すぐ実行することを求めています。元に戻すことができます。PixelLab の生成は消費しません。",
 		"trashPurpose": {
-			"synced": "{names} をゴミ箱に移動します。Cloud Sync が接続されているため、他の端末からも削除されます。",
+			"synced": "{names}をゴミ箱に移動します。チームライブラリが接続されているため、そのライブラリを使う全員からも削除されます。",
 			"deleteForever": "この端末のゴミ箱から「{name}」を完全に削除",
 			"deleteForeverCharacter": "この端末のゴミ箱からキャラクター「{name}」と、ゴミ箱にあるその他のものをすべて完全に削除"
 		},
@@ -4449,7 +4451,7 @@
 			"keepOther": "「{what}」について、ほかの端末のバージョンを残します。この端末のバージョンは置き換えられます。",
 			"keepDeletion": "「{what}」の削除を確定します。すべての端末から削除されます。",
 			"keepBoth": "「{what}」の両方のバージョンを残し、もう一方をコピーにします。Cloud Sync がほかの端末に送ります。",
-			"restore": "「{character}」を {date} のバージョンに復元します。Cloud Sync がほかの端末に送ります。",
+			"restore": "チームライブラリを使う全員に対して、「{character}」を {date} のバージョンに戻します。現在のバージョンは履歴に残ります。",
 			"connect": "Cloud Sync を {provider} に接続します。ブラウザーでサインインページが開きます。",
 			"connectReload": "Cloud Sync を {provider} に接続します。このタブはサインインページに移動し、戻ると再読み込みされます。",
 			"disconnect": "このデバイスで {destination} の Cloud Sync を停止します。クラウドのコピーと他のデバイスはそのままです。再接続にはサインインが必要です。",

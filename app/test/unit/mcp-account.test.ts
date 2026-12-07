@@ -199,7 +199,7 @@ test('disconnect asks first, keeps the key when declined and forgets it when all
 		);
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
 		expect(seen[0]).toMatchObject({
-			kind: 'irreversible',
+			kind: 'recoverable',
 			clientLabel: 'Claude',
 			purpose: { key: 'desktop.accountPurpose.forget', vars: { reason: 'Sign out' } }
 		});

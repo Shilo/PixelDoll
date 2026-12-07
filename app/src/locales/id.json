@@ -4435,8 +4435,10 @@
 		"controlAllow": "Izinkan",
 		"irreversibleTitle": "Izinkan perubahan yang tidak dapat dibatalkan?",
 		"irreversibleScope": "{app} meminta untuk melakukan ini sekarang. Tindakan ini tidak dapat dibatalkan. Tidak ada generasi PixelLab yang dipakai.",
+		"recoverableTitle": "Izinkan perubahan ini?",
+		"recoverableScope": "{app} meminta untuk melakukan ini sekarang. Tindakan ini dapat dibatalkan. Tidak ada generasi PixelLab yang dipakai.",
 		"trashPurpose": {
-			"synced": "Pindahkan {names} ke tempat sampah. Cloud Sync terhubung, jadi ini juga dihapus dari perangkat Anda yang lain.",
+			"synced": "Pindahkan {names} ke Sampah. Pustaka tim terhubung, jadi ini juga dihapus bagi semua yang memakai pustaka itu.",
 			"deleteForever": "Hapus “{name}” dari tempat sampah di perangkat ini secara permanen",
 			"deleteForeverCharacter": "Hapus karakter “{name}” dari tempat sampah di perangkat ini secara permanen, beserta semua bagiannya yang lain di tempat sampah"
 		},
@@ -4449,7 +4451,7 @@
 			"keepOther": "Simpan versi perangkat lain dari “{what}”. Versi perangkat ini diganti.",
 			"keepDeletion": "Pertahankan penghapusan “{what}”. Ini dihapus dari semua perangkat Anda.",
 			"keepBoth": "Simpan kedua versi “{what}”, yang lain sebagai salinan. Cloud Sync mengirimkannya ke perangkat Anda yang lain.",
-			"restore": "Pulihkan “{character}” ke versinya dari {date}. Cloud Sync mengirimkannya ke perangkat Anda yang lain.",
+			"restore": "Pulihkan “{character}” ke versinya dari {date} bagi semua yang memakai pustaka tim. Versi saat ini tetap ada di riwayatnya.",
 			"connect": "Hubungkan Cloud Sync dengan {provider}. Browser kamu membuka halaman masuknya.",
 			"connectReload": "Hubungkan Cloud Sync dengan {provider}. Tab ini membuka halaman masuknya dan dimuat ulang saat kamu kembali.",
 			"disconnect": "Hentikan Cloud Sync di perangkat ini untuk {destination}. Salinan cloud dan perangkat lainmu tetap ada; untuk menyambung lagi kamu perlu masuk.",

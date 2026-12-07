@@ -21,9 +21,11 @@ export const approvalTitle = (approval: Approval) =>
 				? 'desktop.signInTitle'
 				: approval.kind === 'irreversible'
 					? 'desktop.irreversibleTitle'
-					: approval.singleUse
-						? 'desktop.approveRequestTitle'
-						: 'desktop.approveTitle'
+					: approval.kind === 'recoverable'
+						? 'desktop.recoverableTitle'
+						: approval.singleUse
+							? 'desktop.approveRequestTitle'
+							: 'desktop.approveTitle'
 	);
 
 export const approvalAction = (approval: Approval) =>
@@ -33,15 +35,18 @@ export const approvalAction = (approval: Approval) =>
 			? t('desktop.controlAllow')
 			: t('desktop.approve', { gens: approvalGens(approval) });
 
+/** The scope line of an approval that spends nothing (`kind` set); budgets use the shared budget scope. */
+export const kindScopeKey = (kind: NonNullable<Approval['kind']>) =>
+	kind === 'control'
+		? 'desktop.controlScope'
+		: kind === 'signIn'
+			? 'desktop.signInScope'
+			: kind === 'recoverable'
+				? 'desktop.recoverableScope'
+				: 'desktop.irreversibleScope';
+
 export const approvalScope = (approval: Approval) =>
-	t(
-		approval.kind === 'control'
-			? 'desktop.controlScope'
-			: approval.kind === 'signIn'
-				? 'desktop.signInScope'
-				: 'desktop.irreversibleScope',
-		{ app: approvalRequester(approval) }
-	);
+	t(kindScopeKey(approval.kind ?? 'irreversible'), { app: approvalRequester(approval) });
 
 export const approvalUsd = (usd: number) =>
 	t('desktop.usdEstimate', {

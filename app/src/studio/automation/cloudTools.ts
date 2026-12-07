@@ -264,23 +264,34 @@ const apply_sync_revision: ToolHandler = async (args, signal, _session, clientNa
 			`No earlier version "${String(args.revisionId)}" of "${characterId}". get_sync_status with characterId lists them.`,
 			'not_found'
 		);
-	await confirmIrreversible(
-		message('desktop.syncPurpose.restore', {
-			character: characterName(characterId),
-			date: revision.at
-				? displayDate(revision.at, { dateStyle: 'medium', timeStyle: 'short' })
-				: t('cloudSync.restore.unknownTime')
-		}),
-		clientName,
-		signal
-	);
+	// The sync engine keeps the version this replaces in history, so applying that one undoes this. Only a team library
+	// asks first: there it replaces the current version for other people too.
+	if (state.provider === 'github')
+		await confirmIrreversible(
+			message('desktop.syncPurpose.restore', {
+				character: characterName(characterId),
+				date: revision.at
+					? displayDate(revision.at, { dateStyle: 'medium', timeStyle: 'short' })
+					: t('cloudSync.restore.unknownTime')
+			}),
+			clientName,
+			signal,
+			'recoverable'
+		);
 	checkAbort(signal);
 	if (!(await sync.restoreVersion(characterId, revision.id)))
 		throw new AgentError(
 			'Nothing changed: the version, the connection or the character changed, or the character has unsaved edits. Call get_sync_status.',
 			'not_ready'
 		);
-	return { data: { characterId, revisionId: revision.id, restored: true } };
+	return {
+		data: {
+			characterId,
+			revisionId: revision.id,
+			restored: true,
+			note: 'The replaced version is kept in its history: get_sync_status characterId lists it to apply back.'
+		}
+	};
 };
 
 /** Why this tab cannot reload for a browser sign-in now, or undefined. */
@@ -500,7 +511,9 @@ const manage_or_delete_cloud_copy: ToolHandler = async (args, signal, _session, 
 				? message('desktop.syncPurpose.rebuild', { destination })
 				: message('desktop.syncPurpose.deleteCloud', { destination }),
 		clientName,
-		signal
+		signal,
+		// Disconnecting keeps the cloud copy, so connecting again brings it back.
+		action === 'disconnect' ? 'recoverable' : 'irreversible'
 	);
 	checkAbort(signal);
 	const now = readStore(sync.cloudSync);

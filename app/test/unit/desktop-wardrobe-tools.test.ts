@@ -70,7 +70,17 @@ const studio = vi.hoisted(() => {
 const { doc, view, fns } = studio;
 const sync = vi.hoisted(() => ({
 	connected: false,
+	provider: 'google' as string,
 	confirm: vi.fn(async (..._args: unknown[]) => {})
+}));
+vi.mock('../../src/lib/sync/client.ts', () => ({
+	start: async () => {},
+	cloudSync: {
+		subscribe(run: (state: object) => void) {
+			run({ provider: sync.provider });
+			return () => {};
+		}
+	}
 }));
 vi.mock('../../src/lib/sync/connection.ts', async (original) => ({
 	...(await original<object>()),
@@ -292,8 +302,9 @@ test('edit_slot runs Studio’s category actions and turns its quiet refusals in
 	m.items.push({ ...itemOf('cape_red'), id: 'charm', slot: 'trinket' });
 	await expect(slot({ action: 'trash', slot: 'trinket' })).rejects.toThrow('itemCount 1');
 	expect(fns.deleteSlot).not.toHaveBeenCalled();
-	// Under Cloud Sync its items leave every device, so the user approves it in PixelDoll first.
+	// Under a team library its items leave everyone's library, so the user approves it in PixelDoll first.
 	sync.connected = true;
+	sync.provider = 'github';
 	sync.confirm.mockRejectedValueOnce(Object.assign(new Error('Declined'), { code: 'needs_user' }));
 	await expect(slot({ action: 'trash', slot: 'trinket', itemCount: 1 })).rejects.toMatchObject({
 		code: 'needs_user'
@@ -301,9 +312,19 @@ test('edit_slot runs Studio’s category actions and turns its quiet refusals in
 	expect(sync.confirm).toHaveBeenCalledWith(
 		{ key: 'desktop.trashPurpose.synced', vars: { names: `“${itemOf('cape_red').name}”` } },
 		undefined,
-		expect.any(AbortSignal)
+		expect.any(AbortSignal),
+		'recoverable'
 	);
 	expect(fns.deleteSlot).not.toHaveBeenCalled();
+	// A personal Cloud Sync reaches only the user's own devices, and Trash keeps it recoverable.
+	sync.provider = 'google';
+	sync.confirm.mockClear();
+	fns.deleteSlot.mockResolvedValueOnce('');
+	await expect(slot({ action: 'trash', slot: 'trinket', itemCount: 1 })).resolves.toMatchObject({
+		data: { movedToTrash: true }
+	});
+	expect(sync.confirm).not.toHaveBeenCalled();
+	fns.deleteSlot.mockClear();
 	sync.connected = false;
 	fns.deleteSlot.mockResolvedValueOnce('');
 	await expect(slot({ action: 'trash', slot: 'trinket', itemCount: 1 })).resolves.toMatchObject({

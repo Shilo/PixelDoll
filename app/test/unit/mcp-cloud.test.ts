@@ -492,7 +492,17 @@ test('resolve_sync_conflict refuses unknown conflicts, keep both where not offer
 	expect(s.resolve).not.toHaveBeenCalled();
 });
 
-test('apply_sync_revision restores an earlier version only after approval', async () => {
+test('apply_sync_revision restores directly on personal sync, keeping the replaced version', async () => {
+	const { data } = await cloudTools.apply_sync_revision(
+		{ characterId: 'rig-a', revisionId: hex('2') },
+		signal()
+	);
+	expect(s.restoreVersion).toHaveBeenCalledWith('rig-a', hex('2'));
+	expect(data).toMatchObject({ restored: true, note: expect.stringContaining('history') });
+});
+
+test('apply_sync_revision on a team library restores only after approval', async () => {
+	s.state = { ...s.state, provider: 'github', repository: 'team/art', email: undefined };
 	const declined = prompts(false);
 	stopPrompts = declined.stop;
 	await expect(
@@ -511,7 +521,8 @@ test('apply_sync_revision restores an earlier version only after approval', asyn
 		signal()
 	);
 	expect(s.restoreVersion).toHaveBeenCalledWith('rig-a', hex('2'));
-	expect(data).toEqual({ characterId: 'rig-a', revisionId: hex('2'), restored: true });
+	expect(data).toMatchObject({ characterId: 'rig-a', revisionId: hex('2'), restored: true });
+	expect(allowed.shown[0]).toMatchObject({ kind: 'recoverable' });
 	// The current version and deletions are not earlier versions.
 	for (const revisionId of [hex('1'), hex('3')])
 		await expect(

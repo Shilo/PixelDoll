@@ -309,7 +309,7 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 								? `This category holds ${owned} saved items, which go to Trash with it. Confirm with itemCount ${owned} only if the user agreed.`
 								: 'This category holds no saved items: omit itemCount or pass 0.'
 						);
-					// Its items go to Trash, so under Cloud Sync the user approves it as trash_wardrobe_item does.
+					// Its items go to Trash, so a team library needs the user's approval as trash_wardrobe_item does.
 					const { approveSyncedRemoval, requireSyncApproved } = await import('./syncedRemoval.ts');
 					const approved = owned
 						? await approveSyncedRemoval(
@@ -317,7 +317,7 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 								clientName,
 								signal
 							)
-						: false;
+						: 'local';
 					checkAbort(signal);
 					if (owned) requireSyncApproved(approved);
 					const reason = await deleteSlot(key!, owned);

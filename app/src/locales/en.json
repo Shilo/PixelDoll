@@ -4550,8 +4550,10 @@
 		"controlAllow": "Allow",
 		"irreversibleTitle": "Allow a change that can’t be undone?",
 		"irreversibleScope": "{app} asks to do this now. It can’t be undone. It uses no PixelLab generations.",
+		"recoverableTitle": "Allow this change?",
+		"recoverableScope": "{app} asks to do this now. It can be undone. It uses no PixelLab generations.",
 		"trashPurpose": {
-			"synced": "Move {names} to Trash. Cloud Sync is connected, so this also removes it from your other devices.",
+			"synced": "Move {names} to Trash. A team library is connected, so this also removes it for everyone who uses that library.",
 			"deleteForever": "Delete “{name}” from Trash on this device",
 			"deleteForeverCharacter": "Delete the character “{name}” from Trash on this device, with everything else of it in Trash"
 		},
@@ -4564,7 +4566,7 @@
 			"keepOther": "Keep the other device’s version of “{what}”. This device’s version is replaced.",
 			"keepDeletion": "Keep the deletion of “{what}”. It is removed from all your devices.",
 			"keepBoth": "Keep both versions of “{what}”, the other one as a copy. Cloud Sync sends this to your other devices.",
-			"restore": "Restore “{character}” to its version from {date}. Cloud Sync sends it to your other devices.",
+			"restore": "Restore “{character}” to its version from {date} for everyone who uses the team library. The current version stays in its history.",
 			"connect": "Connect Cloud Sync with {provider}. Your browser opens its sign-in page.",
 			"connectReload": "Connect Cloud Sync with {provider}. This tab goes to its sign-in page and reloads when you return.",
 			"disconnect": "Stop Cloud Sync on this device for {destination}. The cloud copy and your other devices stay; connecting again needs you to sign in.",

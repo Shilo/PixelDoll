@@ -398,7 +398,8 @@ export const folderTools: Record<string, ToolHandler> = {
 				await confirmIrreversible(
 					message('desktop.folderPurpose.unlink', { folder: where }),
 					clientName,
-					signal
+					signal,
+					'recoverable'
 				);
 				checkAbort(signal);
 				// The approval named this link: if another character or link is open by now, leave it alone.

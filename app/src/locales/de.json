@@ -4550,8 +4550,10 @@
 		"controlAllow": "Erlauben",
 		"irreversibleTitle": "Eine Änderung erlauben, die sich nicht rückgängig machen lässt?",
 		"irreversibleScope": "{app} möchte das jetzt tun. Es lässt sich nicht rückgängig machen. Es werden keine PixelLab-Generierungen verbraucht.",
+		"recoverableTitle": "Diese Änderung erlauben?",
+		"recoverableScope": "{app} möchte das jetzt tun. Es lässt sich rückgängig machen. Es werden keine PixelLab-Generierungen verbraucht.",
 		"trashPurpose": {
-			"synced": "{names} in den Papierkorb verschieben. Cloud Sync ist verbunden, daher wird es auch von deinen anderen Geräten entfernt.",
+			"synced": "{names} in den Papierkorb verschieben. Eine Teambibliothek ist verbunden, daher wird es auch für alle entfernt, die diese Bibliothek nutzen.",
 			"deleteForever": "„{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen",
 			"deleteForeverCharacter": "Figur „{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen, mit allem anderen davon im Papierkorb"
 		},
@@ -4564,7 +4566,7 @@
 			"keepOther": "Die Version des anderen Geräts von „{what}“ behalten. Die Version dieses Geräts wird ersetzt.",
 			"keepDeletion": "Das Löschen von „{what}“ übernehmen. Es wird von all deinen Geräten entfernt.",
 			"keepBoth": "Beide Versionen von „{what}“ behalten, die andere als Kopie. Cloud Sync überträgt das auf deine anderen Geräte.",
-			"restore": "„{character}“ auf die Version vom {date} zurücksetzen. Cloud Sync überträgt sie auf deine anderen Geräte.",
+			"restore": "„{character}“ für alle, die die Teambibliothek nutzen, auf die Version vom {date} zurücksetzen. Die aktuelle Version bleibt im Verlauf.",
 			"connect": "Cloud Sync mit {provider} verbinden. Dein Browser öffnet die Anmeldeseite.",
 			"connectReload": "Cloud Sync mit {provider} verbinden. Dieser Tab wechselt zur Anmeldeseite und lädt neu, wenn du zurückkommst.",
 			"disconnect": "Cloud Sync auf diesem Gerät für {destination} beenden. Die Cloud-Kopie und deine anderen Geräte bleiben; zum erneuten Verbinden musst du dich anmelden.",

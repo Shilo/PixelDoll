@@ -422,10 +422,10 @@ describe('confirming in chat', () => {
 		chatRecordable: true,
 		...extra
 	});
-	const irreversible = (key: string): Approval => ({
+	const irreversible = (key: string, kind: Approval['kind'] = 'irreversible'): Approval => ({
 		...budget(0),
 		purpose: { key: key as Message['key'] },
-		kind: 'irreversible',
+		kind,
 		chatRecordable: undefined
 	});
 
@@ -438,10 +438,10 @@ describe('confirming in chat', () => {
 		['a budget native spending cannot record', budget(1, { chatRecordable: false }), {}, false],
 		['a sign-in', { ...budget(0), kind: 'signIn' }, {}, false],
 		['control of other work', { ...budget(0), kind: 'control' }, {}, false],
-		['moving to Trash', irreversible('desktop.trashPurpose.synced'), {}, true],
+		['moving to Trash', irreversible('desktop.trashPurpose.synced', 'recoverable'), {}, true],
 		[
 			'moving to Trash when the owner keeps them in PixelDoll',
-			irreversible('desktop.trashPurpose.synced'),
+			irreversible('desktop.trashPurpose.synced', 'recoverable'),
 			{ irreversible: 'never' },
 			false
 		],

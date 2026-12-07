@@ -4550,8 +4550,10 @@
 		"controlAllow": "İzin ver",
 		"irreversibleTitle": "Geri alınamayan bir değişikliğe izin verilsin mi?",
 		"irreversibleScope": "İsteyen uygulama ({app}) bunu şimdi yapmak istiyor. Bu işlem geri alınamaz. PixelLab üretimi harcanmaz.",
+		"recoverableTitle": "Bu değişikliğe izin verilsin mi?",
+		"recoverableScope": "İsteyen uygulama ({app}) bunu şimdi yapmak istiyor. Bu işlem geri alınabilir. PixelLab üretimi harcanmaz.",
 		"trashPurpose": {
-			"synced": "Şunları çöp kutusuna taşıyın: {names}. Cloud Sync bağlı olduğu için diğer cihazlarınızdan da kaldırılır.",
+			"synced": "Seçilenleri ({names}) çöp kutusuna taşı. Bir ekip kitaplığı bağlı olduğundan bu, kitaplığı kullanan herkes için de kaldırılır.",
 			"deleteForever": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}”",
 			"deleteForeverCharacter": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}” karakteri ve çöp kutusundaki diğer her şeyi"
 		},
@@ -4564,7 +4566,7 @@
 			"keepOther": "“{what}” için diğer cihazın sürümünü koru. Bu cihazın sürümü değiştirilir.",
 			"keepDeletion": "“{what}” silinmesini koru. Tüm cihazlarından kaldırılır.",
 			"keepBoth": "“{what}” için iki sürümü de koru, diğerini kopya olarak. Cloud Sync bunu diğer cihazlarına gönderir.",
-			"restore": "“{character}” karakterini {date} tarihli sürümüne geri yükle. Cloud Sync bunu diğer cihazlarına gönderir.",
+			"restore": "Ekip kitaplığını kullanan herkes için “{character}” karakterini {date} tarihli sürümüne geri yükle. Geçerli sürüm geçmişte kalır.",
 			"connect": "Cloud Sync’i {provider} ile bağla. Tarayıcın oturum açma sayfasını açar.",
 			"connectReload": "Cloud Sync’i {provider} ile bağla. Bu sekme oturum açma sayfasına gider ve döndüğünde yeniden yüklenir.",
 			"disconnect": "{destination} için bu cihazda Cloud Sync durdurulsun. Bulut kopyası ve diğer cihazların olduğu gibi kalır; yeniden bağlanmak için oturum açman gerekir.",

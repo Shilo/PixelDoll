@@ -27,7 +27,17 @@ const s = vi.hoisted(() => ({
 	removeOutfit: vi.fn(),
 	trashWardrobeSelection: vi.fn(),
 	deleteDeletedForever: vi.fn(),
-	restoreDeletedAsset: vi.fn()
+	restoreDeletedAsset: vi.fn(),
+	provider: 'github'
+}));
+vi.mock('../../src/lib/sync/client.ts', () => ({
+	start: async () => {},
+	cloudSync: {
+		subscribe(run: (state: object) => void) {
+			run({ provider: s.provider });
+			return () => {};
+		}
+	}
 }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: s.doc,
@@ -96,6 +106,7 @@ beforeEach(() => {
 	s.store.project = { manifest };
 	s.store.projects = [{ id: 'rig-a', name: 'Knight' }];
 	s.batches = [];
+	s.provider = 'github';
 });
 afterEach(() => {
 	for (const stop of stops) stop();
@@ -149,7 +160,21 @@ test('delete_trash_entry refuses with needs_user when the user declines or does 
 	).rejects.toMatchObject({ code: 'not_found' });
 });
 
-test('with Cloud Sync connected, Trash asks the user first and names that other devices are affected', async () => {
+test('with a personal Cloud Sync, Trash asks nothing: it stays recoverable on the own devices of the user', async () => {
+	syncConnected();
+	s.provider = 'google';
+	const shown = watch(true);
+	s.removeProject.mockImplementation(async (_id, check) => {
+		check({ id: 'rig-a' }, []);
+		return { id: 'recently-deleted:knight', name: 'Knight' };
+	});
+	await expect(
+		trashTools.trash_character({ characterId: 'rig-a' }, signal(), 's', 'Agent')
+	).resolves.toMatchObject({ data: { movedToTrash: true } });
+	expect(shown).toHaveLength(0);
+});
+
+test('with a team library, Trash asks the user first and names that the library is affected', async () => {
 	syncConnected();
 	const shown = watch(true);
 	s.removeProject.mockImplementation(async (_id, check) => {
@@ -160,6 +185,7 @@ test('with Cloud Sync connected, Trash asks the user first and names that other 
 		trashTools.trash_character({ characterId: 'rig-a' }, signal(), 's', 'Agent')
 	).resolves.toMatchObject({ data: { trashId: 'recently-deleted:knight', movedToTrash: true } });
 	expect(shown).toHaveLength(1);
+	expect(shown[0].kind).toBe('recoverable');
 	expect(purpose(shown[0])).toEqual({
 		key: 'desktop.trashPurpose.synced',
 		vars: { names: '“Knight”' }

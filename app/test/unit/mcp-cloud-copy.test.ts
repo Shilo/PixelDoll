@@ -162,7 +162,7 @@ test('manage_or_delete_cloud_copy disconnects only after the user approves a pro
 	).rejects.toMatchObject({ code: 'needs_user' });
 	expect(s.disconnect).not.toHaveBeenCalled();
 	expect(declined[0]).toMatchObject({
-		kind: 'irreversible',
+		kind: 'recoverable',
 		clientLabel: 'Agent',
 		purpose: {
 			key: 'desktop.syncPurpose.disconnect',

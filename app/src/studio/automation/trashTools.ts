@@ -28,7 +28,7 @@ import {
 	type ToolResult
 } from './contract.ts';
 import { confirmIrreversible } from './paid/approval.ts';
-import { approveSyncedRemoval, requireSyncApproved } from './syncedRemoval.ts';
+import { approveSyncedRemoval, requireSyncApproved, type SyncReach } from './syncedRemoval.ts';
 
 const list_trash: ToolHandler = async (args, signal) => {
 	await ready(signal);
@@ -101,7 +101,7 @@ const restore_character_from_trash: ToolHandler = async (args, signal) => {
 };
 
 /** Checked at the write, against the records it changes. */
-function requireTrashRoom(records: readonly unknown[], approved: boolean) {
+function requireTrashRoom(records: readonly unknown[], approved: SyncReach) {
 	requireSyncApproved(approved);
 	if (!hasTrashRoom(records))
 		throw new AgentError(
@@ -149,7 +149,7 @@ const trash_character: ToolHandler = async (args, signal, _session, clientName) 
 	await ready(signal);
 	// A character that is gone needs no approval: the write below reports it.
 	const saved = store.projects.find((project) => project.id === id);
-	const approved = saved ? await approveSyncedRemoval([saved.name], clientName, signal) : false;
+	const approved = saved ? await approveSyncedRemoval([saved.name], clientName, signal) : 'local';
 	try {
 		const entry = await removeProject(id, (record, records) => {
 			checkAbort(signal);
@@ -337,7 +337,7 @@ const trash_outfit: ToolHandler = async (args, signal, _session, clientName) => 
 	await ready(signal);
 	checkOpenTrashTarget(characterId, signal);
 	const outfit = store.project?.manifest.presets.find((saved) => saved.id === outfitId);
-	const approved = outfit ? await approveSyncedRemoval([outfit.name], clientName, signal) : false;
+	const approved = outfit ? await approveSyncedRemoval([outfit.name], clientName, signal) : 'local';
 	checkOpenTrashTarget(characterId, signal);
 	try {
 		const entry = await removeOutfit(outfitId, (_record, records) => {

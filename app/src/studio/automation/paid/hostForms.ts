@@ -5,6 +5,7 @@ import { formatNumber, t } from 'svelte-whisper';
 import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { APPROVE_FIELD, type FormQuestion, type Notice } from '../callContext.ts';
 import type { Approval } from './approval.ts';
+import { approvalTitle, kindScopeKey } from '../../../desktop/ui/approvalText.ts';
 
 const isolate = (text: string) =>
 	String.fromCodePoint(0x2068) + text + String.fromCodePoint(0x2069);
@@ -48,12 +49,10 @@ export function approvalLines(approval: Approval): { lines: string[]; title: str
 	if (approval.kind)
 		return {
 			lines: [
-				t(approval.kind === 'control' ? 'desktop.controlTitle' : 'desktop.irreversibleTitle'),
+				approvalTitle(approval),
 				t('desktop.requestFrom', { app }),
 				purpose,
-				t(approval.kind === 'control' ? 'desktop.controlScope' : 'desktop.irreversibleScope', {
-					app
-				})
+				t(kindScopeKey(approval.kind), { app })
 			],
 			title: t('desktop.controlAllow')
 		};

@@ -4550,8 +4550,10 @@
 		"controlAllow": "Autoriser",
 		"irreversibleTitle": "Autoriser une modification irréversible ?",
 		"irreversibleScope": "{app} demande à effectuer cette action maintenant. Elle est irréversible. Elle ne consomme aucune génération PixelLab.",
+		"recoverableTitle": "Autoriser cette modification ?",
+		"recoverableScope": "{app} demande à effectuer cette action maintenant. Elle peut être annulée. Elle ne consomme aucune génération PixelLab.",
 		"trashPurpose": {
-			"synced": "Placer {names} dans la corbeille. Cloud Sync est connecté : cela le retire aussi de vos autres appareils.",
+			"synced": "Placer {names} dans la corbeille. Une bibliothèque d’équipe est connectée, donc l’élément est aussi retiré pour toutes les personnes qui l’utilisent.",
 			"deleteForever": "Supprimer « {name} » de la corbeille de cet appareil",
 			"deleteForeverCharacter": "Supprimer le personnage « {name} » de la corbeille de cet appareil, avec tout le reste de ce personnage dans la corbeille"
 		},
@@ -4564,7 +4566,7 @@
 			"keepOther": "Garder la version de l’autre appareil de « {what} ». La version de cet appareil est remplacée.",
 			"keepDeletion": "Garder la suppression de « {what} ». L’élément est retiré de tous vos appareils.",
 			"keepBoth": "Garder les deux versions de « {what} », l’autre en copie. Cloud Sync l’envoie à vos autres appareils.",
-			"restore": "Restaurer « {character} » à sa version du {date}. Cloud Sync l’envoie à vos autres appareils.",
+			"restore": "Restaurer « {character} » à sa version du {date} pour toutes les personnes qui utilisent la bibliothèque d’équipe. La version actuelle reste dans son historique.",
 			"connect": "Connecter Cloud Sync à {provider}. Votre navigateur ouvre sa page de connexion.",
 			"connectReload": "Connecter Cloud Sync à {provider}. Cet onglet ouvre sa page de connexion et se recharge à votre retour.",
 			"disconnect": "Arrêter Cloud Sync sur cet appareil pour {destination}. La copie cloud et tes autres appareils restent ; pour te reconnecter, tu devras te connecter à nouveau.",

@@ -4558,8 +4558,10 @@
 		"controlAllow": "Permitir",
 		"irreversibleTitle": "Permitir uma alteração que não pode ser desfeita?",
 		"irreversibleScope": "{app} pede para fazer isso agora. Não é possível desfazer. Nenhuma geração do PixelLab é usada.",
+		"recoverableTitle": "Permitir esta alteração?",
+		"recoverableScope": "{app} pede para fazer isso agora. É possível desfazer. Nenhuma geração do PixelLab é usada.",
 		"trashPurpose": {
-			"synced": "Mover {names} para a lixeira. O Cloud Sync está conectado, então isso também é removido dos seus outros dispositivos.",
+			"synced": "Mover {names} para a lixeira. Uma biblioteca de equipe está conectada, então isso também é removido para todos que a usam.",
 			"deleteForever": "Excluir “{name}” da lixeira deste dispositivo",
 			"deleteForeverCharacter": "Excluir o personagem “{name}” da lixeira deste dispositivo, com todo o resto dele na lixeira"
 		},
@@ -4572,7 +4574,7 @@
 			"keepOther": "Manter a versão do outro dispositivo de “{what}”. A versão deste dispositivo é substituída.",
 			"keepDeletion": "Manter a exclusão de “{what}”. Isso é removido de todos os seus dispositivos.",
 			"keepBoth": "Manter as duas versões de “{what}”, a outra como cópia. O Cloud Sync envia isso aos seus outros dispositivos.",
-			"restore": "Restaurar “{character}” para a versão de {date}. O Cloud Sync a envia aos seus outros dispositivos.",
+			"restore": "Restaurar “{character}” para a versão de {date} para todos que usam a biblioteca de equipe. A versão atual fica no histórico.",
 			"connect": "Conectar o Cloud Sync ao {provider}. Seu navegador abre a página de login.",
 			"connectReload": "Conectar o Cloud Sync ao {provider}. Esta aba vai para a página de login e recarrega quando você voltar.",
 			"disconnect": "Parar o Cloud Sync neste dispositivo para {destination}. A cópia na nuvem e seus outros dispositivos continuam; para conectar de novo, você precisa entrar.",

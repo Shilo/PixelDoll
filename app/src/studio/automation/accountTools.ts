@@ -241,7 +241,8 @@ export const accountTools: Record<string, ToolHandler> = {
 				}
 			),
 			clientName,
-			signal
+			signal,
+			'recoverable'
 		);
 		// Asked again after the prompt: work may have started while the user decided.
 		refuseWhilePaidWork('forgetting the key would stop it');
