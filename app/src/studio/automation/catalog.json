@@ -1018,7 +1018,7 @@
 				},
 				"frame": {
 					"type": "integer",
-					"description": "Zero-based index into inspect_character's playback array. The corresponding playback entry's cell is the number to use with render_frames.",
+					"description": "Saved frame (cell) number, as render_frames numbers it. For a playback frame, use its cell value from inspect_character.",
 					"minimum": 0
 				},
 				"name": {
@@ -2672,7 +2672,7 @@
 				},
 				"frame": {
 					"type": "integer",
-					"description": "Zero-based index into the source clip's playback array. Default 0.",
+					"description": "Saved frame (cell) number of the source clip, as render_frames numbers it. For a playback frame, use its cell value from inspect_character. Default: the cell of the clip's first playback frame.",
 					"minimum": 0
 				},
 				"dryRun": {
