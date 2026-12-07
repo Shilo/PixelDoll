@@ -49,16 +49,16 @@ test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 
 test('the instructions point to the overview for everything that is only in Studio', () => {
 	expect(instructions).toMatch(/pixeldoll_overview lists it as studioOnly/);
-	expect(STUDIO_ONLY.length).toBeGreaterThan(5);
+	// The list shrinks as Studio features gain tools; the instructions must still point to it while any remain.
+	expect(STUDIO_ONLY.length).toBeGreaterThan(0);
 });
 
 test('every dry run says it submits nothing, names remote checks and lists Studio-only work', () => {
 	// Each dry run lists only the Studio-only work its kind could be mistaken for.
 	expect(modelGuidance('character', {}, false, {})).not.toHaveProperty('studioOnly');
-	// Paid-attempt review and queue resume now have tools (review_paid_attempt, resume_queue).
-	expect(modelGuidance('equipment', {}, false, {}).studioOnly).toEqual([
-		expect.stringContaining('Hand edits of frames')
-	]);
+	// Paid-attempt review, queue resume and frame edits now have tools (review_paid_attempt, resume_queue,
+	// edit_frame_pixels).
+	expect(modelGuidance('equipment', {}, false, {})).not.toHaveProperty('studioOnly');
 	expect(modelGuidance('move', {}, false, {}).studioOnly).toContainEqual(
 		expect.stringContaining('Queueing a paid Move behind running work')
 	);

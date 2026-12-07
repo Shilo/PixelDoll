@@ -46,13 +46,13 @@ type SavedZip = Awaited<ReturnType<typeof saveArtifact>> & {
 	replayed?: boolean;
 };
 
-function zipPicker(signal: AbortSignal, clientName?: string) {
+export function zipPicker(signal: AbortSignal, clientName?: string) {
 	const picker = savePicker();
 	return (artifact: ZipArtifact) =>
 		saveArtifact(picker, { ...artifact, kind: 'zip' }, signal, clientName);
 }
 
-async function confirmedZip(
+export async function confirmedZip(
 	write: (artifact: ZipArtifact) => Promise<SavedZip>,
 	scope: Record<string, string>,
 	signal: AbortSignal,

@@ -19,7 +19,10 @@ const desktopOnly = new Set([
 	'restore_library_backup',
 	'export_library_backup',
 	'export_item',
-	'export_move'
+	'export_move',
+	'export_direction_version',
+	'export_frames',
+	'replace_frames'
 ]);
 
 const sessionControls = new Set([
@@ -135,7 +138,8 @@ function canUseIntakeFolder(nativeImport: boolean) {
 }
 
 function canDiscover(name: string, nativeImport = false) {
-	if (name === 'inspect_local_character_zip') return canUseIntakeFolder(nativeImport);
+	if (name === 'inspect_local_character_zip' || name === 'replace_frames')
+		return canUseIntakeFolder(nativeImport);
 	if (folderPublishTools.has(name)) return supportsFolderPublishing();
 	return true;
 }

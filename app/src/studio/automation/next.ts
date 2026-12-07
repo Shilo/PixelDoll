@@ -94,6 +94,20 @@ const WARDROBE_EDITS = new Set([
 	'randomize_look'
 ]);
 
+/** Free frame, pixel and rig edits (frameTools.ts). */
+const FRAME_EDITS = new Set([
+	'adjust_frame',
+	'edit_character_directions',
+	'export_direction_version',
+	'export_frames',
+	'replace_frames',
+	'restore_frames',
+	'read_frame_pixels',
+	'edit_frame_pixels',
+	'edit_rig_joints',
+	'mark_body_fit_compatible'
+]);
+
 function show(characterId: string | undefined, extra: Data = {}): NextStep {
 	return {
 		tool: 'render_frames',
@@ -810,6 +824,93 @@ function trashSteps(tool: string, data: Data, characterId: string | undefined): 
 			: [];
 }
 
+/** Frame edits: a dry run or read leads to the same edit with its revision, and a saved edit to a render of it. */
+function frameSteps(tool: string, input: Data, data: Data, characterId: string): NextStep[] {
+	const clip = str(data.clipId) ?? str(input.clipId);
+	const direction = str(data.direction) ?? str(input.direction);
+	const shown = show(characterId, {
+		...(clip ? { clipId: clip } : {}),
+		...(direction ? { directions: [direction] } : {})
+	});
+	const revision = str(data.revision);
+	if (input.dryRun === true && revision) {
+		const { dryRun: _dryRun, ...rest } = input;
+		const consent =
+			tool === 'adjust_frame' && Array.isArray(data.cuts) && data.cuts.length
+				? ' Add acceptCrop true only if the user agrees to cut the art in cuts.'
+				: tool === 'edit_character_directions'
+					? ' Add fits the user chose, and confirmRemoval true only if the user agrees to lose removed or nowMirrored drawn art.'
+					: '';
+		return [
+			{
+				tool,
+				why: `Apply what this dry run reviewed (free, undoable).${consent}`,
+				args: {
+					...rest,
+					expectedRevision: revision,
+					...(str(data.archiveSha256) ? { archiveSha256: data.archiveSha256! } : {})
+				}
+			}
+		];
+	}
+	if (tool === 'mark_body_fit_compatible' && input.dryRun === true)
+		return [
+			{
+				tool,
+				why: 'Confirm only if the item looks right on this frame.',
+				args: { ...input, dryRun: false }
+			}
+		];
+	if (tool === 'read_frame_pixels' && revision) {
+		const at = {
+			characterId,
+			...(clip ? { clipId: clip } : {}),
+			...(direction ? { direction } : {}),
+			...(typeof data.frame === 'number' ? { frame: data.frame } : {}),
+			expectedRevision: revision
+		};
+		return [
+			...(data.editable === true
+				? [
+						{
+							tool: 'edit_frame_pixels',
+							why: 'Change pixels or shift this layer. Add pixels (x, y in this layer, palette colors) or shift.',
+							args: {
+								...at,
+								...(str(data.itemId) ? { itemId: data.itemId! } : {}),
+								...(str(data.layer) ? { layer: data.layer! } : {})
+							}
+						}
+					]
+				: []),
+			...(isData(data.joints)
+				? [
+						{
+							tool: 'edit_rig_joints',
+							why: 'Move joints of this body frame. Add joints.',
+							args: at
+						}
+					]
+				: [])
+		];
+	}
+	if (tool === 'export_frames')
+		return [
+			{
+				tool: 'replace_frames',
+				why: 'After the edited ZIP is in the approved import folder: add fileName and review it.',
+				args: {
+					characterId,
+					...(str(input.itemId) ? { itemId: input.itemId! } : {}),
+					...(clip ? { clipId: clip } : {}),
+					dryRun: true
+				}
+			}
+		];
+	if (tool === 'edit_character_directions' && input.dryRun !== true) return [show(characterId)];
+	return input.dryRun === true || tool === 'export_direction_version' ? [] : [shown];
+}
+
 export function nextSteps(
 	tool: string,
 	input: Data,
@@ -1001,6 +1102,7 @@ export function nextSteps(
 				? show(characterId, { playRole: input.role! })
 				: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
 		];
+	else if (FRAME_EDITS.has(tool) && characterId) steps = frameSteps(tool, input, data, characterId);
 	else if ((tool === 'set_outfit' || tool === 'apply_outfit') && characterId)
 		steps = [
 			show(characterId),
