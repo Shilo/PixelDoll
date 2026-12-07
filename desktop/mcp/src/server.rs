@@ -321,7 +321,9 @@ fn decode_reply(value: serde_json::Value, input: Option<&CallInput>) -> Result<R
     } = serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
     let allowed = |params: &ElicitRequestParams| match params {
         ElicitRequestParams::FormElicitationParams { .. } => modes.contains(&ElicitMode::Form),
-        ElicitRequestParams::UrlElicitationParams { .. } => modes.contains(&ElicitMode::Url),
+        ElicitRequestParams::UrlElicitationParams { url, .. } => {
+            modes.contains(&ElicitMode::Url) && is_own_page(url)
+        }
         _ => false,
     };
     if uuid::Uuid::parse_str(&continuation).is_err()
@@ -339,6 +341,28 @@ fn decode_reply(value: serde_json::Value, input: Option<&CallInput>) -> Result<R
         return Err(BridgeError::InvalidMessage);
     }
     Ok(Reply::Input(continuation, requests))
+}
+
+/// A URL question may open only the Desktop shell's own one-time page: `http://127.0.0.1:<port>/k|s/<ticket>`. So
+/// even a compromised renderer cannot send the user to another site through the AI app.
+fn is_own_page(url: &str) -> bool {
+    let Some((port, path)) = url
+        .strip_prefix("http://127.0.0.1:")
+        .and_then(|rest| rest.split_once('/'))
+    else {
+        return false;
+    };
+    let Some((kind, ticket)) = path.split_once('/') else {
+        return false;
+    };
+    !port.starts_with('0')
+        && port.bytes().all(|byte| byte.is_ascii_digit())
+        && port.parse::<u16>().is_ok()
+        && matches!(kind, "k" | "s")
+        && ticket.len() == 64
+        && ticket
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn decode_result(value: serde_json::Value) -> Result<CallToolResult, BridgeError> {
@@ -787,6 +811,66 @@ mod tests {
             decode_reply(extra, Some(&form)),
             Err(BridgeError::InvalidMessage)
         ));
+    }
+
+    #[test]
+    fn url_questions_open_only_the_shells_own_pages() {
+        let ticket = "0123456789abcdef".repeat(4);
+        let asked = |url: &str| {
+            json!({ "inputRequired": {
+                "continuation": uuid::Uuid::new_v4().to_string(),
+                "requests": { "key": {
+                    "mode": "url",
+                    "message": "PixelDoll: Claude asks you to connect PixelLab.",
+                    "url": url,
+                    "elicitationId": uuid::Uuid::new_v4().to_string()
+                } }
+            } })
+        };
+        let url = CallInput {
+            modes: vec![ElicitMode::Form, ElicitMode::Url],
+            client: None,
+            resume: None,
+        };
+        let form_only = CallInput {
+            modes: vec![ElicitMode::Form],
+            ..url.clone()
+        };
+        for own in [
+            format!("http://127.0.0.1:49152/k/{ticket}"),
+            format!("http://127.0.0.1:8/s/{ticket}"),
+        ] {
+            assert!(matches!(
+                decode_reply(asked(&own), Some(&url)),
+                Ok(Reply::Input(..))
+            ));
+            assert!(matches!(
+                decode_reply(asked(&own), Some(&form_only)),
+                Err(BridgeError::InvalidMessage)
+            ));
+        }
+        for foreign in [
+            format!("https://pixeldoll.app/k/{ticket}"),
+            format!("http://localhost:49152/k/{ticket}"),
+            format!("http://127.0.0.1/k/{ticket}"),
+            format!("http://127.0.0.1:+80/k/{ticket}"),
+            format!("http://127.0.0.1:080/k/{ticket}"),
+            format!("http://127.0.0.1:70000/k/{ticket}"),
+            format!("http://127.0.0.1:49152/x/{ticket}"),
+            format!("http://127.0.0.1:49152/k/{ticket}/"),
+            format!("http://127.0.0.1:49152/k/{ticket}?key=x"),
+            format!("http://127.0.0.1:49152/k/{}", ticket.to_uppercase()),
+            "http://127.0.0.1:49152/k/short".to_owned(),
+            format!("http://127.0.0.1:49152@evil.example/k/{ticket}"),
+        ] {
+            assert!(
+                matches!(
+                    decode_reply(asked(&foreign), Some(&url)),
+                    Err(BridgeError::InvalidMessage)
+                ),
+                "{foreign}"
+            );
+        }
     }
 
     #[test]

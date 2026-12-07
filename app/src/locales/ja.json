@@ -4549,7 +4549,16 @@
 		"vsCodeLocalLabel": "VS Code（ローカル実行環境）",
 		"signInTitle": "AIアプリにサインインを開始させますか？",
 		"signInScope": "{app} がサインインページを開こうとしています。アカウントはそこで選び、{app} がパスワードやサインイン情報を見ることはありません。",
-		"signInAllow": "続ける"
+		"signInAllow": "続ける",
+		"keyPage": {
+			"message": "{app} が PixelLab アカウントの接続を求めています。このコンピューターで開く PixelDoll のページにキーを貼り付けてください。{app} からキーは見えません。",
+			"messageReplace": "{app} が PixelLab キーの置き換えを求めています。このコンピューターで開く PixelDoll のページに新しいキーを貼り付けてください。{app} からキーは見えません。",
+			"connected": "PixelLab に接続しました。このタブを閉じて {app} に戻れます。",
+			"busy": "PixelDoll で有料の処理が始まったため、キーは置き換えられませんでした。完了してからもう一度お試しください。",
+			"locked": "試行回数が多すぎます。{app} にもう一度始めるよう依頼してください。",
+			"undelivered": "PixelDoll がキーを受け取れませんでした。PixelDoll が起動していることを確認して、もう一度お試しください。",
+			"ended": "このリクエストは終了しました。{app} にもう一度始めるよう依頼してください。"
+		}
 	},
 	"github": {
 		"walkChanged": "選択した歩行アニメーションは利用できなくなりました。更新後のエクスポートを確認してください。",

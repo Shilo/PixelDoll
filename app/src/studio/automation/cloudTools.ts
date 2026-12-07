@@ -6,7 +6,7 @@
 import { get as readStore } from 'svelte/store';
 import { t } from 'svelte-whisper';
 import { message } from '../../lib/message.ts';
-import { displayDate } from '../../lib/i18n.ts';
+import { displayDate, displayNestedMessage } from '../../lib/i18n.ts';
 import { sha256 } from '../../lib/image/hash.ts';
 import { syncConfigured } from '../../lib/sync/config.ts';
 import { signInConfigured, type SignInProvider } from '../../lib/sync/auth/auth.ts';
@@ -24,9 +24,11 @@ import { clearCloudSignInRecovery } from '../cloudSyncAttention.svelte.ts';
 import { refreshRecentlyDeleted, store, updateBlocker } from '../state.svelte.ts';
 import { recoveredName } from '../cloudRecoveryName.ts';
 import { ready } from './activity.ts';
+import type { CallContext } from './callContext.ts';
 import {
 	AgentError,
 	checkAbort,
+	cleanClientName,
 	type Json,
 	type ToolHandler,
 	type ToolResult
@@ -321,6 +323,12 @@ const connect_cloud_sync: ToolHandler = async (
 	// Desktop opens the system browser and keeps this page; a browser tab leaves for the sign-in page.
 	const reloads = !isDesktop();
 	if (reloads) reloadRefusal();
+	else {
+		const pages = await import('../../desktop/hostPages.ts');
+		const context = await pages.pageRoute(signal);
+		const ended = context && (await signInOnPage(context, sync, provider, clientName, signal));
+		if (ended) return signInResult(provider, ended);
+	}
 	await confirmIrreversible(
 		message(reloads ? 'desktop.syncPurpose.connectReload' : 'desktop.syncPurpose.connect', {
 			provider: PROVIDER_NAMES[provider]
@@ -368,6 +376,66 @@ const connect_cloud_sync: ToolHandler = async (
 	} finally {
 		signal.removeEventListener('abort', stop);
 	}
+	return signInResult(provider, ended);
+};
+
+type Sync = typeof import('../../lib/sync/client.ts');
+type SignInOutcome = Awaited<ReturnType<Sync['nextSignIn']>>;
+
+/** Desktop, with an AI app that opens URLs: the AI app opens PixelDoll's one-time launcher on this computer, which
+ *  sends the system browser to the provider's consent page; the sign-in returns through pixeldoll://oauth without
+ *  PixelDoll's window. The AI app's question names it and the purpose, as the window's sign-in approval does, and the
+ *  provider's consent page is where the user decides. Undefined when the AI app could not open it, so the window asks. */
+async function signInOnPage(
+	context: CallContext,
+	sync: Sync,
+	provider: SignInProvider,
+	clientName: string | undefined,
+	signal: AbortSignal
+): Promise<SignInOutcome | undefined> {
+	const pages = await import('../../desktop/hostPages.ts');
+	const { questionText, requesterName } = await import('./paid/hostForms.ts');
+	const waiting = new AbortController();
+	const stop = () => waiting.abort(signal.reason);
+	signal.addEventListener('abort', stop, { once: true });
+	const outcome = sync.nextSignIn(waiting.signal);
+	// This wait ends with an abort whenever the page route does not finish, which is not the failure to report.
+	outcome.catch(() => {});
+	let ticket: string | undefined;
+	try {
+		clearCloudSignInRecovery();
+		const page = await pages.openSignInPage(await sync.signInLink(provider));
+		ticket = page.ticket;
+		const app = requesterName(cleanClientName(clientName) ?? 'AI app');
+		const opened = await pages.askToOpen(
+			context,
+			questionText([
+				t('desktop.signInTitle'),
+				t('desktop.requestFrom', { app }),
+				displayNestedMessage(
+					message('desktop.syncPurpose.connect', { provider: PROVIDER_NAMES[provider] })
+				),
+				t('desktop.signInScope', { app })
+			]),
+			page.url,
+			signal
+		);
+		if (opened === 'window') {
+			waiting.abort();
+			return undefined;
+		}
+		return await outcome;
+	} catch (error) {
+		waiting.abort();
+		checkAbort(signal);
+		throw error;
+	} finally {
+		signal.removeEventListener('abort', stop);
+		if (ticket) pages.closePage(ticket);
+	}
+}
+
+function signInResult(provider: SignInProvider, ended: SignInOutcome): ToolResult {
 	if ('connected' in ended) return { data: { provider, outcome: 'connected' } };
 	if ('declined' in ended)
 		throw new AgentError(
@@ -378,7 +446,7 @@ const connect_cloud_sync: ToolHandler = async (
 		`The sign-in did not finish: ${plain(ended.failed, 200)} Call get_sync_status.`,
 		'not_ready'
 	);
-};
+}
 
 /** Where the cloud copy is, as the user's own prompt names it. Only PixelDoll shows it: no result carries the email. */
 function destinationOf(state: CloudState) {

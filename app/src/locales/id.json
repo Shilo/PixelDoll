@@ -4549,7 +4549,16 @@
 		"vsCodeLocalLabel": "VS Code (lingkungan lokal)",
 		"signInTitle": "Izinkan aplikasi AI memulai proses masuk?",
 		"signInScope": "{app} meminta untuk membuka halaman masuk. Kamu memilih akunnya di sana, dan {app} tidak pernah melihat kata sandi atau sesi masukmu.",
-		"signInAllow": "Lanjutkan"
+		"signInAllow": "Lanjutkan",
+		"keyPage": {
+			"message": "{app} meminta Anda menghubungkan akun PixelLab. Tempel kunci Anda di halaman PixelDoll yang terbuka di komputer ini. {app} tidak melihatnya.",
+			"messageReplace": "{app} meminta Anda mengganti kunci PixelLab. Tempel kunci baru di halaman PixelDoll yang terbuka di komputer ini. {app} tidak melihatnya.",
+			"connected": "PixelLab sudah terhubung. Anda dapat menutup tab ini dan kembali ke {app}.",
+			"busy": "Pekerjaan berbayar dimulai di PixelDoll, jadi kunci tidak diganti. Coba lagi setelah selesai.",
+			"locked": "Terlalu banyak percobaan. Minta {app} untuk memulai lagi.",
+			"undelivered": "PixelDoll tidak menerima kunci. Pastikan PixelDoll berjalan, lalu coba lagi.",
+			"ended": "Permintaan ini sudah berakhir. Minta {app} untuk memulai lagi."
+		}
 	},
 	"github": {
 		"walkChanged": "Animasi berjalan yang dipilih tidak lagi tersedia. Tinjau ekspor yang diperbarui.",

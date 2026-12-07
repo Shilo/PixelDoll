@@ -9,11 +9,25 @@ import type { Approval } from './approval.ts';
 const isolate = (text: string) =>
 	String.fromCodePoint(0x2068) + text + String.fromCodePoint(0x2069);
 
+/** PixelDoll's own text for a question in the AI app, prefixed so the user sees who asks. */
+export const questionText = (lines: string[]) =>
+	['PixelDoll: ' + lines[0], ...lines.slice(1)].join('\n');
+
+/** The AI app's cleaned name for PixelDoll's text, isolated so it cannot reorder the line around it. */
+export function requesterName(clientLabel: string | undefined) {
+	const requester = clientLabel?.trim();
+	return requester && requester !== 'AI app' ? isolate(requester) : t('desktop.genericRequester');
+}
+
+/** The AI app's own words, quoted and labeled as its purpose. */
+export const quotedPurpose = (purpose: string) =>
+	`${t('desktop.purposeProvided')}: “${isolate(purpose)}”`;
+
 /** A yes-or-no form whose message is PixelDoll's own text, prefixed so the user sees who asks. */
 export function confirmForm(lines: string[], title: string): FormQuestion {
 	return {
 		mode: 'form',
-		message: ['PixelDoll: ' + lines[0], ...lines.slice(1)].join('\n'),
+		message: questionText(lines),
 		requestedSchema: {
 			type: 'object',
 			required: [APPROVE_FIELD],
@@ -23,9 +37,7 @@ export function confirmForm(lines: string[], title: string): FormQuestion {
 }
 
 export function approvalForm(approval: Approval): FormQuestion {
-	const requester = approval.clientLabel?.trim();
-	const app =
-		requester && requester !== 'AI app' ? isolate(requester) : t('desktop.genericRequester');
+	const app = requesterName(approval.clientLabel);
 	const purpose = displayNestedMessage(approval.purpose);
 	if (approval.kind)
 		return confirmForm(
@@ -47,7 +59,7 @@ export function approvalForm(approval: Approval): FormQuestion {
 		[
 			t(approval.singleUse ? 'desktop.approveRequestTitle' : 'desktop.approveTitle'),
 			t('desktop.requestFrom', { app }),
-			`${t('desktop.purposeProvided')}: “${isolate(purpose)}”`,
+			quotedPurpose(purpose),
 			...(approval.singleUse ? [] : [t('desktop.budgetScope', { app })]),
 			...(approval.carried
 				? [t('desktop.budgetCarried', { app, gens: formatNumber(approval.carried) })]

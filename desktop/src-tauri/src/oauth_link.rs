@@ -92,7 +92,13 @@ pub fn receive(app: &AppHandle, urls: &[Url]) {
         .0
         .lock()
         .unwrap_or_else(|poison| poison.into_inner()) = Some(query);
-    crate::reopen(app);
+    // A sign-in an AI app's user started from a PixelDoll page finishes without bringing the window forward.
+    if !app
+        .try_state::<crate::loopback::Loopback>()
+        .is_some_and(|pages| pages.take_quiet_sign_in())
+    {
+        crate::reopen(app);
+    }
     if let Err(error) = app.emit_to(EventTarget::webview(crate::MAIN), EVENT, ()) {
         eprintln!("PixelDoll sign-in handoff: {error}");
     }
