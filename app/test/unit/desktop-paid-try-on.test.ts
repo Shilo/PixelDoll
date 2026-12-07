@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { shopCandidateKey } from '../../src/lib/store/shop-batches.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { characterReference } from '../../src/studio/characterConfig.ts';
 import {
 	answerApproval,
 	subscribeApproval,
@@ -284,7 +285,11 @@ test('a reference ZIP is sized to the look, priced with a reference and bound in
 	const referenceZip = { fileName: 'hood.zip', archiveSha256: 'a'.repeat(64) };
 	const plain = await tryOn({ dryRun: true });
 	const result = await tryOn({ dryRun: true, referenceZip });
-	expect(fixture.referenceFile).toHaveBeenCalledWith(referenceZip, expect.any(AbortSignal));
+	expect(fixture.referenceFile).toHaveBeenCalledWith(
+		referenceZip,
+		characterReference.v3.max,
+		expect.any(AbortSignal)
+	);
 	expect(fixture.readReference).toHaveBeenCalledWith(file, { width: 48, height: 40 }, false);
 	expect(fixture.quote).toHaveBeenCalledWith('head', 1, true, 'automatic');
 	expect(result.data).toMatchObject({ reference: { width: 30, height: 40 } });
