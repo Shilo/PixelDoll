@@ -3,6 +3,10 @@
 // folders, Cloud Sync or Developer mode, so an agent cannot widen its own authority. They live outside Studio history:
 // set them back or use reset_preferences.
 import { get as readStore } from 'svelte/store';
+import { getLocales } from 'svelte-whisper';
+import { languagePreference, selectLanguage } from '../../lib/i18n.ts';
+import { repository } from '../../lib/repository.ts';
+import { ISSUE_TEMPLATE } from '../../lib/report/report.ts';
 import { app, refreshBalance } from '../../lib/app.svelte.ts';
 import { accountTier, approxUsd, paysWithCredits } from '../../lib/pixellab/plans.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
@@ -35,16 +39,25 @@ import {
 } from '../settingsDefaults.svelte.ts';
 import { resetSettings, type ResetScope } from '../resetSettings.ts';
 import { promptSuggestionDefaults, type SuggestionListKey } from '../promptSuggestionDefaults.ts';
-import { addSuggestion, deleteSuggestion } from '../promptSuggestions.ts';
+import {
+	addSuggestion,
+	deleteSuggestion,
+	editSuggestion,
+	moveSuggestion
+} from '../promptSuggestions.ts';
 import {
 	defaultSuggestions,
 	promptSuggestions,
 	resetAllSuggestions,
+	resetSuggestionLists,
 	updateSuggestions
 } from '../promptSuggestions.svelte.ts';
+import { panelSettings, setPanelSettings } from '../experience/panelSettings.svelte.ts';
+import { showTipsAgain, tipsEnabled } from '../tips/tips.svelte.ts';
 import { applyRiderPose } from '../mountPreview.ts';
 import { openSettings, openSettingsAccount } from '../settingsNavigation.svelte.ts';
 import { jobProblem, problemReport } from '../report.svelte.ts';
+import { recentProblems } from '../shownProblems.ts';
 import { reportText, reportUrl } from '../../lib/report/report.ts';
 import { doc, isDemo, refreshShared, setTheme, showFrame, store, ui } from '../state.svelte.ts';
 import {
@@ -64,7 +77,8 @@ import {
 	checkAbort,
 	notOpenCharacter,
 	type Json,
-	type ToolHandler
+	type ToolHandler,
+	type ToolResult
 } from './contract.ts';
 
 // ---------- preferences ----------
@@ -200,6 +214,25 @@ const PREFERENCES: Record<string, Preference> = {
 		read: () => ui.theme,
 		write: (value) => setTheme(oneOf('general.theme', value, ['dark', 'light']) as 'dark')
 	},
+	'general.language': {
+		// auto follows the browser's language, as Studio's Automatic choice does.
+		read: () => readStore(languagePreference) ?? 'auto',
+		write: (value) => {
+			const id = oneOf('general.language', value, ['auto', ...getLocales()]) as string;
+			return selectLanguage(id === 'auto' ? undefined : id);
+		}
+	},
+	'general.panelSide': {
+		read: () => panelSettings.side,
+		write: (value) =>
+			setPanelSettings({
+				side: oneOf('general.panelSide', value, ['left', 'right']) as 'left'
+			})
+	},
+	'general.panelAutoHide': {
+		read: () => panelSettings.autoHide,
+		write: (value) => setPanelSettings({ autoHide: flag('general.panelAutoHide', value) })
+	},
 	'audio.muted': audio('audio.muted', 'muted'),
 	'audio.musicMuted': audio('audio.musicMuted', 'musicMuted'),
 	'audio.music': audio('audio.music', 'music'),
@@ -209,28 +242,31 @@ const PREFERENCES: Record<string, Preference> = {
 
 const SUGGESTION_LISTS = Object.keys(promptSuggestionDefaults) as SuggestionListKey[];
 
-/** promptSuggestions.add {list, prompt, title?} or promptSuggestions.remove {list, id}: the Studio editor's own edits. */
-function editSuggestions(key: string, value: Value) {
-	const entry = (value ?? {}) as Record<string, Value>;
-	const list = oneOf(`${key} list`, entry.list, SUGGESTION_LISTS) as SuggestionListKey;
-	if (key === 'promptSuggestions.add') {
-		const prompt = typeof entry.prompt === 'string' ? entry.prompt.trim() : '';
-		if (!prompt || prompt.length > 2000)
-			throw new AgentError('promptSuggestions.add needs a prompt of up to 2000 characters.');
-		const title = typeof entry.title === 'string' ? entry.title.slice(0, 80) : '';
-		return updateSuggestions(list, (current) =>
-			addSuggestion(current, { id: `u_${crypto.randomUUID()}`, title, prompt })
-		);
-	}
-	const id = entry.id;
+const suggestionsOf = (list: SuggestionListKey) =>
+	promptSuggestions(list).map(({ id, title, prompt }) => ({ id, title, prompt }));
+
+/** One suggestion the agent named, from the list as Studio shows it. */
+function suggestionIn(list: SuggestionListKey, id: unknown) {
 	if (typeof id !== 'string' || !promptSuggestions(list).some((entry) => entry.id === id))
-		throw new AgentError(`No suggestion "${String(id)}" in ${list}. get_preferences shows them.`);
-	return updateSuggestions(list, (current) =>
-		deleteSuggestion(current, defaultSuggestions(list), id)
-	);
+		throw new AgentError(
+			`No suggestion "${String(id)}" in ${list}. get_preferences promptSuggestions lists them.`,
+			'not_found'
+		);
+	return id;
 }
 
-const SUGGESTION_EDITS = ['promptSuggestions.add', 'promptSuggestions.remove'];
+const text = (value: unknown, max: number) =>
+	typeof value === 'string' ? value.slice(0, max) : '';
+
+/** Actions set_preferences runs instead of storing a value. */
+const ACTIONS: Record<string, (value: Value) => boolean> = {
+	'tips.showAgain'(value) {
+		if (value !== true) throw new AgentError('tips.showAgain takes true.');
+		if (!tipsEnabled) throw new AgentError('A workspace copy shows no tips.', 'unsupported');
+		showTipsAgain();
+		return true;
+	}
+};
 
 function writable() {
 	if (workspaceCopy)
@@ -381,10 +417,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 			return {
 				data: {
 					promptSuggestions: Object.fromEntries(
-						SUGGESTION_LISTS.map((list) => [
-							list,
-							promptSuggestions(list).map(({ id, title, prompt }) => ({ id, title, prompt }))
-						])
+						SUGGESTION_LISTS.map((list) => [list, suggestionsOf(list)])
 					)
 				}
 			};
@@ -400,7 +433,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 		if (!changes.length) throw new AgentError('Give at least one preference in values.');
 		const unknown = changes
 			.map(([key]) => key)
-			.filter((key) => !Object.hasOwn(PREFERENCES, key) && !SUGGESTION_EDITS.includes(key));
+			.filter((key) => !Object.hasOwn(PREFERENCES, key) && !Object.hasOwn(ACTIONS, key));
 		if (unknown.length)
 			throw new AgentError(
 				`Not a preference an AI app may change: ${unknown.join(', ')}. get_preferences lists them; credentials, AI app access, spending, folders, Cloud Sync and Developer mode stay with the user.`,
@@ -409,8 +442,8 @@ export const settingsTools: Record<string, ToolHandler> = {
 		const unsaved: string[] = [];
 		for (const [key, value] of changes) {
 			checkAbort(signal);
-			const saved = SUGGESTION_EDITS.includes(key)
-				? editSuggestions(key, value)
+			const saved = Object.hasOwn(ACTIONS, key)
+				? ACTIONS[key](value)
 				: await PREFERENCES[key].write(value);
 			if (!saved) unsaved.push(key);
 		}
@@ -426,15 +459,84 @@ export const settingsTools: Record<string, ToolHandler> = {
 			}
 		};
 	},
+	/** The Studio suggestions editor's own edits, on one list. */
+	async edit_prompt_suggestions(args, signal) {
+		await ready(signal);
+		writable();
+		const list = args.list as SuggestionListKey;
+		const defaults = defaultSuggestions(list);
+		let saved: boolean;
+		switch (args.action) {
+			case 'add': {
+				const prompt = text(args.prompt, 2000).trim();
+				if (!prompt) throw new AgentError('add needs a prompt.');
+				saved = updateSuggestions(list, (current) =>
+					addSuggestion(current, {
+						id: `u_${crypto.randomUUID()}`,
+						title: text(args.title, 80),
+						prompt
+					})
+				);
+				break;
+			}
+			case 'edit': {
+				const id = suggestionIn(list, args.id);
+				if (args.prompt === undefined && args.title === undefined)
+					throw new AgentError('edit needs a prompt or a title.');
+				// As in Studio, an empty field restores a built-in suggestion's own text; an added one needs a prompt.
+				if (
+					args.prompt !== undefined &&
+					!text(args.prompt, 2000).trim() &&
+					!defaults.some((entry) => entry.id === id)
+				)
+					throw new AgentError('A suggestion you added needs a prompt. Remove it instead.');
+				saved = updateSuggestions(list, (current) => {
+					let next = current;
+					if (args.title !== undefined)
+						next = editSuggestion(next, defaults, id, 'title', text(args.title, 80));
+					if (args.prompt !== undefined)
+						next = editSuggestion(next, defaults, id, 'prompt', text(args.prompt, 2000));
+					return next;
+				});
+				break;
+			}
+			case 'remove': {
+				const id = suggestionIn(list, args.id);
+				saved = updateSuggestions(list, (current) => deleteSuggestion(current, defaults, id));
+				break;
+			}
+			case 'move': {
+				const id = suggestionIn(list, args.id);
+				const position = args.position as number;
+				if (position >= promptSuggestions(list).length)
+					throw new AgentError(
+						`position must be below ${promptSuggestions(list).length}, the length of ${list}.`
+					);
+				saved = updateSuggestions(list, (current) =>
+					moveSuggestion(current, defaults, id, position)
+				);
+				break;
+			}
+			default:
+				saved = resetSuggestionLists([list]);
+		}
+		if (!saved)
+			throw new AgentError(
+				'The browser could not save the prompt suggestions, so nothing changed.',
+				'failed'
+			);
+		return { data: { list, suggestions: suggestionsOf(list) } };
+	},
 	async reset_preferences(args, signal) {
 		await ready(signal);
 		writable();
 		const failed: string[] = [];
 		for (const section of args.sections as string[]) {
 			checkAbort(signal);
-			// General resets only the theme here: language and panel side are not an AI app's to change.
+			// General is Settings' own reset (theme, language, panel side) plus panel auto-hide, which this section holds.
 			if (section === 'general') {
-				if (!setTheme('dark')) failed.push(section);
+				const failures = await resetSettings('general');
+				if (failures.length || !setPanelSettings({ autoHide: true })) failed.push(section);
 			} else if (section === 'promptSuggestions') {
 				if (!resetAllSuggestions()) failed.push(section);
 			} else if ((await resetSettings(section as ResetScope)).length) failed.push(section);
@@ -504,28 +606,48 @@ export const settingsTools: Record<string, ToolHandler> = {
 			}
 		};
 	},
-	async get_problem_report(args, signal) {
+	async get_problem_report(args, signal): Promise<ToolResult> {
 		await ready(signal);
-		const id = String(args.activityId);
-		const record = queue
-			.snapshot()
-			.jobs.find(
-				(job) =>
-					(job.id === id || job.activityScope === id) &&
-					(job.state === 'failed' || job.state === 'lost')
-			);
-		if (!record)
-			throw new AgentError(
-				`No failed PixelLab request for "${id}". get_activity lists failed work.`,
-				'not_found'
-			);
-		const report = problemReport(jobProblem(record));
-		return {
-			data: {
-				text: reportText(report),
-				issueUrl: reportUrl(report),
-				note: 'Safe to share: it holds no key, prompts or artwork. Only the user files the issue.'
-			}
-		};
+		const note =
+			'Safe to share: it holds no key, prompts or artwork. Only the user files the issue.';
+		if (args.activityId === undefined && args.problemId === undefined)
+			return {
+				data: {
+					// Studio's general Report a problem: a blank issue form the user fills in.
+					issueUrl: `${repository}/issues/new?template=${ISSUE_TEMPLATE}`,
+					recent: recentProblems().map(({ id, at, problem }) => ({
+						problemId: id,
+						at: new Date(at).toISOString(),
+						title: problemReport(problem).title
+					})),
+					note: 'recent lists the problems Studio showed a Report button for in this tab, newest first. Pass problemId for its report.'
+				}
+			};
+		let report;
+		if (args.problemId !== undefined) {
+			const shown = recentProblems().find(({ id }) => id === args.problemId);
+			if (!shown)
+				throw new AgentError(
+					`No recent problem "${String(args.problemId)}". get_problem_report without arguments lists them.`,
+					'not_found'
+				);
+			report = problemReport(shown.problem);
+		} else {
+			const id = String(args.activityId);
+			const record = queue
+				.snapshot()
+				.jobs.find(
+					(job) =>
+						(job.id === id || job.activityScope === id) &&
+						(job.state === 'failed' || job.state === 'lost')
+				);
+			if (!record)
+				throw new AgentError(
+					`No failed PixelLab request for "${id}". get_activity lists failed work.`,
+					'not_found'
+				);
+			report = problemReport(jobProblem(record));
+		}
+		return { data: { text: reportText(report), issueUrl: reportUrl(report), note } };
 	}
 };

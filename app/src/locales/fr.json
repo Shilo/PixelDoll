@@ -4572,6 +4572,7 @@
 		"artifactChooseLocation": "Choisir où enregistrer",
 		"artifactRecovery": "Ce fichier ZIP contient uniquement les images récupérées.",
 		"purposeProvided": "Motif indiqué par le demandeur",
+		"clearActivityPurpose": "Effacer de l’Activité sur cet appareil les tâches terminées, avec leurs images. Leurs relevés de coût sont supprimés ; le travail en cours et les tâches encore utilisées par des brouillons restent.",
 		"generationPurpose": {
 			"setup": "Configurer le rig de « {character} »",
 			"character": "Créer le personnage « {character} »",

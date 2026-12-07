@@ -16,7 +16,11 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: []
 	},
 	{
-		text: 'The user connects PixelLab and Cloud Sync, grants AI app access and links project folders; open_studio shows them where. Disconnecting, rebuilding or deleting the cloud copy is only in Studio.',
+		text: 'The user connects PixelLab and Cloud Sync and grants AI app access; open_studio shows them where. Disconnecting, rebuilding or deleting the cloud copy is only in Studio.',
+		kinds: []
+	},
+	{
+		text: 'Deleting all local work (Settings > Library) is only in Studio, on purpose: it permanently removes the whole library on this device.',
 		kinds: []
 	}
 ];

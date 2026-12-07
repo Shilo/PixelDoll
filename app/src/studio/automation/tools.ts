@@ -22,8 +22,17 @@ export type { Json, ToolResult } from './contract.ts';
 
 const line = serial();
 
+/** Tools whose purpose is to reload Studio, so they never hold off that reload as unfinished agent work. */
+const RELOADS_STUDIO = new Set(['install_app_update']);
+
 /** Tools that save a file through the approved export folder or the picker. */
-const SAVED_FILES = new Set(['export_character', 'export_item', 'export_move', 'share_media']);
+const SAVED_FILES = new Set([
+	'export_character',
+	'export_item',
+	'export_move',
+	'share_media',
+	'export_original_generations'
+]);
 /** Every tool whose omitted delivery means the approved folder, else the picker. */
 const DELIVERS = new Set([...SAVED_FILES, 'export_frames', 'export_direction_version']);
 
@@ -35,6 +44,7 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 			return import('./pixelLabTools.ts').then(({ pixelLabTools }) => pixelLabTools[name]);
 		case 'get_project_folder':
 		case 'manage_project_folder':
+		case 'request_project_folder':
 			return import('./folderTools.ts').then(({ folderTools }) => folderTools[name]);
 		case 'get_sync_status':
 		case 'manage_sync':
@@ -65,7 +75,14 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'open_studio':
 		case 'set_view':
 		case 'get_problem_report':
+		case 'edit_prompt_suggestions':
 			return import('./settingsTools.ts').then(({ settingsTools }) => settingsTools[name]);
+		case 'request_folder_access':
+		case 'request_tab_handoff':
+		case 'clear_activity':
+		case 'get_release_notes':
+		case 'install_app_update':
+			return import('./appTools.ts').then(({ appTools }) => appTools[name]);
 		case 'adjust_frame':
 		case 'edit_character_directions':
 		case 'export_direction_version':
@@ -144,7 +161,9 @@ export async function callTool(
 	const run = async (signal: AbortSignal) => {
 		// Read-only tools may finish or receive a retryable error during a page reload.
 		const finish =
-			isDesktop() && tool.annotations.readOnlyHint !== true ? beginDesktopStudioWork() : undefined;
+			isDesktop() && tool.annotations.readOnlyHint !== true && !RELOADS_STUDIO.has(name)
+				? beginDesktopStudioWork()
+				: undefined;
 		try {
 			const result = await dispatchTool(
 				name,
@@ -231,7 +250,9 @@ async function dispatchTool(
 					? artifacts.exportMoveToDestination
 					: name === 'share_media'
 						? artifacts.saveShareMedia
-						: artifacts.exportCharacterToDestination;
+						: name === 'export_original_generations'
+							? artifacts.exportOriginalGenerations
+							: artifacts.exportCharacterToDestination;
 		return handler(input, signal, session, clientName);
 	}
 	const resolve = async () => {

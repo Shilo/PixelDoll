@@ -4457,6 +4457,7 @@
 		"artifactChooseLocation": "저장 위치 선택",
 		"artifactRecovery": "이 ZIP에는 복구된 이미지만 들어 있습니다.",
 		"purposeProvided": "요청자가 제공한 목적",
+		"clearActivityPurpose": "이 기기의 활동에서 완료된 작업과 그 이미지를 지웁니다. 비용 기록도 삭제됩니다. 진행 중인 작업과 초안이 아직 사용하는 작업은 남습니다.",
 		"generationPurpose": {
 			"setup": "“{character}”의 리그 설정",
 			"character": "캐릭터 ‘{character}’ 만들기",

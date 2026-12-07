@@ -8,6 +8,7 @@ import {
 	exportCharacterToDestination,
 	exportItemToDestination,
 	exportMoveToDestination,
+	exportOriginalGenerations,
 	saveShareMedia
 } from '../../src/studio/automation/artifactTools.ts';
 
@@ -23,6 +24,7 @@ const {
 	isDesktop,
 	listed,
 	missingCoverage,
+	originals,
 	ready,
 	view
 } = vi.hoisted(() => ({
@@ -37,6 +39,7 @@ const {
 	isDesktop: vi.fn(),
 	listed: vi.fn(),
 	missingCoverage: vi.fn(),
+	originals: vi.fn(),
 	ready: vi.fn(),
 	view: { project: null as Project | null, items: {} }
 }));
@@ -49,7 +52,8 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadItemZip: downloadItem,
 	downloadMoveZip: downloadMove,
 	downloadOutfitZip: downloadOutfit,
-	exportSource
+	exportSource,
+	originalGenerationsArchive: originals
 }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({
 	listed,
@@ -580,4 +584,33 @@ test('share saves a PNG sheet of every Move in every direction to the approved f
 	await expect(
 		saveShareMedia({ format: 'png', delivery: 'folder' }, new AbortController().signal)
 	).rejects.toMatchObject({ code: 'unsupported', message: expect.stringMatching(/picker/) });
+});
+
+test('original generations save to the approved folder, and say so when none are kept', async () => {
+	const features = { rendererFeatures: ['agent-export-folder', 'agent-export-replay'] };
+	const grant = { id: 'chosen-grant', name: 'Exports', ready: true };
+	const receipt = { filename: 'originals.zip', sizeBytes: 4, sha256: 'c'.repeat(64) };
+	const request = { delivery: 'folder', requestId: 'abc12345-67ab-4def-8012-123456789abc' };
+	const signal = new AbortController().signal;
+	originals.mockResolvedValueOnce({ bytes: archive.bytes, filename: 'originals.zip', without: 2 });
+	invoke
+		.mockResolvedValueOnce(features)
+		.mockResolvedValueOnce(grant)
+		.mockResolvedValueOnce(null)
+		.mockResolvedValueOnce(receipt);
+	expect((await exportOriginalGenerations(request, signal)).data).toMatchObject({
+		result: 'saved',
+		folder: 'Exports',
+		notIncluded: 2,
+		...receipt,
+		delivery: 'verified'
+	});
+	originals.mockResolvedValueOnce(null);
+	invoke.mockResolvedValueOnce(features).mockResolvedValueOnce(grant).mockResolvedValueOnce(null);
+	await expect(
+		exportOriginalGenerations(
+			{ ...request, requestId: 'abc12345-67ab-4def-8012-123456789abd' },
+			signal
+		)
+	).rejects.toMatchObject({ code: 'not_found' });
 });

@@ -437,7 +437,49 @@ export function downloadMoveZip(moveId: string, confirmed?: ScopedZipDelivery) {
 }
 
 /** Every raw result PixelLab returned for the saved characters, before PixelDoll processed it, as returned, with the
- *  requests that bought them. Only requests still kept in the jobs ledger on this device can be included. */
+ *  requests that bought them. Only requests still kept in the jobs ledger on this device can be included. Null when no
+ *  image is kept; `without` counts the results that could not be included. */
+export async function originalGenerationsArchive() {
+	const [{ planOrigins, originalsZip }, { zip }, db, { listProjects }, { readableRecord }] =
+		await Promise.all([
+			lazy(() => import('../lib/pixellab/originals.ts')),
+			lazy(() => import('../lib/store/zip.ts')),
+			lazy(() => import('../lib/store/db.ts')),
+			lazy(() => import('../lib/store/project.ts')),
+			lazy(() => import('../lib/pixellab/queue.ts'))
+		]);
+	const characters = (await listProjects()).map((record) => ({
+		name: record.manifest.name,
+		manifest: record.manifest
+	}));
+	const jobs = (await db.all<unknown>('jobs')).flatMap((row) => readableRecord(row) ?? []);
+	const plan = planOrigins(characters, jobs);
+	const blobs = new Map<string, Blob | undefined>();
+	const read = async (sha: string) => {
+		if (!blobs.has(sha))
+			try {
+				blobs.set(sha, await db.getBlob(sha));
+			} catch (e) {
+				console.error('original generation image', sha, e);
+				blobs.set(sha, undefined);
+			}
+		return blobs.get(sha);
+	};
+	const { entries, images, withoutImages } = await originalsZip(
+		plan,
+		(character, index) =>
+			`${String(index + 1).padStart(2, '0')}-${characterZipId(character.manifest)}`,
+		read
+	);
+	if (!images) return null;
+	const date = new Date().toISOString().slice(0, 10);
+	return {
+		bytes: await zip(entries),
+		filename: `pixeldoll-${date}-originals.zip`,
+		without: plan.withoutOriginals.length + withoutImages.length
+	};
+}
+
 export async function downloadOriginalGenerations() {
 	const key = 'originals';
 	if (pending.has(key)) return;
@@ -446,46 +488,14 @@ export async function downloadOriginalGenerations() {
 		pending: true
 	});
 	try {
-		const [{ planOrigins, originalsZip }, { zip }, db, { listProjects }, { readableRecord }] =
-			await Promise.all([
-				lazy(() => import('../lib/pixellab/originals.ts')),
-				lazy(() => import('../lib/store/zip.ts')),
-				lazy(() => import('../lib/store/db.ts')),
-				lazy(() => import('../lib/store/project.ts')),
-				lazy(() => import('../lib/pixellab/queue.ts'))
-			]);
-		const characters = (await listProjects()).map((record) => ({
-			name: record.manifest.name,
-			manifest: record.manifest
-		}));
-		const jobs = (await db.all<unknown>('jobs')).flatMap((row) => readableRecord(row) ?? []);
-		const plan = planOrigins(characters, jobs);
-		const blobs = new Map<string, Blob | undefined>();
-		const read = async (sha: string) => {
-			if (!blobs.has(sha))
-				try {
-					blobs.set(sha, await db.getBlob(sha));
-				} catch (e) {
-					console.error('original generation image', sha, e);
-					blobs.set(sha, undefined);
-				}
-			return blobs.get(sha);
-		};
-		const { entries, images, withoutImages } = await originalsZip(
-			plan,
-			(character, index) =>
-				`${String(index + 1).padStart(2, '0')}-${characterZipId(character.manifest)}`,
-			read
-		);
-		if (!images) {
+		const archive = await originalGenerationsArchive();
+		if (!archive) {
 			toast(message('librarySettings.originalsNone'), { tone: 'warning', report: false });
 			return;
 		}
-		const date = new Date().toISOString().slice(0, 10);
-		saveZip(await zip(entries), `pixeldoll-${date}-originals.zip`);
-		const without = plan.withoutOriginals.length + withoutImages.length;
-		if (without)
-			toast(message('librarySettings.originalsPartial', { count: without }), {
+		saveZip(archive.bytes, archive.filename);
+		if (archive.without)
+			toast(message('librarySettings.originalsPartial', { count: archive.without }), {
 				tone: 'warning',
 				report: false
 			});

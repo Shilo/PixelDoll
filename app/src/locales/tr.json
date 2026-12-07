@@ -4572,6 +4572,7 @@
 		"artifactChooseLocation": "Kaydetme konumunu seç",
 		"artifactRecovery": "Bu ZIP yalnızca kurtarılan görselleri içerir.",
 		"purposeProvided": "İstekte bulunanın belirttiği amaç",
+		"clearActivityPurpose": "Bu cihazdaki Etkinlik’ten tamamlanan işleri görselleriyle birlikte temizle. Maliyet kayıtları silinir; süren işler ve taslakların hâlâ kullandığı işler kalır.",
 		"generationPurpose": {
 			"setup": "“{character}” için iskeleti kur",
 			"character": "“{character}” karakterini oluştur",

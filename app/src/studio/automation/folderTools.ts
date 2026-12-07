@@ -1,6 +1,7 @@
 // An agent's inspection, preview, publish and management of the project folder the user linked for the open character.
-// The agent never picks a folder or asks for access (open_studio screen project-folder); replacing conflicting files and
-// unlinking need the user's approval in PixelDoll.
+// The agent never picks a folder: request_project_folder asks the user in PixelDoll, whose click opens the picker or the
+// browser's permission prompt. Replacing conflicting files and unlinking need the user's approval in PixelDoll.
+import { t } from 'svelte-whisper';
 import {
 	AgentError,
 	noOpenCharacter,
@@ -14,18 +15,21 @@ import { plain } from './delivery.ts';
 import { confirmIrreversible } from './paid/approval.ts';
 import { message } from '../../lib/message.ts';
 import { keepable } from '../../lib/project-folder/layout.ts';
-import { doc, openingProjectId, store } from '../state.svelte.ts';
+import { readExportSettings } from '../../lib/store/export-settings.ts';
+import { characterName, doc, openingProjectId, store } from '../state.svelte.ts';
 import {
 	adoptMatchingFiles,
 	checkFolderSupport,
 	folderPath,
 	keepProjectFolderFiles,
 	leaveMatchingFiles,
+	linkProjectFolder,
 	loadFolderLink,
 	previewFolderPublish,
 	projectFolder,
 	publishObserved,
 	publishProjectFolder,
+	reconnectProjectFolder,
 	releaseKeptFiles,
 	runtimePath,
 	setFolderAutoPublish,
@@ -81,7 +85,8 @@ function conflictsOf(conflicts: readonly PlanAction[]): Json {
 
 const REVIEW =
 	'Ask the user: manage_project_folder keep_conflicts leaves them as they are; replace_conflicts overwrites them once the user approves.';
-const PICK = 'Only the user picks a folder or allows access: open_studio screen project-folder.';
+const PICK =
+	'Only the user picks a folder or allows access: request_project_folder asks them in PixelDoll.';
 
 function summarizePlan(plan: Plan): Record<string, Json> {
 	const counts: Record<PlanKind, number> = {
@@ -447,6 +452,57 @@ export const folderTools: Record<string, ToolHandler> = {
 				linked: !!now,
 				...(now && { link: shown(now) }),
 				...describe(projectFolder.status)
+			}
+		};
+	},
+
+	/** Asks the user to link a folder for the open character, or to allow its linked folder again. PixelDoll shows who asks
+	 *  and why; only the user's click there opens the picker or permission prompt, which the browser requires anyway. */
+	async request_project_folder(args, signal, session, clientName): Promise<ToolResult> {
+		const id = await openCharacter(args, signal);
+		const link = await linkOf(id, signal);
+		if (link === 'unsupported')
+			return { data: { characterId: id, result: 'unsupported', next: folderUnavailable } };
+		const reconnect = args.action === 'reconnect';
+		if (reconnect && !link)
+			return {
+				data: { characterId: id, result: 'not_linked', next: 'Use action link instead.' }
+			};
+		if (reconnect && (await access(link!)) === 'granted')
+			return { data: { characterId: id, result: 'unchanged', link: shown(link!) } };
+		// Read before the prompt: the user's click must reach the picker without waiting for storage.
+		const { engine } = await readExportSettings();
+		checkAbort(signal);
+		const { askForFolder } = await import('../../desktop/folderPrompt.ts');
+		await askForFolder(
+			{
+				title: t('projectFolder.title'),
+				action: t(reconnect ? 'projectFolder.reconnect' : 'projectFolder.choose'),
+				subject: characterName(),
+				help: t(reconnect ? 'projectFolder.status.reconnect' : 'projectFolder.hint'),
+				reason: plain(String(args.reason), 300)
+			},
+			() => {
+				// Studio links the open character: never another one the user opened while the prompt showed.
+				if (doc.id !== id || openingProjectId())
+					throw new AgentError(
+						'The open character changed. Call get_project_folder again.',
+						'invalid'
+					);
+				return reconnect ? reconnectProjectFolder(link!) : linkProjectFolder(engine);
+			},
+			signal,
+			clientName
+		);
+		const now = projectFolder.link?.characterId === id ? projectFolder.link : null;
+		const changed = reconnect
+			? !!now && now.linkedAt === link!.linkedAt && (await access(now)) === 'granted'
+			: !!now && now.linkedAt !== link?.linkedAt;
+		const { data } = await folderTools.get_project_folder({ characterId: id }, signal, session);
+		return {
+			data: {
+				...(data as Record<string, Json>),
+				result: changed ? (reconnect ? 'reconnected' : 'linked') : 'unchanged'
 			}
 		};
 	}

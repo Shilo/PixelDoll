@@ -4580,6 +4580,7 @@
 		"artifactChooseLocation": "Escolher onde salvar",
 		"artifactRecovery": "Este ZIP contém apenas as imagens recuperadas.",
 		"purposeProvided": "Finalidade informada pelo solicitante",
+		"clearActivityPurpose": "Limpar da Atividade neste dispositivo as tarefas encerradas, com suas imagens. Os registros de custo delas são excluídos; o trabalho em andamento e as tarefas que rascunhos ainda usam ficam.",
 		"generationPurpose": {
 			"setup": "Configurar o rig de “{character}”",
 			"character": "Criar o personagem “{character}”",

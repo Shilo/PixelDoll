@@ -4457,6 +4457,7 @@
 		"artifactChooseLocation": "保存先を選択",
 		"artifactRecovery": "この ZIP には復元された画像のみが含まれます。",
 		"purposeProvided": "リクエスト元が提示した目的",
+		"clearActivityPurpose": "このデバイスのアクティビティから完了したジョブとその画像を消去します。費用の記録も削除されます。実行中の作業と下書きがまだ使っているジョブは残ります。",
 		"generationPurpose": {
 			"setup": "「{character}」のリグをセットアップ",
 			"character": "キャラクター「{character}」を作成",

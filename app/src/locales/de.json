@@ -4572,6 +4572,7 @@
 		"artifactChooseLocation": "Speicherort auswählen",
 		"artifactRecovery": "Diese ZIP-Datei enthält nur wiederhergestellte Grafiken.",
 		"purposeProvided": "Vom Anfragenden angegebener Zweck",
+		"clearActivityPurpose": "Abgeschlossene Aufträge mit ihren Bildern aus der Aktivität auf diesem Gerät entfernen. Ihre Kostennachweise werden gelöscht; laufende Arbeit und Aufträge, die Entwürfe noch nutzen, bleiben erhalten.",
 		"generationPurpose": {
 			"setup": "Rig für „{character}“ einrichten",
 			"character": "Figur „{character}“ erstellen",

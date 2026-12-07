@@ -80,14 +80,14 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('set_preferences') && {
 			settings:
-				'get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, audio, prompt suggestions); reset_preferences undoes them. Connecting PixelLab and AI app access: open_studio, then tell the user'
+				'get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, language, panel, audio, tips); edit_prompt_suggestions; reset_preferences undoes them. Connecting PixelLab and AI app access: open_studio, then tell the user. Updates: get_release_notes -> install_app_update'
 		}),
 		...(has('get_sync_status') && {
 			sync: `get_sync_status (characterId adds its earlier versions)${has('manage_sync') ? ' -> manage_sync sync. Conflicts: resolve_sync_conflict keep this, other or both; earlier version: apply_sync_revision. Both reach other devices, so the user approves each in PixelDoll' : ''}. Connecting: open_studio cloud`
 		}),
 		...(has('manage_project_folder') && {
 			folder:
-				'get_project_folder -> plan_project_folder_publish -> publish_project_folder planId. manage_project_folder linkedAt: auto_on or auto_off, keep_conflicts or replace_conflicts, adopt_matching or leave_matching, release_kept, unlink (replace and unlink need the user to approve). Linking or Reconnect: open_studio project-folder'
+				'get_project_folder -> plan_project_folder_publish -> publish_project_folder planId. manage_project_folder linkedAt: auto_on or auto_off, keep_conflicts or replace_conflicts, adopt_matching or leave_matching, release_kept, unlink (replace and unlink need the user to approve). Linking or Reconnect: request_project_folder'
 		}),
 		...(has('set_play_role') && {
 			play: 'set_play_role characterId (alone reads the choices): role with clipId, ridingPose, walkWhileAttacking, waist -> render_frames playRole or mounted true to see it. set_view shows the user a move, direction or frame in Preview'
