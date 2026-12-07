@@ -226,20 +226,23 @@
 
 {#snippet frameControls()}
 	{#if edit}
-		<div class="viewer-edit bu-floating">
+		{@const label = editIntent
+			? editActionLabel(editIntent, current?.id)
+			: t('imageEditor.unified.open')}
+		<!-- An icon beside play and the arrows, so the label never covers the artwork; its tooltip names what it opens. -->
+		<div class="viewer-tool scene-zoom bu-floating">
 			<button
-				class="bu-action btn"
+				class="bu-action"
 				data-variant="quiet"
 				aria-haspopup="dialog"
+				aria-label={label}
 				disabled={!editIntent}
-				title={editIntent ? undefined : t('imageEditor.unified.unavailable')}
+				title={editIntent ? label : t('imageEditor.unified.unavailable')}
 				onclick={(event) => openEditor(editIntent, event.currentTarget)}
-				>{#if editIntent?.standing}<PersonStanding size={16} aria-hidden="true" />{:else}<Brush
-						size={16}
+				>{#if editIntent?.standing}<PersonStanding size={18} aria-hidden="true" />{:else}<Brush
+						size={18}
 						aria-hidden="true"
-					/>{/if}{editIntent
-					? editActionLabel(editIntent, current?.id)
-					: t('imageEditor.unified.open')}</button
+					/>{/if}</button
 			>
 		</div>
 	{/if}
@@ -247,7 +250,7 @@
 {/snippet}
 
 {#snippet playButton()}
-	<div class="viewer-play scene-zoom bu-floating">
+	<div class="viewer-tool scene-zoom bu-floating">
 		<button
 			class="bu-action"
 			data-variant="quiet"
@@ -281,20 +284,8 @@
 		flex: none;
 		gap: 8px;
 	}
-	/* Keep the named edit target on its own line above playback and navigation. */
-	.viewer-edit {
-		position: absolute;
-		right: 0;
-		bottom: calc(100% + 8px);
-		inline-size: max-content;
-		max-inline-size: calc(100vw - 24px);
-	}
-	.viewer-edit .btn {
-		min-block-size: 44px;
-		white-space: normal;
-	}
-	/* The play control matches the zoom controls across the image (same floating material and target size). */
-	.viewer-play {
+	/* Edit and play match the zoom controls across the image (same floating material and target size). */
+	.viewer-tool {
 		position: static;
 	}
 </style>

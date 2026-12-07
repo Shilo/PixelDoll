@@ -185,7 +185,7 @@
 				aria-disabled={!recolorable || undefined}
 				onclick={() => {
 					if (recolorable) act(() => recolorItem(it.id));
-				}}><Palette size={16} aria-hidden="true" />{t('itemPane.recolor')}</button
+				}}><Palette size={16} aria-hidden="true" />{t('itemPane.recolor')}<SurfaceChevron /></button
 			>
 			{#if !isDemo() && !it.variantOf}<button
 					class="row bu-action"

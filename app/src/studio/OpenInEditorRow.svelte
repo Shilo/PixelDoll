@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Every artwork menu's Open in image editor… row (items, characters, moves and States). It opens the editor on the frame
+	// Every artwork menu's Edit image… row (items, characters, moves and States). It opens the editor on the frame
 	// the stage shows when it can, else on the first editable one. Like Rename…, a `locked` reason keeps it in place,
 	// unavailable, with the reason underneath (docs/design/menus-and-details.md).
 	import { t } from 'svelte-whisper';

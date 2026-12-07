@@ -3409,7 +3409,7 @@
 		"unified": {
 			"title": "图像编辑器",
 			"enlarge": "放大",
-			"open": "在图像编辑器中打开…",
+			"open": "编辑图像…",
 			"demoLocked": "要更改演示的图像，请先制作可编辑副本",
 			"standingLocked": "站立是参考姿势，无法在此更改",
 			"alignItem": "调整对齐",
