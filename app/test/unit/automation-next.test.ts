@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import instructions from '../../src/studio/automation/instructions.md?raw';
 import catalog from '../../src/studio/automation/catalog.json';
-import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
+import { AgentError, LOST_EARLIER, type Json } from '../../src/studio/automation/contract.ts';
 import {
 	errorNext,
 	nextSteps,
@@ -490,6 +490,14 @@ test('a dry run of a request that already started follows it instead of starting
 	);
 	expect(finished[0].why).toContain('another copy');
 	expect(finished[0].why).not.toContain('do not start');
+	// Lost work never finishes, so the hint reads its receipt without waiting.
+	const lost = nextSteps(
+		'create_item',
+		{ characterId: 'rig-1', slot: 'head', prompt: 'hat', dryRun: true },
+		{ dryRun: true, existingActivityId: 'paid:1', nextAction: LOST_EARLIER },
+		all
+	);
+	expect(lost).toEqual([{ tool: 'get_activity', why: LOST_EARLIER, args: { ids: ['paid:1'] } }]);
 });
 
 test('running work from an earlier connection is waited for, never taken over or restarted', () => {

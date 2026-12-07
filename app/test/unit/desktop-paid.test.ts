@@ -2674,6 +2674,29 @@ describe('desktop paid tools', () => {
 				})
 			])
 		);
+		// Lost work never finishes, so an identical start is not told to wait for it: it hears of the possible charge,
+		// and a reviewed quote may still buy another copy.
+		await approve('client-b');
+		const { data: dry } = await paidTools.create_character(
+			{ details: 'A green knight', requestId: crypto.randomUUID(), dryRun: true },
+			signal(),
+			'client-b'
+		);
+		expect(dry).toMatchObject({
+			existingActivityId: activityId,
+			nextAction: expect.stringMatching(/lost while running/),
+			quote: expect.any(String)
+		});
+		await expect(
+			paidTools.create_character(
+				{ details: 'A green knight', requestId: crypto.randomUUID() },
+				signal(),
+				'client-b'
+			)
+		).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
+		await expect(start('client-b', crypto.randomUUID())).resolves.toMatchObject({
+			data: { started: true }
+		});
 	});
 
 	test('a dry run after a lost start reply offers that start’s requestId instead of a new purchase', async () => {

@@ -4,6 +4,7 @@ import catalog from './catalog.json';
 import { remakeReason } from './coverageGaps.ts';
 import {
 	ALREADY_FINISHED,
+	LOST_EARLIER,
 	finishedOutcome,
 	NotConnectedError,
 	type AgentError,
@@ -472,16 +473,17 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		const finished =
 			data.status === 'already_finished' ||
 			(isData(data.pendingReceipt) && finishedOutcome(data.pendingReceipt.outcome));
+		// A dry run carries the lost start's nextAction without its status.
+		const lost = data.status === 'lost' || data.nextAction === LOST_EARLIER;
 		return [
 			{
 				tool: 'get_activity',
-				why: finished
-					? ALREADY_FINISHED
-					: 'This exact request already started. Follow it here; do not start it again.',
-				args: {
-					ids: [existing],
-					waitSeconds: WAIT_SECONDS
-				}
+				why: lost
+					? LOST_EARLIER
+					: finished
+						? ALREADY_FINISHED
+						: 'This exact request already started. Follow it here; do not start it again.',
+				args: { ids: [existing], ...(!lost && { waitSeconds: WAIT_SECONDS }) }
 			}
 		];
 	}

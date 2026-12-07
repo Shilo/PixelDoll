@@ -55,6 +55,7 @@ import {
 	NotConnectedError,
 	checkAbort,
 	ALREADY_FINISHED,
+	LOST_EARLIER,
 	cleanClientName,
 	finishedOutcome,
 	MoveAdmissionError,
@@ -1405,7 +1406,7 @@ const ALREADY_STARTED =
 	'This exact request already started. Follow it with get_activity and existingActivityId; to buy another copy, wait until this one finishes.';
 
 /** The newest receipt for the same kind and arguments (from any connection) that is running, lost, or finished in the
- *  last 30 minutes. Its requestId is offered only where a start with it replays the receipt instead of buying again. */
+ *  last 30 minutes. Only running work refuses a reviewed quote; lost or finished work allows another copy. Its requestId is offered only where a start with it replays the receipt instead of buying again. */
 async function startedEarlier(fingerprint: string, owner: string) {
 	const rows = Object.values(requireReceiptRecords(await readReceipts()))
 		.filter((row): row is StoredReceipt => isStoredReceipt(row) && row.fingerprint === fingerprint)
@@ -1413,8 +1414,8 @@ async function startedEarlier(fingerprint: string, owner: string) {
 	for (const row of rows) {
 		const current = await observed(row, false, scopeJobs(row.activityId));
 		const recent = Date.now() - Date.parse(current.startedAt) < RECENT_START_MS;
-		const unresolved =
-			inProgress(current) || current.outcome === 'unknown' || chargePending(current);
+		const live = inProgress(current) || chargePending(current);
+		const unresolved = live || current.outcome === 'unknown';
 		if (
 			!unresolved &&
 			!(recent && ['created', 'saved', 'review', 'stopped'].includes(current.outcome))
@@ -1427,6 +1428,14 @@ async function startedEarlier(fingerprint: string, owner: string) {
 				pendingReceipt,
 				status: 'already_finished',
 				nextAction: ALREADY_FINISHED
+			};
+		// Lost work never finishes, so waiting for it is a dead end: the user decides whether to buy another copy.
+		if (!live)
+			return {
+				existingActivityId: current.activityId,
+				pendingReceipt,
+				status: 'lost',
+				nextAction: LOST_EARLIER
 			};
 		const replays = !!row.requestId && (row.owner === owner || row.replayByRequestId === true);
 		return {

@@ -179,6 +179,9 @@ export class MoveAdmissionError extends WorkAdmissionError {
  *  requestId. Running, stopped, review or unknown work is followed instead, never started again. */
 export const ALREADY_FINISHED =
 	'This exact request already finished. Check it with get_activity existingActivityId. If the user wants another copy, get a new quote with dryRun before starting with a fresh requestId.';
+/** An identical start that was lost while running: nothing will finish it, and it may have been charged. */
+export const LOST_EARLIER =
+	'This exact request was lost while running, so it may have been charged. Ask the user to check it in PixelDoll Activity; only if they want another copy, get a new quote with dryRun before starting with a fresh requestId.';
 export const finishedOutcome = (outcome: unknown) => outcome === 'created' || outcome === 'saved';
 
 /** Unexpected errors can contain request details: log only the error class and its key-scrubbed message, never the agent's
