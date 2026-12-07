@@ -1,5 +1,11 @@
 import type { Message } from '../../../lib/message.ts';
-import { APPROVE_FIELD, aiAppRoute, mayAskInAiApp, type ElicitAnswer } from '../callContext.ts';
+import {
+	APPROVE_FIELD,
+	aiAppRoute,
+	contextOf,
+	mayAskInAiApp,
+	type ElicitAnswer
+} from '../callContext.ts';
 import { AgentError, cleanClientName } from '../contract.ts';
 
 export interface Approval {
@@ -19,6 +25,10 @@ export interface Approval {
 	silent?: boolean;
 	/** Never asked in the AI app, such as a budget over the AI app's daily allowance. */
 	windowOnly?: boolean;
+	/** The connection or chat that asked, from the call's context. */
+	session?: string;
+	/** Shown as a card in the asking chat of the in-app assistant, so the window dialog stays closed. Set on publish. */
+	inline?: boolean;
 }
 
 type Listener = (approval: Approval | null) => void;
@@ -31,6 +41,8 @@ export const APPROVAL_UNAVAILABLE =
 export const APPROVAL_DISMISSED =
 	'The user closed the prompt without answering, so nothing changed. Ask the user before asking again.';
 const listeners = new Set<Listener>();
+/** In-app assistant chats showing their approvals as cards, with how many cards each has mounted. */
+const inlineChats = new Map<string, number>();
 let pending:
 	| {
 			approval: Approval;
@@ -39,18 +51,43 @@ let pending:
 	  }
 	| undefined;
 
+/** A copy of the open approval for listeners, marked when its chat shows it as a card. */
+const shown = () =>
+	pending
+		? {
+				...pending.approval,
+				inline: !!pending.approval.session && inlineChats.has(pending.approval.session)
+			}
+		: null;
+
 function publish() {
 	for (const listener of listeners) {
 		try {
-			listener(pending ? { ...pending.approval } : null);
+			listener(shown());
 		} catch {
 			console.error('PixelDoll approval listener failed.');
 		}
 	}
 }
 
+/** Shows `session`'s approvals as cards in its chat until the returned release, when the window dialog takes over any
+ *  approval still open. */
+export function showApprovalsInline(session: string): () => void {
+	inlineChats.set(session, (inlineChats.get(session) ?? 0) + 1);
+	publish();
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		const left = (inlineChats.get(session) ?? 1) - 1;
+		if (left > 0) inlineChats.set(session, left);
+		else inlineChats.delete(session);
+		publish();
+	};
+}
+
 export function subscribeApproval(listener: Listener): () => void {
-	listener(pending ? { ...pending.approval } : null);
+	listener(shown());
 	listeners.add(listener);
 	return () => listeners.delete(listener);
 }
@@ -97,7 +134,9 @@ export function askApproval(
 		);
 	if (signal.aborted) return Promise.resolve('canceled');
 	if (!listeners.size) throw new Error('Open PixelDoll to answer this request.');
-	return new Promise((resolve) => {
+	const context = contextOf(signal);
+	if (context?.session) approval.session = context.session;
+	const answered = new Promise<ApprovalAnswer>((resolve) => {
 		let settled = false;
 		let answering = false;
 		const cancel = () => {
@@ -178,6 +217,9 @@ export function askApproval(
 			}
 		);
 	});
+	// Answered in PixelDoll: a browser agent pauses until the user does.
+	if (!mayAskInAiApp(signal)) context?.waitForUser?.(answered);
+	return answered;
 }
 
 /** Asks the user before an AI app does something that cannot be undone, or (signIn) starts a sign-in the user finishes. It spends nothing and returns only once the

@@ -4534,6 +4534,7 @@
 		"hostFolderDialog": "이 컴퓨터에서 폴더 창 열기",
 		"hostFolderPath": "아래에 입력한 경로 사용",
 		"hostFolderPathField": "전체 폴더 경로(경로를 입력할 때만)",
+		"assistantDecline": "거절",
 		"spendingActivityAuto": "{app}: 최대 {maximum}회 생성 자동 승인",
 		"spendingActivityEnabled": "자동 승인 켜짐: {limit}",
 		"spendingActivityDisabled": "자동 승인 꺼짐",

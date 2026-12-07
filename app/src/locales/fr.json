@@ -4650,6 +4650,7 @@
 		"hostFolderDialog": "Ouvrir une fenêtre de dossiers sur cet ordinateur",
 		"hostFolderPath": "Utiliser le chemin que je saisis ci-dessous",
 		"hostFolderPathField": "Chemin complet du dossier (uniquement en saisissant un chemin)",
+		"assistantDecline": "Refuser",
 		"spendingActivityAuto": "{app} : jusqu’à {maximum} générations approuvées automatiquement",
 		"spendingActivityEnabled": "Approbation automatique activée : {limit}",
 		"spendingActivityDisabled": "Approbation automatique désactivée",

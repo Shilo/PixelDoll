@@ -4534,6 +4534,7 @@
 		"hostFolderDialog": "このコンピューターでフォルダーのウィンドウを開く",
 		"hostFolderPath": "下に入力したパスを使う",
 		"hostFolderPathField": "フォルダーのフルパス（パスを入力する場合のみ）",
+		"assistantDecline": "拒否",
 		"spendingActivityAuto": "{app}：最大 {maximum} 生成を自動承認",
 		"spendingActivityEnabled": "自動承認オン：{limit}",
 		"spendingActivityDisabled": "自動承認オフ",

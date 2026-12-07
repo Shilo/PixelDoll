@@ -1,5 +1,6 @@
 import type { ToolMetadata } from './contract.ts';
 import { browserModelContext } from '../../lib/renderer.ts';
+import { bindContext } from './callContext.ts';
 import { listTools, type ToolTransport } from './toolCatalog.ts';
 
 const MAX_IMAGE_DATA = 4 * 1024 * 1024;
@@ -13,7 +14,12 @@ type WebTool = Pick<ToolMetadata, 'name' | 'title' | 'description' | 'inputSchem
 		ToolMetadata['annotations'],
 		'readOnlyHint' | 'consequentialHint' | 'untrustedContentHint'
 	>;
-	execute(input: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
+	execute(input: unknown, client?: ModelContextClient): Promise<unknown>;
+};
+/** What the browser passes to a tool's execute: its agent (WebMCP's ModelContextClient), and in some hosts a signal. */
+type ModelContextClient = {
+	signal?: AbortSignal;
+	requestUserInteraction?(callback: () => Promise<unknown>): Promise<unknown>;
 };
 type ModelContext = {
 	registerTool(tool: WebTool, options?: { signal?: AbortSignal }): Promise<void> | void;
@@ -147,6 +153,39 @@ export function installAutomation(exposeConsole = true): () => void {
 	if (exposeConsole)
 		Object.defineProperty(browser, 'pixeldoll', { value: api, configurable: true });
 
+	const handBackFailed = (error: unknown) =>
+		console.warn('PixelDoll could not hand control to the user.', error);
+
+	/** One call's signal, carrying where its questions are answered: in this tab. A browser agent that can hand control
+	 *  to the user is told while a prompt waits, so it pauses instead of acting on the page meanwhile. */
+	function webmcpSignal(client?: ModelContextClient) {
+		const signal = AbortSignal.any(
+			client?.signal ? [controller.signal, client.signal] : [controller.signal]
+		);
+		const interact = client?.requestUserInteraction;
+		bindContext(signal, {
+			session,
+			transport: 'webmcp',
+			modes: [],
+			...(typeof interact === 'function' && {
+				waitForUser: (answered) => {
+					// The tool reports the answer itself; the host only needs to know when the wait ends.
+					const settled = () =>
+						answered.then(
+							() => undefined,
+							() => undefined
+						);
+					try {
+						void Promise.resolve(interact.call(client, settled)).catch(handBackFailed);
+					} catch (error) {
+						handBackFailed(error);
+					}
+				}
+			})
+		});
+		return signal;
+	}
+
 	const ready = registration.then(async () => {
 		if (modelContext) {
 			for (const { name, title, description, inputSchema, annotations } of listTools('webmcp')) {
@@ -163,16 +202,8 @@ export function installAutomation(exposeConsole = true): () => void {
 								consequentialHint: annotations.consequentialHint,
 								untrustedContentHint: annotations.untrustedContentHint
 							},
-							execute: (input, options) =>
-								respond(
-									'webmcp',
-									name,
-									input,
-									false,
-									options?.signal
-										? AbortSignal.any([controller.signal, options.signal])
-										: controller.signal
-								)
+							execute: (input, client) =>
+								respond('webmcp', name, input, false, webmcpSignal(client))
 						},
 						{ signal: controller.signal }
 					);

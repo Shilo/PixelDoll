@@ -7,6 +7,13 @@
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
 	import PixelLabUsage from '../../studio/PixelLabUsage.svelte';
 	import DailyLimitField, { formatDailyLimit, parseDailyLimit } from './DailyLimitField.svelte';
+	import {
+		approvalAction,
+		approvalRequester,
+		approvalScope,
+		approvalTitle,
+		approvalUsd
+	} from './approvalText.ts';
 
 	let {
 		approval,
@@ -24,19 +31,7 @@
 	const dailyLimit = $derived(parseDailyLimit(limitInput));
 	const blocked = $derived(canOptIn && optIn && dailyLimit === undefined);
 	const approvedToday = $derived(approval.autoApproval?.approvedToday ?? 0);
-	const requester = $derived(approval.clientLabel?.trim());
-	// Isolate the untrusted app name inside each translated sentence, regardless of its direction.
-	const app = $derived(
-		requester && requester !== 'AI app'
-			? String.fromCodePoint(0x2068) + requester + String.fromCodePoint(0x2069)
-			: t('desktop.genericRequester')
-	);
-	const gens = $derived(
-		t('desktop.generations', {
-			count: approval.generations,
-			n: formatNumber(approval.generations)
-		})
-	);
+	const app = $derived(approvalRequester(approval));
 
 	onMount(() => {
 		if (!approval.kind) void refreshBalance();
@@ -49,22 +44,8 @@
 </script>
 
 <ConfirmDialog
-	title={t(
-		approval.kind === 'control'
-			? 'desktop.controlTitle'
-			: approval.kind === 'signIn'
-				? 'desktop.signInTitle'
-				: approval.kind === 'irreversible'
-					? 'desktop.irreversibleTitle'
-					: approval.singleUse
-						? 'desktop.approveRequestTitle'
-						: 'desktop.approveTitle'
-	)}
-	action={approval.kind === 'signIn'
-		? t('desktop.signInAllow')
-		: approval.kind
-			? t('desktop.controlAllow')
-			: t('desktop.approve', { gens })}
+	title={approvalTitle(approval)}
+	action={approvalAction(approval)}
 	cancel={t('common.cancel')}
 	{blocked}
 	onconfirm={() => respond(true)}
@@ -74,16 +55,7 @@
 		<div class="approval-details">
 			<p>{t('desktop.requestFrom', { app })}</p>
 			<p class="purpose"><bdi>{displayNestedMessage(approval.purpose)}</bdi></p>
-			<p>
-				{t(
-					approval.kind === 'control'
-						? 'desktop.controlScope'
-						: approval.kind === 'signIn'
-							? 'desktop.signInScope'
-							: 'desktop.irreversibleScope',
-					{ app }
-				)}
-			</p>
+			<p>{approvalScope(approval)}</p>
 		</div>
 	{:else}
 		<div class="approval-details">
@@ -97,15 +69,7 @@
 				<p>{t('desktop.budgetCarried', { app, gens: formatNumber(approval.carried) })}</p>
 			{/if}
 			{#if approval.usd !== undefined}
-				<p>
-					{t('desktop.usdEstimate', {
-						usd: formatNumber(approval.usd, {
-							style: 'currency',
-							currency: 'USD',
-							maximumFractionDigits: 2
-						})
-					})}
-				</p>
+				<p>{approvalUsd(approval.usd)}</p>
 			{/if}
 			<div class="spending">
 				<PixelLabUsage detailed />

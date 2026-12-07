@@ -4650,6 +4650,7 @@
 		"hostFolderDialog": "Ein Ordnerfenster auf diesem Computer öffnen",
 		"hostFolderPath": "Den Pfad verwenden, den ich unten eingebe",
 		"hostFolderPathField": "Vollständiger Ordnerpfad (nur beim Eingeben eines Pfads)",
+		"assistantDecline": "Ablehnen",
 		"spendingActivityAuto": "{app}: bis zu {maximum} Gen. automatisch genehmigt",
 		"spendingActivityEnabled": "Automatische Genehmigung an: {limit}",
 		"spendingActivityDisabled": "Automatische Genehmigung aus",

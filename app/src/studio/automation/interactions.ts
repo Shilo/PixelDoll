@@ -157,6 +157,8 @@ export async function deferInteraction(
 	const work = (host?.raise && elicit ? askInAiApp(elicit, run, host.raise) : run)(
 		controller.signal
 	);
+	// Answered in PixelDoll: a browser agent pauses until the user does.
+	if (!host) context?.waitForUser?.(work);
 	const settled = work.then(
 		(result) => {
 			entry.outcome = 'done';

@@ -45,6 +45,15 @@ export interface CallContext {
 	raise?(question: Question): void;
 	/** Whether the AI app's owner keeps questions in the AI app (Settings > AI apps). */
 	answersInAiApp?(): Promise<boolean>;
+	/** Tells the host that the call now waits for the user in PixelDoll until `answered` settles, so a browser agent
+	 *  pauses and hands control to them (WebMCP's requestUserInteraction). */
+	waitForUser?(answered: Promise<unknown>): void;
+}
+
+/** Where this call's questions are answered, as pixeldoll_overview reports it: in the AI app's own UI, or in
+ *  PixelDoll (its window, or the in-app assistant's chat). */
+export async function answersFor(signal: AbortSignal): Promise<'ai_app' | 'pixeldoll'> {
+	return (await aiAppRoute(signal)) ? 'ai_app' : 'pixeldoll';
 }
 
 const contexts = new WeakMap<AbortSignal, CallContext>();

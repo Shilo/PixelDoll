@@ -4650,6 +4650,7 @@
 		"hostFolderDialog": "Bu bilgisayarda bir klasör penceresi aç",
 		"hostFolderPath": "Aşağıya yazdığım yolu kullan",
 		"hostFolderPathField": "Tam klasör yolu (yalnızca yol yazarken)",
+		"assistantDecline": "Reddet",
 		"spendingActivityAuto": "{app}: en fazla {maximum} üretim otomatik onaylandı",
 		"spendingActivityEnabled": "Otomatik onay açık: {limit}",
 		"spendingActivityDisabled": "Otomatik onay kapalı",

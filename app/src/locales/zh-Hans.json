@@ -4534,6 +4534,7 @@
 		"hostFolderDialog": "在这台电脑上打开文件夹窗口",
 		"hostFolderPath": "使用我在下方输入的路径",
 		"hostFolderPathField": "完整的文件夹路径（仅在输入路径时）",
+		"assistantDecline": "拒绝",
 		"spendingActivityAuto": "{app}：已自动批准最多 {maximum} 次生成",
 		"spendingActivityEnabled": "自动批准已开启：{limit}",
 		"spendingActivityDisabled": "自动批准已关闭",

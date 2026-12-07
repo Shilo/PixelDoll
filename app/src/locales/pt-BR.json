@@ -4658,6 +4658,7 @@
 		"hostFolderDialog": "Abrir uma janela de pastas neste computador",
 		"hostFolderPath": "Usar o caminho que eu digitar abaixo",
 		"hostFolderPathField": "Caminho completo da pasta (só ao digitar um caminho)",
+		"assistantDecline": "Recusar",
 		"spendingActivityAuto": "{app}: até {maximum} gerações aprovadas automaticamente",
 		"spendingActivityEnabled": "Aprovação automática ativada: {limit}",
 		"spendingActivityDisabled": "Aprovação automática desativada",

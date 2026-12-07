@@ -4534,6 +4534,7 @@
 		"hostFolderDialog": "Buka jendela folder di komputer ini",
 		"hostFolderPath": "Gunakan jalur yang saya ketik di bawah",
 		"hostFolderPathField": "Jalur folder lengkap (hanya saat mengetik jalur)",
+		"assistantDecline": "Tolak",
 		"spendingActivityAuto": "{app}: hingga {maximum} gen disetujui otomatis",
 		"spendingActivityEnabled": "Persetujuan otomatis aktif: {limit}",
 		"spendingActivityDisabled": "Persetujuan otomatis nonaktif",
