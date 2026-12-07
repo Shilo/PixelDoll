@@ -52,13 +52,19 @@
 	title={t(
 		approval.kind === 'control'
 			? 'desktop.controlTitle'
-			: approval.kind === 'irreversible'
-				? 'desktop.irreversibleTitle'
-				: approval.singleUse
-					? 'desktop.approveRequestTitle'
-					: 'desktop.approveTitle'
+			: approval.kind === 'signIn'
+				? 'desktop.signInTitle'
+				: approval.kind === 'irreversible'
+					? 'desktop.irreversibleTitle'
+					: approval.singleUse
+						? 'desktop.approveRequestTitle'
+						: 'desktop.approveTitle'
 	)}
-	action={approval.kind ? t('desktop.controlAllow') : t('desktop.approve', { gens })}
+	action={approval.kind === 'signIn'
+		? t('desktop.signInAllow')
+		: approval.kind
+			? t('desktop.controlAllow')
+			: t('desktop.approve', { gens })}
 	cancel={t('common.cancel')}
 	{blocked}
 	onconfirm={() => respond(true)}
@@ -69,9 +75,14 @@
 			<p>{t('desktop.requestFrom', { app })}</p>
 			<p class="purpose"><bdi>{displayNestedMessage(approval.purpose)}</bdi></p>
 			<p>
-				{t(approval.kind === 'control' ? 'desktop.controlScope' : 'desktop.irreversibleScope', {
-					app
-				})}
+				{t(
+					approval.kind === 'control'
+						? 'desktop.controlScope'
+						: approval.kind === 'signIn'
+							? 'desktop.signInScope'
+							: 'desktop.irreversibleScope',
+					{ app }
+				)}
 			</p>
 		</div>
 	{:else}

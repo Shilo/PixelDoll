@@ -6,6 +6,7 @@ mod agent_import;
 mod commands;
 mod i18n;
 mod native_update;
+mod oauth_link;
 mod spending;
 
 use std::{
@@ -26,6 +27,7 @@ use tauri::{
 };
 
 use i18n::Text;
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 const MAIN: &str = "main";
@@ -70,17 +72,20 @@ fn main() {
 
     let show_on_start = Arc::new(AtomicBool::new(!hidden));
     let show_on_duplicate = Arc::clone(&show_on_start);
+    // Single instance comes first so a second launch, including one for a pixeldoll:// link, reaches this app.
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .manage(i18n::Language::new())
-        .manage(agent_export::ExportFolders::default())
-        .manage(agent_import::ImportFolder::default())
         .plugin(tauri_plugin_single_instance::init(move |app, args, _| {
             if !args.iter().skip(1).any(|arg| arg == HIDDEN_ARG) {
                 show_on_duplicate.store(true, Ordering::Relaxed);
                 reopen(app);
             }
         }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(i18n::Language::new())
+        .manage(agent_export::ExportFolders::default())
+        .manage(agent_import::ImportFolder::default())
+        .manage(oauth_link::PendingCallback::default())
         .invoke_handler(tauri::generate_handler![
             commands::desktop_build,
             commands::desktop_next,
@@ -93,6 +98,7 @@ fn main() {
             commands::desktop_reply,
             commands::desktop_show,
             desktop_take_ai_apps_request,
+            oauth_link::desktop_take_oauth_callback,
             commands::desktop_clients,
             commands::desktop_enabled,
             commands::desktop_session_active,
@@ -150,6 +156,14 @@ fn main() {
             app.manage(desktop);
             app.manage(AiAppsRequest::default());
             let window = create_window(app, live.as_ref())?;
+            let links = app.handle().clone();
+            app.deep_link()
+                .on_open_url(move |event| oauth_link::receive(&links, &event.urls()));
+            match app.deep_link().get_current() {
+                Ok(Some(urls)) => oauth_link::receive(app.handle(), &urls),
+                Ok(None) => {}
+                Err(error) => eprintln!("PixelDoll launch link: {error}"),
+            }
             let show_studio = show_on_start.load(Ordering::Relaxed);
             if show_studio {
                 show(&window)?;

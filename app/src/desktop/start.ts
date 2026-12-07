@@ -255,7 +255,8 @@ export function startDesktop() {
 						renderer.agentExportFolder,
 						renderer.agentExportReplay,
 						renderer.agentImportFolder,
-						renderer.agentBackupFolder
+						renderer.agentBackupFolder,
+						renderer.signIn
 					);
 				}
 				if (closed) break;

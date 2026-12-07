@@ -18,6 +18,7 @@
     "allow-desktop-reply",
     "allow-desktop-show",
     "allow-desktop-take-ai-apps-request",
+    "allow-desktop-take-oauth-callback",
     "allow-desktop-clients",
     "allow-desktop-enabled",
     "allow-desktop-spending",

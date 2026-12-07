@@ -4565,7 +4565,9 @@
 			"keepOther": "“{what}” için diğer cihazın sürümünü koru. Bu cihazın sürümü değiştirilir.",
 			"keepDeletion": "“{what}” silinmesini koru. Tüm cihazlarından kaldırılır.",
 			"keepBoth": "“{what}” için iki sürümü de koru, diğerini kopya olarak. Cloud Sync bunu diğer cihazlarına gönderir.",
-			"restore": "“{character}” karakterini {date} tarihli sürümüne geri yükle. Cloud Sync bunu diğer cihazlarına gönderir."
+			"restore": "“{character}” karakterini {date} tarihli sürümüne geri yükle. Cloud Sync bunu diğer cihazlarına gönderir.",
+			"connect": "Cloud Sync’i {provider} ile bağla. Tarayıcın oturum açma sayfasını açar.",
+			"connectReload": "Cloud Sync’i {provider} ile bağla. Bu sekme oturum açma sayfasına gider ve döndüğünde yeniden yüklenir."
 		},
 		"folderPurpose": {
 			"unlink": "{folder} proje klasörüne yayınlamayı durdur. Oradaki dosyalar kalır; yeniden bağlamak için klasörü seçmen gerekir.",
@@ -4634,7 +4636,10 @@
 		"t3ClaudeLabel": "T3 Code (Claude sağlayıcısı)",
 		"t3CodexLabel": "T3 Code (Codex sağlayıcısı)",
 		"vsCodeCopilotLabel": "VS Code (Copilot ortamı)",
-		"vsCodeLocalLabel": "VS Code (yerel ortam)"
+		"vsCodeLocalLabel": "VS Code (yerel ortam)",
+		"signInTitle": "Bir yapay zekâ uygulaması oturum açmayı başlatsın mı?",
+		"signInScope": "{app} oturum açma sayfasını açmak istiyor. Hesabı orada sen seçersin ve {app} şifreni ya da oturumunu asla görmez.",
+		"signInAllow": "Devam et"
 	},
 	"github": {
 		"walkChanged": "Seçilen yürüme animasyonu artık kullanılamıyor. Güncellenen dışa aktarımı inceleyin.",
@@ -4835,6 +4840,9 @@
 			},
 			"none": "Yeni karakter bulunamadı.",
 			"invalid": "Bu dosyalar indirilmiş bir PixelDoll klasörü değil."
-		}
+		},
+		"desktopUpdateNeeded": "Cloud Sync’i bağlamak için PixelDoll Desktop’ı güncelle.",
+		"returnToDesktop": "Oturum açtın. Cloud Sync bağlantısını bitirmek için PixelDoll Desktop’a dön.",
+		"openDesktop": "PixelDoll’u aç"
 	}
 }

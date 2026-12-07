@@ -18,6 +18,12 @@ const s = vi.hoisted(() => ({
 	resolve: vi.fn(async (..._args: unknown[]) => true as boolean | undefined),
 	keepBothCharacters: vi.fn(async (..._args: unknown[]) => true),
 	restoreVersion: vi.fn(async (..._args: unknown[]) => true),
+	desktop: false,
+	desktopSignIn: true,
+	reloadBlocker: undefined as Error | undefined,
+	signIn: { connected: true } as Record<string, unknown>,
+	connect: vi.fn(async (_provider: string) => {}),
+	clearRecovery: vi.fn(),
 	syncNow: vi.fn(async () => {}),
 	retrySync: vi.fn(async () => {}),
 	session: undefined as undefined | { accountId: string; login: string; token: unknown },
@@ -44,7 +50,22 @@ vi.mock('svelte-whisper', () => ({ t: (key: string) => key }));
 vi.mock('../../src/lib/i18n.ts', () => ({
 	displayDate: (at: number) => new Date(at).toISOString().slice(0, 10)
 }));
-vi.mock('../../src/lib/sync/config.ts', () => ({ syncConfigured: () => s.configured }));
+vi.mock('../../src/lib/sync/config.ts', () => ({
+	syncConfigured: () => s.configured,
+	SYNC_CONFIG: { googleClientId: 'g', dropboxAppKey: '', githubClientId: '', tokenEndpoint: 't' },
+	redirectUri: () => 'https://pixeldoll.app/'
+}));
+vi.mock('../../src/lib/renderer.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/renderer.ts')>()),
+	isDesktop: () => s.desktop
+}));
+vi.mock('../../src/desktop/native.ts', async (original) => ({
+	...(await original<typeof import('../../src/desktop/native.ts')>()),
+	desktopSignInSupported: async () => s.desktopSignIn
+}));
+vi.mock('../../src/studio/cloudSyncAttention.svelte.ts', () => ({
+	clearCloudSignInRecovery: s.clearRecovery
+}));
 vi.mock('../../src/lib/sync/client.ts', () => ({
 	start: async () => {},
 	cloudSync: {
@@ -58,6 +79,8 @@ vi.mock('../../src/lib/sync/client.ts', () => ({
 	resolve: s.resolve,
 	keepBothCharacters: s.keepBothCharacters,
 	restoreVersion: s.restoreVersion,
+	connect: s.connect,
+	nextSignIn: async () => s.signIn,
 	syncNow: s.syncNow,
 	retrySync: s.retrySync,
 	waitingToUpload: () => false
@@ -73,7 +96,8 @@ vi.mock('../../src/studio/cloudSyncReminder.svelte.ts', () => ({
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: s.doc,
 	store: s.store,
-	openingProjectId: () => ''
+	openingProjectId: () => '',
+	updateBlocker: () => s.reloadBlocker
 }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/projectFolder.svelte.ts', () => ({
@@ -132,6 +156,10 @@ let stopPrompts = () => {};
 
 beforeEach(() => {
 	s.configured = true;
+	s.desktop = false;
+	s.desktopSignIn = true;
+	s.reloadBlocker = undefined;
+	s.signIn = { connected: true };
 	s.state = {
 		provider: 'google',
 		email: 'owner@example.com',
@@ -216,8 +244,18 @@ test('get_sync_status shows a team library and where Cloud Sync cannot be connec
 	});
 	s.state = { status: 'local', conflicts: 0 };
 	const local = await cloudTools.get_sync_status({}, signal());
-	expect(local.data).toMatchObject({ available: true, connected: false });
+	// Dropbox has no app key in this configuration.
+	expect(local.data).toMatchObject({ available: true, connected: false, canConnect: ['google'] });
 	expect(nextSteps('get_sync_status', {}, local.data, () => true)).toEqual([
+		expect.objectContaining({ tool: 'connect_cloud_sync' }),
+		expect.objectContaining({ tool: 'open_studio', args: { screen: 'cloud' } })
+	]);
+	// An older Desktop cannot take the sign-in back, so only Studio is offered.
+	s.desktop = true;
+	s.desktopSignIn = false;
+	const oldShell = await cloudTools.get_sync_status({}, signal());
+	expect(oldShell.data).not.toHaveProperty('canConnect');
+	expect(nextSteps('get_sync_status', {}, oldShell.data, () => true)).toEqual([
 		expect.objectContaining({ tool: 'open_studio', args: { screen: 'cloud' } })
 	]);
 	s.configured = false;
@@ -226,6 +264,69 @@ test('get_sync_status shows a team library and where Cloud Sync cannot be connec
 		connected: false,
 		reminders: 'off'
 	});
+});
+
+test('connect_cloud_sync in a browser tab starts the Settings sign-in only after the user approves', async () => {
+	s.state = { status: 'local', conflicts: 0 };
+	const declined = prompts(false);
+	stopPrompts = declined.stop;
+	const args = { provider: 'google', reason: 'Back up my characters' };
+	await expect(cloudTools.connect_cloud_sync(args, signal(), 's', 'Agent')).rejects.toMatchObject({
+		code: 'needs_user'
+	});
+	expect(declined.shown[0]).toMatchObject({
+		kind: 'signIn',
+		clientLabel: 'Agent',
+		purpose: { key: 'desktop.syncPurpose.connectReload', vars: { provider: 'Google Drive' } }
+	});
+	expect(s.connect).not.toHaveBeenCalled();
+	declined.stop();
+
+	const allowed = prompts(true);
+	stopPrompts = allowed.stop;
+	const { data } = await cloudTools.connect_cloud_sync(args, signal(), 's', 'Agent');
+	expect(s.clearRecovery).toHaveBeenCalledOnce();
+	expect(s.connect).toHaveBeenCalledWith('google');
+	expect(data).toMatchObject({ provider: 'google', outcome: 'leaving' });
+});
+
+test('connect_cloud_sync refuses busy tabs, connected libraries and providers it cannot finish', async () => {
+	const shown = prompts(true);
+	stopPrompts = shown.stop;
+	const call = (provider = 'google') =>
+		cloudTools.connect_cloud_sync({ provider, reason: 'Sync' }, signal(), 's', 'Agent');
+	await expect(call()).rejects.toMatchObject({ code: 'not_ready' });
+	s.state = { status: 'local', conflicts: 0 };
+	s.reloadBlocker = new Error('Wait for PixelDoll to finish processing your generation work.');
+	await expect(call()).rejects.toMatchObject({ code: 'busy' });
+	s.reloadBlocker = undefined;
+	await expect(call('dropbox')).rejects.toMatchObject({ code: 'unsupported' });
+	s.desktop = true;
+	s.desktopSignIn = false;
+	await expect(call()).rejects.toMatchObject({ code: 'unsupported' });
+	s.state = { provider: 'dropbox', status: 'reconnect', conflicts: 0 };
+	s.desktopSignIn = true;
+	await expect(call()).rejects.toMatchObject({ code: 'not_ready' });
+	expect(shown.shown).toHaveLength(0);
+	expect(s.connect).not.toHaveBeenCalled();
+});
+
+test('connect_cloud_sync on Desktop waits for the sign-in to come back', async () => {
+	s.desktop = true;
+	s.state = { status: 'local', conflicts: 0 };
+	const allowed = prompts(true);
+	stopPrompts = allowed.stop;
+	const call = () =>
+		cloudTools.connect_cloud_sync({ provider: 'google', reason: 'Sync' }, signal(), 's', 'Agent');
+	expect((await call()).data).toEqual({ provider: 'google', outcome: 'connected' });
+	expect(allowed.shown[0].purpose).toMatchObject({ key: 'desktop.syncPurpose.connect' });
+	s.signIn = { declined: true };
+	await expect(call()).rejects.toMatchObject({ code: 'needs_user' });
+	s.signIn = { failed: 'no-drive-access' };
+	await expect(call()).rejects.toMatchObject({ code: 'not_ready' });
+	s.connect.mockRejectedValueOnce(new Error('This browser cannot share one sync across tabs.'));
+	await expect(call()).rejects.toThrow('cannot share one sync');
+	expect(s.connect).toHaveBeenCalledTimes(4);
 });
 
 test('manage_sync runs Studio sync, Retry after a failure, and sets the reminder', async () => {
@@ -427,6 +528,7 @@ test('Cloud Sync changes are listed only where Cloud Sync can be connected', asy
 	expect(names()).toEqual(
 		expect.arrayContaining([
 			'get_sync_status',
+			'connect_cloud_sync',
 			'manage_sync',
 			'resolve_sync_conflict',
 			'apply_sync_revision'
@@ -435,6 +537,13 @@ test('Cloud Sync changes are listed only where Cloud Sync can be connected', asy
 	s.configured = false;
 	expect(names()).toContain('get_sync_status');
 	expect(names()).not.toContain('manage_sync');
+	expect(names()).not.toContain('connect_cloud_sync');
 	expect(names()).not.toContain('resolve_sync_conflict');
 	expect(names()).not.toContain('apply_sync_revision');
+	s.configured = true;
+	// Desktop lists the sign-in only when its shell takes the sign-in back from the browser.
+	const desktop = (signIn: boolean) =>
+		listTools('desktop', false, false, false, false, signIn).map(({ name }) => name);
+	expect(desktop(false)).not.toContain('connect_cloud_sync');
+	expect(desktop(true)).toContain('connect_cloud_sync');
 });

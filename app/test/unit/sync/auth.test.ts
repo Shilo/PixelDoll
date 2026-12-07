@@ -4,6 +4,8 @@ import {
 	NO_DRIVE_ACCESS,
 	NOT_CONFIGURED,
 	completeSignIn,
+	desktopCallback,
+	desktopHandoff,
 	githubTokenSource,
 	invalidateSignIn,
 	signInUrl,
@@ -84,6 +86,68 @@ async function startSignIn(provider: OAuthProvider, kv = memoryKV()) {
 function callback(state: string, extra: Record<string, string> = { code: 'the-code' }) {
 	return new URL(`${REDIRECT}?${new URLSearchParams({ ...extra, state })}`);
 }
+
+test('a Desktop sign-in marks its state, and the browser hands its callback to the app instead of exchanging it', async () => {
+	const web = await startSignIn('dropbox');
+	expect(web.state.startsWith('d.')).toBe(false);
+	expect(desktopHandoff(callback(web.state))).toBeUndefined();
+
+	const kv = memoryKV();
+	const url = new URL(await signInUrl('dropbox', kv, CONFIG, REDIRECT, true));
+	const state = url.searchParams.get('state')!;
+	expect(state).toMatch(/^d\.[\w-]{43}$/);
+	const handoff = new URL(
+		desktopHandoff(callback(state, { code: 'the-code', scope: 'drive', authuser: '0' }))!
+	);
+	expect(handoff.protocol + handoff.host).toBe('pixeldoll:oauth');
+	expect(Object.fromEntries(handoff.searchParams)).toEqual({ state, code: 'the-code' });
+	expect(desktopHandoff(callback(state, { error: 'access_denied' }))).toBe(
+		`pixeldoll://oauth?state=${state}&error=access_denied`
+	);
+
+	// Back in the app, the handed-over code completes against this profile's pending sign-in and redirect.
+	const { transport, calls } = fakeTransport(
+		ok({ access_token: 'access', expires_in: 14400, refresh_token: 'refresh' }),
+		ok({ email: 'ada@example.com', account_id: 'dbid:1' })
+	);
+	const returned = desktopCallback(handoff.search, REDIRECT);
+	expect(returned.href).toBe(`${REDIRECT}?state=${state}&code=the-code`);
+	await expect(completeSignIn(returned, kv, CONFIG, transport, REDIRECT)).resolves.toMatchObject({
+		provider: 'dropbox',
+		accountId: 'dbid:1'
+	});
+	expect((calls[0]!.init.body as URLSearchParams).get('redirect_uri')).toBe(REDIRECT);
+});
+
+test('a handed-over code without this profile’s pending sign-in, or not from Desktop, never connects', async () => {
+	const kv = memoryKV();
+	const url = new URL(await signInUrl('google', kv, CONFIG, REDIRECT, true));
+	const state = url.searchParams.get('state')!;
+	const { transport, calls } = fakeTransport();
+	// Another profile (or an attacker) has no pending entry for this state.
+	await expect(
+		completeSignIn(
+			desktopCallback(`state=${state}&code=x`, REDIRECT),
+			memoryKV(),
+			CONFIG,
+			transport,
+			REDIRECT
+		)
+	).rejects.toMatchObject({ translation: { key: 'cloudSync.signInContextMissing' } });
+	// A state this profile never started fails the same way, even with the Desktop marker.
+	await expect(
+		completeSignIn(
+			desktopCallback('state=d.other&code=x', REDIRECT),
+			kv,
+			CONFIG,
+			transport,
+			REDIRECT
+		)
+	).rejects.toMatchObject({ translation: { key: 'cloudSync.signInContextMissing' } });
+	expect(() => desktopCallback(`state=${state.slice(2)}&code=x`, REDIRECT)).toThrow(SyncError);
+	expect(calls).toHaveLength(0);
+	expect(kv.saved.size).toBe(0);
+});
 
 test('the Google sign-in URL asks for offline Drive access with PKCE', async () => {
 	const { kv, url, state } = await startSignIn('google');

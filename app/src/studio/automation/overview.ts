@@ -82,7 +82,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 			settings: `get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, audio, prompt suggestions); reset_preferences undoes them.${has('connect_pixellab') ? ' PixelLab: connect_pixellab asks the user to connect or replace the key in PixelDoll (you never see it); disconnect_pixellab forgets it after their approval.' : ''} AI app access: open_studio, then tell the user`
 		}),
 		...(has('get_sync_status') && {
-			sync: `get_sync_status (characterId adds its earlier versions)${has('manage_sync') ? ' -> manage_sync sync. Conflicts: resolve_sync_conflict keep this, other or both; earlier version: apply_sync_revision. Both reach other devices, so the user approves each in PixelDoll' : ''}. Connecting: open_studio cloud`
+			sync: `get_sync_status (characterId adds its earlier versions)${has('manage_sync') ? ' -> manage_sync sync. Conflicts: resolve_sync_conflict keep this, other or both; earlier version: apply_sync_revision. Both reach other devices, so the user approves each in PixelDoll' : ''}${has('connect_cloud_sync') ? '. Connecting: connect_cloud_sync (the user approves, then signs in in their browser) -> get_activity' : '. Connecting: open_studio cloud'}`
 		}),
 		...(has('manage_project_folder') && {
 			folder:

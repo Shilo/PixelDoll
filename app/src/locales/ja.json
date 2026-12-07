@@ -4450,7 +4450,9 @@
 			"keepOther": "「{what}」について、ほかの端末のバージョンを残します。この端末のバージョンは置き換えられます。",
 			"keepDeletion": "「{what}」の削除を確定します。すべての端末から削除されます。",
 			"keepBoth": "「{what}」の両方のバージョンを残し、もう一方をコピーにします。Cloud Sync がほかの端末に送ります。",
-			"restore": "「{character}」を {date} のバージョンに復元します。Cloud Sync がほかの端末に送ります。"
+			"restore": "「{character}」を {date} のバージョンに復元します。Cloud Sync がほかの端末に送ります。",
+			"connect": "Cloud Sync を {provider} に接続します。ブラウザーでサインインページが開きます。",
+			"connectReload": "Cloud Sync を {provider} に接続します。このタブはサインインページに移動し、戻ると再読み込みされます。"
 		},
 		"folderPurpose": {
 			"unlink": "プロジェクトフォルダー {folder} への公開をやめます。すでにあるファイルは残ります。もう一度リンクするにはフォルダーを選ぶ必要があります。",
@@ -4518,7 +4520,10 @@
 		"t3ClaudeLabel": "T3 Code（Claudeプロバイダー）",
 		"t3CodexLabel": "T3 Code（Codexプロバイダー）",
 		"vsCodeCopilotLabel": "VS Code（Copilot実行環境）",
-		"vsCodeLocalLabel": "VS Code（ローカル実行環境）"
+		"vsCodeLocalLabel": "VS Code（ローカル実行環境）",
+		"signInTitle": "AIアプリにサインインを開始させますか？",
+		"signInScope": "{app} がサインインページを開こうとしています。アカウントはそこで選び、{app} がパスワードやサインイン情報を見ることはありません。",
+		"signInAllow": "続ける"
 	},
 	"github": {
 		"walkChanged": "選択した歩行アニメーションは利用できなくなりました。更新後のエクスポートを確認してください。",
@@ -4709,6 +4714,9 @@
 			},
 			"none": "新しいキャラクターは見つかりませんでした。",
 			"invalid": "これらのファイルはダウンロードした PixelDoll フォルダーではありません。"
-		}
+		},
+		"desktopUpdateNeeded": "Cloud Sync を接続するには PixelDoll Desktop をアップデートしてください。",
+		"returnToDesktop": "サインインしました。PixelDoll Desktop に戻って Cloud Sync の接続を完了してください。",
+		"openDesktop": "PixelDoll を開く"
 	}
 }

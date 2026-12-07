@@ -86,7 +86,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		showSaveFilePicker: vi.fn()
 	});
 	vi.stubGlobal('navigator', { locks: {} });
-	expect(listTools('desktop', true, true, true, true)).toEqual(
+	expect(listTools('desktop', true, true, true, true, true)).toEqual(
 		intakeCatalog.filter(({ name }) => !folderPublishTools.includes(name))
 	);
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
@@ -222,7 +222,7 @@ test('publish and plan discovery require folder support while folder status rema
 		isSecureContext: true,
 		showSaveFilePicker: vi.fn()
 	});
-	expect(listTools('desktop', true, true, false, true)).toEqual(intakeCatalog);
+	expect(listTools('desktop', true, true, false, true, true)).toEqual(intakeCatalog);
 	expect(
 		listTools('desktop', true).find(({ name }) => name === 'export_character')?.inputSchema
 			.properties

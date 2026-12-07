@@ -37,6 +37,7 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'manage_project_folder':
 			return import('./folderTools.ts').then(({ folderTools }) => folderTools[name]);
 		case 'get_sync_status':
+		case 'connect_cloud_sync':
 		case 'manage_sync':
 		case 'resolve_sync_conflict':
 		case 'apply_sync_revision':

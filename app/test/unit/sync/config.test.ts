@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 it.each([false, true])(
-	'offers configured provider sign-in only in the browser (desktop: %s)',
+	'offers configured provider sign-in, with GitHub only in the browser (desktop: %s)',
 	async (desktop) => {
 		vi.stubEnv('DEV', true);
 		vi.stubGlobal('window', desktop ? { __TAURI__: { core: { invoke: vi.fn() } } } : {});
@@ -25,7 +25,7 @@ it.each([false, true])(
 			SYNC_CONFIG.googleClientId,
 			SYNC_CONFIG.dropboxAppKey,
 			SYNC_CONFIG.githubClientId
-		]).toEqual(desktop ? ['', '', ''] : ['google', 'dropbox', 'github']);
+		]).toEqual(desktop ? ['google', 'dropbox', ''] : ['google', 'dropbox', 'github']);
 	}
 );
 
@@ -45,6 +45,7 @@ it('uses the same Dropbox app in fresh browsers, pilot browsers and OAuth return
 	expect(await configured('/')).toBe('ax0fxged57howsr');
 	expect(await configured('/?dropboxPilot=1')).toBe('ax0fxged57howsr');
 	expect(await configured('/?code=example&state=example')).toBe('ax0fxged57howsr');
+	// Desktop signs in through the pixeldoll:// hand-off with the same app.
 	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
-	expect(await configured('/')).toBe('');
+	expect(await configured('/')).toBe('ax0fxged57howsr');
 });

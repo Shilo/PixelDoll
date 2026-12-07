@@ -2717,9 +2717,9 @@ function savedWorkLoadBlocker(): LocalizedError | undefined {
 		);
 }
 
-/** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
- *  says nothing about unsaved forms or local writes. */
-function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined | Error {
+/** Why an update (or another reload, such as a Cloud Sync sign-in) cannot reload this tab now, with English for logs
+ *  and a translation for display. An idle queue alone says nothing about unsaved forms or local writes. */
+export function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined | Error {
 	const load = savedWorkLoadBlocker();
 	if (load) return load;
 	// Standalone About has no editable form. Export and a suspended creator still own their work.

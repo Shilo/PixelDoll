@@ -1,6 +1,7 @@
-// Cloud Sync for AI apps: status, a sync now, the setup reminder, and the conflict and version choices Settings › Cloud
-// Sync offers. A choice reaches the user's other devices, so the user approves each one in PixelDoll first. Connecting,
-// reconnecting, disconnecting, rebuilding and deleting the cloud copy stay with the user (open_studio screen cloud).
+// Cloud Sync for AI apps: status, a sync now, the setup reminder, the conflict and version choices Settings › Cloud
+// Sync offers, and starting the user's sign-in. A choice reaches the user's other devices, so the user approves each one
+// in PixelDoll first; a sign-in is approved there and finished by the user, who picks the account. Disconnecting,
+// rebuilding and deleting the cloud copy stay with the user (open_studio screen cloud).
 // Nothing here returns a token, an account email or a provider folder ID.
 import { get as readStore } from 'svelte/store';
 import { t } from 'svelte-whisper';
@@ -8,6 +9,9 @@ import { message } from '../../lib/message.ts';
 import { displayDate } from '../../lib/i18n.ts';
 import { sha256 } from '../../lib/image/hash.ts';
 import { syncConfigured } from '../../lib/sync/config.ts';
+import { signInConfigured, type SignInProvider } from '../../lib/sync/auth/auth.ts';
+import { desktopSignInSupported } from '../../desktop/native.ts';
+import { isDesktop } from '../../lib/renderer.ts';
 import type { CloudState } from '../../lib/sync/client.ts';
 import type { ConflictNote } from '../../lib/sync/core/engine.ts';
 import { conflictChoices } from '../../lib/sync/core/merge.ts';
@@ -16,7 +20,8 @@ import {
 	enableCloudSyncReminders,
 	stopCloudSyncReminders
 } from '../cloudSyncReminder.svelte.ts';
-import { store } from '../state.svelte.ts';
+import { clearCloudSignInRecovery } from '../cloudSyncAttention.svelte.ts';
+import { store, updateBlocker } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import {
 	AgentError,
@@ -35,6 +40,10 @@ const OPEN_CLOUD = {
 	why: 'Show the user Cloud Sync.',
 	args: { screen: 'cloud' }
 };
+const PROVIDER_NAMES: Record<SignInProvider, string> = {
+	google: 'Google Drive',
+	dropbox: 'Dropbox'
+};
 
 async function client(signal: AbortSignal) {
 	await ready(signal);
@@ -52,13 +61,15 @@ const conflictIdOf = async (note: ConflictNote) =>
 /** The connection a conflict or version choice writes through, refused with what the user must do otherwise. */
 function requireWritable(state: CloudState) {
 	if (!state.provider)
-		throw new AgentError('Cloud Sync is not connected. Only the user connects it.', 'needs_user', [
-			OPEN_CLOUD
-		]);
+		throw new AgentError(
+			'Cloud Sync is not connected. get_sync_status canConnect lists the providers connect_cloud_sync can start the user’s sign-in for.',
+			'needs_user',
+			[OPEN_CLOUD]
+		);
 	if (state.status === 'reconnect' || state.status === 'update')
 		throw new AgentError(
 			state.status === 'reconnect'
-				? 'Cloud Sync needs the user to sign in again.'
+				? 'Cloud Sync needs the user to sign in again. get_sync_status canConnect shows whether connect_cloud_sync can start it.'
 				: 'The cloud copy needs a newer PixelDoll. The user updates the app.',
 			'needs_user',
 			state.status === 'reconnect' ? [OPEN_CLOUD] : []
@@ -99,10 +110,19 @@ async function github(): Promise<Json> {
 	return session ? { signedIn: true, login: plain(session.login, 100) } : { signedIn: false };
 }
 
+/** The providers connect_cloud_sync can sign in to here: configured, and on Desktop a shell that takes the sign-in back. */
+async function connectable(): Promise<SignInProvider[]> {
+	if (!syncConfigured() || (isDesktop() && !(await desktopSignInSupported()))) return [];
+	return (Object.keys(PROVIDER_NAMES) as SignInProvider[]).filter((provider) =>
+		signInConfigured(provider)
+	);
+}
+
 const get_sync_status: ToolHandler = async (args, signal) => {
 	const available = syncConfigured();
 	if (!available) return { data: { available, connected: false, reminders: 'off' } };
 	const { sync, state } = await client(signal);
+	const canConnect = !state.provider || state.status === 'reconnect' ? await connectable() : [];
 	const characterId = args.characterId as string | undefined;
 	const connected = !!state.provider;
 	const conflicts = connected && !state.readOnly ? await openConflicts(sync) : [];
@@ -139,6 +159,7 @@ const get_sync_status: ToolHandler = async (args, signal) => {
 				characterId,
 				revisions: revisions.map(({ id, at }) => ({ revisionId: id, at: iso(at) }))
 			}),
+			...(canConnect.length && { canConnect }),
 			reminders: cloudSyncReminderOff() ? 'off' : 'on',
 			github: await github()
 		}
@@ -259,7 +280,107 @@ const apply_sync_revision: ToolHandler = async (args, signal, _session, clientNa
 	return { data: { characterId, revisionId: revision.id, restored: true } };
 };
 
+/** Why this tab cannot reload for a browser sign-in now, or undefined. */
+function reloadRefusal() {
+	const blocker = updateBlocker();
+	if (blocker)
+		throw new AgentError(
+			`Signing in reloads this PixelDoll tab, which would interrupt work: ${blocker.message} Try again when the user is done.`,
+			'busy'
+		);
+}
+
+const connect_cloud_sync: ToolHandler = async (
+	args,
+	signal,
+	_session,
+	clientName
+): Promise<ToolResult> => {
+	const provider = args.provider as SignInProvider;
+	if (!(await connectable()).includes(provider))
+		throw new AgentError(
+			isDesktop() && syncConfigured() && !(await desktopSignInSupported())
+				? 'This PixelDoll Desktop cannot take a Cloud Sync sign-in back from the browser. The user updates the app.'
+				: `${PROVIDER_NAMES[provider]} sign-in is not available in this app.`,
+			'unsupported'
+		);
+	const { sync, state } = await client(signal);
+	if (state.provider && state.status !== 'reconnect')
+		throw new AgentError(
+			'Cloud Sync is already connected. Disconnecting or switching stays with the user.',
+			'not_ready',
+			[OPEN_CLOUD]
+		);
+	if (state.provider && state.provider !== provider)
+		throw new AgentError(
+			`Cloud Sync needs the user to sign in to ${PROVIDER_NAMES[state.provider as SignInProvider] ?? state.provider} again. Switching providers stays with the user.`,
+			'not_ready',
+			[OPEN_CLOUD]
+		);
+	// Desktop opens the system browser and keeps this page; a browser tab leaves for the sign-in page.
+	const reloads = !isDesktop();
+	if (reloads) reloadRefusal();
+	await confirmIrreversible(
+		message(reloads ? 'desktop.syncPurpose.connectReload' : 'desktop.syncPurpose.connect', {
+			provider: PROVIDER_NAMES[provider]
+		}),
+		clientName,
+		signal,
+		'signIn'
+	);
+	checkAbort(signal);
+	if (reloads) {
+		reloadRefusal();
+		clearCloudSignInRecovery();
+		await sync.connect(provider);
+		return {
+			data: {
+				provider,
+				outcome: 'leaving',
+				warning:
+					'This tab is going to the sign-in page and reloads when the user returns. Calls in flight here end.',
+				next: [
+					{
+						tool: 'get_sync_status',
+						why: 'After the tab reloads and the tools are back, check whether the user connected.'
+					}
+				]
+			}
+		};
+	}
+	// Wait from before the sign-in starts, so a fast return is not missed; stop waiting if it never starts.
+	const waiting = new AbortController();
+	const stop = () => waiting.abort(signal.reason);
+	signal.addEventListener('abort', stop, { once: true });
+	const outcome = sync.nextSignIn(waiting.signal);
+	let ended: Awaited<typeof outcome>;
+	try {
+		clearCloudSignInRecovery();
+		await sync.connect(provider);
+		ended = await outcome;
+	} catch (error) {
+		waiting.abort();
+		// The wait ends with this abort, which is not the failure to report.
+		outcome.catch(() => {});
+		checkAbort(signal);
+		throw error;
+	} finally {
+		signal.removeEventListener('abort', stop);
+	}
+	if ('connected' in ended) return { data: { provider, outcome: 'connected' } };
+	if ('declined' in ended)
+		throw new AgentError(
+			'The user canceled the sign-in, so Cloud Sync is not connected. Ask the user before trying again.',
+			'needs_user'
+		);
+	throw new AgentError(
+		`The sign-in did not finish: ${plain(ended.failed, 200)} Call get_sync_status.`,
+		'not_ready'
+	);
+};
+
 export const cloudTools: Record<string, ToolHandler> = {
+	connect_cloud_sync,
 	get_sync_status,
 	manage_sync,
 	resolve_sync_conflict,

@@ -14,6 +14,11 @@
       "csp": "default-src 'self'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://*.pixellab.ai; connect-src 'self' ipc: http://ipc.localhost https://api.pixellab.ai https://backblaze.pixellab.ai https://supabase.pixellab.ai https://cdn.pixellab.ai https://pixeldoll.app/releases/desktop.json; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
     }
   },
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["pixeldoll"] }
+    }
+  },
   "bundle": {
     "active": true,
     "externalBin": ["../bin/pixeldoll-mcp"],

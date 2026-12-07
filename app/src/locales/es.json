@@ -4565,7 +4565,9 @@
 			"keepOther": "Conservar la versión del otro dispositivo de «{what}». Se reemplaza la versión de este dispositivo.",
 			"keepDeletion": "Mantener la eliminación de «{what}». Se quita de todos tus dispositivos.",
 			"keepBoth": "Conservar ambas versiones de «{what}», la otra como copia. Cloud Sync lo envía a tus otros dispositivos.",
-			"restore": "Restaurar «{character}» a su versión del {date}. Cloud Sync la envía a tus otros dispositivos."
+			"restore": "Restaurar «{character}» a su versión del {date}. Cloud Sync la envía a tus otros dispositivos.",
+			"connect": "Conectar Cloud Sync con {provider}. Tu navegador abre su página de inicio de sesión.",
+			"connectReload": "Conectar Cloud Sync con {provider}. Esta pestaña va a su página de inicio de sesión y se recarga cuando vuelvas."
 		},
 		"folderPurpose": {
 			"unlink": "Dejar de publicar en la carpeta del proyecto {folder}. Los archivos que ya están se quedan; para vincularla de nuevo tendrás que elegir la carpeta.",
@@ -4634,7 +4636,10 @@
 		"t3ClaudeLabel": "T3 Code (proveedor Claude)",
 		"t3CodexLabel": "T3 Code (proveedor Codex)",
 		"vsCodeCopilotLabel": "VS Code (entorno Copilot)",
-		"vsCodeLocalLabel": "VS Code (entorno local)"
+		"vsCodeLocalLabel": "VS Code (entorno local)",
+		"signInTitle": "¿Dejar que una app de IA inicie un inicio de sesión?",
+		"signInScope": "{app} pide abrir la página de inicio de sesión. Allí eliges la cuenta, y {app} nunca ve tu contraseña ni tu sesión.",
+		"signInAllow": "Continuar"
 	},
 	"github": {
 		"walkChanged": "La animación de caminar seleccionada ya no está disponible. Revisa la exportación actualizada.",
@@ -4835,6 +4840,9 @@
 			},
 			"none": "No se encontraron personajes nuevos.",
 			"invalid": "Estos archivos no son una carpeta de PixelDoll descargada."
-		}
+		},
+		"desktopUpdateNeeded": "Actualiza PixelDoll Desktop para conectar Cloud Sync.",
+		"returnToDesktop": "Iniciaste sesión. Vuelve a PixelDoll Desktop para terminar de conectar Cloud Sync.",
+		"openDesktop": "Abrir PixelDoll"
 	}
 }

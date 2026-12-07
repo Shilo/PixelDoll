@@ -4450,7 +4450,9 @@
 			"keepOther": "保留另一设备上“{what}”的版本。此设备上的版本会被替换。",
 			"keepDeletion": "保留对“{what}”的删除。它会从你的所有设备中移除。",
 			"keepBoth": "保留“{what}”的两个版本，另一个作为副本。Cloud Sync 会将其发送到你的其他设备。",
-			"restore": "将“{character}”恢复到 {date} 的版本。Cloud Sync 会将其发送到你的其他设备。"
+			"restore": "将“{character}”恢复到 {date} 的版本。Cloud Sync 会将其发送到你的其他设备。",
+			"connect": "将 Cloud Sync 连接到 {provider}。浏览器会打开其登录页面。",
+			"connectReload": "将 Cloud Sync 连接到 {provider}。此标签页会前往登录页面，并在你返回时重新加载。"
 		},
 		"folderPurpose": {
 			"unlink": "停止发布到项目文件夹 {folder}。已有的文件会保留；再次关联需要你选择该文件夹。",
@@ -4518,7 +4520,10 @@
 		"t3ClaudeLabel": "T3 Code（Claude 提供程序）",
 		"t3CodexLabel": "T3 Code（Codex 提供程序）",
 		"vsCodeCopilotLabel": "VS Code（Copilot 运行环境）",
-		"vsCodeLocalLabel": "VS Code（本地运行环境）"
+		"vsCodeLocalLabel": "VS Code（本地运行环境）",
+		"signInTitle": "允许 AI 应用开始登录？",
+		"signInScope": "{app} 请求打开登录页面。你在那里选择账号，{app} 不会看到你的密码或登录信息。",
+		"signInAllow": "继续"
 	},
 	"github": {
 		"walkChanged": "所选的行走动画已不可用。请检查更新后的导出内容。",
@@ -4709,6 +4714,9 @@
 			},
 			"none": "未找到新角色。",
 			"invalid": "这些文件不是已下载的 PixelDoll 文件夹。"
-		}
+		},
+		"desktopUpdateNeeded": "请更新 PixelDoll Desktop 以连接 Cloud Sync。",
+		"returnToDesktop": "你已登录。返回 PixelDoll Desktop 完成 Cloud Sync 连接。",
+		"openDesktop": "打开 PixelDoll"
 	}
 }

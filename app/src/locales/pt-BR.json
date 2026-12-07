@@ -4573,7 +4573,9 @@
 			"keepOther": "Manter a versão do outro dispositivo de “{what}”. A versão deste dispositivo é substituída.",
 			"keepDeletion": "Manter a exclusão de “{what}”. Isso é removido de todos os seus dispositivos.",
 			"keepBoth": "Manter as duas versões de “{what}”, a outra como cópia. O Cloud Sync envia isso aos seus outros dispositivos.",
-			"restore": "Restaurar “{character}” para a versão de {date}. O Cloud Sync a envia aos seus outros dispositivos."
+			"restore": "Restaurar “{character}” para a versão de {date}. O Cloud Sync a envia aos seus outros dispositivos.",
+			"connect": "Conectar o Cloud Sync ao {provider}. Seu navegador abre a página de login.",
+			"connectReload": "Conectar o Cloud Sync ao {provider}. Esta aba vai para a página de login e recarrega quando você voltar."
 		},
 		"folderPurpose": {
 			"unlink": "Parar de publicar na pasta do projeto {folder}. Os arquivos que já estão lá ficam; para vincular de novo, você precisa escolher a pasta.",
@@ -4642,7 +4644,10 @@
 		"t3ClaudeLabel": "T3 Code (provedor Claude)",
 		"t3CodexLabel": "T3 Code (provedor Codex)",
 		"vsCodeCopilotLabel": "VS Code (ambiente Copilot)",
-		"vsCodeLocalLabel": "VS Code (ambiente local)"
+		"vsCodeLocalLabel": "VS Code (ambiente local)",
+		"signInTitle": "Permitir que um app de IA inicie um login?",
+		"signInScope": "{app} pede para abrir a página de login. Você escolhe a conta lá, e {app} nunca vê sua senha nem seu login.",
+		"signInAllow": "Continuar"
 	},
 	"github": {
 		"walkChanged": "A animação de caminhada selecionada não está mais disponível. Revise a exportação atualizada.",
@@ -4843,6 +4848,9 @@
 			},
 			"none": "Nenhum personagem novo foi encontrado.",
 			"invalid": "Estes arquivos não são uma pasta do PixelDoll baixada."
-		}
+		},
+		"desktopUpdateNeeded": "Atualize o PixelDoll Desktop para conectar o Cloud Sync.",
+		"returnToDesktop": "Você entrou. Volte ao PixelDoll Desktop para concluir a conexão do Cloud Sync.",
+		"openDesktop": "Abrir o PixelDoll"
 	}
 }

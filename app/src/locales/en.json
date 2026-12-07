@@ -4568,7 +4568,9 @@
 			"keepOther": "Keep the other device’s version of “{what}”. This device’s version is replaced.",
 			"keepDeletion": "Keep the deletion of “{what}”. It is removed from all your devices.",
 			"keepBoth": "Keep both versions of “{what}”, the other one as a copy. Cloud Sync sends this to your other devices.",
-			"restore": "Restore “{character}” to its version from {date}. Cloud Sync sends it to your other devices."
+			"restore": "Restore “{character}” to its version from {date}. Cloud Sync sends it to your other devices.",
+			"connect": "Connect Cloud Sync with {provider}. Your browser opens its sign-in page.",
+			"connectReload": "Connect Cloud Sync with {provider}. This tab goes to its sign-in page and reloads when you return."
 		},
 		"folderPurpose": {
 			"unlink": "Stop publishing to the project folder {folder}. Files already there stay; linking it again needs you to pick the folder.",
@@ -4637,7 +4639,10 @@
 		"t3ClaudeLabel": "T3 Code (Claude provider)",
 		"t3CodexLabel": "T3 Code (Codex provider)",
 		"vsCodeCopilotLabel": "VS Code (Copilot harness)",
-		"vsCodeLocalLabel": "VS Code (Local harness)"
+		"vsCodeLocalLabel": "VS Code (Local harness)",
+		"signInTitle": "Let an AI app start a sign-in?",
+		"signInScope": "{app} asks to open the sign-in page. You choose the account there, and {app} never sees your password or sign-in.",
+		"signInAllow": "Continue"
 	},
 	"github": {
 		"walkChanged": "The selected walk animation is no longer available. Review the updated export.",
@@ -4838,6 +4843,9 @@
 			},
 			"none": "No new characters were found.",
 			"invalid": "These files are not a downloaded PixelDoll folder."
-		}
+		},
+		"desktopUpdateNeeded": "Update PixelDoll Desktop to connect Cloud Sync.",
+		"returnToDesktop": "You signed in. Return to PixelDoll Desktop to finish connecting Cloud Sync.",
+		"openDesktop": "Open PixelDoll"
 	}
 }
