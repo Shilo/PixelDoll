@@ -121,12 +121,10 @@ try {
 		await studio.waitForFunction(studioMounted);
 		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.length > 0);
 
-		const introduction = studio.locator('.library-hint');
-		await introduction
-			.getByText('PixelDoll Desktop keeps its library separate', { exact: false })
-			.waitFor();
-		await introduction.getByRole('button', { name: 'Restore from backup' }).click();
-		await studio.locator('button[data-setting="restore"]').waitFor();
+		// A separate desktop library brings browser characters over through Cloud Sync, offered in Add character.
+		await studio.getByRole('button', { name: 'Add character', exact: true }).first().click();
+		await studio.getByRole('menuitem', { name: 'From Cloud Sync…', exact: true }).click();
+		await studio.locator('[data-setting="cloud-sync"]').waitFor();
 	} finally {
 		await browser.close();
 	}

@@ -743,7 +743,8 @@
 		"createFromScratch": "만들기…",
 		"addCharacter": "캐릭터 추가",
 		"fromFile": "파일에서…",
-		"fromPixelLab": "PixelLab에서…"
+		"fromPixelLab": "PixelLab에서…",
+		"fromCloudSync": "클라우드 동기화에서…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "(새 탭에서 열림)"
@@ -4356,7 +4357,6 @@
 		"help": "연결된 AI 앱은 라이브러리를 읽고 편집할 수 있으며 미리보기를 AI 제공업체에 보낼 수 있어요. PixelLab 생성은 크레딧을 사용하며 PixelDoll에서 승인해야 진행돼요."
 	},
 	"desktop": {
-		"firstRunSeparateLibrary": "PixelDoll Desktop은 브라우저와 별도의 라이브러리를 사용합니다.",
 		"downloadSaved": "다운로드를 {name}(으)로 저장했습니다.",
 		"downloadDone": "다운로드를 저장했습니다.",
 		"downloadFile": "파일",

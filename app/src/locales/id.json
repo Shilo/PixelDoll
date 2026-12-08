@@ -743,7 +743,8 @@
 		"createFromScratch": "Buat…",
 		"addCharacter": "Tambahkan karakter",
 		"fromFile": "Dari file…",
-		"fromPixelLab": "Dari PixelLab…"
+		"fromPixelLab": "Dari PixelLab…",
+		"fromCloudSync": "Dari Sinkronisasi Cloud…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "(terbuka di tab baru)"
@@ -4356,7 +4357,6 @@
 		"help": "Aplikasi AI yang terhubung dapat membaca dan mengedit pustaka Anda serta mengirim pratinjau ke penyedia AI-nya. Generasi PixelLab memakai kredit Anda dan menunggu persetujuan Anda di PixelDoll."
 	},
 	"desktop": {
-		"firstRunSeparateLibrary": "PixelDoll Desktop menyimpan pustakanya secara terpisah dari pustaka di browser.",
 		"downloadSaved": "Unduhan disimpan sebagai {name}.",
 		"downloadDone": "Unduhan disimpan.",
 		"downloadFile": "file",

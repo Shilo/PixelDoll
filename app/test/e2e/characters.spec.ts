@@ -949,12 +949,19 @@ test('the Add character header button offers separate import sources on desktop 
 		const menu = page.getByRole('menu', { name: 'Add character', exact: true });
 		await expect(
 			menu.locator('[role="menuitem"] > svg[data-surface-chevron][aria-hidden="true"]')
-		).toHaveCount(3);
+		).toHaveCount(4);
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			'Create…',
 			'From file…',
-			'From PixelLab…'
+			'From PixelLab…',
+			'From Cloud Sync…'
 		]);
+		await menu.getByRole('menuitem', { name: 'From Cloud Sync…', exact: true }).click();
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(settings.locator('[data-setting="cloud-sync"]')).toBeFocused();
+		await settings.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(trigger).toBeFocused();
+		await trigger.click();
 		await menu.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 		await expect(page.getByRole('dialog', { name: 'Import from file', exact: true })).toBeVisible();
 		await expect(page.getByRole('tablist', { name: 'Import source' })).toHaveCount(0);

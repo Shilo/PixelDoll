@@ -765,7 +765,8 @@
 		"createFromScratch": "Criar…",
 		"addCharacter": "Adicionar personagem",
 		"fromFile": "Do arquivo…",
-		"fromPixelLab": "Do PixelLab…"
+		"fromPixelLab": "Do PixelLab…",
+		"fromCloudSync": "Da Sincronização na nuvem…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "(abre em uma nova aba)"
@@ -4478,7 +4479,6 @@
 		"help": "Apps de IA conectados podem ler e editar sua biblioteca e enviar prévias ao provedor de IA deles. Gerações no PixelLab usam seus créditos e aguardam sua aprovação no PixelDoll."
 	},
 	"desktop": {
-		"firstRunSeparateLibrary": "O PixelDoll Desktop mantém sua biblioteca separada da biblioteca do navegador.",
 		"downloadSaved": "Download salvo como {name}.",
 		"downloadDone": "Download salvo.",
 		"downloadFile": "o arquivo",

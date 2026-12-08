@@ -99,7 +99,7 @@ export const studioHooks = {
 	applied: (_ids: string[]) => {},
 	restoredLocalDeletions: (_names: string[]) => {},
 	attention: (_needed: boolean) => {},
-	connected: () => {},
+	connected: (_value: boolean) => {},
 	signInContextMissing: () => {},
 	dropboxSignInFailed: () => {},
 	/** A sign-in Desktop started came back to this browser: offer the pixeldoll:// address that returns it to the app. */

@@ -743,7 +743,8 @@
 		"createFromScratch": "创建…",
 		"addCharacter": "添加角色",
 		"fromFile": "从文件…",
-		"fromPixelLab": "从 PixelLab…"
+		"fromPixelLab": "从 PixelLab…",
+		"fromCloudSync": "从云同步…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "（在新标签页中打开）"
@@ -4356,7 +4357,6 @@
 		"help": "已连接的 AI 应用可以读取和编辑你的角色库，并可能把预览发送给其 AI 服务提供商。PixelLab 生成会使用你的额度，并需要你在 PixelDoll 中批准。"
 	},
 	"desktop": {
-		"firstRunSeparateLibrary": "PixelDoll Desktop 的素材库与浏览器中的素材库分开存储。",
 		"downloadSaved": "下载已保存为 {name}。",
 		"downloadDone": "下载已保存。",
 		"downloadFile": "文件",

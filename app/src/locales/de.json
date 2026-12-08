@@ -765,7 +765,8 @@
 		"createFromScratch": "Erstellen…",
 		"addCharacter": "Figur hinzufügen",
 		"fromFile": "Aus Datei…",
-		"fromPixelLab": "Aus PixelLab…"
+		"fromPixelLab": "Aus PixelLab…",
+		"fromCloudSync": "Aus Cloud-Synchronisierung…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "(öffnet in einem neuen Tab)"
@@ -4470,7 +4471,6 @@
 		"help": "Verbundene KI-Apps können deine Bibliothek lesen und bearbeiten und Vorschauen an ihren KI-Anbieter senden. PixelLab-Generierungen verbrauchen dein Guthaben und warten in PixelDoll auf deine Zustimmung."
 	},
 	"desktop": {
-		"firstRunSeparateLibrary": "PixelDoll Desktop speichert seine Bibliothek getrennt von der Bibliothek im Browser.",
 		"downloadSaved": "Download als {name} gespeichert.",
 		"downloadDone": "Download gespeichert.",
 		"downloadFile": "die Datei",

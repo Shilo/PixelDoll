@@ -765,7 +765,8 @@
 		"createFromScratch": "Create…",
 		"addCharacter": "Add character",
 		"fromFile": "From file…",
-		"fromPixelLab": "From PixelLab…"
+		"fromPixelLab": "From PixelLab…",
+		"fromCloudSync": "From Cloud Sync…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "(opens in a new tab)"
@@ -4470,7 +4471,6 @@
 		"help": "Connected AI apps can read and edit your library and may send previews to their AI provider. PixelLab generations use your credits and wait for your approval in PixelDoll."
 	},
 	"desktop": {
-		"firstRunSeparateLibrary": "PixelDoll Desktop keeps its library separate from your browser’s library.",
 		"downloadSaved": "Download saved as {name}.",
 		"downloadDone": "Download saved.",
 		"downloadFile": "the file",

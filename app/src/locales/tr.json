@@ -765,7 +765,8 @@
 		"createFromScratch": "Oluştur…",
 		"addCharacter": "Karakter ekle",
 		"fromFile": "Dosyadan…",
-		"fromPixelLab": "PixelLab'den…"
+		"fromPixelLab": "PixelLab'den…",
+		"fromCloudSync": "Bulut Eşitleme'den…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "(yeni sekmede açılır)"
@@ -4470,7 +4471,6 @@
 		"help": "Bağlı yapay zekâ uygulamaları kitaplığınızı okuyup düzenleyebilir ve önizlemeleri yapay zekâ sağlayıcılarına gönderebilir. PixelLab üretimleri kredilerinizi kullanır ve PixelDoll’da onayınızı bekler."
 	},
 	"desktop": {
-		"firstRunSeparateLibrary": "PixelDoll Desktop, kitaplığını tarayıcınızdaki kitaplıktan ayrı tutar.",
 		"downloadSaved": "İndirilen dosya {name} adıyla kaydedildi.",
 		"downloadDone": "İndirilen dosya kaydedildi.",
 		"downloadFile": "dosya",

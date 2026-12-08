@@ -596,6 +596,9 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 		return Promise.all([first.take('kv', key), second.take('kv', key)]);
 	});
 	expect(takes.filter(Boolean)).toEqual([{ provider: 'dropbox' }]);
+	// Add character offers Cloud Sync setup only while this device is not connected.
+	const fromCloudSync = page.locator('[data-trail="newCharacter.cloudSync"]');
+	await expect(fromCloudSync.first()).toBeAttached();
 	let settings = await openCloudSync(page);
 	await settings.getByRole('button', { name: 'Connect Dropbox' }).click();
 	await expect(settings.getByRole('alert')).toContainText(
@@ -613,6 +616,7 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 	await expect(settings.getByText('someone@example.com')).toBeVisible();
 	await expect(settings.getByText('Saved to the cloud')).toBeVisible();
 	expect(page.url()).not.toContain('state=');
+	await expect(fromCloudSync).toHaveCount(0);
 
 	await settings.getByRole('button', { name: 'Delete cloud copy…', exact: true }).click();
 	const deletion = page.getByRole('alertdialog', { name: 'Delete the cloud copy?' });
@@ -642,6 +646,7 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 	await settings.getByRole('button', { name: 'Disconnect this device' }).click();
 	await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
 	expect(uploaded(cloud)).toBe(true); // the cloud copy stays
+	await expect(fromCloudSync.first()).toBeAttached();
 	await context.close();
 });
 

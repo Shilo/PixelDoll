@@ -15,20 +15,25 @@ let restored = $state.raw<string[]>([]);
 export const cloudRestoredLocalDeletions = () => restored;
 studioHooks.restoredLocalDeletions = (names) => (restored = names);
 
-function readUsed() {
+function read(key: string) {
 	try {
-		return (
-			localStorage.getItem(CLOUD_SYNC_USED) === '1' || localStorage.getItem(CONNECTED_HINT) === '1'
-		);
+		return localStorage.getItem(key) === '1';
 	} catch {
-		return false; // Optional reminder state, read again when a connection starts.
+		return false; // Optional hint, read again when a connection starts or ends.
 	}
 }
-let used = $state(readUsed());
+let linked = $state(read(CONNECTED_HINT));
+let used = $state(read(CLOUD_SYNC_USED) || linked);
 export const cloudSyncUsed = () => used;
-studioHooks.connected = () => (used = true);
+/** Whether this device is connected to Cloud Sync now, so setup offers can step aside. */
+export const cloudSyncConnected = () => linked;
+studioHooks.connected = (value) => {
+	linked = value;
+	if (value) used = true;
+};
 if (typeof addEventListener === 'function')
 	addEventListener('storage', (event) => {
-		if (event.key === CLOUD_SYNC_USED || event.key === CONNECTED_HINT || event.key === null)
-			used = readUsed();
+		if (event.key !== CLOUD_SYNC_USED && event.key !== CONNECTED_HINT && event.key !== null) return;
+		linked = read(CONNECTED_HINT);
+		used = read(CLOUD_SYNC_USED) || linked;
 	});

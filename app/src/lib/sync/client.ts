@@ -159,6 +159,7 @@ function hint(connected: boolean) {
 	} catch {
 		// Storage blocked: the app then only finds the connection when Settings opens Cloud Sync.
 	}
+	studioHooks.connected(connected);
 }
 
 async function providerFor(c: Connection): Promise<Provider> {
@@ -411,7 +412,6 @@ async function connectEngine(saved: Connection) {
 			(folderOf(team) === TEAM_FOLDER ? '' : ':' + folderOf(team))
 		: `${saved.provider}:${saved.accountId}`;
 	hint(true);
-	studioHooks.connected();
 	publish(
 		{
 			provider: saved.provider,

@@ -743,7 +743,8 @@
 		"createFromScratch": "作成…",
 		"addCharacter": "キャラクターを追加",
 		"fromFile": "ファイルから…",
-		"fromPixelLab": "PixelLabから…"
+		"fromPixelLab": "PixelLabから…",
+		"fromCloudSync": "クラウド同期から…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "（新しいタブで開きます）"
@@ -4356,7 +4357,6 @@
 		"help": "接続したAIアプリは、ライブラリを読み取ったり編集したりでき、プレビューをAIプロバイダーに送ることがあります。PixelLabでの生成はクレジットを消費し、PixelDollでの承認を待ちます。"
 	},
 	"desktop": {
-		"firstRunSeparateLibrary": "PixelDoll Desktop のライブラリは、ブラウザー版とは別に保存されます。",
 		"downloadSaved": "ダウンロードを {name} として保存しました。",
 		"downloadDone": "ダウンロードを保存しました。",
 		"downloadFile": "ファイル",
