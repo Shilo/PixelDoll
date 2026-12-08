@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
-	accessOff, answerBudget, answering, approvalQuestion, budgetDialog, characterUrl, childTimeout, data, errorMatching,
+	accessOff, answerBudget, answering, approvalQuestion, budgetDialog, characterUrl, childTimeout, clickBudget, data, errorMatching,
 	exec, fixture, jobUrl, listen, origin, png, processingPolls, question, readZipInventory, resolveBudget, runTool,
 	storageUrls, until, windows
 } from './fixture.mjs';
@@ -231,10 +231,7 @@ async function answerOutsideTheWindow(t, f, cdp, { create, characterId }) {
 	await spending({ kind: 'client', name: 'Window fixture app', answerInAiApp: false });
 	assert.equal(data(await runTool(windowed, 'pixeldoll_overview')).answers, 'pixeldoll');
 	const windowBudget = { generations: 1, purpose: 'Asked only in the PixelDoll window' };
-	const windowRequest = data(await runTool(windowed, 'request_budget', windowBudget));
-	assert.equal(windowRequest.answer, 'pending');
-	assert.match(windowRequest.nextAction, /prompt in PixelDoll/);
-	await resolveBudget(windowed, cdp, windowBudget.purpose, windowRequest, true);
+	await answerBudget(windowed, cdp, windowBudget, true);
 	assert.deepEqual(windowedAsks, [], 'Ask in PixelDoll instead keeps the question out of the AI app.');
 	t.diagnostic('An AI app set to Ask in PixelDoll instead was asked in the window.');
 
@@ -781,7 +778,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const handsChanged = data(await runTool(b, 'set_item_handedness', hands));
 	assert.equal(handsChanged.saved, true);
 	assert.equal(handsChanged.changed, true);
-	assert.deepEqual(handsChanged.unequipped, []);
+	// Replies leave empty lists out, so a missing unequipped means nothing was taken off.
+	assert.deepEqual(handsChanged.unequipped ?? [], []);
 	const afterHands = data(await runTool(a, 'inspect_character', { detail: 'full', characterId }));
 	const changedItem = afterHands.items.find(({ id }) => id === held.id);
 	assert.equal(changedItem.twoHanded, hands.twoHanded);
@@ -1497,7 +1495,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const lostClient = await f.connect('Isolated budget requester');
 	const purpose = 'Close the fixture companion before approving';
 	const visibleApproval = () => cdp.evaluate(`Array.from(document.querySelectorAll('dialog[open][role="alertdialog"]')).some((dialog) => dialog.textContent.includes(${JSON.stringify(purpose)}))`);
-	assert.equal(data(await runTool(lostClient, 'request_budget', { generations, purpose })).answer, 'pending');
+	// The named app's call waits for the answer, so it is still open when its companion exits.
+	const lostCall = runTool(lostClient, 'request_budget', { generations, purpose }).catch((error) => error);
 	await until('the lost client approval to appear', visibleApproval);
 	assert(await cdp.evaluate(`[...document.querySelectorAll('dialog[open][role="alertdialog"]')].some(
 		(dialog) => dialog.textContent.replace(/[\\u2068\\u2069]/g, '').includes('Requested by Isolated budget requester')
@@ -1506,6 +1505,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(await visibleApproval(), 'The competing request leaves the original approval open.');
 	await f.killCompanion(lostClient);
 	await until('the lost client approval to close', async () => !(await visibleApproval()));
+	assert(await lostCall instanceof Error, 'The exited companion gets no budget answer.');
 	assert.equal(cdp.mocks.creates, 0);
 	t.diagnostic('Abrupt companion exit revoked a pending approval without affecting the surviving session.');
 	const inlineClient = await f.connect('Inline spending fixture');
@@ -1599,7 +1599,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	});
 	const providerCalls = cdp.mocks.successCalls.length + cdp.mocks.unexpected.length;
 	const noCachedBody = data(await runTool(b, 'review_stopped_move', stoppedMove));
-	assert.equal(noCachedBody.cachedBody, null);
+	// Replies leave nulls out, so a missing field reads as none.
+	assert.equal(noCachedBody.cachedBody ?? null, null);
 	assert.equal(noCachedBody.mayHaveUnknownCharge, true);
 	errorMatching(await runTool(b, 'resolve_stopped_move', { ...stoppedMove, action: 'keep', reviewId: 'a'.repeat(64) }),
 		/frames or their quality checks changed/i);
@@ -1610,7 +1611,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		...stoppedMove, dismissed: true, repeated: true
 	});
 	const afterDismissal = data(await runTool(b, 'get_activity', { ids: [stoppedMove.activityId], detail: 'full', waitSeconds: 0 }));
-	assert.equal(afterDismissal.move, null);
+	assert.equal(afterDismissal.move ?? null, null);
 	assert.equal(afterDismissal.matched[0].mayHaveUnknownCharge, true);
 	assert.equal(await cdp.evaluate(`new Promise((resolve, reject) => {
 		const opened = indexedDB.open('pixeldoll');
@@ -1638,8 +1639,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(equipmentQuote.modelGuidance.routes.map(({ model }) => model), ['Pro']);
 	assert(equipmentQuote.generations > 0);
 	assert.equal(equipmentQuote.maxGenerations, equipmentQuote.generations);
-	assert(Array.isArray(equipmentQuote.warnings));
-	if (equipmentQuote.warnings.length)
+	// Replies leave empty lists out: no warnings means none.
+	assert(equipmentQuote.warnings === undefined || equipmentQuote.warnings.length > 0);
+	if (equipmentQuote.warnings)
 		t.diagnostic(`Equipment quote pose warnings: ${equipmentQuote.warnings.join('; ')}`);
 	const staleEquipment = data(await runTool(b, 'pose_equipment', {
 		...equipmentArgs, requestId: randomUUID(), expectedQuote: '0'.repeat(64)
@@ -1754,15 +1756,16 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const competingBudgets = [observer, contender].map((client, index) => ({
 		client, budget: { generations: 60, purpose: `Competing automatic budget ${index + 1}` }
 	}));
-	const decisions = await Promise.all(competingBudgets.map(async ({ client, budget }) => ({
-		client, budget, request: data(await runTool(client, 'request_budget', budget))
-	})));
-	assert.deepEqual(decisions.map(({ request }) => request.answer).sort(), ['allowed', 'pending']);
-	const admitted = decisions.find(({ request }) => request.answer === 'allowed');
+	// The blocked call waits for the user's answer, so the first reply is the admitted one.
+	const budgetCalls = competingBudgets.map((entry) => ({ ...entry, call: runTool(entry.client, 'request_budget', entry.budget) }));
+	budgetCalls.forEach(({ call }) => call.catch(() => {}));
+	const admitted = await Promise.race(budgetCalls.map(async (entry) => ({ ...entry, request: data(await entry.call) })));
+	assert.equal(admitted.request.answer, 'allowed');
 	assert.equal(admitted.request.budget.remaining, 60);
 	assert.equal(await cdp.evaluate(`Boolean(${budgetDialog(admitted.budget.purpose)})`), false);
-	const blocked = decisions.find(({ request }) => request.answer === 'pending');
-	await resolveBudget(blocked.client, cdp, blocked.budget.purpose, blocked.request, false);
+	const blocked = budgetCalls.find(({ budget }) => budget !== admitted.budget);
+	await clickBudget(cdp, blocked.budget.purpose, false);
+	assert.equal(data(await blocked.call).answer, 'denied');
 	assert.equal(cdp.mocks.creates, 2, 'Budget admission alone did not submit a generation.');
 	assert.deepEqual(cdp.mocks.unexpected, []);
 	t.diagnostic('The saved policy survived reload and two MCP clients could not reserve more than the shared limit.');
@@ -1839,7 +1842,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(savedRole.playRoles.find(({ role }) => role === play.role)?.clipId, capture.stateId);
 	const automatic = data(await runTool(observer, 'set_play_role', { ...play, clipId: '' }));
 	assert.equal(automatic.saved, true);
-	assert.equal(automatic.clipId, null);
+	assert.equal(automatic.clipId ?? null, null);
 	t.diagnostic('MCP saved a Play role using a captured State and restored Automatic.');
 
 	const trashed = data(await runTool(observer, 'trash_character', { characterId }));

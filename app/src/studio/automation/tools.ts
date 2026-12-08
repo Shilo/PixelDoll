@@ -510,6 +510,7 @@ async function dispatchTool(
 		return handler(input, signal, session, clientName);
 	};
 	// A call that waits for the user returns pending while it waits, so holding the queue would stall every other call
-	// behind the prompt. Interactions run one at a time instead (deferInteraction).
-	return waitsForUser(name, input) ? resolve() : line(resolve, signal);
+	// behind the prompt. Interactions run one at a time instead (deferInteraction), and request_budget, which waits for
+	// its answer in the call, allows one prompt at a time itself.
+	return waitsForUser(name, input) || name === 'request_budget' ? resolve() : line(resolve, signal);
 }

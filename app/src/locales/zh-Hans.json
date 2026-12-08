@@ -4545,7 +4545,7 @@
 		"toolProfileAuto": "自动",
 		"toolProfileFull": "全部工具",
 		"toolProfileCompact": "较少工具",
-		"toolProfileHint": "“较少工具”只列出主要工具，其余工具按名称调用，适合工具多时会变慢或停止的 AI 应用。“自动”会为 VS Code 和 Windsurf 使用较少工具。更改会在 AI 应用下次加载工具时生效。",
+		"toolProfileHint": "“较少工具”只列出主要工具，其余工具按名称调用，适合工具多时会变慢或停止的 AI 应用。“自动”遵循应用的设置：PixelDoll 会为 OpenCode 和 VS Code 设置较少工具，VS Code 和 Windsurf 即使没有该设置也使用较少工具。更改会在 AI 应用下次加载工具时生效。",
 		"chatDisclosure": "在聊天中确认时，PixelDoll 无法区分你的回复和 AI 自己的决定。AI 读取的网页、文件或图片可能让它在没有你的情况下批准。下方限制适用。永久删除、连接账户和更改这些设置始终需要你在 PixelDoll 中操作。",
 		"chatLimits": "在聊天中确认",
 		"chatRequestLimit": "单个请求在聊天中最多可批准",

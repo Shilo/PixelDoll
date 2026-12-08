@@ -1861,6 +1861,48 @@ describe('desktop paid tools', () => {
 		answerApproval(visible!.id, false);
 	});
 
+	test('a request over the chat limit tells a named AI app at once that it went to PixelDoll', async () => {
+		const invoke = vi.fn(async (command: string) =>
+			command === 'desktop_build'
+				? { rendererGeneration: 1 }
+				: command === 'desktop_session_active'
+					? true
+					: { automatic: false, hostLimit: 20, hostUsedToday: 0 }
+		);
+		Object.assign(window, { __TAURI__: { core: { invoke } } });
+		vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
+		const caller = signal();
+		bindContext(caller, {
+			transport: 'desktop',
+			session: 'client-a',
+			client: 'Fixture AI',
+			modes: [],
+			preferences: async () => ({
+				answerInAiApp: false,
+				confirmInChat: true,
+				notify: false,
+				chat: { requestLimit: 10, limit: 30, usedToday: 0, irreversible: 'never' }
+			})
+		});
+		const clock = vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			// Without fake time advancing, a held call would never resolve here.
+			await expect(
+				paidTools.request_budget(
+					{ generations: 11, purpose: 'Draw a knight' },
+					caller,
+					'client-a',
+					'Fixture AI'
+				)
+			).resolves.toMatchObject({
+				data: { answer: 'pending', stopAction: expect.stringContaining('PixelDoll') }
+			});
+		} finally {
+			clock.useRealTimers();
+		}
+		answerApproval(visible!.id, false);
+	});
+
 	test('canceling the native call closes its pending approval and prevents a late grant', async () => {
 		const controller = new AbortController();
 		await paidTools.request_budget(
@@ -3778,6 +3820,32 @@ test('review_paid_attempt reads priced item and Move pairs after another Move be
 	).resolves.toMatchObject({
 		data: { moveId: 'run', itemId: 'hat', savedCoverage: [{ direction: 'north' }] }
 	});
+});
+
+test('review_paid_attempt on a failed Move behind another one gives its options without a review it cannot read', async () => {
+	const activityId = 'paid:failed-move';
+	fixture.moving.spec = { activityScope: 'paid:later-move', id: 'slash' };
+	fixture.records.set('studio-paid-receipts', {
+		move: {
+			activityId,
+			characterId: 'rig-fixture',
+			owner: await sha256('client-a'),
+			fingerprint: 'move',
+			kind: 'move',
+			name: 'walk',
+			startedAt: '2026-12-05T05:00:00Z',
+			started: true,
+			outcome: 'failed',
+			moveId: 'walk',
+			price: { directions: ['south'] }
+		}
+	});
+	fixture.review.reviewPaidAttempt.mockResolvedValue({
+		data: { options: [{ id: 'retry', paid: true, generations: 4 }] }
+	});
+	const { data } = await paidTools.review_paid_attempt({ activityId }, signal(), 'client-a');
+	expect(data).toMatchObject({ options: [{ id: 'retry' }] });
+	expect(data).not.toHaveProperty('reviewUnavailable');
 });
 
 test('reuse_saved_equipment resumes a stopped fit using its saved frames', async () => {

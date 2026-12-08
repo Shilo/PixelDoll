@@ -6751,7 +6751,7 @@
 			"consequentialHint": false,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": false
+			"openWorldHint": true
 		}
 	},
 	{
@@ -6781,7 +6781,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": false
+			"openWorldHint": true
 		}
 	},
 	{

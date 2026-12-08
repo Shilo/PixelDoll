@@ -547,8 +547,11 @@ async function requestBudget(
 				} as Record<string, Json>)
 			};
 		// Users mostly answer within seconds, so a named AI app's call waits for the answer instead of a get_activity
-		// follow-up, within the time the app keeps a call open. Past it, the prompt stays open for get_activity.
-		if (clientName && !inline) await settles(decided, waitCapSeconds(clientName), signal);
+		// follow-up, within the time the app keeps a call open. Past it, the prompt stays open for get_activity. A user
+		// who expects the question in chat hears at once why it went to PixelDoll instead.
+		const refused = route && 'refused' in route && route.refused;
+		if (clientName && !inline && !refused)
+			await settles(decided, waitCapSeconds(clientName), signal);
 		const view = { ...requestView(request), budget: budgetView(scope) };
 		if (request.answer !== 'pending') return { data: view };
 		if (route?.answer === 'notification' || route?.answer === 'window')
@@ -3686,19 +3689,17 @@ export const paidTools = {
 			: await read(async () =>
 					(await import('./paidReview.ts')).reviewPaidAttempt(receipt, signal)
 				);
-		// The cached frames of any stopped Move this connection still holds, not only the one at the head of the queue, so
-		// this one review replaces review_stopped_move.
-		const stoppedMoveHeld =
-			receipt.kind === 'move' &&
-			(stoppedHere || (!receipt.dismissedStoppedMove && !active.has(receipt.activityId)));
-		if (!options.length && !stoppedMoveHeld && receipt.kind !== 'equipment') return general;
-		const cached = stoppedMoveHeld
-			? await read(async () =>
-					(await import('./stoppedMoveReview.ts')).reviewStoppedMove(receipt, args, signal)
-				)
-			: receipt.kind === 'equipment' && !scopeJobs(receipt.activityId).some(live)
-				? await read(() => reviewStoppedEquipment(receipt, args, signal))
-				: undefined;
+		// Cached Move frames are readable only while that Move is the stopped one Studio holds (review_stopped_move had the
+		// same limit), so any other Move gives its options alone.
+		if (!options.length && !stoppedHere && receipt.kind !== 'equipment') return general;
+		const cached =
+			stoppedHere && receipt.kind === 'move'
+				? await read(async () =>
+						(await import('./stoppedMoveReview.ts')).reviewStoppedMove(receipt, args, signal)
+					)
+				: receipt.kind === 'equipment' && !scopeJobs(receipt.activityId).some(live)
+					? await read(() => reviewStoppedEquipment(receipt, args, signal))
+					: undefined;
 		const info = (cached?.data ?? {}) as Record<string, Json>;
 		if (typeof info.reviewId === 'string' && !moving.queued.length)
 			options.push({

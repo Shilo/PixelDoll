@@ -4661,7 +4661,7 @@
 		"toolProfileAuto": "Otomatik",
 		"toolProfileFull": "Tüm araçlar",
 		"toolProfileCompact": "Daha az araç",
-		"toolProfileHint": "Daha az araç, ana araçları listeler ve diğerlerine adlarıyla ulaşır; çok araçla yavaşlayan veya duran yapay zekâ uygulamaları içindir. Otomatik, VS Code ve Windsurf için daha az araç kullanır. Değişiklik, yapay zekâ uygulaması araçları bir sonraki yüklediğinde geçerli olur.",
+		"toolProfileHint": "Daha az araç, ana araçları listeler ve diğerlerine adlarıyla ulaşır; çok araçla yavaşlayan veya duran yapay zekâ uygulamaları içindir. Otomatik, uygulamanın kurulumunu izler: PixelDoll, OpenCode ve VS Code'u daha az araçla kurar; VS Code ve Windsurf bu kurulum olmadan da daha az araç kullanır. Değişiklik, yapay zekâ uygulaması araçları bir sonraki yüklediğinde geçerli olur.",
 		"chatDisclosure": "Sohbette onayladığınızda PixelDoll yanıtınızı yapay zekânın kendi kararından ayırt edemez. Yapay zekânın okuduğu bir web sayfası, dosya veya görsel, siz olmadan onay vermesine yol açabilir. Aşağıdaki sınırlar geçerlidir. Kalıcı silme, hesap bağlama ve bu ayarları değiştirme her zaman PixelDoll'da sizi gerektirir.",
 		"chatLimits": "Sohbette onaylama",
 		"chatRequestLimit": "Bir isteğin sohbette onaylayabileceği en fazla miktar",

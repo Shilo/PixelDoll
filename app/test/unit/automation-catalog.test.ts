@@ -257,7 +257,10 @@ test('only tools that can reach PixelLab are marked open world', () => {
 		'fit_state_joints',
 		'edit_appearance',
 		'resume_queue',
-		'choose_paid_option'
+		'choose_paid_option',
+		// The Compact proxies reach the tools above by name.
+		'pixeldoll_read',
+		'pixeldoll_change'
 	]);
 });
 
@@ -596,6 +599,26 @@ test('desktop picker and assistant budget calls still reach their handlers', asy
 	// A call that can wait for the user runs under its own signal, which the call's cancel aborts while it is open.
 	expect(exportToPicker).toHaveBeenCalledWith(delivery, expect.any(AbortSignal), 'native', 'MCP');
 	expect(requestBudget).toHaveBeenCalledWith(budget, signal, 'chat', 'Assistant');
+});
+
+test('a budget request waiting for its answer does not hold up other calls', async () => {
+	let answer: (result: unknown) => void = () => {};
+	requestBudget.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+	exportCharacter.mockResolvedValue({ data: 'download requested' });
+	const signal = new AbortController().signal;
+	const asking = callTool(
+		'request_budget',
+		{ generations: 2, purpose: 'Draw a knight' },
+		signal,
+		'a',
+		'App A'
+	);
+	await vi.waitFor(() => expect(requestBudget).toHaveBeenCalledOnce());
+	await expect(callTool('export_character', {}, signal, 'b', 'App B')).resolves.toEqual({
+		data: 'download requested'
+	});
+	answer({ data: { answer: 'allowed' } });
+	await expect(asking).resolves.toEqual({ data: { answer: 'allowed' } });
 });
 
 test('a call still waiting for the user returns an activityId and reports its outcome later', async () => {

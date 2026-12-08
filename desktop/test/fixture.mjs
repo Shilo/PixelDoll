@@ -745,7 +745,8 @@ export function budgetDialog(purpose) {
 		.find((element) => element.textContent.includes(${JSON.stringify(purpose)}))`;
 }
 
-export async function resolveBudget(client, cdp, purpose, request, approve) {
+/** Clicks Approve or Cancel in the budget dialog for `purpose`. */
+export async function clickBudget(cdp, purpose, approve) {
 	const selector = approve ? 'button[data-variant="primary"]' : 'button[data-trail="confirm.cancel"]';
 	await until('the budget approval dialog', () => cdp.evaluate(`(() => {
 		const button = (${budgetDialog(purpose)})?.querySelector(${JSON.stringify(selector)});
@@ -753,6 +754,11 @@ export async function resolveBudget(client, cdp, purpose, request, approve) {
 		button.click();
 		return true;
 	})()`));
+}
+
+/** Answers a budget prompt whose call already returned pending, then follows it in Activity. */
+export async function resolveBudget(client, cdp, purpose, request, approve) {
+	await clickBudget(cdp, purpose, approve);
 	const answer = await until('the budget decision in Activity', async () => {
 		const activity = data(await runTool(client, 'get_activity', { ids: [request.activityId], waitSeconds: 0 }));
 		const entry = activity.activities[0];
@@ -761,10 +767,16 @@ export async function resolveBudget(client, cdp, purpose, request, approve) {
 	assert.equal(answer, approve ? 'allowed' : 'denied');
 }
 
+/** A named AI app's request_budget waits for the user, so this answers the window prompt while the call is open. */
 export async function answerBudget(client, cdp, budget, approve, configure) {
-	const request = data(await runTool(client, 'request_budget', budget));
-	assert.equal(request.answer, 'pending');
-	assert(request.activityId, 'The budget request must return an activity ID.');
+	const call = runTool(client, 'request_budget', budget);
+	// Read below; this only keeps a failure from surfacing as unhandled before then.
+	call.catch(() => {});
+	await until('the budget approval dialog', () => cdp.evaluate(`Boolean(${budgetDialog(budget.purpose)})`));
 	if (configure) await configure(budgetDialog(budget.purpose));
-	await resolveBudget(client, cdp, budget.purpose, request, approve);
+	await clickBudget(cdp, budget.purpose, approve);
+	const request = data(await call);
+	assert.equal(request.answer, approve ? 'allowed' : 'denied');
+	assert(request.activityId, 'The budget request must return an activity ID.');
+	return request;
 }
