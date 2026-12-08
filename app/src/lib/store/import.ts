@@ -4,9 +4,10 @@ import { encodePngBytes } from '../image/pngraw.ts';
 import { detectUpscale } from '../image/upscale.ts';
 import { ALPHA_THRESHOLD, detectCompressedPalette } from '../image/resampling.ts';
 import { isCharacterId } from '../pixellab/library.ts';
-import { cellImg, layerFrame } from '../compose/compose.ts';
+import { cellImg, layerFrame, variantCovers } from '../compose/compose.ts';
 import { validStow } from '../compose/stow.ts';
 import { validate } from '../export/generic.ts';
+import { detachExportPalettes } from '../export/palette-projection.ts';
 import {
 	baseHashOf,
 	cellHash,
@@ -23,7 +24,8 @@ import { stateClipId, stateClipName } from '../rig/poses.ts';
 import { roomFrame, standingRoom } from '../rig/reframe.ts';
 import type { CellKey, Layer, Manifest, Project } from './manifest.ts';
 import { CURRENT_FORMAT, supportedFormat } from './manifest.ts';
-import type { StoredProject } from './project.ts';
+import { removeManifestItems, type StoredProject } from './project.ts';
+import { blobReferences } from './incompatible.ts';
 import { checkExportIdentity } from './identity.ts';
 import { unzip, type ZipEntry } from './zip.ts';
 import {
@@ -35,7 +37,7 @@ import {
 	matchesArtworkSize,
 	pruneHistory
 } from './artwork.ts';
-import { validateBodyFitting } from './body-fitting-archive.ts';
+import { scopeBodyFitting, validateBodyFitting } from './body-fitting-archive.ts';
 import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
 import { validAnimationJointObservations } from './animation-joint-archive.ts';
 import {
@@ -64,7 +66,7 @@ export interface CharacterImportState {
 	/** False when the state's moves use another size or camera view than the standing state, so they cannot be added. */
 	movesCompatible?: boolean;
 }
-type PoseSelection = readonly string[] | { exclude: readonly string[] };
+type PoseSelection = readonly string[] | { exclude: readonly string[] } | 'inspect';
 export interface ImportedCharacter {
 	format?: 'pixellab';
 	project: Project;
@@ -819,10 +821,11 @@ async function pixelLab(
 			};
 			if (stateId) stateId = spelled(stateId);
 			if (Array.isArray(animationStateIds)) animationStateIds = animationStateIds.map(spelled);
-			poseStateIds =
-				'exclude' in poseStateIds
-					? { exclude: poseStateIds.exclude.map(spelled) }
-					: poseStateIds.map(spelled);
+			if (poseStateIds !== 'inspect')
+				poseStateIds =
+					'exclude' in poseStateIds
+						? { exclude: poseStateIds.exclude.map(spelled) }
+						: poseStateIds.map(spelled);
 			const declared = new Set<string>(),
 				owners = new Map<string, Set<string>>();
 			const parsed = meta.states.map((state) => {
@@ -1026,7 +1029,7 @@ async function pixelLab(
 					return { dir, path: alternate };
 				});
 			};
-			if ('exclude' in poseStateIds) {
+			if (poseStateIds === 'inspect' || 'exclude' in poseStateIds) {
 				for (const [index, sibling] of meta.states.entries()) {
 					const state = states[index];
 					if (state.id === stateId) continue;
@@ -1043,7 +1046,7 @@ async function pixelLab(
 						continue;
 					}
 					state.poseCompatible = true;
-					if (!poseStateIds.exclude.includes(state.id))
+					if (poseStateIds !== 'inspect' && !poseStateIds.exclude.includes(state.id))
 						poses.push({ name: state.name, rotations: views });
 				}
 			} else {
@@ -1629,9 +1632,46 @@ async function pixelLab(
 		);
 	}
 }
+/** Keep the requested Wardrobe entries, their valid variants, and the body, preserving import metadata. */
+export async function scopeImportedItems(
+	imported: ImportedCharacter,
+	itemIds: readonly string[]
+): Promise<ImportedCharacter | undefined> {
+	const source = imported.project;
+	const kept = new Set([source.manifest.rig.baseItem, ...itemIds]);
+	const removed = new Set(
+		source.manifest.items
+			.filter((item) =>
+				item.variantOf
+					? !kept.has(item.variantOf) || variantCovers(item).some((id) => !kept.has(id))
+					: !kept.has(item.id)
+			)
+			.map(({ id }) => id)
+	);
+	if (!removed.size) return imported;
+	const retained = new Set(
+		source.manifest.items.filter(({ id }) => !removed.has(id)).map(({ id }) => id)
+	);
+	const extra = { ...imported.extra };
+	if (extra.bodyFitting) {
+		extra.bodyFitting = await scopeBodyFitting(extra.bodyFitting, source, retained);
+		if (!extra.bodyFitting) return;
+	}
+	const manifest = structuredClone(source.manifest);
+	detachExportPalettes(manifest, retained, { preserveEmpty: true });
+	removeManifestItems(manifest, removed);
+	const hashes = blobReferences([manifest, extra]);
+	const images = new Map([...source.images].filter(([hash]) => hashes.has(hash.slice(7))));
+	const project = { manifest, images };
+	if (validate(project).length) return;
+	return { ...imported, project, extra };
+}
+
 export async function saveImportedCharacter(
 	imported: ImportedCharacter,
-	name: string
+	name: string,
+	beforeCommit?: () => void,
+	replay?: { key: string; fingerprint: string; review: unknown }
 ): Promise<string> {
 	if (!name.trim() || name.trim().length > 60)
 		throw new LocalizedError(
@@ -1658,7 +1698,11 @@ export async function saveImportedCharacter(
 		...extra,
 		origin: 'studio'
 	};
-	await db.putCharacter(id, rec, blobs);
+	const receipt = replay && {
+		key: replay.key,
+		value: { fingerprint: replay.fingerprint, characterId: id, review: replay.review }
+	};
+	await db.putCharacter(id, rec, blobs, undefined, beforeCommit, receipt);
 	db.askPersist();
 	return id;
 }

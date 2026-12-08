@@ -19,6 +19,94 @@ export interface PwaFile {
 export const studioMusicAsset = /^assets\/studio-ambient-[^/]+\.flac$/;
 const IMAGE_EDITOR_MODULE = /[\\/]src[\\/]studio[\\/]UnifiedImageEditor\.svelte$/;
 const AUDIO_PLAYBACK_MODULE = /[\\/]src[\\/]studio[\\/]audioPlayback\.ts$/;
+const APP_SOURCE = fileURLToPath(new URL('./src/', import.meta.url)).replaceAll('\\', '/');
+/** Modules that exist only for the packaged or hosted desktop app, never for an ordinary browser. */
+function isDesktopSource(id: string) {
+	const path = id.split('?')[0]!.replaceAll('\\', '/');
+	return /\/src\/(?:desktop\/|studio\/automation\/)/.test(path);
+}
+
+/**
+ * Emitted files that only the desktop graph reaches. Desktop source chunks and their entry facades seed the
+ * inventory. Shared vendor chunks, CSS, and assets stay in the web precache.
+ */
+export function desktopFiles(bundle: Rolldown.OutputBundle) {
+	const chunks = Object.values(bundle).filter((entry) => entry.type === 'chunk');
+	const appSources = (chunk: Rolldown.OutputChunk) =>
+		chunk.moduleIds
+			.map((id) => id.split('?')[0]!.replaceAll('\\', '/'))
+			.filter((id) => id.startsWith(APP_SOURCE));
+	const desktopChunks = new Set<Rolldown.OutputChunk>();
+	for (const chunk of chunks)
+		if (
+			(appSources(chunk).length && appSources(chunk).every(isDesktopSource)) ||
+			(appSources(chunk).length === 0 &&
+				chunk.facadeModuleId &&
+				isDesktopSource(chunk.facadeModuleId))
+		)
+			desktopChunks.add(chunk);
+	// Follow source-less chunks only when all of their importers are in the desktop graph.
+	const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+	const importers = new Map<string, string[]>();
+	const dynamicImporters = new Map<string, string[]>();
+	for (const chunk of chunks) {
+		for (const file of chunk.imports)
+			importers.set(file, [...(importers.get(file) ?? []), chunk.fileName]);
+		for (const file of chunk.dynamicImports)
+			dynamicImporters.set(file, [...(dynamicImporters.get(file) ?? []), chunk.fileName]);
+	}
+	const isDesktopChunk = (file: string) => {
+		const chunk = byName.get(file);
+		return !!chunk && desktopChunks.has(chunk);
+	};
+	let changed = true;
+	while (changed) {
+		changed = false;
+		for (const chunk of chunks) {
+			if (desktopChunks.has(chunk)) continue;
+			// Only module-less facades and vendor chunks may follow their importers. A chunk with real web
+			// sources stays in the web precache even when today its only static importer is a desktop chunk.
+			const facade = appSources(chunk).length === 0;
+			if (!facade) continue;
+			const imported = importers.get(chunk.fileName) ?? [];
+			const dynamicallyImported = dynamicImporters.get(chunk.fileName) ?? [];
+			const onlyDesktopImporters =
+				imported.length + dynamicallyImported.length > 0 &&
+				[...imported, ...dynamicallyImported].every(isDesktopChunk);
+			if (onlyDesktopImporters) {
+				desktopChunks.add(chunk);
+				changed = true;
+			}
+		}
+	}
+	// A static import from a web chunk would run desktop code (or fetch it) without the Tauri guard, and a
+	// minifier can hide the edge from the string-based dist guard. Assert it on the actual bundle graph.
+	for (const chunk of chunks) {
+		if (desktopChunks.has(chunk)) continue;
+		const leak = chunk.imports.find(isDesktopChunk);
+		if (leak)
+			throw new Error(
+				`PWA: web chunk ${chunk.fileName} statically imports desktop chunk ${leak}; split the module instead`
+			);
+	}
+	const desktop = new Set<string>();
+	for (const chunk of desktopChunks) desktop.add(chunk.fileName);
+	// Shared CSS and assets stay with the web precache; only files that no web chunk imports are warmed.
+	const webCss = new Set<string>();
+	const webAssets = new Set<string>();
+	for (const chunk of chunks) {
+		if (desktopChunks.has(chunk)) continue;
+		for (const path of chunk.viteMetadata?.importedCss ?? []) webCss.add(path);
+		for (const path of chunk.viteMetadata?.importedAssets ?? []) webAssets.add(path);
+	}
+	for (const chunk of desktopChunks) {
+		for (const path of chunk.viteMetadata?.importedCss ?? [])
+			if (!webCss.has(path)) desktop.add(path);
+		for (const path of chunk.viteMetadata?.importedAssets ?? [])
+			if (!webAssets.has(path)) desktop.add(path);
+	}
+	return desktop;
+}
 
 export function pwaCategory(path: string) {
 	if (path === 'releases' || path.startsWith('releases/')) return 'releases';
@@ -82,7 +170,8 @@ export function emitPwa(
 	release: PwaRelease,
 	locales = new Map<string, string>(),
 	audioChunk?: string,
-	imageEditor = new Set<string>()
+	imageEditor = new Set<string>(),
+	desktop = new Set<string>()
 ) {
 	const manifestPath = join(outDir, 'manifest.webmanifest');
 	const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { icons: { src: string }[] };
@@ -91,6 +180,7 @@ export function emitPwa(
 	writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 
 	const files: PwaFile[] = [];
+	const desktopEntries: PwaFile[] = [];
 	function walk(directory: string, prefix = '') {
 		for (const name of readdirSync(directory).sort()) {
 			const path = prefix + name,
@@ -100,7 +190,7 @@ export function emitPwa(
 			if (statSync(absolute).isDirectory()) walk(absolute, path + '/');
 			else {
 				const locale = locales.get(path);
-				files.push({
+				const file: PwaFile = {
 					path: revisionPath(path, release.build),
 					hash: createHash('sha256').update(readFileSync(absolute)).digest('hex'),
 					...(locale || studioMusicAsset.test(path) || path === audioChunk || imageEditor.has(path)
@@ -108,7 +198,10 @@ export function emitPwa(
 						: {}),
 					...(locale ? { locale } : {}),
 					...(imageEditor.has(path) ? { imageEditor: true } : {})
-				});
+				};
+				// Desktop files are warmed by the shell after it detects the Tauri bridge, never installed.
+				if (desktop.has(path)) desktopEntries.push(file);
+				else files.push(file);
 			}
 		}
 	}
@@ -118,7 +211,7 @@ export function emitPwa(
 	const source = readFileSync(new URL('./pwa-worker.js', import.meta.url), 'utf8');
 	writeFileSync(
 		join(outDir, 'sw.js'),
-		`const RELEASE = ${JSON.stringify(release)};\nconst FILES = ${JSON.stringify(files)};\n${source}`
+		`const RELEASE = ${JSON.stringify(release)};\nconst FILES = ${JSON.stringify(files)};\nconst DESKTOP_FILES = ${JSON.stringify(desktopEntries)};\n${source}`
 	);
 	writeFileSync(join(outDir, 'release.json'), JSON.stringify(release) + '\n');
 	return files;
@@ -126,14 +219,19 @@ export function emitPwa(
 
 export function pwaBuild(release: PwaRelease): Plugin {
 	let outDir: string;
+	let splitDesktopFiles: boolean;
 	return {
 		name: 'pixeldoll-pwa',
 		apply: 'build',
 		enforce: 'post',
 		configResolved: (config) => {
 			outDir = resolve(config.root, config.build.outDir);
+			splitDesktopFiles = config.mode !== 'webmcp';
 		},
-		transformIndexHtml: { order: 'post', handler: (html) => revisionHtml(html, release.build) },
+		transformIndexHtml: {
+			order: 'post',
+			handler: (html) => revisionHtml(html, release.build)
+		},
 		writeBundle: (_, bundle) => {
 			const chunks = Object.values(bundle).filter((entry) => entry.type === 'chunk');
 			const imported = new Set(chunks.flatMap((chunk) => chunk.imports));
@@ -172,7 +270,15 @@ export function pwaBuild(release: PwaRelease): Plugin {
 			// unrelated test; release tests serve their own fixtures (scripts/e2e.mjs sets E2E_QUEUED).
 			if (process.env.E2E_QUEUED !== '1')
 				copyReleaseFiles(fileURLToPath(new URL('../releases/', import.meta.url)), outDir);
-			emitPwa(outDir, release, locales, audio.fileName, imageEditorAssets(bundle));
+			// The explicit WebMCP build includes its browser automation in the normal offline inventory.
+			emitPwa(
+				outDir,
+				release,
+				locales,
+				audio.fileName,
+				imageEditorAssets(bundle),
+				splitDesktopFiles ? desktopFiles(bundle) : undefined
+			);
 		}
 	};
 }

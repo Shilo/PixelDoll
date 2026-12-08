@@ -1,4 +1,14 @@
+import type { Engine } from '../store/manifest.ts';
 import { reservedPathSegment } from './paths.ts';
+
+export function exportZipFilename(labels: readonly string[], recovery: boolean, engine?: Engine) {
+	const suffix = recovery
+		? '-recovered-artwork.zip'
+		: engine
+			? `-${engine}.pixeldoll.zip`
+			: '.pixeldoll.zip';
+	return downloadFilename(labels, suffix);
+}
 
 const separator = ' - ';
 const encoder = new TextEncoder();

@@ -1,5 +1,5 @@
 import { returnedFromSignIn } from '../lib/sync/connection.ts';
-import { SYNC_CONFIG } from '../lib/sync/config.ts';
+import { syncConfigured } from '../lib/sync/config.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { cloudSyncUsed } from './cloudSyncAttention.svelte.ts';
 import { reminderPreference } from './reminderPreference.svelte.ts';
@@ -19,14 +19,12 @@ export function acknowledgeCloudSyncSetup() {
 }
 
 function canSetUpCloudSync() {
-	const { dropboxAppKey, googleClientId, githubClientId, tokenEndpoint } = SYNC_CONFIG;
 	return (
 		!workspaceCopy &&
 		!returnedFromSignIn &&
 		import.meta.env.MODE !== 'agent' &&
 		import.meta.env.MODE !== 'test' &&
-		!!navigator.locks &&
-		!!(dropboxAppKey || (tokenEndpoint && (googleClientId || githubClientId))) &&
+		syncConfigured() &&
 		!cloudSyncUsed()
 	);
 }

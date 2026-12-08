@@ -30,6 +30,7 @@
 		generationPurchase,
 		toast,
 		startSetup,
+		studioRetrySpec,
 		dismissSetup,
 		saveDescription,
 		withKey,
@@ -274,7 +275,7 @@
 		retryOf?: typeof settingUp.spec
 	) {
 		const checkingAfterConnect = !app.key || app.keyRejected;
-		const approved = { ...spec, approvedGens: price };
+		const approved = { ...studioRetrySpec(spec), approvedGens: price };
 		const proceed = async () => {
 			if (doc.id !== spec.projectId || (retryOf && settingUp.spec !== retryOf)) return;
 			const returnTo = ui.sheet;

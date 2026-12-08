@@ -1,5 +1,7 @@
 // The only Cloud Sync code in the startup bundle: decide whether to load the rest (client.ts) at all, and clear Cloud
 // Sync's own data with Delete local work.
+import { isDesktop } from '../renderer.ts';
+
 /** Sync's own IndexedDB database (core/store.ts). */
 export const SYNC_DATABASE = 'pixeldoll-sync';
 
@@ -25,8 +27,33 @@ function signInCallback() {
 /** A provider just sent the browser back from its sign-in page. Read at startup, before the sign-in clears the URL. */
 export const returnedFromSignIn = signInCallback();
 
+/** Desktop: the shell keeps a sign-in that came back through pixeldoll://oauth until Studio takes it, at startup (the
+ *  link launched the app) or when the shell announces it. */
+async function followDesktopSignIn() {
+	// Loaded only on Desktop, so the startup bundle and this module's other readers stay free of the shell bridge.
+	const { DESKTOP_SIGN_IN_EVENT, desktopSignInSupported, invoke, listenDesktop } =
+		await import('../../desktop/native.ts');
+	const take = () =>
+		desktopSignInSupported()
+			.then((supported) =>
+				supported ? invoke<string | null>('desktop_take_oauth_callback') : null
+			)
+			.then(async (query) => {
+				if (query) await (await import('./client.ts')).finishDesktopSignIn(query);
+			})
+			.catch((error: unknown) => console.error('Cloud Sync sign-in could not finish', error));
+	listenDesktop(DESKTOP_SIGN_IN_EVENT, () => void take()).catch((error: unknown) =>
+		console.error('Cloud Sync could not follow Desktop sign-ins', error)
+	);
+	void take();
+}
+
 /** Load Cloud Sync after first paint and follow a connection made in another tab. */
 export function startCloudSync() {
+	if (isDesktop())
+		followDesktopSignIn().catch((error: unknown) =>
+			console.error('Cloud Sync could not follow Desktop sign-ins', error)
+		);
 	if (connectedHint() || returnedFromSignIn) {
 		loadCloudSync();
 		return;
@@ -72,7 +99,9 @@ export const studioHooks = {
 	applied: (_ids: string[]) => {},
 	restoredLocalDeletions: (_names: string[]) => {},
 	attention: (_needed: boolean) => {},
-	connected: () => {},
+	connected: (_value: boolean) => {},
 	signInContextMissing: () => {},
-	dropboxSignInFailed: () => {}
+	dropboxSignInFailed: () => {},
+	/** A sign-in Desktop started came back to this browser: offer the pixeldoll:// address that returns it to the app. */
+	returnToDesktop: (_link: string) => {}
 };

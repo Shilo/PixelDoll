@@ -13,6 +13,8 @@ import {
 	buildPresentation,
 	livePlaybackDelta,
 	liveActionFallback,
+	actionGait,
+	gaitCell,
 	renderPresentation,
 	itemsHiddenIn,
 	resolveLive,
@@ -714,6 +716,31 @@ test('moving actions require the selected walk and same-facing grounded locomoti
 	expect(liveActionFallback(true, false, false, walk, east, 'walk')).toBe('airborne');
 	expect(liveActionFallback(true, true, true, walk, east, 'walk')).toBe('mounted');
 	expect(liveActionFallback(true, true, false, walk, east, 'run')).toBe('not-walking');
+});
+
+test('an attack facing away from the travel walks backward under it', () => {
+	const a = buildPresentation(fixture(['south', 'east', 'west'], ['walk', 'slash']));
+	const walk = resolveLive(a, { velocity: { x: 1, y: 0 } });
+	const west = resolvePreview(a, { clip: 'slash', direction: 'west' });
+	expect(liveActionFallback(true, true, false, walk, west, 'walk')).toBeNull();
+	expect(actionGait(a, walk, 'east')).toEqual({ pose: walk, backward: false });
+	expect(actionGait(a, walk, 'south'), 'a right angle is no backpedal').toBeNull();
+	const gait = actionGait(a, walk, 'west')!;
+	expect(gait.backward).toBe(true);
+	expect(gait.pose).toMatchObject({ clip: 'walk', direction: 'west', kind: 'animation' });
+	// Frames: cell 0 for 100 ms, then cell 1 for 200 ms. Backward, the cycle runs from its end to its start.
+	const at = (elapsedMs: number, backward: boolean) =>
+		gaitCell(
+			gait.pose,
+			{ key: '', elapsedMs, duration: 300, cell: elapsedMs < 100 ? 0 : 1 },
+			backward
+		);
+	expect([0, 30, 150, 240].map((ms) => at(ms, false))).toEqual([0, 0, 1, 1]);
+	expect([0, 30, 150, 240].map((ms) => at(ms, true))).toEqual([0, 1, 1, 0]);
+	// No walk art in the facing the attack turns to: the full-body attack plays.
+	const project = fixture(['east', 'west'], ['walk', 'slash']);
+	delete project.manifest.items[0].layers[0].cells!.walk.west;
+	expect(actionGait(buildPresentation(project), walk, 'west')).toBeNull();
 });
 
 test('a rider retains westward intent at rest after a south-facing attack', () => {

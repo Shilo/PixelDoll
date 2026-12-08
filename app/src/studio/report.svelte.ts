@@ -23,7 +23,12 @@ export const reportDialog = $state({ report: null as ProblemReport | null });
 /** Opens the report preview. A problem not captured where it was shown (a stored failure) is captured now, without this
  *  moment's page state: that describes the press, not the failure. */
 export function reportProblem(problem: Problem) {
-	reportDialog.report = buildReport(captureProblem(problem, problem.failedAt, false), {
+	reportDialog.report = problemReport(problem);
+}
+
+/** The public report for a problem, as the report preview shows it. */
+export function problemReport(problem: Problem) {
+	return buildReport(captureProblem(problem, problem.failedAt, false), {
 		env: browserEnvironment(getLocale() || 'en'),
 		english: englishMessage,
 		// The folder of the page, so a copy served from a subpath still finds its own files.

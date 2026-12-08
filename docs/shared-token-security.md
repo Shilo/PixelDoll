@@ -39,6 +39,12 @@ Every same-origin app and its script dependencies are trusted with the saved tok
 profile or executing malicious same-origin code may recover it. Keep persistence optional, constrain scripts with CSP,
 limit authenticated requests to PixelLab, omit cookies, avoid authenticated redirects, and keep agent credentials out of builds.
 
+On Desktop, an AI app can open PixelDoll's one-time key page on `127.0.0.1`
+([one-time pages](architecture/desktop-mcp.md#one-time-pages-on-127001)). That hop is inside this boundary: the key
+goes from the user's browser to the shell over loopback only, then only to the main webview's exact Studio origin.
+It is never in a URL, log, MCP message, tool result, export or the model's context, and the page accepts it only from
+a same-origin form with a one-use token on a short-lived, single-use ticket.
+
 Production GitHub Pages enforces supported CSP/referrer meta tags, but does not apply `_headers`. In particular,
 `frame-ancestors` needs an actual response header. Local-preview headers must not be described as protection already
 deployed by Pages. Both entry points refuse to initialize the app when framed, mitigating clickjacking on Pages;

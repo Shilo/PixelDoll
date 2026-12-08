@@ -13,7 +13,7 @@
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
-	import { experience, panelIsOpen } from './experience/state.svelte.ts';
+	import { panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import type { NewLooksDraft } from './formDrafts.ts';
 	import { generationWorkStatus } from './generationStatus.ts';
@@ -49,6 +49,7 @@
 		startItemVariations,
 		trashItemVariation,
 		trashItemVariationBatch,
+		tryOnFacing,
 		type DirectionLookFit,
 		type ItemVariationInput
 	} from './itemVariations.svelte.ts';
@@ -383,17 +384,18 @@
 			}
 		]);
 	}
-	function pose(key: string) {
+	/** `shown` names the facing Try on draws, which may mirror the look's own. */
+	function pose(key: string, shown = false) {
 		const [move, direction, frame] = key.split('/') as [string, DirectionName, string];
 		return t('moveSheet.frameLabel', {
 			move: displayMove(move, store.project?.manifest.rig.animations),
-			direction: displayDirection(direction),
+			direction: displayDirection(shown ? tryOnFacing(direction) : direction),
 			number: formatNumber(Number(frame) + 1)
 		});
 	}
 	function currentOutfit(remove = false, compare = false) {
 		request++;
-		if (compare && selectedFit) ui.dir = selectedFit.direction;
+		if (compare && selectedFit) ui.dir = tryOnFacing(selectedFit.direction);
 		retainedFits = [];
 		fitDirection = '';
 		checkingFit = false;
@@ -570,7 +572,6 @@
 				if (
 					mounted &&
 					panelIsOpen() &&
-					experience.mode === 'preview' &&
 					!form.open &&
 					!ui.sheet &&
 					request === selection &&
@@ -652,7 +653,8 @@
 		try {
 			if (fit) {
 				await saveDirectionFit(fit);
-				if (activeId === batch.id && selectedId === candidate.id) ui.dir = fit.direction;
+				if (activeId === batch.id && selectedId === candidate.id)
+					ui.dir = tryOnFacing(fit.direction);
 			} else await acceptItemVariation(batch.id, candidate.id);
 			announcement = t('itemDrafts.added', { name: candidate.name });
 			await leaveSaved(batch.id, candidate.id);
@@ -747,7 +749,7 @@
 							selected && previewItemVariation(batch.id, selected.id, selectedPose, previewColors)}
 					>
 						{#each reviewPoses as key (key)}
-							<option value={key}>{pose(key)}</option>
+							<option value={key}>{pose(key, true)}</option>
 						{/each}
 					</select>
 				{/if}
@@ -763,12 +765,12 @@
 							<selectedcontent></selectedcontent>
 							<span class="fit-select-width" aria-hidden="true">
 								{#each availableFits as fit (fit.direction)}
-									<span>{displayDirection(fit.direction)}</span>
+									<span>{displayDirection(tryOnFacing(fit.direction))}</span>
 								{/each}
 							</span>
 						</button>
 						{#each availableFits as fit (fit.direction)}
-							<option value={fit.direction}>{displayDirection(fit.direction)}</option>
+							<option value={fit.direction}>{displayDirection(tryOnFacing(fit.direction))}</option>
 						{/each}
 					</select>
 				{:else if selectedFit?.unchecked}

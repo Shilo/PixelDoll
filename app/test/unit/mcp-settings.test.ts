@@ -1,0 +1,566 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import catalog from '../../src/studio/automation/catalog.json';
+import { AgentError } from '../../src/studio/automation/contract.ts';
+import { nextSteps } from '../../src/studio/automation/next.ts';
+import { characterCost, newCharacter, seedInputs } from '../../src/studio/costEstimate.ts';
+import { characterDraftWithDefaults, creationDefaults } from '../../src/studio/creationSettings.ts';
+import { autoFrame, facingOf } from '../../src/studio/characterConfig.ts';
+
+const KEY = 'pk_live_0123456789abcdef';
+
+const s = vi.hoisted(() => ({
+	app: {
+		key: '',
+		keyRejected: false,
+		balance: null as unknown,
+		balanceError: '',
+		balanceAt: 0
+	},
+	refreshBalance: vi.fn(),
+	ui: { theme: 'dark', anim: 'walk', dir: 'south', frame: 0, playing: true, all: true },
+	doc: { id: 'rig-a' },
+	store: { project: null as unknown },
+	experience: {
+		screen: 'studio',
+		mode: 'preview',
+		testMount: false,
+		mountLegs: 'far',
+		sceneZoom: null as number | null,
+		zoomFits: { studio: 2, preview: 2, topdown: 0, side: 0 }
+	},
+	setTheme: vi.fn(() => true),
+	showFrame: vi.fn(),
+	customize: vi.fn(),
+	setMode: vi.fn((mode: string) => (s.experience.mode = mode)),
+	resetSettings: vi.fn(async () => [] as string[]),
+	saveCreation: vi.fn(() => true),
+	saveExport: vi.fn(),
+	changeAudio: vi.fn(() => true),
+	openSettings: vi.fn(),
+	openSettingsAccount: vi.fn(),
+	chooseLiveRole: vi.fn(() => true),
+	chooseLiveLayering: vi.fn(() => true),
+	setRidingPose: vi.fn(() => true),
+	playRoles: {} as Record<string, { clip: string; directions: string[] }[]>,
+	jobs: [] as Record<string, unknown>[],
+	selectLanguage: vi.fn(async () => true),
+	panel: { side: 'right', autoHide: true },
+	setPanel: vi.fn(() => true),
+	showTipsAgain: vi.fn(),
+	updateSuggestions: vi.fn((_list: string, update: (list: object) => object) => !!update({})),
+	resetSuggestionLists: vi.fn(() => true),
+	recentProblems: [] as { id: string; at: number; problem: object }[]
+}));
+
+vi.mock('svelte-whisper', () => ({ getLocales: () => ['en', 'de'] }));
+vi.mock('../../src/lib/i18n.ts', async () => {
+	const { readable } = await import('svelte/store');
+	return { languagePreference: readable(undefined), selectLanguage: s.selectLanguage };
+});
+vi.mock('../../src/studio/experience/panelSettings.svelte.ts', () => ({
+	panelSettings: s.panel,
+	setPanelSettings: s.setPanel
+}));
+vi.mock('../../src/studio/tips/tips.svelte.ts', () => ({
+	showTipsAgain: s.showTipsAgain,
+	tipsEnabled: true
+}));
+
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: s.app, refreshBalance: s.refreshBalance }));
+vi.mock('../../src/lib/pwa.ts', async () => {
+	const { writable } = await import('svelte/store');
+	return { pwa: writable({ available: null }) };
+});
+vi.mock('../../src/lib/renderer.ts', () => ({ isDesktop: () => false }));
+vi.mock('../../src/lib/pixellab/queue.ts', () => ({
+	queue: { role: 'leader', snapshot: () => ({ jobs: s.jobs }) }
+}));
+vi.mock('../../src/lib/store/workspace-mode.ts', () => ({ workspaceCopy: false }));
+vi.mock('../../src/lib/store/export-settings.ts', () => ({
+	readExportSettings: async () => ({
+		engine: 'generic',
+		dressedCharacterSheets: false,
+		actionLayers: false,
+		playOnce: ['death']
+	}),
+	saveExportSetting: s.saveExport
+}));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	doc: s.doc,
+	store: s.store,
+	ui: s.ui,
+	isDemo: () => false,
+	refreshShared: vi.fn(),
+	setTheme: s.setTheme,
+	showFrame: s.showFrame
+}));
+vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
+	experience: s.experience,
+	customize: s.customize,
+	setMode: s.setMode,
+	sharedZoom: (_screen: string, fit: number) => ({ min: 1, max: 4 * fit })
+}));
+vi.mock('../../src/studio/audio.svelte.ts', () => ({
+	audioPreferences: () => ({
+		muted: false,
+		musicMuted: false,
+		effectsMuted: false,
+		music: 50,
+		effects: 50
+	}),
+	changeAudioPreferences: s.changeAudio
+}));
+vi.mock('../../src/studio/settingsDefaults.svelte.ts', async () => {
+	const { creationDefaults } = await import('../../src/studio/creationSettings.ts');
+	return {
+		currentCreationSettings: (section: keyof typeof creationDefaults) => ({
+			values: creationDefaults[section],
+			valid: true
+		}),
+		costDefaults: () => ({
+			moveModel: creationDefaults.moves.model,
+			itemDrawing: creationDefaults.moves.itemDrawing,
+			itemModel: creationDefaults.items.model,
+			stateModel: creationDefaults.states.model
+		}),
+		noteCreationSettings: vi.fn(),
+		noteExportSettings: vi.fn()
+	};
+});
+vi.mock('../../src/studio/creationSettings.ts', async (original) => ({
+	...(await original<typeof import('../../src/studio/creationSettings.ts')>()),
+	saveCreationSettings: s.saveCreation
+}));
+vi.mock('../../src/studio/resetSettings.ts', () => ({ resetSettings: s.resetSettings }));
+vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({
+	defaultSuggestions: () => [],
+	promptSuggestions: () => [{ id: 'walk', title: 'Walk', prompt: 'walking' }],
+	resetAllSuggestions: () => true,
+	resetSuggestionLists: s.resetSuggestionLists,
+	updateSuggestions: s.updateSuggestions
+}));
+vi.mock('../../src/studio/mountPreview.ts', () => ({ applyRiderPose: vi.fn() }));
+vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
+	openSettings: s.openSettings,
+	openSettingsAccount: s.openSettingsAccount
+}));
+vi.mock('../../src/studio/report.svelte.ts', () => ({
+	jobProblem: () => ({}),
+	problemReport: () => ({ title: 't', problem: 'p', environment: 'e', details: 'd' })
+}));
+vi.mock('../../src/studio/shownProblems.ts', () => ({ recentProblems: () => s.recentProblems }));
+vi.mock('../../src/studio/wardrobeVisibility.svelte.ts', () => ({
+	demoItemsShown: () => false,
+	setDemoItemsShown: () => true,
+	setSharedItemsHiddenForAll: () => true,
+	setSharedItemsHiddenForCharacter: () => true,
+	sharedItemsHiddenForAll: () => false,
+	sharedItemsHiddenForCharacter: () => false
+}));
+vi.mock('../../src/studio/experience/liveViews.ts', async () => {
+	const { liveClips } = await import('../../src/studio/experience/liveRoles.ts');
+	return {
+		chooseLiveLayering: s.chooseLiveLayering,
+		chooseLiveRole: s.chooseLiveRole,
+		currentLiveLayering: () => ({ on: true, waist: 0 }),
+		currentLiveRoleChoices: () => ({}),
+		currentLiveClips: (_id: string, animations: { id: string }[]) => liveClips(animations as never),
+		exportPlayRoles: () => s.playRoles
+	};
+});
+vi.mock('../../src/studio/experience/riderPose.ts', () => ({
+	activeRiderPose: () => undefined,
+	legsKept: () => false,
+	riderPoseOptions: () => [
+		{ id: 'sit', missing: [] },
+		{ id: 'walk', missing: ['north'] }
+	],
+	setMountLegs: () => true,
+	setRidingPose: s.setRidingPose,
+	setShowMount: () => true
+}));
+vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({
+	paidBudget: async () => ({ remaining: 0 })
+}));
+
+const { settingsTools } = await import('../../src/studio/automation/settingsTools.ts');
+const { setPlayRole, playClip, renderMounted } =
+	await import('../../src/studio/automation/playTools.ts');
+const signal = () => new AbortController().signal;
+const call = (name: string, args: Record<string, unknown> = {}) =>
+	settingsTools[name](args, signal(), 'session-a');
+const refusal = async (promise: Promise<unknown>) =>
+	promise.then(
+		() => {
+			throw new Error('expected a refusal');
+		},
+		(error: AgentError) => error
+	);
+
+beforeEach(() => {
+	vi.stubGlobal('__APP_VERSION__', '1.2.3');
+	vi.stubGlobal('localStorage', {});
+});
+afterEach(() => {
+	vi.clearAllMocks();
+	vi.unstubAllGlobals();
+	s.app.key = '';
+	s.app.balanceError = '';
+	s.playRoles = {};
+	s.jobs = [];
+});
+
+test('every new tool has a catalog entry and a handler', () => {
+	for (const name of [
+		'get_account_status',
+		'estimate_costs',
+		'get_preferences',
+		'set_preferences',
+		'reset_preferences_or_delete_suggestions',
+		'open_studio',
+		'set_view',
+		'get_problem_report',
+		'edit_or_delete_prompt_suggestions'
+	]) {
+		expect(catalog.some((tool) => tool.name === name)).toBe(true);
+		expect(settingsTools[name]).toBeTypeOf('function');
+	}
+});
+
+test('account status never contains the PixelLab key, even when an error names it', async () => {
+	s.app.key = KEY;
+	s.app.balanceError = `Request with ${KEY} was rejected`;
+	s.app.balance = {
+		credits: { type: 'usd', usd: 2 },
+		subscription: {
+			type: 'generations',
+			status: 'active',
+			plan: 'Tier 2',
+			generations: 40,
+			total: 100
+		}
+	};
+	const { data } = await call('get_account_status', { refresh: true });
+	expect(s.refreshBalance).toHaveBeenCalledOnce();
+	const text = JSON.stringify(data);
+	expect(text).not.toContain(KEY);
+	expect(text).not.toContain(KEY.slice(0, 8));
+	expect(data).toMatchObject({
+		pixelLab: { connected: true, tier: 2, generations: { remaining: 40, total: 100 } },
+		app: { version: '1.2.3', desktop: false }
+	});
+	expect(nextSteps('get_account_status', {}, data, () => true)).toEqual([]);
+	s.app.key = '';
+	const offline = await call('get_account_status');
+	expect(nextSteps('get_account_status', {}, offline.data, () => true)[0]).toMatchObject({
+		tool: 'connect_pixellab'
+	});
+	expect(
+		nextSteps('get_account_status', {}, offline.data, (tool) => tool !== 'connect_pixellab')[0]
+	).toMatchObject({ tool: 'open_studio', args: { screen: 'pixellab' } });
+});
+
+test('estimate_costs prices a plan with the Cost estimate model and changes nothing', async () => {
+	const { data } = await call('estimate_costs', {
+		characters: 2,
+		moves: 3,
+		items: 2,
+		bodySize: 96
+	});
+	const draft = characterDraftWithDefaults(creationDefaults.characters);
+	const character = newCharacter(
+		{ model: 'v3', body: 96, frame: autoFrame(96), directions: facingOf(draft) },
+		{
+			moveModel: creationDefaults.moves.model,
+			itemDrawing: creationDefaults.moves.itemDrawing,
+			itemModel: creationDefaults.items.model,
+			stateModel: creationDefaults.states.model
+		}
+	);
+	const expected = characterCost(character, {
+		...seedInputs(character),
+		characters: 2,
+		moves: 3,
+		items: 2
+	}).toGo;
+	expect(expected).toBeGreaterThan(0);
+	expect(data).toMatchObject({
+		plan: { characters: 2, moves: 3, items: 2, bodySize: 96 },
+		generations: { perCharacter: expected, total: expected * 2 }
+	});
+	expect(s.saveCreation).not.toHaveBeenCalled();
+	expect(nextSteps('estimate_costs', {}, data, () => true)[0]).toMatchObject({
+		tool: 'request_budget',
+		args: { generations: expected * 2 }
+	});
+});
+
+test('estimate_costs with characterId prices more items on a saved character as the cost sheet does', async () => {
+	const { readFile } = await import('node:fs/promises');
+	const { loadFixture } = await import('../../src/lib/compose/fixture.ts');
+	const projects = await import('../../src/lib/store/project.ts');
+	const { characterOf } = await import('../../src/studio/costEstimate.ts');
+	const { manifest } = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
+	);
+	const rec = { id: 'rig-a', origin: 'studio', manifest } as unknown as Awaited<
+		ReturnType<typeof projects.listProjects>
+	>[number];
+	vi.spyOn(projects, 'listProjects').mockResolvedValue([rec]);
+	const character = characterOf('rig-a', manifest, {
+		moveModel: creationDefaults.moves.model,
+		itemDrawing: creationDefaults.moves.itemDrawing,
+		itemModel: creationDefaults.items.model,
+		stateModel: creationDefaults.states.model
+	});
+	const seed = seedInputs(character);
+	const expected = characterCost(character, { ...seed, items: seed.items + 2, retries: 1 }).toGo;
+	const { data } = await call('estimate_costs', { characterId: 'rig-a', items: 2 });
+	expect(expected).toBeGreaterThan(0);
+	expect(data).toMatchObject({
+		plan: { characterId: 'rig-a', added: { items: 2, moves: 0, states: 0 } },
+		generations: { total: expected }
+	});
+	// Adding to a saved character asks for one budget and never suggests a new character.
+	expect(nextSteps('estimate_costs', { characterId: 'rig-a' }, data, () => true)).toEqual([
+		expect.objectContaining({ tool: 'request_budget', args: { generations: expected } })
+	]);
+	await expect(call('estimate_costs', { characterId: 'rig-a', model: 'pro' })).rejects.toThrow(
+		'leave out model'
+	);
+	await expect(call('estimate_costs', { characterId: 'rig-gone' })).rejects.toMatchObject({
+		code: 'not_found'
+	});
+});
+
+test('set_preferences refuses keys outside the allowlist and changes nothing', async () => {
+	for (const key of [
+		'pixellabApiKey',
+		'pixellab.key',
+		'developer.mode',
+		'aiApps.autoApprove',
+		'cloud.sync',
+		'folders.export'
+	]) {
+		const error = await refusal(
+			call('set_preferences', { values: { 'general.theme': 'light', [key]: 1 } })
+		);
+		expect(error).toBeInstanceOf(AgentError);
+		expect(error.code).toBe('unsupported');
+		expect(error.message).toContain(key);
+	}
+	expect(s.setTheme).not.toHaveBeenCalled();
+	const { data } = await call('get_preferences');
+	const keys = Object.keys((data as { values: object }).values);
+	expect(keys.some((key) => /key|developer|cloud|spending|folder|access/i.test(key))).toBe(false);
+});
+
+test('set_preferences applies allowed keys through the Studio setters and checks values', async () => {
+	const { data } = await call('set_preferences', {
+		values: { 'general.theme': 'light', 'moves.model': 'v3', 'audio.music': 20 }
+	});
+	expect(s.setTheme).toHaveBeenCalledWith('light');
+	expect(s.saveCreation).toHaveBeenCalledWith({}, 'moves', { model: 'v3' });
+	expect(s.changeAudio).toHaveBeenCalledWith({ music: 20 });
+	expect(data).toMatchObject({ notSaved: [] });
+	await expect(call('set_preferences', { values: { 'audio.music': 101 } })).rejects.toThrow(
+		'0 to 100'
+	);
+	await expect(call('set_preferences', { values: { 'mount.legs': 'left' } })).rejects.toThrow(
+		'none, far, both'
+	);
+	s.saveCreation.mockReturnValueOnce(false);
+	await expect(call('set_preferences', { values: { 'characters.frameSize': 32 } })).rejects.toThrow(
+		'cannot be 32'
+	);
+	await call('set_preferences', { values: { 'export.playOnce': ['idle'] } });
+	expect(s.saveExport.mock.calls).toEqual([
+		[{ animation: 'death', playOnce: false }],
+		[{ animation: 'idle', playOnce: true }]
+	]);
+});
+
+test('reset_preferences_or_delete_suggestions resets a section as Settings does, and general also panel auto-hide', async () => {
+	const { data } = await call('reset_preferences_or_delete_suggestions', {
+		sections: ['general', 'audio']
+	});
+	expect(s.resetSettings.mock.calls).toEqual([['general'], ['audio']]);
+	expect(s.setPanel).toHaveBeenCalledWith({ autoHide: true });
+	expect(data).toMatchObject({ reset: ['general', 'audio'], failed: [] });
+});
+
+test('set_preferences changes language, panel and tips through the Studio setters', async () => {
+	await call('set_preferences', {
+		values: {
+			'general.language': 'de',
+			'general.panelSide': 'left',
+			'general.panelAutoHide': false,
+			'tips.showAgain': true
+		}
+	});
+	expect(s.selectLanguage).toHaveBeenCalledWith('de');
+	expect(s.setPanel.mock.calls).toEqual([[{ side: 'left' }], [{ autoHide: false }]]);
+	expect(s.showTipsAgain).toHaveBeenCalledOnce();
+	await call('set_preferences', { values: { 'general.language': 'auto' } });
+	expect(s.selectLanguage).toHaveBeenLastCalledWith(undefined);
+	await expect(call('set_preferences', { values: { 'general.language': 'xx' } })).rejects.toThrow(
+		'auto, en, de'
+	);
+});
+
+test('edit_or_delete_prompt_suggestions edits one list as the Studio editor does', async () => {
+	const { data } = await call('edit_or_delete_prompt_suggestions', {
+		list: 'move',
+		action: 'move',
+		id: 'walk',
+		position: 0
+	});
+	expect(s.updateSuggestions).toHaveBeenCalledWith('move', expect.any(Function));
+	expect(data).toMatchObject({ list: 'move', suggestions: [{ id: 'walk' }] });
+	await expect(
+		call('edit_or_delete_prompt_suggestions', {
+			list: 'move',
+			action: 'move',
+			id: 'walk',
+			position: 1
+		})
+	).rejects.toThrow('below 1');
+	await expect(
+		call('edit_or_delete_prompt_suggestions', { list: 'move', action: 'delete', id: 'run' })
+	).rejects.toThrow('No suggestion "run"');
+	await call('edit_or_delete_prompt_suggestions', { list: 'move', action: 'restore' });
+	expect(s.resetSuggestionLists).toHaveBeenCalledWith(['move']);
+	s.updateSuggestions.mockReturnValueOnce(false);
+	await expect(
+		call('edit_or_delete_prompt_suggestions', { list: 'move', action: 'add', prompt: 'jumping' })
+	).rejects.toThrow('could not save');
+});
+
+test('open_studio opens only setup screens and takes no credentials', async () => {
+	await call('open_studio', { screen: 'pixellab' });
+	expect(s.openSettingsAccount).toHaveBeenCalledOnce();
+	await call('open_studio', { screen: 'ai-apps' });
+	expect(s.openSettings).toHaveBeenCalledWith('ai-apps');
+	await call('open_studio', { screen: 'cloud' });
+	expect(s.openSettings).toHaveBeenCalledWith('cloud');
+	await call('open_studio', { screen: 'project-folder' });
+	expect(s.openSettings).toHaveBeenCalledWith('export', 'project-folder');
+	const schema = catalog.find((tool) => tool.name === 'open_studio')!.inputSchema;
+	expect(Object.keys(schema.properties)).toEqual(['screen']);
+});
+
+test('set_view shows a frame of the open character in Preview', async () => {
+	s.store.project = {
+		manifest: {
+			rig: {
+				directions: [{ id: 'south' }, { id: 'east' }],
+				animations: [{ id: 'walk', cells: 4, frames: [0, 1, 2, 3].map((cell) => ({ cell })) }]
+			}
+		}
+	};
+	await expect(call('set_view', { characterId: 'rig-b' })).rejects.toThrow('not the open');
+	await expect(call('set_view', { characterId: 'rig-a', direction: 'north' })).rejects.toThrow(
+		'No direction'
+	);
+	await call('set_view', { characterId: 'rig-a', clipId: 'walk', direction: 'east', frame: 2 });
+	expect(s.showFrame).toHaveBeenCalledWith('walk', 'east', 2);
+	// Every direction side by side, zoomed to twice the fit within Studio's bounds.
+	const { data } = await call('set_view', { characterId: 'rig-a', allDirections: true, zoom: 2 });
+	expect(data).toMatchObject({ mode: 'preview', allDirections: true, zoom: 2 });
+	expect(s.ui.all).toBe(true);
+	expect(s.experience.sceneZoom).toBe(4);
+	// A Play view takes the starting facing; Preview's choices are refused there.
+	await expect(
+		call('set_view', { characterId: 'rig-a', mode: 'side', clipId: 'walk' })
+	).rejects.toThrow('render_play_sequence');
+	const side = await call('set_view', { characterId: 'rig-a', mode: 'side', direction: 'east' });
+	expect(s.setMode).toHaveBeenCalledWith('side');
+	expect(side.data).toMatchObject({ mode: 'side', direction: 'east' });
+	// Without mode the user stays in the view they are in; a Preview choice still returns to Preview.
+	s.experience.mode = 'side';
+	s.setMode.mockClear();
+	const kept = await call('set_view', { characterId: 'rig-a', direction: 'south' });
+	expect(kept.data).toMatchObject({ mode: 'side', direction: 'south' });
+	expect(s.setMode).not.toHaveBeenCalled();
+	await call('set_view', { characterId: 'rig-a', clipId: 'walk' });
+	expect(s.setMode).toHaveBeenCalledWith('preview');
+	s.experience.mode = 'preview';
+});
+
+test('get_problem_report lists the problems Studio showed a Report button for', async () => {
+	s.recentProblems = [{ id: 'p-1', at: 0, problem: {} }];
+	const { data } = await call('get_problem_report');
+	expect(data).toMatchObject({
+		issueUrl: expect.stringContaining('/issues/new?template=problem-report.yml'),
+		recent: [{ problemId: 'p-1', title: 't' }]
+	});
+	expect((await call('get_problem_report', { problemId: 'p-1' })).data).toMatchObject({
+		text: expect.stringContaining('p')
+	});
+	await expect(call('get_problem_report', { problemId: 'p-2' })).rejects.toThrow(
+		'No recent problem'
+	);
+	s.recentProblems = [];
+});
+
+test('get_problem_report needs a failed request', async () => {
+	s.jobs = [{ id: 'job-1', activityScope: 'paid:a', state: 'done' }];
+	await expect(call('get_problem_report', { activityId: 'paid:a' })).rejects.toThrow(
+		'No failed PixelLab request'
+	);
+	s.jobs = [{ id: 'job-1', activityScope: 'paid:a', state: 'failed' }];
+	const { data } = await call('get_problem_report', { activityId: 'paid:a' });
+	expect(data).toMatchObject({ text: expect.stringContaining('p') });
+});
+
+const project = {
+	manifest: { rig: { animations: [{ id: 'walk' }, { id: 'sit' }] } }
+} as never;
+
+test('set_play_role sets the Riding pose and layering, and reads them with no change', () => {
+	expect(() => setPlayRole('rig-a', project, { role: 'walk' })).toThrow('together');
+	expect(() => setPlayRole('rig-a', project, { ridingPose: 'jump' })).toThrow('No Riding pose');
+	expect(() => setPlayRole('rig-a', project, { ridingPose: 'walk' })).toThrow('north');
+	const read = setPlayRole('rig-a', project, {});
+	expect(read).toMatchObject({ ridingPoseChoices: ['sit'], walkWhileAttacking: true, waist: 0 });
+	expect(s.setRidingPose).not.toHaveBeenCalled();
+	setPlayRole('rig-a', project, { ridingPose: 'sit', waist: -2 });
+	expect(s.setRidingPose).toHaveBeenCalledWith('rig-a', 'sit');
+	expect(s.chooseLiveLayering).toHaveBeenCalledWith('rig-a', { on: true, waist: -2 });
+	expect(
+		nextSteps('set_play_role', { characterId: 'rig-a', role: 'attack' }, read, () => true)[0]
+	).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a', playRole: 'attack' } });
+});
+
+test('playClip shows the clip each facing plays and names one made from another clip', () => {
+	s.playRoles = {
+		attack: [
+			{ clip: 'slash', directions: ['south'] },
+			{ clip: 'walk~attack', directions: ['south', 'east'] }
+		]
+	};
+	const own = playClip('rig-a', project, 'attack', ['south', 'east']);
+	expect(own).toMatchObject({ clip: 'slash', dirs: ['south'] });
+	expect(own.facts).toMatchObject({ byDirection: { south: 'slash', east: 'walk' } });
+	expect(() => playClip('rig-a', project, 'jump', ['south'])).toThrow('holds its pose');
+});
+
+test('render_frames mounted shows each facing on the test mount', async () => {
+	const { readFile } = await import('node:fs/promises');
+	const { loadFixture } = await import('../../src/lib/compose/fixture.ts');
+	const fixture = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
+	);
+	const outfit = { body: fixture.manifest.rig.baseItem };
+	const { data, images } = await renderMounted('fixture:s2', fixture, outfit, ['south', 'east'], 2);
+	expect(data).toMatchObject({
+		mounted: [
+			{ direction: 'south', clipId: expect.any(String) },
+			{ direction: 'east', clipId: expect.any(String) }
+		],
+		legs: 'far'
+	});
+	expect(images).toHaveLength(1);
+	expect(images[0].page.rows[0].cells.every((cell) => cell.covered)).toBe(true);
+});

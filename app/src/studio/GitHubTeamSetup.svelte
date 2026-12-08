@@ -7,7 +7,7 @@
 	import { connectTeamLibrary } from '../lib/sync/client.ts';
 	import { githubInstallUrl } from '../lib/sync/github-connection.ts';
 	import type { GitHubApi, GitHubRepository } from '../lib/sync/providers/github-api.ts';
-	import { inspectTeamFolder } from '../lib/sync/providers/github.ts';
+	import { reviewTeamFolder } from '../lib/sync/providers/github.ts';
 	import { SyncError } from '../lib/sync/providers/types.ts';
 	import { parseTeamFolder, TEAM_FOLDER } from '../lib/sync/team-folder.ts';
 	import { ExternalLink, RefreshCw, TriangleAlert } from './icons.ts';
@@ -73,15 +73,17 @@
 		const path = folder;
 		if (!target || !path) return;
 		void run(async () => {
-			const [{ branch }, kind] = await Promise.all([
-				api.getBranch(target, target.defaultBranch),
-				inspectTeamFolder(api, target, path)
-			]);
-			const writes = target.canPush && !branch.protected;
-			if (kind === 'occupied') problem = t('github.folderOccupied');
-			else if (kind === 'nested') problem = t('github.folderNested');
-			else if (kind === 'create' && !writes) problem = t('github.noLibrary');
-			else review = { repo: target, folder: path, writes, kind };
+			const found = await reviewTeamFolder(api, target, path);
+			if (found.kind === 'join' || found.kind === 'create')
+				review = { repo: target, folder: path, writes: found.writes, kind: found.kind };
+			else
+				problem = t(
+					found.kind === 'occupied'
+						? 'github.folderOccupied'
+						: found.kind === 'nested'
+							? 'github.folderNested'
+							: 'github.noLibrary'
+				);
 		});
 	}
 

@@ -608,6 +608,13 @@ export const neckY = (rig: Rig, key: string, pad = 0): number | undefined => {
 	const neck = k?.find((q) => q.label === 'NECK');
 	return neck ? neck.y * rig.cell.h + pad : undefined;
 };
+/** What splitFgBg keeps in front for a slot's cell: whole held pieces that cross the body, or hair strands below the neck. */
+export const splitFront = (slot: Slot, rig: Rig, key: string, pad = 0) =>
+	slot.class === 'held'
+		? ('held' as const)
+		: behaviorOf(slot) === 'hair'
+			? neckY(rig, key, pad)
+			: undefined;
 /** The move whose action words a pose call sends: the one with the most frames (walk in a packed idle + walk call). */
 export const callAnim = (cells: string[]) => {
 	const n = new Map<string, number>();
@@ -3121,11 +3128,7 @@ function evaluateQa(
 		clipPx += border;
 		if (slot.bgZ != null) {
 			const base = visibleBase(c);
-			const { fg, bg } = splitFgBg(
-					c.layer,
-					c.base,
-					behaviorOf(slot) === 'hair' ? neckY(rig, c.key, pad) : undefined
-				),
+			const { fg, bg } = splitFgBg(c.layer, c.base, splitFront(slot, rig, c.key, pad)),
 				a = makeImg(w, h),
 				b = recompose({ base, layer: c.layer });
 			over(a, bg);
@@ -4165,11 +4168,7 @@ export async function buildItem(o: {
 					? [null, null]
 					: slot.bgZ != null
 						? (({ fg, bg }) => [fg, bg])(
-								splitFgBg(
-									c.layer,
-									c.base,
-									behaviorOf(slot) === 'hair' ? neckY(rig, c.key, p) : undefined
-								)
+								splitFgBg(c.layer, c.base, splitFront(slot, rig, c.key, p))
 							)
 						: [c.layer];
 				for (const [j, l] of layers.entries())

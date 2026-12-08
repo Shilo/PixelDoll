@@ -21,6 +21,14 @@ import {
 } from './identity.ts';
 import { stableStringify } from '../image/hash.ts';
 import { retainItemMoves } from '../rig/moves.ts';
+import { RECENTLY_DELETED_PREFIX } from './recently-deleted.ts';
+
+export const keptMoveReceiptKey = (activityId: string) => `studio-kept-move:${activityId}`;
+export interface KeptMoveReceipt {
+	characterId: string;
+	moveId: string;
+	reviewId: string;
+}
 
 export interface StoredProject {
 	id: string;
@@ -308,17 +316,24 @@ export type DressedRecord = StoredProject & {
 
 /** Remove items with their materials (links to them dropped), outfit entries and color choices. The base is never removed. */
 export function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
-	const m = rec.manifest;
+	removeManifestItems(rec.manifest, itemIds, rec.dress?.current);
+	rec.savedAt = new Date().toISOString();
+}
+
+export function removeManifestItems(
+	m: Manifest,
+	itemIds: ReadonlySet<string>,
+	current?: Pick<Preset, 'items' | 'variants'>
+) {
 	const materials = new Set(m.materials.filter((x) => itemIds.has(x.owner)).map((x) => x.id));
 	m.items = m.items.filter((i) => i.id === m.rig.baseItem || !itemIds.has(i.id));
 	m.materials = m.materials.filter((x) => !materials.has(x.id));
 	for (const mat of m.materials) if (mat.linkTo && materials.has(mat.linkTo)) delete mat.linkTo;
-	for (const preset of [...m.presets, ...(rec.dress?.current ? [rec.dress.current] : [])]) {
+	for (const preset of [...m.presets, ...(current ? [current] : [])]) {
 		for (const slot of Object.keys(preset.items))
 			if (itemIds.has(preset.items[slot]!)) preset.items[slot] = null;
 		for (const material of materials) delete preset.variants[material];
 	}
-	rec.savedAt = new Date().toISOString();
 }
 
 /** Point outfits and the current look at a replacement item, so removing the old one keeps them dressed. */
@@ -532,7 +547,8 @@ export async function deleteItems<T>(
 	itemIds: readonly string[],
 	finish: (rec: DressedRecord, related: db.RelatedRecord) => void,
 	keep?: (rec: DressedRecord) => KeptDeletion<T>,
-	relatedKeys: readonly string[] = []
+	relatedKeys: readonly string[] = [],
+	checkWrite?: db.CharacterRemovalGuard
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
@@ -552,13 +568,16 @@ export async function deleteItems<T>(
 		},
 		relatedKeys,
 		keep
-			? (previous) => {
+			? (previous, trash) => {
+					checkWrite?.(previous, trash);
 					if (!previous) return undefined;
 					const out = keep(previous);
 					keptOut = out.entry;
 					return kept(out);
 				}
-			: undefined
+			: undefined,
+		[],
+		checkWrite ? RECENTLY_DELETED_PREFIX : undefined
 	);
 	return keptOut;
 }

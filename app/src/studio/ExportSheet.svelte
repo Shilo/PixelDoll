@@ -22,7 +22,7 @@
 	import { tick, untrack } from 'svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { buildExport } from '../lib/export/build.ts';
-	import { downloadFilename } from '../lib/export/download-filename.ts';
+	import { exportZipFilename } from '../lib/export/download-filename.ts';
 	import { projectBodyFittingForExport } from '../lib/export/body-fitting.ts';
 	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
@@ -789,10 +789,7 @@
 		if (!result?.zip || result.downloadName === undefined || busy || saving || refreshing || !ready)
 			return;
 		const name = result.downloadName;
-		const filename = downloadFilename(
-			[name],
-			result.kind === 'recovery' ? '-recovered-artwork.zip' : `-${engine}.pixeldoll.zip`
-		);
+		const filename = exportZipFilename([name], result.kind === 'recovery', engine);
 		try {
 			saveZip(result.zip, filename);
 		} catch (error) {

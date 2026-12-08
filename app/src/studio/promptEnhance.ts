@@ -1,5 +1,6 @@
 // Which PixelLab enhancer each prompt uses, and how its request and answer are shaped. PromptField runs it; this
 // module stays free of the DOM so every request and the static-pose trimming are unit tested.
+import type { ActivityContext } from '../lib/pixellab/activity.ts';
 import type { Img } from '../lib/image/png.ts';
 import { api, ApiError } from '../lib/pixellab/client.ts';
 import {
@@ -105,8 +106,21 @@ export function trimStaticBoilerplate(text: string): string {
 	return end && end < sentences.length ? sentences.slice(0, end).join('').trim() : text;
 }
 
-const encode = async (image: EnhanceImage | undefined) =>
-	image === undefined ? undefined : typeof image === 'string' ? image : await b64(image);
+const encode = async (image: EnhanceImage) =>
+	typeof image === 'string' ? image : await b64(image);
+
+/** Prepare the exact request for pricing or submission. */
+export async function encodedRequest(spec: EnhanceSpec, text: string) {
+	if (spec.kind !== 'motion' && spec.kind !== 'pose') return enhanceRequest(spec, text);
+	const first = await encode(spec.first);
+	const last =
+		spec.last === undefined
+			? undefined
+			: spec.last === spec.first
+				? first
+				: await encode(spec.last);
+	return enhanceRequest(spec, text, { first, last });
+}
 
 /** Foreground, single submission: never retried, since an ambiguous answer may already be paid. */
 export async function enhancePrompt(
@@ -117,21 +131,37 @@ export async function enhancePrompt(
 	signal: AbortSignal,
 	activity: { scope: string; label: string }
 ): Promise<string> {
-	const first = 'first' in spec ? await encode(spec.first) : undefined;
-	const last =
-		'last' in spec ? (spec.last === spec.first ? first : await encode(spec.last)) : undefined;
-	const request = enhanceRequest(spec, text, { first, last });
+	return submitEnhancement(
+		key,
+		spec.kind,
+		await encodedRequest(spec, text),
+		maxOutput,
+		signal,
+		activity
+	);
+}
+
+/** Use the prepared request so the data sent match the reviewed quote. */
+export async function submitEnhancement(
+	key: string,
+	kind: EnhanceSpec['kind'],
+	request: ReturnType<typeof enhanceRequest>,
+	maxOutput: number,
+	signal: AbortSignal,
+	activity: Pick<ActivityContext, 'title' | 'paidEstimate'> & { scope: string; label: string }
+): Promise<string> {
+	const { scope, ...display } = activity;
 	const result = await api<EnhancedCharacterV3Prompt>(
 		key,
 		request.method,
 		request.path,
 		request.body,
 		AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
-		{ activityScope: activity.scope, label: activity.label }
+		{ activityScope: scope, ...display }
 	);
 	const raw = typeof result?.enhanced_prompt === 'string' ? result.enhanced_prompt.trim() : '';
 	if (!raw) throw new EnhanceTooLong();
-	const enhanced = spec.kind === 'pose' ? trimStaticBoilerplate(raw) : raw;
+	const enhanced = kind === 'pose' ? trimStaticBoilerplate(raw) : raw;
 	if (Array.from(enhanced).length > maxOutput) throw new EnhanceTooLong();
 	return enhanced;
 }

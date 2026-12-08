@@ -569,7 +569,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			expect.arrayContaining([expect.objectContaining({ key: 'walk/south/1' })])
 		);
 		expect(fileActions).toEqual([]);
-		await host.getByRole('button', { name: 'Close', exact: true }).click();
+		await host.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 		await expect(editor).toBeHidden();
 	} finally {
 		copy.off('download', downloadStarted);
@@ -842,9 +842,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	await expect(
 		copy.getByRole('button', { name: 'Leather vest, missing some Walk frames' })
 	).toBeVisible();
-	const warning = copy
-		.locator('.world-coverage')
-		.filter({ hasText: '1 item hidden (missing frames)' });
+	const warning = copy.locator('.live-toast').filter({ hasText: /1 item hidden: missing / });
 	await copy.locator('.world-stage').focus();
 	await copy.keyboard.down('s');
 	try {
@@ -2554,7 +2552,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 51 : 50})`;
+	const placeholder = `Search (${folderAvailable ? 52 : 51})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');

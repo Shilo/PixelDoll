@@ -949,12 +949,19 @@ test('the Add character header button offers separate import sources on desktop 
 		const menu = page.getByRole('menu', { name: 'Add character', exact: true });
 		await expect(
 			menu.locator('[role="menuitem"] > svg[data-surface-chevron][aria-hidden="true"]')
-		).toHaveCount(3);
+		).toHaveCount(4);
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			'Create…',
 			'From file…',
-			'From PixelLab…'
+			'From PixelLab…',
+			'From Cloud Sync…'
 		]);
+		await menu.getByRole('menuitem', { name: 'From Cloud Sync…', exact: true }).click();
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(settings.locator('[data-setting="cloud-sync"]')).toBeFocused();
+		await settings.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(trigger).toBeFocused();
+		await trigger.click();
 		await menu.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 		await expect(page.getByRole('dialog', { name: 'Import from file', exact: true })).toBeVisible();
 		await expect(page.getByRole('tablist', { name: 'Import source' })).toHaveCount(0);
@@ -1744,7 +1751,7 @@ test('character directions can be mirrored and unlinked on import and after savi
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			'View and edit…',
 			// This test character has no editable frames, so the row says why it is unavailable.
-			/^Edit image…/,
+			/^Open in image editor…/,
 			'Make copy with new look…',
 			'Rename…',
 			'Download ZIP',
@@ -3047,9 +3054,9 @@ test('Character details opens measured animation joints without a Standing measu
 	const character = page.locator('dialog.character-window[open]');
 	await openItemSection(character, 'Frame & directions');
 	await expect(character.getByRole('button', { name: 'Edit standing joints' })).toHaveCount(0);
-	await expect(character.getByRole('button', { name: 'Edit image…', exact: true })).toHaveText(
-		'Edit image…'
-	);
+	await expect(
+		character.getByRole('button', { name: 'Open in image editor…', exact: true })
+	).toHaveText('Open in image editor…');
 	const trigger = character.getByRole('button', { name: 'Edit joints', exact: true });
 	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
 	await trigger.click();
@@ -3077,7 +3084,7 @@ test('Character details opens measured animation joints without a Standing measu
 		return { activeOccurrence, hostTool };
 	});
 	expect(editorState).toEqual({ activeOccurrence: 2, hostTool: 'Joints' });
-	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await editor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -3100,7 +3107,7 @@ test('Character details opens measured animation joints without a Standing measu
 		Object.assign(state.ui, { anim: 'walk', details: other, sheet: 'details' });
 	});
 	await character.getByRole('button', { name: /^More options for .* facing South$/ }).click();
-	await page.getByRole('menuitem', { name: 'Edit image…', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expect(editor.getByRole('combobox', { name: 'Facing' })).toBeVisible();
 	expect(
 		await editor.evaluate(async (node) => {
@@ -3182,7 +3189,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 		).toHaveText('East');
 	};
 	await expectStandingEast();
-	await previewEditor.getByRole('button', { name: 'Close', exact: true }).click();
+	await previewEditor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(westPreview).toBeFocused();
 	const eastPreview = character.getByRole('button', { name: /^More options for .* facing East$/ });
 	await eastPreview.click();
@@ -3190,7 +3197,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(eastMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit standing joints']);
 	await eastMenu.getByRole('menuitem', { name: 'Edit standing joints', exact: true }).click();
 	await expectStandingEast();
-	await previewEditor.getByRole('button', { name: 'Close', exact: true }).click();
+	await previewEditor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(eastPreview).toBeFocused();
 	await openItemSection(character, 'Frame & directions');
 	const direction = character.getByRole('combobox', { name: 'Direction', exact: true });
@@ -3203,7 +3210,15 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 
 	const editor = page.getByRole('dialog', { name: /^Image editor/ });
 	const host = editor.locator('pixiful-editor');
-	const close = host.getByRole('button', { name: 'Close', exact: true });
+	const close = host.getByRole('button', { name: 'Close Pixiful', exact: true });
+	// Unsaved edits always ask first, even with a saved recoverable draft; Don't save leaves that draft.
+	const closeWithoutSaving = async () => {
+		await close.click();
+		await host
+			.getByRole('dialog', { name: 'Save changes before closing?' })
+			.getByRole('button', { name: "Don't save", exact: true })
+			.click();
+	};
 	const save = host.getByRole('button', { name: 'Save', exact: true });
 	await expect(
 		host.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
@@ -3233,7 +3248,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await page.keyboard.press('Escape');
 	await expect(tools).toBeHidden();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
-	await close.click();
+	await closeWithoutSaving();
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	expect((await read()).standingRevisions).toEqual(before.standingRevisions);
@@ -3332,7 +3347,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	// Pixiful shows a layer's eye only while the row is hovered or focused.
 	await layers.getByRole('button', { name: 'Body', exact: true }).hover();
 	await hideBody.click();
-	await close.click();
+	await closeWithoutSaving();
 	await expect(editor).toBeHidden();
 	await expect.poll(() => countDrafts()).toBe(7);
 
@@ -3377,9 +3392,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 		await peer.discard(draft);
 	}, id);
 	await close.click();
-	const discard = page.getByRole('alertdialog', { name: 'Discard changes?' });
+	const discard = host.getByRole('dialog', { name: 'Save changes before closing?' });
 	await expect(discard).toBeVisible();
-	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+	await discard.getByRole('button', { name: "Don't save", exact: true }).click();
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();
@@ -5095,6 +5110,17 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 		.getByRole('tabpanel', { name: 'States', exact: true })
 		.getByRole('button', { name: /^Ready stance/ });
 	await expect(pendingRow).toContainText('Ready to review');
+	// Like a saved State, the result waiting for review shows its view in the row.
+	await expect
+		.poll(() =>
+			pendingRow.locator('.move-thumb canvas').evaluate((canvas: HTMLCanvasElement) =>
+				canvas
+					.getContext('2d')!
+					.getImageData(0, 0, canvas.width, canvas.height)
+					.data.some((value, index) => index % 4 === 3 && value > 0)
+			)
+		)
+		.toBe(true);
 	await pendingRow.click();
 	const stateReview = page.getByRole('dialog', { name: 'Ready stance', exact: true });
 	await expect(stateReview.getByText('Review Ready stance before saving.')).toBeVisible();

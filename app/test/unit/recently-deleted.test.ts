@@ -807,6 +807,27 @@ test('a deleted item restores without Undo history whose artwork is gone', async
 	expect(hat.paletteRepairs).toEqual([]);
 });
 
+test('a deleted item stays in Trash if its character key now belongs to another lineage', async () => {
+	const { record } = await withHistory();
+	const entry = deletedEntry({
+		kind: 'items',
+		record,
+		name: 'hat',
+		context: 'Fixture',
+		scope: { itemIds: ['hat'] }
+	});
+	const other = withoutHat(structuredClone(record) as DressedRecord);
+	other.restoredFrom = { id: 'rig-other', fingerprint: '', at: '', build: '' };
+	saved.projects.set(other.id, other);
+	saved.projects.set(entry.id, entry);
+
+	await expect(restoreParts(entry.id)).rejects.toMatchObject({
+		translation: { key: 'detailsSheet.notSaved' }
+	});
+	expect(saved.projects.get(other.id)).toEqual(other);
+	expect(saved.projects.has(entry.id)).toBe(true);
+});
+
 test('a deleted character missing artwork it shows is still refused', async () => {
 	const { record, shown } = await withHistory();
 	saved.blobs.delete(shown.slice(7));
@@ -856,6 +877,29 @@ test('a deleted outfit keeps only its choices and comes back without items delet
 	});
 	expect(out.preset).toEqual(back.manifest.presets.find((preset) => preset.id === 'look'));
 	expect(saved.projects.has(entry.id)).toBe(false);
+});
+
+test('canceling an outfit restore inside the write keeps the record and Trash unchanged', async () => {
+	const record = await stored();
+	record.manifest.presets.push({ id: 'look', name: 'Look', items: {}, variants: {} });
+	const entry = deletedEntry({
+		kind: 'outfit',
+		record,
+		name: 'Look',
+		context: record.manifest.name,
+		scope: { presetId: 'look' }
+	});
+	record.manifest.presets.pop();
+	saved.projects.set(record.id, record);
+	saved.projects.set(entry.id, entry);
+
+	await expect(
+		restoreOutfitEntry(entry.id, () => {
+			throw new Error('Canceled in write');
+		})
+	).rejects.toThrow('Canceled in write');
+	expect(saved.projects.get(record.id)).toEqual(record);
+	expect(saved.projects.get(entry.id)).toEqual(entry);
 });
 
 test('outfit-only artwork follows its last saved look into and out of Trash', async () => {

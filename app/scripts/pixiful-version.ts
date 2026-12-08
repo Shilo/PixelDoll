@@ -1,8 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import {
+	closeSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
+	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
@@ -156,9 +159,37 @@ async function installedVersion(commit: string, fresh = false): Promise<string |
 	}
 }
 
+class BusyDependencies extends Error {}
+
+/**
+ * A native binary under `modules` that another process has loaded, such as a dev server or test run from this checkout.
+ * Windows refuses to delete those files, so npm ci would stop halfway and leave node_modules broken. Opening for
+ * writing changes nothing on disk and fails the same way for a loaded binary.
+ */
+export function busyDependency(modules: string): string | undefined {
+	if (!existsSync(modules)) return;
+	for (const name of readdirSync(modules, { recursive: true, encoding: 'utf8' })) {
+		if (!/\.(?:node|exe)$/i.test(name)) continue;
+		const path = join(modules, name);
+		try {
+			closeSync(openSync(path, 'r+'));
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') return path;
+			if (code !== 'ENOENT' && code !== 'EISDIR') throw error;
+		}
+	}
+}
+
 function install(commit: string, version: string) {
 	const npm = process.env.npm_execpath;
 	if (!npm) throw new Error('Use npm run pixiful:install to install the stamped Pixiful package.');
+	const busy = busyDependency(join(app, 'node_modules'));
+	if (busy)
+		throw new BusyDependencies(
+			`Pixiful ${version} at ${commit} needs a fresh install, but another process is using ${busy}. ` +
+				'Stop the dev servers and test runs that use this checkout, then run npm run pixiful:install.'
+		);
 	console.log(`Installing dependencies with Pixiful ${version} at ${commit}`);
 	writePixifulLockRef(commit);
 	try {
@@ -195,7 +226,19 @@ if (import.meta.main) {
 		}
 		const version = await sourceVersion(commit);
 		if (operation === 'install' || (await installedVersion(commit)) !== version) {
-			install(commit, version);
+			try {
+				install(commit, version);
+			} catch (error) {
+				// A running server keeps working on the build it loaded, so starting beside it can too.
+				if (
+					operation === 'install' ||
+					!(error instanceof BusyDependencies) ||
+					!existsSync(join(app, 'node_modules', 'pixiful', 'dist', 'index.js'))
+				)
+					throw error;
+				console.warn(`Keeping the installed Pixiful build. ${error.message}`);
+				process.exit(0);
+			}
 			if ((await installedVersion(commit, true)) !== version)
 				throw new Error(`Installed Pixiful does not match ${version} at ${commit}.`);
 		}

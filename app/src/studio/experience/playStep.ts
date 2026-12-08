@@ -1,0 +1,323 @@
+// One step of Play (Top-down and Side-scroller): travel, attack and jump timing, the shown clip and its frame. The stage
+// steps it once per animation frame with live input; render_play_sequence steps it through a script, so both play alike.
+import type { DirectionName, Preset } from '../../lib/store/manifest.ts';
+import { roleFacing } from '../../lib/runtime/facing.js';
+import { heldAttack, resolveAttack, type AttackChoice } from './attack.ts';
+import { MOTION } from './config.ts';
+import { airborne } from './jump.ts';
+import { LiveActions } from './liveActions.ts';
+import type { LiveClips } from './liveRoles.ts';
+import type { LiveLayering } from './liveSettings.ts';
+import { mountSupportsFacing } from './mounts.ts';
+import {
+	attackTravelScale,
+	integrateMovement,
+	nearestDirection,
+	travelDelta,
+	travelSpeed,
+	type Vector
+} from './movement.ts';
+import {
+	actionGait,
+	advancePlayback,
+	gaitCell,
+	liveActionFallback,
+	livePlaybackDelta,
+	resolveLive,
+	resolvePreview,
+	roleCandidates,
+	RIDE_MOVE,
+	RIDING_STATE,
+	type BodySequence,
+	type PlaybackClock,
+	type Presentation,
+	type PresentationAvailability,
+	type RenderedPresentation
+} from './presentation.ts';
+
+/** What Play shows and how: the character's playable art with its derived clips (withDerivedClips), its Play roles and
+ *  the scene's view. */
+export interface PlayScene {
+	availability: PresentationAvailability;
+	roles: LiveClips;
+	side: boolean;
+	/** The test mount shows. */
+	mounted: boolean;
+	riderPose?: string;
+	items: Preset['items'];
+	/** Attack layering, read when an attack starts. */
+	layering: LiveLayering;
+	/** The facing Top-down starts in (Preview's); Side-scroller starts facing east. */
+	facing?: DirectionName;
+}
+
+export interface PlayInput {
+	/** Requested travel in ground coordinates, at most 1 long. */
+	velocity: Vector;
+	/** What is left to a travel destination: travel stops exactly on it. */
+	goal?: Vector | null;
+	sprinting?: boolean;
+	/** A hidden page: no travel and no new attacks; the shown clip keeps time. */
+	paused?: boolean;
+	/** The camera's lead (integrateMovement). */
+	cameraLead?: number;
+	/** A still shown instead of the character's action (Try on); travel and timing still step. */
+	pose?: Presentation;
+}
+
+/** The walk drawn under a layered attack's upper body. */
+export interface AttackLower {
+	pose: Presentation;
+	cell: number;
+	waist: number;
+}
+
+/** The legs under an attack: the walk of the attack's facing, played backward when attacking away from the travel. */
+export interface AttackLegs extends AttackLower {
+	/** The walking facing; the legs follow its clock while it lasts. */
+	travel: Presentation['direction'];
+	backward: boolean;
+	/** The whole body walks (an attack made from the walk), with no attack layered above. */
+	whole: boolean;
+}
+
+export interface PlayFrame {
+	/** Locomotion alone: the gait or idle and its facing. */
+	loco: Presentation;
+	/** What is shown: an attack, a jump or the locomotion. */
+	presentation: Presentation;
+	cell: number;
+	/** The attack or jump shown, and its frame. */
+	action?: BodySequence;
+	actionCell: number | null;
+	lower?: AttackLower;
+	/** Travel this step, after a destination was reached. */
+	velocity: Vector;
+	travelRate: number;
+	attackScale: number;
+	arrived: boolean;
+	/** The attack asked for this step and what it resolved to. */
+	attack?: AttackChoice;
+	/** The playing attack turned to this sequence. */
+	turned?: BodySequence;
+	/** How far the mount's own gait advances (it holds in the air). */
+	mountDelta: number;
+}
+
+/** The facing the test mount takes: the travel facing when it has one, else the rider's. */
+export function mountFacing(loco: Presentation | null, fallback: DirectionName) {
+	const intended = loco?.intendedDirection ?? loco?.direction ?? fallback;
+	return mountSupportsFacing(intended) ? intended : (loco?.direction ?? fallback);
+}
+
+export class PlayStep {
+	readonly actions = new LiveActions();
+	clock: PlaybackClock | undefined;
+	previous: Presentation | undefined;
+	position: Vector = { x: 0, y: 0 };
+	camera: Vector = { x: 0, y: 0 };
+	/** Why the playing attack is drawn whole instead of over the walk ('' when layered). */
+	attackFallback = 'no-action';
+	#layered: LiveActions['attack'] = null;
+	#lower: AttackLegs | undefined;
+
+	/** The legs under the playing attack, if any. */
+	get legs(): Readonly<AttackLegs> | undefined {
+		return this.#lower;
+	}
+
+	reset() {
+		this.actions.reset();
+		this.clock = undefined;
+		this.previous = undefined;
+		this.position = { x: 0, y: 0 };
+		this.camera = { x: 0, y: 0 };
+		this.attackFallback = 'no-action';
+		this.#layered = null;
+		this.#lower = undefined;
+	}
+
+	/** Advances by `dt` ms of play. */
+	advance(scene: PlayScene, input: PlayInput, dt: number): PlayFrame {
+		const { availability: a, roles, side, mounted } = scene;
+		const { goal, paused, sprinting = false } = input;
+		let velocity = paused ? { x: 0, y: 0 } : input.velocity;
+		const actions = this.actions;
+		// Locomotion never remembers the action facing. Mount travel is resolved from this pose.
+		const loco = resolveLive(a, {
+			velocity,
+			// Sprinting plays Run, or Walk faster (livePlaybackDelta scales Walk with the speed).
+			clips: { idle: roles.idle, walk: sprinting ? roles.run : roles.walk },
+			riding: mounted,
+			riderPose: scene.riderPose,
+			items: scene.items,
+			previous: this.previous,
+			defaultDirection: side
+				? (nearestDirection(a.directions, { x: 1, y: 0 }, scene.facing) ?? undefined)
+				: scene.facing
+		});
+		let attack: AttackChoice | undefined, turned: BodySequence | undefined;
+		if (!paused) {
+			const request = actions.step(dt);
+			if (request) {
+				attack = resolveAttack(a, roles, request, { side, facing: loco.direction });
+				if ('sequence' in attack) actions.start(attack.sequence, attack.sector);
+				else {
+					// No clip can play it: the body holds the pose it shows for the attack's length.
+					const held = heldAttack(
+						loco,
+						loco.kind === 'animation' ? (this.clock?.cell ?? loco.cell) : loco.cell
+					);
+					if (held) actions.start(held);
+					else actions.refused();
+				}
+			}
+			// A held attack turns with its aim mid-swing and carries on from the same frame. An aim it has no art for,
+			// or a centered one, keeps the facing it has; once let go, the swing finishes where it was last aimed.
+			const swing = actions.attack,
+				aim = actions.heldAim();
+			if (swing && aim && (aim.x || aim.y)) {
+				const turn = resolveAttack(a, roles, aim, {
+					side,
+					facing: swing.sequence.direction,
+					sector: swing.sector
+				});
+				if ('sequence' in turn && turn.sequence !== swing.sequence) {
+					actions.turn(turn.sequence, turn.sector);
+					turned = turn.sequence;
+				}
+			}
+		}
+		const attackClip = actions.attack?.sequence.clip;
+		const attackScale = attackTravelScale({
+			attacking: !!attackClip,
+			grounded: actions.grounded,
+			mounted,
+			ridingPose: [attackClip, loco.clip].some(
+				(clip) =>
+					!!clip && (clip === scene.riderPose || clip === RIDE_MOVE || clip === RIDING_STATE)
+			)
+		});
+		const speed =
+			travelSpeed(side ? 'side' : 'topdown', mounted) *
+			(sprinting ? MOTION.sprintMultiplier : 1) *
+			attackScale;
+		const travelRate = speed / MOTION.walkSpeed.topdown;
+		let arrived = false;
+		if (goal && !paused) {
+			const reach = (speed * dt) / 1000;
+			if (reach > 0 && Math.hypot(goal.x, goal.y) <= reach) {
+				velocity = { x: goal.x / reach, y: goal.y / reach };
+				arrived = true;
+			}
+		}
+		({ position: this.position, camera: this.camera } = integrateMovement(
+			this.position,
+			this.camera,
+			velocity,
+			dt / 1000,
+			speed,
+			MOTION.cameraResponse,
+			input.cameraLead ?? MOTION.cameraLead
+		));
+
+		let p: Presentation = input.pose ?? loco,
+			actionCell: number | null = null;
+		const flying = airborne(actions.jump);
+		let flight: BodySequence | undefined, shown: BodySequence | undefined;
+		if (!input.pose) {
+			// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
+			// Jump plays only in the walking facing, as in every exported runtime (roleFacing's exact rule).
+			const leap =
+				flying && loco.direction
+					? roleFacing(roleCandidates(a, roles.jump), 'exact', { x: 0, y: 0 }, loco.direction)
+					: null;
+			flight = leap ? a.animations.get(leap.clip)?.get(leap.direction) : undefined;
+			shown = actions.attack?.sequence ?? flight;
+			if (shown) {
+				p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });
+				actionCell = actions.attack ? actions.attackCell() : actions.jumpCell(shown);
+			}
+			// Without Jump art the body holds its pose in the air and resumes its gait on landing.
+			// Walk standing in for Run (no Run art in this facing) still steps with the faster ground speed.
+			const gait =
+				sprinting && loco.clip === roles.walk[0] ? { ...loco, requestedClip: loco.clip } : loco;
+			this.clock = advancePlayback(
+				loco,
+				this.clock,
+				flying && !flight ? 0 : livePlaybackDelta(gait, velocity, dt, travelRate, roles.walk[0])
+			);
+		}
+		let cell = actionCell ?? this.clock?.cell ?? p.cell;
+		const clock = this.clock;
+		if (this.#layered !== actions.attack) {
+			this.#layered = actions.attack;
+			const swing = actions.attack?.sequence;
+			const fallback =
+				swing && clock
+					? liveActionFallback(
+							scene.layering.on,
+							actions.grounded,
+							mounted,
+							loco,
+							p,
+							roles.walk[0],
+							!!swing.held
+						)
+					: 'no-action';
+			// Attacking away from the travel walks backward under the swing (actionGait). An attack made from the
+			// walk's own frames has no upper body to layer: backing away, the whole body walks backward instead.
+			let gait = !fallback && clock && p.direction ? actionGait(a, loco, p.direction) : null;
+			if (swing?.derived && !gait?.backward) gait = null;
+			this.attackFallback = fallback ?? (swing?.derived ? 'derived' : gait ? '' : 'direction');
+			this.#lower =
+				gait && clock
+					? {
+							...gait,
+							whole: !!swing?.derived,
+							travel: loco.direction,
+							cell: gaitCell(gait.pose, clock, gait.backward),
+							waist: scene.layering.waist
+						}
+					: undefined;
+		}
+		const legs = this.#lower;
+		if (
+			legs &&
+			loco.moving &&
+			loco.clip === legs.pose.clip &&
+			loco.direction === legs.travel &&
+			clock
+		)
+			legs.cell = gaitCell(legs.pose, clock, legs.backward);
+		if (legs?.whole) {
+			p = legs.pose;
+			cell = legs.cell;
+		}
+		const lower = legs?.whole ? undefined : legs;
+		this.previous = loco;
+		return {
+			loco,
+			presentation: p,
+			cell,
+			action: shown,
+			actionCell,
+			lower,
+			velocity,
+			travelRate,
+			attackScale,
+			arrived,
+			attack,
+			turned,
+			mountDelta: airborne(actions.jump) ? 0 : travelDelta(velocity, dt, travelRate)
+		};
+	}
+
+	/** After the frame is drawn with `lower`: an attack the art could not layer plays whole. */
+	rendered(result: Pick<RenderedPresentation, 'attackLayered' | 'attackFallback'>) {
+		if (!this.#lower || this.#lower.whole || result.attackLayered) return;
+		this.attackFallback = result.attackFallback ?? '';
+		// Fitting may differ on only one sampled cell. Try layering again on the next pair.
+		if (this.attackFallback !== 'fitting') this.#lower = undefined;
+	}
+}

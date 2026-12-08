@@ -44,8 +44,8 @@
 	import { displayMove } from './displayMove.ts';
 	import { displayKey } from './displayKey.ts';
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
-	import { handSide, hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
-	import { canPoseItem, repairGridPlan, SLOTS } from '../lib/items/items.ts';
+	import { handSide, hidesOf, twoHanded } from '../lib/compose/compose.ts';
+	import { repairGridPlan, SLOTS } from '../lib/items/items.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import {
 		gapMoves,
@@ -65,18 +65,20 @@
 	import {
 		followDefault,
 		followInfo,
-		followJoint,
 		followMode,
+		followOverride,
 		followView,
+		itemFollowJoint,
 		type FollowMode
 	} from '../lib/compose/follow.ts';
 	import { extendable } from './movePricing.ts';
 	import { redrawItem } from './redrawItem.ts';
+	import { itemFixSpec } from './itemFix.ts';
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
 	import { clipFitOffers, fitPriceLabel } from './itemFitLabels.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { app } from '../lib/app.svelte.ts';
-	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import GenerationDetails from './GenerationDetails.svelte';
@@ -108,7 +110,7 @@
 		unfitText,
 		uniqueBy
 	} from './model.ts';
-	import { defaultFrontOrder, slotLabelMessage } from './slots.ts';
+	import { defaultFrontOrder, layerRuleChoices, slotLabelMessage } from './slots.ts';
 	import {
 		ui,
 		doc,
@@ -480,21 +482,12 @@
 	// ---------- moves without frames: follow the slot's joint (joint-follow.md) ----------
 	// Read through `m`: a slot's settings are edited in place, so the slot object alone would not change.
 	const slotOf = () => (m && it ? m.slots.find((s) => s.id === it.slot) : undefined);
-	const joint = $derived(m && followJoint(slotOf()));
+	const joint = $derived(m && it ? itemFollowJoint(m, it) : undefined);
 	const followByDefault = $derived(m ? followDefault(slotOf()) : 'off');
 	const following = $derived(m && it ? followMode(m, it) : 'off');
 	/** Read through `m`: a commit edits the item in place, so `it` alone would not change. */
 	const followChosen = $derived(m && it ? it.follow !== undefined : false);
-	/** The body, a copy worn as drawn for another body and a slot without a joint have nothing to follow. */
-	const followable = $derived(
-		!!m &&
-			!!it &&
-			!!joint &&
-			it.id !== m.rig.baseItem &&
-			!it.unfitted &&
-			!it.variantOf &&
-			it.baseHash === m.rig.baseHash
-	);
+	const followable = $derived(!!joint);
 	/** The part whose angle a turned item takes: the forearm or lower leg for hands and feet, else the head or body. */
 	const bone = $derived(
 		joint?.startsWith('hand')
@@ -505,9 +498,8 @@
 					? 'head'
 					: 'body'
 	);
-	/** Stores a choice only where it differs from the category's default, so the default can change under it. */
 	const chooseFollow = (mode: FollowMode) =>
-		it && setFollow(it.id, mode === followByDefault ? undefined : mode);
+		it && setFollow(it.id, followOverride(mode, followByDefault));
 	const followed = $derived(
 		store.project && it && followable ? followInfo(followView(store.project)).get(it.id) : undefined
 	);
@@ -616,47 +608,13 @@
 	function itemEditIntent(clip: string, facing: string, occurrence: number) {
 		return outfitEditIntent(clip, facing, occurrence, true);
 	}
-	function repairSpecFor(
-		manifest: Manifest | undefined,
-		itemId: string,
-		clipId: string,
-		direction: DirectionName
-	): MoveSpec | null {
-		const item = manifest?.items.find((entry) => entry.id === itemId);
-		const clip = manifest?.rig.animations.find((entry) => entry.id === clipId);
-		if (
-			!clip ||
-			!manifest ||
-			!item ||
-			!canPoseItem(manifest, item, [direction]) ||
-			!item.key ||
-			!item.dressed?.[direction] ||
-			clip.sources?.[direction]?.keypoints?.length !== clip.cells
-		)
-			return null;
-		return {
-			id: clip.id,
-			frames: clip.cells,
-			items: [item.id],
-			dirs: [direction],
-			itemMethod: 'grid',
-			preferTierOneRepair: (accountTier(app.balance) ?? 1) < 2 ? true : undefined,
-			itemsOnly: true,
-			seed: 0
-		};
-	}
-	const repairSpec = $derived(repairSpecFor(m, id, animId, sourceDir));
+	const repairSpec = $derived(itemFixSpec(m, id, animId, sourceDir));
 	const repairOffer = $derived(
 		m && repairSpec ? itemMoveOffer(m, [repairSpec], redo, record) : null
 	);
 	const redrawOffer = $derived(
 		m && repairSpec
-			? itemMoveOffer(
-					m,
-					[{ ...repairSpec, preferTierOneRepair: undefined, redrawItem: true }],
-					redo,
-					record
-				)
+			? itemMoveOffer(m, [itemFixSpec(m, id, animId, sourceDir, 'redraw')!], redo, record)
 			: null
 	);
 	// Fixing a facing that others mirror updates those too.
@@ -747,11 +705,13 @@
 			if (!current()) return;
 			const { manifest } = project;
 			const item = manifest?.items.find((entry) => entry.id === saved.id);
-			const next = repairSpecFor(manifest, saved.id, approved.id, direction);
-			if (next && redraw) {
-				next.preferTierOneRepair = undefined;
-				next.redrawItem = true;
-			}
+			const next = itemFixSpec(
+				manifest,
+				saved.id,
+				approved.id,
+				direction,
+				redraw ? 'redraw' : 'repair'
+			);
 			const latestRedo = setupRedoMoves(rec);
 			const fresh = manifest && next ? itemMoveOffer(manifest, [next], latestRedo, rec) : null;
 			const cell = item?.layers[0]?.cell ?? manifest?.rig.cell;
@@ -970,35 +930,22 @@
 		)?.focus({ preventScroll: true });
 	}
 	const otherHand = $derived(m && it ? otherHandOf(m, it.slot) : undefined);
-	const oppositeSlots = $derived(m && it && otherHand ? oppositeHands(m, it.slot) : []);
-	const others = $derived(
-		m && it
-			? m.slots
-					.filter(
-						(s) => s.id !== 'body' && s.id !== it.slot && m.items.some((x) => x.slot === s.id)
-					)
-					.map((slot) => slot.id)
-			: []
-	);
-	// The opposite hand, custom categories assigned to it included, is the Two-handed switch's, not a hiding choice.
-	const hideChoices = $derived(others.filter((slot) => !oppositeSlots.includes(slot)));
 	// The project manifest is raw state: an edit to an item's or slot's fields is announced by `bump()` through doc.rev.
 	const hides = $derived.by(() => {
 		void doc.rev;
 		return m && it ? hidesOf(m, it) : [];
 	});
+	const ruleChoices = $derived.by(() => {
+		void doc.rev;
+		return m && it ? layerRuleChoices(m, it) : { hide: [], untuck: [] };
+	});
+	// The opposite hand, custom categories assigned to it included, is the Two-handed switch's, not a hiding choice.
+	const hideChoices = $derived(ruleChoices.hide);
 	const hideCount = $derived(
 		hideChoices.filter((slot) => hides.includes(slot)).length +
 			(m && it && twoHanded(m, it) ? 1 : 0)
 	);
-	const tucks = $derived.by(() => {
-		void doc.rev;
-		return it
-			? (m?.slots.find((s) => s.id === it.slot)?.clips ?? []).filter(
-					(s) => others.includes(s) && !hides.includes(s)
-				)
-			: [];
-	});
+	const tucks = $derived(ruleChoices.untuck);
 	// The slots this item still trims; one shown whole under it is not "partly covered".
 	const trimmed = $derived.by(() => {
 		void doc.rev;

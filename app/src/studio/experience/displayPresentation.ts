@@ -22,7 +22,7 @@ export function displayPresentationNotice(
 			return fallback.kind === 'nothing'
 				? t('worldStage.notice.noMoveNothing', { move })
 				: fallback.kind === 'still'
-					? t('worldStage.notice.noMoveStill', { move })
+					? t('worldStage.notice.noMoveStill', { move, fallback: displayMove('standing', moves) })
 					: t('worldStage.notice.noMovePlays', {
 							move,
 							fallback: displayMove(fallback.move, moves)
@@ -35,7 +35,11 @@ export function displayPresentationNotice(
 			return fallback.kind === 'nothing'
 				? t('worldStage.notice.noFramesNothing', { move, direction: facing })
 				: fallback.kind === 'still'
-					? t('worldStage.notice.noFramesStill', { move, direction: facing })
+					? t('worldStage.notice.noFramesStill', {
+							move,
+							direction: facing,
+							fallback: displayMove('standing', moves)
+						})
 					: fallback.kind === 'move'
 						? t('worldStage.notice.noFramesPlays', {
 								move,

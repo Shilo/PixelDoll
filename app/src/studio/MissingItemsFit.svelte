@@ -26,19 +26,14 @@
 	let {
 		clip,
 		items,
-		onopen,
-		variant = 'row'
+		onopen
 	}: {
 		clip: string;
 		/** The worn items missing frames there. */
 		items: string[];
 		/** Called before either action, such as to close the popover the rows are in. */
 		onopen?: () => void;
-		/** Menu rows (a popover) or small buttons (the stage's notes). */
-		variant?: 'row' | 'button';
 	} = $props();
-	const cls = $derived(variant === 'row' ? 'row bu-action' : 'bu-action btn sm');
-	const look = $derived(variant === 'row' ? 'quiet' : 'outline');
 	const m = $derived(store.project?.manifest);
 	const record = $derived(activeStoredProject());
 	const move = $derived(displayMove(clip, m?.rig.animations ?? []));
@@ -74,6 +69,11 @@
 	);
 	const access = $derived(itemOfferAccess(m, offer?.specs ?? [], record));
 
+	function openWays() {
+		onopen?.();
+		ui.returnTo = null;
+		openItemGeneration(clip, ids);
+	}
 	function generate() {
 		if (!offer?.specs.length || access.error) return;
 		const fit = [doc.id, clip, offer.specs, access.minimumTier] as const;
@@ -83,8 +83,8 @@
 </script>
 
 {#if offer?.specs.length}<button
-		class={cls}
-		data-variant={look}
+		class="row bu-action"
+		data-variant="quiet"
 		disabled={offer.gens == null || !!access.error || ui.waitingForTab}
 		onclick={generate}
 		><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {
@@ -103,14 +103,8 @@
 		{offer?.error ? displayMessage(offer.error) : access.error}
 	</p>
 {/if}
-{#if hasWays}<button
-		class={cls}
-		data-variant={look}
-		onclick={() => {
-			onopen?.();
-			ui.returnTo = null;
-			openItemGeneration(clip, ids);
-		}}>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
+{#if hasWays}<button class="row bu-action" data-variant="quiet" onclick={openWays}
+		>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
 	>{/if}
 
 <style>

@@ -100,7 +100,20 @@ export const wrongKind = () =>
 		'recentlyDeleted.errors.wrongKind'
 	);
 
-export async function restoreParts(id: string): Promise<{
+type AssetWriteGuard = (entry: RecentlyDeleted, current: StoredProject) => void;
+
+function requireLineage(
+	entry: RecentlyDeleted,
+	record: StoredProject | undefined
+): asserts record is StoredProject {
+	if (!record?.manifest || entry.projectId !== record.id || entry.lineageId !== lineageOf(record))
+		throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
+}
+
+export async function restoreParts(
+	id: string,
+	checkWrite?: AssetWriteGuard
+): Promise<{
 	items: number;
 	outfits: number;
 	skipped: number;
@@ -139,13 +152,10 @@ export async function restoreParts(id: string): Promise<{
 			if (!e) throw gone(id);
 			if (expired(e)) throw expiredError();
 			if (e.kind === 'character' || isShopKind(e.kind)) throw wrongKind();
-			if (!rec?.manifest)
-				throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
+			requireLineage(e, rec);
+			checkWrite?.(e, rec);
 			if (e.scope.shopLooks) {
-				if (
-					e.lineageId !== lineageOf(rec) ||
-					stableStringify(shopBatchIds(e.scope)) !== stableStringify(batchIds)
-				)
+				if (stableStringify(shopBatchIds(e.scope)) !== stableStringify(batchIds))
 					throw shopConflict();
 				restoreShopBatches(rec, e, folderIds, related);
 			}
@@ -184,15 +194,14 @@ export async function restoreParts(id: string): Promise<{
 }
 
 /** Restore a deleted move or state: its clip and every row scoped to it, if the character still fits it. */
-export async function restoreMoveEntry(id: string): Promise<{ name: string; projectId: string }> {
+export async function restoreMoveEntry(id: string, checkWrite?: AssetWriteGuard) {
 	const entry = readEntry(await db.get<unknown>('projects', id));
 	if (!entry) throw gone(id);
 	if (expired(entry)) throw expiredError();
 	if (!entry.scope.moveId) throw gone(id);
 	await availableArtwork(entry);
 	const live = await db.get<StoredProject>('projects', entry.projectId);
-	if (!live?.manifest)
-		throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
+	requireLineage(entry, live);
 	// The frame hash is work done outside the transaction; the write below refuses if the character changed meanwhile.
 	const version = stableStringify([live.manifest, live.skeletons ?? null, live.rigQa ?? null]);
 	const next = structuredClone(live);
@@ -217,16 +226,17 @@ export async function restoreMoveEntry(id: string): Promise<{ name: string; proj
 		'projects',
 		entry.projectId,
 		(rec, related) => {
-			if (!rec?.manifest)
-				throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
+			const fresh = readEntry(related(id));
+			if (!fresh) throw gone(id);
+			if (expired(fresh)) throw expiredError();
+			requireLineage(fresh, rec);
+			checkWrite?.(fresh, rec);
+			if (fresh.kind !== entry.kind || fresh.scope.moveId !== entry.scope.moveId) throw gone(id);
 			if (stableStringify([rec.manifest, rec.skeletons ?? null, rec.rigQa ?? null]) !== version)
 				throw new LocalizedError(
 					'This character changed before the move could be restored. Try again.',
 					'moveRemoval.concurrentEdit'
 				);
-			const fresh = readEntry(related(id));
-			if (!fresh) throw gone(id);
-			if (expired(fresh)) throw expiredError();
 			rec.manifest = next.manifest;
 			rec.skeletons = next.skeletons;
 			rec.rigQa = next.rigQa;
@@ -237,13 +247,14 @@ export async function restoreMoveEntry(id: string): Promise<{ name: string; proj
 		undefined,
 		[id]
 	);
-	return { name: entry.name, projectId: entry.projectId };
+	return { name: entry.name, projectId: entry.projectId, clipId: entry.scope.moveId };
 }
 
 /** Put a deleted outfit back on its character as it is now: an item deleted since is left out, one moved to another
  *  category is worn there, and colors of palettes gone since are dropped. */
 export async function restoreOutfitEntry(
-	id: string
+	id: string,
+	checkWrite?: AssetWriteGuard
 ): Promise<{ name: string; projectId: string; preset: Preset }> {
 	const entry = readEntry(await db.get<unknown>('projects', id));
 	if (!entry) throw gone(id);
@@ -258,9 +269,10 @@ export async function restoreOutfitEntry(
 			const fresh = readEntry(related(id));
 			if (!fresh) throw gone(id);
 			if (expired(fresh)) throw expiredError();
-			// The key may now hold another character (this one restored as a copy elsewhere): only its own lineage takes it.
-			if (!rec?.manifest || fresh.projectId !== rec.id || fresh.lineageId !== lineageOf(rec))
-				throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
+			requireLineage(fresh, rec);
+			checkWrite?.(fresh, rec);
+			if (fresh.kind !== entry.kind || fresh.scope.presetId !== entry.scope.presetId)
+				throw gone(id);
 			if (rec.manifest.presets.some((p) => p.id === preset.id))
 				throw new LocalizedError(
 					'This outfit is already on the character.',
@@ -422,7 +434,7 @@ export interface RestoredCharacter {
  *  delete removed and the child entries that belong to it. One transaction: all of it comes back or none does. */
 export async function restoreCharacter(
 	id: string,
-	options: { copyName: (name: string) => string }
+	options: { copyName: (name: string) => string; checkWrite?: () => void }
 ): Promise<RestoredCharacter> {
 	const entry = readEntry(await db.get<unknown>('projects', id));
 	if (!entry) throw gone(id);
@@ -431,8 +443,10 @@ export async function restoreCharacter(
 	const has = await availableArtwork(entry);
 	let out: RestoredCharacter | undefined;
 	await db.editIdleCharacter(entry.projectId, 'restore', (projects, records) => {
+		options.checkWrite?.();
 		const e = readEntry(records.find((r) => r?.id === id));
 		if (!e) throw gone(id);
+		if (e.kind !== 'character') throw wrongKind();
 		if (expired(e)) throw expiredError();
 		const taken = e.retainedAfterRevival || records.some((r) => r?.id === e.projectId),
 			next = taken ? `rig-${crypto.randomUUID()}` : e.projectId;

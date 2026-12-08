@@ -15,7 +15,7 @@ import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
 import { deriveClip, parseDerivedClipId, sourceFrames } from '../../lib/rig/derivedClips.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
-import { gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
+import { facingVector, gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
 import { itemComplete, layerCell } from '../../lib/runtime/paperdoll.js';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
@@ -781,8 +781,39 @@ export function liveActionFallback(
 	if (!grounded) return 'airborne';
 	if (!walk.moving || !walk.clip || walk.clip !== walkClip || walk.kind !== 'animation')
 		return 'not-walking';
-	if (walk.direction !== action.direction) return 'direction';
+	if (walk.direction !== action.direction && !backpedals(walk.direction, action.direction))
+		return 'direction';
 	return null;
+}
+
+/** An action facing away from the travel (more than a right angle) walks backward under it instead of facing the travel. */
+export function backpedals(travel: DirectionName | null, facing: DirectionName | null) {
+	const t = facingVector(travel),
+		f = facingVector(facing);
+	return !!t && !!f && t.x * f.x + t.y * f.y < -1e-6;
+}
+
+/** The legs under a layered action: the walk itself when it faces the action, or, facing away from the travel, the walk
+ *  in the action's facing played backward (a backpedal). Null when that facing has no walk art. */
+export function actionGait(
+	a: PresentationAvailability,
+	walk: Presentation,
+	facing: DirectionName
+): { pose: Presentation; backward: boolean } | null {
+	if (walk.direction === facing) return { pose: walk, backward: false };
+	if (!walk.clip || !backpedals(walk.direction, facing)) return null;
+	const pose = resolvePreview(a, { clip: walk.clip, direction: facing });
+	return pose.kind === 'animation' && pose.direction === facing && pose.sequence
+		? { pose: { ...pose, moving: true }, backward: true }
+		: null;
+}
+
+/** The cell `walk` shows at the gait clock's phase, played forward or backward. */
+export function gaitCell(walk: Presentation, clock: PlaybackClock, backward: boolean) {
+	if (!backward || !walk.sequence) return clock.cell;
+	const phase = clock.duration > 0 ? clock.elapsedMs / clock.duration : 0;
+	const { frames, duration } = walk.sequence;
+	return sampleTimeline(frames, ((1 - phase) * duration) % duration);
 }
 
 export function renderPresentation(

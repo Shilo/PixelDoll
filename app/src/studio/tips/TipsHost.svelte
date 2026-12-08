@@ -5,10 +5,13 @@
 	// docs/design/onboarding.md.
 	import { untrack } from 'svelte';
 	import { t } from 'svelte-whisper';
+	import { isDesktop } from '../../lib/renderer.ts';
+	import { canRemindAboutCloudSync } from '../cloudSyncReminder.svelte.ts';
 	import { doc, ui } from '../state.svelte.ts';
 	import { experience } from '../experience/state.svelte.ts';
 	import Tip from './Tip.svelte';
 	import {
+		aiAppsTipContext,
 		catalog,
 		outfitKey,
 		outfitNow,
@@ -20,6 +23,31 @@
 	import { coveredByLayer, fullyVisible } from './visibility.ts';
 
 	const pending = $derived(TIP_IDS.some((id) => !tipDone(id)));
+	const checkDesktopAiAccess = $derived(isDesktop() && !tipDone('ai-apps') && aiAppsTipContext());
+
+	$effect(() => {
+		if (!checkDesktopAiAccess) return;
+		let current = true;
+		let stop: (() => void) | undefined;
+		void import('../../desktop/native.ts')
+			.then(async ({ invoke, listenDesktop }) => {
+				if (!current) return;
+				let changed = false;
+				stop = await listenDesktop<boolean>('pixeldoll-ai-access-changed', (enabled) => {
+					changed = true;
+					if (current) visit.desktopAiAccess = enabled;
+				});
+				if (!current) return stop();
+				const enabled = await invoke<boolean>('desktop_enabled');
+				if (current && !changed) visit.desktopAiAccess = enabled;
+			})
+			.catch((error) => console.warn('PixelDoll could not check AI access for tips.', error));
+		return () => {
+			current = false;
+			visit.desktopAiAccess = null;
+			stop?.();
+		};
+	});
 
 	// Arrivals on Characters, so a tip can wait for the next one.
 	let screen: string | undefined;
@@ -27,6 +55,10 @@
 		const now = experience.screen;
 		if (now === 'characters' && screen !== 'characters') untrack(() => visit.charactersEntry++);
 		screen = now;
+	});
+	$effect(() => {
+		if (experience.screen === 'characters' && canRemindAboutCloudSync())
+			visit.cloudReminderEntry = visit.charactersEntry;
 	});
 	// When the Customize tip ends during this visit, the New character tip waits for the next arrival on Characters.
 	let customizeWasDone = untrack(() => tipDone('customize'));

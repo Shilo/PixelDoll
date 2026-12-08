@@ -1642,8 +1642,22 @@
 	font-size: 13px;
 	color: var(--bu-muted);
 }
-/* Live views keep their coverage note on short screens unless a renderer failure needs the space. */
-.short-layout .world-coverage:not(.world-renderer-warning, .world-live-note) {
+/* Short screens fit live toasts into a strip beside the touch controls as plain lines, without the surface. */
+.short-layout .live-toast {
+	padding: 0;
+	border: 0;
+	background: none;
+}
+.short-layout .live-toast > :is(svg, .bu-notice-indicator) {
+	display: none;
+}
+.short-layout .live-toast .bu-small {
+	font-size: 13px;
+	line-height: 1.2;
+}
+/* Short screens drop Preview's coverage notes and keep the newest two live toasts. */
+.short-layout .world-coverage,
+.short-layout .live-toast-row:nth-last-child(n + 3) {
 	display: none;
 }
 .world-live-note {

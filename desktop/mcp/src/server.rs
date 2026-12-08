@@ -1,0 +1,1360 @@
+use std::{
+    collections::BTreeMap,
+    io,
+    pin::Pin,
+    sync::atomic::{AtomicBool, Ordering},
+    task::{Context, Poll},
+    time::Duration,
+};
+
+use rmcp::{
+    ErrorData, RoleServer, ServerHandler, ServiceError, ServiceExt,
+    model::{
+        CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult,
+        CancelledNotificationParam, ClientResult, ContentBlock, ElicitRequest, ElicitRequestParams,
+        ElicitResult, ElicitationAction, Implementation, InputRequest, InputRequiredResult,
+        InputResponses, ListToolsResult, PaginatedRequestParams, ResultType, ServerCapabilities,
+        ServerConfig, ServerRequest,
+    },
+    service::{PeerRequestOptions, RequestContext},
+    transport::async_rw::AsyncRwTransport,
+};
+use tokio::{
+    io::{AsyncRead, AsyncWrite, ReadBuf},
+    sync::{Semaphore, watch},
+};
+
+use crate::{
+    BridgeError,
+    broker::{
+        Call, CallInput, ElicitAction, ElicitAnswer, ElicitMode, Profile, Resume,
+        sanitize_client_name,
+    },
+    ipc,
+    stdio::Stdio,
+};
+
+const MAX_STDIO_LINE: usize = 128 * 1024;
+const CALLS_PER_SESSION: usize = 8;
+const CATALOG_CHECK_INTERVAL: Duration = Duration::from_secs(3);
+/// How long a client that still uses server-initiated requests may keep one of Studio's questions open, matching the
+/// five minutes PixelDoll's own prompt waits.
+const ELICIT_TIMEOUT: Duration = Duration::from_secs(300);
+/// The rounds one call may take, like the MRTR clients' own default cap.
+const MAX_ROUNDS: usize = rmcp::model::DEFAULT_MRTR_MAX_ROUNDS;
+const MAX_QUESTIONS: usize = 4;
+/// The list is per connection and listChanged announces every change, so a client need not fetch 155 KB again for each
+/// use, which a zero TTL ("immediately stale") would allow.
+const LIST_TTL_MS: u64 = 300_000;
+
+fn cached_list(tools: Vec<rmcp::model::Tool>) -> ListToolsResult {
+    let mut list = ListToolsResult::with_all_items(tools);
+    list.ttl_ms = Some(LIST_TTL_MS);
+    list.cache_scope = Some(CacheScope::Private);
+    list
+}
+
+/// Shared with Studio's pixeldoll_overview guide, so clients that read server instructions get the same workflow.
+const INSTRUCTIONS: &str = include_str!("../../../app/src/studio/automation/instructions.md");
+
+#[cfg(test)]
+type FixtureRenderer = std::sync::Arc<
+    dyn Fn(Call) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, BridgeError>> + Send>>
+        + Send
+        + Sync,
+>;
+
+struct PixelDoll {
+    session: ipc::Session,
+    /// From the launch argument (`--profile compact`), which the install snippet writes for clients that load every
+    /// tool up front. The owner's Settings choice for the app overrides it in the broker.
+    profile: Option<Profile>,
+    calls: Semaphore,
+    watching_catalog: AtomicBool,
+    elicit_timeout: Duration,
+    #[cfg(test)]
+    fixture_catalog: Option<Vec<rmcp::model::Tool>>,
+    #[cfg(test)]
+    fixture_renderer: Option<FixtureRenderer>,
+}
+
+impl PixelDoll {
+    fn new(closed: watch::Receiver<()>, profile: Option<Profile>) -> Self {
+        Self {
+            session: ipc::Session::new(closed),
+            profile,
+            calls: Semaphore::new(CALLS_PER_SESSION),
+            watching_catalog: AtomicBool::new(false),
+            elicit_timeout: ELICIT_TIMEOUT,
+            #[cfg(test)]
+            fixture_catalog: None,
+            #[cfg(test)]
+            fixture_renderer: None,
+        }
+    }
+
+    async fn send(&self, call: Call) -> Result<serde_json::Value, BridgeError> {
+        #[cfg(test)]
+        if let Some(renderer) = &self.fixture_renderer {
+            return renderer(call).await;
+        }
+        self.session.call(call).await
+    }
+
+    fn watch_catalog(
+        &self,
+        tools: &[rmcp::model::Tool],
+        client: Option<String>,
+        peer: rmcp::service::Peer<RoleServer>,
+    ) -> Result<(), BridgeError> {
+        if self.watching_catalog.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let packet = ipc::encode(&ipc::Response::Catalog(tools.to_vec()), ipc::CATALOG_LIMIT)?;
+        if self.watching_catalog.swap(true, Ordering::Relaxed) {
+            return Ok(());
+        }
+        let mut revision = ipc::catalog_revision(&packet);
+        let mut closed = self.session.closed();
+        let profile = self.profile;
+        tokio::spawn(async move {
+            let watch = async {
+                loop {
+                    tokio::time::sleep(CATALOG_CHECK_INTERVAL).await;
+                    if let Some(current) = ipc::live_catalog_revision(client.clone(), profile).await
+                    {
+                        if current != revision {
+                            revision = current;
+                            if peer.notify_tool_list_changed().await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            };
+            tokio::select! {
+                _ = closed.changed() => {}
+                _ = watch => {}
+            }
+        });
+        Ok(())
+    }
+
+    /// Runs one tool call to its end. A question Studio asks goes to the client: as an MRTR `input_required` result on
+    /// 2026-07-28 and later, or through `elicitation/create` requests inside this call on earlier protocols.
+    async fn run(
+        &self,
+        mut call: Call,
+        context: &RequestContext<RoleServer>,
+        mrtr: bool,
+    ) -> CallToolResponse {
+        // Studio's reply to this round when it arrived some other way: a watch that saw the question close elsewhere.
+        let mut next = None;
+        for _ in 0..MAX_ROUNDS {
+            if call.name == FOLDER_ACCESS {
+                // The folder window opens from PixelDoll, which may need this AI app's permission to come to the front.
+                crate::allow_gui_foreground();
+            }
+            let reply = match next.take() {
+                Some(reply) => reply,
+                None => self.send(call.clone()).await,
+            }
+            .and_then(|value| decode_reply(value, call.input.as_ref()));
+            let (continuation, questions, watchable) = match reply {
+                Ok(Reply::Complete(result)) => return result.into(),
+                Ok(Reply::Input {
+                    continuation,
+                    questions,
+                    watch,
+                }) => (continuation, questions, watch),
+                Err(error) => return tool_error(error).into(),
+            };
+            if mrtr {
+                let requests = questions
+                    .into_iter()
+                    .map(|(key, params)| {
+                        (key, InputRequest::Elicitation(ElicitRequest::new(params)))
+                    })
+                    .collect();
+                return InputRequiredResult::new(Some(requests), Some(continuation)).into();
+            }
+            let modes = call
+                .input
+                .as_ref()
+                .map(|input| input.modes.clone())
+                .unwrap_or_default();
+            // While the client shows the question, Studio says if the user answers it elsewhere first.
+            let watch_call = watchable.then(|| Call {
+                id: uuid::Uuid::new_v4().to_string(),
+                input: Some(CallInput {
+                    modes: modes.clone(),
+                    client: None,
+                    resume: None,
+                    watch: Some(continuation.clone()),
+                    profile: self.profile,
+                }),
+                ..call.clone()
+            });
+            let mut watch = std::pin::pin!(async move {
+                match watch_call {
+                    Some(watch) => self.send(watch).await,
+                    None => std::future::pending().await,
+                }
+            });
+            let mut watching = watchable;
+            let mut answers = BTreeMap::new();
+            let mut closed = None;
+            for (key, params) in questions {
+                let request = context
+                    .peer
+                    .send_cancellable_request(
+                        ServerRequest::ElicitRequest(ElicitRequest::new(params)),
+                        PeerRequestOptions::with_timeout(self.elicit_timeout),
+                    )
+                    .await;
+                let handle = match request {
+                    Ok(handle) => handle,
+                    Err(_) => {
+                        answers.insert(key, ElicitAnswer::cancel("unsupported"));
+                        continue;
+                    }
+                };
+                let (peer, id) = (handle.peer.clone(), handle.id.clone());
+                let mut response = std::pin::pin!(handle.await_response());
+                let answer = loop {
+                    tokio::select! {
+                        biased;
+                        response = &mut response => break Some(match response {
+                            Ok(ClientResult::ElicitResult(result)) => answer_of(result),
+                            Err(ServiceError::Timeout { .. }) => ElicitAnswer::cancel("timeout"),
+                            _ => ElicitAnswer::cancel("unsupported"),
+                        }),
+                        reply = &mut watch, if watching => {
+                            watching = false;
+                            // A failed watch says nothing: keep waiting for the client's answer.
+                            if reply.is_ok() {
+                                closed = Some(reply);
+                                break None;
+                            }
+                        }
+                    }
+                };
+                let Some(answer) = answer else {
+                    // Answered in PixelDoll first: withdraw the client's question.
+                    let _ = peer
+                        .notify_cancelled(CancelledNotificationParam::new(
+                            Some(id),
+                            Some("Answered in PixelDoll.".into()),
+                        ))
+                        .await;
+                    break;
+                };
+                answers.insert(key, answer);
+            }
+            if closed.is_some() {
+                next = closed;
+                continue;
+            }
+            call.id = uuid::Uuid::new_v4().to_string();
+            call.input = Some(CallInput {
+                modes,
+                client: None,
+                resume: Some(Resume {
+                    continuation,
+                    answers,
+                }),
+                watch: None,
+                profile: self.profile,
+            });
+            // The watch stays open until Studio has the answers, so its end never reads as a cancellation. If the
+            // question closed elsewhere at the same moment, the watch carries Studio's reply instead.
+            let (resumed, watched) = tokio::join!(self.send(call.clone()), async {
+                if watching { Some(watch.await) } else { None }
+            });
+            next = Some(match watched {
+                Some(Ok(value)) if value.get("superseded").is_none() => Ok(value),
+                _ => resumed,
+            });
+        }
+        tool_error(BridgeError::InvalidMessage).into()
+    }
+}
+
+const FOLDER_ACCESS: &str = "request_folder_access";
+
+/// The question modes this request's client declared. On 2026-07-28 clients declare them per request; earlier ones at
+/// initialization. An empty elicitation capability means form only.
+fn elicitation_modes(context: &RequestContext<RoleServer>) -> Vec<ElicitMode> {
+    if !context
+        .protocol_version()
+        .is_some_and(|version| version.as_str() >= "2025-06-18")
+    {
+        return Vec::new();
+    }
+    let Some(capability) = context
+        .client_capabilities()
+        .and_then(|capabilities| capabilities.elicitation)
+    else {
+        return Vec::new();
+    };
+    if capability.form.is_none() && capability.url.is_none() {
+        return vec![ElicitMode::Form];
+    }
+    [
+        capability.form.is_some().then_some(ElicitMode::Form),
+        capability.url.is_some().then_some(ElicitMode::Url),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn uses_mrtr(context: &RequestContext<RoleServer>) -> bool {
+    context
+        .protocol_version()
+        .is_some_and(|version| version.as_str() >= "2026-07-28")
+}
+
+fn answer_of(result: ElicitResult) -> ElicitAnswer {
+    let action = match result.action {
+        ElicitationAction::Accept => ElicitAction::Accept,
+        ElicitationAction::Decline => ElicitAction::Decline,
+        // A dismissal, or an action this companion does not know, never approves anything.
+        _ => ElicitAction::Cancel,
+    };
+    ElicitAnswer {
+        action,
+        content: match (action, result.content) {
+            (ElicitAction::Accept, Some(serde_json::Value::Object(content))) => Some(content),
+            _ => None,
+        },
+        reason: None,
+    }
+}
+
+/// MRTR answers arrive as opaque JSON. One the companion cannot read counts as a failed answer, never as accept.
+fn answers_of(responses: Option<InputResponses>) -> BTreeMap<String, ElicitAnswer> {
+    responses
+        .unwrap_or_default()
+        .into_iter()
+        .take(MAX_QUESTIONS)
+        .map(|(key, value)| {
+            let answer = serde_json::from_value(value)
+                .map(answer_of)
+                .unwrap_or_else(|_| ElicitAnswer::cancel("unsupported"));
+            (key, answer)
+        })
+        .collect()
+}
+
+impl ServerHandler for PixelDoll {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_tool_list_changed()
+                .build(),
+        )
+        .with_server_info(
+            Implementation::new(
+                "pixeldoll",
+                option_env!("PIXELDOLL_DESKTOP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
+            )
+            .with_title("PixelDoll"),
+        )
+        .with_instructions(INSTRUCTIONS.trim())
+    }
+
+    async fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        #[cfg(test)]
+        if let Some(tools) = &self.fixture_catalog {
+            return Ok(cached_list(tools.clone()));
+        }
+        let Ok(_permit) = self.calls.try_acquire() else {
+            return Err(list_error(BridgeError::Busy));
+        };
+        let client = context
+            .client_info()
+            .map(|client| sanitize_client_name(&client.name));
+        let tools = tokio::select! {
+            biased;
+            _ = context.ct.cancelled() => Err(ErrorData::internal_error("Tool discovery was canceled.", None)),
+            result = self.session.list_tools(client.clone(), self.profile) => result.map_err(list_error),
+        }?;
+        self.watch_catalog(&tools, client, context.peer)
+            .map_err(list_error)?;
+        Ok(cached_list(tools))
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let Ok(_permit) = self.calls.try_acquire() else {
+            return Ok(tool_error(BridgeError::Busy).into());
+        };
+        let reported_client_name = context
+            .client_info()
+            .map(|client| sanitize_client_name(&client.name));
+        let call = Call {
+            id: uuid::Uuid::new_v4().to_string(),
+            session: self.session.id.clone(),
+            client_name: None,
+            reported_client_name,
+            name: request.name.into_owned(),
+            arguments: serde_json::Value::Object(request.arguments.unwrap_or_default()),
+            input: None,
+        };
+        let mrtr = uses_mrtr(&context);
+        let modes = elicitation_modes(&context);
+        // Only the client writes these protocol fields; tool arguments can never carry an answer.
+        let resume = request
+            .request_state
+            .filter(|_| mrtr)
+            .map(|continuation| Resume {
+                continuation,
+                answers: answers_of(request.input_responses),
+            });
+        // Always sent, so Studio knows which AI app asks even when it cannot show questions (chat confirmation).
+        let call = Call {
+            input: Some(CallInput {
+                modes,
+                client: None,
+                resume,
+                watch: None,
+                profile: self.profile,
+            }),
+            ..call
+        };
+        tokio::select! {
+            biased;
+            _ = context.ct.cancelled() => Ok(coded_error(
+                "The call was canceled. Check its outcome with get_activity before retrying.",
+                "canceled",
+            ).into()),
+            response = self.run(call, &context, mrtr) => Ok(response),
+        }
+    }
+}
+
+fn list_error(error: BridgeError) -> ErrorData {
+    crate::log_error(&error);
+    ErrorData::internal_error(error.to_string(), None)
+}
+
+enum Reply {
+    Complete(CallToolResult),
+    /// `watch`: Studio answers a watch for this question, so a legacy client's prompt can be withdrawn.
+    Input {
+        continuation: String,
+        questions: BTreeMap<String, ElicitRequestParams>,
+        watch: bool,
+    },
+}
+
+/// Studio's reply: a tool result, or questions for the user. Questions are accepted only on a call that carried the
+/// client's modes, in a mode the client declared, so a stale renderer cannot ask an older companion.
+fn decode_reply(value: serde_json::Value, input: Option<&CallInput>) -> Result<Reply, BridgeError> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    struct Asked {
+        input_required: Required,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Required {
+        continuation: String,
+        requests: BTreeMap<String, ElicitRequestParams>,
+        #[serde(default)]
+        watch: bool,
+    }
+    if value.get("inputRequired").is_none() {
+        return decode_result(value).map(Reply::Complete);
+    }
+    let modes = input.map_or(&[][..], |input| &input.modes[..]);
+    let Asked {
+        input_required:
+            Required {
+                continuation,
+                requests,
+                watch,
+            },
+    } = serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
+    let allowed = |params: &ElicitRequestParams| match params {
+        ElicitRequestParams::FormElicitationParams { .. } => modes.contains(&ElicitMode::Form),
+        ElicitRequestParams::UrlElicitationParams { url, .. } => {
+            modes.contains(&ElicitMode::Url) && is_own_page(url)
+        }
+        _ => false,
+    };
+    if uuid::Uuid::parse_str(&continuation).is_err()
+        || requests.is_empty()
+        || requests.len() > MAX_QUESTIONS
+        || requests.iter().any(|(key, params)| {
+            key.is_empty()
+                || key.len() > 64
+                || !key
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                || !allowed(params)
+        })
+    {
+        return Err(BridgeError::InvalidMessage);
+    }
+    Ok(Reply::Input {
+        continuation,
+        questions: requests,
+        watch,
+    })
+}
+
+/// A URL question may open only the Desktop shell's own one-time page: `http://127.0.0.1:<port>/k|s/<ticket>`. So
+/// even a compromised renderer cannot send the user to another site through the AI app.
+fn is_own_page(url: &str) -> bool {
+    let Some((port, path)) = url
+        .strip_prefix("http://127.0.0.1:")
+        .and_then(|rest| rest.split_once('/'))
+    else {
+        return false;
+    };
+    let Some((kind, ticket)) = path.split_once('/') else {
+        return false;
+    };
+    !port.starts_with('0')
+        && port.bytes().all(|byte| byte.is_ascii_digit())
+        && port.parse::<u16>().is_ok()
+        && matches!(kind, "k" | "s")
+        && ticket.len() == 64
+        && ticket
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn decode_result(value: serde_json::Value) -> Result<CallToolResult, BridgeError> {
+    let mut result: CallToolResult =
+        serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
+    // Only Studio's supported result content crosses the boundary. The
+    // renderer cannot attach protocol metadata or resource links to a reply.
+    for content in &mut result.content {
+        match content {
+            ContentBlock::Text(text) => {
+                text.meta = None;
+                text.annotations = None;
+            }
+            ContentBlock::Image(image) if image.mime_type == "image/png" => {
+                image.meta = None;
+                image.annotations = None;
+            }
+            _ => return Err(BridgeError::InvalidMessage),
+        }
+    }
+    result.meta = None;
+    result.result_type = Some(ResultType::COMPLETE);
+    Ok(result)
+}
+
+/// A broker refusal in the JSON shape of Studio's tool errors, so an agent parses one format. A struct keeps Studio's
+/// field order (`error`, then `code`); a `json!` map would sort the keys.
+fn coded_error(error: &str, code: &str) -> CallToolResult {
+    #[derive(serde::Serialize)]
+    struct Coded<'a> {
+        error: &'a str,
+        code: &'a str,
+    }
+    CallToolResult::error(vec![ContentBlock::text(
+        serde_json::to_string(&Coded { error, code }).expect("a string pair serializes"),
+    )])
+}
+
+fn tool_error(error: BridgeError) -> CallToolResult {
+    crate::log_error(&error);
+    bridge_error(&error)
+}
+
+fn bridge_error(error: &BridgeError) -> CallToolResult {
+    coded_error(&error.to_string(), error.code())
+}
+
+pub async fn serve_stdio(profile: Option<Profile>) -> Result<(), BridgeError> {
+    let (stdin, stdout) = rmcp::transport::io::stdio();
+    serve(stdin, stdout, profile).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rmcp::model::{ClientConfig, ProtocolVersion};
+    use rmcp::service::{ClientLifecycleMode, ClientServiceExt};
+    use serde_json::json;
+    use tokio::{
+        io::{AsyncReadExt, duplex, split},
+        time::timeout,
+    };
+
+    #[tokio::test]
+    async fn official_client_lists_catalog_using_current_and_legacy_protocols() {
+        for version in [
+            ProtocolVersion::LATEST,
+            ProtocolVersion::V_2025_11_25,
+            ProtocolVersion::V_2025_06_18,
+            ProtocolVersion::V_2025_03_26,
+            ProtocolVersion::V_2024_11_05,
+        ] {
+            timeout(std::time::Duration::from_secs(5), async {
+                let (client, server) = duplex(MAX_STDIO_LINE);
+                let (read, write) = split(server);
+                let (_close, closed) = watch::channel(());
+                let mut handler = PixelDoll::new(closed, None);
+                let tools = serde_json::from_value(json!([{
+                    "name": "live_fixture",
+                    "inputSchema": {"type": "object", "properties": {"facing": {"type": "string"}}}
+                }]))
+                .unwrap();
+                handler.fixture_catalog = Some(tools);
+                let server = tokio::spawn(async move {
+                    handler
+                        .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
+                        .await
+                        .unwrap()
+                        .waiting()
+                        .await
+                });
+                let (read, write) = split(client);
+                let lifecycle = if version == ProtocolVersion::LATEST {
+                    ClientLifecycleMode::Discover {
+                        preferred_versions: vec![version.clone()],
+                    }
+                } else {
+                    ClientLifecycleMode::Initialize
+                };
+                let client = ClientConfig::default()
+                    .with_protocol_version(version.clone())
+                    .serve_with_lifecycle(AsyncRwTransport::new_client(read, write), lifecycle)
+                    .await
+                    .unwrap();
+                let peer = client.peer_info().unwrap();
+                assert_eq!(peer.protocol_version, version);
+                assert_eq!(peer.instructions.as_deref(), Some(INSTRUCTIONS.trim()));
+                let list = client.list_tools(None).await.unwrap();
+                assert_eq!(list.tools[0].name, "live_fixture");
+                assert_eq!(
+                    list.tools[0].input_schema["properties"]["facing"]["type"],
+                    "string"
+                );
+                assert_eq!(
+                    list.result_type.is_some(),
+                    version == ProtocolVersion::LATEST
+                );
+                assert_eq!(
+                    list.ttl_ms,
+                    (version == ProtocolVersion::LATEST).then_some(LIST_TTL_MS)
+                );
+                assert_eq!(
+                    list.cache_scope,
+                    (version == ProtocolVersion::LATEST).then_some(CacheScope::Private)
+                );
+                client.cancel().await.unwrap();
+                server.await.unwrap().unwrap();
+            })
+            .await
+            .unwrap();
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    enum Answer {
+        Accept(bool),
+        Decline,
+        Cancel,
+        Fail,
+        Hang,
+    }
+
+    type Log = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+    struct Asker {
+        answer: Answer,
+        version: ProtocolVersion,
+        elicitation: bool,
+        /// Studio's window answers the question first.
+        elsewhere: bool,
+        /// What the client and the fixture Studio saw: watches, withdrawn questions.
+        log: Log,
+    }
+
+    impl rmcp::ClientHandler for Asker {
+        async fn on_cancelled(
+            &self,
+            params: CancelledNotificationParam,
+            _context: rmcp::service::NotificationContext<rmcp::RoleClient>,
+        ) {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("withdrawn: {}", params.reason.unwrap_or_default()));
+        }
+
+        async fn create_elicitation(
+            &self,
+            request: ElicitRequestParams,
+            _context: RequestContext<rmcp::RoleClient>,
+        ) -> Result<ElicitResult, ErrorData> {
+            let ElicitRequestParams::FormElicitationParams { message, .. } = request else {
+                panic!("form question")
+            };
+            assert!(message.starts_with("PixelDoll:"));
+            match self.answer {
+                Answer::Accept(approve) => Ok(ElicitResult::new(ElicitationAction::Accept)
+                    .with_content(json!({ "approve": approve }))),
+                Answer::Decline => Ok(ElicitResult::new(ElicitationAction::Decline)),
+                Answer::Cancel => Ok(ElicitResult::new(ElicitationAction::Cancel)),
+                Answer::Fail => Err(ErrorData::internal_error("no dialog", None)),
+                Answer::Hang => std::future::pending().await,
+            }
+        }
+
+        fn get_info(&self) -> ClientConfig {
+            let capabilities = serde_json::from_value(if self.elicitation {
+                json!({ "elicitation": { "form": {} } })
+            } else {
+                json!({})
+            })
+            .unwrap();
+            ClientConfig::new(capabilities, Implementation::new("fixture-client", "1"))
+                .with_protocol_version(self.version.clone())
+        }
+    }
+
+    fn text(value: &str) -> serde_json::Value {
+        json!({ "content": [{ "type": "text", "text": value }] })
+    }
+
+    /// Studio's reply layer in miniature: a form question parked under a continuation, answered by a resume with the
+    /// same arguments.
+    /// Notes when the companion drops a watch it never let finish, which Studio sees as a `$cancel`.
+    struct Watching(Log, bool);
+
+    impl Drop for Watching {
+        fn drop(&mut self) {
+            if !self.1 {
+                self.0.lock().unwrap().push("watch dropped".into());
+            }
+        }
+    }
+
+    fn fixture_studio(elsewhere: bool, log: Log) -> FixtureRenderer {
+        let parked = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::<
+            String,
+            serde_json::Value,
+        >::new()));
+        std::sync::Arc::new(move |call: Call| {
+            let parked = parked.clone();
+            let log = log.clone();
+            Box::pin(async move {
+                let input = call.input.as_ref();
+                if let Some(watched) = input.and_then(|input| input.watch.clone()) {
+                    log.lock().unwrap().push("watch".into());
+                    let mut watching = Watching(log, false);
+                    if elsewhere {
+                        parked.lock().unwrap().remove(&watched);
+                        watching.1 = true;
+                        return Ok(text("answered in PixelDoll"));
+                    }
+                    while parked.lock().unwrap().contains_key(&watched) {
+                        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                    }
+                    watching.1 = true;
+                    return Ok(json!({ "superseded": true }));
+                }
+                if let Some(resume) = input.and_then(|input| input.resume.as_ref()) {
+                    let mut parked = parked.lock().unwrap();
+                    match parked.get(&resume.continuation) {
+                        None => return Ok(text("unknown continuation")),
+                        Some(arguments) if *arguments != call.arguments => {
+                            return Ok(text("Retry with the original arguments."));
+                        }
+                        Some(_) => parked.remove(&resume.continuation),
+                    };
+                    let answer = resume.answers.get("approve");
+                    let outcome = match answer {
+                        Some(answer)
+                            if answer.action == ElicitAction::Accept
+                                && answer.content.as_ref().is_some_and(|content| {
+                                    content.get("approve") == Some(&json!(true))
+                                }) =>
+                        {
+                            "allowed"
+                        }
+                        Some(answer) if answer.action != ElicitAction::Cancel => "denied",
+                        Some(answer) => match answer.reason.as_deref() {
+                            Some("unsupported") => "unavailable",
+                            Some("timeout") => "timeout",
+                            _ => "canceled",
+                        },
+                        None => "canceled",
+                    };
+                    return Ok(text(outcome));
+                }
+                if !input.is_some_and(|input| input.modes.contains(&ElicitMode::Form)) {
+                    return Ok(text("window"));
+                }
+                let continuation = uuid::Uuid::new_v4().to_string();
+                parked
+                    .lock()
+                    .unwrap()
+                    .insert(continuation.clone(), call.arguments.clone());
+                Ok(json!({ "inputRequired": {
+                    "continuation": continuation,
+                    "watch": true,
+                    "requests": { "approve": {
+                        "mode": "form",
+                        "message": "PixelDoll: approve?",
+                        "requestedSchema": {
+                            "type": "object",
+                            "required": ["approve"],
+                            "properties": { "approve": { "type": "boolean", "title": "Approve", "default": false } }
+                        }
+                    } }
+                } }))
+            })
+        })
+    }
+
+    async fn connect(
+        asker: Asker,
+    ) -> (
+        rmcp::service::RunningService<rmcp::RoleClient, Asker>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let (client, server) = duplex(MAX_STDIO_LINE);
+        let (read, write) = split(server);
+        let (close, closed) = watch::channel(());
+        let mut handler = PixelDoll::new(closed, None);
+        handler.fixture_renderer = Some(fixture_studio(asker.elsewhere, asker.log.clone()));
+        handler.elicit_timeout = std::time::Duration::from_millis(50);
+        let server = tokio::spawn(async move {
+            let _close = close;
+            let _ = handler
+                .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
+                .await
+                .unwrap()
+                .waiting()
+                .await;
+        });
+        let lifecycle = if asker.version == ProtocolVersion::LATEST {
+            ClientLifecycleMode::Discover {
+                preferred_versions: vec![asker.version.clone()],
+            }
+        } else {
+            ClientLifecycleMode::Initialize
+        };
+        let (read, write) = split(client);
+        let client = asker
+            .serve_with_lifecycle(AsyncRwTransport::new_client(read, write), lifecycle)
+            .await
+            .unwrap();
+        (client, server)
+    }
+
+    fn outcome(result: &CallToolResult) -> &str {
+        let ContentBlock::Text(text) = &result.content[0] else {
+            panic!("text content")
+        };
+        &text.text
+    }
+
+    #[tokio::test]
+    async fn questions_reach_the_client_on_current_and_legacy_protocols() {
+        for version in [
+            ProtocolVersion::LATEST,
+            ProtocolVersion::V_2025_11_25,
+            ProtocolVersion::V_2025_06_18,
+        ] {
+            for (answer, expected) in [
+                (Answer::Accept(true), "allowed"),
+                (Answer::Accept(false), "denied"),
+                (Answer::Decline, "denied"),
+                (Answer::Cancel, "canceled"),
+            ] {
+                let (client, server) = connect(Asker {
+                    answer,
+                    version: version.clone(),
+                    elicitation: true,
+                    elsewhere: false,
+                    log: Log::default(),
+                })
+                .await;
+                let result = timeout(
+                    std::time::Duration::from_secs(5),
+                    client.call_tool(CallToolRequestParams::new("request_budget")),
+                )
+                .await
+                .unwrap()
+                .unwrap();
+                assert_eq!(outcome(&result), expected, "{version}");
+                client.cancel().await.unwrap();
+                server.await.unwrap();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn legacy_client_failures_and_silence_never_approve() {
+        for (answer, expected) in [(Answer::Fail, "unavailable"), (Answer::Hang, "timeout")] {
+            let (client, server) = connect(Asker {
+                answer,
+                version: ProtocolVersion::V_2025_11_25,
+                elicitation: true,
+                elsewhere: false,
+                log: Log::default(),
+            })
+            .await;
+            let result = timeout(
+                std::time::Duration::from_secs(5),
+                client.call_tool(CallToolRequestParams::new("request_budget")),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(outcome(&result), expected);
+            client.cancel().await.unwrap();
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_legacy_question_answered_in_pixeldoll_first_is_withdrawn() {
+        let log = Log::default();
+        let (client, server) = connect(Asker {
+            answer: Answer::Hang,
+            version: ProtocolVersion::V_2025_11_25,
+            elicitation: true,
+            elsewhere: true,
+            log: log.clone(),
+        })
+        .await;
+        let result = timeout(
+            std::time::Duration::from_secs(5),
+            client.call_tool(CallToolRequestParams::new("request_budget")),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(outcome(&result), "answered in PixelDoll");
+        // The cancellation is a notification, so give the client a moment to read it.
+        timeout(std::time::Duration::from_secs(5), async {
+            while !log
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|line| line.starts_with("withdrawn"))
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            *log.lock().unwrap(),
+            ["watch", "withdrawn: Answered in PixelDoll."]
+        );
+        client.cancel().await.unwrap();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_legacy_answer_ends_its_watch_without_canceling_it() {
+        let log = Log::default();
+        let (client, server) = connect(Asker {
+            answer: Answer::Accept(true),
+            version: ProtocolVersion::V_2025_11_25,
+            elicitation: true,
+            elsewhere: false,
+            log: log.clone(),
+        })
+        .await;
+        let result = timeout(
+            std::time::Duration::from_secs(5),
+            client.call_tool(CallToolRequestParams::new("request_budget")),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(outcome(&result), "allowed");
+        assert_eq!(*log.lock().unwrap(), ["watch"]);
+        client.cancel().await.unwrap();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_legacy_call_canceled_while_asking_drops_its_watch() {
+        let log = Log::default();
+        let (client, server) = connect(Asker {
+            answer: Answer::Hang,
+            version: ProtocolVersion::V_2025_11_25,
+            elicitation: true,
+            elsewhere: false,
+            log: log.clone(),
+        })
+        .await;
+        let handle = client
+            .peer()
+            .send_cancellable_request(
+                rmcp::model::ClientRequest::CallToolRequest(rmcp::model::CallToolRequest::new(
+                    CallToolRequestParams::new("request_budget"),
+                )),
+                PeerRequestOptions::no_options(),
+            )
+            .await
+            .unwrap();
+        timeout(std::time::Duration::from_secs(5), async {
+            while log.lock().unwrap().is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        handle.cancel(None).await.unwrap();
+        // Dropping the watch is what tells Studio to close its silent window prompt.
+        timeout(std::time::Duration::from_secs(5), async {
+            while log.lock().unwrap().len() < 2 {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(*log.lock().unwrap(), ["watch", "watch dropped"]);
+        client.cancel().await.unwrap();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn clients_without_elicitation_keep_the_window_route() {
+        for version in [ProtocolVersion::LATEST, ProtocolVersion::V_2025_11_25] {
+            let (client, server) = connect(Asker {
+                answer: Answer::Accept(true),
+                version,
+                elicitation: false,
+                elsewhere: false,
+                log: Log::default(),
+            })
+            .await;
+            let result = client
+                .call_tool(CallToolRequestParams::new("request_budget"))
+                .await
+                .unwrap();
+            assert_eq!(outcome(&result), "window");
+            client.cancel().await.unwrap();
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn an_mrtr_resume_must_repeat_the_original_arguments() {
+        let (client, server) = connect(Asker {
+            answer: Answer::Accept(true),
+            version: ProtocolVersion::LATEST,
+            elicitation: true,
+            elsewhere: false,
+            log: Log::default(),
+        })
+        .await;
+        let original = json!({ "generations": 8 }).as_object().unwrap().clone();
+        let CallToolResponse::InputRequired(asked) = client
+            .call_tool_once(
+                CallToolRequestParams::new("request_budget").with_arguments(original.clone()),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("input required")
+        };
+        let state = asked.request_state.unwrap();
+        let answers: InputResponses = [(
+            "approve".to_owned(),
+            json!({ "action": "accept", "content": { "approve": true } }),
+        )]
+        .into();
+        let retry = |arguments: serde_json::Map<String, serde_json::Value>| {
+            CallToolRequestParams::new("request_budget")
+                .with_arguments(arguments)
+                .with_request_state(state.clone())
+                .with_input_responses(answers.clone())
+        };
+        let changed = json!({ "generations": 500 }).as_object().unwrap().clone();
+        let CallToolResponse::Complete(refused) =
+            client.call_tool_once(retry(changed)).await.unwrap()
+        else {
+            panic!("complete")
+        };
+        assert_eq!(outcome(&refused), "Retry with the original arguments.");
+        let CallToolResponse::Complete(allowed) =
+            client.call_tool_once(retry(original)).await.unwrap()
+        else {
+            panic!("complete")
+        };
+        assert_eq!(outcome(&allowed), "allowed");
+        // An answer the companion cannot read is a failed answer, never accept.
+        assert_eq!(
+            answers_of(Some(
+                [("approve".to_owned(), json!({ "action": "maybe" }))].into()
+            ))["approve"],
+            ElicitAnswer::cancel("unsupported")
+        );
+        client.cancel().await.unwrap();
+        server.await.unwrap();
+    }
+
+    #[test]
+    fn questions_need_the_call_to_carry_a_matching_mode() {
+        let asked = || {
+            json!({ "inputRequired": {
+                "continuation": uuid::Uuid::new_v4().to_string(),
+                "requests": { "approve": { "mode": "form", "message": "PixelDoll: approve?", "requestedSchema": { "type": "object", "properties": {} } } }
+            } })
+        };
+        let form = CallInput {
+            modes: vec![ElicitMode::Form],
+            client: None,
+            resume: None,
+            watch: None,
+            profile: None,
+        };
+        let url_only = CallInput {
+            modes: vec![ElicitMode::Url],
+            ..form.clone()
+        };
+        assert!(matches!(
+            decode_reply(asked(), Some(&form)),
+            Ok(Reply::Input { .. })
+        ));
+        for input in [None, Some(&url_only)] {
+            assert!(matches!(
+                decode_reply(asked(), input),
+                Err(BridgeError::InvalidMessage)
+            ));
+        }
+        let mut extra = asked();
+        extra["content"] = json!([]);
+        assert!(matches!(
+            decode_reply(extra, Some(&form)),
+            Err(BridgeError::InvalidMessage)
+        ));
+    }
+
+    #[test]
+    fn url_questions_open_only_the_shells_own_pages() {
+        let ticket = "0123456789abcdef".repeat(4);
+        let asked = |url: &str| {
+            json!({ "inputRequired": {
+                "continuation": uuid::Uuid::new_v4().to_string(),
+                "requests": { "key": {
+                    "mode": "url",
+                    "message": "PixelDoll: Claude asks you to connect PixelLab.",
+                    "url": url,
+                    "elicitationId": uuid::Uuid::new_v4().to_string()
+                } }
+            } })
+        };
+        let url = CallInput {
+            modes: vec![ElicitMode::Form, ElicitMode::Url],
+            client: None,
+            resume: None,
+            watch: None,
+            profile: None,
+        };
+        let form_only = CallInput {
+            modes: vec![ElicitMode::Form],
+            ..url.clone()
+        };
+        for own in [
+            format!("http://127.0.0.1:49152/k/{ticket}"),
+            format!("http://127.0.0.1:8/s/{ticket}"),
+        ] {
+            assert!(matches!(
+                decode_reply(asked(&own), Some(&url)),
+                Ok(Reply::Input { .. })
+            ));
+            assert!(matches!(
+                decode_reply(asked(&own), Some(&form_only)),
+                Err(BridgeError::InvalidMessage)
+            ));
+        }
+        for foreign in [
+            format!("https://pixeldoll.app/k/{ticket}"),
+            format!("http://localhost:49152/k/{ticket}"),
+            format!("http://127.0.0.1/k/{ticket}"),
+            format!("http://127.0.0.1:+80/k/{ticket}"),
+            format!("http://127.0.0.1:080/k/{ticket}"),
+            format!("http://127.0.0.1:70000/k/{ticket}"),
+            format!("http://127.0.0.1:49152/x/{ticket}"),
+            format!("http://127.0.0.1:49152/k/{ticket}/"),
+            format!("http://127.0.0.1:49152/k/{ticket}?key=x"),
+            format!("http://127.0.0.1:49152/k/{}", ticket.to_uppercase()),
+            "http://127.0.0.1:49152/k/short".to_owned(),
+            format!("http://127.0.0.1:49152@evil.example/k/{ticket}"),
+        ] {
+            assert!(
+                matches!(
+                    decode_reply(asked(&foreign), Some(&url)),
+                    Err(BridgeError::InvalidMessage)
+                ),
+                "{foreign}"
+            );
+        }
+    }
+
+    #[test]
+    fn studio_forms_parse_as_elicitation_requests() {
+        for form in [
+            json!({ "mode": "form", "message": "PixelDoll: Approve?", "requestedSchema": {
+                "type": "object", "required": ["approve"],
+                "properties": { "approve": { "type": "boolean", "title": "Approve 8 gens", "default": false } }
+            } }),
+            json!({ "mode": "form", "message": "PixelDoll: Export folder", "requestedSchema": {
+                "type": "object", "required": ["approve"],
+                "properties": {
+                    "approve": { "type": "boolean", "title": "Allow", "default": false },
+                    "how": { "type": "string", "title": "How?", "oneOf": [
+                        { "const": "dialog", "title": "Open a folder window" },
+                        { "const": "path", "title": "Use the path I type" }
+                    ], "default": "dialog" },
+                    "path": { "type": "string", "title": "Folder path", "maxLength": 1024 }
+                }
+            } }),
+        ] {
+            let parsed: ElicitRequestParams = serde_json::from_value(form.clone()).unwrap();
+            assert_eq!(serde_json::to_value(parsed).unwrap(), form);
+        }
+    }
+
+    #[test]
+    fn instructions_stay_concise() {
+        let instructions = INSTRUCTIONS.trim();
+        assert!(instructions.len() < 2048, "{} bytes", instructions.len());
+        assert!(instructions.contains("pixeldoll_overview"));
+    }
+
+    #[test]
+    fn broker_refusals_use_the_tool_error_shape_and_codes() {
+        let text = |result: CallToolResult| {
+            assert_eq!(result.is_error, Some(true));
+            let ContentBlock::Text(text) = &result.content[0] else {
+                panic!("text content")
+            };
+            serde_json::from_str::<serde_json::Value>(&text.text).unwrap()
+        };
+        assert_eq!(
+            text(bridge_error(&BridgeError::Busy)),
+            json!({"error": "PixelDoll is handling too many calls. Try again shortly.", "code": "busy"})
+        );
+        assert_eq!(
+            text(bridge_error(&BridgeError::Disabled))["code"],
+            "needs_user"
+        );
+        assert_eq!(
+            text(bridge_error(&BridgeError::CallTimeout))["code"],
+            "failed"
+        );
+        assert!(
+            text(bridge_error(&BridgeError::CallTimeout))["error"]
+                .as_str()
+                .unwrap()
+                .contains("get_activity")
+        );
+        assert_eq!(
+            text(coded_error("Canceled.", "canceled"))["code"],
+            "canceled"
+        );
+    }
+
+    #[tokio::test]
+    async fn stdin_eof_closes_the_session_before_transport_drop() {
+        let (writer, input) = duplex(1);
+        let (close, mut closed) = watch::channel(());
+        let mut input = SessionInput {
+            input,
+            close: Some(close),
+        };
+        assert!(closed.has_changed().is_ok());
+        drop(writer);
+        assert_eq!(input.read(&mut [0]).await.unwrap(), 0);
+        assert!(closed.changed().await.is_err());
+    }
+
+    #[test]
+    fn preserves_native_image_content() {
+        let image = json!({"type":"image","data":"AA==","mimeType":"image/png"});
+        let value = json!({
+            "_meta": {"grant": "localFiles"},
+            "content":[{"_meta": {"grant": "localFiles"}, "annotations": {"priority": 1}, "type":"text","text":"data"}, image],
+        });
+        let result = serde_json::to_value(decode_result(value).unwrap()).unwrap();
+        assert_eq!(result["content"][0], json!({"type":"text","text":"data"}));
+        assert_eq!(result["content"][1], image);
+        assert!(result.get("_meta").is_none());
+        assert_eq!(result["resultType"], "complete");
+        assert!(matches!(
+            decode_result(json!({"content": 0})),
+            Err(BridgeError::InvalidMessage)
+        ));
+        assert!(matches!(
+            decode_result(
+                json!({"content":[{"type":"image","data":"AA==","mimeType":"image/svg+xml"}]})
+            ),
+            Err(BridgeError::InvalidMessage)
+        ));
+    }
+}
+
+async fn serve(
+    input: impl AsyncRead + Send + Unpin + 'static,
+    output: impl AsyncWrite + Send + Unpin + 'static,
+    profile: Option<Profile>,
+) -> Result<(), BridgeError> {
+    let (close, closed) = watch::channel(());
+    let input = SessionInput {
+        input,
+        close: Some(close),
+    };
+    let transport =
+        AsyncRwTransport::new_server(input, output).with_max_line_length(MAX_STDIO_LINE);
+    let server = PixelDoll::new(closed, profile);
+    let service = server
+        .serve(Stdio::new(transport))
+        .await
+        .map_err(|_| BridgeError::Protocol)?;
+    service
+        .waiting()
+        .await
+        .map(|_| ())
+        .map_err(|_| BridgeError::Protocol)
+}
+
+struct SessionInput<R> {
+    input: R,
+    close: Option<watch::Sender<()>>,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for SessionInput<R> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let remaining = buf.remaining();
+        let result = Pin::new(&mut self.input).poll_read(cx, buf);
+        if matches!(result, Poll::Ready(Err(_)))
+            || matches!(result, Poll::Ready(Ok(())) if remaining != 0 && remaining == buf.remaining())
+        {
+            // rmcp may drain responses after EOF. Revoke the lease as soon as stdin ends.
+            self.close.take();
+        }
+        result
+    }
+}
