@@ -95,12 +95,19 @@ try {
 		assert(!names.includes('import_local_character'));
 		const overview = await page.webmcp.callTool('pixeldoll_overview', {});
 		assert.equal(overview.data.transport, 'webmcp', JSON.stringify(overview));
-		assert.match(overview.data.guide, /copy_demo_character/);
-		assert(overview.data.unavailableTools.some(({ tools }) => tools.includes('request_budget')));
-		assert.doesNotMatch(overview.data.recipes.create, /request_budget/);
+		const topic = async (name) =>
+			(await page.webmcp.callTool('pixeldoll_overview', { topic: name })).data;
+		assert.match((await topic('guide')).guide, /copy_demo_character/);
+		assert(
+			(await topic('unavailable')).unavailableTools.some(({ tools }) =>
+				tools.includes('request_budget')
+			)
+		);
+		assert.doesNotMatch((await topic('create')).recipe, /request_budget/);
 		const quote = await page.webmcp.callTool('create_character', {
 			details: 'A green knight with short dark hair',
-			dryRun: true
+			dryRun: true,
+			quoteDetail: 'full'
 		});
 		assert.equal(quote.ok, true, JSON.stringify(quote));
 		assert.equal(quote.data.modelGuidance.choice.id, 'v3');
@@ -138,7 +145,10 @@ try {
 		await context.setOffline(true);
 		await page.reload();
 		await page.waitForFunction(() => Number(document.documentElement.dataset.webmcp) > 0);
-		assert.equal((await page.webmcp.callTool('get_activity', {})).data.budget.active, false);
+		// Offline, the activity still answers; an inactive budget is left out of the reply.
+		const activity = await page.webmcp.callTool('get_activity', {});
+		assert.equal(activity.ok, true, JSON.stringify(activity));
+		assert.notEqual(activity.data.budget?.active, true);
 		// The free first prompt: the back view of the standing pose, with no move named.
 		const preview = await page.webmcp.callTool('render_frames', {
 			directions: ['north'],
