@@ -12,7 +12,8 @@ export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
  *  argument with that tool's timeout and client-name policy. `alwaysLoad`: loaded up front by AI apps that defer tool
  *  definitions; the shell keeps no list of its own. */
 interface DesktopMetadata {
-	timeout?: string;
+	/** A class every shell reads, or seconds (clamped), which only shells from renderer ABI 3 read. */
+	timeout?: string | number;
 	clientName?: boolean;
 	chatConfirm?: boolean;
 	list?: 'both' | 'compact' | 'none';

@@ -797,10 +797,29 @@ impl Listing {
     }
 }
 
+/// A named class, which every shell understands, or a number of seconds, which shells from 3 on read. Seconds are
+/// clamped to the longest call the bridge allows; anything else is the standard timeout.
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[serde(from = "TimeoutValue")]
 enum TimeoutClass {
     #[default]
+    Standard,
+    Interactive,
+    PickerDelivery,
+    Seconds(u64),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum TimeoutValue {
+    Seconds(u64),
+    Class(TimeoutName),
+    Other(serde::de::IgnoredAny),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum TimeoutName {
     Standard,
     Interactive,
     PickerDelivery,
@@ -808,11 +827,25 @@ enum TimeoutClass {
     Unknown,
 }
 
+impl From<TimeoutValue> for TimeoutClass {
+    fn from(value: TimeoutValue) -> Self {
+        match value {
+            TimeoutValue::Seconds(seconds) => Self::Seconds(seconds),
+            TimeoutValue::Class(TimeoutName::Interactive) => Self::Interactive,
+            TimeoutValue::Class(TimeoutName::PickerDelivery) => Self::PickerDelivery,
+            _ => Self::Standard,
+        }
+    }
+}
+
 impl ToolPolicy {
     fn deadline(self, arguments: &Value) -> Duration {
         match self.timeout {
             TimeoutClass::Interactive => MAX_CALL_TIMEOUT,
             TimeoutClass::PickerDelivery if arguments["delivery"] == "picker" => MAX_CALL_TIMEOUT,
+            TimeoutClass::Seconds(seconds) => {
+                Duration::from_secs(seconds).clamp(Duration::from_secs(1), MAX_CALL_TIMEOUT)
+            }
             _ => STANDARD_CALL_TIMEOUT,
         }
     }
@@ -1941,6 +1974,35 @@ mod tests {
     }
 
     #[test]
+    fn a_timeout_in_seconds_is_clamped_and_an_unknown_one_is_standard() {
+        let timeout = |value: Value| {
+            let catalog = catalog_packet(
+                RENDERER_ABI,
+                registration(
+                    json!([{ "name": "tool", "inputSchema": { "type": "object" },
+                    "annotations": { "desktop": { "timeout": value } } }]),
+                ),
+            )
+            .unwrap();
+            assert!(catalog.refused.is_empty());
+            catalog.policies["tool"].deadline(&json!({}))
+        };
+        assert_eq!(timeout(json!(45)), Duration::from_secs(45));
+        assert_eq!(timeout(json!(0)), Duration::from_secs(1));
+        assert_eq!(timeout(json!(86_400)), MAX_CALL_TIMEOUT);
+        assert_eq!(timeout(json!("interactive")), MAX_CALL_TIMEOUT);
+        // A class or shape this binary does not know waits the standard time and keeps the tool.
+        for unknown in [
+            json!("eventually"),
+            json!(-5),
+            json!(2.5),
+            json!({ "max": 9 }),
+        ] {
+            assert_eq!(timeout(unknown), STANDARD_CALL_TIMEOUT);
+        }
+    }
+
+    #[test]
     fn each_profile_lists_its_tools_never_a_proxy_beside_its_targets_and_no_alias() {
         let catalog = catalog_packet(
             RENDERER_ABI,
@@ -2605,7 +2667,7 @@ mod tests {
             Err(BridgeError::InvalidMessage)
         ));
         for metadata in [
-            json!({"timeout": 600}),
+            json!({"proxy": "yes"}),
             json!({"clientName": "true"}),
             Value::Null,
         ] {
