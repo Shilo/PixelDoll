@@ -14,6 +14,7 @@ import {
 	type FormQuestion,
 	type Notice,
 	type Question,
+	type RequestFacts,
 	type UrlQuestion
 } from '../studio/automation/callContext.ts';
 import { AgentError } from '../studio/automation/contract.ts';
@@ -30,6 +31,8 @@ export interface CallInput {
 	profile?: string;
 	/** The MCP protocol version this AI app speaks, for example `2025-06-18`. */
 	protocolVersion?: string;
+	/** What the AI app sent with this request besides its arguments. */
+	request?: RequestFacts;
 }
 
 export interface HostCall {

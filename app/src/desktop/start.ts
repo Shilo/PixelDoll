@@ -1,4 +1,5 @@
 import { installApprovals } from './approvals.ts';
+import { clientNotify, reportProgress, wantsProgress } from './clientNotify.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
 import {
 	checkDesktopRendererAbi,
@@ -49,7 +50,10 @@ async function respond(call: Call, signal: AbortSignal) {
 			session: call.session,
 			signal,
 			...(call.input?.client !== undefined && { client: call.input.client }),
-			...(call.input?.profile !== undefined && { profile: call.input.profile })
+			...(call.input?.profile !== undefined && { profile: call.input.profile }),
+			...(call.input?.request !== undefined && { request: call.input.request }),
+			notify: (method, params) =>
+				clientNotify({ session: call.session, call: call.id, method, ...(params && { params }) })
 		});
 		if (!signal.aborted) await invoke('desktop_reply', { id: call.id, value });
 		return;
@@ -81,10 +85,14 @@ async function respond(call: Call, signal: AbortSignal) {
 		}
 	};
 	let value;
+	// An AI app that asked for progress hears that a long call is still running.
+	const quiet = wantsProgress(call.input?.request) ? reportProgress(call) : undefined;
 	try {
 		value = await answerCall(call, signal, run, { preferences, notify });
 	} catch (error) {
 		value = mcpError(error);
+	} finally {
+		quiet?.();
 	}
 	if (!signal.aborted) await invoke('desktop_reply', { id: call.id, value });
 }

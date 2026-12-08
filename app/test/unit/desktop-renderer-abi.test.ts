@@ -170,10 +170,12 @@ it('answers a protocol method the shell passes on with a JSON-RPC reply', async 
 
 it('tells a protocol method which AI app asks, in which protocol and profile', async () => {
 	const replies: unknown[] = [];
+	const notices: unknown[] = [];
 	let polls = 0;
 	const invoke = vi.fn(async (command: string, args?: unknown) => {
 		if (command === 'desktop_build') return supportedBuild;
 		if (command === 'desktop_reply') return void replies.push(args);
+		if (command === 'desktop_client_notify') return notices.push(args) === 1;
 		if (command !== 'desktop_next') return undefined;
 		return polls++
 			? new Promise(() => {})
@@ -188,17 +190,20 @@ it('tells a protocol method which AI app asks, in which protocol and profile', a
 						modes: [],
 						client: 'Fixture App',
 						profile: 'compact',
-						protocolVersion: '2026-07-28'
+						protocolVersion: '2026-07-28',
+						request: { meta: { progressToken: 5 }, capabilities: { roots: {} } }
 					}
 				};
 	});
-	SERVER_METHODS['test/context'] = (params, { client, profile, protocolVersion, session }) => ({
-		params,
-		client,
-		profile,
-		protocolVersion,
-		session
-	});
+	SERVER_METHODS['test/context'] = async (params, context) => {
+		const { client, profile, protocolVersion, session, request } = context;
+		// A notification for this request names its call, so the shell sends it to the AI app that asked.
+		const sent = [
+			await context.notify('notifications/progress', { progress: 1 }),
+			await context.notify('notifications/fromNextYear')
+		];
+		return { params, client, profile, protocolVersion, session, request, sent };
+	};
 	try {
 		vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
 		vi.stubGlobal('addEventListener', vi.fn());
@@ -215,10 +220,17 @@ it('tells a protocol method which AI app asks, in which protocol and profile', a
 				client: 'Fixture App',
 				profile: 'compact',
 				protocolVersion: '2026-07-28',
-				session: 's'
+				session: 's',
+				request: { meta: { progressToken: 5 }, capabilities: { roots: {} } },
+				// The shell says whether each one was sent.
+				sent: [true, false]
 			}
 		}
 	});
+	expect(notices).toEqual([
+		{ session: 's', call: '8', method: 'notifications/progress', params: { progress: 1 } },
+		{ session: 's', call: '8', method: 'notifications/fromNextYear' }
+	]);
 });
 
 it.each(['incompatible', 'disconnected'] as const)(

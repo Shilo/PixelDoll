@@ -63,6 +63,14 @@ export interface ClientPreferences {
 }
 
 /** A system notification: a question with Approve and Deny when it has an `id`, otherwise a notice. */
+/** What the AI app sent with a request besides its arguments, as PixelDoll Desktop passes it on. */
+export interface RequestFacts {
+	/** The request's `_meta`: a progress token, a log level, or what a later protocol adds. */
+	meta?: Record<string, unknown>;
+	/** The capabilities the AI app declared. */
+	capabilities?: Record<string, unknown>;
+}
+
 export interface Notice {
 	id?: string;
 	title: string;

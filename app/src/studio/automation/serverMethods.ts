@@ -4,8 +4,15 @@
 // completions or a later protocol method are added here and ship with a site deploy.
 //
 // The shell answers these itself and never passes them on: the handshake (`initialize`, `server/discover`, `ping`),
-// `tools/list`, `tools/call`, `subscriptions/listen`, `resources/subscribe`, `resources/unsubscribe`,
-// `logging/setLevel`, and every `tasks/` and `notifications/` method.
+// `tools/list`, `tools/call`, `subscriptions/listen`, and every `tasks/` and `notifications/` method.
+//
+// A handler tells the AI app of progress, a log line or a changed resource with `context.notify` while its request
+// runs, and with `clientNotify` (desktop/clientNotify.ts) for the connection afterwards. So `logging` and
+// `resources.subscribe` are capabilities Studio may register, with `logging/setLevel`, `resources/subscribe` and
+// `resources/unsubscribe` as methods. A client on 2026-07-28 subscribes with `subscriptions/listen`, which the
+// shell answers: it passes `notifications/resources/updated` only to a stream that asked for that resource.
+
+import type { RequestFacts } from './callContext.ts';
 
 /** Who asks, and in which protocol version the reply must be written. */
 export interface MethodContext {
@@ -19,6 +26,13 @@ export interface MethodContext {
 	/** The AI app's connection. */
 	session: string;
 	signal: AbortSignal;
+	/** What the AI app sent with this request besides its params: the request's `_meta` (a progress token, a log
+	 *  level) and the capabilities it declared. */
+	request?: RequestFacts;
+	/** Sends the AI app a notification that belongs to this request, while it runs: `notifications/progress` (the
+	 *  shell adds the client's token, and drops it when the client asked for none), `notifications/message`, or one a
+	 *  later protocol defines. `false` when it was not sent. */
+	notify(method: string, params?: Record<string, unknown>): Promise<boolean>;
 }
 
 /** Answers one protocol method with its JSON-RPC `result` object. Throw a `MethodError` for a protocol error. */
@@ -70,13 +84,15 @@ export interface MethodArguments {
 export async function answerMethod(
 	method: string,
 	args: MethodArguments,
-	context: Omit<MethodContext, 'protocolVersion'>,
+	context: Omit<MethodContext, 'protocolVersion' | 'notify'> &
+		Partial<Pick<MethodContext, 'notify'>>,
 	methods = SERVER_METHODS
 ): Promise<MethodReply> {
 	const handler = Object.hasOwn(methods, method) ? methods[method] : undefined;
 	if (!handler) return { error: { code: METHOD_NOT_FOUND, message: method } };
 	try {
 		const result = await handler(args.params, {
+			notify: async () => false,
 			...context,
 			...(typeof args.protocolVersion === 'string' && { protocolVersion: args.protocolVersion })
 		});
