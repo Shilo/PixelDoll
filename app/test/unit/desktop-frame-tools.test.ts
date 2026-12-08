@@ -61,7 +61,8 @@ const lib = vi.hoisted(() => ({
 	writeExportZip: vi.fn(),
 	editedCount: vi.fn(() => 0),
 	scopes: vi.fn(() => [] as { key: string; revisionId: string }[]),
-	preview: vi.fn()
+	preview: vi.fn(),
+	canEdit: vi.fn(() => true)
 }));
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
@@ -75,7 +76,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 }));
 vi.mock('../../src/desktop/artifactSave.ts', () => ({ saveArtifact: vi.fn() }));
 vi.mock('../../src/studio/unifiedEditorLaunch.svelte.ts', () => ({
-	canLaunchUnifiedEditor: () => true
+	canLaunchUnifiedEditor: lib.canEdit
 }));
 vi.mock('../../src/lib/store/project.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/store/project.ts')>()),
@@ -636,6 +637,21 @@ test('a stowed look is its own layer: reached only by name, and left alone by ed
 	expect(Buffer.from(saved().get('fg')!.data).equals(Buffer.from(saved().get('stow')!.data))).toBe(
 		false
 	);
+
+	// A frame that cannot be edited still lists and reads the look: a mirror as its source has it, and a workspace
+	// copy without a key with its pixels.
+	sword.stow.layer = {
+		...sword.stow.layer,
+		cells: { walk: { south: main.cells!.walk!.south, east: main.cells!.walk!.east } }
+	};
+	expect(await data('read_frame_pixels', { ...frame, direction: 'west' })).toMatchObject({
+		editable: false,
+		layers: ['fg', 'stow']
+	});
+	lib.canEdit.mockReturnValueOnce(false);
+	const locked = await data('read_frame_pixels', { ...frame, layer: 'stow' });
+	expect(locked).toMatchObject({ layer: 'stow', layers: ['fg', 'stow'], editable: false });
+	expect((locked as unknown as Read).rows.some((line) => /[^.]/.test(line))).toBe(true);
 
 	// The revision covers the look, so a look redrawn since the read refuses the edit.
 	sword.stow.layer = { ...sword.stow.layer, cells: { walk: { south: main.cells!.walk!.east } } };

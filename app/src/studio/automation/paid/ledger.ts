@@ -113,6 +113,8 @@ export interface Receipt {
 	reportedGenerations?: number;
 	/** A joint fit that saved nothing: the local check that stopped each facing. */
 	facingGates?: Partial<Record<DirectionName, string>>;
+	/** A saved stowed look: the views that got no art, and those a redraw could not draw, which kept their earlier art. */
+	stowViews?: { notDrawn?: DirectionName[]; keptEarlier?: DirectionName[] };
 	price: Record<string, Json>;
 	approvalAnswer?: string;
 }
@@ -211,6 +213,15 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 				Object.entries(value.facingGates).every(
 					([direction, gate]) =>
 						DIRECTIONS.includes(direction as DirectionName) && typeof gate === 'string'
+				))) &&
+		(value.stowViews === undefined ||
+			(value.kind === 'stow' &&
+				isReceiptRecord(value.stowViews) &&
+				Object.entries(value.stowViews).every(
+					([key, views]) =>
+						(key === 'notDrawn' || key === 'keptEarlier') &&
+						Array.isArray(views) &&
+						views.every((direction) => DIRECTIONS.includes(direction as DirectionName))
 				))) &&
 		(directions === undefined
 			? value.kind !== 'equipment'

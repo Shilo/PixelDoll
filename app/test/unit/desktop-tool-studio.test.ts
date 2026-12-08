@@ -2755,6 +2755,8 @@ test('inspect_item shows a held item put away and says what its stowed look cove
 		expect.stringContaining('stowed, alone'),
 		expect.stringContaining('stowed, on the base body')
 	]);
+	// The look alone has a frame where its art is: it is not drawn as a missing frame for want of a coverage record.
+	expect(shown.images![0].page.rows[0].cells[0].covered).toBe(true);
 	const inHand = await callTool('inspect_item', { ...args, directions: ['south'] }, signal);
 	expect(inHand.data).not.toHaveProperty('stowed');
 	expect(drawn(inHand, 1)).not.toBe(drawn(shown, 1));

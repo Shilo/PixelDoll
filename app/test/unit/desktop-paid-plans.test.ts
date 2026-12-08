@@ -105,6 +105,7 @@ const quoteOf = async (planned: Awaited<ReturnType<typeof movePlan>>) => {
 const launch = (kind: Receipt['kind']) => ({
 	revision: 9,
 	setTarget,
+	note: async () => {},
 	receipt: {
 		activityId,
 		kind,

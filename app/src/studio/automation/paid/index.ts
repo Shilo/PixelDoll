@@ -2151,6 +2151,9 @@ function handler(
 						setTarget: async (targetId) => {
 							receipt.targetId = targetId;
 							requireReceipt(await saveReceipt(key, receipt, { targetId }));
+						},
+						note: async (fields) => {
+							requireReceipt(await saveReceipt(key, receipt, fields));
 						}
 					});
 				} catch (error) {

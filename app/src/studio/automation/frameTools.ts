@@ -7,7 +7,7 @@ import { fromHex, toHex } from '../../lib/dress/palette.ts';
 import { bodyEditorFrame } from '../../lib/frames/body-editor.ts';
 import { boundCarriedFit, unresolvedFittingScopes } from '../../lib/frames/body-fit-record.ts';
 import { prepareBodyFittingReviewPreview } from '../../lib/frames/body-fitting-review-preview.ts';
-import { equipmentFrame, withCarriedEditorArtwork } from '../../lib/frames/editor.ts';
+import { equipmentFrame, frameLayers, withCarriedEditorArtwork } from '../../lib/frames/editor.ts';
 import { editedCount } from '../../lib/frames/fix.ts';
 import { applyJointPositions } from '../../lib/frames/animation-joints.ts';
 import {
@@ -214,8 +214,15 @@ function storedPieces(
 	dir: string,
 	cell: number
 ) {
-	return item.layers.map((layer): Piece => {
-		const hash = layer.cells?.[clip]?.[dir as DirectionName]?.[cell];
+	// A stowed look is a layer of the frame it is drawn in (frameLayers), also where the frame cannot be edited: a
+	// mirrored facing lists it as its source does.
+	const facing = dir as DirectionName,
+		source = m.rig.directions.find((entry) => entry.id === facing)?.mirrorOf ?? facing;
+	const stow = frameLayers(item, clip, source, cell).filter(
+		(layer) => !item.layers.includes(layer)
+	);
+	return [...item.layers, ...stow].map((layer): Piece => {
+		const hash = layer.cells?.[clip]?.[facing]?.[cell];
 		const geo = layerFrame(m.rig, layer);
 		return { id: layer.id, image: (hash && project.images.get(hash)) || makeImg(geo.w, geo.h) };
 	});

@@ -28,7 +28,7 @@ import {
 	type FollowMode
 } from '../../lib/compose/follow.ts';
 import { stowView } from '../../lib/compose/stow.ts';
-import { SWATCHES, recolor, shownRamp, variantRampOf } from '../../lib/dress/dress.ts';
+import { SWATCHES, hasCells, recolor, shownRamp, variantRampOf } from '../../lib/dress/dress.ts';
 import { rampColor, rampDistance } from '../../lib/dress/palette.ts';
 import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
 import {
@@ -367,6 +367,18 @@ interface RenderOptions {
 const withoutHeld = (m: Project['manifest'], outfit: Preset['items']): Preset['items'] =>
 	Object.fromEntries(Object.entries(outfit).filter(([slot]) => !heldItem(m, { slot })));
 
+/** Whether `item` lacks art in any of `cells`, judged by its cells where it has no coverage record (a stowed variant has
+ *  none), as Studio and the runtime judge it (missingCells). */
+const lacksCells = (
+	p: Project,
+	item: Item,
+	clip: string,
+	dir: DirectionName,
+	cells: readonly number[]
+) =>
+	missingCells(p.manifest, item, clip, dir, cells, (layer, c, d, i) => layerCell(p, layer, c, d, i))
+		.length > 0;
+
 /** Worn held items a stowed view hides in `clip`, with the directions: every direction for an item without a stowed
  *  look, else those its look cannot show in (no art or no joint there). Studio's rule (presentation.ts stowHidden). */
 function stowHidden(
@@ -385,11 +397,11 @@ function stowHidden(
 		const look = looks.find((entry) => entry.variantOf === item.id && entry.stowed);
 		if (!look)
 			return [{ itemId: item.id, reason: `No stowed look. ${STOW_CALL} draws one (paid).` }];
-		// Judged by its cells, as Studio and the runtime judge it: the stowed variant has no coverage record.
+		// Judged by its cells, as Studio and the runtime judge it: the stowed variant has no coverage record. A facing
+		// the body is not drawn in shows nothing at all, so nothing is hidden there.
+		const body = m.items.find((entry) => entry.id === m.rig.baseItem);
 		const gaps = dirs.filter(
-			(dir) =>
-				missingCells(m, look, clip, dir, cells, (layer, c, d, i) => layerCell(view, layer, c, d, i))
-					.length > 0
+			(dir) => hasCells(m, body, clip, dir) && lacksCells(view, look, clip, dir, cells)
 		);
 		return gaps.length
 			? [{ itemId: item.id, directions: gaps, reason: 'Its stowed look cannot show here.' }]
@@ -432,13 +444,16 @@ function frameSheet(p: Project, o: RenderOptions) {
 	const pivot = { x: frame.x, y: frame.y };
 	const specs: SheetSpec[] = o.views.map(({ label, kind, only, outfit }, index) => {
 		const rows = o.dirs.map((dir) => {
-			const coverage = coverageOf(
-				m,
-				{ only, outfit: o.stowed ? withoutHeld(m, outfit) : outfit },
-				anim.id,
-				dir,
-				o.followed ?? followInfo(p)
-			);
+			// A stowed look alone has a frame wherever its cells do: it carries no coverage record to read.
+			const coverage = only?.stowed
+				? (cell: number) => ({ covered: !lacksCells(p, only, anim.id, dir, [cell]) })
+				: coverageOf(
+						m,
+						{ only, outfit: o.stowed ? withoutHeld(m, outfit) : outfit },
+						anim.id,
+						dir,
+						o.followed ?? followInfo(p)
+					);
 			return {
 				label: dir,
 				cells: cells.map((cell): SheetCell => {

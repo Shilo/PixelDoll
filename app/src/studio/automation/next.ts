@@ -602,15 +602,19 @@ function stowSteps(entry: Data, characterId: string): NextStep[] | undefined {
 		return [
 			{
 				...show(characterId, { stowed: true }),
-				why: 'See the character with held items put away, in every direction. inspect_item with this itemId lists views that got no art (missing) and views Studio flagged.'
+				why: `See the character with held items put away, in every direction. ${
+					isData(entry.stowViews)
+						? 'stowViews names the views this run left without new art: notDrawn hide the item while stowed, keptEarlier still show their earlier art. Tell the user. '
+						: ''
+				}inspect_item with this itemId lists views that have no art (missing) and views Studio flagged.`
 			}
 		];
 	if (entry.outcome === 'stopped')
 		return [
 			{
 				tool: 'pose_equipment',
-				why: 'The look was drawn and charged but not saved. While PixelDoll stays open, this call saves it at no charge, with no budget or start. If PixelDoll was closed since, the drawn look is gone: tell the user before buying it again.',
-				args: { characterId, itemId, stowed: true, dryRun: true }
+				why: 'The look was drawn and charged but not saved. While PixelDoll stays open, this call saves it at no charge. maxGenerations 0 lets it buy nothing: if PixelDoll was closed since, the drawn look is gone and the call is refused with the price of drawing it again. Tell the user before buying it again.',
+				args: { characterId, itemId, stowed: true, maxGenerations: 0 }
 			}
 		];
 	return undefined;
@@ -1004,7 +1008,9 @@ function frameSteps(tool: string, input: Data, data: Data, characterId: string):
 	const direction = str(data.direction) ?? str(input.direction);
 	const shown = show(characterId, {
 		...(clip ? { clipId: clip } : {}),
-		...(direction ? { directions: [direction] } : {})
+		...(direction ? { directions: [direction] } : {}),
+		// An edit to a stowed look shows only with held items put away.
+		...(input.layer === 'stow' ? { stowed: true } : {})
 	});
 	const revision = str(data.revision);
 	if (input.dryRun === true && revision) {
@@ -1277,7 +1283,11 @@ export function nextSteps(
 		steps = movePoses(characterId, input, data, delivery);
 	else if (WARDROBE_EDITS.has(tool) && characterId)
 		steps = [
-			show(characterId, str(input.clipId) ? { clipId: input.clipId! } : {}),
+			show(characterId, {
+				...(str(input.clipId) ? { clipId: input.clipId! } : {}),
+				// A removed stowed look changes only the stowed view.
+				...(input.stowedLook !== undefined ? { stowed: true } : {})
+			}),
 			...(tool === 'randomize_look'
 				? [
 						{

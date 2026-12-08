@@ -32,6 +32,10 @@ export const stowDrawing = (projectId: string, itemId: string) =>
 export const stowBusy = (projectId: string, itemId: string) => !!runs[runKey(projectId, itemId)];
 export const stowUnsaved = (projectId: string, itemId: string) =>
 	!!unsaved[runKey(projectId, itemId)];
+/** The look kept for a free save, as an opaque token (undefined when none): another token after a run than before it
+ *  means that run drew a look and could not save it, whatever an earlier run left behind. */
+export const stowKept = (projectId: string, itemId: string): unknown =>
+	unsaved[runKey(projectId, itemId)];
 
 /** Draw item `itemId`'s stowed look on the open character for the `gens` shown on the button: every facing (Add,
  *  Redraw), or only `dirs` (Draw missing views), keeping the facings already drawn. */

@@ -75,7 +75,7 @@ export function stowFacts(
 		...(live.unsaved
 			? {
 					unsaved: true,
-					unsavedNote: `A drawn look was not saved. ${STOW_CALL} and this itemId saves it at no charge while PixelDoll stays open.`
+					unsavedNote: `A drawn look was not saved. ${STOW_CALL}, this itemId and maxGenerations 0 saves it at no charge while PixelDoll stays open.`
 				}
 			: {})
 	};

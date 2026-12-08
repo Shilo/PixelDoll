@@ -2400,7 +2400,6 @@
 					"description": "Instead of itemId: fit these items in one start (not with fix).",
 					"items": {
 						"type": "string",
-
 						"maxLength": 200
 					},
 					"minItems": 1,

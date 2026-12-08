@@ -166,6 +166,8 @@ type Start = {
 	receipt: Receipt;
 	revision: number;
 	setTarget: (id: string) => Promise<void>;
+	/** Records on the receipt what a run that saved left undone. */
+	note: (fields: Pick<Receipt, 'stowViews'>) => Promise<void>;
 };
 
 export interface Plan {

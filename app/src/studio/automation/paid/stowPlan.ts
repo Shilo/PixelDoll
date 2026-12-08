@@ -13,6 +13,7 @@ import {
 	saveUnsavedStowedLook,
 	stowBusy,
 	StowBusyError,
+	stowKept,
 	stowUnsaved,
 	type StowRun
 } from '../../stowLook.svelte.ts';
@@ -42,19 +43,27 @@ const partial = ({ notDrawn, keptEarlier }: Pick<StowRun, 'notDrawn' | 'keptEarl
 		: {})
 });
 
-/** A start that Studio stopped: what the agent should know, and whether anything was sent. */
+/** The call that saves a kept look and can buy nothing: with the look gone, a price above the cap is refused. */
+const SAVE_FREE = `${STOW_CALL}, the same itemId and maxGenerations 0 saves it at no charge`;
+const reasonOf = (error: unknown) =>
+	error instanceof LocalizedError || error instanceof AgentError
+		? error.message
+		: 'PixelDoll could not save it.';
+
+/** A start that Studio stopped: what the agent should know, and whether anything was sent. `drawnUnsaved`: this run
+ *  drew a look that then failed to save, whatever the error was (a storage error is not a localized one). */
 function stopped(error: unknown, drawnUnsaved: boolean) {
+	if (drawnUnsaved)
+		return new AgentError(
+			`The look was drawn and charged but not saved: ${reasonOf(error)} It is kept until PixelDoll closes. ${SAVE_FREE}.`,
+			'busy'
+		);
 	if (error instanceof StowBusyError)
 		return new AgentError(
 			'This stowed look was already being drawn or saved. Nothing was sent or charged. Follow get_activity.',
 			'busy'
 		);
 	if (!(error instanceof LocalizedError)) return undefined;
-	if (drawnUnsaved)
-		return new AgentError(
-			`The look was drawn and charged but not saved: ${error.message} It is kept until PixelDoll closes. Call ${STOW_CALL} again and the same itemId to save it at no charge.`,
-			'busy'
-		);
 	const key = error.translation.key;
 	return new AgentError(
 		key === 'itemPane.stow.errors.nothingDrawn'
@@ -101,8 +110,15 @@ export async function stowPlan(args: Args): Promise<Planned> {
 			reason:
 				'This stowed look is being drawn or saved now. Follow get_activity; nothing new was sent or charged.'
 		});
-	// Paid art that did not save is never bought again: saving it is free, as Studio's Try saving again.
+	// Paid art that did not save is never bought again: saving it is free, as Studio's Try saving again. A dry run only
+	// says so. Like Studio's button it saves a look drawn from art that changed since: refusing would strand paid art,
+	// and the saved look is then flagged stale.
 	if (stowUnsaved(characterId, itemId)) {
+		if (args.dryRun === true)
+			return blocked({
+				unsaved: true,
+				reason: `A look drawn earlier, by an AI app or in Studio, was not saved. ${SAVE_FREE} as one undo step; nothing new is drawn. It is kept until PixelDoll closes.`
+			});
 		let run: StowRun | false;
 		try {
 			run = await saveUnsavedStowedLook(characterId, itemId);
@@ -114,12 +130,15 @@ export async function stowPlan(args: Args): Promise<Planned> {
 				);
 			throw error;
 		}
-		if (run)
+		if (run) {
+			const now = store.project?.manifest.items.find((entry) => entry.id === itemId);
 			return blocked({
 				saved: true,
 				...partial(run),
-				reason: `A look drawn earlier had not been saved, so it was saved now. Nothing was sent or charged. ${SEE}`
+				...(now?.stow && stowStale(store.project!.manifest, now) ? { stale: true } : {}),
+				reason: `A look drawn earlier, by an AI app or in Studio, had not been saved, so it was saved now as one undo step. Nothing was sent or charged. ${SEE}`
 			});
+		}
 	}
 	const offer = stowOffer(project, itemId);
 	if ('error' in offer) throw new AgentError(stowStop(m, offer.error), 'unsupported');
@@ -159,7 +178,7 @@ export async function stowPlan(args: Args): Promise<Planned> {
 				endpoint: '/edit-image-pro-flash',
 				directions,
 				generations,
-				...(item.stow
+				...(offer.views.drawn.length
 					? missing
 						? { keeps: offer.views.drawn }
 						: {
@@ -184,15 +203,32 @@ export async function stowPlan(args: Args): Promise<Planned> {
 				directions,
 				generations
 			},
-			async start({ receipt }) {
+			async start({ receipt, note }) {
+				const before = stowKept(characterId, itemId);
+				let run: StowRun;
 				try {
 					// Studio checks the item's art and the approved price again before it sends anything.
-					await runStowedLook(characterId, itemId, generations, drawnFrom, dirs, {
+					run = await runStowedLook(characterId, itemId, generations, drawnFrom, dirs, {
 						activityScope: receipt.activityId
 					});
 				} catch (error) {
-					throw stopped(error, stowUnsaved(characterId, itemId)) ?? error;
+					const kept = stowKept(characterId, itemId);
+					throw stopped(error, !!kept && kept !== before) ?? error;
 				}
+				// A request that could not be queued ends the run with nothing saved: say why, not only "failed".
+				if (!run.saved && run.failed !== undefined)
+					throw new AgentError(
+						`The stowed look was not drawn: ${reasonOf(run.failed)} get_activity reports what was sent and charged. Starting again is a new paid request.`,
+						'busy'
+					);
+				// Views a paid run left without new art belong on its receipt: the item alone does not show a kept one.
+				if (run.saved && (run.notDrawn.length || run.keptEarlier.length))
+					await note({
+						stowViews: {
+							...(run.notDrawn.length ? { notDrawn: run.notDrawn } : {}),
+							...(run.keptEarlier.length ? { keptEarlier: run.keptEarlier } : {})
+						}
+					});
 			}
 		}
 	};
