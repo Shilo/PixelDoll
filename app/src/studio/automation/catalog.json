@@ -60,7 +60,7 @@
 	{
 		"name": "list_characters",
 		"title": "List characters",
-		"description": "Browse the local library with size and direction facts. The read-only demo (editable false) comes first: copy_demo_character edits a copy. Then saved characters, newest first. Page with nextCursor until it is absent.",
+		"description": "Browse the local library with size and direction facts. The read-only demo (editable false) comes first: edit a copy from copy_demo_character. Then saved characters, newest first. Page with nextCursor until it is absent.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

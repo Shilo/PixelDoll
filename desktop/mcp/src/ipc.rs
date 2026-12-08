@@ -222,6 +222,10 @@ impl Session {
                 REQUEST_LIMIT,
             )?;
             let mut stream = connect_with_deadline(&gui).await?;
+            // Any tool may open a PixelDoll window (a folder picker, an approval), which may need this AI app's
+            // permission to come to the front. Granted only now, to the process this connection authenticated; the
+            // grant only allows it, PixelDoll decides when, and no tool name is compiled in.
+            crate::allow_gui_foreground();
             // The broker applies the tool deadline. Allow it time to write the
             // terminal response before the companion closes its end of the pipe.
             let response = timeout(MAX_CALL_TIMEOUT + HANDSHAKE_TIMEOUT, async {

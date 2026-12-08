@@ -98,9 +98,11 @@ pub struct CallInput {
 pub struct Profile(String);
 
 impl Profile {
-    /// Lowercase letters, digits, `-` and `_`, at most 32 bytes.
+    /// Lowercase letters, digits, `-` and `_`, at most 32 bytes, and not one of the words with a meaning of their own:
+    /// `auto` (no choice), `both` (full and compact) and `none` (listed nowhere).
     pub fn parse(value: &str) -> Option<Self> {
         (!value.is_empty()
+            && !RESERVED_PROFILE_WORDS.contains(&value)
             && value.len() <= 32
             && value.bytes().all(|byte| {
                 byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte)
@@ -145,6 +147,7 @@ struct ProfileTable {
 const PROFILE_TABLE_LIMIT: usize = 32;
 /// The most profiles a catalog may define. Each costs two listings.
 const PROFILE_LIMIT: usize = 8;
+const RESERVED_PROFILE_WORDS: [&str; 3] = ["auto", "both", "none"];
 
 impl ProfileTable {
     /// The table Studio registered. Entries this binary cannot use (an invalid name, past the limit) are skipped and
@@ -262,7 +265,7 @@ impl State {
         let catalog = current.catalog.as_ref()?;
         Some(match launch {
             Some(launch) => catalog.resolve(launch).clone(),
-            None => catalog.profiles.lookup(name),
+            None => catalog.resolve(&catalog.profiles.lookup(name)).clone(),
         })
     }
 
@@ -789,22 +792,31 @@ pub(crate) struct ToolPolicy {
     always_load: bool,
 }
 
-/// The profiles that list a tool, from its `list` policy: a profile name, a list of them, `both` (full and compact) or
-/// `none` (an old name kept as an alias: listed nowhere, still routed). Without one, `full`. A value this binary cannot
-/// read lists nowhere. A proxy is listed only where its targets are not.
-fn listing(value: Option<&Value>) -> Vec<Profile> {
+/// The profiles that list a tool, from its `list` policy: a profile name, an array of them, `both` (full and compact)
+/// or `none` (an old name kept as an alias: listed nowhere, still routed). Without one, `full`. None for a value this
+/// binary cannot read, which refuses the tool: a listing restricts it, so guessing would fail open. A proxy is listed
+/// only where its targets are not.
+fn listing(value: Option<&Value>) -> Option<Vec<Profile>> {
+    let word = |name: &str| match name {
+        "both" => Some(vec![Profile::full(), Profile("compact".into())]),
+        "none" => Some(Vec::new()),
+        name => Profile::parse(name).map(|profile| vec![profile]),
+    };
     match value {
-        None => vec![Profile::full()],
-        Some(Value::String(name)) => match name.as_str() {
-            "both" => vec![Profile::full(), Profile("compact".into())],
-            "none" => Vec::new(),
-            name => Profile::parse(name).into_iter().collect(),
-        },
-        Some(Value::Array(names)) => names
-            .iter()
-            .filter_map(|name| name.as_str().and_then(Profile::parse))
-            .collect(),
-        Some(_) => Vec::new(),
+        None => Some(vec![Profile::full()]),
+        Some(Value::String(name)) => word(name),
+        Some(Value::Array(names)) => {
+            let mut profiles = Vec::new();
+            for name in names {
+                for profile in word(name.as_str()?)? {
+                    if !profiles.contains(&profile) {
+                        profiles.push(profile);
+                    }
+                }
+            }
+            Some(profiles)
+        }
+        Some(_) => None,
     }
 }
 
@@ -911,7 +923,7 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         instructions,
         profiles,
     } = serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
-    let profiles = ProfileTable::registered(&profiles);
+    let mut profiles = ProfileTable::registered(&profiles);
     // Invalid text falls back to the compiled instructions instead of refusing the tools.
     let instructions = instructions
         .as_str()
@@ -938,7 +950,13 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
             continue;
         };
         let policy = policy.unwrap_or_default();
-        let lists = listing(definition["annotations"]["desktop"].get("list"));
+        let Some(lists) = listing(definition["annotations"]["desktop"].get("list")) else {
+            if let Some(name) = definition["name"].as_str() {
+                refused.insert(name.to_owned());
+            }
+            crate::log_error(&BridgeError::InvalidMessage);
+            continue;
+        };
         let mut tool: Tool =
             serde_json::from_value(definition).map_err(|_| BridgeError::InvalidMessage)?;
         if tool.name.is_empty()
@@ -962,14 +980,19 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     if tools.is_empty() {
         return Err(BridgeError::InvalidMessage);
     }
-    // The default first, then every profile a tool or the app table names, up to the limit.
+    // A profile exists when a tool lists it. The default comes first; one no tool lists is replaced by Full, so an
+    // AI app is never sent to an empty list by name alone. Names past the limit list the default instead.
+    let listed: Vec<&Profile> = tools.iter().flat_map(|(_, lists)| lists).collect();
+    if !listed.contains(&&profiles.default) {
+        profiles.default = Profile::full();
+    }
     let mut names = vec![profiles.default.clone()];
-    let named = tools
-        .iter()
-        .flat_map(|(_, lists)| lists)
-        .chain(profiles.apps.iter().map(|(_, profile)| profile));
-    for profile in named {
-        if names.len() < PROFILE_LIMIT && !names.contains(profile) {
+    for profile in listed {
+        if !names.contains(profile) {
+            if names.len() == PROFILE_LIMIT {
+                crate::log_error(&BridgeError::InvalidMessage);
+                break;
+            }
             names.push(profile.clone());
         }
     }
@@ -1610,7 +1633,7 @@ mod tests {
     use std::task::{Context, Waker};
     use tokio::io::{DuplexStream, duplex};
 
-    /// A registration of these tool definitions with the compiled profile table.
+    /// A registration of these tool definitions with an app table like the site's.
     /// The tool names `catalog` lists for `profile`.
     fn listed(catalog: &RendererCatalog, profile: &Profile, chat: bool) -> Vec<String> {
         let Ok(Response::Catalog(tools)) =
@@ -1858,7 +1881,7 @@ mod tests {
                 0,
                 RENDERER_ABI,
                 Some(registration(
-                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
+                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": "both" } } }]),
                 )),
             )
             .unwrap();
@@ -1975,7 +1998,7 @@ mod tests {
                 // A profile the site adds lists only its own tools, never Full by default.
                 { "name": "future_tool", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "list": "minimal" } } },
-                // A listing this binary cannot read is listed nowhere.
+                // A listing this binary cannot read refuses the tool, as any unreadable restriction does.
                 { "name": "odd_tool", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "list": 7 } } }
             ])),
@@ -1983,9 +2006,11 @@ mod tests {
         .unwrap();
         assert!(catalog.refused.contains("confirm_request"));
         assert!(!catalog.policies.contains_key("confirm_request"));
+        assert!(catalog.refused.contains("odd_tool"));
         for (profile, expected) in [
             ("full", &["pixeldoll_overview"][..]),
-            ("compact", &[]),
+            // No tool lists compact here, so it is not a profile of this catalog and lists the default.
+            ("compact", &["pixeldoll_overview"]),
             ("minimal", &["future_tool"]),
         ] {
             for chat in [false, true] {
@@ -2158,7 +2183,7 @@ mod tests {
                 0,
                 RENDERER_ABI,
                 Some(json!({
-                    "tools": [{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }],
+                    "tools": [{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": "both" } } }],
                     "instructions": "Registered.",
                     "profiles": { "apps": [["Acme", "full"]], "default": "compact" }
                 })),
@@ -2225,7 +2250,7 @@ mod tests {
 
     #[test]
     fn a_newer_registration_keeps_its_tools_and_skips_what_this_binary_cannot_use() {
-        let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]);
+        let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": "both" } } }]);
         let with = |profiles: Value, instructions: Value| {
             catalog_packet(
                 RENDERER_ABI,
@@ -2271,7 +2296,7 @@ mod tests {
         assert_eq!(many.profiles.apps.len(), PROFILE_TABLE_LIMIT);
         // Without a usable default, Full; the shell has no table of its own to fall back to.
         for (profiles, apps) in [
-            (json!({ "apps": [["acme", "full"]], "default": "Auto!" }), 1),
+            (json!({ "apps": [["acme", "full"]], "default": "auto" }), 1),
             (json!({ "apps": [["acme", "full"]] }), 1),
             (json!("compact"), 0),
             (Value::Null, 0),
@@ -2319,6 +2344,268 @@ mod tests {
             catalog_packet(RENDERER_ABI, json!([])),
             Err(BridgeError::InvalidMessage)
         ));
+    }
+
+    #[test]
+    fn always_load_comes_from_the_policy_and_only_a_boolean_sets_it() {
+        let catalog = catalog_packet(
+            RENDERER_ABI,
+            registration(json!([
+                { "name": "loaded", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "alwaysLoad": true } } },
+                { "name": "deferred", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "alwaysLoad": false } } },
+                { "name": "plain", "inputSchema": { "type": "object" } },
+                { "name": "hopeful", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "alwaysLoad": "yes" } } }
+            ])),
+        )
+        .unwrap();
+        assert!(catalog.refused.contains("hopeful"));
+        let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
+            panic!("catalog")
+        };
+        let loaded: Vec<_> = tools
+            .iter()
+            .map(|tool| {
+                let meta = tool.meta.as_ref().map(|meta| meta.0.clone());
+                (tool.name.to_string(), meta)
+            })
+            .collect();
+        let mut always = serde_json::Map::new();
+        always.insert("anthropic/alwaysLoad".into(), Value::Bool(true));
+        assert_eq!(
+            loaded,
+            [
+                ("loaded".to_owned(), Some(always)),
+                ("deferred".to_owned(), None),
+                ("plain".to_owned(), None)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_list_names_profiles_and_anything_it_cannot_read_refuses_the_tool() {
+        let catalog = catalog_packet(
+            RENDERER_ABI,
+            registration(json!([
+                { "name": "everywhere", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": ["both", "minimal", "minimal", "none"] } } },
+                { "name": "alias", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": [] } } },
+                { "name": "lean", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": ["minimal"] } } }
+            ])),
+        )
+        .unwrap();
+        assert!(catalog.refused.is_empty());
+        assert_eq!(
+            catalog.names,
+            [named("full"), named("compact"), named("minimal")]
+        );
+        assert_eq!(listed(&catalog, &named("full"), false), ["everywhere"]);
+        assert_eq!(listed(&catalog, &named("compact"), false), ["everywhere"]);
+        assert_eq!(
+            listed(&catalog, &named("minimal"), false),
+            ["everywhere", "lean"]
+        );
+        // An empty list is an alias: listed nowhere, still routed.
+        assert!(catalog.policies.contains_key("alias"));
+        for unreadable in [
+            json!(7),
+            json!(null),
+            json!({ "full": true }),
+            json!("Bad Name"),
+            json!("auto"),
+            json!(["full", 3]),
+            json!(["full", "Bad Name"]),
+            json!(["auto"]),
+        ] {
+            let catalog = catalog_packet(
+                RENDERER_ABI,
+                registration(json!([
+                    { "name": "kept", "inputSchema": { "type": "object" } },
+                    { "name": "odd", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": unreadable } } }
+                ])),
+            )
+            .unwrap();
+            assert!(catalog.refused.contains("odd"), "{unreadable}");
+            assert!(!catalog.policies.contains_key("odd"), "{unreadable}");
+            assert_eq!(listed(&catalog, &named("full"), false), ["kept"]);
+        }
+        for reserved in ["auto", "both", "none"] {
+            assert_eq!(Profile::parse(reserved), None);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_profile_exists_only_when_a_tool_lists_it_and_past_the_limit_lists_the_default() {
+        let (broker, _peers) = test_broker();
+        // The table sends VS Code to compact and names a default no tool lists: both resolve to Full, never to an
+        // empty list.
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!({
+                    "tools": [{ "name": "overview", "inputSchema": { "type": "object" } }],
+                    "profiles": { "apps": [["vscode", "compact"]], "default": "lean" }
+                })),
+            )
+            .unwrap();
+        {
+            let state = broker.state.lock().unwrap();
+            assert_eq!(state.profile(Some("vscode"), None), Some(named("full")));
+            assert_eq!(state.profile(Some("other"), None), Some(named("full")));
+            assert_eq!(state.view(Some("vscode"), None), Some(0));
+        }
+        // Nine profiles: the ninth is dropped, and an app sent to it lists the default and is told so.
+        let tools: Vec<Value> = (1..=9)
+            .map(|index| {
+                json!({ "name": format!("tool_{index}"), "inputSchema": { "type": "object" },
+                        "annotations": { "desktop": { "list": format!("p{index}") } } })
+            })
+            .collect();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!({
+                    "tools": tools,
+                    "profiles": { "apps": [["ninth", "p9"], ["eighth", "p8"]], "default": "p1" }
+                })),
+            )
+            .unwrap();
+        let state = broker.state.lock().unwrap();
+        let current = state.renderer.0.borrow();
+        let catalog = current.catalog.as_ref().unwrap();
+        assert_eq!(catalog.names.len(), PROFILE_LIMIT);
+        assert!(!catalog.names.contains(&named("p9")));
+        assert_eq!(listed(catalog, &named("p9"), false), ["tool_1"]);
+        assert_eq!(listed(catalog, &named("p8"), false), ["tool_8"]);
+        drop(current);
+        assert_eq!(state.profile(Some("ninth"), None), Some(named("p1")));
+        assert_eq!(
+            state.profile(Some("x"), Some(&named("p9"))),
+            Some(named("p1"))
+        );
+        assert_eq!(state.profile(Some("eighth"), None), Some(named("p8")));
+    }
+
+    #[tokio::test]
+    async fn a_settings_choice_or_a_new_profile_changes_the_catalog_revision() {
+        let (broker, _peers) = test_broker();
+        let both = |extra: Value| {
+            let mut tools = vec![
+                json!({ "name": "overview", "inputSchema": { "type": "object" },
+                        "annotations": { "desktop": { "list": "both" } } }),
+                json!({ "name": "full_only", "inputSchema": { "type": "object" } }),
+            ];
+            tools.push(extra);
+            registration(Value::Array(tools))
+        };
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(both(
+                    json!({ "name": "spare", "inputSchema": { "type": "object" } }),
+                )),
+            )
+            .unwrap();
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.polling = true);
+        let revision = || current_catalog_revision(&broker.state, Some("Acme"), None).unwrap();
+        let full = revision();
+        broker.set_profiles([("Acme".to_owned(), named("compact"))]);
+        let compact = revision();
+        assert_ne!(full, compact);
+        // A registration that adds a profile, and moves Acme's choice onto it, changes what Acme lists.
+        broker.set_profiles([("Acme".to_owned(), named("lean"))]);
+        assert_eq!(revision(), full, "an undefined choice lists the default");
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(both(
+                    json!({ "name": "spare", "inputSchema": { "type": "object" },
+                                  "annotations": { "desktop": { "list": "lean" } } }),
+                )),
+            )
+            .unwrap();
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.polling = true);
+        let lean = revision();
+        assert_ne!(lean, full);
+        assert_ne!(lean, compact);
+    }
+
+    #[tokio::test]
+    async fn a_timeout_in_seconds_reaches_the_delivered_deadline_directly_and_through_a_proxy() {
+        let (broker, peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(registration(json!([
+                    { "name": "slow", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": 45 } } },
+                    { "name": "huge", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": u64::MAX } } },
+                    { "name": "quoted", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": "45" } } },
+                    { "name": "empty", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": null } } },
+                    { "name": "flag", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": true } } },
+                    { "name": "fixture_proxy", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": "compact", "proxy": true } } }
+                ]))),
+            )
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        for (name, arguments, expected) in [
+            ("slow", json!({}), Duration::from_secs(45)),
+            (
+                "fixture_proxy",
+                json!({ "tool": "slow", "arguments": {} }),
+                Duration::from_secs(45),
+            ),
+            ("huge", json!({}), MAX_CALL_TIMEOUT),
+            ("quoted", json!({}), STANDARD_CALL_TIMEOUT),
+            ("empty", json!({}), STANDARD_CALL_TIMEOUT),
+            ("flag", json!({}), STANDARD_CALL_TIMEOUT),
+        ] {
+            let mut call = test_call(session.clone());
+            call.name = name.into();
+            call.arguments = arguments;
+            let (sender, _receiver) = oneshot::channel();
+            let (timeout, deadline) = oneshot::channel();
+            let _pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                Some(timeout),
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            assert!(mark_delivered(&broker.state, &mut call, 0, 0), "{name}");
+            assert_eq!(deadline.await.unwrap(), expected, "{name}");
+        }
     }
 
     #[tokio::test]
@@ -2715,27 +3002,8 @@ mod tests {
             registration(serde_json::from_str(&baseline).unwrap()),
         )
         .unwrap();
-        let packet: Response = serde_json::from_slice(&catalog.packets[0]).unwrap();
-        let Response::Catalog(tools) = packet else {
-            panic!("expected catalog")
-        };
-        let names: HashSet<_> = tools
-            .iter()
-            .filter_map(|tool| {
-                (tool.meta.as_ref()?.0.get("anthropic/alwaysLoad") == Some(&Value::Bool(true)))
-                    .then_some(tool.name.as_ref())
-            })
-            .collect();
-        assert_eq!(
-            names,
-            HashSet::from([
-                "pixeldoll_overview",
-                "list_characters",
-                "inspect_character",
-                "get_activity",
-                "render_frames"
-            ])
-        );
+        // The site's catalog is readable as a whole: no tool refused. Studio adds the listings when it registers.
+        assert!(catalog.refused.is_empty());
         assert!(matches!(
             catalog_packet(
                 RENDERER_ABI,

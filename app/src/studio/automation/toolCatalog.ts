@@ -4,6 +4,7 @@ import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 import { supportsArtifactSave } from '../../desktop/artifactSaveSupport.ts';
 import catalog from './catalog.json';
 import { AgentError, validate, type ToolMetadata } from './contract.ts';
+import type { ToolProfile } from './profiles.ts';
 
 export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
 
@@ -12,7 +13,7 @@ export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
  *  argument with that tool's timeout and client-name policy. `alwaysLoad`: loaded up front by AI apps that defer tool
  *  definitions; the shell keeps no list of its own. */
 interface DesktopMetadata {
-	/** A class every shell reads, or seconds (clamped), which only shells from renderer ABI 3 read. */
+	/** A class every shell reads, or seconds (clamped), which only shells with `tool-policy-2` read. */
 	timeout?: string | number;
 	clientName?: boolean;
 	chatConfirm?: boolean;
@@ -78,16 +79,7 @@ export const PROXIES: ReadonlySet<string> = new Set([
 	'pixeldoll_delete'
 ]);
 
-/** The profiles the site defines. The shell keeps no list of its own: it builds one listing per profile a tool or
- *  `APP_PROFILES` names, and a name it does not find lists the default. */
-export const TOOL_PROFILES = ['full', 'compact'] as const;
-export type ToolProfile = (typeof TOOL_PROFILES)[number];
-
-/** The profile a desktop call names, when this site defines it. The broker resolves names against this catalog, so an
- *  unknown one means a mismatch, and the caller's default applies. */
-export function toolProfile(name: string | undefined): ToolProfile | undefined {
-	return TOOL_PROFILES.find((profile) => profile === name);
-}
+export { TOOL_PROFILES, toolProfile, type ToolProfile } from './profiles.ts';
 
 /** The tools an AI app lists when its owner chose none in Settings and its launch passed no `--profile`: the first entry
  *  its reported name contains (case-insensitive), else `default`. Compact where loading every tool up front fails or
@@ -105,6 +97,34 @@ export const APP_PROFILES: {
 	],
 	default: 'full'
 };
+
+const LEGACY_LISTS = ['full', 'both', 'compact', 'none'];
+
+/** The catalog an older shell (without `tool-policy-2`) can read: such a shell refuses the whole registration for a
+ *  timeout in seconds or a list it does not know. Seconds become the class that waits at least as long (standard is
+ *  120 s), and a list keeps only full and compact; a tool listed in neither stays callable but unlisted. */
+export function forOlderShell<T extends { annotations?: { desktop?: DesktopMetadata } }>(
+	tools: T[]
+): T[] {
+	return tools.map((tool) => {
+		const desktop = tool.annotations?.desktop;
+		if (!desktop) return tool;
+		const { timeout, list } = desktop;
+		const legacy: DesktopMetadata = { ...desktop };
+		if (typeof timeout === 'number') legacy.timeout = timeout > 120 ? 'interactive' : 'standard';
+		if (list !== undefined && !(typeof list === 'string' && LEGACY_LISTS.includes(list))) {
+			const names = new Set<string>(typeof list === 'string' ? [list] : list);
+			if (names.has('both')) names.add('full').add('compact');
+			const full = names.has('full');
+			const compact = names.has('compact');
+			if (full && compact) legacy.list = 'both';
+			else if (compact) legacy.list = 'compact';
+			else if (full) delete legacy.list;
+			else legacy.list = 'none';
+		}
+		return { ...tool, annotations: { ...tool.annotations, desktop: legacy } };
+	});
+}
 
 /** Old names that still run for one release, as their own definitions and handlers, but are listed nowhere: each
  *  split a mixed risk class or merged into the tool named here. */

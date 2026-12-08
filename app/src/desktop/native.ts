@@ -103,7 +103,10 @@ export async function checkDesktopRendererAbi() {
 		agentKeyPage: build.rendererFeatures?.includes('agent-key-page') === true,
 		/** The shell watches those questions, posts notifications and lists confirm_request per AI app (IPC revision 5). */
 		agentAnswerRoutes: build.rendererFeatures?.includes('agent-answer-routes') === true,
-		liveToolCatalog: build.rendererFeatures?.includes('live-tool-catalog') === true
+		liveToolCatalog: build.rendererFeatures?.includes('live-tool-catalog') === true,
+		/** The broker reads a tool timeout in seconds and a `list` of profile names. An older shell refuses the whole
+		 *  registration for either, so it gets only the classes and listing words it reads. */
+		toolPolicy2: build.rendererFeatures?.includes('tool-policy-2') === true
 	};
 }
 

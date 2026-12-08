@@ -15,6 +15,7 @@ import {
 	assertToolSupported,
 	ALIASES,
 	COMPACT_TOOLS,
+	forOlderShell,
 	listTools,
 	PROXIES,
 	preferredExportDelivery,
@@ -88,8 +89,45 @@ const folderPublishTools = [
 	'manage_project_folder'
 ];
 
+test('gives a shell without tool-policy-2 only the timeout classes and listing words it reads', () => {
+	const legacy = forOlderShell([
+		{ name: 'slow', annotations: { desktop: { timeout: 45, list: ['full', 'compact'] } } },
+		{ name: 'long', annotations: { desktop: { timeout: 200, list: ['compact', 'minimal'] } } },
+		{ name: 'lean', annotations: { desktop: { list: ['minimal'] as never } } },
+		{ name: 'full', annotations: { desktop: { list: ['full'] } } },
+		{ name: 'old', annotations: { desktop: { timeout: 'interactive', list: 'both' } } },
+		{ name: 'plain' }
+	]);
+	expect(legacy.map(({ annotations }) => annotations?.desktop)).toEqual([
+		{ timeout: 'standard', list: 'both' },
+		{ timeout: 'interactive', list: 'compact' },
+		{ list: 'none' },
+		{},
+		{ timeout: 'interactive', list: 'both' },
+		undefined
+	]);
+	// Today's catalog, with every option and connection on, is already readable by such a shell.
+	const tools = listTools('desktop', true, true, true, true, true, true);
+	expect(forOlderShell(tools)).toEqual(tools);
+	for (const { annotations } of tools) {
+		const desktop = (annotations as { desktop?: { timeout?: unknown; list?: unknown } }).desktop;
+		expect([undefined, 'standard', 'interactive', 'pickerDelivery']).toContain(desktop?.timeout);
+		expect([undefined, 'full', 'both', 'compact', 'none']).toContain(desktop?.list);
+	}
+});
+
 test('keeps the one-page catalog and server instructions within their context budgets', () => {
-	const size = (tools: typeof catalog) => new TextEncoder().encode(JSON.stringify(tools)).length;
+	// What an AI app receives: the broker strips `annotations.desktop` and marks always-loaded tools in `_meta`.
+	const received = ({ annotations, ...tool }: (typeof catalog)[number]) => {
+		const { desktop, ...rest } = annotations as { desktop?: { alwaysLoad?: boolean } };
+		return {
+			...tool,
+			annotations: rest,
+			...(desktop?.alwaysLoad && { _meta: { 'anthropic/alwaysLoad': true } })
+		};
+	};
+	const size = (tools: typeof catalog) =>
+		new TextEncoder().encode(JSON.stringify(tools.map(received))).length;
 	// Full never lists the proxies or the aliases; Compact lists only the core loop and the proxies.
 	const full = catalog.filter(({ name }) => !PROXIES.has(name) && !ALIASES.has(name));
 	const bytes = size(full);

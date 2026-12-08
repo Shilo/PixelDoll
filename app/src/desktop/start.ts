@@ -294,11 +294,12 @@ export function startDesktop() {
 				let catalog: unknown;
 				let snapshot: string | undefined;
 				if (firstPoll || renderer.liveToolCatalog) {
-					const [{ listTools, APP_PROFILES }, { default: instructions }] = await Promise.all([
-						import('../studio/automation/toolCatalog.ts'),
-						import('../studio/automation/instructions.md?raw')
-					]);
-					const tools = listTools(
+					const [{ listTools, forOlderShell, APP_PROFILES }, { default: instructions }] =
+						await Promise.all([
+							import('../studio/automation/toolCatalog.ts'),
+							import('../studio/automation/instructions.md?raw')
+						]);
+					const listed = listTools(
 						'desktop',
 						renderer.agentExportFolder,
 						renderer.agentExportReplay,
@@ -307,6 +308,7 @@ export function startDesktop() {
 						renderer.signIn,
 						renderer.agentAnswerRoutes
 					);
+					const tools = renderer.toolPolicy2 ? listed : forOlderShell(listed);
 					// The broker keeps the instructions for the companion's next handshake and lists tools per AI app from
 					// the profile table, so both change with a site deploy. An ABI 2 shell takes only the tool array.
 					catalog = renderer.abi >= 3 ? { tools, instructions, profiles: APP_PROFILES } : tools;

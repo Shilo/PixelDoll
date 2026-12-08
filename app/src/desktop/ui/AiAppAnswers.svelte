@@ -3,6 +3,7 @@
 	import { formatNumber, t } from 'svelte-whisper';
 	import { invoke } from '../native.ts';
 	import { spendingChanged, type SpendingStatus } from '../spending.ts';
+	import { TOOL_PROFILES } from '../../studio/automation/profiles.ts';
 	import DailyLimitField, { formatDailyLimit, parseDailyLimit } from './DailyLimitField.svelte';
 
 	let { disabled = false }: { disabled?: boolean } = $props();
@@ -125,6 +126,10 @@
 							>
 							<option value="full">{t('desktop.toolProfileFull')}</option>
 							<option value="compact">{t('desktop.toolProfileCompact')}</option>
+							{#if client.profile !== 'auto' && !(TOOL_PROFILES as readonly string[]).includes(client.profile)}
+								<!-- A choice this site no longer offers: PixelDoll lists the default until the owner picks again. -->
+								<option value={client.profile} disabled>{client.profile}</option>
+							{/if}
 						</select>
 						<label class="toggle chat-toggle">
 							<input

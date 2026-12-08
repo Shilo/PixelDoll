@@ -213,7 +213,8 @@ pub(crate) fn stored_instructions(directory: &Path) -> Option<String> {
 pub(crate) fn log_error(error: &BridgeError) {
     use std::io::Write;
 
-    // Unit tests never write the owner's diagnostic in the real state directory.
+    // Unit tests never write the owner's diagnostic in the real state directory. cfg!(test) covers only this crate's
+    // unit tests: an integration test or another crate's tests must build with `test-isolation` instead.
     if cfg!(test) {
         return;
     }

@@ -117,6 +117,9 @@ pub async fn connect(gui: &Path) -> Result<Option<Client>, BridgeError> {
 }
 
 fn connect_named(name: &str, sid: &str, gui: &Path) -> Result<Option<Client>, BridgeError> {
+    // Forget the last PixelDoll process until this connection authenticates one, so a grant never reaches a PID that
+    // exited and may have been reused.
+    GUI_PROCESS.store(0, Ordering::Relaxed);
     let stream = match ClientOptions::new()
         .security_qos_flags(SECURITY_IDENTIFICATION)
         .open(name)
