@@ -3408,6 +3408,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "画像エディター",
+			"aiConnect": "生成するには PixelLab に接続してください。",
 			"enlarge": "拡大",
 			"open": "画像エディターで開く…",
 			"demoLocked": "デモの画像を変えるには編集できるコピーを作成してください",

@@ -3408,6 +3408,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "图像编辑器",
+			"aiConnect": "连接 PixelLab 后即可生成。",
 			"enlarge": "放大",
 			"open": "在图像编辑器中打开…",
 			"demoLocked": "要更改演示的图像，请先制作可编辑副本",

@@ -3408,6 +3408,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "이미지 편집기",
+			"aiConnect": "생성하려면 PixelLab을 연결하세요.",
 			"enlarge": "확대",
 			"open": "이미지 편집기에서 열기…",
 			"demoLocked": "데모 이미지를 바꾸려면 편집 가능한 사본을 만드세요",

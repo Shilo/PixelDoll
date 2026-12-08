@@ -569,7 +569,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			expect.arrayContaining([expect.objectContaining({ key: 'walk/south/1' })])
 		);
 		expect(fileActions).toEqual([]);
-		await host.getByRole('button', { name: 'Close', exact: true }).click();
+		await host.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 		await expect(editor).toBeHidden();
 	} finally {
 		copy.off('download', downloadStarted);

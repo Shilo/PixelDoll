@@ -3493,6 +3493,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "Görsel düzenleyici",
+			"aiConnect": "Oluşturmak için PixelLab’i bağlayın.",
 			"enlarge": "Büyüt",
 			"open": "Görsel düzenleyicide aç…",
 			"demoLocked": "Demonun çizimini değiştirmek için düzenlenebilir bir kopya oluşturun",

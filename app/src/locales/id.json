@@ -3408,6 +3408,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "Editor gambar",
+			"aiConnect": "Hubungkan PixelLab untuk membuat gambar.",
 			"enlarge": "Perbesar",
 			"open": "Buka di editor gambar…",
 			"demoLocked": "Buat salinan yang bisa diedit untuk mengubah gambar demo",

@@ -3501,6 +3501,7 @@
 	"imageEditor": {
 		"unified": {
 			"title": "Editor de imagens",
+			"aiConnect": "Conecte o PixelLab para gerar.",
 			"enlarge": "Ampliar",
 			"open": "Abrir no editor de imagens…",
 			"demoLocked": "Faça uma cópia editável para alterar a arte da demo",
