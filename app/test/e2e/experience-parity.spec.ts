@@ -4927,8 +4927,10 @@ test.describe('customization panel on compact touch screens', () => {
 			});
 			await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
 			await expect(rail).toBeVisible();
-			// A downward pull from the tab row closes it and gives its height back to the stage.
-			await drag({ x, y }, { x, y: y + 90 });
+			// A downward pull past a third of the sheet closes it and gives its height back to the stage. Pulls in these
+			// tests go past a third, as a slow release would, so they never rely on the harness delivering a fling.
+			const past = (await rail.boundingBox())!.height / 3 + 24;
+			await drag({ x, y }, { x, y: y + past });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			expect((await stage.boundingBox())!.height).toBeGreaterThan(before.height);
@@ -4942,7 +4944,7 @@ test.describe('customization panel on compact touch screens', () => {
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
-				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + 90 }
+				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + past }
 			);
 			await expect(rail).toBeHidden();
 			// A finger on the live stage belongs to the joystick: dragging it never closes the panel.
@@ -4991,12 +4993,25 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 	await expect(rail).toBeVisible();
 	await pull(row.x + 30, 0, 90);
 	await expect(rail).toBeVisible();
-	// A pull right closes it, and its own click never selects the tab under the release.
+	// The panel follows a held pull, and a slow release short of half its width springs back without a tab click.
 	const colors = rail.getByRole('tab', { name: 'Colors' });
 	const colorsBox = (await colors.boundingBox())!;
+	const railX = (await rail.boundingBox())!.x;
 	await page.mouse.move(colorsBox.x + 8, y);
 	await page.mouse.down();
-	await page.mouse.move(colorsBox.x + 78, y, { steps: 4 });
+	// It tracks the pointer from the 8px slop on, without a jump.
+	await page.mouse.move(colorsBox.x + 96, y, { steps: 8 });
+	await expect.poll(async () => (await rail.boundingBox())!.x).toBeCloseTo(railX + 80, 0);
+	await page.waitForTimeout(200);
+	await page.mouse.up();
+	await expect.poll(async () => (await rail.boundingBox())!.x).toBeCloseTo(railX, 0);
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(colors).toHaveAttribute('aria-selected', 'false');
+	// A pull right past a third of the panel closes it, and its own click never selects the tab under the release.
+	const past = (await rail.boundingBox())!.width / 3 + 24;
+	await page.mouse.move(colorsBox.x + 8, y);
+	await page.mouse.down();
+	await page.mouse.move(colorsBox.x + 8 + past, y, { steps: 4 });
 	await page.mouse.up();
 	await expect(rail).toBeHidden();
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -5021,7 +5036,7 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 	const statesBox = (await states.boundingBox())!;
 	await page.mouse.move(statesBox.x + statesBox.width - 10, y);
 	await page.mouse.down();
-	await page.mouse.move(statesBox.x + statesBox.width - 70, y, { steps: 4 });
+	await page.mouse.move(statesBox.x + statesBox.width - 10 - past, y, { steps: 4 });
 	await page.mouse.up();
 	await expect(rail).toBeHidden();
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -5067,7 +5082,9 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			// Right dock: a leftward pull leaves it open, a rightward pull closes it.
 			await drag({ x: row.x + 30, y }, { x: row.x - 60, y });
 			await expect(rail).toBeVisible();
-			await drag({ x: row.x + 30, y }, { x: row.x + 130, y });
+			// Closing pulls go past a third of the panel, so they never rely on the harness delivering a fling.
+			const past = (await rail.boundingBox())!.width / 3 + 24;
+			await drag({ x: row.x + 30, y }, { x: row.x + 30 + past, y });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			// Left dock: the mirror image.
@@ -5084,7 +5101,7 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			y = row.y + row.height / 2;
 			await drag({ x: row.x + row.width - 30, y }, { x: row.x + row.width + 60, y });
 			await expect(rail).toBeVisible();
-			await drag({ x: row.x + row.width - 10, y }, { x: row.x + row.width - 70, y });
+			await drag({ x: row.x + row.width - 10, y }, { x: row.x + row.width - 10 - past, y });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			// Portrait keeps the sheet, whatever the dock setting, and still pulls down.
@@ -5094,7 +5111,10 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
-				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + 90 }
+				{
+					x: grip.x + grip.width / 2,
+					y: grip.y + grip.height / 2 + (await rail.boundingBox())!.height / 3 + 24
+				}
 			);
 			await expect(rail).toBeHidden();
 		} finally {
