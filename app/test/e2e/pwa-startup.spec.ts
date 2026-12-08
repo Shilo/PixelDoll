@@ -122,7 +122,7 @@ async function stage(
 	server.deploy(release);
 	await owner.evaluate(() => dispatchEvent(new Event('online')));
 	await expect
-		.poll(() => workerBuild(owner, 'waiting'), { timeout: 20_000 })
+		.poll(() => workerBuild(owner, 'waiting'), { timeout: STAGING_TIMEOUT })
 		.toBe(release.release.build);
 }
 
@@ -153,6 +153,20 @@ async function waitPastOpportunity(page: Page) {
 	// Expire the wall-clock guard without expiring the toast or the pending worker RPC's own timer.
 	const now = await page.evaluate(() => Date.now());
 	await page.clock.setSystemTime(now + STARTUP_AUTO_UPDATE_MS + 1);
+}
+
+// Staging the next release is real service worker and cache work, so under parallel or CI load it can outlast an
+// expectation's default 5 s. Use it only where no real-time window is under test: in setup, or after
+// pauseDownloadClock, whose paused page clock keeps the startup window open, so waiting longer cannot hide an expired
+// opportunity. Twice the real 15 s window, and short enough that the lifecycle diagnostic still attaches before the
+// test's own timeout.
+const STAGING_TIMEOUT = 30_000;
+
+/** Waits for a fresh launch to apply the staged release and records how long that took from its navigation, so CI
+ *  shows how much of the real 15 s startup window staging uses. */
+async function stagedBuild(page: Page, release: TestRelease, since: number) {
+	await loadedBuild(page, release, STAGING_TIMEOUT);
+	test.info().annotations.push({ type: 'staging-ms', description: String(Date.now() - since) });
 }
 
 async function pauseDownloadClock(page: Page) {
@@ -352,7 +366,7 @@ FetchEvent.prototype.respondWith = function (response) {
 		await fresh.mouse.click(customize.x + customize.width / 2, customize.y + customize.height / 2);
 		await fresh.keyboard.press('2');
 		navigation.release();
-		await loadedBuild(fresh, b);
+		await loadedBuild(fresh, b, STAGING_TIMEOUT);
 		expect(
 			await fresh.evaluate(() => ({
 				dialog: sessionStorage.getItem('pwa-startup-reload-dialog'),
@@ -403,9 +417,10 @@ test('the first fresh launch discovers and applies a fast new deployment that no
 		fresh = await context.newPage();
 		await fresh.bringToFront();
 		await pauseDownloadClock(fresh);
+		const launched = Date.now();
 		await fresh.goto(server.url);
 		await expectControlledNavigation(fresh);
-		await loadedBuild(fresh, b);
+		await stagedBuild(fresh, b, launched);
 		await fresh.clock.resume();
 		await expect(fresh.locator('.customize-action')).toBeVisible();
 		await expect(fresh.locator('html')).toHaveAttribute('data-startup-artwork-release', 'B');
@@ -439,9 +454,10 @@ test('reopening the sole cached window discovers a deployment without another ta
 		fresh = await context.newPage();
 		await fresh.bringToFront();
 		await pauseDownloadClock(fresh);
+		const launched = Date.now();
 		await fresh.goto(server.url);
 		await expectControlledNavigation(fresh);
-		await loadedBuild(fresh, b);
+		await stagedBuild(fresh, b, launched);
 		await fresh.clock.resume();
 		await expect(fresh.locator('.customize-action')).toBeVisible();
 		await expect(fresh.locator('html')).toHaveAttribute('data-startup-artwork-release', 'B');
