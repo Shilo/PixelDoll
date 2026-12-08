@@ -1,6 +1,6 @@
 // Calls that wait for the user (a save picker, an in-app prompt) can take minutes, which no client should have to hold
-// open. Like request_budget, such a call that has not finished shortly returns an activityId at once, and get_activity
-// reports its result or refusal when the user answers. They run outside the shared tool queue, so other calls proceed.
+// open. Such a call that has not finished shortly returns an activityId, and get_activity reports its result or refusal
+// when the user answers. They run outside the shared tool queue, so other calls proceed.
 import {
 	aiAppRoute,
 	bindContext,

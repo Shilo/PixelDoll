@@ -1842,7 +1842,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(savedRole.playRoles.find(({ role }) => role === play.role)?.clipId, capture.stateId);
 	const automatic = data(await runTool(observer, 'set_play_role', { ...play, clipId: '' }));
 	assert.equal(automatic.saved, true);
-	assert.equal(automatic.clipId ?? null, null);
+	assert.equal(automatic.clipId, null);
 	t.diagnostic('MCP saved a Play role using a captured State and restored Automatic.');
 
 	const trashed = data(await runTool(observer, 'trash_character', { characterId }));

@@ -70,6 +70,7 @@ import { confirmedZip, destination } from './artifactTools.ts';
 import {
 	AgentError,
 	checkAbort,
+	studioRefusal,
 	type AgentErrorCode,
 	type Json,
 	type ToolHandler,
@@ -87,7 +88,7 @@ const STALE = 'The frames changed since your read. Read them again, then retry.'
 
 /** A Studio refusal (a LocalizedError) as an agent refusal with `code`; anything else is rethrown as it is. */
 function refused(error: unknown, code: AgentErrorCode = 'not_ready'): never {
-	if (error instanceof LocalizedError) throw new AgentError(error.message, code);
+	if (error instanceof LocalizedError) throw studioRefusal(error, code);
 	throw error;
 }
 
@@ -136,7 +137,11 @@ function facingOf(m: Manifest, direction: unknown) {
 function cellOf(clip: Manifest['rig']['animations'][number], frame: unknown) {
 	const cell = Number(frame ?? 0);
 	if (cell >= clip.cells)
-		throw new AgentError(`This clip has frames 0 to ${clip.cells - 1}.`, 'not_found');
+		// Names the clip, so the agent fixes clipId or frame rather than the characterId, the only id it may have passed.
+		throw new AgentError(
+			`Clip "${clip.id}" has frames 0 to ${clip.cells - 1}. Pass clipId for another Move's frames.`,
+			'not_found'
+		);
 	return cell;
 }
 
@@ -358,8 +363,7 @@ async function publish(
 				'busy'
 			);
 		case 'conflict':
-			if (result.cause instanceof LocalizedError)
-				throw new AgentError(result.cause.message, 'not_ready');
+			if (result.cause instanceof LocalizedError) throw studioRefusal(result.cause, 'not_ready');
 	}
 	throw new AgentError(STALE, 'not_ready');
 }

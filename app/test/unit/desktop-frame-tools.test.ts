@@ -5,7 +5,7 @@ import { LocalizedError } from '../../src/lib/message.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import catalog from '../../src/studio/automation/catalog.json';
-import { nextSteps } from '../../src/studio/automation/next.ts';
+import { errorNext, nextSteps } from '../../src/studio/automation/next.ts';
 import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
@@ -216,6 +216,16 @@ test('read_frame_pixels returns a bounded text grid, the palette and the revisio
 	});
 });
 
+test('a frame past the clip names the clip, so the refusal does not send the agent to look up its character', async () => {
+	const refusal = await callTool('read_frame_pixels', { ...body, frame: 60 }, signal).catch(
+		(error) => error
+	);
+	expect(refusal).toMatchObject({ code: 'not_found', message: expect.stringContaining('clipId') });
+	// An agent that left clipId out passed only characterId, which the refusal must not blame.
+	const sent = { characterId, direction: 'south', frame: 60 };
+	expect(errorNext('read_frame_pixels', sent, refusal, () => true).next).toEqual([]);
+});
+
 test('edit_frame_pixels refuses stale and off-palette edits, then saves one undo step', async () => {
 	const read = (await data('read_frame_pixels', body)) as {
 		region: { x: number; y: number };
@@ -270,6 +280,34 @@ test('edit_frame_pixels refuses stale and off-palette edits, then saves one undo
 		history: { undo: { stepId: expect.any(String) } }
 	});
 	expect(edited.changedPixels).toBe(1);
+});
+
+test('a body edit blocked by item drafts says how to unblock it instead of the Studio wording', async () => {
+	const read = (await data('read_frame_pixels', body)) as {
+		region: { x: number; y: number };
+		rows: string[];
+		revision: string;
+	};
+	const row = read.rows.findIndex((line) => /[^.]/.test(line));
+	const at = { x: read.region.x + read.rows[row].search(/[^.]/), y: read.region.y + row };
+	lib.publish.mockResolvedValue({
+		status: 'conflict',
+		cause: new LocalizedError(
+			'Keep or dismiss this character’s item drafts before replacing body frames.',
+			'fixFrames.errors.resolveDrafts'
+		)
+	});
+	await expect(
+		callTool(
+			'edit_frame_pixels',
+			{ ...body, expectedRevision: read.revision, pixels: [{ ...at, color: 'transparent' }] },
+			signal
+		)
+	).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringContaining('ask them before discarding'),
+		next: [expect.objectContaining({ tool: 'get_activity' })]
+	});
 });
 
 test('edit_frame_pixels shifts a layer across frames and refuses a shift that cuts pixels', async () => {

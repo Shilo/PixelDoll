@@ -211,12 +211,12 @@ const LOCALIZED_AGENT: Record<string, { code: AgentErrorCode; text?: string; nex
 		},
 		'adjustFrame.errors.resolveDrafts': {
 			code: 'not_ready',
-			text: 'Accept or discard this character’s item drafts before changing the frame.',
+			text: 'Accept or discard this character’s item drafts before changing the frame. A draft is the user’s unfinished work: ask them before discarding one they did not ask you to replace.',
 			next: PENDING_WORK
 		},
 		'fixFrames.errors.resolveDrafts': {
 			code: 'not_ready',
-			text: 'Accept or discard this character’s item drafts before replacing body frames.',
+			text: 'Accept or discard this character’s item drafts before replacing body frames. A draft is the user’s unfinished work: ask them before discarding one they did not ask you to replace.',
 			next: PENDING_WORK
 		},
 		'moveSheet.templateRedrawAll': {
@@ -236,8 +236,14 @@ export function toAgentError(e: unknown): AgentError | undefined {
 	const { key } = e.translation;
 	if (key === 'create.errors.requestStopped' || key === 'create.errors.requestStoppedResume')
 		return new AgentError(jobError(e) ?? FAILED, 'failed');
+	return studioRefusal(e, 'failed');
+}
+
+/** A Studio refusal in agent terms: its known text, code and way on, or its own text with `code`. */
+export function studioRefusal(e: LocalizedError, code: AgentErrorCode): AgentError {
+	const { key } = e.translation;
 	const known = Object.hasOwn(LOCALIZED_AGENT, key) ? LOCALIZED_AGENT[key] : undefined;
-	return new AgentError(known?.text ?? e.message, known?.code ?? 'failed', known?.next);
+	return new AgentError(known?.text ?? e.message, known?.code ?? code, known?.next);
 }
 
 export function errorData(e: unknown): {
