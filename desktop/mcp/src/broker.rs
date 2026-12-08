@@ -134,31 +134,31 @@ impl ProfileTable {
         }
     }
 
-    fn registered(value: Value) -> Result<Self, BridgeError> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Wire {
-            apps: Vec<(String, Profile)>,
-            default: Profile,
-        }
-        let Wire { apps, default } =
-            serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
-        if apps.len() > PROFILE_TABLE_LIMIT
-            || apps.iter().any(|(name, _)| {
-                name.trim().is_empty()
-                    || name.chars().count() > 80
-                    || name.chars().any(char::is_control)
+    /// The table Studio registered. Entries an older binary cannot use (an unknown profile, an invalid name, past the
+    /// limit) are skipped and unknown fields ignored, so a newer site never empties its tool list. A table that is
+    /// missing or has no usable default falls back to the compiled one.
+    fn registered(value: &Value) -> Self {
+        let Some(default) = value["default"].as_str().and_then(Profile::parse) else {
+            // Unit tests must not write the owner's diagnostic in the real state directory.
+            #[cfg(not(test))]
+            crate::log_error(&BridgeError::InvalidMessage);
+            return Self::compiled();
+        };
+        let apps = value["apps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry[0].as_str()?;
+                let profile = entry[1].as_str().and_then(Profile::parse)?;
+                (!name.trim().is_empty()
+                    && name.chars().count() <= 80
+                    && !name.chars().any(char::is_control))
+                .then(|| (name.to_lowercase(), profile))
             })
-        {
-            return Err(BridgeError::InvalidMessage);
-        }
-        Ok(Self {
-            apps: apps
-                .into_iter()
-                .map(|(name, profile)| (name.to_lowercase(), profile))
-                .collect(),
-            default,
-        })
+            .take(PROFILE_TABLE_LIMIT)
+            .collect();
+        Self { apps, default }
     }
 
     fn lookup(&self, client: Option<&str>) -> Profile {
@@ -799,13 +799,14 @@ pub(crate) fn sanitize_client_name(name: &str) -> String {
     name.chars().filter(|c| !c.is_control()).take(80).collect()
 }
 
-/// What Studio registers: its tool definitions, the server instructions and the per-app profile table.
+/// What Studio registers: its tool definitions, the server instructions and the per-app profile table. Fields a newer
+/// site adds are ignored, and only the tools can refuse a registration.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Registration {
     tools: Vec<Value>,
     #[serde(default)]
-    instructions: Option<String>,
+    instructions: Value,
+    #[serde(default)]
     profiles: Value,
 }
 
@@ -818,9 +819,12 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         instructions,
         profiles,
     } = serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
-    let profiles = ProfileTable::registered(profiles)?;
+    let profiles = ProfileTable::registered(&profiles);
     // Invalid text falls back to the compiled instructions instead of refusing the tools.
-    let instructions = instructions.filter(|text| crate::state::valid_instructions(text));
+    let instructions = instructions
+        .as_str()
+        .filter(|text| crate::state::valid_instructions(text))
+        .map(str::to_owned);
     if definitions.is_empty() {
         return Err(BridgeError::InvalidMessage);
     }
@@ -1180,6 +1184,10 @@ async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<Prof
     }
     // The registered table decides Automatic, so resolve the profile only once a catalog is in.
     let mut state = state.lock().map_err(|_| RemoteError::State)?;
+    // A reload may have begun between the wait and the lock.
+    if state.renderer.0.borrow().reload_from.is_some() {
+        return Err(RemoteError::Reloading);
+    }
     if let Some(name) = client.map(sanitize_client_name) {
         let automatic = state.automatic_profile(Some(&name), launch);
         state.automatic.insert(name, automatic);
@@ -1932,48 +1940,87 @@ mod tests {
     }
 
     #[test]
-    fn a_registration_needs_a_valid_table_and_drops_invalid_instructions() {
+    fn a_newer_registration_keeps_its_tools_and_skips_what_this_binary_cannot_use() {
         let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]);
         let with = |profiles: Value, instructions: Value| {
             catalog_packet(
                 RENDERER_ABI,
-                json!({ "tools": tools, "instructions": instructions, "profiles": profiles }),
+                json!({
+                    "tools": tools,
+                    "instructions": instructions,
+                    "profiles": profiles,
+                    "futureField": true
+                }),
             )
+            .unwrap()
         };
-        let table = json!({ "apps": [["acme", "compact"]], "default": "full" });
+        let long = "x".repeat(81);
+        let table = with(
+            json!({
+                "apps": [
+                    ["Acme", "compact"], ["beta", "huge"], ["", "full"], [long, "full"],
+                    ["gamma"], "delta", ["Omega", "full"]
+                ],
+                "default": "compact",
+                "futureTable": 1
+            }),
+            Value::Null,
+        )
+        .profiles;
+        assert_eq!(
+            table,
+            ProfileTable {
+                apps: vec![
+                    ("acme".into(), Profile::Compact),
+                    ("omega".into(), Profile::Full)
+                ],
+                default: Profile::Compact
+            }
+        );
+        let many = with(
+            json!({
+                "apps": vec![json!(["acme", "full"]); PROFILE_TABLE_LIMIT + 1],
+                "default": "full"
+            }),
+            Value::Null,
+        );
+        assert_eq!(many.profiles.apps.len(), PROFILE_TABLE_LIMIT);
+        // Without a usable default the table falls back to the compiled one.
         for profiles in [
-            json!({ "apps": [["", "compact"]], "default": "full" }),
-            json!({ "apps": [["acme", "huge"]], "default": "full" }),
-            json!({ "apps": [], "default": "auto" }),
-            json!({ "apps": vec![json!(["acme", "full"]); PROFILE_TABLE_LIMIT + 1], "default": "full" }),
-            json!({ "apps": [] }),
+            json!({ "apps": [["acme", "full"]], "default": "auto" }),
+            json!({ "apps": [["acme", "full"]] }),
+            json!("compact"),
+            Value::Null,
         ] {
-            assert!(
-                matches!(
-                    with(profiles.clone(), Value::Null),
-                    Err(BridgeError::InvalidMessage)
-                ),
-                "{profiles}"
+            assert_eq!(
+                with(profiles, Value::Null).profiles,
+                ProfileTable::compiled()
             );
         }
+        let table = json!({ "apps": [], "default": "full" });
+        assert_eq!(
+            with(table.clone(), json!("Start here."))
+                .instructions
+                .as_deref(),
+            Some("Start here.")
+        );
+        for invalid in [
+            json!("x".repeat(4096)),
+            json!("  "),
+            json!("Bell\u{7}"),
+            json!(7),
+        ] {
+            assert_eq!(with(table.clone(), invalid).instructions, None);
+        }
+        // Only the tools can refuse a registration.
         assert!(matches!(
-            catalog_packet(RENDERER_ABI, json!({ "tools": tools })),
+            catalog_packet(RENDERER_ABI, json!({ "profiles": table })),
             Err(BridgeError::InvalidMessage)
         ));
         assert!(matches!(
             catalog_packet(RENDERER_ABI, tools.clone()),
             Err(BridgeError::InvalidMessage)
         ));
-        assert_eq!(
-            with(table.clone(), json!("Start here."))
-                .unwrap()
-                .instructions
-                .as_deref(),
-            Some("Start here.")
-        );
-        for invalid in [json!("x".repeat(4096)), json!("  "), json!("Bell\u{7}")] {
-            assert_eq!(with(table.clone(), invalid).unwrap().instructions, None);
-        }
     }
 
     #[tokio::test]

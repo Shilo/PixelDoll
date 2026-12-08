@@ -10,6 +10,7 @@ import catalog from '../../src/studio/automation/catalog.json';
 import instructions from '../../src/studio/automation/instructions.md?raw';
 import { AgentError, UUID_V4_PATTERN } from '../../src/studio/automation/contract.ts';
 import {
+	APP_PROFILES,
 	assertToolSupported,
 	ALIASES,
 	COMPACT_TOOLS,
@@ -163,6 +164,20 @@ test('generation tool discovery offers model guidance beside dryRun, not in the 
 				(tool?.inputSchema.properties?.quoteDetail as { description: string }).description
 			).toContain('modelGuidance');
 		}
+	}
+});
+
+test('the desktop profile table stays within what installed shells can read', () => {
+	// desktop/mcp/src/broker.rs (ProfileTable::registered) skips entries past these rules and falls back to its compiled
+	// table without a known default, so a table that breaks them would ship silently.
+	const profiles = ['full', 'compact'];
+	expect(profiles).toContain(APP_PROFILES.default);
+	expect(APP_PROFILES.apps.length).toBeLessThanOrEqual(32);
+	for (const [name, profile] of APP_PROFILES.apps) {
+		expect(name.trim(), name).not.toBe('');
+		expect([...name].length, name).toBeLessThanOrEqual(80);
+		expect(name, name).toBe(name.toLowerCase());
+		expect(profiles, name).toContain(profile);
 	}
 });
 
