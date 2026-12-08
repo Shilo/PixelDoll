@@ -582,3 +582,5 @@ Kept anyway: the one-call start. Before it, a start without an ID was refused, w
 - Lead for the Later card on dry runs: my plan was too narrow. The overview and account status still print an inactive budget next to `generationsLeft: 0`. Haiku asked for a budget in 6 of 6 scenarios where it had read the overview status and in 0 of 2 where it had not. This is weak evidence: both of those are scenario l, and in the before run it had read the same block in the account status. The run report cuts results at 600 characters, so it does not show whether the dry run's next step reached the model.
 
 The Automatic option in Settings now names its choice ("Automatic (all tools)" or "Automatic (fewer tools)") once the AI app has listed tools. No findings.
+
+Follow-up `b96653b3b`: H1 and the three nits are fixed in the docs, the code comment and the test. The lead is on the Later card for dry runs, with the Haiku check named. Closed.
