@@ -137,7 +137,7 @@ export const WORK_ADMISSION_ACTION = {
 		'Rig setup finished. Run a fresh create_item dry run for the updated Standing design quote.',
 	setup_target_changed: 'Open the selected character with open_character, then retry.',
 	budget_expired:
-		'The budget expired while this start waited in the queue, so nothing was sent or charged. Call request_budget, then price it again with a dry run and start it with the new requestId.'
+		'The budget expired while this start waited in the queue, so nothing was sent or charged. Start it again; PixelDoll asks the user for approval.'
 } as const;
 
 export type WorkAdmissionReason = keyof typeof WORK_ADMISSION_ACTION;
@@ -178,10 +178,10 @@ export class MoveAdmissionError extends WorkAdmissionError {
 /** A dry run of a request that already finished: repeating it on purpose is a new copy, so the dry run offers a fresh
  *  requestId. Running, stopped, review or unknown work is followed instead, never started again. */
 export const ALREADY_FINISHED =
-	'This exact request already finished. Check it with get_activity existingActivityId. If the user wants another copy, get a new quote with dryRun before starting with a fresh requestId.';
+	'This exact request already finished. Check it with get_activity existingActivityId. If the user wants another copy, get a new quote with dryRun and start with it as expectedQuote.';
 /** An identical start that was lost while running: nothing will finish it, and it may have been charged. */
 export const LOST_EARLIER =
-	'This exact request was lost while running, so it may have been charged. Ask the user to check it in PixelDoll Activity; only if they want another copy, get a new quote with dryRun before starting with a fresh requestId.';
+	'This exact request was lost while running, so it may have been charged. Ask the user to check it in PixelDoll Activity; only if they want another copy, get a new quote with dryRun and start with it as expectedQuote.';
 export const finishedOutcome = (outcome: unknown) => outcome === 'created' || outcome === 'saved';
 
 /** Unexpected errors can contain request details: log only the error class and its key-scrubbed message, never the agent's

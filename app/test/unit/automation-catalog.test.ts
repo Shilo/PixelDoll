@@ -106,10 +106,9 @@ test('keeps the one-page catalog and server instructions within their context bu
 	// The entry point and the paid recovery rules come first, so a client that truncates still keeps them.
 	for (const rule of [
 		'pixeldoll_overview',
-		'UUID v4 requestId',
-		'same requestId',
-		'never buys twice',
-		'Never send that work under a new requestId'
+		'Call one to start it',
+		'repeat the identical call',
+		'instead of buying twice'
 	])
 		expect(first).toContain(rule);
 	for (const option of ['dryRun', 'request_budget', 'maxGenerations', 'expectedQuote'])

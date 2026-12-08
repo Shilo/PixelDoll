@@ -1495,7 +1495,7 @@
 	{
 		"name": "request_budget",
 		"title": "Request a generation budget",
-		"description": "Request approval for PixelLab generations for this AI connection. The user's auto-approval policy can allow it immediately. Otherwise PixelDoll prompts for up to five minutes; the call returns the answer, or if pending, follow activityId in get_activity. A new approval adds to what is left of the current budget. The user sees the total. After one refusal, ask the user before requesting again. After two refusals (not timeouts), this connection cannot request spending until the user reconnects this AI app. Unspent approval expires or ends when the user disconnects the AI app. Spent generations cannot be reversed. Requires user approval in PixelDoll unless auto-approval applies.",
+		"description": "Only for several starts at once; a start asks by itself. Request approval for PixelLab generations for this AI connection. The user's auto-approval policy can allow it immediately. Otherwise PixelDoll prompts for up to five minutes; the call returns the answer, or if pending, follow activityId in get_activity. A new approval adds to what is left of the current budget. The user sees the total. After one refusal, ask the user before requesting again. After two refusals (not timeouts), this connection cannot request spending until the user reconnects this AI app. Unspent approval expires or ends when the user disconnects the AI app. Spent generations cannot be reversed. Requires user approval in PixelDoll unless auto-approval applies.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["generations", "purpose"],
@@ -1534,7 +1534,7 @@
 	{
 		"name": "create_character",
 		"title": "Create character",
-		"description": "Draw and register a new base body. Paid. Default v3; alternatives pro, pro-flash and standard. Start with requestId. Use trash_character on a saved result.",
+		"description": "Draw and register a new base body. Paid. Default v3; alternatives pro, pro-flash and standard. Call it to start; PixelDoll gets approval before spending. Use trash_character on a saved result.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["details"],
@@ -1664,10 +1664,12 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Price only, to compare options or if asked."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -1744,7 +1746,7 @@
 	{
 		"name": "setup_character_rig",
 		"title": "Set up a saved character rig",
-		"description": "Measure the open saved character's joints and register it with PixelLab. Paid. A measured rig can register again without replacing its poses. Start with requestId. Warnings are notes. Studio Undo does not revert registration or measurements.",
+		"description": "Measure the open saved character's joints and register it with PixelLab. Paid. A measured rig can register again without replacing its poses. Call it to start; PixelDoll gets approval before spending. Warnings are notes. Studio Undo does not revert registration or measurements.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -1782,7 +1784,8 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -1834,7 +1837,7 @@
 	{
 		"name": "create_item",
 		"title": "Create item",
-		"description": "Draw a Wardrobe item (clothing, hair, armor or a weapon) on the Standing pose. Paid. poseOn adds fitting after accept_draft to the same quote. Includes needed rig setup. Use requestId for starts.",
+		"description": "Draw a Wardrobe item (clothing, hair, armor or a weapon) on the Standing pose. Paid. poseOn adds fitting after accept_draft to the same quote. Includes needed rig setup. Call it to start; PixelDoll gets approval before spending.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["slot", "prompt", "characterId"],
@@ -1926,10 +1929,12 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Price only, to compare options or if asked."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -2163,7 +2168,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Add a body Move from a template (idle, walk, run, slash, hurt, death, cast) or prompt, or redraw selected directions. Paid. makeRoom applies Studio’s free frame adjustment before drawing when needed. itemIds includes fitting after explicit keep. Start with requestId and follow get_activity. Review with render_frames review true. Accept or delete via the corresponding review tool.",
+		"description": "Add a body Move from a template (idle, walk, run, slash, hurt, death, cast) or prompt, or redraw selected directions. Paid. makeRoom applies Studio’s free frame adjustment before drawing when needed. itemIds includes fitting after explicit keep. Call it to start; PixelDoll gets approval before spending. Follow get_activity. Review with render_frames review true. Accept or delete via the corresponding review tool.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2320,10 +2325,12 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Price only, to compare options or if asked."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -2345,7 +2352,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Fit missing frames on saved Moves. Paid. Omit itemId and itemIds for worn items, and moveId for all Moves with gaps. Batch quotes list priced and skipped pairs. For repair or redraw of existing frames, name one itemId, moveId and directions. Start with requestId; follow get_activity. A fix stops for review_item_fix. Saved fits are outside Undo.",
+		"description": "Fit missing frames on saved Moves. Paid. Omit itemId and itemIds for worn items, and moveId for all Moves with gaps. Batch quotes list priced and skipped pairs. For repair or redraw of existing frames, name one itemId, moveId and directions. Call it to start; PixelDoll gets approval before spending. Follow get_activity. A fix stops for review_item_fix. Saved fits are outside Undo.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2421,7 +2428,8 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"dryRun": {
 					"type": "boolean",
@@ -3750,7 +3758,7 @@
 	{
 		"name": "create_try_on_looks",
 		"title": "Create Try On looks",
-		"description": "Generate Try On wardrobe previews to choose from. Paid. An incompatible model or count returns eligible false with a correction. Use automatic for multiple looks, then inspect and choose one candidate to finish. Start with requestId. Warnings are notes. Use trash_wardrobe_item to move looks to Trash.",
+		"description": "Generate Try On wardrobe previews to choose from. Paid. An incompatible model or count returns eligible false with a correction. Use automatic for multiple looks, then inspect and choose one candidate to finish. Call it to start; PixelDoll gets approval before spending. Warnings are notes. Use trash_wardrobe_item to move looks to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3817,10 +3825,12 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Price only, to compare options or if asked."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -3972,7 +3982,7 @@
 	{
 		"name": "finish_try_on_look",
 		"title": "Finish a Try On look",
-		"description": "Fit the selected Try On preview to its remaining standing views. Paid. Use accept_try_on_look for a completed look. Start with requestId. Warnings are notes. Use trash_wardrobe_item to move the look to Trash.",
+		"description": "Fit the selected Try On preview to its remaining standing views. Paid. Use accept_try_on_look for a completed look. Call it to start; PixelDoll gets approval before spending. Warnings are notes. Use trash_wardrobe_item to move the look to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3994,7 +4004,8 @@
 					"maxLength": 200
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Price only, to compare options or if asked."
 				},
 				"maxGenerations": { "type": "number", "minimum": 0 },
 				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
@@ -4007,7 +4018,8 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -4098,7 +4110,7 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Draw a State by editing a saved frame of the open character. Paid. One quote includes all requests and joint fitting after keep, unless fitJoints is false. Follow get_activity, then review_new_state and accept_new_state or delete_result. continue_state can price unsent views after a stop. Start with requestId.",
+		"description": "Draw a State by editing a saved frame of the open character. Paid. One quote includes all requests and joint fitting after keep, unless fitJoints is false. Follow get_activity, then review_new_state and accept_new_state or delete_result. continue_state can price unsent views after a stop. Call it to start; PixelDoll gets approval before spending.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4158,7 +4170,8 @@
 					"minimum": 0
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Price only, to compare options or if asked."
 				},
 				"maxGenerations": { "type": "number", "minimum": 0 },
 				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
@@ -4171,7 +4184,8 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -4193,7 +4207,7 @@
 	{
 		"name": "continue_state",
 		"title": "Finish a stopped State",
-		"description": "Buy the views a State from create_state never sent after its run stopped (outcome stopped, stoppedState.remainingViews), as Studio's Generate remaining does. Paid. Views that came back are kept, and a request that stopped or failed is never resent. Needs the PixelLab account that started it. Start with requestId. Follow get_activity until the outcome is review.",
+		"description": "Buy the views a State from create_state never sent after its run stopped (outcome stopped, stoppedState.remainingViews), as Studio's Generate remaining does. Paid. Views that came back are kept, and a request that stopped or failed is never resent. Needs the PixelLab account that started it. Call it to start; PixelDoll gets approval before spending. Follow get_activity until the outcome is review.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4209,7 +4223,8 @@
 					"maxLength": 200
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Price only, to compare options or if asked."
 				},
 				"maxGenerations": { "type": "number", "minimum": 0 },
 				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
@@ -4222,7 +4237,8 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -4443,7 +4459,7 @@
 	{
 		"name": "fit_state_joints",
 		"title": "Measure a State's joints",
-		"description": "Measure missing joints on each drawn facing of a saved State so items with joint follow can line up there. Paid. Items with follow off need pose_equipment. If no facings need measurement, returns nothingToMeasure. When earlier paid measurements are already finished, a free dry run saves them, with saved true and no new charge. Otherwise start with requestId. Follow get_activity until saved. The measurements save without a review. Use edit_rig_joints to adjust them. Warnings are informational.",
+		"description": "Measure missing joints on each drawn facing of a saved State so items with joint follow can line up there. Paid. Items with follow off need pose_equipment. If no facings need measurement, returns nothingToMeasure. When earlier paid measurements are already finished, a free dry run saves them, with saved true and no new charge. Otherwise call it to start; PixelDoll gets approval before spending. Follow get_activity until saved. The measurements save without a review. Use edit_rig_joints to adjust them. Warnings are informational.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4459,7 +4475,8 @@
 					"maxLength": 200
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Price only, to compare options or if asked."
 				},
 				"maxGenerations": { "type": "number", "minimum": 0 },
 				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
@@ -4472,7 +4489,8 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -4494,7 +4512,7 @@
 	{
 		"name": "edit_appearance",
 		"title": "Edit the body or an item as a copy",
-		"description": "Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. Paid. Start with requestId. Follow get_activity until review. A large edit may take several requests under one quote. Then review_appearance_edit and accept_appearance_edit. Use delete_result to permanently delete the unsaved edit.",
+		"description": "Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. Paid. Call it to start; PixelDoll gets approval before spending. Follow get_activity until review. A large edit may take several requests under one quote. Then review_appearance_edit and accept_appearance_edit. Use delete_result to permanently delete the unsaved edit.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4550,7 +4568,8 @@
 					"description": "Default pro."
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Price only, to compare options or if asked."
 				},
 				"maxGenerations": { "type": "number", "minimum": 0 },
 				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
@@ -4563,7 +4582,8 @@
 					"type": "string",
 					"minLength": 36,
 					"maxLength": 36,
-					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+					"description": "Optional; replays a lost reply."
 				},
 				"quoteDetail": {
 					"type": "string",

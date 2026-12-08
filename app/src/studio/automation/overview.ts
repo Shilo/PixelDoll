@@ -59,7 +59,7 @@ export const TIPS: [tool: string, tip: string][] = [
 ];
 
 export function recipes(has: (tool: string) => boolean, delivery?: string) {
-	const start = 'with requestId -> get_activity';
+	const start = '-> get_activity';
 	return {
 		create: `create_character ${start} -> open_character`,
 		...(has('request_budget') && {

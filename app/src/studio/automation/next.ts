@@ -390,7 +390,7 @@ function enhanced(input: Data, data: Data): NextStep[] {
 	return [
 		{
 			tool,
-			why: 'Show the enhanced text to the user. If they want to use it, start the generation with a fresh requestId and any other required arguments.',
+			why: 'Show the enhanced text to the user. If they want to use it, start the generation with its required arguments.',
 			args: {
 				...creationArgs,
 				[field]: text
@@ -505,7 +505,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 	return [
 		{
 			tool,
-			why: `Start${str(data.requestId) ? ' with this requestId' : ' with a new requestId'}. PixelDoll asks if approval is needed. Report the price from the receipt.${warned}`,
+			why: `Start with these arguments. PixelDoll asks if approval is needed. Report the price from the receipt.${warned}`,
 			args: {
 				...start,
 				maxGenerations: data.maxGenerations,
@@ -529,7 +529,7 @@ function restart(entry: Data, retry: string): NextStep {
 	const needs = RETRY_NEEDS[kind];
 	return {
 		tool: retry,
-		why: `This work did not finish. Tell the user, and start it again${needs ? `, adding ${needs},` : ''} with a new requestId if they still want it.`,
+		why: `This work did not finish. Tell the user, and start it again${needs ? `, adding ${needs},` : ''} if they still want it.`,
 		args
 	};
 }
@@ -562,7 +562,7 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 	if (entry.outcome === 'discarded')
 		return {
 			tool: 'create_state',
-			why: 'The unsaved State was deleted. Only if the user wants another try, start it again with the same name and prompt as before and a new requestId (paid).',
+			why: 'The unsaved State was deleted. Only if the user wants another try, start it again with the same name and prompt as before (paid).',
 			args: { characterId }
 		};
 }
@@ -1218,7 +1218,7 @@ export function nextSteps(
 				? [
 						{
 							tool: 'pose_equipment',
-							why: 'Only if the user wants another try: add fix (repair keeps the design, redraw is a new attempt), the same directions and a new requestId (paid).',
+							why: 'Only if the user wants another try: add fix (repair keeps the design, redraw is a new attempt), the same directions (paid).',
 							args: { characterId, itemId: data.itemId!, moveId: data.moveId! },
 							fork: true as const
 						}
@@ -1269,7 +1269,7 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'request_budget',
-				why: 'Ask the user once for the whole plan. Add purpose: one sentence naming the plan. Then start each part with a fresh requestId.',
+				why: 'Ask the user once for the whole plan. Add purpose: one sentence naming the plan. Then start each part.',
 				args: { generations: Math.max(0.01, Number(data.generations.total)) }
 			},
 			...(str(input.characterId) ? [] : [NEW_CHARACTER])
@@ -1483,7 +1483,7 @@ export function errorNext(
 		steps = [
 			{
 				tool: 'request_budget',
-				why: 'Ask the user to approve a budget: generations is the sum of the dry-run maxGenerations of the starts you plan. Add purpose.'
+				why: 'Ask the user to approve a budget: generations is the maxGenerations this start reported, or the estimate_costs total for a plan. Add purpose.'
 			}
 		];
 	else if (error.code === 'not_found') steps = [lookup(tool, input, error.message) ?? []].flat();

@@ -63,7 +63,7 @@ test('a dry run leads directly to a capped start on desktop and WebMCP', () => {
 			expect.objectContaining({
 				tool: 'create_item',
 				args: { characterId: 'rig-1', slot: 'head', prompt: 'fur hat', maxGenerations: 3 },
-				why: expect.stringContaining('Start with a new requestId.')
+				why: expect.stringContaining('Start with these arguments.')
 			})
 		]);
 	expect(nextSteps('create_item', input, { started: false, code: 'needs_user' }, all)).toEqual([]);
@@ -460,7 +460,7 @@ test('a dry run passes on its own requestId for the start', () => {
 	expect(start).toMatchObject({
 		tool: 'pose_equipment',
 		args: { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', maxGenerations: 2, requestId },
-		why: expect.stringContaining('Start with this requestId')
+		why: expect.stringContaining('Start with these arguments')
 	});
 });
 

@@ -1230,7 +1230,7 @@ describe('desktop paid tools', () => {
 				reportedGenerations: 1,
 				mayHaveUnknownCharge: true,
 				budget: { active: false, remaining: 0 },
-				nextAction: expect.stringContaining('request_budget')
+				nextAction: expect.stringContaining('Buying more is a new paid start')
 			}
 		});
 		expect(await owner()).toBe(await sha256('client-b'));
@@ -2579,13 +2579,14 @@ describe('desktop paid tools', () => {
 		expect(answerApproval(visible!.id, false)).toBe(true);
 	});
 
-	test('a paid start needs a UUID v4 requestId and a confirmed quote to repeat settled work', async () => {
+	test('a paid start needs a UUID v4 requestId if it has one and a confirmed quote to repeat settled work', async () => {
 		await approve();
-		for (const requestId of [undefined, 'fixture-1'])
-			await expect(start('client-a', fixtureId(1), { requestId })).rejects.toMatchObject({
+		await expect(start('client-a', fixtureId(1), { requestId: 'fixture-1' })).rejects.toMatchObject(
+			{
 				code: 'invalid',
 				message: expect.stringContaining('UUID v4')
-			});
+			}
+		);
 		expect(fixture.start).not.toHaveBeenCalled();
 		// A quote from before the first start: it never showed that start, so it must not buy a copy of it.
 		const { expectedQuote: before } = await quoted('create_character', {
@@ -2611,6 +2612,32 @@ describe('desktop paid tools', () => {
 			data: { requestId: fixtureId(2), started: true }
 		});
 		expect(fixture.start).toHaveBeenCalledTimes(2);
+	});
+
+	test('one call starts paid work without requestId, and repeating it follows that start', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				})
+		);
+		const begin = () =>
+			paidTools.create_character({ details: 'A green knight' }, signal(), 'client-a');
+		const { data: first } = await begin();
+		try {
+			expect(first).toMatchObject({ started: true, requestId: expect.stringMatching(UUID_V4) });
+			// A lost reply repeated as the same call never buys a second copy.
+			expect((await begin()).data).toMatchObject({
+				started: false,
+				status: 'already_started',
+				existingActivityId: (first as { activityId: string }).activityId
+			});
+			expect(fixture.start).toHaveBeenCalledOnce();
+		} finally {
+			finish();
+		}
 	});
 
 	test('each dry run offers a new random requestId that starts the work once', async () => {
@@ -2642,15 +2669,15 @@ describe('desktop paid tools', () => {
 		const requestId = crypto.randomUUID();
 		const { data } = await start('client-a', requestId);
 		revokePaidSession('client-a');
-		// Repeating it can never succeed, so the step prices the work for a new requestId.
+		// Repeating it can never succeed, so the step starts the work without requestId.
 		await expect(start('client-b', requestId, { details: 'A blue knight' })).rejects.toMatchObject({
 			code: 'busy',
 			message: expect.stringMatching(/already has a receipt/),
 			next: [
 				{
 					tool: 'create_character',
-					why: expect.stringContaining('new requestId'),
-					args: expect.objectContaining({ details: 'A blue knight', dryRun: true })
+					why: expect.stringContaining('without requestId'),
+					args: expect.not.objectContaining({ dryRun: true, requestId })
 				}
 			]
 		});
@@ -3720,7 +3747,7 @@ describe('paid moves queued behind running move work', () => {
 			outcome: 'canceled',
 			started: false,
 			stopReason: 'budget_expired',
-			stopAction: expect.stringContaining('request_budget')
+			stopAction: expect.stringContaining('Start it again')
 		});
 	});
 

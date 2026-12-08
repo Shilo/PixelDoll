@@ -1459,24 +1459,28 @@ function verifyReplay(
 	tool: string,
 	input: Args
 ) {
-	// Repeating the start with this id can never succeed, so the way forward is a new id from a new dry run.
+	// Repeating the start with this id can never succeed, so the way forward is a start without it. A paid option
+	// without requestId runs its free path instead, so it is priced again.
+	const option = tool === 'choose_paid_option';
 	const fresh: NextStep[] = [
 		{
 			tool,
-			why: 'This requestId belongs to another start. Price this work again and start with the new requestId the dry run returns.',
-			args: { ...(input as Record<string, Json>), dryRun: true }
+			why: option
+				? 'This requestId belongs to another start. Price this option again and start with the new requestId the dry run returns.'
+				: 'This requestId belongs to another start. For new work, start again without requestId.',
+			args: { ...(input as Record<string, Json>), ...(option && { dryRun: true }) }
 		}
 	];
 	// A newly admitted random request ID can act as a receipt capability across connections.
 	if (row.owner !== owner && !(row.replayByRequestId && row.fingerprint === fingerprint))
 		throw new AgentError(
-			'This requestId already has a receipt from another connection, so this start cannot use it. For new work, use a new requestId from a new dry run.',
+			'This requestId already has a receipt from another connection, so this start cannot use it. Follow next for new work.',
 			'busy',
 			fresh
 		);
 	if (row.fingerprint !== fingerprint)
 		throw new AgentError(
-			'This requestId is bound to different arguments. Use a new requestId from a new dry run for new work.',
+			'This requestId is bound to different arguments. Follow next for new work.',
 			'invalid',
 			fresh
 		);
@@ -1654,14 +1658,22 @@ function handler(
 			budgetGenerations: _budget,
 			...input
 		} = args;
-		const requestId = typeof rawId === 'string' ? rawId.toLowerCase() : '';
+		// A start without requestId gets a fresh one, so one call starts the work. An identical start is still guarded by
+		// its fingerprint (startedEarlier, claim); only replaying a reply lost over 30 minutes after it finished needs an
+		// explicit id.
+		const requestId =
+			typeof rawId === 'string'
+				? rawId.toLowerCase()
+				: rawId === undefined && !dryRun
+					? crypto.randomUUID()
+					: '';
 		const fingerprint = await sha256(stableStringify({ kind, input }));
 		const key = `id:${await sha256(requestId)}`;
 		const owner = id ? await sha256(id) : '';
 		if (!dryRun) {
 			if (!UUID_V4.test(requestId))
 				throw new AgentError(
-					"A paid start needs requestId: a fresh UUID v4 you generate or received from dryRun. Repeat the same id only to recover this start's lost reply."
+					"requestId must be a UUID v4. Omit it for new work; repeat the same id only to recover this start's lost reply."
 				);
 			if (!id) throw new AgentError('Reconnect this AI app to start work.', 'not_ready');
 			const records = requireReceiptRecords(await readReceipts());
@@ -1721,6 +1733,7 @@ function handler(
 		if (dryRun) {
 			// The current budget, so a dry run it already covers starts without asking the user again.
 			const { request: _request, ...budget } = budgetView(scope);
+			// An inactive budget reads as a step to take first; a start asks by itself.
 			return {
 				data: {
 					started: false,
@@ -1728,7 +1741,7 @@ function handler(
 					...(running ? estimate : price),
 					...pending,
 					...(!running && { requestId: crypto.randomUUID() }),
-					...(!singleUse && { budget }),
+					...(!singleUse && budget.active && { budget }),
 					...(guidance && { modelGuidance: modelGuidance(kind, plan.price, singleUse, result) })
 				}
 			};
@@ -2582,12 +2595,12 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 			budget: budgetView(sessions.get(session)),
 			nextAction:
 				current.outcome === 'review'
-					? `${REVIEW_NEXT[current.kind] ?? 'Check get_activity for this review.'} Deciding is free; new paid work needs request_budget.`
+					? `${REVIEW_NEXT[current.kind] ?? 'Check get_activity for this review.'} Deciding is free; new paid work is a new start.`
 					: current.kind === 'move' || current.kind === 'equipment'
-						? 'Use review_paid_attempt for the cached frames and every way on, then resolve_stopped_move to keep cached frames with no new charge or dismiss the run, or choose_paid_option for a priced way on. Use cancel_operation for remaining requests. Buying more is a paid start that needs request_budget and a new requestId.'
+						? 'Use review_paid_attempt for the cached frames and every way on, then resolve_stopped_move to keep cached frames with no new charge or dismiss the run, or choose_paid_option for a priced way on. Use cancel_operation for remaining requests. Buying more is a new paid start.'
 						: current.kind === 'setup'
-							? `${WORK_ADMISSION_ACTION.setup_stopped} New paid work needs request_budget.`
-							: 'Use get_activity and cancel_operation for this work. New paid work needs request_budget.'
+							? `${WORK_ADMISSION_ACTION.setup_stopped} New paid work is a new start.`
+							: 'Use get_activity and cancel_operation for this work. New paid work is a new start.'
 		}
 	});
 	if (receipt.owner === owner) return granted('already_owned', receipt);

@@ -1016,7 +1016,7 @@ test('overview grounds a session in one call: characters, the open character, wo
 	await expect(callTool('pixeldoll_overview', { topic: 'dress' }, signal)).resolves.toMatchObject({
 		data: {
 			topic: 'dress',
-			recipe: expect.stringContaining('create_item with requestId -> get_activity')
+			recipe: expect.stringContaining('create_item -> get_activity')
 		}
 	});
 	await expect(callTool('pixeldoll_overview', { topic: 'recolor' }, signal)).resolves.toEqual({
