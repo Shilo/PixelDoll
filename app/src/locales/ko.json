@@ -4413,6 +4413,8 @@
 		"browserTools": "이 브라우저 탭에서 AI 사용",
 		"browserConsent": "연결된 어시스턴트가 이 라이브러리를 읽고 편집할 수 있습니다. 이 탭에서 알고 있는 요청의 비용만 승인하세요.",
 		"browserFailed": "이 탭에서 AI 도구를 등록하지 못했습니다. 액세스를 껐다가 다시 켜세요.",
+		"browserSetup": "브라우저 탭에서 AI를 사용하려면 WebMCP for testing을 Default가 아닌 Enabled로 설정한 뒤 브라우저를 다시 시작하세요.",
+		"browserFlag": "Chrome 또는 Brave: chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "브라우저 어시스턴트 (실험적)",
 		"title": "AI 앱",
 		"desktop": "Claude Code, Codex 같은 AI 앱은 PixelDoll Desktop에 연결해요. 설치한 다음 그 앱의 AI 앱 설정에서 연결하세요.",

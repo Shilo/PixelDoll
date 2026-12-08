@@ -100,6 +100,8 @@
 				<p role="status">{t('aiApps.browserFailed')}</p>
 			{/if}
 		{:else}
+			<p class="small">{t('aiApps.browserSetup')}</p>
+			<p class="small flag">{t('aiApps.browserFlag')}</p>
 			<a
 				class="small"
 				href={`${repository}/blob/main/docs/agent-integration.md#use-ai-with-a-browser-tab`}
@@ -136,5 +138,8 @@
 	}
 	.first-prompt > p {
 		font-weight: 600;
+	}
+	.flag {
+		overflow-wrap: anywhere;
 	}
 </style>

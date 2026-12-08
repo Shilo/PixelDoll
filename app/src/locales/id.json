@@ -4413,6 +4413,8 @@
 		"browserTools": "Gunakan AI di tab browser ini",
 		"browserConsent": "Asisten yang terhubung dapat membaca dan mengedit pustaka ini. Setujui biaya hanya untuk permintaan yang Anda kenali di tab ini.",
 		"browserFailed": "Tab ini tidak dapat mendaftarkan alat AI. Matikan lalu aktifkan kembali akses.",
+		"browserSetup": "Untuk memakai AI di tab browser, setel WebMCP for testing ke Enabled, bukan Default, lalu mulai ulang browser.",
+		"browserFlag": "Chrome atau Brave: chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "Asisten browser (eksperimental)",
 		"title": "Aplikasi AI",
 		"desktop": "Aplikasi AI seperti Claude Code dan Codex terhubung ke PixelDoll Desktop. Instal aplikasinya, lalu atur di pengaturan Aplikasi AI di sana.",

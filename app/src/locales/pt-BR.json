@@ -4535,6 +4535,8 @@
 		"browserTools": "Usar IA nesta aba",
 		"browserConsent": "Os assistentes conectados podem ler e editar esta biblioteca. Aprove gastos somente para solicitações que você reconheça nesta aba.",
 		"browserFailed": "Esta aba não conseguiu registrar as ferramentas de IA. Desative e reative o acesso.",
+		"browserSetup": "Para usar IA em uma aba do navegador, defina WebMCP for testing como Enabled, não Default, reinicie o navegador.",
+		"browserFlag": "Chrome ou Brave: chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "Assistentes de navegador (experimentais)",
 		"title": "Apps de IA",
 		"desktop": "Apps de IA como Claude Code e Codex se conectam ao PixelDoll Desktop. Instale-o e configure-os nas configurações de Apps de IA dele.",

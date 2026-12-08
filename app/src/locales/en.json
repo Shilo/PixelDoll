@@ -4527,6 +4527,8 @@
 		"browserTools": "Use AI with this browser tab",
 		"browserConsent": "Connected assistants can read and edit this library. Only approve spending for requests you recognize in this tab.",
 		"browserFailed": "This browser tab could not register the AI tools. Turn access off and on to retry.",
+		"browserSetup": "To use AI in a browser tab, set WebMCP for testing to Enabled, not Default, then relaunch the browser.",
+		"browserFlag": "Chrome or Brave: chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "Browser assistants (experimental)",
 		"title": "AI apps",
 		"desktop": "AI apps such as Claude Code and Codex connect to PixelDoll Desktop. Install it, then set them up in its AI apps settings.",

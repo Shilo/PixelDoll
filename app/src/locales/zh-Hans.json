@@ -4413,6 +4413,8 @@
 		"browserTools": "在此浏览器标签页使用 AI",
 		"browserConsent": "已连接的助手可以读取和编辑此图库。请只批准你在此标签页中确认过的请求费用。",
 		"browserFailed": "此标签页无法注册 AI 工具。请关闭访问权限后重新开启。",
+		"browserSetup": "要在浏览器标签页中使用 AI，请将 WebMCP for testing 设为 Enabled 而不是 Default，然后重启浏览器。",
+		"browserFlag": "Chrome 或 Brave：chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "浏览器助手（实验性）",
 		"title": "AI 应用",
 		"desktop": "Claude Code、Codex 等 AI 应用通过 PixelDoll Desktop 连接。安装后，在它的“AI 应用”设置中完成连接。",
