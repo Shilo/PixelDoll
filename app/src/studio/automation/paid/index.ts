@@ -1659,7 +1659,7 @@ function handler(
 			...input
 		} = args;
 		// A start without requestId gets a fresh one, so one call starts the work. An identical start is still guarded by
-		// its fingerprint (startedEarlier, claim); only replaying a reply lost over 30 minutes after it finished needs an
+		// its fingerprint (startedEarlier, claim); only replaying a reply lost over 30 minutes after it started needs an
 		// explicit id.
 		const requestId =
 			typeof rawId === 'string'

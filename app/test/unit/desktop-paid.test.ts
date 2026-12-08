@@ -2677,9 +2677,12 @@ describe('desktop paid tools', () => {
 				{
 					tool: 'create_character',
 					why: expect.stringContaining('without requestId'),
-					args: expect.not.objectContaining({ dryRun: true, requestId })
+					args: expect.not.objectContaining({ dryRun: true })
 				}
 			]
+		});
+		await expect(start('client-b', requestId, { details: 'A blue knight' })).rejects.toMatchObject({
+			next: [{ args: expect.not.objectContaining({ requestId }) }]
 		});
 		expect((await paidActivity('client-b')).agentWork).toEqual([]);
 		expect(await start('client-b', requestId.toUpperCase())).toMatchObject({
