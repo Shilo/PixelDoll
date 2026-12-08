@@ -286,7 +286,7 @@ export function itemEditIntent(
 	}
 }
 
-/** Why a menu's Edit image… row cannot open this character's artwork now; empty when it can try. */
+/** Why a menu's Open in image editor… row cannot open this character's artwork now; empty when it can try. */
 export function editorLock(projectId: string, standing = false): string {
 	if (projectId.startsWith('fixture:')) return t('imageEditor.unified.demoLocked');
 	if (standing) return t('imageEditor.unified.standingLocked');

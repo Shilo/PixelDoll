@@ -1,7 +1,8 @@
 <!-- The live views' actions. Touch shows a thumb cluster at the stage's lower right: the Attack stick with Jump, Sprint and
      Mount on an arc around it (config.ts MOTION.actions). A mouse shows a compact icon bar there, with shortcut tooltips.
      Nothing here ever takes keyboard focus: Space (and W or Up in Side-scroller), Shift, E and F stay the stage's (gameAction.ts). Jump and Attack last
-     while held; Sprint and Mount toggle. A press in the air does nothing, without dimming the buttons on every jump. -->
+     while held; Sprint and Mount toggle. A press in the air does nothing, without dimming the buttons on every jump.
+     Each shows its press whichever input acts: touch, the mouse (a right press attacks) or the keyboard (`held`). -->
 <script lang="ts">
 	import { t } from 'svelte-whisper';
 	import { gameAction } from '../../lib/input/gameAction.ts';
@@ -15,7 +16,7 @@
 	let {
 		touch,
 		side,
-		lifted,
+		held,
 		mounted,
 		sprinting,
 		onattack,
@@ -29,8 +30,8 @@
 		touch: boolean;
 		/** Side-scroller, where W and Up jump too. */
 		side: boolean;
-		/** The Move stick's thumb is up in its lift lane, jumping (WorldStage.svelte steer). */
-		lifted: boolean;
+		/** Attack, Jump and Shift held by any input, including the Move stick's lift and a right mouse press. */
+		held: { attack: boolean; jump: boolean; shift: boolean };
 		mounted: boolean;
 		/** The Sprint toggle's state (Shift sprints without it). */
 		sprinting: boolean;
@@ -72,6 +73,7 @@
 				label={attack}
 				size={stick}
 				deadZone={MOTION.joystick.deadZone}
+				active={held.attack}
 				onchange={onstick}
 				onactivate={() => {
 					onattack();
@@ -83,7 +85,7 @@
 			<TouchActionButton
 				label={jump}
 				size={arc.jump.size}
-				active={lifted}
+				active={held.jump}
 				onactivate={onjump}
 				onrelease={onjumprelease}><ArrowBigUp aria-hidden="true" /></TouchActionButton
 			>
@@ -93,6 +95,7 @@
 				label={sprint}
 				size={arc.sprint.size}
 				pressed={sprinting}
+				active={held.shift}
 				onactivate={onsprint}><ChevronsRight aria-hidden="true" /></TouchActionButton
 			>
 		</div>
@@ -110,6 +113,7 @@
 			data-variant="quiet"
 			aria-label={attack}
 			data-trail="game.attack"
+			data-active={held.attack ? '' : undefined}
 			aria-keyshortcuts="E"
 			title={t('liveViews.withShortcut', { action: attack, key: t('liveViews.attackKeys') })}
 			{@attach gameAction(
@@ -123,6 +127,7 @@
 			data-variant="quiet"
 			aria-label={jump}
 			data-trail="game.jump"
+			data-active={held.jump ? '' : undefined}
 			aria-keyshortcuts={side ? 'Space W ArrowUp' : 'Space'}
 			title={t('liveViews.withShortcut', {
 				action: jump,
@@ -140,6 +145,7 @@
 			aria-label={sprint}
 			data-trail="game.sprint"
 			aria-pressed={sprinting}
+			data-active={held.shift ? '' : undefined}
 			aria-keyshortcuts="Shift"
 			title={t('liveViews.withShortcut', { action: sprint, key: t('liveViews.shiftKey') })}
 			{@attach gameAction(() => onsprint())}><ChevronsRight size={18} aria-hidden="true" /></button
@@ -198,7 +204,7 @@
 		align-items: center;
 		justify-content: center;
 	}
-	.game-bar .bu-action:global([data-pressed]) {
+	.game-bar .bu-action:is(:global([data-pressed]), [data-active]) {
 		scale: 0.94;
 	}
 </style>

@@ -3409,7 +3409,7 @@
 		"unified": {
 			"title": "이미지 편집기",
 			"enlarge": "확대",
-			"open": "이미지 편집…",
+			"open": "이미지 편집기에서 열기…",
 			"demoLocked": "데모 이미지를 바꾸려면 편집 가능한 사본을 만드세요",
 			"standingLocked": "서 있기는 기준 포즈라 여기서 바꿀 수 없어요",
 			"alignItem": "정렬 조정",

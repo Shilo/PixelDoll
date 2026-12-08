@@ -172,6 +172,8 @@
 	// Sprint: the Sprint toggle, or either Shift key held (by physical key, so releasing one keeps the other's sprint).
 	let sprintOn = $state(false);
 	const shifts = new Set<string>();
+	// Attack, Jump and Shift held by any input (keys, mouse, buttons, sticks), so every on-screen control shows its press.
+	const held = $state({ attack: false, jump: false, shift: false });
 	// Jump keys held, by physical key (Space, and W or Up in Side-scroller), so releasing one keeps another's jumps.
 	const jumpKeys = new Set<string>();
 	// The Move stick's lift is holding a jump (steer). Letting go of every held input drops it, so a thumb still up in the
@@ -1521,6 +1523,9 @@
 			host.dataset.sceneMax = String(shared.max);
 			// A press on the stage that has not been dragged yet steers nothing: the keyboard keeps the walk.
 			const sprinting = live && (sprintOn || shifts.size > 0);
+			held.attack = live && actions.holding;
+			held.jump = live && actions.jumping;
+			held.shift = live && shifts.size > 0;
 			// The live views keep running under a sheet: held keys still walk there (elsewhereKey).
 			const paused = document.hidden;
 			let velocity =
@@ -1807,6 +1812,10 @@
 				host.dataset.attackCell = actionCell === null || !actions.attack ? '' : String(actionCell);
 				host.dataset.attackLayered = String(!!lower && imageCache?.attackLayered === true);
 				host.dataset.attackFallback = play.attackFallback;
+				const legs = live ? play.legs : undefined;
+				host.dataset.attackLegs = legs
+					? `${legs.pose.direction} ${legs.backward ? 'backward' : 'forward'} ${legs.cell}`
+					: '';
 				const mountDirection = mountFacing(loco, stageDirection);
 				host.dataset.mountFacing = mountVisible ? mountDirection : '';
 				const mounted = mountedPresentation(mountDirection, p);
@@ -2223,7 +2232,7 @@
 		<GameControls
 			touch={touchInput}
 			side={experience.mode === 'side'}
-			lifted={stick.lifted}
+			{held}
 			mounted={experience.testMount}
 			sprinting={sprintOn}
 			onattack={attackButton}

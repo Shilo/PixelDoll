@@ -3494,7 +3494,7 @@
 		"unified": {
 			"title": "Image editor",
 			"enlarge": "Enlarge",
-			"open": "Edit image…",
+			"open": "Open in image editor…",
 			"demoLocked": "Make an editable copy to change the demo’s artwork",
 			"standingLocked": "Standing is the reference pose and can’t be changed here",
 			"alignItem": "Adjust alignment",
