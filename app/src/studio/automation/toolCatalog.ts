@@ -13,7 +13,7 @@ export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
  *  argument with that tool's timeout and client-name policy. `alwaysLoad`: loaded up front by AI apps that defer tool
  *  definitions; the shell keeps no list of its own. */
 interface DesktopMetadata {
-	/** A class every shell reads, or seconds (clamped), which only shells with `tool-policy-2` read. */
+	/** A timeout class, or seconds (clamped). */
 	timeout?: string | number;
 	clientName?: boolean;
 	chatConfirm?: boolean;
@@ -98,34 +98,6 @@ export const APP_PROFILES: {
 	],
 	default: 'full'
 };
-
-const LEGACY_LISTS = ['full', 'both', 'compact', 'none'];
-
-/** The catalog an older shell (without `tool-policy-2`) can read: such a shell refuses the whole registration for a
- *  timeout in seconds or a list it does not know. Seconds become the class that waits at least as long (standard is
- *  120 s), and a list keeps only full and compact; a tool listed in neither stays callable but unlisted. */
-export function forOlderShell<T extends { annotations?: { desktop?: DesktopMetadata } }>(
-	tools: T[]
-): T[] {
-	return tools.map((tool) => {
-		const desktop = tool.annotations?.desktop;
-		if (!desktop) return tool;
-		const { timeout, list } = desktop;
-		const legacy: DesktopMetadata = { ...desktop };
-		if (typeof timeout === 'number') legacy.timeout = timeout > 120 ? 'interactive' : 'standard';
-		if (list !== undefined && !(typeof list === 'string' && LEGACY_LISTS.includes(list))) {
-			const names = new Set<string>(typeof list === 'string' ? [list] : list);
-			if (names.has('both')) names.add('full').add('compact');
-			const full = names.has('full');
-			const compact = names.has('compact');
-			if (full && compact) legacy.list = 'both';
-			else if (compact) legacy.list = 'compact';
-			else if (full) delete legacy.list;
-			else legacy.list = 'none';
-		}
-		return { ...tool, annotations: { ...tool.annotations, desktop: legacy } };
-	});
-}
 
 /** Old names that still run for one release, as their own definitions and handlers, but are listed nowhere: each
  *  split a mixed risk class or merged into the tool named here. */
@@ -361,13 +333,8 @@ const savedFiles = new Set([
 	'export_original_generations'
 ]);
 
-/** A saved-file tool offering only the deliveries this connection has, and requestId only with folder replay. */
-function withDeliveries(
-	tool: CatalogTool,
-	save: boolean,
-	folder: boolean,
-	replay: boolean
-): CatalogTool {
+/** A saved-file tool offering only the deliveries this connection has, and requestId only with the folder. */
+function withDeliveries(tool: CatalogTool, save: boolean, folder: boolean): CatalogTool {
 	const { requestId, delivery, ...properties } = tool.inputSchema.properties ?? {};
 	return {
 		...tool,
@@ -375,7 +342,7 @@ function withDeliveries(
 			...tool.inputSchema,
 			properties: {
 				...properties,
-				...(folder && replay && requestId && { requestId }),
+				...(folder && requestId && { requestId }),
 				delivery: {
 					...delivery,
 					enum: [...(folder ? ['folder'] : []), ...(save ? ['picker'] : [])]
@@ -385,11 +352,11 @@ function withDeliveries(
 	};
 }
 
-/** The verified delivery next steps and recipes name. exportFolder is whether this call's connection was listed
- *  folder delivery, which the caller passes so no connection's catalog changes another's advice. */
-export function preferredExportDelivery(transport: ToolTransport, exportFolder = false) {
+/** The verified delivery next steps and recipes name: on Desktop the approved folder, which a workspace copy lacks,
+ *  else the picker. */
+export function preferredExportDelivery(transport: ToolTransport) {
 	if (transport !== 'desktop') return undefined;
-	return exportFolder && !workspaceCopy ? 'folder' : supportsArtifactSave() ? 'picker' : undefined;
+	return !workspaceCopy ? 'folder' : supportsArtifactSave() ? 'picker' : undefined;
 }
 
 /** Marks the profiles that list a tool, which the broker reads: the core in both, a proxy in Compact only, an alias in
@@ -417,55 +384,46 @@ function listedIn(tool: CatalogTool): CatalogTool {
 		: tool;
 }
 
-function desktopTools(
-	folder: boolean,
-	replay: boolean,
-	nativeImport: boolean,
-	backup: boolean,
-	signIn: boolean,
-	chatConfirm: boolean
-) {
+/** The Desktop registration. The shell imports natively, and the broker lists confirm_request per AI app. */
+function desktopTools() {
 	const save = supportsArtifactSave();
+	// The approved export and backup folders, which a workspace copy lacks.
+	const folder = !workspaceCopy;
+	const intake = canUseIntakeFolder(true);
 	return desktop
 		.filter(
 			({ name }) =>
 				!browserOnly.has(name) &&
-				canDiscover(name, nativeImport) &&
-				// Only a shell that takes the sign-in back from the browser can finish it.
-				(signIn || name !== 'connect_cloud_sync') &&
-				// Only a broker that lists it per AI app may carry it: the AI apps without chat confirmation never see it.
-				(chatConfirm || name !== 'confirm_request') &&
-				(save ||
-					((folder || !savedFiles.has(name)) && (name !== 'export_library_backup' || backup)))
+				canDiscover(name, true) &&
+				(save || folder || (!savedFiles.has(name) && name !== 'export_library_backup'))
 		)
 		.map(listedIn)
 		.map((tool) => {
 			if (savedFiles.has(tool.name))
-				return save && folder && replay ? tool : withDeliveries(tool, save, folder, replay);
+				return save && folder ? tool : withDeliveries(tool, save, folder);
 			if (tool.name === 'render_play_sequence')
-				return save && folder && replay
+				return save && folder
 					? tool
 					: save || folder
-						? withDeliveries(tool, save, folder, replay)
+						? withDeliveries(tool, save, folder)
 						: framesOnly(tool);
 			if (tool.name === 'create_character')
-				return canUseIntakeFolder(nativeImport)
+				return intake
 					? {
 							...tool,
 							description: `${tool.description} Use referenceZip to draw from a PNG in the approved folder.`
 						}
 					: withoutReferenceZip(tool);
-			if (REFERENCE_TOOLS.has(tool.name))
-				return canUseIntakeFolder(nativeImport) ? tool : withoutReferenceZip(tool);
+			if (REFERENCE_TOOLS.has(tool.name)) return intake ? tool : withoutReferenceZip(tool);
 			if (tool.name === 'choose_paid_option') return save ? tool : withoutPicker(tool);
-			if (tool.name === 'preview_library_backup' && !canUseIntakeFolder(nativeImport))
+			if (tool.name === 'preview_library_backup' && !intake)
 				return {
 					...tool,
 					description: `${tool.description} Ask the user to select the ZIP in the picker.`,
 					inputSchema: { ...tool.inputSchema, properties: {} }
 				};
 			if (tool.name === 'export_library_backup') {
-				if (!backup)
+				if (!folder)
 					return {
 						...tool,
 						description:
@@ -479,23 +437,20 @@ function desktopTools(
 							inputSchema: { ...tool.inputSchema, required: ['delivery', 'requestId'] }
 						};
 			}
-			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
+			if (tool.name !== 'export_character' || (save && folder)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
 			const base = save ? tool : withoutNativeDelivery(tool);
 			const { requestId, ...properties } = tool.inputSchema.properties ?? {};
 			return {
 				...base,
-				description:
-					save && folder
-						? tool.description
-						: save
-							? 'Export a character or saved outfit ZIP. Picker delivery requires user approval in the save dialog. Manage the saved file at its destination.'
-							: 'Export a character or saved outfit ZIP. Omit delivery to save and verify a new ZIP in the approved export folder. Manage the saved file at its destination.',
+				description: save
+					? 'Export a character or saved outfit ZIP. Picker delivery requires user approval in the save dialog. Manage the saved file at its destination.'
+					: 'Export a character or saved outfit ZIP. Omit delivery to save and verify a new ZIP in the approved export folder. Manage the saved file at its destination.',
 				inputSchema: {
 					...base.inputSchema,
 					properties: {
 						...properties,
-						...(folder && replay && requestId && { requestId }),
+						...(folder && requestId && { requestId }),
 						delivery: {
 							type: 'string' as const,
 							enum: ['download', ...(save ? ['picker'] : []), ...(folder ? ['folder'] : [])]
@@ -506,25 +461,10 @@ function desktopTools(
 		});
 }
 
-export function listTools(
-	transport: ToolTransport,
-	agentExportFolder = false,
-	agentExportReplay = false,
-	agentImportFolder = false,
-	agentBackupFolder = false,
-	desktopSignIn = false,
-	chatConfirm = false
-) {
+export function listTools(transport: ToolTransport) {
 	return structuredClone(
 		transport === 'desktop'
-			? desktopTools(
-					agentExportFolder && !workspaceCopy,
-					agentExportReplay,
-					agentImportFolder,
-					agentBackupFolder && !workspaceCopy,
-					desktopSignIn,
-					chatConfirm
-				)
+			? desktopTools()
 			: [...catalogByTransport[transport].values()].filter(
 					({ name }) => canDiscover(name) && !ALIASES.has(name)
 				)

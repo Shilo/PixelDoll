@@ -39,9 +39,9 @@ export function invoke<T>(
 	return options ? bridge.invoke<T>(command, args, options) : bridge.invoke<T>(command, args);
 }
 
-// Frozen at 2 (the tool array) through 3 (the registration object): new behavior goes through renderer features, so the
-// site never forces a desktop update.
-const MIN_RENDERER_ABI = 2;
+// The one registration this site sends: the object of tools, instructions and profiles. A shell whose range excludes it
+// is refused.
+const MIN_RENDERER_ABI = 3;
 const MAX_RENDERER_ABI = 3;
 
 export interface DesktopRendererBuild {
@@ -88,26 +88,7 @@ export async function checkDesktopRendererAbi() {
 		throw new IncompatibleDesktopRenderer(
 			'This PixelDoll desktop shell is incompatible with the Studio tool dispatcher.'
 		);
-	return {
-		abi,
-		rendererGeneration: build.rendererGeneration,
-		agentImportFolder: build.rendererFeatures?.includes('agent-import-folder') === true,
-		agentExportFolder: build.rendererFeatures?.includes('agent-export-folder') === true,
-		agentExportReplay: build.rendererFeatures?.includes('agent-export-replay') === true,
-		agentBackupFolder: build.rendererFeatures?.includes('agent-backup-folder') === true,
-		signIn: build.rendererFeatures?.includes(DESKTOP_SIGN_IN) === true,
-		/** The shell's companion and broker ask questions in the AI app (IPC revision 4). */
-		agentElicitation: build.rendererFeatures?.includes('agent-elicitation') === true,
-		/** The shell serves one-time pages on 127.0.0.1 that an AI app opens for the user: the PixelLab key page and
-		 *  the Cloud Sync sign-in launcher. */
-		agentKeyPage: build.rendererFeatures?.includes('agent-key-page') === true,
-		/** The shell watches those questions, posts notifications and lists confirm_request per AI app (IPC revision 5). */
-		agentAnswerRoutes: build.rendererFeatures?.includes('agent-answer-routes') === true,
-		liveToolCatalog: build.rendererFeatures?.includes('live-tool-catalog') === true,
-		/** The broker reads a tool timeout in seconds and a `list` of profile names. An older shell refuses the whole
-		 *  registration for either, so it gets only the classes and listing words it reads. */
-		toolPolicy2: build.rendererFeatures?.includes('tool-policy-2') === true
-	};
+	return { abi, rendererGeneration: build.rendererGeneration };
 }
 
 /** Whether the shell takes Cloud Sync sign-ins back from the system browser through pixeldoll://oauth. */

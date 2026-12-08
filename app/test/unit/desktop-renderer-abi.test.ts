@@ -9,7 +9,7 @@ vi.mock('../../src/desktop/downloadFeedback.ts', () => ({
 	listenForDownloads: async () => () => {}
 }));
 
-const supportedBuild = { rendererAbiMin: 2, rendererAbiMax: 3, rendererGeneration: '2' };
+const supportedBuild = { rendererAbiMin: 3, rendererAbiMax: 3, rendererGeneration: '2' };
 
 afterEach(() => {
 	desktopDispatcherFailure.set(undefined);
@@ -17,15 +17,13 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it('accepts any shell range overlapping ABI 2 to 3 and picks the highest overlap', () => {
+it('accepts only a shell range that includes ABI 3', () => {
 	const scalarOnly = { rendererAbi: 3, rendererGeneration: '2' };
 	expect(selectDesktopRendererAbi(scalarOnly)).toBeUndefined();
 	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 1 })).toBeUndefined();
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 2 })).toBeUndefined();
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 3 })).toBeUndefined();
 	expect(selectDesktopRendererAbi(supportedBuild)).toBe(3);
-	// The installed shells before the registration object, and those built while the site required it.
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 2, rendererAbiMax: 2 })).toBe(2);
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 3, rendererAbiMax: 3 })).toBe(3);
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 2, rendererAbiMax: 2 })).toBeUndefined();
 	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 50 })).toBe(3);
 	expect(selectDesktopRendererAbi({ rendererAbiMin: 4, rendererAbiMax: 50 })).toBeUndefined();
 });
@@ -81,14 +79,11 @@ it('backs off across repeated transient build probe failures before starting the
 	]);
 });
 
-it.each([
-	['an ABI 2 shell', 2, 'the bare tool array'],
-	['an ABI 3 shell', 3, 'tools, instructions and profiles']
-] as const)('registers with %s %s', async (_, rendererAbiMax, shape) => {
+it('registers tools, instructions and profiles', async () => {
 	vi.useFakeTimers();
 	let catalog: unknown;
 	const invoke = vi.fn(async (command: string, args?: { catalog?: unknown }) => {
-		if (command === 'desktop_build') return { ...supportedBuild, rendererAbiMax };
+		if (command === 'desktop_build') return supportedBuild;
 		catalog ??= args?.catalog;
 		throw 'disconnected';
 	});
@@ -96,19 +91,14 @@ it.each([
 	vi.stubGlobal('addEventListener', vi.fn());
 	startDesktop();
 	await vi.waitFor(() => expect(get(desktopDispatcherFailure)).toBe('disconnected'));
-	if (shape === 'the bare tool array') {
-		expect(Array.isArray(catalog)).toBe(true);
-		expect((catalog as { name: string }[]).some(({ name }) => name === 'render_frames')).toBe(true);
-	} else {
-		const registration = catalog as {
-			tools: { name: string }[];
-			instructions: string;
-			profiles: unknown;
-		};
-		expect(registration.tools.some(({ name }) => name === 'render_frames')).toBe(true);
-		expect(registration.instructions).toContain('pixeldoll_overview');
-		expect(registration.profiles).toHaveProperty('default');
-	}
+	const registration = catalog as {
+		tools: { name: string }[];
+		instructions: string;
+		profiles: unknown;
+	};
+	expect(registration.tools.some(({ name }) => name === 'render_frames')).toBe(true);
+	expect(registration.instructions).toContain('pixeldoll_overview');
+	expect(registration.profiles).toHaveProperty('default');
 });
 
 it.each(['incompatible', 'disconnected'] as const)(

@@ -38,18 +38,7 @@ const notify: HostSupport['notify'] = async (notice) => {
 	return notify(notice);
 };
 
-async function respond(
-	call: Call,
-	signal: AbortSignal,
-	exportFolder: boolean,
-	shell: { elicitation: boolean; routes: boolean; pages: boolean }
-) {
-	// A shell without the one-time pages on 127.0.0.1 has nothing an AI app could open for the user.
-	if (!shell.pages && call.input)
-		call = {
-			...call,
-			input: { ...call.input, modes: call.input.modes.filter((mode) => mode !== 'url') }
-		};
+async function respond(call: Call, signal: AbortSignal) {
 	const [{ mcpResult, mcpError }, { answerCall }] = await Promise.all([
 		import('./mcp-result.ts'),
 		import('./hostQuestions.ts')
@@ -68,7 +57,6 @@ async function respond(
 					call.session,
 					call.client_name,
 					'desktop',
-					exportFolder,
 					toolProfile(call.input?.profile)
 				),
 				{ name: call.name, arguments: call.arguments }
@@ -79,7 +67,7 @@ async function respond(
 	};
 	let value;
 	try {
-		value = await answerCall(call, signal, run, { ...shell, preferences, notify });
+		value = await answerCall(call, signal, run, { preferences, notify });
 	} catch (error) {
 		value = mcpError(error);
 	}
@@ -291,36 +279,21 @@ export function startDesktop() {
 						throw 'disconnected';
 					renderer = negotiated;
 				}
-				let catalog: unknown;
-				let snapshot: string | undefined;
-				if (firstPoll || renderer.liveToolCatalog) {
-					const [{ listTools, forOlderShell, APP_PROFILES }, { default: instructions }] =
-						await Promise.all([
-							import('../studio/automation/toolCatalog.ts'),
-							import('../studio/automation/instructions.md?raw')
-						]);
-					const listed = listTools(
-						'desktop',
-						renderer.agentExportFolder,
-						renderer.agentExportReplay,
-						renderer.agentImportFolder,
-						renderer.agentBackupFolder,
-						renderer.signIn,
-						renderer.agentAnswerRoutes
-					);
-					const tools = renderer.toolPolicy2 ? listed : forOlderShell(listed);
-					// The broker keeps the instructions for the companion's next handshake and lists tools per AI app from
-					// the profile table, so both change with a site deploy. An ABI 2 shell takes only the tool array.
-					catalog = renderer.abi >= 3 ? { tools, instructions, profiles: APP_PROFILES } : tools;
-					snapshot = JSON.stringify(catalog);
-				}
+				const [{ listTools, APP_PROFILES }, { default: instructions }] = await Promise.all([
+					import('../studio/automation/toolCatalog.ts'),
+					import('../studio/automation/instructions.md?raw')
+				]);
+				// The broker keeps the instructions for the companion's next handshake and lists tools per AI app from
+				// the profile table, so both change with a site deploy.
+				const catalog = { tools: listTools('desktop'), instructions, profiles: APP_PROFILES };
+				const snapshot = JSON.stringify(catalog);
 				if (closed) break;
 				call = await invoke<Call | null>('desktop_next', {
 					abi: renderer.abi,
 					rendererGeneration: renderer.rendererGeneration,
-					...(snapshot !== undefined && snapshot !== publishedCatalog ? { catalog } : {})
+					...(snapshot !== publishedCatalog ? { catalog } : {})
 				});
-				if (snapshot !== undefined) publishedCatalog = snapshot;
+				publishedCatalog = snapshot;
 			} catch (error) {
 				if (closed) break;
 				if (
@@ -369,11 +342,7 @@ export function startDesktop() {
 			}
 			const request = new AbortController();
 			active.set(call.id, request);
-			void respond(call, request.signal, renderer.agentExportFolder, {
-				elicitation: renderer.agentElicitation,
-				routes: renderer.agentAnswerRoutes,
-				pages: renderer.agentKeyPage
-			})
+			void respond(call, request.signal)
 				.catch(() => console.warn('PixelDoll could not reply to the MCP client.'))
 				.finally(() => active.delete(call.id));
 		}

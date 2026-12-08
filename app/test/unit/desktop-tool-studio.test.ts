@@ -1317,11 +1317,15 @@ test('exports a named saved outfit without applying it to the active character',
 	downloadOutfit.mockResolvedValue('saved');
 	const live = { ...view.items };
 	await expect(
-		callTool('export_character', { outfitId: 'missing-outfit' }, signal)
+		callTool('export_character', { outfitId: 'missing-outfit', delivery: 'download' }, signal)
 	).rejects.toMatchObject({ code: 'not_found' });
 	expect(downloadOutfit).not.toHaveBeenCalled();
 	await expect(
-		callTool('export_character', { outfitId: outfit.id, engine: 'godot' }, signal)
+		callTool(
+			'export_character',
+			{ outfitId: outfit.id, engine: 'godot', delivery: 'download' },
+			signal
+		)
 	).resolves.toEqual({
 		data: {
 			result: 'started',
@@ -1630,7 +1634,7 @@ test.each([
 	const { signal } = new AbortController();
 	const args = { characterId: doc.id };
 	download.mockResolvedValue(status);
-	const { data } = await callTool('export_character', args, signal);
+	const { data } = await callTool('export_character', { ...args, delivery: 'download' }, signal);
 	expect(data).toMatchObject({ ...args, result, engine: 'generic', ...delivery });
 	if (!('delivery' in delivery)) expect(data).not.toHaveProperty('delivery');
 	if (status === 'recovery') expect(data).toHaveProperty('packageNote');
@@ -1662,7 +1666,7 @@ test('an export names the worn item moves it has no frames for and poses them', 
 	download.mockResolvedValue('saved');
 	const { data } = await callTool(
 		'export_character',
-		{ characterId: doc.id },
+		{ characterId: doc.id, delivery: 'download' },
 		new AbortController().signal
 	);
 	const gap = { itemId: item.id, item: item.name, moveId: 'walk' };
@@ -1731,7 +1735,7 @@ test('an export gap says when the item has no design to pose or the body lacks t
 	download.mockResolvedValue('saved');
 	const { data } = await callTool(
 		'export_character',
-		{ characterId: doc.id },
+		{ characterId: doc.id, delivery: 'download' },
 		new AbortController().signal
 	);
 	const gaps = (data as { missingCoverage: Record<string, unknown>[] }).missingCoverage.filter(
@@ -1760,6 +1764,7 @@ test('routes an engine ZIP request through the shared Studio download', async ()
 	const args = {
 		characterId: doc.id,
 		engine: 'godot',
+		delivery: 'download',
 		options: { includeEditable: false, dressedCharacterSheets: true, mirroredFrames: true }
 	};
 	const { signal } = new AbortController();
@@ -2359,16 +2364,7 @@ test('a Compact proxy runs the tool it names, only within its own risk class', a
 	paidTools.resolve_stopped_move.mockResolvedValueOnce({ data: { dismissed: true } });
 	const signal = new AbortController().signal;
 	const proxy = (name: string, tool: string, inner: object = args) =>
-		callTool(
-			name,
-			{ tool, arguments: inner },
-			signal,
-			'client-a',
-			undefined,
-			'desktop',
-			false,
-			'compact'
-		);
+		callTool(name, { tool, arguments: inner }, signal, 'client-a', undefined, 'desktop', 'compact');
 	await expect(proxy('pixeldoll_change', 'resolve_stopped_move')).resolves.toMatchObject({
 		data: { dismissed: true }
 	});
@@ -2438,7 +2434,6 @@ test('a merged tool runs the handler of the old name it took over, which still r
 			'client-a',
 			undefined,
 			'desktop',
-			false,
 			'compact'
 		)
 	).rejects.toMatchObject({ code: 'invalid', next: [{ tool: 'pixeldoll_delete' }] });
@@ -2491,16 +2486,7 @@ test('in Compact, every hint for a tool it leaves out is a ready proxy call', as
 	const args = { activityId: 'paid:stopped', characterId: doc.id, action: 'dismiss' };
 	const signal = new AbortController().signal;
 	const call = (profile?: 'compact') =>
-		callTool(
-			'resolve_stopped_move',
-			args,
-			signal,
-			'client-a',
-			undefined,
-			'desktop',
-			false,
-			profile
-		);
+		callTool('resolve_stopped_move', args, signal, 'client-a', undefined, 'desktop', profile);
 	paidTools.resolve_stopped_move.mockResolvedValue({
 		data: { dismissed: true, next: [review, { tool: 'get_activity', why: 'Follow.' }] }
 	});
@@ -2538,7 +2524,6 @@ test('the overview gives one tool’s arguments and, in Compact, the proxy for e
 		'client-a',
 		undefined,
 		'desktop',
-		false,
 		'compact'
 	);
 	expect(described.data).toMatchObject({
@@ -2555,7 +2540,6 @@ test('the overview gives one tool’s arguments and, in Compact, the proxy for e
 		'client-a',
 		undefined,
 		'desktop',
-		false,
 		'compact'
 	);
 	const unlisted = (data as { unlisted: Record<string, string[]> }).unlisted;

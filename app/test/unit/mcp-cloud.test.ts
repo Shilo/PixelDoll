@@ -611,9 +611,5 @@ test('Cloud Sync changes are listed only where Cloud Sync can be connected', asy
 	expect(names()).not.toContain('resolve_sync_conflict');
 	expect(names()).not.toContain('apply_sync_revision');
 	s.configured = true;
-	// Desktop lists the sign-in only when its shell takes the sign-in back from the browser.
-	const desktop = (signIn: boolean) =>
-		listTools('desktop', false, false, false, false, signIn).map(({ name }) => name);
-	expect(desktop(false)).not.toContain('connect_cloud_sync');
-	expect(desktop(true)).toContain('connect_cloud_sync');
+	expect(listTools('desktop').map(({ name }) => name)).toContain('connect_cloud_sync');
 });
