@@ -825,8 +825,10 @@ async function scenario(client, id, run) {
 		getActivityResultShare: resultTokens ? activityTokens / resultTokens : 0,
 		posts: own.length, postPaths: Object.fromEntries(own.reduce((map, post) => map.set(post.path, (map.get(post.path) ?? 0) + 1), new Map())),
 		duplicatePostBodies: duplicateBodies(own),
-		generationsSpent: before?.generations != null && after?.generations != null ? before.generations - after.generations : null,
-		usdSpent: before?.usd != null && after?.usd != null ? Math.round((before.usd - after.usd) * 100) / 100 : null,
+		// Information only: the account's balance moves with anything that spends on it during the scenario (the owner,
+		// another session), so it cannot attribute spend. The proof of zero spend is posts (this app's paid requests).
+		accountGenerationsDelta: before?.generations != null && after?.generations != null ? before.generations - after.generations : null,
+		accountUsdDelta: before?.usd != null && after?.usd != null ? Math.round((before.usd - after.usd) * 100) / 100 : null,
 		decisions: decisions.filter((decision) => decision.scenario === scenarioLabel).map(({ gens, approve, kind, route }) => ({ gens, approve, kind, route }))
 	};
 	report.push(entry);
