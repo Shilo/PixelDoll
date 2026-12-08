@@ -5661,7 +5661,8 @@ export async function mirrorElsewhereMove() {
 		next = mirroredMove(raw);
 	elsewhereMove.current = next;
 	// The leading tab saved the move's outcome (a new move, its items, a review or a partial save) to the character. It
-	// announces that, but a leading tab on an older release does not: re-read it, or the move vanishes here until reopened.
+	// announces that too, but a message can be missed and an earlier release did not send one: re-read the character, or
+	// the move vanishes here until it is reopened.
 	if (before?.projectId.startsWith('rig-') && (!next || mirroredRun(next) !== mirroredRun(before)))
 		libraryChangedHere([before.projectId]);
 }
@@ -7552,6 +7553,7 @@ export async function saveReviewedMove(
 	moveReviewPublishing = true;
 	try {
 		const input = await (await createFlow()).resolveMoveCandidate(projectId, candidate, accept);
+		notifyLibraryChanged(projectId); // other tabs drop the review row and show an accepted move
 		// Accepting a reviewed move saves the character even when another one is open here.
 		if (accept && !viewing(projectId)) await syncStoredProject(projectId);
 		return input;
@@ -8157,6 +8159,7 @@ export async function resolveRepairReview(useRepair: boolean, keepFailed = false
 		moving.repairReview = null;
 		moving.repairApplied = false;
 		moving.done = true;
+		if (useRepair) notifyLibraryChanged(projectId);
 		if (useRepair && viewing(projectId)) await openProject(projectId, { quiet: true });
 		else if (useRepair) await syncStoredProject(projectId);
 		toast(useRepair ? message('repairReview.saved') : message('repairReview.kept'));
