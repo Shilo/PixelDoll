@@ -109,10 +109,6 @@ impl BridgeError {
     }
 }
 
-fn allow_gui_foreground() {
-    ipc::platform::allow_foreground();
-}
-
 pub fn log_error(error: &BridgeError) {
     state::log_error(error);
 }

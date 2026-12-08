@@ -980,11 +980,16 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     if tools.is_empty() {
         return Err(BridgeError::InvalidMessage);
     }
-    // A profile exists when a tool lists it. The default comes first; one no tool lists is replaced by Full, so an
-    // AI app is never sent to an empty list by name alone. Names past the limit list the default instead.
+    // A profile exists when a tool lists it. The default comes first; one no tool lists is replaced by Full, or by the
+    // first listed profile when no tool lists Full either, so an AI app is never sent to an empty list by name alone.
+    // Names past the limit list the default instead.
     let listed: Vec<&Profile> = tools.iter().flat_map(|(_, lists)| lists).collect();
     if !listed.contains(&&profiles.default) {
-        profiles.default = Profile::full();
+        let full = Profile::full();
+        profiles.default = match listed.first() {
+            Some(first) if !listed.contains(&&full) => (*first).clone(),
+            _ => full,
+        };
     }
     let mut names = vec![profiles.default.clone()];
     for profile in listed {
@@ -2459,6 +2464,26 @@ mod tests {
             assert_eq!(state.profile(Some("vscode"), None), Some(named("full")));
             assert_eq!(state.profile(Some("other"), None), Some(named("full")));
             assert_eq!(state.view(Some("vscode"), None), Some(0));
+        }
+        // No tool lists Full: the default becomes the first listed profile, not an empty Full.
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!({
+                    "tools": [{ "name": "proxy_only", "inputSchema": { "type": "object" },
+                                "annotations": { "desktop": { "list": "compact" } } }],
+                    "profiles": { "apps": [], "default": "lean" }
+                })),
+            )
+            .unwrap();
+        {
+            let state = broker.state.lock().unwrap();
+            assert_eq!(state.profile(Some("other"), None), Some(named("compact")));
+            assert_eq!(
+                state.profile(Some("other"), Some(&named("full"))),
+                Some(named("compact"))
+            );
         }
         // Nine profiles: the ninth is dropped, and an app sent to it lists the default and is told so.
         let tools: Vec<Value> = (1..=9)
