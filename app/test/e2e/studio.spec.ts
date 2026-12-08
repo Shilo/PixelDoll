@@ -14644,6 +14644,142 @@ async function openItemDetails(page: Page, name: string) {
 
 const itemMenu = (page: Page) => page.locator('#item-menu');
 
+test('stowed look: a held item adds one for the estimate shown, then removes it', async ({
+	page,
+	context
+}, info) => {
+	type Image = { type: 'base64'; base64: string };
+	const posts: string[] = [];
+	const results = new Map<string, Image>();
+	await context.route('https://api.pixellab.ai/**', async (route) => {
+		const request = route.request();
+		const path = new URL(request.url()).pathname;
+		if (path.endsWith('/balance'))
+			return route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+				}
+			});
+		if (request.method() === 'POST') {
+			posts.push(path);
+			if (!path.endsWith('/edit-image-pro-flash')) return route.abort();
+			// Paint a blade down every column band: each packed facing's window gets art to extract.
+			const body = request.postDataJSON() as { image: Image };
+			const image = await decodePngBytes(Buffer.from(body.image.base64, 'base64'));
+			for (let y = Math.floor(image.h * 0.15); y < Math.floor(image.h * 0.45); y++)
+				for (let x = 0; x < image.w; x++)
+					if (x % 16 === 8 || x % 16 === 9)
+						image.data.set([150, 150, 160, 255], (y * image.w + x) * 4);
+			const job = `stow-job-${posts.length}`;
+			results.set(job, {
+				type: 'base64',
+				base64: Buffer.from(await encodePngBytes(image)).toString('base64')
+			});
+			return route.fulfill({ status: 202, json: { background_job_id: job } });
+		}
+		const job = path.split('/background-jobs/')[1];
+		const result = job && results.get(job);
+		if (result)
+			return route.fulfill({
+				json: {
+					id: job,
+					status: 'completed',
+					created_at: '',
+					usage: { type: 'generations', generations: 5 },
+					last_response: { images: [result] }
+				}
+			});
+		return route.abort();
+	});
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem(
+			'pixeldoll.tips',
+			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
+		);
+		localStorage.setItem('pixeldoll.visited', '1');
+		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key');
+	});
+	// The dev server, so the page can copy the demo through the state module.
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		await (await import(statePath)).copyDemo();
+	});
+	let details = await openItemDetails(page, 'Steel longsword');
+	let section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
+	await section.locator('summary').click();
+	await expect(section.locator('summary')).toContainText('Hidden when put away');
+	const add = section.getByRole('button', { name: /^Add sheathed look/ });
+	await expect(add).toContainText(/~\d+ gens/);
+	expect(posts).toEqual([]);
+	await add.click();
+	await expect(section.locator('.facing-strip canvas').first()).toBeVisible();
+	expect(posts.length).toBeGreaterThan(0);
+	expect(posts.every((path) => path.endsWith('/edit-image-pro-flash'))).toBe(true);
+	const sent = posts.length;
+	// The look is saved with the character: it is there after a reload.
+	await reloadStudio(page);
+	details = await openItemDetails(page, 'Steel longsword');
+	section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
+	await section.locator('summary').click();
+	const facings = section.locator('.facing-strip canvas');
+	await expect(facings.first()).toBeVisible();
+	// The strip opens the image editor on the stowed look, starting on the facing pressed; a saved edit stays and Undo
+	// restores it.
+	const tiles = section.getByRole('button', { name: /^Edit sheathed look, facing / });
+	const tile = tiles.first();
+	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
+	const readTarget = () =>
+		editor.evaluate(async (node) => {
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
+			const { layers, target } = controller.getState();
+			return {
+				layer: layers.find(({ id }) => id === target.layerId)?.name,
+				data: controller.readCel(target)?.data.toString()
+			};
+		});
+	const close = editor.getByRole('button', { name: 'Close', exact: true });
+	await tiles.nth(1).click();
+	const facingPicker = editor.getByRole('combobox', { name: 'Facing' });
+	await expect(facingPicker).toHaveValue(/"east"]$/);
+	await close.click();
+	await tile.click();
+	await expect(facingPicker).toHaveValue(/"south"]$/);
+	const drawn = await readTarget();
+	expect(drawn.layer).toBe('Steel longsword · Stowed look · Behind Body');
+	const canvas = editor.getByRole('application');
+	await canvas.press('Enter');
+	await canvas.press('Enter');
+	await expect.poll(async () => (await readTarget()).data).not.toBe(drawn.data);
+	const painted = await readTarget();
+	const save = editor.getByRole('button', { name: 'Save', exact: true });
+	await save.click();
+	await expect(save).toHaveAccessibleDescription(/Saved to/);
+	await close.click();
+	await tile.click();
+	await expect.poll(readTarget).toEqual(painted);
+	await close.click();
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'Undo Frame edit', exact: true }).click();
+	details = await openItemDetails(page, 'Steel longsword');
+	section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
+	await section.locator('summary').click();
+	await tile.click();
+	await expect.poll(readTarget).toEqual(drawn);
+	await close.click();
+	await expect(section.getByRole('button', { name: /^Redraw/ })).toContainText(/~\d+ gens/);
+	await section.getByRole('button', { name: 'Remove', exact: true }).click();
+	await expect(section.getByRole('button', { name: /^Add sheathed look/ })).toBeVisible();
+	await expect(facings).toHaveCount(0);
+	// Nothing is ever resent on its own.
+	expect(posts).toHaveLength(sent);
+});
+
 test('Studio list actions have consistent spacing and room for keyboard focus', async ({
 	page
 }) => {
@@ -17174,7 +17310,9 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 			const { frames, layers } = c.getState();
 			return Promise.all(
 				['Back', 'Front'].map(async (piece) => {
-					const rows = layers.filter(({ name }) => name === 'Steel longsword · ' + piece);
+					// A piece drawn on both sides of the body has one row per side ("· Behind Body").
+					const base = 'Steel longsword · ' + piece;
+					const rows = layers.filter(({ name }) => name === base || name.startsWith(base + ' · '));
 					return Promise.all(
 						frames
 							.filter(({ key }) => key?.startsWith('[false,"walk","east",'))

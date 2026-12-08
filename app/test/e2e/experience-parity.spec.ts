@@ -3191,6 +3191,58 @@ async function pause(page: Page) {
 	if (await pauseButton.isVisible()) await pauseButton.click();
 }
 
+test('Stow: R and the buttons share one flag; Take out and a Play attack turn it off', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await customize(page);
+	// The demo wears a sword without a stowed look: stowed, it hides and the notice names it with Take out, and Add
+	// opens its details on the Stowed look section, where the price shows.
+	const stow = page.locator('.playback-stow');
+	await expect(stow).toHaveAccessibleName('Stow');
+	await expect(stow).toHaveAttribute('aria-pressed', 'false');
+	await world(page).focus();
+	await page.keyboard.press('r');
+	await expect(stow).toHaveAttribute('aria-pressed', 'true');
+	const note = page.locator('.world-stowed');
+	await expect(note).toContainText('Hidden while put away: Steel longsword');
+	await note.getByRole('button', { name: 'Add sheathed look', exact: true }).click();
+	await expect(page.getByTestId('stowed-look')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('stowed-look')).toHaveCount(0);
+	await note.getByRole('button', { name: 'Take out', exact: true }).click();
+	await expect(stow).toHaveAttribute('aria-pressed', 'false');
+	await expect(note).toHaveCount(0);
+	await stow.click();
+	await expect(stow).toHaveAttribute('aria-pressed', 'true');
+	// Play shares the flag; attacking draws the weapon and leaves Stow off.
+	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	const liveStow = page
+		.getByRole('group', { name: 'Game actions', exact: true })
+		.getByRole('button', { name: 'Stow', exact: true });
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	await world(page).focus();
+	await page.keyboard.press('e');
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
+	await expect(note).toHaveCount(0);
+	await page.keyboard.press('r');
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	await liveStow.click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
+	// The flag is view state: a reload starts drawn.
+	await liveStow.click();
+	await page.reload();
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'false');
+	// Another character opens drawn too.
+	await page.locator('.playback-stow').click();
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('phone More preserves Redo and closes after restoring a taken-off item state', async ({
 	page
 }) => {
@@ -4693,6 +4745,52 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 test.describe('customization panel on compact touch screens', () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
+	test('Stow sits in the touch action cluster and toggles by tap', async ({ page }) => {
+		await customize(page);
+		await page
+			.getByRole('group', { name: 'Character view', exact: true })
+			.getByRole('button', { name: 'Top-down' })
+			.tap();
+		const stow = page.locator('.game-touch').getByRole('button', { name: 'Stow', exact: true });
+		await expect(stow).toBeVisible();
+		await expect(stow).toHaveAttribute('aria-pressed', 'false');
+		// The last slot on the arc around the Attack stick: Mount's size and distance, past Mount toward the lower left,
+		// its bottom on the stick's bottom, as Jump's right edge is on the stick's right.
+		const cluster = page.locator('.game-touch');
+		const [attackBox, jumpBox, mountBox, stowBox] = await Promise.all(
+			['Attack', 'Jump', 'Mount', 'Stow'].map(
+				async (name) => (await cluster.getByRole('button', { name, exact: true }).boundingBox())!
+			)
+		);
+		const center = (b: typeof attackBox) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+		const [attack, mount, stowAt] = [attackBox, mountBox, stowBox].map(center);
+		const distance = (b: { x: number; y: number }) => Math.hypot(b.x - attack.x, b.y - attack.y);
+		expect(stowBox.width).toBeCloseTo(mountBox.width, 0);
+		expect(distance(stowAt)).toBeCloseTo(distance(mount), 0);
+		expect(stowAt.x).toBeLessThan(mount.x);
+		expect(stowAt.y).toBeGreaterThan(mount.y);
+		expect(Math.abs(stowBox.y + stowBox.height - (attackBox.y + attackBox.height))).toBeLessThan(
+			0.5
+		);
+		expect(Math.abs(jumpBox.x + jumpBox.width - (attackBox.x + attackBox.width))).toBeLessThan(0.5);
+		await stow.tap();
+		await expect(stow).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.locator('.world-stowed')).toContainText('Steel longsword');
+		// The smallest stage keeps Stow in the cluster, inside the screen, and More offers none in a live view.
+		await page.setViewportSize({ width: 320, height: 240 });
+		if ((await page.locator('.experience').getAttribute('class'))?.includes('panel-only'))
+			await page.locator('#customization-toggle').tap();
+		await expect(stow).toBeVisible();
+		const small = (await stow.boundingBox())!;
+		expect(small.x).toBeGreaterThanOrEqual(0);
+		expect(small.y + small.height).toBeLessThanOrEqual(240);
+		await page.getByRole('button', { name: 'More options', exact: true }).tap();
+		await expect(page.locator('[data-trail="more.stow"]')).toBeHidden();
+		await page.keyboard.press('Escape');
+		await stow.tap();
+		await expect(page.locator('.world-stowed')).toBeHidden();
+	});
+
 	test('the panel tabs still activate by tap and by click', async ({ page }) => {
 		await customize(page);
 		const rail = page.locator('#customization-rail');
@@ -6012,12 +6110,19 @@ test.describe('live views actions', () => {
 		const jump = bar.getByRole('button', { name: 'Jump', exact: true });
 		const mount = bar.getByRole('button', { name: 'Mount', exact: true });
 		const sprint = bar.getByRole('button', { name: 'Sprint', exact: true });
-		// Attack first, then Jump, Sprint and Mount, docked at the stage's lower right beside the side panel.
+		// Attack first, then Jump, Sprint and Mount, docked at the stage's lower right beside the side panel; the demo holds a
+		// sword, so Stow follows.
 		expect(
 			await bar
 				.getByRole('button')
 				.evaluateAll((buttons) => buttons.map((b) => b.getAttribute('title')))
-		).toEqual(['Attack (E or right-click)', 'Jump (Space)', 'Sprint (Shift)', 'Mount (F)']);
+		).toEqual([
+			'Attack (E or right-click)',
+			'Jump (Space)',
+			'Sprint (Shift)',
+			'Mount (F)',
+			'Stow (R)'
+		]);
 		const docked = await page.evaluate(() => {
 			const bar = document.querySelector('.game-bar')!.getBoundingClientRect();
 			const panel = document.querySelector('.equipment-rail')!.getBoundingClientRect();

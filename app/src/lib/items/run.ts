@@ -2290,7 +2290,7 @@ async function previewProject(
 }
 
 // ---------- accept ----------
-const toProv = (r: JobRec, c: CallState): Provenance => ({
+export const toProv = (r: JobRec, c: CallState): Provenance => ({
 	endpoint: r.endpoint,
 	params: JSON.parse(
 		JSON.stringify(r.params, (_k, v) =>

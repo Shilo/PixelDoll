@@ -1,0 +1,765 @@
+import { expect, test } from 'vitest';
+import { readFile } from 'node:fs/promises';
+import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import {
+	materializeStow,
+	stowInfo,
+	heldStanding,
+	stowReach,
+	stowStale,
+	stowView,
+	validStow
+} from '../../src/lib/compose/stow.ts';
+import { recolor } from '../../src/lib/runtime/colors.js';
+import { validate } from '../../src/lib/export/generic.ts';
+import { jointPair } from '../../src/lib/compose/follow.ts';
+import { layerCell, missingCells, resolveZ } from '../../src/lib/runtime/paperdoll.js';
+import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { LABELS } from '../../src/lib/rig/poses.ts';
+import { cellHash, DEFAULT_MOVE, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
+import { exportFiles } from '../../src/lib/export/export.ts';
+import { readAseprite } from '../../src/lib/export/aseprite.ts';
+import { copyShell } from '../../src/lib/equipment/copy.ts';
+import { retainItemMoves } from '../../src/lib/rig/moves.ts';
+import { artworkRefs, itemArtHashes, itemArtLayers } from '../../src/lib/store/artwork.ts';
+import { SLOTS } from '../../src/lib/items/slots.ts';
+import {
+	buildPresentation,
+	holdsItem,
+	renderPresentation,
+	resolvePreview
+} from '../../src/studio/experience/presentation.ts';
+import { reachFrame } from '../../src/studio/experience/bounds.ts';
+import { mergeStow, stowOffer } from '../../src/studio/stowOffer.ts';
+import { message } from '../../src/lib/message.ts';
+import {
+	CURRENT_FORMAT,
+	type Item,
+	type Manifest,
+	type Project,
+	type Provenance,
+	type Sha256
+} from '../../src/lib/store/manifest.ts';
+
+type Px = [number, number];
+const POSE: Record<string, Px> = {
+	NOSE: [32, 14],
+	NECK: [32, 20],
+	'RIGHT SHOULDER': [28, 22],
+	'RIGHT ELBOW': [27, 30],
+	'RIGHT ARM': [27, 36],
+	'LEFT SHOULDER': [36, 22],
+	'LEFT ELBOW': [37, 30],
+	'LEFT ARM': [37, 36],
+	'RIGHT HIP': [30, 40],
+	'RIGHT KNEE': [30, 48],
+	'RIGHT LEG': [30, 56],
+	'LEFT HIP': [34, 40],
+	'LEFT KNEE': [34, 48],
+	'LEFT LEG': [34, 56],
+	'RIGHT EYE': [30, 13],
+	'LEFT EYE': [34, 13],
+	'RIGHT EAR': [28, 14],
+	'LEFT EAR': [36, 14]
+};
+const pose = (dx = 0, dy = 0, without: string[] = []): Keypoint[] =>
+	LABELS.filter((label) => !without.includes(label)).map((label) => {
+		const [x, y] = POSE[label];
+		return { label, x: (x + dx + 0.5) / 64, y: (y + dy + 0.5) / 64 };
+	});
+const fill = (im: Img, x0: number, y0: number, w: number, h: number, rgba: number[]) => {
+	for (let y = y0; y < y0 + h; y++)
+		for (let x = x0; x < x0 + w; x++) im.data.set(rgba, (y * im.w + x) * 4);
+};
+const opaque = (im: Img) => {
+	const out: string[] = [];
+	for (let i = 0; i < im.w * im.h; i++)
+		if (im.data[i * 4 + 3]) out.push(`${i % im.w},${Math.floor(i / im.w)}`);
+	return out.sort();
+};
+const shifted = (points: string[], dx: number, dy: number) =>
+	points
+		.map((at) => at.split(',').map(Number))
+		.map(([x, y]) => `${x + dx},${y + dy}`)
+		.sort();
+const h = (c: string) => `sha256:${c.repeat(64)}` as Sha256;
+const BLADE = [200, 200, 210, 255];
+
+/** A 64 px character facing south, east, west (mirroring east) and north (no frames), with a standing Default and a
+ *  two-frame walk whose second frame moves the body 3 px right and 2 px down. A sword in the main hand has hand art in
+ *  Default only and a stowed look drawn on the back in Default south and east. */
+function character(o: { slot?: string; walkEast?: Keypoint[][] } = {}) {
+	const images = new Map<string, Img>();
+	const body = makeImg(64, 64);
+	fill(body, 26, 12, 12, 48, [180, 120, 90, 255]);
+	images.set(h('b'), body);
+	const sword = makeImg(64, 64);
+	fill(sword, 27, 24, 1, 12, BLADE);
+	images.set(h('s'), sword);
+	const stowed = makeImg(64, 64);
+	fill(stowed, 33, 16, 2, 12, BLADE);
+	fill(stowed, 32, 15, 4, 1, [90, 60, 30, 255]);
+	images.set(h('t'), stowed);
+	const walk = [pose(), pose(3, 2)];
+	const rig: Rig = {
+		cell: { w: 64, h: 64 },
+		pivot: { x: 32, y: 60 },
+		directions: [
+			{ id: 'south' },
+			{ id: 'east' },
+			{ id: 'west', mirrorOf: 'east' },
+			{ id: 'north' }
+		],
+		animations: [
+			{ id: DEFAULT_MOVE, cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] },
+			{
+				id: 'walk',
+				cells: 2,
+				loop: true,
+				frames: [
+					{ cell: 0, ms: 100 },
+					{ cell: 1, ms: 100 }
+				],
+				sources: {
+					south: { route: 'skeleton-v3', reference: h('b'), keypoints: walk, provenance: [] },
+					east: {
+						route: 'skeleton-v3',
+						reference: h('b'),
+						keypoints: o.walkEast ?? walk,
+						provenance: []
+					}
+				}
+			}
+		],
+		baseItem: 'base',
+		baseHash: h('0'),
+		rest: {
+			south: { image: h('b'), keypoints: pose() },
+			east: { image: h('b'), keypoints: pose() }
+		}
+	} as Rig;
+	const items: Item[] = [
+		{
+			id: 'base',
+			name: 'Body',
+			slot: 'body',
+			status: 'accepted',
+			mirror: 'flip',
+			materials: [],
+			prompt: '',
+			baseHash: h('0'),
+			provenance: [],
+			layers: [
+				{
+					id: 'main',
+					role: 'fg',
+					z: 10,
+					cells: {
+						[DEFAULT_MOVE]: { south: [h('b')], east: [h('b')] },
+						walk: { south: [h('b'), h('b')], east: [h('b'), h('b')] }
+					}
+				}
+			]
+		},
+		{
+			id: 'sword',
+			name: 'Sword',
+			slot: o.slot ?? 'main_hand',
+			status: 'accepted',
+			mirror: 'flip',
+			materials: [],
+			prompt: '',
+			baseHash: h('0'),
+			provenance: [],
+			follow: 'off',
+			coverage: [`${DEFAULT_MOVE}/south/0`, `${DEFAULT_MOVE}/east/0`],
+			layers: [
+				{
+					id: 'main',
+					role: 'fg',
+					z: 150,
+					cells: { [DEFAULT_MOVE]: { south: [h('s')], east: [h('s')] } }
+				}
+			],
+			stow: {
+				target: 'back',
+				layer: {
+					id: 'stow',
+					role: 'fg',
+					z: 0,
+					cells: { [DEFAULT_MOVE]: { south: [h('t')], east: [h('t')] } }
+				},
+				provenance: []
+			}
+		}
+	];
+	return {
+		manifest: {
+			format: CURRENT_FORMAT,
+			name: 'Hero',
+			app: 'test',
+			rig,
+			slots: SLOTS.map((s) => ({ ...s })),
+			items,
+			materials: [],
+			presets: [
+				{
+					id: 'default',
+					name: 'Default',
+					items: { body: 'base', main_hand: 'sword' },
+					variants: {}
+				}
+			]
+		} as unknown as Manifest,
+		images
+	} satisfies Project;
+}
+const variantOf = (p: Project) => p.manifest.items.find((it) => it.id === 'sword@stowed')!;
+const stowCell = (p: Project, dir: 'south' | 'east' | 'west' | 'north', i: number, clip = 'walk') =>
+	layerCell(p, variantOf(p).layers[0], clip, dir, i);
+
+test('a held item with a stowed look gets an "@stowed" variant moved with the back joint in every move', () => {
+	const p = character();
+	const view = stowView(p);
+	expect(stowView(p)).toBe(view);
+	const variant = variantOf(view);
+	expect(variant).toMatchObject({
+		variantOf: 'sword',
+		stowed: true,
+		slot: 'main_hand',
+		materials: [],
+		name: 'Sword'
+	});
+	expect(variant.layers).toHaveLength(1);
+	expect(variant.layers[0]).toMatchObject({ id: 'main', role: 'stow_back', z: 5 });
+	// The input is unchanged: no variant, no derived depth.
+	expect(p.manifest.items.some((it) => it.stowed)).toBe(false);
+	expect(
+		p.manifest.slots
+			.find((s) => s.id === 'main_hand')!
+			.zOverrides?.some((o) => o.layer === 'stow_back')
+	).toBeFalsy();
+	const standing = opaque(p.images.get(h('t'))!);
+	expect(opaque(stowCell(view, 'south', 0).image!)).toEqual(standing);
+	// Frame 1 moves the whole body 3 right and 2 down; the stowed look moves with it, pixel for pixel.
+	const moved = stowCell(view, 'south', 1).image!;
+	expect(opaque(moved)).toEqual(shifted(standing, 3, 2));
+	expect(Array.from(moved.data.slice((18 * 64 + 36) * 4, (18 * 64 + 36) * 4 + 4))).toEqual(BLADE);
+	// A mirrored facing reads its source's moved row, flipped.
+	const west = stowCell(view, 'west', 1);
+	expect(west.valid).toBe(true);
+	expect(west.source).toBe('east');
+	expect(
+		missingCells(view.manifest, variant, 'walk', 'south', [0, 1], (l, c, d, i) =>
+			layerCell(view, l, c, d, i)
+		)
+	).toEqual([]);
+	const info = stowInfo(view).get('sword')!;
+	expect(info.cells).toEqual(['walk/south/0', 'walk/south/1', 'walk/east/0', 'walk/east/1']);
+	expect(info.hidden).toEqual([]);
+	expect(info.checks).toEqual({});
+});
+
+test('the stowed look moves with the back point, not the neck or the hips', () => {
+	// The neck leans 10 px right in walk frame 1 while the hips stay.
+	const lean = pose().map((k) => (k.label === 'NECK' ? { ...k, x: k.x + 10 / 64 } : k));
+	const p = character();
+	p.manifest.rig.animations[1].sources!.south!.keypoints = [pose(), lean];
+	const view = stowView(p);
+	const pair = jointPair(p.manifest, 'back', 'south', [DEFAULT_MOVE, 0], ['walk', 1])!;
+	const dx = Math.round(pair.target.at.x - pair.source.at.x);
+	// 0.65 of the neck's 10 px, where the neck would move 10 and the hips 0.
+	expect(dx).toBe(7);
+	expect(opaque(stowCell(view, 'south', 1).image!)).toEqual(
+		shifted(opaque(p.images.get(h('t'))!), 7, 0)
+	);
+});
+
+test('drawn stowed frames win; a frame without joints hides that facing of the move on a rig with joints', () => {
+	const p = character({ walkEast: [pose(), pose(3, 2, ['NECK'])] });
+	// A stowed frame drawn for walk south, frame 0 only.
+	p.manifest.items[1].stow!.layer.cells!.walk = { south: [h('d')] };
+	p.images.set(h('d'), makeImg(64, 64));
+	const view = stowView(p);
+	expect(variantOf(view).layers[0].cells!.walk!.south![0]).toBe(h('d'));
+	// East frame 1 has no neck and the rig has joints elsewhere: the whole east facing (and mirrored west) hides, never a
+	// mix of joint and outline frames, and never the outline. South, whose joints place it, still shows it.
+	expect(stowCell(view, 'south', 1).valid).toBe(true);
+	expect(stowCell(view, 'east', 0).valid).toBe(false);
+	expect(stowCell(view, 'east', 1).valid).toBe(false);
+	expect(stowCell(view, 'west', 1).valid).toBe(false);
+	const info = stowInfo(view).get('sword')!;
+	expect(info.cells).toEqual(['walk/south/1']);
+	expect(info.hidden).toEqual([{ clip: 'walk', direction: 'east' }]);
+	// The details and export notes name the same facing.
+	expect(stowReach(p, 'sword', { south: DEFAULT_MOVE, east: DEFAULT_MOVE }).hidden).toEqual(
+		info.hidden
+	);
+});
+
+test('the demo copy shows the stowed look per facing, and the notes name the facings it hides in (Cross punch)', async () => {
+	// The bundled demo (Adventurer copy's source) with a Standing move and a stowed look drawn south, east and north. Its
+	// rig has no joints; the body outline places the look in Cross punch south (the hilt over the shoulder, walkthrough
+	// 24) but not east or north, so only those facings hide, and stowReach (details, price) says exactly that.
+	const p = await loadFixture(
+		async (path) =>
+			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
+	);
+	const m = p.manifest;
+	m.rig.animations.unshift({
+		id: DEFAULT_MOVE,
+		cells: 1,
+		loop: true,
+		frames: [{ cell: 0, ms: 100 }]
+	} as Rig['animations'][number]);
+	for (const layer of m.items.find((it) => it.id === m.rig.baseItem)!.layers)
+		layer.cells![DEFAULT_MOVE] = Object.fromEntries(
+			Object.entries(layer.cells!.walk!).map(([dir, row]) => [dir, [row![0]]])
+		);
+	const look = makeImg(64, 64);
+	fill(look, 36, 8, 2, 32, BLADE);
+	const hash = await cellHash(look);
+	p.images.set(hash, look);
+	const owner = m.items.find((it) => it.id === 'sword_steel')!;
+	const planned = { south: DEFAULT_MOVE, east: DEFAULT_MOVE, north: DEFAULT_MOVE };
+	const reach = stowReach(p, owner.id, planned);
+	owner.stow = {
+		target: 'back',
+		layer: {
+			id: 'stow',
+			role: 'fg',
+			z: 0,
+			cells: { [DEFAULT_MOVE]: { south: [hash], east: [hash], north: [hash] } }
+		},
+		provenance: []
+	};
+	const view = stowView(p);
+	const variant = view.manifest.items.find((it) => it.id === 'sword_steel@stowed')!;
+	const shows = (clip: string) =>
+		m.rig.directions.some(({ id }) =>
+			Array.from({ length: m.rig.animations.find((a) => a.id === clip)!.cells }, (_, i) => i).some(
+				(i) => layerCell(view, variant.layers[0], clip, id, i).valid
+			)
+		);
+	expect(shows('cross-punch')).toBe(true);
+	expect(shows('walk')).toBe(true);
+	const hidden = stowInfo(view).get(owner.id)!.hidden;
+	expect(hidden.filter((h) => h.clip === 'cross-punch')).toEqual(
+		['east', 'north'].map((direction) => ({ clip: 'cross-punch', direction }))
+	);
+	expect(reach.hidden).toEqual(hidden);
+	// The export bakes the same: Cross punch south only.
+	const exported = (await materializeStow(p)).manifest.items.find((it) => it.id === variant.id)!;
+	const baked = exported.layers[0].cells!['cross-punch'] ?? {};
+	expect(baked.south?.some(Boolean)).toBe(true);
+	expect([...(baked.east ?? []), ...(baked.north ?? [])].some(Boolean)).toBe(false);
+});
+
+test('a lying State without joints hides the stowed look on a jointed rig, and says so before paying', () => {
+	const p = character();
+	const strip = makeImg(64, 64);
+	fill(strip, 8, 48, 48, 12, [180, 120, 90, 255]);
+	p.images.set(h('l'), strip);
+	p.manifest.rig.animations.push({
+		id: 'sleep',
+		kind: 'state',
+		cells: 1,
+		loop: true,
+		frames: [{ cell: 0, ms: 100 }]
+	} as Rig['animations'][number]);
+	p.manifest.items[0].layers[0].cells!.sleep = { south: [h('l')], east: [h('l')] };
+	const view = stowView(p);
+	for (const dir of ['south', 'east', 'west'] as const)
+		expect(stowCell(view, dir, 0, 'sleep').valid).toBe(false);
+	expect(stowInfo(view).get('sword')!.hidden).toEqual([
+		{ clip: 'sleep', direction: 'south' },
+		{ clip: 'sleep', direction: 'east' }
+	]);
+	expect(stowCell(view, 'south', 1).valid).toBe(true);
+	expect(stowReach(p, 'sword', { south: DEFAULT_MOVE, east: DEFAULT_MOVE })).toEqual({
+		hidden: [
+			{ clip: 'sleep', direction: 'south' },
+			{ clip: 'sleep', direction: 'east' }
+		],
+		approximate: []
+	});
+});
+
+test('a rig without joints (the demo copy) carries the stowed look in every move by the body outline', () => {
+	// Like "Adventurer copy": no rest view, no move keypoints, no anchors. Walk frame 1 draws the body 3 px right, 2 down.
+	const p = character();
+	delete p.manifest.rig.rest;
+	delete p.manifest.rig.animations[1].sources;
+	const body = makeImg(64, 64);
+	fill(body, 29, 14, 12, 48, [180, 120, 90, 255]);
+	p.images.set(h('c'), body);
+	p.manifest.items[0].layers[0].cells!.walk = { south: [h('b'), h('c')], east: [h('b'), h('c')] };
+	// Before paying: every move shows, walk approximately.
+	const look = p.manifest.items[1].stow!;
+	delete p.manifest.items[1].stow;
+	const planned = { south: DEFAULT_MOVE, east: DEFAULT_MOVE };
+	expect(stowReach(p, 'sword', planned)).toEqual({ hidden: [], approximate: ['walk'] });
+	const offer = stowOffer(p, 'sword');
+	expect('gens' in offer && offer.reach).toEqual({ hidden: [], approximate: ['walk'] });
+	// Drawn: the look moves with the body's outline, pixel for pixel, in every frame and facing.
+	p.manifest.items[1].stow = look;
+	const view = stowView(p);
+	const standing = opaque(p.images.get(h('t'))!);
+	expect(opaque(stowCell(view, 'south', 0).image!)).toEqual(standing);
+	expect(opaque(stowCell(view, 'south', 1).image!)).toEqual(shifted(standing, 3, 2));
+	expect(opaque(stowCell(view, 'east', 1).image!)).toEqual(shifted(standing, 3, 2));
+	expect(stowCell(view, 'west', 1).valid).toBe(true);
+	const info = stowInfo(view).get('sword')!;
+	expect(info.hidden).toEqual([]);
+	expect(Object.values(info.checks).every((list) => list?.includes('approximate'))).toBe(true);
+	expect(Object.keys(info.checks)).toHaveLength(4);
+	// An owner drawn for an earlier body cannot move: the price says it shows only in Standing.
+	p.manifest.items[1].baseHash = h('9');
+	expect(stowReach(p, 'sword', planned)).toEqual({
+		hidden: [
+			{ clip: 'walk', direction: 'south' },
+			{ clip: 'walk', direction: 'east' }
+		],
+		approximate: []
+	});
+});
+
+test('held slots get the target depth per facing in the view only: over from behind, under elsewhere', () => {
+	const p = character();
+	const view = stowView(p);
+	const slot = view.manifest.slots.find((s) => s.id === 'main_hand')!;
+	const layer = variantOf(view).layers[0];
+	expect(resolveZ(slot, layer, 'walk', 'north', 0)).toBe(95);
+	for (const dir of ['south', 'east', 'west'] as const)
+		expect(resolveZ(slot, layer, 'walk', dir, 0)).toBe(5);
+	// Hand art keeps its own depth; other slots are untouched.
+	const hand = view.manifest.items.find((it) => it.id === 'sword')!.layers[0];
+	expect(resolveZ(slot, hand, 'walk', 'north', 0)).toBe(hand.z);
+	expect(view.manifest.slots.find((s) => s.id === 'off_hand')).toBe(
+		p.manifest.slots.find((s) => s.id === 'off_hand')
+	);
+});
+
+test('nothing changes without a stowed look or outside a held slot', () => {
+	const plain = character();
+	delete plain.manifest.items[1].stow;
+	expect(stowView(plain)).toBe(plain);
+	const worn = character({ slot: 'head' });
+	expect(stowView(worn)).toBe(worn);
+});
+
+test('damaged stowed looks make no variant and never throw', () => {
+	// a target named like an Object.prototype member is unknown, not a crash
+	const odd = character();
+	odd.manifest.items[1].stow!.target = 'constructor' as never;
+	expect(stowView(odd)).toBe(odd);
+	expect(validStow(odd.manifest.items[1].stow)).toBe(false);
+	expect(validStow({ target: 'back', layer: [] })).toBe(false);
+	// A look saved before it had its own layer ID would resolve Undo history to the hand layer: left out instead.
+	expect(validStow({ target: 'back', layer: { id: 'main', role: 'stow_back', z: 0 } })).toBe(false);
+	expect(validStow(character().manifest.items[1].stow)).toBe(true);
+	// none of its images loaded: no empty variant omitted everywhere
+	const lost = character();
+	lost.images.delete(h('t'));
+	expect(stowView(lost)).toBe(lost);
+	// a missing layer adds nothing to the shared art walk
+	const bare = character().manifest.items[1];
+	bare.stow = { target: 'back' } as never;
+	expect(itemArtLayers(bare)).toEqual(bare.layers);
+});
+
+test('an unfitted owner shows only its drawn stowed cells and names every other move as hidden while stowed', () => {
+	const p = character();
+	p.manifest.items[1].unfitted = [];
+	const view = stowView(p);
+	expect(stowCell(view, 'south', 0).valid).toBe(false);
+	expect(stowCell(view, 'south', 0, DEFAULT_MOVE).valid).toBe(true);
+	expect(stowInfo(view).get('sword')!.hidden).toEqual(
+		expect.arrayContaining([
+			{ clip: 'walk', direction: 'south' },
+			{ clip: 'walk', direction: 'east' }
+		])
+	);
+});
+
+test('the stowed look recolors with the item, moved frames included', () => {
+	const p = character();
+	p.manifest.materials = [
+		{
+			id: 'blade',
+			owner: 'sword',
+			label: 'Blade',
+			ramp: ['#c8c8d2'],
+			variants: { red: ['#ff0000'] }
+		}
+	] as never;
+	p.manifest.items[1].materials = ['blade'];
+	const view = stowView(recolor(p, { blade: 'red' }));
+	const moved = stowCell(view, 'south', 1).image!;
+	const colors = new Set<string>();
+	for (let i = 0; i < moved.data.length; i += 4)
+		if (moved.data[i + 3]) colors.add(moved.data.slice(i, i + 3).join());
+	expect(colors.has('255,0,0')).toBe(true);
+	expect(colors.has(BLADE.slice(0, 3).join())).toBe(false);
+});
+
+/** The character with content hashes, as a saved project has them. */
+async function saved(p: Project): Promise<Project> {
+	const rename = new Map<string, Sha256>();
+	for (const [hash, image] of p.images) rename.set(hash, await cellHash(image));
+	const text = JSON.stringify(p.manifest).replace(
+		/sha256:[0-9a-z]{64}/g,
+		(hash) => rename.get(hash) ?? hash
+	);
+	return {
+		manifest: JSON.parse(text),
+		images: new Map([...p.images].map(([hash, image]) => [rename.get(hash)!, image]))
+	};
+}
+const manifestOf = (result: Awaited<ReturnType<typeof exportFiles>>) =>
+	JSON.parse(
+		new TextDecoder().decode(
+			result.entries.find(({ name }) => name.endsWith('manifest.json'))!.data as Uint8Array
+		)
+	) as Manifest;
+
+test('exports bake the stowed variant into ordinary cells and derived depth, and drop the saved field', async () => {
+	const full = await saved(character());
+	const baked = await materializeStow(full);
+	const row = variantOf(baked).layers[0].cells!.walk!.south!;
+	expect(row.every((hash) => typeof hash === 'string' && hash.startsWith('sha256:'))).toBe(true);
+	expect(row.every((hash) => baked.images.has(hash!))).toBe(true);
+	expect(baked.manifest.items.some((it) => it.stow)).toBe(false);
+	// No stowed art facing east: it hides facing east only, in every move, and the note names that facing.
+	const unsaved = character();
+	delete unsaved.manifest.items[1].stow!.layer.cells![DEFAULT_MOVE].east;
+	const p = await saved(unsaved);
+	const result = await exportFiles(p, { engines: ['phaser'], baked: false });
+	expect(result.errors).toEqual([]);
+	expect(result.warnings).toContainEqual(
+		expect.stringMatching(/^Sword: Hidden while stowed facing east in .*walk\.$/)
+	);
+	const m = manifestOf(result);
+	const sword = m.items.find((it) => it.name === 'Sword' && !it.variantOf)!;
+	const variant = m.items.find((it) => it.stowed)!;
+	expect(sword.stow).toBeUndefined();
+	expect(variant).toMatchObject({ id: `${sword.id}@stowed`, variantOf: sword.id, stowed: true });
+	expect(variant.layers[0].role).toBe('stow_back');
+	expect(variant.layers[0].sheets!.walk).toBeTruthy();
+	expect(m.slots.find((s) => s.id === sword.slot)!.zOverrides).toContainEqual({
+		layer: 'stow_back',
+		z: 95,
+		dir: 'north'
+	});
+	// Exported games hide the stowed variant where it has no frames, as any item: east only.
+	expect(m.export!.omissions).toContainEqual(
+		expect.objectContaining({
+			clip: 'walk',
+			direction: 'east',
+			items: expect.arrayContaining([variant.id])
+		})
+	);
+	expect(
+		m.export!.omissions?.some(
+			(row) => row.clip === 'walk' && row.direction === 'south' && row.items.includes(variant.id)
+		)
+	).toBe(false);
+	// The source project is unchanged.
+	expect(p.manifest.items[1].stow).toBeDefined();
+	// A stowed variant must belong to a shipped held item.
+	expect(validate(baked).filter((e) => e.includes('stowed'))).toEqual([]);
+	const orphan = {
+		...baked,
+		manifest: {
+			...baked.manifest,
+			items: baked.manifest.items.filter((it) => it.id !== 'sword')
+		}
+	};
+	expect(validate(orphan)).toContain('sword@stowed: invalid stowed variant');
+});
+
+test('Aseprite keeps the stowed look as a hidden layer; baked frames say they show the hand look', async () => {
+	const p = await saved(character());
+	const result = await exportFiles(p, { engines: ['aseprite'], baked: false });
+	expect(result.errors).toEqual([]);
+	const file = result.entries.find(({ name }) => name.endsWith('.aseprite'))!;
+	const { layers } = await readAseprite(file.data as Uint8Array);
+	const stowLayer = layers.find((layer) => layer.name.includes('@stowed'))!;
+	expect(stowLayer.visible).toBe(false);
+	expect(layers.find((layer) => layer.name.endsWith('.sword'))!.visible).toBe(true);
+	const flat = await exportFiles(p, { engines: ['generic'], baked: true });
+	expect(flat.warnings).toContain(
+		'Sword: Baked frames show it in hand; only layered exports can stow it.'
+	);
+});
+
+test('the shared art walk lists stowed look blobs; trimming moves trims them; copies to another body drop them', () => {
+	const p = character();
+	const sword = p.manifest.items[1];
+	expect(itemArtHashes(sword)).toEqual(expect.arrayContaining([h('s'), h('t')]));
+	expect([...artworkRefs(p.manifest)].map(([hash]) => hash)).toContain(h('t'));
+	const trimmed = structuredClone(sword);
+	retainItemMoves(trimmed, new Set(['walk']));
+	expect(trimmed.stow!.layer.cells).toEqual({});
+	const { item } = copyShell(p.manifest, sword, {}, p.manifest, []);
+	expect(item.stow).toBeUndefined();
+	expect(sword.stow).toBeDefined();
+});
+
+test('Studio stowed view: the look draws on the back, a held item without one is named as hidden while stowed', () => {
+	const p = character();
+	const a = buildPresentation(p);
+	const outfit = { body: 'base', main_hand: 'sword' };
+	const south = resolvePreview(a, { clip: DEFAULT_MOVE, direction: 'south' });
+	const inHand = renderPresentation(a, outfit, south);
+	const stowed = renderPresentation(a, outfit, south, undefined, undefined, undefined, true);
+	const at = (im: Img | null, x: number, y: number) => im && im.data[(y * im.w + x) * 4 + 3];
+	const frame = stowed.frame,
+		dx = frame.x - 32,
+		dy = frame.y - 60;
+	// The blade leaves the hand (27, 30) for the back (33, 20); mount occlusion recomposes with the same flag.
+	expect(at(inHand.image, 27 + dx, 30 + dy)).toBe(255);
+	expect(at(stowed.image, 33 + dx, 20 + dy)).toBe(255);
+	expect(stowed.composition?.stowed).toBe(true);
+	expect(stowed.stowHidden).toBeUndefined();
+	expect(inHand.stowHidden).toBeUndefined();
+	// Without a stowed look the sword hides while stowed, named for the notice, never as missing frames.
+	const bare = character();
+	delete bare.manifest.items[1].stow;
+	const b = buildPresentation(bare);
+	const hidden = renderPresentation(
+		b,
+		outfit,
+		resolvePreview(b, { clip: DEFAULT_MOVE, direction: 'south' }),
+		undefined,
+		undefined,
+		undefined,
+		true
+	);
+	expect(hidden.stowHidden?.map((item) => item.id)).toEqual(['sword']);
+	expect(hidden.hiddenItems).toEqual([]);
+	expect(holdsItem(p.manifest, outfit)).toBe(true);
+	expect(holdsItem(p.manifest, { body: 'base' })).toBe(false);
+	// An off-hand item alone offers Stow too.
+	const offHand = structuredClone(p.manifest);
+	offHand.items[1].slot = 'off_hand';
+	expect(holdsItem(offHand, { body: 'base', off_hand: 'sword' })).toBe(true);
+});
+
+test('a regenerated stowed look keeps the old cells of facings the new calls did not draw', () => {
+	const old = character().manifest.items[1].stow!;
+	old.checks = { east: ['small'] };
+	const receipt = (jobId: string, produced: string[]) =>
+		({ endpoint: '/edit-image-pro-flash', jobId, produced }) as unknown as Provenance;
+	old.provenance = [
+		receipt('south-old', [`${DEFAULT_MOVE}/south/0`]),
+		receipt('east-old', [`${DEFAULT_MOVE}/east/0`])
+	];
+	const next = receipt('south-new', [`${DEFAULT_MOVE}/south/0`]);
+	const fresh = {
+		...structuredClone(old),
+		layer: { ...old.layer, cells: { [DEFAULT_MOVE]: { south: [h('n')] } } },
+		checks: { south: ['side' as const] },
+		provenance: [next]
+	};
+	const merged = mergeStow(old, fresh, ['east']);
+	expect(merged.layer.cells).toEqual({ [DEFAULT_MOVE]: { south: [h('n')], east: [h('t')] } });
+	expect(merged.checks).toEqual({ south: ['side'], east: ['small'] });
+	// Earlier receipts stay for the recorded cost; the one whose facing was drawn again is replaced.
+	expect(merged.provenance).toEqual([
+		{ ...old.provenance[0], replaced: true },
+		old.provenance[1],
+		next
+	]);
+	// Nothing missing, or another canvas: the new look stands alone, every earlier receipt replaced.
+	const alone = mergeStow(old, fresh, []);
+	expect(alone.layer).toBe(fresh.layer);
+	expect(alone.provenance.map((r) => r.replaced)).toEqual([true, true, undefined]);
+	expect(
+		mergeStow(old, { ...fresh, layer: { ...fresh.layer, pivot: { x: 1, y: 1 } } }, ['east']).layer
+			.cells
+	).toEqual({ [DEFAULT_MOVE]: { south: [h('n')] } });
+	expect(mergeStow(undefined, fresh, ['east'])).toBe(fresh);
+	// Kept facings drawn from other held art keep the look flagged as drawn from earlier art until a full redraw.
+	const before = { dir: 'south' as const, cells: [h('o')] },
+		now = { dir: 'south' as const, cells: [h('s')] };
+	expect(mergeStow({ ...old, from: before }, { ...fresh, from: now }, ['east']).from).toEqual(
+		before
+	);
+	expect(mergeStow({ ...old, from: before }, { ...fresh, from: now }, []).from).toEqual(now);
+});
+
+test('a stowed look drawn from held art the item no longer has is flagged, and exports say so', async () => {
+	const p = character();
+	const sword = p.manifest.items[1];
+	expect(stowStale(p.manifest, sword)).toBe(false);
+	sword.stow!.from = { dir: 'south', cells: heldStanding(p.manifest, sword, 'south') };
+	expect(stowStale(p.manifest, sword)).toBe(false);
+	// The sword is redrawn (or repainted): its Standing art is another image now.
+	sword.layers[0].cells![DEFAULT_MOVE].south = [h('r')];
+	const redrawn = structuredClone(p.images.get(h('s'))!);
+	fill(redrawn, 30, 30, 1, 1, BLADE);
+	p.images.set(h('r'), redrawn);
+	expect(stowStale(p.manifest, sword)).toBe(true);
+	const result = await exportFiles(await saved(p), { engines: ['phaser'], baked: false });
+	expect(result.warnings).toContain(
+		'Sword: The stowed look was drawn from earlier art of the item.'
+	);
+});
+
+test('the reach Preview and Play frame by counts a stowed look that reaches past the hand art', () => {
+	const p = character();
+	const tall = structuredClone(p.images.get(h('t'))!);
+	fill(tall, 33, 2, 1, 1, BLADE);
+	p.images.set(h('t'), tall);
+	const stowed = reachFrame(p);
+	delete p.manifest.items[1].stow;
+	expect(stowed.y).toBeGreaterThan(reachFrame(p).y);
+});
+
+test('the Add stowed look button names why an item cannot be stowed instead of throwing', () => {
+	const p = character();
+	expect(stowOffer(p, 'base')).toEqual({
+		error: message('itemPane.stow.errors.notHeld', { name: 'Body', size: 64 })
+	});
+	// A frame height off Pro Flash's 4 px steps is padded, never refused; only one past 256 px stops.
+	const odd = character();
+	odd.manifest.rig.cell = { w: 64, h: 66 };
+	expect('gens' in stowOffer(odd, 'sword')).toBe(true);
+	odd.manifest.rig.cell = { w: 64, h: 260 };
+	expect(stowOffer(odd, 'sword')).toEqual({
+		error: message('itemPane.stow.errors.frameHeight', { name: 'Sword', size: 260 })
+	});
+	// An item made for an earlier body cannot follow this one: fit it first instead of paying for a Standing-only look.
+	const stale = character();
+	stale.manifest.items[1].baseHash = h('9');
+	expect(stowOffer(stale, 'sword')).toEqual({
+		error: message('itemPane.stow.errors.stale', { name: 'Sword', size: 64 })
+	});
+	const unfitted = character();
+	unfitted.manifest.items[1].unfitted = [];
+	expect(stowOffer(unfitted, 'sword')).toEqual({
+		error: message('itemPane.stow.errors.unfitted', { name: 'Sword', size: 64 })
+	});
+	const offer = stowOffer(p, 'sword');
+	expect('gens' in offer && offer.gens).toBeGreaterThan(0);
+	expect(offer).not.toHaveProperty('missing');
+	expect(stowOffer(p, 'gone')).toEqual({
+		error: message('itemPane.stow.errors.missing', { name: 'gone', size: 64 })
+	});
+	// A look missing a drawn facing offers to draw just that one, priced on its own.
+	delete p.manifest.items[1].stow!.layer.cells![DEFAULT_MOVE].east;
+	const partial = stowOffer(p, 'sword');
+	expect('gens' in partial && partial.missing).toEqual({
+		dirs: ['east'],
+		gens: expect.any(Number)
+	});
+	expect('gens' in partial && partial.missing!.gens).toBeGreaterThan(0);
+	// The details describe the saved look: hidden facing east, as Play shows it.
+	expect('gens' in partial && partial.reach.hidden).toEqual(
+		stowInfo(stowView(p)).get('sword')!.hidden
+	);
+	expect('gens' in partial && partial.reach.hidden.every((gap) => gap.direction === 'east')).toBe(
+		true
+	);
+});

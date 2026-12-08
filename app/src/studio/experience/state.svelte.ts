@@ -20,6 +20,10 @@ export const experience = $state({
 	playbackHeight: 0,
 	testMount: saved.show,
 	showEquippedItems: true,
+	/** Held items draw their stowed look (or hide without one) in Preview and Play. View state only: never saved, undone,
+	 *  synced or put in outfits or thumbnails; it stays on while no held item is equipped and applies again to the next, and
+	 *  turns off when another character opens. */
+	stowed: false,
 	mountLegs: saved.legs as MountLegMode,
 	/** The Riding pose per character ID; a character without one rides with Ride or Standing. */
 	ridingPoses: saved.poses,
@@ -80,7 +84,8 @@ export function experienceLayout(
 	width: number,
 	height: number,
 	panelReserved = panelIsOpen() || experience.panelClosing,
-	showPlayback = true
+	showPlayback = true,
+	playbackExtra = 0
 ) {
 	return layout(
 		width,
@@ -89,6 +94,12 @@ export function experienceLayout(
 		experience.mode === 'preview' ? experience.playbackHeight : 0,
 		panelReserved,
 		panelSettings.side,
-		showPlayback
+		showPlayback,
+		playbackExtra
 	);
+}
+
+/** The Stow toggle (R, the Stow buttons, and the hidden-items notice's Draw, which turns it off). */
+export function setStowed(on: boolean) {
+	experience.stowed = on;
 }

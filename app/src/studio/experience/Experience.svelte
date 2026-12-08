@@ -71,17 +71,20 @@
 		sharedZoom,
 		setMode,
 		setPanelOpen,
+		setStowed,
 		panelIsOpen,
 		experienceLayout,
 		type WorldMode
 	} from './state.svelte.ts';
 	import { panelSettings, watchPanelSettings } from './panelSettings.svelte.ts';
+	import { holdsItem } from './presentation.ts';
 	import { panelSwipe } from './panelSwipe.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
-	import { heroScale, placeWorld, slideStage } from './geometry.ts';
+	import { heroScale, placeWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
 	import {
 		ArrowLeft,
+		Backpack,
 		ChevronDown,
 		ChevronLeft,
 		ChevronRight,
@@ -145,6 +148,9 @@
 	const m = $derived(store.project?.manifest);
 	// The F shortcut belongs to a keyboard, so only a hovering pointer (a desktop mouse) gets the hint.
 	const hoverPointer = new MediaQuery('(hover: hover) and (pointer: fine)');
+	/** The Stow toggle shows only while a held item is equipped (experience.stowed is shared with Play). */
+	const stowable = $derived(!!view.project && holdsItem(view.project.manifest, view.items));
+	const stowLabel = $derived(t('liveViews.stow'));
 	const mountTitle = $derived(
 		experience.testMount ? t('toolbar.titleMountSettingsMounted') : t('toolbar.mountSettings')
 	);
@@ -271,10 +277,16 @@
 		['moves', 'experience.tabMoves'],
 		['states', 'experience.tabStates']
 	] as const);
-	const g = $derived(experienceLayout(viewportWidth, viewportHeight));
+	// Stow joins the playback bar while a held item is equipped, so the bar goes compact sooner rather than wrap.
+	const playbackExtra = $derived(stowable ? PLAYBACK_BUTTON : 0);
+	const g = $derived(
+		experienceLayout(viewportWidth, viewportHeight, undefined, undefined, playbackExtra)
+	);
 	let panelProgress = $state<number | null>(null);
 	let panelFit = $state.raw<{ open: typeof g; closed: typeof g }>();
-	const closedLayout = $derived(experienceLayout(viewportWidth, viewportHeight, false));
+	const closedLayout = $derived(
+		experienceLayout(viewportWidth, viewportHeight, false, undefined, playbackExtra)
+	);
 	const stageLayout = $derived(
 		panelProgress === null || g.panelOnly ? g : slideStage(g, closedLayout, panelProgress)
 	);
@@ -1278,6 +1290,19 @@
 							onclick={() => (ui.sheet = 'inspect')}><Grid2x2 size={16} /></button
 						>
 						{@render mountButton(false)}
+						{#if stowable}<button
+								class="bu-action playback-stow"
+								data-trail="playback.stow"
+								data-variant="quiet"
+								aria-label={stowLabel}
+								aria-pressed={experience.stowed}
+								aria-keyshortcuts="R"
+								title={hoverPointer.current
+									? t('liveViews.withShortcut', { action: stowLabel, key: 'R' })
+									: stowLabel}
+								onclick={() => setStowed(!experience.stowed)}
+								><Backpack size={16} aria-hidden="true" /></button
+							>{/if}
 						{#if problems}
 							{@const coverageLabel =
 								missing && !colorDrift

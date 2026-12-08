@@ -1,11 +1,14 @@
 import { expect, test } from 'vitest';
 import {
+	BACK_SHARE,
 	followAngle,
 	followDefault,
 	followInfo,
+	followJoint,
 	followMode,
 	followPixels,
 	followView,
+	jointPair,
 	materializeFollow
 } from '../../src/lib/compose/follow.ts';
 import { composeCell, layerCell, missingCells } from '../../src/lib/runtime/paperdoll.js';
@@ -648,4 +651,167 @@ test('follow notes name a renamed move by the ID the package ships', async () =>
 	const result = await exportFiles(p, { engines: ['phaser'], baked: false });
 	expect(result.errors).toEqual([]);
 	expect(result.warnings).toContain('Sword: Follows its joint in stride (approximate frames).');
+});
+
+test('the back slot, built in or copied, follows the back joint unless a category picks another', () => {
+	const back = SLOTS.find((s) => s.id === 'back')!;
+	expect(followJoint(back)).toBe('back');
+	expect(followJoint({ ...back, id: 'quiver', profile: 'back' })).toBe('back');
+	expect(followJoint({ ...back, id: 'quiver', profile: 'back', joint: 'neck' })).toBe('neck');
+	expect(followJoint(SLOTS.find((s) => s.id === 'neck'))).toBe('neck');
+});
+
+test('the back joint sits between the neck and the hip midpoint, from keypoints', () => {
+	// The neck leans 10 px right in walk frame 1 and the hips stay: the back point moves 0.65 of that.
+	const p = character({ walk1: { NECK: [42, 20] } });
+	const pair = jointPair(p.manifest, 'back', 'south', [DEFAULT_MOVE, 0], ['walk', 1])!;
+	const neck = jointPair(p.manifest, 'neck', 'south', [DEFAULT_MOVE, 0], ['walk', 1])!;
+	const hip = jointPair(p.manifest, 'hip', 'south', [DEFAULT_MOVE, 0], ['walk', 1])!;
+	const along = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+		x: a.x + BACK_SHARE * (b.x - a.x),
+		y: a.y + BACK_SHARE * (b.y - a.y)
+	});
+	expect(pair.source.at).toEqual(along(neck.source.at, hip.source.at));
+	expect(pair.target.at).toEqual(along(neck.target.at, hip.target.at));
+	expect(pair.target.at.x - pair.source.at.x).toBeCloseTo(3 + 10 * (1 - BACK_SHARE));
+});
+
+test('the back joint uses tracked neck and hip anchors only when both cells have both, never a mix', () => {
+	const p = character({ walk1: {} });
+	const track = (a: [number, number], b: [number, number]) => ({
+		[DEFAULT_MOVE]: { south: [a] },
+		walk: { south: [a, b] }
+	});
+	p.manifest.rig.anchors = { neck: track([32, 20], [42, 20]), hip: track([32, 40], [32, 40]) };
+	const tracked = jointPair(p.manifest, 'back', 'south', [DEFAULT_MOVE, 0], ['walk', 1])!;
+	// Tracked: the neck moved 10, the hips 0 (keypoints say both moved 3).
+	expect(tracked.target.at.x - tracked.source.at.x).toBeCloseTo(10 * (1 - BACK_SHARE));
+	// Without the hip track in the target cell, both cells read keypoints.
+	p.manifest.rig.anchors.hip!.walk!.south = [[32, 40]];
+	const observed = jointPair(p.manifest, 'back', 'south', [DEFAULT_MOVE, 0], ['walk', 1])!;
+	expect(observed.target.at.x - observed.source.at.x).toBeCloseTo(3);
+	// A mirrored facing reflects its source's tracked anchors, as other joints do.
+	p.manifest.rig.anchors = {
+		neck: {
+			[DEFAULT_MOVE]: { east: [[30, 20]] },
+			walk: {
+				east: [
+					[30, 20],
+					[36, 20]
+				]
+			}
+		},
+		hip: {
+			[DEFAULT_MOVE]: { east: [[30, 40]] },
+			walk: {
+				east: [
+					[30, 40],
+					[30, 40]
+				]
+			}
+		}
+	};
+	const west = jointPair(p.manifest, 'back', 'west', [DEFAULT_MOVE, 0], ['walk', 1])!;
+	expect(west.target.at.x - west.source.at.x).toBeCloseTo(-6 * (1 - BACK_SHARE));
+});
+
+test('without any joints, a cape follows the body outline, approximately; a held item still hides', () => {
+	// A rig like the bundled demo's copy: no rest view, no move keypoints, no anchors. Walk frame 1 draws the body 3 px
+	// right and 2 px down.
+	const strip = (p: Project) => {
+		delete p.manifest.rig.rest;
+		delete p.manifest.rig.animations[1].sources;
+		const shiftedBody = makeImg(64, 64);
+		fill(shiftedBody, 29, 14, 12, 48, [180, 120, 90, 255]);
+		p.images.set(h('c'), shiftedBody);
+		p.manifest.items[0].layers[0].cells!.walk = {
+			south: [h('b'), h('c')],
+			east: [h('b'), h('c')]
+		};
+		return p;
+	};
+	const p = strip(character({ slot: 'back' }));
+	const view = followView(p);
+	expect(opaque(cellOf(view, 'walk', 'south', 1).image!)).toEqual(
+		opaque(p.images.get(h('s'))!)
+			.map((at) => at.split(',').map(Number))
+			.map(([x, y]) => `${x + 3},${y + 2}`)
+			.sort()
+	);
+	expect(opaque(cellOf(view, 'walk', 'south', 0).image!)).toEqual(opaque(p.images.get(h('s'))!));
+	expect(followInfo(view).get('sword')!.cells).toEqual([
+		'walk/south/0',
+		'walk/south/1',
+		'walk/east/0',
+		'walk/east/1'
+	]);
+	// A held item turns with its forearm, which the outline cannot give: it keeps hiding there.
+	const held = followView(strip(character()));
+	expect(cellOf(held, 'walk', 'south', 1).valid).toBe(false);
+	expect(followInfo(held).get('sword')).toBeUndefined();
+});
+
+test('a cape hides in a State without joints, and on a rig with joints elsewhere, instead of following the outline', () => {
+	// A one-cell lying State (an older State without joint fitting): the body is a strip at the canvas bottom, so the
+	// outline's top row would move the cape far off the back.
+	const lying = (p: Project) => {
+		const strip = makeImg(64, 64);
+		fill(strip, 8, 48, 48, 12, [180, 120, 90, 255]);
+		p.images.set(h('l'), strip);
+		p.manifest.rig.animations.push({
+			id: 'sleep',
+			kind: 'state',
+			cells: 1,
+			loop: true,
+			frames: [{ cell: 0, ms: 100 }]
+		} as Rig['animations'][number]);
+		p.manifest.items[0].layers[0].cells!.sleep = { south: [h('l')], east: [h('l')] };
+		return p;
+	};
+	const jointed = followView(lying(character({ slot: 'back' })));
+	for (const dir of ['south', 'east', 'west'] as const)
+		expect(cellOf(jointed, 'sleep', dir, 0).valid).toBe(false);
+	expect(
+		followInfo(jointed)
+			.get('sword')!
+			.cells.some((k) => k.startsWith('sleep/'))
+	).toBe(false);
+	// Even a rig without any joints keeps a State hidden.
+	const bare = lying(character({ slot: 'back' }));
+	delete bare.manifest.rig.rest;
+	delete bare.manifest.rig.animations[1].sources;
+	const view = followView(bare);
+	expect(cellOf(view, 'sleep', 'south', 0).valid).toBe(false);
+	expect(cellOf(view, 'walk', 'south', 1).valid).toBe(true);
+});
+
+test('the back joint uses the one hip it has, and hides without any', () => {
+	// The Standing rest view lost its right hip (stored keypoint sets of moves are complete or ignored).
+	const p = character({ walk1: { NECK: [42, 20] } });
+	const rest = p.manifest.rig.rest!.south!;
+	const without = (labels: string[]) =>
+		(rest.keypoints = rest.keypoints!.filter((q) => !labels.includes(q.label)));
+	without(['RIGHT HIP']);
+	const one = jointPair(p.manifest, 'back', 'south', [DEFAULT_MOVE, 0], ['walk', 1])!;
+	// Neck 32 -> 45, the hips' middle 34 (left hip alone) -> 35.
+	expect(one.target.at.x - one.source.at.x).toBeCloseTo(13 * (1 - BACK_SHARE) + BACK_SHARE);
+	without(['LEFT HIP']);
+	expect(jointPair(p.manifest, 'back', 'south', [DEFAULT_MOVE, 0], ['walk', 1])).toBeUndefined();
+});
+
+test('a cape in the back slot moves with the back joint, not the neck', () => {
+	const p = character({ slot: 'back', walk1: { NECK: [42, 20] } });
+	const view = followView(p);
+	const standing = opaque(p.images.get(h('s'))!);
+	const moved = opaque(cellOf(view, 'walk', 'south', 1).image!);
+	const pair = jointPair(p.manifest, 'back', 'south', [DEFAULT_MOVE, 0], ['walk', 1])!;
+	const dx = Math.round(pair.target.at.x - pair.source.at.x),
+		dy = Math.round(pair.target.at.y - pair.source.at.y);
+	expect(dx).toBe(10);
+	expect(moved).toEqual(
+		standing
+			.map((at) => at.split(',').map(Number))
+			.map(([x, y]) => `${x + dx},${y + dy}`)
+			.sort()
+	);
 });

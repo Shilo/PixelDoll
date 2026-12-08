@@ -295,7 +295,7 @@ test('slot depths, overrides and hide/clip references must be valid', () => {
 	for (const message of [
 		'slot depth must be a finite integer',
 		'background depth must be a finite integer',
-		'zOverrides[0] layer must be fg or bg',
+		'zOverrides[0] layer must be fg, bg or a stow role',
 		'zOverrides[0] depth must be a finite integer',
 		'zOverrides[0] has unknown direction up',
 		'zOverrides[0] has unknown move fly',

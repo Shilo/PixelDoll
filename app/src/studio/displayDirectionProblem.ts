@@ -6,8 +6,15 @@ import { DIRECTIONS, type DirectionName } from '../lib/rig/rig.ts';
 import { displayDirection } from './displayDirection.ts';
 import { displayMove } from './displayMove.ts';
 
-export function formatList(names: readonly string[]): string {
-	return new Intl.ListFormat(getLocale() || 'en', { type: 'unit', style: 'short' }).format(names);
+/** A short list ("a, b"), or with `and` ("a, b and c") where it reads as a sentence. */
+export function formatList(
+	names: readonly string[],
+	type: 'unit' | 'conjunction' = 'unit'
+): string {
+	return new Intl.ListFormat(getLocale() || 'en', {
+		type,
+		style: type === 'unit' ? 'short' : 'long'
+	}).format(names);
 }
 
 export function displayDirectionList(ids: readonly DirectionName[]): string {

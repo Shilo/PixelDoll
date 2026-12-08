@@ -602,6 +602,7 @@
 		"followJoint": {
 			"head": "머리 따라가기",
 			"neck": "목 따라가기",
+			"back": "등 따라가기",
 			"hand_r": "오른손 따라가기",
 			"hand_l": "왼손 따라가기",
 			"hip": "허리 따라가기",
@@ -734,7 +735,58 @@
 		"backward": "뒤로",
 		"makeFor": "{move} 동작용 만들기",
 		"hideWhenWorn": "{name} 착용 중에는 선택한 아이템이 가려져요.",
-		"showWholeUnder": "아래의 {slot} 전체 표시"
+		"showWholeUnder": "아래의 {slot} 전체 표시",
+		"stow": {
+			"section": "집어넣은 모습",
+			"hint": "캐릭터가 아이템을 넣어 둘 때 등에 납도한 모습이에요(집어넣기, R).",
+			"hidden": "납도하면 숨김",
+			"hiddenHelp": "납도 모습이 없으면 아이템을 넣어 둘 때 이 아이템이 사라져요.",
+			"add": "납도 모습 추가",
+			"redraw": "다시 그리기",
+			"drawMissing": "빠진 방향 그리기",
+			"retrySave": "다시 저장",
+			"unsaved": "이 납도 모습은 그려졌지만 저장되지 않았어요. PixelDoll을 닫을 때까지 여기에 남아 있고, 다시 저장하는 것은 무료예요.",
+			"remove": "삭제",
+			"drawing": "그리는 중",
+			"drawingHelp": "납도 모습을 그리는 중이에요. 활동에서 요청을 볼 수 있어요.",
+			"needsLook": "확인 필요",
+			"stale": "이전 그림으로 그려짐",
+			"staleHelp": "이 모습을 그린 뒤 {name}이(가) 바뀌었어요. 맞추려면 다시 그리세요.",
+			"checksNote": "표시된 방향도 그대로 보입니다. 다시 그려서 재시도하세요.",
+			"hiddenIn": "납도하면 {moves}에서 숨겨져요.",
+			"hiddenFacing": "납도하면 {moves}의 {directions} 방향에서 숨겨져요.",
+			"approximate": "{moves}에서는 대략적인 위치예요. 리그에 관절이 없어서 몸의 윤곽으로 배치해요.",
+			"missing": "그려지지 않음",
+			"preview": "{name} 납도, {direction} 방향",
+			"edit": "납도 모습 편집, {direction} 방향",
+			"purchase": "{name} 납도 모습",
+			"partial": "일부 방향을 그리지 못했어요: {directions}. 그 방향에서는 납도하면 아이템이 숨겨져요. 다시 시도하려면 빠진 방향 그리기를 사용하세요.",
+			"keptEarlier": "일부 방향을 다시 그리지 못했어요: {directions}. 이전 그림을 그대로 두었어요.",
+			"historyAdd": "{name}에 납도 모습 추가",
+			"historyRedraw": "{name}의 납도 모습 다시 그리기",
+			"historyRemove": "{name}에서 납도 모습 제거",
+			"checks": {
+				"side": "반대쪽 어깨",
+				"detached": "떨어진 부분",
+				"small": "매우 작음",
+				"length": "길이가 다름",
+				"palette": "색이 다름"
+			},
+			"errors": {
+				"notHeld": "손에 드는 아이템만 넣어 둘 수 있어요.",
+				"frameHeight": "납도 모습에는 최대 256 px의 프레임 높이가 필요해요. 현재 {size} px이에요.",
+				"tooWide": "이 캐릭터는 납도 모습을 넣기에 너무 넓어요.",
+				"noArt": "{name}에 납도 모습을 넣으려면 먼저 서기 그림이 필요해요.",
+				"unfitted": "{name}은(는) 다른 캐릭터용으로 그려진 그대로 착용 중이라 여기서는 납도 모습을 넣을 수 없어요.",
+				"stale": "{name}은(는) 다른 몸에 맞게 만들어졌어요. 먼저 맞춤을 확인하세요.",
+				"changed": "이 아이템이나 캐릭터가 바뀌었습니다. 가격을 다시 확인하세요.",
+				"nothingDrawn": "PixelLab에서 쓸 수 있는 납도 모습을 돌려주지 않았어요. 저장된 것이 없어요.",
+				"saveChanged": "저장하는 동안 이 아이템이 바뀌었습니다. 다시 시도하세요.",
+				"missing": "이 아이템은 더 이상 없습니다.",
+				"artChanged": "납도 모습을 그리는 동안 {name}이(가) 바뀌어서 저장하지 않았어요. 아이템을 확인한 뒤 다시 저장하거나 다시 그리세요.",
+				"characterChanged": "그리기 전에 열린 캐릭터가 바뀌었습니다. 비용은 들지 않았습니다. 아이템을 다시 열어 가격을 확인하세요."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "새 캐릭터",
@@ -852,6 +904,7 @@
 		"joints": {
 			"head": "머리",
 			"neck": "목",
+			"back": "등",
 			"hand_r": "오른손",
 			"hand_l": "왼손",
 			"hip": "허리",
@@ -1138,7 +1191,9 @@
 			"legsPose": "이 포즈에서는 다리를 가릴 수 없어요.",
 			"legsUnavailable": "다리를 가릴 수 없어요. 탈것 설정을 열어 주세요.",
 			"mountViewMissing": "개방형 안장에 해당 방향({direction})의 이미지가 없어 탈것이 표시되지 않아요.",
-			"mountHeight": "개방형 안장을 사용하려면 캐릭터가 서 있을 때 높이가 8~256px여야 해요."
+			"mountHeight": "개방형 안장을 사용하려면 캐릭터가 서 있을 때 높이가 8~256px여야 해요.",
+			"hiddenWhileStowed": "납도하면 숨김: {names}",
+			"takeOut": "꺼내기"
 		}
 	},
 	"zoomControls": {
@@ -1160,6 +1215,7 @@
 		"couldNotCheckNamedFrames": "{names}의 프레임을 확인할 수 없습니다. {reason}",
 		"couldNotCheckSeveralFrames": "{names}의 프레임을 확인할 수 없습니다.",
 		"copyMissingOneMove": "{move} 동작의 일부 프레임에는 아이템이 표시되지 않아요.",
+		"copyNoStowedLook": "납도 모습은 복사되지 않아서, 여기서는 아이템을 넣어 둔 동안 표시되지 않아요.",
 		"copyMissingFrames": "{moves} 동작의 일부 프레임에는 아이템이 표시되지 않아요.",
 		"restoreFailed": "{name} 복구 실패: {reason}",
 		"restoreFinishFailed": "{name} 복구를 완료할 수 없습니다. {reason}",
@@ -1467,6 +1523,14 @@
 				"other": "{item} 쪽에 {view} 프레임 {count}개 중 {missing}개가 빠져 있어요"
 			},
 			"noFrames": "{item} 쪽에 {views} 프레임이 없어요",
+			"stowBaked": "아이템 {item}: 합쳐진 프레임에서는 손에 든 모습으로 보여요. 등에 넣기는 레이어 내보내기에서만 돼요",
+			"stowHidden": "아이템 {item}: 동작 {moves}에서는 등에 넣으면 표시되지 않아요",
+			"stowHiddenFacing": "아이템 {item}: 동작 {moves}의 방향 {directions}에서는 등에 넣으면 표시되지 않아요",
+			"stowCheck": "아이템 {item}: 방향 {directions}에서 등에 넣은 모습을 확인해야 해요",
+			"stowStale": "아이템 {item}: 등에 넣은 모습이 이전 그림으로 그려졌어요",
+			"stowFollowedCheck": {
+				"other": "아이템 {item}: 등에 넣은 프레임 {count}개를 확인해야 해요"
+			},
 			"followed": "아이템 {item}: 동작 {moves}에서 관절을 따라감(대략적인 프레임)",
 			"followedCheck": {
 				"other": "아이템 {item}: 관절을 따라간 프레임 {count}개를 확인해야 해요"
@@ -1527,6 +1591,7 @@
 			"missingEquipment": "{outfit}: 빠진 장비를 제외했어요({slots}).",
 			"bodyReferences": "빠진 몸체 참조 이미지는 편집 가능한 사본에서 제외했어요.",
 			"itemReferences": "{item}: 빠진 참조 이미지는 편집 가능한 사본에서 제외했어요.",
+			"stowDropped": "{item}: 손상된 등에 넣은 모습을 제외했어요.",
 			"skippedSources": "일부 소스 이미지를 포함하지 못했어요.",
 			"rpgNoWalk": "RPG Maker: 걷기 동작이 없어서 시트가 제자리에 서 있어요. 걷기 동작을 추가해 애니메이션을 넣으세요.",
 			"rpgWalkViews": {
@@ -1622,6 +1687,7 @@
 			"semiAlpha": "부분적으로 투명한 가장자리를 픽셀 아트 투명도로 변환했어요.",
 			"upscaledBase": "서 있는 그림이 {scale}배 확대된 것 같습니다. 그대로 유지됩니다. 여기서 만든 아이템은 픽셀이 더 많이 들고 픽셀 크기가 섞이며 색상 교체도 덜 깔끔합니다. 가능하면 원본 1x 이미지를 가져오세요.",
 			"detailsDropped": "저장된 캐릭터 정보 일부가 손상되어 제외했어요. 필요하면 자세 리그를 다시 설정하세요.",
+			"stowDropped": "등에 넣은 모습이 손상되어 제외했어요. 다시 만들기 전까지 그 아이템은 등에 넣으면 표시되지 않아요.",
 			"historyDropped": "편집 기록 일부를 유지할 수 없었어요. 일부 원본 이미지를 복원하지 못할 수 있어요.",
 			"compressedBase": "서 있는 그림이 압축되거나 다시 조정된 것 같습니다. 많은 색이 한 번만 쓰였습니다. 그대로 가져오지만, 여기서 만든 아이템은 잘라내기, 색 변경, 정렬이 더 어렵습니다. 가능하면 원본을 가져오세요.",
 			"stateMovesLeftOut": "“{state}” 상태의 동작은 제외됐어요. 이 상태는 다른 캐릭터 크기나 카메라 뷰를 사용해요. 별도의 캐릭터로 가져오세요.",
@@ -2278,7 +2344,8 @@
 		"cancelSaveFailed": "취소를 저장할 수 없었어요. 이 탭은 요청을 보내지 않지만, 다른 탭이나 새로고침 후에는 보내질 수 있어요.",
 		"titleItemViews": {
 			"other": "{item}: {move}, 뷰 {count}개"
-		}
+		},
+		"titleStowCall": "{name} 집어넣은 모습: 요청 {index}/{total}"
 	},
 	"genCard": {
 		"retryKey": "다시 생성에는 이 디자인의 색상에서 측정한 {color} 배경을 사용해요",
@@ -4035,8 +4102,9 @@
 		"hintTopDown": "WASD 또는 클릭을 길게 눌러 이동",
 		"hintSide": "A/D 또는 클릭을 길게 눌러 이동, W로 점프",
 		"hintTouch": "드래그해서 이동",
-		"stageTopDown": "캐릭터 테스트 월드예요. WASD, 화살표 키, 클릭 또는 드래그로 이동하고 Shift로 질주해요. 오른쪽 클릭이나 E로 공격하고, 스페이스로 점프하고, F로 타거나 내려요. 1, 2, 3 키로 보기를 바꿔요.",
-		"stageSide": "사이드 스크롤러 테스트 월드예요. A/D, 좌우 화살표 키, 클릭 또는 드래그로 이동하고 Shift로 질주해요. 오른쪽 클릭이나 E로 공격하고, 스페이스, W 또는 위쪽 화살표 키로 점프하고, F로 타거나 내려요. 1, 2, 3 키로 보기를 바꿔요."
+		"stageTopDown": "캐릭터 테스트 월드예요. WASD, 화살표 키, 클릭 또는 드래그로 이동하고 Shift로 질주해요. 오른쪽 클릭이나 E로 공격하고, 스페이스로 점프하고, F로 타거나 내리고, R로 집어넣어요. 1, 2, 3 키로 보기를 바꿔요.",
+		"stageSide": "사이드 스크롤러 테스트 월드예요. A/D, 좌우 화살표 키, 클릭 또는 드래그로 이동하고 Shift로 질주해요. 오른쪽 클릭이나 E로 공격하고, 스페이스, W 또는 위쪽 화살표 키로 점프하고, F로 타거나 내리고, R로 집어넣어요. 1, 2, 3 키로 보기를 바꿔요.",
+		"stow": "집어넣기"
 	},
 	"search": {
 		"placeholder": "검색 ({total})",

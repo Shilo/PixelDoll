@@ -39,7 +39,7 @@ import { splitBase } from '../lib/dress/regions.ts';
 import { retainSlotDirections } from '../lib/items/slots.ts';
 import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/relocate.ts';
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
-import { experience, setPanelOpen } from './experience/state.svelte.ts';
+import { experience, setPanelOpen, setStowed } from './experience/state.svelte.ts';
 import {
 	deriveMaterials,
 	randomOutfit,
@@ -72,6 +72,8 @@ import {
 	ProjectNotFoundError,
 	readStoredImage,
 	repointItem,
+	saveItem,
+	withItem,
 	type BeforeWrite,
 	type DressedRecord,
 	type StoredProject
@@ -95,6 +97,7 @@ import { incompatibleKind } from '../lib/store/incompatible.ts';
 import { lookArtworkRefs } from '../lib/store/backup-looks.ts';
 import { artworkRefs } from '../lib/store/workspace.ts';
 import { sameClipName } from './clipName.ts';
+import { stowArtVersion } from './stowOffer.ts';
 import {
 	CURRENT_OUTFIT_ID,
 	savedCharacterExportId,
@@ -107,6 +110,7 @@ import type {
 	CellKey,
 	DirectionName,
 	Item,
+	ItemStow,
 	Manifest,
 	Preset,
 	Project,
@@ -1455,6 +1459,8 @@ export async function openProject(
 				m.rig.animations.find((a) => a.id === 'walk') ??
 				m.rig.animations[0]
 			).id;
+		// Stow is a view of the open character: another one opens with its weapons in hand.
+		if (switched) setStowed(false);
 		if (switched || release) {
 			releaseCharacterView?.();
 			releaseCharacterView = release;
@@ -4055,6 +4061,69 @@ export async function matchItemPalette(
 	await refreshSaved(projectId, request);
 }
 
+/** Save a held item's stowed look (`stow`, a function of the saved one, or none to remove it) with its new cell images
+ *  as one undoable item edit. The rest of the item is taken as saved now, so a rename made while it was generating
+ *  stays. With `drawnFrom` (stowArtVersion when the look was ordered), a look drawn from art that has changed since is
+ *  refused. */
+export async function saveStowedLook(
+	projectId: string,
+	itemId: string,
+	stow: ItemStow | undefined | ((saved: ItemStow | undefined) => ItemStow),
+	images: Map<Sha256, Img>,
+	label: Message,
+	drawnFrom?: string
+) {
+	const request = openRequest;
+	await flushSave();
+	await withItemStep(projectId, itemId, label, async (beforeWrite) => {
+		const { rec } = await loadProject(projectId);
+		const item = rec.manifest.items.find((entry) => entry.id === itemId);
+		if (!item)
+			throw new LocalizedError(
+				'This item or move no longer exists.',
+				'fixFrames.errors.targetGone'
+			);
+		// Only the held art it was drawn from must be as read; a rename, an exportId or a stowed look edit meanwhile is kept
+		// (a function merges the look with the saved one, read here).
+		if (drawnFrom !== undefined && stowArtVersion(rec.manifest, item) !== drawnFrom)
+			throw new LocalizedError(
+				'This item changed while its stowed look was drawing.',
+				'itemPane.stow.errors.artChanged',
+				{ name: item.name }
+			);
+		const version = (m: Manifest, entry: Item | undefined) =>
+			stableStringify([stowArtVersion(m, entry), entry?.stow]);
+		const read = version(rec.manifest, item);
+		const look = typeof stow === 'function' ? stow(item.stow) : stow;
+		const next: Item = { ...item };
+		if (look) next.stow = look;
+		else delete next.stow;
+		const blobs = await pngBlobs(images);
+		await beforeWrite({ before: rec, after: withItem(rec, next) }, blobs);
+		await saveItem(
+			projectId,
+			next,
+			images,
+			[],
+			(current) => {
+				if (
+					version(
+						current.manifest,
+						current.manifest.items.find((entry) => entry.id === itemId)
+					) !== read
+				)
+					throw new LocalizedError(
+						'This item changed while saving. Try again.',
+						'itemPane.stow.errors.saveChanged'
+					);
+			},
+			undefined,
+			blobs
+		);
+	});
+	await refreshSaved(projectId, request);
+}
+
 // ---------- Fix frames ----------
 export const frames = $state<{ item: string; anim: string; back?: 'item' | 'clip' }>({
 	item: '',
@@ -4984,6 +5053,8 @@ function announceSharedKeep(entry: SharedItem, item: Item, openedDemoCopy = fals
 		{ name: item.name, sourceName: entry.sourceName, size: pixelSize(sourceFrame) }
 	);
 	const notices = openedDemoCopy ? [message('state.openedDemoCopy'), status] : [status];
+	// A stowed look stays with the body it was drawn on (copies drop it).
+	if (entry.item.stow) notices.push(message('state.copyNoStowedLook'));
 	if (doc.id === projectId && store.project) {
 		const manifest = store.project.manifest;
 		const gaps = missingMoves(manifest, item);

@@ -7,7 +7,10 @@
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
 	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
-	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
+	import { experience, characters, setStowed, sharedZoom, type WorldMode } from './state.svelte.ts';
+	import { followView } from '../../lib/compose/follow.ts';
+	import { stowView } from '../../lib/compose/stow.ts';
+	import { openStowedLook } from '../stowLook.svelte.ts';
 	import type { Ground, RenderOptions } from './ground.ts';
 	import { MOTION, WORLDS, worldArt } from './config.ts';
 	import {
@@ -23,10 +26,13 @@
 		type Layout,
 		liveFeetY,
 		liveFrame,
+		liveNoteRoom,
+		liveNotesBeside,
 		liveRoom,
 		placeWorld,
 		ringRadius
 	} from './geometry.ts';
+	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
 	import { ArrowBigUp, LoaderCircle } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
@@ -86,6 +92,7 @@
 		roleCandidates,
 		withDerivedClips,
 		renderPresentation,
+		holdsItem,
 		liveActionFallback,
 		advancePlayback,
 		livePlaybackDelta,
@@ -94,6 +101,7 @@
 		type Presentation
 	} from './presentation.ts';
 	import { displayLoadingItems, displayPresentationNotice } from './displayPresentation.ts';
+	import { formatList } from '../displayDirectionProblem.ts';
 	import {
 		IDLE,
 		Joystick,
@@ -154,8 +162,19 @@
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
 	const previewItems = $derived(emptySlot ? { ...view.items, [emptySlot]: null } : view.items);
+	/** The Stow toggle shows only while a held item is equipped, and not in a try-on comparison, which always composes the
+	 *  hand look; the flag itself stays (experience.stowed). */
+	const stowable = $derived(
+		!!view.project &&
+			holdsItem(view.project.manifest, view.items) &&
+			!(fitting && 'project' in fitting)
+	);
 	let note = $state('');
 	let liveHidden = $state.raw<LiveHidden>(null);
+	/** Held items the stowed view hides (no stowed look, or none in this view), named with a Take out action, and the first
+	 *  without a look at all, which the note offers to add one to (its item details, where the price shows). */
+	let stowNote = $state('');
+	let stowAdd = $state('');
 	let host: HTMLDivElement,
 		canvas: HTMLCanvasElement,
 		floor: HTMLCanvasElement,
@@ -189,12 +208,15 @@
 	const actions = new LiveActions();
 	// The last input that pressed the stage: touch shows thumb buttons, a mouse the icon bar.
 	let touchInput = $state(matchMedia('(pointer: coarse)').matches);
-	// Share the bottom edge with the live controls when there is room for readable text beside them.
-	const noteRoom = $derived(stageRoom - (touchInput ? 204 : 196));
-	const notesAboveControls = $derived(noteRoom < 80);
 	const liveView = $derived(experience.mode !== 'preview');
-	const touchControlsHeight =
-		MOTION.actions.stick.base + MOTION.actions.gap + MOTION.actions.buttons.jump.size;
+	// The touch cluster shrinks on stages too short for it, so it stays below the header and the view tabs.
+	const clusterScale = $derived(actionScale(place.stage.b - place.stage.t));
+	// Share the bottom edge with the live controls when there is room for readable text beside them.
+	const noteRoom = $derived(liveNoteRoom(stageRoom, touchInput, stowable, clusterScale));
+	const notesAboveControls = $derived(
+		!liveNotesBeside(stageRoom, touchInput, stowable, clusterScale)
+	);
+	const touchControlsHeight = $derived(actionBox(scaledActions(clusterScale)).height);
 	// Mouse travel: a left press sets a floor destination; while right is held the cursor only aims.
 	let destination: Vector | null = null,
 		mouse = { left: false, right: false },
@@ -353,7 +375,16 @@
 		const project = view.project;
 		return new Map(
 			(availability?.directions ?? []).map((direction) => {
-				const frame = project ? paintedFrame(project, view.items, direction) : null;
+				const stowed = experience.stowed;
+				const frame = project
+					? paintedFrame(
+							stowed ? stowView(followView(project)) : project,
+							view.items,
+							direction,
+							undefined,
+							stowed
+						)
+					: null;
 				const origin = grounding?.facings.get(direction);
 				return [
 					direction,
@@ -458,6 +489,8 @@
 		attackNote = '';
 		attackNoteUntil = 0;
 		note = '';
+		stowNote = '';
+		stowAdd = '';
 		missing = null;
 		liveHidden = null;
 		hasMoved = false;
@@ -563,9 +596,12 @@
 		stick = next;
 	}
 	/** An attack along the travel or facing, repeating while the Attack button is held. */
+	function attack(source: string, aim: () => Vector) {
+		actions.hold(source, aim);
+	}
 	function attackButton() {
 		if (!playing()) return;
-		actions.hold('button', keyAim);
+		attack('button', keyAim);
 		playAudioCue('press');
 	}
 	/** The touch Attack stick: attacks at once along the facing, then wherever the stick points while it is held. */
@@ -577,7 +613,7 @@
 		touchInput = true;
 		stickAim = { x: snapshot.value.x, y: -snapshot.value.y };
 		if (!playing()) return;
-		if (!actions.holds('stick')) actions.hold('stick', () => stickAim);
+		if (!actions.holds('stick')) attack('stick', () => stickAim);
 		if (starting) playAudioCue('press');
 	}
 	/** F and the Mount action, in every view; the live views mount only on the floor. */
@@ -623,9 +659,12 @@
 		} else if (k === 'f') {
 			e.preventDefault();
 			if (!e.repeat) toggleMount();
+		} else if (k === 'r' && stowable) {
+			e.preventDefault();
+			if (!e.repeat) setStowed(!experience.stowed);
 		} else if (k === 'e' && experience.mode !== 'preview') {
 			e.preventDefault();
-			if (!e.repeat) actions.hold('key', keyAim);
+			if (!e.repeat) attack('key', keyAim);
 		} else if (!e.repeat && k === ' ' && experience.mode === 'preview') {
 			e.preventDefault();
 			if (!(fitting && 'project' in fitting)) ui.playing = !ui.playing;
@@ -739,7 +778,7 @@
 			if (right) {
 				menuClaim = 'held';
 				menuUsed = false;
-				actions.hold('mouse', mouseAim);
+				attack('mouse', mouseAim);
 			} else {
 				// A menu still to come opens on this release; one already suppressed on the press is done.
 				menuClaim = menuUsed ? 'none' : 'released';
@@ -1028,10 +1067,18 @@
 		) => {
 			const p = resolvePreview(a, { clip: ui.anim, direction }),
 				cell = p.kind === 'animation' ? playing : p.cell,
-				key = JSON.stringify([p.kind, p.clip, cell, previewItems, doc.rev]);
+				key = JSON.stringify([p.kind, p.clip, cell, previewItems, doc.rev, experience.stowed]);
 			const cached = companions.get(direction);
 			if (cached?.key === key && cached.availability === a) return cached;
-			const result = renderPresentation(a, previewItems, p, cell),
+			const result = renderPresentation(
+					a,
+					previewItems,
+					p,
+					cell,
+					undefined,
+					undefined,
+					experience.stowed
+				),
 				image = result.image;
 			let canvas = cached?.canvas ?? null;
 			if (image) {
@@ -1440,6 +1487,8 @@
 							? `${choice.sequence.clip} ${choice.sequence.direction}`
 							: `missing ${choice.failure.kind === 'no-direction' ? (choice.failure.direction ?? '') : ''}`;
 					if ('sequence' in choice) {
+						// Attacking draws the weapon: Stow turns off and stays off, only when an attack plays (intent.md).
+						if (experience.stowed) setStowed(false);
 						actions.start(choice.sequence, choice.sector);
 						attackNote = '';
 						attackNoteUntil = 0;
@@ -1677,13 +1726,22 @@
 					cell,
 					previewItems,
 					doc.rev,
+					experience.stowed,
 					fitting?.direction,
 					lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
 				]);
 				if (lastProject !== a || nextKey !== renderKey || fitting !== paintedFitting) {
 					paintedFitting = fitting;
 					paintedProject = undefined;
-					imageCache = renderPresentation(a, previewItems, p, cell, undefined, lower);
+					imageCache = renderPresentation(
+						a,
+						previewItems,
+						p,
+						cell,
+						undefined,
+						lower,
+						experience.stowed
+					);
 					if (fittingPose) {
 						const candidate = fittingPose.project.manifest.items.find(
 							(entry) => entry.id === fittingPose.item
@@ -1736,6 +1794,8 @@
 								frame
 							),
 							hiddenItems: [],
+							// The comparison composes unstowed, so no item is hidden by Stow here.
+							stowHidden: [],
 							loadingItems: []
 						};
 					} else if (fitting && 'layer' in fitting && fitting.layer && imageCache.image)
@@ -1771,6 +1831,17 @@
 					live && p.clip
 						? [...new Set((result?.hiddenItems ?? []).map((item) => item.variantOf ?? item.id))]
 						: [];
+				const stowedAway = [...new Set((result?.stowHidden ?? []).map((item) => item.name))];
+				const nextStowNote = stowedAway.length
+					? t('worldStage.notice.hiddenWhileStowed', {
+							count: stowedAway.length,
+							names: formatList(stowedAway)
+						})
+					: '';
+				if (nextStowNote !== stowNote) stowNote = nextStowNote;
+				const nextStowAdd =
+					(stowedAway.length && result?.stowHidden?.find((item) => !item.stow)?.id) || '';
+				if (nextStowAdd !== stowAdd) stowAdd = nextStowAdd;
 				const hidden = nextLiveHidden(liveHidden, {
 					live,
 					moving: !!loco,
@@ -2192,7 +2263,7 @@
 </div>
 <!-- One bottom-anchored stack: the movement hint always sits above the fallback note, whatever the note wraps to.
      In Preview it also clears the playback bar, whose top is --playback-top. -->
-{#if mountIssue || hint || liveView || loadingNote || rendererWarning || note || doc.error}<div
+{#if mountIssue || hint || liveView || loadingNote || rendererWarning || note || stowNote || doc.error}<div
 		class={['world-notes', { 'live-world-notes': liveView }]}
 		style:bottom={!liveView && experience.playbackHeight
 			? 'max(calc(var(--stage-bottom) + 16px), calc(100% - var(--playback-top) + 8px))'
@@ -2233,6 +2304,21 @@
 				{note}
 			</p>
 		{/if}
+		{#if stowNote}<div class="world-fit world-stowed">
+				<p class="world-coverage world-live-note" role="status">{stowNote}</p>
+				<button
+					class="bu-action btn sm"
+					data-variant="outline"
+					data-trail="worldStage.drawStowed"
+					onclick={() => setStowed(false)}>{t('worldStage.notice.takeOut')}</button
+				>
+				{#if stowAdd}<button
+						class="bu-action btn sm"
+						data-variant="outline"
+						data-trail="worldStage.addStowedLook"
+						onclick={() => openStowedLook(stowAdd)}>{t('itemPane.stow.add')}</button
+					>{/if}
+			</div>{/if}
 		{#if liveView && liveHidden}<div class="world-fit">
 				<MissingItemsFit clip={liveHidden.clip} items={liveHidden.items} variant="button" />
 			</div>{/if}
@@ -2258,6 +2344,9 @@
 			lifted={stick.lifted}
 			mounted={experience.testMount}
 			sprinting={sprintOn}
+			{stowable}
+			stowed={experience.stowed}
+			scale={clusterScale}
 			onattack={attackButton}
 			onattackrelease={() => actions.release('button')}
 			onstick={attackStick}
@@ -2269,6 +2358,10 @@
 			}}
 			onmount={() => {
 				if (toggleMount()) playAudioCue('press');
+			}}
+			onstow={() => {
+				setStowed(!experience.stowed);
+				playAudioCue('press');
 			}}
 		/>{/key}
 {/if}
@@ -2286,6 +2379,9 @@
 		position: absolute;
 		left: var(--edge);
 		bottom: clamp(8px, calc(100% - 64px), var(--live-notes-clearance, 16px));
+	}
+	.world-stowed {
+		align-items: center;
 	}
 	.world-document-error {
 		color: var(--bu-danger);

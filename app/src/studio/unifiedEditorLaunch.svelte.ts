@@ -9,6 +9,7 @@ import {
 	withCarriedEditorArtwork
 } from '../lib/frames/editor.ts';
 import { animationJointBaseline } from '../lib/frames/unified-joints.ts';
+import { standingMove } from '../lib/equipment/refit.ts';
 import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 import { prepareStandingRevision } from '../lib/rig/standing-revision.ts';
 import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
@@ -270,6 +271,25 @@ export function clipEditIntent(
 	return firstUnifiedClipFrame(
 		project,
 		{ projectId: doc.id, itemId, clip: clipId, facing: view?.facing, occurrence, tool },
+		store.exportRecord
+	);
+}
+
+/** The open character's frame holding a held item's stowed look in one drawn facing (Standing, cell 0), opened on that
+ *  look's layer. */
+export function stowEditIntent(itemId: string, facing: DirectionName) {
+	const project = store.project;
+	if (!project || doc.loading) return;
+	const m = project.manifest;
+	const clip = standingMove(m, facing);
+	const item = m.items.find(({ id }) => id === itemId);
+	const occurrence =
+		m.rig.animations.find(({ id }) => id === clip)?.frames.findIndex(({ cell }) => cell === 0) ??
+		-1;
+	if (!clip || occurrence < 0 || !item?.stow?.layer.cells?.[clip]?.[facing]?.[0]) return;
+	return unifiedFrameLaunchIntent(
+		project,
+		{ projectId: doc.id, itemId, clip, facing, occurrence, tool: 'pencil', layerId: 'stow' },
 		store.exportRecord
 	);
 }

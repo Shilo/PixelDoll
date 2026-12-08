@@ -26,10 +26,15 @@
 	);
 	const width = $derived((still?.image?.w ?? 0) * scale);
 	const height = $derived(Math.max(0, groundRow * scale * style.compression));
+	const backingWidth = $derived(Math.ceil(width * ui.dpr)),
+		backingHeight = $derived(Math.ceil(height * ui.dpr));
 	let canvas: HTMLCanvasElement;
 	$effect(() => {
+		// Size and draw together: a resize clears the canvas, and a still published by another effect in the same flush
+		// would otherwise be drawn before a template attribute resize that wipes it.
+		canvas.width = backingWidth;
+		canvas.height = backingHeight;
 		const context = canvas.getContext('2d')!;
-		context.clearRect(0, 0, canvas.width, canvas.height);
 		if (!REFLECTION.enabled || !REFLECTION.selection || !source) return;
 		context.setTransform(ui.dpr, 0, 0, ui.dpr, 0, 0);
 		drawReflection(context, source, { x: 0, y: -groundRow * scale, scale, groundRow }, style);
@@ -40,10 +45,8 @@
 	bind:this={canvas}
 	class="cast-reflection"
 	aria-hidden="true"
-	width={Math.ceil(width * ui.dpr)}
-	height={Math.ceil(height * ui.dpr)}
-	style:width="{Math.ceil(width * ui.dpr) / ui.dpr}px"
-	style:height="{Math.ceil(height * ui.dpr) / ui.dpr}px"
+	style:width="{backingWidth / ui.dpr}px"
+	style:height="{backingHeight / ui.dpr}px"
 	style:left="{(size - width) / 2}px"
 	style:top="{floor}px"
 ></canvas>

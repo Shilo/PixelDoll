@@ -207,21 +207,26 @@ export function attackFacing(candidates, aim, current, side = false) {
  * How playing a role's pick continues from the clip playing now, as Play mode's clock does. A gait that keeps its clip
  * and whether it is moving keeps its progress through a turn (turn); one that starts or stops moving on the same clip
  * starts over (restart). `moving` is what to remember for the next call: true for walk and run, false for idle, null
- * for other roles.
+ * for other roles. `draw`: an attack takes stowed items back out first (setStowed(false)), as Play mode does.
  * @param {string} role
  * @param {string} clip the pick's clip
  * @param {string | null | undefined} playing the clip playing now
  * @param {boolean | null | undefined} movingNow what the last call returned as `moving`
  */
 export function roleStep(role, clip, playing, movingNow) {
-	if (
-		!Object.hasOwn(ROLE_RULES, role) ||
-		ROLE_RULES[/** @type {keyof typeof ROLE_RULES} */ (role)] !== 'gait'
-	)
-		return { turn: false, restart: false, moving: null };
+	const rule = Object.hasOwn(ROLE_RULES, role)
+		? ROLE_RULES[/** @type {keyof typeof ROLE_RULES} */ (role)]
+		: undefined;
+	if (rule !== 'gait')
+		return { turn: false, restart: false, moving: null, draw: rule === 'attack' };
 	const moving = role !== 'idle';
 	const same = clip === playing && typeof movingNow === 'boolean';
-	return { turn: same && moving === movingNow, restart: same && moving !== movingNow, moving };
+	return {
+		turn: same && moving === movingNow,
+		restart: same && moving !== movingNow,
+		moving,
+		draw: false
+	};
 }
 
 /** A role request's direction as text, for messages. @param {unknown} direction */

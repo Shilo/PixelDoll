@@ -70,9 +70,13 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	).toThrow();
 	expect(projection.bounds).toEqual({ w: 68, h: 64, x: 34, y: 56 });
 	expect(projection.session.frames).toHaveLength(3);
-	expect(projection.session.layers.find(({ name }) => name === 'Other hat · main')?.visible).toBe(
-		false
-	);
+	// A layer drawn on both sides of the body (z 8 in walk frame 1) has a row per side, each named by its side.
+	expect(
+		projection.session.layers.filter(({ name }) => name?.startsWith('Other hat · main'))
+	).toEqual([
+		expect.objectContaining({ name: 'Other hat · main · behind', visible: false }),
+		expect.objectContaining({ name: 'Other hat · main · front', visible: false })
+	]);
 	expect(() =>
 		projectUnifiedEditor(project, intent, { maxBytes: projection.memory.estimatedPeakBytes - 1 })
 	).toThrow();
@@ -323,4 +327,51 @@ test('targets the equipment layer on a frame without equipment artwork and denie
 	});
 	expect(projection.session.policy?.writable?.(missing)).toBe(false);
 	expect(projection.session.policy?.moveGroup?.(missing)).toEqual([]);
+});
+
+test('names the depth rows of a stowed look apart: over the body from behind, under it elsewhere', async () => {
+	const { manifest, images } = await equipmentFixture();
+	const [body, hat] = manifest.items;
+	const bodyHash = body.layers[0].cells!.rest.south![0]!;
+	const look = makeImg(64, 64);
+	look.data.set([200, 10, 10, 255], (30 * 64 + 30) * 4);
+	const lookHash = await cellHash(look);
+	images.set(lookHash, look);
+	manifest.rig.directions = [{ id: 'south' }, { id: 'north' }];
+	body.layers[0].cells!.rest.north = [bodyHash];
+	hat.stow = {
+		target: 'back',
+		layer: {
+			id: 'stow',
+			role: 'stow_back',
+			z: 0,
+			cells: { rest: { south: [lookHash], north: [lookHash] } }
+		},
+		provenance: []
+	};
+	const { session } = projectUnifiedEditor(
+		{ manifest, images },
+		{
+			projectId: 'rig-stow-rows',
+			itemId: 'hat',
+			clip: 'rest',
+			facing: 'south',
+			occurrence: 0,
+			tool: 'pencil',
+			layerId: 'stow'
+		},
+		{
+			layerName: (item, layer, depth) =>
+				[item.name, layer.id === 'stow' ? 'Stowed look' : layer.id, depth]
+					.filter(Boolean)
+					.join(' · ')
+		}
+	);
+	// One row per depth the look draws at (the editor's layer order is global), never two rows with one name.
+	const names = session.layers.map(({ name }) => name);
+	expect(new Set(names).size).toBe(names.length);
+	expect(names.filter((name) => name?.includes('Stowed look'))).toEqual([
+		'hat · Stowed look · behind',
+		'hat · Stowed look · front'
+	]);
 });

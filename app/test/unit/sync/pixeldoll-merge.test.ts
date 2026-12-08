@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { encodePngBytes } from '../../../src/lib/image/pngraw.ts';
+import { makeImg } from '../../../src/lib/image/png.ts';
+import { cellHash } from '../../../src/lib/rig/rig.ts';
 import type { DressedRecord, StoredProject } from '../../../src/lib/store/project.ts';
 import { Engine } from '../../../src/lib/sync/core/engine.ts';
 import { MemoryStore } from '../../../src/lib/sync/core/store.ts';
@@ -148,4 +150,32 @@ test('characters created on two devices with the same Export ID both keep it and
 		for (const record of ['rig-knight-a', 'rig-knight-b'])
 			expect((library.records.get(record) as StoredProject).manifest.exportId).toBe('knight');
 	expect(b.library.records).toEqual(a.library.records);
+});
+
+test("a stowed look drawn on one device merges with another device's move and brings its artwork", async () => {
+	const { a, b, id } = await devices();
+	const look = makeImg(64, 64);
+	look.data.set([90, 60, 30, 255], (30 * 64 + 34) * 4);
+	const hash = await cellHash(look);
+	a.library.blobs.set(hash.slice('sha256:'.length), await encodePngBytes(look));
+	const stowed = structuredClone(a.library.records.get(id)) as StoredProject;
+	stowed.manifest.items.find((item) => item.id === 'hat')!.stow = {
+		target: 'back',
+		layer: { id: 'stow', role: 'stow_back', z: 130, cells: { rest: { south: [hash] } } },
+		provenance: []
+	};
+	a.library.records.set(id, stowed);
+	const moved = structuredClone(b.library.records.get(id)) as StoredProject;
+	moved.manifest.rig.animations.push({ ...moved.manifest.rig.animations[0], id: 'walk' });
+	const body = moved.manifest.items.find((item) => item.id === moved.manifest.rig.baseItem)!;
+	body.layers[0].cells!.walk = body.layers[0].cells!.rest;
+	b.library.records.set(id, moved);
+	expect(await a.engine.sync()).toBe('synced');
+	expect(await b.engine.sync()).toBe('synced');
+	const merged = b.library.records.get(id) as StoredProject;
+	expect(merged.manifest.items.find((item) => item.id === 'hat')!.stow!.layer.cells).toEqual({
+		rest: { south: [hash] }
+	});
+	expect(merged.manifest.rig.animations.map((clip) => clip.id)).toEqual(['rest', 'walk']);
+	expect(b.library.blobs.has(hash.slice('sha256:'.length))).toBe(true);
 });

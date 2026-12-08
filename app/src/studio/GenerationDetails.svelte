@@ -4,6 +4,7 @@
 	import {
 		cameraMessage,
 		generationDetails,
+		itemReceipts,
 		recordedCost,
 		seedOf,
 		toolOf,
@@ -24,7 +25,7 @@
 		part?: 'all' | 'about';
 	} = $props();
 	const g = $derived(generationDetails(m, it));
-	const prov = $derived(it.provenance ?? []);
+	const prov = $derived(itemReceipts(it));
 	let copied = $state<'prompt' | 'json' | null>(null),
 		copyFailed = $state(false);
 	const when = (iso: string) => {

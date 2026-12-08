@@ -74,10 +74,11 @@ function paletteGrid(game, m, item, layer, anim, part, variants) {
   return key;
 }
 
-/** The palette grids an outfit draws: its shown items (tucked variants included), every move and action fragment. */
+/** The palette grids an outfit draws: its shown items (tucked and stowed variants included), every move and action
+ *  fragment. */
 function prepareColors(game, m, preset) {
-  const { items, variants } = resolvePreset(m, preset);
-  for (const item of shownItems(m, equipped(m, items))) if (recolorable(item)) for (const layer of item.layers) for (const a of m.rig.animations) {
+  const { items, variants } = resolvePreset(m, preset), on = equipped(m, items);
+  for (const item of new Set([...shownItems(m, on), ...shownItems(m, on, true)])) if (recolorable(item)) for (const layer of item.layers) for (const a of m.rig.animations) {
     paletteGrid(game, m, item, layer, a.id, null, variants);
     for (const part of ['lower', 'upper']) if (ownValue(layer.actionSheets?.[part], a.id)) paletteGrid(game, m, item, layer, a.id, part, variants);
   }
@@ -234,6 +235,7 @@ export class Paperdoll {
     this.anim = null; this.dir = null; this.elapsed = 0; this.stamp = -1;
     this.action = null;
     this.layerActions = false;
+    this.stowed = false;
     this.placed = [];
     this.drawn = null;
     this.version = 0;
@@ -332,6 +334,7 @@ export class Paperdoll {
     const pick = this.resolveRole(role, dir);
     if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(dir));
     const step = roleStep(role, pick.clip, this.anim, this.roleMoving);
+    if (step.draw && this.stowed) this.setStowed(false);
     if (step.turn && !restart && pick.direction !== this.dir) {
       this.cancelAction();
       this.setDirection(pick.direction);
@@ -357,7 +360,7 @@ export class Paperdoll {
     const move = this.m.rig.animations.find((a) => a.id === anim);
     const walk = this.walkCell();
     return !!(move && walk && walk.direction === dir && available(this.m, move).some((d) => d.id === dir) &&
-      canExportLayerAction(this.m, this.equipped, walk.clip, dir, anim));
+      canExportLayerAction(this.m, this.equipped, walk.clip, dir, anim, this.stowed));
   }
   playAction(anim, dir) {
     const move = this.m.rig.animations.find((a) => a.id === anim);
@@ -388,19 +391,23 @@ export class Paperdoll {
 
   setVariants(variants) { this.variants = { ...variants }; this.version++; this.sync(); }
 
+  /** On: held items draw their stowed looks (or hide when they have none). Equipment changes keep it. */
+  setStowed(on) { this.stowed = !!on; this.version++; this.checkActionOutfit(); this.sync(); }
+  isStowed() { return this.stowed; }
+
   checkActionOutfit() {
     const action = this.action;
     if (action?.layered && action.lower)
-      action.layered = canExportLayerAction(this.m, this.equipped, action.lower.clip, action.dir, action.move.id);
+      action.layered = canExportLayerAction(this.m, this.equipped, action.lower.clip, action.dir, action.move.id, this.stowed);
   }
 
   /** The item drawn in a slot now: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
-   *  exists, and nothing while another worn item hides the slot or the playing clip and facing leave the item out
+   *  exists, "<item>@stowed" for a held item while stowed, and nothing while another worn item hides the slot or the playing clip and facing leave the item out
    *  (export.omissions). */
   shown(slot) {
     const action = this.action;
-    const on = equipped(this.m, exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir));
-    return hiddenSlots(this.m, on).has(slot) ? undefined : shownItems(this.m, on).find((item) => item.slot === slot)?.id;
+    const on = equipped(this.m, exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir, this.stowed));
+    return hiddenSlots(this.m, on).has(slot) ? undefined : shownItems(this.m, on, this.stowed).find((item) => item.slot === slot)?.id;
   }
 
   frameIndex(direction, cell, cells) {
@@ -429,10 +436,10 @@ export class Paperdoll {
     };
     // A whole-body action needs no gait; a layered one was only allowed with one.
     if (action)
-      for (const draw of exportedActionDraws(this.m, this.equipped, pose, action.lower, action.layered))
+      for (const draw of exportedActionDraws(this.m, this.equipped, pose, action.lower, action.layered, this.stowed))
         show(draw.item, draw.layer, draw.clip, draw.part, draw.direction, draw.cell, draw.point);
     else if (cell !== null)
-      for (const draw of exportedDraws(this.m, this.equipped, this.anim, this.dir, cell))
+      for (const draw of exportedDraws(this.m, this.equipped, this.anim, this.dir, cell, this.stowed))
         if (draw.layer) show(draw.item, draw.layer, this.anim, null, this.dir, cell, { x: 0, y: 0 });
     this.placed = placed;
   }
@@ -592,6 +599,9 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
   applyPreset(preset: Preset | string): void;
   setVariants(variants: Record<string, string | null>): void;
   setActionLayering(enabled: boolean): void;
+  /** On: held items draw their stowed looks (or hide when they have none). Off by default; equipment changes keep it. */
+  setStowed(on: boolean): void;
+  isStowed(): boolean;
   canLayerAction(anim: string, dir: string): boolean;
   playAction(anim: string, dir: string): 'layered' | 'full';
   cancelAction(): void;
@@ -602,7 +612,7 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
 `;
 
 export const phaserAeRuntime = {
-	revision: 19,
+	revision: 20,
 	files: [
 		{ name: 'paperdoll.js', data: PAPERDOLL_AE_JS },
 		{ name: 'paperdoll.d.ts', data: PAPERDOLL_AE_DTS },
@@ -697,6 +707,7 @@ load in enter() would belong to whatever scene is current then. A clip started w
 Read doll.completed for a once-only move that has ended.
 Switch outfits with doll.applyPreset(outfitId) (an id from manifest.json's presets, or a preset object); it replaces the equipped items and the color selections, so call setVariants after it to keep custom colors. Unknown outfit IDs throw without changing the doll.
 Call setActionLayering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments (manifest.actionLayers). canLayerAction(move, direction) checks the whole action set and equipped gear. Invalid playAction calls throw without changing playback. playAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running; a full action also plays on a doll with no move yet. Read actionPlaying for completion. Calling play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
+doll.setStowed(true) puts held items away: each draws its stowed look (on the back) or hides when it has none. doll.isStowed() reads it; it starts off and equipment changes keep it. Attacks played with playRole take held items back out first (setStowed(false)), as Play mode does. play and playAction leave it to your game: an attack played with them while stowed swings empty handed with the weapon on the back.
 
 play(anim, dir) preserves an active clip's progress, starts changed moves/directions at the beginning and replays a completed once-only clip. Pass true as the third argument to restart explicitly.
 doll.setDirection(dir) turns the active move (e.g. an aimed attack) while keeping its frame, time, loop position and completion. The current direction is a no-op; an unavailable direction or no active move throws before changing state.

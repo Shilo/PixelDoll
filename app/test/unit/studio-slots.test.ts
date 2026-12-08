@@ -134,12 +134,15 @@ test('every slot has its own drawing: built-ins their profile, custom slots a sa
 	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '' });
 	expect(iconOf(m, key)).toBe('gem');
 	expect(() => setIcon(m, 'back', 'star')).toThrow();
-	// Moves with: a worn category's joint is stored only where it differs from its anchor.
+	// Moves with: a worn category's joint is stored only where it differs from its default, the back joint for a back
+	// copy (its anchor stays the neck).
 	const wings = () => m.slots.find((s) => s.id === key)!;
 	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '', joint: 'head' });
 	expect(wings().joint).toBe('head');
 	expect(wings().anchor).toBe('neck');
 	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '', joint: 'neck' });
+	expect(wings().joint).toBe('neck');
+	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '', joint: 'back' });
 	expect(wings().joint).toBeUndefined();
 });
 

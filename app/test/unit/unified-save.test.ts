@@ -6,11 +6,12 @@ import {
 	type UnifiedRasterEdit
 } from '../../src/lib/frames/unified-save.ts';
 import { restoreFrameEdit } from '../../src/lib/frames/restore-frame-edit.ts';
+import { restoreOriginals } from '../../src/lib/frames/fix.ts';
 import { projectUnifiedEditor } from '../../src/lib/frames/unified-projection.ts';
 import { unifiedDraftBinding, unifiedDraftStore } from '../../src/lib/frames/unified-draft.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
-import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { baseHashOf, cellHash, storedCellHashes, type Sha256 } from '../../src/lib/rig/rig.ts';
 import { validateBodyFitting } from '../../src/lib/store/body-fitting-archive.ts';
 import * as db from '../../src/lib/store/db.ts';
 import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
@@ -470,4 +471,85 @@ test('keeps pending fitting after editing carried gear and replays its changed b
 			images: new Map([...currentImages, ...gear.images])
 		})
 	).toEqual(current.bodyFitting);
+});
+
+test('edits a stowed look as its own layer of the Standing frame, apart from the hand art and its history', async () => {
+	const { manifest, images } = await equipmentFixture();
+	const hat = manifest.items[1];
+	const handHash = hat.layers[0].cells!.rest.south![0]!;
+	const look = makeImg(64, 64);
+	look.data.set([200, 10, 10, 255], (30 * 64 + 30) * 4);
+	const lookHash = await cellHash(look);
+	images.set(lookHash, look);
+	hat.stow = {
+		target: 'back',
+		layer: { id: 'stow', role: 'stow_back', z: 130, cells: { rest: { south: [lookHash] } } },
+		checks: { south: ['small'], east: ['side'] },
+		provenance: []
+	};
+	const record: StoredProject = {
+		id: 'rig-unified-stow',
+		manifest,
+		origin: 'studio',
+		savedAt: '2026-12-07T00:00:00.000Z'
+	};
+	await db.updateCharacter(record.id, await pngBlobs(images as Map<Sha256, Img>), () => record);
+
+	// Opened on the look, it is the target and shows; the item's hand art starts hidden.
+	const { session } = projectUnifiedEditor(
+		{ manifest: record.manifest, images },
+		{
+			projectId: record.id,
+			itemId: 'hat',
+			clip: 'rest',
+			facing: 'south',
+			occurrence: 0,
+			tool: 'pencil',
+			layerId: 'stow'
+		}
+	);
+	const stowKey = JSON.stringify(['hat', 'stow', 5]);
+	expect(session.target?.layer).toBe(stowKey);
+	const visible = Object.fromEntries(session.layers.map(({ key, visible }) => [key, visible]));
+	expect(visible[stowKey]).toBe(true);
+	expect(visible[JSON.stringify(['hat', 'main', 130])]).toBe(false);
+
+	const edited = structuredClone(look);
+	edited.data.set([10, 200, 10, 255], (31 * 64 + 30) * 4);
+	const saved = await publishUnifiedFrameEdit(
+		record,
+		images,
+		[
+			{
+				itemId: 'hat',
+				clip: 'rest',
+				facing: 'south',
+				cell: 0,
+				pieces: new Map([
+					['main', images.get(handHash)!],
+					['stow', edited]
+				])
+			}
+		],
+		'stow-save'
+	);
+	if (saved.status !== 'applied')
+		throw new Error(saved.status, { cause: saved.status === 'conflict' ? saved.cause : undefined });
+	const current = (await db.get<StoredProject>('projects', record.id))!;
+	const savedHat = current.manifest.items[1];
+	const editedHash = await cellHash(edited);
+	expect(savedHat.layers[0].cells!.rest.south).toEqual([handHash]);
+	expect(savedHat.stow!.layer.cells!.rest.south).toEqual([editedHash]);
+	// The edited facing's checks are run again (a hat cannot be checked as held art, so its stale flags go); the
+	// other facing keeps its own.
+	expect(savedHat.stow!.checks).toEqual({ east: ['side'] });
+	expect(savedHat.frameEdits![0].frames[0].layers).toEqual([
+		{ id: 'main', before: handHash, after: handHash },
+		{ id: 'stow', before: lookHash, after: editedHash }
+	]);
+	// Restoring originals puts the look back without touching the hand layer.
+	const restored = restoreOriginals(current.manifest, savedHat)!;
+	expect(restored.item.stow!.layer.cells!.rest.south).toEqual([lookHash]);
+	expect(restored.item.layers[0].cells!.rest.south).toEqual([handHash]);
+	expect(restored.writes).toContainEqual({ layer: 'stow', hash: lookHash });
 });

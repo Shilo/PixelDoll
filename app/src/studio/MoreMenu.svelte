@@ -12,7 +12,8 @@
 	import { repository } from '../lib/repository.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { popoverFocus } from './experience/focus.ts';
-	import { experience } from './experience/state.svelte.ts';
+	import { experience, setStowed } from './experience/state.svelte.ts';
+	import { holdsItem } from './experience/presentation.ts';
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { showTipsAgain, tipsEnabled } from './tips/tips.svelte.ts';
 	import DemoCopyRow from './DemoCopyRow.svelte';
@@ -34,7 +35,7 @@
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
 	import { cloudSyncNeedsAttention } from './cloudSyncAttention.svelte.ts';
-	import { ui, doc, store, undo, redo } from './state.svelte.ts';
+	import { ui, doc, store, undo, redo, view } from './state.svelte.ts';
 	import {
 		Archive,
 		MonitorDown,
@@ -54,6 +55,7 @@
 		Download,
 		Grid2x2,
 		PawPrint,
+		Backpack,
 		Shirt
 	} from './icons.ts';
 
@@ -174,6 +176,17 @@
 				><PawPrint size={18} /><span class="row-name"
 					>{openerLabel(t('toolbar.mountSettings'))}</span
 				><SurfaceChevron /></button
+			>{/if}
+		<!-- Compact Preview bars move Stow here. A try-on comparison always shows the hand look, so Stow is not offered there. -->
+		{#if studio && !activeItemVariationComparison() && experience.mode === 'preview' && view.project && holdsItem(view.project.manifest, view.items)}<button
+				class="row bu-action mobile-stow"
+				data-trail="more.stow"
+				data-variant="quiet"
+				aria-pressed={experience.stowed}
+				onclick={() => {
+					closeOptions();
+					setStowed(!experience.stowed);
+				}}><Backpack size={18} /><span class="row-name">{t('liveViews.stow')}</span></button
 			>{/if}
 		{#if studio}<hr class={{ 'mobile-sep': !doc.id.startsWith('fixture:') }} />{/if}
 		<button

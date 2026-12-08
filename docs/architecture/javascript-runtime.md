@@ -108,7 +108,8 @@ Item-only thumbnails and inspector frames call `composeCell` with a project view
 that item and its layer-union frame. Other equipment is intentionally excluded, but depth overrides,
 mirroring, owner-local images and pixel composition are not reimplemented. `compareDraws(manifest)`
 owns the total layer ordering, including equal-depth ties; `drawList` and Aseprite's editable
-all-layer stack both use it. Aseprite gets first-outfit visibility from `drawList`. Phaser and
+all-layer stack both use it. Equal depth and slot break by role (`bg`, then `fg`, then any other role such as
+`stow_back`), then item id, so the order stays total. Aseprite gets first-outfit visibility from `drawList`. Phaser and
 GDevelop assign renderer ranks from the returned draw-list order instead of creation-order ties
 or a second depth sort. Change ordering in the canonical comparator, not in these adapters.
 
@@ -181,6 +182,7 @@ implement those same decisions in their host language; changing JavaScript does 
 | Read the facing shown                        | `direction` (JavaScript), `dir` (Phaser, Phaser AE, GDevelop)                                          | `dir`                                                         | `Direction`                                                     |
 | Change one slot                              | `equip(slot, item)`                                                                                    | `equip(slot, item)`                                           | `Equip(slot, item)`                                             |
 | Apply complete outfit                        | `applyPreset(idOrObject)`                                                                              | `set_preset(id)`                                              | `ApplyPreset(id)`                                               |
+| Stow held items (default off)                | `setStowed(on)` (truthy or falsy, like `setActionLayering`), `isStowed()`                              | `set_stowed(on)`, `is_stowed()`                               | `SetStowed(on)`, `IsStowed()`                                   |
 | Change color selections                      | `setVariants(map)` replaces all explicit selections                                                    | `set_variant(material, name)` changes one                     | `SetVariant(material, name)` changes one                        |
 | Remove explicit color                        | Omit the key or use `null` in the replacement map                                                      | `set_variant(material, null)`                                 | `SetVariant(material, null)`                                    |
 | Unequip a non-base slot                      | `null`                                                                                                 | `""`                                                          | `null` or `""`                                                  |
@@ -215,6 +217,13 @@ All six live controllers (JavaScript, Phaser 3/4, Phaser AE, GDevelop, Godot and
   one-material setters reject unknown material IDs. Unknown variant names, like empty strings, use
   source colors in all six controllers. JavaScript and Phaser mutators return `undefined`; GDevelop returns the doll
   for chaining. These return conventions do not change rendered results.
+- Stowing is one flag per doll, read once per equipped item and never per frame: while stowed, an item in a slot of
+  class `held` draws its `stowed: true` variant (`<item>@stowed`), or nothing when it has none. Other slots keep the
+  tuck variant rule; a stowed variant has no covers, so that rule never picks it. Hides, two-handed rules and
+  `settleHands` read equipment, so a stowed two-hander still hides the off hand. Equipment, outfit and palette changes
+  keep the flag, and toggling it does not restart animation. Omission rows name the shown id, so a stowed look missing
+  from a clip and facing hides that slot there. A runtime revision without the rule never selects the variant and shows
+  the hand look; Unity also needs character data exported with the slots' `held` flag.
 - Stored layer pivots and cell sizes, most-specific depth overrides, slot/role tie order, exact RGB
   swaps, alpha and source-image immutability retain the same meaning in every renderer.
 - A mirrored direction draws exactly as Studio's Play mode draws it. Compact exports store
@@ -244,6 +253,12 @@ Layering starts off. `canLayerAction` checks all reachable cells of the current 
 Calling `playRole('attack', aim)` again carries on a swing that picks the same clip and facing, and starts it over when the facing or clip changes. To steer one that is already playing while keeping its progress, resolve the role and, when its clip is the one playing, call `setDirection(pick.direction)`. A different clip starts over. An attack started with `playAction` keeps its starting facing until it ends or `cancelAction()` runs. Whether an attack can turn mid-swing is the game's choice; most action games lock the direction for the whole swing.
 
 The Studio uses the canonical fragment splitter, seam measurement and compositor. It pads the whole cached set around the same pivot without changing Live's world scale. Engine sprites are independently translated and have no shared clipping frame. Export preparation writes source-color body fragments with the original grids and pivots and points whole equipment layers at their existing source sheets. Both parts share normal layer ordering. The upper translation is lower hip minus upper hip plus the baked correction. Native controllers consume only prepared assets and metadata. The host game owns travel speed, action input and hit timing.
+
+Actions while stowed draw the stowed looks: a layered or full attack keeps the weapon on the back and swings empty
+handed, and layering eligibility (`canLayerAction`) checks the shown stowed variants. `playRole` with an attack role
+(`attack`, `attackUp`, `attackDown`) draws the weapon first, as Play mode does: the canonical `roleStep` returns
+`draw`, and every controller (Godot `play_role`, Unity `PlayRole`) calls its `setStowed(false)` before playing. `play`
+and `playAction` stay raw, so a game that plays an attack with them decides itself.
 
 For configured attacks, gear without complete attack art is hidden for the whole clip in that facing, in either action mode, and its gap is listed in `export.omissions`; the body item is never listed. It does not block layering; Live retains the hidden-gear or loading notice. A hidden item stays equipped, shows again in clips and facings where it is complete, and stops hiding other slots for those frames. Visible lower-slot gear with complete attack art and incomplete walk art forces a full-body action. Exports record the blockers by walk/attack/facing, which the controllers consume directly. Seam limits are scaled by unpadded rig width, and off-silhouette hips prefer valid measured or requested coordinates before clamping to the occupied silhouette.
 

@@ -1,5 +1,6 @@
 // IndexedDB project records: projects/rig-<unique id> = { id, savedAt, manifest, skeletons, rigQa }.
 // Cell PNGs live in `blobs` keyed by the RGBA sha256 hex (without "sha256:"). M3 adds accepted items to the same record.
+import { validStow } from '../compose/stow.ts';
 import { decodePng, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { copyMissingArtwork } from './workspace-mode.ts';
@@ -10,6 +11,7 @@ import { pinnedArtwork, type DirectionName } from '../rig/rig.ts';
 import * as db from './db.ts';
 import type { Item, Manifest, Preset, Project, Sha256, Slot } from './manifest.ts';
 import { supportedFormat } from './manifest.ts';
+import { itemArtLayers } from './artwork.ts';
 import { putItem } from '../items/items.ts';
 import {
 	savedCharacterExportId,
@@ -196,12 +198,28 @@ export async function loadProjectRecord(
 	for (const v of Object.values(rec.manifest.rig.rest ?? {})) await add(v?.image, 'rest view');
 	for (const hash of pinnedArtwork(rec.manifest.rig)) await add(hash, 'move source');
 	for (const it of rec.manifest.items) {
+		// A damaged stowed look is optional art: it is left out (hidden while stowed) instead of failing the character.
+		if (it.stow !== undefined && !validStow(it.stow)) {
+			console.warn(`Left out a damaged stowed look of ${it.id}`);
+			delete it.stow;
+		}
+		// So is one whose images cannot be read.
+		if (it.stow)
+			try {
+				for (const dirs of Object.values(it.stow.layer.cells ?? {}))
+					for (const cells of Object.values(dirs ?? {}))
+						for (const h of Array.isArray(cells) ? cells : []) await add(h, `${it.id} stowed look`);
+			} catch (error) {
+				if (signal?.aborted) throw error;
+				console.warn(`Left out a stowed look of ${it.id} whose images could not be read`, error);
+				delete it.stow;
+			}
 		for (const h of Object.values(it.dressed ?? {})) await add(h, `${it.id} dressed view`);
 		if (allowMissingImages && !Array.isArray(it.layers)) {
 			damagedTrack = true;
 			continue;
 		}
-		for (const l of it.layers)
+		for (const l of itemArtLayers(it))
 			for (const dirs of Object.values(l.cells ?? {}))
 				for (const cells of Object.values(dirs ?? {})) {
 					if (allowMissingImages && cells != null && !Array.isArray(cells)) {

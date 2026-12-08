@@ -95,10 +95,11 @@ export function paperdollTscn(m: Manifest, folder = false): string {
 		'',
 		`[node name=${q(m.exportId ?? (m.name.replace(/[^A-Za-z0-9_]/g, '_') || 'Paperdoll'))} type="Node2D"]\ntexture_filter = 1\nscript = ExtResource("script")\nlibrary = ExtResource("library")\n`
 	];
-	// B14: equal z_index draws in tree order, so the tree follows compose's tie-break (slot order, bg before fg): hair bg and a
-	// held bg both at z 5 (south) drew the hair over the blade in Godot, the blade over the hair in PixelDoll (4 px, Ranger)
+	// B14: equal z_index draws in tree order, so the tree follows compose's tie-break (slot order, then bg, fg and any
+	// other role such as stow_back): hair bg and a held bg both at z 5 (south) drew the hair over the blade in Godot, the
+	// blade over the hair in PixelDoll (4 px, Ranger)
 	const ix = (n: { slot: string; role: string }) =>
-		m.slots.findIndex((s) => s.id === n.slot) * 2 + (n.role === 'bg' ? 0 : 1);
+		m.slots.findIndex((s) => s.id === n.slot) * 3 + (n.role === 'bg' ? 0 : n.role === 'fg' ? 1 : 2);
 	// Manifest depths describe ordering; CanvasItem only accepts -4096..4096. Keep the source values in library.tres.
 	const ranks = new Map(
 		[...nodes]
@@ -153,6 +154,7 @@ var _layer_actions := false
 var _action_dir := ""
 var _action_lower_index := 0
 var _action_nodes: Array[Sprite2D] = []
+var _stowed := false
 var body: AnimatedSprite2D
 
 
@@ -369,10 +371,10 @@ func _attack_facing(candidates: Array, aim: Array, current: String, side: bool) 
 ## it is moving keeps its progress through a turn; one that starts or stops moving on the same clip starts over.
 func _role_step(role: String, clip: String, playing: String, moving_now) -> Dictionary:
 	if _ROLE_RULES.get(role, "") != "gait":
-		return {"turn": false, "restart": false, "moving": null}
+		return {"turn": false, "restart": false, "moving": null, "draw": _ROLE_RULES.get(role, "") == "attack"}
 	var moving: bool = role != "idle"
 	var same: bool = clip == playing and moving_now is bool
-	return {"turn": same and moving == moving_now, "restart": same and moving != moving_now, "moving": moving}
+	return {"turn": same and moving == moving_now, "restart": same and moving != moving_now, "moving": moving, "draw": false}
 
 
 ## The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays, and the facing it plays in,
@@ -421,12 +423,16 @@ func resolve_role(role: String, d) -> Dictionary:
 
 ## Plays resolve_role(role, d) and returns it; warns and returns {} without changing state when there is nothing to
 ## play. A gait that keeps its clip keeps its progress through a turn, and starts over when it starts or stops moving.
+## An attack role unstows first (set_stowed(false)), as Play mode draws the weapon.
 func play_role(role: String, d, restart: bool = false) -> Dictionary:
 	var pick := resolve_role(role, d)
 	if pick.is_empty():
 		push_warning("PixelDoll: no clip for role/direction %s/%s" % [role, d])
 		return {}
 	var step := _role_step(role, pick["clip"], anim, _role_moving)
+	# An attack takes stowed items back out first, as Play mode does.
+	if step["draw"]:
+		set_stowed(false)
 	if step["turn"] and not restart and pick["direction"] != dir:
 		_cancel_action()
 		if not set_direction(pick["direction"]):
@@ -461,6 +467,22 @@ func set_direction(d: String) -> bool:
 	_refreshing = false
 	_sync()
 	return true
+
+
+## Puts held items away (default off): each draws its stowed look ("<item>@stowed"), or hides when it has none.
+## Redraws now without restarting playback; equipment and outfit changes keep it.
+func set_stowed(on: bool) -> void:
+	if on == _stowed:
+		return
+	_stowed = on
+	if _action_layered and is_action_playing():
+		_action_layered = _action_outfit_supported(_action["id"], _action_dir)
+	_set_layer_frames(_draw_state(anim, dir))
+	_sync()
+
+
+func is_stowed() -> bool:
+	return _stowed
 
 
 func set_action_layering(enabled: bool) -> void:
@@ -610,7 +632,7 @@ func _action_stack(draws: Array, a: String, d: String, index: int, part: String,
 		draws.append({
 			"texture": frames.get_frame_texture("%s_%s" % [a, d], index),
 			"pivot": -Vector2(pv["x"], pv["y"]),
-			"position": pos, "z": _z(slot, layer, cell, a, d), "order": slot_order * 4 + int(layer["role"] != "bg") * 2 + int(part == "upper")
+			"position": pos, "z": _z(slot, layer, cell, a, d), "order": slot_order * 6 + _role_rank(layer["role"]) * 2 + int(part == "upper")
 		})
 
 
@@ -713,8 +735,14 @@ func _hidden_slots(outfit: Dictionary) -> Dictionary:
 	return hidden
 
 
+## Equal depths draw bg, then fg, then any other role such as stow_back, as the JavaScript comparator does.
+func _role_rank(role: String) -> int:
+	return 0 if role == "bg" else 1 if role == "fg" else 2
+
+
 func _draw_state(a: String, d: String) -> Dictionary:
-	var key := "%s/%s" % [a, d]
+	# Omission rows name the shown item, which depends on the stowed flag.
+	var key := "%s/%s/%s" % [a, d, _stowed]
 	if not _draw_states.has(key):
 		var outfit := equipped
 		for row in manifest.get("export", {}).get("omissions", []):
@@ -896,9 +924,15 @@ func _shown(slot: String) -> String:
 	return _shown_in(slot, equipped)
 
 
+## While stowed, a held slot draws its item's stowed variant (variantOf plus stowed: true), or nothing ("").
 func _shown_in(slot: String, outfit: Dictionary) -> String:
 	var id: String = outfit.get(slot, "")
 	if id.is_empty():
+		return ""
+	if _stowed and _find(manifest["slots"], slot).get("class", "") == "held":
+		for variant in manifest["items"]:
+			if variant.get("variantOf", "") == id and variant.get("stowed", false) == true:
+				return variant["id"]
 		return ""
 	var shown := id
 	var count := 0
@@ -919,7 +953,7 @@ func _find(list: Array, id: String, key := "id") -> Dictionary:
 `;
 
 export const godotRuntime = {
-	revision: 9,
+	revision: 10,
 	files: [{ name: 'paperdoll.gd', data: PAPERDOLL_GD }]
 };
 
@@ -959,7 +993,8 @@ export function godotFiles(m: Manifest, folder = false): OutFile[] {
 this character folder. When copying the character, copy pixeldoll-godot too and keep them in the same parent folder.`
 				: 'Copy the whole export folder into your Godot 4 project, then instance godot/Paperdoll.tscn.'
 		}
-API: play_anim(anim, dir, restart = false), play_role(role, dir, restart = false), resolve_role(role, dir), set_direction(dir), equip(slot, item_id) ("" = empty slot), set_preset(preset_id), set_variant(material_id, variant_name).
+API: play_anim(anim, dir, restart = false), play_role(role, dir, restart = false), resolve_role(role, dir), set_direction(dir), equip(slot, item_id) ("" = empty slot), set_preset(preset_id), set_variant(material_id, variant_name), set_stowed(on), is_stowed().
+set_stowed(true) puts held items away: each draws its stowed look on the back, or hides when it has none. It starts off, redraws at once without restarting playback, and equip and set_preset keep it. play_role with an attack role takes the items back out first (set_stowed(false)), as Play mode does; play_anim and play_action leave it to your game, so an attack played with them while stowed swings empty handed with the weapon on the back.
 play_role(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (a Vector2, x right and y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. Vector2.ZERO keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns {"clip", "direction", "intended"}, or warns and returns {} without changing playback when the action has nothing to play. Set side_scroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. resolve_role(role, dir) returns the same choice without playing, for example to attack over the walk: var hit = resolve_role("attack", aim); if hit: play_action(hit.clip, hit.direction)
 Call set_action_layering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments. can_layer_action(move, direction) checks the whole action set and equipped gear. Invalid play_action calls warn and return an empty string without changing playback. play_action(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Call is_action_playing() to check completion. Calling play_anim cancels the action. An unsupported outfit switches a layered action to full for the rest of that action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
 play_anim preserves active progress, starts changed moves/directions at the beginning and replays completed once-only clips. Pass true to restart explicitly.
@@ -969,7 +1004,7 @@ set_variant changes one explicit selection; null removes it and restores the mat
 The frozen base body stays equipped. base_fg is the clock; other layers follow it. Palette swaps use exact source RGBs,
 owner-local materials, linked selections and defaults; variant names must exist in exported materials[].variants.
 library.tres retains the manifest and all equipment resources, including for selected-scene game exports.
-Manifest depths become compact native z_index ranks, preserving slot order/bg-before-fg ties and per-cell overrides.
+Manifest depths become compact native z_index ranks, preserving slot order/bg, fg, other role ties and per-cell overrides.
 Use the root's z_index to position the character among scene objects. At most 8193 slot/role nodes are supported.
 Project settings: Rendering > Textures > Default Texture Filter = Nearest (the scene sets Nearest on its root anyway),
 2D > Snap 2D Transforms To Pixel = on. Keep the exported folder structure intact.

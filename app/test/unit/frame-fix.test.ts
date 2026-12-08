@@ -321,6 +321,10 @@ test('frame edit history is validated like other local edit history', async () =
 	const same = structuredClone(next.frameEdits!);
 	same[0].frames[0].layers[0].after = same[0].frames[0].layers[0].before;
 	expect(validFrameEdits(same)).toBe(false);
+	// An edit to a held item's stowed look records its own layer ID, so editable ZIPs keep that history.
+	const stowed = structuredClone(next.frameEdits!);
+	stowed[0].frames[0].layers[0].id = 'stow';
+	expect(validFrameEdits(stowed)).toBe(true);
 	p.manifest.items[1] = { ...next, frameEdits: [{ bad: true }] as unknown as Item['frameEdits'] };
 	expect(validate(p).some((e) => e.includes('invalid local frame edit history'))).toBe(true);
 });

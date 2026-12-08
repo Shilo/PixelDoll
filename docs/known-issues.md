@@ -302,6 +302,16 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Garment regions use a 1/255 blue nudge** to keep shirt/shorts colors disjoint (D10). Invisible, but it alters
   PixelLab pixels; upgrade path = per-layer region mask in the manifest.
 - **The authored east axe is an experimental import.** Its full clip can now be opened and inspected in Studio, but only one body/view is supported and rear-foot contact is unknown in two merged poses. The source PNGs and Studio's garment-tagged images have distinct pixel identities. See the [Studio integration evidence](research/2026-11-02-studio-axe-integration.md); it is not a universal preset.
+- **Stowed looks (Stow) are an MVP.** See [the implementation log](research/2026-12-07-weapon-holstering/implementation-log.md).
+  - A mirrored west facing mirrors east, so the hilt shows over the other shoulder there.
+  - Thin items can break up or vanish in side views (a broken blade, a missing bow); Redraw or Edit image.
+  - On 8-direction characters the north diagonals are weaker than the other facings.
+  - A look moves with the back but does not tilt with the torso.
+  - On a rig with no joints in a facing (the demo's copy), moves place the look by the body outline: approximate, and
+    flagged in item details and export notes. States without joints hide it.
+  - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor.
+  - MCP tools for stowed looks are pending (the MCP catalog is on the `feat/desktop-mcp` branch).
+  - Copying an item to another character drops its stowed look.
 
 ## Library backups
 

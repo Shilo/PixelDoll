@@ -17,6 +17,7 @@ import {
 	type Sha256
 } from '../rig/rig.ts';
 import { importedClipSource } from '../rig/setup.ts';
+import { itemArtLayers } from '../store/artwork.ts';
 import * as db from '../store/db.ts';
 import { itemContent } from '../store/identity.ts';
 import type { Item, Project } from '../store/manifest.ts';
@@ -333,7 +334,7 @@ export async function restoreFrames(
 			'fixFrames.errors.nothingToRevert'
 		);
 	// Originals come back from storage (possibly from an imported archive): each must be a PNG of its layer's frame size.
-	const layers = new Map(item!.layers.map((l) => [l.id, layerFrame(rec.manifest.rig, l)]));
+	const layers = new Map(itemArtLayers(item!).map((l) => [l.id, layerFrame(rec.manifest.rig, l)]));
 	for (const { layer, hash } of result.writes) {
 		const blob = await getBlob(hash.slice(7));
 		if (!blob) continue; // saveTarget refuses missing originals in the same write

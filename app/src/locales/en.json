@@ -613,6 +613,7 @@
 		"followJoint": {
 			"head": "Follow head",
 			"neck": "Follow neck",
+			"back": "Follow back",
 			"hand_r": "Follow right hand",
 			"hand_l": "Follow left hand",
 			"hip": "Follow waist",
@@ -756,7 +757,58 @@
 		"backward": "Backward",
 		"makeFor": "Make for {move}",
 		"hideWhenWorn": "Checked items are hidden while {name} is worn.",
-		"showWholeUnder": "Show all of {slot} under it"
+		"showWholeUnder": "Show all of {slot} under it",
+		"stow": {
+			"section": "Stowed look",
+			"hint": "How it looks sheathed on the back when the character puts their items away (Stow, R).",
+			"hidden": "Hidden when put away",
+			"hiddenHelp": "With no sheathed look, this item disappears when items are put away.",
+			"add": "Add sheathed look",
+			"redraw": "Redraw",
+			"drawMissing": "Draw missing views",
+			"retrySave": "Try saving again",
+			"unsaved": "This sheathed look was drawn but not saved. It stays here until you close PixelDoll, and saving it again is free.",
+			"remove": "Remove",
+			"drawing": "Drawing",
+			"drawingHelp": "Drawing the sheathed look. Activity shows the requests.",
+			"needsLook": "Needs a look",
+			"stale": "Drawn from earlier art",
+			"staleHelp": "{name} changed after this look was drawn. Redraw to match it.",
+			"checksNote": "Flagged views still show. Redraw to try again.",
+			"hiddenIn": "When put away, it’s hidden in {moves}.",
+			"hiddenFacing": "When put away, it’s hidden facing {directions} in {moves}.",
+			"approximate": "Approximate in {moves}: the body’s outline places it, as the rig has no joints there.",
+			"missing": "Not drawn",
+			"preview": "{name} sheathed, facing {direction}",
+			"edit": "Edit sheathed look, facing {direction}",
+			"purchase": "{name} sheathed look",
+			"partial": "Some views were not drawn: {directions}. There the item is hidden when put away; Draw missing views to try again.",
+			"keptEarlier": "Some views could not be redrawn: {directions}. Their earlier art was kept.",
+			"historyAdd": "Add sheathed look to {name}",
+			"historyRedraw": "Redraw sheathed look of {name}",
+			"historyRemove": "Remove sheathed look from {name}",
+			"checks": {
+				"side": "Wrong shoulder",
+				"detached": "Loose parts",
+				"small": "Very small",
+				"length": "Length differs",
+				"palette": "Colors differ"
+			},
+			"errors": {
+				"notHeld": "Only items held in a hand can be put away.",
+				"frameHeight": "Sheathed looks need a frame height of at most 256 px, not {size} px.",
+				"tooWide": "This character is too wide for a sheathed look.",
+				"noArt": "{name} needs Standing art before it can get a sheathed look.",
+				"unfitted": "{name} is worn as drawn for another character, so it can’t get a sheathed look here.",
+				"stale": "{name} was made for another body. Check its fit first.",
+				"changed": "This item or character changed. Check the price again.",
+				"nothingDrawn": "PixelLab returned no usable sheathed look. Nothing was saved.",
+				"saveChanged": "This item changed while saving. Try again.",
+				"missing": "This item no longer exists.",
+				"artChanged": "{name} changed while its sheathed look was drawing, so it was not saved. Check the item, then try saving again or redraw.",
+				"characterChanged": "The open character changed before drawing started. Nothing was spent; open the item again to check the price."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "New character",
@@ -875,6 +927,7 @@
 		"joints": {
 			"head": "Head",
 			"neck": "Neck",
+			"back": "Back",
 			"hand_r": "Right hand",
 			"hand_l": "Left hand",
 			"hip": "Waist",
@@ -1005,10 +1058,8 @@
 		"favoriteSaveFailed": "Could not save favorites. Try again.",
 		"moveItemTo": "Move to slot",
 		"dragItem": "Dragging {name}. Drop it on another slot.",
-
 		"moveItemBack": "Back to item actions",
 		"moveItemTookOff": "Took off {names}.",
-
 		"itemMoved": "Moved {name} to {label}.",
 		"itemMoveBusy": "Finish or discard the related generation before moving this item.",
 		"itemMoveChanged": "The item or slot changed. Try again.",
@@ -1172,7 +1223,9 @@
 			"legsPose": "Leg hiding isn't available for this pose.",
 			"legsUnavailable": "Leg hiding unavailable. Open Mount settings.",
 			"mountViewMissing": "Open saddle has no {direction} view; mount hidden",
-			"mountHeight": "Open saddle requires the character to be 8–256 px tall when standing"
+			"mountHeight": "Open saddle requires the character to be 8–256 px tall when standing",
+			"hiddenWhileStowed": "Hidden while put away: {names}",
+			"takeOut": "Take out"
 		}
 	},
 	"zoomControls": {
@@ -1194,6 +1247,7 @@
 		"couldNotCheckNamedFrames": "Could not check frames for {names}: {reason}",
 		"couldNotCheckSeveralFrames": "Could not check frames for {names}.",
 		"copyMissingOneMove": "It won’t show on some frames in {move}.",
+		"copyNoStowedLook": "The sheathed look wasn’t copied, so it’s hidden here when items are put away.",
 		"copyMissingFrames": "It won’t show on some frames in {moves}.",
 		"restoreFailed": "Could not restore {name}: {reason}",
 		"restoreFinishFailed": "Could not finish restoring {name}: {reason}",
@@ -1512,6 +1566,15 @@
 				"other": "{item} is missing {missing} of {count} frames for {view}"
 			},
 			"noFrames": "{item} has no frames for {views}",
+			"stowBaked": "{item}: baked frames show it in hand; only layered exports can stow it",
+			"stowHidden": "{item} is hidden while stowed in {moves}",
+			"stowHiddenFacing": "{item} is hidden while stowed facing {directions} in {moves}",
+			"stowCheck": "{item}: check the stowed look facing {directions}",
+			"stowStale": "{item}: the stowed look was drawn from earlier art",
+			"stowFollowedCheck": {
+				"one": "{item}: {count} stowed frame needs a look",
+				"other": "{item}: {count} stowed frames need a look"
+			},
 			"followed": "{item} follows its joint in {moves} (approximate frames)",
 			"followedCheck": {
 				"one": "{item}: {count} followed frame needs a look",
@@ -1575,6 +1638,7 @@
 			"missingEquipment": "{outfit}: Missing equipment was left out ({slots}).",
 			"bodyReferences": "Missing body reference images were left out of the editable copy.",
 			"itemReferences": "{item}: Missing reference images were left out of the editable copy.",
+			"stowDropped": "{item}: A damaged stowed look was left out.",
 			"skippedSources": "Some source images could not be included.",
 			"rpgNoWalk": "RPG Maker: no walk move, so the sheets stand still. Add a walk move to animate them.",
 			"rpgWalkViews": {
@@ -1675,6 +1739,7 @@
 			"semiAlpha": "Partially transparent edges were converted to pixel-art transparency.",
 			"upscaledBase": "The standing artwork looks like a {scale}x upscale. It is kept as it is: items made from it cost more pixels, mix pixel sizes and recolor less cleanly. Import the original 1x art if you can.",
 			"detailsDropped": "Some saved character details were damaged and were left out. Set up its pose rig again if needed.",
+			"stowDropped": "A stowed look was damaged and was left out. Its item is hidden while stowed until you make it again.",
 			"historyDropped": "Some edit history could not be kept. This can limit restoring original artwork.",
 			"compressedBase": "The standing artwork looks compressed or resampled: many of its colors appear only once. It is kept as it is: items made from it are harder to cut out, recolor and line up. Import the original art if you can.",
 			"stateMovesLeftOut": "Moves from “{state}” were left out: that state uses a different character size or camera view. Import it as its own character.",
@@ -2348,7 +2413,8 @@
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} view",
 			"other": "{item}: {move}, {count} views"
-		}
+		},
+		"titleStowCall": "{name} stowed look: request {index} of {total}"
 	},
 	"genCard": {
 		"retryKey": "Generate again uses a {color} background, measured from this design's colors",
@@ -3544,7 +3610,6 @@
 			"recoveryEmpty": "There are no editor drafts.",
 			"discardDraftBody": "This draft will be permanently deleted.",
 			"effect": "Body edits may hide gear until you check its fit.",
-
 			"titleFor": "Image editor · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Back",
@@ -4150,8 +4215,9 @@
 		"hintTopDown": "WASD or hold click to move",
 		"hintSide": "A/D or hold click to move, W to jump",
 		"hintTouch": "Drag to move",
-		"stageTopDown": "Character test world. WASD, arrows, click or drag to move; Shift sprints. Right-click or E attacks, Space jumps, F mounts. Keys 1, 2, 3 switch views.",
-		"stageSide": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Right-click or E attacks; Space, W or the up arrow jumps; F mounts. Keys 1, 2, 3 switch views."
+		"stageTopDown": "Character test world. WASD, arrows, click or drag to move; Shift sprints. Right-click or E attacks, Space jumps, F mounts, R stows. Keys 1, 2, 3 switch views.",
+		"stageSide": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Right-click or E attacks; Space, W or the up arrow jumps; F mounts; R stows. Keys 1, 2, 3 switch views.",
+		"stow": "Stow"
 	},
 	"search": {
 		"placeholder": "Search ({total})",

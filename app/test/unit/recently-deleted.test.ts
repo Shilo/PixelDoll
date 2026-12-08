@@ -555,6 +555,32 @@ test('a deleted move comes back with its clip, item frames and pose records', as
 	expect(await restoreMove(record, before, 'walk')).toBe('exists');
 });
 
+test('a deleted move brings back the stowed look rows it trimmed, and only into the stowed look', async () => {
+	const project = await equipmentFixture();
+	const source = project.manifest;
+	source.rig.animations.push({ ...source.rig.animations[0], id: 'walk' });
+	const gear = source.items[1];
+	const stowRows = structuredClone(gear.layers[0].cells!.rest);
+	gear.stow = {
+		target: 'back',
+		layer: {
+			...structuredClone(gear.layers[0]),
+			id: 'stow',
+			role: 'stow_back',
+			cells: { walk: stowRows }
+		},
+		provenance: []
+	};
+	const before = { manifest: structuredClone(source) };
+	const removed = await retainMoves(source, new Set(['rest']));
+	expect(removed.items[1].stow?.layer.cells?.walk).toBeUndefined();
+	const record = { manifest: structuredClone(removed) };
+	expect(await restoreMove(record, before, 'walk')).toBe('restored');
+	expect(record.manifest.items[1].stow?.layer.cells?.walk).toEqual(stowRows);
+	// The hand layer shares the stow layer's id but had no walk row: it must not receive the stowed one.
+	expect(record.manifest.items[1].layers[0].cells?.walk).toBeUndefined();
+});
+
 test('a deleted move without poses leaves the redo list and comes back on it with its artwork', async () => {
 	const project = await equipmentFixture();
 	const source = project.manifest;

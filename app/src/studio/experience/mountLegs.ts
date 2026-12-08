@@ -23,7 +23,8 @@ function equipmentCoverage(
 	items: Preset['items'],
 	clip: string,
 	direction: DirectionName,
-	cell: number
+	cell: number,
+	stowed = false
 ) {
 	let coverage: Uint8Array | undefined;
 	for (const { item, slot, body, image, frame: pivot } of dollPixels(
@@ -31,7 +32,8 @@ function equipmentCoverage(
 		items,
 		clip,
 		direction,
-		cell
+		cell,
+		stowed
 	)) {
 		const protectedLayer = !body && !actionLowerSlot(slot?.profile ?? item.slot);
 		if (protectedLayer) coverage ??= new Uint8Array(frame.w * frame.h);
@@ -56,16 +58,17 @@ export function splitMountedRider(
 	frame: Frame,
 	clip: string,
 	direction: DirectionName,
-	composition: { project?: Project; items: Preset['items']; cell: number } | undefined,
+	composition:
+		{ project?: Project; items: Preset['items']; cell: number; stowed?: boolean } | undefined,
 	mode: MountLegMode
 ): ReturnType<typeof hideMountedLegs> {
 	if (mode === 'none') return { image, issue: null };
 	if (!composition || image.w !== frame.w || image.h !== frame.h)
 		return { image, issue: 'Mounted-leg coverage is unavailable for this composed frame.' };
-	const { project: drawnProject = project, items, cell } = composition;
+	const { project: drawnProject = project, items, cell, stowed } = composition;
 	return hideMountedLegs(image, frame, drawnProject.manifest.rig, clip, direction, cell, mode, {
 		...mountLegGeometry(drawnProject, clip, direction, cell),
-		coverage: () => equipmentCoverage(drawnProject, frame, items, clip, direction, cell)
+		coverage: () => equipmentCoverage(drawnProject, frame, items, clip, direction, cell, stowed)
 	});
 }
 

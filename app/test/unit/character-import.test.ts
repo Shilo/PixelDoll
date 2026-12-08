@@ -351,6 +351,13 @@ test('unlinked saved frames keep equipped pixels and usable rig data after East 
 	const westMask = [rig.cell.w - 4];
 	hat.baseCut = { walk: { west: [westMask, ...Array.from({ length: 7 }, () => null)] } };
 	hat.dressed = { east: hat.layers[0].cells!.walk.east![0]! };
+	// Stowed look checks are keyed by facing: a removed facing's flags go with its art.
+	hat.stow = {
+		target: 'back',
+		layer: { id: 'stow', role: 'stow_back', z: 0, cells: {} },
+		checks: { east: ['side'], south: ['small'] },
+		provenance: []
+	};
 	const record = {
 		manifest,
 		skeletons: { 'walk/east/0': { NOSE: { x: 8, y: 9, z: 0 } } },
@@ -379,6 +386,7 @@ test('unlinked saved frames keep equipped pixels and usable rig data after East 
 		{ NOSE: { x: rig.cell.w - 8, y: 9, z: 0 } }
 	]);
 	expect(westHat.baseCut?.walk?.west?.[0]).toEqual(westMask);
+	expect(westHat.stow?.checks).toEqual({ south: ['small'] });
 	expect(westHat.baseCut?.walk?.west?.[0]).not.toBe(westMask);
 	expect(westHat.coverage?.some((key) => key.startsWith('walk/west/'))).toBe(true);
 	expectPixels(composeCell(standalone, outfit, 'walk', 'west', 0), expected);
@@ -1795,6 +1803,21 @@ test('editable import leaves out damaged saved details with a warning instead of
 	expect(result.extra).toEqual({ rigQa: { kept: true } });
 	expect(result.warningKeys).toEqual([
 		expect.objectContaining({ key: 'import.warning.detailsDropped' })
+	]);
+});
+
+test('editable import leaves out a stowed look with an unknown target or no layer, with a warning', async () => {
+	const imported = await readCharacterZip(await zip(await pixelLabFiles()));
+	const entries = await projectEntries(imported.project);
+	const projectEntry = entries.find((entry) => entry.name === 'project.json')!;
+	const data = JSON.parse(new TextDecoder().decode(projectEntry.data));
+	const [first] = data.manifest.items;
+	first.stow = { target: 'constructor', layer: first.layers[0], provenance: [] };
+	projectEntry.data = enc.encode(JSON.stringify(data));
+	const result = await readCharacterZip(await zip(entries));
+	expect(result.project.manifest.items[0].stow).toBeUndefined();
+	expect(result.warningKeys).toEqual([
+		expect.objectContaining({ key: 'import.warning.stowDropped' })
 	]);
 });
 

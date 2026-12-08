@@ -163,6 +163,7 @@ export class Paperdoll {
     this.actionNodes = [];
     this.action = null;
     this.layerActions = false;
+    this.stowed = false;
     this.tickAction = (_time, delta) => {
       if (!this.action) return;
       this.action.elapsed += Math.max(0, delta);
@@ -204,6 +205,7 @@ export class Paperdoll {
     const pick = this.resolveRole(role, dir);
     if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(dir));
     const step = roleStep(role, pick.clip, this.anim, this.roleMoving);
+    if (step.draw && this.stowed) this.setStowed(false);
     if (step.turn && !restart && pick.direction !== this.dir) {
       this.cancelAction();
       this.setDirection(pick.direction);
@@ -234,7 +236,7 @@ export class Paperdoll {
     const move = this.m.rig.animations.find((a) => a.id === anim);
     const walk = this.walkCell();
     return !!(move && walk && walk.direction === dir && available(this.m, move).some((d) => d.id === dir) &&
-      canExportLayerAction(this.m, this.equipped, walk.clip, dir, anim));
+      canExportLayerAction(this.m, this.equipped, walk.clip, dir, anim, this.stowed));
   }
   playAction(anim, dir) {
     const move = this.m.rig.animations.find((a) => a.id === anim);
@@ -268,10 +270,14 @@ export class Paperdoll {
 
   setVariants(variants) { this.variants = { ...variants }; this.sync(); }
 
+  /** On: held items draw their stowed looks (or hide when they have none). Equipment changes keep it. */
+  setStowed(on) { this.stowed = !!on; this.checkActionOutfit(); this.sync(); }
+  isStowed() { return this.stowed; }
+
   checkActionOutfit() {
     const action = this.action;
     if (action?.layered && action.lower)
-      action.layered = canExportLayerAction(this.m, this.equipped, action.lower.clip, action.dir, action.move.id);
+      action.layered = canExportLayerAction(this.m, this.equipped, action.lower.clip, action.dir, action.move.id, this.stowed);
   }
 
   /** @param {'lower' | 'upper' | null} [part] */
@@ -296,12 +302,12 @@ export class Paperdoll {
   }
 
   /** The item drawn in a slot now: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
-   *  exists, and nothing while another worn item hides the slot or the playing clip and facing leave the item out
+   *  exists, "<item>@stowed" for a held item while stowed, and nothing while another worn item hides the slot or the playing clip and facing leave the item out
    *  (export.omissions). */
   shown(slot) {
     const action = this.action;
-    const on = equipped(this.m, exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir));
-    return hiddenSlots(this.m, on).has(slot) ? undefined : shownItems(this.m, on).find((item) => item.slot === slot)?.id;
+    const on = equipped(this.m, exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir, this.stowed));
+    return hiddenSlots(this.m, on).has(slot) ? undefined : shownItems(this.m, on, this.stowed).find((item) => item.slot === slot)?.id;
   }
 
   /** The item and layer a node draws now (shown), or nothing. */
@@ -322,7 +328,7 @@ export class Paperdoll {
       const { move, dir, elapsed, layered } = action;
       if (layered) action.lower = holdActionWalk(action.lower, this.walkCell(), dir);
       const pose = { clip: move.id, direction: dir, cell: sampleTimeline(move.frames, elapsed, false) };
-      const draws = exportedActionDraws(this.m, this.equipped, pose, action.lower, layered);
+      const draws = exportedActionDraws(this.m, this.equipped, pose, action.lower, layered, this.stowed);
       for (const n of this.nodes) n.sprite.setVisible(false);
       draws.forEach((draw, order) => {
         let sprite = this.actionNodes[order];
@@ -343,7 +349,7 @@ export class Paperdoll {
     const frame = this.body.anims.currentFrame;
     if (!frame) return;
     const name = frame.textureFrame, cell = +name.slice(name.lastIndexOf('_') + 1);
-    const draws = exportedDraws(this.m, this.equipped, this.anim, this.dir, cell);
+    const draws = exportedDraws(this.m, this.equipped, this.anim, this.dir, cell, this.stowed);
     const { flipX } = sheetFacing(this.m, this.dir);
     for (const n of this.nodes) {
       n.sprite.setFlipX(flipX);
@@ -363,7 +369,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 19,
+	revision: 20,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }
@@ -408,6 +414,7 @@ export function phaserFiles(m: Manifest, folder = false): OutFile[] {
 Switch outfits with doll.applyPreset(outfitId) (an id from manifest.json's presets, or a preset object); it replaces the equipped items and the color selections, so call setVariants after it to keep custom colors. Unknown outfit IDs throw without changing the doll.
 Phaser does not await an async create(): nothing may use the doll until loadPaperdoll resolves, so guard update() on it or create the doll in a scene that starts after loading. The loader path is relative to document.baseURI.
 Call setActionLayering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments (manifest.actionLayers). canLayerAction(move, direction) checks the whole action set and equipped gear. Invalid playAction calls throw without changing playback. playAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Read actionPlaying for completion. Calling play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
+doll.setStowed(true) puts held items away: each draws its stowed look (on the back) or hides when it has none. doll.isStowed() reads it; it starts off and equipment changes keep it. Attacks played with playRole take held items back out first (setStowed(false)), as Play mode does. play and playAction leave it to your game: an attack played with them while stowed swings empty handed with the weapon on the back.
 
 play(anim, dir) preserves an active clip's progress, starts changed moves/directions at the beginning and replays a completed once-only clip. Pass true as the third argument to restart explicitly.
 doll.setDirection(dir) turns the active move (e.g. an aimed attack) while keeping its frame, time, loop position and completion; it emits no start or complete events. The current direction is a no-op; an unavailable direction or no active move throws before changing state.

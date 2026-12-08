@@ -1,4 +1,5 @@
 import { tuckedId } from '../compose/compose.ts';
+import { stowedId } from '../compose/stow.ts';
 import { BASE_EXPORT_ID, projectItemExportIds } from '../store/identity.ts';
 import type { Layer, Manifest, Project } from '../store/manifest.ts';
 import { exportSlotIds, exportSlotName } from '../items/slots.ts';
@@ -33,7 +34,12 @@ export function projectExportIdentity(
 	for (const item of source.items) {
 		if (!item.variantOf) continue;
 		const covers = item.underAll ?? (item.under ? [item.under] : []);
-		ids.set(item.id, tuckedId(mapId(item.variantOf), covers.map(mapId).sort()));
+		ids.set(
+			item.id,
+			item.stowed
+				? stowedId(mapId(item.variantOf))
+				: tuckedId(mapId(item.variantOf), covers.map(mapId).sort())
+		);
 	}
 	const materialIds = new Map<string, string>();
 	const materialCounts = new Map<string, number>();

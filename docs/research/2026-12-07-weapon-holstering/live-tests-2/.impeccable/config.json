@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "docs/research/2026-12-07-weapon-holstering/live-tests-2/stow.ts"
+        ],
+        "createdAt": "2026-12-08T01:10:27.146Z",
+        "reason": "agent: TypeScript type name Img in a node research script, not an HTML img tag"
+      }
+    ]
+  }
+}

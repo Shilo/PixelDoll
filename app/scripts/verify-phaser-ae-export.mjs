@@ -78,7 +78,7 @@ const CONTROLS = {
 		'return move ? sampleTimeline(move.frames.map((f) => ({ ...f, ms: 100 })), this.elapsed, move.loop) : null;'
 	],
 	'no-palette': ['if (!table.size) return original;', 'return original;'],
-	'no-covers': ['for (const item of shownItems(m, on))', 'for (const item of on)'],
+	'no-covers': ['for (const item of shownItems(m, on, stowed))', 'for (const item of on)'],
 	'no-hides': ['if (hidden.has(item.slot)) continue;', ''],
 	'wrong-direction': [
 		'sheetFacing(this.m, direction).row * cells',

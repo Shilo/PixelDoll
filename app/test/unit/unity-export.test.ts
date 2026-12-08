@@ -36,6 +36,48 @@ test('Unity expands two-handed targets to copied hand slots', async () => {
 	);
 });
 
+test('Unity carries the stow rule data and builds a node for every layer role', async () => {
+	const m = await manifest();
+	m.slots.push({ id: 'weapon_extra', class: 'held', anchor: 'hand_r', z: 150 });
+	const sword: Item = {
+		...structuredClone(m.items[0]),
+		id: 'sword',
+		slot: 'weapon_extra',
+		materials: []
+	};
+	m.items.push(sword, {
+		...structuredClone(sword),
+		id: 'sword@stowed',
+		variantOf: 'sword',
+		stowed: true,
+		layers: sword.layers.map((layer) => ({ ...layer, role: 'stow_back' as const }))
+	});
+	const json = unityJson(m);
+	expect(json.slots.find((slot) => slot.id === 'weapon_extra')).toMatchObject({ held: true });
+	expect(json.slots.filter((slot) => 'held' in slot)).toHaveLength(
+		m.slots.filter((slot) => slot.class === 'held').length
+	);
+	expect(json.items.find((item) => item.id === 'sword@stowed')).toMatchObject({
+		variantOf: 'sword',
+		stowed: true
+	});
+	expect(json.items.find((item) => item.id === 'sword')).not.toHaveProperty('stowed');
+	const files = unityFiles(m);
+	const get = (name: string) => String(files.find((f) => f.name === name)!.data);
+	const runtime = get('unity/Runtime/Paperdoll.cs');
+	expect(runtime).toContain('public void SetStowed(bool on)');
+	expect(runtime).toContain('public bool IsStowed() => stowed;');
+	expect(runtime).toContain(
+		'if (stowed && Slot(Item(id)?.slot)?.held == true)\n                return Array.Find(data.items, v => v.variantOf == id && v.stowed)?.id ?? "";'
+	);
+	// The omission lookup is cached per stowed flag.
+	expect(runtime).toContain('stowed == drawnStowed');
+	const importer = get('unity/Editor/PixelDollImporter.cs');
+	expect(importer).toContain('.OrderBy(r => r == "bg" ? 0 : r == "fg" ? 1 : 2)');
+	expect(importer).not.toContain('new[] { "bg", "fg" }');
+	expect(get('unity/README.txt')).toContain('SetStowed(on), IsStowed()');
+});
+
 test('Unity native export declares only required assemblies and isolates character types', async () => {
 	const m = await manifest();
 	const files = unityFiles(m);

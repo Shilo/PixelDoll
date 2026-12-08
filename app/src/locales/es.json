@@ -613,6 +613,7 @@
 		"followJoint": {
 			"head": "Seguir la cabeza",
 			"neck": "Seguir el cuello",
+			"back": "Seguir la espalda",
 			"hand_r": "Seguir la mano derecha",
 			"hand_l": "Seguir la mano izquierda",
 			"hip": "Seguir la cintura",
@@ -756,7 +757,58 @@
 		"backward": "Atrás",
 		"makeFor": "Crear para {move}",
 		"hideWhenWorn": "Los objetos marcados se ocultan mientras se lleva {name}.",
-		"showWholeUnder": "Mostrar {slot} completo debajo"
+		"showWholeUnder": "Mostrar {slot} completo debajo",
+		"stow": {
+			"section": "Aspecto guardado",
+			"hint": "Cómo se ve envainado a la espalda cuando el personaje guarda sus objetos (Guardar, R).",
+			"hidden": "Oculto al envainar",
+			"hiddenHelp": "Sin un aspecto envainado, este objeto desaparece cuando se guardan los objetos.",
+			"add": "Añadir aspecto envainado",
+			"redraw": "Volver a dibujar",
+			"drawMissing": "Dibujar vistas que faltan",
+			"retrySave": "Intentar guardar de nuevo",
+			"unsaved": "Este aspecto envainado se dibujó, pero no se guardó. Se queda aquí hasta que cierres PixelDoll, y volver a guardarlo es gratis.",
+			"remove": "Quitar",
+			"drawing": "Dibujando",
+			"drawingHelp": "Dibujando el aspecto envainado. Actividad muestra las solicitudes.",
+			"needsLook": "Revisar",
+			"stale": "Dibujado con un arte anterior",
+			"staleHelp": "{name} cambió después de dibujar este aspecto. Vuelve a dibujarlo para que coincida.",
+			"checksNote": "Las vistas marcadas se siguen mostrando. Vuelve a dibujar para intentarlo de nuevo.",
+			"hiddenIn": "Envainado, se oculta en {moves}.",
+			"hiddenFacing": "Envainado, se oculta mirando al {directions} en {moves}.",
+			"approximate": "Aproximado en {moves}: lo coloca el contorno del cuerpo, porque el rig no tiene articulaciones ahí.",
+			"missing": "Sin dibujar",
+			"preview": "{name} envainado, mirando al {direction}",
+			"edit": "Editar aspecto envainado, mirando al {direction}",
+			"purchase": "{name} envainado",
+			"partial": "Algunas vistas no se dibujaron: {directions}. Ahí el objeto se oculta al envainarlo; dibuja las vistas que faltan para intentarlo de nuevo.",
+			"keptEarlier": "Algunas vistas no se pudieron volver a dibujar: {directions}. Se conservó su arte anterior.",
+			"historyAdd": "Añadir aspecto envainado a {name}",
+			"historyRedraw": "Volver a dibujar el aspecto envainado de {name}",
+			"historyRemove": "Quitar el aspecto envainado de {name}",
+			"checks": {
+				"side": "Hombro equivocado",
+				"detached": "Partes sueltas",
+				"small": "Muy pequeño",
+				"length": "Longitud distinta",
+				"palette": "Colores distintos"
+			},
+			"errors": {
+				"notHeld": "Solo los objetos que se llevan en una mano se pueden guardar.",
+				"frameHeight": "Los aspectos envainados necesitan una altura de marco de 256 px como máximo, no {size} px.",
+				"tooWide": "Este personaje es demasiado ancho para un aspecto envainado.",
+				"noArt": "{name} necesita arte de pie antes de poder tener un aspecto envainado.",
+				"unfitted": "{name} se lleva tal como se dibujó para otro personaje, así que aquí no puede tener un aspecto envainado.",
+				"stale": "{name} se hizo para otro cuerpo. Revisa primero cómo le queda.",
+				"changed": "Este objeto o personaje cambió. Revisa el precio de nuevo.",
+				"nothingDrawn": "PixelLab no devolvió ningún aspecto envainado utilizable. No se guardó nada.",
+				"saveChanged": "Este objeto cambió al guardar. Inténtalo de nuevo.",
+				"missing": "Este objeto ya no existe.",
+				"artChanged": "{name} cambió mientras se dibujaba su aspecto envainado, así que no se guardó. Revisa el objeto y vuelve a guardarlo o a dibujarlo.",
+				"characterChanged": "El personaje abierto cambió antes de empezar a dibujar. No se gastó nada; abre el objeto de nuevo para revisar el precio."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "Nuevo personaje",
@@ -875,6 +927,7 @@
 		"joints": {
 			"head": "Cabeza",
 			"neck": "Cuello",
+			"back": "Espalda",
 			"hand_r": "Mano derecha",
 			"hand_l": "Mano izquierda",
 			"hip": "Cintura",
@@ -1170,7 +1223,9 @@
 			"legsPose": "No se pueden ocultar las piernas en esta pose.",
 			"legsUnavailable": "No se pueden ocultar las piernas. Abre los Ajustes de montura.",
 			"mountViewMissing": "A la silla abierta le falta la vista «{direction}». Se oculta la montura.",
-			"mountHeight": "Para usar la silla abierta, el personaje debe medir entre 8 y 256 px de pie."
+			"mountHeight": "Para usar la silla abierta, el personaje debe medir entre 8 y 256 px de pie.",
+			"hiddenWhileStowed": "Oculto al envainar: {names}",
+			"takeOut": "Desenvainar"
 		}
 	},
 	"zoomControls": {
@@ -1192,6 +1247,7 @@
 		"couldNotCheckNamedFrames": "No se pudieron comprobar los fotogramas de {names}: {reason}",
 		"couldNotCheckSeveralFrames": "No se pudieron comprobar los fotogramas de {names}.",
 		"copyMissingOneMove": "El objeto no se verá en algunos fotogramas de {move}.",
+		"copyNoStowedLook": "No se copió su aspecto envainado, así que aquí se oculta al guardar los objetos.",
 		"copyMissingFrames": "El objeto no se verá en algunos fotogramas de {moves}.",
 		"restoreFailed": "No se pudo restaurar {name}: {reason}",
 		"restoreFinishFailed": "No se pudo completar la restauración de {name}: {reason}",
@@ -1510,6 +1566,15 @@
 				"other": "{item}: faltan {missing} de {count} en los fotogramas de {view}"
 			},
 			"noFrames": "{item} no tiene fotogramas para {views}",
+			"stowBaked": "{item}: los fotogramas combinados lo muestran en la mano; solo las exportaciones por capas pueden llevarlo a la espalda",
+			"stowHidden": "{item} se oculta al guardarlo a la espalda en {moves}",
+			"stowHiddenFacing": "{item} se oculta al guardarlo a la espalda en la dirección {directions} en {moves}",
+			"stowCheck": "{item}: el aspecto a la espalda necesita revisión en la dirección {directions}",
+			"stowStale": "{item}: el aspecto a la espalda se dibujó con un arte anterior",
+			"stowFollowedCheck": {
+				"one": "{item}: {count} fotograma a la espalda necesita revisión",
+				"other": "{item}: {count} fotogramas a la espalda necesitan revisión"
+			},
 			"followed": "{item} sigue su articulación en {moves} (fotogramas aproximados)",
 			"followedCheck": {
 				"one": "{item}: {count} fotograma seguido necesita revisión",
@@ -1573,6 +1638,7 @@
 			"missingEquipment": "{outfit}: se omitió el equipamiento que falta ({slots}).",
 			"bodyReferences": "Las imágenes de referencia del cuerpo que faltan se omitieron de la copia editable.",
 			"itemReferences": "{item}: las imágenes de referencia que faltan se omitieron de la copia editable.",
+			"stowDropped": "{item}: se omitió un aspecto a la espalda dañado.",
 			"skippedSources": "No se pudieron incluir algunas imágenes de origen.",
 			"rpgNoWalk": "RPG Maker: no hay animación Caminar, así que las hojas quedan quietas. Agrega una animación Caminar para animarlas.",
 			"rpgWalkViews": {
@@ -1673,6 +1739,7 @@
 			"semiAlpha": "Los bordes semitransparentes se convirtieron a transparencia de pixel art.",
 			"upscaledBase": "El arte de pie parece una ampliación de {scale}x. Se mantiene tal cual: los objetos hechos a partir de él usan más píxeles, mezclan tamaños de píxel y se recolorean con menos limpieza. Importa el arte original de 1x si lo tienes.",
 			"detailsDropped": "Algunos datos guardados del personaje estaban dañados y se omitieron. Vuelve a configurar su rig de pose si hace falta.",
+			"stowDropped": "Un aspecto a la espalda estaba dañado y se omitió. Su objeto se oculta al guardarlo a la espalda hasta que lo vuelvas a crear.",
 			"historyDropped": "No se pudo conservar parte del historial de edición. Esto puede limitar la restauración de los gráficos originales.",
 			"compressedBase": "El arte de pie parece comprimido o reescalado: muchos de sus colores aparecen una sola vez. Se mantiene tal cual: los objetos hechos a partir de él son más difíciles de recortar, recolorear y alinear. Importa el arte original si puedes.",
 			"stateMovesLeftOut": "Se omitieron las animaciones de «{state}»: ese estado usa otro tamaño de personaje u otra vista de cámara. Impórtalo como un personaje aparte.",
@@ -2346,7 +2413,8 @@
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} vista",
 			"other": "{item}: {move}, {count} vistas"
-		}
+		},
+		"titleStowCall": "{name} guardado: solicitud {index} de {total}"
 	},
 	"genCard": {
 		"retryKey": "Al reintentar se usa un fondo {color}, elegido a partir de mediciones de los colores del diseño.",
@@ -4147,8 +4215,9 @@
 		"hintTopDown": "Mantén pulsado el ratón o usa WASD para moverte",
 		"hintSide": "Mantén pulsado el ratón o usa A/D para moverte, y W para saltar",
 		"hintTouch": "Arrastra para moverte",
-		"stageTopDown": "Mundo de prueba del personaje. WASD, flechas, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio salta, F monta. Las teclas 1, 2 y 3 cambian de vista.",
-		"stageSide": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio, W o la flecha arriba saltan, F monta. Las teclas 1, 2 y 3 cambian de vista."
+		"stageTopDown": "Mundo de prueba del personaje. WASD, flechas, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio salta, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
+		"stageSide": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio, W o la flecha arriba saltan, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
+		"stow": "Guardar"
 	},
 	"search": {
 		"placeholder": "Buscar ({total})",

@@ -596,19 +596,35 @@
 					drafts: restored?.joints,
 					clipName: ({ clip, facing, standing }) =>
 						`${standing ? t('imageEditor.unified.standing') : displayMove(clip, project.rec.manifest.rig.animations)} · ${displayDirection(facing)}`,
-					layerName: (item, part) =>
-						item.id === bodyId
-							? t('fixFrames.body')
-							: item.layers.length === 1
-								? item.name
-								: t('imageEditor.unified.piece', {
-										name: item.name,
-										piece: t(
-											part.role === 'bg'
-												? 'imageEditor.unified.backPiece'
-												: 'imageEditor.unified.frontPiece'
-										)
-									}),
+					layerName: (item, part, depth) => {
+						const name =
+							item.id === bodyId
+								? t('fixFrames.body')
+								: part === item.stow?.layer
+									? t('imageEditor.unified.piece', {
+											name: item.name,
+											piece: t('itemPane.stow.section')
+										})
+									: item.layers.length === 1
+										? item.name
+										: t('imageEditor.unified.piece', {
+												name: item.name,
+												piece: t(
+													part.role === 'bg'
+														? 'imageEditor.unified.backPiece'
+														: 'imageEditor.unified.frontPiece'
+												)
+											});
+						// A layer drawn on both sides of the body has a row per side; say which one this is.
+						return depth
+							? t('imageEditor.unified.piece', {
+									name,
+									piece: t(depth === 'front' ? 'itemPane.inFrontOf' : 'itemPane.behind', {
+										name: t('fixFrames.body')
+									})
+								})
+							: name;
+					},
 					messages: {
 						bodyEmpty: t('imageEditor.body.empty'),
 						moveRange: t('imageEditor.unified.unavailable')

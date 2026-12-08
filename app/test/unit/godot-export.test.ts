@@ -135,6 +135,28 @@ test('Godot scene maps large manifest depths and initial-cell overrides to bound
 	expect(m.items[1].layers[0].z).toBe(9999);
 });
 
+test('Godot scene ties equal depths by slot, then bg, fg and any other role', async () => {
+	const m = (await fixture()).manifest;
+	const hair = m.items.find((item) => item.id === 'a')!;
+	// Listed before its owner, so a tie order that lumps every non-bg role together keeps stow_back first.
+	m.items.unshift({
+		...structuredClone(hair),
+		id: 'a@stowed',
+		variantOf: 'a',
+		stowed: true,
+		layers: [{ ...hair.layers[0], id: 'stow', role: 'stow_back' }]
+	});
+	hair.layers.push({ ...hair.layers[0], id: 'bg', role: 'bg' });
+	const text = paperdollTscn(m);
+	const at = (role: string) => text.indexOf(`[node name="hair_${role}"`);
+	expect(at('bg')).toBeGreaterThan(0);
+	expect(at('bg')).toBeLessThan(at('fg'));
+	expect(at('fg')).toBeLessThan(at('stow_back'));
+	const rank = (role: string) => Number(text.slice(at(role)).match(/z_index = (-?\d+)/)![1]);
+	expect(rank('bg')).toBeLessThan(rank('fg'));
+	expect(rank('fg')).toBeLessThan(rank('stow_back'));
+});
+
 test('Godot refuses more layer nodes than its native z range can represent', async () => {
 	const m = (await fixture()).manifest,
 		item = m.items[0],
@@ -347,6 +369,21 @@ test.skipIf(!process.env.GODOT_BIN)(
 				}
 			]
 		};
+		// A stowed look for the two-handed weapon, as export's materializeStow ships it: its own pivot marks its draws.
+		const weapon = m.items.find((item) => item.slot === 'weapon_extra')!;
+		expect(weapon.id).toBe('weapon_extra');
+		const { hides: _hides, ...weaponLook } = structuredClone(weapon);
+		m.items.push({
+			...weaponLook,
+			id: 'weapon_extra@stowed',
+			variantOf: weapon.id,
+			stowed: true,
+			layers: weaponLook.layers.map((layer) => ({
+				...layer,
+				role: 'stow_back' as const,
+				pivot: { x: 32, y: 50 }
+			}))
+		});
 		for (const item of m.items)
 			for (const layer of item.layers)
 				layer.actionSheets = {
@@ -531,6 +568,27 @@ func run() -> void:
 	doll.equip("weapon_extra", "")
 	check(doll.get_node("shield_extra_fg").visible, "Removing custom weapon restores copied off-hand slot")
 	doll.equip("shield_extra", "")
+	var weapon_hand: AnimatedSprite2D = doll.get_node("weapon_extra_fg")
+	var weapon_back: AnimatedSprite2D = doll.get_node("weapon_extra_stow_back")
+	var shield: AnimatedSprite2D = doll.get_node("shield_extra_fg")
+	doll.body.set_frame_and_progress(1, 0.4)
+	var hair_shown: String = doll._shown("hair")
+	check(not doll.is_stowed() and not weapon_back.visible, "Stowing starts off")
+	check(doll.equip("weapon_extra", "weapon_extra") and weapon_hand.visible, "The weapon shows in hand")
+	doll.set_stowed(true)
+	check(doll.is_stowed() and weapon_back.visible and not weapon_hand.visible and weapon_back.offset == Vector2(-32, -50), "Stowing draws the stowed look in place of the hand art")
+	check(doll._shown("hair") == hair_shown and doll.get_node("hair_fg").visible, "Stowing leaves non-held slots unchanged")
+	check(doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.4) and doll.body.is_playing() and weapon_back.frame == 1, "Stowing redraws without restarting playback")
+	check(doll.equip("shield_extra", "shield_extra") and not shield.visible, "A stowed two-hander still hides the off hand")
+	doll.equip("weapon_extra", "")
+	check(doll.is_stowed() and not shield.visible and not weapon_back.visible, "A held item without a stowed look hides while stowed")
+	doll.equip("shield_extra", "")
+	doll.set_preset(doll.manifest.presets[0].id)
+	doll.equip("weapon_extra", "weapon_extra")
+	check(doll.is_stowed() and weapon_back.visible and not weapon_hand.visible, "Equipment and outfit changes keep the stowed flag")
+	doll.set_stowed(false)
+	check(not doll.is_stowed() and weapon_hand.visible and not weapon_back.visible, "Unstowing restores the hand art")
+	doll.equip("weapon_extra", "")
 	var before := JSON.stringify({"items": doll.equipped, "variants": doll.variants})
 	check(not doll.set_preset("missing"), "Unknown outfit reports failure")
 	check(not doll.set_preset(""), "An empty outfit ID must not silently clear equipment")
@@ -660,6 +718,27 @@ func run() -> void:
 			check(not atlas.atlas.resource_path.contains("/hood/"), "The full action also omits the hood")
 			full_hair = full_hair or atlas.atlas.resource_path.contains("/b/")
 	check(full_hair, "The full action draws the revealed hair")
+	doll.play_anim("walk_fast", "south")
+	doll.equip("weapon_extra", "weapon_extra")
+	doll.set_stowed(true)
+	doll.manifest.actionLayers.pairs[0].blocked = ["weapon_extra"]
+	check(doll.can_layer_action("once", "south"), "Layering checks the stowed look, not the hand item it replaces")
+	doll.manifest.actionLayers.pairs[0].blocked = ["weapon_extra@stowed"]
+	check(not doll.can_layer_action("once", "south"), "A blocked stowed look blocks layering")
+	doll.manifest.actionLayers.pairs[0].blocked = []
+	doll.set_action_layering(true)
+	check(doll.play_action("once", "south") == "layered", "A stowed outfit can layer an action")
+	var back_parts := 0
+	var hand_parts := 0
+	for node in doll._action_nodes:
+		if node.visible and (node.texture as AtlasTexture).atlas.resource_path.contains("/weapon_extra/"):
+			if node.offset == Vector2(-32, -50):
+				back_parts += 1
+			else:
+				hand_parts += 1
+	check(back_parts == 2 and hand_parts == 0, "A layered action while stowed keeps the weapon on the back")
+	doll.set_stowed(false)
+	doll.equip("weapon_extra", "")
 	doll.manifest["export"].erase("omissions")
 	doll.equip("hood", "hood")
 	doll.play_anim("walk-fast", "south", true)

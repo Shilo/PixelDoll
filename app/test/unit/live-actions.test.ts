@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import type { DirectionName, RigAnimation } from '../../src/lib/store/manifest.ts';
-import { actionArc } from '../../src/studio/experience/actionArc.ts';
+import {
+	actionArc,
+	actionBox,
+	actionScale,
+	CLUSTER_BOTTOM,
+	scaledActions
+} from '../../src/studio/experience/actionArc.ts';
+import { layout, TOUCH_CLUSTER_WIDTH } from '../../src/studio/experience/geometry.ts';
 import { attackSector, heldAttack, resolveAttack } from '../../src/studio/experience/attack.ts';
 import { MOTION } from '../../src/studio/experience/config.ts';
 import { project, unproject, type RenderOptions } from '../../src/studio/experience/ground.ts';
@@ -326,16 +333,77 @@ describe('jump reflection', () => {
 });
 
 describe('touch action arc', () => {
-	test('Jump, Sprint and Mount sit the same gap from the Attack stick, up, upper left and left', () => {
+	// The space between each pair of neighbors' rims along the arc, from Jump to Stow.
+	const rimGaps = (arc: ReturnType<typeof actionArc>) => {
+		const ids = ['jump', 'sprint', 'mount', 'stow'] as const;
+		return ids.slice(1).map((id, i) => {
+			const a = arc[ids[i]],
+				b = arc[id];
+			return Math.hypot(a.x - b.x, a.y - b.y) - a.size / 2 - b.size / 2;
+		});
+	};
+	test('Jump, Sprint, Mount and Stow sit on one arc the same gap from the Attack stick, evenly spaced', () => {
 		const arc = actionArc(),
-			radius = MOTION.actions.stick.base / 2;
+			{ buttons, gap, stick } = MOTION.actions,
+			radius = stick.base / 2;
 		for (const { size, x, y } of Object.values(arc))
-			expect(Math.hypot(x, y) - radius - size / 2).toBeCloseTo(MOTION.actions.gap);
-		expect(arc.jump.x).toBeCloseTo(0);
-		expect(arc.jump.y).toBeLessThan(0);
-		expect(arc.sprint.x).toBeCloseTo(arc.sprint.y);
-		expect(arc.mount.y).toBeCloseTo(0);
-		expect(arc.mount.x).toBeLessThan(0);
+			expect(Math.hypot(x, y) - radius - size / 2).toBeCloseTo(gap);
+		// Counterclockwise from the top right: the most used first, Stow (shown only with a held item) last.
+		const order = (['jump', 'sprint', 'mount', 'stow'] as const).map((id) => buttons[id].angle);
+		expect(order).toEqual([...order].sort((a, b) => a - b));
+		// Neighbors keep Material's 8 px between rims, and the same gap within a tenth of a pixel (18.8 px).
+		const gaps = rimGaps(arc);
+		for (const gap of gaps) expect(gap).toBeCloseTo(18.8, 1);
+		expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.1);
+		// Nothing reaches past the stick's right or bottom edge, so the cluster stays in the stick's corner.
+		for (const { size, x, y } of Object.values(arc)) {
+			expect(x + size / 2).toBeLessThanOrEqual(radius);
+			expect(y + size / 2).toBeLessThanOrEqual(radius);
+		}
+		// Jump's right edge lines up with the stick's, and Stow's bottom with the stick's.
+		expect(arc.jump.x + arc.jump.size / 2).toBeCloseTo(radius, 2);
+		expect(arc.stow.y + arc.stow.size / 2).toBeCloseTo(radius, 2);
+	});
+	test('the cluster box counts Stow’s slot and matches what the notes leave for it', () => {
+		const { width, height } = actionBox();
+		expect(Math.round(width)).toBe(168);
+		expect(Math.round(height)).toBe(178);
+		expect(TOUCH_CLUSTER_WIDTH).toBe(Math.round(width));
+	});
+	test('on a stage too short for it the cluster shrinks uniformly to fit below the view tabs', () => {
+		const stage = (w: number, h: number) => {
+			const { stage } = layout(w, h, 'studio', 0, false);
+			return stage.b - stage.t;
+		};
+		for (const [w, h] of [
+			[390, 844],
+			[360, 780],
+			[844, 390],
+			[568, 320]
+		] as const)
+			expect(actionScale(stage(w, h)), `${w}x${h}`).toBe(1);
+		// 320×240: a 148 px stage under the view tabs.
+		const height = stage(320, 240),
+			scale = actionScale(height);
+		expect(height).toBe(148);
+		expect(scale).toBeLessThan(1);
+		const actions = scaledActions(scale),
+			box = actionBox(actions),
+			full = actionBox();
+		expect(box.height + CLUSTER_BOTTOM).toBeLessThanOrEqual(height - 4 + 1e-9);
+		expect(box.width / full.width).toBeCloseTo(scale);
+		expect(box.height / full.height).toBeCloseTo(scale);
+		// Same angles and proportions: every gap and size scales by the same factor.
+		const fullGaps = rimGaps(actionArc());
+		rimGaps(actionArc(actions)).forEach((gap, i) => expect(gap).toBeCloseTo(fullGaps[i] * scale));
+		const arc = actionArc(actions);
+		// No fit keeps 40 px there (the floor), so fitting wins: 36 px buttons, 42 px Jump.
+		expect(Math.round(arc.sprint.size)).toBe(36);
+		expect(Math.round(arc.jump.size)).toBe(42);
+		for (const { size, x, y } of Object.values(arc)) {
+			expect(x + size / 2).toBeLessThanOrEqual(actions.stick.base / 2 + 1e-9);
+			expect(y + size / 2).toBeLessThanOrEqual(actions.stick.base / 2 + 1e-9);
+		}
 	});
 });
 

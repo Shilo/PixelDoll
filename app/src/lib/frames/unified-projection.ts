@@ -27,11 +27,15 @@ import { DEFAULT_MOVE, type Sha256 } from '../rig/rig.ts';
 import { dollPixels, equipped as wornItems, hiddenSlots } from '../runtime/paperdoll.js';
 import type { DirectionName, Item, Layer, Preset, Project } from '../store/manifest.ts';
 import { bodyEditorFrame, bodyEditorUnavailable } from './body-editor.ts';
+import { STOW_TARGETS } from '../compose/stow.ts';
+import { itemArtLayers } from '../store/artwork.ts';
 import {
 	canEditEquipmentFrame,
+	frameLayers,
 	independentEquipmentCel,
 	withCarriedEditorArtwork
 } from './editor.ts';
+import { artLayer } from './history.ts';
 import { mirrorFollowsSource } from './mirror-ownership.ts';
 import type { BodyFitting } from './body-fit-record.ts';
 
@@ -90,7 +94,9 @@ interface ProjectionOptions {
 	restored?: readonly UnifiedRasterEdit[];
 	drafts?: HostSessionInput['drafts'];
 	clipName?: (context: Omit<UnifiedContext, 'name' | 'occurrences'>) => string;
-	layerName?: (item: Item, layer: Layer) => string;
+	/** `depth` is set only on a layer split into rows by depth (one row per depth it draws at, such as a stowed look over
+	 *  the body from behind and under it elsewhere): which side of the body this row draws on, so the rows read apart. */
+	layerName?: (item: Item, layer: Layer, depth?: 'front' | 'behind') => string;
 	messages?: { moveRange?: string; bodyEmpty?: string };
 	maxBytes?: number;
 }
@@ -177,6 +183,13 @@ export function projectUnifiedEditor(
 		item === body ||
 		item === selectedItem ||
 		(item.slot !== selectedItem.slot && outfit?.[item.slot] === item.id);
+	// Opened on a stowed look, the item shows that look instead of its hand art; elsewhere the look starts hidden.
+	const stowOpen = intent.layerId === 'stow';
+	const pieceVisible = (item: Item, layer: Layer) =>
+		initiallyVisible(item) &&
+		(layer === item.stow?.layer
+			? stowOpen && item === selectedItem
+			: !stowOpen || item !== selectedItem);
 	const items = manifest.items.filter(
 		(item) =>
 			!item.variantOf &&
@@ -186,7 +199,7 @@ export function projectUnifiedEditor(
 	);
 	const bounds = unionFrame([
 		rigFrame(rig),
-		...items.flatMap((item) => item.layers.map((layer) => layerFrame(rig, layer)))
+		...items.flatMap((item) => itemArtLayers(item).map((layer) => layerFrame(rig, layer)))
 	]);
 	const slots = new Map(manifest.slots.map((slot) => [slot.id, slot]));
 	const compare = compareDraws(manifest);
@@ -229,7 +242,7 @@ export function projectUnifiedEditor(
 			};
 			const nativeLayers = source.standing
 				? item.layers.filter((layer) => layer === standingLayer)
-				: item.layers;
+				: frameLayers(item, source.clip, source.facing, source.cell);
 			const natives = nativeLayers.map((layer) => {
 				const geo = source.standing ? rigFrame(rig) : layerFrame(rig, layer);
 				if (!source.linkedFacing)
@@ -256,7 +269,13 @@ export function projectUnifiedEditor(
 			if (source.linkedFacing && !writable) continue;
 			for (const { layer, geo, image } of natives) {
 				if (image === undefined) continue;
-				const z = resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
+				const stow = layer === item.stow?.layer && STOW_TARGETS[item.stow.target];
+				// A stowed look draws at its target's depth in this facing, as Play shows it (stowView).
+				const z = stow
+					? stow.depth.over.includes(source.facing)
+						? stow.depth.overZ
+						: stow.depth.underZ
+					: resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
 				// The package's layer order is global. Each cel occupies only its resolved depth row.
 				const row = key(item.id, layer.id, z);
 				const piece = pieces.get(row) ?? { item, layer, z, key: row };
@@ -454,18 +473,27 @@ export function projectUnifiedEditor(
 			throw bodyEditorUnavailable();
 	};
 	const rasterByHostKey = new Map(flat.map((r) => [key(r.frame, r.piece.key), r]));
+	const rowsPerLayer = new Map<Layer, number>();
+	for (const { layer } of pieces.values())
+		rowsPerLayer.set(layer, (rowsPerLayer.get(layer) ?? 0) + 1);
+	const splitRows = new Set([...rowsPerLayer].filter(([, n]) => n > 1).map(([layer]) => layer));
 	let boundPolicy: EditPolicy | undefined;
 	const session: HostSessionInput = {
 		title: manifest.name,
 		width: bounds.w,
 		height: bounds.h,
-		layers: [...pieces.values()].sort(compare).map(({ key, item, layer }) => ({
-			key,
-			visible: initiallyVisible(item),
-			name:
-				options.layerName?.(item, layer) ??
-				(item.layers.length === 1 ? item.name : `${item.name} · ${layer.id}`)
-		})),
+		layers: [...pieces.values()].sort(compare).map(({ key, item, layer, z }) => {
+			const depth = splitRows.has(layer) ? (z > standingLayer.z ? 'front' : 'behind') : undefined;
+			return {
+				key,
+				visible: pieceVisible(item, layer),
+				name:
+					options.layerName?.(item, layer, depth) ??
+					[item.layers.length === 1 ? item.name : `${item.name} · ${layer.id}`, depth]
+						.filter(Boolean)
+						.join(' · ')
+			};
+		}),
 		frames: [...rastersByFrame.keys()].map((key) => ({ key })),
 		cels: flat.map((r) => ({
 			frame: r.frame,
@@ -580,7 +608,11 @@ export function projectUnifiedEditor(
 			const position = (entry: UnifiedOccurrence) =>
 				entry.frameKey === raster.frame || entry.alternateKey === raster.frame;
 			const groupFor = (entry: UnifiedOccurrence) => {
-				const parts = layersAt(entry).filter((r) => r.piece.item === raster.piece.item);
+				// Move takes the item's hand layers together; its stowed look moves on its own.
+				const stowed = (r: Raster) => r.piece.layer.id === 'stow';
+				const parts = layersAt(entry).filter(
+					(r) => r.piece.item === raster.piece.item && stowed(r) === stowed(raster)
+				);
 				return parts.every(
 					(part) =>
 						part.writable &&
@@ -731,7 +763,7 @@ export function projectUnifiedEditor(
 								const layers = item.layers.map((layer) => {
 									const raster = rows.find((r) => r.piece.item === item && r.piece.layer === layer);
 									const view = raster && views.get(mapping.layers[raster.piece.key]);
-									if (!(view?.visible ?? initiallyVisible(item))) return layer;
+									if (!(view?.visible ?? pieceVisible(item, layer))) return layer;
 									const current = raster?.writable ? readCel(addressOf(raster)) : undefined;
 									if (
 										!current ||
@@ -835,7 +867,7 @@ export function projectUnifiedEditor(
 				if (accepted === project) return r.image;
 				if (baselines.has(r)) return baselines.get(r)!;
 				const item = accepted.manifest.items.find(({ id }) => id === r.piece.item.id);
-				const layer = item?.layers.find(({ id }) => id === r.piece.layer.id);
+				const layer = item && artLayer(item, r.piece.layer.id);
 				if (!item || !layer) throw bodyEditorUnavailable();
 				const geometry = layerFrame(accepted.manifest.rig, layer);
 				if (

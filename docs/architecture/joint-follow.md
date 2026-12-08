@@ -26,6 +26,12 @@ ones automatically because nothing is stored.
    unchanged and keep reading ordinary sheet cells.
 8. New generated States measure their joints automatically (estimate-skeleton, 0.1 generation per facing), included in the
    State's shown price. Existing States keep the explicit priced joint fitting.
+9. (2026-12-07, stowed looks, `docs/research/2026-12-07-weapon-holstering/plan-v2.md`) One derived joint is added: **back**
+   = NECK + 0.35 x (hip midpoint - NECK). It is not an anchor: generation, sharing, tracking and `ANCHOR_LABELS` are
+   unchanged. The back slot (built in, and custom categories that copy it) follows it instead of the neck; capes scored the
+   same on both points in the live bench (IoU within 0.02, error within 0.25 px), and packs and quivers sit on the back.
+   Held items' stowed looks move with it too (`app/src/lib/compose/stow.ts`). Its hip part averages the hips a frame
+   has, so one hip suffices; with no hip (or no neck) the back joint is missing there.
 
 ## Rejected alternatives
 
@@ -41,7 +47,8 @@ ones automatically because nothing is stored.
 - `Item.follow?: 'off' | 'move' | 'turn'`. Absent means the slot default; the Studio stores a choice only when it differs.
   It is saved and undone with the item's hide rules (`DressState.rules`). `followMode` reports a variant's (`variantOf`)
   owner value, but the view never fills variants themselves. Exports drop it (the frames are baked).
-- `Slot.joint?` (custom non-held categories, "Moves with"): the joint followed, else `Slot.anchor`. It is separate from
+- `Slot.joint?` (custom non-held categories, "Moves with"): the joint followed, else the default (`back` for the back
+  profile, else `Slot.anchor`), and stored only where it differs from that default. It is separate from
   `anchor` because sharing, compatibility, QA and generation read `anchor` as the attachment. Exports drop it.
 - Nothing derived is saved: no offsets, no cells, no hashes. Followed pixels are recomputed from Standing art and joints.
 
@@ -65,13 +72,21 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    the target and drawn there; cell 0, read per layer exactly as Play reads it (`cellImg`, mirror flip included). No
    Standing art in that facing means nothing to follow: the gap stays.
 3. All or nothing per clip and facing: if any missing cell lacks a joint, the whole facing stays hidden (no blinking).
+   One exception, for move-only follow of the back joint (capes, packs, quivers and stowed looks): on a rig that records
+   no joint at all in that facing (no rest view keypoints, no cell keypoints, no tracked anchors, like the bundled demo's
+   copy), every cell of a Move moves by the body outline instead (`placePairs` in `app/src/lib/compose/follow.ts`: the
+   top row and median column of the body's top 40%, compared between the Standing cell and the target cell). Those
+   cells are flagged `approximate`. Never in a State (`kind: 'state'`), whose sitting or lying pose moves the outline far
+   from the back, and never on a rig with joints elsewhere in that facing: both keep the hide rule.
 4. Joint position (body pixels), the same kind for source and target. A skeleton whose hand labels are swapped (its
    RIGHT ARM on the viewer's right facing south, refit's handedness rule) follows the other hand label for hand slots. `rig.anchors` when both cells have one, else
    observed keypoints (`keypointsAt`: measured, else requested; Standing uses `rig.rest`) averaged over the anchor's
-   labels (`ANCHOR_LABELS` in `app/src/lib/rig/skeleton.ts`).
+   labels (`ANCHOR_LABELS` in `app/src/lib/rig/skeleton.ts`). The back joint blends the neck and hip places of one kind:
+   tracked `neck` and `hip` anchors when both exist in both cells, else keypoints for both cells, never a mix. Mirrored
+   facings reflect their source's points, so the blend mirrors too.
 5. Turn angle (mode `turn` only), from observed keypoints, bone = parent to joint:
    hand_r RIGHT ELBOW to RIGHT ARM; hand_l LEFT ELBOW to LEFT ARM; foot_r RIGHT KNEE to RIGHT LEG; foot_l LEFT KNEE to
-   LEFT LEG; head NECK to face centroid; neck and hip: hip midpoint to NECK.
+   LEFT LEG; head NECK to face centroid; neck, back and hip: hip midpoint to NECK.
    `delta = wrap(angle(target) - angle(source))`. Dead band: |delta| < 15 degrees turns 0. Otherwise snap to 22.5 degree steps.
    If either bone is missing or the target bone is shorter than half the source bone (pointing at the camera), turn 0 and
    flag the cell `angle`.
@@ -122,14 +137,14 @@ validator sees ordinary sha256 hashes; a followed image with no pixels is stored
 ## Studio UI (localized via `app/src/locales/`)
 
 - Item details, Moves & States: "When a move has no frames for this item" with a segmented control
-  Hide | Follow <joint> (head, neck, right hand, left hand, waist, right foot, left foot). When following, a switch
+  Hide | Follow <joint> (head, neck, back, right hand, left hand, waist, right foot, left foot). When following, a switch
   "Turn with <bone>" (forearm, lower leg, head, body). "Use category default" appears once the item differs.
   Followed moves read "Approximate: follows its joint" in the move list, and the current-move callout says the item
   shows approximate frames there instead of "won't show".
 - Export notes list flagged ("need a look") frames per item. A move followed in only some facings names the facings it
   still hides.
-- Category settings (custom, non-held): "Moves with" select over the seven joints, reset to the behavior's joint when
-  the behavior changes. Held categories keep their Hand control.
+- Category settings (custom, non-held): "Moves with" select over the seven joints and Back, reset to the behavior's
+  joint when the behavior changes. Held categories keep their Hand control.
 
 ## States
 

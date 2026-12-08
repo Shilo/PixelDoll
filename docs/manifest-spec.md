@@ -213,7 +213,7 @@ export interface Slot {
   promptTemplate?: string; // project only: optional creative hint, not extraction instructions
 }
 export interface ZOverride {
-  layer: "fg" | "bg";
+  layer: "fg" | "bg" | "stow_back"; // stow_back: derived for held slots with a stowed variant (invariant 13)
   z: number;
   dir?: DirectionName; // omitted = all
   anim?: string; // omitted = all
@@ -231,10 +231,12 @@ export interface Item {
   untucks?: string[]; // slots in its slot's clips this item shows whole (a crown over full hair); default: tucked
   variantOf?: string; // B14, export only: this item is the baked "<variantOf>~<under>" copy of item variantOf,
   under?: string; //   tucked under item `under` (invariant 11)
+  stowed?: true; // export only: this item is the "<variantOf>@stowed" look of held item variantOf, drawn instead of
+  //   it while the doll is stowed (invariant 13)
   materials: string[]; // recolor regions present in this item's pixels
   regions?: "shirt-shorts"; // base only (B15): garment grays carry their region in the blue LSB (even = shirt, odd = shorts)
   prompt: string; // the user's item description
-  layers: Layer[]; // 1 layer ("main", role fg) or 2 ("fg" + "bg")
+  layers: Layer[]; // 1 layer ("main", role fg) or 2 ("fg" + "bg"); a stowed variant: 1 ("main", role stow_back)
   baseHash: Sha256; // base the layers were extracted against
   route?: "skeleton-pose" | "inpaint-grid" | "ea2-anchor" | "diff"; // architecture §4; absent on the base
   key?: "green" | "magenta" | "blue" | "azure"; // chroma key used (all routes except diff); blue for green + pink/red, azure for green + purple
@@ -248,6 +250,14 @@ export interface Item {
   copiedFrom?: { id: string; name: string; item?: string }; // character (and its item) this item was copied from without
   //   generating; its provenance holds that character's paid calls
   refit?: RefitNote[]; // a free approximate re-fit onto this body: frames whose checks failed (may be empty)
+  stow?: {
+    target: "back";
+    layer: Layer;
+    checks?: Partial<Record<DirectionName, string[]>>;
+    provenance: Provenance[];
+  };
+  //   project only, held items: the stowed look (layer id "stow", one drawn Standing cell per facing), its free checks
+  //   and paid calls; exports drop it and ship invariant 13's "<item>@stowed" variant instead
 }
 export interface RefitNote {
   // frames of one move and direction of a re-fit whose checks failed
@@ -259,7 +269,7 @@ export interface RefitNote {
 }
 export interface Layer {
   id: "main" | "fg" | "bg";
-  role: "fg" | "bg";
+  role: "fg" | "bg" | "stow_back"; // stow_back only on a stowed variant's layer
   z: number; // resolved static z (slot ladder or item override)
   cells?: Record<string, Partial<Record<DirectionName, (Sha256 | null)[]>>>; // project.json; null = transparent cell
   sheets?: Record<string, string>; // manifest.json; anim id -> path of the sheet PNG
@@ -395,7 +405,7 @@ speed, jump timing, the facing Preview shows as a last tie-break, and Play mode'
 from the aim (a game picks the role).
 
 `export.omissions` lists art gaps that the runtimes hide. There is one row for each exported clip and facing with at
-least one incomplete item. `items` names exported item ids, a tuck variant judged on its own art; the body and its variants
+least one incomplete item. `items` names exported item ids, a tuck or stowed variant judged on its own art; the body and its variants
 are never listed. A runtime hides a listed item for the whole clip in that facing, before applying slot hides and tucks. The item
 stays equipped and shows again in clips and facings where it is complete, and a hidden item stops hiding other slots for
 those frames. For a playAction draw, the action clip's row applies to the whole frame. An item is complete for a clip
@@ -499,8 +509,8 @@ the body's first material `base_1`. Materials use `<item>_<n>`.
 3. Every `frames[].cell < cells`. Every `frames[].ms` is a positive integer.
 4. `item.baseHash === rig.baseHash` for exported items (stale items are excluded with a warning).
 5. Material IDs are globally unique. Ramps are pairwise disjoint within an owner; `variants[*].length === ramp.length`. Source and variant colors use six-digit `#RRGGBB` values.
-6. Exactly one item is in the base slot (the slot of class `base`); it is `rig.baseItem` and has public ID `base` in the export. Every item has either one `main` layer with role `fg`, or an `fg`/`bg` pair with matching roles. Import and export reject other layouts because native playback uses the foreground body as its clock.
-7. Draw order: ascending resolved z; ties broken by `slots` order, then `role` (bg before fg), then item id. Slot, layer and override depths must be signed 32-bit integers; native consumers store integer depths.
+6. Exactly one item is in the base slot (the slot of class `base`); it is `rig.baseItem` and has public ID `base` in the export. Every item has either one `main` layer with role `fg`, or an `fg`/`bg` pair with matching roles; a stowed variant (invariant 13) has one `main` layer with a stow role (`stow_back`). Import and export reject other layouts because native playback uses the foreground body as its clock.
+7. Draw order: ascending resolved z; ties broken by `slots` order, then `role` (bg, then fg, then any other role), then item id. Slot, layer and override depths must be signed 32-bit integers; native consumers store integer depths.
 8. Resolved z for a cell = the most specific matching `zOverride` (cell > anim > dir > none; on equal specificity the later entry
    wins), else `layer.z`.
 9. A visible item hides every layer of each slot in `item.hides ?? slot.hides` (hidden layers are not drawn; their cells still exist).
@@ -526,6 +536,19 @@ the body's first material `base_1`. Materials use `<item>_<n>`.
     Optional field: older readers ignore it and draw the whole body. With two such items in different slots worn together the
     Studio hides both sets; a runtime draws one baked body, so export warns.
     Like `hides`, an equipped item cuts even while another item hides it (every runtime swaps by what is equipped).
+13. Stowed looks: a held item may ship a variant `"<item>@stowed"` (`variantOf: <item>`, `stowed: true`, no `under`, the
+    owner's slot and materials, one `main` layer with the target's role, `stow_back` for the back). Its cells exist for every
+    clip and facing where the look can show: one drawn Standing cell per facing moved with the derived back joint (neck plus
+    0.35 of the way to the hip midpoint, `docs/architecture/joint-follow.md`), or drawn cells where they exist. Where a clip
+    has no joints the variant has no cells and `export.omissions` lists it, except on a rig with no joint at all in that
+    facing, where a Move (never a State) is placed by the body outline and counted as approximate in the export notes
+    (joint-follow.md rule 3). While the doll is stowed (`setStowed(true)`), a
+    runtime draws, for each equipped item in a held slot, its stowed variant instead of the item, or nothing when it has none;
+    hides, two-handed rules and tucks keep reading equipment. A stowed variant has no covers, so the tuck rule (invariant 11)
+    never selects it. Its depth comes from slot `zOverrides` on its role, which exports derive per facing for each held slot
+    that has a stowed variant (back: z 95 in north, north-east and north-west, over the body and a cape; z 5 elsewhere,
+    under the body). Runtimes without the rule simply never draw the variant. Baked outfits, RPG Maker sheets and the first
+    `.aseprite` outfit show the hand look.
 
 Export `pixelsPerUnit`, when supplied, must be positive and finite; fractional values are supported.
 Godot maps manifest depths to compact native ranks because `CanvasItem.z_index` has a bounded range. Ordering and cell overrides
@@ -1161,7 +1184,7 @@ match the first outfit's sheets with 0 differing pixels in the v1 S1, S2 and S5 
 - **One file per character** (`aseprite/<name>.aseprite`, RGBA): one Aseprite layer per exported (item, layer), named
   `<slot>.<item>` (`<slot>.<item>.fg` / `.bg` for split items), stacked in draw order by static z (inv. 7 tie-breaks; bottom =
   lowest, so bg layers sit below the base). Every item is in the file; **visible** = equipped in `presets[0]` and not hidden
-  (inv. 9). Cels are the editable source art (frames filled by joint follow included), so gear still missing frames keeps the frames it has here; the runtimes and
+  (inv. 9). Stowed variants (inv. 13) are layers too, hidden by default: show them instead of the hand art for a stowed pose. Cels are the editable source art (frames filled by joint follow included), so gear still missing frames keeps the frames it has here; the runtimes and
   flattened sheets hide it for that clip and facing (`export.omissions`). Pixels apply the first outfit's colors from source sheets, including default and linked material selections.
 - **Timeline**: frames = every playlist entry of every move × each direction the move has (`rig.animations[].directions`), in
   rig order, each with its `ms`; one tag `<anim>_<dir>` per move-direction (forward; repeat 1 when `loop` is false). A cell that

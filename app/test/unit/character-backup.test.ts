@@ -23,6 +23,7 @@ import {
 	RestoreChangedError,
 	restoreCharacters
 } from '../../src/lib/store/backup.ts';
+import type { ItemStow } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { pixeldollLibrary } from '../../src/lib/sync/pixeldoll.ts';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
@@ -565,6 +566,32 @@ test('a backup holds only saved Studio characters and restores them with their a
 	const again = await planRestore(source);
 	expect(again.entries).toMatchObject([{ action: 'skip', match: 'rig-a' }]);
 	expect(await restoreCharacters(again)).toEqual({ added: [] });
+});
+
+test("a backup carries a stowed look's artwork and a restore brings it back", async () => {
+	const look = makeImg(64, 64);
+	look.data.set([90, 60, 30, 255], (30 * 64 + 34) * 4);
+	const hash = await cellHash(look);
+	saved.blobs.set(
+		hash.slice(7),
+		new Blob([(await encodePngBytes(look)) as Uint8Array<ArrayBuffer>], { type: 'image/png' })
+	);
+	const stow: ItemStow = {
+		target: 'back',
+		layer: { id: 'stow', role: 'stow_back', z: 130, cells: { rest: { south: [hash] } } },
+		provenance: []
+	};
+	character.manifest.items.find((item) => item.id === 'hat')!.stow = stow;
+	saved.projects.set('rig-a', character);
+	const source = await readRestoreSource(await backup());
+	expect(source.blobs.has(hash.slice(7))).toBe(true);
+
+	saved.projects = new Map();
+	saved.blobs = new Map();
+	const plan = await planRestore(source);
+	expect(await restoreCharacters(plan)).toEqual({ added: [{ from: 'rig-a', id: 'rig-a' }] });
+	expect(restored('rig-a').manifest.items.find((item) => item.id === 'hat')!.stow).toEqual(stow);
+	expect(saved.blobs.has(hash.slice(7))).toBe(true);
 });
 
 test('a restore copies a character whose ID holds different content, and explains an edited copy', async () => {

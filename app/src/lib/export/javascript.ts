@@ -110,6 +110,7 @@ export class Paperdoll {
   #clock = { elapsed: 0, error: 0 };
   #action = null;
   #layerActions = false;
+  #stowed = false;
   #frame = null;
   #poseKey = '';
   #bounds;
@@ -153,7 +154,7 @@ export class Paperdoll {
   #checkActionOutfit() {
     const action = this.#action;
     if (action?.layered)
-      action.layered = canExportLayerAction(this.manifest, this.#items, action.lower.clip, action.direction, action.move.id);
+      action.layered = canExportLayerAction(this.manifest, this.#items, action.lower.clip, action.direction, action.move.id, this.#stowed);
   }
   play(id, direction, restart = false) {
     const move = this.#requireMove(id, direction);
@@ -175,6 +176,7 @@ export class Paperdoll {
     const pick = this.resolveRole(role, direction);
     if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(direction));
     const step = roleStep(role, pick.clip, this.#move?.id, this.#moving);
+    if (step.draw && this.isStowed()) this.setStowed(false);
     if (step.turn && !restart && pick.direction !== this.#direction) {
       this.cancelAction();
       this.setDirection(pick.direction);
@@ -223,10 +225,16 @@ export class Paperdoll {
     this.#frame = null;
   }
   setActionLayering(enabled) { this.#layerActions = !!enabled; }
+  setStowed(on) {
+    this.#stowed = !!on;
+    this.#checkActionOutfit();
+    this.#frame = null;
+  }
+  isStowed() { return this.#stowed; }
   canLayerAction(id, direction) {
     const walk = this.#walk();
     return !!(walk && walk.direction === direction && this.#findMove(id, direction)
-      && canExportLayerAction(this.manifest, this.#items, walk.clip, direction, id));
+      && canExportLayerAction(this.manifest, this.#items, walk.clip, direction, id, this.#stowed));
   }
   playAction(id, direction) {
     const move = this.#requireMove(id, direction);
@@ -243,8 +251,8 @@ export class Paperdoll {
   layers() {
     const walk = this.#walk(), action = this.#actionPose(), { rig } = this.manifest;
     const draws = action
-      ? exportedActionDraws(this.manifest, this.#items, action, this.#action.lower, this.#action.layered)
-      : walk ? exportedDraws(this.manifest, this.#items, walk.clip, walk.direction, walk.cell)
+      ? exportedActionDraws(this.manifest, this.#items, action, this.#action.lower, this.#action.layered, this.#stowed)
+      : walk ? exportedDraws(this.manifest, this.#items, walk.clip, walk.direction, walk.cell, this.#stowed)
         .map((draw) => ({ ...draw, ...walk, part: null, point: { x: 0, y: 0 } })) : [];
     return draws.map(({ item, layer, clip, direction, cell, part, point, z }) => {
       const { w, h, x, y } = layerFrame(rig, layer);
@@ -330,6 +338,9 @@ export class Paperdoll {
   applyPreset(preset: Outfit): void;
   setVariants(variants: Record<string, string | null>): void;
   setActionLayering(enabled: boolean): void;
+  /** On: held items draw their stowed looks (or hide when they have none). Off by default; equipment changes keep it. */
+  setStowed(on: boolean): void;
+  isStowed(): boolean;
   canLayerAction(id: string, direction: DirectionName): boolean;
   playAction(id: string, direction: DirectionName): 'layered' | 'full';
   cancelAction(): void;
@@ -339,7 +350,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 12,
+	revision: 13,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },
@@ -403,6 +414,11 @@ the supported game API.
 playAction(moveId, direction) runs a one-shot action over the active move. The move's clock keeps
 ticking. setActionLayering(true) enables precut moving attacks when included; canLayerAction checks
 eligibility and playAction returns 'layered' or 'full'. Read actionPlaying or call cancelAction().
+
+setStowed(true) puts held items away: each draws its stowed look (on the back) or hides when it has
+none. isStowed() reads it; it starts off and equipment changes keep it. Attacks played with playRole
+take held items back out first (setStowed(false)), as Play mode does. play and playAction leave it to
+your game: an attack played with them while stowed swings empty handed with the weapon on the back.
 
 playRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (screen axes: x right, y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. { x: 0, y: 0 } keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns { clip, direction, intended } and throws before changing the doll when the action has nothing to play. Set doll.sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. resolveRole(role, dir) returns the same choice without playing, for example to attack over the walk: const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction);
 

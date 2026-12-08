@@ -17,6 +17,7 @@ import type { StoredProject } from './project.ts';
 import { supportedFormat } from './manifest.ts';
 import { stableStringify } from '../image/hash.ts';
 import { itemExportId } from './identity.ts';
+import { itemArtLayers } from './artwork.ts';
 import type { Item } from './manifest.ts';
 
 export const RECENTLY_DELETED_PREFIX = 'recently-deleted:';
@@ -219,7 +220,7 @@ function trimBefore(record: StoredProject, kind: DeletedKind, scope: DeletedScop
 	if (kind === 'move') {
 		m.items = m.items.map((item) => {
 			const copy = structuredClone(item);
-			for (const layer of copy.layers)
+			for (const layer of itemArtLayers(copy))
 				for (const key of ['cells', 'sheets', 'sourceSheets'] as const) {
 					const only = layer[key]?.[scope.moveId!];
 					const target = (layer[key] ??= {}) as Record<string, unknown>;

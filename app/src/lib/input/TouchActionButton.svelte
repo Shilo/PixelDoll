@@ -13,7 +13,8 @@
 		children
 	}: {
 		label: string;
-		/** Outer diameter in CSS px; at least 44 for a reliable thumb target. */
+		/** Outer diameter in CSS px. Keep it 44 or more where the screen allows: the touch cluster goes smaller only on stages
+		 *  too short for it (actionArc.ts actionScale), where a smaller button beats one under the header. */
 		size?: number;
 		/** A toggle's state, such as Mount; omit for a momentary action such as Jump. */
 		pressed?: boolean;
@@ -29,7 +30,7 @@
 <button
 	type="button"
 	class="touch-action bu-gesture-track"
-	style:--touch-action-size="{Math.max(44, size)}px"
+	style:--touch-action-size="{size}px"
 	tabindex="-1"
 	aria-label={label}
 	aria-pressed={pressed}

@@ -9,6 +9,7 @@
 	import { displayMove } from './displayMove.ts';
 	import { ui } from './state.svelte.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
+	import { artLayer } from '../lib/frames/history.ts';
 	import { makeImg, type Img } from '../lib/image/png.ts';
 	import { cutPixels, shifted, type FrameChange, type ItemClip } from '../lib/rig/reframe.ts';
 	import type { Manifest } from '../lib/store/manifest.ts';
@@ -50,9 +51,8 @@
 		const layer = body?.layers[0];
 		const image = layer && cellImg({ manifest, images }, layer, use.clip!, use.dir!, use.cell!);
 		if (!image) return;
-		const pivot = manifest.items
-			.find((i) => i.id === use.item)
-			?.layers.find((l) => l.id === use.layer)?.pivot;
+		const owner = manifest.items.find((i) => i.id === use.item);
+		const pivot = owner && artLayer(owner, use.layer!)?.pivot;
 		return {
 			image,
 			x: (pivot?.x ?? rig.pivot.x) - rig.pivot.x,

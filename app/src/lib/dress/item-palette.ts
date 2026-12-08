@@ -153,6 +153,8 @@ const DIRECTION_IDS = [
 	'south-west'
 ];
 const LAYER_IDS = ['main', 'fg', 'bg'];
+/** Frame edits also reach a held item's stowed look (its own layer ID, fix.ts). */
+const FRAME_LAYER_IDS = [...LAYER_IDS, 'stow'];
 
 // History can outlive a removed move/material; validate its bounded shape rather than live references.
 export function validPaletteRepairs(value: unknown): boolean {
@@ -239,7 +241,7 @@ export function validFrameEdits(value: unknown): boolean {
 				frames.has(`${frame.dir}/${frame.cell}`) ||
 				!Array.isArray(frame.layers) ||
 				!frame.layers.length ||
-				frame.layers.length > 3 ||
+				frame.layers.length > FRAME_LAYER_IDS.length ||
 				!record(frame.cut) ||
 				!cut(frame.cut.before) ||
 				!cut(frame.cut.after) ||
@@ -247,7 +249,7 @@ export function validFrameEdits(value: unknown): boolean {
 				(frame.rest !== undefined && !hash(frame.rest)) ||
 				(frame.newRows !== undefined &&
 					(!Array.isArray(frame.newRows) ||
-						frame.newRows.some((id: unknown) => !LAYER_IDS.includes(id as string))))
+						frame.newRows.some((id: unknown) => !FRAME_LAYER_IDS.includes(id as string))))
 			)
 				return false;
 			frames.add(`${frame.dir}/${frame.cell}`);
@@ -256,7 +258,7 @@ export function validFrameEdits(value: unknown): boolean {
 				frame.layers.every((layer: unknown) => {
 					if (
 						!record(layer) ||
-						!LAYER_IDS.includes(layer.id as string) ||
+						!FRAME_LAYER_IDS.includes(layer.id as string) ||
 						layers.has(layer.id as string) ||
 						!cell(layer.before) ||
 						!cell(layer.after)

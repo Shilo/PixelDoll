@@ -1,6 +1,7 @@
 import { hidesOf, layerFrame } from '../compose/compose.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import type { Img } from '../image/png.ts';
+import { recheckStow } from '../items/stow-generate.ts';
 import {
 	baseHashOf,
 	cellHash,
@@ -11,8 +12,9 @@ import {
 } from '../rig/rig.ts';
 import { validateBodyFitting } from '../store/body-fitting-archive.ts';
 import * as db from '../store/db.ts';
+import { itemArtLayers } from '../store/artwork.ts';
 import { itemContent } from '../store/identity.ts';
-import { supportedFormat, type ItemFrameEdit, type Project } from '../store/manifest.ts';
+import { supportedFormat, type Item, type ItemFrameEdit, type Project } from '../store/manifest.ts';
 import {
 	pngBlobs,
 	readStoredImage,
@@ -34,7 +36,7 @@ import {
 } from './body-save.ts';
 import { equipmentFrame, planEquipmentFrame, withCarriedEditorArtwork } from './editor.ts';
 import { applyPlan, type FramesPlan } from './fix.ts';
-import { holds, replayable } from './history.ts';
+import { artLayer, holds, replayable } from './history.ts';
 
 export interface UnifiedRasterEdit {
 	itemId: string;
@@ -132,7 +134,7 @@ async function verifyEquipmentSources(
 	edit: UnifiedRasterEdit,
 	frame: ReturnType<typeof equipmentFrame>
 ) {
-	for (const layer of frame.item.layers) {
+	for (const layer of itemArtLayers(frame.item)) {
 		const size = layerFrame(manifest.rig, layer);
 		for (const { id, mirrorOf } of manifest.rig.directions) {
 			if (id !== frame.source.id && mirrorOf !== frame.source.id) continue;
@@ -206,7 +208,7 @@ function historyReceipt(
 				!entry.frames.every((frame) => holds(record.manifest, item, entry.anim, frame)) ||
 				receipt.independentMirrors?.some(({ id, key, hash }) => {
 					const [, facing, cell] = key.split('/');
-					const layer = item.layers.find((layer) => layer.id === id);
+					const layer = artLayer(item, id);
 					return (
 						layer?.independentMirrors?.[key] !== hash ||
 						layer?.cells?.[entry.anim]?.[facing as DirectionName]?.[Number(cell)] !== hash
@@ -252,6 +254,13 @@ function stageEquipment(
 	for (const { plan, revision } of equipment) {
 		const index = manifest.items.findIndex(({ id }) => id === plan.itemId);
 		manifest.items[index] = applyPlan({ manifest, images }, plan, revision);
+		const stowed = plan.changed.filter(({ layers }) => layers.some(({ id }) => id === 'stow'));
+		if (stowed.length)
+			manifest.items[index] = recheckedStow(
+				{ manifest, images },
+				manifest.items[index],
+				stowed.map(({ dir }) => dir)
+			);
 	}
 	next.manifest = manifest;
 	if (next.bodyFitting) {
@@ -265,6 +274,20 @@ function stageEquipment(
 		return prior !== next.bodyFitting;
 	}
 	return false;
+}
+
+/** `item` with the free checks of its edited stowed facings `dirs` run again on the saved pixels, so a fixed facing loses
+ *  its flags and a broken one gains them. */
+function recheckedStow(project: Project, item: Item, dirs: readonly DirectionName[]): Item {
+	if (!item.stow) return item;
+	const { checks: prior, ...stow } = item.stow,
+		checks = { ...prior };
+	for (const dir of new Set(dirs)) {
+		const found = recheckStow(project, item.id, dir);
+		if (found?.length) checks[dir] = found;
+		else delete checks[dir];
+	}
+	return { ...item, stow: { ...stow, ...(Object.keys(checks).length ? { checks } : {}) } };
 }
 
 async function verifyReplay(next: StoredProject, images: Project['images']) {
@@ -476,8 +499,7 @@ export async function publishUnifiedFrameEdit(
 						independentMirrors: equipment
 							.find(({ revision }) => revision === entry.id)
 							?.plan.independentMirrors?.filter(
-								({ id, key, hash }) =>
-									item.layers.find((layer) => layer.id === id)?.independentMirrors?.[key] === hash
+								({ id, key, hash }) => artLayer(item, id)?.independentMirrors?.[key] === hash
 							)
 					});
 		for (const [hash, image] of reviewedAdded) added.set(hash, image);

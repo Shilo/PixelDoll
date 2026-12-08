@@ -602,6 +602,7 @@
 		"followJoint": {
 			"head": "跟随头部",
 			"neck": "跟随颈部",
+			"back": "跟随背部",
 			"hand_r": "跟随右手",
 			"hand_l": "跟随左手",
 			"hip": "跟随腰部",
@@ -734,7 +735,58 @@
 		"backward": "后移",
 		"makeFor": "为{move}制作",
 		"hideWhenWorn": "穿戴{name}时，勾选的装备会被隐藏。",
-		"showWholeUnder": "完整显示下方的{slot}"
+		"showWholeUnder": "完整显示下方的{slot}",
+		"stow": {
+			"section": "收起外观",
+			"hint": "角色收起物品时，它背在身后的样子（收起，R）。",
+			"hidden": "背负时隐藏",
+			"hiddenHelp": "没有背负外观时，收起物品后此物品会消失。",
+			"add": "添加背负外观",
+			"redraw": "重新绘制",
+			"drawMissing": "绘制缺少的朝向",
+			"retrySave": "再次保存",
+			"unsaved": "此背负外观已绘制但未保存。关闭 PixelDoll 前它会一直留在这里，再次保存免费。",
+			"remove": "移除",
+			"drawing": "绘制中",
+			"drawingHelp": "正在绘制背负外观。活动中会显示这些请求。",
+			"needsLook": "需要查看",
+			"stale": "按旧图绘制",
+			"staleHelp": "绘制此外观后，{name}已更改。重新绘制以使其一致。",
+			"checksNote": "标记的朝向仍会显示。重新绘制可再试一次。",
+			"hiddenIn": "背负时，它在{moves}中隐藏。",
+			"hiddenFacing": "背负时，它在{moves}中朝向{directions}时隐藏。",
+			"approximate": "{moves}中为近似位置：骨架在此没有关节，因此按身体轮廓放置。",
+			"missing": "未绘制",
+			"preview": "{name}背负，朝向{direction}",
+			"edit": "编辑背负外观，朝向{direction}",
+			"purchase": "{name}背负外观",
+			"partial": "部分视图未绘制：{directions}。在这些视图中物品背负时隐藏；绘制缺失视图以重试。",
+			"keptEarlier": "部分视图无法重新绘制：{directions}。已保留其之前的图像。",
+			"historyAdd": "为{name}添加背负外观",
+			"historyRedraw": "重新绘制{name}的背负外观",
+			"historyRemove": "移除{name}的背负外观",
+			"checks": {
+				"side": "肩膀错误",
+				"detached": "分离部件",
+				"small": "很小",
+				"length": "长度不同",
+				"palette": "颜色不同"
+			},
+			"errors": {
+				"notHeld": "只有手持物品可以收起。",
+				"frameHeight": "背负外观需要最多 256 px 的帧高度，而不是 {size} px。",
+				"tooWide": "此角色太宽，无法添加背负外观。",
+				"noArt": "{name}需要先有站立图像，才能添加背负外观。",
+				"unfitted": "{name}按为其他角色绘制的样子穿戴，因此无法在这里添加背负外观。",
+				"stale": "{name}是为另一个身体制作的。请先检查贴合。",
+				"changed": "此物品或角色已更改。请重新确认价格。",
+				"nothingDrawn": "PixelLab 未返回可用的背负外观。未保存任何内容。",
+				"saveChanged": "保存时此物品已更改。请重试。",
+				"missing": "此物品已不存在。",
+				"artChanged": "绘制背负外观期间{name}已更改，因此未保存。请检查物品，然后再次尝试保存或重新绘制。",
+				"characterChanged": "开始绘制前打开的角色已更改。未产生费用；请重新打开物品确认价格。"
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "新建角色",
@@ -852,6 +904,7 @@
 		"joints": {
 			"head": "头部",
 			"neck": "颈部",
+			"back": "背部",
 			"hand_r": "右手",
 			"hand_l": "左手",
 			"hip": "腰部",
@@ -1138,7 +1191,9 @@
 			"legsPose": "此姿势无法隐藏腿部。",
 			"legsUnavailable": "无法隐藏腿部。请打开坐骑设置。",
 			"mountViewMissing": "开放式鞍座没有「{direction}」朝向的视图，已隐藏坐骑。",
-			"mountHeight": "使用开放式鞍座时，角色站立高度必须在 8 到 256 像素之间。"
+			"mountHeight": "使用开放式鞍座时，角色站立高度必须在 8 到 256 像素之间。",
+			"hiddenWhileStowed": "背负时隐藏：{names}",
+			"takeOut": "拔出"
 		}
 	},
 	"zoomControls": {
@@ -1160,6 +1215,7 @@
 		"couldNotCheckNamedFrames": "无法检查 {names} 的帧：{reason}",
 		"couldNotCheckSeveralFrames": "无法检查 {names} 的帧。",
 		"copyMissingOneMove": "此物品在{move}的部分帧中不会显示。",
+		"copyNoStowedLook": "背负外观未被复制，因此在这里收起物品时会隐藏。",
 		"copyMissingFrames": "此物品在{moves}的部分帧中不会显示。",
 		"restoreFailed": "无法恢复 {name}：{reason}",
 		"restoreFinishFailed": "未能完成 {name} 的恢复：{reason}",
@@ -1467,6 +1523,14 @@
 				"other": "{item}缺少{view}的 {count} 帧中的 {missing} 帧"
 			},
 			"noFrames": "{item}没有{views}的帧",
+			"stowBaked": "{item}：合成帧中显示为手持；只有分层导出才能背在身后",
+			"stowHidden": "{item}在{moves}中收起时会隐藏",
+			"stowHiddenFacing": "{item}在{moves}中朝向{directions}收起时会隐藏",
+			"stowCheck": "{item}：背部外观在朝向{directions}需要检查",
+			"stowStale": "{item}：背部外观是按旧图绘制的",
+			"stowFollowedCheck": {
+				"other": "{item}：{count} 个背部帧需要检查"
+			},
 			"followed": "{item}在{moves}中跟随其关节（近似帧）",
 			"followedCheck": {
 				"other": "{item}：{count} 个跟随帧需要检查"
@@ -1527,6 +1591,7 @@
 			"missingEquipment": "{outfit}：缺少的装备已省略（{slots}）。",
 			"bodyReferences": "可编辑副本中省略了缺失的身体参考图像。",
 			"itemReferences": "{item}：可编辑副本中省略了缺失的参考图像。",
+			"stowDropped": "{item}：已省略损坏的背部外观。",
 			"skippedSources": "部分源图像无法包含。",
 			"rpgNoWalk": "RPG Maker：没有行走动作，因此图集会静止。请添加行走动作使其有动画。",
 			"rpgWalkViews": {
@@ -1622,6 +1687,7 @@
 			"semiAlpha": "部分透明的边缘已转换为像素画透明。",
 			"upscaledBase": "站立图像看起来是 {scale}x 放大后的结果。它会保持原样：用它制作的装备会占用更多像素、混用不同的像素尺寸，重新着色也更不干净。如果可以，请导入原始的 1x 图像。",
 			"detailsDropped": "部分已保存的角色信息已损坏，已被略过。如有需要，请重新设置其姿势绑定结构。",
+			"stowDropped": "一个收起外观已损坏，已被略过。在你重新制作之前，该物品收起时会隐藏。",
 			"historyDropped": "部分编辑历史无法保留。这可能导致某些原始图像无法恢复。",
 			"compressedBase": "站立图看起来经过压缩或重新缩放：许多颜色只出现一次。仍按原样导入，但用它制作的物品更难抠图、换色和对齐。如有可能，请导入原始图像。",
 			"stateMovesLeftOut": "已略过来自“{state}”的动作：该状态使用不同的角色尺寸或相机视图。请将其作为独立角色导入。",
@@ -2278,7 +2344,8 @@
 		"cancelSaveFailed": "无法保存取消操作。此标签页不会发送该请求，但其他标签页或重新加载后可能会发送。",
 		"titleItemViews": {
 			"other": "{item}：{move}，{count} 个视图"
-		}
+		},
+		"titleStowCall": "{name} 收起外观：第 {index}/{total} 个请求"
 	},
 	"genCard": {
 		"retryKey": "重新生成会使用从本设计颜色测得的{color}背景",
@@ -4035,8 +4102,9 @@
 		"hintTopDown": "按住鼠标或用 WASD 移动",
 		"hintSide": "按住鼠标或用 A/D 移动，W 跳跃",
 		"hintTouch": "拖动以移动",
-		"stageTopDown": "角色测试世界。使用 WASD、方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格跳跃，F 上下坐骑。按 1、2、3 切换视图。",
-		"stageSide": "横版测试世界。使用 A/D、左右方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格、W 或上方向键跳跃，F 上下坐骑。按 1、2、3 切换视图。"
+		"stageTopDown": "角色测试世界。使用 WASD、方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格跳跃，F 上下坐骑，R 收起。按 1、2、3 切换视图。",
+		"stageSide": "横版测试世界。使用 A/D、左右方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格、W 或上方向键跳跃，F 上下坐骑，R 收起。按 1、2、3 切换视图。",
+		"stow": "收起"
 	},
 	"search": {
 		"placeholder": "搜索（{total}）",

@@ -613,6 +613,7 @@
 		"followJoint": {
 			"head": "Suivre la tête",
 			"neck": "Suivre le cou",
+			"back": "Suivre le dos",
 			"hand_r": "Suivre la main droite",
 			"hand_l": "Suivre la main gauche",
 			"hip": "Suivre la taille",
@@ -756,7 +757,58 @@
 		"backward": "Reculer",
 		"makeFor": "Créer pour {move}",
 		"hideWhenWorn": "Les objets cochés sont masqués quand {name} est porté.",
-		"showWholeUnder": "Afficher {slot} en entier dessous"
+		"showWholeUnder": "Afficher {slot} en entier dessous",
+		"stow": {
+			"section": "Aspect rangé",
+			"hint": "Son allure rengainée dans le dos quand le personnage range ses objets (Ranger, R).",
+			"hidden": "Masqué une fois rengainé",
+			"hiddenHelp": "Sans aspect rengainé, cet objet disparaît quand les objets sont rangés.",
+			"add": "Ajouter un aspect rengainé",
+			"redraw": "Redessiner",
+			"drawMissing": "Dessiner les vues manquantes",
+			"retrySave": "Réessayer d’enregistrer",
+			"unsaved": "Cet aspect rengainé a été dessiné mais pas enregistré. Il reste ici jusqu’à la fermeture de PixelDoll, et l’enregistrer à nouveau est gratuit.",
+			"remove": "Retirer",
+			"drawing": "En cours",
+			"drawingHelp": "Dessin de l’aspect rengainé. Activité affiche les requêtes.",
+			"needsLook": "À vérifier",
+			"stale": "Dessiné d’après un ancien visuel",
+			"staleHelp": "{name} a changé depuis le dessin de cet aspect. Redessinez-le pour qu’il corresponde.",
+			"checksNote": "Les vues signalées restent affichées. Redessinez pour réessayer.",
+			"hiddenIn": "Rengainé, il est masqué dans {moves}.",
+			"hiddenFacing": "Rengainé, il est masqué orienté {directions} dans {moves}.",
+			"approximate": "Approximatif dans {moves} : la silhouette du corps le place, car le rig n’a pas d’articulations à cet endroit.",
+			"missing": "Non dessiné",
+			"preview": "{name} rengainé, orienté {direction}",
+			"edit": "Modifier l’aspect rengainé, orienté {direction}",
+			"purchase": "{name} rengainé",
+			"partial": "Certaines vues n’ont pas été dessinées : {directions}. L’objet y est masqué une fois rengainé ; dessinez les vues manquantes pour réessayer.",
+			"keptEarlier": "Certaines vues n’ont pas pu être redessinées : {directions}. Leur ancien visuel a été conservé.",
+			"historyAdd": "Ajouter un aspect rengainé à {name}",
+			"historyRedraw": "Redessiner l’aspect rengainé de {name}",
+			"historyRemove": "Retirer l’aspect rengainé de {name}",
+			"checks": {
+				"side": "Mauvaise épaule",
+				"detached": "Morceaux détachés",
+				"small": "Très petit",
+				"length": "Longueur différente",
+				"palette": "Couleurs différentes"
+			},
+			"errors": {
+				"notHeld": "Seuls les objets tenus en main peuvent être rangés.",
+				"frameHeight": "Les aspects rengainés exigent une hauteur de cadre de 256 px au plus, pas {size} px.",
+				"tooWide": "Ce personnage est trop large pour un aspect rengainé.",
+				"noArt": "{name} a besoin d’un visuel Debout avant de pouvoir avoir un aspect rengainé.",
+				"unfitted": "{name} est porté tel que dessiné pour un autre personnage, il ne peut donc pas avoir d’aspect rengainé ici.",
+				"stale": "{name} a été fait pour un autre corps. Vérifiez d’abord son ajustement.",
+				"changed": "Cet objet ou ce personnage a changé. Vérifiez à nouveau le prix.",
+				"nothingDrawn": "PixelLab n’a renvoyé aucun aspect rengainé utilisable. Rien n’a été enregistré.",
+				"saveChanged": "Cet objet a changé pendant l’enregistrement. Réessayez.",
+				"missing": "Cet objet n’existe plus.",
+				"artChanged": "{name} a changé pendant le dessin de son aspect rengainé, qui n’a donc pas été enregistré. Vérifiez l’objet, puis réessayez d’enregistrer ou redessinez.",
+				"characterChanged": "Le personnage ouvert a changé avant le début du dessin. Rien n’a été dépensé ; rouvrez l’objet pour vérifier le prix."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "Nouveau personnage",
@@ -875,6 +927,7 @@
 		"joints": {
 			"head": "Tête",
 			"neck": "Cou",
+			"back": "Dos",
 			"hand_r": "Main droite",
 			"hand_l": "Main gauche",
 			"hip": "Taille",
@@ -1170,7 +1223,9 @@
 			"legsPose": "Impossible de masquer les jambes dans cette pose.",
 			"legsUnavailable": "Impossible de masquer les jambes. Ouvrez les Réglages de la monture.",
 			"mountViewMissing": "Il manque la vue « {direction} » de la selle ouverte. La monture est masquée.",
-			"mountHeight": "Pour utiliser la selle ouverte, le personnage doit mesurer de 8 à 256 px en position debout."
+			"mountHeight": "Pour utiliser la selle ouverte, le personnage doit mesurer de 8 à 256 px en position debout.",
+			"hiddenWhileStowed": "Masqué une fois rengainé : {names}",
+			"takeOut": "Dégainer"
 		}
 	},
 	"zoomControls": {
@@ -1192,6 +1247,7 @@
 		"couldNotCheckNamedFrames": "Impossible de vérifier les images de {names} : {reason}",
 		"couldNotCheckSeveralFrames": "Impossible de vérifier les images de {names}.",
 		"copyMissingOneMove": "L’objet sera invisible sur certaines images de {move}.",
+		"copyNoStowedLook": "Son aspect rengainé n’a pas été copié : ici, l’objet est masqué une fois les objets rangés.",
 		"copyMissingFrames": "L’objet sera invisible sur certaines images de {moves}.",
 		"restoreFailed": "Impossible de restaurer {name} : {reason}",
 		"restoreFinishFailed": "Impossible de terminer la restauration de {name} : {reason}",
@@ -1510,6 +1566,15 @@
 				"other": "{item} : images manquantes pour {view} ({missing} sur {count})"
 			},
 			"noFrames": "{item} n’a aucune image pour {views}",
+			"stowBaked": "{item} : les images fusionnées le montrent en main ; seuls les exports par calques peuvent le ranger dans le dos",
+			"stowHidden": "{item} est masqué une fois rangé dans {moves}",
+			"stowHiddenFacing": "{item} est masqué une fois rangé en direction {directions} dans {moves}",
+			"stowCheck": "{item} : l’apparence rangée dans le dos est à vérifier en direction {directions}",
+			"stowStale": "{item} : l’apparence rangée dans le dos a été dessinée d’après un ancien visuel",
+			"stowFollowedCheck": {
+				"one": "{item} : {count} image rangée dans le dos est à vérifier",
+				"other": "{item} : {count} images rangées dans le dos sont à vérifier"
+			},
 			"followed": "{item} suit son articulation dans {moves} (images approximatives)",
 			"followedCheck": {
 				"one": "{item} : {count} image suivie est à vérifier",
@@ -1573,6 +1638,7 @@
 			"missingEquipment": "{outfit} : l’équipement manquant a été exclu ({slots}).",
 			"bodyReferences": "Les images de référence du corps manquantes ont été exclues de la copie modifiable.",
 			"itemReferences": "{item} : les images de référence manquantes ont été exclues de la copie modifiable.",
+			"stowDropped": "{item} : une apparence rangée dans le dos endommagée a été exclue.",
 			"skippedSources": "Certaines images sources n’ont pas pu être incluses.",
 			"rpgNoWalk": "RPG Maker : sans animation de marche, le personnage reste immobile dans les feuilles de sprites. Ajoutez une animation de marche pour le faire marcher.",
 			"rpgWalkViews": {
@@ -1673,6 +1739,7 @@
 			"semiAlpha": "Les pixels partiellement transparents en bordure ont été convertis en pixels opaques ou transparents, comme en pixel art.",
 			"upscaledBase": "L’illustration debout semble agrandie {scale} fois. Elle est conservée telle quelle : les objets qui en dérivent utilisent plus de pixels, mélangent des tailles de pixel et se recolorent moins proprement. Importez l’original en 1x si possible.",
 			"detailsDropped": "Certaines informations enregistrées du personnage étaient endommagées et ont été ignorées. Configurez de nouveau son rig de pose si nécessaire.",
+			"stowDropped": "Une apparence rangée était endommagée et a été ignorée. Son objet est masqué une fois rangé jusqu’à ce que vous la recréiez.",
 			"historyDropped": "Une partie de l’historique des modifications n’a pas pu être conservée. Cela peut limiter la restauration des images d’origine.",
 			"compressedBase": "L'illustration debout semble compressée ou redimensionnée : beaucoup de ses couleurs n'apparaissent qu'une fois. Elle est conservée telle quelle : les objets qui en dérivent sont plus difficiles à détourer, recolorer et aligner. Importez l'original si possible.",
 			"stateMovesLeftOut": "Les animations de « {state} » ont été laissées de côté : cet état utilise une autre taille de personnage ou une autre vue de caméra. Importez-le comme personnage distinct.",
@@ -2346,7 +2413,8 @@
 		"titleItemViews": {
 			"one": "{item} : {move}, {count} vue",
 			"other": "{item} : {move}, {count} vues"
-		}
+		},
+		"titleStowCall": "{name} rangé : requête {index} sur {total}"
 	},
 	"genCard": {
 		"retryKey": "La nouvelle tentative utilise un fond {color}, choisi d’après les couleurs de ce visuel",
@@ -4147,8 +4215,9 @@
 		"hintTopDown": "Déplacez-vous avec WASD ou un clic maintenu",
 		"hintSide": "Déplacez-vous avec A/D ou un clic maintenu, sautez avec W",
 		"hintTouch": "Glissez pour vous déplacer",
-		"stageTopDown": "Monde de test du personnage. WASD, les flèches, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace saute, F monte ou descend. Les touches 1, 2, 3 changent de vue.",
-		"stageSide": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace, W ou la flèche haut sautent, F monte ou descend. Les touches 1, 2, 3 changent de vue."
+		"stageTopDown": "Monde de test du personnage. WASD, les flèches, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace saute, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
+		"stageSide": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace, W ou la flèche haut sautent, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
+		"stow": "Ranger"
 	},
 	"search": {
 		"placeholder": "Rechercher ({total})",

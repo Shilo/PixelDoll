@@ -20,6 +20,7 @@ import {
 	slotLadder
 } from '../lib/items/slots.ts';
 import { windowsDeviceName } from '../lib/export/paths.ts';
+import { defaultFollowJoint } from '../lib/compose/follow.ts';
 import { BASE_CLOTHES, UNDERWEAR_CLOTHES } from './model.ts';
 import { LocalizedError, message, type Message } from '../lib/message.ts';
 import type { WhisperKey } from 'svelte-whisper';
@@ -604,7 +605,8 @@ export function applySettings(m: Editable, key: string, o: SlotSettings) {
 	setHint(m, key, o.hint);
 	// Only where items are missing frames: attachment, depth and generation keep the anchor.
 	const after = m.slots.find((x) => x.id === key)!;
-	if (after.class !== 'held' && o.joint && o.joint !== after.anchor) after.joint = o.joint;
+	if (after.class !== 'held' && o.joint && o.joint !== defaultFollowJoint(after))
+		after.joint = o.joint;
 	else delete after.joint;
 }
 /** Only a custom category's drawing changes: built-ins always show their behavior's icon. */

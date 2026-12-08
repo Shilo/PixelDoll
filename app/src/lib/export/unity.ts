@@ -7,7 +7,7 @@ import { portableAssetName } from './paths.ts';
 import { exportUnit } from '../rig/rig.ts';
 import { ownValue } from '../runtime/paperdoll.js';
 
-const UNITY_RUNTIME_REVISION = 10;
+const UNITY_RUNTIME_REVISION = 11;
 const UNITY_RUNTIME_FORMAT = 3;
 
 function exportId(m: Manifest): string {
@@ -70,6 +70,8 @@ export function unityJson(m: Manifest, folder = false) {
 		slots: m.slots.map((s) => ({
 			id: s.id,
 			z: s.z,
+			// Stowing reads the slot class; only held slots carry the flag, so other slots' data stays unchanged.
+			...(s.class === 'held' ? { held: true } : {}),
 			hides: handHides(m, s.id, s.hides ?? []),
 			zOverrides: (s.zOverrides ?? []).map((o) => ({
 				layer: o.layer,
@@ -83,6 +85,7 @@ export function unityJson(m: Manifest, folder = false) {
 			id: it.id,
 			slot: it.slot,
 			variantOf: it.variantOf ?? '',
+			...(it.stowed ? { stowed: true } : {}),
 			underAll: variantCovers(it),
 			materials: it.materials ?? [],
 			hasHides: !!it.hides,
@@ -126,9 +129,9 @@ namespace PixelDoll
     [Serializable] public class PdFrame { public int cell; public int ms; }
     [Serializable] public class PdAnim { public string id; public bool loop; public int cells; public PdFrame[] frames; public string[] directions; }
     [Serializable] public class PdZOverride { public string layer; public int z; public string dir; public string anim; public int cell = -1; }
-    [Serializable] public class PdSlot { public string id; public int z; public string[] hides; public PdZOverride[] zOverrides; }
+    [Serializable] public class PdSlot { public string id; public int z; public bool held; public string[] hides; public PdZOverride[] zOverrides; }
     [Serializable] public class PdLayer { public string id; public string role; public int z, cellW, cellH, pivotX, pivotY; public string[] sheets, sourceSheets, lowerSheets, upperSheets; }
-    [Serializable] public class PdItem { public string id, slot, variantOf; public bool hasHides; public string[] hides, materials, underAll; public PdLayer[] layers; }
+    [Serializable] public class PdItem { public string id, slot, variantOf; public bool hasHides, stowed; public string[] hides, materials, underAll; public PdLayer[] layers; }
     [Serializable] public class PdEquip { public string slot; public string item; }
     [Serializable] public class PdSprites { public string item; public string layer; public Sprite[] sprites, sources, lower, upper; }
     [Serializable] public class PdNode { public string slot; public string role; public SpriteRenderer renderer; }
@@ -188,7 +191,7 @@ namespace PixelDoll
         readonly Dictionary<string, Sprite> colored = new Dictionary<string, Sprite>();
         Sprite last;
         bool dirty = true;
-        bool layerActions, actionLayered;
+        bool layerActions, actionLayered, stowed;
         PdAnim action;
         string actionDirection, actionWalk;
         int actionLowerCell;
@@ -403,6 +406,8 @@ namespace PixelDoll
                 Debug.LogWarning("PixelDoll: no clip for role/direction " + role + "/" + ask, this);
                 return false;
             }
+            // An attack takes stowed items back out first, as Play mode does.
+            if (RoleRule(role) == "attack") SetStowed(false);
             bool gait = RoleRule(role) == "gait";
             int moving = gait ? (role == "idle" ? 0 : 1) : -1;
             bool same = gait && clip == shownClip && roleMoving >= 0;
@@ -481,6 +486,19 @@ namespace PixelDoll
             Sync();
             return actionLayered ? "layered" : "full";
         }
+
+        /// Puts held items away (default off): each draws its stowed look ("<item>@stowed"), or hides when it has none.
+        /// Redraws now without restarting playback; Equip and ApplyPreset keep it.
+        public void SetStowed(bool on)
+        {
+            if (on == stowed) return;
+            stowed = on;
+            CheckActionOutfit();
+            dirty = true;
+            Sync();
+        }
+
+        public bool IsStowed() => stowed;
 
         PdActionPair ActionPair(string walk, string dir, string move) =>
             Array.Find(data.actionPairs ?? Array.Empty<PdActionPair>(), p => p.walk == walk && p.action == move && p.direction == dir);
@@ -619,6 +637,7 @@ namespace PixelDoll
 
         PaperdollData drawnData;
         string drawnAnim, drawnDir;
+        bool drawnStowed;
         readonly List<PdEquip> drawnFor = new List<PdEquip>();
         (List<PdEquip> outfit, HashSet<string> hidden) drawn;
 
@@ -626,13 +645,15 @@ namespace PixelDoll
         (List<PdEquip> outfit, HashSet<string> hidden) DrawOutfit(string anim, string dir)
         {
             // equipped is public and the Inspector edits it in place, so its contents (not a version) key the result.
-            bool same = drawn.outfit != null && drawnData == data && anim == drawnAnim && dir == drawnDir && drawnFor.Count == equipped.Count;
+            // Omission rows name the shown item, which depends on the stowed flag.
+            bool same = drawn.outfit != null && drawnData == data && anim == drawnAnim && dir == drawnDir && stowed == drawnStowed && drawnFor.Count == equipped.Count;
             for (int i = 0; same && i < equipped.Count; i++)
                 same = drawnFor[i].slot == equipped[i].slot && drawnFor[i].item == equipped[i].item;
             if (same) return drawn;
             drawnData = data;
             drawnAnim = anim;
             drawnDir = dir;
+            drawnStowed = stowed;
             drawnFor.Clear();
             foreach (var e in equipped) drawnFor.Add(new PdEquip { slot = e.slot, item = e.item });
             var omitted = data.omissions == null ? null :
@@ -773,9 +794,12 @@ namespace PixelDoll
 
         PdItem Item(string id) => string.IsNullOrEmpty(id) ? null : Array.Find(data.items, i => i.id == id);
         /// The item drawn for an equipped id: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it exists.
+        /// While stowed, a held slot's item draws its stowed variant (variantOf plus stowed), or nothing ("").
         string Shown(string id, List<PdEquip> outfit)
         {
             if (string.IsNullOrEmpty(id)) return id;
+            if (stowed && Slot(Item(id)?.slot)?.held == true)
+                return Array.Find(data.items, v => v.variantOf == id && v.stowed)?.id ?? "";
             string shown = id;
             int count = 0;
             foreach (var variant in data.items)
@@ -1179,8 +1203,11 @@ ${
             clock.transform.SetParent(go.transform, false);
             doll.clock = clock.AddComponent<SpriteRenderer>();
             doll.clock.enabled = false;
+            // One node per slot and layer role the data uses, in the tie order bg, fg, then any other role (stow_back).
+            var roles = d.items.SelectMany(i => i.layers.Select(l => l.role)).Distinct()
+                .OrderBy(r => r == "bg" ? 0 : r == "fg" ? 1 : 2).ThenBy(r => r, System.StringComparer.Ordinal).ToArray();
             foreach (var s in d.slots)
-                foreach (var role in new[] { "bg", "fg" })
+                foreach (var role in roles)
                 {
                     if (!d.items.Any(i => i.slot == s.id && i.layers.Any(l => l.role == role))) continue;
                     var child = new GameObject(s.id + "_" + role);
@@ -1342,7 +1369,8 @@ PPU ${m.export?.pixelsPerUnit ?? exportUnit(m.rig)} and pivot at the feet. Outpu
 ${data.name}.controller and ${data.name}.prefab
 (Sorting Group + Paperdoll + one SpriteRenderer per slot/role and a hidden animation clock).
 Use the prefab (or a prefab variant), not sprites of the layer sheets: the importer slices those sheets itself.
-Runtime namespace: ${ns}. Paperdoll.Play(anim, dir, restart = false), PlayRole(role, dir, restart = false), ResolveRole(role, dir, out clip, out facing), Direction, SetDirection(dir), Equip(slot, itemId), ApplyPreset(presetId), SetVariant(materialId, variantName).
+Runtime namespace: ${ns}. Paperdoll.Play(anim, dir, restart = false), PlayRole(role, dir, restart = false), ResolveRole(role, dir, out clip, out facing), Direction, SetDirection(dir), Equip(slot, itemId), ApplyPreset(presetId), SetVariant(materialId, variantName), SetStowed(on), IsStowed().
+SetStowed(true) puts held items away: each draws its stowed look on the back, or hides when it has none. It starts off, redraws at once without restarting playback, and Equip and ApplyPreset keep it. PlayRole with an attack role takes the items back out first (SetStowed(false)), as Play mode does; Play and PlayAction leave it to your game, so an attack played with them while stowed swings empty handed with the weapon on the back.
 PlayRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (a Vector2, x right and y up): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. Vector2.zero keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It warns and returns false without changing playback when the action has nothing to play. Set sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. ResolveRole(role, dir, out clip, out facing) returns the same choice without playing, for example to attack over the walk: ResolveRole(role, aim, out clip, out facing), then PlayAction(clip, facing).
 Call SetActionLayering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments. CanLayerAction(move, direction) checks the whole action set and equipped gear. Invalid PlayAction calls warn and return an empty string without changing playback. PlayAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Read IsActionPlaying for completion. Calling Play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
 Play preserves an active clip's progress. Calling it again after the same non-looping clip completes replays that clip.

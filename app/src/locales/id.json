@@ -602,6 +602,7 @@
 		"followJoint": {
 			"head": "Ikuti kepala",
 			"neck": "Ikuti leher",
+			"back": "Ikuti punggung",
 			"hand_r": "Ikuti tangan kanan",
 			"hand_l": "Ikuti tangan kiri",
 			"hip": "Ikuti pinggang",
@@ -734,7 +735,58 @@
 		"backward": "Ke belakang",
 		"makeFor": "Buat untuk animasi {move}",
 		"hideWhenWorn": "Item yang dicentang disembunyikan saat {name} dikenakan.",
-		"showWholeUnder": "Tampilkan {slot} utuh di bawahnya"
+		"showWholeUnder": "Tampilkan {slot} utuh di bawahnya",
+		"stow": {
+			"section": "Tampilan disimpan",
+			"hint": "Tampilannya tersarung di punggung saat karakter menyimpan itemnya (Simpan, R).",
+			"hidden": "Tersembunyi saat tersarung",
+			"hiddenHelp": "Tanpa tampilan tersarung, item ini hilang saat item-item disimpan.",
+			"add": "Tambah tampilan tersarung",
+			"redraw": "Gambar ulang",
+			"drawMissing": "Gambar tampilan yang kurang",
+			"retrySave": "Coba simpan lagi",
+			"unsaved": "Tampilan tersarung ini sudah digambar tetapi belum disimpan. Tampilan ini tetap di sini sampai kamu menutup PixelDoll, dan menyimpannya lagi gratis.",
+			"remove": "Hapus",
+			"drawing": "Menggambar",
+			"drawingHelp": "Menggambar tampilan tersarung. Aktivitas menampilkan permintaannya.",
+			"needsLook": "Perlu dicek",
+			"stale": "Digambar dari gambar lama",
+			"staleHelp": "{name} berubah setelah tampilan ini digambar. Gambar ulang agar sesuai.",
+			"checksNote": "Tampilan yang ditandai tetap ditampilkan. Gambar ulang untuk mencoba lagi.",
+			"hiddenIn": "Saat tersarung, item ini tersembunyi di {moves}.",
+			"hiddenFacing": "Saat tersarung, item ini tersembunyi menghadap {directions} di {moves}.",
+			"approximate": "Perkiraan di {moves}: siluet tubuh menentukan posisinya karena rig tidak punya sendi di sana.",
+			"missing": "Belum digambar",
+			"preview": "{name} tersarung, menghadap {direction}",
+			"edit": "Edit tampilan tersarung, menghadap {direction}",
+			"purchase": "Tampilan tersarung {name}",
+			"partial": "Beberapa tampilan tidak tergambar: {directions}. Di sana item tersembunyi saat tersarung; gambar tampilan yang hilang untuk mencoba lagi.",
+			"keptEarlier": "Beberapa tampilan tidak bisa digambar ulang: {directions}. Gambar sebelumnya tetap dipakai.",
+			"historyAdd": "Tambah tampilan tersarung ke {name}",
+			"historyRedraw": "Gambar ulang tampilan tersarung {name}",
+			"historyRemove": "Hapus tampilan tersarung dari {name}",
+			"checks": {
+				"side": "Bahu salah",
+				"detached": "Bagian lepas",
+				"small": "Sangat kecil",
+				"length": "Panjang berbeda",
+				"palette": "Warna berbeda"
+			},
+			"errors": {
+				"notHeld": "Hanya item yang dipegang di tangan yang bisa disimpan.",
+				"frameHeight": "Tampilan tersarung memerlukan tinggi frame paling tinggi 256 px, bukan {size} px.",
+				"tooWide": "Karakter ini terlalu lebar untuk tampilan tersarung.",
+				"noArt": "{name} memerlukan gambar Berdiri sebelum bisa mendapat tampilan tersarung.",
+				"unfitted": "{name} dipakai seperti digambar untuk karakter lain, jadi tidak bisa mendapat tampilan tersarung di sini.",
+				"stale": "{name} dibuat untuk tubuh lain. Periksa kecocokannya dulu.",
+				"changed": "Item atau karakter ini berubah. Periksa harganya lagi.",
+				"nothingDrawn": "PixelLab tidak mengembalikan tampilan tersarung yang bisa dipakai. Tidak ada yang disimpan.",
+				"saveChanged": "Item ini berubah saat disimpan. Coba lagi.",
+				"missing": "Item ini sudah tidak ada.",
+				"artChanged": "{name} berubah saat tampilan tersarungnya digambar, jadi tidak disimpan. Periksa itemnya, lalu coba simpan lagi atau gambar ulang.",
+				"characterChanged": "Karakter yang terbuka berubah sebelum menggambar dimulai. Tidak ada biaya; buka item lagi untuk memeriksa harganya."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "Karakter baru",
@@ -852,6 +904,7 @@
 		"joints": {
 			"head": "Kepala",
 			"neck": "Leher",
+			"back": "Punggung",
 			"hand_r": "Tangan kanan",
 			"hand_l": "Tangan kiri",
 			"hip": "Pinggang",
@@ -1138,7 +1191,9 @@
 			"legsPose": "Kaki tidak dapat disembunyikan untuk pose ini.",
 			"legsUnavailable": "Kaki tidak dapat disembunyikan. Buka Pengaturan tunggangan.",
 			"mountViewMissing": "Pelana terbuka tidak memiliki tampilan untuk arah {direction}. Tunggangan disembunyikan.",
-			"mountHeight": "Untuk menggunakan pelana terbuka, tinggi karakter saat berdiri harus antara 8 dan 256 px."
+			"mountHeight": "Untuk menggunakan pelana terbuka, tinggi karakter saat berdiri harus antara 8 dan 256 px.",
+			"hiddenWhileStowed": "Tersembunyi saat tersarung: {names}",
+			"takeOut": "Hunus"
 		}
 	},
 	"zoomControls": {
@@ -1160,6 +1215,7 @@
 		"couldNotCheckNamedFrames": "Tidak dapat memeriksa bingkai {names}: {reason}",
 		"couldNotCheckSeveralFrames": "Tidak dapat memeriksa bingkai untuk {names}.",
 		"copyMissingOneMove": "Item ini tidak terlihat di beberapa bingkai pada {move}.",
+		"copyNoStowedLook": "Tampilan tersarung tidak ikut disalin, jadi item ini tersembunyi di sini saat item-item disimpan.",
 		"copyMissingFrames": "Item ini tidak terlihat di beberapa bingkai pada {moves}.",
 		"restoreFailed": "Tidak dapat memulihkan {name}: {reason}",
 		"restoreFinishFailed": "Tidak dapat menyelesaikan pemulihan {name}: {reason}",
@@ -1467,6 +1523,14 @@
 				"other": "{item} tidak memiliki {missing} dari {count} frame untuk {view}"
 			},
 			"noFrames": "{item} tidak memiliki frame untuk {views}",
+			"stowBaked": "{item}: frame gabungan menampilkannya di tangan; hanya ekspor berlapis yang bisa menyimpannya di punggung",
+			"stowHidden": "{item} disembunyikan saat disimpan di punggung pada {moves}",
+			"stowHiddenFacing": "{item} disembunyikan saat disimpan di punggung menghadap {directions} pada {moves}",
+			"stowCheck": "{item}: tampilan di punggung perlu dicek pada arah {directions}",
+			"stowStale": "{item}: tampilan di punggung digambar dari gambar lama",
+			"stowFollowedCheck": {
+				"other": "{item}: {count} frame di punggung perlu dicek"
+			},
 			"followed": "{item} mengikuti sendinya di {moves} (frame perkiraan)",
 			"followedCheck": {
 				"other": "{item}: {count} frame yang mengikuti sendi perlu dicek"
@@ -1527,6 +1591,7 @@
 			"missingEquipment": "{outfit}: Perlengkapan yang tidak tersedia tidak disertakan ({slots}).",
 			"bodyReferences": "Gambar referensi tubuh yang tidak tersedia tidak disertakan dalam salinan yang bisa diedit.",
 			"itemReferences": "{item}: Gambar referensi yang tidak tersedia tidak disertakan dalam salinan yang bisa diedit.",
+			"stowDropped": "{item}: Tampilan di punggung yang rusak tidak disertakan.",
 			"skippedSources": "Sebagian gambar sumber tidak dapat disertakan.",
 			"rpgNoWalk": "RPG Maker: tidak ada animasi berjalan, jadi sprite sheet hanya menampilkan pose diam. Tambahkan animasi berjalan agar bisa bergerak.",
 			"rpgWalkViews": {
@@ -1622,6 +1687,7 @@
 			"semiAlpha": "Tepi yang transparan sebagian diubah menjadi transparansi khas pixel art.",
 			"upscaledBase": "Gambar berdiri tampak diperbesar {scale}x. Gambar tetap seperti apa adanya: item yang dibuat darinya memakai lebih banyak piksel, mencampur ukuran piksel, dan pewarnaan ulang kurang bersih. Impor gambar asli 1x jika ada.",
 			"detailsDropped": "Beberapa detail karakter yang tersimpan rusak dan tidak disertakan. Siapkan rig pose-nya lagi jika perlu.",
+			"stowDropped": "Tampilan di punggung rusak dan tidak disertakan. Itemnya disembunyikan saat disimpan di punggung sampai kamu membuatnya lagi.",
 			"historyDropped": "Sebagian riwayat penyuntingan tidak dapat disimpan. Hal ini dapat membatasi pemulihan gambar asli.",
 			"compressedBase": "Gambar berdiri tampak terkompresi atau diskalakan ulang: banyak warnanya hanya muncul sekali. Gambar tetap seperti apa adanya: item yang dibuat darinya lebih sulit dipotong, diwarnai ulang, dan disejajarkan. Impor gambar aslinya jika bisa.",
 			"stateMovesLeftOut": "Animasi dari “{state}” tidak disertakan: varian itu memakai ukuran karakter atau sudut kamera yang berbeda. Impor sebagai karakter terpisah.",
@@ -2278,7 +2344,8 @@
 		"cancelSaveFailed": "Pembatalan tidak dapat disimpan. Tab ini tidak akan mengirim permintaan, tetapi tab lain atau memuat ulang halaman bisa mengirimnya.",
 		"titleItemViews": {
 			"other": "{item}: {move}, {count} tampilan"
-		}
+		},
+		"titleStowCall": "{name} disimpan: permintaan {index} dari {total}"
 	},
 	"genCard": {
 		"retryKey": "Percobaan ulang memakai latar belakang {color}, berdasarkan pengukuran warna desain ini",
@@ -4035,8 +4102,9 @@
 		"hintTopDown": "WASD atau tahan klik untuk bergerak",
 		"hintSide": "A/D atau tahan klik untuk bergerak, W untuk melompat",
 		"hintTouch": "Seret untuk bergerak",
-		"stageTopDown": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan.",
-		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi, W, atau panah atas melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan."
+		"stageTopDown": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
+		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi, W, atau panah atas melompat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
+		"stow": "Simpan"
 	},
 	"search": {
 		"placeholder": "Cari ({total})",

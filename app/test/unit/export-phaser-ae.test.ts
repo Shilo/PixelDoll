@@ -512,6 +512,39 @@ test('recoloring adds one palette grid per sheet and colors, and an outfit witho
 	expect(body()).not.toContain(':palette:');
 });
 
+test('stowing draws a held item stowed look until unstowed, and equipment changes keep the flag', async () => {
+	const fx = fixture();
+	fx.slots.push({ id: 'main_hand', class: 'held', z: 30 } as never);
+	for (const [id, role, extra] of [
+		['sword', 'fg', {}],
+		['sword@stowed', 'stow_back', { variantOf: 'sword', stowed: true }],
+		['dagger', 'fg', {}]
+	] as const)
+		fx.items.push({
+			id,
+			slot: 'main_hand',
+			materials: [],
+			...extra,
+			layers: [
+				{ id: 'main', role, z: role === 'fg' ? 30 : 5, sheets: { walk: `layers/${id}.png` } }
+			]
+		} as never);
+	const api = runtime(),
+		h = gameHarness(fx),
+		m = await api.loadPaperdoll(h.game, 'hero/');
+	const doll = new api.Paperdoll(h.game, 0, 0, m, 'red');
+	doll.play('walk', 'south');
+	doll.equip('main_hand', 'sword');
+	const items = () => h.drawn(doll).map((d: any) => d.key[1]);
+	expect([doll.isStowed(), items()]).toEqual([false, ['base', 'sword']]);
+	doll.setStowed(true);
+	expect([doll.shown('main_hand'), items()]).toEqual(['sword@stowed', ['sword@stowed', 'base']]);
+	doll.equip('main_hand', 'dagger');
+	expect([doll.isStowed(), items()]).toEqual([true, ['base']]);
+	doll.setStowed(false);
+	expect(items()).toEqual(['base', 'dagger']);
+});
+
 test('a one-shot action plays over the walk clock, with optional precut stacks', async () => {
 	const m = fixture();
 	m.materials = [];

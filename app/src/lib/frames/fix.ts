@@ -14,7 +14,13 @@ import {
 	type Sha256
 } from '../rig/rig.ts';
 import { LocalizedError } from '../message.ts';
-import { editedHistory, replayable, type FrameEdit, type FrameHistory } from './history.ts';
+import {
+	artLayer,
+	editedHistory,
+	replayable,
+	type FrameEdit,
+	type FrameHistory
+} from './history.ts';
 import type { CellKey, Item, ItemFrameEdit, Layer, Manifest, Project } from '../store/manifest.ts';
 import { mirrorFollowsSource } from './mirror-ownership.ts';
 
@@ -311,7 +317,9 @@ export function applyPlan(p: Project, plan: FramesPlan, id: string): Item {
 			layers: [],
 			cut: { before: cutBefore, after: cutBefore }
 		};
-		for (const layer of item.layers) {
+		// The stowed look joins a frame's recorded state only when edited, so redrawing it never breaks hand edits' history.
+		const stow = item.stow?.layer && c.layers.some((l) => l.id === 'stow') ? [item.stow.layer] : [];
+		for (const layer of [...item.layers, ...stow]) {
 			const row = layer.cells?.[plan.anim]?.[c.dir];
 			const edit = c.layers.find((l) => l.id === layer.id);
 			if (!row && !edit) continue; // a layer without this direction stays out of the frame's state
@@ -342,7 +350,7 @@ export function applyPlan(p: Project, plan: FramesPlan, id: string): Item {
 	}
 	item.frameEdits = [...(item.frameEdits ?? []).filter(replayable), entry];
 	for (const { id, key, hash } of plan.independentMirrors ?? []) {
-		const layer = item.layers.find((layer) => layer.id === id);
+		const layer = artLayer(item, id);
 		const [, direction, index] = key.split('/');
 		if (layer?.cells?.[plan.anim]?.[direction as DirectionName]?.[Number(index)] === hash)
 			(layer.independentMirrors ??= {})[key] = hash;
@@ -389,7 +397,7 @@ function revertFrame(m: Manifest, item: Item, h: FrameHistory) {
 	const { anim, first: f } = h,
 		cells = m.rig.animations.find((a) => a.id === anim)!.cells;
 	for (const [id, before] of h.original) {
-		const layer = item.layers.find((x) => x.id === id);
+		const layer = artLayer(item, id);
 		const row = layer?.cells?.[anim]?.[f.dir];
 		if (!row) continue;
 		const key: CellKey = `${anim}/${f.dir}/${f.cell}`;
@@ -410,7 +418,7 @@ function revertFrame(m: Manifest, item: Item, h: FrameHistory) {
 function dropCreatedRows(item: Item, reverted: FrameHistory[]) {
 	for (const h of reverted)
 		for (const id of new Set([...h.created, ...h.absent])) {
-			const rows = item.layers.find((x) => x.id === id)?.cells?.[h.anim];
+			const rows = artLayer(item, id)?.cells?.[h.anim];
 			if (rows?.[h.first.dir]?.every((x) => !x)) delete rows[h.first.dir];
 		}
 }

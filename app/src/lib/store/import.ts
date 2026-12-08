@@ -5,6 +5,7 @@ import { detectUpscale } from '../image/upscale.ts';
 import { ALPHA_THRESHOLD, detectCompressedPalette } from '../image/resampling.ts';
 import { isCharacterId } from '../pixellab/library.ts';
 import { cellImg, layerFrame } from '../compose/compose.ts';
+import { validStow } from '../compose/stow.ts';
 import { validate } from '../export/generic.ts';
 import {
 	baseHashOf,
@@ -29,6 +30,8 @@ import {
 	DROPPED_EDIT_HISTORY,
 	artworkRefs,
 	frameHistoryRefs,
+	itemArtHashes,
+	itemArtLayers,
 	matchesArtworkSize,
 	pruneHistory
 } from './artwork.ts';
@@ -184,7 +187,8 @@ export function itemsWithValidMirrorOwnership({ rig, items }: Manifest): Manifes
 	}
 }
 
-/** Checks editable archive limits and restores the in-memory representation of indexed anchor absence. */
+/** Checks editable archive limits and restores the in-memory representation of indexed anchor absence. Drops a malformed
+ *  stowed look (reported as `droppedStow`). */
 export function manifestShape(m: Manifest) {
 	if (
 		!supportedFormat(m?.format) ||
@@ -238,6 +242,13 @@ export function manifestShape(m: Manifest) {
 			'The character has an invalid item or layer.',
 			'import.error.invalidItem'
 		);
+	// A stowed look is optional art: one that names no known target or has no layer is left out, and the item stays.
+	let droppedStow = false;
+	for (const item of m.items)
+		if (item.stow !== undefined && !validStow(item.stow)) {
+			delete item.stow;
+			droppedStow = true;
+		}
 	if (new Set(m.items.map((i) => i.id)).size !== m.items.length)
 		throw new LocalizedError(
 			'The character has duplicate item IDs.',
@@ -248,7 +259,7 @@ export function manifestShape(m: Manifest) {
 	// Count logical cells, including repeated hash references: a tiny archive can otherwise request gigabytes of copies.
 	let pixels = 0;
 	for (const item of m.items)
-		for (const layer of item.layers) {
+		for (const layer of itemArtLayers(item)) {
 			const f = layerFrame(m.rig, layer);
 			if (![f.w, f.h].every((n) => Number.isInteger(n) && n >= 1 && n <= 256))
 				throw new LocalizedError(
@@ -276,6 +287,7 @@ export function manifestShape(m: Manifest) {
 				);
 		}
 	m.items = itemsWithValidMirrorOwnership(m);
+	return { droppedStow };
 }
 
 /** Editable data travels alongside engine files; includes original cells, rest views and rig metadata. */
@@ -579,14 +591,8 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 			'import.error.unsupportedProject'
 		);
 	const m = data.manifest as Manifest;
-	manifestShape(m);
-	const refs = new Set<string>();
-	for (const it of m.items) {
-		for (const h of Object.values(it.dressed ?? {})) if (h) refs.add(h);
-		for (const l of it.layers)
-			for (const dirs of Object.values(l.cells ?? {}))
-				for (const cells of Object.values(dirs)) for (const h of cells ?? []) if (h) refs.add(h);
-	}
+	const { droppedStow } = manifestShape(m);
+	const refs = new Set<string>(m.items.flatMap(itemArtHashes));
 	for (const r of Object.values(m.rig.rest ?? {})) if (r) refs.add(r.image);
 	for (const hash of pinnedArtwork(m.rig)) refs.add(hash);
 	const cells = new Map<string, Uint8Array>();
@@ -653,6 +659,12 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 			'Some saved character details were damaged and were left out. Set up its pose rig again if needed.'
 		);
 		warningKeys.push(message('import.warning.detailsDropped'));
+	}
+	if (droppedStow) {
+		warnings.push(
+			'A stowed look was damaged and was left out. Its item is hidden while stowed until you make it again.'
+		);
+		warningKeys.push(message('import.warning.stowDropped'));
 	}
 	// Leave malformed record shapes for validate to reject as before. Availability is checked once
 	// the accepted artwork and metadata have passed validation.

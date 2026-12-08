@@ -74,6 +74,12 @@ export interface RecordedCost {
 export const hasBundledArtwork = (item: Pick<Item, 'provenance'> | undefined) =>
 	!!item?.provenance?.some((p) => !p.requestHash);
 
+/** An item's paid calls: its own receipts, then its stowed look's (drawn separately, saved with the look). */
+export const itemReceipts = (it: Pick<Item, 'provenance' | 'stow'>): Provenance[] => [
+	...(it.provenance ?? []),
+	...(it.stow?.provenance ?? [])
+];
+
 /** Usage attached to the saved body, optionally including items made for the character. */
 export const characterRecordedCost = (
 	m: Pick<Manifest, 'items' | 'rig'>,
@@ -99,9 +105,12 @@ export function charactersRecordedCost(
 		for (const item of m.items) {
 			const body = item.id === m.rig.baseItem;
 			if (!body && (scope !== 'all' || item.variantOf)) continue;
-			const provenance = item.provenance ?? [];
+			// A stowed look's receipts follow the item's own, so inherited receipt counts still index the item's.
+			const provenance = itemReceipts(item);
 			const first =
-				!body && item.copiedFrom ? (item.copiedFrom.inheritedReceipts ?? provenance.length) : 0;
+				!body && item.copiedFrom
+					? (item.copiedFrom.inheritedReceipts ?? item.provenance?.length ?? 0)
+					: 0;
 			for (const [index, receipt] of provenance.entries()) {
 				if (index < first || !receipt.requestHash) continue;
 				if (
@@ -241,9 +250,10 @@ export const creationModelOf = (base: Pick<Item, 'provenance'>): string | undefi
 };
 /** The summary for one item; the base body describes the character's creation. */
 export function generationDetails(m: Manifest, it: Item): GenerationDetails {
-	const prov = it.provenance ?? [];
+	const prov = it.provenance ?? [],
+		receipts = itemReceipts(it);
 	const tools: GenerationDetails['tools'] = [];
-	for (const p of prov) {
+	for (const p of receipts) {
 		const name = toolOf(p),
 			known = tools.find((t) => t.name === name);
 		if (known) known.calls++;
@@ -335,7 +345,7 @@ export function generationDetails(m: Manifest, it: Item): GenerationDetails {
 		requestPrompts: [...new Set(prov.map(requestPromptOf).filter(Boolean))],
 		tools,
 		settings,
-		cost: recordedCost(prov),
+		cost: recordedCost(receipts),
 		...(times.length ? { createdAt: new Date(times[0]).toISOString() } : {})
 	};
 }

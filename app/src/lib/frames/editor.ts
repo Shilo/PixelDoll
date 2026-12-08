@@ -4,9 +4,10 @@ import { cellHash } from '../rig/rig.ts';
 import { flipH } from '../rig/mirror.ts';
 import { LocalizedError } from '../message.ts';
 import type { DirectionName } from '../rig/rig.ts';
-import type { Layer, Project } from '../store/manifest.ts';
+import type { Item, Layer, Project } from '../store/manifest.ts';
 import type { FramesPlan } from './fix.ts';
 import { boundCarriedFit, type BodyFitting } from './body-fit-record.ts';
+import { artLayer } from './history.ts';
 import { mirrorFollowsSource } from './mirror-ownership.ts';
 
 export interface ImageEditorFrameTarget {
@@ -32,6 +33,18 @@ export function withCarriedEditorArtwork(project: Project, fitting?: BodyFitting
 			: item
 	);
 	return { ...project, manifest: { ...manifest, items } };
+}
+
+/** The layers an item draws in one stored frame: its hand layers, plus its stowed look (`stow`) in the one Standing frame
+ *  per facing that holds the look's own art, which the editor edits like another layer of that frame. */
+export function frameLayers(
+	item: Item,
+	clip: string,
+	facing: DirectionName,
+	cell: number
+): Layer[] {
+	const stow = item.stow?.layer;
+	return stow?.cells?.[clip]?.[facing]?.[cell] !== undefined ? [...item.layers, stow] : item.layers;
 }
 
 function equipmentTarget({ manifest }: Project, intent: ImageEditorFrameTarget) {
@@ -76,13 +89,13 @@ function equipmentParts(
 	)
 		return;
 	const parts = [];
-	for (const part of item.layers) {
+	for (const part of frameLayers(item, clip.id, source.id, cell)) {
 		const geo = layerFrame(rig, part);
 		const hash = part.cells?.[clip.id]?.[source.id]?.[cell];
 		if (hash === undefined) return;
 		const image = hash ? images.get(hash) : null;
 		if (image === undefined || (image && (image.w !== geo.w || image.h !== geo.h))) return;
-		parts.push({ id: part.id, geo, image });
+		parts.push({ id: part.id, layer: part, geo, image });
 	}
 	return parts;
 }
@@ -124,16 +137,16 @@ function equipmentFrameAt(
 	const sourceParts = equipmentParts(project, target, cell);
 	if (!sourceParts) throw unavailable();
 	const nativeParts = separate
-		? target.item.layers.flatMap((layer, index) => {
+		? sourceParts.flatMap((part) => {
 				const image = independentEquipmentCel(
 					project,
-					layer,
+					part.layer,
 					target.clip.id,
 					target.source.id,
 					target.facing.id,
 					cell
 				);
-				return image === undefined ? [] : [{ ...sourceParts[index], image }];
+				return image === undefined ? [] : [{ ...part, image }];
 			})
 		: sourceParts;
 	if (!nativeParts.length) throw unavailable();
@@ -184,7 +197,7 @@ async function appendEquipmentFrame(
 	if (!originalItem || pixels.size !== parts.length) throw unavailable();
 	for (const part of parts) {
 		const next = pixels.get(part.id);
-		const layer = item.layers.find(({ id }) => id === part.id)!;
+		const layer = artLayer(item, part.id)!;
 		if (
 			!next ||
 			next.w !== part.image.w ||
@@ -218,7 +231,7 @@ async function appendEquipmentFrame(
 		await add(source.id, next);
 		// Match the projection's ownership from when the editor opened. A source edit can
 		// happen to match a separate mirror without making that mirror editable in this session.
-		const originalLayer = originalItem.layers.find(({ id }) => id === part.id);
+		const originalLayer = artLayer(originalItem, part.id);
 		if (!originalLayer) throw unavailable();
 		for (const direction of project.manifest.rig.directions) {
 			const hash = rows?.[direction.id]?.[cell];

@@ -613,6 +613,7 @@
 		"followJoint": {
 			"head": "Başı takip et",
 			"neck": "Boynu takip et",
+			"back": "Sırtı takip et",
 			"hand_r": "Sağ eli takip et",
 			"hand_l": "Sol eli takip et",
 			"hip": "Beli takip et",
@@ -756,7 +757,58 @@
 		"backward": "Arkaya alın",
 		"makeFor": "{move} için üretin",
 		"hideWhenWorn": "{name} giyildiğinde işaretli eşyalar gizlenir.",
-		"showWholeUnder": "Altındaki {slot} tamamen gösterilsin"
+		"showWholeUnder": "Altındaki {slot} tamamen gösterilsin",
+		"stow": {
+			"section": "Kınında görünüm",
+			"hint": "Karakter eşyalarını kaldırdığında sırtta nasıl durduğu (Kınına koy, R).",
+			"hidden": "Kaldırınca gizli",
+			"hiddenHelp": "Sırttaki görünümü yoksa bu eşya, eşyalar kaldırıldığında kaybolur.",
+			"add": "Sırttaki görünümü ekle",
+			"redraw": "Yeniden çiz",
+			"drawMissing": "Eksik yönleri çiz",
+			"retrySave": "Yeniden kaydetmeyi dene",
+			"unsaved": "Bu sırttaki görünüm çizildi ama kaydedilmedi. PixelDoll'u kapatana kadar burada kalır ve yeniden kaydetmek ücretsizdir.",
+			"remove": "Kaldır",
+			"drawing": "Çiziliyor",
+			"drawingHelp": "Sırttaki görünüm çiziliyor. Etkinlik istekleri gösterir.",
+			"needsLook": "Kontrol et",
+			"stale": "Eski çizimden çizildi",
+			"staleHelp": "Bu görünüm çizildikten sonra {name} değişti. Uyması için yeniden çizin.",
+			"checksNote": "İşaretli yönler yine gösterilir. Yeniden denemek için yeniden çiz.",
+			"hiddenIn": "Kaldırıldığında şu animasyonlarda gizlenir: {moves}.",
+			"hiddenFacing": "Kaldırıldığında {directions} yönüne bakarken şu animasyonlarda gizlenir: {moves}.",
+			"approximate": "{moves} içinde yaklaşık: Rig’de orada eklem olmadığından konumu vücudun dış hattı belirler.",
+			"missing": "Çizilmedi",
+			"preview": "{name} sırtta, {direction} yönüne bakıyor",
+			"edit": "Sırttaki görünümü düzenle, {direction} yönü",
+			"purchase": "{name} sırttaki görünüm",
+			"partial": "Bazı görünümler çizilmedi: {directions}. Orada eşya kaldırıldığında gizlenir; yeniden denemek için eksik görünümleri çizin.",
+			"keptEarlier": "Bazı görünümler yeniden çizilemedi: {directions}. Önceki çizimleri korundu.",
+			"historyAdd": "{name} için sırttaki görünümü ekle",
+			"historyRedraw": "{name} sırttaki görünümünü yeniden çiz",
+			"historyRemove": "{name} sırttaki görünümünü kaldır",
+			"checks": {
+				"side": "Yanlış omuz",
+				"detached": "Kopuk parçalar",
+				"small": "Çok küçük",
+				"length": "Uzunluk farklı",
+				"palette": "Renkler farklı"
+			},
+			"errors": {
+				"notHeld": "Yalnızca elde tutulan eşyalar kaldırılabilir.",
+				"frameHeight": "Sırttaki görünümler en fazla 256 px kare yüksekliği gerektirir, {size} px değil.",
+				"tooWide": "Bu karakter sırttaki görünüm için fazla geniş.",
+				"noArt": "{name} sırttaki görünüm alabilmek için önce Ayakta çizimine ihtiyaç duyar.",
+				"unfitted": "{name} başka bir karakter için çizildiği gibi giyiliyor, bu yüzden burada sırttaki görünüm alamaz.",
+				"stale": "{name} başka bir beden için yapıldı. Önce uyumunu kontrol edin.",
+				"changed": "Bu eşya veya karakter değişti. Fiyatı yeniden kontrol et.",
+				"nothingDrawn": "PixelLab kullanılabilir bir sırttaki görünüm döndürmedi. Hiçbir şey kaydedilmedi.",
+				"saveChanged": "Bu eşya kaydedilirken değişti. Yeniden dene.",
+				"missing": "Bu eşya artık yok.",
+				"artChanged": "{name}, sırttaki görünümü çizilirken değişti, bu yüzden kaydedilmedi. Eşyayı kontrol edin, sonra yeniden kaydetmeyi deneyin veya yeniden çizin.",
+				"characterChanged": "Çizim başlamadan önce açık karakter değişti. Hiçbir şey harcanmadı; fiyatı kontrol etmek için eşyayı yeniden aç."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "Yeni karakter",
@@ -875,6 +927,7 @@
 		"joints": {
 			"head": "Baş",
 			"neck": "Boyun",
+			"back": "Sırt",
 			"hand_r": "Sağ el",
 			"hand_l": "Sol el",
 			"hip": "Bel",
@@ -1170,7 +1223,9 @@
 			"legsPose": "Bu pozda bacaklar gizlenemez.",
 			"legsUnavailable": "Bacaklar gizlenemiyor. Binek ayarlarını açın.",
 			"mountViewMissing": "Açık eyerin {direction} yönü için görünümü yok. Binek gizlenir.",
-			"mountHeight": "Açık eyeri kullanmak için karakterin ayakta boyu 8 ile 256 px arasında olmalıdır."
+			"mountHeight": "Açık eyeri kullanmak için karakterin ayakta boyu 8 ile 256 px arasında olmalıdır.",
+			"hiddenWhileStowed": "Kaldırınca gizli: {names}",
+			"takeOut": "Çek"
 		}
 	},
 	"zoomControls": {
@@ -1192,6 +1247,7 @@
 		"couldNotCheckNamedFrames": "{names} için kareler denetlenemedi: {reason}",
 		"couldNotCheckSeveralFrames": "{names} için kareler denetlenemedi.",
 		"copyMissingOneMove": "Eşya, {move} hareketinin bazı karelerinde görünmez.",
+		"copyNoStowedLook": "Sırttaki görünümü kopyalanmadı; burada eşyalar kaldırıldığında gizlenir.",
 		"copyMissingFrames": "Eşya, şu hareketlerin bazı karelerinde görünmez: {moves}.",
 		"restoreFailed": "{name} geri yüklenemedi: {reason}",
 		"restoreFinishFailed": "{name} geri yüklenirken işlem tamamlanamadı: {reason}",
@@ -1510,6 +1566,15 @@
 				"other": "{item}, {view} görünümü için {count} kareden {missing} tanesi eksik"
 			},
 			"noFrames": "{item} için şu görünümlerde hiç kare yok: {views}",
+			"stowBaked": "Eşya {item}: birleştirilmiş karelerde elde görünür; yalnızca katmanlı dışa aktarmalar onu sırta takabilir",
+			"stowHidden": "Eşya {item}, şu animasyonlarda sırta takılıyken gizlenir: {moves}",
+			"stowHiddenFacing": "Eşya {item}, {directions} yönünde şu animasyonlarda sırta takılıyken gizlenir: {moves}",
+			"stowCheck": "Eşya {item}: sırttaki görünüm şu yönlerde kontrol edilmeli: {directions}",
+			"stowStale": "Eşya {item}: sırttaki görünüm eski çizimden çizildi",
+			"stowFollowedCheck": {
+				"one": "Eşya {item}: sırttaki {count} kare kontrol edilmeli",
+				"other": "Eşya {item}: sırttaki {count} kare kontrol edilmeli"
+			},
 			"followed": "Eşya {item}, şu animasyonlarda eklemini takip eder: {moves} (yaklaşık kareler)",
 			"followedCheck": {
 				"one": "Eşya {item}: takip eden {count} kare kontrol edilmeli",
@@ -1573,6 +1638,7 @@
 			"missingEquipment": "{outfit}: Eksik ekipman dahil edilmedi ({slots}).",
 			"bodyReferences": "Eksik gövde referansı görselleri düzenlenebilir kopyaya dahil edilmedi.",
 			"itemReferences": "{item}: Eksik referans görselleri düzenlenebilir kopyaya dahil edilmedi.",
+			"stowDropped": "{item}: Hasarlı sırttaki görünüm dahil edilmedi.",
 			"skippedSources": "Bazı kaynak görseller dahil edilemedi.",
 			"rpgNoWalk": "RPG Maker: Yürüme animasyonu olmadığı için sayfalar hareketsiz. Hareket için bir yürüme animasyonu ekleyin.",
 			"rpgWalkViews": {
@@ -1673,6 +1739,7 @@
 			"semiAlpha": "Kısmen şeffaf kenarlar piksel sanatına uygun şeffaflığa dönüştürüldü.",
 			"upscaledBase": "Ayakta duran görsel {scale}x büyütülmüş gibi görünüyor. Olduğu gibi tutulur: ondan yapılan eşyalar daha fazla piksel kullanır, piksel boyutlarını karıştırır ve renk değişimi daha az temiz olur. Mümkünse özgün 1x görseli içe aktarın.",
 			"detailsDropped": "Kayıtlı bazı karakter bilgileri bozuktu ve dahil edilmedi. Gerekirse poz rig’ini yeniden kurun.",
+			"stowDropped": "Sırttaki bir görünüm bozuktu ve dahil edilmedi. Yeniden oluşturana kadar eşyası sırta takılıyken gizlenir.",
 			"historyDropped": "Düzenleme geçmişinin bir bölümü korunamadı. Bu durum özgün görselleri geri yüklemeyi sınırlayabilir.",
 			"compressedBase": "Ayakta duran görsel sıkıştırılmış veya yeniden ölçeklenmiş görünüyor: birçok rengi yalnızca bir kez geçiyor. Olduğu gibi tutulur: ondan yapılan eşyaları kesmek, renklendirmek ve hizalamak zorlaşır. Mümkünse özgün görseli içe aktarın.",
 			"stateMovesLeftOut": "“{state}” durumundaki animasyonlar dışarıda bırakıldı: bu durum farklı karakter boyutu veya kamera açısı kullanıyor. Ayrı bir karakter olarak içe aktarın.",
@@ -2346,7 +2413,8 @@
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} görünüm",
 			"other": "{item}: {move}, {count} görünüm"
-		}
+		},
+		"titleStowCall": "{name} kınında: istek {index}/{total}"
 	},
 	"genCard": {
 		"retryKey": "Yeniden deneme, tasarımın renklerine göre belirlenen {color} bir arka plan kullanır",
@@ -4147,8 +4215,9 @@
 		"hintTopDown": "WASD ile veya tıklamayı basılı tutarak hareket edin",
 		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin, W ile zıplayın",
 		"hintTouch": "Hareket etmek için sürükleyin",
-		"stageTopDown": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir.",
-		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk, W veya yukarı ok zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir."
+		"stageTopDown": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
+		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk, W veya yukarı ok zıplar, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
+		"stow": "Kınına koy"
 	},
 	"search": {
 		"placeholder": "Arayın ({total})",

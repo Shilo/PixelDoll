@@ -44,6 +44,7 @@ import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
 import { projectBodyFittingForExport } from './body-fitting.ts';
 import { followInfo, materializeFollow } from '../compose/follow.ts';
+import { materializeStow, stowGaps, stowInfo, stowStale } from '../compose/stow.ts';
 
 import {
 	actionSheets,
@@ -230,6 +231,9 @@ export async function exportFiles(
 	// Gear without frames for a move follows its slot's joint (joint-follow.md); every file below reads the filled cells,
 	// derived clips included.
 	const followed = await materializeFollow(engineSource);
+	// Held items' stowed looks ship as "<item>@stowed" variants moved with the back joint (compose/stow.ts); runtimes draw
+	// them instead of the hand art while stowed. Before tuck variants, which keep them.
+	const stowed = await materializeStow(followed);
 	// Play mode's attacks and jumps made from another clip (derivedClips.ts) ship as ordinary one-shot clips, so every
 	// runtime plays them as Play mode does. RPG Maker sheets hold only walking frames.
 	const derivedSpecs = o.engines.some((engine) => engine.startsWith('rpg-maker'))
@@ -238,8 +242,8 @@ export async function exportFiles(
 				...new Set(
 					Object.values(o.roles ?? {}).flatMap((list) => (list ?? []).map(({ clip }) => clip))
 				)
-			].flatMap((id) => deriveClip(followed, id) ?? []);
-	const { project: derivedSource, ids: derivedIds } = addDerivedClips(followed, derivedSpecs);
+			].flatMap((id) => deriveClip(stowed, id) ?? []);
+	const { project: derivedSource, ids: derivedIds } = addDerivedClips(stowed, derivedSpecs);
 	const p = projectExportIdentity(await withTuckVariants(derivedSource), o.itemIds); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
 	const errors = validate(p, { exported: true });
 	const errorMessages: (Message | undefined)[] = errors.map(() => undefined);
@@ -364,6 +368,63 @@ export async function exportFiles(
 			warnings.at(-1)!,
 			message('export.gaps.followedCheck', { item: item.name, count: flagged })
 		);
+	}
+	// Stowed looks: where they cannot show, the ones whose checks flagged something, and the formats that bake only the hand.
+	const stowNote = (text: string, display: Message) => {
+		warnings.push(text);
+		warningMessages.set(text, display);
+	};
+	for (const [id, { hidden, checks }] of stowInfo(stowed)) {
+		const item = engineSource.manifest.items.find((it) => it.id === id);
+		if (!item) continue;
+		if (rpg || o.baked) {
+			stowNote(
+				`${item.name}: Baked frames show it in hand; only layered exports can stow it.`,
+				message('export.gaps.stowBaked', { item: item.name })
+			);
+			if (rpg) continue;
+		}
+		// Per facing, as the view hides it: a move hidden in every facing is named whole.
+		for (const gap of stowGaps(stowed.manifest.rig, hidden)) {
+			const clips = gap.moves.filter((key) => identities.has(key));
+			if (!clips.length) continue;
+			const names = clips.map((key) => identities.get(key)).join(', ');
+			const moves = clips.map((move) => ({ move }));
+			if (gap.directions.length)
+				stowNote(
+					`${item.name}: Hidden while stowed facing ${gap.directions.join(', ')} in ${names}.`,
+					message('export.gaps.stowHiddenFacing', {
+						item: item.name,
+						directions: gap.directions.map((direction) => ({ direction })),
+						moves
+					})
+				);
+			else
+				stowNote(
+					`${item.name}: Hidden while stowed in ${names}.`,
+					message('export.gaps.stowHidden', { item: item.name, moves })
+				);
+		}
+		if (stowStale(engineSource.manifest, item))
+			stowNote(
+				`${item.name}: The stowed look was drawn from earlier art of the item.`,
+				message('export.gaps.stowStale', { item: item.name })
+			);
+		const facings = Object.keys(item.stow?.checks ?? {}) as DirectionName[];
+		if (facings.length)
+			stowNote(
+				`${item.name}: Check the stowed look facing ${facings.join(', ')}.`,
+				message('export.gaps.stowCheck', {
+					item: item.name,
+					directions: facings.map((direction) => ({ direction }))
+				})
+			);
+		const flagged = Object.keys(checks).filter((key) => identities.has(key.split('/')[0]!)).length;
+		if (flagged)
+			stowNote(
+				`${item.name}: ${flagged} stowed ${flagged === 1 ? 'frame needs' : 'frames need'} a look.`,
+				message('export.gaps.stowFollowedCheck', { item: item.name, count: flagged })
+			);
 	}
 	if (rpg && o.engines.length > 1)
 		return {

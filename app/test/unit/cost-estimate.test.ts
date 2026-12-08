@@ -13,7 +13,11 @@ import {
 	type CostInputs
 } from '../../src/studio/costEstimate.ts';
 import { planRate, pricedTier, spentUsd, usdOf } from '../../src/lib/pixellab/plans.ts';
-import { characterRecordedCost, charactersRecordedCost } from '../../src/lib/store/generation.ts';
+import {
+	characterRecordedCost,
+	charactersRecordedCost,
+	generationDetails
+} from '../../src/lib/store/generation.ts';
 import {
 	builtInMotion,
 	estimate,
@@ -929,6 +933,25 @@ describe('cost estimate', () => {
 		});
 		expect(characterRecordedCost(m, 'setup').generations).toBe(0.2);
 		expect(characterRecordedCost(m).generations).toBeCloseTo(0.3);
+	});
+
+	test("a stowed look's receipts count in the character's and the item's recorded cost", () => {
+		const m = demoFixture();
+		const sword = m.items[1];
+		const before = generationDetails(m, sword).cost;
+		sword.stow = {
+			target: 'back',
+			layer: { id: 'stow', role: 'stow_back', z: 0 },
+			provenance: [
+				call('/edit-image-pro-flash', 6, { jobId: 'stow-old', replaced: true }),
+				call('/edit-image-pro-flash', 6, { jobId: 'stow-new' })
+			]
+		};
+		expect(characterRecordedCost(m)).toMatchObject({ generations: 12, calls: 2, replaced: 1 });
+		expect(generationDetails(m, sword).cost).toMatchObject({
+			generations: before.generations + 12,
+			calls: before.calls + 2
+		});
 	});
 
 	test('all characters count a provider job kept by a restored copy once', () => {

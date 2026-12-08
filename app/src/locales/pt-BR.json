@@ -613,6 +613,7 @@
 		"followJoint": {
 			"head": "Seguir a cabeça",
 			"neck": "Seguir o pescoço",
+			"back": "Seguir as costas",
 			"hand_r": "Seguir a mão direita",
 			"hand_l": "Seguir a mão esquerda",
 			"hip": "Seguir a cintura",
@@ -756,7 +757,58 @@
 		"backward": "Para trás",
 		"makeFor": "Criar para {move}",
 		"hideWhenWorn": "Os itens marcados ficam ocultos enquanto {name} estiver equipado.",
-		"showWholeUnder": "Mostrar {slot} inteiro embaixo"
+		"showWholeUnder": "Mostrar {slot} inteiro embaixo",
+		"stow": {
+			"section": "Visual guardado",
+			"hint": "Como fica embainhado nas costas quando o personagem guarda os itens (Guardar, R).",
+			"hidden": "Oculto ao embainhar",
+			"hiddenHelp": "Sem um visual embainhado, este item some quando os itens são guardados.",
+			"add": "Adicionar visual embainhado",
+			"redraw": "Redesenhar",
+			"drawMissing": "Desenhar vistas que faltam",
+			"retrySave": "Tentar salvar de novo",
+			"unsaved": "Este visual embainhado foi desenhado, mas não foi salvo. Ele fica aqui até você fechar o PixelDoll, e salvar de novo é grátis.",
+			"remove": "Remover",
+			"drawing": "Desenhando",
+			"drawingHelp": "Desenhando o visual embainhado. Atividade mostra as solicitações.",
+			"needsLook": "Verificar",
+			"stale": "Desenhado com arte anterior",
+			"staleHelp": "{name} mudou depois que este visual foi desenhado. Redesenhe para combinar.",
+			"checksNote": "Vistas sinalizadas continuam aparecendo. Redesenhe para tentar de novo.",
+			"hiddenIn": "Embainhado, fica oculto em {moves}.",
+			"hiddenFacing": "Embainhado, fica oculto virado para {directions} em {moves}.",
+			"approximate": "Aproximado em {moves}: o contorno do corpo define a posição, pois o rig não tem articulações ali.",
+			"missing": "Não desenhado",
+			"preview": "{name} embainhado, virado para {direction}",
+			"edit": "Editar visual embainhado, virado para {direction}",
+			"purchase": "Visual embainhado de {name}",
+			"partial": "Algumas vistas não foram desenhadas: {directions}. Nelas o item fica oculto ao embainhar; desenhe as vistas que faltam para tentar de novo.",
+			"keptEarlier": "Algumas vistas não puderam ser redesenhadas: {directions}. A arte anterior foi mantida.",
+			"historyAdd": "Adicionar visual embainhado a {name}",
+			"historyRedraw": "Redesenhar o visual embainhado de {name}",
+			"historyRemove": "Remover o visual embainhado de {name}",
+			"checks": {
+				"side": "Ombro errado",
+				"detached": "Partes soltas",
+				"small": "Muito pequeno",
+				"length": "Comprimento diferente",
+				"palette": "Cores diferentes"
+			},
+			"errors": {
+				"notHeld": "Só itens segurados na mão podem ser guardados.",
+				"frameHeight": "Visuais embainhados precisam de altura de quadro de no máximo 256 px, não {size} px.",
+				"tooWide": "Este personagem é largo demais para um visual embainhado.",
+				"noArt": "{name} precisa de arte em pé antes de ganhar um visual embainhado.",
+				"unfitted": "{name} é usado como foi desenhado para outro personagem, então não pode ganhar um visual embainhado aqui.",
+				"stale": "{name} foi feito para outro corpo. Confira o ajuste primeiro.",
+				"changed": "Este item ou personagem mudou. Confira o preço de novo.",
+				"nothingDrawn": "O PixelLab não retornou nenhum visual embainhado utilizável. Nada foi salvo.",
+				"saveChanged": "Este item mudou ao salvar. Tente de novo.",
+				"missing": "Este item não existe mais.",
+				"artChanged": "{name} mudou enquanto o visual embainhado era desenhado, então ele não foi salvo. Confira o item e tente salvar de novo ou redesenhe.",
+				"characterChanged": "O personagem aberto mudou antes de o desenho começar. Nada foi gasto; abra o item de novo para conferir o preço."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "Novo personagem",
@@ -875,6 +927,7 @@
 		"joints": {
 			"head": "Cabeça",
 			"neck": "Pescoço",
+			"back": "Costas",
 			"hand_r": "Mão direita",
 			"hand_l": "Mão esquerda",
 			"hip": "Cintura",
@@ -1172,7 +1225,9 @@
 			"legsPose": "Não é possível ocultar as pernas nesta pose.",
 			"legsUnavailable": "Não é possível ocultar as pernas. Abra as Configurações da montaria.",
 			"mountViewMissing": "A sela aberta não tem vista na direção {direction}. A montaria fica oculta.",
-			"mountHeight": "Para usar a sela aberta, o personagem precisa ter entre 8 e 256 px de altura em pé."
+			"mountHeight": "Para usar a sela aberta, o personagem precisa ter entre 8 e 256 px de altura em pé.",
+			"hiddenWhileStowed": "Oculto ao embainhar: {names}",
+			"takeOut": "Sacar"
 		}
 	},
 	"zoomControls": {
@@ -1194,6 +1249,7 @@
 		"couldNotCheckNamedFrames": "Não foi possível verificar os quadros de {names}: {reason}",
 		"couldNotCheckSeveralFrames": "Não foi possível verificar os quadros de {names}.",
 		"copyMissingOneMove": "O item não aparece em alguns quadros de {move}.",
+		"copyNoStowedLook": "O visual embainhado não foi copiado, então aqui o item fica oculto quando os itens são guardados.",
 		"copyMissingFrames": "O item não aparece em alguns quadros de {moves}.",
 		"restoreFailed": "Não foi possível restaurar {name}: {reason}",
 		"restoreFinishFailed": "Não foi possível concluir a restauração de {name}: {reason}",
@@ -1514,6 +1570,15 @@
 				"other": "Em {item}, faltam {missing} de {count} quadros para {view}"
 			},
 			"noFrames": "{item} não tem quadros para {views}",
+			"stowBaked": "{item}: quadros mesclados o mostram na mão; só exportações em camadas podem guardá-lo nas costas",
+			"stowHidden": "{item} fica oculto quando guardado nas costas em {moves}",
+			"stowHiddenFacing": "{item} fica oculto quando guardado nas costas na direção {directions} em {moves}",
+			"stowCheck": "{item}: a aparência nas costas precisa de revisão na direção {directions}",
+			"stowStale": "{item}: a aparência nas costas foi desenhada com arte anterior",
+			"stowFollowedCheck": {
+				"one": "{item}: {count} quadro nas costas precisa de revisão",
+				"other": "{item}: {count} quadros nas costas precisam de revisão"
+			},
 			"followed": "{item} segue a articulação em {moves} (quadros aproximados)",
 			"followedCheck": {
 				"one": "{item}: {count} quadro seguido precisa de revisão",
@@ -1577,6 +1642,7 @@
 			"missingEquipment": "{outfit}: equipamentos ausentes ficaram de fora ({slots}).",
 			"bodyReferences": "As imagens de referência ausentes do corpo ficaram de fora da cópia editável.",
 			"itemReferences": "{item}: imagens de referência ausentes ficaram de fora da cópia editável.",
+			"stowDropped": "{item}: uma aparência nas costas danificada ficou de fora.",
 			"skippedSources": "Não foi possível incluir algumas imagens originais.",
 			"rpgNoWalk": "RPG Maker: sem animação de caminhada, as folhas mostram apenas poses paradas. Adicione uma animação de caminhada para animá-las.",
 			"rpgWalkViews": {
@@ -1678,6 +1744,7 @@
 			"semiAlpha": "As bordas parcialmente transparentes foram convertidas para transparência de pixel art.",
 			"upscaledBase": "A arte parada parece ter sido ampliada em {scale}x. Ela é mantida como está: os itens feitos a partir dela usam mais pixels, misturam tamanhos de pixel e recoloram com menos limpeza. Importe a arte original em 1x se puder.",
 			"detailsDropped": "Alguns dados salvos do personagem estavam danificados e foram deixados de fora. Configure o rig de poses de novo, se precisar.",
+			"stowDropped": "Um visual nas costas estava danificado e foi deixado de fora. O item fica oculto quando guardado nas costas até você criá-lo de novo.",
 			"historyDropped": "Não foi possível manter parte do histórico de edição. Isso pode limitar a restauração das imagens originais.",
 			"compressedBase": "A arte parada parece comprimida ou redimensionada: muitas das suas cores aparecem uma única vez. Ela é mantida como está: os itens feitos a partir dela são mais difíceis de recortar, recolorir e alinhar. Importe a arte original se puder.",
 			"stateMovesLeftOut": "As animações de “{state}” ficaram de fora: esse estado usa outro tamanho de personagem ou outra vista de câmera. Importe-o como um personagem separado.",
@@ -2354,7 +2421,8 @@
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} vista",
 			"other": "{item}: {move}, {count} vistas"
-		}
+		},
+		"titleStowCall": "{name} guardado: solicitação {index} de {total}"
 	},
 	"genCard": {
 		"retryKey": "A nova tentativa usa um fundo {color}, escolhido com base nas cores deste visual",
@@ -4155,8 +4223,9 @@
 		"hintTopDown": "Use WASD ou mantenha o clique para mover",
 		"hintSide": "Use A/D ou mantenha o clique para mover, e W para pular",
 		"hintTouch": "Arraste para mover",
-		"stageTopDown": "Mundo de teste do personagem. WASD, setas, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço pula, F monta. As teclas 1, 2 e 3 trocam a visualização.",
-		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço, W ou a seta para cima pula, F monta. As teclas 1, 2 e 3 trocam a visualização."
+		"stageTopDown": "Mundo de teste do personagem. WASD, setas, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço pula, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
+		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço, W ou a seta para cima pula, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
+		"stow": "Guardar"
 	},
 	"search": {
 		"placeholder": "Buscar ({total})",

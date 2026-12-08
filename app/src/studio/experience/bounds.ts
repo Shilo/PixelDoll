@@ -9,6 +9,8 @@ import {
 	shownItems,
 	type Frame
 } from '../../lib/compose/compose.ts';
+import { followView } from '../../lib/compose/follow.ts';
+import { stowView } from '../../lib/compose/stow.ts';
 import type { Img } from '../../lib/image/png.ts';
 import { opaqueBox } from '../../lib/rig/normalize.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
@@ -60,7 +62,9 @@ export function paintedFrame(
 	project: Project,
 	items: Preset['items'],
 	direction?: DirectionName,
-	timeline?: { clip: string; cells: readonly number[] }
+	timeline?: { clip: string; cells: readonly number[] },
+	/** Held items count their stowed look, as the runtime's shownItems draws them while stowed. */
+	stowed = false
 ): Frame {
 	const m = project.manifest;
 	const baked = bakedFrame(m),
@@ -101,7 +105,7 @@ export function paintedFrame(
 		bottom = Math.max(bottom, bounds.bottom - frame.y);
 		return true;
 	}
-	for (const item of shownItems(m, on)) {
+	for (const item of shownItems(m, on, stowed)) {
 		if (hidden.has(item.slot)) continue;
 		if (!m.slots.some((slot) => slot.id === item.slot)) return fallback;
 		for (const layer of item.layers) {
@@ -168,6 +172,13 @@ export function reachFrame(project: Project, direction?: DirectionName): Frame {
 	for (const item of m.items)
 		if (item.id !== m.rig.baseItem)
 			include(paintedFrame(project, { [item.slot]: item.id }, direction));
+	// A stowed look is one more way a held item is worn (Stow, R), and it can reach past the hand art.
+	if (m.items.some((item) => item.stow)) {
+		const stowed = stowView(followView(project));
+		for (const item of m.items)
+			if (item.stow)
+				include(paintedFrame(stowed, { [item.slot]: item.id }, direction, undefined, true));
+	}
 	return { w: right - left, h: bottom - top, x: -left, y: -top };
 }
 

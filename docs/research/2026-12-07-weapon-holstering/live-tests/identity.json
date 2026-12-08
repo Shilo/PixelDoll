@@ -1,0 +1,78 @@
+{
+  "held-sword": {
+    "colors": 27,
+    "length": {
+      "south": 31.4,
+      "east": 35.4,
+      "north": 31.4
+    }
+  },
+  "T1": {
+    "south": {
+      "px": 22,
+      "colors": 11,
+      "length": 8.5,
+      "meanDistToHeldPalette": 41.6
+    },
+    "east": {
+      "px": 57,
+      "colors": 17,
+      "length": 27.2,
+      "meanDistToHeldPalette": 36.4
+    },
+    "north": {
+      "px": 125,
+      "colors": 21,
+      "length": 31.8,
+      "meanDistToHeldPalette": 26.7
+    }
+  },
+  "T2": {
+    "south": {
+      "px": 22,
+      "colors": 10,
+      "length": 29.6,
+      "meanDistToHeldPalette": 44.4
+    },
+    "east": {
+      "px": 60,
+      "colors": 22,
+      "length": 31,
+      "meanDistToHeldPalette": 36.4
+    },
+    "north": {
+      "px": 142,
+      "colors": 24,
+      "length": 32.9,
+      "meanDistToHeldPalette": 25
+    }
+  },
+  "held-bow": {
+    "colors": 23,
+    "length": {
+      "south": 48,
+      "east": 47.9,
+      "north": 47.9
+    }
+  },
+  "T3": {
+    "south": {
+      "px": 19,
+      "colors": 9,
+      "length": 30.1,
+      "meanDistToHeldPalette": 19.7
+    },
+    "east": {
+      "px": 36,
+      "colors": 9,
+      "length": 18.1,
+      "meanDistToHeldPalette": 15.4
+    },
+    "north": {
+      "px": 99,
+      "colors": 19,
+      "length": 32.1,
+      "meanDistToHeldPalette": 20.4
+    }
+  }
+}

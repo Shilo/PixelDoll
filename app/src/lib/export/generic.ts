@@ -8,6 +8,7 @@ import type {
 	ExportInfo,
 	Item,
 	Layer,
+	LayerRole,
 	Manifest,
 	PlayRole,
 	Preset,
@@ -26,6 +27,7 @@ import { exportOutfit, layerCell, missingCells, resolvePreset } from '../runtime
 import { bakedSheetPath, portablePathId } from './paths.ts';
 import { message, type Message } from '../message.ts';
 import { detachExportPalettes } from './palette-projection.ts';
+import { STOW_ROLES, stowedId } from '../compose/stow.ts';
 
 export type OutFile = { name: string; data: string | Img | Uint8Array };
 const nativeDepth = (z: number) => Number.isInteger(z) && z >= -2147483648 && z <= 2147483647;
@@ -113,7 +115,19 @@ export function validate(p: Project, { exported = false } = {}): string[] {
 					new Set(covers).size === covers.length &&
 					covers.join('~') === [...covers].sort().join('~'))) &&
 			it.id === tuckedId(it.variantOf, covers);
-		if (!id.test(it.id) && !variant) e.push(`item id "${it.id}" is invalid`);
+		// A stowed look ships as "<item>@stowed": no covers, one stow layer (compose/stow.ts), of a held item that is shipped.
+		const owner = it.stowed === true ? m.items.find((o) => o.id === it.variantOf) : undefined;
+		const stowed =
+			it.stowed === true &&
+			!!it.variantOf &&
+			id.test(it.variantOf) &&
+			!covers.length &&
+			it.id === stowedId(it.variantOf) &&
+			!!owner &&
+			!owner.variantOf &&
+			m.slots.find((s) => s.id === owner.slot)?.class === 'held';
+		if (it.stowed !== undefined && !stowed) e.push(`${it.id}: invalid stowed variant`);
+		if (!id.test(it.id) && !variant && !stowed) e.push(`item id "${it.id}" is invalid`);
 		if ((it.underAll !== undefined || it.under !== undefined) && !variant)
 			e.push(`${it.id}: invalid covering equipment requirements`);
 		if (itemIds.has(it.id)) e.push(`duplicate item id ${it.id}`);
@@ -190,8 +204,12 @@ export function validate(p: Project, { exported = false } = {}): string[] {
 						e.push(`${slot.id}: zOverrides[${index}] must be an object`);
 						continue;
 					}
-					if (override.layer !== 'fg' && override.layer !== 'bg')
-						e.push(`${slot.id}: zOverrides[${index}] layer must be fg or bg`);
+					if (
+						override.layer !== 'fg' &&
+						override.layer !== 'bg' &&
+						!STOW_ROLES.includes(override.layer)
+					)
+						e.push(`${slot.id}: zOverrides[${index}] layer must be fg, bg or a stow role`);
 					if (!nativeDepth(override.z))
 						e.push(
 							`${slot.id}: zOverrides[${index}] depth must be a finite integer in the signed 32-bit range`
@@ -312,14 +330,21 @@ export function validate(p: Project, { exported = false } = {}): string[] {
 			e.push(`${mat.id}: unknown linked material ${mat.linkTo}`);
 	const mirrored = m.rig.directions.some((d) => d.mirrorOf);
 	for (const it of m.items) {
+		const roles: readonly LayerRole[] = it.stowed ? STOW_ROLES : ['fg', 'bg'];
 		const single =
-			it.layers.length === 1 && it.layers[0].id === 'main' && it.layers[0].role === 'fg';
+			it.layers.length === 1 &&
+			it.layers[0].id === 'main' &&
+			(it.stowed ? roles.includes(it.layers[0].role) : it.layers[0].role === 'fg');
 		const split =
 			it.layers.length === 2 &&
 			it.layers.some((l) => l.id === 'fg' && l.role === 'fg') &&
 			it.layers.some((l) => l.id === 'bg' && l.role === 'bg');
-		if (!single && !split)
-			e.push(`${it.id}: layers must be one main foreground layer or an fg/background bg pair`);
+		if (!single && (!split || it.stowed))
+			e.push(
+				it.stowed
+					? `${it.id}: a stowed variant has one main stow layer`
+					: `${it.id}: layers must be one main foreground layer or an fg/background bg pair`
+			);
 		for (const id of it.materials) {
 			const mat = m.materials.find((x) => x.id === id);
 			if (!mat || (mat.owner !== it.id && mat.owner !== it.variantOf))
@@ -330,7 +355,7 @@ export function validate(p: Project, { exported = false } = {}): string[] {
 			if (!nativeDepth(l.z))
 				e.push(`${it.id}.${l.id}: layer depth must be a finite integer in the signed 32-bit range`);
 			const f = layerFrame(m.rig, l);
-			if (!['main', 'fg', 'bg'].includes(l.id) || !['fg', 'bg'].includes(l.role))
+			if (!['main', 'fg', 'bg'].includes(l.id) || !roles.includes(l.role))
 				e.push(`${it.id}: invalid layer id or role`);
 			if (
 				![f.w, f.h, f.x, f.y].every(Number.isInteger) ||

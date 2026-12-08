@@ -130,6 +130,7 @@
 		.mobile-audio,
 		.mobile-inspect,
 		.mobile-mount,
+		.mobile-stow,
 		.mobile-sep
 	) {
 	display: none !important;
@@ -445,7 +446,7 @@
 	padding: 0;
 }
 /* A narrow stage (geometry.ts compactPlayback) keeps every control a full 44 px target instead of compressing them:
-   Inspect (infrequent) moves into More, the separators and the "Still" word go (the world note says why), and the
+   Inspect (infrequent), Mount settings and Stow move into More, the separators and the "Still" word go (the world note says why), and the
    move select takes the room left. Narrower still (cycleFacing), one facing button steps through the directions so
    the bar stays one row. */
 .compact-playback .experience-playback {
@@ -461,11 +462,11 @@
 .compact-playback .playback-move {
 	flex: 1 1 auto;
 }
-.compact-playback :is(.playback-inspect, .playback-mount, .playback-still),
+.compact-playback :is(.playback-inspect, .playback-mount, .playback-stow, .playback-still),
 .compact-playback .playback-bar:not(.comparison-bar) > .playback-sep {
 	display: none !important;
 }
-.compact-playback :is(.mobile-inspect, .mobile-mount) {
+.compact-playback :is(.mobile-inspect, .mobile-mount, .mobile-stow) {
 	display: flex !important;
 }
 .facing-cycle {

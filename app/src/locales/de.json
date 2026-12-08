@@ -613,6 +613,7 @@
 		"followJoint": {
 			"head": "Dem Kopf folgen",
 			"neck": "Dem Hals folgen",
+			"back": "Dem Rücken folgen",
 			"hand_r": "Der rechten Hand folgen",
 			"hand_l": "Der linken Hand folgen",
 			"hip": "Der Taille folgen",
@@ -756,7 +757,58 @@
 		"backward": "Nach hinten",
 		"makeFor": "Für {move} erstellen",
 		"hideWhenWorn": "Markierte Gegenstände werden ausgeblendet, solange {name} angelegt ist.",
-		"showWholeUnder": "{slot} darunter ganz zeigen"
+		"showWholeUnder": "{slot} darunter ganz zeigen",
+		"stow": {
+			"section": "Weggesteckt",
+			"hint": "So sieht es auf dem Rücken aus, wenn die Figur ihre Items verstaut (Wegstecken, R).",
+			"hidden": "Verstaut ausgeblendet",
+			"hiddenHelp": "Ohne Rückenansicht verschwindet dieses Item, wenn die Items verstaut sind.",
+			"add": "Rückenansicht hinzufügen",
+			"redraw": "Neu zeichnen",
+			"drawMissing": "Fehlende Ansichten zeichnen",
+			"retrySave": "Erneut speichern",
+			"unsaved": "Diese Rückenansicht wurde gezeichnet, aber nicht gespeichert. Sie bleibt hier, bis du PixelDoll schließt, und erneutes Speichern ist kostenlos.",
+			"remove": "Entfernen",
+			"drawing": "Wird gezeichnet",
+			"drawingHelp": "Die Rückenansicht wird gezeichnet. Aktivität zeigt die Anfragen.",
+			"needsLook": "Bitte prüfen",
+			"stale": "Aus älterer Grafik gezeichnet",
+			"staleHelp": "{name} wurde geändert, nachdem diese Ansicht gezeichnet wurde. Zeichne sie neu, damit sie passt.",
+			"checksNote": "Markierte Ansichten werden trotzdem gezeigt. Zum erneuten Versuch neu zeichnen.",
+			"hiddenIn": "Verstaut ist es in {moves} ausgeblendet.",
+			"hiddenFacing": "Verstaut ist es mit Blick nach {directions} in {moves} ausgeblendet.",
+			"approximate": "Ungefähr in {moves}: Der Umriss des Körpers bestimmt die Position, weil das Rig dort keine Gelenke hat.",
+			"missing": "Nicht gezeichnet",
+			"preview": "{name} auf dem Rücken, Blick nach {direction}",
+			"edit": "Rückenansicht bearbeiten, Richtung {direction}",
+			"purchase": "{name} Rückenansicht",
+			"partial": "Einige Ansichten wurden nicht gezeichnet: {directions}. Dort ist das Item verstaut ausgeblendet; zeichne die fehlenden Ansichten für einen neuen Versuch.",
+			"keptEarlier": "Einige Ansichten konnten nicht neu gezeichnet werden: {directions}. Ihre frühere Grafik wurde behalten.",
+			"historyAdd": "Rückenansicht zu {name} hinzufügen",
+			"historyRedraw": "Rückenansicht von {name} neu zeichnen",
+			"historyRemove": "Rückenansicht von {name} entfernen",
+			"checks": {
+				"side": "Falsche Schulter",
+				"detached": "Lose Teile",
+				"small": "Sehr klein",
+				"length": "Länge weicht ab",
+				"palette": "Farben weichen ab"
+			},
+			"errors": {
+				"notHeld": "Nur Items in einer Hand können verstaut werden.",
+				"frameHeight": "Rückenansichten brauchen eine Rahmenhöhe von höchstens 256 px, nicht {size} px.",
+				"tooWide": "Diese Figur ist zu breit für eine Rückenansicht.",
+				"noArt": "{name} braucht Stehen-Grafik, bevor es eine Rückenansicht bekommen kann.",
+				"unfitted": "{name} wird so getragen, wie es für einen anderen Charakter gezeichnet wurde, und kann hier keine Rückenansicht bekommen.",
+				"stale": "{name} wurde für einen anderen Körper gemacht. Prüfe zuerst die Passform.",
+				"changed": "Dieses Item oder die Figur hat sich geändert. Prüfe den Preis erneut.",
+				"nothingDrawn": "PixelLab hat keine brauchbare Rückenansicht geliefert. Nichts wurde gespeichert.",
+				"saveChanged": "Dieses Item hat sich beim Speichern geändert. Versuche es erneut.",
+				"missing": "Dieses Item gibt es nicht mehr.",
+				"artChanged": "{name} hat sich geändert, während die Rückenansicht gezeichnet wurde, daher wurde sie nicht gespeichert. Prüfe das Item und speichere dann erneut oder zeichne neu.",
+				"characterChanged": "Die geöffnete Figur hat sich vor dem Zeichnen geändert. Nichts wurde ausgegeben; öffne das Item erneut, um den Preis zu prüfen."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "Neue Figur",
@@ -875,6 +927,7 @@
 		"joints": {
 			"head": "Kopf",
 			"neck": "Hals",
+			"back": "Rücken",
 			"hand_r": "Rechte Hand",
 			"hand_l": "Linke Hand",
 			"hip": "Taille",
@@ -1170,7 +1223,9 @@
 			"legsPose": "Für diese Pose können die Beine nicht ausgeblendet werden.",
 			"legsUnavailable": "Beine können nicht ausgeblendet werden. Öffne die Reittier-Einstellungen.",
 			"mountViewMissing": "Für den offenen Sattel fehlt die Ansicht für {direction}. Das Reittier wird ausgeblendet.",
-			"mountHeight": "Für den offenen Sattel muss die Figur im Stehen 8 bis 256 px groß sein."
+			"mountHeight": "Für den offenen Sattel muss die Figur im Stehen 8 bis 256 px groß sein.",
+			"hiddenWhileStowed": "Verstaut ausgeblendet: {names}",
+			"takeOut": "Ziehen"
 		}
 	},
 	"zoomControls": {
@@ -1192,6 +1247,7 @@
 		"couldNotCheckNamedFrames": "Bilder für {names} konnten nicht geprüft werden: {reason}",
 		"couldNotCheckSeveralFrames": "Bilder für {names} konnten nicht geprüft werden.",
 		"copyMissingOneMove": "In manchen Frames von {move} ist der Gegenstand nicht sichtbar.",
+		"copyNoStowedLook": "Die Rückenansicht wurde nicht kopiert. Hier ist der Gegenstand verstaut ausgeblendet.",
 		"copyMissingFrames": "In manchen Frames von {moves} ist der Gegenstand nicht sichtbar.",
 		"restoreFailed": "{name} konnte nicht wiederhergestellt werden: {reason}",
 		"restoreFinishFailed": "Die Wiederherstellung von {name} konnte nicht abgeschlossen werden: {reason}",
@@ -1510,6 +1566,15 @@
 				"other": "Fehlende Frames bei {item} für {view}: {missing} von {count}"
 			},
 			"noFrames": "Für {item} gibt es keine Frames für {views}",
+			"stowBaked": "{item}: Gebackene Frames zeigen es in der Hand; nur Exporte mit Ebenen können es verstauen",
+			"stowHidden": "{item} ist beim Verstauen in {moves} ausgeblendet",
+			"stowHiddenFacing": "{item} ist beim Verstauen in Blickrichtung {directions} in {moves} ausgeblendet",
+			"stowCheck": "{item}: Das Aussehen auf dem Rücken sollte in Blickrichtung {directions} geprüft werden",
+			"stowStale": "{item}: Das Aussehen auf dem Rücken wurde aus älterer Grafik gezeichnet",
+			"stowFollowedCheck": {
+				"one": "{item}: {count} Frame auf dem Rücken sollte geprüft werden",
+				"other": "{item}: {count} Frames auf dem Rücken sollten geprüft werden"
+			},
 			"followed": "{item} folgt seinem Gelenk in {moves} (ungefähre Frames)",
 			"followedCheck": {
 				"one": "{item}: {count} gefolgter Frame sollte geprüft werden",
@@ -1573,6 +1638,7 @@
 			"missingEquipment": "{outfit}: Fehlende Ausrüstung wurde ausgelassen ({slots}).",
 			"bodyReferences": "Fehlende Referenzbilder des Grundkörpers wurden in der bearbeitbaren Kopie ausgelassen.",
 			"itemReferences": "{item}: Fehlende Referenzbilder wurden in der bearbeitbaren Kopie ausgelassen.",
+			"stowDropped": "{item}: Ein beschädigtes Aussehen auf dem Rücken wurde ausgelassen.",
 			"skippedSources": "Einige Quellbilder konnten nicht aufgenommen werden.",
 			"rpgNoWalk": "RPG Maker: Ohne Gehanimation steht die Figur auf den Spritesheets still. Füge eine Gehanimation hinzu, um Bewegung zu exportieren.",
 			"rpgWalkViews": {
@@ -1673,6 +1739,7 @@
 			"semiAlpha": "Teiltransparente Kanten wurden in harte Pixelgrafik-Transparenz umgewandelt.",
 			"upscaledBase": "Die Standbilder sehen wie eine {scale}x-Vergrößerung aus. Sie bleiben unverändert: Gegenstände daraus brauchen mehr Pixel, mischen Pixelgrößen und lassen sich weniger sauber umfärben. Importiere nach Möglichkeit die Originalgrafik in 1x.",
 			"detailsDropped": "Einige gespeicherte Angaben zur Figur waren beschädigt und wurden ausgelassen. Richte bei Bedarf ihr Posen-Rig erneut ein.",
+			"stowDropped": "Ein verstautes Aussehen war beschädigt und wurde ausgelassen. Sein Gegenstand ist beim Verstauen ausgeblendet, bis du es neu erstellst.",
 			"historyDropped": "Ein Teil des Bearbeitungsverlaufs konnte nicht übernommen werden. Dadurch lassen sich manche Originalgrafiken möglicherweise nicht wiederherstellen.",
 			"compressedBase": "Die Standbilder sehen komprimiert oder neu skaliert aus: Viele Farben kommen nur einmal vor. Sie bleiben unverändert: Gegenstände daraus lassen sich schlechter freistellen, umfärben und ausrichten. Importiere nach Möglichkeit das Original.",
 			"stateMovesLeftOut": "Animationen aus „{state}“ wurden weggelassen: Dieser Zustand verwendet eine andere Figurengröße oder Perspektive. Importiere ihn als eigene Figur.",
@@ -2346,7 +2413,8 @@
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} Ansicht",
 			"other": "{item}: {move}, {count} Ansichten"
-		}
+		},
+		"titleStowCall": "{name} weggesteckt: Anfrage {index} von {total}"
 	},
 	"genCard": {
 		"retryKey": "Beim neuen Versuch wird die Hintergrundfarbe {color} verwendet. Sie wurde anhand der Farben dieses Designs bestimmt",
@@ -4147,8 +4215,9 @@
 		"hintTopDown": "Bewegen mit WASD oder gehaltener Maustaste",
 		"hintSide": "Bewegen mit A/D oder gehaltener Maustaste, Springen mit W",
 		"hintTouch": "Zum Bewegen ziehen",
-		"stageTopDown": "Figuren-Testwelt. Bewege dich mit WASD, den Pfeiltasten, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
-		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste, W oder der Pfeil nach oben springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht."
+		"stageTopDown": "Figuren-Testwelt. Bewege dich mit WASD, den Pfeiltasten, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab, R steckt weg. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
+		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste, W oder der Pfeil nach oben springt, F sitzt auf oder ab, R steckt weg. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
+		"stow": "Wegstecken"
 	},
 	"search": {
 		"placeholder": "Suchen ({total})",

@@ -92,7 +92,7 @@ export interface Slot {
 }
 
 export interface ZOverride {
-	layer: 'fg' | 'bg';
+	layer: LayerRole;
 	z: number;
 	dir?: DirectionName;
 	anim?: string;
@@ -115,6 +115,9 @@ export interface Item {
 	untucks?: string[];
 	variantOf?: string; // B14 export only: baked "<item>~<under>" copy of item `variantOf` tucked under item `under` (slot.clips)
 	under?: string;
+	/** View and export only: the `<item>@stowed` variant of held item `variantOf`, drawn instead of it while the doll is
+	 *  stowed (docs/manifest-spec.md). It has no covers, so the tuck variant rule never picks it. */
+	stowed?: true;
 	/** Export-only body variant requiring every listed equipped item. Canonical owner stays `variantOf`. */
 	underAll?: string[];
 	materials: string[];
@@ -127,6 +130,9 @@ export interface Item {
 	dressed?: Partial<Record<DirectionName, Sha256>>; // skeleton-pose: dressed chroma keyframes
 	/** Standing clip bound to retained dressed references, including items made before rig setup. */
 	standing?: string;
+	/** Held items, saved projects only: the look drawn instead of the hand art while the character is stowed. Views and
+	 *  exports turn it into the `<item>@stowed` variant (compose/stow.ts); exported manifests never carry the field. */
+	stow?: ItemStow;
 	/** Base px this item hides per cell (ear tips under a hood), as sorted y * rig.cell.w + x indices; generated directions only
 	 *  (a mirrored direction flips its source). Studio clears them while the item is worn; exports bake each valid equipment combination. */
 	baseCut?: Record<string, Partial<Record<DirectionName, (number[] | null)[]>>>;
@@ -146,6 +152,22 @@ export interface Item {
 	 *  the frame, so it may float, clip or leave gaps. Lists what was approximated (may be empty). Never shared on, re-fitted or
 	 *  extended. */
 	unfitted?: UnfitNote[];
+}
+
+export type StowTargetId = 'back';
+
+export type StowCheck = 'side' | 'detached' | 'small' | 'length' | 'palette';
+
+export interface ItemStow {
+	target: StowTargetId;
+	/** Its own layer ID `stow`, so Undo history and other records keyed by layer ID never resolve to a hand layer. */
+	layer: Layer;
+	/** Facings whose checks flagged something, with the reasons. */
+	checks?: Partial<Record<DirectionName, StowCheck[]>>;
+	/** The held item's Standing cells (every layer) in the facing its sidecar showed when it was drawn (heldStanding):
+	 *  when the item no longer has them, the look was drawn from earlier art and is flagged (stowStale). */
+	from?: { dir: DirectionName; cells: (Sha256 | null)[] };
+	provenance: Provenance[];
 }
 
 export interface UnfitNote {
@@ -181,11 +203,11 @@ export interface ItemFrameEdit {
 	frames: {
 		dir: DirectionName;
 		cell: number;
-		layers: { id: 'main' | 'fg' | 'bg'; before: Sha256 | null; after: Sha256 | null }[];
+		layers: { id: Layer['id']; before: Sha256 | null; after: Sha256 | null }[];
 		cut: { before: number[] | null; after: number[] | null };
 		added?: true;
 		rest?: Sha256;
-		newRows?: ('main' | 'fg' | 'bg')[];
+		newRows?: Layer['id'][];
 	}[];
 }
 
@@ -250,11 +272,14 @@ export interface CellQa {
 	jointReview?: true; // posed on imported joints that look reversed or stretched (counted in jointReviewFrames)
 }
 
+export type LayerRole = 'fg' | 'bg' | 'stow_back';
+
 export interface Layer {
 	/** Source-ramp fragments in the original layer grid and pivot. */
 	actionSheets?: Partial<Record<'lower' | 'upper', Record<string, string>>>;
-	id: 'main' | 'fg' | 'bg';
-	role: 'fg' | 'bg';
+	/** `stow` only on an item's stowed look (`Item.stow.layer`). */
+	id: 'main' | 'fg' | 'bg' | 'stow';
+	role: LayerRole;
 	z: number;
 	cells?: Record<string, Partial<Record<DirectionName, (Sha256 | null)[]>>>; // project; null = transparent
 	sheets?: Record<string, string>; // export manifest; anim -> sheet path

@@ -1,4 +1,5 @@
 import { formatNumber, t } from 'svelte-whisper';
+import { artLayer } from '../lib/frames/history.ts';
 import type { ItemClip } from '../lib/rig/reframe.ts';
 import type { Manifest } from '../lib/store/manifest.ts';
 import { displayMove } from './displayMove.ts';
@@ -11,7 +12,7 @@ export function frameClipText(clip: ItemClip, m: Manifest): { name: string; deta
 	// A mirrored facing without its own row shows its source's frame, so it loses the same pixels.
 	const shown = new Set<string>();
 	for (const { use } of clip.frames) {
-		const rows = item?.layers.find((l) => l.id === use.layer)?.cells?.[use.clip!];
+		const rows = item && artLayer(item, use.layer!)?.cells?.[use.clip!];
 		for (const d of m.rig.directions)
 			if (d.id === use.dir || (d.mirrorOf === use.dir && !rows?.[d.id]))
 				shown.add(`${use.clip}/${d.id}/${use.cell}`);

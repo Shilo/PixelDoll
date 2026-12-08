@@ -26,6 +26,7 @@
 	import ObjectWindow from './ObjectWindow.svelte';
 	import { itemSuccessor } from './experience/focus.ts';
 	import WindowSection from './WindowSection.svelte';
+	import StowedLookSection from './StowedLookSection.svelte';
 	import FacingStrip from './FacingStrip.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import ItemActions from './ItemActions.svelte';
@@ -43,7 +44,7 @@
 	import { displayMove } from './displayMove.ts';
 	import { displayKey } from './displayKey.ts';
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
-	import { hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
+	import { handSide, hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
 	import { canPoseItem, repairGridPlan, SLOTS } from '../lib/items/items.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import {
@@ -2224,6 +2225,9 @@
 						{/if}
 					</div>
 				</WindowSection>
+
+				<!-- Stowed look: held items only; what the item looks like on the back while the character is stowed. -->
+				{#if handSide(m, it.slot) && !it.variantOf}<StowedLookSection item={it} />{/if}
 
 				<!-- About: how it was made, then the raw numbers one level deeper. -->
 				<WindowSection
