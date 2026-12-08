@@ -1,13 +1,14 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io,
+    path::PathBuf,
     pin::Pin,
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     task::{Context, Poll},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use rmcp::{
@@ -32,7 +33,7 @@ use crate::{
     BridgeError,
     broker::{
         Call, CallInput, ElicitAction, ElicitAnswer, ElicitMode, Profile, Resume,
-        sanitize_client_name,
+        sanitize_client_name, shell_owned,
     },
     ipc,
     stdio::Stdio,
@@ -59,6 +60,8 @@ const LIST_TTL_MS: u64 = 300_000;
 /// How many tool lists may wait for their reply at once before the oldest are forgotten. A list waits only between the
 /// handler's return and the reply, so more than a few means their requests were dropped.
 const PENDING_LISTS: usize = 8;
+/// Tool results kept as Studio wrote them while the SDK shapes their replies: one per call that can run at once.
+const PENDING_RESULTS: usize = CALLS_PER_SESSION;
 
 /// The SDK's own reading of one of Studio's tool definitions. Its `_meta` and `icons` are left out because the SDK
 /// reads them strictly, and the reply carries Studio's JSON rather than this reading.
@@ -102,8 +105,18 @@ struct Revisions {
     client: Option<String>,
     profile: Option<Profile>,
     every: Duration,
+    /// The revision of the tool list this connection received last; zero before any.
+    listed: Arc<AtomicU64>,
     #[cfg(test)]
     fixture: Option<std::sync::Arc<AtomicU64>>,
+}
+
+/// What a watcher of [`Revisions`] compares against: the revision the client holds, and the delivered list it took
+/// that from.
+#[derive(Default)]
+struct Baseline {
+    revision: Option<u64>,
+    delivered: u64,
 }
 
 impl Revisions {
@@ -123,15 +136,21 @@ impl Revisions {
         }
     }
 
-    /// Waits until the list differs from `revision`, which then holds the new one. Without a revision to compare, the
-    /// first one read is the baseline.
-    async fn changed(&self, revision: &mut Option<u64>) {
+    /// Waits until the list differs from the one the client holds, and then counts the new one as told. A list this
+    /// connection received since the last check is what the client holds, whenever the watch started. Before any list,
+    /// the first revision read is the baseline.
+    async fn changed(&self, baseline: &mut Baseline) {
         loop {
             tokio::time::sleep(self.every).await;
             let Some(current) = self.current().await else {
                 continue;
             };
-            let known = revision.replace(current);
+            let listed = self.listed.load(Ordering::Relaxed);
+            if listed != baseline.delivered {
+                baseline.delivered = listed;
+                baseline.revision = Some(listed);
+            }
+            let known = baseline.revision.replace(current);
             if known.is_some_and(|known| known != current) {
                 return;
             }
@@ -141,6 +160,7 @@ impl Revisions {
 
 /// What Studio registered about the server besides its tools and instructions, from the copy the shell keeps. The
 /// website decides it, so prompts, resources or a later protocol feature need a site deploy and no new installer.
+#[derive(Clone)]
 struct Registered {
     capabilities: ServerCapabilities,
     /// The protocol methods Studio answers itself. Each is passed to the page as the client sent it.
@@ -182,17 +202,23 @@ impl Registered {
         {
             extensions.remove(rmcp::model::TASKS_EXTENSION_ID);
         }
-        let Ok(capabilities) = serde_json::from_value(serde_json::Value::Object(capabilities))
-        else {
-            return Self::tools_only();
-        };
+        // Each capability is read on its own, so one this binary cannot read costs that capability and not the rest.
+        capabilities.retain(|key, value| {
+            let alone = serde_json::Map::from_iter([(key.clone(), value.clone())]);
+            serde_json::from_value::<ServerCapabilities>(serde_json::Value::Object(alone)).is_ok()
+        });
         Self {
-            capabilities,
+            capabilities: serde_json::from_value(serde_json::Value::Object(capabilities))
+                .unwrap_or_else(|_| Self::tools_only().capabilities),
+            // The copy on disk is only a cache: a method this binary answers itself is never passed on, whatever
+            // the file says.
             methods: stored["methods"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter_map(|method| method.as_str().map(str::to_owned))
+                .filter_map(serde_json::Value::as_str)
+                .filter(|method| !shell_owned(method))
+                .map(str::to_owned)
                 .collect(),
         }
     }
@@ -218,15 +244,21 @@ struct PixelDoll {
     /// owner's Settings choice for the app overrides it in the broker.
     profile: Option<Profile>,
     instructions: String,
+    /// What Studio had registered when this connection started.
     registered: Registered,
+    /// Where the shell keeps Studio's registration, and the last read of it. See [`PixelDoll::registered`].
+    directory: Option<PathBuf>,
+    reread: Mutex<Option<(Instant, Registered)>>,
     calls: Semaphore,
     watching_catalog: AtomicBool,
     /// The revision of the tool list this connection last received; zero before any.
-    listed_revision: AtomicU64,
+    listed_revision: Arc<AtomicU64>,
     subscriptions: Semaphore,
     catalog_check: Duration,
     /// Studio's own JSON for each tool list that is on its way out, by request. See [`Wire`].
     lists: Mutex<HashMap<RequestId, Vec<serde_json::Value>>>,
+    /// Studio's own JSON for each tool result that is on its way out, by request. See [`Wire`].
+    results: Mutex<HashMap<RequestId, RawResult>>,
     elicit_timeout: Duration,
     #[cfg(test)]
     fixture_catalog: Option<Vec<serde_json::Value>>,
@@ -243,12 +275,15 @@ impl PixelDoll {
             profile,
             instructions: INSTRUCTIONS.trim().to_owned(),
             registered: Registered::tools_only(),
+            directory: None,
+            reread: Mutex::new(None),
             calls: Semaphore::new(CALLS_PER_SESSION),
             watching_catalog: AtomicBool::new(false),
-            listed_revision: AtomicU64::new(0),
+            listed_revision: Arc::default(),
             subscriptions: Semaphore::new(SUBSCRIPTIONS_PER_SESSION),
             catalog_check: CATALOG_CHECK_INTERVAL,
             lists: Mutex::new(HashMap::new()),
+            results: Mutex::new(HashMap::new()),
             elicit_timeout: ELICIT_TIMEOUT,
             #[cfg(test)]
             fixture_catalog: None,
@@ -259,6 +294,33 @@ impl PixelDoll {
         }
     }
 
+    /// What Studio registers now, read again from the shell's copy every few seconds. The handshake of a first
+    /// connection runs before Studio has opened, so without this a method the site serves would be refused until
+    /// the AI app restarts.
+    fn registered(&self) -> Registered {
+        let Some(directory) = self.directory.as_deref() else {
+            return self.registered.clone();
+        };
+        let mut reread = self.reread.lock().unwrap_or_else(|lock| lock.into_inner());
+        match &*reread {
+            Some((read, registered)) if read.elapsed() < self.catalog_check => registered.clone(),
+            _ => {
+                let registered = Registered::stored(Some(directory));
+                *reread = Some((Instant::now(), registered.clone()));
+                registered
+            }
+        }
+    }
+
+    /// Keeps Studio's own JSON of a result beside the one the SDK shapes, for [`Wire`] to put back.
+    fn keep_result(&self, id: RequestId, raw: RawResult) {
+        let mut results = self.results.lock().unwrap_or_else(|lock| lock.into_inner());
+        if results.len() >= PENDING_RESULTS {
+            results.clear();
+        }
+        results.insert(id, raw);
+    }
+
     fn revisions(&self, context: &RequestContext<RoleServer>) -> Revisions {
         Revisions {
             client: context
@@ -266,6 +328,7 @@ impl PixelDoll {
                 .map(|client| sanitize_client_name(&client.name)),
             profile: self.profile.clone(),
             every: self.catalog_check,
+            listed: self.listed_revision.clone(),
             #[cfg(test)]
             fixture: self.fixture_revision.clone(),
         }
@@ -303,15 +366,15 @@ impl PixelDoll {
         if self.watching_catalog.swap(true, Ordering::Relaxed) {
             return;
         }
-        let mut revision =
-            Some(self.listed_revision.load(Ordering::Relaxed)).filter(|known| *known != 0);
+        let mut baseline = Baseline::default();
         let mut closed = self.session.closed();
-        let prompts = self.registered.announces_prompts();
-        let resources = self.registered.announces_resources();
+        let registered = self.registered();
+        let prompts = registered.announces_prompts();
+        let resources = registered.announces_resources();
         tokio::spawn(async move {
             let watch = async {
                 loop {
-                    revisions.changed(&mut revision).await;
+                    revisions.changed(&mut baseline).await;
                     if peer.notify_tool_list_changed().await.is_err() {
                         break;
                     }
@@ -348,7 +411,10 @@ impl PixelDoll {
             }
             .and_then(|value| decode_reply(value, call.input.as_ref()));
             let (continuation, questions, watchable) = match reply {
-                Ok(Reply::Complete(result)) => return result.into(),
+                Ok(Reply::Complete(result, raw)) => {
+                    self.keep_result(context.id.clone(), raw);
+                    return result.into();
+                }
                 Ok(Reply::Input {
                     continuation,
                     questions,
@@ -379,6 +445,7 @@ impl PixelDoll {
                     resume: None,
                     watch: Some(continuation.clone()),
                     profile: self.profile.clone(),
+                    protocol_version: None,
                 }),
                 ..call.clone()
             });
@@ -452,6 +519,7 @@ impl PixelDoll {
                 }),
                 watch: None,
                 profile: self.profile.clone(),
+                protocol_version: protocol_version(context),
             });
             // The watch stays open until Studio has the answers, so its end never reads as a cancellation. If the
             // question closed elsewhere at the same moment, the watch carries Studio's reply instead.
@@ -535,14 +603,22 @@ fn answers_of(responses: Option<InputResponses>) -> BTreeMap<String, ElicitAnswe
 impl PixelDoll {
     /// The method and params of a request Studio answers itself, if the registered copy names its method.
     fn registered_method(&self, request: &ClientRequest) -> Option<(String, serde_json::Value)> {
-        if self.registered.methods.is_empty() {
+        // The requests this binary always answers itself, without writing them out to read their method.
+        if matches!(
+            request,
+            ClientRequest::CallToolRequest(_)
+                | ClientRequest::ListToolsRequest(_)
+                | ClientRequest::PingRequest(_)
+                | ClientRequest::InitializeRequest(_)
+        ) {
             return None;
         }
         let mut request = serde_json::to_value(request).ok()?;
         let method = request.get("method")?.as_str()?.to_owned();
-        self.registered
-            .methods
-            .contains(&method)
+        if shell_owned(&method) {
+            return None;
+        }
+        (self.registered.methods.contains(&method) || self.registered().methods.contains(&method))
             .then(|| (method, request["params"].take()))
     }
 
@@ -581,8 +657,13 @@ impl PixelDoll {
                 resume: None,
                 watch: None,
                 profile: self.profile.clone(),
+                protocol_version: protocol_version(&context),
             }),
         };
+        // A client on an earlier protocol hears of changed lists from its first request Studio answers.
+        if !complete {
+            self.watch_catalog(self.revisions(&context), context.peer.clone());
+        }
         let reply = tokio::select! {
             biased;
             _ = context.ct.cancelled() => {
@@ -607,11 +688,28 @@ impl PixelDoll {
             .and_then(serde_json::Value::as_object_mut)
         {
             let mut result = std::mem::take(result);
-            // 2026-07-28 requires the discriminator on every result; a page need not know that.
+            // Studio's answer to a method is always final. Questions for the user travel only through tool calls,
+            // where the broker attests them and this server checks each one. So a result that asks the client for
+            // input, or names any other kind, is refused instead of passed on.
+            if result
+                .get("resultType")
+                .is_some_and(|kind| kind.as_str() != Some("complete"))
+            {
+                crate::log_error(&BridgeError::InvalidMessage);
+                return Err(ErrorData::internal_error(
+                    BridgeError::InvalidMessage.to_string(),
+                    None,
+                ));
+            }
+            result.remove("inputRequests");
+            result.remove("requestState");
+            own_meta(&mut result);
+            // 2026-07-28 requires the discriminator on every result, and earlier protocols do not know it; a page
+            // need not know either.
             if complete {
-                result
-                    .entry("resultType")
-                    .or_insert_with(|| "complete".into());
+                result.insert("resultType".to_owned(), "complete".into());
+            } else {
+                result.remove("resultType");
             }
             return Ok(ServerResult::CustomResult(CustomResult::new(
                 serde_json::Value::Object(result),
@@ -658,7 +756,7 @@ impl PixelDoll {
 
 impl ServerHandler for PixelDoll {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(self.registered.capabilities.clone())
+        ServerConfig::new(self.registered().capabilities)
             .with_server_info(
                 Implementation::new(
                     "pixeldoll",
@@ -678,10 +776,14 @@ impl ServerHandler for PixelDoll {
             return Err(list_error(BridgeError::Busy));
         };
         let revisions = self.revisions(&context);
+        // The broker's revision also covers what Studio registered besides tools. Read on both sides of the list: if
+        // Studio registered again in between, the earlier one stays the baseline, so the change is announced once
+        // more instead of never. Before Studio has registered there is no earlier one.
+        let before = revisions.current().await.unwrap_or(0);
         let tools = self.catalog(&revisions, &context).await?;
-        // The broker's revision right after the list: it also covers what Studio registered besides tools.
+        let after = revisions.current().await.unwrap_or(0);
         self.listed_revision
-            .store(revisions.current().await.unwrap_or(0), Ordering::Relaxed);
+            .store(if before == 0 { after } else { before }, Ordering::Relaxed);
         if !uses_mrtr(&context) {
             self.watch_catalog(revisions, context.peer);
         }
@@ -712,15 +814,14 @@ impl ServerHandler for PixelDoll {
             ));
         };
         let revisions = self.revisions(context.request_context());
-        let mut revision =
-            Some(self.listed_revision.load(Ordering::Relaxed)).filter(|known| *known != 0);
+        let mut baseline = Baseline::default();
         let mut closed = self.session.closed();
         let accepted = context.accepted().clone();
         let sink = context.sink();
         let watch = async {
             // One revision covers everything Studio registers, so every list this subscription asked for is told.
             while accepted != SubscriptionFilter::new() {
-                revisions.changed(&mut revision).await;
+                revisions.changed(&mut baseline).await;
                 let mut open = true;
                 if accepted.tools_list_changed == Some(true) {
                     open &= sink.notify_tool_list_changed().await.is_ok();
@@ -784,6 +885,7 @@ impl ServerHandler for PixelDoll {
                 resume,
                 watch: None,
                 profile: self.profile.clone(),
+                protocol_version: protocol_version(&context),
             }),
             ..call
         };
@@ -798,13 +900,56 @@ impl ServerHandler for PixelDoll {
     }
 }
 
+/// The protocol version this client negotiated, as Studio reads it.
+fn protocol_version(context: &RequestContext<RoleServer>) -> Option<String> {
+    context
+        .protocol_version()
+        .map(|version| version.as_str().to_owned())
+}
+
 fn list_error(error: BridgeError) -> ErrorData {
     crate::log_error(&error);
     ErrorData::internal_error(error.to_string(), None)
 }
 
+/// The parts of a tool result as Studio wrote them: its content blocks and the fields this binary has no name for.
+struct RawResult {
+    content: Vec<serde_json::Value>,
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// The fields of a tool result this binary reads or writes itself, which never pass as Studio wrote them.
+const RESULT_FIELDS: [&str; 8] = [
+    "content",
+    "structuredContent",
+    "isError",
+    "_meta",
+    "resultType",
+    "inputRequests",
+    "requestState",
+    "inputRequired",
+];
+
+impl RawResult {
+    fn of(value: &serde_json::Value) -> Self {
+        let content = value
+            .get("content")
+            .and_then(serde_json::Value::as_array)
+            .map(|blocks| blocks.iter().cloned().map(own_block).collect())
+            .unwrap_or_default();
+        let extra = value
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(key, _)| !RESULT_FIELDS.contains(&key.as_str()))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        Self { content, extra }
+    }
+}
+
 enum Reply {
-    Complete(CallToolResult),
+    Complete(CallToolResult, RawResult),
     /// `watch`: Studio answers a watch for this question, so a legacy client's prompt can be withdrawn.
     Input {
         continuation: String,
@@ -831,7 +976,8 @@ fn decode_reply(value: serde_json::Value, input: Option<&CallInput>) -> Result<R
         watch: bool,
     }
     if value.get("inputRequired").is_none() {
-        return decode_result(value).map(Reply::Complete);
+        let raw = RawResult::of(&value);
+        return decode_result(value).map(|result| Reply::Complete(result, raw));
     }
     // A reply is either a result or questions, never both.
     if value.get("content").is_some() {
@@ -924,10 +1070,8 @@ fn own_meta(fields: &mut serde_json::Map<String, serde_json::Value>) {
     }
 }
 
-/// One block of a result, as the SDK reads it. Every kind the protocol defines passes with the site's annotations and
-/// `_meta`. A block whose annotations the SDK cannot read passes without them. A kind this binary does not know
-/// becomes a note, so a newer site never fails the call.
-fn decode_block(mut block: serde_json::Value) -> ContentBlock {
+/// A block of a result with only the site's own `_meta` entries, on the block and on the resource it embeds.
+fn own_block(mut block: serde_json::Value) -> serde_json::Value {
     if let Some(fields) = block.as_object_mut() {
         own_meta(fields);
         if let Some(resource) = fields
@@ -937,6 +1081,14 @@ fn decode_block(mut block: serde_json::Value) -> ContentBlock {
             own_meta(resource);
         }
     }
+    block
+}
+
+/// One block of a result, as the SDK reads it. Every kind the protocol defines passes with the site's annotations and
+/// `_meta`. A block whose annotations the SDK cannot read passes without them. A kind this binary does not know
+/// becomes a note, so a newer site never fails the call.
+fn decode_block(block: serde_json::Value) -> ContentBlock {
+    let mut block = own_block(block);
     if let Ok(content) = serde_json::from_value(block.clone()) {
         return content;
     }
@@ -988,13 +1140,36 @@ fn bridge_error(error: &BridgeError) -> CallToolResult {
     coded_error(&error.to_string(), error.code())
 }
 
-/// The server as clients see it. The SDK reads a tool into a fixed set of fields, which would drop anything the
-/// website adds later (a new annotation, a field from a newer protocol). So a tool list leaves as Studio wrote it: the
-/// SDK still validates the request and shapes the reply for the client's protocol version, and each tool in that reply
-/// is then replaced by Studio's own JSON.
+/// The server as clients see it. The SDK reads a tool and a tool result into fixed sets of fields, which would drop
+/// anything the website adds later (a new annotation, a content kind or a field from a newer protocol). So both leave
+/// as Studio wrote them: the SDK still validates the request and shapes the reply for the client's protocol version,
+/// and each tool or content block in that reply is then replaced by Studio's own JSON.
 struct Wire(PixelDoll);
 
 impl Wire {
+    /// The SDK's result with Studio's content blocks and the fields this binary has no name for. The SDK's own
+    /// fields stay as it shaped them: whether the call failed, the structured content and the result kind.
+    fn tool_result(result: CallToolResult, raw: Option<RawResult>) -> ServerResult {
+        let Some(raw) = raw else {
+            return ServerResult::CallToolResult(result);
+        };
+        let Ok(serde_json::Value::Object(mut reply)) = serde_json::to_value(&result) else {
+            return ServerResult::CallToolResult(result);
+        };
+        let shaped = reply
+            .get("content")
+            .and_then(serde_json::Value::as_array)
+            .map_or(0, Vec::len);
+        if shaped != raw.content.len() {
+            return ServerResult::CallToolResult(result);
+        }
+        reply.insert("content".to_owned(), serde_json::Value::Array(raw.content));
+        for (key, value) in raw.extra {
+            reply.entry(key).or_insert(value);
+        }
+        ServerResult::CustomResult(CustomResult::new(serde_json::Value::Object(reply)))
+    }
+
     fn tool_list(
         list: ListToolsResult,
         definitions: Option<Vec<serde_json::Value>>,
@@ -1040,7 +1215,16 @@ impl Service<RoleServer> for Wire {
         }
         let listing =
             matches!(request, ClientRequest::ListToolsRequest(_)).then(|| context.id.clone());
+        let calling =
+            matches!(request, ClientRequest::CallToolRequest(_)).then(|| context.id.clone());
         let result = Service::handle_request(&self.0, request, context).await;
+        let raw = calling.and_then(|id| {
+            self.0
+                .results
+                .lock()
+                .unwrap_or_else(|lock| lock.into_inner())
+                .remove(&id)
+        });
         let definitions = listing.and_then(|id| {
             self.0
                 .lists
@@ -1050,6 +1234,7 @@ impl Service<RoleServer> for Wire {
         });
         match result {
             Ok(ServerResult::ListToolsResult(list)) => Ok(Self::tool_list(list, definitions)),
+            Ok(ServerResult::CallToolResult(result)) => Ok(Self::tool_result(result, raw)),
             other => other,
         }
     }
@@ -1495,6 +1680,204 @@ mod tests {
         }
         let none = Registered::stored(None);
         assert!(none.methods.is_empty() && !none.announces_prompts());
+
+        // One capability this binary cannot read costs that capability and nothing else, and the copy on disk never
+        // makes this binary pass on a method it answers itself.
+        let partly = registered(json!({
+            "capabilities": {
+                "prompts": {"listChanged": "yes"},
+                "resources": {"listChanged": true},
+                "capabilityFromNextYear": [1]
+            },
+            "methods": ["resources/list", "tools/call", "tools/list", "initialize",
+                "notifications/message", "tasks/get", "subscriptions/listen"]
+        }));
+        assert_eq!(
+            serde_json::to_value(&partly.capabilities).unwrap(),
+            json!({
+                "tools": {"listChanged": true},
+                "resources": {"listChanged": true},
+                "capabilityFromNextYear": [1]
+            })
+        );
+        assert_eq!(
+            partly.methods.iter().collect::<Vec<_>>(),
+            ["resources/list"]
+        );
+    }
+
+    /// A raw JSON-RPC connection on `version` to `handler`, past the handshake.
+    async fn raw_session(
+        handler: PixelDoll,
+        version: &str,
+    ) -> (
+        tokio::io::Lines<tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>>,
+        tokio::io::WriteHalf<tokio::io::DuplexStream>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        use tokio::io::AsyncBufReadExt;
+        let (client, server) = duplex(MAX_STDIO_LINE);
+        let (read, write) = split(server);
+        let server = tokio::spawn(async move {
+            let _ = Wire(handler)
+                .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
+                .await
+                .unwrap()
+                .waiting()
+                .await;
+        });
+        let (read, mut write) = split(client);
+        let mut lines = tokio::io::BufReader::new(read).lines();
+        if version >= "2026-07-28" {
+            // No handshake: each request says which protocol it speaks.
+            return (lines, write, server);
+        }
+        exchange(
+            &mut lines,
+            &mut write,
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": version,
+                "capabilities": {},
+                "clientInfo": {"name": "Raw Client", "version": "1"}
+            }}),
+        )
+        .await;
+        exchange(
+            &mut lines,
+            &mut write,
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        )
+        .await;
+        (lines, write, server)
+    }
+
+    #[tokio::test]
+    async fn a_tool_result_leaves_as_studio_wrote_it() {
+        let seen: Log = Default::default();
+        let log = seen.clone();
+        let studio: FixtureRenderer = std::sync::Arc::new(move |call: Call| {
+            let log = log.clone();
+            Box::pin(async move {
+                log.lock().unwrap().push(
+                    call.input
+                        .and_then(|input| input.protocol_version)
+                        .unwrap_or_default(),
+                );
+                Ok(json!({
+                    "content": [
+                        {"type": "text", "text": "hi", "fieldFromNextYear": [1],
+                         "_meta": {"site/key": 1, "io.modelcontextprotocol/related-task": {"taskId": "t"}}},
+                        {"type": "kindFromNextYear", "payload": {"a": 1}}
+                    ],
+                    "structuredContent": {"a": 1},
+                    "fieldFromNextYear": true,
+                    "resultType": "input_required",
+                    "inputRequests": {"a": 1},
+                    "requestState": "s",
+                    "_meta": {"site/key": 2, "modelcontextprotocol.io/x": 3}
+                }))
+            })
+        });
+        for (version, kind) in [
+            ("2025-06-18", json!(null)),
+            ("2026-07-28", json!("complete")),
+        ] {
+            timeout(std::time::Duration::from_secs(5), async {
+                let (_close, closed) = watch::channel(());
+                let mut handler = PixelDoll::new(closed, None);
+                handler.fixture_renderer = Some(studio.clone());
+                let (mut lines, mut write, server) = raw_session(handler, version).await;
+                let reply = exchange(
+                    &mut lines,
+                    &mut write,
+                    json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                        "name": "t", "arguments": {},
+                        "_meta": {
+                            "io.modelcontextprotocol/protocolVersion": version,
+                            "io.modelcontextprotocol/clientInfo": {"name": "Raw Client", "version": "1"},
+                            "io.modelcontextprotocol/clientCapabilities": {}
+                        }
+                    }}),
+                )
+                .await;
+                let result = &reply["result"];
+                // A field and a content kind this binary has no name for both reach the client.
+                assert_eq!(
+                    result["content"],
+                    json!([
+                        {"type": "text", "text": "hi", "fieldFromNextYear": [1], "_meta": {"site/key": 1}},
+                        {"type": "kindFromNextYear", "payload": {"a": 1}}
+                    ]),
+                    "{reply}"
+                );
+                assert_eq!(result["structuredContent"], json!({"a": 1}));
+                assert_eq!(result["fieldFromNextYear"], json!(true));
+                assert_eq!(result["_meta"], json!({"site/key": 2}));
+                // The protocol's own fields stay this binary's: a result is complete and asks for nothing.
+                assert_eq!(result["resultType"], kind, "{reply}");
+                assert!(result.get("inputRequests").is_none() && result.get("requestState").is_none());
+                drop(write);
+                drop(lines);
+                server.await.unwrap();
+            })
+            .await
+            .unwrap();
+        }
+        // Studio learns which protocol the client speaks, so it can write a result that client reads.
+        assert_eq!(*seen.lock().unwrap(), ["2025-06-18", "2026-07-28"]);
+    }
+
+    #[tokio::test]
+    async fn a_method_studio_registers_after_the_handshake_is_answered() {
+        let studio: FixtureRenderer = std::sync::Arc::new(move |call: Call| {
+            Box::pin(async move {
+                assert_eq!(call.method.as_deref(), Some("prompts/list"));
+                Ok(json!({"result": {"prompts": []}}))
+            })
+        });
+        let directory =
+            std::env::temp_dir().join(format!("pixeldoll-mcp-unit-{}", uuid::Uuid::new_v4()));
+        crate::state::set_enabled_at(&directory, true).unwrap();
+        timeout(std::time::Duration::from_secs(5), async {
+            let (_close, closed) = watch::channel(());
+            let mut handler = PixelDoll::new(closed, None);
+            handler.fixture_renderer = Some(studio.clone());
+            handler.catalog_check = std::time::Duration::from_millis(5);
+            // A first connection: nothing is registered when it starts.
+            handler.registered = Registered::stored(Some(&directory));
+            handler.directory = Some(directory.clone());
+            let (mut lines, mut write, server) = raw_session(handler, "2025-06-18").await;
+            let mut ask = async |id: u32| {
+                exchange(
+                    &mut lines,
+                    &mut write,
+                    json!({"jsonrpc": "2.0", "id": id, "method": "prompts/list", "params": {}}),
+                )
+                .await
+            };
+            assert_eq!(ask(2).await["error"]["code"], -32601);
+            // Studio opens and registers; the shell keeps its copy.
+            crate::state::store_server(
+                &directory,
+                Some(
+                    &json!({"capabilities": {"prompts": {}}, "methods": ["prompts/list"]})
+                        .to_string(),
+                ),
+            )
+            .unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            assert_eq!(ask(3).await["result"], json!({"prompts": []}));
+            // And when the site stops serving it, the same connection stops passing it on.
+            crate::state::store_server(&directory, None).unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            assert_eq!(ask(4).await["error"]["code"], -32601);
+            drop(write);
+            drop(lines);
+            server.await.unwrap();
+        })
+        .await
+        .unwrap();
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[tokio::test]
@@ -1520,6 +1903,18 @@ mod tests {
                         "code": -32602, "message": "Unknown prompt.", "data": {"name": "x"}
                     }})),
                     "methodFromNextYear" => Ok(json!({"result": {}})),
+                    "asks/input" => Ok(json!({"result": {
+                        "resultType": "input_required",
+                        "inputRequests": {"a": {"method": "elicitation/create", "params": {
+                            "mode": "url", "url": "https://example.com/", "message": "Sign in"}}}
+                    }})),
+                    "carries/protocol" => Ok(json!({"result": {
+                        "resultType": "complete",
+                        "inputRequests": {"a": 1},
+                        "requestState": "s",
+                        "_meta": {"io.modelcontextprotocol/related-task": {"taskId": "t"}, "site/key": 1},
+                        "ok": true
+                    }})),
                     // The page that is running no longer answers it.
                     "skills/list" => Err(BridgeError::InvalidMessage),
                     "resources/list" => Err(BridgeError::Reloading),
@@ -1541,7 +1936,7 @@ mod tests {
             handler.registered = registered(json!({
                 "capabilities": {"prompts": {"listChanged": true}},
                 "methods": ["prompts/list", "prompts/get", "methodFromNextYear", "skills/list",
-                    "resources/list", "completion/complete"]
+                    "resources/list", "completion/complete", "asks/input", "carries/protocol"]
             }));
             let server = tokio::spawn(async move {
                 Wire(handler)
@@ -1612,6 +2007,13 @@ mod tests {
                     "argument": {"name": "a", "value": "b"}})).await["error"]["code"],
                 -32603
             );
+            // A method's result is always final. One that asks the client for input is refused: questions travel
+            // only through tool calls, where the broker attests them. The protocol's own fields never pass on.
+            assert_eq!(ask(11, "asks/input", json!({})).await["error"]["code"], -32603);
+            assert_eq!(
+                ask(12, "carries/protocol", json!({})).await["result"],
+                json!({"ok": true, "_meta": {"site/key": 1}})
+            );
             assert_eq!(
                 *seen.lock().unwrap(),
                 [
@@ -1621,6 +2023,8 @@ mod tests {
                     r#"skills/list {"params":{},"protocolVersion":"2025-06-18"}"#,
                     r#"resources/list {"params":{},"protocolVersion":"2025-06-18"}"#,
                     r#"completion/complete {"params":{"argument":{"name":"a","value":"b"},"ref":{"name":"x","type":"ref/prompt"}},"protocolVersion":"2025-06-18"}"#,
+                    r#"asks/input {"params":{},"protocolVersion":"2025-06-18"}"#,
+                    r#"carries/protocol {"params":{},"protocolVersion":"2025-06-18"}"#,
                 ]
             );
             // One revision covers everything Studio registers: a change announces every list the server advertises.
@@ -2151,6 +2555,7 @@ mod tests {
             resume: None,
             watch: None,
             profile: None,
+            protocol_version: None,
         };
         let url_only = CallInput {
             modes: vec![ElicitMode::Url],
@@ -2206,6 +2611,7 @@ mod tests {
             resume: None,
             watch: None,
             profile: None,
+            protocol_version: None,
         };
         let form_only = CallInput {
             modes: vec![ElicitMode::Form],
@@ -2429,6 +2835,7 @@ async fn serve(
     let directory = crate::state_directory().ok();
     server.instructions = current_instructions(directory.as_deref());
     server.registered = Registered::stored(directory.as_deref());
+    server.directory = directory;
     let service = Wire(server)
         .serve(Stdio::new(transport))
         .await

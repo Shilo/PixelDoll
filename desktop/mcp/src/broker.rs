@@ -96,6 +96,13 @@ pub struct CallInput {
     /// shapes its hints for the tools the app can see.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<Profile>,
+    /// The protocol version the client negotiated, so Studio can write a result that version can read.
+    #[serde(
+        default,
+        rename = "protocolVersion",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub protocol_version: Option<String>,
 }
 
 /// Which tools a connection lists, by a name the site defines with its catalog (`full` and `compact` today). The shell
@@ -470,9 +477,7 @@ impl Broker {
         if abi != RENDERER_ABI {
             return Err(BridgeError::Incompatible);
         }
-        let catalog = catalog
-            .map(|value| catalog_packet(abi, value))
-            .transpose()?;
+        let catalog = catalog.map(catalog_packet).transpose()?;
         let state = self.state.lock().map_err(|_| BridgeError::State)?;
         let renderer = &state.renderer.0;
         let current = renderer.borrow();
@@ -480,7 +485,6 @@ impl Broker {
             return Err(BridgeError::Disconnected);
         }
         match (&current.catalog, catalog) {
-            (Some(registered), _) if registered.abi != abi => Err(BridgeError::Incompatible),
             (Some(_), None) => Ok(()),
             // A renderer may retry its first poll if it loses the IPC reply.
             (Some(registered), Some(retried)) if *registered == retried => Ok(()),
@@ -775,7 +779,6 @@ fn record_continuation(state: &mut State, session: String, continuation: &str) {
 
 #[derive(PartialEq, Eq)]
 struct RendererCatalog {
-    abi: u32,
     /// The profiles this catalog defines, its default first.
     names: Vec<Profile>,
     /// By `view`: each profile without, then with, the chat-only tools.
@@ -798,7 +801,7 @@ const METHOD_LIMIT: usize = 64;
 
 /// A method this binary answers or refuses itself, whatever Studio registers: the handshake, the tools (their list is
 /// filtered per AI app and their calls carry the spending rules) and what needs a channel the page does not have.
-fn shell_owned(method: &str) -> bool {
+pub(crate) fn shell_owned(method: &str) -> bool {
     matches!(
         method,
         "initialize"
@@ -964,7 +967,7 @@ impl RendererCatalog {
     }
 }
 
-/// A named class, which every shell understands, or a number of seconds, which shells from 3 on read. Seconds are
+/// A named class or a number of seconds. Seconds are
 /// clamped to the longest call the bridge allows; anything else is the standard timeout.
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(from = "TimeoutValue")]
@@ -1041,7 +1044,7 @@ struct Registration {
     revision: Value,
 }
 
-fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError> {
+fn catalog_packet(value: Value) -> Result<RendererCatalog, BridgeError> {
     // Bound the raw definitions as well as the MCP response, including fields
     // the SDK drops when decoding web-only annotations.
     ipc::encode(&value, CATALOG_LIMIT)?;
@@ -1158,7 +1161,6 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         }
     }
     Ok(RendererCatalog {
-        abi,
         // Folded in so the companion announces a change to the server part as it does a change to the tools.
         revisions: packets
             .iter()
@@ -1942,6 +1944,7 @@ mod tests {
             }),
             watch: None,
             profile: None,
+            protocol_version: None,
         };
         let watch = |continuation: &str| CallInput {
             watch: Some(continuation.into()),
@@ -2152,21 +2155,18 @@ mod tests {
 
     #[tokio::test]
     async fn a_policy_this_binary_cannot_read_hides_and_blocks_only_that_tool() {
-        let catalog = catalog_packet(
-            RENDERER_ABI,
-            registration(json!([
-                { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
-                // A restricting field this binary cannot read: chat-only would fail open as "every app".
-                { "name": "confirm_request", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "chatConfirm": "only some apps", "list": "both" } } },
-                // A profile the site adds lists only its own tools, never Full by default.
-                { "name": "future_tool", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "list": "minimal" } } },
-                // A listing this binary cannot read refuses the tool, as any unreadable restriction does.
-                { "name": "odd_tool", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "list": 7 } } }
-            ])),
-        )
+        let catalog = catalog_packet(registration(json!([
+            { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
+            // A restricting field this binary cannot read: chat-only would fail open as "every app".
+            { "name": "confirm_request", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "chatConfirm": "only some apps", "list": "both" } } },
+            // A profile the site adds lists only its own tools, never Full by default.
+            { "name": "future_tool", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": "minimal" } } },
+            // A listing this binary cannot read refuses the tool, as any unreadable restriction does.
+            { "name": "odd_tool", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": 7 } } }
+        ])))
         .unwrap();
         assert!(catalog.refused.contains("confirm_request"));
         assert!(!catalog.policies.contains_key("confirm_request"));
@@ -2230,13 +2230,10 @@ mod tests {
     #[test]
     fn a_timeout_in_seconds_is_clamped_and_an_unknown_one_is_standard() {
         let timeout = |value: Value| {
-            let catalog = catalog_packet(
-                RENDERER_ABI,
-                registration(
-                    json!([{ "name": "tool", "inputSchema": { "type": "object" },
+            let catalog = catalog_packet(registration(
+                json!([{ "name": "tool", "inputSchema": { "type": "object" },
                     "annotations": { "desktop": { "timeout": value } } }]),
-                ),
-            )
+            ))
             .unwrap();
             assert!(catalog.refused.is_empty());
             catalog.policies["tool"].deadline(&json!({}))
@@ -2259,9 +2256,7 @@ mod tests {
 
     #[test]
     fn each_profile_lists_its_tools_never_a_proxy_beside_its_targets_and_no_alias() {
-        let catalog = catalog_packet(
-            RENDERER_ABI,
-            registration(json!([
+        let catalog = catalog_packet(registration(json!([
                 { "name": "pixeldoll_overview", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "list": "both" } } },
                 { "name": "edit_slot", "inputSchema": { "type": "object" } },
@@ -2448,7 +2443,7 @@ mod tests {
             for (key, field) in extra.as_object().unwrap() {
                 value[key] = field.clone();
             }
-            catalog_packet(RENDERER_ABI, value).unwrap()
+            catalog_packet(value).unwrap()
         };
         // Nothing registered: tools only, and the revision is the tool list's alone.
         let plain = with(json!({}));
@@ -2540,6 +2535,7 @@ mod tests {
                 resume: None,
                 watch: None,
                 profile: None,
+                protocol_version: None,
             });
             call
         };
@@ -2591,15 +2587,12 @@ mod tests {
     fn a_newer_registration_keeps_its_tools_and_skips_what_this_binary_cannot_use() {
         let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": "both" } } }]);
         let with = |profiles: Value, instructions: Value| {
-            catalog_packet(
-                RENDERER_ABI,
-                json!({
-                    "tools": tools,
-                    "instructions": instructions,
-                    "profiles": profiles,
-                    "futureField": true
-                }),
-            )
+            catalog_packet(json!({
+                "tools": tools,
+                "instructions": instructions,
+                "profiles": profiles,
+                "futureField": true
+            }))
             .unwrap()
         };
         let long = "x".repeat(81);
@@ -2665,11 +2658,11 @@ mod tests {
         }
         // Only the tools can refuse a registration.
         assert!(matches!(
-            catalog_packet(RENDERER_ABI, json!({ "profiles": table })),
+            catalog_packet(json!({ "profiles": table })),
             Err(BridgeError::InvalidMessage)
         ));
         // A registration with only tools: no table and no instructions.
-        let bare = catalog_packet(RENDERER_ABI, json!({ "tools": tools })).unwrap();
+        let bare = catalog_packet(json!({ "tools": tools })).unwrap();
         assert_eq!(
             bare.profiles,
             ProfileTable {
@@ -2680,16 +2673,14 @@ mod tests {
         assert_eq!(bare.instructions, None);
         assert_eq!(bare.packets, with(Value::Null, Value::Null).packets);
         assert!(matches!(
-            catalog_packet(RENDERER_ABI, json!([])),
+            catalog_packet(json!([])),
             Err(BridgeError::InvalidMessage)
         ));
     }
 
     #[test]
     fn one_definition_this_binary_cannot_use_costs_only_that_tool() {
-        let catalog = catalog_packet(
-            RENDERER_ABI,
-            registration(json!([
+        let catalog = catalog_packet(registration(json!([
                 { "name": "kept", "inputSchema": { "type": "object" } },
                 { "name": "wrong_type", "description": 5, "inputSchema": { "type": "object" } },
                 { "name": "no_schema" },
@@ -2727,22 +2718,19 @@ mod tests {
     #[test]
     fn a_tool_that_requires_a_feature_this_shell_lacks_is_refused() {
         let known = crate::RENDERER_FEATURES[0];
-        let catalog = catalog_packet(
-            RENDERER_ABI,
-            registration(json!([
-                { "name": "plain", "inputSchema": { "type": "object" } },
-                { "name": "supported", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "requires": [known] } } },
-                { "name": "nothing_needed", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "requires": [] } } },
-                { "name": "newer", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "requires": [known, "a-feature-from-next-year"] } } },
-                { "name": "odd", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "requires": "live-tool-catalog" } } },
-                { "name": "odd_entry", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "requires": [7] } } }
-            ])),
-        )
+        let catalog = catalog_packet(registration(json!([
+            { "name": "plain", "inputSchema": { "type": "object" } },
+            { "name": "supported", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": [known] } } },
+            { "name": "nothing_needed", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": [] } } },
+            { "name": "newer", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": [known, "a-feature-from-next-year"] } } },
+            { "name": "odd", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": "live-tool-catalog" } } },
+            { "name": "odd_entry", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": [7] } } }
+        ])))
         .unwrap();
         for name in ["newer", "odd", "odd_entry"] {
             assert!(catalog.refused.contains(name), "{name}");
@@ -2767,7 +2755,7 @@ mod tests {
         });
         let mut registered = definition.clone();
         registered["annotations"]["desktop"] = json!({ "list": "both" });
-        let catalog = catalog_packet(RENDERER_ABI, registration(json!([registered]))).unwrap();
+        let catalog = catalog_packet(registration(json!([registered]))).unwrap();
         let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
             panic!("catalog")
         };
@@ -2776,18 +2764,15 @@ mod tests {
 
     #[test]
     fn always_load_comes_from_the_policy_and_only_a_boolean_sets_it() {
-        let catalog = catalog_packet(
-            RENDERER_ABI,
-            registration(json!([
-                { "name": "loaded", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "alwaysLoad": true } } },
-                { "name": "deferred", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "alwaysLoad": false } } },
-                { "name": "plain", "inputSchema": { "type": "object" } },
-                { "name": "hopeful", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "alwaysLoad": "yes" } } }
-            ])),
-        )
+        let catalog = catalog_packet(registration(json!([
+            { "name": "loaded", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "alwaysLoad": true } } },
+            { "name": "deferred", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "alwaysLoad": false } } },
+            { "name": "plain", "inputSchema": { "type": "object" } },
+            { "name": "hopeful", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "alwaysLoad": "yes" } } }
+        ])))
         .unwrap();
         assert!(catalog.refused.contains("hopeful"));
         let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
@@ -2814,17 +2799,14 @@ mod tests {
 
     #[test]
     fn a_list_names_profiles_and_anything_it_cannot_read_refuses_the_tool() {
-        let catalog = catalog_packet(
-            RENDERER_ABI,
-            registration(json!([
-                { "name": "everywhere", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "list": ["both", "minimal", "minimal", "none"] } } },
-                { "name": "alias", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "list": [] } } },
-                { "name": "lean", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "list": ["minimal"] } } }
-            ])),
-        )
+        let catalog = catalog_packet(registration(json!([
+            { "name": "everywhere", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": ["both", "minimal", "minimal", "none"] } } },
+            { "name": "alias", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": [] } } },
+            { "name": "lean", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": ["minimal"] } } }
+        ])))
         .unwrap();
         assert!(catalog.refused.is_empty());
         assert_eq!(
@@ -2849,14 +2831,11 @@ mod tests {
             json!(["full", "Bad Name"]),
             json!(["auto"]),
         ] {
-            let catalog = catalog_packet(
-                RENDERER_ABI,
-                registration(json!([
-                    { "name": "kept", "inputSchema": { "type": "object" } },
-                    { "name": "odd", "inputSchema": { "type": "object" },
-                      "annotations": { "desktop": { "list": unreadable } } }
-                ])),
-            )
+            let catalog = catalog_packet(registration(json!([
+                { "name": "kept", "inputSchema": { "type": "object" } },
+                { "name": "odd", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": unreadable } } }
+            ])))
             .unwrap();
             assert!(catalog.refused.contains("odd"), "{unreadable}");
             assert!(!catalog.policies.contains_key("odd"), "{unreadable}");
@@ -3106,6 +3085,7 @@ mod tests {
                 resume: None,
                 watch: None,
                 profile: Profile::parse("compact"),
+                protocol_version: None,
             });
             let (sender, _receiver) = oneshot::channel();
             let (timeout, deadline) = oneshot::channel();
@@ -3445,30 +3425,23 @@ mod tests {
             "/../../app/src/studio/automation/catalog.json"
         ))
         .unwrap();
-        let catalog = catalog_packet(
-            RENDERER_ABI,
-            registration(serde_json::from_str(&baseline).unwrap()),
-        )
-        .unwrap();
+        let catalog =
+            catalog_packet(registration(serde_json::from_str(&baseline).unwrap())).unwrap();
         // The site's catalog is readable as a whole: no tool refused. Studio adds the listings when it registers.
         assert!(catalog.refused.is_empty());
         assert!(matches!(
-            catalog_packet(
-                RENDERER_ABI,
-                registration(json!([{"unknown": "x".repeat(CATALOG_LIMIT)}]))
-            ),
+            catalog_packet(registration(
+                json!([{"unknown": "x".repeat(CATALOG_LIMIT)}])
+            )),
             Err(BridgeError::TooLarge)
         ));
         // A name used twice keeps its first definition instead of refusing the catalog.
-        let twice = catalog_packet(
-            RENDERER_ABI,
-            registration(json!([
-                {"name": "duplicate", "description": "first", "inputSchema": {"type": "object"}},
-                {"name": "duplicate", "description": "second", "inputSchema": {"type": "object"}},
-                {"name": "duplicate", "inputSchema": {"type": "object"},
-                 "annotations": {"desktop": {"list": 7}}},
-            ])),
-        )
+        let twice = catalog_packet(registration(json!([
+            {"name": "duplicate", "description": "first", "inputSchema": {"type": "object"}},
+            {"name": "duplicate", "description": "second", "inputSchema": {"type": "object"}},
+            {"name": "duplicate", "inputSchema": {"type": "object"},
+             "annotations": {"desktop": {"list": 7}}},
+        ])))
         .unwrap();
         assert!(twice.refused.is_empty());
         let Ok(Response::Catalog(tools)) = serde_json::from_slice(&twice.packets[0]) else {
@@ -3482,14 +3455,11 @@ mod tests {
             Value::Null,
         ] {
             assert!(matches!(
-                catalog_packet(
-                    RENDERER_ABI,
-                    registration(json!([{
-                        "name": "fixture",
-                        "inputSchema": {"type": "object"},
-                        "annotations": {"desktop": metadata},
-                    }]))
-                ),
+                catalog_packet(registration(json!([{
+                    "name": "fixture",
+                    "inputSchema": {"type": "object"},
+                    "annotations": {"desktop": metadata},
+                }]))),
                 Err(BridgeError::InvalidMessage)
             ));
         }
@@ -3571,7 +3541,7 @@ mod tests {
             assert!(call.reported_client_name.is_none());
         }
 
-        let registered = catalog_packet(RENDERER_ABI, definitions).unwrap();
+        let registered = catalog_packet(definitions).unwrap();
         let discovery: Value = serde_json::from_slice(&registered.packets[0]).unwrap();
         let advertised = &discovery["catalog"][0];
         assert_eq!(advertised["name"], "hosted_tool");
@@ -3586,7 +3556,6 @@ mod tests {
         let state = State::default();
         state.renderer.0.send_replace(RendererState {
             catalog: Some(RendererCatalog {
-                abi: RENDERER_ABI,
                 names: vec![Profile::full()],
                 packets: vec![Vec::new(); 2],
                 revisions: vec![0; 2],
