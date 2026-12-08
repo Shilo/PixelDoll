@@ -2060,6 +2060,18 @@ test('movement keys steer through clicks on controls, from focused controls and 
 	await page.keyboard.up('a');
 	await stopped();
 	await expect(exportButton).toBeFocused();
+	// The game's keys come first: Space jumps and Shift sprints instead of acting on the focused button.
+	await page.keyboard.down('Space');
+	await expect
+		.poll(async () => Number(await world(page).getAttribute('data-jump')))
+		.toBeGreaterThan(0);
+	await page.keyboard.up('Space');
+	await page.keyboard.down('Shift');
+	await expect(world(page)).toHaveAttribute('data-sprint', 'true');
+	await page.keyboard.up('Shift');
+	await expect(world(page)).toHaveAttribute('data-sprint', '');
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
+	await expect(exportButton).toBeFocused();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({

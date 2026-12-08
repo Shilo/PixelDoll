@@ -626,7 +626,11 @@
 		if (!k) return;
 		keys.delete(k);
 		if (k === 'e') actions.release('key');
-		if (jumpKeys.delete(e.code) && !jumpKeys.size) actions.releaseJump('key');
+		if (jumpKeys.delete(e.code)) {
+			// The jump had this key: a focused button must not take its release as a click (Space).
+			e.preventDefault();
+			if (!jumpKeys.size) actions.releaseJump('key');
+		}
 		if (k === 'shift') shifts.delete(e.code);
 		previewFacing();
 	}
@@ -690,18 +694,8 @@
 			return;
 		const k = e.key.toLowerCase();
 		if (k === 'escape' && document.fullscreenElement) return;
-		if (jumpKey(k)) {
-			e.preventDefault();
-			if (!e.repeat && !jumpKeys.has(e.code)) {
-				jumpKeys.add(e.code);
-				jump('key');
-			}
-		} else if (MOVEMENT_KEYS.has(k)) {
-			e.preventDefault();
-			if (e.repeat && !keys.has(k)) return;
-			keys.add(k);
-			previewFacing();
-		} else if (!e.repeat && ['1', '2', '3'].includes(k)) {
+		if (gameKey(e, k)) return;
+		if (!e.repeat && ['1', '2', '3'].includes(k)) {
 			e.preventDefault();
 			onmode((['preview', 'topdown', 'side'] as const)[Number(k) - 1]);
 		} else if (!e.repeat && (k === 'escape' || k === 'backspace')) {
@@ -709,14 +703,6 @@
 			const popover = document.querySelector<HTMLElement>('[popover]:popover-open');
 			if (popover) popover.hidePopover();
 			else characters();
-		} else if (k === 'shift') {
-			if (experience.mode !== 'preview') shifts.add(e.code);
-		} else if (k === 'f') {
-			e.preventDefault();
-			if (!e.repeat) toggleMount();
-		} else if (k === 'e' && experience.mode !== 'preview') {
-			e.preventDefault();
-			if (!e.repeat) actions.hold('key', keyAim);
 		} else if (!e.repeat && k === ' ' && experience.mode === 'preview') {
 			e.preventDefault();
 			if (!(fitting && 'project' in fitting)) ui.playing = !ui.playing;
@@ -725,6 +711,33 @@
 			if (!(fitting && 'project' in fitting)) stepPreviewFrame(k === '.' ? 1 : -1);
 		}
 	}
+	/** The game's own keys, from the stage or, in the live views, from any focused control (elsewhereKey): movement,
+	 *  jump, sprint, mount and attack. Returns whether `k` is one of them. */
+	function gameKey(e: KeyboardEvent, k: string) {
+		if (jumpKey(k)) {
+			e.preventDefault();
+			if (!e.repeat && !jumpKeys.has(e.code)) {
+				jumpKeys.add(e.code);
+				jump('key');
+			}
+		} else if (MOVEMENT_KEYS.has(k)) {
+			e.preventDefault();
+			if (e.repeat && !keys.has(k)) return true;
+			keys.add(k);
+			previewFacing();
+		} else if (k === 'shift') {
+			if (experience.mode !== 'preview') shifts.add(e.code);
+		} else if (k === 'f') {
+			e.preventDefault();
+			if (!e.repeat) toggleMount();
+		} else if (k === 'e' && experience.mode !== 'preview') {
+			e.preventDefault();
+			if (!e.repeat) actions.hold('key', keyAim);
+		} else return false;
+		return true;
+	}
+	/** Letter and Space keys that play the game rather than act on the interface. */
+	const gameLetter = (k: string) => k === ' ' || k === 'e' || k === 'f';
 	type HitBox = { l: number; r: number; t: number; b: number };
 	// Preview facings also use these bounds for left-click selection.
 	let picks: (HitBox & { direction: DirectionName })[] = [];
@@ -1017,14 +1030,15 @@
 	}
 	const popupOpen = () =>
 		!!ui.sheet || !!document.querySelector('[popover]:popover-open, dialog[open]');
-	/** In a live view, movement keys steer the world whatever has focus (a control reached with Tab, a sheet, menu or
-	 *  dialog), except where the focused control needs them: a field, or arrows in a tab list, menu or other arrow group.
-	 *  W and Up jump in Side-scroller; Space stays the focused control's. Controls that handle a key themselves prevent
-	 *  its default first, so this listens in the bubbling phase. */
+	/** In a live view the game's keys come first, whatever has focus: movement keys steer even under a sheet, menu or
+	 *  dialog, and Space, Shift, E and F jump, sprint, mount and attack while none is open, instead of pressing the
+	 *  focused button. A field keeps every key, and a tab list, menu or other arrow group reached with the keyboard keeps
+	 *  its arrows. Controls that handle a key themselves prevent its default first, so this listens in the bubbling
+	 *  phase. */
 	function elsewhereKey(e: KeyboardEvent) {
 		const k = pressedKey(e);
 		if (
-			!MOVEMENT_KEYS.has(k) ||
+			!(MOVEMENT_KEYS.has(k) || (!popupOpen() && (gameLetter(k) || k === 'shift'))) ||
 			e.defaultPrevented ||
 			experience.mode === 'preview' ||
 			e.ctrlKey ||
@@ -1036,19 +1050,7 @@
 			(k.startsWith('arrow') && e.target instanceof Element && e.target.closest(ARROW_GROUPS))
 		)
 			return;
-		steerKey(e, k);
-	}
-	function steerKey(e: KeyboardEvent, k: string) {
-		e.preventDefault();
-		if (jumpKey(k)) {
-			if (!e.repeat && !jumpKeys.has(e.code)) {
-				jumpKeys.add(e.code);
-				jump('key');
-			}
-			return;
-		}
-		if (e.repeat && !keys.has(k)) return;
-		keys.add(k);
+		gameKey(e, k);
 	}
 	/** Keys pressed while a click holds focus. Movement keys, held or new, are the stage's and never reach the clicked
 	 *  control (an arrow would move its tab or scroll its list). Any other key is the keyboard used on the interface. */
@@ -1061,25 +1063,22 @@
 			if (MOVEMENT_KEYS.has(k) && !modified && !e.isComposing) {
 				// Before the clicked control (a tab list's arrows) or Studio's arrow groups act on it.
 				e.stopImmediatePropagation();
-				steerKey(e, k);
+				gameKey(e, k);
 			} else if (
 				modified ||
-				k.length === 1 ||
+				(k.length === 1 && !gameLetter(k)) ||
 				['tab', 'enter', 'escape', 'contextmenu'].includes(k)
 			)
 				clicked = null;
 			return;
 		}
-		// A jump key acts on the interface, like Space: only held movement carries through the click.
-		if (MOVEMENT_KEYS.has(k) && !jumpKey(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-			e.preventDefault();
+		// Game keys play on (elsewhereKey takes Space, Shift, E and F).
+		if (MOVEMENT_KEYS.has(k) && !modified) {
 			e.stopImmediatePropagation();
-			if (!e.repeat || keys.has(k)) keys.add(k);
+			gameKey(e, k);
 		} else if (
-			e.ctrlKey ||
-			e.metaKey ||
-			e.altKey ||
-			k.length === 1 ||
+			modified ||
+			(k.length === 1 && !gameLetter(k)) ||
 			['tab', 'enter', 'escape', 'contextmenu'].includes(k)
 		)
 			// A key that acts on the interface (not a lock, media or input-method key): the keyboard is in use there.
