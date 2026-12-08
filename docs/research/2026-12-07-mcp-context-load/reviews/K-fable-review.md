@@ -517,3 +517,30 @@ Its reported checks: `test:mcp` 2 of 2 on a rebuilt isolated app, `npm run check
 - The isolated test app embeds its own copy of the interface, so earlier `test:mcp` passes ran against stale code. Only results from a rebuilt app count as evidence.
 - Small points sent back: one loosened assertion that should not have needed loosening (`clipId`), the English of the new hint, one stale comment.
 - Still open: E2, E3, E4, E6, the second half of E7, E8, the scenario b run and the kill-criterion runs.
+
+### Final review (`00c0839bf^..954193122`, 22 commits)
+
+Asked for by the owner through the coordinating session: challenge everything since batch 1 and name a finish point. Its reported checks on `954193122`: `npm run check` passes, 5,578 unit tests pass, `test:mcp` 2 of 2 on a rebuilt app. Method: three independent read-only audits (dispatch and proxies; paid consent; tests, docs and leftovers), then I checked each finding below against the code. I ran nothing.
+
+Blocking for merge:
+
+- G1: a read proxy can run tools that change things wherever a tool is hidden from discovery but still runnable (on macOS, the import tools). No permanent delete was reachable this way.
+- G2: a price quote taken before a start still counts as "reviewed" afterwards, so after a lost reply an agent that retries under a new request ID can buy finished or lost work again without seeing the warning. To be settled by a test first.
+- G3: the refusal to buy work that is still running is not atomic; two identical paid options sent at the same moment, one saving through the picker, can both start.
+- G4: the Compact overview lists the 13 old tool names as tools to call.
+- G5: the tool that deletes results for good is tested for one of its six kinds; resetting preferences has no test; one end-to-end check was loosened without need.
+- G6: the Trash tools do not say "only when the user asks", and the fix for the run in which DeepSeek moved drafts and nine items to Trash to get past a refusal is proven only by a unit test. One live run of that scenario on the final build is required.
+- G7: the integration guide states paid behavior that is no longer true and still names the old tools.
+
+Not blocking, to become Later cards: `enhance_prompt` skips duplicate checks with a reviewed quote; canceling a budget request dodges the quiet-prompt rule; a Move queued while a budget request is open is dropped; agents still price before every start (about two dry runs per paid start, so K11 did not work); the remaining Studio refusals without agent wording; E6; the second half of E7; the remaining Phase 4 merges; the default for unknown clients (K3); the paid run of scenario b.
+
+Live comparison of Compact against Full (same build, upfront, caps 40 per request and 120 per run):
+
+| Client   | Full          | Compact                            | Notes                                                                                  |
+| -------- | ------------- | ---------------------------------- | -------------------------------------------------------------------------------------- |
+| Haiku    | 9 of 13, 146  | 9 of 13, 153                       | Compact has the only failure not caused by a cap (f); g took 21 calls against 7.       |
+| DeepSeek | 10 of 13, 266 | 10 of 12 without b, 189 (Full 240) | First Compact run invalid: b spent the whole run cap. No scenario above 2 extra calls. |
+
+E2 is decided: OpenCode stays on Compact, on the DeepSeek result. I do not count the Haiku result as a pass of the kill criterion: the two differences are attributed to state left by earlier scenarios, which is plausible and unproven with one run per cell. It does not affect a default, since Claude Code stays on Full, and unknown clients stay on Full. E3 and E4 are closed: no wrong-proxy refusal, failed proxy call or unknown-tool error in any Compact run.
+
+Done line for PR #14: G1 to G7 fixed with their tests; check, unit tests and `test:mcp` green on a rebuilt app; the one live run from G6; the tool page regenerated; the Later items filed on the board. I then review that last diff only.
