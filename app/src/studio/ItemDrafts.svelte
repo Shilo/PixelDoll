@@ -13,7 +13,7 @@
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
-	import { experience, panelIsOpen } from './experience/state.svelte.ts';
+	import { panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import type { NewLooksDraft } from './formDrafts.ts';
 	import { generationWorkStatus } from './generationStatus.ts';
@@ -572,7 +572,6 @@
 				if (
 					mounted &&
 					panelIsOpen() &&
-					experience.mode === 'preview' &&
 					!form.open &&
 					!ui.sheet &&
 					request === selection &&

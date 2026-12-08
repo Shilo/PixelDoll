@@ -256,12 +256,17 @@
 		comparisonCharacter = next;
 	});
 	let playbackBar = $state<HTMLDivElement>();
-	const hideEquippedForTryOn = $derived(!!realFitting && !experience.showEquippedItems);
+	// Show equipped lives on the Preview comparison bar; the live views always wear the look over the outfit.
+	const hideEquippedForTryOn = $derived(
+		!!realFitting && experience.mode === 'preview' && !experience.showEquippedItems
+	);
 	async function showEquipped() {
 		endItemVariationComparison();
 		await tick();
 		playbackBar?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
 	}
+	// The live views play a Try on look like worn gear instead of posing it still.
+	const liveTryOn = $derived(experience.mode === 'preview' ? undefined : realFitting);
 	const fitting = $derived(
 		realFitting ? { ...realFitting, solo: hideEquippedForTryOn } : mockFitting
 	);
@@ -882,7 +887,6 @@
 	function changeMode(mode: WorldMode, pointer = '') {
 		if (experience.mode === mode) return;
 		if (experience.mode === 'preview') {
-			endItemVariationComparison();
 			previewContext = { project: doc.id, tab: ui.tab, scroll: readPanelScroll() };
 			const touch = pointer ? pointer !== 'mouse' : matchMedia('(pointer: coarse)').matches;
 			experience.livePanelOpen =
@@ -1216,7 +1220,8 @@
 		<div class="experience-stage" inert={g.panelOnly}>
 			<WorldStage
 				place={stageLayout}
-				{fitting}
+				fitting={liveTryOn ? undefined : fitting}
+				tryOn={liveTryOn}
 				emptySlot={activeEmptyItemSlot()}
 				{inputLayout}
 				{panelFit}

@@ -120,6 +120,7 @@
 	let {
 		missing = $bindable(null),
 		fitting,
+		tryOn,
 		emptySlot,
 		place,
 		inputLayout,
@@ -142,7 +143,8 @@
 					solo?: boolean;
 					project: Project;
 			  };
-
+		/** A Try on look worn in the live views: it plays every move like worn gear (joint follow included). */
+		tryOn?: { slot: string; item: string; project: Project };
 		emptySlot?: string;
 		place: Layout;
 		inputLayout: Layout;
@@ -238,6 +240,50 @@
 	const roles = $derived(currentLiveClips(doc.id, view.project?.manifest.rig.animations ?? []));
 	// Attack and Jump fall back to Walk's clips made into an attack or jump (derivedClips.ts), playable here like any clip.
 	const availability = $derived(bodyAvailability && withDerivedClips(bodyAvailability, roles));
+	// The live views draw a Try on look through the same presentation as worn gear, so it walks, follows its joint and
+	// hides exactly where it would once kept.
+	// One merged project per look, so joint follow (cached per project) is not redone for the whole character on
+	// unrelated updates.
+	const tryOnLook = $derived.by(() => {
+		if (!tryOn || !view.project) return null;
+		const { project, candidate } = withCandidate(view.project, tryOn);
+		return candidate ? { project, candidate, slot: tryOn.slot } : null;
+	});
+	const tryOnView = $derived.by(() => {
+		void doc.rev;
+		if (!tryOnLook) return null;
+		const { project, candidate, slot } = tryOnLook;
+		const built = buildPresentation(project, {
+			loading: doc.loading,
+			bodyFitting: activeStoredProject()?.bodyFitting
+		});
+		return {
+			availability: withDerivedClips(built, roles),
+			items: settleHands(project.manifest, { ...previewItems, [slot]: candidate.id }, slot).items,
+			name: candidate.name
+		};
+	});
+	/** The character with a Try on candidate added beside its own items, its images merged in. */
+	function withCandidate(base: Project, look: { slot: string; item?: string; project: Project }) {
+		const candidate = look.project.manifest.items.find((entry) => entry.id === look.item);
+		if (!candidate) return { project: base, candidate };
+		return {
+			candidate,
+			project: {
+				manifest: {
+					...base.manifest,
+					slots: base.manifest.slots.some((slot) => slot.id === look.slot)
+						? base.manifest.slots
+						: look.project.manifest.slots,
+					items: [...base.manifest.items, candidate]
+				},
+				images: new Map([...look.project.images, ...base.images]),
+				layerImages: look.project.layerImages
+					? new Map([...(base.layerImages ?? []), ...look.project.layerImages])
+					: base.layerImages
+			}
+		};
+	}
 	const riderPose = $derived(activeRiderPose(doc.id, view.project?.manifest));
 	// A State is drawn seated: cutting legs by standing or estimated joints would cut the wrong pixels.
 	const legMode = (clip: string | null) =>
@@ -295,8 +341,11 @@
 		const p = view.project;
 		if (experience.mode === 'preview' || !p) return null;
 		const frames = [grounding?.reach ?? reachFrame(p)];
+		// A tried-on look reaches like a kept one would.
+		if (tryOnLook)
+			frames.push(paintedFrame(tryOnLook.project, { [tryOnLook.slot]: tryOnLook.candidate.id }));
 		// Each mounted pose sits the rider on its own contact: the shown clip and the Attack and Jump it may play.
-		if (!mountVisible || !availability) return frames[0];
+		if (!mountVisible || !availability) return unionFrame(frames);
 		const mountFacings = availability.directions.filter(mountSupportsFacing);
 		const clips = [
 			...new Set([
@@ -353,7 +402,11 @@
 		const project = view.project;
 		return new Map(
 			(availability?.directions ?? []).map((direction) => {
-				const frame = project ? paintedFrame(project, view.items, direction) : null;
+				const frame = tryOnView
+					? paintedFrame(tryOnLook!.project, tryOnView.items, direction)
+					: project
+						? paintedFrame(project, view.items, direction)
+						: null;
 				const origin = grounding?.facings.get(direction);
 				return [
 					direction,
@@ -488,6 +541,7 @@
 				: experience.mode === 'side'
 					? t('liveViews.hintSide')
 					: t('liveViews.hintTopDown'),
+			tryOnView && t('itemDrafts.tryingOnName', { name: tryOnView.name }),
 			mountIssue,
 			liveHidden &&
 				t('worldStage.notice.hiddenItemsInMove', {
@@ -1257,7 +1311,8 @@
 			const dt = Math.min(50, now - last);
 			last = now;
 			picks = [];
-			const a = availability,
+			const a = tryOnView?.availability ?? availability,
+				shownItems = tryOnView?.items ?? previewItems,
 				dpr = devicePixelRatio || 1;
 			const width = innerWidth,
 				height = innerHeight;
@@ -1515,7 +1570,7 @@
 							clips: { idle: roles.idle, walk: sprinting ? roles.run : roles.walk },
 							riding: mountVisible,
 							riderPose,
-							items: view.items,
+							items: shownItems,
 							previous,
 							defaultDirection:
 								experience.mode === 'side'
@@ -1768,7 +1823,7 @@
 					p.clip,
 					p.direction,
 					cell,
-					previewItems,
+					shownItems,
 					doc.rev,
 					fitting?.direction,
 					lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
@@ -1776,29 +1831,9 @@
 				if (lastProject !== a || nextKey !== renderKey || fitting !== paintedFitting) {
 					paintedFitting = fitting;
 					paintedProject = undefined;
-					imageCache = renderPresentation(a, previewItems, p, cell, undefined, lower);
+					imageCache = renderPresentation(a, shownItems, p, cell, undefined, lower);
 					if (fittingPose) {
-						const candidate = fittingPose.project.manifest.items.find(
-							(entry) => entry.id === fittingPose.item
-						);
-						const project = candidate
-							? {
-									manifest: {
-										...a.project.manifest,
-										slots: a.project.manifest.slots.some((slot) => slot.id === fittingPose.slot)
-											? a.project.manifest.slots
-											: fittingPose.project.manifest.slots,
-										items: [...a.project.manifest.items, candidate]
-									},
-									images: new Map([...fittingPose.project.images, ...a.project.images]),
-									layerImages: fittingPose.project.layerImages
-										? new Map([
-												...(a.project.layerImages ?? []),
-												...fittingPose.project.layerImages
-											])
-										: a.project.layerImages
-								}
-							: a.project;
+						const { project, candidate } = withCandidate(a.project, fittingPose);
 						const items = candidate
 							? settleHands(
 									project.manifest,

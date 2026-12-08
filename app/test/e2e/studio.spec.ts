@@ -11692,21 +11692,25 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(selectedLook).toHaveCount(0);
 	await expect.poll(() => showsColor(blue)).toBe(false);
 	expect((await playback.boundingBox())!.height).toBe(comparedPlayer.height);
+	await second.click();
 	for (const viewName of ['Top-down', 'Side-scroller']) {
-		await second.click();
 		await expect(showEquipped).toBeVisible();
 		await expect(equippedItems).toHaveAttribute('aria-pressed', 'false');
 		await expect(tryOnHidden).toHaveCount(1);
+		// The live views keep the look on, worn over the outfit like gear, and name it on the stage.
 		await page.getByRole('button', { name: viewName, exact: true }).click();
 		await expect(playback).toHaveCount(0);
 		await expect(tryOnHidden).toHaveCount(0);
+		await expect(page.locator('.world-notes')).toContainText(`Trying on ${batchName} 3`);
+		await expect(second).toHaveAttribute('aria-pressed', 'true');
+		await expect.poll(() => showsColor(blue)).toBe(true);
+		await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 		await page.getByRole('button', { name: 'Preview', exact: true }).click();
 		await expect(review).toBeVisible();
-		await expect(showEquipped).toHaveCount(0);
-		await expect(selectedLook).toHaveCount(0);
-		await expect.poll(() => showsColor(blue)).toBe(false);
+		await expect(selectedLook).toHaveCount(1);
+		await expect(playback).toContainText(`Trying on ${batchName} 3`);
+		await expect.poll(() => showsColor(blue)).toBe(true);
 	}
-	await second.click();
 	const secondY = (await second.boundingBox())!.y;
 	await empty.click();
 	await expect(empty).toHaveAttribute('aria-pressed', 'true');
@@ -12063,7 +12067,8 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	for (const mode of ['Top-down', 'Side-scroller']) {
 		await modes.getByRole('button', { name: mode, exact: true }).click();
 		await expect(stage).toHaveAttribute('data-feet-y', /\d/);
-		await expect(shop).toHaveCount(0);
+		// Try on stays open across views.
+		await expect(shop).toHaveAttribute('aria-selected', 'true');
 		await expect.poll(zoom).toBe(chosenZoom);
 	}
 	await modes.getByRole('button', { name: 'Preview', exact: true }).click();

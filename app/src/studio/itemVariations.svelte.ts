@@ -1,5 +1,4 @@
 import { formatNumber } from 'svelte-whisper';
-import { experience } from './experience/state.svelte.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { displayMessage, errorMessage } from '../lib/i18n.ts';
@@ -194,7 +193,7 @@ export function itemVariationPreview() {
 }
 
 function tryingOn() {
-	return experience.mode === 'preview' && ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id;
+	return ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id;
 }
 
 export function activeItemVariationComparison() {
