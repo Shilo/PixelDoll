@@ -1120,10 +1120,10 @@
 				"other": "아이템 {count}개 숨김: {move} 프레임 부족"
 			},
 			"noMoveNothing": "{move} 동작이 없어요.",
-			"noMoveStill": "{move} 동작이 없어 정지 자세를 표시해요.",
+			"noMoveStill": "{move} 동작이 없어 {fallback}을 표시해요.",
 			"noMovePlays": "{move} 동작이 없어 {fallback}을 재생해요.",
 			"noFramesNothing": "{move}에 {direction} 프레임이 없어요.",
-			"noFramesStill": "{move}에 {direction} 프레임이 없어 정지 자세를 표시해요.",
+			"noFramesStill": "{move}에 {direction} 프레임이 없어 {fallback}을 표시해요.",
 			"noFramesPlays": "{move}에 {direction} 프레임이 없어 {fallback}을 재생해요.",
 			"noFramesFaces": "{move}에 {direction} 프레임이 없어 {fallback} 방향을 표시해요.",
 			"undeclaredDirection": "캐릭터에 선언되지 않은 방향이에요",

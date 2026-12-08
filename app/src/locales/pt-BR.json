@@ -1152,10 +1152,10 @@
 				"other": "{count} itens ocultos: faltam quadros de {move}"
 			},
 			"noMoveNothing": "O movimento {move} está ausente.",
-			"noMoveStill": "{move} ausente. Exibindo uma pose parada.",
+			"noMoveStill": "{move} ausente. Exibindo {fallback}.",
 			"noMovePlays": "{move} ausente. Reproduzindo {fallback}.",
 			"noFramesNothing": "Sem quadros de {move} para {direction}.",
-			"noFramesStill": "Sem quadros de {move} para {direction}. Exibindo uma pose parada.",
+			"noFramesStill": "Sem quadros de {move} para {direction}. Exibindo {fallback}.",
 			"noFramesPlays": "Sem quadros de {move} para {direction}. Reproduzindo {fallback}.",
 			"noFramesFaces": "Sem quadros de {move} para {direction}. Virado para {fallback}.",
 			"undeclaredDirection": "O personagem não declara esta direção",

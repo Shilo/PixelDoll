@@ -1120,10 +1120,10 @@
 				"other": "已隐藏 {count} 件物品：缺少 {move} 的帧"
 			},
 			"noMoveNothing": "缺少{move}动作。",
-			"noMoveStill": "缺少{move}动作，显示静止姿势。",
+			"noMoveStill": "缺少{move}动作，显示{fallback}。",
 			"noMovePlays": "缺少{move}动作，正在播放{fallback}。",
 			"noFramesNothing": "{move}缺少{direction}帧。",
-			"noFramesStill": "{move}缺少{direction}帧，显示静止姿势。",
+			"noFramesStill": "{move}缺少{direction}帧，显示{fallback}。",
 			"noFramesPlays": "{move}缺少{direction}帧，正在播放{fallback}。",
 			"noFramesFaces": "{move}缺少{direction}帧，改为朝向{fallback}。",
 			"undeclaredDirection": "角色未声明此朝向",

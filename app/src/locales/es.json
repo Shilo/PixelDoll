@@ -1150,10 +1150,10 @@
 				"other": "{count} objetos ocultos: faltan fotogramas de {move}"
 			},
 			"noMoveNothing": "Falta el movimiento {move}.",
-			"noMoveStill": "Falta {move}. Se muestra una pose fija.",
+			"noMoveStill": "Falta {move}. Se muestra {fallback}.",
 			"noMovePlays": "Falta {move}. Se reproduce {fallback}.",
 			"noFramesNothing": "Sin fotogramas hacia {direction} para {move}.",
-			"noFramesStill": "Sin fotogramas hacia {direction} para {move}. Se muestra una pose fija.",
+			"noFramesStill": "Sin fotogramas hacia {direction} para {move}. Se muestra {fallback}.",
 			"noFramesPlays": "Sin fotogramas hacia {direction} para {move}. Se reproduce {fallback}.",
 			"noFramesFaces": "Sin fotogramas hacia {direction} para {move}. Mira hacia {fallback}.",
 			"undeclaredDirection": "El personaje no declara esta dirección",

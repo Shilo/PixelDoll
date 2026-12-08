@@ -1120,10 +1120,10 @@
 				"other": "アイテム{count}個を非表示：{move}のフレームが不足しています"
 			},
 			"noMoveNothing": "{move}の動きがありません。",
-			"noMoveStill": "{move}がありません。静止ポーズを表示します。",
+			"noMoveStill": "{move}がありません。{fallback}を表示します。",
 			"noMovePlays": "{move}がありません。{fallback}を再生します。",
 			"noFramesNothing": "{move}の{direction}フレームがありません。",
-			"noFramesStill": "{move}の{direction}フレームがありません。静止ポーズを表示します。",
+			"noFramesStill": "{move}の{direction}フレームがありません。{fallback}を表示します。",
 			"noFramesPlays": "{move}の{direction}フレームがありません。{fallback}を再生します。",
 			"noFramesFaces": "{move}の{direction}フレームがありません。{fallback}を向いています。",
 			"undeclaredDirection": "このキャラクターには、この向きが設定されていません",

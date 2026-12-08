@@ -1150,10 +1150,10 @@
 				"other": "{count} Gegenstände ausgeblendet: Bilder für {move} fehlen"
 			},
 			"noMoveNothing": "Bewegung {move} fehlt.",
-			"noMoveStill": "{move} fehlt. Standpose wird gezeigt.",
+			"noMoveStill": "{move} fehlt. {fallback} wird gezeigt.",
 			"noMovePlays": "{move} fehlt. {fallback} läuft.",
 			"noFramesNothing": "Keine {direction}-Frames für {move}.",
-			"noFramesStill": "Keine {direction}-Frames für {move}. Standpose wird gezeigt.",
+			"noFramesStill": "Keine {direction}-Frames für {move}. {fallback} wird gezeigt.",
 			"noFramesPlays": "Keine {direction}-Frames für {move}. {fallback} läuft.",
 			"noFramesFaces": "Keine {direction}-Frames für {move}. Blick nach {fallback}.",
 			"undeclaredDirection": "Diese Blickrichtung ist für die Figur nicht festgelegt",
