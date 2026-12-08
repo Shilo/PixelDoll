@@ -57,8 +57,9 @@ const MAX_QUESTIONS: usize = 4;
 /// use, which a zero TTL ("immediately stale") would allow.
 const LIST_TTL_MS: u64 = 300_000;
 
-/// How many tool lists may wait for their reply at once before the oldest are forgotten. A list waits only between the
-/// handler's return and the reply, so more than a few means their requests were dropped.
+/// How many tool lists may wait for their reply at once. A list waits only between the handler's return and the
+/// reply, so more than a few means a client asks for many at the same moment; the ones past the limit are answered as
+/// the SDK reads them.
 const PENDING_LISTS: usize = 8;
 /// Tool results kept as Studio wrote them while the SDK shapes their replies: one per call that can run at once.
 const PENDING_RESULTS: usize = CALLS_PER_SESSION;
@@ -315,10 +316,11 @@ impl PixelDoll {
     /// Keeps Studio's own JSON of a result beside the one the SDK shapes, for [`Wire`] to put back.
     fn keep_result(&self, id: RequestId, raw: RawResult) {
         let mut results = self.results.lock().unwrap_or_else(|lock| lock.into_inner());
-        if results.len() >= PENDING_RESULTS {
-            results.clear();
+        // A request forgets its entry when it ends (`Kept`), so a full map means more calls than can run at once.
+        // The calls already waiting keep theirs; this one is answered as the SDK reads it.
+        if results.len() < PENDING_RESULTS {
+            results.insert(id, raw);
         }
-        results.insert(id, raw);
     }
 
     fn revisions(&self, context: &RequestContext<RoleServer>) -> Revisions {
@@ -353,10 +355,10 @@ impl PixelDoll {
             })
             .unzip();
         let mut lists = self.lists.lock().unwrap_or_else(|lock| lock.into_inner());
-        if lists.len() >= PENDING_LISTS {
-            lists.clear();
+        // As for a tool result: the lists already waiting keep theirs.
+        if lists.len() < PENDING_LISTS {
+            lists.insert(id, definitions);
         }
-        lists.insert(id, definitions);
         cached_list(tools)
     }
 
@@ -935,7 +937,7 @@ impl RawResult {
         let content = value
             .get("content")
             .and_then(serde_json::Value::as_array)
-            .map(|blocks| blocks.iter().cloned().map(own_block).collect())
+            .map(|blocks| blocks.iter().cloned().map(raw_block).collect())
             .unwrap_or_default();
         let extra = value
             .as_object()
@@ -1042,7 +1044,7 @@ fn is_own_page(url: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-const OMITTED_CONTENT: &str = "PixelDoll left out part of this result that this desktop app cannot show. Update PixelDoll to see it.";
+const OMITTED_CONTENT: &str = "PixelDoll left out part of this result that it could not read.";
 
 /// Whether a `_meta` key belongs to the protocol itself: its prefix (the part before the slash) has a label
 /// `modelcontextprotocol` or `mcp`. Studio's replies never carry those, because they steer protocol features (a
@@ -1088,15 +1090,37 @@ fn own_block(mut block: serde_json::Value) -> serde_json::Value {
 /// `_meta`. A block whose annotations the SDK cannot read passes without them. A kind this binary does not know
 /// becomes a note, so a newer site never fails the call.
 fn decode_block(block: serde_json::Value) -> ContentBlock {
-    let mut block = own_block(block);
+    read_block(own_block(block)).unwrap_or_else(|| ContentBlock::text(OMITTED_CONTENT))
+}
+
+fn read_block(mut block: serde_json::Value) -> Option<ContentBlock> {
     if let Ok(content) = serde_json::from_value(block.clone()) {
-        return content;
+        return Some(content);
     }
     if let Some(fields) = block.as_object_mut() {
         fields.remove("annotations");
         fields.remove("_meta");
     }
-    serde_json::from_value(block).unwrap_or_else(|_| ContentBlock::text(OMITTED_CONTENT))
+    serde_json::from_value(block).ok()
+}
+
+/// The kinds of content this binary's SDK reads.
+const KNOWN_KINDS: [&str; 5] = ["text", "image", "audio", "resource", "resource_link"];
+
+/// One block of a result as the AI app receives it: Studio's own JSON when the SDK reads the block, or when its kind
+/// is one this binary has no name for (a later protocol's). A block of a kind the SDK knows but cannot read, or with
+/// no kind at all, is malformed in every protocol version, so it becomes the same note `decode_block` makes of it.
+fn raw_block(block: serde_json::Value) -> serde_json::Value {
+    let block = own_block(block);
+    let later_kind = block
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|kind| !KNOWN_KINDS.contains(&kind));
+    if later_kind || read_block(block.clone()).is_some() {
+        block
+    } else {
+        serde_json::json!({"type": "text", "text": OMITTED_CONTENT})
+    }
 }
 
 fn decode_result(mut value: serde_json::Value) -> Result<CallToolResult, BridgeError> {
@@ -1204,6 +1228,37 @@ impl Wire {
     }
 }
 
+/// What one request kept for its reply (`keep_result`, `list_tools`), forgotten when the request ends: answered,
+/// failed or dropped because the client canceled it. A client may use a request id again once its request is over, so
+/// an entry left behind would be put into another request's reply.
+struct Kept<'a> {
+    handler: &'a PixelDoll,
+    id: RequestId,
+}
+
+impl Kept<'_> {
+    fn take(&self) -> (Option<RawResult>, Option<Vec<serde_json::Value>>) {
+        let handler = self.handler;
+        let raw = handler
+            .results
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .remove(&self.id);
+        let definitions = handler
+            .lists
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .remove(&self.id);
+        (raw, definitions)
+    }
+}
+
+impl Drop for Kept<'_> {
+    fn drop(&mut self) {
+        self.take();
+    }
+}
+
 impl Service<RoleServer> for Wire {
     async fn handle_request(
         &self,
@@ -1213,25 +1268,17 @@ impl Service<RoleServer> for Wire {
         if let Some((method, params)) = self.0.registered_method(&request) {
             return self.0.forward(method, params, context).await;
         }
-        let listing =
-            matches!(request, ClientRequest::ListToolsRequest(_)).then(|| context.id.clone());
-        let calling =
-            matches!(request, ClientRequest::CallToolRequest(_)).then(|| context.id.clone());
+        let kept = Kept {
+            handler: &self.0,
+            id: context.id.clone(),
+        };
+        // Nothing an earlier request kept under this id reaches this one.
+        kept.take();
+        let listing = matches!(request, ClientRequest::ListToolsRequest(_));
+        let calling = matches!(request, ClientRequest::CallToolRequest(_));
         let result = Service::handle_request(&self.0, request, context).await;
-        let raw = calling.and_then(|id| {
-            self.0
-                .results
-                .lock()
-                .unwrap_or_else(|lock| lock.into_inner())
-                .remove(&id)
-        });
-        let definitions = listing.and_then(|id| {
-            self.0
-                .lists
-                .lock()
-                .unwrap_or_else(|lock| lock.into_inner())
-                .remove(&id)
-        });
+        let (raw, definitions) = kept.take();
+        let (raw, definitions) = (raw.filter(|_| calling), definitions.filter(|_| listing));
         match result {
             Ok(ServerResult::ListToolsResult(list)) => Ok(Self::tool_list(list, definitions)),
             Ok(ServerResult::CallToolResult(result)) => Ok(Self::tool_result(result, raw)),
@@ -1767,7 +1814,10 @@ mod tests {
                     "content": [
                         {"type": "text", "text": "hi", "fieldFromNextYear": [1],
                          "_meta": {"site/key": 1, "io.modelcontextprotocol/related-task": {"taskId": "t"}}},
-                        {"type": "kindFromNextYear", "payload": {"a": 1}}
+                        {"type": "kindFromNextYear", "payload": {"a": 1}},
+                        {"type": "image", "data": 7},
+                        {"payload": "no kind"},
+                        {"type": "text", "text": "odd notes", "annotations": {"priority": "high"}}
                     ],
                     "structuredContent": {"a": 1},
                     "fieldFromNextYear": true,
@@ -1806,7 +1856,13 @@ mod tests {
                     result["content"],
                     json!([
                         {"type": "text", "text": "hi", "fieldFromNextYear": [1], "_meta": {"site/key": 1}},
-                        {"type": "kindFromNextYear", "payload": {"a": 1}}
+                        {"type": "kindFromNextYear", "payload": {"a": 1}},
+                        // A kind this binary knows, written wrongly, and a block of no kind are malformed for every
+                        // client: each becomes a note.
+                        {"type": "text", "text": OMITTED_CONTENT},
+                        {"type": "text", "text": OMITTED_CONTENT},
+                        // Annotations the SDK cannot read may be a later protocol's: they pass.
+                        {"type": "text", "text": "odd notes", "annotations": {"priority": "high"}}
                     ]),
                     "{reply}"
                 );
@@ -1825,6 +1881,60 @@ mod tests {
         }
         // Studio learns which protocol the client speaks, so it can write a result that client reads.
         assert_eq!(*seen.lock().unwrap(), ["2025-06-18", "2026-07-28"]);
+    }
+
+    #[tokio::test]
+    async fn a_result_kept_for_one_request_never_reaches_another() {
+        // Studio fails the call, so nothing is kept for it.
+        let studio: FixtureRenderer =
+            std::sync::Arc::new(|_| Box::pin(async { Err(BridgeError::Disconnected) }));
+        let stale = || {
+            RawResult::of(&json!({"content": [{"type": "text", "text": "stale"}], "stale": true}))
+        };
+        timeout(std::time::Duration::from_secs(5), async {
+            let (_close, closed) = watch::channel(());
+            let mut handler = PixelDoll::new(closed, None);
+            handler.fixture_renderer = Some(studio);
+            // A request the client canceled left its result behind, and the client uses its id again.
+            handler.keep_result(RequestId::Number(2), stale());
+            let (mut lines, mut write, server) = raw_session(handler, "2025-06-18").await;
+            let reply = exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                    "params": {"name": "t", "arguments": {}}}),
+            )
+            .await;
+            assert_eq!(reply["result"]["isError"], true, "{reply}");
+            assert!(!reply.to_string().contains("stale"), "{reply}");
+            drop(write);
+            drop(lines);
+            server.await.unwrap();
+        })
+        .await
+        .unwrap();
+
+        // A request that ends without its reply (the client canceled it) forgets what it kept.
+        let (_close, closed) = watch::channel(());
+        let handler = PixelDoll::new(closed, None);
+        let id = RequestId::Number(7);
+        handler.keep_result(id.clone(), stale());
+        handler.lists.lock().unwrap().insert(id.clone(), Vec::new());
+        drop(Kept {
+            handler: &handler,
+            id,
+        });
+        assert!(handler.results.lock().unwrap().is_empty());
+        assert!(handler.lists.lock().unwrap().is_empty());
+
+        // A full map keeps the results already waiting and leaves out the newcomer.
+        for id in 0..=PENDING_RESULTS as i64 {
+            handler.keep_result(RequestId::Number(id), stale());
+        }
+        let results = handler.results.lock().unwrap();
+        assert_eq!(results.len(), PENDING_RESULTS);
+        assert!(results.contains_key(&RequestId::Number(0)));
+        assert!(!results.contains_key(&RequestId::Number(PENDING_RESULTS as i64)));
     }
 
     #[tokio::test]
