@@ -814,7 +814,7 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     // Bound the raw definitions as well as the MCP response, including fields
     // the SDK drops when decoding web-only annotations.
     ipc::encode(&value, CATALOG_LIMIT)?;
-    // A page that predates the `site-catalog` feature registers the bare tool array.
+    // An ABI 2 page registers the bare tool array.
     let value = match value {
         Value::Array(tools) => serde_json::json!({ "tools": tools }),
         value => value,
@@ -2022,7 +2022,7 @@ mod tests {
             catalog_packet(RENDERER_ABI, json!({ "profiles": table })),
             Err(BridgeError::InvalidMessage)
         ));
-        // A page that predates `site-catalog` registers the bare array: its tools, the compiled table, no instructions.
+        // An ABI 2 page registers the bare array: its tools, the compiled table, no instructions.
         let bare = catalog_packet(RENDERER_ABI_MIN, tools.clone()).unwrap();
         assert_eq!(bare.profiles, ProfileTable::compiled());
         assert_eq!(bare.instructions, None);
