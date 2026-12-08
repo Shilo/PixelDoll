@@ -18,12 +18,13 @@ const TYPES: Record<string, string> = {
 	txt: 'text/plain'
 };
 
-/** Adds sources to index.html's CSP connect-src, failing the dev start when the directive moves instead of silently
- *  blocking the request it was meant to allow. */
-function allowConnect(html: string, sources: string): string {
-	if (!html.includes('connect-src '))
+/** Adds sources to a page's CSP connect-src. Pages without a CSP (the dev labs) pass through; index.html must keep the
+ *  directive, so moving it fails the dev start instead of silently blocking the request it was meant to allow. */
+function allowConnect(html: string, path: string, sources: string): string {
+	if (html.includes('connect-src ')) return html.replace('connect-src ', `connect-src ${sources} `);
+	if (path === '/' || path === '/index.html')
 		throw new Error('index.html CSP has no connect-src directive to extend');
-	return html.replace('connect-src ', `connect-src ${sources} `);
+	return html;
 }
 
 // Dev server (any mode): /__dev/save (test sheets -> docs/testing/img), dev-fixtures and a CSP that allows Vite's HMR websocket.
@@ -32,7 +33,8 @@ function devTools(): Plugin {
 	return {
 		name: 'pixeldoll-dev-tools',
 		apply: 'serve',
-		transformIndexHtml: (html) => allowConnect(html, 'ws://localhost:* ws://127.0.0.1:*'),
+		transformIndexHtml: (html, { path }) =>
+			allowConnect(html, path, 'ws://localhost:* ws://127.0.0.1:*'),
 		configureServer(server) {
 			// POST body = PNG bytes -> docs/testing/img/<name>.png
 			server.middlewares.use('/__dev/save', (req, res) => {
@@ -93,7 +95,8 @@ const localApi = (envFile: string) =>
 function agentKey(envFile: string, apiBase: string | undefined): Plugin {
 	return {
 		name: 'pixeldoll-agent-key',
-		transformIndexHtml: (html) => (apiBase ? allowConnect(html, new URL(apiBase).origin) : html),
+		transformIndexHtml: (html, { path }) =>
+			apiBase ? allowConnect(html, path, new URL(apiBase).origin) : html,
 		configureServer(server) {
 			// Cloud Save provider tests: the test accounts' refresh tokens from the .env (docs/handoff/cloud-save/owner-checklist.md),
 			// so no agent ever opens a sign-in page. ?provider=google|dropbox; 404 when that token is not set.
