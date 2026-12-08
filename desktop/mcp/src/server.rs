@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     io,
     path::PathBuf,
     pin::Pin,
@@ -435,6 +435,8 @@ struct PixelDoll {
     lists: Mutex<HashMap<RequestId, Vec<serde_json::Value>>>,
     /// Studio's own JSON for each tool result that is on its way out, by request. See [`Wire`].
     results: Mutex<HashMap<RequestId, RawResult>>,
+    /// The params of incoming requests as the client wrote them. See [`RawParams`].
+    raw: Arc<RawParams>,
     elicit_timeout: Duration,
     #[cfg(test)]
     fixture_catalog: Option<Vec<serde_json::Value>>,
@@ -465,6 +467,7 @@ impl PixelDoll {
             catalog_check: CATALOG_CHECK_INTERVAL,
             lists: Mutex::new(HashMap::new()),
             results: Mutex::new(HashMap::new()),
+            raw: Arc::default(),
             elicit_timeout: ELICIT_TIMEOUT,
             #[cfg(test)]
             fixture_catalog: None,
@@ -1594,8 +1597,14 @@ impl Service<RoleServer> for Wire {
                 .unwrap_or_else(|lock| lock.into_inner())
                 .get_or_insert_with(|| context.peer.clone());
         }
+        // Whatever answers this request, the params noted for it wait no longer.
+        let written = self.0.raw.take(&context.id);
         if let Some((method, params)) = self.0.registered_method(&request) {
-            return self.0.forward(method, params, context).await;
+            // Studio gets the params as the client wrote them, where the SDK read only the fields it knows.
+            return self
+                .0
+                .forward(method, written.unwrap_or(params), context)
+                .await;
         }
         let kept = Kept {
             handler: &self.0,
@@ -2476,6 +2485,61 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
+    #[tokio::test]
+    async fn the_params_a_client_wrote_wait_for_their_request_alone() {
+        let raw: Arc<RawParams> = Arc::default();
+        let (mut client, server) = duplex(64);
+        let mut input = SessionInput::new(server, None, raw.clone());
+        let large = json!({"jsonrpc": "2.0", "id": "large", "method": "prompts/list",
+            "params": {"cursor": "x".repeat(ipc::REQUEST_LIMIT)}});
+        let lines = [
+            json!({"jsonrpc": "2.0", "id": 1, "method": "prompts/list", "params": {"later": true}}),
+            // What this binary answers itself, a notification, a reply and params that are no object keep nothing.
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "t"}}),
+            json!({"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progress": 1}}),
+            json!({"jsonrpc": "2.0", "id": 3, "result": {"params": {}}}),
+            json!({"jsonrpc": "2.0", "id": 4, "method": "prompts/list", "params": [1]}),
+            // A request too large to pass on is skipped whole, and the one after it is read again.
+            large,
+            json!({"jsonrpc": "2.0", "id": "five", "method": "methodFromNextYear", "params": {"a": 1}}),
+        ];
+        let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+        let writer = tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            // The pipe is small, so every line arrives in pieces.
+            client.write_all(text.as_bytes()).await.unwrap();
+        });
+        let mut read = Vec::new();
+        input.read_to_end(&mut read).await.unwrap();
+        writer.await.unwrap();
+        assert_eq!(
+            raw.take(&RequestId::Number(1)),
+            Some(json!({"later": true}))
+        );
+        // Once: a request id the client uses again gets nothing of the earlier request.
+        assert_eq!(raw.take(&RequestId::Number(1)), None);
+        for id in [2, 3, 4] {
+            assert_eq!(raw.take(&RequestId::Number(id)), None);
+        }
+        assert_eq!(raw.take(&RequestId::String("large".into())), None);
+        assert_eq!(
+            raw.take(&RequestId::String("five".into())),
+            Some(json!({"a": 1}))
+        );
+
+        // Requests whose handler never asks give way to newer ones.
+        for id in 0..=RAW_PARAMS as i64 {
+            raw.note(
+                json!({"id": id, "method": "prompts/list", "params": {"n": id}})
+                    .to_string()
+                    .as_bytes(),
+            );
+        }
+        assert_eq!(raw.take(&RequestId::Number(0)), None);
+        assert_eq!(raw.take(&RequestId::Number(1)), Some(json!({"n": 1})));
+        assert_eq!(raw.waiting.lock().unwrap().len(), RAW_PARAMS - 1);
+    }
+
     #[test]
     fn what_a_client_sends_beside_its_arguments_travels_only_when_small() {
         let small = json!({"progressToken": 1, "fieldFromNextYear": {"a": [1, 2]}});
@@ -2650,6 +2714,7 @@ mod tests {
                 "methods": ["prompts/list", "prompts/get", "methodFromNextYear", "skills/list",
                     "resources/list", "completion/complete", "asks/input", "carries/protocol"]
             }));
+            let read = SessionInput::new(read, None, handler.raw.clone());
             let server = tokio::spawn(async move {
                 Wire(handler)
                     .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
@@ -2738,6 +2803,12 @@ mod tests {
                     r#"asks/input {"params":{},"protocolVersion":"2025-06-18"}"#,
                     r#"carries/protocol {"params":{},"protocolVersion":"2025-06-18"}"#,
                 ]
+            );
+            // A method the SDK knows by name still reaches Studio with a field that SDK has no name for.
+            ask(13, "prompts/list", json!({"cursor": "c2", "fieldFromNextYear": {"a": [1]}})).await;
+            assert_eq!(
+                seen.lock().unwrap().last().unwrap(),
+                r#"prompts/list {"params":{"cursor":"c2","fieldFromNextYear":{"a":[1]}},"protocolVersion":"2025-06-18"}"#
             );
             // One revision covers everything Studio registers: a change announces every list the server advertises.
             ask(10, "tools/list", json!(null)).await;
@@ -3458,10 +3529,7 @@ mod tests {
     async fn stdin_eof_closes_the_session_before_transport_drop() {
         let (writer, input) = duplex(1);
         let (close, mut closed) = watch::channel(());
-        let mut input = SessionInput {
-            input,
-            close: Some(close),
-        };
+        let mut input = SessionInput::new(input, Some(close), Arc::default());
         assert!(closed.has_changed().is_ok());
         drop(writer);
         assert_eq!(input.read(&mut [0]).await.unwrap(), 0);
@@ -3539,13 +3607,10 @@ async fn serve(
     profile: Option<Profile>,
 ) -> Result<(), BridgeError> {
     let (close, closed) = watch::channel(());
-    let input = SessionInput {
-        input,
-        close: Some(close),
-    };
+    let mut server = PixelDoll::new(closed, profile);
+    let input = SessionInput::new(input, Some(close), server.raw.clone());
     let transport =
         AsyncRwTransport::new_server(input, output).with_max_line_length(MAX_STDIO_LINE);
-    let mut server = PixelDoll::new(closed, profile);
     let directory = crate::state_directory().ok();
     server.instructions = current_instructions(directory.as_deref());
     server.registered = Registered::stored(directory.as_deref());
@@ -3561,9 +3626,101 @@ async fn serve(
         .map_err(|_| BridgeError::Protocol)
 }
 
+/// The params of the requests a client sent, as it wrote them, until each request's handler takes its own. The SDK
+/// reads a request it knows by name into its own type, which keeps only the fields that version has a name for. A
+/// method Studio answers gets the client's own params from here, so a field a later protocol adds still reaches it.
+#[derive(Default)]
+struct RawParams {
+    waiting: Mutex<VecDeque<(serde_json::Value, serde_json::Value)>>,
+}
+
+/// The requests whose params may wait for their handler. A request the SDK answers itself never takes its own, so
+/// the oldest gives way.
+const RAW_PARAMS: usize = 16;
+
+impl RawParams {
+    /// Notes one line of the client's input, if it is a request for a method Studio may answer.
+    fn note(&self, line: &[u8]) {
+        #[derive(serde::Deserialize)]
+        struct Head {
+            id: Option<serde_json::Value>,
+            method: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Body {
+            params: Option<serde_json::Value>,
+        }
+        // Read without the params first: most lines are tool calls, which this binary shapes itself.
+        let Ok(Head {
+            id: Some(id),
+            method: Some(method),
+        }) = serde_json::from_slice(line)
+        else {
+            return;
+        };
+        if crate::broker::shell_owned(&method) {
+            return;
+        }
+        let Ok(Body {
+            params: Some(params @ serde_json::Value::Object(_)),
+        }) = serde_json::from_slice(line)
+        else {
+            return;
+        };
+        let mut waiting = self.waiting.lock().unwrap_or_else(|lock| lock.into_inner());
+        if waiting.len() >= RAW_PARAMS {
+            waiting.pop_front();
+        }
+        waiting.push_back((id, params));
+    }
+
+    /// The params the client wrote for this request, once.
+    fn take(&self, id: &RequestId) -> Option<serde_json::Value> {
+        let id = serde_json::to_value(id).ok()?;
+        let mut waiting = self.waiting.lock().unwrap_or_else(|lock| lock.into_inner());
+        let at = waiting.iter().position(|(noted, _)| *noted == id)?;
+        waiting.remove(at).map(|(_, params)| params)
+    }
+}
+
 struct SessionInput<R> {
     input: R,
     close: Option<watch::Sender<()>>,
+    raw: Arc<RawParams>,
+    /// The line being read, for `raw`. A request too large for Studio is not kept: `skip` until its end.
+    line: Vec<u8>,
+    skip: bool,
+}
+
+impl<R> SessionInput<R> {
+    fn new(input: R, close: Option<watch::Sender<()>>, raw: Arc<RawParams>) -> Self {
+        Self {
+            input,
+            close,
+            raw,
+            line: Vec::new(),
+            skip: false,
+        }
+    }
+
+    /// Follows the client's input line by line beside the SDK, which reads the same bytes.
+    fn follow(&mut self, mut bytes: &[u8]) {
+        while let Some(end) = bytes.iter().position(|byte| *byte == b'\n') {
+            if !self.skip && self.line.len() + end <= ipc::REQUEST_LIMIT {
+                self.line.extend_from_slice(&bytes[..end]);
+                self.raw.note(&self.line);
+            }
+            self.line.clear();
+            self.skip = false;
+            bytes = &bytes[end + 1..];
+        }
+        if self.skip || self.line.len() + bytes.len() > ipc::REQUEST_LIMIT {
+            self.line.clear();
+            self.skip = true;
+        } else {
+            self.line.extend_from_slice(bytes);
+        }
+    }
 }
 
 impl<R: AsyncRead + Unpin> AsyncRead for SessionInput<R> {
@@ -3573,7 +3730,12 @@ impl<R: AsyncRead + Unpin> AsyncRead for SessionInput<R> {
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
         let remaining = buf.remaining();
+        let read = buf.filled().len();
         let result = Pin::new(&mut self.input).poll_read(cx, buf);
+        if matches!(result, Poll::Ready(Ok(()))) {
+            let this = &mut *self;
+            this.follow(&buf.filled()[read..]);
+        }
         if matches!(result, Poll::Ready(Err(_)))
             || matches!(result, Poll::Ready(Ok(())) if remaining != 0 && remaining == buf.remaining())
         {

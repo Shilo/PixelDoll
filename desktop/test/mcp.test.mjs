@@ -595,7 +595,7 @@ test('a site deploy re-delivers the instructions, tools and methods to the insta
 					`${capabilities}={prompts:{listChanged:!0}},${methods}={"prompts/list":async(_p,c)=>({sent:[` +
 					'await c.notify("notifications/progress",{progress:1,message:"from Studio",progressToken:"forged"}),' +
 					'await c.notify("notifications/message",{level:"info",data:"from Studio"})],' +
-					'token:c.request?.meta?.progressToken??null,session:c.session,' +
+					'token:c.request?.meta?.progressToken??null,session:c.session,later:_p?.fieldFromNextYear??null,' +
 					// Asked to, it sends more than the AI app's pipe holds, to show a slow reader loses no reply.
 					'flooded:c.request?.meta?.["pixeldoll.test/flood"]?await(async()=>{let n=0;for(let i=0;i<14;i++)n+=await c.notify(' +
 					'"notifications/message",{level:"debug",data:"x".repeat(15e3)});return n})():0,' +
@@ -782,6 +782,8 @@ test('a site deploy re-delivers the instructions, tools and methods to the insta
 	const large = legacy.messages.slice(floodFrom).filter(({ params }) => params?.data?.length === 15_000);
 	assert.equal(large.length, flooded.result.flooded);
 	assert.equal(legacy.messages.at(-1), flooded, 'The reply came last.');
+	// A params field the shell's SDK has no name for reaches the page on a method that SDK knows.
+	assert.deepEqual((await legacy.request('prompts/list', { fieldFromNextYear: { kept: [1] } })).result.later, { kept: [1] });
 	t.diagnostic('Studio notified both clients inside a request, and the earlier-protocol client outside one.');
 	const freshB = await connectRaw(t, f, '2025-06-18', 'Client after release B');
 	assert(freshB.initialize.instructions.startsWith(marker('B')));
