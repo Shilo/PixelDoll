@@ -506,3 +506,14 @@ Verified as agreed: no proxy is listed beside its targets; a permanent delete ca
 - E7: the Settings choice exists only for apps that have asked a question, and its hint omits OpenCode.
 - E8: on the batch 2 build every budget request followed a dry run; asked for dry runs per paid start in the next runs.
 - Deviations: the profile order (Settings, launch argument, client name, Full) matches section 6. Full at 128 instead of 118 is accepted: the remaining merges wait for the live data and are no release blocker, because Compact reached its size without them. Full has no headroom left, so the next new tool needs a merge. If Compact passes, the default for unknown clients is revisited (K3).
+
+### Batch 3 follow-up (`41883950a`)
+
+Its reported checks: `test:mcp` 2 of 2 on a rebuilt isolated app, `npm run check` passes, 5,576 unit tests pass. Read: the source and test diff.
+
+- E1 and E5 fixed; the E7 hint now says what Automatic does.
+- A stall found by `test:mcp` in the batch 2 change K10, which I had missed: a budget request waiting for its answer held every other AI app's calls for up to 110 seconds. It now waits outside the shared call line. Sound as I read it: the request claims its slot before anything else can run, so one connection still gets one prompt at a time.
+- A request over the chat limit now replies at once, so the agent can tell the user the question went to PixelDoll.
+- The isolated test app embeds its own copy of the interface, so earlier `test:mcp` passes ran against stale code. Only results from a rebuilt app count as evidence.
+- Small points sent back: one loosened assertion that should not have needed loosening (`clipId`), the English of the new hint, one stale comment.
+- Still open: E2, E3, E4, E6, the second half of E7, E8, the scenario b run and the kill-criterion runs.
