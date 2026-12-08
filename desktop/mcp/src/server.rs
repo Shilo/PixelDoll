@@ -54,9 +54,9 @@ fn cached_list(tools: Vec<rmcp::model::Tool>) -> ListToolsResult {
     list
 }
 
-/// Shared with Studio's pixeldoll_overview guide, so clients that read server instructions get the same workflow. Studio
-/// registers its current copy with the catalog; this compiled one serves until it has.
-const INSTRUCTIONS: &str = include_str!("../../../app/src/studio/automation/instructions.md");
+/// The website owns the server instructions: Studio registers them with its catalog and the shell keeps a copy. This
+/// pointer serves only before any copy is kept, so the binary carries no text that can go stale.
+const INSTRUCTIONS: &str = "PixelDoll dresses, animates and exports pixel-art game characters. Start with pixeldoll_overview: it returns the status, the rules and the recipes.";
 
 /// The instructions `initialize` returns: the copy Studio last registered, kept in `directory`, else the compiled one.
 /// Reads only that local file, so a client's handshake never waits for or launches Studio.

@@ -1,6 +1,6 @@
-// pixeldoll_overview: the entry point on every transport. The guide is the same text Desktop sends as MCP server
-// instructions (desktop/mcp/src/server.rs reads instructions.md at build time).
-import instructions from './instructions.md?raw';
+// pixeldoll_overview: the entry point on every transport. It returns the full guide everywhere, because many AI apps ignore
+// or truncate MCP server instructions, which carry only what must hold before the first call (instructions.md).
+import guide from './guide.md?raw';
 import { app } from '../../lib/app.svelte.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
 import { accountTier } from '../../lib/pixellab/plans.ts';
@@ -23,7 +23,7 @@ import {
 	type ToolTransport
 } from './toolCatalog.ts';
 
-export const GUIDE = instructions.trim();
+export const GUIDE = guide.trim();
 const OVERVIEW_CHARACTERS = 10;
 const OVERVIEW_ITEMS = 10;
 
@@ -243,8 +243,7 @@ export async function overview(
 			app: 'PixelDoll',
 			version: __APP_VERSION__,
 			transport,
-			// Desktop sends the same rules as MCP server instructions, which stay in context.
-			...(transport !== 'desktop' && { guide: GUIDE }),
+			guide: GUIDE,
 			connection: {
 				connected,
 				tier: accountTier(app.balance),

@@ -8,6 +8,7 @@ import { EXPORT_ENGINES } from '../../src/lib/store/manifest.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import catalog from '../../src/studio/automation/catalog.json';
 import instructions from '../../src/studio/automation/instructions.md?raw';
+import guide from '../../src/studio/automation/guide.md?raw';
 import { AgentError, UUID_V4_PATTERN } from '../../src/studio/automation/contract.ts';
 import {
 	APP_PROFILES,
@@ -114,9 +115,11 @@ test('keeps the one-page catalog and server instructions within their context bu
 		'instead of buying twice'
 	])
 		expect(first).toContain(rule);
+	// The overview's guide, returned on every transport, carries the paid options in full.
+	expect(new TextEncoder().encode(guide).length).toBeLessThanOrEqual(2_048);
 	for (const option of ['dryRun', 'request_budget', 'maxGenerations', 'expectedQuote'])
-		expect(instructions).toContain(option);
-	expect(instructions).toContain('acceptWarnings only after the user agrees');
+		expect(guide).toContain(option);
+	expect(guide).toContain('acceptWarnings only after the user agrees');
 	const enhance = catalog.find(({ name }) => name === 'enhance_prompt')!;
 	expect(Object.keys(enhance.inputSchema.properties!)).toEqual([
 		'kind',

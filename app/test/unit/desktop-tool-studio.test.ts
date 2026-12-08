@@ -22,6 +22,7 @@ import { store } from '../../src/studio/state.svelte.ts';
 import { app } from '../../src/lib/app.svelte.ts';
 import catalog from '../../src/studio/automation/catalog.json';
 import instructions from '../../src/studio/automation/instructions.md?raw';
+import guide from '../../src/studio/automation/guide.md?raw';
 import nextSource from '../../src/studio/automation/next.ts?raw';
 import interactionsSource from '../../src/studio/automation/interactions.ts?raw';
 import { INTERACTION_GRACE_MS } from '../../src/studio/automation/interactions.ts';
@@ -1000,8 +1001,9 @@ test('overview grounds a session in one call: characters, the open character, wo
 		next: [{ tool: 'copy_demo_character' }, { tool: 'create_character', args: {} }]
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
-	// Desktop sends the rules as server instructions, and the rest waits behind a topic.
-	for (const key of ['guide', 'topics', 'studioOnly']) expect(result.data).not.toHaveProperty(key);
+	// Many AI apps ignore server instructions, so Desktop gets the guide too; the rest waits behind a topic.
+	expect(result.data).toHaveProperty('guide', guide.trim());
+	for (const key of ['topics', 'studioOnly']) expect(result.data).not.toHaveProperty(key);
 	await expect(
 		callTool('pixeldoll_overview', { topic: 'studioOnly' }, new AbortController().signal)
 	).resolves.toEqual({ data: { studioOnly: studioOnlyFor() } });
@@ -2327,7 +2329,7 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 test('every tool is named by a recipe, the instructions or a next step, and no alias is', () => {
 	// A name in a comment never reaches the agent, so comments cannot hide an orphan.
 	const code = (nextSource + interactionsSource).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-	const guidance = JSON.stringify([recipes(() => true, 'folder'), TIPS]) + instructions;
+	const guidance = JSON.stringify([recipes(() => true, 'folder'), TIPS]) + instructions + guide;
 	const named = new Set((guidance + code).match(/[a-z_]+/g));
 	// Compact lists the proxies beside the core loop, and every hint there calls them. Aliases are listed nowhere.
 	const proxies = ['pixeldoll_read', 'pixeldoll_change', 'pixeldoll_delete'];

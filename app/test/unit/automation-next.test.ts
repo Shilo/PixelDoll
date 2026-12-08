@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import instructions from '../../src/studio/automation/instructions.md?raw';
+import guide from '../../src/studio/automation/guide.md?raw';
 import catalog from '../../src/studio/automation/catalog.json';
 import { AgentError, LOST_EARLIER, type Json } from '../../src/studio/automation/contract.ts';
 import {
@@ -431,8 +431,8 @@ test('a saved item poses on the moves it lacks with real ids, then more pieces, 
 	});
 	expect(steps[2].why).toMatch(/^Only if the user's request names another piece/);
 	expect(steps[3].why).toMatch(/^Only when every piece .* is posed/);
-	expect(instructions).toContain('Only delivery verified is complete');
-	expect(instructions).toContain('Accept only if imageDelivery.status is delivered');
+	expect(guide).toContain('Only delivery verified is complete');
+	expect(guide).toContain('Accept only if imageDelivery.status is delivered');
 	// An item saved by itself continues the same way from inspect_item, with no draft to accept.
 	expect(
 		nextSteps(

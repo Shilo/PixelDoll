@@ -380,10 +380,39 @@ impl Broker {
         })
     }
 
+    /// Keeps the instructions Studio registered for the companion's next `initialize`. The private directory exists only
+    /// once AI access is on, so turning access on keeps them again.
+    fn keep_instructions(&self, instructions: Option<&str>) {
+        if let Some(directory) = &self.instructions {
+            // The companion still has its compiled pointer, so a failed write only delays the text.
+            if crate::state::store_instructions(directory, instructions).is_err() {
+                crate::log_error(&BridgeError::State);
+            }
+        }
+    }
+
+    /// The registered catalog's instructions, kept now. Without a catalog there is nothing to keep yet.
+    fn keep_registered_instructions(&self) {
+        let registered = match self.state.lock() {
+            Ok(state) => {
+                let renderer = state.renderer.0.borrow();
+                match renderer.catalog.as_ref() {
+                    Some(catalog) => catalog.instructions.clone(),
+                    None => return,
+                }
+            }
+            Err(_) => return,
+        };
+        self.keep_instructions(registered.as_deref());
+    }
+
     pub fn set_enabled(&self, enabled: bool) -> Result<(), BridgeError> {
         // Serialize marker and generation updates if GUI commands overlap.
         let _update = self.consent_update.lock().map_err(|_| BridgeError::State)?;
         crate::set_enabled(enabled)?;
+        if enabled {
+            self.keep_registered_instructions();
+        }
         if !enabled {
             self.revocation
                 .send_modify(|generation| *generation = generation.wrapping_add(1));
@@ -444,13 +473,7 @@ impl Broker {
                     }
                 });
                 drop(state);
-                if let Some(directory) = &self.instructions {
-                    // The companion still has its compiled copy, so a failed write only delays new text.
-                    if crate::state::store_instructions(directory, instructions.as_deref()).is_err()
-                    {
-                        crate::log_error(&BridgeError::State);
-                    }
-                }
+                self.keep_instructions(instructions.as_deref());
                 Ok(())
             }
             _ => Err(BridgeError::InvalidMessage),
@@ -1942,6 +1965,33 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(broker.automatic_profile("Acme IDE"), Some(Profile::Full));
+    }
+
+    #[tokio::test]
+    async fn turning_ai_access_on_keeps_the_instructions_studio_already_registered() {
+        let (mut broker, _) = test_broker();
+        let directory =
+            std::env::temp_dir().join(format!("pixeldoll-mcp-unit-{}", uuid::Uuid::new_v4()));
+        broker.instructions = Some(directory.clone());
+        // Nothing registered yet: nothing to keep, and no directory is created.
+        broker.keep_registered_instructions();
+        assert!(!directory.exists());
+        let mut catalog =
+            registration(json!([{ "name": "overview", "inputSchema": { "type": "object" } }]));
+        catalog["instructions"] = json!("Registered by Studio.");
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(catalog))
+            .unwrap();
+        // Studio registered before AI access existed, so its text was not kept.
+        assert!(!directory.exists());
+        // Turning access on creates the private directory, and the registered text is kept for the next handshake.
+        crate::state::set_enabled_at(&directory, true).unwrap();
+        broker.keep_registered_instructions();
+        assert_eq!(
+            crate::state::stored_instructions(&directory).as_deref(),
+            Some("Registered by Studio.")
+        );
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]
