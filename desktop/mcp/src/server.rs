@@ -1,22 +1,26 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     io,
     pin::Pin,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     task::{Context, Poll},
     time::Duration,
 };
 
 use rmcp::{
-    ErrorData, RoleServer, ServerHandler, ServiceError, ServiceExt,
+    ErrorData, RoleServer, ServerHandler, Service, ServiceError, ServiceExt,
     model::{
         CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult,
-        CancelledNotificationParam, ClientResult, ContentBlock, ElicitRequest, ElicitRequestParams,
-        ElicitResult, ElicitationAction, Implementation, InputRequest, InputRequiredResult,
-        InputResponses, ListToolsResult, PaginatedRequestParams, ResultType, ServerCapabilities,
-        ServerConfig, ServerRequest,
+        CancelledNotificationParam, ClientNotification, ClientRequest, ClientResult, ContentBlock,
+        CustomResult, ElicitRequest, ElicitRequestParams, ElicitResult, ElicitationAction,
+        Implementation, InputRequest, InputRequiredResult, InputResponses, ListToolsResult,
+        PaginatedRequestParams, ProtocolVersion, RequestId, ResultType, ServerCapabilities,
+        ServerConfig, ServerRequest, ServerResult, Tool,
     },
-    service::{PeerRequestOptions, RequestContext},
+    service::{NotificationContext, PeerRequestOptions, RequestContext},
     transport::async_rw::AsyncRwTransport,
 };
 use tokio::{
@@ -50,7 +54,21 @@ const MAX_QUESTIONS: usize = 4;
 /// use, which a zero TTL ("immediately stale") would allow.
 const LIST_TTL_MS: u64 = 300_000;
 
-fn cached_list(tools: Vec<rmcp::model::Tool>) -> ListToolsResult {
+/// How many tool lists may wait for their reply at once before the oldest are forgotten. A list waits only between the
+/// handler's return and the reply, so more than a few means their requests were dropped.
+const PENDING_LISTS: usize = 8;
+
+/// The SDK's own reading of one of Studio's tool definitions. Its `_meta` and `icons` are left out because the SDK
+/// reads them strictly, and the reply carries Studio's JSON rather than this reading.
+fn typed_tool(definition: &serde_json::Value) -> Option<Tool> {
+    let mut definition = definition.clone();
+    let fields = definition.as_object_mut()?;
+    fields.remove("_meta");
+    fields.remove("icons");
+    serde_json::from_value(definition).ok()
+}
+
+fn cached_list(tools: Vec<Tool>) -> ListToolsResult {
     let mut list = ListToolsResult::with_all_items(tools);
     list.ttl_ms = Some(LIST_TTL_MS);
     list.cache_scope = Some(CacheScope::Private);
@@ -84,9 +102,11 @@ struct PixelDoll {
     instructions: String,
     calls: Semaphore,
     watching_catalog: AtomicBool,
+    /// Studio's own JSON for each tool list that is on its way out, by request. See [`Wire`].
+    lists: Mutex<HashMap<RequestId, Vec<serde_json::Value>>>,
     elicit_timeout: Duration,
     #[cfg(test)]
-    fixture_catalog: Option<Vec<rmcp::model::Tool>>,
+    fixture_catalog: Option<Vec<serde_json::Value>>,
     #[cfg(test)]
     fixture_renderer: Option<FixtureRenderer>,
 }
@@ -99,6 +119,7 @@ impl PixelDoll {
             instructions: INSTRUCTIONS.trim().to_owned(),
             calls: Semaphore::new(CALLS_PER_SESSION),
             watching_catalog: AtomicBool::new(false),
+            lists: Mutex::new(HashMap::new()),
             elicit_timeout: ELICIT_TIMEOUT,
             #[cfg(test)]
             fixture_catalog: None,
@@ -115,9 +136,27 @@ impl PixelDoll {
         self.session.call(call).await
     }
 
+    /// The list the SDK validates and shapes for the client's protocol version. Studio's own JSON is kept beside it
+    /// under the request's id, and [`Wire`] puts it back into the reply.
+    fn listed(&self, definitions: Vec<serde_json::Value>, id: RequestId) -> ListToolsResult {
+        let (definitions, tools): (Vec<_>, Vec<_>) = definitions
+            .into_iter()
+            .filter_map(|definition| {
+                let tool = typed_tool(&definition)?;
+                Some((definition, tool))
+            })
+            .unzip();
+        let mut lists = self.lists.lock().unwrap_or_else(|lock| lock.into_inner());
+        if lists.len() >= PENDING_LISTS {
+            lists.clear();
+        }
+        lists.insert(id, definitions);
+        cached_list(tools)
+    }
+
     fn watch_catalog(
         &self,
-        tools: &[rmcp::model::Tool],
+        tools: &[serde_json::Value],
         client: Option<String>,
         peer: rmcp::service::Peer<RoleServer>,
     ) -> Result<(), BridgeError> {
@@ -381,7 +420,7 @@ impl ServerHandler for PixelDoll {
     ) -> Result<ListToolsResult, ErrorData> {
         #[cfg(test)]
         if let Some(tools) = &self.fixture_catalog {
-            return Ok(cached_list(tools.clone()));
+            return Ok(self.listed(tools.clone(), context.id));
         }
         let Ok(_permit) = self.calls.try_acquire() else {
             return Err(list_error(BridgeError::Busy));
@@ -396,7 +435,7 @@ impl ServerHandler for PixelDoll {
         }?;
         self.watch_catalog(&tools, client, context.peer)
             .map_err(list_error)?;
-        Ok(cached_list(tools))
+        Ok(self.listed(tools, context.id))
     }
 
     async fn call_tool(
@@ -596,6 +635,86 @@ fn bridge_error(error: &BridgeError) -> CallToolResult {
     coded_error(&error.to_string(), error.code())
 }
 
+/// The server as clients see it. The SDK reads a tool into a fixed set of fields, which would drop anything the
+/// website adds later (a new annotation, a field from a newer protocol). So a tool list leaves as Studio wrote it: the
+/// SDK still validates the request and shapes the reply for the client's protocol version, and each tool in that reply
+/// is then replaced by Studio's own JSON.
+struct Wire(PixelDoll);
+
+impl Wire {
+    fn tool_list(
+        list: ListToolsResult,
+        definitions: Option<Vec<serde_json::Value>>,
+    ) -> ServerResult {
+        let Some(definitions) = definitions else {
+            return ServerResult::ListToolsResult(list);
+        };
+        let Ok(serde_json::Value::Object(mut reply)) = serde_json::to_value(&list) else {
+            return ServerResult::ListToolsResult(list);
+        };
+        let Some(shaped) = reply.get("tools").and_then(serde_json::Value::as_array) else {
+            return ServerResult::ListToolsResult(list);
+        };
+        if shaped.len() != definitions.len() {
+            return ServerResult::ListToolsResult(list);
+        }
+        let tools = definitions
+            .into_iter()
+            .zip(shaped)
+            .map(|(mut definition, shaped)| {
+                // The SDK removes an output schema an older client cannot read. Keep that decision.
+                if shaped.get("outputSchema").is_none()
+                    && let Some(fields) = definition.as_object_mut()
+                {
+                    fields.remove("outputSchema");
+                }
+                definition
+            })
+            .collect();
+        reply.insert("tools".to_owned(), serde_json::Value::Array(tools));
+        ServerResult::CustomResult(CustomResult::new(serde_json::Value::Object(reply)))
+    }
+}
+
+impl Service<RoleServer> for Wire {
+    async fn handle_request(
+        &self,
+        request: ClientRequest,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ServerResult, ErrorData> {
+        let listing =
+            matches!(request, ClientRequest::ListToolsRequest(_)).then(|| context.id.clone());
+        let result = Service::handle_request(&self.0, request, context).await;
+        let definitions = listing.and_then(|id| {
+            self.0
+                .lists
+                .lock()
+                .unwrap_or_else(|lock| lock.into_inner())
+                .remove(&id)
+        });
+        match result {
+            Ok(ServerResult::ListToolsResult(list)) => Ok(Self::tool_list(list, definitions)),
+            other => other,
+        }
+    }
+
+    async fn handle_notification(
+        &self,
+        notification: ClientNotification,
+        context: NotificationContext<RoleServer>,
+    ) -> Result<(), ErrorData> {
+        Service::handle_notification(&self.0, notification, context).await
+    }
+
+    fn get_info(&self) -> ServerConfig {
+        Service::get_info(&self.0)
+    }
+
+    fn supported_protocol_versions(&self) -> std::borrow::Cow<'static, [ProtocolVersion]> {
+        Service::supported_protocol_versions(&self.0)
+    }
+}
+
 pub async fn serve_stdio(profile: Option<Profile>) -> Result<(), BridgeError> {
     let (stdin, stdout) = rmcp::transport::io::stdio();
     serve(stdin, stdout, profile).await
@@ -626,14 +745,14 @@ mod tests {
                 let (read, write) = split(server);
                 let (_close, closed) = watch::channel(());
                 let mut handler = PixelDoll::new(closed, None);
-                let tools = serde_json::from_value(json!([{
+                handler.fixture_catalog = Some(vec![json!({
                     "name": "live_fixture",
-                    "inputSchema": {"type": "object", "properties": {"facing": {"type": "string"}}}
-                }]))
-                .unwrap();
-                handler.fixture_catalog = Some(tools);
+                    "inputSchema": {"type": "object", "properties": {"facing": {"type": "string"}}},
+                    "annotations": {"readOnlyHint": true, "hintFromNextYear": [1]},
+                    "fieldFromNextYear": {"nested": true}
+                })]);
                 let server = tokio::spawn(async move {
-                    handler
+                    Wire(handler)
                         .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
                         .await
                         .unwrap()
@@ -680,6 +799,130 @@ mod tests {
             .await
             .unwrap();
         }
+    }
+
+    /// One line-delimited JSON-RPC exchange, to read the reply exactly as an AI app receives it.
+    async fn exchange(
+        lines: &mut tokio::io::Lines<
+            tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>,
+        >,
+        write: &mut tokio::io::WriteHalf<tokio::io::DuplexStream>,
+        message: serde_json::Value,
+    ) -> serde_json::Value {
+        use tokio::io::AsyncWriteExt;
+        let expects_reply = message.get("id").is_some();
+        write
+            .write_all(format!("{message}\n").as_bytes())
+            .await
+            .unwrap();
+        if !expects_reply {
+            return serde_json::Value::Null;
+        }
+        loop {
+            let line = lines.next_line().await.unwrap().unwrap();
+            let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+            if reply.get("id") == message.get("id") {
+                return reply;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_tool_list_leaves_as_studio_wrote_it() {
+        use tokio::io::AsyncBufReadExt;
+        let definitions = vec![
+            json!({
+                "name": "future_tool",
+                "title": "Future tool",
+                "inputSchema": {"type": "object", "futureKeyword": {"a": 1}},
+                "outputSchema": {"type": "object"},
+                "annotations": {"readOnlyHint": true, "hintFromNextYear": "x"},
+                "icons": [{"src": "https://pixeldoll.app/icon.png", "futureField": 1}],
+                "_meta": {"site/key": [1, 2]},
+                "fieldFromNextYear": {"nested": [1, 2, 3]}
+            }),
+            json!({
+                "name": "array_output",
+                "inputSchema": {"type": "object"},
+                "outputSchema": {"type": "array"},
+                "fieldFromNextYear": true
+            }),
+            // Not readable as a tool at all: left out, the others stay.
+            json!({"name": "broken", "inputSchema": 7}),
+        ];
+        timeout(std::time::Duration::from_secs(5), async {
+            let (client, server) = duplex(MAX_STDIO_LINE);
+            let (read, write) = split(server);
+            let (_close, closed) = watch::channel(());
+            let mut handler = PixelDoll::new(closed, None);
+            handler.fixture_catalog = Some(definitions.clone());
+            let server = tokio::spawn(async move {
+                Wire(handler)
+                    .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
+                    .await
+                    .unwrap()
+                    .waiting()
+                    .await
+            });
+            let (read, mut write) = split(client);
+            let mut lines = tokio::io::BufReader::new(read).lines();
+            let hello = exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "raw", "version": "1"}
+                }}),
+            )
+            .await;
+            assert_eq!(hello["result"]["protocolVersion"], "2025-06-18");
+            exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            )
+            .await;
+            let list = exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "id": "list-1", "method": "tools/list"}),
+            )
+            .await;
+            // The SDK's shaping for an older client still applies: no cache hints, no array output schema.
+            let mut legacy = definitions[1].clone();
+            legacy.as_object_mut().unwrap().remove("outputSchema");
+            assert_eq!(
+                list["result"],
+                json!({"tools": [definitions[0], legacy]}),
+                "{list}"
+            );
+            drop(write);
+            drop(lines);
+            let _ = server.await.unwrap();
+        })
+        .await
+        .unwrap();
+
+        // The current protocol keeps the cache hints the SDK writes and every tool as Studio wrote it.
+        let (_close, closed) = watch::channel(());
+        let handler = PixelDoll::new(closed, None);
+        let id = RequestId::Number(7);
+        let mut shaped = handler.listed(definitions.clone(), id.clone());
+        shaped.result_type = Some(ResultType::COMPLETE);
+        let kept = handler.lists.lock().unwrap().remove(&id);
+        let ServerResult::CustomResult(reply) = Wire::tool_list(shaped.clone(), kept) else {
+            panic!("the list was not replaced");
+        };
+        assert_eq!(reply.0["tools"], json!([definitions[0], definitions[1]]));
+        assert_eq!(reply.0["ttlMs"], LIST_TTL_MS);
+        assert_eq!(reply.0["cacheScope"], "private");
+        assert_eq!(reply.0["resultType"], "complete");
+        // Without Studio's JSON for the request, the SDK's own list is sent.
+        assert!(matches!(
+            Wire::tool_list(shaped, None),
+            ServerResult::ListToolsResult(_)
+        ));
     }
 
     #[derive(Clone, Copy)]
@@ -855,7 +1098,7 @@ mod tests {
         handler.elicit_timeout = std::time::Duration::from_millis(50);
         let server = tokio::spawn(async move {
             let _close = close;
-            let _ = handler
+            let _ = Wire(handler)
                 .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
                 .await
                 .unwrap()
@@ -1382,7 +1625,7 @@ async fn serve(
         AsyncRwTransport::new_server(input, output).with_max_line_length(MAX_STDIO_LINE);
     let mut server = PixelDoll::new(closed, profile);
     server.instructions = current_instructions(crate::state_directory().ok().as_deref());
-    let service = server
+    let service = Wire(server)
         .serve(Stdio::new(transport))
         .await
         .map_err(|_| BridgeError::Protocol)?;

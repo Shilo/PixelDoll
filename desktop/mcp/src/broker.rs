@@ -20,9 +20,8 @@ use crate::{
     BridgeError, RENDERER_ABI, RENDERER_ABI_MIN,
     ipc::{
         self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, LONGEST_CALL_TIMEOUT, MAX_CALL_TIMEOUT,
-        REPLY_LIMIT,
-        REQUEST_LIMIT, RemoteError, Request, Response, STANDARD_CALL_TIMEOUT, STARTUP_TIMEOUT,
-        platform,
+        REPLY_LIMIT, REQUEST_LIMIT, RemoteError, Request, Response, STANDARD_CALL_TIMEOUT,
+        STARTUP_TIMEOUT, platform,
     },
 };
 
@@ -795,6 +794,48 @@ pub(crate) struct ToolPolicy {
     always_load: bool,
 }
 
+/// Whether this shell has every feature a tool's `requires` policy names. A value this binary cannot read counts as a
+/// feature it lacks: the field exists so a restriction never fails open.
+fn has_required(value: Option<&Value>) -> bool {
+    match value {
+        None => true,
+        Some(Value::Array(features)) => features.iter().all(|feature| {
+            feature
+                .as_str()
+                .is_some_and(|feature| crate::RENDERER_FEATURES.contains(&feature))
+        }),
+        Some(_) => false,
+    }
+}
+
+/// The definition AI apps receive: the site's own JSON, so a field this binary does not know still reaches them. Only
+/// PixelDoll's routing policy is taken out; `_meta` and `icons` pass in their MCP shapes, and the policy's loading
+/// hint is added.
+fn wire_definition(mut definition: Value, always_load: bool) -> Value {
+    let Some(tool) = definition.as_object_mut() else {
+        return definition;
+    };
+    if let Some(annotations) = tool.get_mut("annotations").and_then(Value::as_object_mut) {
+        annotations.remove("desktop");
+        if annotations.is_empty() {
+            tool.remove("annotations");
+        }
+    }
+    if !tool.get("_meta").is_none_or(Value::is_object) {
+        tool.remove("_meta");
+    }
+    if !tool.get("icons").is_none_or(Value::is_array) {
+        tool.remove("icons");
+    }
+    if always_load {
+        let meta = tool
+            .entry("_meta")
+            .or_insert_with(|| Value::Object(Default::default()));
+        meta["anthropic/alwaysLoad"] = Value::Bool(true);
+    }
+    definition
+}
+
 /// The profiles that list a tool, from its `list` policy: a profile name, an array of them, `both` (full and compact)
 /// or `none` (an old name kept as an alias: listed nowhere, still routed). Without one, `full`. None for a value this
 /// binary cannot read, which refuses the tool: a listing restricts it, so guessing would fail open. A proxy is listed
@@ -939,45 +980,55 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     let mut policies = HashMap::new();
     let mut refused = HashSet::new();
     for definition in definitions {
-        // A policy this binary cannot read may restrict the tool (chat-only, a proxy, its listing), so the default would
-        // fail open: that one tool is neither listed nor called, and the rest of the catalog stays.
+        // One definition this binary cannot use costs only that tool: it is neither listed nor called, and the rest of
+        // the catalog stays, so a site deploy can never empty every installed shell's list.
+        let name = definition["name"].as_str().unwrap_or_default().to_owned();
+        // A name used twice is ambiguous: the first definition decides, read or refused, and a later one is dropped.
+        if refused.contains(&name) || policies.contains_key(&name) {
+            crate::log_error(&BridgeError::InvalidMessage);
+            continue;
+        }
+        let mut refuse = || {
+            if !name.is_empty() {
+                refused.insert(name.clone());
+            }
+            crate::log_error(&BridgeError::InvalidMessage);
+        };
+        // A policy this binary cannot read may restrict the tool (chat-only, a proxy, its listing, a feature it needs),
+        // so the default would fail open.
+        let desktop = &definition["annotations"]["desktop"];
         let Ok(policy) = definition["annotations"]
             .get("desktop")
             .map(|metadata| serde_json::from_value::<ToolPolicy>(metadata.clone()))
             .transpose()
         else {
-            if let Some(name) = definition["name"].as_str() {
-                refused.insert(name.to_owned());
-            }
-            crate::log_error(&BridgeError::InvalidMessage);
+            refuse();
             continue;
         };
         let policy = policy.unwrap_or_default();
-        let Some(lists) = listing(definition["annotations"]["desktop"].get("list")) else {
-            if let Some(name) = definition["name"].as_str() {
-                refused.insert(name.to_owned());
-            }
-            crate::log_error(&BridgeError::InvalidMessage);
+        let Some(lists) =
+            listing(desktop.get("list")).filter(|_| has_required(desktop.get("requires")))
+        else {
+            refuse();
             continue;
         };
-        let mut tool: Tool =
-            serde_json::from_value(definition).map_err(|_| BridgeError::InvalidMessage)?;
-        if tool.name.is_empty()
-            || tool.name.starts_with('$')
-            || tool.input_schema.get("type").and_then(Value::as_str) != Some("object")
-            || policies.insert(tool.name.to_string(), policy).is_some()
-        {
-            return Err(BridgeError::InvalidMessage);
+        // The SDK's types only check the definition; `_meta` and `icons` pass as the site wrote them.
+        let mut checked = definition.clone();
+        if let Some(fields) = checked.as_object_mut() {
+            fields.remove("_meta");
+            fields.remove("icons");
         }
-        // PixelDoll routing and UI hints stay internal. Hosted metadata cannot claim extension privileges.
-        tool.meta = policy.always_load.then(|| {
-            let mut meta = rmcp::model::MetaObject::new();
-            meta.0
-                .insert("anthropic/alwaysLoad".into(), Value::Bool(true));
-            meta
+        let usable = serde_json::from_value::<Tool>(checked).is_ok_and(|tool| {
+            !tool.name.is_empty()
+                && !tool.name.starts_with('$')
+                && tool.input_schema.get("type").and_then(Value::as_str) == Some("object")
         });
-        tool.icons = None;
-        tools.push((tool, lists));
+        if !usable {
+            refuse();
+            continue;
+        }
+        policies.insert(name, policy);
+        tools.push((wire_definition(definition, policy.always_load), lists));
     }
     // A catalog with no tool this binary can use refuses the registration, as an empty one does.
     if tools.is_empty() {
@@ -1007,10 +1058,12 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     let mut packets = Vec::with_capacity(names.len() * 2);
     for profile in &names {
         for chat in [false, true] {
-            let listed: Vec<Tool> = tools
+            let listed: Vec<Value> = tools
                 .iter()
                 .filter(|(tool, lists)| {
-                    lists.contains(profile) && (chat || !policies[tool.name.as_ref()].chat_confirm)
+                    lists.contains(profile)
+                        && (chat
+                            || !policies[tool["name"].as_str().unwrap_or_default()].chat_confirm)
                 })
                 .map(|(tool, _)| tool.clone())
                 .collect();
@@ -1651,7 +1704,7 @@ mod tests {
         };
         tools
             .into_iter()
-            .map(|tool| tool.name.to_string())
+            .map(|tool| tool["name"].as_str().unwrap().to_owned())
             .collect()
     }
 
@@ -1954,7 +2007,7 @@ mod tests {
                 };
                 tools
                     .into_iter()
-                    .map(|tool| tool.name.to_string())
+                    .map(|tool| tool["name"].as_str().unwrap().to_owned())
                     .collect::<Vec<_>>()
             }
         };
@@ -2356,6 +2409,97 @@ mod tests {
     }
 
     #[test]
+    fn one_definition_this_binary_cannot_use_costs_only_that_tool() {
+        let catalog = catalog_packet(
+            RENDERER_ABI,
+            registration(json!([
+                { "name": "kept", "inputSchema": { "type": "object" } },
+                { "name": "wrong_type", "description": 5, "inputSchema": { "type": "object" } },
+                { "name": "no_schema" },
+                { "name": "array_schema", "inputSchema": { "type": "array" } },
+                { "name": "$reserved", "inputSchema": { "type": "object" } },
+                { "inputSchema": { "type": "object" } },
+                "not a tool",
+                // Fields the SDK reads strictly never cost the tool: an odd one is left out, a good one passes.
+                { "name": "odd_extras", "inputSchema": { "type": "object" }, "icons": "star", "_meta": 3 },
+                { "name": "extras", "inputSchema": { "type": "object" },
+                  "icons": [{ "src": "https://pixeldoll.app/icon.png", "futureField": 1 }],
+                  "_meta": { "site/key": [1, 2] } }
+            ])),
+        )
+        .unwrap();
+        for name in ["wrong_type", "no_schema", "array_schema", "$reserved"] {
+            assert!(catalog.refused.contains(name), "{name}");
+            assert!(!catalog.policies.contains_key(name), "{name}");
+        }
+        let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
+            panic!("catalog")
+        };
+        assert_eq!(
+            tools,
+            [
+                json!({ "name": "kept", "inputSchema": { "type": "object" } }),
+                json!({ "name": "odd_extras", "inputSchema": { "type": "object" } }),
+                json!({ "name": "extras", "inputSchema": { "type": "object" },
+                  "icons": [{ "src": "https://pixeldoll.app/icon.png", "futureField": 1 }],
+                  "_meta": { "site/key": [1, 2] } }),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tool_that_requires_a_feature_this_shell_lacks_is_refused() {
+        let known = crate::RENDERER_FEATURES[0];
+        let catalog = catalog_packet(
+            RENDERER_ABI,
+            registration(json!([
+                { "name": "plain", "inputSchema": { "type": "object" } },
+                { "name": "supported", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "requires": [known] } } },
+                { "name": "nothing_needed", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "requires": [] } } },
+                { "name": "newer", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "requires": [known, "a-feature-from-next-year"] } } },
+                { "name": "odd", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "requires": "live-tool-catalog" } } },
+                { "name": "odd_entry", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "requires": [7] } } }
+            ])),
+        )
+        .unwrap();
+        for name in ["newer", "odd", "odd_entry"] {
+            assert!(catalog.refused.contains(name), "{name}");
+        }
+        assert_eq!(
+            listed(&catalog, &named("full"), false),
+            ["plain", "supported", "nothing_needed"]
+        );
+        // The shell announces the feature that makes `requires` safe to rely on.
+        assert!(crate::RENDERER_FEATURES.contains(&"tool-requires"));
+    }
+
+    #[test]
+    fn fields_this_binary_does_not_know_reach_the_ai_app() {
+        let definition = json!({
+            "name": "future_tool",
+            "title": "Future tool",
+            "description": "A tool from a later site build.",
+            "inputSchema": { "type": "object", "futureKeyword": { "a": 1 } },
+            "outputSchema": { "type": "object" },
+            "annotations": { "readOnlyHint": true, "consequentialHint": true, "hintFromNextYear": "x" },
+            "execution": { "taskSupport": "optional", "later": true },
+            "fieldFromNextYear": { "nested": [1, 2, 3] }
+        });
+        let mut registered = definition.clone();
+        registered["annotations"]["desktop"] = json!({ "list": "both" });
+        let catalog = catalog_packet(RENDERER_ABI, registration(json!([registered]))).unwrap();
+        let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
+            panic!("catalog")
+        };
+        assert_eq!(tools, [definition]);
+    }
+
+    #[test]
     fn always_load_comes_from_the_policy_and_only_a_boolean_sets_it() {
         let catalog = catalog_packet(
             RENDERER_ABI,
@@ -2377,8 +2521,8 @@ mod tests {
         let loaded: Vec<_> = tools
             .iter()
             .map(|tool| {
-                let meta = tool.meta.as_ref().map(|meta| meta.0.clone());
-                (tool.name.to_string(), meta)
+                let meta = tool.get("_meta").and_then(Value::as_object).cloned();
+                (tool["name"].as_str().unwrap().to_owned(), meta)
             })
             .collect();
         let mut always = serde_json::Map::new();
@@ -2940,12 +3084,12 @@ mod tests {
                     panic!("discovery did not return the renderer catalog");
                 };
                 assert_eq!(tools.len(), 1);
-                assert_eq!(tools[0].name, name);
+                assert_eq!(tools[0]["name"], name);
                 assert_eq!(
-                    tools[0].input_schema["properties"]["facing"]["type"],
+                    tools[0]["inputSchema"]["properties"]["facing"]["type"],
                     "string"
                 );
-                assert!(tools[0].meta.is_none());
+                assert!(tools[0].get("_meta").is_none());
                 drop(cold);
                 task.await.unwrap();
             }
@@ -3040,11 +3184,23 @@ mod tests {
             ),
             Err(BridgeError::TooLarge)
         ));
-        let tool = json!({"name": "duplicate", "inputSchema": {"type": "object"}});
-        assert!(matches!(
-            catalog_packet(RENDERER_ABI, registration(json!([tool, tool]))),
-            Err(BridgeError::InvalidMessage)
-        ));
+        // A name used twice keeps its first definition instead of refusing the catalog.
+        let twice = catalog_packet(
+            RENDERER_ABI,
+            registration(json!([
+                {"name": "duplicate", "description": "first", "inputSchema": {"type": "object"}},
+                {"name": "duplicate", "description": "second", "inputSchema": {"type": "object"}},
+                {"name": "duplicate", "inputSchema": {"type": "object"},
+                 "annotations": {"desktop": {"list": 7}}},
+            ])),
+        )
+        .unwrap();
+        assert!(twice.refused.is_empty());
+        let Ok(Response::Catalog(tools)) = serde_json::from_slice(&twice.packets[0]) else {
+            panic!("catalog")
+        };
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0]["description"], "first");
         for metadata in [
             json!({"proxy": "yes"}),
             json!({"clientName": "true"}),
@@ -3144,7 +3300,9 @@ mod tests {
         let discovery: Value = serde_json::from_slice(&registered.packets[0]).unwrap();
         let advertised = &discovery["catalog"][0];
         assert_eq!(advertised["name"], "hosted_tool");
-        assert!(advertised.get("_meta").is_none());
+        // The shell's own policy stays private; everything else the site wrote reaches the AI app unchanged.
+        assert_eq!(advertised["_meta"], json!({"grant": "localFiles"}));
+        assert_eq!(advertised["annotations"]["untrustedContentHint"], true);
         assert!(advertised["annotations"].get("desktop").is_none());
         assert_eq!(advertised["annotations"]["idempotentHint"], true);
     }

@@ -14,7 +14,6 @@ use crate::{
     broker::{Call, Profile},
     is_enabled, sibling,
 };
-use rmcp::model::Tool;
 
 #[cfg(unix)]
 #[path = "ipc/unix.rs"]
@@ -104,8 +103,11 @@ pub(crate) async fn write_frame(
 pub(crate) enum Response {
     Result(serde_json::Value),
     Error(RemoteError),
-    LeaseOpened { token: String },
-    Catalog(Vec<Tool>),
+    LeaseOpened {
+        token: String,
+    },
+    /// Tool definitions as the site wrote them, less PixelDoll's own routing policy. The broker has checked each one.
+    Catalog(Vec<serde_json::Value>),
     CatalogRevision(u64),
 }
 
@@ -201,7 +203,7 @@ impl Session {
         &self,
         client: Option<String>,
         profile: Option<Profile>,
-    ) -> Result<Vec<Tool>, BridgeError> {
+    ) -> Result<Vec<serde_json::Value>, BridgeError> {
         let mut closed = self.closed.clone();
         tokio::select! {
             biased;
@@ -328,7 +330,7 @@ pub(crate) async fn live_catalog_revision(
 async fn list_tools(
     client: Option<String>,
     profile: Option<Profile>,
-) -> Result<Vec<Tool>, BridgeError> {
+) -> Result<Vec<serde_json::Value>, BridgeError> {
     if !is_enabled()? {
         return Err(BridgeError::Disabled);
     }
@@ -426,7 +428,7 @@ mod tests {
     #[test]
     fn catalog_revision_is_stable_across_the_ipc_round_trip() {
         assert_eq!(catalog_revision(b"hello"), 0xa430d84680aabd0b);
-        let tool: Tool = serde_json::from_value(json!({
+        let tool = json!({
             "name": "get_activity",
             "title": "Get activity",
             "description": "Read work.",
@@ -436,8 +438,7 @@ mod tests {
             },
             "annotations": {"readOnlyHint": true},
             "_meta": {"anthropic/alwaysLoad": true}
-        }))
-        .unwrap();
+        });
         let packet = encode(&Response::Catalog(vec![tool]), CATALOG_LIMIT).unwrap();
         let decoded: Response = serde_json::from_slice(&packet).unwrap();
         let reencoded = encode(&decoded, CATALOG_LIMIT).unwrap();

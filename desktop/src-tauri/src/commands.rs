@@ -1,4 +1,6 @@
-use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI, RENDERER_ABI_MIN};
+use pixeldoll_mcp::{
+    BridgeError, Broker, Call, RENDERER_ABI, RENDERER_ABI_MIN, RENDERER_FEATURES,
+};
 use pixeldoll_registration::{Registration, Status};
 use serde_json::Value;
 #[cfg(feature = "test-isolation")]
@@ -50,7 +52,7 @@ pub fn desktop_build(app: AppHandle) -> Value {
         "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
-        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "agent-export-folder", "agent-export-replay", "agent-import-folder", "agent-backup-folder", "agent-export-media", "agent-backup-archive", "oauth-deep-link", "agent-elicitation", "agent-key-page", "native-project-folder", "agent-answer-routes", "live-tool-catalog", "tool-policy-2"],
+        "rendererFeatures": RENDERER_FEATURES,
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })

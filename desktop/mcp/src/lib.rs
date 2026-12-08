@@ -37,6 +37,32 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
 pub const RENDERER_ABI: u32 = 3;
 pub const RENDERER_ABI_MIN: u32 = 2;
 
+/// What this shell can do beyond the frozen ABI, as the page reads it from `desktop_build`. A tool whose policy
+/// `requires` a feature missing here is refused, so a restriction a newer site adds fails closed on this shell.
+pub const RENDERER_FEATURES: &[&str] = &[
+    "reload-fence",
+    "spending-policy",
+    "hosted-ai-settings",
+    "native-locale",
+    "agent-export-folder",
+    "agent-export-replay",
+    "agent-import-folder",
+    "agent-backup-folder",
+    "agent-export-media",
+    "agent-backup-archive",
+    "oauth-deep-link",
+    "agent-elicitation",
+    "agent-key-page",
+    "native-project-folder",
+    "agent-answer-routes",
+    "live-tool-catalog",
+    "tool-policy-2",
+    // A tool policy may name the features it needs; this shell refuses a tool that needs one it lacks.
+    "tool-requires",
+    // tools/list sends the site's own definitions, so a field this shell does not know still reaches AI apps.
+    "site-tool-fields",
+];
+
 #[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BridgeError {
