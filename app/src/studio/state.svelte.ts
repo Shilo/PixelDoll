@@ -5833,8 +5833,18 @@ export async function mirrorElsewhereMove() {
 		console.error('move mirror', error); // keep the last mirror; a later read tries again
 		return;
 	}
-	if (read === elsewhereRead) elsewhereMove.current = mirroredMove(raw);
+	if (read !== elsewhereRead) return;
+	const before = elsewhereMove.current,
+		next = mirroredMove(raw);
+	elsewhereMove.current = next;
+	// The leading tab saved the move's outcome (a new move, its items, a review or a partial save) to the character. It
+	// announces that too, but a message can be missed and an earlier release did not send one: re-read the character, or
+	// the move vanishes here until it is reopened.
+	if (before?.projectId.startsWith('rig-') && (!next || mirroredRun(next) !== mirroredRun(before)))
+		libraryChangedHere([before.projectId]);
 }
+const mirroredRun = (move: ElsewhereMove) =>
+	`${move.projectId}/${move.spec.id}/${move.spec.activityScope ?? move.spec.seed}`;
 queue.subscribe((s) => {
 	characterJobsPending = !queue.idle();
 	characterJobsInOtherTab = s.role === 'follower';
@@ -7965,6 +7975,7 @@ export async function saveReviewedMove(
 	moveReviewPublishing = true;
 	try {
 		const input = await (await createFlow()).resolveMoveCandidate(projectId, candidate, accept);
+		notifyLibraryChanged(projectId); // other tabs drop the review row and show an accepted move
 		// Accepting a reviewed move saves the character even when another one is open here.
 		if (accept && !viewing(projectId)) await syncStoredProject(projectId);
 		return input;
@@ -8224,6 +8235,7 @@ export async function startMove(
 		moving.qualityDirs = result.qualityDirs ?? [];
 		moving.done = true;
 		await storeMove(null); // the next waiting move replaces this record in one write, so a reload between moves keeps the queue
+		notifyLibraryChanged(projectId); // other tabs showing this character re-read its new move, items or review
 		if (!current()) return;
 		if (result.moveReview) {
 			const id = result.moveReview;
@@ -8303,6 +8315,7 @@ export async function startMove(
 					playAudioCue('failure');
 			}
 			if (current() && spec.itemPoseApproval && savedPartialMove(e)) {
+				notifyLibraryChanged(projectId);
 				if (viewing(projectId)) await openProject(projectId, { quiet: true });
 				else await syncStoredProject(projectId);
 			}
@@ -8643,6 +8656,7 @@ export async function resolveRepairReview(useRepair: boolean, keepFailed = false
 		moving.repairReview = null;
 		moving.repairApplied = false;
 		moving.done = true;
+		if (useRepair) notifyLibraryChanged(projectId);
 		if (useRepair && viewing(projectId)) await openProject(projectId, { quiet: true });
 		else if (useRepair) await syncStoredProject(projectId);
 		toast(useRepair ? message('repairReview.saved') : message('repairReview.kept'));

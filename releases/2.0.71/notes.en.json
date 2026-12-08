@@ -1,0 +1,33 @@
+{
+	"headline": "Smarter gear, wider imports, simpler exports",
+	"intro": "Your characters now handle more moves with the gear they already wear, and new tools help you bring in PixelLab work and ship it to your game.",
+	"highlights": [
+		{
+			"title": "Gear follows joints in missing frames",
+			"text": "Items with no frames for a move, State or facing can now follow their slot's joint instead of hiding. Hair follows the head by default, and held items stay whole as they swing."
+		},
+		{
+			"title": "Attack and Jump without own clips",
+			"text": "In Play mode, Attack and Jump now make do with your Run, Walk or Idle moves, so characters without special clips can still strike and leap."
+		},
+		{
+			"title": "Import PixelLab characters with equipment",
+			"text": "Import from PixelLab now brings in each State's equipment, including paper-doll layers, and places the items on your character so moves and States stay intact."
+		},
+		{
+			"title": "Try on dresses held items",
+			"text": "New looks can now offer Main hand, Off hand and custom held slots, so you can try weapons and shields on your character."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Keyboard walking keeps working while a sheet, menu or dialog is open."
+		},
+		{
+			"text": "Play mode settings now name what Automatic really plays for each action."
+		},
+		{
+			"text": "A restored character gets a new Export ID when another character holds its own."
+		}
+	]
+}

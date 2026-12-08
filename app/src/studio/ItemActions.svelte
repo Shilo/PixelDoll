@@ -1,15 +1,16 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	// An item's actions, the same rows in the same order wherever its ⋮ opens: its Wardrobe tile (with View and edit
-	// first) and its View and edit window (without). Everyday changes first (free, then priced in the sheet that opens),
-	// then Move to slot; like every object's menu it ends with Rename, Download ZIP and Move to Trash. Rare setup and frame
-	// fixes live in the window's sections, next to what they change (docs/design/menus-and-details.md).
+	// first) and its View and edit window (without). Grouped: open it, make new art from it (free, then priced in the sheet
+	// that opens), organize it; like every object's menu it ends with Rename, Download ZIP and Move to Trash. Rare setup and
+	// frame fixes live in the window's sections, next to what they change (docs/design/menus-and-details.md).
 	import { tick } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import type { Item, Manifest } from '../lib/store/manifest.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { canEditItemAppearance } from './appearanceSource.ts';
 	import DeleteRow from './DeleteRow.svelte';
+	import OpenInEditorRow from './OpenInEditorRow.svelte';
 	import RenameRow from './RenameRow.svelte';
 	import { downloadItemZip } from './download.svelte.ts';
 	import { navigateMenu } from './experience/focus.ts';
@@ -20,6 +21,7 @@
 	import { canRecolor, recolorItem } from './recolorItem.ts';
 	import { slotLabelMessage } from './slots.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
+	import { editorLock, itemEditIntent } from './unifiedEditorLaunch.svelte.ts';
 	import {
 		doc,
 		store,
@@ -55,7 +57,7 @@
 		favorite,
 		ontogglefavorite,
 		ondelete,
-		beforeTrash
+		select
 	}: {
 		m: Manifest;
 		it: Item;
@@ -73,7 +75,8 @@
 		favorite?: boolean;
 		ontogglefavorite?: () => void;
 		ondelete: () => void;
-		beforeTrash?: Snippet;
+		/** Select…, which starts choosing several items in the list the menu opened from. */
+		select?: Snippet;
 	} = $props();
 
 	let root = $state<HTMLElement>();
@@ -82,6 +85,10 @@
 	const recolorable = $derived(canRecolor(m, it.id));
 	const appearanceEditable = $derived(canEditItemAppearance(m, it));
 	const remakeOnly = $derived(!!it.copiedFrom && !extendable(m, it.id));
+	// Checked without following playback; the row opens on the stage's frame when it is chosen.
+	const editLock = $derived(
+		editorLock(doc.id) || (itemEditIntent(it.id) ? '' : t('imageEditor.unified.unavailable'))
+	);
 	async function showTargets(show: boolean) {
 		picking = show;
 		await tick();
@@ -162,6 +169,14 @@
 							hidden>{attention}</span
 						>{/if}<SurfaceChevron /></button
 				>{/if}
+			<OpenInEditorRow
+				class="bu-action"
+				trail="itemActions.openEditor"
+				locked={editLock}
+				{act}
+				resolve={() => itemEditIntent(it.id, { facing: ui.dir, frame: ui.frame, clip: ui.anim })}
+			/>
+			<hr class="bu-separator" />
 			<button
 				class="row bu-action"
 				data-variant="quiet"
@@ -170,7 +185,7 @@
 				aria-disabled={!recolorable || undefined}
 				onclick={() => {
 					if (recolorable) act(() => recolorItem(it.id));
-				}}><Palette size={16} aria-hidden="true" />{t('itemPane.recolor')}</button
+				}}><Palette size={16} aria-hidden="true" />{t('itemPane.recolor')}<SurfaceChevron /></button
 			>
 			{#if !isDemo() && !it.variantOf}<button
 					class="row bu-action"
@@ -206,6 +221,7 @@
 					)}<SurfaceChevron /></button
 				>
 			{/if}
+			<hr class="bu-separator" />
 			{#if ontogglefavorite}<button
 					class="row bu-action"
 					data-variant="quiet"
@@ -231,6 +247,7 @@
 					t('wardrobe.moveItemTo')
 				)}<SurfaceChevron />
 			</button>
+			{@render select?.()}
 			{#if !it.variantOf}<RenameRow
 					trail="itemActions.rename"
 					class="bu-action"
@@ -245,7 +262,6 @@
 				onclick={() => act(() => void downloadItemZip(it.id))}
 				><Download size={16} aria-hidden="true" />{t('common.downloadZip')}</button
 			>
-			{@render beforeTrash?.()}
 			<hr class="bu-separator" />
 			<DeleteRow
 				opens

@@ -172,7 +172,7 @@
 		LoaderCircle,
 		Maximize,
 		Palette,
-		Pencil,
+		Brush,
 		RefreshCw,
 		RotateCcw,
 		TriangleAlert,
@@ -1755,8 +1755,8 @@
 								/>
 								{#if unifiedItemIntent}
 									<ToolRow
-										icon={Pencil}
-										label={t('imageEditor.unified.openItem')}
+										icon={Brush}
+										label={t('imageEditor.unified.open')}
 										aside=""
 										opens
 										trail="itemPane.unifiedItem"

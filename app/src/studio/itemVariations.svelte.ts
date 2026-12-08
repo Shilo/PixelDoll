@@ -1,5 +1,4 @@
 import { formatNumber } from 'svelte-whisper';
-import { experience } from './experience/state.svelte.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { displayMessage, errorMessage } from '../lib/i18n.ts';
@@ -11,6 +10,7 @@ import { deriveMaterials, randomVariants, recolor } from '../lib/dress/dress.ts'
 import { editGens, putItem, type StandingItemModel } from '../lib/items/items.ts';
 import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
 import { fitStandingDirection, standingFitMirrors } from '../lib/rig/directions.ts';
+import { keepMirroredFacing } from '../lib/rig/mirror.ts';
 import {
 	cellHash,
 	cellKey,
@@ -149,6 +149,8 @@ type Preview = {
 	item: string;
 	clip: string;
 	direction: DirectionName;
+	/** The look's own pose, which `direction` may show mirrored. */
+	requested: CellKey;
 	cell: number;
 	colors?: PreviewColors;
 };
@@ -191,7 +193,7 @@ export function itemVariationPreview() {
 }
 
 function tryingOn() {
-	return experience.mode === 'preview' && ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id;
+	return ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id;
 }
 
 export function activeItemVariationComparison() {
@@ -243,6 +245,15 @@ function currentContext(): RigCtx | null {
 function poseFrom(key: CellKey) {
 	const [clip, direction, cell] = key.split('/');
 	return { clip, direction: direction as DirectionName, cell: Number(cell) };
+}
+/** Try on keeps the character's facing when it only mirrors the look's own one. */
+export function tryOnFacing(direction: DirectionName) {
+	const ctx = currentContext();
+	return ctx ? keepMirroredFacing(ctx.rec.manifest.rig, direction, ui.dir) : direction;
+}
+function shownPose(key: CellKey) {
+	const pose = poseFrom(key);
+	return { ...pose, requested: key, direction: tryOnFacing(pose.direction) };
 }
 
 function uncheckedFitPose(project: Project, key: CellKey) {
@@ -393,7 +404,7 @@ export function previewItemVariation(
 		colors,
 		slot: batch.slot,
 		item: candidateId,
-		...poseFrom(
+		...shownPose(
 			key && review.result.cells.some((cell) => cell.key === key) ? key : (batch.key as CellKey)
 		)
 	};
@@ -544,9 +555,7 @@ export function previewDirectionFit(fit: DirectionLookFit, colors?: PreviewColor
 		version: fit.version,
 		slot: fit.item.slot,
 		item: fit.item.id,
-		clip: fit.clip,
-		direction: fit.direction,
-		cell: fit.cell,
+		...shownPose(cellKey(fit.clip, fit.direction, fit.cell) as CellKey),
 		project: colorPreview(
 			{ manifest, images: new Map([...ctx.project.images, ...fit.images]) },
 			fit.item.id,
@@ -850,13 +859,7 @@ function publishViews(projectId: string, batches: BatchView[], seen: Map<string,
 	if (preview?.projectId !== projectId || !preview.item || preview.fitted) return;
 	const batch = batches.find(({ candidates }) => candidates.some(({ id }) => id === preview.item));
 	if (!batch) clearItemVariationPreview();
-	else
-		previewItemVariation(
-			batch.id,
-			preview.item,
-			cellKey(preview.clip, preview.direction, preview.cell) as CellKey,
-			preview.colors
-		);
+	else previewItemVariation(batch.id, preview.item, preview.requested, preview.colors);
 }
 export async function refreshItemVariations(projectId: string, known?: StoredProject) {
 	if (!projectId || projectId.startsWith('fixture:')) return;

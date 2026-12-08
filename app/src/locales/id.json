@@ -1132,15 +1132,12 @@
 			"hiddenItems": {
 				"other": "{count} item disembunyikan: frame {move} / {direction} tidak ada"
 			},
-			"equippedHidden": {
-				"other": "{count} item disembunyikan (bingkai kurang)"
-			},
 			"itemLoading": "{item} sedang dimuat: {directions}",
 			"legsAxial": "Tampilan depan dan belakang tetap menampilkan kedua kaki.",
 			"legsPose": "Kaki tidak dapat disembunyikan untuk pose ini.",
-			"legsUnavailable": "Kaki tidak dapat disembunyikan. Buka Pengaturan tunggangan.",
-			"mountViewMissing": "Pelana terbuka tidak memiliki tampilan untuk arah {direction}. Tunggangan disembunyikan.",
-			"mountHeight": "Untuk menggunakan pelana terbuka, tinggi karakter saat berdiri harus antara 8 dan 256 px."
+			"legsUnavailable": "Menyembunyikan kaki tidak tersedia",
+			"mountViewMissing": "Tunggangan disembunyikan: tidak ada tampilan {direction}",
+			"mountHeight": "Tunggangan memerlukan karakter setinggi 8–256 px"
 		}
 	},
 	"zoomControls": {
@@ -3068,6 +3065,7 @@
 		"selectAll": "Pilih semua",
 		"clearSelection": "Hapus pilihan",
 		"edit": "Edit",
+		"select": "Pilih…",
 		"selected": "{n} dipilih",
 		"trash": "Sampah…",
 		"restore": "Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
@@ -3410,9 +3408,9 @@
 		"unified": {
 			"title": "Editor gambar",
 			"enlarge": "Perbesar",
-			"edit": "Edit",
-			"openBody": "Edit frame tubuh dasar",
-			"openItem": "Edit frame item",
+			"open": "Edit gambar…",
+			"demoLocked": "Buat salinan yang bisa diedit untuk mengubah gambar demo",
+			"standingLocked": "Berdiri adalah pose acuan dan tidak bisa diubah di sini",
 			"alignItem": "Sesuaikan posisi",
 			"editJoints": "Edit sendi",
 			"importAndEdit": "Impor dan edit",
@@ -4031,7 +4029,7 @@
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Spasi",
 		"jumpKeysSide": "Spasi, W, atau ↑",
-		"noAttack": "Serangan belum diatur. Buka pengaturan mode bermain.",
+		"noAttack": "Serangan belum diatur",
 		"noAttackDirection": "Tidak ada bingkai {direction} untuk {move}.",
 		"hintTopDown": "WASD atau tahan klik untuk bergerak",
 		"hintSide": "A/D atau tahan klik untuk bergerak, W untuk melompat",

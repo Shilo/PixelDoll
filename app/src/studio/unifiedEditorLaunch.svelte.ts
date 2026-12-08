@@ -17,7 +17,8 @@ import type { StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { displayDirection } from './displayDirection.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
-import { bodyEditorEnabled, doc, store, ui } from './state.svelte.ts';
+import { bodyEditorEnabled, doc, framesBlocked, store, ui } from './state.svelte.ts';
+import { displayTabError } from './tabGuidance.svelte.ts';
 
 export function canLaunchUnifiedEditor({
 	projectId,
@@ -117,7 +118,7 @@ export function standingJointIntent(
 /** Names what Edit opens, so a standing preview does not promise pixel editing. A mirrored facing's standing joints
  *  are edited on the facing it mirrors, which the label names. */
 export function editActionLabel(intent: UnifiedEditorIntent, shown?: string) {
-	if (!intent.standing) return t('imageEditor.unified.edit');
+	if (!intent.standing) return t('imageEditor.unified.open');
 	const label = t('imageEditor.standing.edit');
 	return shown && shown !== intent.facing ? `${label} · ${displayDirection(intent.facing)}` : label;
 }
@@ -252,6 +253,47 @@ export function firstUnifiedClipFrame(
 			if (chosen) return chosen;
 		}
 	}
+}
+
+/** The open character's first editable frame of one item in one clip. With `view` (what the stage shows), the search
+ *  starts at that facing and frame; without it, the answer does not follow playback, so menus can check it cheaply. */
+export function clipEditIntent(
+	itemId: string,
+	clipId: string,
+	view?: { facing: DirectionName; frame: number; clip: string },
+	tool: 'pencil' | 'joints' = 'pencil'
+) {
+	const project = store.project;
+	const clip = project?.manifest.rig.animations.find(({ id }) => id === clipId);
+	if (!project || doc.loading || !clip?.frames.length) return;
+	const occurrence = view?.clip === clipId ? view.frame % clip.frames.length : 0;
+	return firstUnifiedClipFrame(
+		project,
+		{ projectId: doc.id, itemId, clip: clipId, facing: view?.facing, occurrence, tool },
+		store.exportRecord
+	);
+}
+
+/** The open character's first editable frame of an item (or the body), preferring the clip the stage shows. */
+export function itemEditIntent(
+	itemId: string,
+	view?: { facing: DirectionName; frame: number; clip: string }
+) {
+	const clips = store.project?.manifest.rig.animations ?? [];
+	for (const clip of new Set([view?.clip ?? '', ...clips.map(({ id }) => id)])) {
+		const intent = clip ? clipEditIntent(itemId, clip, view) : undefined;
+		if (intent) return intent;
+	}
+}
+
+/** Why a menu's Edit image… row cannot open this character's artwork now; empty when it can try. */
+export function editorLock(projectId: string, standing = false): string {
+	if (projectId.startsWith('fixture:')) return t('imageEditor.unified.demoLocked');
+	if (standing) return t('imageEditor.unified.standingLocked');
+	const blocked = framesBlocked(projectId);
+	if (blocked) return displayTabError(blocked);
+	// A workspace copy edits only the open character (canLaunchUnifiedEditor).
+	return workspaceCopy && projectId !== doc.id ? t('imageEditor.unified.unavailable') : '';
 }
 
 /** A composite preview can open saved artwork that contributes nontransparent pixels to the draw stack. */

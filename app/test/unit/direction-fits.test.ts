@@ -10,7 +10,7 @@ import {
 	standingFitMirrors
 } from '../../src/lib/rig/directions.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
-import { flipH } from '../../src/lib/rig/mirror.ts';
+import { flipH, keepMirroredFacing } from '../../src/lib/rig/mirror.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
@@ -132,4 +132,27 @@ test('standing fit distinguishes an outline variation from a displaced silhouett
 	expect(
 		(await fitStandingDirection(source, item, 'south', target, view, 'rest'))?.alignedOutline
 	).toBe(false);
+});
+
+test('Try on keeps a facing that only mirrors the look', () => {
+	const rig = {
+		directions: [
+			{ id: 'south' as const },
+			{ id: 'east' as const },
+			{ id: 'west' as const, mirrorOf: 'east' as const },
+			{ id: 'north-east' as const },
+			{ id: 'north-west' as const }
+		]
+	};
+	expect(keepMirroredFacing(rig, 'east', 'west')).toBe('west');
+	expect(
+		keepMirroredFacing(
+			{ directions: [{ id: 'west' }, { id: 'east', mirrorOf: 'west' }] },
+			'west',
+			'east'
+		)
+	).toBe('east');
+	expect(keepMirroredFacing(rig, 'north-east', 'north-west')).toBe('north-east');
+	expect(keepMirroredFacing(rig, 'south', 'west')).toBe('south');
+	expect(keepMirroredFacing(rig, 'east', 'east')).toBe('east');
 });

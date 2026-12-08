@@ -4,8 +4,8 @@ import { KEYS, referenceKey, referenceKeyCollisions, toChroma } from '../lib/ima
 import { stableStringify } from '../lib/image/hash.ts';
 import { LocalizedError } from '../lib/message.ts';
 import { makeImg, type Img } from '../lib/image/png.ts';
-import { neckY } from '../lib/items/items.ts';
-import { behaviorOf, itemAnimationSlot } from '../lib/items/slots.ts';
+import { splitFront } from '../lib/items/items.ts';
+import { itemAnimationSlot } from '../lib/items/slots.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import { hasAll } from '../lib/rig/poses.ts';
 import {
@@ -229,7 +229,7 @@ export async function editedItem(
 ) {
 	const original = source.item!;
 	const { rig } = project.manifest;
-	const hair = behaviorOf(itemAnimationSlot(project.manifest, original)) === 'hair';
+	const slot = itemAnimationSlot(project.manifest, original);
 	const baseLayer = project.manifest.items.find(({ id }) => id === rig.baseItem)!.layers[0];
 	const coverage: CellKey[] = [];
 	const images = new Map<Sha256, Img>();
@@ -266,9 +266,12 @@ export async function editedItem(
 					? splitFgBg(
 							image,
 							compatibleBase,
-							hair
-								? neckY(rig, `${source.clip}/${direction}/${source.cell}`, frame.y - rig.pivot.y)
-								: undefined
+							splitFront(
+								slot,
+								rig,
+								`${source.clip}/${direction}/${source.cell}`,
+								frame.y - rig.pivot.y
+							)
 						)
 					: { fg: image, bg: compatibleBase };
 		for (const layer of layers) {

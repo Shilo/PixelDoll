@@ -1132,15 +1132,12 @@
 			"hiddenItems": {
 				"other": "已隐藏 {count} 件装备：缺少{move} / {direction}的帧"
 			},
-			"equippedHidden": {
-				"other": "已隐藏 {count} 件装备（缺少帧）"
-			},
 			"itemLoading": "{item}正在加载：{directions}",
 			"legsAxial": "从正面和背面看时，双腿都会保持可见。",
 			"legsPose": "此姿势无法隐藏腿部。",
-			"legsUnavailable": "无法隐藏腿部。请打开坐骑设置。",
-			"mountViewMissing": "开放式鞍座没有「{direction}」朝向的视图，已隐藏坐骑。",
-			"mountHeight": "使用开放式鞍座时，角色站立高度必须在 8 到 256 像素之间。"
+			"legsUnavailable": "无法隐藏腿部",
+			"mountViewMissing": "坐骑已隐藏：没有「{direction}」朝向的视图",
+			"mountHeight": "坐骑需要 8–256 像素高的角色"
 		}
 	},
 	"zoomControls": {
@@ -3068,6 +3065,7 @@
 		"selectAll": "全选",
 		"clearSelection": "清除选择",
 		"edit": "编辑",
+		"select": "选择…",
 		"selected": "已选 {n} 项",
 		"trash": "移到废纸篓…",
 		"restore": "可在“设置 → 废纸篓”中恢复所选内容。",
@@ -3410,9 +3408,9 @@
 		"unified": {
 			"title": "图像编辑器",
 			"enlarge": "放大",
-			"edit": "编辑",
-			"openBody": "编辑基础身体帧",
-			"openItem": "编辑装备帧",
+			"open": "编辑图像…",
+			"demoLocked": "要更改演示的图像，请先制作可编辑副本",
+			"standingLocked": "站立是参考姿势，无法在此更改",
 			"alignItem": "调整对齐",
 			"editJoints": "编辑关节",
 			"importAndEdit": "导入并编辑",
@@ -4031,7 +4029,7 @@
 		"withShortcut": "{action}（{key}）",
 		"spaceKey": "空格",
 		"jumpKeysSide": "空格、W 或 ↑",
-		"noAttack": "尚未设置攻击。请打开游玩模式设置。",
+		"noAttack": "尚未设置攻击",
 		"noAttackDirection": "{move}缺少{direction}帧。",
 		"hintTopDown": "按住鼠标或用 WASD 移动",
 		"hintSide": "按住鼠标或用 A/D 移动，W 跳跃",

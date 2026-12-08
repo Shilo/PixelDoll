@@ -1743,6 +1743,8 @@ test('character directions can be mirrored and unlinked on import and after savi
 		// its window.
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			'View and edit…',
+			// This test character has no editable frames, so the row says why it is unavailable.
+			/^Edit image…/,
 			'Make copy with new look…',
 			'Rename…',
 			'Download ZIP',
@@ -3045,8 +3047,8 @@ test('Character details opens measured animation joints without a Standing measu
 	const character = page.locator('dialog.character-window[open]');
 	await openItemSection(character, 'Frame & directions');
 	await expect(character.getByRole('button', { name: 'Edit standing joints' })).toHaveCount(0);
-	await expect(character.getByRole('button', { name: 'Edit body frames', exact: true })).toHaveText(
-		'Edit body frames'
+	await expect(character.getByRole('button', { name: 'Edit image…', exact: true })).toHaveText(
+		'Edit image…'
 	);
 	const trigger = character.getByRole('button', { name: 'Edit joints', exact: true });
 	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
@@ -3098,7 +3100,7 @@ test('Character details opens measured animation joints without a Standing measu
 		Object.assign(state.ui, { anim: 'walk', details: other, sheet: 'details' });
 	});
 	await character.getByRole('button', { name: /^More options for .* facing South$/ }).click();
-	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Edit image…', exact: true }).click();
 	await expect(editor.getByRole('combobox', { name: 'Facing' })).toBeVisible();
 	expect(
 		await editor.evaluate(async (node) => {
@@ -5093,6 +5095,17 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 		.getByRole('tabpanel', { name: 'States', exact: true })
 		.getByRole('button', { name: /^Ready stance/ });
 	await expect(pendingRow).toContainText('Ready to review');
+	// Like a saved State, the result waiting for review shows its view in the row.
+	await expect
+		.poll(() =>
+			pendingRow.locator('.move-thumb canvas').evaluate((canvas: HTMLCanvasElement) =>
+				canvas
+					.getContext('2d')!
+					.getImageData(0, 0, canvas.width, canvas.height)
+					.data.some((value, index) => index % 4 === 3 && value > 0)
+			)
+		)
+		.toBe(true);
 	await pendingRow.click();
 	const stateReview = page.getByRole('dialog', { name: 'Ready stance', exact: true });
 	await expect(stateReview.getByText('Review Ready stance before saving.')).toBeVisible();

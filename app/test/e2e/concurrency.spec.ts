@@ -321,7 +321,7 @@ test('a stop from a second tab says PixelLab did not confirm it when the running
 	expect(errors).toEqual([]);
 });
 
-test('a follower tab lists the move another tab is running in Moves, read-only', async ({
+test('a follower tab lists the move another tab is running in Moves, read-only, and shows its outcome', async ({
 	page,
 	context
 }) => {
@@ -341,24 +341,35 @@ test('a follower tab lists the move another tab is running in Moves, read-only',
 	const follower = await followerTab(page, context);
 	// Let the leading tab finish its startup resumes before writing a record it would otherwise resume.
 	await page.waitForTimeout(1000);
+	const projectId = await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+		return state.copyDemo();
+	});
+	await follower.evaluate(async (id) => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+		await state.refreshProjects();
+		await state.openProject(id);
+	}, projectId);
 	// The stored record the leading tab writes while a move runs; writing it makes no PixelLab calls.
-	await page.evaluate(async () => {
+	await page.evaluate(async (projectId) => {
 		const dbPath = '/src/lib/store/db.ts';
 		const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
 		await db.put('projects', 'studio-move', {
 			id: 'studio-move',
 			spec: { id: 'spin', frames: 4, items: [], seed: 987654 },
-			projectId: 'fixture:s2',
+			projectId,
 			status: 'running',
 			requestText: db.REQUEST_TEXT,
 			queued: [
 				{
-					projectId: 'fixture:s2',
+					projectId,
 					spec: { id: 'jump', frames: 4, items: ['helmet'], itemsOnly: true, seed: 987655 }
 				}
 			]
 		});
-	});
+	}, projectId);
 	await equipmentMode(follower, 'Moves');
 	const rows = follower.locator('.move-list .move-row');
 	await expect(rows.filter({ hasText: 'Spin' })).toContainText('Running in another tab', {
@@ -367,13 +378,21 @@ test('a follower tab lists the move another tab is running in Moves, read-only',
 	await expect(rows.filter({ hasText: 'Jump' })).toContainText('Queued in another tab');
 	await expect(rows.filter({ hasText: 'Spin' })).toHaveCSS('pointer-events', 'none');
 	await expect(follower.getByRole('dialog', { name: 'New move', exact: true })).toHaveCount(0);
-	// The stored record finishing clears the follower's rows; it never starts or queues anything here.
-	await page.evaluate(async () => {
+	// The leading tab saves the finished move for review on the character and clears the stored record. The follower
+	// re-reads the character and shows the review; it never starts or queues anything here.
+	await page.evaluate(async (projectId) => {
 		const dbPath = '/src/lib/store/db.ts';
 		const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
+		await db.update<Record<string, unknown>>('projects', projectId, (record) => ({
+			...record,
+			moveReviews: { spin: { spec: { id: 'spin', frames: 4, items: [], seed: 987654 } } }
+		}));
 		await db.del('projects', 'studio-move');
+	}, projectId);
+	await expect(rows.filter({ hasText: 'Spin' })).toContainText('Review move', {
+		timeout: 10_000
 	});
-	await expect(rows.filter({ hasText: 'Spin' })).toHaveCount(0, { timeout: 10_000 });
+	await expect(rows.filter({ hasText: 'Running in another tab' })).toHaveCount(0);
 	await expect(rows.filter({ hasText: 'Jump' })).toHaveCount(0);
 	expect(requests).toEqual([]);
 });

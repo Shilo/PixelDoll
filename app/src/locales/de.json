@@ -1163,16 +1163,12 @@
 				"one": "{count} Gegenstand ausgeblendet: Frames für {move} / {direction} fehlen",
 				"other": "{count} Gegenstände ausgeblendet: Frames für {move} / {direction} fehlen"
 			},
-			"equippedHidden": {
-				"one": "{count} Gegenstand ausgeblendet (fehlende Frames)",
-				"other": "{count} Gegenstände ausgeblendet (fehlende Frames)"
-			},
 			"itemLoading": "{item} lädt: {directions}",
 			"legsAxial": "In der Vorder- und Rückansicht bleiben beide Beine sichtbar.",
 			"legsPose": "Für diese Pose können die Beine nicht ausgeblendet werden.",
-			"legsUnavailable": "Beine können nicht ausgeblendet werden. Öffne die Reittier-Einstellungen.",
-			"mountViewMissing": "Für den offenen Sattel fehlt die Ansicht für {direction}. Das Reittier wird ausgeblendet.",
-			"mountHeight": "Für den offenen Sattel muss die Figur im Stehen 8 bis 256 px groß sein."
+			"legsUnavailable": "Beine ausblenden nicht möglich",
+			"mountViewMissing": "Reittier ausgeblendet: keine Ansicht für {direction}",
+			"mountHeight": "Reittier braucht eine 8–256 px große Figur"
 		}
 	},
 	"zoomControls": {
@@ -3151,6 +3147,7 @@
 		"selectAll": "Alle auswählen",
 		"clearSelection": "Auswahl aufheben",
 		"edit": "Bearbeiten",
+		"select": "Auswählen…",
 		"selected": "{n} ausgewählt",
 		"trash": "Papierkorb…",
 		"restore": "Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
@@ -3496,9 +3493,9 @@
 		"unified": {
 			"title": "Bildeditor",
 			"enlarge": "Vergrößern",
-			"edit": "Bearbeiten",
-			"openBody": "Körperframes bearbeiten",
-			"openItem": "Gegenstandsframes bearbeiten",
+			"open": "Bild bearbeiten…",
+			"demoLocked": "Erstelle eine bearbeitbare Kopie, um die Grafik der Demo zu ändern",
+			"standingLocked": "Die Standpose ist die Referenzpose und kann hier nicht geändert werden",
 			"alignItem": "Ausrichtung anpassen",
 			"editJoints": "Gelenke bearbeiten",
 			"importAndEdit": "Importieren und bearbeiten",
@@ -4143,7 +4140,7 @@
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Leertaste",
 		"jumpKeysSide": "Leertaste, W oder ↑",
-		"noAttack": "Kein Angriff gewählt. Öffne die Einstellungen für den Spielmodus.",
+		"noAttack": "Kein Angriff gewählt",
 		"noAttackDirection": "Keine {direction}-Frames für {move}.",
 		"hintTopDown": "Bewegen mit WASD oder gehaltener Maustaste",
 		"hintSide": "Bewegen mit A/D oder gehaltener Maustaste, Springen mit W",

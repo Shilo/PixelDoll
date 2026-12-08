@@ -803,7 +803,7 @@ async function launchWalkEditor(page: Page) {
 		await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
 	}
-	const edit = details.getByRole('button', { name: 'Edit body frames', exact: true });
+	const edit = details.getByRole('button', { name: 'Edit image…', exact: true });
 	if (!(await edit.isVisible()))
 		await details.getByRole('heading', { name: 'Frames & quality', exact: true }).click();
 	await edit.click();

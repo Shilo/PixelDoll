@@ -1132,15 +1132,12 @@
 			"hiddenItems": {
 				"other": "装備{count}個を非表示：{move}／{direction}のフレーム不足"
 			},
-			"equippedHidden": {
-				"other": "{count}個のアイテムを非表示（フレーム不足）"
-			},
 			"itemLoading": "{item}を読み込み中：{directions}",
 			"legsAxial": "正面と背面のビューでは両脚が表示されたままです。",
 			"legsPose": "このポーズでは脚を隠せません。",
-			"legsUnavailable": "脚を隠せません。乗り物の設定を開いてください。",
-			"mountViewMissing": "オープンサドルに{direction}向きの画像がないため、乗り物を非表示にします。",
-			"mountHeight": "オープンサドルを使うには、キャラクターが立った状態で8～256 pxの高さが必要です。"
+			"legsUnavailable": "脚を隠せません",
+			"mountViewMissing": "乗り物を非表示：{direction}向きの画像なし",
+			"mountHeight": "乗り物には高さ8～256 pxのキャラクターが必要です"
 		}
 	},
 	"zoomControls": {
@@ -3068,6 +3065,7 @@
 		"selectAll": "すべて選択",
 		"clearSelection": "選択を解除",
 		"edit": "編集",
+		"select": "選択…",
 		"selected": "{n} 件を選択中",
 		"trash": "ゴミ箱へ…",
 		"restore": "設定 → ゴミ箱から復元できます。",
@@ -3410,9 +3408,9 @@
 		"unified": {
 			"title": "画像エディター",
 			"enlarge": "拡大",
-			"edit": "編集",
-			"openBody": "素体のフレームを編集",
-			"openItem": "アイテムのフレームを編集",
+			"open": "画像を編集…",
+			"demoLocked": "デモの画像を変えるには編集できるコピーを作成してください",
+			"standingLocked": "立ちポーズは基準のポーズなので、ここでは変更できません",
 			"alignItem": "位置合わせを調整",
 			"editJoints": "関節を編集",
 			"importAndEdit": "インポートして編集",
@@ -4031,7 +4029,7 @@
 		"withShortcut": "{action}（{key}）",
 		"spaceKey": "スペース",
 		"jumpKeysSide": "スペース、W、↑",
-		"noAttack": "攻撃が未設定です。プレイモードの設定を開いてください。",
+		"noAttack": "攻撃が未設定です",
 		"noAttackDirection": "{move}の{direction}フレームがありません。",
 		"hintTopDown": "WASDまたはクリック長押しで移動",
 		"hintSide": "A/Dまたはクリック長押しで移動、Wでジャンプ",

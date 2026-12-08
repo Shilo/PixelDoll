@@ -1132,15 +1132,12 @@
 			"hiddenItems": {
 				"other": "아이템 {count}개 숨김: {move} / {direction} 프레임이 없어요"
 			},
-			"equippedHidden": {
-				"other": "아이템 {count}개 숨김 (프레임 부족)"
-			},
 			"itemLoading": "{item} 불러오는 중: {directions}",
 			"legsAxial": "앞모습과 뒷모습에서는 두 다리가 모두 보여요.",
 			"legsPose": "이 포즈에서는 다리를 가릴 수 없어요.",
-			"legsUnavailable": "다리를 가릴 수 없어요. 탈것 설정을 열어 주세요.",
-			"mountViewMissing": "개방형 안장에 해당 방향({direction})의 이미지가 없어 탈것이 표시되지 않아요.",
-			"mountHeight": "개방형 안장을 사용하려면 캐릭터가 서 있을 때 높이가 8~256px여야 해요."
+			"legsUnavailable": "다리 숨기기를 사용할 수 없어요",
+			"mountViewMissing": "탈것 숨김: {direction} 방향 이미지 없음",
+			"mountHeight": "탈것에는 키 8~256px 캐릭터가 필요해요"
 		}
 	},
 	"zoomControls": {
@@ -3068,6 +3065,7 @@
 		"selectAll": "모두 선택",
 		"clearSelection": "선택 해제",
 		"edit": "편집",
+		"select": "선택…",
 		"selected": "{n}개 선택",
 		"trash": "휴지통으로…",
 		"restore": "설정 → 휴지통에서 선택 항목을 복원할 수 있어요.",
@@ -3410,9 +3408,9 @@
 		"unified": {
 			"title": "이미지 편집기",
 			"enlarge": "확대",
-			"edit": "편집",
-			"openBody": "기본 몸체 프레임 편집",
-			"openItem": "아이템 프레임 편집",
+			"open": "이미지 편집…",
+			"demoLocked": "데모 이미지를 바꾸려면 편집 가능한 사본을 만드세요",
+			"standingLocked": "서 있기는 기준 포즈라 여기서 바꿀 수 없어요",
 			"alignItem": "정렬 조정",
 			"editJoints": "관절 편집",
 			"importAndEdit": "가져와서 편집",
@@ -4031,7 +4029,7 @@
 		"withShortcut": "{action}({key})",
 		"spaceKey": "스페이스",
 		"jumpKeysSide": "스페이스, W 또는 ↑",
-		"noAttack": "공격이 설정되지 않았어요. 플레이 모드 설정을 여세요.",
+		"noAttack": "공격이 설정되지 않았어요",
 		"noAttackDirection": "{move}에 {direction} 프레임이 없어요.",
 		"hintTopDown": "WASD 또는 클릭을 길게 눌러 이동",
 		"hintSide": "A/D 또는 클릭을 길게 눌러 이동, W로 점프",

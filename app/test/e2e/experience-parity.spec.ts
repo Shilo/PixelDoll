@@ -802,9 +802,7 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.doc.rev++;
 	});
 	const notice = page.locator('.toast');
-	const coverageNote = page
-		.locator('.world-live-note')
-		.filter({ hasText: '1 item hidden (missing frames)' });
+	const coverageNote = page.locator('.live-toast').filter({ hasText: /1 item hidden: missing / });
 	const desktop = page.viewportSize()!;
 	for (const mode of ['Side-scroller', 'Top-down']) {
 		await page.setViewportSize(mode === 'Side-scroller' ? { width: 568, height: 320 } : desktop);
@@ -848,35 +846,34 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 	await expect(notice).toHaveCount(0);
 });
 
-test('live view notices stay above the phone panel without moving it', async ({ page }, info) => {
+test('live views show a character error in the app toast, not the stage toasts', async ({
+	page
+}, info) => {
 	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(dev);
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await page.locator('.customize-action').click();
 	const panel = page.locator('.sheet-layout .equipment-rail');
-	const error = page.getByRole('alert').filter({ hasText: 'Could not open this character.' });
+	const text = 'Could not open this character.';
+	const error = page.locator('.toast').filter({ hasText: text });
+	const setError = (value: string) =>
+		page.evaluate(async (value) => {
+			const path = '/src/studio/state.svelte.ts';
+			const { doc } = await import(path);
+			doc.error = value;
+		}, value);
 	for (const mode of ['Top-down', 'Side-scroller']) {
 		await modes(page).getByRole('button', { name: mode, exact: true }).click();
 		const before = await panel.boundingBox();
 		expect(before).not.toBeNull();
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts';
-			const { doc } = await import(path);
-			doc.error = 'Could not open this character. '.repeat(8);
-		});
+		await setError(text);
 		await expect(error).toBeVisible();
-		const box = (await error.boundingBox())!;
-		expect(box.x).toBe(16);
-		expect(box.y + box.height).toBeLessThan(before!.y);
+		await expect(page.locator('.live-toast').filter({ hasText: text })).toHaveCount(0);
 		expect(await panel.boundingBox()).toEqual(before);
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts';
-			const { doc } = await import(path);
-			doc.error = '';
-		});
+		await error.getByRole('button', { name: 'Dismiss notification' }).click();
 		await expect(error).toHaveCount(0);
-		expect(await panel.boundingBox()).toEqual(before);
+		await setError('');
 	}
 });
 
@@ -1257,6 +1254,12 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await closeMount();
 	await page.getByRole('button', { name: 'Face north', exact: true }).click();
 	await expect(page.locator('.world-notes')).toContainText('Leg hiding unavailable');
+	// Live play shows it as a toast like any other, without buttons.
+	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	const legToast = page.locator('.live-toast', { hasText: 'Leg hiding unavailable' });
+	await expect(legToast).toBeVisible();
+	await expect(legToast.getByRole('button')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();
 	await legMode('None').check();
 	await closeMount();
@@ -1951,7 +1954,7 @@ test('resizing stops held live input without teleporting, while a view change re
 	await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
 });
 
-test('a held keyboard walk continues through a click on a control and while a menu or sheet is open', async ({
+test('movement keys steer through clicks on controls, from focused controls and under a menu or sheet', async ({
 	page
 }) => {
 	await landing(page);
@@ -2028,6 +2031,43 @@ test('a held keyboard walk continues through a click on a control and while a me
 	await expect.poll(x).toBeLessThan(underSheet - 10);
 	await page.keyboard.up('a');
 	await stopped();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
+	// Standing still, a clicked control keeps focus, and movement keys on it steer, even a tab list's arrows.
+	const wardrobe = page
+		.getByRole('tablist', { name: 'Customization panels' })
+		.getByRole('tab', { name: 'Wardrobe', exact: true });
+	await wardrobe.click();
+	await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+	await expect(wardrobe).toBeFocused();
+	await page.keyboard.down('ArrowRight');
+	const clicked = await x();
+	await expect.poll(x).toBeGreaterThan(clicked + 10);
+	await page.keyboard.up('ArrowRight');
+	await stopped();
+	await expect(wardrobe).toBeFocused();
+	await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+	// A control the keyboard focused keeps focus, and movement keys still steer.
+	const exportButton = page.getByRole('button', { name: 'Export', exact: true });
+	await exportButton.focus();
+	await page.keyboard.down('a');
+	const focused = await x();
+	await expect.poll(x).toBeLessThan(focused - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await expect(exportButton).toBeFocused();
+	// The game's keys come first: Space jumps and Shift sprints instead of acting on the focused button.
+	await page.keyboard.down('Space');
+	await expect
+		.poll(async () => Number(await world(page).getAttribute('data-jump')))
+		.toBeGreaterThan(0);
+	await page.keyboard.up('Space');
+	await page.keyboard.down('Shift');
+	await expect(world(page)).toHaveAttribute('data-sprint', 'true');
+	await page.keyboard.up('Shift');
+	await expect(world(page)).toHaveAttribute('data-sprint', '');
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
+	await expect(exportButton).toBeFocused();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({
@@ -4208,7 +4248,7 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	await customize(page);
 	const tabs = page.getByRole('tablist', { name: 'Customization panels' });
 	const equipped = page.locator('.equipped-section');
-	const equippedHeading = equipped.getByRole('heading', { name: 'Equipped', exact: true });
+	const equippedTab = equipped.getByRole('tab', { name: 'Equipped', exact: true });
 	const equippedMore = equipped.getByRole('button', { name: 'More actions for Equipped' });
 	const slotGrid = equipped.getByRole('list', { name: 'Equipped', exact: true });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
@@ -4221,7 +4261,6 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await views.getByRole('button', { name: view, exact: true }).click();
 		await expect(moves).toHaveAttribute('aria-disabled', 'true');
 		await expect(states).toHaveAttribute('aria-disabled', 'true');
-		await expect(tryOn).toHaveCount(0);
 		await expect(moves).toHaveAccessibleDescription(/Moves are picked in Preview/);
 		const box = (await moves.boundingBox())!;
 		expect(Math.abs(box.x - before.x) + Math.abs(box.width - before.width)).toBeLessThan(1);
@@ -4229,18 +4268,21 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await moves.click({ force: true });
 		await expect(moves).toHaveAttribute('aria-selected', 'false');
 		await expect(page.locator('.toast')).toContainText('Moves are picked in Preview');
-		// Arrow keys (which select) skip it.
+		// Arrow keys (which select) skip it. The tab list keeps its arrows when the keyboard focused it; after a click in a
+		// live view they steer the character.
 		const outfits = tabs.getByRole('tab', { name: 'Outfits', exact: true });
-		await outfits.click();
+		await outfits.focus();
 		await page.keyboard.press('ArrowRight');
 		await expect(tabs.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
-		// Revealing the live Equipped actions leaves the title and first row in place.
+		// Wardrobe keeps the same Equipped and Try on header in every view.
+		await expect(tryOn).toBeVisible();
+		// Revealing the Equipped actions leaves the tabs and first row in place.
 		await page.mouse.move(0, 0);
 		await expect(equippedMore).toHaveCSS('pointer-events', 'none');
-		const resting = [await equippedHeading.boundingBox(), await slotGrid.boundingBox()];
-		await equippedHeading.hover();
+		const resting = [await equippedTab.boundingBox(), await slotGrid.boundingBox()];
+		await equippedTab.hover();
 		await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
-		expect([await equippedHeading.boundingBox(), await slotGrid.boundingBox()]).toEqual(resting);
+		expect([await equippedTab.boundingBox(), await slotGrid.boundingBox()]).toEqual(resting);
 
 		// Tab still reaches it, so keyboard and screen reader users get its reason, and arrows step on from it without
 		// selecting it.
@@ -4901,8 +4943,10 @@ test.describe('customization panel on compact touch screens', () => {
 			});
 			await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
 			await expect(rail).toBeVisible();
-			// A downward pull from the tab row closes it and gives its height back to the stage.
-			await drag({ x, y }, { x, y: y + 90 });
+			// A downward pull past a third of the sheet closes it and gives its height back to the stage. Pulls in these
+			// tests go past a third, as a slow release would, so they never rely on the harness delivering a fling.
+			const past = (await rail.boundingBox())!.height / 3 + 24;
+			await drag({ x, y }, { x, y: y + past });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			expect((await stage.boundingBox())!.height).toBeGreaterThan(before.height);
@@ -4916,7 +4960,7 @@ test.describe('customization panel on compact touch screens', () => {
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
-				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + 90 }
+				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + past }
 			);
 			await expect(rail).toBeHidden();
 			// A finger on the live stage belongs to the joystick: dragging it never closes the panel.
@@ -4965,12 +5009,25 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 	await expect(rail).toBeVisible();
 	await pull(row.x + 30, 0, 90);
 	await expect(rail).toBeVisible();
-	// A pull right closes it, and its own click never selects the tab under the release.
+	// The panel follows a held pull, and a slow release short of half its width springs back without a tab click.
 	const colors = rail.getByRole('tab', { name: 'Colors' });
 	const colorsBox = (await colors.boundingBox())!;
+	const railX = (await rail.boundingBox())!.x;
 	await page.mouse.move(colorsBox.x + 8, y);
 	await page.mouse.down();
-	await page.mouse.move(colorsBox.x + 78, y, { steps: 4 });
+	// It tracks the pointer from the 8px slop on, without a jump.
+	await page.mouse.move(colorsBox.x + 96, y, { steps: 8 });
+	await expect.poll(async () => (await rail.boundingBox())!.x).toBeCloseTo(railX + 80, 0);
+	await page.waitForTimeout(200);
+	await page.mouse.up();
+	await expect.poll(async () => (await rail.boundingBox())!.x).toBeCloseTo(railX, 0);
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(colors).toHaveAttribute('aria-selected', 'false');
+	// A pull right past a third of the panel closes it, and its own click never selects the tab under the release.
+	const past = (await rail.boundingBox())!.width / 3 + 24;
+	await page.mouse.move(colorsBox.x + 8, y);
+	await page.mouse.down();
+	await page.mouse.move(colorsBox.x + 8 + past, y, { steps: 4 });
 	await page.mouse.up();
 	await expect(rail).toBeHidden();
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -4995,7 +5052,7 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 	const statesBox = (await states.boundingBox())!;
 	await page.mouse.move(statesBox.x + statesBox.width - 10, y);
 	await page.mouse.down();
-	await page.mouse.move(statesBox.x + statesBox.width - 70, y, { steps: 4 });
+	await page.mouse.move(statesBox.x + statesBox.width - 10 - past, y, { steps: 4 });
 	await page.mouse.up();
 	await expect(rail).toBeHidden();
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -5041,7 +5098,9 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			// Right dock: a leftward pull leaves it open, a rightward pull closes it.
 			await drag({ x: row.x + 30, y }, { x: row.x - 60, y });
 			await expect(rail).toBeVisible();
-			await drag({ x: row.x + 30, y }, { x: row.x + 130, y });
+			// Closing pulls go past a third of the panel, so they never rely on the harness delivering a fling.
+			const past = (await rail.boundingBox())!.width / 3 + 24;
+			await drag({ x: row.x + 30, y }, { x: row.x + 30 + past, y });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			// Left dock: the mirror image.
@@ -5058,7 +5117,7 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			y = row.y + row.height / 2;
 			await drag({ x: row.x + row.width - 30, y }, { x: row.x + row.width + 60, y });
 			await expect(rail).toBeVisible();
-			await drag({ x: row.x + row.width - 10, y }, { x: row.x + row.width - 70, y });
+			await drag({ x: row.x + row.width - 10, y }, { x: row.x + row.width - 10 - past, y });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			// Portrait keeps the sheet, whatever the dock setting, and still pulls down.
@@ -5068,7 +5127,10 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
-				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + 90 }
+				{
+					x: grip.x + grip.width / 2,
+					y: grip.y + grip.height / 2 + (await rail.boundingBox())!.height / 3 + 24
+				}
 			);
 			await expect(rail).toBeHidden();
 		} finally {
@@ -6007,7 +6069,9 @@ test.describe('live views actions', () => {
 		await modes(page).getByRole('button', { name: 'Top-down', exact: true }).click();
 		const host = world(page);
 		await expect(host).toBeFocused();
-		await expect(page.locator('.world-hint')).toHaveText('WASD or hold click to move');
+		await expect(
+			page.locator('.live-toast').getByText('WASD or hold click to move', { exact: true })
+		).toBeVisible();
 		const bar = page.getByRole('group', { name: 'Game actions', exact: true });
 		const jump = bar.getByRole('button', { name: 'Jump', exact: true });
 		const mount = bar.getByRole('button', { name: 'Mount', exact: true });

@@ -1,0 +1,33 @@
+{
+	"headline": "Équipement plus malin, imports élargis, exports simplifiés",
+	"intro": "Vos personnages gèrent désormais davantage d’animations avec l’équipement qu’ils portent déjà, et de nouveaux outils vous aident à importer vos créations PixelLab et à les envoyer dans votre jeu.",
+	"highlights": [
+		{
+			"title": "L’équipement suit les articulations dans les images manquantes",
+			"text": "Les objets sans images pour une animation, un État ou une direction peuvent désormais suivre l’articulation de leur emplacement au lieu de disparaître. Les cheveux suivent la tête par défaut, et les objets tenus restent entiers pendant leur balancement."
+		},
+		{
+			"title": "Attaque et Saut sans animations propres",
+			"text": "En mode Jeu, Attaque et Saut utilisent désormais vos animations Course, Marche ou Attente, afin que les personnages sans animations spécifiques puissent aussi frapper et sauter."
+		},
+		{
+			"title": "Importer des personnages PixelLab avec leur équipement",
+			"text": "Importer depuis PixelLab récupère désormais l’équipement de chaque État, y compris les calques de poupée à habiller, et place les objets sur votre personnage afin que les animations et les États restent intacts."
+		},
+		{
+			"title": "Essayer avec des objets tenus",
+			"text": "Les nouveaux modèles peuvent désormais proposer les emplacements Main principale, Main secondaire et des emplacements personnalisés, pour essayer armes et boucliers sur votre personnage."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Le déplacement au clavier continue de fonctionner pendant qu’une feuille, un menu ou une boîte de dialogue est ouvert."
+		},
+		{
+			"text": "Les réglages du mode Jeu indiquent désormais ce qu’Automatique lit réellement pour chaque action."
+		},
+		{
+			"text": "Un personnage restauré reçoit un nouvel ID d’export lorsqu’un autre personnage possède déjà le sien."
+		}
+	]
+}
