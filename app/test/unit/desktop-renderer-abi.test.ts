@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { fenceDesktopPageReload, selectDesktopRendererAbi } from '../../src/desktop/native.ts';
 import { startDesktop } from '../../src/desktop/start.ts';
 import { desktopDispatcherFailure } from '../../src/desktop/studioWork.ts';
+import { SERVER_METHODS } from '../../src/studio/automation/serverMethods.ts';
 
 vi.mock('../../src/desktop/approvals.ts', () => ({ installApprovals: () => () => {} }));
 vi.mock('../../src/desktop/downloadFeedback.ts', () => ({
@@ -134,6 +135,59 @@ it('answers a protocol method the shell passes on with a JSON-RPC reply', async 
 	expect(replies[0]).toEqual({
 		id: '7',
 		value: { error: { code: -32601, message: 'prompts/list' } }
+	});
+});
+
+it('tells a protocol method which AI app asks, in which protocol and profile', async () => {
+	const replies: unknown[] = [];
+	let polls = 0;
+	const invoke = vi.fn(async (command: string, args?: unknown) => {
+		if (command === 'desktop_build') return supportedBuild;
+		if (command === 'desktop_reply') return void replies.push(args);
+		if (command !== 'desktop_next') return undefined;
+		return polls++
+			? new Promise(() => {})
+			: {
+					id: '8',
+					session: 's',
+					name: '',
+					method: 'test/context',
+					arguments: { params: { a: 1 }, protocolVersion: '2026-07-28' },
+					// The broker names the AI app here for a method; `client_name` follows a tool's policy and is absent.
+					input: {
+						modes: [],
+						client: 'Fixture App',
+						profile: 'compact',
+						protocolVersion: '2026-07-28'
+					}
+				};
+	});
+	SERVER_METHODS['test/context'] = (params, { client, profile, protocolVersion, session }) => ({
+		params,
+		client,
+		profile,
+		protocolVersion,
+		session
+	});
+	try {
+		vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
+		vi.stubGlobal('addEventListener', vi.fn());
+		startDesktop();
+		await vi.waitFor(() => expect(replies).toHaveLength(1));
+	} finally {
+		delete SERVER_METHODS['test/context'];
+	}
+	expect(replies[0]).toEqual({
+		id: '8',
+		value: {
+			result: {
+				params: { a: 1 },
+				client: 'Fixture App',
+				profile: 'compact',
+				protocolVersion: '2026-07-28',
+				session: 's'
+			}
+		}
 	});
 });
 

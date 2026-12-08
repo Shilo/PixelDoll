@@ -48,7 +48,7 @@ async function respond(call: Call, signal: AbortSignal) {
 		const value = await answerMethod(call.method, (call.arguments ?? {}) as MethodArguments, {
 			session: call.session,
 			signal,
-			...(call.client_name !== undefined && { client: call.client_name }),
+			...(call.input?.client !== undefined && { client: call.input.client }),
 			...(call.input?.profile !== undefined && { profile: call.input.profile })
 		});
 		if (!signal.aborted) await invoke('desktop_reply', { id: call.id, value });

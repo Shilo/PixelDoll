@@ -28,6 +28,8 @@ export interface CallInput {
 	/** The tools this AI app lists, which the broker resolves from Settings, the launch argument and the app's name
 	 *  against the profiles this catalog defines. */
 	profile?: string;
+	/** The MCP protocol version this AI app speaks, for example `2025-06-18`. */
+	protocolVersion?: string;
 }
 
 export interface HostCall {

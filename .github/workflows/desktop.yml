@@ -43,6 +43,9 @@ jobs:
         working-directory: desktop
       - run: cargo test --locked --manifest-path desktop/mcp/Cargo.toml
       - run: cargo test --locked --manifest-path desktop/registration/Cargo.toml
+      - name: Keep the site's tool names out of the shell
+        run: npx vitest run test/unit/desktop-shell-names.test.ts
+        working-directory: app
       - name: Build isolated desktop pair
         run: npm run build:isolated -- --no-bundle
         working-directory: desktop
