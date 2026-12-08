@@ -69,3 +69,31 @@ test("a key PixelLab rejects in the editor refreshes PixelDoll's key state", asy
 	options.onActivity?.({ type: 'error', code: 'auth' } as never);
 	expect(mocks.refreshBalance).toHaveBeenCalledOnce();
 });
+
+test("Generate's Sign in settles when withKey declines, is already connected, or once Connect closes", async () => {
+	const { signInWith } = await import('../../src/studio/editorAi.ts');
+	// Edit recovery, a publishing move, a low tier or another tab leading: withKey returns without Connect.
+	await signInWith(
+		() => {},
+		() => false,
+		() => expect.fail('Connect never opened')
+	);
+	await signInWith(
+		(fn) => fn(),
+		() => false,
+		() => expect.fail('Connect never opened')
+	);
+
+	let close: (() => void) | undefined;
+	let settled = false;
+	const pending = signInWith(
+		() => {},
+		() => true,
+		(done) => (close = done)
+	).then(() => (settled = true));
+	await Promise.resolve();
+	expect(settled).toBe(false);
+	close!();
+	await pending;
+	expect(settled).toBe(true);
+});

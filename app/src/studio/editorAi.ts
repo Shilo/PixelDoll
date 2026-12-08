@@ -7,6 +7,23 @@ import { t } from 'svelte-whisper';
 import { app, refreshBalance } from '../lib/app.svelte.ts';
 import { API_BASE } from '../lib/pixellab/client.ts';
 
+/**
+ * Generate's Sign in through PixelDoll's `withKey`. It settles once Connect closes (`untilClosed`), or at once when
+ * Connect didn't open: already connected, or `withKey` declined (edit recovery, a publishing move, a tier too low,
+ * another tab leading). Pixiful then looks for the key again, so it never waits on a sheet that isn't there.
+ */
+export function signInWith(
+	withKey: (fn: () => void) => void,
+	connectOpen: () => boolean,
+	untilClosed: (done: () => void) => void
+): Promise<void> {
+	return new Promise((done) => {
+		withKey(done);
+		if (connectOpen()) untilClosed(done);
+		else done();
+	});
+}
+
 /** `signIn` opens PixelDoll's Connect sheet and settles when it closes, connected or not. */
 export function editorAi(signIn: () => Promise<void>): AiEditorOption {
 	return {

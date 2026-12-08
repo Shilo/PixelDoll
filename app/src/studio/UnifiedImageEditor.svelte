@@ -51,7 +51,7 @@
 		ui,
 		withKey
 	} from './state.svelte.ts';
-	import { editorAi } from './editorAi.ts';
+	import { editorAi, signInWith } from './editorAi.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { claimSheetExit } from './sheetExit.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
@@ -348,10 +348,11 @@
 		connectClosed = undefined;
 	});
 	const connectForEditor = () =>
-		new Promise<void>((done) => {
-			withKey(done); // already connected: settles at once
-			if (ui.sheet === 'connect') connectClosed = done;
-		});
+		signInWith(
+			withKey,
+			() => ui.sheet === 'connect',
+			(done) => (connectClosed = done)
+		);
 
 	$effect(() => {
 		if (!editorController || loading || error) return;
