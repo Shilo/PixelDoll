@@ -5656,8 +5656,17 @@ export async function mirrorElsewhereMove() {
 		console.error('move mirror', error); // keep the last mirror; a later read tries again
 		return;
 	}
-	if (read === elsewhereRead) elsewhereMove.current = mirroredMove(raw);
+	if (read !== elsewhereRead) return;
+	const before = elsewhereMove.current,
+		next = mirroredMove(raw);
+	elsewhereMove.current = next;
+	// The leading tab saved the move's outcome (a new move, its items, a review or a partial save) to the character. It
+	// announces that, but a leading tab on an older release does not: re-read it, or the move vanishes here until reopened.
+	if (before?.projectId.startsWith('rig-') && (!next || mirroredRun(next) !== mirroredRun(before)))
+		libraryChangedHere([before.projectId]);
 }
+const mirroredRun = (move: ElsewhereMove) =>
+	`${move.projectId}/${move.spec.id}/${move.spec.activityScope ?? move.spec.seed}`;
 queue.subscribe((s) => {
 	characterJobsPending = !queue.idle();
 	characterJobsInOtherTab = s.role === 'follower';
@@ -7778,6 +7787,7 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		moving.qualityDirs = result.qualityDirs ?? [];
 		moving.done = true;
 		await storeMove(null); // the next waiting move replaces this record in one write, so a reload between moves keeps the queue
+		notifyLibraryChanged(projectId); // other tabs showing this character re-read its new move, items or review
 		if (!current()) return;
 		if (result.moveReview) {
 			const id = result.moveReview;
@@ -7863,6 +7873,7 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				(e.translation.key === 'create.errors.partialPoseSaved' ||
 					e.translation.key === 'create.errors.partialSavedRetry')
 			) {
+				notifyLibraryChanged(projectId);
 				if (viewing(projectId)) await openProject(projectId, { quiet: true });
 				else await syncStoredProject(projectId);
 			}
