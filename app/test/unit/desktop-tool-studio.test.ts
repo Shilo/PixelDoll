@@ -2732,10 +2732,9 @@ test('render_frames stowed puts held items away and names what a stowed view hid
 test('render_frames refuses stowed where Studio never shows held items put away', async () => {
 	const { signal } = new AbortController();
 	await stowedDemo();
-	for (const extra of [{ review: true }, { mounted: true }])
-		await expect(
-			callTool('render_frames', { characterId: doc.id, stowed: true, ...extra }, signal)
-		).rejects.toThrow('omit review and mounted');
+	await expect(
+		callTool('render_frames', { characterId: doc.id, stowed: true, review: true }, signal)
+	).rejects.toThrow('omit review');
 	// Stow is independent of combat: an attack keeps held items put away, in Play and here.
 	const attack = await callTool(
 		'render_frames',

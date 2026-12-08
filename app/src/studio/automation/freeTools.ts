@@ -1163,8 +1163,8 @@ export const freeTools: Record<string, ToolHandler> = {
 		if (args.mounted === true && (args.playRole !== undefined || args.frames !== undefined))
 			throw new AgentError('mounted shows the first step on the mount: omit playRole and frames.');
 		const stowed = args.stowed === true;
-		if (stowed && (args.review === true || args.mounted === true))
-			throw new AgentError('stowed shows saved frames off the mount: omit review and mounted.');
+		if (stowed && args.review === true)
+			throw new AgentError('stowed shows saved frames: omit review.');
 		if (args.review === true) return renderReview(args, signal);
 		const c = await look(args.characterId, signal),
 			p = c.project;
@@ -1241,8 +1241,24 @@ export const freeTools: Record<string, ToolHandler> = {
 		const scale = Number(args.scale ?? 4),
 			imageIndex = args.imageIndex as number | undefined;
 		const playTools = await import('./playTools.ts');
-		if (args.mounted === true)
-			return playTools.renderMounted(c.id, p, outfit, dirs, scale, imageIndex);
+		if (args.mounted === true) {
+			const ride = await playTools.renderMounted(c.id, p, outfit, dirs, scale, imageIndex, stowed);
+			if (!stowed) return ride;
+			// What Stow hides on the mount, by the Riding pose's clip and the facing each direction draws.
+			const view = stowView(followView(p)),
+				byClip = new Map<string, DirectionName[]>();
+			for (const rider of ride.data.mounted as { clipId?: string; drawnFacing?: DirectionName }[])
+				if (rider.clipId && rider.drawnFacing)
+					byClip.set(rider.clipId, [...(byClip.get(rider.clipId) ?? []), rider.drawnFacing]);
+			const put = [...byClip].flatMap(([clipId, facings]) => {
+				const clip = view.manifest.rig.animations.find(({ id }) => id === clipId);
+				return clip ? stowHidden(view, outfit, clip.id, facings, [clip.frames[0]?.cell ?? 0]) : [];
+			});
+			return {
+				...ride,
+				data: { ...ride.data, ...(put.length && { stowHidden: put as Json }) }
+			};
+		}
 		// A Play action's clip may be made from another clip's frames, as Play and exports make it.
 		const play =
 			args.playRole === undefined

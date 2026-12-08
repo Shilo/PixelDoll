@@ -16,8 +16,10 @@ export function showMount(show: boolean) {
 	applyRiderPose();
 }
 
-/** The Stow toggle (R, the Stow buttons and the hidden-items notice's Take out); a refused save still applies here.
- *  Attacking never changes it. */
+/** The Stow toggle (R, the Stow buttons, the hidden-items notice's Take out and set_view); a refused save still applies
+ *  here, and a toast says so. Attacking never changes it. Returns whether the browser saved it. */
 export function setStowed(on: boolean) {
-	if (!setStowedPreference(on)) toast(message('settings.stowNotSaved'), { tone: 'warning' });
+	const saved = setStowedPreference(on);
+	if (!saved) toast(message('settings.stowNotSaved'), { tone: 'warning' });
+	return saved;
 }

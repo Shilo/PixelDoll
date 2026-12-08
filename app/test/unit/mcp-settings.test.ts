@@ -33,7 +33,8 @@ const s = vi.hoisted(() => ({
 	showFrame: vi.fn(),
 	customize: vi.fn(),
 	setMode: vi.fn((mode: string) => (s.experience.mode = mode)),
-	setStowed: vi.fn((on: boolean) => (s.experience.stowed = on)),
+	stowSaved: true,
+	setStowed: vi.fn((on: boolean) => ((s.experience.stowed = on), s.stowSaved)),
 	resetSettings: vi.fn(async () => [] as string[]),
 	saveCreation: vi.fn(() => true),
 	saveExport: vi.fn(),
@@ -100,7 +101,6 @@ vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: s.experience,
 	customize: s.customize,
 	setMode: s.setMode,
-	setStowed: s.setStowed,
 	sharedZoom: (_screen: string, fit: number) => ({ min: 1, max: 4 * fit })
 }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({
@@ -142,7 +142,10 @@ vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({
 	resetSuggestionLists: s.resetSuggestionLists,
 	updateSuggestions: s.updateSuggestions
 }));
-vi.mock('../../src/studio/mountPreview.ts', () => ({ applyRiderPose: vi.fn() }));
+vi.mock('../../src/studio/mountPreview.ts', () => ({
+	applyRiderPose: vi.fn(),
+	setStowed: s.setStowed
+}));
 vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
 	openSettings: s.openSettings,
 	openSettingsAccount: s.openSettingsAccount
@@ -494,7 +497,15 @@ test('set_view shows a frame of the open character in Preview', async () => {
 	const away = await call('set_view', { characterId: 'rig-a', stowed: true });
 	expect(s.setStowed).toHaveBeenCalledExactlyOnceWith(true);
 	expect(away.data).toMatchObject({ stowed: true });
-	s.experience.stowed = false;
+	expect(away.data).not.toHaveProperty('stowNotSaved');
+	// Stow is a saved preference: a browser that refuses the save still applies it, and the answer says so.
+	s.stowSaved = false;
+	const unsaved = await call('set_view', { characterId: 'rig-a', stowed: false });
+	expect(unsaved.data).toMatchObject({
+		stowed: false,
+		stowNotSaved: expect.stringContaining('could not save')
+	});
+	s.stowSaved = true;
 });
 
 test('get_problem_report lists the problems Studio showed a Report button for', async () => {
@@ -572,4 +583,9 @@ test('render_frames mounted shows each facing on the test mount', async () => {
 	});
 	expect(images).toHaveLength(1);
 	expect(images[0].page.rows[0].cells.every((cell) => cell.covered)).toBe(true);
+	expect(data).not.toHaveProperty('stowed');
+	// With Stow, the rider keeps the seat and the sheet says held items are put away.
+	const away = await renderMounted('fixture:s2', fixture, outfit, ['south'], 2, undefined, true);
+	expect(away.data).toMatchObject({ stowed: true, mounted: [{ direction: 'south' }] });
+	expect(away.images[0].label).toContain('(stowed)');
 });

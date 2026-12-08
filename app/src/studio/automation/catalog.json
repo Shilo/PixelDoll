@@ -378,6 +378,10 @@
 					"type": "boolean",
 					"description": "Ride the test mount."
 				},
+				"stowed": {
+					"type": "boolean",
+					"description": "Play with held items stowed."
+				},
 				"steps": {
 					"type": "array",
 					"minItems": 1,
@@ -6043,7 +6047,7 @@
 				},
 				"stowed": {
 					"type": "boolean",
-					"description": "Stow on or off (Studio's Stow, R): held items show put away on the back. It stays as set."
+					"description": "Stow on or off (Studio's Stow, R): held items show put away on the back. Saved: it stays across characters and reloads."
 				},
 				"zoom": {
 					"type": ["number", "null"],
