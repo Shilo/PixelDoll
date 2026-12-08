@@ -590,25 +590,70 @@ fn is_own_page(url: &str) -> bool {
 
 const OMITTED_CONTENT: &str = "PixelDoll left out part of this result that this desktop app cannot show. Update PixelDoll to see it.";
 
-fn decode_result(value: serde_json::Value) -> Result<CallToolResult, BridgeError> {
-    let mut result: CallToolResult =
-        serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
-    // Only Studio's supported result content crosses the boundary. The renderer cannot attach protocol metadata or
-    // resource links to a reply. A kind this shell does not pass becomes a note, so a newer site never fails the call.
-    for content in &mut result.content {
-        match content {
-            ContentBlock::Text(text) => {
-                text.meta = None;
-                text.annotations = None;
-            }
-            ContentBlock::Image(image) if image.mime_type == "image/png" => {
-                image.meta = None;
-                image.annotations = None;
-            }
-            _ => *content = ContentBlock::text(OMITTED_CONTENT),
+/// Whether a `_meta` key belongs to the protocol itself: its prefix (the part before the slash) has a label
+/// `modelcontextprotocol` or `mcp`. Studio's replies never carry those, because they steer protocol features (a
+/// related task, a negotiated version) this server does not run for the page.
+fn reserved_meta_key(key: &str) -> bool {
+    key.split_once('/').is_some_and(|(prefix, _)| {
+        prefix.split('.').any(|label| {
+            label.eq_ignore_ascii_case("modelcontextprotocol") || label.eq_ignore_ascii_case("mcp")
+        })
+    })
+}
+
+/// Keeps the site's own `_meta` entries and removes the protocol's, and a `_meta` that is not an object.
+fn own_meta(fields: &mut serde_json::Map<String, serde_json::Value>) {
+    let keep = match fields.get_mut("_meta") {
+        None => return,
+        Some(serde_json::Value::Object(meta)) => {
+            meta.retain(|key, _| !reserved_meta_key(key));
+            !meta.is_empty()
+        }
+        Some(_) => false,
+    };
+    if !keep {
+        fields.remove("_meta");
+    }
+}
+
+/// One block of a result, as the SDK reads it. Every kind the protocol defines passes with the site's annotations and
+/// `_meta`. A block whose annotations the SDK cannot read passes without them. A kind this binary does not know
+/// becomes a note, so a newer site never fails the call.
+fn decode_block(mut block: serde_json::Value) -> ContentBlock {
+    if let Some(fields) = block.as_object_mut() {
+        own_meta(fields);
+        if let Some(resource) = fields
+            .get_mut("resource")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            own_meta(resource);
         }
     }
-    result.meta = None;
+    if let Ok(content) = serde_json::from_value(block.clone()) {
+        return content;
+    }
+    if let Some(fields) = block.as_object_mut() {
+        fields.remove("annotations");
+        fields.remove("_meta");
+    }
+    serde_json::from_value(block).unwrap_or_else(|_| ContentBlock::text(OMITTED_CONTENT))
+}
+
+fn decode_result(mut value: serde_json::Value) -> Result<CallToolResult, BridgeError> {
+    // The website decides what a result holds; the shell checks only its shape. Each block is read on its own, so one
+    // this binary cannot read costs that block and not the call.
+    let fields = value.as_object_mut().ok_or(BridgeError::InvalidMessage)?;
+    own_meta(fields);
+    // A reply that reached here is complete, whatever a newer site calls it.
+    fields.remove("resultType");
+    let blocks = match fields.insert("content".to_owned(), serde_json::Value::Array(Vec::new())) {
+        None => Vec::new(),
+        Some(serde_json::Value::Array(blocks)) => blocks,
+        Some(_) => return Err(BridgeError::InvalidMessage),
+    };
+    let mut result: CallToolResult =
+        serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
+    result.content = blocks.into_iter().map(decode_block).collect();
     result.result_type = Some(ResultType::COMPLETE);
     Ok(result)
 }
@@ -1581,33 +1626,67 @@ mod tests {
     }
 
     #[test]
-    fn preserves_native_image_content() {
-        let image = json!({"type":"image","data":"AA==","mimeType":"image/png"});
+    fn a_result_passes_every_kind_of_content_the_site_sends() {
+        // Every kind the protocol defines crosses as the site wrote it, with its annotations and its own `_meta`.
+        let blocks = json!([
+            {"type":"text","text":"data","annotations":{"audience":["user"],"priority":1.0},"_meta":{"pixeldoll/kind":"note"}},
+            {"type":"image","data":"AA==","mimeType":"image/png"},
+            {"type":"image","data":"AA==","mimeType":"image/webp"},
+            {"type":"audio","data":"AA==","mimeType":"audio/wav"},
+            {"type":"resource_link","uri":"https://pixeldoll.app/x","name":"x"},
+            {"type":"resource","resource":{"uri":"pixeldoll://sheet","mimeType":"application/json","text":"{}"}},
+        ]);
         let value = json!({
-            "_meta": {"grant": "localFiles"},
-            "content":[{"_meta": {"grant": "localFiles"}, "annotations": {"priority": 1}, "type":"text","text":"data"}, image],
+            "_meta": {"pixeldoll/trace": "t1", "io.modelcontextprotocol/related-task": {"taskId": "x"}},
+            "structuredContent": {"ok": true},
+            "fieldFromNextYear": 1,
+            "content": blocks,
         });
         let result = serde_json::to_value(decode_result(value).unwrap()).unwrap();
-        assert_eq!(result["content"][0], json!({"type":"text","text":"data"}));
-        assert_eq!(result["content"][1], image);
-        assert!(result.get("_meta").is_none());
+        assert_eq!(result["content"], blocks);
+        assert_eq!(result["structuredContent"], json!({"ok": true}));
+        // The protocol's own `_meta` keys are not the page's to set.
+        assert_eq!(result["_meta"], json!({"pixeldoll/trace": "t1"}));
         assert_eq!(result["resultType"], "complete");
-        assert!(matches!(
-            decode_result(json!({"content": 0})),
-            Err(BridgeError::InvalidMessage)
-        ));
-        // Content this shell does not pass never crosses: it becomes a note instead of failing the call.
-        let unsupported = serde_json::to_value(
+
+        // A reply with no content at all is an empty result.
+        let empty = serde_json::to_value(decode_result(json!({})).unwrap()).unwrap();
+        assert_eq!(empty["content"], json!([]));
+        for unreadable in [json!({"content": 0}), json!([]), json!("text"), json!(null)] {
+            assert!(matches!(
+                decode_result(unreadable),
+                Err(BridgeError::InvalidMessage)
+            ));
+        }
+
+        // A block this binary cannot read costs that block, never the call or the blocks beside it.
+        let mixed = serde_json::to_value(
             decode_result(json!({"content":[
-                {"type":"image","data":"AA==","mimeType":"image/svg+xml"},
-                {"type":"resource_link","uri":"https://example.com/x","name":"x"}
+                {"type":"video_from_next_year","data":"AA=="},
+                {"type":"text"},
+                7,
+                {"type":"text","text":"kept","annotations":{"priority":"high"},"_meta":"odd"},
+                {"type":"text","text":"reserved","_meta":{"dev.mcp/x":1,"MCP.dev/y":2,"io.modelcontextprotocol.api/z":3}},
+                {"type":"resource","resource":{"uri":"pixeldoll://a","text":"a","_meta":{"mcp.dev/x":1,"site/k":2}}},
             ]}))
             .unwrap(),
         )
         .unwrap();
-        for block in unsupported["content"].as_array().unwrap() {
-            assert_eq!(block, &json!({"type":"text","text":OMITTED_CONTENT}));
-        }
+        let note = json!({"type":"text","text":OMITTED_CONTENT});
+        assert_eq!(
+            mixed["content"],
+            json!([
+                note,
+                note,
+                note,
+                {"type":"text","text":"kept"},
+                {"type":"text","text":"reserved"},
+                {"type":"resource","resource":{"uri":"pixeldoll://a","text":"a","_meta":{"site/k":2}}},
+            ])
+        );
+        assert!(!reserved_meta_key("pixeldoll/mcp"));
+        assert!(!reserved_meta_key("mcp"));
+        assert!(!reserved_meta_key("anthropic/alwaysLoad"));
     }
 }
 
