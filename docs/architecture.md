@@ -365,7 +365,11 @@ move to fg, so armor wider than the body no longer covers the outer edge of stra
 hidden px in east and north went to 0; south keeps 16 px of back hair between arm and torso, 4 to 5 px from the strand, behind the
 armor). Farther hair, such as a back mass beside the shoulders, stays bg, so pauldrons, collars, beards and an upright staff still
 cover it. Short hair that ends above the neck keeps the plain split, and the demo fixture (no stored keypoints) is unchanged. Hair
-items saved before 2026-11-07 keep their stored split until a move is regenerated. Compose and export as built in M4/M5:
+items saved before 2026-11-07 keep their stored split until a move is regenerated. Held items (any `held` slot): every
+piece of the item with a pixel on the body moves to fg whole, its off-body pixels included, because the back layer draws under
+every worn layer and trousers, robes or armor wider than the body cut a bat or blade drawn across the legs (2026-12-07); pieces
+with no pixel on the body (drawn behind it or beside it) stay bg. Try on looks are split again on every read; held items saved
+before 2026-12-07 keep their stored split until a move is regenerated. Compose and export as built in M4/M5:
 draw list by resolved z (cell > anim > dir overrides), ties by slot order, bg before fg, item id. Export: manifest-spec §5–§6.
 
 ### 4.7 Streaming, worn drafts and optional review [D26]
