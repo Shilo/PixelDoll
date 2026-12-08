@@ -13959,6 +13959,20 @@ test('move review gates item selection and shows live estimates without spending
 	await expect(review).toBeVisible();
 	await review.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'Moves');
+	// Like a saved move, the move waiting for review shows its frames in the row.
+	await expect
+		.poll(() =>
+			page
+				.getByRole('button', { name: /Walk Review move/ })
+				.locator('.move-thumb canvas')
+				.evaluate((canvas: HTMLCanvasElement) =>
+					canvas
+						.getContext('2d')!
+						.getImageData(0, 0, canvas.width, canvas.height)
+						.data.some((value, index) => index % 4 === 3 && value > 0)
+				)
+		)
+		.toBe(true);
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
 	await review.getByText('Quality notes', { exact: true }).click();
 	await expect(review.getByText(/silhouette bottom differs up to 4 px/)).toBeVisible();

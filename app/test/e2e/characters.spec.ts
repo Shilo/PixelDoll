@@ -5095,6 +5095,17 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 		.getByRole('tabpanel', { name: 'States', exact: true })
 		.getByRole('button', { name: /^Ready stance/ });
 	await expect(pendingRow).toContainText('Ready to review');
+	// Like a saved State, the result waiting for review shows its view in the row.
+	await expect
+		.poll(() =>
+			pendingRow.locator('.move-thumb canvas').evaluate((canvas: HTMLCanvasElement) =>
+				canvas
+					.getContext('2d')!
+					.getImageData(0, 0, canvas.width, canvas.height)
+					.data.some((value, index) => index % 4 === 3 && value > 0)
+			)
+		)
+		.toBe(true);
 	await pendingRow.click();
 	const stateReview = page.getByRole('dialog', { name: 'Ready stance', exact: true });
 	await expect(stateReview.getByText('Review Ready stance before saving.')).toBeVisible();
