@@ -1313,8 +1313,6 @@
 					/** The walking facing; the legs follow its clock while it lasts. */
 					travel: Presentation['direction'];
 					backward: boolean;
-					/** The whole body walks (an attack made from the walk), with no attack layered above. */
-					whole: boolean;
 					cell: number;
 					waist: number;
 			  }
@@ -1797,7 +1795,7 @@
 					);
 				}
 				experience.presentation = p.kind;
-				let cell = fitting
+				const cell = fitting
 					? 'cell' in fitting
 						? fitting.cell
 						: 0
@@ -1823,16 +1821,14 @@
 								)
 							: 'no-action';
 					// Attacking away from the travel walks backward under the swing (actionGait). An attack made from the
-					// walk's own frames has no upper body to layer: backing away, the whole body walks backward instead.
-					let gait =
+					// walk's own frames splits the same way: its upper body swings at the attack's pace over the walking legs.
+					const gait =
 						!fallback && loco && clock && p.direction ? actionGait(a!, loco, p.direction) : null;
-					if (swing?.derived && !gait?.backward) gait = null;
-					attackLayerFallback = fallback ?? (swing?.derived ? 'derived' : gait ? '' : 'direction');
+					attackLayerFallback = fallback ?? (gait ? '' : 'direction');
 					attackLower =
 						gait && loco && clock
 							? {
 									...gait,
-									whole: !!swing?.derived,
 									travel: loco.direction,
 									cell: gaitCell(gait.pose, clock, gait.backward),
 									waist: layering.waist
@@ -1847,11 +1843,7 @@
 					clock
 				)
 					attackLower.cell = gaitCell(attackLower.pose, clock, attackLower.backward);
-				if (attackLower?.whole) {
-					p = attackLower.pose;
-					cell = attackLower.cell;
-				}
-				const lower = attackLower?.whole ? undefined : attackLower;
+				const lower = attackLower;
 				const nextKey = JSON.stringify([
 					p.kind,
 					p.clip,

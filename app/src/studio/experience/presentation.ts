@@ -762,11 +762,11 @@ export function liveActionFallback(
 	walk: Presentation,
 	action: Presentation,
 	walkClip: string,
-	/** The action is made from the walk's own frames, so there is no separate upper body to layer. */
-	derived = false
+	/** No clip plays the action in that facing: the body holds one pose, with nothing to swing above the legs. */
+	held = false
 ) {
 	if (!enabled) return 'disabled';
-	if (derived) return 'derived';
+	if (held) return 'held';
 	if (mounted) return 'mounted';
 	if (!grounded) return 'airborne';
 	if (!walk.moving || !walk.clip || walk.clip !== walkClip || walk.kind !== 'animation')
