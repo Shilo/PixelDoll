@@ -35,31 +35,15 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
 /// features, so a shell never stops working because the site changed. The number stays only as an emergency brake.
 pub const RENDERER_ABI: u32 = 1;
 
-/// What this shell can do beyond the frozen ABI, as the page reads it from `desktop_build`. A tool whose policy
-/// `requires` a feature missing here is refused, so a restriction a newer site adds fails closed on this shell.
-pub const RENDERER_FEATURES: &[&str] = &[
-    "reload-fence",
-    "spending-policy",
-    "hosted-ai-settings",
-    "native-locale",
-    "agent-export-folder",
-    "agent-export-replay",
-    "agent-import-folder",
-    "agent-backup-folder",
-    "agent-export-media",
-    "agent-backup-archive",
-    "oauth-deep-link",
-    "agent-elicitation",
-    "agent-key-page",
-    "native-project-folder",
-    "agent-answer-routes",
-    "live-tool-catalog",
-    "tool-policy-2",
-    // A tool policy may name the features it needs; this shell refuses a tool that needs one it lacks.
-    "tool-requires",
-    // tools/list sends the site's own definitions, so a field this shell does not know still reaches AI apps.
-    "site-tool-fields",
-];
+/// What this shell can do beyond renderer ABI 1, as the page reads it from `desktop_build`. Empty in the first release:
+/// everything it does is ABI 1. A later shell adds a name here for each new native ability, and the site offers what
+/// depends on it only to shells that list it. A tool whose policy `requires` a feature missing here is refused, so a
+/// restriction a newer site adds fails closed on this shell.
+#[cfg(not(test))]
+pub const RENDERER_FEATURES: &[&str] = &[];
+/// The unit tests need one feature this shell has.
+#[cfg(test)]
+pub const RENDERER_FEATURES: &[&str] = &["a-feature-of-this-shell"];
 
 #[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
 #[serde(rename_all = "snake_case")]

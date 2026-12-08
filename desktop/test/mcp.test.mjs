@@ -358,8 +358,8 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 		{ rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
 		{ rendererAbiMin: 1, rendererAbiMax: 1 }
 	);
-	for (const feature of ['reload-fence', 'spending-policy', 'hosted-ai-settings', 'native-locale'])
-		assert(build.rendererFeatures.includes(feature), feature);
+	// The first release lists no feature beyond renderer ABI 1.
+	assert.deepEqual(build.rendererFeatures, []);
 	await assert.rejects(studio.invoke('desktop_set_locale', { locale: 'invalid' }), /invalid/);
 	await studio.invoke('desktop_set_locale', { locale: 'en' });
 	assert.equal(await studio.invoke('desktop_enabled'), false);

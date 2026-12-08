@@ -38,8 +38,7 @@ it('refuses to reload when the shell did not supply a page generation', async ()
 it('fences an update in the hosted settings shell even if the MCP broker could not start', async () => {
 	const invoke = vi.fn().mockResolvedValueOnce({
 		brokerAvailable: false,
-		rendererGeneration: '4',
-		rendererFeatures: ['reload-fence', 'hosted-ai-settings']
+		rendererGeneration: '4'
 	});
 	vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
 

@@ -2751,8 +2751,6 @@ mod tests {
             listed(&catalog, &named("full"), false),
             ["plain", "supported", "nothing_needed"]
         );
-        // The shell announces the feature that makes `requires` safe to rely on.
-        assert!(crate::RENDERER_FEATURES.contains(&"tool-requires"));
     }
 
     #[test]
