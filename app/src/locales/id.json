@@ -1122,10 +1122,10 @@
 				"other": "{count} item disembunyikan: bingkai {move} tidak lengkap"
 			},
 			"noMoveNothing": "Gerakan {move} belum ada.",
-			"noMoveStill": "{move} belum ada. Menampilkan pose diam.",
+			"noMoveStill": "{move} belum ada. Menampilkan {fallback}.",
 			"noMovePlays": "{move} belum ada. Memutar {fallback}.",
 			"noFramesNothing": "Tidak ada bingkai {direction} untuk {move}.",
-			"noFramesStill": "Tidak ada bingkai {direction} untuk {move}. Menampilkan pose diam.",
+			"noFramesStill": "Tidak ada bingkai {direction} untuk {move}. Menampilkan {fallback}.",
 			"noFramesPlays": "Tidak ada bingkai {direction} untuk {move}. Memutar {fallback}.",
 			"noFramesFaces": "Tidak ada bingkai {direction} untuk {move}. Menghadap {fallback}.",
 			"undeclaredDirection": "Arah ini belum ditetapkan untuk karakter ini",

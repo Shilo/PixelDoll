@@ -1152,10 +1152,10 @@
 				"other": "{count} items hidden: missing {move} frames"
 			},
 			"noMoveNothing": "No {move} move.",
-			"noMoveStill": "No {move} move. Showing a still pose.",
+			"noMoveStill": "No {move} move. Showing {fallback}.",
 			"noMovePlays": "No {move} move. Playing {fallback}.",
 			"noFramesNothing": "No {direction} frames for {move}.",
-			"noFramesStill": "No {direction} frames for {move}. Showing a still pose.",
+			"noFramesStill": "No {direction} frames for {move}. Showing {fallback}.",
 			"noFramesPlays": "No {direction} frames for {move}. Playing {fallback}.",
 			"noFramesFaces": "No {direction} frames for {move}. Facing {fallback}.",
 			"undeclaredDirection": "This facing is not declared by the character",

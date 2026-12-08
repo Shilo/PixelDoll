@@ -827,7 +827,7 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.toast('Could not save your work.', { tone: 'danger' });
 	});
 	await expect(notice.getByRole('alert')).toContainText('Could not save your work.');
-	// The demo has no Idle or stored rest image, so stopping uses a still pose.
+	// The demo has no Idle or stored rest image, so stopping shows Standing.
 	await expect(world(page)).toHaveAttribute('data-presentation', 'still');
 	await notice.getByRole('button', { name: 'Dismiss notification' }).click();
 	await expect(notice.locator('[data-tone]')).toHaveAttribute('data-tone', 'warning');

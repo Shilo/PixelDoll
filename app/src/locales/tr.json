@@ -1152,10 +1152,10 @@
 				"other": "{count} eşya gizli: {move} kareleri eksik"
 			},
 			"noMoveNothing": "{move} hareketi yok.",
-			"noMoveStill": "{move} yok. Sabit poz gösteriliyor.",
+			"noMoveStill": "{move} yok. {fallback} gösteriliyor.",
 			"noMovePlays": "{move} yok. {fallback} oynatılıyor.",
 			"noFramesNothing": "{move} için {direction} karesi yok.",
-			"noFramesStill": "{move} için {direction} karesi yok. Sabit poz gösteriliyor.",
+			"noFramesStill": "{move} için {direction} karesi yok. {fallback} gösteriliyor.",
 			"noFramesPlays": "{move} için {direction} karesi yok. {fallback} oynatılıyor.",
 			"noFramesFaces": "{move} için {direction} karesi yok. Yön {fallback}.",
 			"undeclaredDirection": "Bu yön karakter için tanımlanmamış",
