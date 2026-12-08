@@ -1410,7 +1410,9 @@ export async function selfTest() {
 			'db addCharacters writes records and blobs together'
 		);
 		await Promise.all([del('projects', taken), del('projects', added)]);
-		const name = `Jórge ${crypto.randomUUID()}`.slice(0, 34);
+		// A fixed word ends the name: a trailing number is a suffix the next alias replaces, so a random UUID group of only
+		// digits would make the second alias jorge_…_2 instead of first_2.
+		const name = `Jórge ${crypto.randomUUID().slice(0, 23)} copy`;
 		await Promise.all(
 			[taken, added].map((id) => putCharacter(id, { id, manifest: { name } }, new Map()))
 		);
