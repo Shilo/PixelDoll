@@ -7,6 +7,28 @@ import { makeImg, type Img } from '../image/png.ts';
  *  within 3 px of the strand, the south hair seen between arm and torso 4 to 5 px away), scaled with the cell, at least 2. */
 export const strandEdge = (w: number) => Math.max(2, Math.round((w * 3) / 80));
 
+/** A held item's two halves on one canvas with every piece that has a front pixel whole in front: its back pixels move to the
+ *  front, so worn gear between the halves cannot cut it (splitFgBg `'held'`). Pieces join through the 8 neighbors, as in
+ *  `components`. Returns new images, or null when no piece spans both halves. */
+export function frontHeldPieces(fg: Img | null, bg: Img): { fg: Img; bg: Img } | null {
+	if (!fg || fg.w !== bg.w || fg.h !== bg.h) return null;
+	const { w, h } = bg,
+		item = new Uint8Array(w * h);
+	for (let p = 0; p < item.length; p++) item[p] = fg.data[p * 4 + 3] || bg.data[p * 4 + 3] ? 1 : 0;
+	let front: Img | undefined, back: Img | undefined;
+	for (const piece of components(item, w, h)) {
+		if (!piece.some((p) => fg.data[p * 4 + 3]) || !piece.some((p) => bg.data[p * 4 + 3])) continue;
+		front ??= { ...fg, data: new Uint8ClampedArray(fg.data) };
+		back ??= { ...bg, data: new Uint8ClampedArray(bg.data) };
+		for (const p of piece)
+			if (back.data[p * 4 + 3] && !front.data[p * 4 + 3]) {
+				front.data.set(back.data.subarray(p * 4, p * 4 + 4), p * 4);
+				back.data.fill(0, p * 4, p * 4 + 4);
+			}
+	}
+	return front && back ? { fg: front, bg: back } : null;
+}
+
 /** `front`: a held item (`'held'`) or hair (a pixel-edge y, the neck), else plain: fg = layer on the base, bg = the rest.
  *
  *  Held: every piece of the item that crosses the body in front stays whole in fg, off-body pixels included. A held item's
@@ -29,19 +51,7 @@ export function splitFgBg(layer: Img, base: Img, front?: number | 'held'): { fg:
 		if (layer.data[i + 3]) (base.data[i + 3] ? fg : bg).data.set(layer.data.subarray(i, i + 4), i);
 	if (front == null) return { fg, bg };
 	const { w, h } = layer;
-	if (front === 'held') {
-		const item = new Uint8Array(w * h);
-		for (let p = 0; p < item.length; p++) item[p] = layer.data[p * 4 + 3] ? 1 : 0;
-		for (const piece of components(item, w, h)) {
-			if (!piece.some((p) => fg.data[p * 4 + 3])) continue;
-			for (const p of piece)
-				if (bg.data[p * 4 + 3]) {
-					fg.data.set(bg.data.subarray(p * 4, p * 4 + 4), p * 4);
-					bg.data.fill(0, p * 4, p * 4 + 4);
-				}
-		}
-		return { fg, bg };
-	}
+	if (front === 'held') return frontHeldPieces(fg, bg) ?? { fg, bg };
 	const frontBelow = front,
 		r = strandEdge(w),
 		on = new Uint8Array(w * h),

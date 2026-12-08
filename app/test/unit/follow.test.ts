@@ -374,11 +374,138 @@ test('a followed held item stays whole where its back pixels swing over the body
 	const view = followView(p);
 	const frame = composeCell(view, { main_hand: 'sword' }, 'walk', 'south', 1);
 	for (const x of [23, 24, 25, 26, 27, 28]) expect(px(frame, x, 38)).toEqual(BLADE);
+	// The blade is one piece with the guard, so none of it stays behind for gear between the layers to cut.
 	const followed = view.manifest.items[1];
-	const behind = layerCell(view, followed.layers[1], 'walk', 'south', 1).image!;
-	expect(opaque(behind)).toEqual(['23,38', '24,38', '25,38']);
-	// Standing itself is unchanged.
-	expect(layerCell(view, followed.layers[1], DEFAULT_MOVE, 'south', 0).image).toBe(back);
+	const [ahead, behind] = followed.layers.map(
+		(layer) => layerCell(view, layer, 'walk', 'south', 1).image!
+	);
+	expect(opaque(ahead)).toHaveLength(9);
+	expect(opaque(behind)).toEqual([]);
+});
+
+test('held art saved with the earlier split draws each piece that crosses the body whole in front, in every facing', async () => {
+	// Saved split: the guard over the body in front, the blade beside it behind; a separate tip (x 10, not touching the
+	// guard) was drawn behind the body and stays behind.
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 26, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 6, 1, BLADE);
+	fill(back, 10, 36, 2, 1, BLADE);
+	const p = split(front, back, { follow: 'off' });
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	for (const dir of ['south', 'east', 'west'] as const) {
+		expect(opaque(layerCell(view, fg, DEFAULT_MOVE, dir, 0).image!)).toHaveLength(9);
+		expect(opaque(layerCell(view, bg, DEFAULT_MOVE, dir, 0).image!)).toHaveLength(2);
+	}
+	expect(opaque(layerCell(view, bg, DEFAULT_MOVE, 'south', 0).image!)).toEqual(['10,36', '11,36']);
+	// The stored project is untouched, and exports bake the same pixels with content hashes.
+	expect(p.manifest.items[1].layers[1].cells![DEFAULT_MOVE]!.south![0]).toBe(h('k'));
+	const exported = await materializeFollow(p);
+	expect(exported.manifest.items[1].layers[0].cells![DEFAULT_MOVE]!.south![0]).toMatch(/^sha256:/);
+	expect(composeCell(exported, { main_hand: 'sword' }, DEFAULT_MOVE, 'south', 0).data).toEqual(
+		composeCell(view, { main_hand: 'sword' }, DEFAULT_MOVE, 'south', 0).data
+	);
+});
+
+test('a held frame that still holds a Fix frames edit keeps the split the user drew', () => {
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 26, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(front, back, { follow: 'off' });
+	p.manifest.items[1].frameEdits = [
+		{
+			version: 'frames-v1',
+			id: 'edit',
+			anim: DEFAULT_MOVE,
+			frames: [
+				{
+					dir: 'south',
+					cell: 0,
+					layers: [
+						{ id: 'main', before: null, after: h('f') },
+						{ id: 'bg', before: null, after: h('k') }
+					],
+					cut: { before: null, after: null }
+				}
+			]
+		}
+	];
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(opaque(layerCell(view, bg, DEFAULT_MOVE, 'south', 0).image!)).toHaveLength(6);
+	expect(opaque(layerCell(view, fg, DEFAULT_MOVE, 'east', 0).image!)).toHaveLength(9);
+});
+
+test('an edit that leaves the back half unchanged does not keep the old split', () => {
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 26, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(front, back, { follow: 'off' });
+	// Fix frames records every layer with a row; this one only touched the front.
+	p.manifest.items[1].frameEdits = [
+		{
+			version: 'frames-v1',
+			id: 'edit',
+			anim: DEFAULT_MOVE,
+			frames: [
+				{
+					dir: 'south',
+					cell: 0,
+					layers: [
+						{ id: 'main', before: h('e'), after: h('f') },
+						{ id: 'bg', before: h('k'), after: h('k') }
+					],
+					cut: { before: null, after: null }
+				}
+			]
+		}
+	];
+	const view = followView(p);
+	expect(
+		opaque(layerCell(view, view.manifest.items[1].layers[0], DEFAULT_MOVE, 'south', 0).image!)
+	).toHaveLength(9);
+});
+
+test('a mirrored facing with its own row in only one half keeps its pixels', () => {
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 26, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(front, back, { follow: 'off' });
+	// West mirrors east; its front has an own row (the guard alone) while its back reads east's.
+	const own = makeImg(64, 64);
+	fill(own, 35, 36, 3, 1, GUARD);
+	p.images.set(h('w'), own);
+	p.manifest.items[1].layers[0].cells![DEFAULT_MOVE]!.west = [h('w')];
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(opaque(layerCell(view, bg, DEFAULT_MOVE, 'west', 0).image!)).toHaveLength(6);
+	expect(opaque(layerCell(view, fg, DEFAULT_MOVE, 'west', 0).image!)).toHaveLength(3);
+});
+
+test('held art already split with whole pieces is its own view, so nothing is copied', () => {
+	// The guard sits over the body in front; a separate blade end (x 20 to 22) was drawn behind the body.
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 26, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 3, 1, BLADE);
+	const p = split(front, back, { follow: 'off' });
+	expect(followView(p)).toBe(p);
+});
+
+test('a held cell whose artwork is missing stays missing', () => {
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 26, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(front, back, { follow: 'off' });
+	p.images.delete(h('k'));
+	const view = followView(p);
+	const bg = view.manifest.items[1].layers[1];
+	expect(layerCell(view, bg, DEFAULT_MOVE, 'south', 0).valid).toBe(false);
 });
 
 test('front pixels of a followed held item stay in front even where they leave the body', () => {
@@ -459,8 +586,9 @@ test('nothing is promoted where the back layer already draws above the body', ()
 
 test('only body layers drawn between the item layers pull back pixels forward', () => {
 	// The body also has a back layer (z 0, under the item's back layer) reaching x 20 to 25: the blade already covers it.
+	// The blade lands on x 20 to 22 in frame 1, over that back layer only.
 	const back = makeImg(64, 64);
-	fill(back, 20, 36, 6, 1, BLADE);
+	fill(back, 17, 36, 3, 1, BLADE);
 	const p = split(null, back, { follow: 'move' });
 	const under = makeImg(64, 64);
 	fill(under, 20, 12, 6, 48, [60, 40, 30, 255]);
@@ -475,15 +603,11 @@ test('only body layers drawn between the item layers pull back pixels forward', 
 	});
 	const view = followView(p);
 	const [fg, bg] = view.manifest.items[1].layers;
-	expect(opaque(layerCell(view, fg, 'walk', 'south', 1).image!)).toEqual([
-		'26,38',
-		'27,38',
-		'28,38'
-	]);
+	expect(opaque(layerCell(view, fg, 'walk', 'south', 1).image ?? makeImg(64, 64))).toEqual([]);
 	expect(opaque(layerCell(view, bg, 'walk', 'south', 1).image!)).toEqual([
-		'23,38',
-		'24,38',
-		'25,38'
+		'20,38',
+		'21,38',
+		'22,38'
 	]);
 });
 

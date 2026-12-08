@@ -368,8 +368,13 @@ cover it. Short hair that ends above the neck keeps the plain split, and the dem
 items saved before 2026-11-07 keep their stored split until a move is regenerated. Held items (any `held` slot): every
 piece of the item with a pixel on the body moves to fg whole, its off-body pixels included, because the back layer draws under
 every worn layer and trousers, robes or armor wider than the body cut a bat or blade drawn across the legs (2026-12-07); pieces
-with no pixel on the body (drawn behind it or beside it) stay bg. Try on looks are split again on every read; held items saved
-before 2026-12-07 keep their stored split until a move is regenerated. Compose and export as built in M4/M5:
+with no pixel on the body (drawn behind it or beside it) stay bg. Try on looks are split again on every read, and `followView`
+(`app/src/lib/compose/follow.ts`) reads every stored held cell the same way (`frontHeldPieces`) for Play mode, previews and
+exports, so items saved earlier and followed frames match; a frame that still holds a Fix frames edit keeps the split the user
+drew. Accepted limits: one front pixel is enough to bring a piece forward, so a stray pixel on the outline, or a far-hand grip
+over the body, puts the rest of that piece over near-side gear too, and from behind (north) a sword whose grip crosses the body
+draws over a cape hem as its front half already did; a piece the fingers cut off from the rest (a knob below a fully covered
+grip) stays behind. Compose and export as built in M4/M5:
 draw list by resolved z (cell > anim > dir overrides), ties by slot order, bg before fg, item id. Export: manifest-spec §5–§6.
 
 ### 4.7 Streaming, worn drafts and optional review [D26]
