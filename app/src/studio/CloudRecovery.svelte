@@ -4,6 +4,7 @@
 	import { displayError } from '../lib/i18n.ts';
 	import type { openCloudRecovery } from '../lib/sync/client.ts';
 	import type { RecoveryPart } from '../lib/sync/recovery.ts';
+	import { recoveredName } from './cloudRecoveryName.ts';
 	import { openSettings } from './settingsNavigation.svelte.ts';
 	import { refreshRecentlyDeleted, store } from './state.svelte.ts';
 
@@ -112,15 +113,6 @@
 		} finally {
 			busy = false;
 		}
-	}
-
-	function recoveredName(name: string) {
-		const suffixSize = t('cloudRecovery.copyName', { name: '' }).length;
-		const clipped = name
-			.slice(0, Math.max(0, 60 - suffixSize))
-			.replace(/[\uD800-\uDBFF]$/, '')
-			.trimEnd();
-		return t('cloudRecovery.copyName', { name: clipped });
 	}
 
 	async function restore(what: 'character' | 'copy' | RecoveryPart) {

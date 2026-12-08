@@ -21,6 +21,7 @@
 	import { claimSheetExit } from './sheetExit.ts';
 	import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 	import { app } from '../lib/app.svelte.ts';
+	import { isHostedDesktop } from '../lib/renderer.ts';
 	import {
 		openStartupUpdateWindow,
 		claimStartupUpdate,
@@ -36,6 +37,7 @@
 	let updateUrl = $state(''),
 		updateLink = $state<HTMLAnchorElement>();
 	let from: HTMLElement | null = null;
+	let prepareDesktopRecovery = prepareForUpdate;
 	const ios =
 		/iPad|iPhone|iPod/.test(navigator.userAgent) ||
 		(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -58,6 +60,7 @@
 		if (next === 'update') {
 			const allowAbout = () =>
 				source === 'about' && updateNotice.aboutOpen && !settingsNavigation.fromExport;
+			if (isHostedDesktop()) prepareDesktopRecovery = () => prepareForUpdate(allowAbout);
 			const reason = updateBlocked(allowAbout);
 			if (reason) {
 				error = reason;
@@ -80,6 +83,7 @@
 		if (busy) return;
 		dialog.close();
 		mode = null;
+		if (isHostedDesktop()) prepareDesktopRecovery = prepareForUpdate;
 		restoreTrigger(from);
 	}
 	$effect(() => (mode ? claimSheetExit({ alert: true, close }) : undefined));
@@ -88,6 +92,10 @@
 		busy = true;
 		error = '';
 		try {
+			if (isHostedDesktop()) {
+				await applyUpdate(prepareDesktopRecovery, undefined, 'fresh-navigation');
+				return;
+			}
 			const url = await prepareUpdateInNewTab();
 			// Some browsers expire the click permission while preparing the release. Offer a direct link in that case.
 			const tab = navigator.userActivation?.isActive === false ? null : window.open(url, '_blank');
@@ -246,7 +254,9 @@
 				>
 			{:else if error}
 				<p role="alert">{displayNestedMessage(error)}</p>
-				<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
+				{#if !isHostedDesktop()}
+					<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
+				{/if}
 				<button
 					type="button"
 					class="bu-action"

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { selectLocalWork } from '../../src/lib/store/local-work.ts';
-import { REQUEST_TEXT } from '../../src/lib/store/db.ts';
+import { REQUEST_TEXT, ZIP_IMPORT_RECEIPT_PREFIX } from '../../src/lib/store/db.ts';
 import { EXPORT_SETTINGS_KEY } from '../../src/lib/store/export-settings.ts';
 import { RETAINED_ARCHIVE_PREFIX } from '../../src/lib/store/incompatible.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
@@ -21,6 +21,7 @@ const library = (jobs: [string, unknown][] = [], extra: [string, unknown][] = []
 			['studio-create:1', { id: 'studio-create:1', spec: { directions: [] }, status: 'error' }],
 			['studio-move', { id: 'studio-move', status: 'error' }],
 			['studio-setup', { id: 'studio-setup', status: 'error' }],
+			[ZIP_IMPORT_RECEIPT_PREFIX + 'request', { characterId: 'rig-a' }],
 			[EXPORT_SETTINGS_KEY, { format: 'godot' }],
 			[`${RETAINED_ARCHIVE_PREFIX}abc`, { id: `${RETAINED_ARCHIVE_PREFIX}abc` }],
 			['rig-old', { id: 'rig-old', manifest: { format: 1 } }],
@@ -45,6 +46,7 @@ test('deletes only known work kinds and keeps settings, archives, older records 
 		[
 			'dress-fixture:s2',
 			'm3-drafts',
+			ZIP_IMPORT_RECEIPT_PREFIX + 'request',
 			'rig-a',
 			'studio-create:1',
 			'studio-drafts',

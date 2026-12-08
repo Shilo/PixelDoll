@@ -1,6 +1,7 @@
 # Develop PixelDoll
 
 For the hosted app and Studio workflow, see the [PixelDoll README](../README.md) and [user guide](user-guide.md).
+For the desktop build and separate native checks, see [Desktop and MCP architecture](architecture/desktop-mcp.md#build-the-windows-installer) and [desktop MCP integration tests](../desktop/test/README.md).
 
 ## Run locally
 

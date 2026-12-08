@@ -2,9 +2,13 @@
 // and the actions Settings offers. Loaded only by dynamic import (connection.ts decides when).
 import {
 	authKV,
+	CANCELED,
 	completeSignIn,
+	desktopCallback,
+	desktopHandoff,
 	DropboxSignInError,
 	invalidateSignIn,
+	PENDING_LIFE_MS,
 	signInUrl,
 	stripCallback,
 	tokenSource
@@ -21,7 +25,8 @@ import { SimProvider } from './providers/sim.ts';
 import { SyncError, type Provider } from './providers/types.ts';
 import { SyncSchedule } from './schedule.ts';
 import { readDownloadedFolder } from './downloaded-folder.ts';
-import { errorKey, LocalizedError } from '../message.ts';
+import { errorKey, errorText, LocalizedError } from '../message.ts';
+import { isDesktop } from '../renderer.ts';
 import { libraryCharacterExportIds, projectWrites, readCharacters } from '../store/db.ts';
 import { addedCharacterExportId } from '../store/identity.ts';
 import type { StoredProject } from '../store/project.ts';
@@ -154,6 +159,7 @@ function hint(connected: boolean) {
 	} catch {
 		// Storage blocked: the app then only finds the connection when Settings opens Cloud Sync.
 	}
+	studioHooks.connected(connected);
 }
 
 async function providerFor(c: Connection): Promise<Provider> {
@@ -236,6 +242,9 @@ export function syncNow(): Promise<unknown> {
 			notifyApplied();
 		}));
 }
+
+/** Whether saved changes wait for the next upload. Only the syncing tab knows: others answer null. */
+export const waitingToUpload = () => (leader && engine ? timing.dirty : null);
 
 /** Retry can also recover a connection that failed before its engine was initialized. */
 export async function retrySync() {
@@ -403,7 +412,6 @@ async function connectEngine(saved: Connection) {
 			(folderOf(team) === TEAM_FOLDER ? '' : ':' + folderOf(team))
 		: `${saved.provider}:${saved.accountId}`;
 	hint(true);
-	studioHooks.connected();
 	publish(
 		{
 			provider: saved.provider,
@@ -463,43 +471,126 @@ async function reload() {
 	}
 }
 
+/** How a Cloud Sync sign-in that came back to this app ended. */
+export type SignInOutcome = { connected: true } | { declined: true } | { failed: string };
+const signInWaiters = new Set<(outcome: SignInOutcome) => void>();
+
+/** The next Google Drive or Dropbox sign-in that comes back to this app, for a caller that started one. It fails when
+ *  the sign-in can no longer finish and rejects with the signal's reason when the caller stops waiting. */
+export function nextSignIn(signal: AbortSignal): Promise<SignInOutcome> {
+	return new Promise((resolve, reject) => {
+		const done = () => {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', abort);
+			signInWaiters.delete(settle);
+		};
+		const settle = (outcome: SignInOutcome) => {
+			done();
+			resolve(outcome);
+		};
+		const abort = () => {
+			done();
+			reject(signal.reason);
+		};
+		const timer = setTimeout(
+			() => settle({ failed: 'The sign-in took too long. Please connect again.' }),
+			PENDING_LIFE_MS
+		);
+		if (signal.aborted) return abort();
+		signal.addEventListener('abort', abort, { once: true });
+		signInWaiters.add(settle);
+	});
+}
+
+function signInEnded(outcome: SignInOutcome) {
+	for (const settle of [...signInWaiters]) settle(outcome);
+}
+
 async function finishSignIn() {
 	const url = new URL(location.href);
 	if (!url.searchParams.has('state')) return;
 	history.replaceState(history.state, '', stripCallback(url).href);
+	// A sign-in Desktop started came back to the system browser, which lacks its verifier: hand it to the app instead.
+	const handoff = isDesktop() ? undefined : desktopHandoff(url);
+	if (handoff) {
+		studioHooks.returnToDesktop(handoff);
+		return;
+	}
+	await completeCallback(url);
+}
+
+/** Desktop: completes the sign-in the shell received through pixeldoll://oauth, then connects this app. */
+export async function finishDesktopSignIn(query: string) {
+	await start();
+	try {
+		if (!(await completeCallback(desktopCallback(query)))) return;
+		await serial(reload);
+	} catch (error) {
+		signInEnded({ failed: errorText(error) });
+		publish({ status: 'failed', error: errorText(error) }, false);
+		return;
+	}
+	signInEnded({ connected: true });
+}
+
+/** Completes a returned sign-in, reporting a failure where Settings shows it. Whether Cloud Sync's credentials changed. */
+async function completeCallback(url: URL): Promise<boolean> {
 	try {
 		const signedIn = await completeSignIn(url, auth);
-		if (!signedIn) return;
+		if (!signedIn) return false;
 		if (signedIn.provider === 'github') {
 			if ((await credentials())?.provider === 'github') channel?.postMessage({ connected: true });
-			return;
+			return false;
 		}
 		channel?.postMessage({ connected: true });
+		return true;
 	} catch (error) {
+		signInEnded(
+			error instanceof SyncError && error.message === CANCELED
+				? { declined: true }
+				: { failed: errorText(error) }
+		);
 		if (error instanceof DropboxSignInError) {
 			publish({ dropboxSignInFailed: true }, false);
 			studioHooks.dropboxSignInFailed();
-			return;
+			return false;
 		}
 		if (errorKey(error) === 'cloudSync.signInContextMissing') {
 			studioHooks.signInContextMissing();
-			return;
+			return false;
 		}
 		publish(
 			{ status: 'failed', error: error instanceof Error ? error.message : String(error) },
 			false
 		);
+		return false;
 	}
 }
 
 // ---- actions ----
 
-export async function connect(kind: OAuthProvider) {
+/** An older Desktop shell cannot take a sign-in back from the browser, so starting one would strand the user there. */
+async function requireDesktopSignIn() {
+	// The shell bridge is a Desktop-only chunk; the web build must not import it statically.
+	if (isDesktop() && !(await (await import('../../desktop/native.ts')).desktopSignInSupported()))
+		throw new LocalizedError(
+			'Update PixelDoll Desktop to connect Cloud Sync.',
+			'cloudSync.desktopUpdateNeeded'
+		);
+}
+
+/** Starts a sign-in and returns the provider's consent page address, for the caller to open. */
+export async function signInLink(kind: OAuthProvider) {
 	// GitHub sign-in is also used by Export and keeps its own grant-lock check.
 	if (kind !== 'github') requireSyncLocks();
+	await requireDesktopSignIn();
 	const url = await signInUrl(kind, auth);
 	if (state.dropboxSignInFailed) publish({ dropboxSignInFailed: false }, false);
-	location.assign(url);
+	return url;
+}
+
+export async function connect(kind: OAuthProvider) {
+	location.assign(await signInLink(kind));
 }
 
 /** Connect to the team library in `folder`, as the user reviewed it: `join` an existing library or `create` a new one.

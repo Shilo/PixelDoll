@@ -38,7 +38,7 @@ export function preferenceStore<T>(
 			const current = base ?? read();
 			const preferences = change(current);
 			// Unchanged, nothing is written, so another tab's newer save is never overwritten with this read.
-			if (preferences === current) return { preferences, saved: !base };
+			if (preferences === current && !base) return { preferences, saved: true };
 			const text = JSON.stringify(preferences);
 			try {
 				if (workspaceCopy) copyPreferences.set(key, text);

@@ -1,5 +1,6 @@
 // Character creation freezes standing art. Generation measures missing joints for the exact source it uses.
 import { bodyMoveReviewBinding } from '../lib/frames/body-move-input.ts';
+import { automationEnabled } from '../lib/renderer.ts';
 import {
 	canReuseActivity,
 	live,
@@ -44,7 +45,13 @@ import type { ImageReference } from '../lib/image/reference.ts';
 import { sha256, stableStringify } from '../lib/image/hash.ts';
 import { encodePngBytes } from '../lib/image/pngraw.ts';
 import * as db from '../lib/store/db.ts';
-import { loadProject, readStoredImage, type StoredProject } from '../lib/store/project.ts';
+import {
+	keptMoveReceiptKey,
+	loadProject,
+	readStoredImage,
+	type KeptMoveReceipt,
+	type StoredProject
+} from '../lib/store/project.ts';
 import { sameClipName, withClipWriteLock } from './clipName.ts';
 import { stateAttempts } from './stateRecovery.ts';
 import {
@@ -234,6 +241,7 @@ import {
 import { cellImg } from '../lib/compose/compose.ts';
 import {
 	blockingIssues,
+	errorKey,
 	errorMessage,
 	errorText,
 	errorTranslation,
@@ -243,7 +251,11 @@ import {
 	sameMessage,
 	type Message
 } from '../lib/message.ts';
-import { localizedPlanRestriction, PIXMINIMAX_MINIMUM_TIER } from '../lib/pixellab/plans.ts';
+import {
+	CREDIT_USD_PER_CHECK,
+	localizedPlanRestriction,
+	PIXMINIMAX_MINIMUM_TIER
+} from '../lib/pixellab/plans.ts';
 import {
 	EST,
 	estimate,
@@ -252,6 +264,7 @@ import {
 	genDirs,
 	IMPORTED_MOTION,
 	isAuthoredAction,
+	itemJointChecks,
 	itemJointHashes,
 	itemMoveFrameIssue,
 	moveAnimationModel,
@@ -3087,7 +3100,7 @@ async function inspectMeasurementRecovery(
 		checkHashes: [...needed].sort(),
 		checks: needed.size,
 		gens: +(needed.size * EST).toFixed(2),
-		usd: +(needed.size * 0.00513).toFixed(5),
+		usd: +(needed.size * CREDIT_USD_PER_CHECK).toFixed(5),
 		rigVersion,
 		rawHashes,
 		equipment: recoveryEquipment(rec.manifest, spec),
@@ -3694,7 +3707,7 @@ export function reviewItemMove(
 	const gens = plan
 		? plan.reduce(
 				(sum, call) => sum + itemPoseBatchGens(call, call.cell),
-				spec.measureItemJoints ? itemJointHashes(m, spec).length * EST : 0
+				itemJointChecks(m, spec) * EST
 			)
 		: moveEstimate(m, spec).items;
 	return {
@@ -5457,6 +5470,43 @@ const resumeSpec = (spec: MoveSpec, change: Partial<MoveSpec> = {}): MoveSpec =>
 	attempt: salt(),
 	...change
 });
+/** A failed equipment run whose paid frames finished can be completed from them (Use saved frames), for free. */
+export function savedItemFramesUsable(
+	spec: MoveSpec | null | undefined,
+	error: unknown,
+	jobs: readonly JobRec[]
+) {
+	if (!spec?.itemsOnly || spec.replace) return false;
+	if (spec.itemMethod !== 'grid' && spec.itemMethod !== 'sheet')
+		return (
+			!spec.itemReview &&
+			(errorKey(error) === 'itemRoute.errors.itemMoveSaveConflict' ||
+				errorKey(error) === 'itemRoute.errors.itemMoveSaveConflictAlso')
+		);
+	const sheetRedraw = !!spec.redrawItem || spec.itemMethod === 'sheet';
+	return (
+		!!spec.itemReview &&
+		!(
+			[
+				'itemRoute.errors.invalidItemGridSheet',
+				'itemRoute.errors.invalidItemGridLayout',
+				'itemRoute.errors.savedFramesUnavailable',
+				'itemRoute.errors.itemSheetChanged',
+				'itemRoute.errors.itemSheetNoView'
+			] as const
+		).some((key) => key === errorKey(error)) &&
+		jobs.some(
+			(job) =>
+				job.activityScope === spec.activityScope &&
+				job.endpoint === (sheetRedraw ? '/edit-images-v2' : '/inpaint-v3') &&
+				job.state === 'done'
+		)
+	);
+}
+/** A stop whose start pose no longer matches: only the free ways on stay, since a paid one would draw from the old start. */
+export const moveStartChanged = (error: unknown) =>
+	errorKey(error) === 'moveSheet.referencePoseInvalid' ||
+	errorKey(error) === 'moveSheet.startFrom.changed';
 /** API-free review of a stopped body move: every view replayed from the request cache in one pass, showing what each bought
  * and why it stopped, with each way on priced from the cache (0 when nothing is left to buy). Undefined when its body is
  * already saved or this is equipment-only work. */
@@ -5905,7 +5955,10 @@ async function addBodyClip(
 		tail: Promise.resolve()
 	};
 	// The account can change while a move waits in the queue or before Generate again. Check before paying for joints.
-	const noNewCalls = cacheOnly || spec.moveReplay?.views.every(({ gens }) => gens === 0);
+	const noNewCalls =
+		cacheOnly ||
+		spec.measurementRecovery?.keep ||
+		spec.moveReplay?.views.every(({ gens }) => gens === 0);
 	if (spec.motionSource === 'managed' && moveTemplate(spec) && queue.key && !noNewCalls) {
 		const revision = queue.credentialRevision;
 		const access = await managedMoveAccess(
@@ -6303,7 +6356,7 @@ async function addBodyClip(
 	};
 	// R6 P1-5: `fresh` was read before ~30 cell writes; graft only what this clip changed onto the CURRENT record in one
 	// transaction, so an item accepted or an outfit autosaved meanwhile survives.
-	await db.update<StoredProject>('projects', projectId, (cur) => {
+	const saveBody = (cur: StoredProject | undefined) => {
 		if (!cur) throw new Error(`project ${projectId} vanished`);
 		if (moveRigVersion(cur) !== version || sourceChanged(cur))
 			throw new LocalizedError(
@@ -6336,7 +6389,19 @@ async function addBodyClip(
 			};
 		cur.savedAt = new Date().toISOString();
 		return cur;
-	});
+	};
+	const kept =
+		keep && spec.activityScope?.startsWith('paid:')
+			? {
+					key: keptMoveReceiptKey(spec.activityScope),
+					record: {
+						characterId: projectId,
+						moveId: spec.id,
+						reviewId: keep.qaHash
+					} satisfies KeptMoveReceipt
+				}
+			: undefined;
+	await db.update('projects', projectId, saveBody, [], kept && (() => kept));
 }
 
 const changedMoveCandidate = () =>
@@ -6397,10 +6462,15 @@ export async function resolveMoveCandidate(
 	accept: boolean
 ) {
 	const id = reviewed.spec.id;
+	const verifyArtwork = (candidate: MoveCandidate) => {
+		if (automationEnabled() && stableStringify(candidate.cells) !== stableStringify(reviewed.cells))
+			throw changedMoveCandidate();
+	};
 	if (!accept) {
 		await db.update<StoredProject>('projects', projectId, (current) => {
 			if (!current) throw changedMoveCandidate();
 			currentMoveCandidate(current, reviewed.spec);
+			verifyArtwork(currentMoveCandidate(current, reviewed.spec));
 			delete current.moveReviews![id];
 			return current;
 		});
@@ -6408,6 +6478,7 @@ export async function resolveMoveCandidate(
 	}
 	const { rec, project } = await loadProject(projectId);
 	const candidate = currentMoveCandidate(rec, reviewed.spec);
+	verifyArtwork(candidate);
 	if (!moveCandidateMatches(rec, candidate)) throw changedMoveCandidate();
 	if (moveCandidateHasStructuralFailure(candidate))
 		throw new LocalizedError(
@@ -6456,6 +6527,7 @@ export async function resolveMoveCandidate(
 				throw changedMoveCandidate();
 			if (!moveCandidateMatches(current, currentMoveCandidate(current, reviewed.spec)))
 				throw changedMoveCandidate();
+			verifyArtwork(currentMoveCandidate(current, reviewed.spec));
 			const manifest = current.manifest;
 			const currentBase = manifest.items.find((item) => item.id === rig.baseItem)!;
 			if (currentBase.provenance.length !== provenanceStart) throw changedMoveCandidate();
@@ -6517,6 +6589,9 @@ export async function resolveMoveCandidate(
 }
 
 /** Copy a loaded (fixture) project into IndexedDB as an editable rig project, so items can be generated for it. */
+/** One copy per body: saveCopy returns an existing copy, with its edits, instead of saving another. */
+export const savedCopyId = (m: Manifest) => `rig-${m.rig.baseHash.slice(7, 19)}`;
+
 export async function saveCopy(
 	p: { manifest: Manifest; images: Map<string, Img> },
 	name: string,
@@ -6524,7 +6599,7 @@ export async function saveCopy(
 ): Promise<string> {
 	const m: Manifest = structuredClone(p.manifest);
 	m.name = name;
-	const id = `rig-${m.rig.baseHash.slice(7, 19)}`;
+	const id = savedCopyId(m);
 	delete m.exportId;
 	if (await db.get('projects', id)) return id;
 	const images = new Map(p.images);

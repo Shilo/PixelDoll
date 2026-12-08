@@ -67,10 +67,9 @@
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { showMount } from '../mountPreview.ts';
-	import { heldAttack, resolveAttack, type AttackFailure } from './attack.ts';
-	import { roleFacing } from '../../lib/runtime/facing.js';
-	import { LiveActions } from './liveActions.ts';
-	import { airborne, JUMP, jumpReflection } from './jump.ts';
+	import type { AttackFailure } from './attack.ts';
+	import { mountFacing, PlayStep } from './playStep.ts';
+	import { JUMP, jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
 	import { displayMove } from '../displayMove.ts';
 	import { mountPlacement } from './mountPlacement.ts';
@@ -82,15 +81,8 @@
 	import {
 		buildPresentation,
 		resolvePreview,
-		resolveLive,
-		roleCandidates,
 		withDerivedClips,
 		renderPresentation,
-		liveActionFallback,
-		actionGait,
-		gaitCell,
-		advancePlayback,
-		livePlaybackDelta,
 		RIDE_MOVE,
 		RIDING_STATE,
 		type Presentation
@@ -109,10 +101,6 @@
 		directionInfo,
 		keyboardVector,
 		nearestDirection,
-		integrateMovement,
-		attackTravelScale,
-		travelSpeed,
-		travelDelta,
 		unit,
 		MOVEMENT_KEYS,
 		pressedKey,
@@ -191,8 +179,9 @@
 	// The Move stick's lift is holding a jump (steer). Letting go of every held input drops it, so a thumb still up in the
 	// lane takes the jump again on its next move instead of showing a lit lane that no longer jumps.
 	let liftJumping = false;
-	// Attack and jump timing, stepped by the scene (liveActions.ts).
-	const actions = new LiveActions();
+	// Travel, attack and jump timing, stepped by the scene (playStep.ts).
+	const play = new PlayStep(),
+		actions = play.actions;
 	// The last input that pressed the stage: touch shows thumb buttons, a mouse the icon bar.
 	let touchInput = $state(matchMedia('(pointer: coarse)').matches);
 	// Share the bottom edge with the live controls when there is room for readable text beside them.
@@ -466,13 +455,9 @@
 			: null
 	);
 	const keys = new Set<string>();
-	let position: Vector = { x: 0, y: 0 },
-		camera: Vector = { x: 0, y: 0 },
-		previous: Presentation | undefined;
 	let hasMoved = false;
 	// Preview's latest fit, so input reads the shared zoom as it is now rather than as the last frame drew it.
 	let previewFit = 0;
-	let clock: ReturnType<typeof advancePlayback> | undefined;
 	const reportedDiagnostics = new Set<string>();
 	let attackNote = $state('');
 	// The failure last sent to the app's toast in this character and view.
@@ -506,12 +491,8 @@
 		clearHover();
 		release();
 		letGo();
-		actions.reset();
+		play.reset();
 		actorAt = null;
-		position = { x: 0, y: 0 };
-		camera = { x: 0, y: 0 };
-		previous = undefined;
-		clock = undefined;
 		reportedDiagnostics.clear();
 		attackNote = '';
 		reportedFailure = '';
@@ -827,13 +808,15 @@
 		const near = actorAt && Math.hypot(e.clientX - actorAt.x, e.clientY - actorAt.y) <= actorAt.r;
 		const point =
 			!near && scene && sceneOptions
-				? scene.unproject({ x: e.clientX, y: e.clientY }, sceneOptions, position.y)
+				? scene.unproject({ x: e.clientX, y: e.clientY }, sceneOptions, play.position.y)
 				: null;
 		// A point the character already stands on is no destination, so a held press at its feet never jitters there.
 		destination =
 			point &&
-			Math.hypot(point.x - position.x, experience.mode === 'side' ? 0 : point.y - position.y) >
-				MOTION.arrival
+			Math.hypot(
+				point.x - play.position.x,
+				experience.mode === 'side' ? 0 : point.y - play.position.y
+			) > MOTION.arrival
 				? point
 				: null;
 	}
@@ -847,9 +830,11 @@
 		// the screen direction, since aiming up or down there picks Attack up or Attack down.
 		const floor =
 			experience.mode === 'topdown' && scene && sceneOptions
-				? scene.unproject(cursor, sceneOptions, position.y)
+				? scene.unproject(cursor, sceneOptions, play.position.y)
 				: null;
-		return floor ? { x: floor.x - position.x, y: floor.y - position.y } : { x: dx, y: dy };
+		return floor
+			? { x: floor.x - play.position.x, y: floor.y - play.position.y }
+			: { x: dx, y: dy };
 	}
 	/**
 	 * Mouse buttons by their held state, since a second button pressed or released during the first sends a move, not a
@@ -1306,18 +1291,6 @@
 			lastProject: unknown,
 			cameraStamp = '',
 			imageCache: ReturnType<typeof renderPresentation> | null = null;
-		let layeredAttack: typeof actions.attack;
-		let attackLower:
-			| {
-					pose: Presentation;
-					/** The walking facing; the legs follow its clock while it lasts. */
-					travel: Presentation['direction'];
-					backward: boolean;
-					cell: number;
-					waist: number;
-			  }
-			| undefined;
-		let attackLayerFallback = 'no-action';
 		const animate = (now: number) => {
 			// Sample the rail before drawing so the actor and backdrop use this frame's stage bounds.
 			onframe?.();
@@ -1553,10 +1526,6 @@
 			held.attack = live && actions.holding;
 			held.jump = live && actions.jumping;
 			held.shift = live && shifts.size > 0;
-			const baseSpeed =
-				travelSpeed(experience.mode === 'side' ? 'side' : 'topdown', mountVisible) *
-				(sprinting ? MOTION.sprintMultiplier : 1);
-			// Resolve a new action before movement so the shown frame and travel use the same rate.
 			// The live views keep running under a sheet: held keys still walk there (elsewhereKey).
 			const paused = document.hidden;
 			let velocity =
@@ -1571,101 +1540,73 @@
 			const goal =
 				destination && live
 					? {
-							x: destination.x - position.x,
-							y: experience.mode === 'side' ? 0 : destination.y - position.y
+							x: destination.x - play.position.x,
+							y: experience.mode === 'side' ? 0 : destination.y - play.position.y
 						}
 					: null;
 			if (goal) velocity = unit(goal);
-			if (paused) velocity = { x: 0, y: 0 };
-			// Locomotion never remembers the action facing. Mount travel is resolved from this pose.
-			const loco =
+			// Try on shows its still in place of the action.
+			const still: Presentation | undefined =
+				fittingPose && a
+					? {
+							kind: 'still',
+							moving: false,
+							requestedClip: fittingPose.clip,
+							intendedDirection: fittingPose.direction,
+							direction: fittingPose.direction,
+							clip: fittingPose.clip,
+							cell: fittingPose.cell,
+							issue: null,
+							issueKey: null,
+							loading: a.loading
+						}
+					: undefined;
+			const step =
 				live && a
-					? resolveLive(a, {
-							velocity,
-							// Sprinting plays Run, or Walk faster (livePlaybackDelta scales Walk with the speed).
-							clips: { idle: roles.idle, walk: sprinting ? roles.run : roles.walk },
-							riding: mountVisible,
-							riderPose,
-							items: shownItems,
-							previous,
-							defaultDirection:
-								experience.mode === 'side'
-									? (nearestDirection(a.directions, { x: 1, y: 0 }, ui.dir) ?? undefined)
-									: ui.dir
-						})
+					? play.advance(
+							{
+								availability: a,
+								roles,
+								side: experience.mode === 'side',
+								mounted: mountVisible,
+								riderPose,
+								items: shownItems,
+								layering: currentLiveLayering(doc.id),
+								facing: ui.dir
+							},
+							{
+								velocity,
+								goal,
+								sprinting,
+								paused,
+								// Zoomed in, each world unit spans more of the screen, so the camera leads closer to the actor
+								// and a steady walk drifts no further on screen than at the fit.
+								cameraLead: 1 - (1 - MOTION.cameraLead) / Math.max(1, magnification),
+								pose: still
+							},
+							dt
+						)
 					: null;
-			if (loco && a && !paused) {
-				const request = actions.step(dt);
-				if (request) {
-					const choice = resolveAttack(a, roles, request, {
-						side: experience.mode === 'side',
-						facing: loco.direction
-					});
+			const loco = step?.loco ?? null;
+			if (step) {
+				velocity = step.velocity;
+				if (step.arrived) destination = null;
+				const choice = step.attack;
+				if (choice) {
 					host.dataset.attack =
 						'sequence' in choice
 							? `${choice.sequence.clip} ${choice.sequence.direction}`
 							: `missing ${choice.failure.kind === 'no-direction' ? (choice.failure.direction ?? '') : ''}`;
 					if ('sequence' in choice) {
-						actions.start(choice.sequence, choice.sector);
 						attackNote = '';
 					} else {
-						// No clip can play it: the body holds the pose it shows for the attack's length.
-						const held =
-							loco &&
-							heldAttack(loco, loco.kind === 'animation' ? (clock?.cell ?? loco.cell) : loco.cell);
-						if (held) actions.start(held);
-						else actions.refused();
 						attackNote = describeAttackGap(choice.failure);
 					}
 				}
-				// A held attack turns with its aim mid-swing and carries on from the same frame. An aim it has no art for,
-				// or a centered one, keeps the facing it has; once let go, the swing finishes where it was last aimed.
-				const swing = actions.attack,
-					aim = actions.heldAim();
-				if (swing && aim && (aim.x || aim.y)) {
-					const turned = resolveAttack(a, roles, aim, {
-						side: experience.mode === 'side',
-						facing: swing.sequence.direction,
-						sector: swing.sector
-					});
-					if ('sequence' in turned && turned.sequence !== swing.sequence) {
-						actions.turn(turned.sequence, turned.sector);
-						host.dataset.attack = `${turned.sequence.clip} ${turned.sequence.direction}`;
-					}
-				}
-			}
-			const attackClip = actions.attack?.sequence.clip;
-			const attackScale = attackTravelScale({
-				attacking: !!attackClip,
-				grounded: actions.grounded,
-				mounted: mountVisible,
-				ridingPose: [attackClip, loco?.clip].some(
-					(clip) => !!clip && (clip === riderPose || clip === RIDE_MOVE || clip === RIDING_STATE)
-				)
-			});
-			const speed = baseSpeed * attackScale;
-			const travelRate = speed / MOTION.walkSpeed.topdown;
-			host.dataset.attackTravelScale = String(attackScale);
-			if (goal && !paused) {
-				const reach = (speed * dt) / 1000;
-				if (reach > 0 && Math.hypot(goal.x, goal.y) <= reach) {
-					velocity = { x: goal.x / reach, y: goal.y / reach };
-					destination = null;
-				}
-			}
+				if (step.turned) host.dataset.attack = `${step.turned.clip} ${step.turned.direction}`;
+			} else if (paused) velocity = { x: 0, y: 0 };
+			host.dataset.attackTravelScale = String(step?.attackScale ?? 1);
 			travel = velocity;
-			if (live)
-				({ position, camera } = integrateMovement(
-					position,
-					camera,
-					velocity,
-					dt / 1000,
-					speed,
-					MOTION.cameraResponse,
-					// Zoomed in, each world unit spans more of the screen, so the camera leads closer to the actor and
-					// a steady walk drifts no further on screen than at the fit.
-					1 - (1 - MOTION.cameraLead) / Math.max(1, magnification)
-				));
 			const options: RenderOptions = (sceneOptions = {
 				width,
 				height,
@@ -1673,7 +1614,7 @@
 				theme: ui.theme,
 				mode: experience.mode,
 				anchor,
-				camera,
+				camera: play.camera,
 				eye: backdrop.eye,
 				zoom: live
 					? {
@@ -1745,105 +1686,27 @@
 			experience.mountLegIssue = '';
 			delete host.dataset.mountLegIssue;
 			if (a) {
-				let p: Presentation,
-					actionCell: number | null = null;
-				if (fittingPose) {
-					const { clip, direction, cell } = fittingPose;
-					p = {
-						kind: 'still',
-						moving: false,
-						requestedClip: clip,
-						intendedDirection: direction,
-						direction,
-						clip,
-						cell,
-						issue: null,
-						issueKey: null,
-						loading: a.loading
-					};
-				} else
-					p =
-						loco ??
-						resolvePreview(
-							a,
-							fitting
-								? { clip: 'walk', direction: fitting.direction }
-								: { clip: ui.anim, direction: ui.dir }
-						);
-				if (!fittingPose && loco) {
-					const flying = airborne(actions.jump);
-					// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
-					// Jump plays only in the walking facing, as in every exported runtime (roleFacing's exact rule).
-					const leap =
-						flying && loco.direction
-							? roleFacing(roleCandidates(a, roles.jump), 'exact', { x: 0, y: 0 }, loco.direction)
-							: null;
-					const flight = leap ? a.animations.get(leap.clip)?.get(leap.direction) : undefined;
-					const shown = actions.attack?.sequence ?? flight;
-					if (shown) {
-						p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });
-						actionCell = actions.attack ? actions.attackCell() : actions.jumpCell(shown);
-					}
-					// Without Jump art the body holds its pose in the air and resumes its gait on landing.
-					// Walk standing in for Run (no Run art in this facing) still steps with the faster ground speed.
-					const gait =
-						sprinting && loco.clip === roles.walk[0] ? { ...loco, requestedClip: loco.clip } : loco;
-					clock = advancePlayback(
-						loco,
-						clock,
-						flying && !flight ? 0 : livePlaybackDelta(gait, velocity, dt, travelRate, roles.walk[0])
+				const p: Presentation =
+					still ??
+					step?.presentation ??
+					resolvePreview(
+						a,
+						fitting
+							? { clip: 'walk', direction: fitting.direction }
+							: { clip: ui.anim, direction: ui.dir }
 					);
-				}
+				const actionCell = step?.actionCell ?? null;
 				experience.presentation = p.kind;
 				const cell = fitting
 					? 'cell' in fitting
 						? fitting.cell
 						: 0
-					: live
-						? (actionCell ?? clock?.cell ?? p.cell)
+					: step
+						? step.cell
 						: p.kind === 'animation'
 							? view.cell
 							: p.cell;
-				if (layeredAttack !== actions.attack) {
-					layeredAttack = actions.attack;
-					const layering = currentLiveLayering(doc.id);
-					const swing = actions.attack?.sequence;
-					const fallback =
-						swing && loco && clock
-							? liveActionFallback(
-									layering.on,
-									actions.grounded,
-									mountVisible,
-									loco,
-									p,
-									roles.walk[0],
-									!!swing.held
-								)
-							: 'no-action';
-					// Attacking away from the travel walks backward under the swing (actionGait). An attack made from the
-					// walk's own frames splits the same way: its upper body swings at the attack's pace over the walking legs.
-					const gait =
-						!fallback && loco && clock && p.direction ? actionGait(a!, loco, p.direction) : null;
-					attackLayerFallback = fallback ?? (gait ? '' : 'direction');
-					attackLower =
-						gait && loco && clock
-							? {
-									...gait,
-									travel: loco.direction,
-									cell: gaitCell(gait.pose, clock, gait.backward),
-									waist: layering.waist
-								}
-							: undefined;
-				}
-				if (
-					attackLower &&
-					loco?.moving &&
-					loco.clip === attackLower.pose.clip &&
-					loco.direction === attackLower.travel &&
-					clock
-				)
-					attackLower.cell = gaitCell(attackLower.pose, clock, attackLower.backward);
-				const lower = attackLower;
+				const lower = step?.lower;
 				const nextKey = JSON.stringify([
 					p.kind,
 					p.clip,
@@ -1894,12 +1757,7 @@
 						};
 					} else if (fitting && 'layer' in fitting && fitting.layer && imageCache.image)
 						imageCache.image = addMockupLayer(imageCache.image, imageCache.frame, fitting.layer);
-					if (lower && !imageCache.attackLayered) {
-						attackLayerFallback = imageCache.attackFallback ?? '';
-						// Fitting may differ on only one sampled cell. Try layering again on the next pair.
-						if (!imageCache.attackLayered && attackLayerFallback !== 'fitting')
-							attackLower = undefined;
-					}
+					if (lower) play.rendered(imageCache);
 					renderKey = nextKey;
 					lastProject = a;
 					if (imageCache.image) {
@@ -1950,29 +1808,21 @@
 					p.notice && !(live && p.notice.kind === 'hidden-items')
 						? [displayPresentationNotice(p.notice, view.project?.manifest.rig.animations)]
 						: [];
-				host.dataset.walkCell = live && loco?.moving && clock ? String(clock.cell) : '';
+				host.dataset.walkCell = live && loco?.moving && play.clock ? String(play.clock.cell) : '';
 				host.dataset.attackCell = actionCell === null || !actions.attack ? '' : String(actionCell);
 				host.dataset.attackLayered = String(!!lower && imageCache?.attackLayered === true);
-				host.dataset.attackFallback = attackLayerFallback;
-				host.dataset.attackLegs = attackLower
-					? `${attackLower.pose.direction} ${attackLower.backward ? 'backward' : 'forward'} ${attackLower.cell}`
+				host.dataset.attackFallback = play.attackFallback;
+				const legs = live ? play.legs : undefined;
+				host.dataset.attackLegs = legs
+					? `${legs.pose.direction} ${legs.backward ? 'backward' : 'forward'} ${legs.cell}`
 					: '';
-				const intendedMount = loco?.intendedDirection ?? loco?.direction ?? stageDirection;
-				const mountFacing = mountSupportsFacing(intendedMount)
-					? intendedMount
-					: (loco?.direction ?? stageDirection);
-				host.dataset.mountFacing = mountVisible ? mountFacing : '';
-				const mounted = mountedPresentation(mountFacing, p);
+				const mountDirection = mountFacing(loco, stageDirection);
+				host.dataset.mountFacing = mountVisible ? mountDirection : '';
+				const mounted = mountedPresentation(mountDirection, p);
 				mountIssue =
 					mounted && !mounted.view ? displayMountIssue(mounted.failure, mounted.direction) : '';
 				if (mounted?.view && (live || !ui.sheet) && !document.hidden)
-					mountElapsed += live
-						? airborne(actions.jump)
-							? 0 // the mount's gait holds in the air
-							: travelDelta(velocity, dt, travelRate)
-						: ui.playing
-							? dt
-							: 0;
+					mountElapsed += step ? step.mountDelta : ui.playing ? dt : 0;
 				delete host.dataset.mountLegs;
 				delete host.dataset.mountLegSource;
 				const actor = result ? prepareActor(a, p, mounted, result, source, paintedProject) : null;
@@ -2011,7 +1861,7 @@
 				if (img && result) {
 					const frame = result.frame,
 						point = s
-							? s.project(position, options)
+							? s.project(play.position, options)
 							: options.zoom
 								? zoomPoint(anchor, options.zoom.anchor, options.zoom.value, options.zoom.offset)
 								: anchor;
@@ -2025,7 +1875,7 @@
 							point.x +
 							(fittingPose ? focus.x - anchor.x : (row?.offsets[row.facings.indexOf(d)] ?? 0));
 					const origin = (d: DirectionName) => grounding?.facings.get(d),
-						selectedOrigin = origin((mounted?.view && mountFacing) || p.direction || ui.dir);
+						selectedOrigin = origin((mounted?.view && mountDirection) || p.direction || ui.dir);
 					const { x, y } = drawPosition(
 						{ x: frame.x + (selectedOrigin?.x ?? 0), y: frame.y + (selectedOrigin?.y ?? 0) },
 						{ x: at(stageDirection), y: point.y },
@@ -2214,8 +2064,8 @@
 						delete host.dataset.mount;
 						delete host.dataset.mountContact;
 					}
-					host.dataset.position = `${position.x.toFixed(2)},${position.y.toFixed(2)}`;
-					host.dataset.camera = `${camera.x.toFixed(2)},${camera.y.toFixed(2)}`;
+					host.dataset.position = `${play.position.x.toFixed(2)},${play.position.y.toFixed(2)}`;
+					host.dataset.camera = `${play.camera.x.toFixed(2)},${play.camera.y.toFixed(2)}`;
 					host.dataset.presentation = p.kind;
 					host.dataset.facing = p.direction ?? '';
 					host.dataset.clip = p.clip ?? '';
@@ -2233,7 +2083,6 @@
 				}
 				note = [...new Set(notes)].join('\n'); // each facing of the lineup can report the same thing
 				loadingNote = [...loadings].join(' · ');
-				previous = loco ?? p;
 			}
 			if (!picks.length) updateHover();
 			paint.commit();

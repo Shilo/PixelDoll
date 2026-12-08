@@ -13,6 +13,7 @@
 
 <script lang="ts">
 	import { openerLabel } from './openerLabel.ts';
+	import { jobLabel } from './activityLabels.ts';
 	import { tick, untrack } from 'svelte';
 	import {
 		apiActivity,
@@ -122,9 +123,13 @@
 		t('generationDetails.gens', { value: formatNumber(n, { maximumFractionDigits: 3 }) });
 	const usd = usdText;
 	const planFormatters: PlanDisplayContext = { t, formatNumber, displayDirection };
-	/** Planned calls show translated captions; recorded calls keep their saved English labels. */
+	/** Use display metadata when available and keep the ledger's English labels for reports. */
 	const labelText = (c: ApiCall | PeekCall): string =>
-		('state' in c ? undefined : planDisplay(c)?.label?.(planFormatters)) ?? c.label ?? '';
+		'state' in c
+			? c.title || c.paidEstimate
+				? jobLabel({ ...c, label: c.label ?? '' })
+				: (c.label ?? '')
+			: (planDisplay(c)?.label?.(planFormatters) ?? c.label ?? '');
 	const noteText = (c: PeekCall): string => planDisplay(c)?.note?.(planFormatters) ?? c.note ?? '';
 	function safePlannedPath(path: string) {
 		return /^https?:\/\//i.test(path) || (path.startsWith('/') && /[?#]/.test(path))

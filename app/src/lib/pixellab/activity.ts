@@ -1,8 +1,14 @@
 import { writable } from 'svelte/store';
 import { API_BASE, isPolicy, jobErrorCode, jobFailureText, paidRequestRejected } from './client.ts';
 
+import type { Message } from '../message.ts';
+
+export type PaidEstimate = { clientName: string; maximum: number };
+
 export interface ActivityContext {
 	label?: string;
+	title?: Message;
+	paidEstimate?: PaidEstimate;
 	queueId?: string;
 	queueTag?: string;
 	activityScope?: string;
@@ -12,7 +18,10 @@ export interface ActivityContext {
 }
 
 export const stateBatchScope = (token: string, index: number) => `state:${token}:${index}`;
-export const appearanceBatchScope = (id: string, index: number) => `appearance:${id}:${index}`;
+const appearanceBatchScope = (id: string, index: number) => `appearance:${id}:${index}`;
+/** An appearance batch's Activity scope: the paid activity for an attempt an AI app bought, or the attempt's own. */
+export const appearanceAttemptScope = (attempt: { id: string; scope?: string }, index: number) =>
+	attempt.scope ?? appearanceBatchScope(attempt.id, index);
 
 export interface ApiCost {
 	generations: number | null;
@@ -134,6 +143,8 @@ export function beginActivityCall(
 	const free = method !== 'POST';
 	const call: ApiCall = {
 		label: context.label,
+		...(context.title && { title: context.title }),
+		...(context.paidEstimate && { paidEstimate: context.paidEstimate }),
 		queueId: context.queueId,
 		queueTag: context.queueTag,
 		activityScope: context.activityScope,

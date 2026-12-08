@@ -1,0 +1,52 @@
+import { get, writable } from 'svelte/store';
+import { errorMessage } from '../lib/i18n.ts';
+import { message } from '../lib/message.ts';
+import { settingsNavigation } from '../studio/settingsNavigation.svelte.ts';
+import { prepareForUpdate, toast, ui, updateBlocked } from '../studio/state.svelte.ts';
+import { updateNotice } from '../studio/updateNotice.svelte.ts';
+import { fenceDesktopPageReload, invoke, type DesktopRendererBuild } from './native.ts';
+
+export const desktopRestarting = writable(false);
+
+export async function restartDesktopForUpdate(quiet = false) {
+	if (get(desktopRestarting)) return;
+	desktopRestarting.set(true);
+	let release: (() => Promise<unknown>) | undefined;
+	let locked = false;
+	let rendererGeneration: string | undefined;
+	try {
+		({ rendererGeneration } = await invoke<DesktopRendererBuild>('desktop_build'));
+		const allowAbout = () => updateNotice.aboutOpen && !settingsNavigation.fromExport;
+		if (!rendererGeneration || (quiet && updateBlocked(allowAbout))) throw 'update_busy';
+		release = await fenceDesktopPageReload();
+		if (!release) throw 'update_busy';
+		await prepareForUpdate(allowAbout);
+		ui.sheetBusy = locked = true;
+		await invoke('desktop_restart_to_update', { rendererGeneration });
+	} catch (error) {
+		if (quiet) {
+			if (rendererGeneration)
+				await invoke('desktop_restart_to_update', { rendererGeneration, declined: true }).catch(
+					(error) => console.warn('PixelDoll could not defer the desktop update.', error)
+				);
+			return;
+		}
+		const notice =
+			error === 'update_companion_running'
+				? message('desktop.desktopUpdateCompanionRunning')
+				: error === 'update_busy'
+					? message('desktop.aiAccessWorkPending')
+					: typeof error === 'string' && error.startsWith('update_')
+						? message('desktop.desktopRestartFailed')
+						: errorMessage(error);
+		toast(notice, { tone: 'warning' });
+	} finally {
+		try {
+			await release?.();
+		} catch (error) {
+			console.warn('PixelDoll could not release the desktop reload fence.', error);
+		}
+		if (locked) ui.sheetBusy = false;
+		desktopRestarting.set(false);
+	}
+}

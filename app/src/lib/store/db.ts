@@ -305,20 +305,29 @@ export async function readWorkspaceSnapshot(
 	});
 }
 
+export const ZIP_IMPORT_RECEIPT_PREFIX = 'mcp-zip-import:';
+
 /** Encoding happens before this transaction, so garbage collection cannot sweep an import's partial blob writes. */
 export async function putCharacter(
 	id: string,
 	record: unknown,
 	blobs: Map<string, Blob>,
-	exportName?: string
+	exportName?: string,
+	beforeCommit?: () => void,
+	receipt?: { key: string; value: unknown }
 ): Promise<void> {
 	if (copy) {
 		if (copy.projects.has(id)) throw new Error('This character already exists.');
+		if (receipt && copy.projects.has(receipt.key))
+			throw new Error('This import already completed.');
 		const saved = structuredClone(
 			withNewCharacterIdentity(record, copy.projects.values(), exportName)
 		);
+		const savedReceipt = receipt && structuredClone(receipt.value);
+		beforeCommit?.();
 		for (const [hash, blob] of blobs) copy.blobs.set(hash, blob);
 		copy.projects.set(id, saved);
+		if (receipt) copy.projects.set(receipt.key, savedReceipt);
 		return;
 	}
 	const db = await open();
@@ -330,8 +339,10 @@ export async function putCharacter(
 		peers.onsuccess = () => {
 			try {
 				const saved = withNewCharacterIdentity(record, peers.result, exportName);
+				beforeCommit?.();
 				for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
 				projects.add(saved, id);
+				if (receipt) projects.add(receipt.value, receipt.key);
 			} catch (cause) {
 				error = cause;
 				t.abort();
@@ -747,6 +758,11 @@ export async function editIdleCharacter(
 	});
 }
 
+export type CharacterRemovalGuard = (
+	record: StoredProject | undefined,
+	records: readonly unknown[]
+) => void;
+
 /** Delete a local character and its drafts atomically, refusing work that could later write it back. Shared blobs stay.
  *  `keep` receives the record and drafts just before they are removed, and returns the recovery entry to write in the same
  *  transaction: a delete is never left without one, and a refused entry writes deletes nothing. */
@@ -755,11 +771,13 @@ export async function deleteCharacter<T>(
 	keep?: (
 		record: StoredProject,
 		drafts: { list: 'gens' | 'drafts'; entry: unknown }[]
-	) => { key: string; entry: T }
+	) => { key: string; entry: T },
+	checkWrite?: CharacterRemovalGuard
 ): Promise<T | undefined> {
 	let kept: T | undefined;
 	await editIdleCharacter(id, 'delete', (projects, records) => {
 		const record = records.find((r) => r?.id === id) as StoredProject | undefined;
+		checkWrite?.(record, records);
 		if (record && keep) {
 			const out = keep(
 				record,
@@ -879,7 +897,10 @@ export function asLoaded(record: StoredProject | undefined): StoredProject | und
 }
 
 export type RelatedRecord = <R>(key: string) => R | undefined;
-type PreserveRecord<T> = (previous: T | undefined) => { key: string; record: unknown } | undefined;
+type PreserveRecord<T> = (
+	previous: T | undefined,
+	relatedRecords: readonly unknown[]
+) => { key: string; record: unknown } | undefined;
 
 export function update<T>(
 	s: StoreName,
@@ -888,7 +909,9 @@ export function update<T>(
 	relatedKeys: readonly string[],
 	preserve?: PreserveRecord<T>,
 	/** Recovery entries consumed by the same transaction as the restore. */
-	consume?: readonly string[]
+	consume?: readonly string[],
+	/** Give the preservation check the stored records under this key prefix. */
+	preservePrefix?: string
 ): Promise<T>;
 export function update<T>(s: StoreName, key: string, fn: (v: T | undefined) => T): Promise<T>;
 /** Atomic read-modify-write: get + put in ONE readwrite transaction, so concurrent writers (another accept, autosave, another
@@ -900,17 +923,23 @@ export async function update<T>(
 	fn: (v: T | undefined, related: RelatedRecord) => T,
 	relatedKeys: readonly string[] = [],
 	preserve?: PreserveRecord<T>,
-	consume: readonly string[] = []
+	consume: readonly string[] = [],
+	preservePrefix?: string
 ): Promise<T> {
-	const archiveOf = (previous: T | undefined) => {
-		const archive = preserve?.(previous);
+	const archiveOf = (previous: T | undefined, relatedRecords: readonly unknown[]) => {
+		const archive = preserve?.(previous, relatedRecords);
 		if (archive?.key === key) throw new DOMException('Key already exists.', 'ConstraintError');
 		return archive;
 	};
 	if (copy) {
 		const records = copy[s];
 		const previous = structuredClone(records.get(key)) as T | undefined;
-		const archived = archiveOf(previous);
+		const matching = preservePrefix
+			? [...records]
+					.filter(([key]) => key.startsWith(preservePrefix))
+					.map(([, value]) => structuredClone(value))
+			: [];
+		const archived = archiveOf(previous, matching);
 		const saved = archived && structuredClone(archived.record);
 		const result = fn(previous, <R>(related: string) =>
 			relatedKeys.includes(related)
@@ -935,10 +964,13 @@ export async function update<T>(
 			related = new Map(
 				[...new Set(relatedKeys)].map((relatedKey) => [relatedKey, o.get(relatedKey)])
 			);
+		const matching = preservePrefix
+			? o.getAll(IDBKeyRange.bound(preservePrefix, `${preservePrefix}\uffff`))
+			: undefined;
 		let out: T, err: unknown;
 		const write = () => {
 			try {
-				const archived = archiveOf(g.result as T | undefined);
+				const archived = archiveOf(g.result as T | undefined, matching?.result ?? []);
 				if (archived) o.add(archived.record, archived.key);
 				out = fn(
 					g.result as T | undefined,
@@ -951,7 +983,7 @@ export async function update<T>(
 				t.abort();
 			}
 		};
-		(related.size ? [...related.values()].at(-1)! : g).onsuccess = write;
+		(matching ?? [...related.values()].at(-1) ?? g).onsuccess = write;
 		t.oncomplete = () => res(out);
 		t.onerror = (event) => (err ??= (event.target as IDBRequest).error);
 		t.onabort = () => rej(err ?? t.error);

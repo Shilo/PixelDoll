@@ -1,0 +1,355 @@
+// render_play_sequence: Play (Top-down or Side-scroller) run through a script instead of live input. The script holds
+// inputs as a person would (a walk, a held attack or jump) and the shared Play step (playStep.ts) advances at the stage's
+// frame rate, so the frames are the ones Studio shows for the same inputs.
+import { t } from 'svelte-whisper';
+import { makeImg, type Img } from '../../lib/image/png.ts';
+import { over } from '../../lib/compose/compose.ts';
+import { downloadFilename } from '../../lib/export/download-filename.ts';
+import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts';
+import { previewBounds } from '../experience/bounds.ts';
+import { rideImage } from '../experience/castMount.ts';
+import { currentLiveClips, currentLiveLayering } from '../experience/liveViews.ts';
+import { mountPlacement } from '../experience/mountPlacement.ts';
+import { sampleMountFrame } from '../experience/mounts.ts';
+import { directionInfo, unit, type Vector } from '../experience/movement.ts';
+import { mountFacing, PlayStep, type PlayScene } from '../experience/playStep.ts';
+import {
+	buildPresentation,
+	renderPresentation,
+	withDerivedClips,
+	type RenderedPresentation
+} from '../experience/presentation.ts';
+import { activeRiderPose } from '../experience/riderPose.ts';
+import { encodeShareMedia, SHARE_SCALES } from '../shareMedia.ts';
+import { activeStoredProject, ui } from '../state.svelte.ts';
+import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
+import { checkWork, planEvidence, type SheetCell } from './evidence.ts';
+
+/** The stage's frame time: the script steps Play as a 60 Hz display does. */
+const TICK_MS = 1000 / 60;
+export const MAX_SEQUENCE_MS = 20_000;
+
+export interface PlayScriptStep {
+	action: 'idle' | 'walk' | 'run' | 'jump' | 'attack' | 'attackUp' | 'attackDown';
+	/** Travel for walk, run and jump; aim for attack. */
+	direction?: DirectionName;
+	/** Travel while attacking. */
+	travel?: DirectionName;
+	durationMs: number;
+}
+
+/** One drawn moment: the image, its standing ground and how far a jump lifts it. */
+export interface PlayShot {
+	image: Img | null;
+	ground: { x: number; y: number };
+	lift: number;
+	step: number;
+	clip: string | null;
+	direction: DirectionName | null;
+	cell: number;
+	layered: boolean;
+	fallback: string;
+	hidden: string[];
+	attack?: string;
+}
+
+const vector = (direction: DirectionName, side: boolean): Vector => {
+	const { x, y } = directionInfo(direction)!.vector;
+	return unit({ x, y: side ? 0 : y });
+};
+
+/** Refuses a script Play cannot run as written, before anything is drawn. */
+export function checkScript(steps: PlayScriptStep[], side: boolean) {
+	const total = steps.reduce((sum, step) => sum + step.durationMs, 0);
+	if (total > MAX_SEQUENCE_MS)
+		throw new AgentError(`The steps last ${total} ms; keep them within ${MAX_SEQUENCE_MS} ms.`);
+	steps.forEach((step, i) => {
+		const at = `Step ${i + 1} (${step.action})`;
+		const travels = step.action === 'walk' || step.action === 'run';
+		if (travels && !step.direction) throw new AgentError(`${at} needs a direction.`);
+		if (['idle', 'attackUp', 'attackDown'].includes(step.action) && step.direction)
+			throw new AgentError(`${at} takes no direction.`);
+		if (step.travel && !step.action.startsWith('attack'))
+			throw new AgentError(`${at}: travel is for attacks; walk, run and jump travel by direction.`);
+		if ((step.action === 'attackUp' || step.action === 'attackDown') && !side)
+			throw new AgentError(
+				`${at} is a Side-scroller action. In top-down, attack with a direction.`
+			);
+		const moving = travels || step.action === 'jump' ? step.direction : step.travel;
+		if (side && moving && !vector(moving, true).x)
+			throw new AgentError(`${at}: Side-scroller travels east or west, not ${moving}.`);
+	});
+	return total;
+}
+
+/** Runs the script and draws every `frameMs`. `play` and `scene` are Studio's own step and scene. */
+export function runScript(
+	project: Project,
+	scene: PlayScene,
+	steps: PlayScriptStep[],
+	frameMs: number,
+	play = new PlayStep()
+): PlayShot[] {
+	const a = scene.availability,
+		bounds = previewBounds(project),
+		shots: PlayShot[] = [];
+	let reference: DirectionName | undefined = scene.facing,
+		t = 0,
+		next = frameMs,
+		mountElapsed = 0,
+		key = '',
+		rendered: RenderedPresentation | null = null;
+	steps.forEach((step, index) => {
+		const actions = play.actions;
+		const attack = step.action.startsWith('attack');
+		if (attack)
+			actions.hold('script', () =>
+				step.action === 'attackUp'
+					? { x: 0, y: 1 }
+					: step.action === 'attackDown'
+						? { x: 0, y: -1 }
+						: step.direction
+							? vector(step.direction, false)
+							: { x: 0, y: 0 }
+			);
+		if (step.action === 'jump') actions.holdJump('script');
+		const travel = attack ? step.travel : step.action === 'idle' ? undefined : step.direction;
+		const velocity = travel ? vector(travel, scene.side) : { x: 0, y: 0 };
+		const end = t + step.durationMs;
+		while (t < end - 1e-6) {
+			const dt = Math.min(TICK_MS, end - t, next - t);
+			t += dt;
+			const frame = play.advance(scene, { velocity, sprinting: step.action === 'run' }, dt);
+			const p = frame.presentation,
+				lower = frame.lower;
+			const nextKey = JSON.stringify([
+				p.kind,
+				p.clip,
+				p.direction,
+				frame.cell,
+				lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
+			]);
+			if (nextKey !== key) {
+				key = nextKey;
+				rendered = renderPresentation(a, scene.items, p, frame.cell, undefined, lower);
+				if (lower) play.rendered(rendered);
+			}
+			reference ??= frame.loco.direction ?? undefined;
+			const place = scene.mounted
+				? mountPlacement(project, mountFacing(frame.loco, reference ?? p.direction!), p, bounds)
+				: null;
+			if (place?.view) mountElapsed += frame.mountDelta;
+			if (t < next - 1e-6) continue;
+			next += frameMs;
+			const result = rendered!;
+			let image = result.image,
+				ground = { x: 0, y: 0 };
+			if (image && place?.view && p.clip && p.direction)
+				({ image, ground } = rideImage(
+					project,
+					place,
+					result,
+					image,
+					p.clip,
+					p.direction,
+					sampleMountFrame(place.view, mountElapsed)
+				));
+			else if (image) {
+				const origin = bounds.facings.get(p.direction ?? reference!);
+				ground = { x: result.frame.x + (origin?.x ?? 0), y: result.frame.y + (origin?.y ?? 0) };
+			}
+			// One standing height for the whole flight, as the stage lifts it.
+			const standing = bounds.facings.get(reference!)?.standingHeight ?? bounds.body.h;
+			const swing = actions.attack?.sequence;
+			shots.push({
+				image,
+				ground,
+				lift: Math.round(actions.jump.height * standing),
+				step: index,
+				// A made attack or jump is named by its made id (walk~attack), as set_play_role lists it.
+				clip: frame.action?.derived ?? p.clip,
+				direction: p.direction,
+				cell: frame.cell,
+				layered: !!lower && result.attackLayered === true,
+				fallback: swing ? play.attackFallback : '',
+				hidden: [...new Set(result.hiddenItems.map((item) => item.variantOf ?? item.id))],
+				...(frame.attack &&
+					!('sequence' in frame.attack) && {
+						attack:
+							frame.attack.failure.kind === 'no-attack'
+								? 'no Attack art'
+								: `no ${frame.attack.failure.move} facing ${frame.attack.failure.direction}`
+					})
+			});
+		}
+		if (attack) actions.release('script');
+		if (step.action === 'jump') actions.releaseJump('script');
+	});
+	return shots;
+}
+
+/** The shots on one canvas, standing on one ground point, each lifted by its jump. */
+function stage(shots: PlayShot[]) {
+	const drawn = shots.filter((shot) => shot.image);
+	if (!drawn.length) throw new AgentError('Play draws nothing for this character.', 'not_ready');
+	const x = Math.max(...drawn.map(({ ground }) => ground.x)),
+		y = Math.max(...drawn.map(({ ground, lift }) => ground.y + lift));
+	const w = x + Math.max(...drawn.map(({ image, ground }) => image!.w - ground.x)),
+		h = Math.max(y, ...drawn.map(({ image, ground, lift }) => y - ground.y - lift + image!.h));
+	return shots.map((shot) => {
+		const image = makeImg(w, h);
+		if (shot.image) over(image, shot.image, x - shot.ground.x, y - shot.ground.y - shot.lift);
+		return image;
+	});
+}
+
+const unique = <T>(values: T[]) => [...new Set(values)];
+
+export const renderPlaySequence: ToolHandler = async (args, signal, _session, clientName) => {
+	const gif = args.output === 'gif';
+	if (!gif && (args.delivery !== undefined || args.requestId !== undefined))
+		throw new AgentError('delivery and requestId save a GIF: add output gif or leave them out.');
+	if (gif && args.imageIndex !== undefined)
+		throw new AgentError('imageIndex pages frames: leave it out for a GIF.');
+	const side = args.mode === 'side',
+		mounted = args.mounted === true,
+		steps = args.steps as PlayScriptStep[],
+		fps = Number(args.fps ?? 12),
+		scale = Number(args.scale ?? (gif ? 2 : 4));
+	if (gif && !SHARE_SCALES.some((value) => value === scale))
+		throw new AgentError(`A GIF scale is one of ${SHARE_SCALES.join(', ')}.`);
+	const total = checkScript(steps, side),
+		frameMs = 1000 / fps,
+		count = Math.floor(total / frameMs + 1e-6);
+	if (!count)
+		throw new AgentError('The steps are shorter than one frame. Lengthen them or raise fps.');
+	const artifacts = gif ? await import('./artifactTools.ts') : undefined;
+	const to = await artifacts?.destination(
+		args,
+		{ tool: 'render_play_sequence', ...args, delivery: undefined, requestId: undefined },
+		signal,
+		clientName,
+		true
+	);
+	const scope: Record<string, Json> = {
+		characterId: String(args.characterId),
+		mode: side ? 'side' : 'topdown',
+		...to?.scope
+	};
+	const recovered = await to?.recover();
+	if (recovered) return artifacts!.savedResult(scope, recovered);
+	const { look } = await import('./freeTools.ts');
+	const c = await look(args.characterId, signal);
+	const project = c.project,
+		{ animations } = project.manifest.rig;
+	checkWork(count, previewBounds(project).body);
+	const roles = currentLiveClips(c.id, animations);
+	const scene: PlayScene = {
+		availability: withDerivedClips(
+			buildPresentation(
+				project,
+				c.open ? { bodyFitting: activeStoredProject()?.bodyFitting } : undefined
+			),
+			roles
+		),
+		roles,
+		side,
+		mounted,
+		riderPose: activeRiderPose(c.id, project.manifest),
+		items: c.outfit as Preset['items'],
+		layering: currentLiveLayering(c.id),
+		facing: c.open ? ui.dir : undefined
+	};
+	checkAbort(signal);
+	const shots = runScript(project, scene, steps, frameMs);
+	const images = stage(shots);
+	const summary = steps.map((step, i) => {
+		const own = shots.filter((shot) => shot.step === i);
+		const attacking = own.filter((shot) => shot.fallback !== '' || shot.layered);
+		return {
+			...step,
+			frames: own.length,
+			firstFrame: shots.indexOf(own[0]),
+			shown: unique(own.map((shot) => `${shot.clip ?? 'none'} ${shot.direction ?? ''}`.trim())),
+			...(attacking.length && {
+				attackLayered: attacking.some((shot) => shot.layered),
+				drawnWhole: unique(attacking.map((shot) => shot.fallback).filter(Boolean))
+			}),
+			hiddenItems: unique(own.flatMap((shot) => shot.hidden)),
+			problems: unique(own.flatMap((shot) => (shot.attack ? [shot.attack] : [])))
+		} as Json;
+	});
+	const facts = {
+		...scope,
+		mounted,
+		fps,
+		frames: shots.length,
+		durationMs: total,
+		outfit: c.outfit as Json,
+		steps: summary,
+		note: 'Frames show the character in place on one ground line; a jump lifts it. hiddenItems are worn items with no art for what was shown.'
+	};
+	if (to) {
+		checkAbort(signal);
+		const bytes = await encodeShareMedia(
+			{
+				frames: images.map((image) => ({ image, ms: Math.round(frameMs) })),
+				still: images[0],
+				animated: true,
+				grid: false,
+				previewRows: 1,
+				omitted: [],
+				empty: false,
+				mime: 'image/gif',
+				extension: 'gif'
+			},
+			scale,
+			signal
+		);
+		const filename = downloadFilename(
+			[project.manifest.name, t(side ? 'toolbar.viewSide' : 'toolbar.viewTopDown')],
+			'.gif'
+		);
+		const saved = await to.write({ bytes, filename, kind: 'gif' });
+		const result = artifacts!.savedResult(scope, saved);
+		return { data: { ...(result.data as Record<string, Json>), ...facts } };
+	}
+	const perRow = Math.max(...summary.map((step) => (step as { frames: number }).frames));
+	const frame = { w: images[0].w, h: images[0].h };
+	const pages = planEvidence(
+		[
+			{
+				label: `${project.manifest.name}: ${side ? 'side-scroller' : 'top-down'}${mounted ? ', mounted' : ''}`,
+				kind: 'frames',
+				axes: { rows: 'step', columns: 'frame' },
+				columns: Array.from({ length: perRow }, (_, i) => String(i)),
+				rows: steps.map((step, i) => {
+					const own = images.filter((_, n) => shots[n].step === i);
+					const cells: SheetCell[] = Array.from({ length: perRow }, (_, n) =>
+						n < own.length ? { image: own[n], covered: true } : { image: null, covered: false }
+					);
+					return {
+						label: `${i + 1} ${step.action}${step.direction ? ` ${step.direction}` : ''}`,
+						cells
+					};
+				})
+			}
+		],
+		frame,
+		scale
+	);
+	const imageIndex = args.imageIndex as number | undefined;
+	if (imageIndex !== undefined && imageIndex >= pages.length)
+		throw new AgentError(`imageIndex is outside the evidence list (0 to ${pages.length - 1}).`);
+	const selected = imageIndex === undefined ? pages : [pages[imageIndex]];
+	return {
+		data: { ...facts, evidence: pages.map(({ meta }) => meta) },
+		images: selected.map(({ spec, meta }) => ({
+			label: meta.label,
+			width: meta.width,
+			height: meta.height,
+			scale: meta.scale,
+			page: spec
+		}))
+	};
+};

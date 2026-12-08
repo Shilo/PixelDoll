@@ -34,3 +34,11 @@ export function requestedSlots(endpoint: string, params: unknown): number {
 			? 8
 			: 1;
 }
+
+/** In-flight request ceilings below the account limit. A synchronous joint check holds a PixelLab worker for its whole
+ * request, and bursts of them drew 429s (a 2026-12-06 live run sent 16 in one second); docs/architecture.md caps them at 3. */
+const ENDPOINT_LIMITS: Readonly<Record<string, number>> = { '/estimate-skeleton': 3 };
+
+export function endpointLimit(endpoint: string): number {
+	return ENDPOINT_LIMITS[endpoint] ?? Infinity;
+}

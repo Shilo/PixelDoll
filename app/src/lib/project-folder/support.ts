@@ -15,19 +15,33 @@ interface Env {
 	navigator?: { brave?: { isBrave?: () => Promise<boolean> }; locks?: unknown };
 }
 
-export async function folderSupport(env: Env = globalThis as Env): Promise<FolderSupport> {
+// undefined means even Brave's flag cannot help in this context.
+function folderPickerSupport(env: Env): boolean | undefined {
 	try {
 		// Pickers refuse insecure pages and cross-origin frames.
-		if (!env.isSecureContext || env.self !== env.top) return 'unsupported';
+		if (!env.isSecureContext || env.self !== env.top) return;
 		const handle = env.FileSystemHandle?.prototype;
-		if (
+		return (
 			typeof env.showDirectoryPicker === 'function' &&
 			typeof handle?.queryPermission === 'function' &&
 			typeof handle?.requestPermission === 'function' &&
 			// Tabs publishing into one folder take turns through Web Locks; without them two could write at once.
 			!!env.navigator?.locks
-		)
-			return 'supported';
+		);
+	} catch (error) {
+		console.warn('Could not check project folder support', error);
+	}
+}
+
+export function supportsFolderPublishing(env: Env = globalThis as Env): boolean {
+	return folderPickerSupport(env) === true;
+}
+
+export async function folderSupport(env: Env = globalThis as Env): Promise<FolderSupport> {
+	const supported = folderPickerSupport(env);
+	if (supported === true) return 'supported';
+	if (supported === undefined) return 'unsupported';
+	try {
 		const brave = env.navigator?.brave;
 		if (typeof brave?.isBrave === 'function' && (await brave.isBrave())) return 'brave-disabled';
 	} catch (error) {
