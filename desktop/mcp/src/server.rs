@@ -51,6 +51,9 @@ const CALLS_PER_SESSION: usize = 8;
 const CATALOG_CHECK_INTERVAL: Duration = Duration::from_secs(3);
 /// The `subscriptions/listen` requests one connection may hold open. Each one checks the list on its own.
 const SUBSCRIPTIONS_PER_SESSION: usize = 4;
+/// The resources one `subscriptions/listen` request may ask to hear of. Studio is told of each one, so a request that
+/// names more is accepted for the first of them only, and the acknowledgment says which.
+const RESOURCES_PER_STREAM: usize = 64;
 /// How long a client that still uses server-initiated requests may keep one of Studio's questions open, matching the
 /// five minutes PixelDoll's own prompt waits.
 const ELICIT_TIMEOUT: Duration = Duration::from_secs(300);
@@ -246,7 +249,7 @@ struct Notices {
     peer: Mutex<Option<Peer<RoleServer>>>,
     /// The open `subscriptions/listen` streams of a client on 2026-07-28 or later, which takes a notification that
     /// belongs to no request only on a stream that asked for it.
-    streams: Mutex<Vec<(u64, SubscriptionSink)>>,
+    streams: Mutex<Vec<(u64, SubscriptionSink, Vec<String>)>>,
     next_stream: AtomicU64,
 }
 
@@ -277,19 +280,56 @@ impl Drop for Open {
 struct Listening {
     notices: Arc<Notices>,
     stream: u64,
+    /// The resources no other stream of this connection had asked for when this one opened.
+    first: Vec<String>,
+}
+
+impl Listening {
+    /// Removes the entry and returns the resources no stream of this connection asks for any more.
+    fn end(&mut self) -> Vec<String> {
+        let mut streams = self
+            .notices
+            .streams
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner());
+        let Some(at) = streams
+            .iter()
+            .position(|(stream, ..)| *stream == self.stream)
+        else {
+            return Vec::new();
+        };
+        let (_, _, mut resources) = streams.remove(at);
+        resources.retain(|uri| !streams.iter().any(|(_, _, held)| held.contains(uri)));
+        resources
+    }
 }
 
 impl Drop for Listening {
     fn drop(&mut self) {
-        self.notices
-            .streams
-            .lock()
-            .unwrap_or_else(|lock| lock.into_inner())
-            .retain(|(stream, _)| *stream != self.stream);
+        self.end();
     }
 }
 
 impl Notices {
+    /// Adds a `subscriptions/listen` stream that asked for `resources`.
+    fn listen(self: &Arc<Self>, sink: SubscriptionSink, mut resources: Vec<String>) -> Listening {
+        let stream = self.next_stream.fetch_add(1, Ordering::Relaxed);
+        let mut seen = HashSet::new();
+        resources.retain(|uri| seen.insert(uri.clone()));
+        let mut streams = self.streams.lock().unwrap_or_else(|lock| lock.into_inner());
+        let first = resources
+            .iter()
+            .filter(|uri| !streams.iter().any(|(_, _, held)| held.contains(uri)))
+            .cloned()
+            .collect();
+        streams.push((stream, sink, resources));
+        Listening {
+            notices: self.clone(),
+            stream,
+            first,
+        }
+    }
+
     /// Passes one of Studio's notifications to the client, or drops it: for a call that has ended, for progress the
     /// client did not ask for, or where the client's protocol has no place for it. Nothing here is a reply, so nothing
     /// is reported back.
@@ -347,7 +387,7 @@ impl Notices {
                             .lock()
                             .unwrap_or_else(|lock| lock.into_inner())
                             .iter()
-                            .map(|(_, sink)| sink.clone())
+                            .map(|(_, sink, _)| sink.clone())
                             .collect();
                         for sink in streams {
                             // The SDK sends it only on a stream that asked for this resource.
@@ -815,6 +855,54 @@ impl PixelDoll {
             .then(|| (method, request["params"].take()))
     }
 
+    /// The call that carries one protocol method to Studio.
+    fn method_call(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+        context: &RequestContext<RoleServer>,
+    ) -> Call {
+        Call {
+            id: uuid::Uuid::new_v4().to_string(),
+            session: self.session.id.clone(),
+            client_name: None,
+            reported_client_name: context
+                .client_info()
+                .map(|client| sanitize_client_name(&client.name)),
+            name: String::new(),
+            method: Some(method.to_owned()),
+            arguments: serde_json::json!({
+                "params": params,
+                "protocolVersion": context.protocol_version().map(|version| version.as_str().to_owned()),
+            }),
+            // No questions; the broker fills in which AI app asks and the profile it lists.
+            input: Some(CallInput {
+                modes: Vec::new(),
+                client: None,
+                resume: None,
+                watch: None,
+                profile: self.profile.clone(),
+                protocol_version: protocol_version(context),
+                request: request_facts(context),
+            }),
+        }
+    }
+
+    /// Tells Studio that a client on 2026-07-28 or later starts or stops listening for a resource. Such a client asks
+    /// with `subscriptions/listen`, which this binary answers, so Studio hears it as the `resources/subscribe` or
+    /// `resources/unsubscribe` an earlier client sends, when it answers that method. One handler of Studio's then
+    /// serves every protocol. Studio's answer changes nothing here: the stream is open either way.
+    async fn tell_resource(&self, method: &str, uri: &str, context: &RequestContext<RoleServer>) {
+        if !self.registered().methods.contains(method) {
+            return;
+        }
+        let Ok(_permit) = self.calls.acquire().await else {
+            return;
+        };
+        let call = self.method_call(method, serde_json::json!({ "uri": uri }), context);
+        let _ = self.send(call).await;
+    }
+
     /// Passes a protocol method to Studio as the client sent it and returns Studio's answer as it wrote it: the page
     /// replies `{ "result": {...} }` or `{ "error": { "code", "message", "data" } }`.
     async fn forward(
@@ -830,30 +918,7 @@ impl PixelDoll {
             ));
         };
         let complete = uses_mrtr(&context);
-        let call = Call {
-            id: uuid::Uuid::new_v4().to_string(),
-            session: self.session.id.clone(),
-            client_name: None,
-            reported_client_name: context
-                .client_info()
-                .map(|client| sanitize_client_name(&client.name)),
-            name: String::new(),
-            method: Some(method.clone()),
-            arguments: serde_json::json!({
-                "params": params,
-                "protocolVersion": context.protocol_version().map(|version| version.as_str().to_owned()),
-            }),
-            // No questions; the broker fills in which AI app asks and the profile it lists.
-            input: Some(CallInput {
-                modes: Vec::new(),
-                client: None,
-                resume: None,
-                watch: None,
-                profile: self.profile.clone(),
-                protocol_version: protocol_version(&context),
-                request: request_facts(&context),
-            }),
-        };
+        let call = self.method_call(&method, params, &context);
         // A client on an earlier protocol hears of changed lists from its first request Studio answers.
         if !complete {
             self.watch_catalog(self.revisions(&context), context.peer.clone());
@@ -996,7 +1061,14 @@ impl ServerHandler for PixelDoll {
             .resources_list_changed()
             .build();
         // Which resources change is Studio's to say; it tells the shell, and the SDK passes on the ones asked for.
-        filter.resource_subscriptions = requested.resource_subscriptions.clone();
+        filter.resource_subscriptions =
+            requested
+                .resource_subscriptions
+                .clone()
+                .map(|mut resources| {
+                    resources.truncate(RESOURCES_PER_STREAM);
+                    resources
+                });
         Some(filter)
     }
 
@@ -1014,22 +1086,21 @@ impl ServerHandler for PixelDoll {
         let mut closed = self.session.closed();
         let accepted = context.accepted().clone();
         let sink = context.sink();
-        let _listening = accepted
-            .resource_subscriptions
+        let resources = accepted.resource_subscriptions.clone().unwrap_or_default();
+        let mut listening =
+            (!resources.is_empty()).then(|| self.notices.listen(sink.clone(), resources));
+        // Studio hears of each resource no other stream of this connection had asked for, while the stream runs.
+        let first = listening
             .as_ref()
-            .is_some_and(|resources| !resources.is_empty())
-            .then(|| {
-                let stream = self.notices.next_stream.fetch_add(1, Ordering::Relaxed);
-                self.notices
-                    .streams
-                    .lock()
-                    .unwrap_or_else(|lock| lock.into_inner())
-                    .push((stream, sink.clone()));
-                Listening {
-                    notices: self.notices.clone(),
-                    stream,
-                }
-            });
+            .map(|listening| listening.first.clone())
+            .unwrap_or_default();
+        let told = async {
+            for uri in &first {
+                self.tell_resource("resources/subscribe", uri, context.request_context())
+                    .await;
+            }
+            std::future::pending::<()>().await
+        };
         // The lists are the only thing this loop watches; a stream for resources alone just stays open.
         let mut lists = accepted.clone();
         lists.resource_subscriptions = None;
@@ -1057,6 +1128,13 @@ impl ServerHandler for PixelDoll {
             _ = context.cancelled() => {}
             _ = closed.changed() => {}
             _ = watch => {}
+            _ = told => {}
+        }
+        // And of each one nothing listens for any more. A connection that closed needs none: Studio hears of that.
+        let last = listening.as_mut().map(Listening::end).unwrap_or_default();
+        for uri in &last {
+            self.tell_resource("resources/unsubscribe", uri, context.request_context())
+                .await;
         }
         Ok(())
     }
@@ -2159,12 +2237,19 @@ mod tests {
         }
         let outbox: Outbox = Default::default();
         let seen: Log = Default::default();
+        let told: Log = Default::default();
         let studio: FixtureRenderer = {
-            let (outbox, seen) = (outbox.clone(), seen.clone());
+            let (outbox, seen, told) = (outbox.clone(), seen.clone(), told.clone());
             std::sync::Arc::new(move |call: Call| {
                 let notify = outbox.lock().unwrap().clone().unwrap();
                 let seen = seen.clone();
+                let told = told.clone();
                 Box::pin(async move {
+                    if let Some(method) = &call.method {
+                        let uri = call.arguments["params"]["uri"].as_str().unwrap();
+                        told.lock().unwrap().push(format!("{method} {uri}"));
+                        return Ok(json!({"result": {}}));
+                    }
                     seen.lock().unwrap().push(
                         call.input
                             .and_then(|input| input.request)
@@ -2221,8 +2306,11 @@ mod tests {
         crate::state::store_server(
             &directory,
             Some(
-                &json!({"capabilities": {"resources": {"subscribe": true}, "logging": {}}})
-                    .to_string(),
+                &json!({
+                    "capabilities": {"resources": {"subscribe": true}, "logging": {}},
+                    "methods": ["resources/subscribe", "resources/unsubscribe"]
+                })
+                .to_string(),
             ),
         )
         .unwrap();
@@ -2311,6 +2399,39 @@ mod tests {
                             ("notifications/resources/updated", Some("pixeldoll://a"))
                         ]
                     );
+                }
+                if version >= "2026-07-28" {
+                    // Studio heard of the resource as an earlier client would say it. A second stream adds only what
+                    // the first had not asked for, and a resource is given up when its last stream ends.
+                    let told_is = async |expected: &[&str]| {
+                        loop {
+                            let mut now = told.lock().unwrap().clone();
+                            now.sort();
+                            if now == expected {
+                                break;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                        }
+                    };
+                    told_is(&["resources/subscribe pixeldoll://a"]).await;
+                    send(json!({"jsonrpc": "2.0", "id": 6, "method": "subscriptions/listen", "params": {
+                        "notifications": {"resourceSubscriptions": ["pixeldoll://a", "pixeldoll://c", "pixeldoll://c"]},
+                        "_meta": meta(json!({}))
+                    }}))
+                    .await;
+                    told_is(&["resources/subscribe pixeldoll://a", "resources/subscribe pixeldoll://c"]).await;
+                    for id in [4, 6] {
+                        send(json!({"jsonrpc": "2.0", "method": "notifications/cancelled",
+                            "params": {"requestId": id, "_meta": meta(json!({}))}}))
+                        .await;
+                    }
+                    told_is(&[
+                        "resources/subscribe pixeldoll://a",
+                        "resources/subscribe pixeldoll://c",
+                        "resources/unsubscribe pixeldoll://a",
+                        "resources/unsubscribe pixeldoll://c",
+                    ])
+                    .await;
                 }
                 // The input ends, which closes the connection and the stream still open on it.
                 drop(write);

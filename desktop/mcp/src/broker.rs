@@ -3422,6 +3422,7 @@ mod tests {
                 (None, "notifications/cancelled", json!({})),
                 (None, "notifications/elicitation/complete", json!({})),
                 (None, "notifications/tasks/status", json!({})),
+                (None, "notifications/subscriptions/acknowledged", json!({})),
                 (None, "sampling/createMessage", json!({})),
                 (None, "notifications/", json!({})),
                 (None, "notifications/message", json!([1])),

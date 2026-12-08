@@ -137,7 +137,7 @@ pub(crate) struct Delivery {
 
 /// Whether Studio may send this notification to an AI app. Every `notifications/` method passes, a later protocol's
 /// too, except the ones this binary sends itself: the request lifecycle, the list changes it derives from Studio's
-/// registration, and what belongs to features it keeps for itself (questions, tasks).
+/// registration, and what belongs to features it keeps for itself (questions, tasks, subscription streams).
 pub(crate) fn client_notice(method: &str) -> bool {
     let Some(name) = method.strip_prefix("notifications/") else {
         return false;
@@ -147,6 +147,7 @@ pub(crate) fn client_notice(method: &str) -> bool {
         && !name.ends_with("list_changed")
         && !name.starts_with("elicitation/")
         && !name.starts_with("tasks/")
+        && !name.starts_with("subscriptions/")
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"/_-.".contains(&byte))
@@ -515,6 +516,7 @@ mod tests {
             "notifications/resources/list_changed",
             "notifications/elicitation/complete",
             "notifications/tasks/status",
+            "notifications/subscriptions/acknowledged",
             "notifications/has space",
             "tools/call",
             "sampling/createMessage",
