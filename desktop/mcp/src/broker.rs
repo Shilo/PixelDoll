@@ -91,28 +91,50 @@ pub struct CallInput {
     pub profile: Option<Profile>,
 }
 
-/// Which tools a connection lists: every tool, or the Compact set with proxies that reach the rest.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Profile {
-    #[default]
-    Full,
-    Compact,
-}
+/// Which tools a connection lists, by a name the site defines with its catalog (`full` and `compact` today). The shell
+/// keeps no list of its own: a name the registered catalog does not define resolves to its default.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Profile(String);
 
 impl Profile {
+    /// Lowercase letters, digits, `-` and `_`, at most 32 bytes.
     pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "full" => Some(Self::Full),
-            "compact" => Some(Self::Compact),
-            _ => None,
-        }
+        (!value.is_empty()
+            && value.len() <= 32
+            && value.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte)
+            }))
+        .then(|| Self(value.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The profile a tool without a `list` policy, and a registration without a usable default, mean. A name every
+    /// catalog has used, not a list of tools.
+    fn full() -> Self {
+        Self("full".into())
+    }
+}
+
+impl TryFrom<String> for Profile {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value).ok_or("invalid profile name")
+    }
+}
+
+impl From<Profile> for String {
+    fn from(profile: Profile) -> Self {
+        profile.0
     }
 }
 
 /// Which profile an AI app lists when the owner chose none in Settings and its launch passed no `--profile`: the first
-/// entry its reported name contains, else the default. Studio registers it with the catalog, so the site can change it;
-/// this compiled copy serves only until a renderer has registered.
+/// entry its reported name contains, else the default. Studio registers it with the catalog; the shell has no copy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ProfileTable {
     apps: Vec<(String, Profile)>,
@@ -121,27 +143,18 @@ struct ProfileTable {
 
 /// The most entries a registered table may name.
 const PROFILE_TABLE_LIMIT: usize = 32;
+/// The most profiles a catalog may define. Each costs two listings.
+const PROFILE_LIMIT: usize = 8;
 
 impl ProfileTable {
-    /// Compact where loading every tool up front fails or costs the most (VS Code's 128-tool cap, Windsurf's 100,
-    /// OpenCode's direct tools).
-    fn compiled() -> Self {
-        Self {
-            apps: ["visual studio code", "vscode", "windsurf", "opencode"]
-                .map(|name| (name.to_owned(), Profile::Compact))
-                .into(),
-            default: Profile::Full,
-        }
-    }
-
-    /// The table Studio registered. Entries an older binary cannot use (an unknown profile, an invalid name, past the
-    /// limit) are skipped and unknown fields ignored, so a newer site never empties its tool list. A table that is
-    /// missing or has no usable default falls back to the compiled one.
+    /// The table Studio registered. Entries this binary cannot use (an invalid name, past the limit) are skipped and
+    /// unknown fields ignored, so a newer site never empties its tool list. Without a usable default, `full`.
     fn registered(value: &Value) -> Self {
-        let Some(default) = value["default"].as_str().and_then(Profile::parse) else {
+        let default = value["default"].as_str().and_then(Profile::parse);
+        if default.is_none() && !value.is_null() {
             crate::log_error(&BridgeError::InvalidMessage);
-            return Self::compiled();
-        };
+        }
+        let default = default.unwrap_or_else(Profile::full);
         let apps = value["apps"]
             .as_array()
             .into_iter()
@@ -165,9 +178,9 @@ impl ProfileTable {
             self.apps
                 .iter()
                 .find(|(known, _)| name.contains(known.as_str()))
-                .map(|(_, profile)| *profile)
+                .map(|(_, profile)| profile.clone())
         })
-        .unwrap_or(self.default)
+        .unwrap_or_else(|| self.default.clone())
     }
 }
 
@@ -231,35 +244,36 @@ struct State {
 }
 
 impl State {
-    /// The Settings choice first, then Automatic.
-    fn profile(&self, client: Option<&str>, launch: Option<Profile>) -> Profile {
+    /// The Settings choice first, then Automatic, as the registered catalog resolves it. None before a catalog.
+    fn profile(&self, client: Option<&str>, launch: Option<&Profile>) -> Option<Profile> {
         let name = client.map(sanitize_client_name);
-        name.as_ref()
-            .and_then(|name| self.profiles.get(name).copied())
-            .unwrap_or_else(|| self.automatic_profile(name.as_deref(), launch))
+        match name.as_ref().and_then(|name| self.profiles.get(name)) {
+            Some(chosen) => {
+                let current = self.renderer.0.borrow();
+                Some(current.catalog.as_ref()?.resolve(chosen).clone())
+            }
+            None => self.automatic_profile(name.as_deref(), launch),
+        }
     }
 
-    /// Automatic: the launch argument, then the registered table (or its compiled copy before Studio registers).
-    fn automatic_profile(&self, name: Option<&str>, launch: Option<Profile>) -> Profile {
-        launch.unwrap_or_else(|| {
-            let current = self.renderer.0.borrow();
-            match current.catalog.as_ref() {
-                Some(catalog) => catalog.profiles.lookup(name),
-                None => ProfileTable::compiled().lookup(name),
-            }
+    /// Automatic: the launch argument, then the registered table, as the registered catalog resolves it.
+    fn automatic_profile(&self, name: Option<&str>, launch: Option<&Profile>) -> Option<Profile> {
+        let current = self.renderer.0.borrow();
+        let catalog = current.catalog.as_ref()?;
+        Some(match launch {
+            Some(launch) => catalog.resolve(launch).clone(),
+            None => catalog.profiles.lookup(name),
         })
     }
 
-    /// The packet index for this AI app: its profile and whether it sees chat-only tools.
-    fn view(&self, client: Option<&str>, launch: Option<Profile>) -> usize {
+    /// The packet index for this AI app: its profile and whether it sees chat-only tools. None before a catalog.
+    fn view(&self, client: Option<&str>, launch: Option<&Profile>) -> Option<usize> {
         let chat =
             client.is_some_and(|name| self.chat_clients.contains(&sanitize_client_name(name)));
-        view_index(self.profile(client, launch), chat)
+        let profile = self.profile(client, launch)?;
+        let current = self.renderer.0.borrow();
+        Some(current.catalog.as_ref()?.view(&profile, chat))
     }
-}
-
-fn view_index(profile: Profile, chat: bool) -> usize {
-    (profile == Profile::Compact) as usize * 2 + chat as usize
 }
 
 /// A question Studio asked through an AI app, so native spending can require that the app really answered it.
@@ -684,7 +698,7 @@ impl Broker {
     /// What Automatic resolved to for the AI app named `client` when it last listed tools, if it has.
     pub fn automatic_profile(&self, client: &str) -> Option<Profile> {
         let name = sanitize_client_name(client);
-        self.state.lock().ok()?.automatic.get(&name).copied()
+        self.state.lock().ok()?.automatic.get(&name).cloned()
     }
 
     /// Sets the profile the owner chose per AI app; an app left on Auto is absent.
@@ -749,9 +763,11 @@ fn record_continuation(state: &mut State, session: String, continuation: &str) {
 #[derive(PartialEq, Eq)]
 struct RendererCatalog {
     abi: u32,
-    /// By `view_index`: Full, Full with the chat-only tools, Compact, Compact with the chat-only tools.
-    packets: [Vec<u8>; 4],
-    revisions: [u64; 4],
+    /// The profiles this catalog defines, its default first.
+    names: Vec<Profile>,
+    /// By `view`: each profile without, then with, the chat-only tools.
+    packets: Vec<Vec<u8>>,
+    revisions: Vec<u64>,
     policies: HashMap<String, ToolPolicy>,
     profiles: ProfileTable,
     /// The server instructions, or None to use the compiled copy.
@@ -767,33 +783,48 @@ pub(crate) struct ToolPolicy {
     pub(crate) client_name: bool,
     /// Listed only for AI apps whose owner lets them confirm requests in chat.
     chat_confirm: bool,
-    list: Listing,
     /// A Compact proxy, which calls the tool named in its `tool` argument.
     proxy: bool,
     /// Loaded up front by AI apps that defer tool definitions. The site picks these; the shell has no list of its own.
     always_load: bool,
 }
 
-/// The profiles that list a tool. A proxy is listed only where its targets are not; an old name kept as an alias is
-/// listed nowhere but still routed by its policy.
-#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-enum Listing {
-    #[default]
-    Full,
-    Compact,
-    Both,
-    None,
-    #[serde(other)]
-    Unknown,
+/// The profiles that list a tool, from its `list` policy: a profile name, a list of them, `both` (full and compact) or
+/// `none` (an old name kept as an alias: listed nowhere, still routed). Without one, `full`. A value this binary cannot
+/// read lists nowhere. A proxy is listed only where its targets are not.
+fn listing(value: Option<&Value>) -> Vec<Profile> {
+    match value {
+        None => vec![Profile::full()],
+        Some(Value::String(name)) => match name.as_str() {
+            "both" => vec![Profile::full(), Profile("compact".into())],
+            "none" => Vec::new(),
+            name => Profile::parse(name).into_iter().collect(),
+        },
+        Some(Value::Array(names)) => names
+            .iter()
+            .filter_map(|name| name.as_str().and_then(Profile::parse))
+            .collect(),
+        Some(_) => Vec::new(),
+    }
 }
 
-impl Listing {
-    fn lists(self, profile: Profile) -> bool {
-        matches!(
-            (self, profile),
-            (Self::Both, _) | (Self::Full, Profile::Full) | (Self::Compact, Profile::Compact)
-        )
+impl RendererCatalog {
+    /// The profile this catalog lists for `profile`: itself when defined, else the default.
+    fn resolve<'a>(&'a self, profile: &'a Profile) -> &'a Profile {
+        if self.names.contains(profile) {
+            profile
+        } else {
+            &self.names[0]
+        }
+    }
+
+    fn view(&self, profile: &Profile, chat: bool) -> usize {
+        let index = self
+            .names
+            .iter()
+            .position(|name| name == profile)
+            .unwrap_or(0);
+        index * 2 + chat as usize
     }
 }
 
@@ -907,6 +938,7 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
             continue;
         };
         let policy = policy.unwrap_or_default();
+        let lists = listing(definition["annotations"]["desktop"].get("list"));
         let mut tool: Tool =
             serde_json::from_value(definition).map_err(|_| BridgeError::InvalidMessage)?;
         if tool.name.is_empty()
@@ -924,32 +956,43 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
             meta
         });
         tool.icons = None;
-        tools.push(tool);
+        tools.push((tool, lists));
     }
     // A catalog with no tool this binary can use refuses the registration, as an empty one does.
     if tools.is_empty() {
         return Err(BridgeError::InvalidMessage);
     }
-    let mut packets: [Vec<u8>; 4] = Default::default();
-    for profile in [Profile::Full, Profile::Compact] {
+    // The default first, then every profile a tool or the app table names, up to the limit.
+    let mut names = vec![profiles.default.clone()];
+    let named = tools
+        .iter()
+        .flat_map(|(_, lists)| lists)
+        .chain(profiles.apps.iter().map(|(_, profile)| profile));
+    for profile in named {
+        if names.len() < PROFILE_LIMIT && !names.contains(profile) {
+            names.push(profile.clone());
+        }
+    }
+    let mut packets = Vec::with_capacity(names.len() * 2);
+    for profile in &names {
         for chat in [false, true] {
             let listed: Vec<Tool> = tools
                 .iter()
-                .filter(|tool| {
-                    let policy = policies[tool.name.as_ref()];
-                    policy.list.lists(profile) && (chat || !policy.chat_confirm)
+                .filter(|(tool, lists)| {
+                    lists.contains(profile) && (chat || !policies[tool.name.as_ref()].chat_confirm)
                 })
-                .cloned()
+                .map(|(tool, _)| tool.clone())
                 .collect();
-            packets[view_index(profile, chat)] =
-                ipc::encode(&Response::Catalog(listed), CATALOG_LIMIT)?;
+            packets.push(ipc::encode(&Response::Catalog(listed), CATALOG_LIMIT)?);
         }
     }
     Ok(RendererCatalog {
         abi,
         revisions: packets
-            .each_ref()
-            .map(|packet| ipc::catalog_revision(packet)),
+            .iter()
+            .map(|packet| ipc::catalog_revision(packet))
+            .collect(),
+        names,
         packets,
         policies,
         refused,
@@ -992,7 +1035,7 @@ fn mark_delivered(
     };
     let profile = state.profile(
         call.reported_client_name.as_deref(),
-        call.input.as_ref().and_then(|input| input.profile),
+        call.input.as_ref().and_then(|input| input.profile.as_ref()),
     );
     let State {
         pending,
@@ -1071,7 +1114,7 @@ fn mark_delivered(
     }
     let reported = call.reported_client_name.take();
     if let Some(input) = &mut call.input {
-        input.profile = Some(profile);
+        input.profile = profile;
         input.client = reported
             .as_deref()
             .map(sanitize_client_name)
@@ -1180,7 +1223,7 @@ async fn handle_peer(
             }
         }
         Ok(Ok(Request::CatalogRevision { client, profile })) => check_enabled(is_enabled)
-            .and_then(|()| current_catalog_revision(&state, client.as_deref(), profile))
+            .and_then(|()| current_catalog_revision(&state, client.as_deref(), profile.as_ref()))
             .and_then(|revision| {
                 ipc::encode(&Response::CatalogRevision(revision), REQUEST_LIMIT)
                     .map_err(|_| RemoteError::InvalidMessage)
@@ -1200,7 +1243,7 @@ async fn handle_peer(
                 biased;
                 _ = revoked.changed() => Err(RemoteError::Disabled),
                 _ = stream.read_u8() => return,
-                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state, client.as_deref(), profile)) => {
+                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state, client.as_deref(), profile.as_ref())) => {
                     result.unwrap_or(Err(RemoteError::StartupTimeout))
                 }
             };
@@ -1227,22 +1270,28 @@ async fn handle_peer(
 fn current_catalog_revision(
     state: &Shared,
     client: Option<&str>,
-    launch: Option<Profile>,
+    launch: Option<&Profile>,
 ) -> Result<u64, RemoteError> {
     let state = state.lock().map_err(|_| RemoteError::State)?;
     // The view reads the registered table, so take it before holding the renderer state.
-    let view = state.view(client, launch);
+    let view = state
+        .view(client, launch)
+        .ok_or(RemoteError::Disconnected)?;
     let current = state.renderer.0.borrow();
     if current.reload_from.is_some() || !current.is_ready() {
         return Err(RemoteError::Disconnected);
     }
     let catalog = current.catalog.as_ref().ok_or(RemoteError::Disconnected)?;
-    Ok(catalog.revisions[view])
+    catalog
+        .revisions
+        .get(view)
+        .copied()
+        .ok_or(RemoteError::Disconnected)
 }
 
 /// The current catalog for the AI app named `client`: its profile's tools, with the chat-only tools when its owner lets
 /// it confirm in chat.
-async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<Profile>) -> Reply {
+async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<&Profile>) -> Reply {
     let mut renderer = state
         .lock()
         .map_err(|_| RemoteError::State)?
@@ -1264,16 +1313,19 @@ async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<Prof
     if state.renderer.0.borrow().reload_from.is_some() {
         return Err(RemoteError::Reloading);
     }
-    if let Some(name) = client.map(sanitize_client_name) {
-        let automatic = state.automatic_profile(Some(&name), launch);
+    if let Some(name) = client.map(sanitize_client_name)
+        && let Some(automatic) = state.automatic_profile(Some(&name), launch)
+    {
         state.automatic.insert(name, automatic);
     }
-    let view = state.view(client, launch);
+    let view = state
+        .view(client, launch)
+        .ok_or(RemoteError::Disconnected)?;
     let current = state.renderer.0.borrow();
     current
         .catalog
         .as_ref()
-        .map(|catalog| catalog.packets[view].clone())
+        .and_then(|catalog| catalog.packets.get(view).cloned())
         .ok_or(RemoteError::Disconnected)
 }
 
@@ -1550,11 +1602,28 @@ impl Drop for PendingCall {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn named(name: &str) -> Profile {
+        Profile::parse(name).unwrap()
+    }
     use serde_json::json;
     use std::task::{Context, Waker};
     use tokio::io::{DuplexStream, duplex};
 
     /// A registration of these tool definitions with the compiled profile table.
+    /// The tool names `catalog` lists for `profile`.
+    fn listed(catalog: &RendererCatalog, profile: &Profile, chat: bool) -> Vec<String> {
+        let Ok(Response::Catalog(tools)) =
+            serde_json::from_slice(&catalog.packets[catalog.view(profile, chat)])
+        else {
+            panic!("catalog")
+        };
+        tools
+            .into_iter()
+            .map(|tool| tool.name.to_string())
+            .collect()
+    }
+
     fn registration(definitions: Value) -> Value {
         json!({
             "tools": definitions,
@@ -1801,22 +1870,22 @@ mod tests {
             .0
             .send_modify(|renderer| renderer.polling = true);
         assert_eq!(broker.automatic_profile("opencode"), None);
-        ready_catalog(&broker.state, Some("opencode"), Some(Profile::Compact))
+        ready_catalog(&broker.state, Some("opencode"), Some(&named("compact")))
             .await
             .unwrap();
         ready_catalog(&broker.state, Some("Claude Code"), None)
             .await
             .unwrap();
         // A Settings choice does not change what Automatic would list.
-        broker.set_profiles([("Visual Studio Code".to_owned(), Profile::Full)]);
+        broker.set_profiles([("Visual Studio Code".to_owned(), named("full"))]);
         ready_catalog(&broker.state, Some("Visual Studio Code"), None)
             .await
             .unwrap();
-        assert_eq!(broker.automatic_profile("opencode"), Some(Profile::Compact));
-        assert_eq!(broker.automatic_profile("Claude Code"), Some(Profile::Full));
+        assert_eq!(broker.automatic_profile("opencode"), Some(named("compact")));
+        assert_eq!(broker.automatic_profile("Claude Code"), Some(named("full")));
         assert_eq!(
             broker.automatic_profile("Visual Studio Code"),
-            Some(Profile::Compact)
+            Some(named("compact"))
         );
     }
 
@@ -1903,28 +1972,24 @@ mod tests {
                 // A restricting field this binary cannot read: chat-only would fail open as "every app".
                 { "name": "confirm_request", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "chatConfirm": "only some apps", "list": "both" } } },
-                // A listing this binary does not know is listed nowhere, never in Full by default.
+                // A profile the site adds lists only its own tools, never Full by default.
                 { "name": "future_tool", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "list": "minimal" } } }
+                  "annotations": { "desktop": { "list": "minimal" } } },
+                // A listing this binary cannot read is listed nowhere.
+                { "name": "odd_tool", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": 7 } } }
             ])),
         )
         .unwrap();
         assert!(catalog.refused.contains("confirm_request"));
         assert!(!catalog.policies.contains_key("confirm_request"));
-        for profile in [Profile::Full, Profile::Compact] {
+        for (profile, expected) in [
+            ("full", &["pixeldoll_overview"][..]),
+            ("compact", &[]),
+            ("minimal", &["future_tool"]),
+        ] {
             for chat in [false, true] {
-                let Ok(Response::Catalog(tools)) =
-                    serde_json::from_slice(&catalog.packets[view_index(profile, chat)])
-                else {
-                    panic!("catalog")
-                };
-                let names: Vec<_> = tools.iter().map(|tool| tool.name.to_string()).collect();
-                let expected: &[&str] = if profile == Profile::Full {
-                    &["pixeldoll_overview"]
-                } else {
-                    &[]
-                };
-                assert_eq!(names, expected);
+                assert_eq!(listed(&catalog, &named(profile), chat), expected);
             }
         }
         // A call to the refused tool, directly or through a proxy, fails instead of reaching Studio.
@@ -2023,66 +2088,71 @@ mod tests {
         let alias = catalog.policies["manage_or_delete_cloud_copy"];
         assert!(alias.client_name);
         assert_eq!(alias.deadline(&json!({})), MAX_CALL_TIMEOUT);
-        let names = |profile, chat| {
-            let Ok(Response::Catalog(tools)) =
-                serde_json::from_slice(&catalog.packets[view_index(profile, chat)])
-            else {
-                panic!("catalog")
-            };
-            tools
-                .into_iter()
-                .map(|tool| tool.name.to_string())
-                .collect::<Vec<_>>()
-        };
+        let names = |profile: Profile, chat| listed(&catalog, &profile, chat);
         assert_eq!(
-            names(Profile::Full, false),
+            names(named("full"), false),
             ["pixeldoll_overview", "edit_slot"]
         );
         assert_eq!(
-            names(Profile::Full, true),
+            names(named("full"), true),
             ["pixeldoll_overview", "edit_slot", "confirm_request"]
         );
         assert_eq!(
-            names(Profile::Compact, false),
+            names(named("compact"), false),
             ["pixeldoll_overview", "pixeldoll_change"]
         );
         assert_eq!(
-            names(Profile::Compact, true),
+            names(named("compact"), true),
             ["pixeldoll_overview", "pixeldoll_change", "confirm_request"]
         );
     }
 
-    #[test]
-    fn the_settings_choice_beats_the_launch_argument_which_beats_the_client_name() {
-        let mut state = State::default();
-        assert_eq!(state.profile(Some("Claude Code"), None), Profile::Full);
-        assert_eq!(state.profile(None, None), Profile::Full);
+    #[tokio::test]
+    async fn the_settings_choice_beats_the_launch_argument_which_beats_the_client_name() {
+        let (broker, _peers) = test_broker();
+        let profile = |client, launch: Option<&str>| {
+            let launch = launch.map(named);
+            let state = broker.state.lock().unwrap();
+            state.profile(client, launch.as_ref()).unwrap()
+        };
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(registration(json!([
+                    { "name": "pixeldoll_overview", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": "both" } } }
+                ]))),
+            )
+            .unwrap();
+        assert_eq!(profile(Some("Claude Code"), None), named("full"));
+        assert_eq!(profile(None, None), named("full"));
+        assert_eq!(profile(Some("Visual Studio Code"), None), named("compact"));
         assert_eq!(
-            state.profile(Some("Visual Studio Code"), None),
-            Profile::Compact
+            profile(Some("Visual Studio Code"), Some("full")),
+            named("full")
         );
-        assert_eq!(
-            state.profile(Some("Visual Studio Code"), Some(Profile::Full)),
-            Profile::Full
-        );
-        assert_eq!(
-            state.profile(Some("opencode"), Some(Profile::Compact)),
-            Profile::Compact
-        );
-        state.profiles.insert("opencode".into(), Profile::Full);
-        assert_eq!(
-            state.profile(Some("opencode"), Some(Profile::Compact)),
-            Profile::Full
-        );
+        assert_eq!(profile(Some("opencode"), Some("compact")), named("compact"));
+        // A name this catalog does not define, from the launch or from Settings, lists the default.
+        assert_eq!(profile(Some("opencode"), Some("retired")), named("full"));
+        broker.set_profiles([("opencode".to_owned(), named("full"))]);
+        assert_eq!(profile(Some("opencode"), Some("compact")), named("full"));
+        broker.set_profiles([("opencode".to_owned(), named("retired"))]);
+        assert_eq!(profile(Some("opencode"), Some("compact")), named("full"));
     }
 
     #[tokio::test]
     async fn the_registered_table_and_default_decide_automatic_under_settings_and_the_launch() {
         let (broker, _peers) = test_broker();
-        let profile = |client, launch| broker.state.lock().unwrap().profile(client, launch);
-        // Before Studio registers, the compiled table applies.
-        assert_eq!(profile(Some("opencode"), None), Profile::Compact);
-        assert_eq!(profile(Some("Claude Code"), None), Profile::Full);
+        let profile = |client, launch: Option<&str>| {
+            let launch = launch.map(named);
+            let state = broker.state.lock().unwrap();
+            state.profile(client, launch.as_ref())
+        };
+        // Before Studio registers, the shell has no table of its own and lists nothing.
+        assert_eq!(profile(Some("opencode"), None), None);
+        assert_eq!(profile(Some("Claude Code"), Some("full")), None);
+        assert_eq!(broker.automatic_profile("opencode"), None);
         broker
             .renderer_ready(
                 0,
@@ -2094,20 +2164,23 @@ mod tests {
                 })),
             )
             .unwrap();
-        assert_eq!(profile(Some("Acme IDE"), None), Profile::Full);
-        assert_eq!(profile(Some("Claude Code"), None), Profile::Compact);
-        assert_eq!(profile(None, None), Profile::Compact);
-        // The site's table replaces the compiled one: OpenCode now gets the site's default.
-        assert_eq!(profile(Some("opencode"), None), Profile::Compact);
-        assert_eq!(profile(Some("Visual Studio Code"), None), Profile::Compact);
+        assert_eq!(profile(Some("Acme IDE"), None), Some(named("full")));
+        assert_eq!(profile(Some("Claude Code"), None), Some(named("compact")));
+        assert_eq!(profile(None, None), Some(named("compact")));
+        // Only the site's table decides: OpenCode gets the site's default.
+        assert_eq!(profile(Some("opencode"), None), Some(named("compact")));
         assert_eq!(
-            profile(Some("Claude Code"), Some(Profile::Full)),
-            Profile::Full
+            profile(Some("Visual Studio Code"), None),
+            Some(named("compact"))
         );
-        broker.set_profiles([("Acme IDE".to_owned(), Profile::Compact)]);
         assert_eq!(
-            profile(Some("Acme IDE"), Some(Profile::Full)),
-            Profile::Compact
+            profile(Some("Claude Code"), Some("full")),
+            Some(named("full"))
+        );
+        broker.set_profiles([("Acme IDE".to_owned(), named("compact"))]);
+        assert_eq!(
+            profile(Some("Acme IDE"), Some("full")),
+            Some(named("compact"))
         );
         // Settings names what Automatic chose from the registered table, not the Settings choice.
         broker
@@ -2120,7 +2193,7 @@ mod tests {
         ready_catalog(&broker.state, Some("Acme IDE"), None)
             .await
             .unwrap();
-        assert_eq!(broker.automatic_profile("Acme IDE"), Some(Profile::Full));
+        assert_eq!(broker.automatic_profile("Acme IDE"), Some(named("full")));
     }
 
     #[tokio::test]
@@ -2169,7 +2242,7 @@ mod tests {
         let table = with(
             json!({
                 "apps": [
-                    ["Acme", "compact"], ["beta", "huge"], ["", "full"], [long, "full"],
+                    ["Acme", "compact"], ["beta", "Huge!"], ["", "full"], [long, "full"],
                     ["gamma"], "delta", ["Omega", "full"]
                 ],
                 "default": "compact",
@@ -2182,10 +2255,10 @@ mod tests {
             table,
             ProfileTable {
                 apps: vec![
-                    ("acme".into(), Profile::Compact),
-                    ("omega".into(), Profile::Full)
+                    ("acme".into(), named("compact")),
+                    ("omega".into(), named("full"))
                 ],
-                default: Profile::Compact
+                default: named("compact")
             }
         );
         let many = with(
@@ -2196,16 +2269,19 @@ mod tests {
             Value::Null,
         );
         assert_eq!(many.profiles.apps.len(), PROFILE_TABLE_LIMIT);
-        // Without a usable default the table falls back to the compiled one.
-        for profiles in [
-            json!({ "apps": [["acme", "full"]], "default": "auto" }),
-            json!({ "apps": [["acme", "full"]] }),
-            json!("compact"),
-            Value::Null,
+        // Without a usable default, Full; the shell has no table of its own to fall back to.
+        for (profiles, apps) in [
+            (json!({ "apps": [["acme", "full"]], "default": "Auto!" }), 1),
+            (json!({ "apps": [["acme", "full"]] }), 1),
+            (json!("compact"), 0),
+            (Value::Null, 0),
         ] {
             assert_eq!(
                 with(profiles, Value::Null).profiles,
-                ProfileTable::compiled()
+                ProfileTable {
+                    apps: vec![("acme".into(), named("full")); apps],
+                    default: named("full")
+                }
             );
         }
         let table = json!({ "apps": [], "default": "full" });
@@ -2228,9 +2304,15 @@ mod tests {
             catalog_packet(RENDERER_ABI, json!({ "profiles": table })),
             Err(BridgeError::InvalidMessage)
         ));
-        // An ABI 2 page registers the bare array: its tools, the compiled table, no instructions.
+        // An ABI 2 page registers the bare array: its tools, no table and no instructions.
         let bare = catalog_packet(RENDERER_ABI_MIN, tools.clone()).unwrap();
-        assert_eq!(bare.profiles, ProfileTable::compiled());
+        assert_eq!(
+            bare.profiles,
+            ProfileTable {
+                apps: Vec::new(),
+                default: named("full")
+            }
+        );
         assert_eq!(bare.instructions, None);
         assert_eq!(bare.packets, with(Value::Null, Value::Null).packets);
         assert!(matches!(
@@ -2288,7 +2370,7 @@ mod tests {
                 client: None,
                 resume: None,
                 watch: None,
-                profile: Some(Profile::Compact),
+                profile: Profile::parse("compact"),
             });
             let (sender, _receiver) = oneshot::channel();
             let (timeout, deadline) = oneshot::channel();
@@ -2305,7 +2387,7 @@ mod tests {
             assert!(mark_delivered(&broker.state, &mut call, 0, 0));
             assert_eq!(deadline.await.unwrap(), expected);
             assert_eq!(call.client_name.as_deref(), named.then_some("Fixture"));
-            assert_eq!(call.input.unwrap().profile, Some(Profile::Compact));
+            assert_eq!(call.input.unwrap().profile, Profile::parse("compact"));
         }
     }
 
@@ -2775,10 +2857,14 @@ mod tests {
         state.renderer.0.send_replace(RendererState {
             catalog: Some(RendererCatalog {
                 abi: RENDERER_ABI,
-                packets: Default::default(),
-                revisions: [0; 4],
+                names: vec![Profile::full()],
+                packets: vec![Vec::new(); 2],
+                revisions: vec![0; 2],
                 policies: HashMap::new(),
-                profiles: ProfileTable::compiled(),
+                profiles: ProfileTable {
+                    apps: Vec::new(),
+                    default: Profile::full(),
+                },
                 instructions: None,
                 refused: HashSet::new(),
             }),

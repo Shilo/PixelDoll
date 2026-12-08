@@ -56,7 +56,10 @@ async function respond(
 	]);
 	const run = async (signal: AbortSignal) => {
 		try {
-			const { callTool } = await import('../studio/automation/tools.ts');
+			const [{ callTool }, { toolProfile }] = await Promise.all([
+				import('../studio/automation/tools.ts'),
+				import('../studio/automation/toolCatalog.ts')
+			]);
 			return await mcpResult(
 				await callTool(
 					call.name,
@@ -66,7 +69,7 @@ async function respond(
 					call.client_name,
 					'desktop',
 					exportFolder,
-					call.input?.profile
+					toolProfile(call.input?.profile)
 				),
 				{ name: call.name, arguments: call.arguments }
 			);

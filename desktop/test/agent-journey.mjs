@@ -2,7 +2,8 @@
 // Usage from desktop/: node test/agent-journey.mjs
 // Env: AGENT_JOURNEY_PLAN=claude:a,b,c,d,e;opencode:a,b (the default is claude:a,b,c,d;opencode:a,b)
 //      AGENT_JOURNEY_DEFER=1 (enable Claude ToolSearch and permit OpenCode Code Mode)
-//      AGENT_JOURNEY_PROFILE=full|compact (the companion's --profile; default: none, so the client's name decides)
+//      AGENT_JOURNEY_PROFILE=<name> (the companion's --profile, a profile the site defines such as full or compact;
+//      default: none, so the client's name decides)
 //      AGENT_JOURNEY_PROBE=1 (setup and quotes only)
 //      AGENT_JOURNEY_CLAUDE_MODEL (default claude-opus-5-5), AGENT_JOURNEY_CLAUDE_EFFORT (default medium)
 //      AGENT_JOURNEY_OPENCODE_MODEL (default opencode-go/deepseek-v4.1-flash#low)
@@ -28,7 +29,7 @@ import { data, fixture, listen, readZipInventory, runTool, until } from './fixtu
 
 const deferTools = process.env.AGENT_JOURNEY_DEFER === '1';
 const profile = process.env.AGENT_JOURNEY_PROFILE;
-assert(profile === undefined || profile === 'full' || profile === 'compact', `AGENT_JOURNEY_PROFILE must be full or compact (got ${profile}).`);
+assert(profile === undefined || /^[a-z0-9_-]{1,32}$/.test(profile), `AGENT_JOURNEY_PROFILE must be a profile name such as full or compact (got ${profile}).`);
 const profileArgs = profile ? ['--profile', profile] : [];
 const MAX_PER_REQUEST = Number(process.env.AGENT_JOURNEY_MAX_PER_REQUEST ?? 40);
 const runCap = (value) => {

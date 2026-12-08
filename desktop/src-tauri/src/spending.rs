@@ -261,21 +261,42 @@ fn valid_text(value: &str, max_bytes: usize) -> bool {
 }
 
 /// An AI app's self-reported name as the broker cleans it: at most 80 characters, none of them control characters.
-/// The owner's choice of which tools an AI app lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// The owner's choice of which tools an AI app lists: `auto`, or a profile the site defines. The broker lists the
+/// site's default for a name the registered catalog no longer defines.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub(crate) enum ProfileChoice {
     Auto,
-    Full,
-    Compact,
+    Named(Profile),
+}
+
+impl TryFrom<String> for ProfileChoice {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "auto" => Ok(Self::Auto),
+            name => Profile::parse(name)
+                .map(Self::Named)
+                .ok_or("invalid profile name"),
+        }
+    }
+}
+
+impl From<ProfileChoice> for String {
+    fn from(choice: ProfileChoice) -> Self {
+        match choice {
+            ProfileChoice::Auto => "auto".into(),
+            ProfileChoice::Named(profile) => profile.into(),
+        }
+    }
 }
 
 impl ProfileChoice {
     fn profile(self) -> Option<Profile> {
         match self {
             Self::Auto => None,
-            Self::Full => Some(Profile::Full),
-            Self::Compact => Some(Profile::Compact),
+            Self::Named(profile) => Some(profile),
         }
     }
 }
@@ -505,8 +526,7 @@ impl Journal {
 
     fn profile(&self, name: &str) -> ProfileChoice {
         match self.profiles.get(name) {
-            Some(Profile::Full) => ProfileChoice::Full,
-            Some(Profile::Compact) => ProfileChoice::Compact,
+            Some(profile) => ProfileChoice::Named(profile.clone()),
             None => ProfileChoice::Auto,
         }
     }
@@ -1209,11 +1229,28 @@ mod tests {
                 .unwrap()["profile"]
                 .clone()
         };
-        assert_eq!(choose(ProfileChoice::Compact), json!("compact"));
+        let compact = Profile::parse("compact").unwrap();
+        assert_eq!(
+            choose(ProfileChoice::Named(compact.clone())),
+            json!("compact")
+        );
         assert_eq!(
             fixture.spending.profiles(),
-            Ok(vec![("claude-code".into(), Profile::Compact)])
+            Ok(vec![("claude-code".into(), compact)])
         );
+        // A profile a newer site defines is stored as named; the broker resolves it against the catalog.
+        assert_eq!(
+            choose(ProfileChoice::Named(Profile::parse("minimal").unwrap())),
+            json!("minimal")
+        );
+        for profile in ["Full", "", "two words"] {
+            assert!(
+                serde_json::from_value::<Action>(
+                    json!({ "kind": "client", "name": "claude-code", "profile": profile })
+                )
+                .is_err()
+            );
+        }
         assert_eq!(
             client("claude-code", None),
             Ok(json!(false)),

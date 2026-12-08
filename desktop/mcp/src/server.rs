@@ -127,12 +127,13 @@ impl PixelDoll {
         }
         let mut revision = ipc::catalog_revision(&packet);
         let mut closed = self.session.closed();
-        let profile = self.profile;
+        let profile = self.profile.clone();
         tokio::spawn(async move {
             let watch = async {
                 loop {
                     tokio::time::sleep(CATALOG_CHECK_INTERVAL).await;
-                    if let Some(current) = ipc::live_catalog_revision(client.clone(), profile).await
+                    if let Some(current) =
+                        ipc::live_catalog_revision(client.clone(), profile.clone()).await
                     {
                         if current != revision {
                             revision = current;
@@ -202,7 +203,7 @@ impl PixelDoll {
                     client: None,
                     resume: None,
                     watch: Some(continuation.clone()),
-                    profile: self.profile,
+                    profile: self.profile.clone(),
                 }),
                 ..call.clone()
             });
@@ -275,7 +276,7 @@ impl PixelDoll {
                     answers,
                 }),
                 watch: None,
-                profile: self.profile,
+                profile: self.profile.clone(),
             });
             // The watch stays open until Studio has the answers, so its end never reads as a cancellation. If the
             // question closed elsewhere at the same moment, the watch carries Studio's reply instead.
@@ -394,7 +395,7 @@ impl ServerHandler for PixelDoll {
         let tools = tokio::select! {
             biased;
             _ = context.ct.cancelled() => Err(ErrorData::internal_error("Tool discovery was canceled.", None)),
-            result = self.session.list_tools(client.clone(), self.profile) => result.map_err(list_error),
+            result = self.session.list_tools(client.clone(), self.profile.clone()) => result.map_err(list_error),
         }?;
         self.watch_catalog(&tools, client, context.peer)
             .map_err(list_error)?;
@@ -438,7 +439,7 @@ impl ServerHandler for PixelDoll {
                 client: None,
                 resume,
                 watch: None,
-                profile: self.profile,
+                profile: self.profile.clone(),
             }),
             ..call
         };
