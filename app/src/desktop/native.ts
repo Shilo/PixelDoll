@@ -39,7 +39,9 @@ export function invoke<T>(
 	return options ? bridge.invoke<T>(command, args, options) : bridge.invoke<T>(command, args);
 }
 
-const MIN_RENDERER_ABI = 3;
+// Frozen at 2 (the tool array) through 3 (the registration object): new behavior goes through renderer features, so the
+// site never forces a desktop update.
+const MIN_RENDERER_ABI = 2;
 const MAX_RENDERER_ABI = 3;
 
 export interface DesktopRendererBuild {

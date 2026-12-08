@@ -295,21 +295,18 @@ export function startDesktop() {
 						import('../studio/automation/toolCatalog.ts'),
 						import('../studio/automation/instructions.md?raw')
 					]);
+					const tools = listTools(
+						'desktop',
+						renderer.agentExportFolder,
+						renderer.agentExportReplay,
+						renderer.agentImportFolder,
+						renderer.agentBackupFolder,
+						renderer.signIn,
+						renderer.agentAnswerRoutes
+					);
 					// The broker keeps the instructions for the companion's next handshake and lists tools per AI app from
-					// the profile table, so both change with a site deploy.
-					catalog = {
-						tools: listTools(
-							'desktop',
-							renderer.agentExportFolder,
-							renderer.agentExportReplay,
-							renderer.agentImportFolder,
-							renderer.agentBackupFolder,
-							renderer.signIn,
-							renderer.agentAnswerRoutes
-						),
-						instructions,
-						profiles: APP_PROFILES
-					};
+					// the profile table, so both change with a site deploy. An ABI 2 shell takes only the tool array.
+					catalog = renderer.abi >= 3 ? { tools, instructions, profiles: APP_PROFILES } : tools;
 					snapshot = JSON.stringify(catalog);
 				}
 				if (closed) break;

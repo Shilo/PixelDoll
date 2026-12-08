@@ -57,7 +57,7 @@ try {
 						switch (command) {
 							case 'desktop_build':
 								return Promise.resolve({
-									rendererAbiMin: 3,
+									rendererAbiMin: 2,
 									rendererAbiMax: 3,
 									rendererGeneration: '1'
 								});

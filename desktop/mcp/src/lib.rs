@@ -31,9 +31,11 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
     ipc::platform::install_lease(exclusive)
 }
 
-/// Version of the desktop webview's dispatcher commands and payloads.
+/// Versions of the desktop webview's dispatcher commands and payloads. Frozen at 2 (the tool array) through 3 (the
+/// registration object): new behavior goes through renderer features, so a shell never stops working because the site
+/// changed. The range stays only as an emergency brake.
 pub const RENDERER_ABI: u32 = 3;
-pub const RENDERER_ABI_MIN: u32 = 3;
+pub const RENDERER_ABI_MIN: u32 = 2;
 
 #[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -48,7 +50,9 @@ pub enum BridgeError {
         "The installed PixelDoll application could not be launched. Check the desktop installation."
     )]
     Launch,
-    #[error("PixelDoll did not become ready in time. Open the desktop app and try again.")]
+    #[error(
+        "PixelDoll did not become ready in time. Open the desktop app and try again. If PixelDoll asks for an update, install it first."
+    )]
     StartupTimeout,
     #[error(
         "PixelDoll disconnected during the call. Check its outcome with get_activity before retrying."
