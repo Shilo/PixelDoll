@@ -35,6 +35,8 @@ export interface SpendingStatus {
 		answerInAiApp: boolean;
 		confirmInChat: boolean;
 		profile: 'auto' | 'full' | 'compact';
+		/** What Automatic resolved to when this AI app last listed tools, once it has. */
+		automatic?: 'full' | 'compact';
 	}[];
 	chat: ClientPreferences['chat'];
 	/** Questions an AI app cannot show are also posted as system notifications. */

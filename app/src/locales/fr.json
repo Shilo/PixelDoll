@@ -4656,6 +4656,8 @@
 		"confirmInChat": "Autoriser {app} à confirmer les demandes dans la discussion",
 		"toolProfile": "Outils pour {app}",
 		"toolProfileAuto": "Automatique",
+		"toolProfileAutoFull": "Automatique (tous les outils)",
+		"toolProfileAutoCompact": "Automatique (moins d’outils)",
 		"toolProfileFull": "Tous les outils",
 		"toolProfileCompact": "Moins d’outils",
 		"toolProfileHint": "« Moins d’outils » liste les outils principaux et atteint les autres par leur nom, pour les apps d’IA qui ralentissent ou s’arrêtent avec beaucoup d’outils. « Automatique » suit la configuration de l’app : PixelDoll configure OpenCode et VS Code avec moins d’outils. Un changement s’applique la prochaine fois que l’app d’IA charge les outils.",

@@ -4656,6 +4656,8 @@
 		"confirmInChat": "Permitir que {app} confirme solicitudes en el chat",
 		"toolProfile": "Herramientas para {app}",
 		"toolProfileAuto": "Automático",
+		"toolProfileAutoFull": "Automático (todas las herramientas)",
+		"toolProfileAutoCompact": "Automático (menos herramientas)",
 		"toolProfileFull": "Todas las herramientas",
 		"toolProfileCompact": "Menos herramientas",
 		"toolProfileHint": "Menos herramientas muestra las herramientas principales y llega al resto por su nombre, para apps de IA que se ralentizan o se detienen con muchas herramientas. Automático sigue la configuración de la app: PixelDoll configura OpenCode y VS Code con menos herramientas. Un cambio se aplica la próxima vez que la app de IA cargue las herramientas.",

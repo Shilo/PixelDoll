@@ -4541,6 +4541,8 @@
 		"confirmInChat": "{app}이(가) 채팅에서 요청을 확인하도록 허용",
 		"toolProfile": "{app}의 도구",
 		"toolProfileAuto": "자동",
+		"toolProfileAutoFull": "자동(모든 도구)",
+		"toolProfileAutoCompact": "자동(더 적은 도구)",
 		"toolProfileFull": "모든 도구",
 		"toolProfileCompact": "더 적은 도구",
 		"toolProfileHint": "‘더 적은 도구’는 주요 도구만 보여 주고 나머지는 이름으로 불러요. 도구가 많으면 느려지거나 멈추는 AI 앱에 맞아요. ‘자동’은 앱 설정을 따라요. PixelDoll은 OpenCode와 VS Code를 더 적은 도구로 설정해요. 변경 사항은 AI 앱이 다음에 도구를 불러올 때 적용돼요.",

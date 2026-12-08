@@ -71,6 +71,22 @@ fn sync_clients(spending: &crate::spending::Spending, broker: &Broker) {
     broker.set_profiles(profiles);
 }
 
+/// Adds what Automatic resolved to for each AI app that has listed tools, so Settings can name it.
+fn name_automatic_profiles(status: &mut Value, broker: &Broker) {
+    let Some(clients) = status.get_mut("clients").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for client in clients {
+        let automatic = client
+            .get("name")
+            .and_then(Value::as_str)
+            .and_then(|name| broker.automatic_profile(name));
+        if let Some(profile) = automatic {
+            client["automatic"] = serde_json::to_value(profile).unwrap_or(Value::Null);
+        }
+    }
+}
+
 impl Desktop {
     pub(super) fn renderer_generation(&self) -> u64 {
         *self.renderer.borrow()
@@ -575,7 +591,8 @@ pub async fn desktop_spending(
             action,
             Action::Client { .. } | Action::Request { .. } | Action::Reset { .. }
         );
-        let result = spending.dispatch(
+        let status = matches!(action, Action::Status);
+        let mut result = spending.dispatch(
             action,
             session.as_deref(),
             Some(*generation),
@@ -584,6 +601,9 @@ pub async fn desktop_spending(
         );
         if chat_changed && let Some(broker) = &broker {
             sync_clients(&spending, broker);
+        }
+        if status && let (Ok(value), Some(broker)) = (&mut result, &broker) {
+            name_automatic_profiles(value, broker);
         }
         result
     })

@@ -4541,6 +4541,8 @@
 		"confirmInChat": "Izinkan {app} mengonfirmasi permintaan di chat",
 		"toolProfile": "Alat untuk {app}",
 		"toolProfileAuto": "Otomatis",
+		"toolProfileAutoFull": "Otomatis (semua alat)",
+		"toolProfileAutoCompact": "Otomatis (lebih sedikit alat)",
 		"toolProfileFull": "Semua alat",
 		"toolProfileCompact": "Lebih sedikit alat",
 		"toolProfileHint": "Lebih sedikit alat menampilkan alat utama dan menjangkau sisanya lewat nama, untuk aplikasi AI yang melambat atau berhenti dengan banyak alat. Otomatis mengikuti pengaturan aplikasi: PixelDoll menyiapkan OpenCode dan VS Code dengan lebih sedikit alat. Perubahan berlaku saat aplikasi AI memuat alat berikutnya.",

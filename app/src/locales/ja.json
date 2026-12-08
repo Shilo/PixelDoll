@@ -4541,6 +4541,8 @@
 		"confirmInChat": "{app} にチャットでのリクエスト確認を許可する",
 		"toolProfile": "{app} のツール",
 		"toolProfileAuto": "自動",
+		"toolProfileAutoFull": "自動（すべてのツール）",
+		"toolProfileAutoCompact": "自動（少ないツール）",
 		"toolProfileFull": "すべてのツール",
 		"toolProfileCompact": "少ないツール",
 		"toolProfileHint": "「少ないツール」は主要なツールだけを一覧にし、残りは名前で呼び出します。ツールが多いと遅くなったり止まったりする AI アプリ向けです。「自動」はアプリの設定に従います。PixelDoll は OpenCode と VS Code を少ないツールで設定します。変更は AI アプリが次にツールを読み込んだときに反映されます。",

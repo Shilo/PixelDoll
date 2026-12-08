@@ -4541,6 +4541,8 @@
 		"confirmInChat": "允许 {app} 在聊天中确认请求",
 		"toolProfile": "{app} 的工具",
 		"toolProfileAuto": "自动",
+		"toolProfileAutoFull": "自动（全部工具）",
+		"toolProfileAutoCompact": "自动（较少工具）",
 		"toolProfileFull": "全部工具",
 		"toolProfileCompact": "较少工具",
 		"toolProfileHint": "“较少工具”只列出主要工具，其余工具按名称调用，适合工具多时会变慢或停止的 AI 应用。“自动”遵循应用的设置：PixelDoll 会为 OpenCode 和 VS Code 设置较少工具。更改会在 AI 应用下次加载工具时生效。",

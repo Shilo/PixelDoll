@@ -174,17 +174,18 @@ struct State {
     chat_clients: HashSet<String>,
     /// The profile the owner chose for an AI app in Settings, by sanitized self-reported name.
     profiles: HashMap<String, Profile>,
+    /// What Automatic resolved to for each AI app the last time it listed tools, by sanitized self-reported name, so
+    /// Settings can name it. Its launch argument is known only then.
+    automatic: HashMap<String, Profile>,
 }
 
 impl State {
-    /// The Settings choice first, then the launch argument, then the known-client fallback, then Full.
+    /// The Settings choice first, then Automatic.
     fn profile(&self, client: Option<&str>, launch: Option<Profile>) -> Profile {
         let name = client.map(sanitize_client_name);
         name.as_ref()
             .and_then(|name| self.profiles.get(name).copied())
-            .or(launch)
-            .or_else(|| name.as_deref().and_then(auto_profile))
-            .unwrap_or_default()
+            .unwrap_or_else(|| automatic_profile(name.as_deref(), launch))
     }
 
     /// The packet index for this AI app: its profile and whether it sees chat-only tools.
@@ -193,6 +194,13 @@ impl State {
             client.is_some_and(|name| self.chat_clients.contains(&sanitize_client_name(name)));
         view_index(self.profile(client, launch), chat)
     }
+}
+
+/// Automatic: the launch argument, then the known-client fallback, then Full.
+fn automatic_profile(name: Option<&str>, launch: Option<Profile>) -> Profile {
+    launch
+        .or_else(|| name.and_then(auto_profile))
+        .unwrap_or_default()
 }
 
 fn view_index(profile: Profile, chat: bool) -> usize {
@@ -581,6 +589,12 @@ impl Broker {
                 .map(|name| sanitize_client_name(&name))
                 .collect();
         }
+    }
+
+    /// What Automatic resolved to for the AI app named `client` when it last listed tools, if it has.
+    pub fn automatic_profile(&self, client: &str) -> Option<Profile> {
+        let name = sanitize_client_name(client);
+        self.state.lock().ok()?.automatic.get(&name).copied()
     }
 
     /// Sets the profile the owner chose per AI app; an app left on Auto is absent.
@@ -1057,7 +1071,11 @@ fn current_catalog_revision(
 /// it confirm in chat.
 async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<Profile>) -> Reply {
     let (mut renderer, view) = {
-        let state = state.lock().map_err(|_| RemoteError::State)?;
+        let mut state = state.lock().map_err(|_| RemoteError::State)?;
+        if let Some(name) = client.map(sanitize_client_name) {
+            let automatic = automatic_profile(Some(&name), launch);
+            state.automatic.insert(name, automatic);
+        }
         (state.renderer.0.subscribe(), state.view(client, launch))
     };
     let ready = renderer
@@ -1564,6 +1582,45 @@ mod tests {
         task.await.unwrap();
         assert!(broker.state.lock().unwrap().continuations.is_empty());
         assert!(!broker.take_host_answer(&session, &parked));
+    }
+
+    #[tokio::test]
+    async fn settings_learn_what_automatic_chose_once_an_app_lists_tools() {
+        let (broker, _peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(
+                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
+                ),
+            )
+            .unwrap();
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.polling = true);
+        assert_eq!(broker.automatic_profile("opencode"), None);
+        ready_catalog(&broker.state, Some("opencode"), Some(Profile::Compact))
+            .await
+            .unwrap();
+        ready_catalog(&broker.state, Some("Claude Code"), None)
+            .await
+            .unwrap();
+        // A Settings choice does not change what Automatic would list.
+        broker.set_profiles([("Visual Studio Code".to_owned(), Profile::Full)]);
+        ready_catalog(&broker.state, Some("Visual Studio Code"), None)
+            .await
+            .unwrap();
+        assert_eq!(broker.automatic_profile("opencode"), Some(Profile::Compact));
+        assert_eq!(broker.automatic_profile("Claude Code"), Some(Profile::Full));
+        assert_eq!(
+            broker.automatic_profile("Visual Studio Code"),
+            Some(Profile::Compact)
+        );
     }
 
     #[tokio::test]

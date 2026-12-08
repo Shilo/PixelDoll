@@ -116,7 +116,13 @@
 							onchange={(event) =>
 								write({ kind: 'client', name: client.name, profile: event.currentTarget.value })}
 						>
-							<option value="auto">{t('desktop.toolProfileAuto')}</option>
+							<option value="auto"
+								>{client.automatic === 'compact'
+									? t('desktop.toolProfileAutoCompact')
+									: client.automatic === 'full'
+										? t('desktop.toolProfileAutoFull')
+										: t('desktop.toolProfileAuto')}</option
+							>
 							<option value="full">{t('desktop.toolProfileFull')}</option>
 							<option value="compact">{t('desktop.toolProfileCompact')}</option>
 						</select>

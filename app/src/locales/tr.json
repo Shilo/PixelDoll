@@ -4656,6 +4656,8 @@
 		"confirmInChat": "Sohbette istekleri onaylayabilsin: {app}",
 		"toolProfile": "{app} için araçlar",
 		"toolProfileAuto": "Otomatik",
+		"toolProfileAutoFull": "Otomatik (tüm araçlar)",
+		"toolProfileAutoCompact": "Otomatik (daha az araç)",
 		"toolProfileFull": "Tüm araçlar",
 		"toolProfileCompact": "Daha az araç",
 		"toolProfileHint": "Daha az araç, ana araçları listeler ve diğerlerine adlarıyla ulaşır; çok araçla yavaşlayan veya duran yapay zekâ uygulamaları içindir. Otomatik, uygulamanın kurulumunu izler: PixelDoll, OpenCode ve VS Code'u daha az araçla kurar. Değişiklik, yapay zekâ uygulaması araçları bir sonraki yüklediğinde geçerli olur.",
