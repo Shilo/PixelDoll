@@ -783,7 +783,6 @@
 			"preview": "{name} envainado, mirando al {direction}",
 			"edit": "Editar aspecto envainado, mirando al {direction}",
 			"purchase": "{name} envainado",
-			"partial": "Algunas vistas no se dibujaron: {directions}. Ahí el objeto se oculta al envainarlo; vuelve a dibujar para intentarlo de nuevo.",
 			"historyAdd": "Añadir aspecto envainado a {name}",
 			"historyRedraw": "Volver a dibujar el aspecto envainado de {name}",
 			"historyRemove": "Quitar el aspecto envainado de {name}",

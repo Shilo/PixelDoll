@@ -30,6 +30,33 @@ character's pending review (not this branch's work). The 8-direction walk is cov
 and [../phase2/1-shield-B-cloak.png](../phase2/1-shield-B-cloak.png), which bake the same code onto stored walk frames. A
 bow was tested live only on 4 directions.
 
+## 8 directions with a walk (after review)
+
+The fix commit on `feat/stow-upright-look`, `npm run dev:agent` against the local API (port 8000 forwarded to the local
+server on 18090 for the run). The "Mount preview views (isolated copy)" character was copied through Download ZIP and
+Add character, From file into a separate browser profile, because the shared agent library has a pending item review on
+another character that holds every new move. There: New move, Walk (8 frames, all 8 facings, body only), then Redraw on
+the stowed looks of the worn steel short sword and round wooden shield, then Preview with Stow on.
+
+| Shot                              | What it shows                                                                                                                                                                                                                                                                                       |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mount8-walk-8facings-stowed.png` | Walk, Stow on, one frame per facing (S, SE, E, NE / N, NW, W, SW), cropped from Preview and halved. From behind the shield hangs outside the sword with the hilt showing at the shoulder; from the front both are hidden behind the body and cape; in profile the sword is edge-on behind the back. |
+
+Both looks moved with the back joint through the walk in every facing, mirrored facings included; no body-shaped gaps.
+The short sword is about half the body's height, so it hangs straight; the new lean of 0.75-body swords was checked
+offline only ([../phase2/1-sword-A-cape.png](../phase2/1-sword-A-cape.png)). The red east and west body is how this
+walk's east facing came back from PixelLab (its thumbnail shows it too), not the stowed layer.
+
+Checks after the palette snap: no facing of either redrawn look flagged anything (`palette` and `length` included: 0
+of 10 drawn facings), and the earlier live looks in this file flagged none either. A bow on 8 directions was not run:
+this character has no bow, and a new one with the walk is about 35 gens before its stowed look.
+
+| What (local API, by balance difference)  | Gens |
+| ---------------------------------------- | ---- |
+| Walk, 8 frames, 5 drawn facings          | 38   |
+| Steel short sword stowed look (Redraw)   | 5    |
+| Round wooden shield stowed look (Redraw) | 5    |
+
 ## Spend (local API only)
 
 | What                                                                   | Gens      |
@@ -42,7 +69,7 @@ bow was tested live only on 4 directions.
 | Mount preview shield and sword (new items, quoted ~20 each)            | about 40  |
 | Mount preview shield and sword stowed looks (quoted ~5 each)           | about 10  |
 
-## Seen, not fixed
+## Seen, fixed after review
 
-- Scout B's steel sword is about 0.78 of the body's height, just under the 0.8 lean threshold, so it hangs straight and
-  reaches the ankles.
+- Scout B's steel sword is about 0.78 of the body's height, just under the 0.8 lean threshold, so it hung straight and
+  reached the ankles. The lean rule now follows the fitted drop (phase2.md, "After review").

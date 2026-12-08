@@ -154,7 +154,6 @@ describe('bake', () => {
 			DirectionName,
 			NonNullable<(typeof baked)['south']>
 		][]) {
-			expect(f.approximate).toBe(false);
 			const shoulder = facings[dir]!.points!['RIGHT SHOULDER'];
 			if (dir === 'east') {
 				// edge-on: no wider than the edge share of its length
@@ -217,14 +216,52 @@ describe('bake', () => {
 		expect(baked.east!.sprite.h).toBe(north.sprite.h);
 	});
 
-	test('a rig without keypoints places it by the body outline and says so', async () => {
+	test('a sword that would hang past the knees leans across the back instead; a shorter one hangs', async () => {
+		const facings = await facingsOf('A'),
+			bodyTop = opaqueBox(facings.north!.body)!.y0,
+			bodyH = 46;
+		// 0.75 of body A: hung from the shoulder its tip would reach the ankles
+		const long = bakeStow(drawSword(makeImg(2, 35), 0, 0, 35), 'right', facings);
+		const north = long.north!;
+		expect(north.sprite.w).toBeGreaterThan(10);
+		expect(north.at.y + north.sprite.h).toBeLessThanOrEqual(bodyTop + STOW_BAKE.drop * bodyH + 1);
+		const joint = backJoint(facings.north!.points!);
+		expect(Math.abs(center(north).x - joint.x)).toBeLessThanOrEqual(1);
+		// at least the smallest lean, top toward the right shoulder from behind
+		const top = opaqueBox(crop(north.sprite, 0, 0, north.sprite.w, 2))!;
+		expect(top.x0).toBeGreaterThan(north.sprite.w / 2);
+		expect(north.sprite.h).toBeLessThan(35 * Math.cos((STOW_BAKE.lean - 5) * (Math.PI / 180)) + 4);
+		// 0.65 of the body fits above the drop row: it hangs straight
+		const short = bakeStow(drawSword(makeImg(2, 30), 0, 0, 30), 'right', facings);
+		expect(short.north!.sprite.w).toBe(2);
+	});
+
+	test('a kite or tower shield is wide by its mean row span; a crossguard or axe head is not', () => {
+		const kite = makeImg(20, 40);
+		for (let y = 0; y < 40; y++) {
+			const half = y < 14 ? 10 : Math.max(1, Math.round(10 * (1 - (y - 14) / 26)));
+			for (let x = 10 - half; x < 10 + half; x++) set(kite, x, y, WOOD);
+		}
+		expect(isWide(kite)).toBe(true);
+		const tower = makeImg(20, 40);
+		for (let y = 0; y < 40; y++) for (let x = 0; x < 20; x++) set(tower, x, y, WOOD);
+		expect(isWide(tower)).toBe(true);
+		// a sword with a 12 px crossguard and an axe with a 13 px head on a 30 px haft
+		const sword = drawSword(makeImg(12, 34), 5, 0, 34);
+		for (let x = 0; x < 12; x++) set(sword, x, 6, GRIP);
+		expect(isWide(sword)).toBe(false);
+		const axe = drawSword(makeImg(13, 30), 0, 0, 30);
+		for (let y = 0; y < 10; y++) for (let x = 2; x < 13; x++) set(axe, x, y, EDGE);
+		expect(isWide(axe)).toBe(false);
+	});
+
+	test('a rig without keypoints places it by the body outline', async () => {
 		const joints = await facingsOf('A'),
 			outline = await facingsOf('A', { joints: false }),
 			master = drawSword(makeImg(2, 30), 0, 0, 30);
 		const a = bakeStow(master, 'right', joints),
 			b = bakeStow(master, 'right', outline);
 		for (const dir of ['south', 'east', 'north'] as const) {
-			expect(b[dir]!.approximate).toBe(true);
 			expect(Math.abs(b[dir]!.at.x - a[dir]!.at.x)).toBeLessThanOrEqual(5);
 			expect(Math.abs(b[dir]!.at.y - a[dir]!.at.y)).toBeLessThanOrEqual(5);
 		}
@@ -335,6 +372,23 @@ describe('plan and request', () => {
 		expect(long.h).toBeLessThanOrEqual(256);
 	});
 
+	test('wide held art is shown smaller so the empty panel keeps its full side', () => {
+		for (const ref of [
+			{ w: 250, h: 20 },
+			{ w: 200, h: 30 },
+			{ w: 120, h: 120 }
+		]) {
+			const l = masterLayout(ref);
+			expect(l.w).toBeLessThanOrEqual(256);
+			// the art fits in the left panel and the right panel is a full square as long as the scaled item
+			const left = l.w - l.h;
+			expect(l.ref.x).toBeGreaterThanOrEqual(0);
+			expect(l.ref.x + Math.round(ref.w * l.scale)).toBeLessThanOrEqual(left);
+			expect(l.h).toBeGreaterThanOrEqual(Math.hypot(ref.w, ref.h) * l.scale);
+		}
+		expect(masterLayout({ w: 250, h: 20 }).scale).toBeLessThan(0.6);
+	});
+
 	test('no Standing art anywhere stops with a typed reason', async () => {
 		const p = await project(held);
 		const src = stowSource(p, 'blade');
@@ -349,8 +403,9 @@ describe('result', () => {
 			plan = planStow(stowSource(p, 'blade'));
 		const master = extractMaster(plan, drawn(plan, 34, { speck: true }))!;
 		expect([master.w, master.h]).toEqual([2, 34]);
-		// a result of another size is not this call's canvas
-		expect(extractMaster(plan, makeImg(plan.layout.w + 4, plan.layout.h))).toBeUndefined();
+		// a result 1 px off in size is scaled back to the canvas sent, not thrown away
+		const off = resize(drawn(plan, 34), plan.layout.w + 1, plan.layout.h - 1);
+		expect(extractMaster(plan, off)!.h).toBeGreaterThanOrEqual(33);
 		// nothing drawn: no master
 		expect(extractMaster(plan, stowCanvas(plan))).toBeUndefined();
 		// a part kept close to the item stays
@@ -358,6 +413,19 @@ describe('result', () => {
 		drawSword(out, 2, 0, 8);
 		set(out, 6, 4, BLADE);
 		expect(area(masterParts(out, makeImg(10, 10)))).toBe(17);
+	});
+
+	test('a reference panel kept but lightly repainted is not taken for the master', async () => {
+		const p = await project(held),
+			plan = planStow(stowSource(p, 'blade'));
+		// the left panel comes back re-shaded (larger than the new item), the item is drawn in the right panel
+		const out = makeImg(plan.layout.w, plan.layout.h),
+			canvas = stowCanvas(plan),
+			ref = opaqueBox(canvas)!;
+		drawSword(out, ref.x0, ref.y0, ref.y1 - ref.y0 + 1, 6);
+		drawSword(out, plan.layout.w - 20, 10, 24, 4);
+		const master = extractMaster(plan, out)!;
+		expect(master.h).toBe(24);
 	});
 
 	test('finishStow snaps, bakes every facing on the held pad and records what it produced', async () => {
@@ -370,7 +438,6 @@ describe('result', () => {
 		});
 		const dirs = Object.keys(src.facings);
 		expect(dirs).toEqual(['south', 'east', 'north', 'south-east', 'north-east']);
-		expect(r.missing).toEqual([]);
 		expect(Object.keys(r.stow!.layer.cells!.default)).toEqual(dirs);
 		expect(r.stow!.checks).toBeUndefined();
 		expect(r.stow!.outer).toBeUndefined();
@@ -435,13 +502,21 @@ describe('result', () => {
 		).toEqual(['frame']);
 	});
 
-	test('no usable result: no stowed look and every facing missing', async () => {
+	test('no usable result: no stowed look', async () => {
 		const p = await project(held),
 			src = stowSource(p, 'blade'),
 			plan = planStow(src);
 		const r = await finishStow(src, plan, {});
 		expect(r.stow).toBeUndefined();
-		expect(r.missing).toEqual(['south', 'east', 'north']);
+		expect(r.images.size).toBe(0);
+	});
+
+	test('an unpadded held item still gets a small pad for joint follow', async () => {
+		const p = await project(held),
+			src = stowSource(p, 'blade'),
+			plan = planStow(src);
+		const r = await finishStow({ ...src, heldPad: 0 }, plan, { image: drawn(plan, 34) });
+		expect(r.stow!.layer.cell).toEqual({ w: 64 + 8, h: 64 + 8 });
 	});
 
 	test('checks: a detached speck is flagged and kept; length skips profile views', () => {
@@ -555,7 +630,6 @@ describe('source and run', () => {
 			minimumTier: 1,
 			title: { key: 'activity.titleStowCall', vars: { name: 'Blade' } }
 		});
-		expect(r.missing).toEqual([]);
 		expect(r.canceled).toBeUndefined();
 		expect(r.plan.gens).toBe(plan.gens);
 		expect(r.stow!.from).toMatchObject({ dir: 'south' });
@@ -602,7 +676,6 @@ describe('source and run', () => {
 		const r = await generateStow(p, 'blade', { seed: 5 });
 		expect(enqueue).toHaveBeenCalledTimes(1);
 		expect(r.stow).toBeUndefined();
-		expect(r.missing).toEqual(['south', 'east', 'north']);
 		expect(error).toHaveBeenCalledWith('stow', expect.stringContaining('sha0'));
 		error.mockRestore();
 	});

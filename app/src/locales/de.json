@@ -783,7 +783,6 @@
 			"preview": "{name} auf dem Rücken, Blick nach {direction}",
 			"edit": "Rückenansicht bearbeiten, Richtung {direction}",
 			"purchase": "{name} Rückenansicht",
-			"partial": "Einige Ansichten wurden nicht gezeichnet: {directions}. Dort ist das Item verstaut ausgeblendet; zeichne neu für einen neuen Versuch.",
 			"historyAdd": "Rückenansicht zu {name} hinzufügen",
 			"historyRedraw": "Rückenansicht von {name} neu zeichnen",
 			"historyRemove": "Rückenansicht von {name} entfernen",

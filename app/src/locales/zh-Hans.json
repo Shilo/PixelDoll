@@ -761,7 +761,6 @@
 			"preview": "{name}背负，朝向{direction}",
 			"edit": "编辑背负外观，朝向{direction}",
 			"purchase": "{name}背负外观",
-			"partial": "部分视图未绘制：{directions}。在这些视图中物品背负时隐藏；重新绘制以重试。",
 			"historyAdd": "为{name}添加背负外观",
 			"historyRedraw": "重新绘制{name}的背负外观",
 			"historyRemove": "移除{name}的背负外观",

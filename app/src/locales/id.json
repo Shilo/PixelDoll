@@ -761,7 +761,6 @@
 			"preview": "{name} tersarung, menghadap {direction}",
 			"edit": "Edit tampilan tersarung, menghadap {direction}",
 			"purchase": "Tampilan tersarung {name}",
-			"partial": "Beberapa tampilan tidak tergambar: {directions}. Di sana item tersembunyi saat tersarung; gambar ulang untuk mencoba lagi.",
 			"historyAdd": "Tambah tampilan tersarung ke {name}",
 			"historyRedraw": "Gambar ulang tampilan tersarung {name}",
 			"historyRemove": "Hapus tampilan tersarung dari {name}",

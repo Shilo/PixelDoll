@@ -226,6 +226,26 @@ const stowable = (project: Project, item: Item) => {
 	);
 };
 
+/** Held slots whose stowed look hangs outside the others: any stowable item in the slot has a wide look (ItemStow.outer).
+ *  Per slot, because the depth is derived into the slot's zOverrides (one item per slot shows at a time); Play, exports
+ *  and the image editor all read it here so their layer order agrees. */
+export const outerStowSlots = (project: Project): ReadonlySet<string> =>
+	new Set(
+		project.manifest.items
+			.filter((item) => item.stow?.outer && stowable(project, item))
+			.map((item) => item.slot)
+	);
+/** A stowed look's depth in facing `dir` for an item in slot `slot` (outerStowSlots). */
+export function stowZ(
+	target: StowTarget,
+	outer: ReadonlySet<string>,
+	slot: string,
+	dir: DirectionName
+): number {
+	const z = outer.has(slot) ? target.depth.outer : target.depth;
+	return target.depth.over.includes(dir) ? z.overZ : z.underZ;
+}
+
 /**
  * The project with an `<item>@stowed` variant per held item with a stowed look, and the target's depth per facing in its
  * slot. Run it after body fitting and followView. Pure and memoized by project identity; returns the project itself when
@@ -249,8 +269,7 @@ export function stowView(project: Project): Project {
 		layerCell(project, layer, clip, dir, i);
 	const variants: Item[] = [];
 	const roles = new Map<string, Set<StowTargetId>>();
-	// Slots with a wide stowed look: their stowed layers hang outside the others (one item per slot shows at a time).
-	const outer = new Set<string>();
+	const outer = outerStowSlots(project);
 	for (const owner of owners) {
 		const stow = owner.stow!,
 			target = STOW_TARGETS[stow.target],
@@ -373,7 +392,6 @@ export function stowView(project: Project): Project {
 		let targets = roles.get(owner.slot);
 		if (!targets) roles.set(owner.slot, (targets = new Set()));
 		targets.add(stow.target);
-		if (stow.outer) outer.add(owner.slot);
 	}
 	// The target's depth per facing, on the held slots that have a stowed variant: derived, so custom held categories that
 	// copy saved overrides never copy these.
@@ -384,15 +402,13 @@ export function stowView(project: Project): Project {
 			...slot,
 			zOverrides: [
 				...(slot.zOverrides ?? []),
-				...[...targets].flatMap((id) => {
-					const { role, depth } = STOW_TARGETS[id],
-						z = outer.has(slot.id) ? depth.outer : depth;
-					return rig.directions.map(({ id: dir }) => ({
-						layer: role,
-						z: depth.over.includes(dir) ? z.overZ : z.underZ,
+				...[...targets].flatMap((id) =>
+					rig.directions.map(({ id: dir }) => ({
+						layer: STOW_TARGETS[id].role,
+						z: stowZ(STOW_TARGETS[id], outer, slot.id, dir),
 						dir
-					}));
-				})
+					}))
+				)
 			]
 		};
 	});

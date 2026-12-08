@@ -18,11 +18,14 @@ a body in the canvas, so the stored art is the whole item.
   same length, colors, outline and shading. It names the top end per kind: hilt up for a sword or dagger; head up,
   handle down for an axe, hammer, mace, spear or staff; a bow on one tip; a shield upright, face out.
 - **Canvas.** Both panels are square while they fit (`2 × side ≤ 256`); a long item keeps a square right panel and a
-  left panel just wide enough for its art. An item too long for 256 px is shown scaled down and its master scaled back.
+  left panel just wide enough for its art. An item too long for 256 px, or held art too wide to leave the right panel
+  its full side (a bow or spear held across), is shown scaled down and its master scaled back.
 - **Price.** `proFlashImageGens` of the canvas's longest side: 5 gens up to 96 px, 6 up to 208, 9 above. It does not
   depend on the number of directions or moves. The estimate is shown on the button.
-- **Extraction.** Parts PixelLab left unchanged from the input (the reference panel) are dropped; the largest part
-  and parts within 4 px of it are kept; alpha is made binary.
+- **Extraction.** A result of another size than the canvas sent is scaled to it (never discarded). Parts PixelLab left
+  unchanged from the input (the reference panel) are dropped; when anything was drawn outside the reference art's box,
+  parts mostly inside it (a kept but re-shaded reference panel) are dropped too; the largest part and parts within 4 px
+  of it are kept; alpha is made binary.
 - **Palette.** The master is snapped to the held item's colors, so its material ramps recolor it exactly.
 - **Size.** A master outside 0.8 to 1.25 of the held length is resized (nearest neighbor) to 1.05 of it and flagged
   `length` in every facing.
@@ -42,11 +45,16 @@ Mirrored facings flip their source, as the character's do.
 Placement (`STOW_BAKE` in stow-bake.ts):
 
 - **Back joint**: 0.35 of the way from NECK to the hip midpoint (follow.ts `BACK_SHARE`).
-- **Thin, short items** (swords, axes, daggers): the top end sits 1 px outside the hand-side shoulder and
-  `min(0.3 × length, 0.15 × body height)` above it.
-- **Wide items** (width at least 0.6 × height: shields): centered on the back joint, edge-on in profile.
-- **Long items** (longer than 0.8 × body height: staffs, greatswords, long bows): leaned with RotSprite toward the
-  hand-side shoulder until they fit (at most 50 degrees), centered on the back joint.
+- **Thin items that fit** (daggers, short swords, axes): the top end sits 1 px outside the hand-side shoulder and
+  `min(0.3 × length, 0.15 × body height)` above it, as long as the bottom end stays above 0.85 of the body's height
+  (below the knees) in every facing.
+- **Wide items** (mean row span at least 0.25 × height: round, kite and tower shields; every measured sword, axe and
+  bow master is 0.09 to 0.19): centered on the back joint, edge-on in profile.
+- **Leaning items**: a thin item that would hang past that row, or is longer than 0.8 × body height (staffs,
+  greatswords, long bows), leans with RotSprite toward the hand-side shoulder, centered on the back joint: at least 30
+  degrees (the hilt beside the head, the tip toward the far hip, `phase2/1-sword-A-cape.png`), and as far as a long
+  item needs to fit 0.8 × body height (at most 50 degrees). Leaning from the shoulder instead was tried and pushed the
+  blade out past the body.
 - **Joint-less rigs**: the body outline places the item (shoulders at 0.33 and the back at 0.43 of the body height
   below its top); the look is marked approximate, as before.
 
@@ -59,13 +67,14 @@ The stowed layer is drawn under the body from the front and the sides and over i
 ## Frame
 
 The stowed layer keeps the held layer's even pad, so it never enlarges the character's frame for an item that fits.
-When the baked view sticks out of the rig cell, the pad grows to that overhang plus 4 px, capped at a 256 px canvas;
-pixels cut off there are flagged `frame`.
+The pad is at least the baked view's overhang past the rig cell plus 4 px (4 px when it fits, so joint follow has room
+on an unpadded held item), capped at a 256 px canvas; pixels cut off there are flagged `frame`.
 
 ## Checks (flag only, never block)
 
-- `detached`: parts more than 2 px from the main part.
-- `length`: outside 0.8 to 1.25 of the held length (not in profile, where the item is edge-on).
+- `detached`: parts separated from the main part by a gap of more than 2 px.
+- `length`: outside 0.8 to 1.25 of the held length (not in profile, where the item is edge-on). A master drawn
+  off-size is resized and flagged in every facing, profile included, since the resize roughens its pixels.
 - `palette`: mean snap error above 20.
 - `frame`: pixels cut off at the layer frame.
 

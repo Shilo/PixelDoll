@@ -3,6 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import {
 	materializeStow,
+	outerStowSlots,
+	STOW_TARGETS,
+	stowZ,
 	stowInfo,
 	heldStanding,
 	stowReach,
@@ -440,6 +443,21 @@ test('held slots get the target depth per facing in the view only: over from beh
 		outerLayer = variantOf(outerView).layers[0];
 	expect(resolveZ(outerSlot, outerLayer, 'walk', 'north', 0)).toBe(96);
 	expect(resolveZ(outerSlot, outerLayer, 'walk', 'south', 0)).toBe(5);
+	// Per slot, read by the image editor too (unified-projection.ts): a sword sharing the shield's slot draws outside as well.
+	const shared = character();
+	shared.manifest.items.push({
+		...shared.manifest.items[1],
+		id: 'buckler',
+		stow: { ...shared.manifest.items[1].stow!, outer: true }
+	});
+	const outer = outerStowSlots(shared);
+	expect([...outer]).toEqual(['main_hand']);
+	const swordSlot = stowView(shared).manifest.slots.find((s) => s.id === 'main_hand')!;
+	for (const dir of ['north', 'south'] as const)
+		expect(stowZ(STOW_TARGETS.back, outer, 'main_hand', dir)).toBe(
+			resolveZ(swordSlot, outerLayer, 'walk', dir, 0)
+		);
+	expect(stowZ(STOW_TARGETS.back, outer, 'main_hand', 'north')).toBe(96);
 	// Hand art keeps its own depth; other slots are untouched.
 	const hand = view.manifest.items.find((it) => it.id === 'sword')!.layers[0];
 	expect(resolveZ(slot, hand, 'walk', 'north', 0)).toBe(hand.z);

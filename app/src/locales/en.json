@@ -783,7 +783,6 @@
 			"preview": "{name} sheathed, facing {direction}",
 			"edit": "Edit sheathed look, facing {direction}",
 			"purchase": "{name} sheathed look",
-			"partial": "Some views were not drawn: {directions}. There the item is hidden when put away; Redraw to try again.",
 			"historyAdd": "Add sheathed look to {name}",
 			"historyRedraw": "Redraw sheathed look of {name}",
 			"historyRemove": "Remove sheathed look from {name}",

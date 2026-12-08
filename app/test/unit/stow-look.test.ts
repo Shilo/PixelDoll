@@ -76,7 +76,7 @@ test('two Add clicks before connecting finishes start one paid run', () => {
 	expect(generateStow).toHaveBeenCalledTimes(1);
 });
 
-test('a redraw replaces the look saved now whole, keeping its receipts, and says which facings stay hidden', async () => {
+test('a redraw replaces the look saved now whole, keeping its receipts', async () => {
 	const receipt = (jobId: string) => ({ endpoint: '/edit-image-pro-flash', jobId, produced: [] });
 	const look = (south: string, jobId: string): ItemStow => ({
 		target: 'back',
@@ -90,11 +90,10 @@ test('a redraw replaces the look saved now whole, keeping its receipts, and says
 	});
 	const item = store.project!.manifest.items[2];
 	item.stow = look('old-south', 'old');
-	// The redraw could not place east; meanwhile another tab saved a newer look.
+	// Meanwhile another tab saved a newer look.
 	vi.mocked(generateStow).mockResolvedValueOnce({
 		stow: look('new-south', 'new'),
 		images: new Map(),
-		missing: ['east'],
 		metrics: {},
 		plan: { gens: 6 } as never
 	});
@@ -110,8 +109,5 @@ test('a redraw replaces the look saved now whole, keeping its receipts, and says
 		['meanwhile', true],
 		['new', undefined]
 	]);
-	expect(toast).toHaveBeenCalledWith(
-		expect.objectContaining({ key: 'itemPane.stow.partial' }),
-		expect.anything()
-	);
+	expect(toast).not.toHaveBeenCalled();
 });

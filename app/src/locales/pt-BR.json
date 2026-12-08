@@ -783,7 +783,6 @@
 			"preview": "{name} embainhado, virado para {direction}",
 			"edit": "Editar visual embainhado, virado para {direction}",
 			"purchase": "Visual embainhado de {name}",
-			"partial": "Algumas vistas não foram desenhadas: {directions}. Nelas o item fica oculto ao embainhar; redesenhe para tentar de novo.",
 			"historyAdd": "Adicionar visual embainhado a {name}",
 			"historyRedraw": "Redesenhar o visual embainhado de {name}",
 			"historyRemove": "Remover o visual embainhado de {name}",

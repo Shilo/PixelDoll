@@ -783,7 +783,6 @@
 			"preview": "{name} rengainé, orienté {direction}",
 			"edit": "Modifier l’aspect rengainé, orienté {direction}",
 			"purchase": "{name} rengainé",
-			"partial": "Certaines vues n’ont pas été dessinées : {directions}. L’objet y est masqué une fois rengainé ; redessinez pour réessayer.",
 			"historyAdd": "Ajouter un aspect rengainé à {name}",
 			"historyRedraw": "Redessiner l’aspect rengainé de {name}",
 			"historyRemove": "Retirer l’aspect rengainé de {name}",

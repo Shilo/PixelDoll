@@ -783,7 +783,6 @@
 			"preview": "{name} sırtta, {direction} yönüne bakıyor",
 			"edit": "Sırttaki görünümü düzenle, {direction} yönü",
 			"purchase": "{name} sırttaki görünüm",
-			"partial": "Bazı görünümler çizilmedi: {directions}. Orada eşya kaldırıldığında gizlenir; yeniden denemek için yeniden çizin.",
 			"historyAdd": "{name} için sırttaki görünümü ekle",
 			"historyRedraw": "{name} sırttaki görünümünü yeniden çiz",
 			"historyRemove": "{name} sırttaki görünümünü kaldır",

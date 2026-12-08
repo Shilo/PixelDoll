@@ -14735,13 +14735,15 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 		if (request.method() === 'POST') {
 			posts.push(path);
 			if (!path.endsWith('/edit-image-pro-flash')) return route.abort();
-			// Paint a blade down every column band: each packed facing's window gets art to extract.
+			// What the master call returns: the reference panel erased and one upright blade, the item's full length, alone in
+			// the empty right panel (the square on the right, as tall as the canvas).
 			const body = request.postDataJSON() as { image: Image };
 			const image = await decodePngBytes(Buffer.from(body.image.base64, 'base64'));
-			for (let y = Math.floor(image.h * 0.15); y < Math.floor(image.h * 0.45); y++)
-				for (let x = 0; x < image.w; x++)
-					if (x % 16 === 8 || x % 16 === 9)
-						image.data.set([150, 150, 160, 255], (y * image.w + x) * 4);
+			image.data.fill(0);
+			const mid = image.w - Math.round(image.h / 2);
+			for (let y = 3; y < image.h - 3; y++)
+				for (let x = mid - 1; x <= mid + 1; x++)
+					image.data.set([150, 150, 160, 255], (y * image.w + x) * 4);
 			const job = `stow-job-${posts.length}`;
 			results.set(job, {
 				type: 'base64',
@@ -14790,8 +14792,9 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	expect(posts).toEqual([]);
 	await add.click();
 	await expect(section.locator('.facing-strip canvas').first()).toBeVisible();
-	expect(posts.length).toBeGreaterThan(0);
-	expect(posts.every((path) => path.endsWith('/edit-image-pro-flash'))).toBe(true);
+	// One call draws the item; every facing is baked from it.
+	expect(posts).toEqual(['/v2/edit-image-pro-flash']);
+	await expect.poll(() => section.locator('.facing-strip canvas').count()).toBeGreaterThan(1);
 	const sent = posts.length;
 	// The look is saved with the character: it is there after a reload.
 	await reloadStudio(page);

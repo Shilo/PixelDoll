@@ -7,9 +7,7 @@ import type { Img } from '../lib/image/png.ts';
 import { generateStow, planStow, stowSource } from '../lib/items/stow-generate.ts';
 import { LocalizedError, errorMessage, message, type Message } from '../lib/message.ts';
 import { STANDING_ITEM_FLASH_MINIMUM_TIER } from '../lib/pixellab/plans.ts';
-import type { DirectionName, ItemStow, Sha256 } from '../lib/store/manifest.ts';
-import { displayDirection } from './displayDirection.ts';
-import { formatList } from './displayDirectionProblem.ts';
+import type { ItemStow, Sha256 } from '../lib/store/manifest.ts';
 import {
 	doc,
 	generationPurchase,
@@ -30,7 +28,6 @@ interface Unsaved {
 	fresh: ItemStow;
 	images: Map<Sha256, Img>;
 	label: Message;
-	missing: DirectionName[];
 }
 let unsaved = $state.raw<Record<string, Unsaved>>({});
 const runKey = (projectId: string, itemId: string) => `${projectId}/${itemId}`;
@@ -91,8 +88,7 @@ async function draw(projectId: string, itemId: string, approved: number, drawnFr
 			images: result.images,
 			label: message(item.stow ? 'itemPane.stow.historyRedraw' : 'itemPane.stow.historyAdd', {
 				name: item.name
-			}),
-			missing: result.missing
+			})
 		};
 		unsaved = withoutKey(key);
 		runs[key] = 'save';
@@ -115,14 +111,6 @@ async function save(projectId: string, itemId: string, look: Unsaved, drawnFrom?
 		look.label,
 		drawnFrom
 	);
-	// A facing the bake could not place has no art: the item is hidden there while stowed.
-	if (look.missing.length)
-		toast(
-			message('itemPane.stow.partial', {
-				directions: formatList(look.missing.map((dir) => displayDirection(dir)))
-			}),
-			{ tone: 'warning' }
-		);
 }
 
 const withoutKey = (key: string) =>

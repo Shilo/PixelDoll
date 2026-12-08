@@ -761,7 +761,6 @@
 			"preview": "{name} 納めた姿、{direction}向き",
 			"edit": "納めた姿を編集、{direction}向き",
 			"purchase": "{name} 納めた姿",
-			"partial": "一部の向きは描画されませんでした: {directions}。その向きでは納めるとアイテムが表示されません。もう一度試すには描き直してください。",
 			"historyAdd": "{name} に納めた姿を追加",
 			"historyRedraw": "{name} の納めた姿を描き直す",
 			"historyRemove": "{name} の納めた姿を削除",

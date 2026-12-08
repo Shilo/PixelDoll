@@ -253,6 +253,8 @@ export interface Item {
   stow?: {
     target: "back";
     layer: Layer;
+    outer?: true; // wide look (a shield): its slot's stowed layers hang outside the others
+    from?: { dir: DirectionName; cells: (Sha256 | null)[] }; // held Standing art it was drawn from (flags a stale look)
     checks?: Partial<Record<DirectionName, string[]>>;
     provenance: Provenance[];
   };
@@ -546,8 +548,8 @@ the body's first material `base_1`. Materials use `<item>_<n>`.
     runtime draws, for each equipped item in a held slot, its stowed variant instead of the item, or nothing when it has none;
     hides, two-handed rules and tucks keep reading equipment. A stowed variant has no covers, so the tuck rule (invariant 11)
     never selects it. Its depth comes from slot `zOverrides` on its role, which exports derive per facing for each held slot
-    that has a stowed variant (back: z 95 in north, north-east and north-west, over the body and a cape; z 5 elsewhere,
-    under the body). Runtimes without the rule simply never draw the variant. Baked outfits, RPG Maker sheets and the first
+    that has a stowed variant (back: z 95 in north, north-east and north-west, over the body and a cape; z 6 elsewhere,
+    under the body; a slot whose look is `outer` uses z 96 and z 5, outside the others). Runtimes without the rule simply never draw the variant. Baked outfits, RPG Maker sheets and the first
     `.aseprite` outfit show the hand look.
 
 Export `pixelsPerUnit`, when supplied, must be positive and finite; fractional values are supported.

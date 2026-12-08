@@ -2,7 +2,7 @@
 // held item alone, whole and upright (the "master") beside its own Standing art. It is snapped to the held item's colors,
 // so its material ramps recolor it, then baked for free into every drawn facing's Standing cell on the back (stow-bake.ts).
 // No body is ever in the canvas, so the stored art has no body-shaped gaps wherever joint follow moves it. Checks only
-// flag ("Needs a look"); a facing the bake could not place simply has no cell.
+// flag ("Needs a look"); a facing with no body art to place it on simply has no cell.
 import { heldStanding, isStowTarget, STOW_TARGETS } from '../compose/stow.ts';
 import { handSide, layerFrame, over } from '../compose/compose.ts';
 import { keypointsAt, standingMove } from '../equipment/refit.ts';
@@ -51,7 +51,8 @@ import {
 
 /** Thresholds of the flag-only checks (upright/phase2.md). */
 export const STOW_CHECKS = {
-	/** `detached`: parts more than this many px (Chebyshev gap) from the main part (flag only, never removed). */
+	/** `detached`: parts separated from the main part by a gap of more than this many empty px (flag only, never
+	 *  removed). */
 	detachedGap: 2,
 	/** `length`: the item's length against the held art's, outside profile views (edge-on, a leaning item is shorter
 	 *  there). The master restores the grip the hand hid, so about 1.05 is exact (phase 1: 0.94 to 1.08). */
@@ -61,7 +62,8 @@ export const STOW_CHECKS = {
 } as const;
 /** The master's length against the held art's when the hand hid none of it: what an off-size master is scaled to. */
 const STOW_GRIP = 1.05;
-/** Pixels kept around the rig cell for joint follow to move the look into, beyond what the bake needs. */
+/** Pixels kept around the rig cell for joint follow to move the look into, beyond what the bake needs; also the smallest
+ *  pad, so a move that lifts the back joint does not cut a look baked flush to the cell of an unpadded held item. */
 const STOW_MARGIN = 4;
 /** Every compass facing, front first. */
 const FACINGS: DirectionName[] = [
@@ -376,14 +378,14 @@ export interface StowResult {
 	stow?: ItemStow;
 	/** Its new cell images by hash, saved like any item's cells (saveItem). */
 	images: Map<Sha256, Img>;
-	/** Drawn facings without art: hidden while stowed. */
-	missing: DirectionName[];
 	metrics: Partial<Record<DirectionName, StowFacingMetrics>>;
 }
 /** The item alone from the call's result: what PixelLab drew in the empty panel (the reference panel ignored), cut to
- *  its box at the held art's scale. Undefined when nothing usable came back. */
-export function extractMaster(plan: StowPlan, out: Img): Img | undefined {
-	if (out.w !== plan.layout.w || out.h !== plan.layout.h) return undefined;
+ *  its box at the held art's scale. A result of another size is scaled to the canvas sent (a paid call is never thrown
+ *  away for a pixel); the length check still flags one drawn off-size. Undefined when nothing usable came back. */
+export function extractMaster(plan: StowPlan, result: Img): Img | undefined {
+	const { w, h } = plan.layout;
+	const out = result.w === w && result.h === h ? result : resize(result, w, h);
 	const master = trim(masterParts(out, stowCanvas(plan)));
 	if (!opaqueBox(master)) return undefined;
 	const s = plan.layout.scale;
@@ -399,7 +401,7 @@ export async function finishStow(
 ): Promise<StowResult> {
 	const facingDirs = Object.keys(src.facings) as DirectionName[];
 	const raw = result.image && extractMaster(plan, result.image);
-	if (!raw) return { images: new Map(), missing: facingDirs, metrics: {} };
+	if (!raw) return { images: new Map(), metrics: {} };
 	const snapped = snapToPalette(raw, heldPalette(src)),
 		meanError = snapped.meanError;
 	// A master drawn at the wrong size (tiny bodies came back 1.4x long) is scaled to the held art's length plus the grip
@@ -421,29 +423,22 @@ export async function finishStow(
 	// One pad on every side, so a mirrored facing flips about the same pivot (centeredMirrorFrame); capped at a 256 px canvas.
 	const cap = Math.max(0, Math.floor((FLASH.max - Math.max(src.cell.w, src.cell.h)) / 2));
 	const beyond = overhang(baked, src.cell);
-	const pad = Math.min(cap, Math.max(src.heldPad, beyond ? beyond + STOW_MARGIN : 0));
+	const pad = Math.min(cap, Math.max(src.heldPad, beyond + STOW_MARGIN));
 	const size = { w: src.cell.w + 2 * pad, h: src.cell.h + 2 * pad };
 	const images = new Map<Sha256, Img>(),
 		cells: NonNullable<Layer['cells']> = {},
 		checks: ItemStow['checks'] = {},
-		metrics: StowResult['metrics'] = {},
-		missing: DirectionName[] = [];
+		metrics: StowResult['metrics'] = {};
 	for (const dir of facingDirs) {
 		const facing = src.facings[dir]!,
 			view = baked[dir];
-		if (!view) {
-			missing.push(dir);
-			continue;
-		}
+		if (!view) continue;
 		const stored = makeImg(size.w, size.h);
 		over(stored, view.sprite, view.at.x + pad, view.at.y + pad);
 		let total = 0;
 		for (let i = 3; i < view.sprite.data.length; i += 4) if (view.sprite.data[i]) total++;
 		const kept = stored.data.reduce((n, v, i) => n + (i % 4 === 3 && v ? 1 : 0), 0);
-		if (!kept) {
-			missing.push(dir);
-			continue;
-		}
+		if (!kept) continue;
 		const result = stowChecks(dir, stored, {
 			heldLength: length,
 			snapError: meanError,
@@ -456,7 +451,7 @@ export async function finishStow(
 		metrics[dir] = result.metrics;
 		if (result.checks.length) checks[dir] = result.checks;
 	}
-	if (!images.size) return { images, missing, metrics };
+	if (!images.size) return { images, metrics };
 	const produced = Object.entries(cells).flatMap(([clip, dirs]) =>
 		Object.keys(dirs).map((dir) => `${clip}/${dir}/0` as CellKey)
 	);
@@ -481,7 +476,6 @@ export async function finishStow(
 			provenance: result.provenance ? [{ ...result.provenance, produced }] : []
 		},
 		images,
-		missing,
 		metrics
 	};
 }

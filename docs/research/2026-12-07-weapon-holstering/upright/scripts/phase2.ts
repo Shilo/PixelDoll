@@ -6,6 +6,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { runCase } from "../../../../../app/scripts/bench.ts";
 import { bakeStow, flipH, isWide, overhang, resize, edgeView, type BakeFacing, type BakedFacing } from "../../../../../app/src/lib/items/stow-bake.ts";
+import { axisExtent, snapToPalette, stowChecks } from "../../../../../app/src/lib/items/stow-generate.ts";
+import { colorCounts } from "../../../../../app/src/lib/dress/palette.ts";
 import { body, cellOf, restKp, frameKp, backPt, cases, over, sheet, makeImg, load, trim, alpha, saveTo, type Img, type Body } from "./common.ts";
 
 const L = new URL("../live/", import.meta.url);
@@ -40,6 +42,7 @@ async function capeOf(id: string) {
   return new Map<string, Img>(r.cells.map((x: any) => [x.key, x.layer]));
 }
 const metrics: Record<string, any> = {};
+const alphaCount = (im: Img) => { let n = 0; for (let i = 3; i < im.data.length; i += 4) if (im.data[i]) n++; return n; };
 async function run(name: string, sp: Spec) {
   const b = scaleBody(await body(sp.body), sp.scale ?? 1);
   const cape = sp.cape ? await capeOf(sp.cape) : undefined;
@@ -71,7 +74,15 @@ async function run(name: string, sp: Spec) {
       rows.push(row);
     }
     const f0 = baked.map((x) => (x as any)[src] as BakedFacing | undefined);
-    m.facings[dir] = f0.map((f) => f && { at: f.at, size: `${f.sprite.w}x${f.sprite.h}`, approximate: f.approximate });
+    // The production checks on the stored cell (stow-generate.ts finishStow): the rig cell plus the grown pad.
+    m.facings[dir] = f0.map((f, k) => {
+      if (!f) return f;
+      const beyond = m.overhang[k], pad = beyond ? beyond + 4 : 0;
+      const stored = over(makeImg(b.N + 2 * pad, b.N + 2 * pad), f.sprite, f.at.x + pad, f.at.y + pad);
+      const total = alphaCount(f.sprite), kept = alphaCount(stored);
+      const { checks } = stowChecks(src as any, stored, { heldLength: axisExtent(sp.items[k].master).length, snapError: 0, clipped: total - kept });
+      return { at: f.at, size: `${f.sprite.w}x${f.sprite.h}`, checks };
+    });
   }
   metrics[name] = m;
   await saveTo(`phase2/${name}.png`, sheet(rows, b.N <= 40 ? 6 : b.N > 100 ? 2 : 3));
@@ -122,6 +133,24 @@ for (const [B, items] of [["A", [sword, bow]], ["B", [sword, shield]]] as const)
     return Object.fromEntries(Object.keys(j).map((d) => [d, [(n as any)[d].at.x - (j as any)[d].at.x, (n as any)[d].at.y - (j as any)[d].at.y]]));
   });
 }
+// Palette after the production snap (stow-generate.ts snapToPalette) against the held art's colors: the raw masters of
+// the phase 1 calls, so the mean error is what the `palette` check sees.
+metrics.snap = {};
+for (const id of ["T1-sword-s7", "T1-axe-s7", "T1-bow-s7", "T1-shield-s7", "T1-greatsword-s7"]) {
+  const raw = trim(await load(new URL(`${id}-item.png`, L))), input = await load(new URL(`${id}-input.png`, L));
+  const held = [...colorCounts([input]).keys()];
+  const { image, meanError } = snapToPalette(raw, held);
+  metrics.snap[id] = { held: held.length, before: colorCounts([raw]).size, after: colorCounts([image]).size, meanError: +meanError.toFixed(1) };
+}
+// A synthetic kite shield (20 wide, 40 tall: box ratio 0.5) is wide by its widest row.
+{
+  const kite = makeImg(20, 40);
+  for (let y = 0; y < 40; y++) { const half = y < 14 ? 10 : Math.max(1, Math.round(10 * (1 - (y - 14) / 26))); for (let x = 10 - half; x < 10 + half; x++) kite.data.set(x === 10 - half || x === 9 + half ? [70, 70, 80, 255] : [140, 90, 40, 255], (y * 20 + x) * 4); }
+  metrics.kiteWide = isWide(kite);
+  await run("3-sword-kite-B", { body: "B", items: [{ master: sword, hand: "right" }, { master: kite, hand: "left" }], clips: ["walk"], mirrors: true });
+}
 writeFileSync(new URL("../phase2/metrics.json", import.meta.url), JSON.stringify(metrics, null, 1));
+console.log(JSON.stringify(metrics.snap), "kite wide:", metrics.kiteWide);
+for (const [k, v] of Object.entries(metrics)) if (v?.facings) { const flagged = Object.entries(v.facings).flatMap(([d, fs]: any) => fs.flatMap((f: any, i: number) => (f?.checks?.length ? [`${d}#${i}:${f.checks}`] : []))); if (flagged.length) console.log(k, "checks", flagged.join(" ")); }
 console.log(JSON.stringify(metrics.ratios), JSON.stringify(metrics.bodyH), JSON.stringify(metrics["4-gap-A"]), JSON.stringify(metrics["4-gap-B"]));
 for (const [k, v] of Object.entries(metrics)) if (v?.overhang) console.log(k, "overhang", v.overhang);

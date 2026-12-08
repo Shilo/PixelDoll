@@ -10,18 +10,27 @@ import type { DirectionName } from '../store/manifest.ts';
 
 /** Placement constants, tuned on bench bodies A (48 px), B (80 px) and N (128 px class) in upright/phase2.md. */
 export const STOW_BAKE = {
-	/** Master width at or above this share of its height: a shield. Centered on the back and drawn outside other stowed
-	 *  items (a shield's face points outward). Swords, axes, bows and staffs stay below it (0.12 to 0.45 measured). */
-	wide: 0.6,
+	/** Master's mean row span at or above this share of its height: a shield. Centered on the back and drawn outside other
+	 *  stowed items (a shield's face points outward). The mean, not the widest row or the box: a 20 by 40 kite or tower
+	 *  shield measures 0.34 to 0.5 and a round one 0.76, while a crossguard or an axe head widens only a few rows (every
+	 *  phase 1 and 2 sword, axe and bow master: 0.09 to 0.19; their widest rows reach 0.4, a kite's 0.5). */
+	wide: 0.25,
 	/** How far the top end rises above the hand-side shoulder: this share of the item's length, at most `upMax` of the
 	 *  body's height (a staff's top stays near the head instead of far above it). */
 	up: 0.3,
 	upMax: 0.15,
 	/** Columns the top end sits outside the hand-side shoulder, clear of the head. */
 	out: 1,
-	/** Items longer than this share of the body's height lean, at most `maxTilt` degrees, until their height fits it. */
+	/** Items longer than this share of the body's height lean, at most `maxTilt` degrees, until their height fits it
+	 *  (staffs, greatswords). */
 	long: 0.8,
 	maxTilt: 50,
+	/** Lowest row, as a share of the body's height, a hanging item's bottom end may reach (below the knees): an item that
+	 *  would hang past it leans instead, so a default sword (0.75 to 0.8 of the body) no longer hangs to the ankles. */
+	drop: 0.85,
+	/** Smallest lean in degrees: a leaning item crosses the back from beside the head toward the far hip. Leaning from
+	 *  the shoulder instead pushes the blade out past the body (phase 2 rebake). */
+	lean: 30,
 	/** Width of the edge-on (profile) view: this share of the item's length, at least 3 px. */
 	edge: 0.12,
 	/** Back joint: this share of the way from NECK to the hip midpoint (follow.ts BACK_SHARE). */
@@ -45,8 +54,6 @@ export interface BakedFacing {
 	sprite: Img;
 	/** Its top-left corner in rig-cell px. */
 	at: Point;
-	/** Whether no keypoint placed it (the body outline did). */
-	approximate: boolean;
 }
 
 const px = (im: Img, x: number, y: number) => (y * im.w + x) * 4;
@@ -153,9 +160,19 @@ export function edgeView(im: Img, width: number): Img {
 	return o;
 }
 
-/** Whether a master is wide (a shield): centered on the back and outside other stowed items. */
-export const isWide = (master: Img) => master.w >= STOW_BAKE.wide * master.h;
-
+/** Whether a master is wide (a shield): its mean row span against its height. Centered on the back and outside other
+ *  stowed items. */
+export function isWide(master: Img): boolean {
+	const box = opaqueBox(master);
+	if (!box) return false;
+	let sum = 0,
+		rows = 0;
+	for (let y = box.y0; y <= box.y1; y++) {
+		const span = rowSpan(master, y);
+		if (span) ((sum += span[1] - span[0] + 1), rows++);
+	}
+	return sum / rows >= STOW_BAKE.wide * (box.y1 - box.y0 + 1);
+}
 /** The middle of the top row: the end that hangs at the shoulder. */
 function topEnd(im: Img): Point {
 	for (let y = 0; y < im.h; y++) {
@@ -198,42 +215,53 @@ export function bakeStow(
 	const bodyH = Math.max(1, ...boxes.map((b) => (b ? b.y1 - b.y0 + 1 : 0)));
 	const wide = isWide(master),
 		length = master.h;
-	// Long items lean toward the hand-side shoulder until they fit (seen from behind: a right hand leans the top right).
-	const tilt =
-		!wide && length > STOW_BAKE.long * bodyH
-			? Math.min(STOW_BAKE.maxTilt, (Math.acos((STOW_BAKE.long * bodyH) / length) * 180) / Math.PI)
-			: 0;
+	const up = Math.min(STOW_BAKE.up * length, STOW_BAKE.upMax * bodyH);
+	// Where each facing's body puts the item: its back joint and hand-side shoulder (the body outline on a joint-less rig).
+	const places = entries.map(([, { body, points = {} }], k) => {
+		const box = boxes[k];
+		if (!box) return undefined;
+		const h = box.y1 - box.y0 + 1;
+		const neck = points.NECK,
+			left = points['LEFT HIP'],
+			right = points['RIGHT HIP'];
+		const backY = box.y0 + STOW_BAKE.backRow * h,
+			span = rowSpan(body, backY);
+		const backPt =
+			neck && left && right
+				? {
+						x: neck.x + STOW_BAKE.back * ((left.x + right.x) / 2 - neck.x),
+						y: neck.y + STOW_BAKE.back * ((left.y + right.y) / 2 - neck.y)
+					}
+				: { x: span ? (span[0] + span[1] + 1) / 2 : (box.x0 + box.x1 + 1) / 2, y: backY };
+		const shoulder = points[hand === 'right' ? 'RIGHT SHOULDER' : 'LEFT SHOULDER'];
+		const shoulderY = shoulder?.y ?? box.y0 + STOW_BAKE.shoulderRow * h;
+		// Height the item may hang from its top end down to the lowest row it may reach.
+		const room = box.y0 + STOW_BAKE.drop * h - (shoulderY - up);
+		return { box, backPt, shoulder, shoulderY, room };
+	});
+	// An item that would hang from the shoulder past the drop row in any facing (or is long) leans, centered on the back
+	// joint, at least `lean` degrees and as far as a long item needs to fit: seen from behind, a right hand leans the top
+	// right. One angle for every facing.
+	const long = length > STOW_BAKE.long * bodyH;
+	const leans = !wide && (long || places.some((p) => p && length > p.room));
+	const tilt = leans
+		? Math.min(
+				STOW_BAKE.maxTilt,
+				Math.max(
+					STOW_BAKE.lean,
+					long ? (Math.acos((STOW_BAKE.long * bodyH) / length) * 180) / Math.PI : 0
+				)
+			)
+		: 0;
+	const centered = wide || leans;
 	const back = tilt ? rotsprite(master, hand === 'right' ? tilt : -tilt) : master;
 	const edge = edgeView(master, Math.max(3, Math.round(STOW_BAKE.edge * length)));
 	const profile = tilt ? resize(edge, edge.w, Math.max(1, Math.round(back.h))) : edge;
-	// Shields and leaning long items sit centered on the back joint; the rest hang from the hand-side shoulder.
-	const centered = wide || tilt > 0;
-	const up = Math.min(STOW_BAKE.up * length, STOW_BAKE.upMax * bodyH);
 	const out: Partial<Record<DirectionName, BakedFacing>> = {};
-	for (const [k, [dir, { body, points = {} }]] of entries.entries()) {
-		const box = boxes[k];
-		if (!box) continue;
-		const h = box.y1 - box.y0 + 1;
-		const hips = points['LEFT HIP'] && points['RIGHT HIP'];
-		const neck = points.NECK;
-		const jointBack =
-			neck && hips
-				? {
-						x:
-							neck.x +
-							STOW_BAKE.back * ((points['LEFT HIP']!.x + points['RIGHT HIP']!.x) / 2 - neck.x),
-						y:
-							neck.y +
-							STOW_BAKE.back * ((points['LEFT HIP']!.y + points['RIGHT HIP']!.y) / 2 - neck.y)
-					}
-				: undefined;
-		const span = rowSpan(body, box.y0 + STOW_BAKE.backRow * h);
-		const backPt = jointBack ?? {
-			x: span ? (span[0] + span[1] + 1) / 2 : (box.x0 + box.x1 + 1) / 2,
-			y: box.y0 + STOW_BAKE.backRow * h
-		};
-		const shoulder = points[hand === 'right' ? 'RIGHT SHOULDER' : 'LEFT SHOULDER'];
-		const shoulderY = shoulder?.y ?? box.y0 + STOW_BAKE.shoulderRow * h;
+	for (const [k, [dir, { body }]] of entries.entries()) {
+		const place = places[k];
+		if (!place) continue;
+		const { backPt, shoulder, shoulderY } = place;
 		let sprite: Img, at: Point;
 		if (isProfile(dir)) {
 			// Centered on the back's edge at the back joint's row: east faces right, so its back is the left edge.
@@ -265,7 +293,7 @@ export function bakeStow(
 				};
 			}
 		}
-		out[dir] = { sprite, at, approximate: !jointBack };
+		out[dir] = { sprite, at };
 	}
 	return out;
 }
@@ -282,8 +310,10 @@ export function overhang(
 	return Math.max(0, Math.ceil(n));
 }
 
-/** The master's parts: drop any part PixelLab left unchanged from the input (the reference panel kept as it was), then
- *  keep the largest part and every part within `gap` px of it, so a pommel just off the grip stays and stray specks go. */
+/** The master's parts: drop any part PixelLab left unchanged from the input (the reference panel kept as it was) and,
+ *  when anything was drawn outside the reference art's box, every part mostly inside it (the reference panel kept but
+ *  lightly repainted, which is usually the largest part). Then keep the largest part and every part within `gap` px of it,
+ *  so a pommel just off the grip stays and stray specks go. */
 export function masterParts(out: Img, input: Img, gap = 4): Img {
 	const mask = new Uint8Array(out.w * out.h);
 	for (let p = 0; p < mask.length; p++) mask[p] = out.data[p * 4 + 3] >= 128 ? 1 : 0;
@@ -298,9 +328,18 @@ export function masterParts(out: Img, input: Img, gap = 4): Img {
 				input.data[j + 3] && out.data.subarray(i, i + 3).every((v, c) => v === input.data[j + c])
 			);
 		}).length;
-	const parts = components(mask, out.w, out.h)
-		.filter((part) => kept(part) < 0.8 * part.length)
-		.sort((a, b) => b.length - a.length);
+	const ref = opaqueBox(input);
+	const inRef = (part: number[]) =>
+		!!ref &&
+		part.filter((p) => {
+			const x = p % out.w,
+				y = (p / out.w) | 0;
+			return x >= ref.x0 && x <= ref.x1 && y >= ref.y0 && y <= ref.y1;
+		}).length >=
+			0.5 * part.length;
+	const changed = components(mask, out.w, out.h).filter((part) => kept(part) < 0.8 * part.length);
+	const outside = changed.filter((part) => !inRef(part));
+	const parts = (outside.length ? outside : changed).sort((a, b) => b.length - a.length);
 	const o = makeImg(out.w, out.h);
 	if (!parts.length) return o;
 	const chosen = [parts[0]];
@@ -342,25 +381,29 @@ export interface MasterCanvas {
 	h: number;
 	/** Where the (scaled) held art sits in the left panel. */
 	ref: Point;
-	/** Held art scale on the canvas: below 1 only when the item is too long for a 256 px canvas (the master is scaled back). */
+	/** Held art scale on the canvas: below 1 only when the item is too long or too wide for a 256 px canvas (the master is
+	 *  scaled back). */
 	scale: number;
 }
 /** The two-panel canvas of the master call (phase 1 T1): the held art in the left panel, an empty right panel as tall as
  *  the item's full length. Both square while they fit; a long item keeps its square right panel and a left panel just
- *  wide enough for its art. */
+ *  wide enough for its art. The empty panel always keeps its full side: held art too wide for both is shown smaller (a
+ *  bow or spear held across), rather than crowd out the panel the item is drawn in. */
 export function masterLayout(ref: { w: number; h: number }): MasterCanvas {
 	const length = Math.hypot(ref.w, ref.h) + 6;
-	const scale = Math.min(1, (FLASH.max - FLASH.step) / length);
-	const w0 = Math.max(1, Math.round(ref.w * scale)),
-		h0 = Math.max(1, Math.round(ref.h * scale));
-	const side = Math.min(FLASH.max, Math.max(FLASH.min, ceil4(length * scale)));
-	const left = 2 * side <= FLASH.max ? side : ceil4(w0 + 4);
-	const w = Math.min(FLASH.max, left + side);
+	const fit = (scale: number) => {
+		const w0 = Math.max(1, Math.round(ref.w * scale)),
+			h0 = Math.max(1, Math.round(ref.h * scale));
+		const side = Math.min(FLASH.max, Math.max(FLASH.min, ceil4(length * scale)));
+		return { scale, w0, h0, side, left: 2 * side <= FLASH.max ? side : ceil4(w0 + 4) };
+	};
+	let f = fit(Math.min(1, (FLASH.max - FLASH.step) / length));
+	while (f.left + f.side > FLASH.max) f = fit(f.scale * 0.97);
 	return {
-		w,
-		h: side,
-		ref: { x: Math.floor((left - w0) / 2), y: Math.floor((side - h0) / 2) },
-		scale
+		w: f.left + f.side,
+		h: f.side,
+		ref: { x: Math.floor((f.left - f.w0) / 2), y: Math.floor((f.side - f.h0) / 2) },
+		scale: f.scale
 	};
 }
 export function masterCanvas(ref: Img, layout: MasterCanvas): Img {
