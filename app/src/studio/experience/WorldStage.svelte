@@ -513,7 +513,7 @@
 	$effect(() => {
 		if (unifiedEditorLaunch.intent) untrack(stop);
 		else if (ui.sheet) {
-			// Held movement keys carry on under the sheet (popupKey); presses and stick input end.
+			// Held movement keys carry on under the sheet (elsewhereKey); presses and stick input end.
 			release();
 			letGo();
 		}
@@ -834,11 +834,15 @@
 	// A walk held on the keyboard continues through a plain mouse click on a control outside the stage (a wardrobe tile,
 	// a tab). The click takes focus; while it does (`handoff`), movement keys stay the stage's, and one frame after the
 	// button is released the stage takes focus back, so the held keys and the next ones still move the character. A
-	// sheet, menu or dialog the click opens keeps focus, and popupKey steers with the keys instead. Whatever needs the
+	// sheet, menu or dialog the click opens keeps focus, and elsewhereKey steers with the keys instead. Whatever needs the
 	// keyboard, or can keep a key release from the page, ends the walk: a field, another key, another mouse button (a
 	// native menu, autoscroll), a touch or pen press (a long press).
+	// Standing still, a plain click leaves focus on the control (so Tab continues from it), but movement keys pressed on
+	// that control (`clicked`), arrows included, still steer, until the keyboard is used on the interface.
 	let handoff = false,
-		handback = 0;
+		handback = 0,
+		clicking: Node | null = null,
+		clicked: Element | null = null;
 	// Let go of held presses before the stage moves under them (the panel opening or closing). A pre-effect runs
 	// synchronously while the component initializes, so the first run only records the bounds; the teardown drops a
 	// pending focus handback when the stage unmounts.
@@ -854,18 +858,21 @@
 	function pressOutside(e: PointerEvent) {
 		cancelAnimationFrame(handback);
 		handoff = false;
+		clicking = null;
+		clicked = null;
 		// A touch used to enter a live view should show the thumb controls before the first press on the stage.
 		if (experience.mode !== 'preview' || e.pointerType === 'touch' || e.pointerType === 'pen')
 			touchInput = e.pointerType !== 'mouse';
 		if (
 			experience.mode === 'preview' ||
-			!keys.size ||
 			ui.sheet ||
 			!(e.target instanceof Node) ||
 			host?.contains(e.target)
 		)
 			return;
-		if (e.pointerType === 'mouse' && e.button === 0 && !typing(e.target)) handoff = true;
+		const plain = e.pointerType === 'mouse' && e.button === 0 && !typing(e.target);
+		if (!keys.size) clicking = plain ? e.target : null;
+		else if (plain) handoff = true;
 		else keys.clear();
 	}
 	/** Suppress the browser menu for claimed attacks. A menu opened any other way ends a keyboard walk. */
@@ -895,6 +902,18 @@
 			endWalk();
 	}
 	function pressEnded() {
+		if (clicking) {
+			const pressed = clicking;
+			clicking = null;
+			// The control's own click follows this event. Focus it moved elsewhere (a menu's first row) keeps its keys.
+			cancelAnimationFrame(handback);
+			handback = requestAnimationFrame(() => {
+				const focused = document.activeElement;
+				clicked =
+					focused && focused !== document.body && focused.contains(pressed) ? focused : null;
+			});
+			return;
+		}
 		if (!handoff) return;
 		// The control's own click follows this event: the keys stay the stage's until it has run.
 		cancelAnimationFrame(handback);
@@ -907,14 +926,14 @@
 	}
 	const popupOpen = () =>
 		!!ui.sheet || !!document.querySelector('[popover]:popover-open, dialog[open]');
-	/** While a sheet, menu or dialog is open in a live view, movement keys pressed in it still steer the world, except
-	 *  where the focused control needs them: a field, or arrows in a tab list, menu or other arrow group. Controls that
-	 *  handle a key themselves prevent its default first, so this listens in the bubbling phase. */
-	function popupKey(e: KeyboardEvent) {
+	/** In a live view, movement keys steer the world whatever has focus (a control reached with Tab, a sheet, menu or
+	 *  dialog), except where the focused control needs them: a field, or arrows in a tab list, menu or other arrow group.
+	 *  W and Up jump in Side-scroller; Space stays the focused control's. Controls that handle a key themselves prevent
+	 *  its default first, so this listens in the bubbling phase. */
+	function elsewhereKey(e: KeyboardEvent) {
 		const k = pressedKey(e);
 		if (
 			!MOVEMENT_KEYS.has(k) ||
-			jumpKey(k) ||
 			e.defaultPrevented ||
 			experience.mode === 'preview' ||
 			e.ctrlKey ||
@@ -923,19 +942,43 @@
 			e.isComposing ||
 			(e.target === host && !ui.sheet) ||
 			typing(e.target) ||
-			(k.startsWith('arrow') && e.target instanceof Element && e.target.closest(ARROW_GROUPS)) ||
-			!popupOpen()
+			(k.startsWith('arrow') && e.target instanceof Element && e.target.closest(ARROW_GROUPS))
 		)
 			return;
+		steerKey(e, k);
+	}
+	function steerKey(e: KeyboardEvent, k: string) {
 		e.preventDefault();
+		if (jumpKey(k)) {
+			if (!e.repeat && !jumpKeys.has(e.code)) {
+				jumpKeys.add(e.code);
+				jump('key');
+			}
+			return;
+		}
 		if (e.repeat && !keys.has(k)) return;
 		keys.add(k);
 	}
-	/** Keys pressed while the click holds focus. Movement keys, held or new, are the stage's and never reach the clicked
+	/** Keys pressed while a click holds focus. Movement keys, held or new, are the stage's and never reach the clicked
 	 *  control (an arrow would move its tab or scroll its list). Any other key is the keyboard used on the interface. */
 	function heldElsewhere(e: KeyboardEvent) {
 		const k = pressedKey(e);
-		if (!handoff || e.target === host || !k) return;
+		if (!k || e.target === host) return;
+		const modified = e.ctrlKey || e.metaKey || e.altKey;
+		if (!handoff) {
+			if (!clicked || e.target !== clicked || experience.mode === 'preview') return;
+			if (MOVEMENT_KEYS.has(k) && !modified && !e.isComposing) {
+				// Before the clicked control (a tab list's arrows) or Studio's arrow groups act on it.
+				e.stopImmediatePropagation();
+				steerKey(e, k);
+			} else if (
+				modified ||
+				k.length === 1 ||
+				['tab', 'enter', 'escape', 'contextmenu'].includes(k)
+			)
+				clicked = null;
+			return;
+		}
 		// A jump key acts on the interface, like Space: only held movement carries through the click.
 		if (MOVEMENT_KEYS.has(k) && !jumpKey(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
 			e.preventDefault();
@@ -1387,7 +1430,7 @@
 				travelSpeed(experience.mode === 'side' ? 'side' : 'topdown', mountVisible) *
 				(sprinting ? MOTION.sprintMultiplier : 1);
 			// Resolve a new action before movement so the shown frame and travel use the same rate.
-			// The live views keep running under a sheet: held keys still walk there (popupKey).
+			// The live views keep running under a sheet: held keys still walk there (elsewhereKey).
 			const paused = document.hidden;
 			let velocity =
 				stick.origin && (stick.value.x || stick.value.y)
@@ -2111,7 +2154,7 @@
 
 <svelte:window
 	onkeyup={keyup}
-	onkeydown={popupKey}
+	onkeydown={elsewhereKey}
 	onblur={stop}
 	onresize={stop}
 	onpointerdowncapture={pressOutside}
@@ -2166,10 +2209,10 @@
 			? t('liveViews.stageSide')
 			: t('liveViews.stageTopDown')}
 	onkeydown={key}
-	onfocusout={() => {
+	onfocusout={(e) => {
 		if (handoff) return;
-		// A sheet, menu or dialog taking focus leaves the held movement keys walking (popupKey).
-		if (experience.mode === 'preview' || !popupOpen()) keys.clear();
+		// Focus moving to a control, sheet, menu or dialog leaves the held movement keys walking (elsewhereKey).
+		if (experience.mode === 'preview' || typing(e.relatedTarget)) keys.clear();
 		shifts.clear();
 		jumpKeys.clear();
 		actions.release('key');

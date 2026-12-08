@@ -1951,7 +1951,7 @@ test('resizing stops held live input without teleporting, while a view change re
 	await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
 });
 
-test('a held keyboard walk continues through a click on a control and while a menu or sheet is open', async ({
+test('movement keys steer through clicks on controls, from focused controls and under a menu or sheet', async ({
 	page
 }) => {
 	await landing(page);
@@ -2028,6 +2028,31 @@ test('a held keyboard walk continues through a click on a control and while a me
 	await expect.poll(x).toBeLessThan(underSheet - 10);
 	await page.keyboard.up('a');
 	await stopped();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
+	// Standing still, a clicked control keeps focus, and movement keys on it steer, even a tab list's arrows.
+	const wardrobe = page
+		.getByRole('tablist', { name: 'Customization panels' })
+		.getByRole('tab', { name: 'Wardrobe', exact: true });
+	await wardrobe.click();
+	await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+	await expect(wardrobe).toBeFocused();
+	await page.keyboard.down('ArrowRight');
+	const clicked = await x();
+	await expect.poll(x).toBeGreaterThan(clicked + 10);
+	await page.keyboard.up('ArrowRight');
+	await stopped();
+	await expect(wardrobe).toBeFocused();
+	await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+	// A control the keyboard focused keeps focus, and movement keys still steer.
+	const exportButton = page.getByRole('button', { name: 'Export', exact: true });
+	await exportButton.focus();
+	await page.keyboard.down('a');
+	const focused = await x();
+	await expect.poll(x).toBeLessThan(focused - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await expect(exportButton).toBeFocused();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({
@@ -4229,9 +4254,10 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await moves.click({ force: true });
 		await expect(moves).toHaveAttribute('aria-selected', 'false');
 		await expect(page.locator('.toast')).toContainText('Moves are picked in Preview');
-		// Arrow keys (which select) skip it.
+		// Arrow keys (which select) skip it. The tab list keeps its arrows when the keyboard focused it; after a click in a
+		// live view they steer the character.
 		const outfits = tabs.getByRole('tab', { name: 'Outfits', exact: true });
-		await outfits.click();
+		await outfits.focus();
 		await page.keyboard.press('ArrowRight');
 		await expect(tabs.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
 		// Revealing the live Equipped actions leaves the title and first row in place.
