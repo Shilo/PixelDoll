@@ -80,6 +80,8 @@ export function stowFacts(
 			: {})
 	};
 	if ('error' in offer) return { saved: !!look, ...session, cannotDraw: stowStop(m, offer.error) };
+	// A look with every view drawn is only ever drawn again: its price is the redraw's, and the call says so.
+	const complete = !!look && offer.views.drawn.length > 0 && !offer.views.missing.length;
 	return {
 		saved: !!look,
 		drawn: offer.views.drawn,
@@ -97,7 +99,8 @@ export function stowFacts(
 		...session,
 		price: {
 			tool: STOW_TOOL,
-			args: { itemId: item.id, stowed: true },
+			args: { itemId: item.id, stowed: true, ...(complete ? { fix: 'redraw' } : {}) },
+			...(complete ? { redraw: true } : {}),
 			generations: offer.gens,
 			...(offer.missing
 				? { missingViewsOnly: { directions: offer.missing.dirs, generations: offer.missing.gens } }
