@@ -213,6 +213,11 @@ pub(crate) fn stored_instructions(directory: &Path) -> Option<String> {
 pub(crate) fn log_error(error: &BridgeError) {
     use std::io::Write;
 
+    // Unit tests never write the owner's diagnostic in the real state directory.
+    if cfg!(test) {
+        return;
+    }
+
     // Keep one bounded diagnostic and use only bridge-owned, static error text.
     let write = || -> io::Result<()> {
         let directory = state_directory().map_err(io::Error::other)?;

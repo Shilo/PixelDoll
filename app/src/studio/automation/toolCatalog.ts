@@ -9,13 +9,15 @@ export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
 
 /** Desktop routing metadata, which the broker reads and strips from discovery. `list`: the profiles that list a tool
  *  (`none` for an alias, which keeps its routing). `proxy`: a Compact proxy, which runs the tool named in its `tool`
- *  argument with that tool's timeout and client-name policy. */
+ *  argument with that tool's timeout and client-name policy. `alwaysLoad`: loaded up front by AI apps that defer tool
+ *  definitions; the shell keeps no list of its own. */
 interface DesktopMetadata {
 	timeout?: string;
 	clientName?: boolean;
 	chatConfirm?: boolean;
 	list?: 'both' | 'compact' | 'none';
 	proxy?: boolean;
+	alwaysLoad?: boolean;
 }
 
 type CatalogTool = ToolMetadata & { annotations: { desktop?: DesktopMetadata } };

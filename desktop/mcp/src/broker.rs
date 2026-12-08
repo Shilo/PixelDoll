@@ -139,8 +139,6 @@ impl ProfileTable {
     /// missing or has no usable default falls back to the compiled one.
     fn registered(value: &Value) -> Self {
         let Some(default) = value["default"].as_str().and_then(Profile::parse) else {
-            // Unit tests must not write the owner's diagnostic in the real state directory.
-            #[cfg(not(test))]
             crate::log_error(&BridgeError::InvalidMessage);
             return Self::compiled();
         };
@@ -772,6 +770,8 @@ pub(crate) struct ToolPolicy {
     list: Listing,
     /// A Compact proxy, which calls the tool named in its `tool` argument.
     proxy: bool,
+    /// Loaded up front by AI apps that defer tool definitions. The site picks these; the shell has no list of its own.
+    always_load: bool,
 }
 
 /// The profiles that list a tool. A proxy is listed only where its targets are not; an old name kept as an alias is
@@ -884,17 +884,12 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
             return Err(BridgeError::InvalidMessage);
         }
         // PixelDoll routing and UI hints stay internal. Hosted metadata cannot claim extension privileges.
-        tool.meta = match tool.name.as_ref() {
-            // Entry point, target discovery, status and visual verification cover most sessions.
-            "pixeldoll_overview" | "list_characters" | "inspect_character" | "get_activity"
-            | "render_frames" => {
-                let mut meta = rmcp::model::MetaObject::new();
-                meta.0
-                    .insert("anthropic/alwaysLoad".into(), Value::Bool(true));
-                Some(meta)
-            }
-            _ => None,
-        };
+        tool.meta = policy.always_load.then(|| {
+            let mut meta = rmcp::model::MetaObject::new();
+            meta.0
+                .insert("anthropic/alwaysLoad".into(), Value::Bool(true));
+            meta
+        });
         tool.icons = None;
         tools.push(tool);
     }

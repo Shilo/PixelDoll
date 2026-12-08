@@ -47,6 +47,9 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": {
+				"alwaysLoad": true
+			},
 			"readOnlyHint": true,
 			"consequentialHint": false,
 			"untrustedContentHint": true,
@@ -57,7 +60,7 @@
 	{
 		"name": "list_characters",
 		"title": "List characters",
-		"description": "Browse the local library with size and direction facts. The demo appears first and is read-only (editable false): use copy_demo_character to edit a copy. Saved characters follow, newest first. Continue with nextCursor until it is absent.",
+		"description": "Browse the local library with size and direction facts. The read-only demo (editable false) comes first: copy_demo_character edits a copy. Then saved characters, newest first. Page with nextCursor until it is absent.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -76,6 +79,9 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": {
+				"alwaysLoad": true
+			},
 			"readOnlyHint": true,
 			"consequentialHint": false,
 			"untrustedContentHint": true,
@@ -86,7 +92,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Character summary. Pass section for a paged list or detail full for all sections. images true renders the character.",
+		"description": "Character summary. Pass section for a paged list or detail full for all sections. images true renders it.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -149,6 +155,9 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": {
+				"alwaysLoad": true
+			},
 			"readOnlyHint": true,
 			"consequentialHint": false,
 			"untrustedContentHint": true,
@@ -246,7 +255,7 @@
 	{
 		"name": "render_frames",
 		"title": "Render frames",
-		"description": "Show any outfit on any move and direction of any character, without opening it: a labeled sheet of composed frames and a detached-pixel digest. Omit move for the standing pose (or the first move) and directions for all of them. Front is south, back is north, left is west and right is east. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for what the character wears now. With review true, see the unsaved move's body frames, checks and candidateId for accept_new_move or delete_result. playRole shows the clip a Play action plays (instead of clipId). mounted true shows the rider on the test mount.",
+		"description": "Show any outfit, move and direction of any character without opening it: a labeled sheet of composed frames and a detached-pixel digest. Omit move for the standing pose (or the first move) and directions for all of them. Front is south, back is north, left is west and right is east. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for the current one. With review true, see the unsaved move's body frames, checks and candidateId for accept_new_move or delete_result. playRole shows the clip a Play action plays (instead of clipId). mounted true shows the rider on the test mount.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -329,6 +338,9 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": {
+				"alwaysLoad": true
+			},
 			"readOnlyHint": true,
 			"consequentialHint": false,
 			"untrustedContentHint": true,
@@ -462,7 +474,7 @@
 	{
 		"name": "get_activity",
 		"title": "Get activity",
-		"description": "Read work, approvals and outcomes. Pass ids to focus. Use detail full for quotes, receipt diagnostics, queue jobs and session totals.",
+		"description": "Read work, approvals and outcomes. Pass ids to focus. detail full adds quotes, receipt diagnostics, queue jobs and session totals.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -491,6 +503,9 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": {
+				"alwaysLoad": true
+			},
 			"readOnlyHint": true,
 			"consequentialHint": false,
 			"untrustedContentHint": true,
