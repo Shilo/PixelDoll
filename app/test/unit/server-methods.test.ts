@@ -5,6 +5,8 @@ import {
 	SERVER_CAPABILITIES,
 	SERVER_METHODS,
 	serverRegistration,
+	sessionClosed,
+	type MethodContext,
 	type MethodHandler
 } from '../../src/studio/automation/serverMethods.ts';
 
@@ -40,7 +42,11 @@ it('registers the capabilities and the method names, with a revision when the si
 });
 
 it('answers a registered method with its result and tells the handler who asks', async () => {
-	const handler = vi.fn(async () => ({ prompts: [{ name: 'dress' }], ttlMs: 0 }));
+	let asked: MethodContext | undefined;
+	const handler = vi.fn<MethodHandler>(async (_params, context) => {
+		asked = context;
+		return { prompts: [{ name: 'dress' }], ttlMs: 0 };
+	});
 	const reply = await answerMethod(
 		'prompts/list',
 		{ params: { cursor: 'c1' }, protocolVersion: '2026-07-28' },
@@ -50,8 +56,27 @@ it('answers a registered method with its result and tells the handler who asks',
 	expect(reply).toEqual({ result: { prompts: [{ name: 'dress' }], ttlMs: 0 } });
 	expect(handler).toHaveBeenCalledWith(
 		{ cursor: 'c1' },
-		{ ...context, protocolVersion: '2026-07-28' }
+		// Outside PixelDoll Desktop a handler still has a notify, which sends nothing.
+		{ ...context, protocolVersion: '2026-07-28', notify: expect.any(Function) }
 	);
+	expect(await asked?.notify('notifications/message')).toBe(false);
+});
+
+it('tells every listener of a closed connection, also after one of them throws', () => {
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const heard: (string | undefined)[] = [];
+	const listeners = [
+		() => {
+			throw new Error('broken listener');
+		},
+		(session?: string) => void heard.push(session)
+	];
+	sessionClosed('s', listeners);
+	// No session: every connection ended.
+	sessionClosed(undefined, listeners);
+	expect(heard).toEqual(['s', undefined]);
+	expect(warn).toHaveBeenCalledTimes(2);
+	warn.mockRestore();
 });
 
 it('turns every failure into a JSON-RPC error and never rejects', async () => {

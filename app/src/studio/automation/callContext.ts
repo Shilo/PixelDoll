@@ -62,15 +62,17 @@ export interface ClientPreferences {
 	};
 }
 
-/** A system notification: a question with Approve and Deny when it has an `id`, otherwise a notice. */
-/** What the AI app sent with a request besides its arguments, as PixelDoll Desktop passes it on. */
+/** What the AI app sent with a request besides its arguments, as PixelDoll Desktop passes it on. The shell leaves out
+ *  a part larger than 16 KiB. */
 export interface RequestFacts {
-	/** The request's `_meta`: a progress token, a log level, or what a later protocol adds. */
+	/** The request's `_meta`: a progress token, a log level, or what a later protocol adds. An AI app may put its own
+	 *  private ids here (a conversation, a tool use), so it stays in the page and is never sent to a server. */
 	meta?: Record<string, unknown>;
 	/** The capabilities the AI app declared. */
 	capabilities?: Record<string, unknown>;
 }
 
+/** A system notification: a question with Approve and Deny when it has an `id`, otherwise a notice. */
 export interface Notice {
 	id?: string;
 	title: string;

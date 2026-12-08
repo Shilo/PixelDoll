@@ -72,6 +72,25 @@ export function serverRegistration(
 	return { capabilities, methods: names, ...(revision !== undefined && { revision }) };
 }
 
+/** Hears that an AI app's connection has ended, or with no session that every connection has (AI access was turned
+ *  off, or the shell lost them). A handler that keeps something per connection, such as its resource subscriptions,
+ *  forgets it here: a connection that closes sends no `resources/unsubscribe`. */
+export type SessionClosed = (session?: string) => void;
+
+/** Who hears of a closed connection. Add a listener beside the handler that keeps the state. */
+export const SESSION_CLOSED: SessionClosed[] = [];
+
+/** Tells every listener of a closed connection. One that throws does not stop the others. */
+export function sessionClosed(session?: string, listeners = SESSION_CLOSED) {
+	for (const listener of listeners) {
+		try {
+			listener(session);
+		} catch (error) {
+			console.warn('PixelDoll could not clear the state of a closed MCP connection.', error);
+		}
+	}
+}
+
 export type MethodReply =
 	| { result: Record<string, unknown> }
 	| { error: { code: number; message: string; data?: unknown } };

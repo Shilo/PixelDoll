@@ -4,7 +4,7 @@ import { fenceDesktopPageReload, selectDesktopRendererAbi } from '../../src/desk
 import { startDesktop } from '../../src/desktop/start.ts';
 import { desktopDispatcherFailure } from '../../src/desktop/studioWork.ts';
 import catalogTools from '../../src/studio/automation/catalog.json';
-import { SERVER_METHODS } from '../../src/studio/automation/serverMethods.ts';
+import { SERVER_METHODS, SESSION_CLOSED } from '../../src/studio/automation/serverMethods.ts';
 
 vi.mock('../../src/desktop/approvals.ts', () => ({ installApprovals: () => () => {} }));
 vi.mock('../../src/desktop/downloadFeedback.ts', () => ({
@@ -231,6 +231,29 @@ it('tells a protocol method which AI app asks, in which protocol and profile', a
 		{ session: 's', call: '8', method: 'notifications/progress', params: { progress: 1 } },
 		{ session: 's', call: '8', method: 'notifications/fromNextYear' }
 	]);
+});
+
+it('tells the method handlers when an AI app closes its connection', async () => {
+	let polls = 0;
+	const invoke = vi.fn(async (command: string) => {
+		if (command === 'desktop_build') return supportedBuild;
+		if (command !== 'desktop_next') return undefined;
+		return polls++
+			? new Promise(() => {})
+			: { id: '9', session: 's', name: '$session.closed', arguments: {} };
+	});
+	const heard: (string | undefined)[] = [];
+	const listener = (session?: string) => void heard.push(session);
+	SESSION_CLOSED.push(listener);
+	try {
+		vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
+		vi.stubGlobal('addEventListener', vi.fn());
+		startDesktop();
+		// A handler that keeps subscriptions per connection forgets them here: a closed connection unsubscribes nothing.
+		await vi.waitFor(() => expect(heard).toEqual(['s']));
+	} finally {
+		SESSION_CLOSED.splice(SESSION_CLOSED.indexOf(listener), 1);
+	}
 });
 
 it.each(['incompatible', 'disconnected'] as const)(

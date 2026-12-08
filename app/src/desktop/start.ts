@@ -275,6 +275,9 @@ export function startDesktop() {
 			),
 			import('../studio/automation/backupTools.ts').then(({ revokeBackupPlans }) =>
 				revokeBackupPlans(session)
+			),
+			import('../studio/automation/serverMethods.ts').then(({ sessionClosed }) =>
+				sessionClosed(session)
 			)
 		]);
 		for (const result of results) {
