@@ -2736,9 +2736,14 @@ test('render_frames refuses stowed where Studio never shows held items put away'
 		await expect(
 			callTool('render_frames', { characterId: doc.id, stowed: true, ...extra }, signal)
 		).rejects.toThrow('omit review and mounted');
-	await expect(
-		callTool('render_frames', { characterId: doc.id, stowed: true, playRole: 'attack' }, signal)
-	).rejects.toThrow('an attack is never stowed');
+	// Stow is independent of combat: an attack keeps held items put away, in Play and here.
+	const attack = await callTool(
+		'render_frames',
+		{ characterId: doc.id, stowed: true, playRole: 'attack', directions: ['south'] },
+		signal
+	);
+	expect(attack.data).toMatchObject({ stowed: true });
+	expect(attack.images![0].page.label).toContain('(stowed)');
 });
 
 test('inspect_item shows a held item put away and says what its stowed look covers', async () => {

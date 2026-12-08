@@ -1165,10 +1165,6 @@ export const freeTools: Record<string, ToolHandler> = {
 		const stowed = args.stowed === true;
 		if (stowed && (args.review === true || args.mounted === true))
 			throw new AgentError('stowed shows saved frames off the mount: omit review and mounted.');
-		if (stowed && String(args.playRole ?? '').startsWith('attack'))
-			throw new AgentError(
-				'Play takes held items back out to attack, so an attack is never stowed: omit stowed.'
-			);
 		if (args.review === true) return renderReview(args, signal);
 		const c = await look(args.characterId, signal),
 			p = c.project;
