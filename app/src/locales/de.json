@@ -767,7 +767,6 @@
 			"hiddenHelp": "Ohne Rückenansicht verschwindet dieses Item, wenn die Items verstaut sind.",
 			"add": "Rückenansicht hinzufügen",
 			"redraw": "Neu zeichnen",
-			"drawMissing": "Fehlende Ansichten zeichnen",
 			"retrySave": "Erneut speichern",
 			"unsaved": "Diese Rückenansicht wurde gezeichnet, aber nicht gespeichert. Sie bleibt hier, bis du PixelDoll schließt, und erneutes Speichern ist kostenlos.",
 			"remove": "Entfernen",
@@ -784,22 +783,18 @@
 			"preview": "{name} auf dem Rücken, Blick nach {direction}",
 			"edit": "Rückenansicht bearbeiten, Richtung {direction}",
 			"purchase": "{name} Rückenansicht",
-			"partial": "Einige Ansichten wurden nicht gezeichnet: {directions}. Dort ist das Item verstaut ausgeblendet; zeichne die fehlenden Ansichten für einen neuen Versuch.",
-			"keptEarlier": "Einige Ansichten konnten nicht neu gezeichnet werden: {directions}. Ihre frühere Grafik wurde behalten.",
+			"partial": "Einige Ansichten wurden nicht gezeichnet: {directions}. Dort ist das Item verstaut ausgeblendet; zeichne neu für einen neuen Versuch.",
 			"historyAdd": "Rückenansicht zu {name} hinzufügen",
 			"historyRedraw": "Rückenansicht von {name} neu zeichnen",
 			"historyRemove": "Rückenansicht von {name} entfernen",
 			"checks": {
-				"side": "Falsche Schulter",
 				"detached": "Lose Teile",
-				"small": "Sehr klein",
 				"length": "Länge weicht ab",
-				"palette": "Farben weichen ab"
+				"palette": "Farben weichen ab",
+				"frame": "Am Rahmen abgeschnitten"
 			},
 			"errors": {
 				"notHeld": "Nur Items in einer Hand können verstaut werden.",
-				"frameHeight": "Rückenansichten brauchen eine Rahmenhöhe von höchstens 256 px, nicht {size} px.",
-				"tooWide": "Diese Figur ist zu breit für eine Rückenansicht.",
 				"noArt": "{name} braucht Stehen-Grafik, bevor es eine Rückenansicht bekommen kann.",
 				"unfitted": "{name} wird so getragen, wie es für einen anderen Charakter gezeichnet wurde, und kann hier keine Rückenansicht bekommen.",
 				"stale": "{name} wurde für einen anderen Körper gemacht. Prüfe zuerst die Passform.",
@@ -2413,7 +2408,7 @@
 			"one": "{item}: {move}, {count} Ansicht",
 			"other": "{item}: {move}, {count} Ansichten"
 		},
-		"titleStowCall": "{name} weggesteckt: Anfrage {index} von {total}"
+		"titleStowCall": "{name} weggesteckt"
 	},
 	"genCard": {
 		"retryKey": "Beim neuen Versuch wird die Hintergrundfarbe {color} verwendet. Sie wurde anhand der Farben dieses Designs bestimmt",

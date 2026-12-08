@@ -271,11 +271,13 @@ export function projectUnifiedEditor(
 				if (image === undefined) continue;
 				const stow = layer === item.stow?.layer && STOW_TARGETS[item.stow.target];
 				// A stowed look draws at its target's depth in this facing, as Play shows it (stowView).
-				const z = stow
-					? stow.depth.over.includes(source.facing)
-						? stow.depth.overZ
-						: stow.depth.underZ
-					: resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
+				const depth = stow && (item.stow!.outer ? stow.depth.outer : stow.depth);
+				const z =
+					stow && depth
+						? stow.depth.over.includes(source.facing)
+							? depth.overZ
+							: depth.underZ
+						: resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
 				// The package's layer order is global. Each cel occupies only its resolved depth row.
 				const row = key(item.id, layer.id, z);
 				const piece = pieces.get(row) ?? { item, layer, z, key: row };

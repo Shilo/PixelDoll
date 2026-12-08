@@ -1,0 +1,584 @@
+{
+ "T1-sword-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "note": "Two panels. The left panel shows a steel sword as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same steel sword alone and whole, including any part the hand hid, standing straight up and down, hilt at the top, blade pointing down. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9127.9499999997
+  },
+  "sent": "2026-12-08T14:43:37.542Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a steel sword as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same steel sword alone and whole, including any part the hand hid, standing straight up and down, hilt at the top, blade pointing down. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9127.9499999997
+  },
+  "genDelta": 0,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 5
+  },
+  "sizes": [
+   "80x40",
+   "80x40",
+   "80x40"
+  ]
+ },
+ "T1-axe-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "note": "Two panels. The left panel shows a hand axe as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same hand axe alone and whole, including any part the hand hid, standing straight up and down, handle end at the top, axe head at the bottom. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9122.9499999997
+  },
+  "sent": "2026-12-08T14:44:44.261Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a hand axe as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same hand axe alone and whole, including any part the hand hid, standing straight up and down, handle end at the top, axe head at the bottom. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9122.9499999997
+  },
+  "genDelta": 0,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 5
+  },
+  "sizes": [
+   "72x36",
+   "72x36",
+   "72x36"
+  ]
+ },
+ "T1-bow-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 6,
+  "note": "Two panels. The left panel shows a wooden bow as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same wooden bow alone and whole, including any part the hand hid, standing straight up and down, both tips vertical, string on the right side. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9122.9499999997
+  },
+  "sent": "2026-12-08T14:45:23.325Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a wooden bow as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same wooden bow alone and whole, including any part the hand hid, standing straight up and down, both tips vertical, string on the right side. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9117.9499999997
+  },
+  "genDelta": 5,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 6
+  },
+  "sizes": [
+   "112x56",
+   "112x56",
+   "112x56"
+  ]
+ },
+ "T1-shield-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "note": "Two panels. The left panel shows a round wooden shield as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same round wooden shield alone and whole, including any part the hand hid, upright, its front face toward the viewer. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9111.9499999997
+  },
+  "sent": "2026-12-08T14:46:08.624Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a round wooden shield as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same round wooden shield alone and whole, including any part the hand hid, upright, its front face toward the viewer. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9111.9499999997
+  },
+  "genDelta": 0,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 5
+  },
+  "sizes": [
+   "96x48",
+   "96x48",
+   "96x48"
+  ]
+ },
+ "T1-greatsword-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 6,
+  "note": "Two panels. The left panel shows a greatsword as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same greatsword alone and whole, including any part the hand hid, standing straight up and down, hilt at the top, blade pointing down. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9111.9499999997
+  },
+  "sent": "2026-12-08T14:46:42.703Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a greatsword as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same greatsword alone and whole, including any part the hand hid, standing straight up and down, hilt at the top, blade pointing down. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9106.9499999997
+  },
+  "genDelta": 5,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 6
+  },
+  "sizes": [
+   "128x64",
+   "128x64",
+   "128x64"
+  ]
+ },
+ "T1-sword-s11": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "note": "Two panels. The left panel shows a steel sword as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same steel sword alone and whole, including any part the hand hid, standing straight up and down, hilt at the top, blade pointing down. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9106.9499999997
+  },
+  "sent": "2026-12-08T14:47:26.427Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a steel sword as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same steel sword alone and whole, including any part the hand hid, standing straight up and down, hilt at the top, blade pointing down. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 11
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9100.9499999997
+  },
+  "genDelta": 6,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 5
+  },
+  "sizes": [
+   "80x40",
+   "80x40",
+   "80x40"
+  ]
+ },
+ "T2-sword-front-side-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 6,
+  "note": "Three panels. The left panel shows a steel sword as a character holds it; the hand may hide part of its grip. In the middle panel draw that same sword alone and whole, standing straight up and down, hilt at the top, its flat side toward the viewer. In the right panel draw the same upright sword turned 90 degrees, seen edge-on from the side: a thin blade line with the crossguard seen end-on. Same length in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9100.9499999997
+  },
+  "sent": "2026-12-08T14:48:05.745Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Three panels. The left panel shows a steel sword as a character holds it; the hand may hide part of its grip. In the middle panel draw that same sword alone and whole, standing straight up and down, hilt at the top, its flat side toward the viewer. In the right panel draw the same upright sword turned 90 degrees, seen edge-on from the side: a thin blade line with the crossguard seen end-on. Same length in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9095.9499999997
+  },
+  "genDelta": 5,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 6
+  },
+  "sizes": [
+   "120x40",
+   "120x40",
+   "120x40"
+  ]
+ },
+ "T3-sword-character-ref-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "note": "The left panel shows a green character holding a steel sword. In the empty right panel, draw only that sword, alone and whole at the same scale, including the grip the hand hides, standing straight up and down, hilt at the top, blade pointing down. Same colors, outline and shading as the sword in the hand. Draw nothing else: no hand, no character, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9089.9499999997
+  },
+  "sent": "2026-12-08T14:48:50.738Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "The left panel shows a green character holding a steel sword. In the empty right panel, draw only that sword, alone and whole at the same scale, including the grip the hand hides, standing straight up and down, hilt at the top, blade pointing down. Same colors, outline and shading as the sword in the hand. Draw nothing else: no hand, no character, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9089.9499999997
+  },
+  "genDelta": 0,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 5
+  },
+  "sizes": [
+   "96x64",
+   "96x64",
+   "96x64"
+  ]
+ },
+ "T4-shield-side-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "note": "Two panels. The left panel shows a round wooden shield seen from the front. In the empty right panel, draw the same round wooden shield turned 90 degrees and seen exactly from its side edge: a narrow upright sliver showing the thick rim, with the round boss sticking out to the right. Same height in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9084.9499999997
+  },
+  "sent": "2026-12-08T14:50:47.102Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a round wooden shield seen from the front. In the empty right panel, draw the same round wooden shield turned 90 degrees and seen exactly from its side edge: a narrow upright sliver showing the thick rim, with the round boss sticking out to the right. Same height in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9084.9499999997
+  },
+  "genDelta": 0,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 5
+  },
+  "sizes": [
+   "72x36",
+   "72x36",
+   "72x36"
+  ]
+ },
+ "T4-sword-side-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "note": "Two panels. The left panel shows a steel sword seen from the front. In the empty right panel, draw the same steel sword turned 90 degrees and seen exactly edge-on from the side: the blade becomes a thin vertical line, and the crossguard is seen end-on as a short stub. Same height in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9084.9499999997
+  },
+  "sent": "2026-12-08T14:51:26.901Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a steel sword seen from the front. In the empty right panel, draw the same steel sword turned 90 degrees and seen exactly edge-on from the side: the blade becomes a thin vertical line, and the crossguard is seen end-on as a short stub. Same height in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9079.9499999997
+  },
+  "genDelta": 5,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 5
+  },
+  "sizes": [
+   "80x40",
+   "80x40",
+   "80x40"
+  ]
+ },
+ "T1-nsword-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 6,
+  "note": "Two panels. The left panel shows a steel sword as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same steel sword alone and whole, including any part the hand hid, standing straight up and down, hilt at the top, blade pointing down. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9079.9499999997
+  },
+  "sent": "2026-12-08T14:52:06.253Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a steel sword as a character holds it; the hand may hide part of its grip or handle. In the empty right panel, draw that same steel sword alone and whole, including any part the hand hid, standing straight up and down, hilt at the top, blade pointing down. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9074.9499999997
+  },
+  "genDelta": 5,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 6
+  },
+  "sizes": [
+   "152x76",
+   "152x76",
+   "152x76"
+  ]
+ },
+ "T5-sword-diagonal-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "note": "Two panels. The left panel shows a steel sword standing straight up. In the empty right panel, draw the same steel sword leaning diagonally at about 35 degrees from vertical, its top end at the upper right and its bottom end at the lower left, with clean pixel-art diagonal lines. Same length in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9068.9499999997
+  },
+  "sent": "2026-12-08T14:54:46.359Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a steel sword standing straight up. In the empty right panel, draw the same steel sword leaning diagonally at about 35 degrees from vertical, its top end at the upper right and its bottom end at the lower left, with clean pixel-art diagonal lines. Same length in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9068.9499999997
+  },
+  "genDelta": 0,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 5
+  },
+  "sizes": [
+   "80x40",
+   "80x40",
+   "80x40"
+  ]
+ },
+ "T5-bow-diagonal-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 6,
+  "note": "Two panels. The left panel shows a wooden bow standing straight up. In the empty right panel, draw the same wooden bow leaning diagonally at about 35 degrees from vertical, its top end at the upper right and its bottom end at the lower left, with clean pixel-art diagonal lines. Same length in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9063.9499999997
+  },
+  "sent": "2026-12-08T14:55:30.634Z",
+  "params": {
+   "image": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "method": "text",
+   "description": "Two panels. The left panel shows a wooden bow standing straight up. In the empty right panel, draw the same wooden bow leaning diagonally at about 35 degrees from vertical, its top end at the upper right and its bottom end at the lower left, with clean pixel-art diagonal lines. Same length in pixels, same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9063.9499999997
+  },
+  "genDelta": 0,
+  "usdDelta": 0,
+  "usage": {
+   "type": "generations",
+   "generations": 6
+  },
+  "sizes": [
+   "104x52",
+   "104x52",
+   "104x52"
+  ]
+ },
+ "T6-shield-rot8-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/generate-8-rotations-v3",
+  "quote": 0,
+  "note": "a round wooden shield with an iron rim and a central iron boss",
+  "before": {
+   "usd": 100,
+   "gens": 9057.9499999997
+  },
+  "sent": "2026-12-08T14:56:54.593Z",
+  "params": {
+   "first_frame": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "description": "a round wooden shield with an iron rim and a central iron boss",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9057.9499999997
+  },
+  "genDelta": 0,
+  "usdDelta": 0,
+  "usage": {
+   "usd": 0,
+   "type": "generations",
+   "generations": 1,
+   "cost_if_paid": 0.018257927980687885
+  },
+  "sizes": [
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64"
+  ]
+ },
+ "T6-sword-rot8-s7": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/generate-8-rotations-v3",
+  "quote": 0,
+  "note": "a steel sword with a gold crossguard, standing upright, hilt at the top",
+  "before": {
+   "usd": 100,
+   "gens": 9057.9499999997
+  },
+  "sent": "2026-12-08T14:58:01.606Z",
+  "params": {
+   "first_frame": {
+    "type": "base64",
+    "base64": "[png]",
+    "format": "png"
+   },
+   "description": "a steel sword with a gold crossguard, standing upright, hilt at the top",
+   "no_background": true,
+   "seed": 7
+  },
+  "after": {
+   "usd": 100,
+   "gens": 9056.9499999997
+  },
+  "genDelta": 1,
+  "usdDelta": 0,
+  "usage": {
+   "usd": 0,
+   "type": "generations",
+   "generations": 1,
+   "cost_if_paid": 0.02671246491538154
+  },
+  "sizes": [
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64",
+   "64x64"
+  ]
+ }
+}

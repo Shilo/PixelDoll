@@ -745,7 +745,6 @@
 			"hiddenHelp": "没有背负外观时，收起物品后此物品会消失。",
 			"add": "添加背负外观",
 			"redraw": "重新绘制",
-			"drawMissing": "绘制缺少的朝向",
 			"retrySave": "再次保存",
 			"unsaved": "此背负外观已绘制但未保存。关闭 PixelDoll 前它会一直留在这里，再次保存免费。",
 			"remove": "移除",
@@ -762,22 +761,18 @@
 			"preview": "{name}背负，朝向{direction}",
 			"edit": "编辑背负外观，朝向{direction}",
 			"purchase": "{name}背负外观",
-			"partial": "部分视图未绘制：{directions}。在这些视图中物品背负时隐藏；绘制缺失视图以重试。",
-			"keptEarlier": "部分视图无法重新绘制：{directions}。已保留其之前的图像。",
+			"partial": "部分视图未绘制：{directions}。在这些视图中物品背负时隐藏；重新绘制以重试。",
 			"historyAdd": "为{name}添加背负外观",
 			"historyRedraw": "重新绘制{name}的背负外观",
 			"historyRemove": "移除{name}的背负外观",
 			"checks": {
-				"side": "肩膀错误",
 				"detached": "分离部件",
-				"small": "很小",
 				"length": "长度不同",
-				"palette": "颜色不同"
+				"palette": "颜色不同",
+				"frame": "在画框边缘被截断"
 			},
 			"errors": {
 				"notHeld": "只有手持物品可以收起。",
-				"frameHeight": "背负外观需要最多 256 px 的帧高度，而不是 {size} px。",
-				"tooWide": "此角色太宽，无法添加背负外观。",
 				"noArt": "{name}需要先有站立图像，才能添加背负外观。",
 				"unfitted": "{name}按为其他角色绘制的样子穿戴，因此无法在这里添加背负外观。",
 				"stale": "{name}是为另一个身体制作的。请先检查贴合。",
@@ -2345,7 +2340,7 @@
 		"titleItemViews": {
 			"other": "{item}：{move}，{count} 个视图"
 		},
-		"titleStowCall": "{name} 收起外观：第 {index}/{total} 个请求"
+		"titleStowCall": "{name} 收起外观"
 	},
 	"genCard": {
 		"retryKey": "重新生成会使用从本设计颜色测得的{color}背景",

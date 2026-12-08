@@ -1,0 +1,1177 @@
+{
+ "ratios": {
+  "sword": 0.26,
+  "axe": 0.38,
+  "bow": 0.22,
+  "shield": 0.96,
+  "greatsword": 0.3,
+  "nsword": 0.26
+ },
+ "bodyH": {
+  "A": 46,
+  "B": 60
+ },
+ "1-sword-A-cape": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 21,
+      "y": 24
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 25,
+      "y": 25
+     },
+     "size": "4x34",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 35,
+      "y": 24
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "1-axe-A": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 18,
+      "y": 24
+     },
+     "size": "11x29",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 26,
+      "y": 25
+     },
+     "size": "3x29",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 36,
+      "y": 24
+     },
+     "size": "11x29",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "1-bow-A-cape": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 18,
+      "y": 16
+     },
+     "size": "28x38",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 25,
+      "y": 16
+     },
+     "size": "5x38",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 18,
+      "y": 16
+     },
+     "size": "28x38",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "1-shield-B-cloak": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 25,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "south-east": [
+    {
+     "at": {
+      "x": 26,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 33,
+      "y": 29
+     },
+     "size": "3x28",
+     "approximate": false
+    }
+   ],
+   "north-east": [
+    {
+     "at": {
+      "x": 25,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 26,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "west": [
+    {
+     "at": {
+      "x": 33,
+      "y": 29
+     },
+     "size": "3x28",
+     "approximate": false
+    }
+   ],
+   "north-west": [
+    {
+     "at": {
+      "x": 25,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "south-west": [
+    {
+     "at": {
+      "x": 26,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "1-sword-B-8dir": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 27,
+      "y": 27
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ],
+   "south-east": [
+    {
+     "at": {
+      "x": 29,
+      "y": 28
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 32,
+      "y": 30
+     },
+     "size": "4x34",
+     "approximate": false
+    }
+   ],
+   "north-east": [
+    {
+     "at": {
+      "x": 41,
+      "y": 28
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 43,
+      "y": 27
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ],
+   "west": [
+    {
+     "at": {
+      "x": 32,
+      "y": 30
+     },
+     "size": "4x34",
+     "approximate": false
+    }
+   ],
+   "north-west": [
+    {
+     "at": {
+      "x": 41,
+      "y": 28
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ],
+   "south-west": [
+    {
+     "at": {
+      "x": 29,
+      "y": 28
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "1-greatsword-B": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 21,
+      "y": 17
+     },
+     "size": "34x49",
+     "approximate": false
+    }
+   ],
+   "south-east": [
+    {
+     "at": {
+      "x": 22,
+      "y": 16
+     },
+     "size": "34x49",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 31,
+      "y": 18
+     },
+     "size": "7x49",
+     "approximate": false
+    }
+   ],
+   "north-east": [
+    {
+     "at": {
+      "x": 22,
+      "y": 16
+     },
+     "size": "34x49",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 22,
+      "y": 16
+     },
+     "size": "34x49",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "1-nsword-N": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 55,
+      "y": 45
+     },
+     "size": "17x66",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 63,
+      "y": 49
+     },
+     "size": "8x66",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 87,
+      "y": 46
+     },
+     "size": "17x66",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "2-staff-A": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 10,
+      "y": 16
+     },
+     "size": "43x39",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 25,
+      "y": 16
+     },
+     "size": "5x39",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 10,
+      "y": 16
+     },
+     "size": "43x39",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "2-staff-B": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 11,
+      "y": 16
+     },
+     "size": "55x50",
+     "approximate": false
+    }
+   ],
+   "south-east": [
+    {
+     "at": {
+      "x": 12,
+      "y": 16
+     },
+     "size": "55x50",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 32,
+      "y": 18
+     },
+     "size": "5x50",
+     "approximate": false
+    }
+   ],
+   "north-east": [
+    {
+     "at": {
+      "x": 11,
+      "y": 16
+     },
+     "size": "55x50",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 12,
+      "y": 16
+     },
+     "size": "55x50",
+     "approximate": false
+    }
+   ],
+   "west": [
+    {
+     "at": {
+      "x": 32,
+      "y": 18
+     },
+     "size": "5x50",
+     "approximate": false
+    }
+   ],
+   "north-west": [
+    {
+     "at": {
+      "x": 11,
+      "y": 16
+     },
+     "size": "55x50",
+     "approximate": false
+    }
+   ],
+   "south-west": [
+    {
+     "at": {
+      "x": 12,
+      "y": 16
+     },
+     "size": "55x50",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "2-dagger-A": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 24,
+      "y": 26
+     },
+     "size": "4x14",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 26,
+      "y": 28
+     },
+     "size": "3x14",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 37,
+      "y": 27
+     },
+     "size": "4x14",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "2-tiny32-sword-axe": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 10,
+      "y": 12
+     },
+     "size": "5x17",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 13,
+      "y": 12
+     },
+     "size": "3x17",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 18,
+      "y": 12
+     },
+     "size": "5x17",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "2-tiny32-axe": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 9,
+      "y": 12
+     },
+     "size": "6x15",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 13,
+      "y": 12
+     },
+     "size": "3x15",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 18,
+      "y": 12
+     },
+     "size": "6x15",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "3-sword-shield-B": {
+  "overhang": [
+   0,
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 27,
+      "y": 27
+     },
+     "size": "9x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 25,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "south-east": [
+    {
+     "at": {
+      "x": 29,
+      "y": 28
+     },
+     "size": "9x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 26,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 32,
+      "y": 30
+     },
+     "size": "4x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 33,
+      "y": 29
+     },
+     "size": "3x28",
+     "approximate": false
+    }
+   ],
+   "north-east": [
+    {
+     "at": {
+      "x": 41,
+      "y": 28
+     },
+     "size": "9x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 25,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 43,
+      "y": 27
+     },
+     "size": "9x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 26,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "west": [
+    {
+     "at": {
+      "x": 32,
+      "y": 30
+     },
+     "size": "4x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 33,
+      "y": 29
+     },
+     "size": "3x28",
+     "approximate": false
+    }
+   ],
+   "north-west": [
+    {
+     "at": {
+      "x": 41,
+      "y": 28
+     },
+     "size": "9x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 25,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ],
+   "south-west": [
+    {
+     "at": {
+      "x": 29,
+      "y": 28
+     },
+     "size": "9x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 26,
+      "y": 27
+     },
+     "size": "27x28",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "3-sword-shield-A-cape": {
+  "overhang": [
+   0,
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 21,
+      "y": 24
+     },
+     "size": "9x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 20,
+      "y": 23
+     },
+     "size": "23x24",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 25,
+      "y": 25
+     },
+     "size": "4x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 26,
+      "y": 23
+     },
+     "size": "3x24",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 35,
+      "y": 24
+     },
+     "size": "9x34",
+     "approximate": false
+    },
+    {
+     "at": {
+      "x": 20,
+      "y": 23
+     },
+     "size": "23x24",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "4-jointless-sword-A": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 18,
+      "y": 25
+     },
+     "size": "9x34",
+     "approximate": true
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 26,
+      "y": 25
+     },
+     "size": "4x34",
+     "approximate": true
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 38,
+      "y": 25
+     },
+     "size": "9x34",
+     "approximate": true
+    }
+   ]
+  }
+ },
+ "4-jointless-shield-B": {
+  "overhang": [
+   0,
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 25,
+      "y": 26
+     },
+     "size": "27x28",
+     "approximate": true
+    },
+    {
+     "at": {
+      "x": 25,
+      "y": 25
+     },
+     "size": "9x34",
+     "approximate": true
+    }
+   ],
+   "south-east": [
+    {
+     "at": {
+      "x": 25,
+      "y": 26
+     },
+     "size": "27x28",
+     "approximate": true
+    },
+    {
+     "at": {
+      "x": 28,
+      "y": 25
+     },
+     "size": "9x34",
+     "approximate": true
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 32,
+      "y": 26
+     },
+     "size": "3x28",
+     "approximate": true
+    },
+    {
+     "at": {
+      "x": 31,
+      "y": 25
+     },
+     "size": "4x34",
+     "approximate": true
+    }
+   ],
+   "north-east": [
+    {
+     "at": {
+      "x": 26,
+      "y": 25
+     },
+     "size": "27x28",
+     "approximate": true
+    },
+    {
+     "at": {
+      "x": 41,
+      "y": 24
+     },
+     "size": "9x34",
+     "approximate": true
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 26,
+      "y": 25
+     },
+     "size": "27x28",
+     "approximate": true
+    },
+    {
+     "at": {
+      "x": 44,
+      "y": 24
+     },
+     "size": "9x34",
+     "approximate": true
+    }
+   ]
+  }
+ },
+ "5-left-sword-A": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 34,
+      "y": 24
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 25,
+      "y": 24
+     },
+     "size": "4x34",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 21,
+      "y": 24
+     },
+     "size": "9x34",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "5-left-axe-B": {
+  "overhang": [
+   0
+  ],
+  "facings": {
+   "south": [
+    {
+     "at": {
+      "x": 38,
+      "y": 27
+     },
+     "size": "11x29",
+     "approximate": false
+    }
+   ],
+   "south-east": [
+    {
+     "at": {
+      "x": 38,
+      "y": 27
+     },
+     "size": "11x29",
+     "approximate": false
+    }
+   ],
+   "east": [
+    {
+     "at": {
+      "x": 33,
+      "y": 28
+     },
+     "size": "3x29",
+     "approximate": false
+    }
+   ],
+   "north-east": [
+    {
+     "at": {
+      "x": 30,
+      "y": 26
+     },
+     "size": "11x29",
+     "approximate": false
+    }
+   ],
+   "north": [
+    {
+     "at": {
+      "x": 29,
+      "y": 27
+     },
+     "size": "11x29",
+     "approximate": false
+    }
+   ],
+   "west": [
+    {
+     "at": {
+      "x": 33,
+      "y": 28
+     },
+     "size": "3x29",
+     "approximate": false
+    }
+   ],
+   "north-west": [
+    {
+     "at": {
+      "x": 30,
+      "y": 26
+     },
+     "size": "11x29",
+     "approximate": false
+    }
+   ],
+   "south-west": [
+    {
+     "at": {
+      "x": 38,
+      "y": 27
+     },
+     "size": "11x29",
+     "approximate": false
+    }
+   ]
+  }
+ },
+ "4-gap-A": [
+  {
+   "south": [
+    -3,
+    1
+   ],
+   "east": [
+    1,
+    0
+   ],
+   "north": [
+    3,
+    1
+   ]
+  },
+  {
+   "south": [
+    0,
+    2
+   ],
+   "east": [
+    1,
+    2
+   ],
+   "north": [
+    0,
+    2
+   ]
+  }
+ ],
+ "4-gap-B": [
+  {
+   "south": [
+    -2,
+    -2
+   ],
+   "south-east": [
+    -1,
+    -3
+   ],
+   "east": [
+    -1,
+    -5
+   ],
+   "north-east": [
+    0,
+    -4
+   ],
+   "north": [
+    1,
+    -3
+   ]
+  },
+  {
+   "south": [
+    0,
+    -1
+   ],
+   "south-east": [
+    -1,
+    -1
+   ],
+   "east": [
+    -1,
+    -3
+   ],
+   "north-east": [
+    1,
+    -2
+   ],
+   "north": [
+    0,
+    -2
+   ]
+  }
+ ]
+}

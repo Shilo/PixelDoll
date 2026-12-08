@@ -745,7 +745,6 @@
 			"hiddenHelp": "납도 모습이 없으면 아이템을 넣어 둘 때 이 아이템이 사라져요.",
 			"add": "납도 모습 추가",
 			"redraw": "다시 그리기",
-			"drawMissing": "빠진 방향 그리기",
 			"retrySave": "다시 저장",
 			"unsaved": "이 납도 모습은 그려졌지만 저장되지 않았어요. PixelDoll을 닫을 때까지 여기에 남아 있고, 다시 저장하는 것은 무료예요.",
 			"remove": "삭제",
@@ -762,22 +761,18 @@
 			"preview": "{name} 납도, {direction} 방향",
 			"edit": "납도 모습 편집, {direction} 방향",
 			"purchase": "{name} 납도 모습",
-			"partial": "일부 방향을 그리지 못했어요: {directions}. 그 방향에서는 납도하면 아이템이 숨겨져요. 다시 시도하려면 빠진 방향 그리기를 사용하세요.",
-			"keptEarlier": "일부 방향을 다시 그리지 못했어요: {directions}. 이전 그림을 그대로 두었어요.",
+			"partial": "일부 방향을 그리지 못했어요: {directions}. 그 방향에서는 납도하면 아이템이 숨겨져요. 다시 시도하려면 다시 그리세요.",
 			"historyAdd": "{name}에 납도 모습 추가",
 			"historyRedraw": "{name}의 납도 모습 다시 그리기",
 			"historyRemove": "{name}에서 납도 모습 제거",
 			"checks": {
-				"side": "반대쪽 어깨",
 				"detached": "떨어진 부분",
-				"small": "매우 작음",
 				"length": "길이가 다름",
-				"palette": "색이 다름"
+				"palette": "색이 다름",
+				"frame": "프레임 가장자리에서 잘림"
 			},
 			"errors": {
 				"notHeld": "손에 드는 아이템만 넣어 둘 수 있어요.",
-				"frameHeight": "납도 모습에는 최대 256 px의 프레임 높이가 필요해요. 현재 {size} px이에요.",
-				"tooWide": "이 캐릭터는 납도 모습을 넣기에 너무 넓어요.",
 				"noArt": "{name}에 납도 모습을 넣으려면 먼저 서기 그림이 필요해요.",
 				"unfitted": "{name}은(는) 다른 캐릭터용으로 그려진 그대로 착용 중이라 여기서는 납도 모습을 넣을 수 없어요.",
 				"stale": "{name}은(는) 다른 몸에 맞게 만들어졌어요. 먼저 맞춤을 확인하세요.",
@@ -2345,7 +2340,7 @@
 		"titleItemViews": {
 			"other": "{item}: {move}, 뷰 {count}개"
 		},
-		"titleStowCall": "{name} 집어넣은 모습: 요청 {index}/{total}"
+		"titleStowCall": "{name} 집어넣은 모습"
 	},
 	"genCard": {
 		"retryKey": "다시 생성에는 이 디자인의 색상에서 측정한 {color} 배경을 사용해요",

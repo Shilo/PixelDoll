@@ -767,7 +767,6 @@
 			"hiddenHelp": "Sem um visual embainhado, este item some quando os itens são guardados.",
 			"add": "Adicionar visual embainhado",
 			"redraw": "Redesenhar",
-			"drawMissing": "Desenhar vistas que faltam",
 			"retrySave": "Tentar salvar de novo",
 			"unsaved": "Este visual embainhado foi desenhado, mas não foi salvo. Ele fica aqui até você fechar o PixelDoll, e salvar de novo é grátis.",
 			"remove": "Remover",
@@ -784,22 +783,18 @@
 			"preview": "{name} embainhado, virado para {direction}",
 			"edit": "Editar visual embainhado, virado para {direction}",
 			"purchase": "Visual embainhado de {name}",
-			"partial": "Algumas vistas não foram desenhadas: {directions}. Nelas o item fica oculto ao embainhar; desenhe as vistas que faltam para tentar de novo.",
-			"keptEarlier": "Algumas vistas não puderam ser redesenhadas: {directions}. A arte anterior foi mantida.",
+			"partial": "Algumas vistas não foram desenhadas: {directions}. Nelas o item fica oculto ao embainhar; redesenhe para tentar de novo.",
 			"historyAdd": "Adicionar visual embainhado a {name}",
 			"historyRedraw": "Redesenhar o visual embainhado de {name}",
 			"historyRemove": "Remover o visual embainhado de {name}",
 			"checks": {
-				"side": "Ombro errado",
 				"detached": "Partes soltas",
-				"small": "Muito pequeno",
 				"length": "Comprimento diferente",
-				"palette": "Cores diferentes"
+				"palette": "Cores diferentes",
+				"frame": "Cortado na borda do quadro"
 			},
 			"errors": {
 				"notHeld": "Só itens segurados na mão podem ser guardados.",
-				"frameHeight": "Visuais embainhados precisam de altura de quadro de no máximo 256 px, não {size} px.",
-				"tooWide": "Este personagem é largo demais para um visual embainhado.",
 				"noArt": "{name} precisa de arte em pé antes de ganhar um visual embainhado.",
 				"unfitted": "{name} é usado como foi desenhado para outro personagem, então não pode ganhar um visual embainhado aqui.",
 				"stale": "{name} foi feito para outro corpo. Confira o ajuste primeiro.",
@@ -2421,7 +2416,7 @@
 			"one": "{item}: {move}, {count} vista",
 			"other": "{item}: {move}, {count} vistas"
 		},
-		"titleStowCall": "{name} guardado: solicitação {index} de {total}"
+		"titleStowCall": "{name} guardado"
 	},
 	"genCard": {
 		"retryKey": "A nova tentativa usa um fundo {color}, escolhido com base nas cores deste visual",

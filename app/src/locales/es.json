@@ -767,7 +767,6 @@
 			"hiddenHelp": "Sin un aspecto envainado, este objeto desaparece cuando se guardan los objetos.",
 			"add": "Añadir aspecto envainado",
 			"redraw": "Volver a dibujar",
-			"drawMissing": "Dibujar vistas que faltan",
 			"retrySave": "Intentar guardar de nuevo",
 			"unsaved": "Este aspecto envainado se dibujó, pero no se guardó. Se queda aquí hasta que cierres PixelDoll, y volver a guardarlo es gratis.",
 			"remove": "Quitar",
@@ -784,22 +783,18 @@
 			"preview": "{name} envainado, mirando al {direction}",
 			"edit": "Editar aspecto envainado, mirando al {direction}",
 			"purchase": "{name} envainado",
-			"partial": "Algunas vistas no se dibujaron: {directions}. Ahí el objeto se oculta al envainarlo; dibuja las vistas que faltan para intentarlo de nuevo.",
-			"keptEarlier": "Algunas vistas no se pudieron volver a dibujar: {directions}. Se conservó su arte anterior.",
+			"partial": "Algunas vistas no se dibujaron: {directions}. Ahí el objeto se oculta al envainarlo; vuelve a dibujar para intentarlo de nuevo.",
 			"historyAdd": "Añadir aspecto envainado a {name}",
 			"historyRedraw": "Volver a dibujar el aspecto envainado de {name}",
 			"historyRemove": "Quitar el aspecto envainado de {name}",
 			"checks": {
-				"side": "Hombro equivocado",
 				"detached": "Partes sueltas",
-				"small": "Muy pequeño",
 				"length": "Longitud distinta",
-				"palette": "Colores distintos"
+				"palette": "Colores distintos",
+				"frame": "Cortado en el borde del marco"
 			},
 			"errors": {
 				"notHeld": "Solo los objetos que se llevan en una mano se pueden guardar.",
-				"frameHeight": "Los aspectos envainados necesitan una altura de marco de 256 px como máximo, no {size} px.",
-				"tooWide": "Este personaje es demasiado ancho para un aspecto envainado.",
 				"noArt": "{name} necesita arte de pie antes de poder tener un aspecto envainado.",
 				"unfitted": "{name} se lleva tal como se dibujó para otro personaje, así que aquí no puede tener un aspecto envainado.",
 				"stale": "{name} se hizo para otro cuerpo. Revisa primero cómo le queda.",
@@ -2413,7 +2408,7 @@
 			"one": "{item}: {move}, {count} vista",
 			"other": "{item}: {move}, {count} vistas"
 		},
-		"titleStowCall": "{name} guardado: solicitud {index} de {total}"
+		"titleStowCall": "{name} guardado"
 	},
 	"genCard": {
 		"retryKey": "Al reintentar se usa un fondo {color}, elegido a partir de mediciones de los colores del diseño.",

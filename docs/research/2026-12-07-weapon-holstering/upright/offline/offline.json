@@ -1,0 +1,286 @@
+{
+ "a-sword96": {
+  "heldAngle": 45,
+  "heldParts": 2,
+  "bridgedPx": 4,
+  "vertLen": 32,
+  "lossless-diag": {
+   "walk/south": {
+    "visMin": 21,
+    "visMax": 26
+   },
+   "slash/south": {
+    "visMin": 15,
+    "visMax": 35
+   },
+   "walk/east": {
+    "visMin": 23,
+    "visMax": 40
+   },
+   "slash/east": {
+    "visMin": 2,
+    "visMax": 44
+   },
+   "walk/north": {
+    "visMin": 141,
+    "visMax": 141
+   },
+   "slash/north": {
+    "visMin": 141,
+    "visMax": 141
+   }
+  },
+  "upright-0": {
+   "walk/south": {
+    "visMin": 2,
+    "visMax": 5
+   },
+   "slash/south": {
+    "visMin": 1,
+    "visMax": 3
+   },
+   "walk/east": {
+    "visMin": 26,
+    "visMax": 72
+   },
+   "slash/east": {
+    "visMin": 22,
+    "visMax": 56
+   },
+   "walk/north": {
+    "visMin": 142,
+    "visMax": 142
+   },
+   "slash/north": {
+    "visMin": 142,
+    "visMax": 142
+   }
+  },
+  "slant-20": {
+   "walk/south": {
+    "visMin": 11,
+    "visMax": 15
+   },
+   "slash/south": {
+    "visMin": 1,
+    "visMax": 14
+   },
+   "walk/east": {
+    "visMin": 23,
+    "visMax": 40
+   },
+   "slash/east": {
+    "visMin": 2,
+    "visMax": 44
+   },
+   "walk/north": {
+    "visMin": 139,
+    "visMax": 139
+   },
+   "slash/north": {
+    "visMin": 139,
+    "visMax": 139
+   }
+  }
+ },
+ "a-axe96": {
+  "heldAngle": 46,
+  "heldParts": 2,
+  "bridgedPx": 0,
+  "vertLen": 27,
+  "lossless-diag": {
+   "walk/south": {
+    "visMin": 19,
+    "visMax": 24
+   },
+   "slash/south": {
+    "visMin": 5,
+    "visMax": 23
+   },
+   "walk/east": {
+    "visMin": 46,
+    "visMax": 78
+   },
+   "slash/east": {
+    "visMin": 51,
+    "visMax": 71
+   },
+   "walk/north": {
+    "visMin": 145,
+    "visMax": 145
+   },
+   "slash/north": {
+    "visMin": 145,
+    "visMax": 145
+   }
+  },
+  "upright-0": {
+   "walk/south": {
+    "visMin": 0,
+    "visMax": 2
+   },
+   "slash/south": {
+    "visMin": 0,
+    "visMax": 1
+   },
+   "walk/east": {
+    "visMin": 29,
+    "visMax": 60
+   },
+   "slash/east": {
+    "visMin": 33,
+    "visMax": 54
+   },
+   "walk/north": {
+    "visMin": 138,
+    "visMax": 138
+   },
+   "slash/north": {
+    "visMin": 138,
+    "visMax": 138
+   }
+  },
+  "slant-20": {
+   "walk/south": {
+    "visMin": 7,
+    "visMax": 9
+   },
+   "slash/south": {
+    "visMin": 1,
+    "visMax": 9
+   },
+   "walk/east": {
+    "visMin": 46,
+    "visMax": 78
+   },
+   "slash/east": {
+    "visMin": 51,
+    "visMax": 71
+   },
+   "walk/north": {
+    "visMin": 131,
+    "visMax": 131
+   },
+   "slash/north": {
+    "visMin": 131,
+    "visMax": 131
+   }
+  }
+ },
+ "a-bow96": {
+  "heldAngle": -127,
+  "heldParts": 3,
+  "bridgedPx": 0,
+  "vertLen": 47,
+  "lossless-diag": {
+   "walk/south": {
+    "visMin": 74,
+    "visMax": 87
+   },
+   "slash/south": {
+    "visMin": 67,
+    "visMax": 95
+   },
+   "walk/east": {
+    "visMin": 91,
+    "visMax": 116
+   },
+   "slash/east": {
+    "visMin": 90,
+    "visMax": 111
+   },
+   "walk/north": {
+    "visMin": 168,
+    "visMax": 168
+   },
+   "slash/north": {
+    "visMin": 168,
+    "visMax": 168
+   }
+  },
+  "upright-0": {
+   "walk/south": {
+    "visMin": 28,
+    "visMax": 34
+   },
+   "slash/south": {
+    "visMin": 32,
+    "visMax": 35
+   },
+   "walk/east": {
+    "visMin": 94,
+    "visMax": 118
+   },
+   "slash/east": {
+    "visMin": 95,
+    "visMax": 116
+   },
+   "walk/north": {
+    "visMin": 159,
+    "visMax": 159
+   },
+   "slash/north": {
+    "visMin": 159,
+    "visMax": 159
+   }
+  },
+  "slant-20": {
+   "walk/south": {
+    "visMin": 72,
+    "visMax": 76
+   },
+   "slash/south": {
+    "visMin": 29,
+    "visMax": 80
+   },
+   "walk/east": {
+    "visMin": 91,
+    "visMax": 116
+   },
+   "slash/east": {
+    "visMin": 90,
+    "visMax": 111
+   },
+   "walk/north": {
+    "visMin": 155,
+    "visMax": 155
+   },
+   "slash/north": {
+    "visMin": 155,
+    "visMax": 155
+   }
+  }
+ },
+ "currentFAs11": {
+  "walk/south": {
+   "cutExposedMax": 4,
+   "cutExposedSum": 4,
+   "frames": 9
+  },
+  "slash/south": {
+   "cutExposedMax": 0,
+   "cutExposedSum": 0,
+   "frames": 9
+  },
+  "walk/east": {
+   "cutExposedMax": 22,
+   "cutExposedSum": 73,
+   "frames": 9
+  },
+  "slash/east": {
+   "cutExposedMax": 12,
+   "cutExposedSum": 22,
+   "frames": 9
+  },
+  "walk/north": {
+   "cutExposedMax": 0,
+   "cutExposedSum": 0,
+   "frames": 9
+  },
+  "slash/north": {
+   "cutExposedMax": 0,
+   "cutExposedSum": 0,
+   "frames": 9
+  }
+ }
+}

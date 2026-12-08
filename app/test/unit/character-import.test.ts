@@ -355,7 +355,7 @@ test('unlinked saved frames keep equipped pixels and usable rig data after East 
 	hat.stow = {
 		target: 'back',
 		layer: { id: 'stow', role: 'stow_back', z: 0, cells: {} },
-		checks: { east: ['side'], south: ['small'] },
+		checks: { east: ['length'], south: ['detached'] },
 		provenance: []
 	};
 	const record = {
@@ -386,7 +386,7 @@ test('unlinked saved frames keep equipped pixels and usable rig data after East 
 		{ NOSE: { x: rig.cell.w - 8, y: 9, z: 0 } }
 	]);
 	expect(westHat.baseCut?.walk?.west?.[0]).toEqual(westMask);
-	expect(westHat.stow?.checks).toEqual({ south: ['small'] });
+	expect(westHat.stow?.checks).toEqual({ south: ['detached'] });
 	expect(westHat.baseCut?.walk?.west?.[0]).not.toBe(westMask);
 	expect(westHat.coverage?.some((key) => key.startsWith('walk/west/'))).toBe(true);
 	expectPixels(composeCell(standalone, outfit, 'walk', 'west', 0), expected);

@@ -767,7 +767,6 @@
 			"hiddenHelp": "With no sheathed look, this item disappears when items are put away.",
 			"add": "Add sheathed look",
 			"redraw": "Redraw",
-			"drawMissing": "Draw missing views",
 			"retrySave": "Try saving again",
 			"unsaved": "This sheathed look was drawn but not saved. It stays here until you close PixelDoll, and saving it again is free.",
 			"remove": "Remove",
@@ -784,22 +783,18 @@
 			"preview": "{name} sheathed, facing {direction}",
 			"edit": "Edit sheathed look, facing {direction}",
 			"purchase": "{name} sheathed look",
-			"partial": "Some views were not drawn: {directions}. There the item is hidden when put away; Draw missing views to try again.",
-			"keptEarlier": "Some views could not be redrawn: {directions}. Their earlier art was kept.",
+			"partial": "Some views were not drawn: {directions}. There the item is hidden when put away; Redraw to try again.",
 			"historyAdd": "Add sheathed look to {name}",
 			"historyRedraw": "Redraw sheathed look of {name}",
 			"historyRemove": "Remove sheathed look from {name}",
 			"checks": {
-				"side": "Wrong shoulder",
 				"detached": "Loose parts",
-				"small": "Very small",
 				"length": "Length differs",
-				"palette": "Colors differ"
+				"palette": "Colors differ",
+				"frame": "Cut off at the frame"
 			},
 			"errors": {
 				"notHeld": "Only items held in a hand can be put away.",
-				"frameHeight": "Sheathed looks need a frame height of at most 256 px, not {size} px.",
-				"tooWide": "This character is too wide for a sheathed look.",
 				"noArt": "{name} needs Standing art before it can get a sheathed look.",
 				"unfitted": "{name} is worn as drawn for another character, so it can’t get a sheathed look here.",
 				"stale": "{name} was made for another body. Check its fit first.",
@@ -2413,7 +2408,7 @@
 			"one": "{item}: {move}, {count} view",
 			"other": "{item}: {move}, {count} views"
 		},
-		"titleStowCall": "{name} stowed look: request {index} of {total}"
+		"titleStowCall": "{name} stowed look"
 	},
 	"genCard": {
 		"retryKey": "Generate again uses a {color} background, measured from this design's colors",

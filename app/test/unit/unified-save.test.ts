@@ -484,7 +484,7 @@ test('edits a stowed look as its own layer of the Standing frame, apart from the
 	hat.stow = {
 		target: 'back',
 		layer: { id: 'stow', role: 'stow_back', z: 130, cells: { rest: { south: [lookHash] } } },
-		checks: { south: ['small'], east: ['side'] },
+		checks: { south: ['detached'], east: ['length'] },
 		provenance: []
 	};
 	const record: StoredProject = {
@@ -508,7 +508,8 @@ test('edits a stowed look as its own layer of the Standing frame, apart from the
 			layerId: 'stow'
 		}
 	);
-	const stowKey = JSON.stringify(['hat', 'stow', 5]);
+	// a thin stowed look draws at z 6 from the front (a wide one, at 5, hangs behind it)
+	const stowKey = JSON.stringify(['hat', 'stow', 6]);
 	expect(session.target?.layer).toBe(stowKey);
 	const visible = Object.fromEntries(session.layers.map(({ key, visible }) => [key, visible]));
 	expect(visible[stowKey]).toBe(true);
@@ -542,7 +543,7 @@ test('edits a stowed look as its own layer of the Standing frame, apart from the
 	expect(savedHat.stow!.layer.cells!.rest.south).toEqual([editedHash]);
 	// The edited facing's checks are run again (a hat cannot be checked as held art, so its stale flags go); the
 	// other facing keeps its own.
-	expect(savedHat.stow!.checks).toEqual({ east: ['side'] });
+	expect(savedHat.stow!.checks).toEqual({ east: ['length'] });
 	expect(savedHat.frameEdits![0].frames[0].layers).toEqual([
 		{ id: 'main', before: handHash, after: handHash },
 		{ id: 'stow', before: lookHash, after: editedHash }

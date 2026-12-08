@@ -33,10 +33,14 @@ export interface StowTarget {
 	joint: FollowJoint;
 	/** Layer role of the stowed variant's layer in views and exports. */
 	role: LayerRole;
-	/** Where the prompt puts the item, by the hand that holds it (custom held categories have a hand too). */
-	placement: Readonly<Record<'right' | 'left', string>>;
-	/** Depth per facing, derived into the held slots' zOverrides for `role`; never saved. */
-	depth: { over: readonly DirectionName[]; overZ: number; underZ: number };
+	/** Depth per facing, derived into the held slots' zOverrides for `role`; never saved. `outer` is the depth of a slot
+	 *  whose stowed look is wide (a shield, ItemStow.outer): outside the other stowed items in both cases. */
+	depth: {
+		over: readonly DirectionName[];
+		overZ: number;
+		underZ: number;
+		outer: { overZ: number; underZ: number };
+	};
 }
 
 /** Where held items can be stowed. Another target (a waist or a hip) is one more row plus its art. */
@@ -44,13 +48,15 @@ export const STOW_TARGETS: Readonly<Record<StowTargetId, StowTarget>> = {
 	back: {
 		joint: 'back',
 		role: 'stow_back',
-		placement: {
-			right: 'strapped diagonally on the back, hilt or top end up behind the right shoulder',
-			left: 'strapped on the back, top end behind the left shoulder; a shield sits centered on the back'
-		},
 		// Seen from behind it draws over the body and a cape (fg 90), under hair (110) and the head; elsewhere under the body
-		// (10) and the cape, over a cape's back layer (4).
-		depth: { over: ['north', 'north-east', 'north-west'], overZ: 95, underZ: 5 }
+		// (10) and the cape, over a cape's back layer (4). A shield hangs outside a sword: over it from behind, under it from
+		// the front.
+		depth: {
+			over: ['north', 'north-east', 'north-west'],
+			overZ: 95,
+			underZ: 6,
+			outer: { overZ: 96, underZ: 5 }
+		}
 	}
 };
 /** A known stow target id; an own key only, so saved data naming `constructor` or `toString` is not one. */
@@ -243,6 +249,8 @@ export function stowView(project: Project): Project {
 		layerCell(project, layer, clip, dir, i);
 	const variants: Item[] = [];
 	const roles = new Map<string, Set<StowTargetId>>();
+	// Slots with a wide stowed look: their stowed layers hang outside the others (one item per slot shows at a time).
+	const outer = new Set<string>();
 	for (const owner of owners) {
 		const stow = owner.stow!,
 			target = STOW_TARGETS[stow.target],
@@ -365,6 +373,7 @@ export function stowView(project: Project): Project {
 		let targets = roles.get(owner.slot);
 		if (!targets) roles.set(owner.slot, (targets = new Set()));
 		targets.add(stow.target);
+		if (stow.outer) outer.add(owner.slot);
 	}
 	// The target's depth per facing, on the held slots that have a stowed variant: derived, so custom held categories that
 	// copy saved overrides never copy these.
@@ -376,10 +385,11 @@ export function stowView(project: Project): Project {
 			zOverrides: [
 				...(slot.zOverrides ?? []),
 				...[...targets].flatMap((id) => {
-					const { role, depth } = STOW_TARGETS[id];
+					const { role, depth } = STOW_TARGETS[id],
+						z = outer.has(slot.id) ? depth.outer : depth;
 					return rig.directions.map(({ id: dir }) => ({
 						layer: role,
-						z: depth.over.includes(dir) ? depth.overZ : depth.underZ,
+						z: depth.over.includes(dir) ? z.overZ : z.underZ,
 						dir
 					}));
 				})

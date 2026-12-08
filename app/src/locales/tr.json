@@ -767,7 +767,6 @@
 			"hiddenHelp": "Sırttaki görünümü yoksa bu eşya, eşyalar kaldırıldığında kaybolur.",
 			"add": "Sırttaki görünümü ekle",
 			"redraw": "Yeniden çiz",
-			"drawMissing": "Eksik yönleri çiz",
 			"retrySave": "Yeniden kaydetmeyi dene",
 			"unsaved": "Bu sırttaki görünüm çizildi ama kaydedilmedi. PixelDoll'u kapatana kadar burada kalır ve yeniden kaydetmek ücretsizdir.",
 			"remove": "Kaldır",
@@ -784,22 +783,18 @@
 			"preview": "{name} sırtta, {direction} yönüne bakıyor",
 			"edit": "Sırttaki görünümü düzenle, {direction} yönü",
 			"purchase": "{name} sırttaki görünüm",
-			"partial": "Bazı görünümler çizilmedi: {directions}. Orada eşya kaldırıldığında gizlenir; yeniden denemek için eksik görünümleri çizin.",
-			"keptEarlier": "Bazı görünümler yeniden çizilemedi: {directions}. Önceki çizimleri korundu.",
+			"partial": "Bazı görünümler çizilmedi: {directions}. Orada eşya kaldırıldığında gizlenir; yeniden denemek için yeniden çizin.",
 			"historyAdd": "{name} için sırttaki görünümü ekle",
 			"historyRedraw": "{name} sırttaki görünümünü yeniden çiz",
 			"historyRemove": "{name} sırttaki görünümünü kaldır",
 			"checks": {
-				"side": "Yanlış omuz",
 				"detached": "Kopuk parçalar",
-				"small": "Çok küçük",
 				"length": "Uzunluk farklı",
-				"palette": "Renkler farklı"
+				"palette": "Renkler farklı",
+				"frame": "Çerçeve kenarında kesik"
 			},
 			"errors": {
 				"notHeld": "Yalnızca elde tutulan eşyalar kaldırılabilir.",
-				"frameHeight": "Sırttaki görünümler en fazla 256 px kare yüksekliği gerektirir, {size} px değil.",
-				"tooWide": "Bu karakter sırttaki görünüm için fazla geniş.",
 				"noArt": "{name} sırttaki görünüm alabilmek için önce Ayakta çizimine ihtiyaç duyar.",
 				"unfitted": "{name} başka bir karakter için çizildiği gibi giyiliyor, bu yüzden burada sırttaki görünüm alamaz.",
 				"stale": "{name} başka bir beden için yapıldı. Önce uyumunu kontrol edin.",
@@ -2413,7 +2408,7 @@
 			"one": "{item}: {move}, {count} görünüm",
 			"other": "{item}: {move}, {count} görünüm"
 		},
-		"titleStowCall": "{name} kınında: istek {index}/{total}"
+		"titleStowCall": "{name} kınında"
 	},
 	"genCard": {
 		"retryKey": "Yeniden deneme, tasarımın renklerine göre belirlenen {color} bir arka plan kullanır",

@@ -1,0 +1,190 @@
+{
+ "T1-sword-s7": {
+  "size": "9x34",
+  "parts": 1,
+  "partSizes": [
+   161
+  ],
+  "lenOut": 34,
+  "lenRef": 31.4,
+  "lenRatio": 1.08,
+  "degFromVertical": 0.1,
+  "colorsOut": 14,
+  "colorsRef": 22,
+  "palDist": 11.4
+ },
+ "T1-sword-s11": {
+  "size": "11x34",
+  "parts": 1,
+  "partSizes": [
+   161
+  ],
+  "lenOut": 34,
+  "lenRef": 31.4,
+  "lenRatio": 1.08,
+  "degFromVertical": 0.1,
+  "colorsOut": 24,
+  "colorsRef": 22,
+  "palDist": 7.7
+ },
+ "T1-axe-s7": {
+  "size": "11x29",
+  "parts": 1,
+  "partSizes": [
+   155
+  ],
+  "lenOut": 29.2,
+  "lenRef": 27.1,
+  "lenRatio": 1.08,
+  "degFromVertical": 4.6,
+  "colorsOut": 47,
+  "colorsRef": 22,
+  "palDist": 6.1
+ },
+ "T1-bow-s7": {
+  "size": "10x45",
+  "parts": 2,
+  "partSizes": [
+   201,
+   1
+  ],
+  "lenOut": 45,
+  "lenRef": 48,
+  "lenRatio": 0.94,
+  "degFromVertical": 0.1,
+  "colorsOut": 34,
+  "colorsRef": 21,
+  "palDist": 6.7
+ },
+ "T1-shield-s7": {
+  "size": "27x28",
+  "parts": 1,
+  "partSizes": [
+   595
+  ],
+  "lenOut": 28.3,
+  "lenRef": 28.5,
+  "lenRatio": 0.99,
+  "degFromVertical": 2.4,
+  "colorsOut": 54,
+  "colorsRef": 27,
+  "palDist": 4.3
+ },
+ "T1-greatsword-s7": {
+  "size": "17x57",
+  "parts": 1,
+  "partSizes": [
+   415
+  ],
+  "lenOut": 57,
+  "lenRef": 54,
+  "lenRatio": 1.06,
+  "degFromVertical": 0.7,
+  "colorsOut": 41,
+  "colorsRef": 13,
+  "palDist": 7.1
+ },
+ "T2-sword-front-side-s7": {
+  "size": "9x34",
+  "parts": 3,
+  "partSizes": [
+   162,
+   157,
+   112
+  ],
+  "lenOut": 34,
+  "lenRef": 31.4,
+  "lenRatio": 1.08,
+  "degFromVertical": 0,
+  "colorsOut": 29,
+  "colorsRef": 22,
+  "palDist": 8.1
+ },
+ "T3-sword-character-ref-s7": {
+  "size": "12x39",
+  "parts": 1,
+  "partSizes": [
+   225
+  ],
+  "lenOut": 39,
+  "lenRef": 31.4,
+  "lenRatio": 1.24,
+  "degFromVertical": 0.1,
+  "colorsOut": 48,
+  "colorsRef": 22,
+  "palDist": 11.5
+ },
+ "T4-shield-side-s7": {
+  "size": "11x29",
+  "parts": 1,
+  "partSizes": [
+   222
+  ],
+  "lenOut": 29,
+  "lenRef": 28.3,
+  "lenRatio": 1.03,
+  "degFromVertical": 0.1,
+  "colorsOut": 46,
+  "colorsRef": 27,
+  "palDist": 5.7
+ },
+ "T4-sword-side-s7": {
+  "size": "6x34",
+  "parts": 1,
+  "partSizes": [
+   108
+  ],
+  "lenOut": 34,
+  "lenRef": 34,
+  "lenRatio": 1,
+  "degFromVertical": 0.6,
+  "colorsOut": 26,
+  "colorsRef": 12,
+  "palDist": 14.6
+ },
+ "T1-nsword-s7": {
+  "size": "17x66",
+  "parts": 1,
+  "partSizes": [
+   402
+  ],
+  "lenOut": 66,
+  "lenRef": 63.6,
+  "lenRatio": 1.04,
+  "degFromVertical": 0.9,
+  "colorsOut": 23,
+  "colorsRef": 18,
+  "palDist": 6.2
+ },
+ "T5-sword-diagonal-s7": {
+  "size": "26x33",
+  "parts": 1,
+  "partSizes": [
+   183
+  ],
+  "lenOut": 41,
+  "lenRef": 34,
+  "lenRatio": 1.21,
+  "degFromVertical": 37.2,
+  "colorsOut": 32,
+  "colorsRef": 12,
+  "palDist": 12.1
+ },
+ "T5-bow-diagonal-s7": {
+  "size": "25x44",
+  "parts": 4,
+  "partSizes": [
+   205,
+   7,
+   2,
+   1
+  ],
+  "lenOut": 48.4,
+  "lenRef": 45,
+  "lenRatio": 1.08,
+  "degFromVertical": 28.1,
+  "colorsOut": 35,
+  "colorsRef": 19,
+  "palDist": 8.3
+ }
+}

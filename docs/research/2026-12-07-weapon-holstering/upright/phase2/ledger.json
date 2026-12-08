@@ -1,0 +1,59 @@
+{
+ "P1-axe-headup": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "size": "72x36",
+  "prompt": "Two panels. The left panel shows this item as a character holds it: a hand axe with a wooden handle and an iron head. The hand may hide part of its grip or handle. In the empty right panel, draw that same item alone and whole, including any part the hand hid, standing straight up and down the way it hangs strapped on a back: a sword or dagger hilt up; an axe, hammer, mace, spear or staff head up; a bow with both tips vertical; a shield upright with its front face toward the viewer. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9055.9499999997
+  },
+  "sent": "2026-12-08T15:25:17.343Z",
+  "usage": null,
+  "after": {
+   "usd": 100,
+   "gens": 9055.9499999997
+  },
+  "images": 1
+ },
+ "P2-tiny32-sword": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "size": "64x32",
+  "prompt": "Two panels. The left panel shows this item as a character holds it: a steel sword with a gold crossguard. The hand may hide part of its grip or handle. In the empty right panel, draw that same item alone and whole, including any part the hand hid, standing straight up and down the way it hangs strapped on a back: a sword or dagger hilt up; an axe, hammer, mace, spear or staff head up; a bow with both tips vertical; a shield upright with its front face toward the viewer. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9055.9499999997
+  },
+  "sent": "2026-12-08T15:25:54.982Z",
+  "usage": null,
+  "after": {
+   "usd": 100,
+   "gens": 9050.9499999997
+  },
+  "images": 1
+ },
+ "P3-axe-headup-v2": {
+  "status": "completed",
+  "api": "local",
+  "endpoint": "/edit-image-pro-flash",
+  "quote": 5,
+  "size": "72x36",
+  "prompt": "Two panels. The left panel shows this item as a character holds it: a hand axe with a wooden handle and an iron head. The hand may hide part of its grip or handle. In the empty right panel, draw that same item alone and whole, including any part the hand hid, standing straight up and down the way it hangs strapped on a back. The top end: a sword or dagger has its hilt at the top; an axe, hammer, mace, spear or staff has its head at the top and its handle pointing down; a bow stands on one tip; a shield stands upright with its front face toward the viewer. Keep the same length in pixels, the same colors, outline and shading. Draw nothing else: no hand, no character, no strap, no shadow, no background. Leave the left panel unchanged.",
+  "before": {
+   "usd": 100,
+   "gens": 9045.9499999997
+  },
+  "sent": "2026-12-08T15:27:22.371Z",
+  "usage": null,
+  "after": {
+   "usd": 100,
+   "gens": 9045.9499999997
+  },
+  "images": 1
+ }
+}

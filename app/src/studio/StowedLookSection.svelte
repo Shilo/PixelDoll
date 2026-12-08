@@ -1,8 +1,8 @@
 <!-- Item details for a held item: the look it has strapped on the back while the character is stowed (Stow, R). Without
      one the item hides while stowed, and Add draws one (priced on the button). With one, each drawn facing shows the
      character's Standing with it, the checks that flag a facing, where it hides, whether the item changed since it was
-     drawn, Redraw (priced) and Remove (undoable); with views missing, Draw missing views (priced for those only) leads. A
-     drawn look whose save failed offers a free retry. Copy names the toggle "Stow" and explains it in plain words
+     drawn, Redraw (priced; one call draws the whole item again) and Remove (undoable). A drawn look whose save failed
+     offers a free retry. Copy names the toggle "Stow" and explains it in plain words
      ("sheathed", "put away") so each line comes at it from another angle. -->
 <script lang="ts">
 	import { formatNumber, t } from 'svelte-whisper';
@@ -52,11 +52,10 @@
 	});
 
 	const CHECKS: Record<StowCheck, Parameters<typeof t>[0]> = {
-		side: 'itemPane.stow.checks.side',
 		detached: 'itemPane.stow.checks.detached',
-		small: 'itemPane.stow.checks.small',
 		length: 'itemPane.stow.checks.length',
-		palette: 'itemPane.stow.checks.palette'
+		palette: 'itemPane.stow.checks.palette',
+		frame: 'itemPane.stow.checks.frame'
 	};
 	const stow = $derived(item.stow);
 	const drawing = $derived(stowDrawing(doc.id, item.id));
@@ -69,7 +68,6 @@
 	});
 	const gens = $derived(offer && 'gens' in offer ? offer.gens : null);
 	const tier = $derived(offer && 'gens' in offer ? offer.minimumTier : 0);
-	const missing = $derived(stow && offer && 'gens' in offer ? offer.missing : undefined);
 	/** Beside the price: where the saved look (else a full draw) hides, per facing as Play shows it, and the moves it
 	 *  places approximately. */
 	const reach = $derived.by(() => {
@@ -243,16 +241,6 @@
 						data-trail="itemPane.retryStowedLook"
 						onclick={() => void retryStowedLook(item.id)}>{t('itemPane.stow.retrySave')}</button
 					>{/if}
-				{#if missing}<button
-						class="bu-action btn"
-						data-variant={unsaved ? 'quiet' : 'primary'}
-						disabled={busy || blocked}
-						data-trail="itemPane.drawMissingStowedLook"
-						onclick={() => drawStowedLook(item.id, missing.gens, missing.dirs)}
-					>
-						{t('itemPane.stow.drawMissing')}
-						<span class="cost">{t('moves.estimate', { gens: formatNumber(missing.gens) })}</span>
-					</button>{/if}
 				<button
 					class="bu-action btn"
 					data-variant={stow || unsaved ? 'quiet' : 'primary'}

@@ -87,9 +87,7 @@ function agentKey(envFile: string, apiBase: string | undefined): Plugin {
 	return {
 		name: 'pixeldoll-agent-key',
 		transformIndexHtml: (html) =>
-			apiBase
-				? html.replace("connect-src 'self'", `connect-src 'self' ${new URL(apiBase).origin}`)
-				: html,
+			apiBase ? html.replace('connect-src ', `connect-src ${new URL(apiBase).origin} `) : html,
 		configureServer(server) {
 			// Cloud Save provider tests: the test accounts' refresh tokens from the .env (docs/handoff/cloud-save/owner-checklist.md),
 			// so no agent ever opens a sign-in page. ?provider=google|dropbox; 404 when that token is not set.

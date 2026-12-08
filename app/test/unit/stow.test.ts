@@ -231,7 +231,7 @@ test('a held item with a stowed look gets an "@stowed" variant moved with the ba
 		name: 'Sword'
 	});
 	expect(variant.layers).toHaveLength(1);
-	expect(variant.layers[0]).toMatchObject({ id: 'main', role: 'stow_back', z: 5 });
+	expect(variant.layers[0]).toMatchObject({ id: 'main', role: 'stow_back', z: 6 });
 	// The input is unchanged: no variant, no derived depth.
 	expect(p.manifest.items.some((it) => it.stowed)).toBe(false);
 	expect(
@@ -431,7 +431,15 @@ test('held slots get the target depth per facing in the view only: over from beh
 	const layer = variantOf(view).layers[0];
 	expect(resolveZ(slot, layer, 'walk', 'north', 0)).toBe(95);
 	for (const dir of ['south', 'east', 'west'] as const)
-		expect(resolveZ(slot, layer, 'walk', dir, 0)).toBe(5);
+		expect(resolveZ(slot, layer, 'walk', dir, 0)).toBe(6);
+	// A wide look (a shield) hangs outside the others: over them from behind, under them elsewhere.
+	const wide = character();
+	wide.manifest.items[1].stow!.outer = true;
+	const outerView = stowView(wide),
+		outerSlot = outerView.manifest.slots.find((s) => s.id === 'main_hand')!,
+		outerLayer = variantOf(outerView).layers[0];
+	expect(resolveZ(outerSlot, outerLayer, 'walk', 'north', 0)).toBe(96);
+	expect(resolveZ(outerSlot, outerLayer, 'walk', 'south', 0)).toBe(5);
 	// Hand art keeps its own depth; other slots are untouched.
 	const hand = view.manifest.items.find((it) => it.id === 'sword')!.layers[0];
 	expect(resolveZ(slot, hand, 'walk', 'north', 0)).toBe(hand.z);
@@ -646,47 +654,33 @@ test('Studio stowed view: the look draws on the back, a held item without one is
 	expect(holdsItem(offHand, { body: 'base', off_hand: 'sword' })).toBe(true);
 });
 
-test('a regenerated stowed look keeps the old cells of facings the new calls did not draw', () => {
+test('a redrawn stowed look replaces the saved one whole; earlier receipts stay, marked replaced', () => {
 	const old = character().manifest.items[1].stow!;
-	old.checks = { east: ['small'] };
+	old.checks = { east: ['length'] };
 	const receipt = (jobId: string, produced: string[]) =>
 		({ endpoint: '/edit-image-pro-flash', jobId, produced }) as unknown as Provenance;
 	old.provenance = [
-		receipt('south-old', [`${DEFAULT_MOVE}/south/0`]),
-		receipt('east-old', [`${DEFAULT_MOVE}/east/0`])
+		{ ...receipt('first', [`${DEFAULT_MOVE}/south/0`]), replaced: true },
+		receipt('second', [`${DEFAULT_MOVE}/south/0`, `${DEFAULT_MOVE}/east/0`])
 	];
-	const next = receipt('south-new', [`${DEFAULT_MOVE}/south/0`]);
+	const next = receipt('third', [`${DEFAULT_MOVE}/south/0`]);
 	const fresh = {
 		...structuredClone(old),
 		layer: { ...old.layer, cells: { [DEFAULT_MOVE]: { south: [h('n')] } } },
-		checks: { south: ['side' as const] },
+		checks: { south: ['palette' as const] },
+		from: { dir: 'south' as const, cells: [h('s')] },
 		provenance: [next]
 	};
-	const merged = mergeStow(old, fresh, ['east']);
-	expect(merged.layer.cells).toEqual({ [DEFAULT_MOVE]: { south: [h('n')], east: [h('t')] } });
-	expect(merged.checks).toEqual({ south: ['side'], east: ['small'] });
-	// Earlier receipts stay for the recorded cost; the one whose facing was drawn again is replaced.
+	const merged = mergeStow(old, fresh);
+	expect(merged.layer).toBe(fresh.layer);
+	expect(merged.checks).toEqual({ south: ['palette'] });
+	expect(merged.from).toEqual(fresh.from);
 	expect(merged.provenance).toEqual([
-		{ ...old.provenance[0], replaced: true },
-		old.provenance[1],
+		old.provenance[0],
+		{ ...old.provenance[1], replaced: true },
 		next
 	]);
-	// Nothing missing, or another canvas: the new look stands alone, every earlier receipt replaced.
-	const alone = mergeStow(old, fresh, []);
-	expect(alone.layer).toBe(fresh.layer);
-	expect(alone.provenance.map((r) => r.replaced)).toEqual([true, true, undefined]);
-	expect(
-		mergeStow(old, { ...fresh, layer: { ...fresh.layer, pivot: { x: 1, y: 1 } } }, ['east']).layer
-			.cells
-	).toEqual({ [DEFAULT_MOVE]: { south: [h('n')] } });
-	expect(mergeStow(undefined, fresh, ['east'])).toBe(fresh);
-	// Kept facings drawn from other held art keep the look flagged as drawn from earlier art until a full redraw.
-	const before = { dir: 'south' as const, cells: [h('o')] },
-		now = { dir: 'south' as const, cells: [h('s')] };
-	expect(mergeStow({ ...old, from: before }, { ...fresh, from: now }, ['east']).from).toEqual(
-		before
-	);
-	expect(mergeStow({ ...old, from: before }, { ...fresh, from: now }, []).from).toEqual(now);
+	expect(mergeStow(undefined, fresh)).toBe(fresh);
 });
 
 test('a stowed look drawn from held art the item no longer has is flagged, and exports say so', async () => {
@@ -720,41 +714,32 @@ test('the reach Preview and Play frame by counts a stowed look that reaches past
 test('the Add stowed look button names why an item cannot be stowed instead of throwing', () => {
 	const p = character();
 	expect(stowOffer(p, 'base')).toEqual({
-		error: message('itemPane.stow.errors.notHeld', { name: 'Body', size: 64 })
+		error: message('itemPane.stow.errors.notHeld', { name: 'Body' })
 	});
-	// A frame height off Pro Flash's 4 px steps is padded, never refused; only one past 256 px stops.
+	// Any frame size draws: the master's canvas follows the held art, not the frame.
 	const odd = character();
 	odd.manifest.rig.cell = { w: 64, h: 66 };
 	expect('gens' in stowOffer(odd, 'sword')).toBe(true);
-	odd.manifest.rig.cell = { w: 64, h: 260 };
-	expect(stowOffer(odd, 'sword')).toEqual({
-		error: message('itemPane.stow.errors.frameHeight', { name: 'Sword', size: 260 })
-	});
 	// An item made for an earlier body cannot follow this one: fit it first instead of paying for a Standing-only look.
 	const stale = character();
 	stale.manifest.items[1].baseHash = h('9');
 	expect(stowOffer(stale, 'sword')).toEqual({
-		error: message('itemPane.stow.errors.stale', { name: 'Sword', size: 64 })
+		error: message('itemPane.stow.errors.stale', { name: 'Sword' })
 	});
 	const unfitted = character();
 	unfitted.manifest.items[1].unfitted = [];
 	expect(stowOffer(unfitted, 'sword')).toEqual({
-		error: message('itemPane.stow.errors.unfitted', { name: 'Sword', size: 64 })
+		error: message('itemPane.stow.errors.unfitted', { name: 'Sword' })
 	});
 	const offer = stowOffer(p, 'sword');
 	expect('gens' in offer && offer.gens).toBeGreaterThan(0);
-	expect(offer).not.toHaveProperty('missing');
 	expect(stowOffer(p, 'gone')).toEqual({
-		error: message('itemPane.stow.errors.missing', { name: 'gone', size: 64 })
+		error: message('itemPane.stow.errors.missing', { name: 'gone' })
 	});
-	// A look missing a drawn facing offers to draw just that one, priced on its own.
+	// One call draws every facing, so a look missing one costs the same as the first draw.
 	delete p.manifest.items[1].stow!.layer.cells![DEFAULT_MOVE].east;
 	const partial = stowOffer(p, 'sword');
-	expect('gens' in partial && partial.missing).toEqual({
-		dirs: ['east'],
-		gens: expect.any(Number)
-	});
-	expect('gens' in partial && partial.missing!.gens).toBeGreaterThan(0);
+	expect('gens' in partial && partial.gens).toBe('gens' in offer && offer.gens);
 	// The details describe the saved look: hidden facing east, as Play shows it.
 	expect('gens' in partial && partial.reach.hidden).toEqual(
 		stowInfo(stowView(p)).get('sword')!.hidden

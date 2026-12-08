@@ -745,7 +745,6 @@
 			"hiddenHelp": "納めた姿がないと、持ち物をしまったときにこのアイテムは消えます。",
 			"add": "納めた姿を追加",
 			"redraw": "描き直す",
-			"drawMissing": "足りない向きを描く",
 			"retrySave": "もう一度保存",
 			"unsaved": "この納めた姿は描画されましたが保存されていません。PixelDoll を閉じるまでここに残り、もう一度保存するのは無料です。",
 			"remove": "削除",
@@ -762,22 +761,18 @@
 			"preview": "{name} 納めた姿、{direction}向き",
 			"edit": "納めた姿を編集、{direction}向き",
 			"purchase": "{name} 納めた姿",
-			"partial": "一部の向きは描画されませんでした: {directions}。その向きでは納めるとアイテムが表示されません。もう一度試すには「足りない向きを描画」を使ってください。",
-			"keptEarlier": "一部の向きは描き直せませんでした: {directions}。以前の絵をそのまま残しました。",
+			"partial": "一部の向きは描画されませんでした: {directions}。その向きでは納めるとアイテムが表示されません。もう一度試すには描き直してください。",
 			"historyAdd": "{name} に納めた姿を追加",
 			"historyRedraw": "{name} の納めた姿を描き直す",
 			"historyRemove": "{name} の納めた姿を削除",
 			"checks": {
-				"side": "肩が逆",
 				"detached": "離れたパーツ",
-				"small": "とても小さい",
 				"length": "長さが違う",
-				"palette": "色が違う"
+				"palette": "色が違う",
+				"frame": "フレームの端で切れている"
 			},
 			"errors": {
 				"notHeld": "しまえるのは手に持つアイテムだけです。",
-				"frameHeight": "納めた姿にはフレームの高さが 256 px 以下である必要があります。現在は {size} px です。",
-				"tooWide": "このキャラクターは納めた姿には幅が広すぎます。",
 				"noArt": "{name} に納めた姿を付けるには、先に立ちの絵が必要です。",
 				"unfitted": "{name} は別のキャラクター用に描かれたまま着用しているため、ここでは納めた姿を付けられません。",
 				"stale": "{name} は別の体のために作られました。先にフィットを確認してください。",
@@ -2345,7 +2340,7 @@
 		"titleItemViews": {
 			"other": "{item}：{move}、{count}方向"
 		},
-		"titleStowCall": "{name} しまった姿: リクエスト {index}/{total}"
+		"titleStowCall": "{name} しまった姿"
 	},
 	"genCard": {
 		"retryKey": "再生成と、このデザインの色から算出した{color}の背景を使用します",

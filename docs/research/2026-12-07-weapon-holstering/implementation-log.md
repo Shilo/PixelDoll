@@ -955,3 +955,19 @@ Work list: review-r2-triage.md. Each finding was checked against the code before
 - Checks: prettier on changed files; `npm run check` passed; `npm test -- live-actions experience-layout` 130 passed;
   `npm run e2e -- experience-parity` 91 passed (a first attempt failed before tests in the Pixiful prebuild because it
   raced a dev server start doing the same install; rerun alone after `npm run predev` passed).
+
+## Upright stowed look (phase 2)
+
+- Replaced on-body generation with the isolated whole-item route: one Pro Flash text edit draws the held item alone and
+  upright beside its Standing art, and a free bake (`app/src/lib/items/stow-bake.ts`) places it in every facing. Design:
+  [upright/design.md](upright/design.md); challenge settled with evidence in [upright/phase2.md](upright/phase2.md).
+- Gone: the on-body chroma canvas, `splitStow`, packed per-facing calls, frame-height and width limits, the `side` and
+  `small` checks and "Draw missing views". New checks: `detached`, `length`, `palette`, `frame`. A redraw replaces the
+  whole look; earlier receipts stay, marked `replaced`.
+- Wide items are saved with `ItemStow.outer` and draw one step outside thin ones (z 5 under, 96 over; thin items moved
+  from 5 to 6 under). The first build collected `outer` in `stowView` but never used it; fixed in `compose/stow.ts`, and
+  the unified editor projection uses the same depth.
+- Runtime types gained `outer`, so the Phaser, Phaser AE and JavaScript runtime revisions were bumped.
+- `vite.config.ts`: the agent key plugin's CSP rewrite matched `connect-src 'self'`, which the page's CSP no longer
+  starts with, so a local `PIXELLAB_API_BASE` was blocked. It now inserts the origin after `connect-src`.
+- Live Studio check: [upright/live-studio/README.md](upright/live-studio/README.md).

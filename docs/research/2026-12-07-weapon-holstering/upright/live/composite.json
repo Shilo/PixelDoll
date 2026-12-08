@@ -1,0 +1,326 @@
+{
+ "sword": {
+  "walk/south": {
+   "visible": "14-25",
+   "of": 159
+  },
+  "slash/south": {
+   "visible": "20-33",
+   "of": 159
+  },
+  "walk/east": {
+   "visible": "43-102",
+   "of": 108
+  },
+  "slash/east": {
+   "visible": "58-91",
+   "of": 108
+  },
+  "walk/north": {
+   "visible": "159-159",
+   "of": 159
+  },
+  "slash/north": {
+   "visible": "159-159",
+   "of": 159
+  }
+ },
+ "sword-noside": {
+  "walk/south": {
+   "visible": "14-25",
+   "of": 159
+  },
+  "slash/south": {
+   "visible": "20-33",
+   "of": 159
+  },
+  "walk/east": {
+   "visible": "44-115",
+   "of": 161
+  },
+  "slash/east": {
+   "visible": "56-93",
+   "of": 161
+  },
+  "walk/north": {
+   "visible": "159-159",
+   "of": 159
+  },
+  "slash/north": {
+   "visible": "159-159",
+   "of": 159
+  }
+ },
+ "sword-35": {
+  "walk/south": {
+   "visible": "22-34",
+   "of": 159
+  },
+  "slash/south": {
+   "visible": "25-39",
+   "of": 159
+  },
+  "walk/east": {
+   "visible": "43-102",
+   "of": 108
+  },
+  "slash/east": {
+   "visible": "58-91",
+   "of": 108
+  },
+  "walk/north": {
+   "visible": "159-159",
+   "of": 159
+  },
+  "slash/north": {
+   "visible": "159-159",
+   "of": 159
+  }
+ },
+ "axe-up": {
+  "walk/south": {
+   "visible": "58-77",
+   "of": 155
+  },
+  "slash/south": {
+   "visible": "66-111",
+   "of": 155
+  },
+  "walk/east": {
+   "visible": "94-143",
+   "of": 155
+  },
+  "slash/east": {
+   "visible": "107-135",
+   "of": 155
+  },
+  "walk/north": {
+   "visible": "155-155",
+   "of": 155
+  },
+  "slash/north": {
+   "visible": "155-155",
+   "of": 155
+  }
+ },
+ "bow-up": {
+  "walk/south": {
+   "visible": "93-113",
+   "of": 202
+  },
+  "slash/south": {
+   "visible": "72-115",
+   "of": 202
+  },
+  "walk/east": {
+   "visible": "98-118",
+   "of": 202
+  },
+  "slash/east": {
+   "visible": "81-116",
+   "of": 202
+  },
+  "walk/north": {
+   "visible": "202-202",
+   "of": 202
+  },
+  "slash/north": {
+   "visible": "202-202",
+   "of": 202
+  }
+ },
+ "greatsword-up": {
+  "walk/south": {
+   "visible": "97-129",
+   "of": 415
+  },
+  "walk/south-east": {
+   "visible": "93-171",
+   "of": 415
+  },
+  "walk/east": {
+   "visible": "166-258",
+   "of": 415
+  },
+  "walk/north-east": {
+   "visible": "415-415",
+   "of": 415
+  },
+  "walk/north": {
+   "visible": "415-415",
+   "of": 415
+  }
+ },
+ "nsword-up": {
+  "walk/south": {
+   "visible": "74-118",
+   "of": 402
+  },
+  "walk/east": {
+   "visible": "137-318",
+   "of": 402
+  },
+  "walk/north": {
+   "visible": "402-402",
+   "of": 402
+  }
+ },
+ "sword-upright": {
+  "walk/south": {
+   "visible": "50-69",
+   "of": 161
+  },
+  "slash/south": {
+   "visible": "50-95",
+   "of": 161
+  },
+  "walk/east": {
+   "visible": "43-102",
+   "of": 108
+  },
+  "slash/east": {
+   "visible": "58-91",
+   "of": 108
+  },
+  "walk/north": {
+   "visible": "161-161",
+   "of": 161
+  },
+  "slash/north": {
+   "visible": "161-161",
+   "of": 161
+  }
+ },
+ "axe": {
+  "walk/south": {
+   "visible": "16-23",
+   "of": 153
+  },
+  "slash/south": {
+   "visible": "7-24",
+   "of": 153
+  },
+  "walk/east": {
+   "visible": "94-143",
+   "of": 155
+  },
+  "slash/east": {
+   "visible": "107-135",
+   "of": 155
+  },
+  "walk/north": {
+   "visible": "153-153",
+   "of": 153
+  },
+  "slash/north": {
+   "visible": "153-153",
+   "of": 153
+  }
+ },
+ "bow": {
+  "walk/south": {
+   "visible": "80-106",
+   "of": 197
+  },
+  "slash/south": {
+   "visible": "81-102",
+   "of": 197
+  },
+  "walk/east": {
+   "visible": "98-118",
+   "of": 202
+  },
+  "slash/east": {
+   "visible": "81-116",
+   "of": 202
+  },
+  "walk/north": {
+   "visible": "197-197",
+   "of": 197
+  },
+  "slash/north": {
+   "visible": "197-197",
+   "of": 197
+  }
+ },
+ "shield": {
+  "walk/south": {
+   "visible": "114-125",
+   "of": 595
+  },
+  "walk/south-east": {
+   "visible": "147-229",
+   "of": 595
+  },
+  "walk/east": {
+   "visible": "103-161",
+   "of": 222
+  },
+  "walk/north-east": {
+   "visible": "595-595",
+   "of": 595
+  },
+  "walk/north": {
+   "visible": "595-595",
+   "of": 595
+  }
+ },
+ "shield-noside": {
+  "walk/south": {
+   "visible": "114-125",
+   "of": 595
+  },
+  "walk/south-east": {
+   "visible": "147-229",
+   "of": 595
+  },
+  "walk/east": {
+   "visible": "288-365",
+   "of": 595
+  },
+  "walk/north-east": {
+   "visible": "595-595",
+   "of": 595
+  },
+  "walk/north": {
+   "visible": "595-595",
+   "of": 595
+  }
+ },
+ "greatsword": {
+  "walk/south": {
+   "visible": "143-181",
+   "of": 408
+  },
+  "walk/south-east": {
+   "visible": "188-272",
+   "of": 408
+  },
+  "walk/east": {
+   "visible": "166-258",
+   "of": 415
+  },
+  "walk/north-east": {
+   "visible": "408-408",
+   "of": 408
+  },
+  "walk/north": {
+   "visible": "408-408",
+   "of": 408
+  }
+ },
+ "nsword": {
+  "walk/south": {
+   "visible": "44-71",
+   "of": 395
+  },
+  "walk/east": {
+   "visible": "137-318",
+   "of": 402
+  },
+  "walk/north": {
+   "visible": "395-395",
+   "of": 395
+  }
+ }
+}

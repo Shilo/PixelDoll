@@ -35,7 +35,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => {
 vi.mock('../../src/lib/items/stow-generate.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/items/stow-generate.ts')>()),
 	generateStow: vi.fn(() => new Promise(() => undefined)),
-	planStow: vi.fn(() => ({ gens: 6, calls: [] })),
+	planStow: vi.fn(() => ({ gens: 6 })),
 	stowSource: vi.fn(() => ({ facings: {} }))
 }));
 
@@ -67,8 +67,8 @@ test('two quick Add clicks while connected start one paid run', () => {
 
 test('two Add clicks before connecting finishes start one paid run', () => {
 	// Runs never finish here, so this test uses its own item.
-	drawStowedLook('shield', 6, ['north']);
-	drawStowedLook('shield', 6, ['north']);
+	drawStowedLook('shield', 6);
+	drawStowedLook('shield', 6);
 	expect(generateStow).not.toHaveBeenCalled();
 	// Connected: the one kept action runs, and a click racing it finds the item busy.
 	testApp.pending!();
@@ -76,44 +76,41 @@ test('two Add clicks before connecting finishes start one paid run', () => {
 	expect(generateStow).toHaveBeenCalledTimes(1);
 });
 
-test('a redraw saves against the look saved now, keeping an edit made meanwhile in a facing it could not redraw', async () => {
-	const look = (east: string, south = 'old-south'): ItemStow => ({
+test('a redraw replaces the look saved now whole, keeping its receipts, and says which facings stay hidden', async () => {
+	const receipt = (jobId: string) => ({ endpoint: '/edit-image-pro-flash', jobId, produced: [] });
+	const look = (south: string, jobId: string): ItemStow => ({
 		target: 'back',
 		layer: {
 			id: 'stow',
 			role: 'stow_back',
 			z: 0,
-			cells: { default: { south: [south as Sha256], east: [east as Sha256] } }
+			cells: { default: { south: [south as Sha256] } }
 		},
-		provenance: []
+		provenance: [receipt(jobId) as unknown as ItemStow['provenance'][number]]
 	});
 	const item = store.project!.manifest.items[2];
-	item.stow = look('old-east');
-	// The redraw's east call drew nothing; meanwhile the user repainted east in the image editor.
+	item.stow = look('old-south', 'old');
+	// The redraw could not place east; meanwhile another tab saved a newer look.
 	vi.mocked(generateStow).mockResolvedValueOnce({
-		stow: {
-			...look('', 'new-south'),
-			layer: { ...look('').layer, cells: { default: { south: ['new-south' as Sha256] } } }
-		},
+		stow: look('new-south', 'new'),
 		images: new Map(),
 		missing: ['east'],
 		metrics: {},
-		plan: { calls: [], reference: 'south', gens: 6 }
+		plan: { gens: 6 } as never
 	});
 	let saved: ItemStow | undefined;
 	vi.mocked(saveStowedLook).mockImplementationOnce(async (_project, _item, stow) => {
-		saved = typeof stow === 'function' ? stow(look('edited-east')) : stow;
+		saved = typeof stow === 'function' ? stow(look('edited-south', 'meanwhile')) : stow;
 	});
 	testApp.key = 'connected';
 	drawStowedLook('bow', 6);
 	await vi.waitFor(() => expect(stowBusy('hero', 'bow')).toBe(false));
-	expect(saved!.layer.cells).toEqual({ default: { south: ['new-south'], east: ['edited-east'] } });
-	// East still has art, so the toast says it was kept, not that it is hidden.
+	expect(saved!.layer.cells).toEqual({ default: { south: ['new-south'] } });
+	expect(saved!.provenance.map((r) => [r.jobId, r.replaced])).toEqual([
+		['meanwhile', true],
+		['new', undefined]
+	]);
 	expect(toast).toHaveBeenCalledWith(
-		expect.objectContaining({ key: 'itemPane.stow.keptEarlier' }),
-		expect.anything()
-	);
-	expect(toast).not.toHaveBeenCalledWith(
 		expect.objectContaining({ key: 'itemPane.stow.partial' }),
 		expect.anything()
 	);
