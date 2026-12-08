@@ -35,6 +35,34 @@ test("the image editor's Generate keeps PixelLab's own description but takes Pix
 	expect(models.some((model) => model.tiers?.length)).toBe(true);
 });
 
+test("Enhance prompt rewrites the words with PixelDoll's key", async () => {
+	const { provider } = await load();
+	mocks.app.key = 'test-key';
+	const lab = await provider.connect();
+	const models = await lab.models({ signal: new AbortController().signal, fetch });
+	const model = models.find((model) => model.enhance);
+	expect(model, 'a PixelLab model that offers Enhance prompt').toBeDefined();
+	const sent: Request[] = [];
+	const mocked = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		sent.push(new Request(input, init));
+		return Response.json({ enhanced_prompt: 'a knight in red armor', usage: { usd: 0.0003 } });
+	}) as typeof fetch;
+	const result = await lab.enhance!(
+		{
+			model: model!.id,
+			prompt: 'a knight',
+			size: { width: 64, height: 64 },
+			background: 'transparent',
+			count: 1
+		},
+		{ signal: new AbortController().signal, fetch: mocked, maxLength: 500 } as never
+	);
+	expect(result.prompt).toBe('a knight in red armor');
+	expect(sent).toHaveLength(1);
+	expect(sent[0].url).toMatch(/\/enhance-pixen-prompt$/);
+	expect(sent[0].headers.get('authorization')).toBe('Bearer test-key');
+});
+
 test("a key PixelLab rejects in the editor refreshes PixelDoll's key state", async () => {
 	const { options } = await load();
 	mocks.refreshBalance.mockClear();
