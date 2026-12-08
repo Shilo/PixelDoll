@@ -4,7 +4,7 @@ use std::{
     pin::Pin,
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     task::{Context, Poll},
     time::Duration,
@@ -18,9 +18,9 @@ use rmcp::{
         CustomResult, ElicitRequest, ElicitRequestParams, ElicitResult, ElicitationAction,
         Implementation, InputRequest, InputRequiredResult, InputResponses, ListToolsResult,
         PaginatedRequestParams, ProtocolVersion, RequestId, ResultType, ServerCapabilities,
-        ServerConfig, ServerRequest, ServerResult, Tool,
+        ServerConfig, ServerRequest, ServerResult, SubscriptionFilter, Tool,
     },
-    service::{NotificationContext, PeerRequestOptions, RequestContext},
+    service::{NotificationContext, PeerRequestOptions, RequestContext, SubscriptionContext},
     transport::async_rw::AsyncRwTransport,
 };
 use tokio::{
@@ -44,6 +44,8 @@ const MAX_STDIO_LINE: usize = 4 * 1024 * 1024;
 const _: () = assert!(MAX_STDIO_LINE > ipc::REQUEST_LIMIT);
 const CALLS_PER_SESSION: usize = 8;
 const CATALOG_CHECK_INTERVAL: Duration = Duration::from_secs(3);
+/// The `subscriptions/listen` requests one connection may hold open. Each one checks the list on its own.
+const SUBSCRIPTIONS_PER_SESSION: usize = 4;
 /// How long a client that still uses server-initiated requests may keep one of Studio's questions open, matching the
 /// five minutes PixelDoll's own prompt waits.
 const ELICIT_TIMEOUT: Duration = Duration::from_secs(300);
@@ -94,6 +96,41 @@ type FixtureRenderer = std::sync::Arc<
         + Sync,
 >;
 
+/// Reads the revision of the tool list this connection would get now, without starting Studio.
+#[derive(Clone)]
+struct Revisions {
+    client: Option<String>,
+    profile: Option<Profile>,
+    every: Duration,
+    #[cfg(test)]
+    fixture: Option<std::sync::Arc<AtomicU64>>,
+}
+
+impl Revisions {
+    async fn current(&self) -> Option<u64> {
+        #[cfg(test)]
+        if let Some(fixture) = &self.fixture {
+            return Some(fixture.load(Ordering::Relaxed));
+        }
+        ipc::live_catalog_revision(self.client.clone(), self.profile.clone()).await
+    }
+
+    /// Waits until the list differs from `revision`, which then holds the new one. Without a revision to compare, the
+    /// first one read is the baseline.
+    async fn changed(&self, revision: &mut Option<u64>) {
+        loop {
+            tokio::time::sleep(self.every).await;
+            let Some(current) = self.current().await else {
+                continue;
+            };
+            let known = revision.replace(current);
+            if known.is_some_and(|known| known != current) {
+                return;
+            }
+        }
+    }
+}
+
 struct PixelDoll {
     session: ipc::Session,
     /// From the launch argument (`--profile compact`), a manual override that outranks Studio's registered table. The
@@ -102,6 +139,10 @@ struct PixelDoll {
     instructions: String,
     calls: Semaphore,
     watching_catalog: AtomicBool,
+    /// The revision of the tool list this connection last received; zero before any.
+    listed_revision: AtomicU64,
+    subscriptions: Semaphore,
+    catalog_check: Duration,
     /// Studio's own JSON for each tool list that is on its way out, by request. See [`Wire`].
     lists: Mutex<HashMap<RequestId, Vec<serde_json::Value>>>,
     elicit_timeout: Duration,
@@ -109,6 +150,8 @@ struct PixelDoll {
     fixture_catalog: Option<Vec<serde_json::Value>>,
     #[cfg(test)]
     fixture_renderer: Option<FixtureRenderer>,
+    #[cfg(test)]
+    fixture_revision: Option<std::sync::Arc<AtomicU64>>,
 }
 
 impl PixelDoll {
@@ -119,12 +162,29 @@ impl PixelDoll {
             instructions: INSTRUCTIONS.trim().to_owned(),
             calls: Semaphore::new(CALLS_PER_SESSION),
             watching_catalog: AtomicBool::new(false),
+            listed_revision: AtomicU64::new(0),
+            subscriptions: Semaphore::new(SUBSCRIPTIONS_PER_SESSION),
+            catalog_check: CATALOG_CHECK_INTERVAL,
             lists: Mutex::new(HashMap::new()),
             elicit_timeout: ELICIT_TIMEOUT,
             #[cfg(test)]
             fixture_catalog: None,
             #[cfg(test)]
             fixture_renderer: None,
+            #[cfg(test)]
+            fixture_revision: None,
+        }
+    }
+
+    fn revisions(&self, context: &RequestContext<RoleServer>) -> Revisions {
+        Revisions {
+            client: context
+                .client_info()
+                .map(|client| sanitize_client_name(&client.name)),
+            profile: self.profile.clone(),
+            every: self.catalog_check,
+            #[cfg(test)]
+            fixture: self.fixture_revision.clone(),
         }
     }
 
@@ -154,35 +214,20 @@ impl PixelDoll {
         cached_list(tools)
     }
 
-    fn watch_catalog(
-        &self,
-        tools: &[serde_json::Value],
-        client: Option<String>,
-        peer: rmcp::service::Peer<RoleServer>,
-    ) -> Result<(), BridgeError> {
-        if self.watching_catalog.load(Ordering::Relaxed) {
-            return Ok(());
-        }
-        let packet = ipc::encode(&ipc::Response::Catalog(tools.to_vec()), ipc::CATALOG_LIMIT)?;
+    /// Tells a client on an earlier protocol when its tool list changes, from the first list it receives. Clients on
+    /// 2026-07-28 and later ask for these with `subscriptions/listen` instead: see `listen`.
+    fn watch_catalog(&self, revisions: Revisions, peer: rmcp::service::Peer<RoleServer>) {
         if self.watching_catalog.swap(true, Ordering::Relaxed) {
-            return Ok(());
+            return;
         }
-        let mut revision = ipc::catalog_revision(&packet);
+        let mut revision = Some(self.listed_revision.load(Ordering::Relaxed));
         let mut closed = self.session.closed();
-        let profile = self.profile.clone();
         tokio::spawn(async move {
             let watch = async {
                 loop {
-                    tokio::time::sleep(CATALOG_CHECK_INTERVAL).await;
-                    if let Some(current) =
-                        ipc::live_catalog_revision(client.clone(), profile.clone()).await
-                    {
-                        if current != revision {
-                            revision = current;
-                            if peer.notify_tool_list_changed().await.is_err() {
-                                break;
-                            }
-                        }
+                    revisions.changed(&mut revision).await;
+                    if peer.notify_tool_list_changed().await.is_err() {
+                        break;
                     }
                 }
             };
@@ -191,7 +236,6 @@ impl PixelDoll {
                 _ = watch => {}
             }
         });
-        Ok(())
     }
 
     /// Runs one tool call to its end. A question Studio asks goes to the client: as an MRTR `input_required` result on
@@ -395,6 +439,24 @@ fn answers_of(responses: Option<InputResponses>) -> BTreeMap<String, ElicitAnswe
         .collect()
 }
 
+impl PixelDoll {
+    async fn catalog(
+        &self,
+        revisions: &Revisions,
+        context: &RequestContext<RoleServer>,
+    ) -> Result<Vec<serde_json::Value>, ErrorData> {
+        #[cfg(test)]
+        if let Some(tools) = &self.fixture_catalog {
+            return Ok(tools.clone());
+        }
+        tokio::select! {
+            biased;
+            _ = context.ct.cancelled() => Err(ErrorData::internal_error("Tool discovery was canceled.", None)),
+            result = self.session.list_tools(revisions.client.clone(), revisions.profile.clone()) => result.map_err(list_error),
+        }
+    }
+}
+
 impl ServerHandler for PixelDoll {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(
@@ -418,24 +480,61 @@ impl ServerHandler for PixelDoll {
         _request: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        #[cfg(test)]
-        if let Some(tools) = &self.fixture_catalog {
-            return Ok(self.listed(tools.clone(), context.id));
-        }
         let Ok(_permit) = self.calls.try_acquire() else {
             return Err(list_error(BridgeError::Busy));
         };
-        let client = context
-            .client_info()
-            .map(|client| sanitize_client_name(&client.name));
-        let tools = tokio::select! {
-            biased;
-            _ = context.ct.cancelled() => Err(ErrorData::internal_error("Tool discovery was canceled.", None)),
-            result = self.session.list_tools(client.clone(), self.profile.clone()) => result.map_err(list_error),
-        }?;
-        self.watch_catalog(&tools, client, context.peer)
-            .map_err(list_error)?;
+        let revisions = self.revisions(&context);
+        let tools = self.catalog(&revisions, &context).await?;
+        let packet =
+            ipc::encode(&ipc::Response::Catalog(tools), ipc::CATALOG_LIMIT).map_err(list_error)?;
+        self.listed_revision
+            .store(ipc::catalog_revision(&packet), Ordering::Relaxed);
+        let Ok(ipc::Response::Catalog(tools)) = serde_json::from_slice(&packet) else {
+            return Err(list_error(BridgeError::InvalidMessage));
+        };
+        if !uses_mrtr(&context) {
+            self.watch_catalog(revisions, context.peer);
+        }
         Ok(self.listed(tools, context.id))
+    }
+
+    fn accepted_subscription_filter(
+        &self,
+        _requested: &SubscriptionFilter,
+    ) -> Option<SubscriptionFilter> {
+        // Tool list changes are all this server announces. The SDK narrows this to what the client asked for.
+        Some(SubscriptionFilter::builder().tools_list_changed().build())
+    }
+
+    /// One `subscriptions/listen` request: tells the client each time its tool list changes, until the client cancels
+    /// or the session ends. The baseline is the list this connection last received.
+    async fn listen(&self, context: SubscriptionContext) -> Result<(), ErrorData> {
+        let Ok(_permit) = self.subscriptions.try_acquire() else {
+            return Err(ErrorData::internal_error(
+                "Too many subscriptions are open on this connection.",
+                None,
+            ));
+        };
+        let revisions = self.revisions(context.request_context());
+        let mut revision =
+            Some(self.listed_revision.load(Ordering::Relaxed)).filter(|known| *known != 0);
+        let mut closed = self.session.closed();
+        let wanted = context.accepted().tools_list_changed == Some(true);
+        let watch = async {
+            while wanted {
+                revisions.changed(&mut revision).await;
+                if context.sink().notify_tool_list_changed().await.is_err() {
+                    break;
+                }
+            }
+            std::future::pending::<()>().await
+        };
+        tokio::select! {
+            _ = context.cancelled() => {}
+            _ = closed.changed() => {}
+            _ = watch => {}
+        }
+        Ok(())
     }
 
     async fn call_tool(
@@ -968,6 +1067,163 @@ mod tests {
             Wire::tool_list(shaped, None),
             ServerResult::ListToolsResult(_)
         ));
+    }
+
+    fn listed_revision(definitions: &[serde_json::Value]) -> u64 {
+        ipc::catalog_revision(
+            &ipc::encode(
+                &ipc::Response::Catalog(definitions.to_vec()),
+                ipc::CATALOG_LIMIT,
+            )
+            .unwrap(),
+        )
+    }
+
+    #[tokio::test]
+    async fn a_changed_tool_list_is_announced_on_current_and_legacy_protocols() {
+        let definitions = vec![json!({"name": "live_fixture", "inputSchema": {"type": "object"}})];
+        let quiet = std::time::Duration::from_millis(80);
+
+        // 2026-07-28: the client asks with subscriptions/listen, with or without having listed the tools first.
+        for lists_first in [true, false] {
+            timeout(std::time::Duration::from_secs(5), async {
+                let (client, server) = duplex(MAX_STDIO_LINE);
+                let (read, write) = split(server);
+                let (close, closed) = watch::channel(());
+                let mut handler = PixelDoll::new(closed, None);
+                let revision = std::sync::Arc::new(AtomicU64::new(listed_revision(&definitions)));
+                handler.fixture_catalog = Some(definitions.clone());
+                handler.fixture_revision = Some(revision.clone());
+                handler.catalog_check = std::time::Duration::from_millis(5);
+                let server = tokio::spawn(async move {
+                    Wire(handler)
+                        .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
+                        .await
+                        .unwrap()
+                        .waiting()
+                        .await
+                });
+                let (read, write) = split(client);
+                let client = ClientConfig::default()
+                    .with_protocol_version(ProtocolVersion::LATEST)
+                    .serve_with_lifecycle(
+                        AsyncRwTransport::new_client(read, write),
+                        ClientLifecycleMode::Discover {
+                            preferred_versions: vec![ProtocolVersion::LATEST],
+                        },
+                    )
+                    .await
+                    .unwrap();
+                if lists_first {
+                    client.list_tools(None).await.unwrap();
+                }
+                // A filter that asks for more than this server announces is narrowed, not refused.
+                let mut subscription = client
+                    .listen(
+                        SubscriptionFilter::builder()
+                            .tools_list_changed()
+                            .prompts_list_changed()
+                            .build(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    subscription.acknowledged(),
+                    &SubscriptionFilter::builder().tools_list_changed().build()
+                );
+                assert!(timeout(quiet, subscription.next()).await.is_err());
+                for next in [7, 8] {
+                    revision.store(next, Ordering::Relaxed);
+                    assert!(matches!(
+                        subscription.next().await,
+                        Ok(Some(
+                            rmcp::model::ServerNotification::ToolListChangedNotification(_)
+                        ))
+                    ));
+                    assert!(timeout(quiet, subscription.next()).await.is_err());
+                }
+                // The subscription ends when the client cancels it, or with the session.
+                if lists_first {
+                    subscription.cancel().await.unwrap();
+                }
+                client.cancel().await.unwrap();
+                drop(close);
+                server.await.unwrap().unwrap();
+            })
+            .await
+            .unwrap();
+        }
+
+        // Earlier protocols: a plain notification, from the first list the client receives.
+        timeout(std::time::Duration::from_secs(5), async {
+            use tokio::io::AsyncBufReadExt;
+            let (client, server) = duplex(MAX_STDIO_LINE);
+            let (read, write) = split(server);
+            let (_close, closed) = watch::channel(());
+            let mut handler = PixelDoll::new(closed, None);
+            let revision = std::sync::Arc::new(AtomicU64::new(listed_revision(&definitions)));
+            handler.fixture_catalog = Some(definitions.clone());
+            handler.fixture_revision = Some(revision.clone());
+            handler.catalog_check = std::time::Duration::from_millis(5);
+            let server = tokio::spawn(async move {
+                Wire(handler)
+                    .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
+                    .await
+                    .unwrap()
+                    .waiting()
+                    .await
+            });
+            let (read, mut write) = split(client);
+            let mut lines = tokio::io::BufReader::new(read).lines();
+            exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "raw", "version": "1"}
+                }}),
+            )
+            .await;
+            exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            )
+            .await;
+            // No list yet, so nothing to go stale.
+            revision.store(5, Ordering::Relaxed);
+            assert!(timeout(quiet, lines.next_line()).await.is_err());
+            // A subscription is the newer protocol's way to ask.
+            let refused = exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "id": 2, "method": "subscriptions/listen",
+                    "params": {"notifications": {"toolsListChanged": true}}}),
+            )
+            .await;
+            assert_eq!(refused["error"]["code"], -32601, "{refused}");
+            revision.store(listed_revision(&definitions), Ordering::Relaxed);
+            exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "id": 3, "method": "tools/list"}),
+            )
+            .await;
+            assert!(timeout(quiet, lines.next_line()).await.is_err());
+            revision.store(9, Ordering::Relaxed);
+            let notice: serde_json::Value =
+                serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+            assert_eq!(
+                notice,
+                json!({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
+            );
+            drop(write);
+            drop(lines);
+            let _ = server.await.unwrap();
+        })
+        .await
+        .unwrap();
     }
 
     #[derive(Clone, Copy)]
