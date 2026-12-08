@@ -158,15 +158,20 @@ export async function fixture(t, liveUrl, { onProxy } = {}) {
 	let windowApi;
 
 	async function processSnapshot() {
-		const { stdout } = await exec(
+		const list = () => exec(
 			'powershell.exe',
 			[
 				'-NoProfile', '-NonInteractive', '-Command',
 				"[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); " +
 				"ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter \"Name = 'pixeldoll.exe' OR Name = 'pixeldoll-mcp.exe' OR Name = 'msedgewebview2.exe'\" | Select-Object ProcessId,ParentProcessId,ExecutablePath,CreationDate)"
 			],
-			{ windowsHide: true, timeout: 10_000 }
+			{ windowsHide: true, timeout: 30_000 }
 		);
+		// A cold PowerShell on a busy machine has outlasted its limit. The list changes nothing, so it is asked once more.
+		const { stdout } = await list().catch((error) => {
+			if (!error.killed) throw error;
+			return list();
+		});
 		const processes = JSON.parse(stdout || '[]');
 		const byId = new Map(processes.map((process) => [process.ProcessId, process]));
 		for (const process of processes) {
@@ -373,12 +378,14 @@ export async function fixture(t, liveUrl, { onProxy } = {}) {
 	}
 
 	async function waitForAppExit() {
-		// The browser can release its debug port before it finishes closing the profile.
+		// The browser can release its debug port before it finishes closing the profile. Each look starts a PowerShell,
+		// which takes seconds on a busy machine, so the wait allows for more than a few of them.
 		await until('the isolated app and its WebView2 processes to exit', async () =>
 			!(await processSnapshot()).some((process) =>
 				owns(process, gui) ||
 				(webviews.has(process.ProcessId) && webviews.get(process.ProcessId) === process.CreationDate)
-			) && !(await cdpListener())
+			) && !(await cdpListener()),
+			60_000
 		);
 	}
 
