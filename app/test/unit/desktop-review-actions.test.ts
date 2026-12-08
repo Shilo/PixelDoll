@@ -279,9 +279,11 @@ test('a move decision held by a stopped rig setup names the dismissal that frees
 				}
 			]
 		});
-	// Another character's stopped setup does not hold this one: the generic refusal stays.
+	// Another character's stopped setup does not hold this one: the generic refusal stays, after the usual wait.
 	studio.stoppedSetup.mockReturnValue({ projectId: 'rig-two', activityScope: 'paid:setup' });
-	await expect(reviewActions.accept_new_move(args, signal())).rejects.toMatchObject({
+	await expect(
+		reviewActions.accept_new_move({ ...args, waitSeconds: 0 }, signal())
+	).rejects.toMatchObject({
 		code: 'busy'
 	});
 	expect(studio.saveReviewedMove).not.toHaveBeenCalled();

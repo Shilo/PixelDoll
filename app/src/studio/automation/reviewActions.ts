@@ -44,11 +44,14 @@ function decideMove(accept: boolean): ToolHandler {
 		if (characterId.startsWith('fixture:'))
 			throw new AgentError('Copy the demo before managing moves.', 'unsupported');
 		await listed(characterId);
+		// A stopped rig setup never settles by itself, so waiting for it would only delay its refusal.
 		if (accept)
 			await waitForDecision(
 				args.waitSeconds,
 				signal,
-				() => moveReviewBlocked(characterId) === 'directionsSheet.waitForGeneration'
+				() =>
+					moveReviewBlocked(characterId) === 'directionsSheet.waitForGeneration' &&
+					!stoppedSetupRefusal(characterId)
 			);
 		const record = await get<StoredProject>('projects', characterId);
 		if (!record) throw new AgentError('This character is no longer saved.', 'not_found');
