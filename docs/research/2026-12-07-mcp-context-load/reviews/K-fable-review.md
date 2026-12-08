@@ -556,3 +556,29 @@ Its reported checks: `npm run check` passes, unit tests pass, `test:mcp` 2 of 2 
 - Three small leftovers go on the tidy card: the Compact overview ignores per-connection options, the routing test does not check the mapped arguments against the old schemas, and the draft refusal could say which decisions are free.
 
 Outcome: the done line is met and the review loop is closed. Limits that stay on record: the live evidence for Compact is one run per cell with shared state, Haiku on Compact is not shown equal, and unknown clients stay on the full list.
+
+### One more attempt at dry runs (`65348b3bc..f86967d0b`)
+
+The owner asked for one more try at the habit of pricing before every paid start. Agreed plan: a start no longer needs a `requestId` (PixelDoll makes one), every paid tool says a call starts the work, `dryRun` is described as price only, a dry run no longer prints an inactive budget, and `request_budget` says it is for several starts. Agreed test: zero-spend runs of scenarios c, h, l and m on the full list with Haiku and DeepSeek, before and after. Target: at most 0.5 dry runs per start and no budget request before a single start. Agreed rule: if the numbers do not move, stop.
+
+Its reported checks: `npm run check`, unit tests, `cargo test` for the companion, `cargo check` for the shell and `test:mcp` 2 of 2 on a rebuilt app. Read: the whole diff and both run reports. I ran nothing.
+
+Result: the target was missed, so we stop.
+
+| Run    | Dry runs | Starts | Budget requests before a single start | Calls, Haiku | Calls, DeepSeek |
+| ------ | -------- | ------ | ------------------------------------- | ------------ | --------------- |
+| Before | 8        | 4      | 4                                     | 19           | 24              |
+| After  | 9        | 5      | 3                                     | 13           | 27              |
+
+- I counted these from the run reports. One of the 9 dry runs after was refused for an invalid color and repeated. That is 2.0 dry runs per start before and 1.8 after.
+- No user message in the scenarios asks for a price. In the after run all 8 first paid calls are dry runs, and all 5 starts carry the `requestId` a dry run handed out. No model used the one-call start.
+- DeepSeek goes from a dry run straight to the start. Haiku asks for a budget after the dry run in c, h and m.
+- The call totals differ by a few calls with one run per cell, so they show no effect.
+
+Kept anyway: the one-call start. Before it, a start without an ID was refused, which forced a dry run. The cost is one documented case: with no ID, a reply that is lost and retried after the duplicate window has passed buys the work again.
+
+- H1: that window is 30 minutes from the start of the work (`startedAt`), while the new docs and code comment say 30 minutes after it finished. Wording fix requested.
+- Nits: one test assertion passes when only one of two fields is absent; a paid option with `dryRun: false` and no ID now starts, against the docs; one docs sentence still asks for a new `requestId`.
+- Lead for the Later card on dry runs: my plan was too narrow. The overview and account status still print an inactive budget next to `generationsLeft: 0`. Haiku asked for a budget in 6 of 6 scenarios where it had read the overview status and in 0 of 2 where it had not. This is weak evidence: both of those are scenario l, and in the before run it had read the same block in the account status. The run report cuts results at 600 characters, so it does not show whether the dry run's next step reached the model.
+
+The Automatic option in Settings now names its choice ("Automatic (all tools)" or "Automatic (fewer tools)") once the AI app has listed tools. No findings.
