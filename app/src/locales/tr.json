@@ -1205,14 +1205,14 @@
 				"one": "{count} eşya gizli: {move} kareleri eksik",
 				"other": "{count} eşya gizli: {move} kareleri eksik"
 			},
-			"noMoveNothing": "{move} hareketi yok.",
+			"noMoveNothing": "{move} hareketi yok",
 			"noMoveStill": "{move} yok. {fallback} gösteriliyor.",
 			"noMovePlays": "{move} yok. {fallback} oynatılıyor.",
-			"noFramesNothing": "{move} için {direction} karesi yok.",
+			"noFramesNothing": "{move} için {direction} karesi yok",
 			"noFramesStill": "{move} için {direction} karesi yok. {fallback} gösteriliyor.",
 			"noFramesPlays": "{move} için {direction} karesi yok. {fallback} oynatılıyor.",
 			"noFramesFaces": "{move} için {direction} karesi yok. Yön {fallback}.",
-			"undeclaredDirection": "Bu yön karakter için tanımlanmamış",
+			"undeclaredDirection": "Yön tanımlanmamış",
 			"hiddenItems": {
 				"one": "{count} eşya gizlendi. Eksik kareler: {move} / {direction}",
 				"other": "{count} eşya gizlendi. Eksik kareler: {move} / {direction}"
@@ -1223,8 +1223,7 @@
 			"legsUnavailable": "Bacak gizleme kullanılamıyor",
 			"mountViewMissing": "Binek gizlendi: {direction} görünümü yok",
 			"mountHeight": "Binek için 8–256 px boyunda karakter gerekir",
-			"hiddenWhileStowed": "Kaldırınca gizli: {names}",
-			"takeOut": "Çek"
+			"hiddenWhileStowed": "Kaldırınca gizli: {names}"
 		}
 	},
 	"zoomControls": {
@@ -4211,7 +4210,7 @@
 		"spaceKey": "Boşluk",
 		"jumpKeysSide": "Boşluk, W veya ↑",
 		"noAttack": "Saldırı seçilmedi",
-		"noAttackDirection": "{move} için {direction} karesi yok.",
+		"noAttackDirection": "{move} için {direction} karesi yok",
 		"hintTopDown": "WASD ile veya tıklamayı basılı tutarak hareket edin",
 		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin, W ile zıplayın",
 		"hintTouch": "Hareket etmek için sürükleyin",

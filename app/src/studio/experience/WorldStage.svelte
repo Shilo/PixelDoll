@@ -4,13 +4,12 @@
 	import { displayNestedMessage } from '../../lib/i18n.ts';
 	import { unifiedEditorLaunch } from '../unifiedEditorLaunch.svelte.ts';
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
-	import LiveToasts from './LiveToasts.svelte';
+	import StageToasts from './StageToasts.svelte';
 	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
 	import { experience, characters, setStowed, sharedZoom, type WorldMode } from './state.svelte.ts';
 	import { followView } from '../../lib/compose/follow.ts';
 	import { stowView } from '../../lib/compose/stow.ts';
-	import { openStowedLook } from '../stowLook.svelte.ts';
 	import type { Ground, RenderOptions } from './ground.ts';
 	import { MOTION, WORLDS, worldArt } from './config.ts';
 	import {
@@ -34,7 +33,7 @@
 	} from './geometry.ts';
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
-	import { ArrowBigUp, LoaderCircle } from '../icons.ts';
+	import { ArrowBigUp } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
 	import type { DirectionName, Item, Project } from '../../lib/store/manifest.ts';
@@ -166,10 +165,10 @@
 	const stowShown = $derived(stowable && experience.stowed);
 	let note = $state('');
 	let liveHidden = $state.raw<LiveHidden>(null);
-	/** Held items the stowed view hides (no stowed look, or none in this view), named with a Take out action, and the first
-	 *  without a look at all, which the note offers to add one to (its item details, where the price shows). */
+	/** Held items the stowed view hides: no stowed look, or none in this view. */
 	let stowNote = $state('');
-	let stowAdd = $state('');
+	/** The character and view the notes above were last drawn for. */
+	let notesFor = $state('');
 	let host: HTMLDivElement,
 		canvas: HTMLCanvasElement,
 		floor: HTMLCanvasElement,
@@ -529,7 +528,6 @@
 		reportedFailure = '';
 		note = '';
 		stowNote = '';
-		stowAdd = '';
 		missing = null;
 		liveHidden = null;
 		hasMoved = false;
@@ -548,18 +546,21 @@
 					direction: failure.direction ? displayDirectionInSentence(failure.direction) : ''
 				});
 	}
-	// What the live stage reports now. Each message shows once per character and view, then fades (liveToasts.ts); messages
-	// that come up together stack in this order.
+	// What the stage reports now, in every view. Each message shows once per character and view, then fades (stageToasts.ts);
+	// messages that come up together stack in this order. Only the live views name their controls and the look tried on.
+	const session = $derived(`${doc.id} ${experience.mode}`);
 	const messages = $derived.by(() => {
-		if (!liveView) return [];
+		// Until the stage draws this character and view, its notes are still the last one's.
+		if (notesFor !== session) return [];
 		const scene = rendererWarning === 'worldStage.sceneUnavailable';
 		return [
-			touchInput
-				? t('liveViews.hintTouch')
-				: experience.mode === 'side'
-					? t('liveViews.hintSide')
-					: t('liveViews.hintTopDown'),
-			tryOnView && t('itemDrafts.tryingOnName', { name: tryOnView.name }),
+			liveView &&
+				(touchInput
+					? t('liveViews.hintTouch')
+					: experience.mode === 'side'
+						? t('liveViews.hintSide')
+						: t('liveViews.hintTopDown')),
+			liveView && tryOnView && t('itemDrafts.tryingOnName', { name: tryOnView.name }),
 			mountIssue,
 			liveHidden &&
 				t('worldStage.notice.hiddenItemsInMove', {
@@ -573,20 +574,18 @@
 			rendererWarning && !scene ? t(rendererWarning) : ''
 		].filter((text): text is string => !!text);
 	});
-	// Failures are not stage notes: in the live views they show in the app's toast, once per character and view. A character
-	// that failed to open already says so there, so its error does not replace that toast.
+	// Failures are not stage notes: they show in the app's toast, once per character and view. A character that failed to open
+	// already says so there, so its error does not replace that toast.
 	$effect(() => {
 		// After reset (above), which forgets the last failure for a new character or view.
 		void doc.id;
 		void experience.mode;
-		const opening = liveView && !!doc.error;
-		const failure = !liveView
-			? ''
-			: doc.error
-				? displayNestedMessage(doc.error)
-				: rendererWarning === 'worldStage.sceneUnavailable'
-					? t(rendererWarning)
-					: '';
+		const opening = !!doc.error;
+		const failure = doc.error
+			? displayNestedMessage(doc.error)
+			: rendererWarning === 'worldStage.sceneUnavailable'
+				? t(rendererWarning)
+				: '';
 		untrack(() => {
 			if (!failure || failure === reportedFailure) return;
 			reportedFailure = failure;
@@ -1839,9 +1838,6 @@
 						})
 					: '';
 				if (nextStowNote !== stowNote) stowNote = nextStowNote;
-				const nextStowAdd =
-					(stowedAway.length && result?.stowHidden?.find((item) => !item.stow)?.id) || '';
-				if (nextStowAdd !== stowAdd) stowAdd = nextStowAdd;
 				const hidden = nextLiveHidden(liveHidden, {
 					live,
 					moving: !!loco,
@@ -2143,6 +2139,7 @@
 				}
 				note = [...new Set(notes)].join('\n'); // each facing of the lineup can report the same thing
 				loadingNote = [...loadings].join(' · ');
+				notesFor = `${doc.id} ${experience.mode}`;
 			}
 			if (!picks.length) updateHover();
 			paint.commit();
@@ -2249,51 +2246,23 @@
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
 	{#if doc.loading}<StageLoading />{/if}
 </div>
-<!-- One bottom-anchored stack. Live views show toasts (LiveToasts) that clear the live controls; Preview keeps its notes
-     above the playback bar, whose top is --playback-top. -->
-{#if liveView}<div
-		class="world-notes live-world-notes"
-		style:--live-notes-clearance={notesAboveControls
-			? `${touchInput ? touchControlsHeight + 20 : 68}px`
-			: undefined}
-		style:max-width={`${Math.min(420, notesAboveControls ? stageRoom : noteRoom)}px`}
-	>
-		<!-- Each character and view starts afresh: its messages show again. -->
-		{#key `${doc.id} ${experience.mode}`}<LiveToasts {messages} />{/key}
-	</div>{:else if mountIssue || loadingNote || note || stowNote || doc.error}<div
-		class="world-notes"
-		style:bottom={experience.playbackHeight
-			? 'max(calc(var(--stage-bottom) + 16px), calc(100% - var(--playback-top) + 8px))'
-			: undefined}
-	>
-		{#if mountIssue}<p class="world-hint" role="status">{mountIssue}</p>{/if}
-		{#if loadingNote}<p class="world-coverage world-loading-items" role="status">
-				<LoaderCircle size={14} class="spin" aria-hidden="true" />{loadingNote}
-			</p>{/if}
-		{#if note}
-			<p class="world-coverage world-stage-note preview-note">{note}</p>
-		{/if}
-		{#if stowNote}<div class="world-stowed">
-				<p class="world-coverage world-live-note" role="status">{stowNote}</p>
-				<button
-					class="bu-action btn sm"
-					data-variant="outline"
-					data-trail="worldStage.drawStowed"
-					onclick={() => setStowed(false)}>{t('worldStage.notice.takeOut')}</button
-				>
-				{#if stowAdd}<button
-						class="bu-action btn sm"
-						data-variant="outline"
-						data-trail="worldStage.addStowedLook"
-						onclick={() => openStowedLook(stowAdd)}>{t('itemPane.stow.add')}</button
-					>{/if}
-			</div>{/if}
-		{#if doc.error}
-			<p class="world-live-note world-document-error" role="alert">
-				{displayNestedMessage(doc.error)}
-			</p>
-		{/if}
-	</div>{/if}
+<!-- One bottom-anchored stack of toasts (StageToasts). Live views keep it clear of the live controls; Preview keeps it above
+     the playback bar, whose top is --playback-top. -->
+<div
+	class={['world-notes', { 'live-world-notes': liveView }]}
+	style:bottom={!liveView && experience.playbackHeight
+		? 'max(calc(var(--stage-bottom) + 16px), calc(100% - var(--playback-top) + 8px))'
+		: undefined}
+	style:--live-notes-clearance={liveView && notesAboveControls
+		? `${touchInput ? touchControlsHeight + 20 : 68}px`
+		: undefined}
+	style:max-width={liveView
+		? `${Math.min(420, notesAboveControls ? stageRoom : noteRoom)}px`
+		: undefined}
+>
+	<!-- Each character and view starts afresh: its messages show again. -->
+	{#key session}<StageToasts {messages} />{/key}
+</div>
 <JoystickView
 	class="world-stick"
 	snapshot={stick}
@@ -2338,20 +2307,6 @@
 		position: absolute;
 		left: var(--edge);
 		bottom: clamp(8px, calc(100% - 64px), var(--live-notes-clearance, 16px));
-	}
-	.world-stowed {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		align-items: center;
-		pointer-events: auto;
-	}
-	.world-document-error {
-		color: var(--bu-danger);
-	}
-	.world-stage-note {
-		white-space: pre-line;
-		overflow-wrap: anywhere;
 	}
 	/* A held right button aims at the cursor. */
 	:global(.world-stage.live.aiming) .world-input {

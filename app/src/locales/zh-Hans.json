@@ -1175,14 +1175,14 @@
 			"hiddenItemsInMove": {
 				"other": "已隐藏 {count} 件物品：缺少 {move} 的帧"
 			},
-			"noMoveNothing": "缺少{move}动作。",
+			"noMoveNothing": "缺少{move}动作",
 			"noMoveStill": "缺少{move}动作，显示{fallback}。",
 			"noMovePlays": "缺少{move}动作，正在播放{fallback}。",
-			"noFramesNothing": "{move}缺少{direction}帧。",
+			"noFramesNothing": "{move}缺少{direction}帧",
 			"noFramesStill": "{move}缺少{direction}帧，显示{fallback}。",
 			"noFramesPlays": "{move}缺少{direction}帧，正在播放{fallback}。",
 			"noFramesFaces": "{move}缺少{direction}帧，改为朝向{fallback}。",
-			"undeclaredDirection": "角色未声明此朝向",
+			"undeclaredDirection": "未声明的朝向",
 			"hiddenItems": {
 				"other": "已隐藏 {count} 件装备：缺少{move} / {direction}的帧"
 			},
@@ -1192,8 +1192,7 @@
 			"legsUnavailable": "无法隐藏腿部",
 			"mountViewMissing": "坐骑已隐藏：没有「{direction}」朝向的视图",
 			"mountHeight": "坐骑需要 8–256 像素高的角色",
-			"hiddenWhileStowed": "背负时隐藏：{names}",
-			"takeOut": "拔出"
+			"hiddenWhileStowed": "背负时隐藏：{names}"
 		}
 	},
 	"zoomControls": {
@@ -4099,7 +4098,7 @@
 		"spaceKey": "空格",
 		"jumpKeysSide": "空格、W 或 ↑",
 		"noAttack": "尚未设置攻击",
-		"noAttackDirection": "{move}缺少{direction}帧。",
+		"noAttackDirection": "{move}缺少{direction}帧",
 		"hintTopDown": "按住鼠标或用 WASD 移动",
 		"hintSide": "按住鼠标或用 A/D 移动，W 跳跃",
 		"hintTouch": "拖动以移动",

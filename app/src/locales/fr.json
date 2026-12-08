@@ -1205,14 +1205,14 @@
 				"one": "{count} objet masqué : images manquantes pour {move}",
 				"other": "{count} objets masqués : images manquantes pour {move}"
 			},
-			"noMoveNothing": "Le mouvement {move} manque.",
+			"noMoveNothing": "Le mouvement {move} manque",
 			"noMoveStill": "{move} manque. {fallback} affiché.",
 			"noMovePlays": "{move} manque. Lecture de {fallback}.",
-			"noFramesNothing": "{move} manque d’images vers {direction}.",
+			"noFramesNothing": "{move} manque d’images vers {direction}",
 			"noFramesStill": "{move} manque d’images vers {direction}. {fallback} affiché.",
 			"noFramesPlays": "{move} manque d’images vers {direction}. Lecture de {fallback}.",
 			"noFramesFaces": "{move} manque d’images vers {direction}. Personnage tourné vers {fallback}.",
-			"undeclaredDirection": "Cette direction n’est pas déclarée pour le personnage",
+			"undeclaredDirection": "Direction non déclarée",
 			"hiddenItems": {
 				"one": "{count} objet masqué : images {move} / {direction} manquantes",
 				"other": "{count} objets masqués : images {move} / {direction} manquantes"
@@ -1223,8 +1223,7 @@
 			"legsUnavailable": "Masquage des jambes indisponible",
 			"mountViewMissing": "Monture masquée : pas de vue « {direction} »",
 			"mountHeight": "La monture exige un personnage de 8 à 256 px",
-			"hiddenWhileStowed": "Masqué une fois rengainé : {names}",
-			"takeOut": "Dégainer"
+			"hiddenWhileStowed": "Masqué une fois rengainé : {names}"
 		}
 	},
 	"zoomControls": {
@@ -4211,7 +4210,7 @@
 		"spaceKey": "Espace",
 		"jumpKeysSide": "Espace, W ou ↑",
 		"noAttack": "Aucune attaque définie",
-		"noAttackDirection": "{move} manque d’images vers {direction}.",
+		"noAttackDirection": "{move} manque d’images vers {direction}",
 		"hintTopDown": "Déplacez-vous avec WASD ou un clic maintenu",
 		"hintSide": "Déplacez-vous avec A/D ou un clic maintenu, sautez avec W",
 		"hintTouch": "Glissez pour vous déplacer",

@@ -1205,14 +1205,14 @@
 				"one": "{count} Gegenstand ausgeblendet: Bilder für {move} fehlen",
 				"other": "{count} Gegenstände ausgeblendet: Bilder für {move} fehlen"
 			},
-			"noMoveNothing": "Bewegung {move} fehlt.",
+			"noMoveNothing": "Bewegung {move} fehlt",
 			"noMoveStill": "{move} fehlt. {fallback} wird gezeigt.",
 			"noMovePlays": "{move} fehlt. {fallback} läuft.",
-			"noFramesNothing": "Keine {direction}-Frames für {move}.",
+			"noFramesNothing": "Keine {direction}-Frames für {move}",
 			"noFramesStill": "Keine {direction}-Frames für {move}. {fallback} wird gezeigt.",
 			"noFramesPlays": "Keine {direction}-Frames für {move}. {fallback} läuft.",
 			"noFramesFaces": "Keine {direction}-Frames für {move}. Blick nach {fallback}.",
-			"undeclaredDirection": "Diese Blickrichtung ist für die Figur nicht festgelegt",
+			"undeclaredDirection": "Blickrichtung nicht festgelegt",
 			"hiddenItems": {
 				"one": "{count} Gegenstand ausgeblendet: Frames für {move} / {direction} fehlen",
 				"other": "{count} Gegenstände ausgeblendet: Frames für {move} / {direction} fehlen"
@@ -1223,8 +1223,7 @@
 			"legsUnavailable": "Beine ausblenden nicht möglich",
 			"mountViewMissing": "Reittier ausgeblendet: keine Ansicht für {direction}",
 			"mountHeight": "Reittier braucht eine 8–256 px große Figur",
-			"hiddenWhileStowed": "Verstaut ausgeblendet: {names}",
-			"takeOut": "Ziehen"
+			"hiddenWhileStowed": "Verstaut ausgeblendet: {names}"
 		}
 	},
 	"zoomControls": {
@@ -4211,7 +4210,7 @@
 		"spaceKey": "Leertaste",
 		"jumpKeysSide": "Leertaste, W oder ↑",
 		"noAttack": "Kein Angriff gewählt",
-		"noAttackDirection": "Keine {direction}-Frames für {move}.",
+		"noAttackDirection": "Keine {direction}-Frames für {move}",
 		"hintTopDown": "Bewegen mit WASD oder gehaltener Maustaste",
 		"hintSide": "Bewegen mit A/D oder gehaltener Maustaste, Springen mit W",
 		"hintTouch": "Zum Bewegen ziehen",

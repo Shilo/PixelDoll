@@ -10,15 +10,7 @@ import { STANDING_ITEM_FLASH_MINIMUM_TIER } from '../lib/pixellab/plans.ts';
 import type { DirectionName, ItemStow, Sha256 } from '../lib/store/manifest.ts';
 import { displayDirection } from './displayDirection.ts';
 import { formatList } from './displayDirectionProblem.ts';
-import {
-	doc,
-	generationPurchase,
-	saveStowedLook,
-	store,
-	toast,
-	ui,
-	withKey
-} from './state.svelte.ts';
+import { doc, generationPurchase, saveStowedLook, store, toast, withKey } from './state.svelte.ts';
 import { mergeStow, stowArtVersion, stowErrorMessage } from './stowOffer.ts';
 
 /** Items busy drawing or saving their stowed look, by `<character>/<item>`: one run at a time per item. */
@@ -166,15 +158,6 @@ export async function retryStowedLook(itemId: string) {
 	} finally {
 		delete runs[key];
 	}
-}
-
-/** The item whose details should open on its Stowed look section (the stage note's Add action); the section clears it. */
-export const stowFocus = $state({ item: '' });
-/** Open item `itemId`'s details on its Stowed look section, where Add shows its price. */
-export function openStowedLook(itemId: string) {
-	stowFocus.item = itemId;
-	ui.selected = itemId;
-	ui.sheet = 'item';
 }
 
 /** Remove item `itemId`'s stowed look (Undo brings it back). */

@@ -1207,14 +1207,14 @@
 				"one": "{count} item oculto: faltam quadros de {move}",
 				"other": "{count} itens ocultos: faltam quadros de {move}"
 			},
-			"noMoveNothing": "O movimento {move} está ausente.",
+			"noMoveNothing": "O movimento {move} está ausente",
 			"noMoveStill": "{move} ausente. Exibindo {fallback}.",
 			"noMovePlays": "{move} ausente. Reproduzindo {fallback}.",
-			"noFramesNothing": "Sem quadros de {move} para {direction}.",
+			"noFramesNothing": "Sem quadros de {move} para {direction}",
 			"noFramesStill": "Sem quadros de {move} para {direction}. Exibindo {fallback}.",
 			"noFramesPlays": "Sem quadros de {move} para {direction}. Reproduzindo {fallback}.",
 			"noFramesFaces": "Sem quadros de {move} para {direction}. Virado para {fallback}.",
-			"undeclaredDirection": "O personagem não declara esta direção",
+			"undeclaredDirection": "Direção não declarada",
 			"hiddenItems": {
 				"one": "{count} item oculto: faltam quadros de {move} / {direction}",
 				"other": "{count} itens ocultos: faltam quadros de {move} / {direction}"
@@ -1225,8 +1225,7 @@
 			"legsUnavailable": "Não é possível ocultar as pernas",
 			"mountViewMissing": "Montaria oculta: sem vista na direção {direction}",
 			"mountHeight": "A montaria exige um personagem de 8 a 256 px",
-			"hiddenWhileStowed": "Oculto ao embainhar: {names}",
-			"takeOut": "Sacar"
+			"hiddenWhileStowed": "Oculto ao embainhar: {names}"
 		}
 	},
 	"zoomControls": {
@@ -4219,7 +4218,7 @@
 		"spaceKey": "Espaço",
 		"jumpKeysSide": "Espaço, W ou ↑",
 		"noAttack": "Sem ataque definido",
-		"noAttackDirection": "Sem quadros de {move} para {direction}.",
+		"noAttackDirection": "Sem quadros de {move} para {direction}",
 		"hintTopDown": "Use WASD ou mantenha o clique para mover",
 		"hintSide": "Use A/D ou mantenha o clique para mover, e W para pular",
 		"hintTouch": "Arraste para mover",

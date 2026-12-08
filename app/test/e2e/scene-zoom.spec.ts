@@ -2112,7 +2112,7 @@ test('playable zoom keeps the fallback actor on its environment camera when the 
 		.getByRole('button', { name: 'Top-down', exact: true })
 		.click();
 	await expect(page.locator('.toast')).toContainText('Live scene unavailable');
-	await expect(page.locator('.live-toast', { hasText: 'Live scene unavailable' })).toHaveCount(0);
+	await expect(page.locator('.stage-toast', { hasText: 'Live scene unavailable' })).toHaveCount(0);
 	await resetZoom(page, host);
 	const base = await actorBounds(page, 255);
 	await zoomStep(page, host, 'in');
@@ -2148,7 +2148,9 @@ test.describe('renderer failure on short screens', () => {
 		const warning = page.locator('.toast').filter({ hasText: 'Live scene unavailable' });
 		const experience = page.locator('.experience');
 		await expect(warning).toContainText('Live scene unavailable. Reload to try again.');
-		await expect(page.locator('.live-toast', { hasText: 'Live scene unavailable' })).toHaveCount(0);
+		await expect(page.locator('.stage-toast', { hasText: 'Live scene unavailable' })).toHaveCount(
+			0
+		);
 		await expect(page.locator('.game-touch')).toBeVisible();
 		for (const theme of THEMES) {
 			await setTheme(page, theme);
