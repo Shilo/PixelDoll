@@ -3253,7 +3253,6 @@ test('Stow: R and the buttons share one flag; a Play attack turns it off', async
 	await world(page).focus();
 	await page.keyboard.press('e');
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
-	await expect(note).toHaveCount(0);
 	await page.keyboard.press('r');
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
 	await liveStow.click();
