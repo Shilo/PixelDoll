@@ -41,20 +41,20 @@ impl Format {
     }
 
     fn value(self, launcher: &str) -> Value {
-        // These clients load every tool up front (VS Code caps a request at 128), so they list the Compact profile.
-        let compact = ["--profile", "compact"];
+        // No launch argument: Studio's registered table picks each app's tool profile (Compact for VS Code and
+        // OpenCode), so the site can change it. `--profile` stays a manual override.
         match self {
             Self::Claude => json!({"type":"stdio","command":launcher,"args":[]}),
-            Self::VsCodeLegacy => json!({"type":"stdio","command":launcher,"args":compact}),
+            Self::VsCodeLegacy => json!({"type":"stdio","command":launcher,"args":[]}),
             Self::VsCodeNative => {
-                json!({"type":"stdio","command":launcher,"args":compact,"tools":["*"]})
+                json!({"type":"stdio","command":launcher,"args":[],"tools":["*"]})
             }
             Self::OpenCodeV1 => {
-                json!({"type":"local","command":[launcher, compact[0], compact[1]],"enabled":true})
+                json!({"type":"local","command":[launcher],"enabled":true})
             }
             // Direct tools carry PNG content to the provider, so OpenCode loads them up front.
             Self::OpenCodeV2 => {
-                json!({"type":"local","command":[launcher, compact[0], compact[1]],"codemode":false})
+                json!({"type":"local","command":[launcher],"codemode":false})
             }
             Self::Zed => json!({"command":launcher,"args":[],"env":{}}),
             _ => json!({"command":launcher,"args":[]}),

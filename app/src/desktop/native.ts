@@ -39,8 +39,8 @@ export function invoke<T>(
 	return options ? bridge.invoke<T>(command, args, options) : bridge.invoke<T>(command, args);
 }
 
-const MIN_RENDERER_ABI = 2;
-const MAX_RENDERER_ABI = 2;
+const MIN_RENDERER_ABI = 3;
+const MAX_RENDERER_ABI = 3;
 
 export interface DesktopRendererBuild {
 	brokerAvailable?: boolean;

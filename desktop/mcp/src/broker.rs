@@ -110,14 +110,67 @@ impl Profile {
     }
 }
 
-/// The profile for an AI app without a launch argument or Settings choice: Compact only where loading every tool up
-/// front is known to fail or cost the most (VS Code's 128-tool cap, Windsurf's 100).
-fn auto_profile(client: &str) -> Option<Profile> {
-    let name = client.to_ascii_lowercase();
-    ["visual studio code", "vscode", "windsurf"]
-        .iter()
-        .any(|known| name.contains(known))
-        .then_some(Profile::Compact)
+/// Which profile an AI app lists when the owner chose none in Settings and its launch passed no `--profile`: the first
+/// entry its reported name contains, else the default. Studio registers it with the catalog, so the site can change it;
+/// this compiled copy serves only until a renderer has registered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ProfileTable {
+    apps: Vec<(String, Profile)>,
+    default: Profile,
+}
+
+/// The most entries a registered table may name.
+const PROFILE_TABLE_LIMIT: usize = 32;
+
+impl ProfileTable {
+    /// Compact where loading every tool up front fails or costs the most (VS Code's 128-tool cap, Windsurf's 100,
+    /// OpenCode's direct tools).
+    fn compiled() -> Self {
+        Self {
+            apps: ["visual studio code", "vscode", "windsurf", "opencode"]
+                .map(|name| (name.to_owned(), Profile::Compact))
+                .into(),
+            default: Profile::Full,
+        }
+    }
+
+    /// The table Studio registered. Entries an older binary cannot use (an unknown profile, an invalid name, past the
+    /// limit) are skipped and unknown fields ignored, so a newer site never empties its tool list. A table that is
+    /// missing or has no usable default falls back to the compiled one.
+    fn registered(value: &Value) -> Self {
+        let Some(default) = value["default"].as_str().and_then(Profile::parse) else {
+            // Unit tests must not write the owner's diagnostic in the real state directory.
+            #[cfg(not(test))]
+            crate::log_error(&BridgeError::InvalidMessage);
+            return Self::compiled();
+        };
+        let apps = value["apps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry[0].as_str()?;
+                let profile = entry[1].as_str().and_then(Profile::parse)?;
+                (!name.trim().is_empty()
+                    && name.chars().count() <= 80
+                    && !name.chars().any(char::is_control))
+                .then(|| (name.to_lowercase(), profile))
+            })
+            .take(PROFILE_TABLE_LIMIT)
+            .collect();
+        Self { apps, default }
+    }
+
+    fn lookup(&self, client: Option<&str>) -> Profile {
+        let name = client.map(str::to_lowercase);
+        name.and_then(|name| {
+            self.apps
+                .iter()
+                .find(|(known, _)| name.contains(known.as_str()))
+                .map(|(_, profile)| *profile)
+        })
+        .unwrap_or(self.default)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,7 +238,18 @@ impl State {
         let name = client.map(sanitize_client_name);
         name.as_ref()
             .and_then(|name| self.profiles.get(name).copied())
-            .unwrap_or_else(|| automatic_profile(name.as_deref(), launch))
+            .unwrap_or_else(|| self.automatic_profile(name.as_deref(), launch))
+    }
+
+    /// Automatic: the launch argument, then the registered table (or its compiled copy before Studio registers).
+    fn automatic_profile(&self, name: Option<&str>, launch: Option<Profile>) -> Profile {
+        launch.unwrap_or_else(|| {
+            let current = self.renderer.0.borrow();
+            match current.catalog.as_ref() {
+                Some(catalog) => catalog.profiles.lookup(name),
+                None => ProfileTable::compiled().lookup(name),
+            }
+        })
     }
 
     /// The packet index for this AI app: its profile and whether it sees chat-only tools.
@@ -194,13 +258,6 @@ impl State {
             client.is_some_and(|name| self.chat_clients.contains(&sanitize_client_name(name)));
         view_index(self.profile(client, launch), chat)
     }
-}
-
-/// Automatic: the launch argument, then the known-client fallback, then Full.
-fn automatic_profile(name: Option<&str>, launch: Option<Profile>) -> Profile {
-    launch
-        .or_else(|| name.and_then(auto_profile))
-        .unwrap_or_default()
 }
 
 fn view_index(profile: Profile, chat: bool) -> usize {
@@ -300,6 +357,8 @@ pub struct Broker {
     controls: mpsc::UnboundedSender<Call>,
     revocation: watch::Sender<u64>,
     consent_update: Mutex<()>,
+    /// Where registered instructions are kept for the companion (the private state directory); None stores nothing.
+    instructions: Option<std::path::PathBuf>,
 }
 
 impl Broker {
@@ -317,6 +376,7 @@ impl Broker {
             controls,
             revocation,
             consent_update: Mutex::new(()),
+            instructions: crate::state_directory().ok(),
         })
     }
 
@@ -373,6 +433,7 @@ impl Broker {
             (Some(registered), Some(retried)) if *registered == retried => Ok(()),
             (_, Some(catalog)) => {
                 drop(current);
+                let instructions = catalog.instructions.clone();
                 renderer.send_modify(|current| {
                     current.catalog = Some(catalog);
                     if !current
@@ -382,6 +443,14 @@ impl Broker {
                         current.reload_from = None;
                     }
                 });
+                drop(state);
+                if let Some(directory) = &self.instructions {
+                    // The companion still has its compiled copy, so a failed write only delays new text.
+                    if crate::state::store_instructions(directory, instructions.as_deref()).is_err()
+                    {
+                        crate::log_error(&BridgeError::State);
+                    }
+                }
                 Ok(())
             }
             _ => Err(BridgeError::InvalidMessage),
@@ -663,6 +732,9 @@ struct RendererCatalog {
     packets: [Vec<u8>; 4],
     revisions: [u64; 4],
     policies: HashMap<String, ToolPolicy>,
+    profiles: ProfileTable,
+    /// The server instructions, or None to use the compiled copy.
+    instructions: Option<String>,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -673,6 +745,8 @@ pub(crate) struct ToolPolicy {
     /// Listed only for AI apps whose owner lets them confirm requests in chat.
     chat_confirm: bool,
     list: Listing,
+    /// A Compact proxy, which calls the tool named in its `tool` argument.
+    proxy: bool,
 }
 
 /// The profiles that list a tool. A proxy is listed only where its targets are not; an old name kept as an alias is
@@ -700,9 +774,6 @@ impl Listing {
     }
 }
 
-/// The Compact proxies, which call the tool named in their `tool` argument.
-const PROXIES: [&str; 3] = ["pixeldoll_read", "pixeldoll_change", "pixeldoll_delete"];
-
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 enum TimeoutClass {
@@ -728,13 +799,32 @@ pub(crate) fn sanitize_client_name(name: &str) -> String {
     name.chars().filter(|c| !c.is_control()).take(80).collect()
 }
 
+/// What Studio registers: its tool definitions, the server instructions and the per-app profile table. Fields a newer
+/// site adds are ignored, and only the tools can refuse a registration.
+#[derive(Deserialize)]
+struct Registration {
+    tools: Vec<Value>,
+    #[serde(default)]
+    instructions: Value,
+    #[serde(default)]
+    profiles: Value,
+}
+
 fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError> {
     // Bound the raw definitions as well as the MCP response, including fields
     // the SDK drops when decoding web-only annotations.
     ipc::encode(&value, CATALOG_LIMIT)?;
-    let Value::Array(definitions) = value else {
-        return Err(BridgeError::InvalidMessage);
-    };
+    let Registration {
+        tools: definitions,
+        instructions,
+        profiles,
+    } = serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
+    let profiles = ProfileTable::registered(&profiles);
+    // Invalid text falls back to the compiled instructions instead of refusing the tools.
+    let instructions = instructions
+        .as_str()
+        .filter(|text| crate::state::valid_instructions(text))
+        .map(str::to_owned);
     if definitions.is_empty() {
         return Err(BridgeError::InvalidMessage);
     }
@@ -793,6 +883,8 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
             .map(|packet| ipc::catalog_revision(packet)),
         packets,
         policies,
+        profiles,
+        instructions,
     })
 }
 
@@ -860,7 +952,10 @@ fn mark_delivered(
         return false;
     };
     // A proxy waits and names the client as the tool it calls would.
-    let proxy = PROXIES.contains(&call.name.as_str());
+    let proxy = catalog
+        .policies
+        .get(call.name.as_str())
+        .is_some_and(|policy| policy.proxy);
     let target = if proxy {
         call.arguments["tool"].as_str().unwrap_or_default()
     } else {
@@ -1059,33 +1154,47 @@ fn current_catalog_revision(
     launch: Option<Profile>,
 ) -> Result<u64, RemoteError> {
     let state = state.lock().map_err(|_| RemoteError::State)?;
+    // The view reads the registered table, so take it before holding the renderer state.
+    let view = state.view(client, launch);
     let current = state.renderer.0.borrow();
     if current.reload_from.is_some() || !current.is_ready() {
         return Err(RemoteError::Disconnected);
     }
     let catalog = current.catalog.as_ref().ok_or(RemoteError::Disconnected)?;
-    Ok(catalog.revisions[state.view(client, launch)])
+    Ok(catalog.revisions[view])
 }
 
 /// The current catalog for the AI app named `client`: its profile's tools, with the chat-only tools when its owner lets
 /// it confirm in chat.
 async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<Profile>) -> Reply {
-    let (mut renderer, view) = {
-        let mut state = state.lock().map_err(|_| RemoteError::State)?;
-        if let Some(name) = client.map(sanitize_client_name) {
-            let automatic = automatic_profile(Some(&name), launch);
-            state.automatic.insert(name, automatic);
+    let mut renderer = state
+        .lock()
+        .map_err(|_| RemoteError::State)?
+        .renderer
+        .0
+        .subscribe();
+    {
+        let ready = renderer
+            .wait_for(|current| current.reload_from.is_some() || current.is_ready())
+            .await
+            .map_err(|_| RemoteError::Disconnected)?;
+        if ready.reload_from.is_some() {
+            return Err(RemoteError::Reloading);
         }
-        (state.renderer.0.subscribe(), state.view(client, launch))
-    };
-    let ready = renderer
-        .wait_for(|current| current.reload_from.is_some() || current.is_ready())
-        .await
-        .map_err(|_| RemoteError::Disconnected)?;
-    if ready.reload_from.is_some() {
+    }
+    // The registered table decides Automatic, so resolve the profile only once a catalog is in.
+    let mut state = state.lock().map_err(|_| RemoteError::State)?;
+    // A reload may have begun between the wait and the lock.
+    if state.renderer.0.borrow().reload_from.is_some() {
         return Err(RemoteError::Reloading);
     }
-    ready
+    if let Some(name) = client.map(sanitize_client_name) {
+        let automatic = state.automatic_profile(Some(&name), launch);
+        state.automatic.insert(name, automatic);
+    }
+    let view = state.view(client, launch);
+    let current = state.renderer.0.borrow();
+    current
         .catalog
         .as_ref()
         .map(|catalog| catalog.packets[view].clone())
@@ -1369,6 +1478,17 @@ mod tests {
     use std::task::{Context, Waker};
     use tokio::io::{DuplexStream, duplex};
 
+    /// A registration of these tool definitions with the compiled profile table.
+    fn registration(definitions: Value) -> Value {
+        json!({
+            "tools": definitions,
+            "profiles": {
+                "apps": [["visual studio code", "compact"], ["vscode", "compact"], ["windsurf", "compact"], ["opencode", "compact"]],
+                "default": "full"
+            }
+        })
+    }
+
     fn test_call(session: String) -> Call {
         Call {
             id: uuid::Uuid::new_v4().to_string(),
@@ -1448,6 +1568,7 @@ mod tests {
             controls: outgoing.cancellations.clone(),
             revocation,
             consent_update: Mutex::new(()),
+            instructions: None,
         };
         let peers = TestPeers {
             outgoing,
@@ -1465,9 +1586,9 @@ mod tests {
             .renderer_ready(
                 0,
                 RENDERER_ABI,
-                Some(
+                Some(registration(
                     json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
-                ),
+                )),
             )
             .unwrap();
         let session = uuid::Uuid::new_v4().to_string();
@@ -1591,9 +1712,9 @@ mod tests {
             .renderer_ready(
                 0,
                 RENDERER_ABI,
-                Some(
+                Some(registration(
                     json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
-                ),
+                )),
             )
             .unwrap();
         broker
@@ -1630,14 +1751,14 @@ mod tests {
             .renderer_ready(
                 0,
                 RENDERER_ABI,
-                Some(json!([
+                Some(registration(json!([
                     { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
                     {
                         "name": "confirm_request",
                         "inputSchema": { "type": "object" },
                         "annotations": { "desktop": { "chatConfirm": true } }
                     }
-                ])),
+                ]))),
             )
             .unwrap();
         // Discovery waits for a live poll.
@@ -1684,11 +1805,11 @@ mod tests {
             .renderer_ready(
                 0,
                 RENDERER_ABI,
-                Some(json!([{
+                Some(registration(json!([{
                     "name": "pixeldoll_overview",
                     "title": "Updated overview",
                     "inputSchema": { "type": "object" }
-                }])),
+                }]))),
             )
             .unwrap();
         assert_ne!(
@@ -1701,7 +1822,7 @@ mod tests {
     fn each_profile_lists_its_tools_never_a_proxy_beside_its_targets_and_no_alias() {
         let catalog = catalog_packet(
             RENDERER_ABI,
-            json!([
+            registration(json!([
                 { "name": "pixeldoll_overview", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "list": "both" } } },
                 { "name": "edit_slot", "inputSchema": { "type": "object" } },
@@ -1711,7 +1832,7 @@ mod tests {
                   "annotations": { "desktop": { "chatConfirm": true, "list": "both" } } },
                 { "name": "manage_or_delete_cloud_copy", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "timeout": "interactive", "clientName": true, "list": "none" } } }
-            ]),
+            ])),
         )
         .unwrap();
         // An alias is listed nowhere, but its calls still wait for the user and name the AI app.
@@ -1772,28 +1893,178 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_proxy_waits_and_names_the_client_as_its_target_would() {
+    async fn the_registered_table_and_default_decide_automatic_under_settings_and_the_launch() {
+        let (broker, _peers) = test_broker();
+        let profile = |client, launch| broker.state.lock().unwrap().profile(client, launch);
+        // Before Studio registers, the compiled table applies.
+        assert_eq!(profile(Some("opencode"), None), Profile::Compact);
+        assert_eq!(profile(Some("Claude Code"), None), Profile::Full);
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!({
+                    "tools": [{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }],
+                    "instructions": "Registered.",
+                    "profiles": { "apps": [["Acme", "full"]], "default": "compact" }
+                })),
+            )
+            .unwrap();
+        assert_eq!(profile(Some("Acme IDE"), None), Profile::Full);
+        assert_eq!(profile(Some("Claude Code"), None), Profile::Compact);
+        assert_eq!(profile(None, None), Profile::Compact);
+        // The site's table replaces the compiled one: OpenCode now gets the site's default.
+        assert_eq!(profile(Some("opencode"), None), Profile::Compact);
+        assert_eq!(profile(Some("Visual Studio Code"), None), Profile::Compact);
+        assert_eq!(
+            profile(Some("Claude Code"), Some(Profile::Full)),
+            Profile::Full
+        );
+        broker.set_profiles([("Acme IDE".to_owned(), Profile::Compact)]);
+        assert_eq!(
+            profile(Some("Acme IDE"), Some(Profile::Full)),
+            Profile::Compact
+        );
+        // Settings names what Automatic chose from the registered table, not the Settings choice.
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.polling = true);
+        ready_catalog(&broker.state, Some("Acme IDE"), None)
+            .await
+            .unwrap();
+        assert_eq!(broker.automatic_profile("Acme IDE"), Some(Profile::Full));
+    }
+
+    #[test]
+    fn a_newer_registration_keeps_its_tools_and_skips_what_this_binary_cannot_use() {
+        let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]);
+        let with = |profiles: Value, instructions: Value| {
+            catalog_packet(
+                RENDERER_ABI,
+                json!({
+                    "tools": tools,
+                    "instructions": instructions,
+                    "profiles": profiles,
+                    "futureField": true
+                }),
+            )
+            .unwrap()
+        };
+        let long = "x".repeat(81);
+        let table = with(
+            json!({
+                "apps": [
+                    ["Acme", "compact"], ["beta", "huge"], ["", "full"], [long, "full"],
+                    ["gamma"], "delta", ["Omega", "full"]
+                ],
+                "default": "compact",
+                "futureTable": 1
+            }),
+            Value::Null,
+        )
+        .profiles;
+        assert_eq!(
+            table,
+            ProfileTable {
+                apps: vec![
+                    ("acme".into(), Profile::Compact),
+                    ("omega".into(), Profile::Full)
+                ],
+                default: Profile::Compact
+            }
+        );
+        let many = with(
+            json!({
+                "apps": vec![json!(["acme", "full"]); PROFILE_TABLE_LIMIT + 1],
+                "default": "full"
+            }),
+            Value::Null,
+        );
+        assert_eq!(many.profiles.apps.len(), PROFILE_TABLE_LIMIT);
+        // Without a usable default the table falls back to the compiled one.
+        for profiles in [
+            json!({ "apps": [["acme", "full"]], "default": "auto" }),
+            json!({ "apps": [["acme", "full"]] }),
+            json!("compact"),
+            Value::Null,
+        ] {
+            assert_eq!(
+                with(profiles, Value::Null).profiles,
+                ProfileTable::compiled()
+            );
+        }
+        let table = json!({ "apps": [], "default": "full" });
+        assert_eq!(
+            with(table.clone(), json!("Start here."))
+                .instructions
+                .as_deref(),
+            Some("Start here.")
+        );
+        for invalid in [
+            json!("x".repeat(4096)),
+            json!("  "),
+            json!("Bell\u{7}"),
+            json!(7),
+        ] {
+            assert_eq!(with(table.clone(), invalid).instructions, None);
+        }
+        // Only the tools can refuse a registration.
+        assert!(matches!(
+            catalog_packet(RENDERER_ABI, json!({ "profiles": table })),
+            Err(BridgeError::InvalidMessage)
+        ));
+        assert!(matches!(
+            catalog_packet(RENDERER_ABI, tools.clone()),
+            Err(BridgeError::InvalidMessage)
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_proxy_marked_in_the_catalog_waits_and_names_the_client_as_its_target_would() {
         let (broker, peers) = test_broker();
         broker
             .renderer_ready(
                 0,
                 RENDERER_ABI,
-                Some(json!([
+                Some(registration(json!([
                     { "name": "export_item", "inputSchema": { "type": "object" },
                       "annotations": { "desktop": { "timeout": "pickerDelivery", "clientName": true } } },
+                    { "name": "fixture_proxy", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": "compact", "proxy": true } } },
+                    // A name the compiled binary once treated as a proxy is a plain tool unless the catalog marks it.
                     { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
                       "annotations": { "desktop": { "list": "compact" } } }
-                ])),
+                ]))),
             )
             .unwrap();
         let session = uuid::Uuid::new_v4().to_string();
         let (lease, _stream, _task) = peers.open(&session).await;
-        for (arguments, expected) in [
-            (json!({ "delivery": "picker" }), MAX_CALL_TIMEOUT),
-            (json!({ "delivery": "folder" }), STANDARD_CALL_TIMEOUT),
+        for (name, arguments, expected, named) in [
+            (
+                "fixture_proxy",
+                json!({ "delivery": "picker" }),
+                MAX_CALL_TIMEOUT,
+                true,
+            ),
+            (
+                "fixture_proxy",
+                json!({ "delivery": "folder" }),
+                STANDARD_CALL_TIMEOUT,
+                true,
+            ),
+            (
+                "pixeldoll_change",
+                json!({ "delivery": "picker" }),
+                STANDARD_CALL_TIMEOUT,
+                false,
+            ),
         ] {
             let mut call = test_call(session.clone());
-            call.name = "pixeldoll_change".into();
+            call.name = name.into();
             call.arguments = json!({ "tool": "export_item", "arguments": arguments });
             call.reported_client_name = Some("Fixture".into());
             call.input = Some(CallInput {
@@ -1817,7 +2088,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{error:?}"));
             assert!(mark_delivered(&broker.state, &mut call, 0, 0));
             assert_eq!(deadline.await.unwrap(), expected);
-            assert_eq!(call.client_name.as_deref(), Some("Fixture"));
+            assert_eq!(call.client_name.as_deref(), named.then_some("Fixture"));
             assert_eq!(call.input.unwrap().profile, Some(Profile::Compact));
         }
     }
@@ -1838,7 +2109,8 @@ mod tests {
     #[tokio::test]
     async fn site_reload_fences_calls_until_the_next_renderer_registers() {
         let (broker, peers) = test_broker();
-        let definitions = json!([{ "name": "inspect", "inputSchema": { "type": "object" } }]);
+        let definitions =
+            registration(json!([{ "name": "inspect", "inputSchema": { "type": "object" } }]));
         broker
             .renderer_ready(0, RENDERER_ABI, Some(definitions.clone()))
             .unwrap();
@@ -2015,11 +2287,11 @@ mod tests {
                         .await
                         .is_err()
                 );
-                let catalog = json!([{
+                let catalog = registration(json!([{
                     "name": name,
                     "inputSchema": {"type": "object", "properties": {"facing": {"type": "string"}}},
                     "annotations": {"consequentialHint": true}
-                }]);
+                }]));
                 assert!(matches!(
                     broker.renderer_ready(generation, 1, Some(catalog.clone())),
                     Err(BridgeError::Incompatible)
@@ -2072,7 +2344,8 @@ mod tests {
     #[tokio::test]
     async fn renderer_catalog_requires_live_polls_and_recovers_after_an_interruption() {
         let (broker, peers) = test_broker();
-        let catalog = json!([{"name": "overview", "inputSchema": {"type": "object"}}]);
+        let catalog =
+            registration(json!([{"name": "overview", "inputSchema": {"type": "object"}}]));
         let cx = &mut Context::from_waker(Waker::noop());
         let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None, None));
         broker
@@ -2139,8 +2412,11 @@ mod tests {
             "/../../app/src/studio/automation/catalog.json"
         ))
         .unwrap();
-        let catalog =
-            catalog_packet(RENDERER_ABI, serde_json::from_str(&baseline).unwrap()).unwrap();
+        let catalog = catalog_packet(
+            RENDERER_ABI,
+            registration(serde_json::from_str(&baseline).unwrap()),
+        )
+        .unwrap();
         let packet: Response = serde_json::from_slice(&catalog.packets[0]).unwrap();
         let Response::Catalog(tools) = packet else {
             panic!("expected catalog")
@@ -2165,13 +2441,13 @@ mod tests {
         assert!(matches!(
             catalog_packet(
                 RENDERER_ABI,
-                json!([{"unknown": "x".repeat(CATALOG_LIMIT)}])
+                registration(json!([{"unknown": "x".repeat(CATALOG_LIMIT)}]))
             ),
             Err(BridgeError::TooLarge)
         ));
         let tool = json!({"name": "duplicate", "inputSchema": {"type": "object"}});
         assert!(matches!(
-            catalog_packet(RENDERER_ABI, json!([tool, tool])),
+            catalog_packet(RENDERER_ABI, registration(json!([tool, tool]))),
             Err(BridgeError::InvalidMessage)
         ));
         for metadata in [
@@ -2182,11 +2458,11 @@ mod tests {
             assert!(matches!(
                 catalog_packet(
                     RENDERER_ABI,
-                    json!([{
+                    registration(json!([{
                         "name": "fixture",
                         "inputSchema": {"type": "object"},
                         "annotations": {"desktop": metadata},
-                    }])
+                    }]))
                 ),
                 Err(BridgeError::InvalidMessage)
             ));
@@ -2196,7 +2472,7 @@ mod tests {
     #[tokio::test]
     async fn tool_policy_is_bound_to_the_negotiated_renderer_and_hidden_from_discovery() {
         let (broker, peers) = test_broker();
-        let definitions = json!([{
+        let definitions = registration(json!([{
             "name": "hosted_tool",
             "inputSchema": {"type": "object"},
             "annotations": {
@@ -2211,7 +2487,7 @@ mod tests {
             "annotations": {
                 "desktop": {"timeout": "futureClass"},
             },
-        }]);
+        }]));
         broker
             .renderer_ready(0, RENDERER_ABI, Some(definitions.clone()))
             .unwrap();
@@ -2286,6 +2562,8 @@ mod tests {
                 packets: Default::default(),
                 revisions: [0; 4],
                 policies: HashMap::new(),
+                profiles: ProfileTable::compiled(),
+                instructions: None,
             }),
             ..RendererState::default()
         });

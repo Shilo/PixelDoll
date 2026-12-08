@@ -57,8 +57,8 @@ try {
 						switch (command) {
 							case 'desktop_build':
 								return Promise.resolve({
-									rendererAbiMin: 2,
-									rendererAbiMax: 2,
+									rendererAbiMin: 3,
+									rendererAbiMax: 3,
 									rendererGeneration: '1'
 								});
 							case 'desktop_next':
@@ -73,13 +73,14 @@ try {
 			};
 		});
 		await studio.goto(`${origin}/`);
-		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.length > 0);
+		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.tools?.length > 0);
 		const poll = await studio.evaluate(() => window.desktopSmokePoll);
-		assert.equal(poll.abi, 2);
+		assert.equal(poll.abi, 3);
 		assert.equal(poll.rendererGeneration, '1');
-		assert(poll.catalog.some(({ name }) => name === 'render_frames'));
+		assert(poll.catalog.tools.some(({ name }) => name === 'render_frames'));
 		assert.equal(
-			poll.catalog.find(({ name }) => name === 'request_budget')?.annotations.desktop?.clientName,
+			poll.catalog.tools.find(({ name }) => name === 'request_budget')?.annotations.desktop
+				?.clientName,
 			true
 		);
 
@@ -113,13 +114,13 @@ try {
 		await studio.reload();
 		await studio.waitForFunction(studioMounted);
 		await studio.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.length > 0);
+		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.tools?.length > 0);
 
 		// Offline: the warmed desktop graph must still mount and start the dispatcher.
 		await context.setOffline(true);
 		await studio.reload();
 		await studio.waitForFunction(studioMounted);
-		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.length > 0);
+		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.tools?.length > 0);
 
 		// A separate desktop library brings browser characters over through Cloud Sync, offered in Add character.
 		await studio.getByRole('button', { name: 'Add character', exact: true }).first().click();

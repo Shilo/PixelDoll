@@ -716,6 +716,9 @@ test('moving actions require the selected walk and same-facing grounded locomoti
 	expect(liveActionFallback(true, false, false, walk, east, 'walk')).toBe('airborne');
 	expect(liveActionFallback(true, true, true, walk, east, 'walk')).toBe('mounted');
 	expect(liveActionFallback(true, true, false, walk, east, 'run')).toBe('not-walking');
+	expect(liveActionFallback(true, true, false, walk, east, 'walk', true), 'a held pose').toBe(
+		'held'
+	);
 });
 
 test('an attack facing away from the travel walks backward under it', () => {

@@ -76,7 +76,7 @@ pub fn set_enabled(enabled: bool) -> Result<(), BridgeError> {
     set_enabled_at(&state_directory()?, enabled)
 }
 
-fn set_enabled_at(directory: &Path, enabled: bool) -> Result<(), BridgeError> {
+pub(crate) fn set_enabled_at(directory: &Path, enabled: bool) -> Result<(), BridgeError> {
     if !enabled {
         if !platform::private_directory_exists(directory).map_err(|_| BridgeError::State)? {
             return Ok(());
@@ -120,6 +120,94 @@ mod tests {
         assert!(!is_enabled_at(&directory).unwrap());
         fs::remove_dir(&directory).unwrap();
     }
+    #[test]
+    fn registered_instructions_are_kept_and_invalid_ones_fall_back() {
+        let directory =
+            std::env::temp_dir().join(format!("pixeldoll-mcp-unit-{}", uuid::Uuid::new_v4()));
+        // Nothing is stored before AI access creates the private directory.
+        store_instructions(&directory, Some("Start with pixeldoll_overview.")).unwrap();
+        assert!(!directory.exists());
+        set_enabled_at(&directory, true).unwrap();
+        assert_eq!(stored_instructions(&directory), None);
+        store_instructions(&directory, Some("  Start with pixeldoll_overview.\n")).unwrap();
+        assert_eq!(
+            stored_instructions(&directory).as_deref(),
+            Some("Start with pixeldoll_overview.")
+        );
+        for invalid in [
+            "x".repeat(INSTRUCTIONS_LIMIT + 1),
+            " \n ".into(),
+            "Start\u{7}here".into(),
+        ] {
+            store_instructions(&directory, Some("Kept")).unwrap();
+            store_instructions(&directory, Some(&invalid)).unwrap();
+            assert_eq!(stored_instructions(&directory), None, "{invalid:?}");
+        }
+        store_instructions(&directory, Some("Kept")).unwrap();
+        store_instructions(&directory, None).unwrap();
+        assert_eq!(stored_instructions(&directory), None);
+        // A copy edited on disk past the limit is ignored too.
+        fs::write(
+            directory.join(INSTRUCTIONS),
+            "x".repeat(INSTRUCTIONS_LIMIT + 1),
+        )
+        .unwrap();
+        assert_eq!(stored_instructions(&directory), None);
+        fs::remove_dir_all(&directory).unwrap();
+    }
+}
+
+const INSTRUCTIONS: &str = "instructions.md";
+/// The most server instructions a renderer may register; the compiled copy holds to the same size.
+pub(crate) const INSTRUCTIONS_LIMIT: usize = 2048;
+
+/// Instructions an AI app may receive: plain text within the limit, with only line breaks and tabs as control characters.
+pub(crate) fn valid_instructions(text: &str) -> bool {
+    text.len() <= INSTRUCTIONS_LIMIT
+        && !text.trim().is_empty()
+        && !text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+}
+
+/// Keeps the instructions Studio registered for the companion's next `initialize`. Text that is absent or invalid
+/// removes the copy, so the companion falls back to its compiled instructions. A directory that does not exist yet
+/// (AI access never turned on) stores nothing.
+pub(crate) fn store_instructions(directory: &Path, text: Option<&str>) -> io::Result<()> {
+    if !platform::private_directory_exists(directory)? {
+        return Ok(());
+    }
+    let path = directory.join(INSTRUCTIONS);
+    let Some(text) = text.filter(|text| valid_instructions(text)) else {
+        return match fs::remove_file(&path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    };
+    let temporary = directory.join(format!("instructions-{}.tmp", uuid::Uuid::new_v4()));
+    let result = (|| {
+        use std::io::Write;
+        let mut file = create_new(&temporary)?;
+        file.write_all(text.trim().as_bytes())?;
+        drop(file);
+        fs::rename(&temporary, &path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+/// The instructions Studio last registered, if a valid copy is stored. Reads one small local file, so `initialize`
+/// never waits for Studio.
+pub(crate) fn stored_instructions(directory: &Path) -> Option<String> {
+    let path = directory.join(INSTRUCTIONS);
+    let metadata = fs::symlink_metadata(&path).ok()?;
+    if !platform::plain_file(&metadata) || metadata.len() > INSTRUCTIONS_LIMIT as u64 {
+        return None;
+    }
+    let text = fs::read_to_string(path).ok()?;
+    valid_instructions(&text).then(|| text.trim().to_owned())
 }
 
 pub(crate) fn log_error(error: &BridgeError) {

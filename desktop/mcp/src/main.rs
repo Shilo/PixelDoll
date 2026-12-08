@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
-/// `--profile full|compact` (or `--profile=compact`): which tools this AI app lists. Install snippets write it for
-/// clients that load every tool up front.
+/// `--profile full|compact` (or `--profile=compact`): which tools this AI app lists. A manual override: setup writes
+/// none, so Studio's registered table decides by the app's reported name.
 fn launch_profile() -> Result<Option<pixeldoll_mcp::Profile>, String> {
     let mut args = std::env::args().skip(1);
     let mut profile = None;

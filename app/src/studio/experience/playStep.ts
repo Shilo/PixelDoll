@@ -77,8 +77,6 @@ export interface AttackLegs extends AttackLower {
 	/** The walking facing; the legs follow its clock while it lasts. */
 	travel: Presentation['direction'];
 	backward: boolean;
-	/** The whole body walks (an attack made from the walk), with no attack layered above. */
-	whole: boolean;
 }
 
 export interface PlayFrame {
@@ -248,7 +246,7 @@ export class PlayStep {
 				flying && !flight ? 0 : livePlaybackDelta(gait, velocity, dt, travelRate, roles.walk[0])
 			);
 		}
-		let cell = actionCell ?? this.clock?.cell ?? p.cell;
+		const cell = actionCell ?? this.clock?.cell ?? p.cell;
 		const clock = this.clock;
 		if (this.#layered !== actions.attack) {
 			this.#layered = actions.attack;
@@ -266,15 +264,13 @@ export class PlayStep {
 						)
 					: 'no-action';
 			// Attacking away from the travel walks backward under the swing (actionGait). An attack made from the
-			// walk's own frames has no upper body to layer: backing away, the whole body walks backward instead.
-			let gait = !fallback && clock && p.direction ? actionGait(a, loco, p.direction) : null;
-			if (swing?.derived && !gait?.backward) gait = null;
-			this.attackFallback = fallback ?? (swing?.derived ? 'derived' : gait ? '' : 'direction');
+			// walk's own frames splits the same way: its upper body swings at the attack's pace over the walking legs.
+			const gait = !fallback && clock && p.direction ? actionGait(a, loco, p.direction) : null;
+			this.attackFallback = fallback ?? (gait ? '' : 'direction');
 			this.#lower =
 				gait && clock
 					? {
 							...gait,
-							whole: !!swing?.derived,
 							travel: loco.direction,
 							cell: gaitCell(gait.pose, clock, gait.backward),
 							waist: scene.layering.waist
@@ -290,11 +286,7 @@ export class PlayStep {
 			clock
 		)
 			legs.cell = gaitCell(legs.pose, clock, legs.backward);
-		if (legs?.whole) {
-			p = legs.pose;
-			cell = legs.cell;
-		}
-		const lower = legs?.whole ? undefined : legs;
+		const lower = legs;
 		this.previous = loco;
 		return {
 			loco,
@@ -315,7 +307,7 @@ export class PlayStep {
 
 	/** After the frame is drawn with `lower`: an attack the art could not layer plays whole. */
 	rendered(result: Pick<RenderedPresentation, 'attackLayered' | 'attackFallback'>) {
-		if (!this.#lower || this.#lower.whole || result.attackLayered) return;
+		if (!this.#lower || result.attackLayered) return;
 		this.attackFallback = result.attackFallback ?? '';
 		// Fitting may differ on only one sampled cell. Try layering again on the next pair.
 		if (this.attackFallback !== 'fitting') this.#lower = undefined;

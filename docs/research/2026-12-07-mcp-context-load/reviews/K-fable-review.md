@@ -593,3 +593,20 @@ After the loop closed I checked CI and found the `build` job red on about 25 run
 - Cause 2: the browser smoke test had never run, because the unit tests failed before it. It was out of date with the batch changes and is updated with no assertion dropped.
 
 Read: both diffs and the CI run. Run 47996141883 at `d4e2a59b2` is green: build and all 16 end-to-end shards. Closed.
+
+### Before the first installer: instructions and tool-list defaults from the site (`6b0a055af`, `92157dd5b`, `3bb48f04e`)
+
+The owner asked what to change in the binaries before the first public installer, so that later changes ship with a site deploy. Two things were compiled in and likely to change: the server instructions text, and which AI apps get the short tool list.
+
+What was built, on main: Studio registers the instructions, a table of app names with a default, and a mark on each proxy tool, together with its catalog. The shell keeps the last valid instructions on disk, and the companion answers `initialize` from that file without waiting for Studio. Setup no longer writes `--profile`, so the table decides for OpenCode and VS Code too. The renderer ABI is 3.
+
+Its reported checks: `npm run check`, unit tests, `cargo test` for the companion and registration, `cargo check` for the shell. Read: all three diffs. I ran nothing.
+
+- J1, fixed: the first version refused the whole registration on an unknown field, an unknown profile name or an oversized table, so a later site deploy could have emptied the tool list of every installed binary. Unknown fields are now ignored, unusable entries skipped, and a table without a usable default falls back to the compiled one. Only invalid tools refuse a registration. A unit test holds the site's table to the binary's limits.
+- J2, settled: the compiled table is that fallback.
+- J3, fixed: a reload that begins while discovery resolves its profile answers "reloading" again.
+- J4, accepted as environment: `npm run test:mcp` fails on the main checkout at the rename of a granted folder. A lock monitor named the holder: the owner's editor was watching files under `desktop/target`. The process exit timeouts in the same test also occur without the change. CI's Windows job decides after the push.
+- For the owner: after deploy, a desktop build made before this change (ABI 2) stops connecting until it is rebuilt.
+- One incident: a unit test overwrote the real `last-error.log` once. The test path no longer writes there.
+
+Outcome: accepted. Not pushed; the push waits for the owner.

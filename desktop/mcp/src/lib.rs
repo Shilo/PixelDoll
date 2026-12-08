@@ -32,8 +32,8 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
 }
 
 /// Version of the desktop webview's dispatcher commands and payloads.
-pub const RENDERER_ABI: u32 = 2;
-pub const RENDERER_ABI_MIN: u32 = 2;
+pub const RENDERER_ABI: u32 = 3;
+pub const RENDERER_ABI_MIN: u32 = 3;
 
 #[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
