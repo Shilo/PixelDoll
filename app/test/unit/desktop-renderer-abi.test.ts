@@ -251,6 +251,8 @@ it('tells the method handlers when an AI app closes its connection', async () =>
 		startDesktop();
 		// A handler that keeps subscriptions per connection forgets them here: a closed connection unsubscribes nothing.
 		await vi.waitFor(() => expect(heard).toEqual(['s']));
+		// The poll goes on once every part of the app has cleared that connection.
+		await vi.waitFor(() => expect(polls).toBe(2));
 	} finally {
 		SESSION_CLOSED.splice(SESSION_CLOSED.indexOf(listener), 1);
 	}
