@@ -544,3 +544,15 @@ Live comparison of Compact against Full (same build, upfront, caps 40 per reques
 E2 is decided: OpenCode stays on Compact, on the DeepSeek result. I do not count the Haiku result as a pass of the kill criterion: the two differences are attributed to state left by earlier scenarios, which is plausible and unproven with one run per cell. It does not affect a default, since Claude Code stays on Full, and unknown clients stay on Full. E3 and E4 are closed: no wrong-proxy refusal, failed proxy call or unknown-tool error in any Compact run.
 
 Done line for PR #14: G1 to G7 fixed with their tests; check, unit tests and `test:mcp` green on a rebuilt app; the one live run from G6; the tool page regenerated; the Later items filed on the board. I then review that last diff only.
+
+### Closing review (`ef658a496`)
+
+Its reported checks: `npm run check` passes, unit tests pass, `test:mcp` 2 of 2 on an app rebuilt from this commit, and one live DeepSeek run of scenarios h and k on the full list (both passed). Read: the source, test and docs diff. I ran nothing.
+
+- G1 to G5 and G7 are fixed as asked, each with a test or, for G7, the corrected text.
+- G2 was real: a quote taken before an earlier identical start no longer counts as reviewed. Only a quote from a dry run that reported the earlier start does.
+- G6: in the live run the model moved two leftover previews to Trash once. I accept that as the owner's policy working: it tried to keep them first, the user had said they were unavailable and to finish, only the two items that blocked the work were moved, the move can be undone, and the model said so. The earlier run had moved nine unrelated items.
+- The tool page becomes a card (generate it from the catalog), since the page is untracked and has no generator.
+- Three small leftovers go on the tidy card: the Compact overview ignores per-connection options, the routing test does not check the mapped arguments against the old schemas, and the draft refusal could say which decisions are free.
+
+Outcome: the done line is met and the review loop is closed. Limits that stay on record: the live evidence for Compact is one run per cell with shared state, Haiku on Compact is not shown equal, and unknown clients stay on the full list.
