@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     io,
     pin::Pin,
     sync::{
@@ -16,9 +16,9 @@ use rmcp::{
         CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult,
         CancelledNotificationParam, ClientNotification, ClientRequest, ClientResult, ContentBlock,
         CustomResult, ElicitRequest, ElicitRequestParams, ElicitResult, ElicitationAction,
-        Implementation, InputRequest, InputRequiredResult, InputResponses, ListToolsResult,
-        PaginatedRequestParams, ProtocolVersion, RequestId, ResultType, ServerCapabilities,
-        ServerConfig, ServerRequest, ServerResult, SubscriptionFilter, Tool,
+        ErrorCode, Implementation, InputRequest, InputRequiredResult, InputResponses,
+        ListToolsResult, PaginatedRequestParams, ProtocolVersion, RequestId, ResultType,
+        ServerCapabilities, ServerConfig, ServerRequest, ServerResult, SubscriptionFilter, Tool,
     },
     service::{NotificationContext, PeerRequestOptions, RequestContext, SubscriptionContext},
     transport::async_rw::AsyncRwTransport,
@@ -108,11 +108,19 @@ struct Revisions {
 
 impl Revisions {
     async fn current(&self) -> Option<u64> {
+        // A unit test never reads the real broker.
         #[cfg(test)]
-        if let Some(fixture) = &self.fixture {
-            return Some(fixture.load(Ordering::Relaxed));
+        let fixture = Some(
+            self.fixture
+                .as_ref()
+                .map(|fixture| fixture.load(Ordering::Relaxed)),
+        );
+        #[cfg(not(test))]
+        let fixture: Option<Option<u64>> = None;
+        match fixture {
+            Some(revision) => revision,
+            None => ipc::live_catalog_revision(self.client.clone(), self.profile.clone()).await,
         }
-        ipc::live_catalog_revision(self.client.clone(), self.profile.clone()).await
     }
 
     /// Waits until the list differs from `revision`, which then holds the new one. Without a revision to compare, the
@@ -131,12 +139,86 @@ impl Revisions {
     }
 }
 
+/// What Studio registered about the server besides its tools and instructions, from the copy the shell keeps. The
+/// website decides it, so prompts, resources or a later protocol feature need a site deploy and no new installer.
+struct Registered {
+    capabilities: ServerCapabilities,
+    /// The protocol methods Studio answers itself. Each is passed to the page as the client sent it.
+    methods: HashSet<String>,
+}
+
+impl Registered {
+    fn tools_only() -> Self {
+        Self {
+            capabilities: ServerCapabilities::builder()
+                .enable_tools()
+                .enable_tool_list_changed()
+                .build(),
+            methods: HashSet::new(),
+        }
+    }
+
+    /// Reads only the local copy in `directory`, so a handshake never waits for or launches Studio.
+    fn stored(directory: Option<&std::path::Path>) -> Self {
+        let Some(stored) = directory.and_then(crate::state::stored_server) else {
+            return Self::tools_only();
+        };
+        let mut capabilities = stored["capabilities"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        // What this binary serves itself, and what it has no channel for.
+        capabilities.insert("tools".to_owned(), serde_json::json!({"listChanged": true}));
+        capabilities.remove("logging");
+        if let Some(resources) = capabilities
+            .get_mut("resources")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            resources.remove("subscribe");
+        }
+        if let Some(extensions) = capabilities
+            .get_mut("extensions")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            extensions.remove(rmcp::model::TASKS_EXTENSION_ID);
+        }
+        let Ok(capabilities) = serde_json::from_value(serde_json::Value::Object(capabilities))
+        else {
+            return Self::tools_only();
+        };
+        Self {
+            capabilities,
+            methods: stored["methods"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|method| method.as_str().map(str::to_owned))
+                .collect(),
+        }
+    }
+
+    fn announces_prompts(&self) -> bool {
+        self.capabilities
+            .prompts
+            .as_ref()
+            .is_some_and(|prompts| prompts.list_changed == Some(true))
+    }
+
+    fn announces_resources(&self) -> bool {
+        self.capabilities
+            .resources
+            .as_ref()
+            .is_some_and(|resources| resources.list_changed == Some(true))
+    }
+}
+
 struct PixelDoll {
     session: ipc::Session,
     /// From the launch argument (`--profile compact`), a manual override that outranks Studio's registered table. The
     /// owner's Settings choice for the app overrides it in the broker.
     profile: Option<Profile>,
     instructions: String,
+    registered: Registered,
     calls: Semaphore,
     watching_catalog: AtomicBool,
     /// The revision of the tool list this connection last received; zero before any.
@@ -160,6 +242,7 @@ impl PixelDoll {
             session: ipc::Session::new(closed),
             profile,
             instructions: INSTRUCTIONS.trim().to_owned(),
+            registered: Registered::tools_only(),
             calls: Semaphore::new(CALLS_PER_SESSION),
             watching_catalog: AtomicBool::new(false),
             listed_revision: AtomicU64::new(0),
@@ -220,14 +303,24 @@ impl PixelDoll {
         if self.watching_catalog.swap(true, Ordering::Relaxed) {
             return;
         }
-        let mut revision = Some(self.listed_revision.load(Ordering::Relaxed));
+        let mut revision =
+            Some(self.listed_revision.load(Ordering::Relaxed)).filter(|known| *known != 0);
         let mut closed = self.session.closed();
+        let prompts = self.registered.announces_prompts();
+        let resources = self.registered.announces_resources();
         tokio::spawn(async move {
             let watch = async {
                 loop {
                     revisions.changed(&mut revision).await;
                     if peer.notify_tool_list_changed().await.is_err() {
                         break;
+                    }
+                    // One revision covers everything Studio registers, so every list the server announces is told.
+                    if prompts {
+                        let _ = peer.notify_prompt_list_changed().await;
+                    }
+                    if resources {
+                        let _ = peer.notify_resource_list_changed().await;
                     }
                 }
             };
@@ -440,6 +533,112 @@ fn answers_of(responses: Option<InputResponses>) -> BTreeMap<String, ElicitAnswe
 }
 
 impl PixelDoll {
+    /// The method and params of a request Studio answers itself, if the registered copy names its method.
+    fn registered_method(&self, request: &ClientRequest) -> Option<(String, serde_json::Value)> {
+        if self.registered.methods.is_empty() {
+            return None;
+        }
+        let mut request = serde_json::to_value(request).ok()?;
+        let method = request.get("method")?.as_str()?.to_owned();
+        self.registered
+            .methods
+            .contains(&method)
+            .then(|| (method, request["params"].take()))
+    }
+
+    /// Passes a protocol method to Studio as the client sent it and returns Studio's answer as it wrote it: the page
+    /// replies `{ "result": {...} }` or `{ "error": { "code", "message", "data" } }`.
+    async fn forward(
+        &self,
+        method: String,
+        params: serde_json::Value,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ServerResult, ErrorData> {
+        let Ok(_permit) = self.calls.try_acquire() else {
+            return Err(ErrorData::internal_error(
+                BridgeError::Busy.to_string(),
+                None,
+            ));
+        };
+        let complete = uses_mrtr(&context);
+        let call = Call {
+            id: uuid::Uuid::new_v4().to_string(),
+            session: self.session.id.clone(),
+            client_name: None,
+            reported_client_name: context
+                .client_info()
+                .map(|client| sanitize_client_name(&client.name)),
+            name: String::new(),
+            method: Some(method.clone()),
+            arguments: serde_json::json!({
+                "params": params,
+                "protocolVersion": context.protocol_version().map(|version| version.as_str().to_owned()),
+            }),
+            // No questions; the broker fills in which AI app asks and the profile it lists.
+            input: Some(CallInput {
+                modes: Vec::new(),
+                client: None,
+                resume: None,
+                watch: None,
+                profile: self.profile.clone(),
+            }),
+        };
+        let reply = tokio::select! {
+            biased;
+            _ = context.ct.cancelled() => {
+                return Err(ErrorData::internal_error("The request was canceled.", None));
+            }
+            reply = self.send(call) => reply,
+        };
+        let mut reply = match reply {
+            Ok(reply) => reply,
+            // The page that is running does not answer this method: an older copy of the site, or a newer one that
+            // dropped it since this companion started.
+            Err(BridgeError::InvalidMessage) => {
+                return Err(ErrorData::new(ErrorCode::METHOD_NOT_FOUND, method, None));
+            }
+            Err(error) => {
+                crate::log_error(&error);
+                return Err(ErrorData::internal_error(error.to_string(), None));
+            }
+        };
+        if let Some(result) = reply
+            .get_mut("result")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            let mut result = std::mem::take(result);
+            // 2026-07-28 requires the discriminator on every result; a page need not know that.
+            if complete {
+                result
+                    .entry("resultType")
+                    .or_insert_with(|| "complete".into());
+            }
+            return Ok(ServerResult::CustomResult(CustomResult::new(
+                serde_json::Value::Object(result),
+            )));
+        }
+        let error = &reply["error"];
+        match (
+            error["code"]
+                .as_i64()
+                .and_then(|code| i32::try_from(code).ok()),
+            error["message"].as_str(),
+        ) {
+            (Some(code), Some(message)) => Err(ErrorData::new(
+                ErrorCode(code),
+                message.to_owned(),
+                error.get("data").filter(|data| !data.is_null()).cloned(),
+            )),
+            _ => {
+                crate::log_error(&BridgeError::InvalidMessage);
+                Err(ErrorData::internal_error(
+                    BridgeError::InvalidMessage.to_string(),
+                    None,
+                ))
+            }
+        }
+    }
+
     async fn catalog(
         &self,
         revisions: &Revisions,
@@ -459,20 +658,15 @@ impl PixelDoll {
 
 impl ServerHandler for PixelDoll {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(
-            ServerCapabilities::builder()
-                .enable_tools()
-                .enable_tool_list_changed()
-                .build(),
-        )
-        .with_server_info(
-            Implementation::new(
-                "pixeldoll",
-                option_env!("PIXELDOLL_DESKTOP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
+        ServerConfig::new(self.registered.capabilities.clone())
+            .with_server_info(
+                Implementation::new(
+                    "pixeldoll",
+                    option_env!("PIXELDOLL_DESKTOP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
+                )
+                .with_title("PixelDoll"),
             )
-            .with_title("PixelDoll"),
-        )
-        .with_instructions(self.instructions.as_str())
+            .with_instructions(self.instructions.as_str())
     }
 
     async fn list_tools(
@@ -485,13 +679,9 @@ impl ServerHandler for PixelDoll {
         };
         let revisions = self.revisions(&context);
         let tools = self.catalog(&revisions, &context).await?;
-        let packet =
-            ipc::encode(&ipc::Response::Catalog(tools), ipc::CATALOG_LIMIT).map_err(list_error)?;
+        // The broker's revision right after the list: it also covers what Studio registered besides tools.
         self.listed_revision
-            .store(ipc::catalog_revision(&packet), Ordering::Relaxed);
-        let Ok(ipc::Response::Catalog(tools)) = serde_json::from_slice(&packet) else {
-            return Err(list_error(BridgeError::InvalidMessage));
-        };
+            .store(revisions.current().await.unwrap_or(0), Ordering::Relaxed);
         if !uses_mrtr(&context) {
             self.watch_catalog(revisions, context.peer);
         }
@@ -502,8 +692,14 @@ impl ServerHandler for PixelDoll {
         &self,
         _requested: &SubscriptionFilter,
     ) -> Option<SubscriptionFilter> {
-        // Tool list changes are all this server announces. The SDK narrows this to what the client asked for.
-        Some(SubscriptionFilter::builder().tools_list_changed().build())
+        // The SDK narrows this to what the client asked for and to the capabilities Studio registered.
+        Some(
+            SubscriptionFilter::builder()
+                .tools_list_changed()
+                .prompts_list_changed()
+                .resources_list_changed()
+                .build(),
+        )
     }
 
     /// One `subscriptions/listen` request: tells the client each time its tool list changes, until the client cancels
@@ -519,11 +715,23 @@ impl ServerHandler for PixelDoll {
         let mut revision =
             Some(self.listed_revision.load(Ordering::Relaxed)).filter(|known| *known != 0);
         let mut closed = self.session.closed();
-        let wanted = context.accepted().tools_list_changed == Some(true);
+        let accepted = context.accepted().clone();
+        let sink = context.sink();
         let watch = async {
-            while wanted {
+            // One revision covers everything Studio registers, so every list this subscription asked for is told.
+            while accepted != SubscriptionFilter::new() {
                 revisions.changed(&mut revision).await;
-                if context.sink().notify_tool_list_changed().await.is_err() {
+                let mut open = true;
+                if accepted.tools_list_changed == Some(true) {
+                    open &= sink.notify_tool_list_changed().await.is_ok();
+                }
+                if accepted.prompts_list_changed == Some(true) {
+                    open &= sink.notify_prompt_list_changed().await.is_ok();
+                }
+                if accepted.resources_list_changed == Some(true) {
+                    open &= sink.notify_resource_list_changed().await.is_ok();
+                }
+                if !open {
                     break;
                 }
             }
@@ -554,6 +762,7 @@ impl ServerHandler for PixelDoll {
             client_name: None,
             reported_client_name,
             name: request.name.into_owned(),
+            method: None,
             arguments: serde_json::Value::Object(request.arguments.unwrap_or_default()),
             input: None,
         };
@@ -826,6 +1035,9 @@ impl Service<RoleServer> for Wire {
         request: ClientRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<ServerResult, ErrorData> {
+        if let Some((method, params)) = self.0.registered_method(&request) {
+            return self.0.forward(method, params, context).await;
+        }
         let listing =
             matches!(request, ClientRequest::ListToolsRequest(_)).then(|| context.id.clone());
         let result = Service::handle_request(&self.0, request, context).await;
@@ -1221,6 +1433,261 @@ mod tests {
             drop(write);
             drop(lines);
             let _ = server.await.unwrap();
+        })
+        .await
+        .unwrap();
+    }
+
+    fn registered(value: serde_json::Value) -> Registered {
+        let directory =
+            std::env::temp_dir().join(format!("pixeldoll-mcp-unit-{}", uuid::Uuid::new_v4()));
+        crate::state::set_enabled_at(&directory, true).unwrap();
+        crate::state::store_server(&directory, Some(&value.to_string())).unwrap();
+        let registered = Registered::stored(Some(&directory));
+        std::fs::remove_dir_all(&directory).unwrap();
+        registered
+    }
+
+    #[test]
+    fn the_registered_capabilities_keep_what_this_binary_serves_itself() {
+        let stored = registered(json!({
+            "capabilities": {
+                "tools": {"listChanged": false},
+                "prompts": {"listChanged": true},
+                "resources": {"subscribe": true, "listChanged": true},
+                "completions": {},
+                "logging": {},
+                "extensions": {
+                    "io.modelcontextprotocol/tasks": {},
+                    "io.modelcontextprotocol/skills": {}
+                },
+                "capabilityFromNextYear": {"x": 1}
+            },
+            "methods": ["prompts/list", 7, "skills/list"]
+        }));
+        assert_eq!(
+            serde_json::to_value(&stored.capabilities).unwrap(),
+            json!({
+                "tools": {"listChanged": true},
+                "prompts": {"listChanged": true},
+                "resources": {"listChanged": true},
+                "completions": {},
+                "extensions": {"io.modelcontextprotocol/skills": {}},
+                "capabilityFromNextYear": {"x": 1}
+            })
+        );
+        let mut methods: Vec<&str> = stored.methods.iter().map(String::as_str).collect();
+        methods.sort_unstable();
+        assert_eq!(methods, ["prompts/list", "skills/list"]);
+        assert!(stored.announces_prompts() && stored.announces_resources());
+
+        // Nothing kept, or a copy this binary cannot read: tools only.
+        for odd in [
+            json!({}),
+            json!({"capabilities": {"prompts": 7}}),
+            json!([]),
+        ] {
+            let stored = registered(odd);
+            assert_eq!(
+                serde_json::to_value(&stored.capabilities).unwrap(),
+                json!({"tools": {"listChanged": true}})
+            );
+        }
+        let none = Registered::stored(None);
+        assert!(none.methods.is_empty() && !none.announces_prompts());
+    }
+
+    #[tokio::test]
+    async fn a_registered_method_is_answered_by_studio_as_the_site_wrote_it() {
+        use tokio::io::AsyncBufReadExt;
+        let seen: Log = Default::default();
+        let log = seen.clone();
+        let studio: FixtureRenderer = std::sync::Arc::new(move |call: Call| {
+            let log = log.clone();
+            Box::pin(async move {
+                assert_eq!(call.name, "");
+                assert!(call.input.is_some_and(|input| input.modes.is_empty()));
+                let method = call.method.unwrap();
+                log.lock()
+                    .unwrap()
+                    .push(format!("{method} {}", call.arguments));
+                match method.as_str() {
+                    "prompts/list" => Ok(json!({"result": {
+                        "prompts": [{"name": "dress", "fieldFromNextYear": [1, 2]}],
+                        "fieldFromNextYear": {"a": 1}
+                    }})),
+                    "prompts/get" => Ok(json!({"error": {
+                        "code": -32602, "message": "Unknown prompt.", "data": {"name": "x"}
+                    }})),
+                    "methodFromNextYear" => Ok(json!({"result": {}})),
+                    // The page that is running no longer answers it.
+                    "skills/list" => Err(BridgeError::InvalidMessage),
+                    "resources/list" => Err(BridgeError::Reloading),
+                    // Not a reply to a method at all.
+                    _ => Ok(json!({"content": [], "isError": true})),
+                }
+            })
+        });
+        timeout(std::time::Duration::from_secs(5), async {
+            let (client, server) = duplex(MAX_STDIO_LINE);
+            let (read, write) = split(server);
+            let (_close, closed) = watch::channel(());
+            let mut handler = PixelDoll::new(closed, None);
+            handler.fixture_renderer = Some(studio.clone());
+            handler.fixture_catalog = Some(vec![json!({"name": "t", "inputSchema": {"type": "object"}})]);
+            let revision = std::sync::Arc::new(AtomicU64::new(1));
+            handler.fixture_revision = Some(revision.clone());
+            handler.catalog_check = std::time::Duration::from_millis(5);
+            handler.registered = registered(json!({
+                "capabilities": {"prompts": {"listChanged": true}},
+                "methods": ["prompts/list", "prompts/get", "methodFromNextYear", "skills/list",
+                    "resources/list", "completion/complete"]
+            }));
+            let server = tokio::spawn(async move {
+                Wire(handler)
+                    .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
+                    .await
+                    .unwrap()
+                    .waiting()
+                    .await
+            });
+            let (read, mut write) = split(client);
+            let mut lines = tokio::io::BufReader::new(read).lines();
+            let hello = exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "Raw Client", "version": "1"}
+                }}),
+            )
+            .await;
+            assert_eq!(
+                hello["result"]["capabilities"],
+                json!({"tools": {"listChanged": true}, "prompts": {"listChanged": true}})
+            );
+            exchange(
+                &mut lines,
+                &mut write,
+                json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            )
+            .await;
+            let mut ask = async |id: u32, method: &str, params: serde_json::Value| {
+                let mut request = json!({"jsonrpc": "2.0", "id": id, "method": method});
+                if !params.is_null() {
+                    request["params"] = params;
+                }
+                exchange(&mut lines, &mut write, request).await
+            };
+            // A method the SDK knows and one it does not both go to Studio, and its result returns unchanged.
+            let prompts = ask(2, "prompts/list", json!({"cursor": "c1"})).await;
+            assert_eq!(
+                prompts["result"],
+                json!({
+                    "prompts": [{"name": "dress", "fieldFromNextYear": [1, 2]}],
+                    "fieldFromNextYear": {"a": 1}
+                }),
+                "{prompts}"
+            );
+            assert_eq!(ask(3, "methodFromNextYear", json!({"x": [1]})).await["result"], json!({}));
+            // Studio's own protocol error keeps its code, message and data.
+            let unknown = ask(4, "prompts/get", json!({"name": "x"})).await;
+            assert_eq!(
+                unknown["error"],
+                json!({"code": -32602, "message": "Unknown prompt.", "data": {"name": "x"}})
+            );
+            // Not registered: this server does not have the method, and Studio is not asked.
+            assert_eq!(ask(5, "resources/templates/list", json!(null)).await["error"]["code"], -32601);
+            assert_eq!(ask(6, "anotherMethod", json!(null)).await["error"]["code"], -32601);
+            // Registered at this companion's start, gone from the page that is running now.
+            let gone = ask(7, "skills/list", json!(null)).await;
+            assert_eq!(gone["error"]["code"], -32601, "{gone}");
+            // A bridge failure and an unreadable reply are internal errors, never a result.
+            let reloading = ask(8, "resources/list", json!(null)).await;
+            assert_eq!(reloading["error"]["code"], -32603);
+            assert_eq!(reloading["error"]["message"], BridgeError::Reloading.to_string());
+            assert_eq!(
+                ask(9, "completion/complete", json!({"ref": {"type": "ref/prompt", "name": "x"},
+                    "argument": {"name": "a", "value": "b"}})).await["error"]["code"],
+                -32603
+            );
+            assert_eq!(
+                *seen.lock().unwrap(),
+                [
+                    r#"prompts/list {"params":{"cursor":"c1"},"protocolVersion":"2025-06-18"}"#,
+                    r#"methodFromNextYear {"params":{"x":[1]},"protocolVersion":"2025-06-18"}"#,
+                    r#"prompts/get {"params":{"name":"x"},"protocolVersion":"2025-06-18"}"#,
+                    r#"skills/list {"params":{},"protocolVersion":"2025-06-18"}"#,
+                    r#"resources/list {"params":{},"protocolVersion":"2025-06-18"}"#,
+                    r#"completion/complete {"params":{"argument":{"name":"a","value":"b"},"ref":{"name":"x","type":"ref/prompt"}},"protocolVersion":"2025-06-18"}"#,
+                ]
+            );
+            // One revision covers everything Studio registers: a change announces every list the server advertises.
+            ask(10, "tools/list", json!(null)).await;
+            revision.store(2, Ordering::Relaxed);
+            let mut notices = Vec::new();
+            for _ in 0..2 {
+                let notice: serde_json::Value =
+                    serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+                notices.push(notice["method"].as_str().unwrap().to_owned());
+            }
+            assert_eq!(
+                notices,
+                ["notifications/tools/list_changed", "notifications/prompts/list_changed"]
+            );
+            drop(write);
+            drop(lines);
+            let _ = server.await.unwrap();
+        })
+        .await
+        .unwrap();
+
+        // 2026-07-28: the official client reads Studio's list, and the result carries the discriminator a page need
+        // not know about.
+        timeout(std::time::Duration::from_secs(5), async {
+            let (client, server) = duplex(MAX_STDIO_LINE);
+            let (read, write) = split(server);
+            let (close, closed) = watch::channel(());
+            let mut handler = PixelDoll::new(closed, None);
+            handler.fixture_renderer = Some(std::sync::Arc::new(|call: Call| {
+                Box::pin(async move {
+                    assert_eq!(call.arguments["protocolVersion"], "2026-07-28");
+                    Ok(json!({"result": {
+                        "prompts": [{"name": "dress"}], "ttlMs": 1000, "cacheScope": "private"
+                    }}))
+                })
+            }));
+            handler.registered = registered(json!({
+                "capabilities": {"prompts": {}}, "methods": ["prompts/list"]
+            }));
+            let server = tokio::spawn(async move {
+                Wire(handler)
+                    .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
+                    .await
+                    .unwrap()
+                    .waiting()
+                    .await
+            });
+            let (read, write) = split(client);
+            let client = ClientConfig::default()
+                .with_protocol_version(ProtocolVersion::LATEST)
+                .serve_with_lifecycle(
+                    AsyncRwTransport::new_client(read, write),
+                    ClientLifecycleMode::Discover {
+                        preferred_versions: vec![ProtocolVersion::LATEST],
+                    },
+                )
+                .await
+                .unwrap();
+            assert!(client.peer_info().unwrap().capabilities.prompts.is_some());
+            let prompts = client.list_prompts(None).await.unwrap();
+            assert_eq!(prompts.prompts[0].name, "dress");
+            assert_eq!(prompts.result_type, Some(ResultType::COMPLETE));
+            assert_eq!(prompts.ttl_ms, Some(1000));
+            client.cancel().await.unwrap();
+            drop(close);
+            server.await.unwrap().unwrap();
         })
         .await
         .unwrap();
@@ -1959,7 +2426,9 @@ async fn serve(
     let transport =
         AsyncRwTransport::new_server(input, output).with_max_line_length(MAX_STDIO_LINE);
     let mut server = PixelDoll::new(closed, profile);
-    server.instructions = current_instructions(crate::state_directory().ok().as_deref());
+    let directory = crate::state_directory().ok();
+    server.instructions = current_instructions(directory.as_deref());
+    server.registered = Registered::stored(directory.as_deref());
     let service = Wire(server)
         .serve(Stdio::new(transport))
         .await

@@ -46,6 +46,10 @@ pub struct Call {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) reported_client_name: Option<String>,
     pub name: String,
+    /// A protocol method other than the tool methods, which Studio answers itself (`prompts/list` and the like). Then
+    /// `name` is empty and `arguments` hold the method's `params` and the client's `protocolVersion`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
     pub arguments: Value,
     /// Set only by the companion, for a client that can answer questions in its own UI (MCP elicitation).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -60,6 +64,7 @@ impl Call {
             client_name: None,
             reported_client_name: None,
             name: name.into(),
+            method: None,
             arguments: Value::Object(Default::default()),
             input: None,
         }
@@ -397,12 +402,14 @@ impl Broker {
         })
     }
 
-    /// Keeps the instructions Studio registered for the companion's next `initialize`. The private directory exists only
-    /// once AI access is on, so turning access on keeps them again.
-    fn keep_instructions(&self, instructions: Option<&str>) {
+    /// Keeps the instructions and the server part Studio registered for the companion's next start. The private
+    /// directory exists only once AI access is on, so turning access on keeps them again.
+    fn keep_instructions(&self, instructions: Option<&str>, server: Option<&str>) {
         if let Some(directory) = &self.instructions {
-            // The companion still has its compiled pointer, so a failed write only delays the text.
-            if crate::state::store_instructions(directory, instructions).is_err() {
+            // The companion still has its compiled pointer and its tools, so a failed write only delays the rest.
+            if crate::state::store_instructions(directory, instructions).is_err()
+                | crate::state::store_server(directory, server).is_err()
+            {
                 crate::log_error(&BridgeError::State);
             }
         }
@@ -414,13 +421,13 @@ impl Broker {
             Ok(state) => {
                 let renderer = state.renderer.0.borrow();
                 match renderer.catalog.as_ref() {
-                    Some(catalog) => catalog.instructions.clone(),
+                    Some(catalog) => (catalog.instructions.clone(), catalog.server.clone()),
                     None => return,
                 }
             }
             Err(_) => return,
         };
-        self.keep_instructions(registered.as_deref());
+        self.keep_instructions(registered.0.as_deref(), registered.1.as_deref());
     }
 
     pub fn set_enabled(&self, enabled: bool) -> Result<(), BridgeError> {
@@ -480,6 +487,7 @@ impl Broker {
             (_, Some(catalog)) => {
                 drop(current);
                 let instructions = catalog.instructions.clone();
+                let server = catalog.server.clone();
                 renderer.send_modify(|current| {
                     current.catalog = Some(catalog);
                     if !current
@@ -490,7 +498,7 @@ impl Broker {
                     }
                 });
                 drop(state);
-                self.keep_instructions(instructions.as_deref());
+                self.keep_instructions(instructions.as_deref(), server.as_deref());
                 Ok(())
             }
             _ => Err(BridgeError::InvalidMessage),
@@ -777,8 +785,80 @@ struct RendererCatalog {
     profiles: ProfileTable,
     /// The server instructions, or None to use the compiled copy.
     instructions: Option<String>,
+    /// The server's registered capabilities and methods as JSON text for the companion, or None for tools only.
+    server: Option<String>,
+    /// The protocol methods Studio answers itself. Only these are delivered.
+    methods: HashSet<String>,
     /// Tools whose policy this binary could not read: listed nowhere and never delivered.
     refused: HashSet<String>,
+}
+
+/// The protocol methods one registration may name.
+const METHOD_LIMIT: usize = 64;
+
+/// A method this binary answers or refuses itself, whatever Studio registers: the handshake, the tools (their list is
+/// filtered per AI app and their calls carry the spending rules) and what needs a channel the page does not have.
+fn shell_owned(method: &str) -> bool {
+    matches!(
+        method,
+        "initialize"
+            | "ping"
+            | "server/discover"
+            | "tools/list"
+            | "tools/call"
+            | "subscriptions/listen"
+            | "resources/subscribe"
+            | "resources/unsubscribe"
+            | "logging/setLevel"
+    ) || method.starts_with("notifications/")
+        || method.starts_with("tasks/")
+}
+
+/// What Studio registered about the server besides tools and instructions: the JSON text the companion reads at its
+/// next start, the methods Studio answers, and a number that changes when any of it (or the site's own `revision`)
+/// changes. Anything unreadable is left out, so the server offers tools only.
+fn server_part(
+    capabilities: &Value,
+    methods: &Value,
+    revision: &Value,
+) -> (Option<String>, HashSet<String>, u64) {
+    let mut names: Vec<&str> = methods
+        .as_array()
+        .map(|methods| {
+            methods
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|method| {
+                    (1..=128).contains(&method.len())
+                        && method.bytes().all(|byte| byte.is_ascii_graphic())
+                        && !shell_owned(method)
+                })
+                .take(METHOD_LIMIT)
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort_unstable();
+    names.dedup();
+    let text = (capabilities.is_object() || !names.is_empty())
+        .then(|| {
+            serde_json::json!({
+                "capabilities": if capabilities.is_object() { capabilities.clone() } else { serde_json::json!({}) },
+                "methods": names,
+            })
+            .to_string()
+        })
+        .filter(|text| text.len() <= crate::state::SERVER_LIMIT);
+    let methods: HashSet<String> = text
+        .iter()
+        .flat_map(|_| names.iter().map(|name| (*name).to_owned()))
+        .collect();
+    let fold = match (&text, revision) {
+        (None, Value::Null) => 0,
+        (text, revision) => ipc::catalog_revision(
+            format!("{}\n{revision}", text.as_deref().unwrap_or_default()).as_bytes(),
+        ),
+    };
+    (text, methods, fold)
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -951,6 +1031,14 @@ struct Registration {
     instructions: Value,
     #[serde(default)]
     profiles: Value,
+    /// The MCP capabilities Studio serves besides tools, and the protocol methods it answers itself.
+    #[serde(default)]
+    capabilities: Value,
+    #[serde(default)]
+    methods: Value,
+    /// Anything that changes when the answers to those methods change, so the companion announces it.
+    #[serde(default)]
+    revision: Value,
 }
 
 fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError> {
@@ -966,7 +1054,11 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         tools: definitions,
         instructions,
         profiles,
+        capabilities,
+        methods,
+        revision,
     } = serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
+    let (server, methods, server_revision) = server_part(&capabilities, &methods, &revision);
     let mut profiles = ProfileTable::registered(&profiles);
     // Invalid text falls back to the compiled instructions instead of refusing the tools.
     let instructions = instructions
@@ -1072,9 +1164,10 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     }
     Ok(RendererCatalog {
         abi,
+        // Folded in so the companion announces a change to the server part as it does a change to the tools.
         revisions: packets
             .iter()
-            .map(|packet| ipc::catalog_revision(packet))
+            .map(|packet| ipc::catalog_revision(packet) ^ server_revision)
             .collect(),
         names,
         packets,
@@ -1082,6 +1175,8 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         refused,
         profiles,
         instructions,
+        server,
+        methods,
     })
 }
 
@@ -1148,6 +1243,17 @@ fn mark_delivered(
     let Some(lease) = sessions.get_mut(&reply.session) else {
         return false;
     };
+    // A protocol method reaches Studio only while the page that is running registered it.
+    if call
+        .method
+        .as_ref()
+        .is_some_and(|method| !catalog.methods.contains(method))
+    {
+        if let Some(sender) = reply.sender.take() {
+            let _ = sender.send(Err(RemoteError::InvalidMessage));
+        }
+        return false;
+    }
     // A proxy waits and names the client as the tool it calls would.
     let proxy = catalog
         .policies
@@ -1565,7 +1671,8 @@ async fn wait_for_gui(
     }
     if uuid::Uuid::parse_str(&call.id).is_err()
         || uuid::Uuid::parse_str(&call.session).is_err()
-        || call.name.is_empty()
+        // A call names a tool or a protocol method, never both.
+        || call.name.is_empty() != call.method.is_some()
         || call.name.starts_with('$')
         || !call.arguments.is_object()
     {
@@ -1725,6 +1832,7 @@ mod tests {
             client_name: None,
             reported_client_name: None,
             name: "pixeldoll_overview".into(),
+            method: None,
             arguments: json!({}),
             input: None,
         }
@@ -2296,7 +2404,7 @@ mod tests {
             registration(json!([{ "name": "overview", "inputSchema": { "type": "object" } }]));
         catalog["instructions"] = json!("Registered by Studio.");
         broker
-            .renderer_ready(0, RENDERER_ABI, Some(catalog))
+            .renderer_ready(0, RENDERER_ABI, Some(catalog.clone()))
             .unwrap();
         // Studio registered before AI access existed, so its text was not kept.
         assert!(!directory.exists());
@@ -2307,7 +2415,181 @@ mod tests {
             crate::state::stored_instructions(&directory).as_deref(),
             Some("Registered by Studio.")
         );
+        // The server part is kept beside it, and a registration without one removes the copy.
+        assert_eq!(crate::state::stored_server(&directory), None);
+        let mut with_methods =
+            registration(json!([{ "name": "overview", "inputSchema": { "type": "object" } }]));
+        with_methods["instructions"] = json!("Registered by Studio.");
+        with_methods["capabilities"] = json!({ "prompts": { "listChanged": true } });
+        with_methods["methods"] = json!(["prompts/list", "prompts/get"]);
+        broker.renderer_loading(1);
+        broker
+            .renderer_ready(1, RENDERER_ABI, Some(with_methods))
+            .unwrap();
+        assert_eq!(
+            crate::state::stored_server(&directory),
+            Some(json!({
+                "capabilities": { "prompts": { "listChanged": true } },
+                "methods": ["prompts/get", "prompts/list"]
+            }))
+        );
+        broker.renderer_loading(2);
+        broker
+            .renderer_ready(2, RENDERER_ABI, Some(catalog))
+            .unwrap();
+        assert_eq!(crate::state::stored_server(&directory), None);
+        assert_eq!(
+            crate::state::stored_instructions(&directory).as_deref(),
+            Some("Registered by Studio.")
+        );
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn the_site_registers_the_capabilities_and_methods_studio_answers() {
+        let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]);
+        let with = |extra: Value| {
+            let mut value = registration(tools.clone());
+            for (key, field) in extra.as_object().unwrap() {
+                value[key] = field.clone();
+            }
+            catalog_packet(RENDERER_ABI, value).unwrap()
+        };
+        // Nothing registered: tools only, and the revision is the tool list's alone.
+        let plain = with(json!({}));
+        assert_eq!(plain.server, None);
+        assert!(plain.methods.is_empty());
+        assert_eq!(plain.revisions[0], ipc::catalog_revision(&plain.packets[0]));
+
+        let registered = with(json!({
+            "capabilities": { "prompts": { "listChanged": true }, "capabilityFromNextYear": { "x": 1 } },
+            "methods": [
+                "prompts/list", "prompts/get", "prompts/list", "skills/list", "methodFromNextYear",
+                // What this binary answers or refuses itself is never Studio's to take over.
+                "tools/call", "tools/list", "initialize", "ping", "server/discover", "subscriptions/listen",
+                "resources/subscribe", "logging/setLevel", "tasks/get", "notifications/cancelled",
+                // Not a method name.
+                "", "two words", 7, null, "x".repeat(129)
+            ]
+        }));
+        let mut methods: Vec<&str> = registered.methods.iter().map(String::as_str).collect();
+        methods.sort_unstable();
+        assert_eq!(
+            methods,
+            [
+                "methodFromNextYear",
+                "prompts/get",
+                "prompts/list",
+                "skills/list"
+            ]
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(registered.server.as_deref().unwrap()).unwrap(),
+            json!({
+                "capabilities": { "prompts": { "listChanged": true }, "capabilityFromNextYear": { "x": 1 } },
+                "methods": ["methodFromNextYear", "prompts/get", "prompts/list", "skills/list"]
+            })
+        );
+        // The tools are the same, and the revision still changes with the server part or the site's own revision.
+        assert_eq!(registered.packets, plain.packets);
+        assert_ne!(registered.revisions, plain.revisions);
+        let first = with(json!({ "methods": ["prompts/list"], "revision": "prompts-1" }));
+        let second = with(json!({ "methods": ["prompts/list"], "revision": "prompts-2" }));
+        assert_eq!(first.server, second.server);
+        assert_ne!(first.revisions, second.revisions);
+        assert_ne!(with(json!({ "revision": 1 })).revisions, plain.revisions);
+
+        // Unreadable parts are left out and never refuse the tools.
+        let odd = with(json!({ "capabilities": "all", "methods": "prompts/list" }));
+        assert_eq!(odd.server, None);
+        assert!(odd.methods.is_empty());
+        let capabilities_only = with(json!({ "capabilities": {}, "methods": [] }));
+        assert_eq!(
+            capabilities_only.server.as_deref(),
+            Some(r#"{"capabilities":{},"methods":[]}"#)
+        );
+        let too_long = with(json!({
+            "capabilities": { "x": "y".repeat(crate::state::SERVER_LIMIT) },
+            "methods": ["prompts/list"]
+        }));
+        assert_eq!(too_long.server, None);
+        assert!(too_long.methods.is_empty());
+        let many: Vec<String> = (0..METHOD_LIMIT + 5)
+            .map(|index| format!("m/{index:03}"))
+            .collect();
+        assert_eq!(with(json!({ "methods": many })).methods.len(), METHOD_LIMIT);
+    }
+
+    #[tokio::test]
+    async fn a_protocol_method_reaches_studio_only_while_its_page_registered_it() {
+        let (broker, peers) = test_broker();
+        let mut catalog = registration(
+            json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
+        );
+        catalog["methods"] = json!(["prompts/list"]);
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(catalog))
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        let method_call = |method: &str| {
+            let mut call = test_call(session.clone());
+            call.name = String::new();
+            call.method = Some(method.into());
+            call.arguments =
+                json!({ "params": { "cursor": "c1" }, "protocolVersion": "2025-06-18" });
+            call.reported_client_name = Some("Fi\nxture".into());
+            call.input = Some(CallInput {
+                modes: Vec::new(),
+                client: None,
+                resume: None,
+                watch: None,
+                profile: None,
+            });
+            call
+        };
+
+        let mut call = method_call("prompts/list");
+        let (sender, _receiver) = oneshot::channel();
+        let (timeout, deadline) = oneshot::channel();
+        let _pending = PendingCall::insert(
+            broker.state.clone(),
+            &call,
+            &lease,
+            0,
+            sender,
+            Some(timeout),
+            peers.outgoing.cancellations.clone(),
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+        assert!(mark_delivered(&broker.state, &mut call, 0, 0));
+        assert_eq!(deadline.await.unwrap(), STANDARD_CALL_TIMEOUT);
+        // Studio learns which AI app asks and its profile, as for a tool call.
+        let input = call.input.as_ref().unwrap();
+        assert_eq!(input.client.as_deref(), Some("Fixture"));
+        assert_eq!(input.profile, Some(Profile::full()));
+        let sent = serde_json::to_value(&call).unwrap();
+        assert_eq!(sent["method"], "prompts/list");
+        assert_eq!(sent["name"], "");
+
+        // A method the running page did not register is refused before Studio sees it.
+        let mut call = method_call("resources/list");
+        let (sender, mut receiver) = oneshot::channel();
+        let _pending = PendingCall::insert(
+            broker.state.clone(),
+            &call,
+            &lease,
+            0,
+            sender,
+            None,
+            peers.outgoing.cancellations.clone(),
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+        assert!(!mark_delivered(&broker.state, &mut call, 0, 0));
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(Err(RemoteError::InvalidMessage))
+        ));
     }
 
     #[test]
@@ -3321,6 +3603,8 @@ mod tests {
                     default: Profile::full(),
                 },
                 instructions: None,
+                server: None,
+                methods: HashSet::new(),
                 refused: HashSet::new(),
             }),
             ..RendererState::default()
@@ -3437,8 +3721,16 @@ mod tests {
         let (_cancel, revoked) = watch::channel(0);
         let session = uuid::Uuid::new_v4().to_string();
         let (_client, mut peer) = tokio::io::duplex(64);
-        for name in ["$cancel", "$session.closed"] {
-            let call = Call::notification(uuid::Uuid::new_v4().to_string(), session.clone(), name);
+        // Nor can a call name both a tool and a protocol method, or neither.
+        for (name, method) in [
+            ("$cancel", None),
+            ("$session.closed", None),
+            ("pixeldoll_overview", Some("prompts/list")),
+            ("", None),
+        ] {
+            let mut call =
+                Call::notification(uuid::Uuid::new_v4().to_string(), session.clone(), name);
+            call.method = method.map(str::to_owned);
             let reply = wait_for_gui(
                 call,
                 "unused",
