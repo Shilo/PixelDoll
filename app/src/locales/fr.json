@@ -4527,6 +4527,8 @@
 		"browserTools": "Utiliser l’IA dans cet onglet",
 		"browserConsent": "Les assistants connectés peuvent lire et modifier cette bibliothèque. N’approuvez que les dépenses liées aux demandes que vous reconnaissez dans cet onglet.",
 		"browserFailed": "Cet onglet n’a pas pu enregistrer les outils d’IA. Désactivez puis réactivez l’accès.",
+		"browserSetup": "Pour utiliser l’IA dans un onglet du navigateur, réglez WebMCP for testing sur Enabled, et non Default, puis relancez le navigateur.",
+		"browserFlag": "Chrome ou Brave : chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "Assistants de navigateur (expérimentaux)",
 		"title": "Applications d’IA",
 		"desktop": "Les applications d’IA comme Claude Code et Codex se connectent à PixelDoll Desktop. Installez-le, puis configurez-les dans ses réglages Applications d’IA.",

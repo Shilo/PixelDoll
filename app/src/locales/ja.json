@@ -4413,6 +4413,8 @@
 		"browserTools": "このブラウザータブで AI を使う",
 		"browserConsent": "接続されたアシスタントはこのライブラリを読み取り、編集できます。このタブで心当たりのあるリクエストの費用だけを承認してください。",
 		"browserFailed": "このタブでは AI ツールを登録できませんでした。アクセスをオフにしてからオンにしてください。",
+		"browserSetup": "ブラウザタブで AI を使うには、WebMCP for testing を Default ではなく Enabled に設定し、ブラウザを再起動してください。",
+		"browserFlag": "Chrome または Brave: chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "ブラウザーのアシスタント（実験的）",
 		"title": "AI アプリ",
 		"desktop": "Claude CodeやCodexなどのAIアプリは、PixelDoll Desktopに接続します。インストールしたら、その「AIアプリ」設定で接続してください。",

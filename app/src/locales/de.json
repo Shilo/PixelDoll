@@ -4527,6 +4527,8 @@
 		"browserTools": "KI in diesem Browser-Tab verwenden",
 		"browserConsent": "Verbundene Assistenten können diese Bibliothek lesen und bearbeiten. Genehmige nur Ausgaben für Anfragen, die du in diesem Tab erwartest.",
 		"browserFailed": "Dieser Tab konnte die KI-Werkzeuge nicht registrieren. Schalte den Zugriff aus und wieder ein.",
+		"browserSetup": "Um KI in einem Browser-Tab zu nutzen, stelle WebMCP for testing auf Enabled statt Default, starte den Browser neu.",
+		"browserFlag": "Chrome oder Brave: chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "Browser-Assistenten (experimentell)",
 		"title": "KI-Apps",
 		"desktop": "KI-Apps wie Claude Code und Codex verbinden sich mit PixelDoll Desktop. Installiere die App und richte sie dann in ihren Einstellungen unter KI-Apps ein.",

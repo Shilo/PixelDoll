@@ -4527,6 +4527,8 @@
 		"browserTools": "Bu tarayıcı sekmesinde yapay zekâyı kullan",
 		"browserConsent": "Bağlı asistanlar bu kitaplığı okuyabilir ve düzenleyebilir. Yalnızca bu sekmede tanıdığınız isteklerin harcamalarını onaylayın.",
 		"browserFailed": "Bu sekme yapay zekâ araçlarını kaydedemedi. Erişimi kapatıp yeniden açın.",
+		"browserSetup": "Tarayıcı sekmesinde yapay zekayı kullanmak için WebMCP for testing ayarını Default yerine Enabled yapın, tarayıcıyı yeniden başlatın.",
+		"browserFlag": "Chrome veya Brave: chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "Tarayıcı asistanları (deneysel)",
 		"title": "Yapay zekâ uygulamaları",
 		"desktop": "Claude Code ve Codex gibi yapay zekâ uygulamaları PixelDoll Desktop’a bağlanır. Yükleyin, ardından oradaki Yapay zekâ uygulamaları ayarlarından kurun.",
