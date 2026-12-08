@@ -471,13 +471,14 @@ enum Reply {
 /// Studio's reply: a tool result, or questions for the user. Questions are accepted only on a call that carried the
 /// client's modes, in a mode the client declared, so a stale renderer cannot ask an older companion.
 fn decode_reply(value: serde_json::Value, input: Option<&CallInput>) -> Result<Reply, BridgeError> {
+    // Fields a newer site adds are ignored. What a question may do is still checked below: its mode, its key and, for
+    // a URL, that it opens only the shell's own page.
     #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    #[serde(rename_all = "camelCase")]
     struct Asked {
         input_required: Required,
     }
     #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
     struct Required {
         continuation: String,
         requests: BTreeMap<String, ElicitRequestParams>,
@@ -486,6 +487,10 @@ fn decode_reply(value: serde_json::Value, input: Option<&CallInput>) -> Result<R
     }
     if value.get("inputRequired").is_none() {
         return decode_result(value).map(Reply::Complete);
+    }
+    // A reply is either a result or questions, never both.
+    if value.get("content").is_some() {
+        return Err(BridgeError::InvalidMessage);
     }
     let modes = input.map_or(&[][..], |input| &input.modes[..]);
     let Asked {
@@ -546,11 +551,13 @@ fn is_own_page(url: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+const OMITTED_CONTENT: &str = "PixelDoll left out part of this result that this desktop app cannot show. Update PixelDoll to see it.";
+
 fn decode_result(value: serde_json::Value) -> Result<CallToolResult, BridgeError> {
     let mut result: CallToolResult =
         serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
-    // Only Studio's supported result content crosses the boundary. The
-    // renderer cannot attach protocol metadata or resource links to a reply.
+    // Only Studio's supported result content crosses the boundary. The renderer cannot attach protocol metadata or
+    // resource links to a reply. A kind this shell does not pass becomes a note, so a newer site never fails the call.
     for content in &mut result.content {
         match content {
             ContentBlock::Text(text) => {
@@ -561,7 +568,7 @@ fn decode_result(value: serde_json::Value) -> Result<CallToolResult, BridgeError
                 image.meta = None;
                 image.annotations = None;
             }
-            _ => return Err(BridgeError::InvalidMessage),
+            _ => *content = ContentBlock::text(OMITTED_CONTENT),
         }
     }
     result.meta = None;
@@ -1150,6 +1157,18 @@ mod tests {
                 Err(BridgeError::InvalidMessage)
             ));
         }
+        // Fields a newer site adds are ignored; the mode check above still decides.
+        let mut newer = asked();
+        newer["futureField"] = json!(1);
+        newer["inputRequired"]["futureField"] = json!(true);
+        assert!(matches!(
+            decode_reply(newer.clone(), Some(&form)),
+            Ok(Reply::Input { .. })
+        ));
+        assert!(matches!(
+            decode_reply(newer, Some(&url_only)),
+            Err(BridgeError::InvalidMessage)
+        ));
         let mut extra = asked();
         extra["content"] = json!([]);
         assert!(matches!(
@@ -1335,12 +1354,18 @@ mod tests {
             decode_result(json!({"content": 0})),
             Err(BridgeError::InvalidMessage)
         ));
-        assert!(matches!(
-            decode_result(
-                json!({"content":[{"type":"image","data":"AA==","mimeType":"image/svg+xml"}]})
-            ),
-            Err(BridgeError::InvalidMessage)
-        ));
+        // Content this shell does not pass never crosses: it becomes a note instead of failing the call.
+        let unsupported = serde_json::to_value(
+            decode_result(json!({"content":[
+                {"type":"image","data":"AA==","mimeType":"image/svg+xml"},
+                {"type":"resource_link","uri":"https://example.com/x","name":"x"}
+            ]}))
+            .unwrap(),
+        )
+        .unwrap();
+        for block in unsupported["content"].as_array().unwrap() {
+            assert_eq!(block, &json!({"type":"text","text":OMITTED_CONTENT}));
+        }
     }
 }
 

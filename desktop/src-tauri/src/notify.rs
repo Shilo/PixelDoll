@@ -23,8 +23,8 @@ const KEPT: usize = 8;
 #[derive(Default)]
 pub struct Questions(Mutex<VecDeque<(i32, String)>>);
 
+/// A question's id and notification labels. Fields a newer site adds are ignored.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Question {
     id: String,
     approve: String,

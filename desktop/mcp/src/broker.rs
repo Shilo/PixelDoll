@@ -758,6 +758,8 @@ struct RendererCatalog {
     profiles: ProfileTable,
     /// The server instructions, or None to use the compiled copy.
     instructions: Option<String>,
+    /// Tools whose policy this binary could not read: listed nowhere and never delivered.
+    refused: HashSet<String>,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -790,9 +792,7 @@ impl Listing {
     fn lists(self, profile: Profile) -> bool {
         matches!(
             (self, profile),
-            (Self::Both, _)
-                | (Self::Full | Self::Unknown, Profile::Full)
-                | (Self::Compact, Profile::Compact)
+            (Self::Both, _) | (Self::Full, Profile::Full) | (Self::Compact, Profile::Compact)
         )
     }
 }
@@ -858,13 +858,22 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     }
     let mut tools = Vec::with_capacity(definitions.len());
     let mut policies = HashMap::new();
+    let mut refused = HashSet::new();
     for definition in definitions {
-        let policy: ToolPolicy = definition["annotations"]
+        // A policy this binary cannot read may restrict the tool (chat-only, a proxy, its listing), so the default would
+        // fail open: that one tool is neither listed nor called, and the rest of the catalog stays.
+        let Ok(policy) = definition["annotations"]
             .get("desktop")
-            .map(|metadata| serde_json::from_value(metadata.clone()))
+            .map(|metadata| serde_json::from_value::<ToolPolicy>(metadata.clone()))
             .transpose()
-            .map_err(|_| BridgeError::InvalidMessage)?
-            .unwrap_or_default();
+        else {
+            if let Some(name) = definition["name"].as_str() {
+                refused.insert(name.to_owned());
+            }
+            crate::log_error(&BridgeError::InvalidMessage);
+            continue;
+        };
+        let policy = policy.unwrap_or_default();
         let mut tool: Tool =
             serde_json::from_value(definition).map_err(|_| BridgeError::InvalidMessage)?;
         if tool.name.is_empty()
@@ -889,6 +898,10 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         tool.icons = None;
         tools.push(tool);
     }
+    // A catalog with no tool this binary can use refuses the registration, as an empty one does.
+    if tools.is_empty() {
+        return Err(BridgeError::InvalidMessage);
+    }
     let mut packets: [Vec<u8>; 4] = Default::default();
     for profile in [Profile::Full, Profile::Compact] {
         for chat in [false, true] {
@@ -911,6 +924,7 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
             .map(|packet| ipc::catalog_revision(packet)),
         packets,
         policies,
+        refused,
         profiles,
         instructions,
     })
@@ -989,6 +1003,12 @@ fn mark_delivered(
     } else {
         call.name.as_str()
     };
+    if catalog.refused.contains(call.name.as_str()) || catalog.refused.contains(target) {
+        if let Some(sender) = reply.sender.take() {
+            let _ = sender.send(Err(RemoteError::InvalidMessage));
+        }
+        return false;
+    }
     let policy = catalog.policies.get(target).copied().unwrap_or_default();
     if let Some(watched) = call.watches() {
         // A watch follows an open question this broker delivered to the same AI app, and answers nothing.
@@ -1846,6 +1866,85 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_policy_this_binary_cannot_read_hides_and_blocks_only_that_tool() {
+        let catalog = catalog_packet(
+            RENDERER_ABI,
+            registration(json!([
+                { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
+                // A restricting field this binary cannot read: chat-only would fail open as "every app".
+                { "name": "confirm_request", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "chatConfirm": "only some apps", "list": "both" } } },
+                // A listing this binary does not know is listed nowhere, never in Full by default.
+                { "name": "future_tool", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": "minimal" } } }
+            ])),
+        )
+        .unwrap();
+        assert!(catalog.refused.contains("confirm_request"));
+        assert!(!catalog.policies.contains_key("confirm_request"));
+        for profile in [Profile::Full, Profile::Compact] {
+            for chat in [false, true] {
+                let Ok(Response::Catalog(tools)) =
+                    serde_json::from_slice(&catalog.packets[view_index(profile, chat)])
+                else {
+                    panic!("catalog")
+                };
+                let names: Vec<_> = tools.iter().map(|tool| tool.name.to_string()).collect();
+                let expected: &[&str] = if profile == Profile::Full {
+                    &["pixeldoll_overview"]
+                } else {
+                    &[]
+                };
+                assert_eq!(names, expected);
+            }
+        }
+        // A call to the refused tool, directly or through a proxy, fails instead of reaching Studio.
+        let (broker, peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(registration(json!([
+                    { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
+                    { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": "compact", "proxy": true } } },
+                    { "name": "confirm_request", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "chatConfirm": 3 } } }
+                ]))),
+            )
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        for (name, arguments) in [
+            ("confirm_request", json!({})),
+            (
+                "pixeldoll_change",
+                json!({ "tool": "confirm_request", "arguments": {} }),
+            ),
+        ] {
+            let mut call = test_call(session.clone());
+            call.name = name.into();
+            call.arguments = arguments;
+            let (sender, receiver) = oneshot::channel();
+            let _pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                None,
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            assert!(!mark_delivered(&broker.state, &mut call, 0, 0));
+            assert!(matches!(
+                receiver.await.unwrap(),
+                Err(RemoteError::InvalidMessage)
+            ));
+        }
+    }
+
     #[test]
     fn each_profile_lists_its_tools_never_a_proxy_beside_its_targets_and_no_alias() {
         let catalog = catalog_packet(
@@ -2624,6 +2723,7 @@ mod tests {
                 policies: HashMap::new(),
                 profiles: ProfileTable::compiled(),
                 instructions: None,
+                refused: HashSet::new(),
             }),
             ..RendererState::default()
         });

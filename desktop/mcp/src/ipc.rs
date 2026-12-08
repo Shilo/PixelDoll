@@ -142,6 +142,9 @@ pub(crate) enum RemoteError {
     CallTimeout,
     StartupTimeout,
     State,
+    /// An error a newer broker added, so a new error never needs an IPC revision.
+    #[serde(other)]
+    Unknown,
 }
 
 impl From<RemoteError> for BridgeError {
@@ -156,6 +159,7 @@ impl From<RemoteError> for BridgeError {
             RemoteError::CallTimeout => Self::CallTimeout,
             RemoteError::StartupTimeout => Self::StartupTimeout,
             RemoteError::State => Self::State,
+            RemoteError::Unknown => Self::Failed,
         }
     }
 }
@@ -433,6 +437,21 @@ mod tests {
             catalog_revision(&packet),
             catalog_revision(b"{\"catalog\":[]}")
         );
+    }
+
+    #[test]
+    fn an_error_a_newer_broker_added_decodes_as_a_failure_to_check() {
+        let decoded: Response = serde_json::from_slice(br#"{"error":"quota_exceeded"}"#).unwrap();
+        let Response::Error(error) = decoded else {
+            panic!("expected an error");
+        };
+        assert!(matches!(error, RemoteError::Unknown));
+        let error = BridgeError::from(error);
+        assert_eq!(error.code(), "failed");
+        assert!(error.to_string().contains("get_activity"));
+        // Known errors still decode as themselves.
+        let known: Response = serde_json::from_slice(br#"{"error":"reloading"}"#).unwrap();
+        assert!(matches!(known, Response::Error(RemoteError::Reloading)));
     }
 
     #[tokio::test]

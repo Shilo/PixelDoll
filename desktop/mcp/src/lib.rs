@@ -76,6 +76,10 @@ pub enum BridgeError {
     UnknownCall,
     #[error("PixelDoll could not access its private connection settings.")]
     State,
+    #[error(
+        "PixelDoll could not finish the call. Check its outcome with get_activity before retrying."
+    )]
+    Failed,
     #[error("PixelDoll could not open its private connection.")]
     Transport,
     #[error("The PixelDoll MCP protocol could not start.")]
@@ -98,6 +102,7 @@ impl BridgeError {
             | Self::InvalidMessage
             | Self::UnknownCall
             | Self::State
+            | Self::Failed
             | Self::Transport
             | Self::Protocol => "failed",
         }
