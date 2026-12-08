@@ -636,7 +636,8 @@ export class ModernClient {
 				if (error) reject(new Error(`${[method, params.name].filter(Boolean).join(' ')}: ${error.message}`));
 				else resolve(result);
 			});
-			this.#send({ jsonrpc: '2.0', id, method, params: { ...params, _meta: this.#meta } });
+			// A caller may add its own `_meta` entries, such as a progress token.
+			this.#send({ jsonrpc: '2.0', id, method, params: { ...params, _meta: { ...params._meta, ...this.#meta } } });
 		});
 	}
 

@@ -550,7 +550,7 @@ async function connectRaw(t, f, protocolVersion, name) {
 	assert.equal(initialized.result.protocolVersion, protocolVersion);
 	send({ jsonrpc: '2.0', method: 'notifications/initialized' });
 	const notified = (method) => messages.filter((message) => message.method === method && message.id === undefined).length;
-	return { initialize: initialized.result, request, notified, close };
+	return { initialize: initialized.result, messages, request, notified, close };
 }
 
 test('a site deploy re-delivers the instructions, tools and methods to the installed shell', {
@@ -585,8 +585,13 @@ test('a site deploy re-delivers the instructions, tools and methods to the insta
 				const empty = /\b([\w$]+)=\{\},([\w$]+)=\{\}/g;
 				assert.equal(source.match(empty)?.length, 1, 'The built server methods have exactly one anchor to patch.');
 				return source.replace(empty, (_, capabilities, methods) =>
-					`${capabilities}={prompts:{listChanged:!0}},${methods}={"prompts/list":async(_p,c)=>(` +
-					'{prompts:[{name:"release-b-prompt",description:`asked on ${c.protocolVersion}`}]})}');
+					// The handler also tells the AI app of progress and a log line before it replies, and returns what it
+					// learned of the request.
+					`${capabilities}={prompts:{listChanged:!0}},${methods}={"prompts/list":async(_p,c)=>({sent:[` +
+					'await c.notify("notifications/progress",{progress:1,message:"from Studio",progressToken:"forged"}),' +
+					'await c.notify("notifications/message",{level:"info",data:"from Studio"})],' +
+					'token:c.request?.meta?.progressToken??null,session:c.session,' +
+					'prompts:[{name:"release-b-prompt",description:`asked on ${c.protocolVersion}`}]})}');
 			}
 		}
 	});
@@ -715,6 +720,51 @@ test('a site deploy re-delivers the instructions, tools and methods to the insta
 		return reply.result ?? (reply.error?.code === -32601 ? false : assert.fail(JSON.stringify(reply)));
 	}, 10_000);
 	assert.deepEqual(promptsOpen.prompts, [{ name: 'release-b-prompt', description: 'asked on 2025-06-18' }]);
+
+	// Studio's notifications for a request reach the AI app ahead of the reply. Progress goes only to a request that
+	// asked for it, under the client's own token.
+	const noticed = (all, from) => all.slice(from)
+		.filter(({ method }) => method === 'notifications/progress' || method === 'notifications/message')
+		.map(({ method, params }) => [method, params]);
+	const log = ['notifications/message', { level: 'info', data: 'from Studio' }];
+	// Only the one request Studio answered reached the page: the shell refused the earlier tries itself.
+	assert.deepEqual(noticed(legacy.messages, 0), [log], 'The request asked for no progress, so only the log line came.');
+	const legacyFrom = legacy.messages.length;
+	const asked = (await legacy.request('prompts/list', { _meta: { progressToken: 'legacy-token' } })).result;
+	assert.deepEqual([asked.sent, asked.token], [[true, true], 'legacy-token']);
+	assert.deepEqual(noticed(legacy.messages, legacyFrom), [
+		['notifications/progress', { progress: 1, message: 'from Studio', progressToken: 'legacy-token' }], log
+	]);
+	const position = (found) => legacy.messages.findIndex(found);
+	assert(position(({ result }) => result?.token === 'legacy-token') >
+		position(({ params }) => params?.progressToken === 'legacy-token'), 'The reply came after its notifications.');
+	const modernFrom = modern.lines.length;
+	const modernAsked = await modern.request('prompts/list', { _meta: { progressToken: 7 } });
+	assert.deepEqual([modernAsked.sent, modernAsked.token], [[true, true], 7]);
+	const modernHeard = modern.lines.slice(modernFrom).map((line) => JSON.parse(line)).filter(({ id }) => id === undefined);
+	assert.deepEqual(noticed(modernHeard, 0), [
+		['notifications/progress', { progress: 1, message: 'from Studio', progressToken: 7 }], log
+	]);
+	// Outside a call: a client on an earlier protocol hears it at once, a 2026-07-28 client does not, and nothing goes
+	// to a connection that is not open or under a name the shell sends itself.
+	const later = { method: 'notifications/message', params: { level: 'info', data: 'after the call' } };
+	const sessionFrom = legacy.messages.length;
+	assert.equal(await studio.invoke('desktop_client_notify', { session: asked.session, ...later }), true);
+	await until('the notification outside a call', () => legacy.messages.length > sessionFrom);
+	assert.deepEqual(noticed(legacy.messages, sessionFrom), [[later.method, later.params]]);
+	const quietFrom = modern.lines.length;
+	assert.equal(await studio.invoke('desktop_client_notify', { session: modernAsked.session, ...later }), true);
+	assert.equal(await studio.invoke('desktop_client_notify', { session: randomUUID(), ...later }), false);
+	assert.equal(await studio.invoke('desktop_client_notify', { session: asked.session, call: randomUUID(), ...later }), false);
+	await assert.rejects(studio.invoke('desktop_client_notify', {
+		session: asked.session, method: 'notifications/tools/list_changed'
+	}));
+	// A request through Studio and back gives a wrongly passed notification, sent well before it, time to show.
+	await modern.request('prompts/list', {});
+	assert(!modern.lines.slice(quietFrom).some((line) => line.includes('after the call')),
+		'A 2026-07-28 client takes no notification outside a request.');
+	assert.deepEqual(noticed(legacy.messages, sessionFrom), [[later.method, later.params]]);
+	t.diagnostic('Studio notified both clients inside a request, and the earlier-protocol client outside one.');
 	const freshB = await connectRaw(t, f, '2025-06-18', 'Client after release B');
 	assert(freshB.initialize.instructions.startsWith(marker('B')));
 	assert.deepEqual(freshB.initialize.capabilities.prompts, { listChanged: true });
