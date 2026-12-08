@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import type { Item } from '../lib/store/manifest.ts';
 	import type { FitOffer, FitOffers, FitRow } from './itemGeneration.ts';
 	export type ItemGenerationRow = {

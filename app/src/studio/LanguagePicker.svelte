@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { getLocale, getLocales, localeName, t } from 'svelte-whisper';
+	import { getLocale, getLocales, localeName, t } from 'svelte-whisper/svelte';
 	import { detectedLanguage, languagePreference, selectLanguage } from '../lib/i18n.ts';
 	import { popoverFocus } from './experience/focus.ts';
 	import { Check, ChevronDown, Languages } from './icons.ts';

@@ -6,7 +6,7 @@
 	import Sprite from './Sprite.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import ZipDrop from './ZipDrop.svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import { displayError } from '../lib/i18n.ts';
 	import { message } from '../lib/message.ts';
 	import type { MoveImportRow } from '../lib/rig/moveImport.ts';

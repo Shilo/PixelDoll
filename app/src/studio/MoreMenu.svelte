@@ -7,7 +7,7 @@
 	import LanguagePicker from './LanguagePicker.svelte';
 	import { openSettings, SETTINGS_KEYS } from './settingsNavigation.svelte.ts';
 	import KeyShortcut, { ariaShortcut } from './KeyShortcut.svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { repository } from '../lib/repository.ts';
 	import { browserModelContext, isDesktop } from '../lib/renderer.ts';

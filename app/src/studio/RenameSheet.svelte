@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import Sheet from './Sheet.svelte';
 	import { errorMessage } from '../lib/i18n.ts';

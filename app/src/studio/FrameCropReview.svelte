@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Adjust frame's crop review: each item a smaller or moved frame cuts (the body first), its most-cut frame before (the
 	// pixels that go marked) and after, at the same scale. Saving here is the user's consent to lose those pixels.
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import Sprite from './Sprite.svelte';
 	import { displayDirection } from './displayDirection.ts';

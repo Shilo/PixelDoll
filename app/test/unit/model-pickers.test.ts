@@ -9,7 +9,7 @@ import {
 	type OptionPrice
 } from '../../src/studio/modelPickers.ts';
 
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 
 const en = JSON.parse(readFileSync(new URL('../../src/locales/en.json', import.meta.url), 'utf8'));
 const lookup = (key: string) =>

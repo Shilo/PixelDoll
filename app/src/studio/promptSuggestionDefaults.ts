@@ -1,4 +1,4 @@
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'svelte-whisper/svelte';
 import type { SlotProfile } from '../lib/store/manifest.ts';
 import { moveTemplatePrompt } from './moveAnimationOptions.ts';
 

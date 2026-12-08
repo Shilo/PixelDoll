@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, t, type WhisperKey } from 'svelte-whisper/svelte';
 	import {
 		BODY_STEP,
 		MODELS,

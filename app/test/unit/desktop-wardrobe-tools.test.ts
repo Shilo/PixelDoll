@@ -98,7 +98,7 @@ const itemRun = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: { liveRoles: {}, liveLayering: {} }
 }));

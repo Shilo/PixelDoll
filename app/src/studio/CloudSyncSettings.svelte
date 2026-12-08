@@ -2,7 +2,7 @@
 	// Settings › Cloud Sync: connect a provider, see whether saves reached the cloud, settle conflicts, restore an earlier
 	// version, recover from a downloaded copy, and leave. Loaded on demand, so the sync client stays out of startup.
 	import { onMount, tick } from 'svelte';
-	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { getLocale, t, type WhisperKey } from 'svelte-whisper/svelte';
 	import {
 		cloudSync,
 		conflicts as openConflicts,

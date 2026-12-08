@@ -1,4 +1,4 @@
-import { formatNumber, t } from 'svelte-whisper';
+import { formatNumber, t } from 'svelte-whisper/svelte';
 import type { JobRec } from '../lib/pixellab/queue.ts';
 import { displayNestedMessage } from '../lib/i18n.ts';
 import { MODEL_NAMES } from './modelPickers.ts';

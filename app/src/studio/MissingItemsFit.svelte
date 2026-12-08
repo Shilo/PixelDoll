@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import { displayMove } from './displayMove.ts';
 	import { clipMissingItems } from './itemGeneration.ts';
 	import { fitMethodLabel, hasOtherWays, quickFitOffer } from './itemFitLabels.ts';

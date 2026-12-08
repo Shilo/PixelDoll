@@ -30,7 +30,7 @@ const studio = vi.hoisted(() => ({
 	startReviewedFit: vi.fn()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 // The real queue module opens storage; this stand-in reads only the fixture's request flag.
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	queue: studio.queue,

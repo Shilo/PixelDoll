@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The report preview: exactly the text the public issue will carry, then Copy report or Open on GitHub, where the
 	// user posts it with their own account. A centered sheet like the others: the X in the header, actions in the footer.
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import type { ProblemReport } from '../lib/report/report.ts';
 	import { reportText, reportUrl } from '../lib/report/report.ts';
 	import { Check, Copy, ExternalLink, Github } from './icons.ts';

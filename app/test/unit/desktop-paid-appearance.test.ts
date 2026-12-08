@@ -74,7 +74,7 @@ vi.mock('../../src/studio/automation/evidence.ts', () => ({
 			spec: {}
 		}))
 }));
-vi.mock('svelte-whisper', () => ({
+vi.mock('svelte-whisper/svelte', () => ({
 	t: (key: string) => (key === 'appearance.editedSuffix' ? '(edited)' : key)
 }));
 vi.mock('../../src/studio/appearanceEdit.ts', () => ({

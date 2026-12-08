@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { defaultItemVariantCount } from '../lib/items/variations.ts';

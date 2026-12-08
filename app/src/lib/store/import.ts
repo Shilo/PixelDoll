@@ -55,7 +55,7 @@ import {
 	type SourceCell
 } from './paperdoll-import.ts';
 import * as db from './db.ts';
-import type { WhisperKey, WhisperVars } from 'svelte-whisper';
+import type { WhisperKey, WhisperVars } from 'svelte-whisper/svelte';
 import { LocalizedError, errorMessage, errorText, message, type Message } from '../message.ts';
 
 export interface CharacterImportState {

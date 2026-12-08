@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import { ListChecks, ListMinus, Trash2 } from './icons.ts';
 	import type { TileSelection } from './tileSelection.svelte.ts';
 	import TrashDialog from './TrashDialog.svelte';

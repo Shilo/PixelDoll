@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import Thumb from './Thumb.svelte';
 	import { openingTrigger, popoverFocus } from './experience/focus.ts';

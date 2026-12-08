@@ -7,7 +7,7 @@
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import { downloadPaidResults } from './download.svelte.ts';
 	import { ui } from './state.svelte.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 
 	let {
 		review,

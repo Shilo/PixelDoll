@@ -8,7 +8,7 @@ import {
 	registerLoader,
 	setLocale,
 	t
-} from 'svelte-whisper';
+} from 'svelte-whisper/svelte';
 import { readonly, writable } from 'svelte/store';
 import en from '../locales/en.json';
 import { errorMessage, type Message } from './message.ts';

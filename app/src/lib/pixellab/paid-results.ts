@@ -1,6 +1,6 @@
 // Paid output is never thrown away. A step that stops after PixelLab returned results says which step stopped and why, so a
 // review can show what was bought, reuse it through the queue's request cache and price only what is still missing.
-import type { WhisperKey, WhisperVars } from 'svelte-whisper';
+import type { WhisperKey, WhisperVars } from 'svelte-whisper/svelte';
 import { LocalizedError, type Message } from '../message.ts';
 import { sanitizeActivityValue } from './activity.ts';
 import { frameOrder } from './routes.ts';

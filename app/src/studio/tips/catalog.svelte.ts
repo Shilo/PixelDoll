@@ -1,6 +1,6 @@
 /** Every tip, in priority order: what it points at and when it shows or is done. Conditions only read app state and the
  *  page; nothing here changes the app, and the app never calls in. See docs/design/onboarding.md. */
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'svelte-whisper/svelte';
 import { app } from '../../lib/app.svelte.ts';
 import { browserModelContext, browserToolsEnabled, isDesktop } from '../../lib/renderer.ts';
 import { DEMO, creates, doc, pendingConnectionPurchase, store, ui } from '../state.svelte.ts';

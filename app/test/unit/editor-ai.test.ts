@@ -9,7 +9,7 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({
 	app: mocks.app,
 	refreshBalance: mocks.refreshBalance
 }));
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key }));
+vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key }));
 
 const { editorAi } = await import('../../src/studio/editorAi.ts');
 

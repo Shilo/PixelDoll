@@ -2,7 +2,7 @@
 	import { ownTabTitle, trackTabGuidance } from './tabGuidance.svelte.ts';
 	import { message } from '../lib/message.ts';
 	import { studioHooks } from '../lib/sync/connection.ts';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import './studio.css';
 	import './share.css';
 	import './experience/theme.css';

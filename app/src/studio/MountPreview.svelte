@@ -3,7 +3,7 @@
 	// the open character (or the demo, when none is open) rides it exactly as on stage, following every mount setting.
 	// Clicking pauses and plays. Its loop and image caches live only while Settings shows this page.
 	import { onDestroy, tick, type Snippet } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import Armchair from '@lucide/svelte/icons/armchair';
 	import Crosshair from '@lucide/svelte/icons/crosshair';
 	import LocateFixed from '@lucide/svelte/icons/locate-fixed';

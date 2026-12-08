@@ -4,7 +4,7 @@
 	import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { formatNumber, getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, getLocale, t, type WhisperKey } from 'svelte-whisper/svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { revealSetting } from './settingsReveal.ts';

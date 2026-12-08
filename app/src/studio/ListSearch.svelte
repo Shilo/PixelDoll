@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import { selectedTab } from './experience/focus.ts';
 	import { Search, Star, X } from './icons.ts';
 	import { watchSizes } from './watchSizes.ts';

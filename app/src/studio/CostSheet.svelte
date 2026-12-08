@@ -3,7 +3,7 @@
 	// a plan's published price. Every input starts from the saved character and can be changed to plan another; nothing is
 	// saved or sent. Prices come from costEstimate.ts, which uses the Studio's own quotes.
 	import { tick } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import Sheet from './Sheet.svelte';
 	import NumberStepper from './NumberStepper.svelte';
@@ -59,7 +59,7 @@
 		type Tip
 	} from './costEstimate.ts';
 	import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
-	import type { WhisperKey } from 'svelte-whisper';
+	import type { WhisperKey } from 'svelte-whisper/svelte';
 
 	const PAGE = 16;
 	/** A practical ceiling for typed counts, so the steppers always step; far above any real project. */

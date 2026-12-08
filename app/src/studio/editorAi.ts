@@ -3,7 +3,7 @@
 // generation. Signed out, Pixiful offers Sign in, which opens PixelDoll's Connect sheet; the key never enters Pixiful's
 // own key dialog or storage. See Pixiful docs/architecture/ai-providers.md §8.3.
 import type { AiEditorOption } from 'pixiful';
-import { t } from 'svelte-whisper';
+import { t } from 'svelte-whisper/svelte';
 import { app, refreshBalance } from '../lib/app.svelte.ts';
 import { API_BASE } from '../lib/pixellab/client.ts';
 

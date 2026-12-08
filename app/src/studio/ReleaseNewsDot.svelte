@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { releaseNews } from './releaseNews.svelte.ts';
 </script>
 

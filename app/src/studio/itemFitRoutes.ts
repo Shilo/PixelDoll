@@ -1,5 +1,5 @@
 // Kept free of runtime imports so pricing code can read it without loading the locale runtime.
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'svelte-whisper/svelte';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { ItemFitMethod } from './create.ts';
 import type { ModelName } from './modelPickers.ts';

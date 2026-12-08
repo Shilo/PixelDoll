@@ -1,7 +1,7 @@
 // System notifications for AI apps that cannot show PixelDoll's questions: an approval with Approve and Deny, or a notice
 // after an AI app confirmed something in chat. The user answers in the operating system, which the AI app cannot press
 // through MCP. The window prompt stays open as a second place to answer, and clicking the notification opens it.
-import { t } from 'svelte-whisper';
+import { t } from 'svelte-whisper/svelte';
 import { answerApproval } from '../studio/automation/paid/approval.ts';
 import type { Notice } from '../studio/automation/callContext.ts';
 import { invoke, listenDesktop } from './native.ts';

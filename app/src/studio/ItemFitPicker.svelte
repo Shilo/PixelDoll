@@ -5,7 +5,7 @@
 	import { fitPrices, type FitRow } from './itemGeneration.ts';
 	import { plannedFit } from './modelPickers.ts';
 	import ModelPicker from './ModelPicker.svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { formatList } from './displayDirectionProblem.ts';
 
 	let {

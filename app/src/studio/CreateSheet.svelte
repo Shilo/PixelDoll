@@ -58,7 +58,7 @@
 	import { displayMove } from './displayMove.ts';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { PreflightWarning, errorText, message } from '../lib/message.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'svelte-whisper/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	const policyDecline = /\b5000\b|policy/i;
 	const opening = createPresentation.id

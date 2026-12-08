@@ -18,7 +18,7 @@ const fixture = vi.hoisted(() => ({
 	api: vi.fn()
 }));
 
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/lib/i18n.ts', () => ({
 	displayMessage: (value: string | { key: string }) =>
 		typeof value === 'string' ? value : value.key

@@ -3,7 +3,7 @@
 	import { Cloud } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
 	import { displayNestedMessage } from './nestedMessage.ts';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { ui, activateToast, dismissToast, pauseToast, resumeToast } from './state.svelte.ts';
 	import { experience, experienceLayout } from './experience/state.svelte.ts';
 	import { restoreTrigger } from './experience/focus.ts';

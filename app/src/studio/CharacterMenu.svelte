@@ -3,7 +3,7 @@
 	// first) and its View and edit window (without). Opening rows first; frame, directions and cost tools live in the
 	// window, beside what they change; like every object's menu it ends with Rename, Download ZIP and Move to Trash
 	// (docs/design/menus-and-details.md).
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { doc, openAppearance, openRename, store, ui } from './state.svelte.ts';

@@ -283,7 +283,7 @@ import {
 	type MoveFrameSpec
 } from './movePricing.ts';
 import { activityStateMessage } from './generationStatus.ts';
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'svelte-whisper/svelte';
 import en from '../locales/en.json';
 
 /** The form sends an exact prompt, frame, camera and explicit direction plan. */

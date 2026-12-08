@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { track } from '../lib/report/trail.ts';
 	import { captureProblem } from './problemCapture.svelte.ts';
 	import { reportProblem, type Problem } from './report.svelte.ts';

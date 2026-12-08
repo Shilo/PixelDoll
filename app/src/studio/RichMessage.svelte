@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { t, type WhisperKey, type WhisperVars } from 'svelte-whisper';
+	import { t, type WhisperKey, type WhisperVars } from 'svelte-whisper/svelte';
 
 	let {
 		key,

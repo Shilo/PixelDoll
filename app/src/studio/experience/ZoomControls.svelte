@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { Minus, Plus } from '../icons.ts';
 	import { zoomStep, type SceneZoom } from './zoom.ts';
 	const description = $props.id();

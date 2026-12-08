@@ -111,7 +111,7 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: { liveRoles: {}, liveLayering: {}, ridingPoses: {} }
 }));
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 // Studio's session state for a stowed look (being drawn, or drawn and not saved): nothing is drawing here.
 vi.mock('../../src/studio/stowLook.svelte.ts', () => ({
 	stowDrawing: () => false,

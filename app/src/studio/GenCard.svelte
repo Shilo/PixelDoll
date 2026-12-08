@@ -54,7 +54,7 @@
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { usdText } from './displayCost.ts';
 	import { displayKey } from './displayKey.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { jobProblem } from './report.svelte.ts';
 

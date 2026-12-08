@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import NoticeLink from './NoticeLink.svelte';
 
 	let { multiline = false }: { multiline?: boolean } = $props();

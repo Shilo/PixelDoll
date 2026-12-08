@@ -1,4 +1,4 @@
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'svelte-whisper/svelte';
 import { resetAudio } from './audio.svelte.ts';
 import { selectLanguage } from '../lib/i18n.ts';
 import { defaultExportSettings, resetExportSettings } from '../lib/store/export-settings.ts';

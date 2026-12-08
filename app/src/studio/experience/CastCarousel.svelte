@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { contextMenu } from '../../lib/input/contextMenu.ts';
 	import CharacterThumb from './CharacterThumb.svelte';
 	import CastReflection from './CastReflection.svelte';

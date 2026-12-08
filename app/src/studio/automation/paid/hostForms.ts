@@ -1,7 +1,7 @@
 // The forms PixelDoll asks in an AI app's own UI (MCP elicitation), built from the same localized text as the window
 // prompt. PixelDoll writes every fact; text from the AI app appears only as a quoted, labeled purpose. Each form has one
 // required boolean that defaults to false, so a host that submits defaults approves nothing.
-import { formatNumber, t } from 'svelte-whisper';
+import { formatNumber, t } from 'svelte-whisper/svelte';
 import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { APPROVE_FIELD, type FormQuestion, type Notice } from '../callContext.ts';
 import type { Approval } from './approval.ts';

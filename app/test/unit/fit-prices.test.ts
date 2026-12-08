@@ -10,7 +10,7 @@ import type { ItemFitMethod } from '../../src/studio/create.ts';
 import type { DirectionName } from '../../src/lib/store/manifest.ts';
 import { plannedFit } from '../../src/studio/modelPickers.ts';
 
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 
 const offer = (
 	item: string,

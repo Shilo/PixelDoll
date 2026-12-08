@@ -4,7 +4,7 @@
      while held; Sprint and Mount toggle. A press in the air does nothing, without dimming the buttons on every jump.
      Each shows its press whichever input acts: touch, the mouse (a right press attacks) or the keyboard (`held`). -->
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { gameAction } from '../../lib/input/gameAction.ts';
 	import type { JoystickSnapshot } from '../../lib/input/joystick.ts';
 	import StickControl from '../../lib/input/StickControl.svelte';

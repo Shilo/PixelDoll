@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { formatList } from './displayDirectionProblem.ts';
 	// Saved looks (presets) for the customization panel's Outfits tab.
 	import {

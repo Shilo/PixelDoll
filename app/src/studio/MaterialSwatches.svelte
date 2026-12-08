@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { onDestroy } from 'svelte';
 	// One material's color choices: each option is the REAL variant ramp (lib/dress exact index swap), drawn as its color
 	// steps, then a well for any color. Colors lists one per material; the Colors overview's popover shows one alone.

@@ -5,7 +5,7 @@
 	// that opens), organize it; like every object's menu it ends with Rename, Download ZIP and Move to Trash. Rare setup and
 	// frame fixes live in the window's sections, next to what they change (docs/design/menus-and-details.md).
 	import { tick } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import type { Item, Manifest } from '../lib/store/manifest.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { canEditItemAppearance } from './appearanceSource.ts';

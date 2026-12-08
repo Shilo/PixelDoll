@@ -9,7 +9,7 @@
 	import Sheet from './Sheet.svelte';
 	import Sprite from './Sprite.svelte';
 	import { LocalizedError, errorMessage, type Message } from '../lib/message.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { composeCell } from '../lib/compose/compose.ts';

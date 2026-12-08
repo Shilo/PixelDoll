@@ -69,7 +69,7 @@
 	import { displayDirectionInSentence } from './displayDirection.ts';
 	import { displaySwatch } from './displaySwatch.ts';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'svelte-whisper/svelte';
 
 	const variation = untrack(() => ui.newItem.variation);
 	const openedProject = untrack(() => doc.id);

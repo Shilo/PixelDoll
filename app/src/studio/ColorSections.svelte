@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { message } from '../lib/message.ts';
 	// The character and worn items each show their materials as palette tiles; a tile opens that material's colors in
 	// place. Wardrobe Recolor can bring one unworn item into the list.

@@ -1,5 +1,5 @@
 // Studio's display and pricing helpers for the shared picker options in modelPickerOptions.ts.
-import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
+import { formatNumber, t, type WhisperKey } from 'svelte-whisper/svelte';
 import type { Method } from '../lib/items/items.ts';
 import type { ItemFitMethod } from './create.ts';
 import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';

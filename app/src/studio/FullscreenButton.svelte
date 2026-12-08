@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { message } from '../lib/message.ts';
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { Maximize, Minimize } from './icons.ts';
 	import { toast } from './state.svelte.ts';
 

@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper';
+import { t } from 'svelte-whisper/svelte';
 import { moveLabel, moveName, type MoveRef } from './model.ts';
 
 /** The move's name in the active language: a name the user gave it stays as typed. */

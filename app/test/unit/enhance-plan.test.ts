@@ -14,7 +14,7 @@ vi.mock('../../src/lib/pixellab/client.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/pixellab/client.ts')>()),
 	api: vi.fn()
 }));
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/lib/i18n.ts', () => ({
 	displayMessage: (value: string | { key: string }) =>
 		typeof value === 'string' ? value : value.key,

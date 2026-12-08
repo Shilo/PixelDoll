@@ -1,4 +1,4 @@
-import { formatNumber, getLocale, t } from 'svelte-whisper';
+import { formatNumber, getLocale, t } from 'svelte-whisper/svelte';
 import type { Manifest } from '../lib/store/manifest.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import { app } from '../lib/app.svelte.ts';

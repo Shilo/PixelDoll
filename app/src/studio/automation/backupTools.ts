@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper';
+import { t } from 'svelte-whisper/svelte';
 import type { AgentZipCommit } from '../../desktop/agentFolder.ts';
 import { isDesktop } from '../../desktop/native.ts';
 import { app } from '../../lib/app.svelte.ts';

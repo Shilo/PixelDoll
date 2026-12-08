@@ -1,4 +1,4 @@
-import { formatNumber, t } from 'svelte-whisper';
+import { formatNumber, t } from 'svelte-whisper/svelte';
 import type { RecordedCost } from '../lib/store/generation.ts';
 import { spentUsd, type Rate } from '../lib/pixellab/plans.ts';
 

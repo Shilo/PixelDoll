@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { workspaceInfo } from '../lib/store/workspace-mode.ts';
 	import { ui } from './state.svelte.ts';
 	import Sheet from './Sheet.svelte';

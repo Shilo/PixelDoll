@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t, type WhisperKey } from 'svelte-whisper';
+	import { t, type WhisperKey } from 'svelte-whisper/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { displayNestedMessage } from '../../lib/i18n.ts';
 	import { unifiedEditorLaunch } from '../unifiedEditorLaunch.svelte.ts';

@@ -2,7 +2,7 @@
 	// One seamless strip for every facing. Editing actions are attached to the exact thumbnail, and
 	// a missing image still opens the original viewer for the same facing. With `editLabel`, the strip has no viewer:
 	// every facing opens the image editor itself, which `onopen` launches.
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import type { Img } from '../lib/image/png.ts';
 	import type { RigDirection } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';

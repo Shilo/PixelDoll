@@ -2,7 +2,7 @@
 	// Full screen and More, always the last two controls of whichever bar is on top (the top bar, or the New character
 	// screen that covers it), in the same place on every screen.
 	import type { Snippet } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import AudioSettingsButton from './AudioSettingsButton.svelte';
 	import FullscreenButton from './FullscreenButton.svelte';
 	import { Ellipsis } from './icons.ts';

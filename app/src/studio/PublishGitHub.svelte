@@ -5,7 +5,7 @@
 	// moved since the review is reviewed again and confirmed again; a write GitHub did not confirm is checked before it can
 	// be tried again.
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { displayError } from '../lib/i18n.ts';
 	import {
 		connectedTeamLibrary,

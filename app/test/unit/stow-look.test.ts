@@ -18,7 +18,7 @@ vi.hoisted(() => {
 	const identity = <T>(value: T) => value;
 	vi.stubGlobal('$state', Object.assign(identity, { raw: identity }));
 });
-vi.mock('svelte-whisper', () => ({
+vi.mock('svelte-whisper/svelte', () => ({
 	t: (key: string) => key,
 	formatNumber: String,
 	getLocale: () => 'en'

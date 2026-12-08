@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import { t } from 'svelte-whisper';
+import { t } from 'svelte-whisper/svelte';
 import { dollPixels, equipped, hiddenSlots } from '../lib/runtime/paperdoll.js';
 import { mirrorFollowsSource } from '../lib/frames/mirror-ownership.ts';
 import { bodyEditorFrame } from '../lib/frames/body-editor.ts';

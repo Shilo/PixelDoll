@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The one way back to a sheet's previous pane, at the logical start of its header. It never closes the sheet.
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { ChevronLeft } from './icons.ts';
 	let {
 		onclick,

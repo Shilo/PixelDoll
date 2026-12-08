@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import DeleteRow from './DeleteRow.svelte';
 	import { openingTrigger, popoverFocus } from './experience/focus.ts';
 	import { ListChecks, Plus } from './icons.ts';

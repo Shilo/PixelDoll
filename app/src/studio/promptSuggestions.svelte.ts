@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper';
+import { t } from 'svelte-whisper/svelte';
 import type { CreationSection } from './creationSettings.ts';
 import { displayMove } from './displayMove.ts';
 import { promptSuggestionDefaults, type SuggestionListKey } from './promptSuggestionDefaults.ts';

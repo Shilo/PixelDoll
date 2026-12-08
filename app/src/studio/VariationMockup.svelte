@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { tick } from 'svelte';
 	import { composeCell, rigFrame } from '../lib/compose/compose.ts';
 	import Sheet from './Sheet.svelte';

@@ -29,7 +29,7 @@ import { stateClipName } from '../lib/rig/poses.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
 import { editedCount } from '../lib/frames/history.ts';
 import { message, type Message } from '../lib/message.ts';
-import type { Translate, WhisperKey, WhisperVars } from 'svelte-whisper';
+import type { Translate, WhisperKey, WhisperVars } from 'svelte-whisper/svelte';
 
 /** A body-QA note with a readable clip and direction prefix ("walk/west: ..." -> "Walk west: ..."). */
 export function bodyQualityNote(

@@ -2,7 +2,7 @@
 	// Settings › Cloud Sync › GitHub: one sign-in for both GitHub features. Signing in lets Export commit to the user's
 	// repositories; a team library is a separate, optional setup.
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import { displayError } from '../lib/i18n.ts';
 	import { disconnectGitHub, githubSession } from '../lib/sync/github-connection.ts';
 	import { GitHubApi } from '../lib/sync/providers/github-api.ts';

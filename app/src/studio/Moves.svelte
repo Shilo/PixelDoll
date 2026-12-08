@@ -34,7 +34,7 @@
 	import { matchesSearch } from '../lib/search/match.ts';
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
-	import { formatNumber, formatPercent, t } from 'svelte-whisper';
+	import { formatNumber, formatPercent, t } from 'svelte-whisper/svelte';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { displayMoveJob, moveLabel } from './model.ts';
 	import { openStateReview, stateProgress, stateStatusText } from './stateJobs.svelte.ts';

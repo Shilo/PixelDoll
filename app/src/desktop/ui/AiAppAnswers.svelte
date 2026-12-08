@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper/svelte';
 	import { invoke } from '../native.ts';
 	import { spendingChanged, type SpendingStatus } from '../spending.ts';
 	import { TOOL_PROFILES } from '../../studio/automation/profiles.ts';

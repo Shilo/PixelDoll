@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 	motionOffer: vi.fn(),
 	doc: { id: 'saved', loading: false, error: '' }
 }));
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key }));
+vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key }));
 vi.mock('../../src/desktop/native.ts', () => ({ isDesktop: () => true }));
 vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip: mocks.readAgentZip }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));

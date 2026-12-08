@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper/svelte';
 	import ModelPicker from './ModelPicker.svelte';
 	import type { OptionPrice } from './modelPickers.ts';
 	import type { StateGenerationModel } from './stateGenerationPlan.ts';
