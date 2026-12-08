@@ -32,6 +32,9 @@ pub(crate) const CATALOG_LIMIT: usize = 4 * 1024 * 1024;
 pub(crate) const NOTICE_LIMIT: usize = 16 * 1024;
 /// Notifications that may wait for one AI app's connection; one past that is refused, never queued.
 pub(crate) const NOTICE_QUEUE: usize = 32;
+/// How long a reply waits for the client to take the notifications sent before it. It matches the time one write to
+/// the client may take: a client that reads slower than that has lost its connection anyway.
+const NOTICE_DRAIN: Duration = Duration::from_secs(5);
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
 pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) const STANDARD_CALL_TIMEOUT: Duration = Duration::from_secs(120);
@@ -128,11 +131,43 @@ pub struct Notice {
     pub params: serde_json::Value,
 }
 
-/// A notification on its way to the client. `done` hears when it has been sent or dropped: a call waits for that
-/// before it reads on, so its reply never overtakes a notification Studio sent first.
-pub(crate) struct Delivery {
-    pub notice: Notice,
-    pub done: Option<oneshot::Sender<()>>,
+/// What waits, in order, for the client to take it.
+pub(crate) enum Delivery {
+    /// One of Studio's notifications.
+    Notice(Notice),
+    /// Told once everything queued before it has gone to the client or been dropped. A call's reply waits for this,
+    /// so it never overtakes a notification Studio sent first.
+    Sent(oneshot::Sender<()>),
+}
+
+/// Reads a call's reply. Studio's notifications for the call come ahead of it. Each is queued for the client at once
+/// and dropped when the queue is full, so a client that reads slowly never holds up the broker's side of the
+/// connection: the reply is read as soon as the broker writes it. Returns whether any notification was queued.
+async fn read_reply(
+    stream: &mut (impl AsyncReadExt + Unpin),
+    notices: &mpsc::Sender<Delivery>,
+) -> Result<(Response, bool), BridgeError> {
+    let mut queued = false;
+    loop {
+        match read_frame(stream, REPLY_LIMIT).await? {
+            Response::Notify(notice) => {
+                queued |= notices.try_send(Delivery::Notice(notice)).is_ok();
+            }
+            response => return Ok((response, queued)),
+        }
+    }
+}
+
+/// Waits until the client has every notification queued so far, for at most `wait`. A reply that was read is never
+/// lost to this: after the wait it goes to the client either way.
+async fn settle(notices: &mpsc::Sender<Delivery>, wait: Duration) {
+    let (done, sent) = oneshot::channel();
+    let _ = timeout(wait, async {
+        if notices.send(Delivery::Sent(done)).await.is_ok() {
+            let _ = sent.await;
+        }
+    })
+    .await;
 }
 
 /// Whether Studio may send this notification to an AI app. Every `notifications/` method passes, a later protocol's
@@ -280,28 +315,15 @@ impl Session {
             platform::allow_foreground(&stream);
             // The broker applies the tool deadline. Allow it time to write the
             // terminal response before the companion closes its end of the pipe.
-            let response = timeout(LONGEST_CALL_TIMEOUT + HANDSHAKE_TIMEOUT, async {
+            let (response, noticed) = timeout(LONGEST_CALL_TIMEOUT + HANDSHAKE_TIMEOUT, async {
                 write_frame(&mut stream, &request).await?;
-                loop {
-                    match read_frame(&mut stream, REPLY_LIMIT).await? {
-                        // Studio's notifications for this call come ahead of its reply. Each is sent to the client
-                        // before the next frame is read, so the reply never overtakes one.
-                        Response::Notify(notice) => {
-                            let (done, sent) = oneshot::channel();
-                            let delivery = Delivery {
-                                notice,
-                                done: Some(done),
-                            };
-                            if self.notices.send(delivery).await.is_ok() {
-                                let _ = sent.await;
-                            }
-                        }
-                        response => break Ok::<Response, BridgeError>(response),
-                    }
-                }
+                read_reply(&mut stream, &self.notices).await
             })
             .await
             .map_err(|_| BridgeError::CallTimeout)??;
+            if noticed {
+                settle(&self.notices, NOTICE_DRAIN).await;
+            }
             match response {
                 // The broker emits this only before queueing the call. A timeout, EOF or generic
                 // disconnect is ambiguous and never enters this retry path.
@@ -352,7 +374,7 @@ impl Session {
                     frame = read_frame::<Response>(&mut stream, NOTICE_LIMIT) => match frame {
                         // A full queue drops the notification: none of them is a reply anyone waits for.
                         Ok(Response::Notify(notice)) => {
-                            let _ = notices.try_send(Delivery { notice, done: None });
+                            let _ = notices.try_send(Delivery::Notice(notice));
                         }
                         _ => break,
                     },
@@ -563,6 +585,86 @@ mod tests {
         // Known errors still decode as themselves.
         let known: Response = serde_json::from_slice(br#"{"error":"reloading"}"#).unwrap();
         assert!(matches!(known, Response::Error(RemoteError::Reloading)));
+    }
+
+    fn notice(step: u64) -> Notice {
+        Notice {
+            call: Some("c".into()),
+            method: "notifications/progress".into(),
+            params: json!({"progress": step}),
+        }
+    }
+
+    async fn write(writer: &mut (impl AsyncWriteExt + Unpin), response: &Response) {
+        write_frame(writer, &encode(response, REPLY_LIMIT).unwrap())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_client_that_does_not_read_never_holds_up_a_calls_reply() {
+        let (mut writer, mut reader) = duplex(64);
+        // Nothing takes the notifications: the client has stopped reading.
+        let (notices, mut stalled) = mpsc::channel(NOTICE_QUEUE);
+        let broker = tokio::spawn(async move {
+            for step in 0..NOTICE_QUEUE as u64 * 2 {
+                write(&mut writer, &Response::Notify(notice(step))).await;
+            }
+            write(&mut writer, &Response::Result(json!({"content": []}))).await;
+            writer
+        });
+        // Every frame is read as the broker writes it, more notifications than can wait included.
+        let (reply, noticed) = read_reply(&mut reader, &notices).await.unwrap();
+        assert!(matches!(reply, Response::Result(_)) && noticed);
+        broker.await.unwrap();
+        // The reply waits for the client only so long, then goes on.
+        let started = Instant::now();
+        settle(&notices, NOTICE_DRAIN).await;
+        assert_eq!(started.elapsed(), NOTICE_DRAIN);
+        // What could wait is in order, and the rest was dropped.
+        for step in 0..NOTICE_QUEUE as u64 {
+            let Some(Delivery::Notice(queued)) = stalled.recv().await else {
+                panic!("a notification was lost before the queue was full");
+            };
+            assert_eq!(queued, notice(step));
+        }
+        assert!(stalled.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_calls_reply_follows_the_notifications_sent_before_it() {
+        let (mut writer, mut reader) = duplex(4096);
+        let (notices, mut inbox) = mpsc::channel(NOTICE_QUEUE);
+        let taken = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = taken.clone();
+        // The client takes each notification slowly.
+        let client = tokio::spawn(async move {
+            while let Some(delivery) = inbox.recv().await {
+                match delivery {
+                    Delivery::Notice(notice) => {
+                        sleep(Duration::from_millis(5)).await;
+                        log.lock().unwrap().push(notice);
+                    }
+                    Delivery::Sent(done) => {
+                        let _ = done.send(());
+                    }
+                }
+            }
+        });
+        for step in 0..3 {
+            write(&mut writer, &Response::Notify(notice(step))).await;
+        }
+        write(&mut writer, &Response::Result(json!({"content": []}))).await;
+        let (reply, noticed) = read_reply(&mut reader, &notices).await.unwrap();
+        assert!(matches!(reply, Response::Result(_)) && noticed);
+        settle(&notices, NOTICE_DRAIN).await;
+        assert_eq!(*taken.lock().unwrap(), [notice(0), notice(1), notice(2)]);
+        // A call that sent none waits for nothing.
+        write(&mut writer, &Response::Result(json!({"content": []}))).await;
+        let (_, noticed) = read_reply(&mut reader, &notices).await.unwrap();
+        assert!(!noticed);
+        drop(notices);
+        client.await.unwrap();
     }
 
     #[tokio::test]

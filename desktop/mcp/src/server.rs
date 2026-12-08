@@ -54,6 +54,8 @@ const SUBSCRIPTIONS_PER_SESSION: usize = 4;
 /// The resources one `subscriptions/listen` request may ask to hear of. Studio is told of each one, so a request that
 /// names more is accepted for the first of them only, and the acknowledgment says which.
 const RESOURCES_PER_STREAM: usize = 64;
+/// The request `_meta`, and the client capabilities, that travel to Studio with a call.
+const REQUEST_FACT_LIMIT: usize = 16 * 1024;
 /// How long a client that still uses server-initiated requests may keep one of Studio's questions open, matching the
 /// five minutes PixelDoll's own prompt waits.
 const ELICIT_TIMEOUT: Duration = Duration::from_secs(300);
@@ -531,11 +533,9 @@ impl PixelDoll {
                         biased;
                         _ = closed.changed() => break,
                         delivery = inbox.recv() => match delivery {
-                            Some(delivery) => {
-                                notices.deliver(delivery.notice).await;
-                                if let Some(done) = delivery.done {
-                                    let _ = done.send(());
-                                }
+                            Some(ipc::Delivery::Notice(notice)) => notices.deliver(notice).await,
+                            Some(ipc::Delivery::Sent(done)) => {
+                                let _ = done.send(());
                             }
                             None => break,
                         },
@@ -1198,13 +1198,25 @@ impl ServerHandler for PixelDoll {
 /// What the client sent with this request besides its arguments, for Studio to read. See `CallInput::request`.
 fn request_facts(context: &RequestContext<RoleServer>) -> Option<serde_json::Value> {
     let mut facts = serde_json::Map::new();
-    if let Ok(meta @ serde_json::Value::Object(_)) = serde_json::to_value(&context.meta) {
+    if let Some(meta) = serde_json::to_value(&context.meta).ok().and_then(fact) {
         facts.insert("meta".to_owned(), meta);
     }
-    if let Some(Ok(capabilities)) = context.client_capabilities().map(serde_json::to_value) {
+    if let Some(capabilities) = context
+        .client_capabilities()
+        .and_then(|capabilities| serde_json::to_value(capabilities).ok())
+        .and_then(fact)
+    {
         facts.insert("capabilities".to_owned(), capabilities);
     }
     (!facts.is_empty()).then_some(serde_json::Value::Object(facts))
+}
+
+/// One part of what the client sent with a request, if it is an object small enough to travel with every call. A
+/// larger one is left out, so what a client sends beside its arguments never makes the call itself too large.
+fn fact(value: serde_json::Value) -> Option<serde_json::Value> {
+    (value.is_object()
+        && serde_json::to_vec(&value).is_ok_and(|bytes| bytes.len() <= REQUEST_FACT_LIMIT))
+    .then_some(value)
 }
 
 fn protocol_version(context: &RequestContext<RoleServer>) -> Option<String> {
@@ -2226,13 +2238,8 @@ mod tests {
         // Sends one notification the way a call does: it waits until the client has it, or it was dropped.
         async fn deliver(notify: &mpsc::Sender<ipc::Delivery>, notice: ipc::Notice) {
             let (done, sent) = tokio::sync::oneshot::channel();
-            notify
-                .send(ipc::Delivery {
-                    notice,
-                    done: Some(done),
-                })
-                .await
-                .unwrap();
+            notify.send(ipc::Delivery::Notice(notice)).await.unwrap();
+            notify.send(ipc::Delivery::Sent(done)).await.unwrap();
             sent.await.unwrap();
         }
         let outbox: Outbox = Default::default();
@@ -2451,6 +2458,15 @@ mod tests {
         assert_eq!(facts["meta"]["progressToken"], "asked", "{facts}");
         assert_eq!(facts["capabilities"], json!({"roots": {}}), "{facts}");
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn what_a_client_sends_beside_its_arguments_travels_only_when_small() {
+        let small = json!({"progressToken": 1, "fieldFromNextYear": {"a": [1, 2]}});
+        assert_eq!(fact(small.clone()), Some(small));
+        assert_eq!(fact(json!({"large": "x".repeat(REQUEST_FACT_LIMIT)})), None);
+        assert_eq!(fact(json!(["not", "an", "object"])), None);
+        assert_eq!(fact(serde_json::Value::Null), None);
     }
 
     #[tokio::test]
