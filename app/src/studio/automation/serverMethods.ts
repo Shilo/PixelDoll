@@ -10,7 +10,9 @@
 // runs, and with `clientNotify` (desktop/clientNotify.ts) for the connection afterwards. So `logging` and
 // `resources.subscribe` are capabilities Studio may register, with `logging/setLevel`, `resources/subscribe` and
 // `resources/unsubscribe` as methods. A client on 2026-07-28 subscribes with `subscriptions/listen`, which the
-// shell answers: it passes `notifications/resources/updated` only to a stream that asked for that resource.
+// shell answers: it calls `resources/subscribe` and `resources/unsubscribe` here for that client, so one handler
+// serves every protocol, and it passes `notifications/resources/updated` only to a stream that asked for that
+// resource.
 
 import type { RequestFacts } from './callContext.ts';
 
@@ -31,7 +33,7 @@ export interface MethodContext {
 	request?: RequestFacts;
 	/** Sends the AI app a notification that belongs to this request, while it runs: `notifications/progress` (the
 	 *  shell adds the client's token, and drops it when the client asked for none), `notifications/message`, or one a
-	 *  later protocol defines. `false` when it was not sent. */
+	 *  later protocol defines. `true` when the shell took it, `false` when it had nowhere to send it. */
 	notify(method: string, params?: Record<string, unknown>): Promise<boolean>;
 }
 

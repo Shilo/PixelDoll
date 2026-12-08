@@ -50,6 +50,8 @@ it('never throws for a notification the shell refuses or cannot send', async () 
 it('reads from the request whether the AI app asked for progress', () => {
 	expect(wantsProgress({ meta: { progressToken: 0 } })).toBe(true);
 	expect(wantsProgress({ meta: { progressToken: 'p' }, capabilities: {} })).toBe(true);
+	// A token is a string or a number; anything else asks for nothing.
+	expect(wantsProgress({ meta: { progressToken: null } })).toBe(false);
 	expect(wantsProgress({ meta: {} })).toBe(false);
 	expect(wantsProgress({ capabilities: {} })).toBe(false);
 	expect(wantsProgress(undefined)).toBe(false);
@@ -63,25 +65,35 @@ it('reports that a long call is still running until the call ends', async () => 
 	await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL - 1);
 	expect(sent).toEqual([]);
 	await vi.advanceTimersByTimeAsync(1 + PROGRESS_INTERVAL);
+	const progress = () => sent.map(({ params }) => (params as { progress: number }).progress);
+	const [first] = progress();
 	expect(sent).toEqual(
-		[10, 20].map((progress) => ({
+		[first, first + 10].map((progress) => ({
 			session: 's',
 			call: 'c',
 			method: 'notifications/progress',
-			// The shell writes the client's token, and the value only ever grows.
+			// The shell writes the client's token.
 			params: { progress, message: 'PixelDoll is still working.' }
 		}))
 	);
 	stop();
 	await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL * 3);
 	expect(sent).toHaveLength(2);
+
+	// The same request continues as a second call after a question: under its one token the value still only grows.
+	const stopSecond = reportProgress({ id: 'd', session: 's' });
+	await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL);
+	stopSecond();
+	expect(sent[2]).toMatchObject({ call: 'd' });
+	expect(progress()[2]).toBeGreaterThan(progress()[1]);
 });
 
-it('stops reporting once the shell has nowhere to send it', async () => {
+it('keeps reporting after one the shell refused', async () => {
 	vi.useFakeTimers();
-	const sent = shell(() => sent.length < 2);
-	reportProgress({ id: 'c', session: 's' });
-	await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL * 6);
-	// The second was refused (the call ended, or the connection closed), so there is no third.
-	expect(sent).toHaveLength(2);
+	// The second is refused, for example because the connection has had its share for that second.
+	const sent = shell(() => sent.length !== 2);
+	const stop = reportProgress({ id: 'c', session: 's' });
+	await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL * 4);
+	stop();
+	expect(sent).toHaveLength(4);
 });

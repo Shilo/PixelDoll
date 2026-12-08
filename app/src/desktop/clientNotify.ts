@@ -19,9 +19,11 @@ export interface ClientNotice {
 	params?: Record<string, unknown>;
 }
 
-/** Sends one notification. `false` when it was not sent: the call has ended, the connection is closed, AI access is
- *  off, the connection has had as many as it takes for now, or the shell refuses the method. A notification is never
- *  a reply, so nothing here throws and nothing is sent again. */
+/** Sends one notification. `true` when the shell took it, which is not yet the AI app having it: the shell still drops
+ *  progress the app did not ask for and what a 2026-07-28 app cannot take outside a request. `false` when it was not
+ *  sent: the call has ended, the connection is closed, AI access is off, the connection has had as many as it takes
+ *  for now, or the shell refuses the method. A notification is never a reply, so nothing here throws and nothing is
+ *  sent again. */
 export async function clientNotify(notice: ClientNotice): Promise<boolean> {
 	try {
 		return (await invoke<boolean>('desktop_client_notify', { ...notice })) === true;
@@ -31,31 +33,32 @@ export async function clientNotify(notice: ClientNotice): Promise<boolean> {
 }
 
 /** Whether the AI app asked to hear of progress on this request. */
-export const wantsProgress = (request: RequestFacts | undefined) =>
-	request?.meta?.progressToken !== undefined;
+export function wantsProgress(request: RequestFacts | undefined) {
+	const token = request?.meta?.progressToken;
+	return typeof token === 'string' || typeof token === 'number';
+}
 
 export const PROGRESS_INTERVAL = 10_000;
 
 /** Tells an AI app that asked for progress that its call is still running, every ten seconds until the returned
  *  function is called. An app that counts a quiet call as stalled keeps waiting for a long one, such as a paid start
- *  that waits for approval. It stops by itself once the shell has nowhere to send it. */
+ *  that waits for approval.
+ *
+ *  The value is seconds on the page's clock, which never goes back. One request of the AI app can reach Studio as
+ *  several calls (a question in between), all under the app's one token, and progress under a token must only grow. */
 export function reportProgress(call: { id: string; session: string }): () => void {
-	const started = Date.now();
-	let sending = false;
-	const timer = setInterval(async () => {
-		if (sending) return;
-		sending = true;
-		const sent = await clientNotify({
-			session: call.session,
-			call: call.id,
-			method: 'notifications/progress',
-			params: {
-				progress: Math.round((Date.now() - started) / 1000),
-				message: 'PixelDoll is still working.'
-			}
-		});
-		sending = false;
-		if (!sent) clearInterval(timer);
-	}, PROGRESS_INTERVAL);
+	const timer = setInterval(
+		() =>
+			void clientNotify({
+				session: call.session,
+				call: call.id,
+				method: 'notifications/progress',
+				params: {
+					progress: Math.round(performance.now() / 1000),
+					message: 'PixelDoll is still working.'
+				}
+			}),
+		PROGRESS_INTERVAL
+	);
 	return () => clearInterval(timer);
 }
