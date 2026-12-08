@@ -101,6 +101,7 @@
 	import { playbackClips } from '../../lib/runtime/timeline.js';
 	import { pixelSize } from '../model.ts';
 	import { popoverFocus } from './focus.ts';
+	import { MOVEMENT_KEYS } from './movement.ts';
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
@@ -524,7 +525,7 @@
 		if (e.target !== selection || ui.sheet || e.ctrlKey || e.metaKey || e.altKey || e.repeat)
 			return;
 		const k = e.key.toLowerCase();
-		if (['a', 'w', 'arrowleft', 'arrowup', 'd', 's', 'arrowright', 'arrowdown'].includes(k)) {
+		if (MOVEMENT_KEYS.has(k)) {
 			e.preventDefault();
 			next(['a', 'w', 'arrowleft', 'arrowup'].includes(k) ? -1 : 1);
 		} else if (k === 'enter' && list.length) {

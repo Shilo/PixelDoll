@@ -625,13 +625,12 @@
 		const k = pressedKey(e);
 		if (!k) return;
 		keys.delete(k);
-		if (k === 'e') actions.release('key');
+		(Object.hasOwn(ACTION_KEYS, k) ? ACTION_KEYS[k].release : undefined)?.(e);
 		if (jumpKeys.delete(e.code)) {
 			// The jump had this key: a focused button must not take its release as a click (Space).
 			e.preventDefault();
 			if (!jumpKeys.size) actions.releaseJump('key');
 		}
-		if (k === 'shift') shifts.delete(e.code);
 		previewFacing();
 	}
 	/** E attacks where the character travels, or along its facing while it stands. */
@@ -711,8 +710,39 @@
 			if (!(fitting && 'project' in fitting)) stepPreviewFrame(k === '.' ? 1 : -1);
 		}
 	}
+	type ActionKey = {
+		/** Preview has this key too; the rest act only in the live views. */
+		preview?: true;
+		press(e: KeyboardEvent): void;
+		release?(e: KeyboardEvent): void;
+	};
+	/** The game's keys beyond movement (MOVEMENT_KEYS) and jumps (jumpKey), each described once. The stage, focused
+	 *  controls (elsewhereKey, heldElsewhere) and key releases all read it, so a new game key goes here only. */
+	const ACTION_KEYS: Record<string, ActionKey> = {
+		shift: { press: (e) => shifts.add(e.code), release: (e) => shifts.delete(e.code) },
+		e: {
+			press(e) {
+				e.preventDefault();
+				if (!e.repeat) actions.hold('key', keyAim);
+			},
+			release: () => actions.release('key')
+		},
+		f: {
+			preview: true,
+			press(e) {
+				e.preventDefault();
+				if (!e.repeat) toggleMount();
+			}
+		}
+	};
+	function actionKey(k: string) {
+		const action = Object.hasOwn(ACTION_KEYS, k) ? ACTION_KEYS[k] : undefined;
+		return action && (action.preview || experience.mode !== 'preview') ? action : undefined;
+	}
+	/** Whether `k` plays the game in the current view rather than acting on the interface. */
+	const isGameKey = (k: string) => jumpKey(k) || MOVEMENT_KEYS.has(k) || !!actionKey(k);
 	/** The game's own keys, from the stage or, in the live views, from any focused control (elsewhereKey): movement,
-	 *  jump, sprint, mount and attack. Returns whether `k` is one of them. */
+	 *  jumps and ACTION_KEYS. Returns whether `k` is one of them. */
 	function gameKey(e: KeyboardEvent, k: string) {
 		if (jumpKey(k)) {
 			e.preventDefault();
@@ -725,19 +755,13 @@
 			if (e.repeat && !keys.has(k)) return true;
 			keys.add(k);
 			previewFacing();
-		} else if (k === 'shift') {
-			if (experience.mode !== 'preview') shifts.add(e.code);
-		} else if (k === 'f') {
-			e.preventDefault();
-			if (!e.repeat) toggleMount();
-		} else if (k === 'e' && experience.mode !== 'preview') {
-			e.preventDefault();
-			if (!e.repeat) actions.hold('key', keyAim);
-		} else return false;
+		} else {
+			const action = actionKey(k);
+			if (!action) return false;
+			action.press(e);
+		}
 		return true;
 	}
-	/** Letter and Space keys that play the game rather than act on the interface. */
-	const gameLetter = (k: string) => k === ' ' || k === 'e' || k === 'f';
 	type HitBox = { l: number; r: number; t: number; b: number };
 	// Preview facings also use these bounds for left-click selection.
 	let picks: (HitBox & { direction: DirectionName })[] = [];
@@ -1031,14 +1055,14 @@
 	const popupOpen = () =>
 		!!ui.sheet || !!document.querySelector('[popover]:popover-open, dialog[open]');
 	/** In a live view the game's keys come first, whatever has focus: movement keys steer even under a sheet, menu or
-	 *  dialog, and Space, Shift, E and F jump, sprint, mount and attack while none is open, instead of pressing the
-	 *  focused button. A field keeps every key, and a tab list, menu or other arrow group reached with the keyboard keeps
+	 *  dialog, and the other game keys (Space, ACTION_KEYS) play while none is open, instead of pressing the focused
+	 *  button. A field keeps every key, and a tab list, menu or other arrow group reached with the keyboard keeps
 	 *  its arrows. Controls that handle a key themselves prevent its default first, so this listens in the bubbling
 	 *  phase. */
 	function elsewhereKey(e: KeyboardEvent) {
 		const k = pressedKey(e);
 		if (
-			!(MOVEMENT_KEYS.has(k) || (!popupOpen() && (gameLetter(k) || k === 'shift'))) ||
+			!(MOVEMENT_KEYS.has(k) || (!popupOpen() && isGameKey(k))) ||
 			e.defaultPrevented ||
 			experience.mode === 'preview' ||
 			e.ctrlKey ||
@@ -1066,19 +1090,19 @@
 				gameKey(e, k);
 			} else if (
 				modified ||
-				(k.length === 1 && !gameLetter(k)) ||
+				(k.length === 1 && !isGameKey(k)) ||
 				['tab', 'enter', 'escape', 'contextmenu'].includes(k)
 			)
 				clicked = null;
 			return;
 		}
-		// Game keys play on (elsewhereKey takes Space, Shift, E and F).
+		// Game keys play on (elsewhereKey takes the ones that are not movement).
 		if (MOVEMENT_KEYS.has(k) && !modified) {
 			e.stopImmediatePropagation();
 			gameKey(e, k);
 		} else if (
 			modified ||
-			(k.length === 1 && !gameLetter(k)) ||
+			(k.length === 1 && !isGameKey(k)) ||
 			['tab', 'enter', 'escape', 'contextmenu'].includes(k)
 		)
 			// A key that acts on the interface (not a lock, media or input-method key): the keyboard is in use there.
