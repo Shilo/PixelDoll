@@ -3328,7 +3328,7 @@ mod tests {
                     "annotations": {"consequentialHint": true}
                 }]));
                 assert!(matches!(
-                    broker.renderer_ready(generation, 1, Some(catalog.clone())),
+                    broker.renderer_ready(generation, RENDERER_ABI - 1, Some(catalog.clone())),
                     Err(BridgeError::Incompatible)
                 ));
                 assert!(matches!(

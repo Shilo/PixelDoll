@@ -22,7 +22,7 @@ pub(crate) mod platform;
 #[path = "ipc/windows.rs"]
 pub(crate) mod platform;
 
-pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 7\n";
+pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 1\n";
 // These sizes and times are safety bounds of the bridge, not product limits: what a tool may take or how long it may
 // run is the site's to decide, inside them, so a site change never waits for a new shell.
 pub(crate) const REQUEST_LIMIT: usize = 1024 * 1024;

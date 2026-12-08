@@ -356,7 +356,7 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 	const build = await studio.invoke('desktop_build');
 	assert.deepEqual(
 		{ rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
-		{ rendererAbiMin: 2, rendererAbiMax: 3 }
+		{ rendererAbiMin: 1, rendererAbiMax: 1 }
 	);
 	for (const feature of ['reload-fence', 'spending-policy', 'hosted-ai-settings', 'native-locale'])
 		assert(build.rendererFeatures.includes(feature), feature);
@@ -522,8 +522,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.match(build.version, /^\d+\.\d+\.\d+$/);
 	assert.equal(build.version, a.getServerVersion()?.version);
 	assert.match(build.platform, /^windows-(x86_64|aarch64|x86)$/);
-	assert.equal(build.rendererAbiMin, 2);
-	assert.equal(build.rendererAbiMax, 3);
+	assert.equal(build.rendererAbiMin, 1);
+	assert.equal(build.rendererAbiMax, 1);
 	assert.match(build.rendererGeneration, /^\d+$/);
 	assert.equal(build.testIsolation, true, 'Isolated builds must never check for public updates.');
 	// Tauri's bridge can answer before Studio has mounted its shortcut handler.

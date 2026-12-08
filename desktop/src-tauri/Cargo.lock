@@ -3054,7 +3054,7 @@ dependencies = [
 
 [[package]]
 name = "pixeldoll"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
@@ -3090,7 +3090,7 @@ dependencies = [
 
 [[package]]
 name = "pixeldoll-mcp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "dirs 6.0.0",
  "libc",
@@ -3105,7 +3105,7 @@ dependencies = [
 
 [[package]]
 name = "pixeldoll-registration"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "fs2",
  "serde",
