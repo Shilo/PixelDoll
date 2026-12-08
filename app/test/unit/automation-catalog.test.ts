@@ -93,7 +93,7 @@ test('gives a shell without tool-policy-2 only the timeout classes and listing w
 	const legacy = forOlderShell([
 		{ name: 'slow', annotations: { desktop: { timeout: 45, list: ['full', 'compact'] } } },
 		{ name: 'long', annotations: { desktop: { timeout: 200, list: ['compact', 'minimal'] } } },
-		{ name: 'lean', annotations: { desktop: { list: ['minimal'] as never } } },
+		{ name: 'lean', annotations: { desktop: { list: ['minimal'] } } },
 		{ name: 'full', annotations: { desktop: { list: ['full'] } } },
 		{ name: 'old', annotations: { desktop: { timeout: 'interactive', list: 'both' } } },
 		{ name: 'plain' }

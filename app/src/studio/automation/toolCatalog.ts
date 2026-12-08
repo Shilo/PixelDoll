@@ -17,7 +17,8 @@ interface DesktopMetadata {
 	timeout?: string | number;
 	clientName?: boolean;
 	chatConfirm?: boolean;
-	list?: 'both' | 'none' | ToolProfile | readonly ToolProfile[];
+	/** A profile name the site defines, `both`, `none`, or an array of names. */
+	list?: string | readonly string[];
 	proxy?: boolean;
 	alwaysLoad?: boolean;
 }
