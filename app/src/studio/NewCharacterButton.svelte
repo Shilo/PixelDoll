@@ -3,7 +3,7 @@
 	import { openerLabel } from './openerLabel.ts';
 	import { t } from 'svelte-whisper';
 	import { ui } from './state.svelte.ts';
-	import { Plus, FileArchive, CloudDownload, Cloud, Sparkles } from './icons.ts';
+	import { Plus, FileArchive, Grid2x2, Cloud, Sparkles } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { popoverFocus, rememberActivation } from './experience/focus.ts';
 	import { syncConfigured } from '../lib/sync/config.ts';
@@ -85,7 +85,7 @@
 			role="menuitem"
 			data-trail="newCharacter.importPixelLab"
 			onclick={() => choose('importPixelLab')}
-			><CloudDownload size={18} aria-hidden="true" /><span class="row-name"
+			><Grid2x2 size={18} aria-hidden="true" /><span class="row-name"
 				>{openerLabel(t('newCharacterButton.fromPixelLab'))}</span
 			><SurfaceChevron /></button
 		>
