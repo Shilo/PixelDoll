@@ -580,10 +580,14 @@ test('a site deploy re-delivers the instructions, tools and methods to the insta
 				assert.match(source, undo);
 				return source.replace(undo, '$1"array"');
 			}
-			if (asset(path, 'serverMethods'))
-				return replaceOnce(source, 'r={},i={}',
-					'r={prompts:{listChanged:!0}},i={"prompts/list":async(e,t)=>({prompts:[{name:"release-b-prompt",' +
-					'description:`asked on ${t.protocolVersion}`}]})}', 'server methods');
+			if (asset(path, 'serverMethods')) {
+				// The two empty objects are SERVER_CAPABILITIES and SERVER_METHODS, under whatever names the minifier chose.
+				const empty = /\b([\w$]+)=\{\},([\w$]+)=\{\}/g;
+				assert.equal(source.match(empty)?.length, 1, 'The built server methods have exactly one anchor to patch.');
+				return source.replace(empty, (_, capabilities, methods) =>
+					`${capabilities}={prompts:{listChanged:!0}},${methods}={"prompts/list":async(_p,c)=>(` +
+					'{prompts:[{name:"release-b-prompt",description:`asked on ${c.protocolVersion}`}]})}');
+			}
 		}
 	});
 	// Release C, two versions after A: other instructions and no prompts method, so the site takes it back.
