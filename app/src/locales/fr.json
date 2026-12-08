@@ -4979,7 +4979,6 @@
 			"none": "Aucun nouveau personnage trouvé.",
 			"invalid": "Ces fichiers ne sont pas un dossier PixelDoll téléchargé."
 		},
-		"desktopUpdateNeeded": "Mettez à jour PixelDoll Desktop pour connecter Cloud Sync.",
 		"returnToDesktop": "Vous êtes connecté. Revenez dans PixelDoll Desktop pour terminer la connexion de Cloud Sync.",
 		"openDesktop": "Ouvrir PixelDoll"
 	}

@@ -4853,7 +4853,6 @@
 			"none": "Tidak ada karakter baru yang ditemukan.",
 			"invalid": "File ini bukan folder PixelDoll yang diunduh."
 		},
-		"desktopUpdateNeeded": "Perbarui PixelDoll Desktop untuk menghubungkan Cloud Sync.",
 		"returnToDesktop": "Kamu sudah masuk. Kembali ke PixelDoll Desktop untuk menyelesaikan koneksi Cloud Sync.",
 		"openDesktop": "Buka PixelDoll"
 	}

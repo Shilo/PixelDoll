@@ -4853,7 +4853,6 @@
 			"none": "未找到新角色。",
 			"invalid": "这些文件不是已下载的 PixelDoll 文件夹。"
 		},
-		"desktopUpdateNeeded": "请更新 PixelDoll Desktop 以连接 Cloud Sync。",
 		"returnToDesktop": "你已登录。返回 PixelDoll Desktop 完成 Cloud Sync 连接。",
 		"openDesktop": "打开 PixelDoll"
 	}

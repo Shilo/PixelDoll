@@ -4853,7 +4853,6 @@
 			"none": "新しいキャラクターは見つかりませんでした。",
 			"invalid": "これらのファイルはダウンロードした PixelDoll フォルダーではありません。"
 		},
-		"desktopUpdateNeeded": "Cloud Sync を接続するには PixelDoll Desktop をアップデートしてください。",
 		"returnToDesktop": "サインインしました。PixelDoll Desktop に戻って Cloud Sync の接続を完了してください。",
 		"openDesktop": "PixelDoll を開く"
 	}

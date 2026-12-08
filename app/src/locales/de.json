@@ -4979,7 +4979,6 @@
 			"none": "Keine neuen Figuren gefunden.",
 			"invalid": "Diese Dateien sind kein heruntergeladener PixelDoll-Ordner."
 		},
-		"desktopUpdateNeeded": "Aktualisiere PixelDoll Desktop, um Cloud Sync zu verbinden.",
 		"returnToDesktop": "Du bist angemeldet. Kehre zu PixelDoll Desktop zurück, um Cloud Sync fertig zu verbinden.",
 		"openDesktop": "PixelDoll öffnen"
 	}

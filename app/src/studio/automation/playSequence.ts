@@ -234,8 +234,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		args,
 		{ tool: 'render_play_sequence', ...args, delivery: undefined, requestId: undefined },
 		signal,
-		clientName,
-		true
+		clientName
 	);
 	const scope: Record<string, Json> = {
 		characterId: String(args.characterId),

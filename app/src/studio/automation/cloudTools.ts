@@ -10,7 +10,6 @@ import { displayDate, displayNestedMessage } from '../../lib/i18n.ts';
 import { sha256 } from '../../lib/image/hash.ts';
 import { syncConfigured } from '../../lib/sync/config.ts';
 import { signInConfigured, type SignInProvider } from '../../lib/sync/auth/auth.ts';
-import { desktopSignInSupported } from '../../desktop/native.ts';
 import { isDesktop } from '../../lib/renderer.ts';
 import type { CloudState } from '../../lib/sync/client.ts';
 import type { ConflictNote } from '../../lib/sync/core/engine.ts';
@@ -113,9 +112,9 @@ async function github(): Promise<Json> {
 	return session ? { signedIn: true, login: plain(session.login, 100) } : { signedIn: false };
 }
 
-/** The providers connect_cloud_sync can sign in to here: configured, and on Desktop a shell that takes the sign-in back. */
+/** The providers connect_cloud_sync can sign in to here. */
 async function connectable(): Promise<SignInProvider[]> {
-	if (!syncConfigured() || (isDesktop() && !(await desktopSignInSupported()))) return [];
+	if (!syncConfigured()) return [];
 	return (Object.keys(PROVIDER_NAMES) as SignInProvider[]).filter((provider) =>
 		signInConfigured(provider)
 	);
@@ -313,9 +312,7 @@ const connect_cloud_sync: ToolHandler = async (
 	const provider = args.provider as SignInProvider;
 	if (!(await connectable()).includes(provider))
 		throw new AgentError(
-			isDesktop() && syncConfigured() && !(await desktopSignInSupported())
-				? 'This PixelDoll Desktop cannot take a Cloud Sync sign-in back from the browser. The user updates the app.'
-				: `${PROVIDER_NAMES[provider]} sign-in is not available in this app.`,
+			`${PROVIDER_NAMES[provider]} sign-in is not available in this app.`,
 			'unsupported'
 		);
 	const { sync, state } = await client(signal);

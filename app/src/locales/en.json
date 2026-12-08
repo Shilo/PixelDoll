@@ -4979,7 +4979,6 @@
 			"none": "No new characters were found.",
 			"invalid": "These files are not a downloaded PixelDoll folder."
 		},
-		"desktopUpdateNeeded": "Update PixelDoll Desktop to connect Cloud Sync.",
 		"returnToDesktop": "You signed in. Return to PixelDoll Desktop to finish connecting Cloud Sync.",
 		"openDesktop": "Open PixelDoll"
 	}

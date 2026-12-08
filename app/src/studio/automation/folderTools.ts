@@ -535,8 +535,6 @@ export function projectFolderQuestion(
 	return {
 		async form(signal) {
 			if (args.action === 'reconnect' || !isDesktop()) return;
-			const { nativeProjectFolders } = await import('../../desktop/projectFolder.ts');
-			if (!(await nativeProjectFolders())) return;
 			const id = await openCharacter(args, signal);
 			const found = await linkOf(id, signal);
 			if (found === 'unsupported') return;

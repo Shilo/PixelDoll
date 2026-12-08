@@ -100,7 +100,7 @@ When folder export also lists `requestId`, pass a fresh UUID v4 with an explicit
 
 `import_local_character` imports one character ZIP and returns its new library ID. If **Settings > AI apps** offers **Approved folder**, the owner can choose a folder and the agent can pass a ZIP's `fileName` from that folder without a picker while permission is active. If permission expires, use **Reconnect folder**. Removing access waits for an import already saving and prevents later imports from using that grant.
 
-On desktop builds that use the native folder chooser for intake, choose the folder again if it becomes unavailable. Native intake reads ZIPs directly inside the approved folder. It leaves the files in place and keeps its approval separate from the export folder.
+On Desktop, which uses the native folder chooser for intake, choose the folder again if it becomes unavailable. Native intake reads ZIPs directly inside the approved folder. It leaves the files in place and keeps its approval separate from the export folder.
 
 Call `inspect_local_character_zip` to get the checksum and Wardrobe item IDs. Pass `nextItemOffset` as `itemOffset` to inspect more items. To import just some items, pass the checksum as `archiveSha256` and their IDs as `itemIds` to `import_local_character`. Use an empty list for a body-only import.
 

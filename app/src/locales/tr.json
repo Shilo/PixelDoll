@@ -4979,7 +4979,6 @@
 			"none": "Yeni karakter bulunamadı.",
 			"invalid": "Bu dosyalar indirilmiş bir PixelDoll klasörü değil."
 		},
-		"desktopUpdateNeeded": "Cloud Sync’i bağlamak için PixelDoll Desktop’ı güncelle.",
 		"returnToDesktop": "Oturum açtın. Cloud Sync bağlantısını bitirmek için PixelDoll Desktop’a dön.",
 		"openDesktop": "PixelDoll’u aç"
 	}
