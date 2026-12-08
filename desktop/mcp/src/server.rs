@@ -2542,16 +2542,21 @@ mod tests {
         let mut input = SessionInput::new(server, None, raw.clone());
         let large = json!({"jsonrpc": "2.0", "id": 7, "method": "prompts/list",
             "params": {"cursor": "x".repeat(ipc::REQUEST_LIMIT)}});
+        let large = format!("{large}\n");
+        let piped = large.clone();
         let writer = tokio::spawn(async move {
             use tokio::io::AsyncWriteExt;
-            client
-                .write_all(format!("{large}\n").as_bytes())
-                .await
-                .unwrap();
+            client.write_all(piped.as_bytes()).await.unwrap();
         });
         input.read_to_end(&mut Vec::new()).await.unwrap();
         writer.await.unwrap();
         assert_eq!(raw.take(&RequestId::Number(7)), None);
+        // The same when the whole line arrives in one read, and the line after it is read again.
+        note(json!({"id": 7, "method": "prompts/list", "params": {"stale": true}}));
+        input.follow(large.as_bytes());
+        assert_eq!(raw.take(&RequestId::Number(7)), None);
+        input.follow(b"{\"id\": 8, \"method\": \"prompts/list\", \"params\": {\"n\": 8}}\n");
+        assert_eq!(raw.take(&RequestId::Number(8)), prompts(json!({"n": 8})));
 
         // Requests whose handler never asks give way to newer ones.
         for id in 0..=RAW_PARAMS as i64 {
@@ -3751,9 +3756,13 @@ impl<R> SessionInput<R> {
     /// Follows the client's input line by line beside the SDK, which reads the same bytes.
     fn follow(&mut self, mut bytes: &[u8]) {
         while let Some(end) = bytes.iter().position(|byte| *byte == b'\n') {
-            if !self.skip && self.line.len() + end <= ipc::REQUEST_LIMIT {
+            if self.skip {
+                // Dropped when it grew too large.
+            } else if self.line.len() + end <= ipc::REQUEST_LIMIT {
                 self.line.extend_from_slice(&bytes[..end]);
                 self.raw.note(&self.line);
+            } else {
+                self.raw.forget();
             }
             self.line.clear();
             self.skip = false;
