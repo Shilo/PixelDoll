@@ -52,7 +52,6 @@
 		withKey
 	} from './state.svelte.ts';
 	import { editorAi, signInWith } from './editorAi.ts';
-	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { claimSheetExit } from './sheetExit.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 
@@ -84,8 +83,6 @@
 	let discard: (ref: Recovery) => Promise<void>;
 	let readRecoveryPreview:
 		((ref: Recovery) => ReturnType<NonNullable<RecoveryProvider['preview']>>) | undefined;
-	let prepareClose: (() => boolean | Promise<boolean>) | undefined;
-	let checkingClose = false;
 	type Recovery = Awaited<ReturnType<ReturnType<typeof unifiedDraftStore>['list']>>[number];
 	let recoveries = $state.raw<Recovery[]>([]);
 	let unseenRecoveries = $state.raw<ReadonlySet<string>>(new Set());
@@ -116,7 +113,7 @@
 			};
 		});
 	});
-	let confirmExit = $state(false);
+	let editorHost: { requestClose(): Promise<boolean> } | undefined;
 	let editorController = $state.raw<HostEditorController>();
 	let jointInteraction = $state.raw<ViewportInteraction>();
 	let moveScope = $state<'current' | 'all' | 'range'>('current');
@@ -165,19 +162,11 @@
 		'LEFT EAR': t('imageEditor.standing.leftEar')
 	});
 
-	async function requestClose() {
-		if (busy || confirmExit || checkingClose) return;
-		checkingClose = true;
-		try {
-			if (await prepareClose?.()) confirmExit = true;
-			else if (!busy) close();
-		} finally {
-			checkingClose = false;
-		}
-	}
-
+	// Escape goes through Pixiful's Close, which asks to save unsaved work first.
 	function requestSurfaceExit() {
-		if (!editorController?.dismissTransient()) requestClose();
+		if (busy) return;
+		if (!editorController) close();
+		else if (!editorController.dismissTransient()) void editorHost?.requestClose();
 	}
 
 	function mountSurface(dialog: HTMLDialogElement) {
@@ -363,7 +352,6 @@
 			.filter(Boolean)
 			.join(' ');
 		editorController.setSaveControl({
-			label: t('common.save'),
 			feedback: 'button',
 			detail
 		});
@@ -429,14 +417,14 @@
 		const target = untrack(() => intent);
 		const Editor = definePixelEditor('pixiful-editor');
 		const host = new Editor();
+		editorHost = host;
 		let prepareFrame: ((signal: AbortSignal) => Promise<HostImageDownload>) | undefined;
 		host.inert = true;
 		host.setAttribute('safe-area', '');
 		host.options = {
 			chrome: 'full',
 			hostBuildDetails: [appBuildDetails],
-			onClose: requestClose,
-			closeLabel: untrack(() => t('common.close')),
+			onClose: close,
 			theme: untrack(() => ui.theme),
 			projectDownload: false,
 			// Read once: a key change must not remount the editor (Generate follows it by itself).
@@ -985,26 +973,6 @@
 				}
 			}
 
-			prepareClose = () => {
-				if (hasLiveWork(controller.getState())) return true;
-				if (dirty && !draftSaved) {
-					reconcileDirty();
-					if (!dirty) autosave();
-				}
-				if (!dirty) return false;
-				if (workspaceCopy || !draftSaved || !ref) return true;
-				const version = editVersion;
-				return drafts
-					.recoverable(ref, binding)
-					.catch(() => false)
-					.then((recoverable) => {
-						if (!active) return false;
-						if (version !== editVersion || hasLiveWork(controller.getState())) return true;
-						draftSaved = recoverable;
-						return !recoverable;
-					});
-			};
-
 			recover = async (entry) => {
 				if (busy || !active) throw new Error(t('imageEditor.unified.recoveryBusy'));
 				if (entry.stale) throw new Error(t('imageEditor.unified.draftConflict'));
@@ -1060,7 +1028,12 @@
 			};
 
 			async function save(c: HostEditorController) {
-				if (busy) return;
+				if (busy) {
+					// A recover or discard is running: say so, so a save from Close's prompt does not wait forever.
+					if (!editing)
+						c.setSaveState({ status: 'error', message: t('imageEditor.unified.recoveryBusy') });
+					return;
+				}
 				// Palette and layer-view changes use Pixiful's session history, with no Studio publication.
 				if (!dirty) {
 					const state = c.getState();
@@ -1318,22 +1291,10 @@
 	{#if loading || error}
 		<div class="editor-failure">
 			<p role={error ? 'alert' : 'status'}>{error || t('imageEditor.unified.loading')}</p>
-			<button class="bu-btn" type="button" onclick={requestClose}>{t('common.close')}</button>
+			<button class="bu-btn" type="button" onclick={close}>{t('common.close')}</button>
 		</div>
 	{/if}
 </dialog>
-
-{#if confirmExit}
-	<ConfirmDialog
-		title={t('common.discardChangesTitle')}
-		action={t('common.discard')}
-		cancel={t('common.keepEditing')}
-		oncancel={() => (confirmExit = false)}
-		onconfirm={close}
-	>
-		<p>{t('common.discardChangesBody')}</p>
-	</ConfirmDialog>
-{/if}
 
 <style>
 	.unified-image-editor {

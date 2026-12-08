@@ -15539,7 +15539,7 @@ test('item details names what hides an item and shows it again', async ({ page }
 			})
 		)
 		.toEqual([true, false]);
-	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await editor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await openItemSection(cape, 'Outfit');
 	await cape.getByRole('switch', { name: 'Hair', exact: true }).check();
 	await cape.getByRole('button', { name: 'Close', exact: true }).click();
@@ -15593,7 +15593,7 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 				helmetVisible: false
 			});
 	await expectHatAndOutfit();
-	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await editor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(outfitButton).toBeFocused();
 	const hat = details.getByRole('button', {
 		name: 'More options for Wizard hat facing South',
@@ -15602,7 +15602,7 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	await hat.click();
 	await details.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expectHatAndOutfit();
-	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await editor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(hat).toBeFocused();
 	// The hat covers Walk only facing south and east: saved art there stays editable, a missing view only opens.
 	await details.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
@@ -16692,7 +16692,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 			return layers.find(({ name }) => name === 'Steel helmet')?.visible;
 		})
 	).toBe(true);
-	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await host.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await viewer.getByRole('button', { name: 'Close', exact: true }).click();
 	await clip.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.evaluate(async () => {
@@ -16740,7 +16740,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	const save = host.getByRole('button', { name: 'Save', exact: true });
 	await save.click();
 	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
-	const close = host.getByRole('button', { name: 'Close', exact: true });
+	const close = host.getByRole('button', { name: 'Close Pixiful', exact: true });
 	await close.click();
 	await viewer.getByRole('button', { name: 'Open in image editor…', exact: true }).click();
 	await expect.poll(readTarget).toEqual(painted);
@@ -16775,7 +16775,7 @@ test('item, move and State menus open their artwork in the image editor', async 
 	await editableCopy(page);
 	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	const open = page.getByRole('menuitem', { name: 'Open in image editor…', exact: true });
-	const close = () => editor.getByRole('button', { name: 'Close', exact: true }).click();
+	const close = () => editor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 
 	const more = section(page, 'Head').getByRole('button', {
 		name: 'More options for Wizard hat',
@@ -16828,7 +16828,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	).toBeVisible();
 	await editor
 		.locator('pixiful-editor')
-		.getByRole('button', { name: 'Close', exact: true })
+		.getByRole('button', { name: 'Close Pixiful', exact: true })
 		.click();
 
 	await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -16852,7 +16852,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	).toHaveText('South');
 	await editor
 		.locator('pixiful-editor')
-		.getByRole('button', { name: 'Close', exact: true })
+		.getByRole('button', { name: 'Close Pixiful', exact: true })
 		.click();
 	await expect(south).toBeFocused();
 	await south.click();
@@ -16875,7 +16875,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 		};
 	});
 	expect(editTarget).toEqual({ occurrence: 1, layer: 'Body', gearVisible: true });
-	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await host.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(target).toBeFocused();
 	await preview.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(south).toBeFocused();
@@ -16926,7 +16926,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 			})
 		)
 		.toBe(1);
-	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await host.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(west).toBeFocused();
 
 	await west.click();
@@ -16950,7 +16950,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 			})
 		)
 		.toEqual({ occurrence: 1, layer: 'Body' });
-	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await host.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(enlargedEdit).toBeFocused();
 	await enlarged.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(west).toBeFocused();
@@ -17041,7 +17041,7 @@ test('Fix frames opens the selected source cell in the image editor', async ({ p
 			)
 	);
 	expect(await countStageFrames()).toBe(suspendedAt);
-	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await host.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(editor).toHaveCount(0);
 	await expect(opener).toBeFocused();
 	await expect.poll(countStageFrames).toBeGreaterThan(suspendedAt);
@@ -17138,7 +17138,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const artwork = editor.getByRole('combobox', { name: 'Animation' });
 	const facing = editor.getByRole('combobox', { name: 'Facing' });
 	const facingLabel = () => facing.locator('option:checked');
-	const close = editor.getByRole('button', { name: 'Close', exact: true });
+	const close = editor.getByRole('button', { name: 'Close Pixiful', exact: true });
 	const options = editor
 		.getByRole('button', { name: /^(Tool )?Options$/i })
 		.filter({ visible: true });

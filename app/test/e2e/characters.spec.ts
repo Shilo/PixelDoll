@@ -3084,7 +3084,7 @@ test('Character details opens measured animation joints without a Standing measu
 		return { activeOccurrence, hostTool };
 	});
 	expect(editorState).toEqual({ activeOccurrence: 2, hostTool: 'Joints' });
-	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await editor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -3189,7 +3189,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 		).toHaveText('East');
 	};
 	await expectStandingEast();
-	await previewEditor.getByRole('button', { name: 'Close', exact: true }).click();
+	await previewEditor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(westPreview).toBeFocused();
 	const eastPreview = character.getByRole('button', { name: /^More options for .* facing East$/ });
 	await eastPreview.click();
@@ -3197,7 +3197,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(eastMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit standing joints']);
 	await eastMenu.getByRole('menuitem', { name: 'Edit standing joints', exact: true }).click();
 	await expectStandingEast();
-	await previewEditor.getByRole('button', { name: 'Close', exact: true }).click();
+	await previewEditor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(eastPreview).toBeFocused();
 	await openItemSection(character, 'Frame & directions');
 	const direction = character.getByRole('combobox', { name: 'Direction', exact: true });
@@ -3210,7 +3210,15 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 
 	const editor = page.getByRole('dialog', { name: /^Image editor/ });
 	const host = editor.locator('pixiful-editor');
-	const close = host.getByRole('button', { name: 'Close', exact: true });
+	const close = host.getByRole('button', { name: 'Close Pixiful', exact: true });
+	// Unsaved edits always ask first, even with a saved recoverable draft; Don't save leaves that draft.
+	const closeWithoutSaving = async () => {
+		await close.click();
+		await host
+			.getByRole('dialog', { name: 'Save changes before closing?' })
+			.getByRole('button', { name: "Don't save", exact: true })
+			.click();
+	};
 	const save = host.getByRole('button', { name: 'Save', exact: true });
 	await expect(
 		host.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
@@ -3240,7 +3248,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await page.keyboard.press('Escape');
 	await expect(tools).toBeHidden();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
-	await close.click();
+	await closeWithoutSaving();
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	expect((await read()).standingRevisions).toEqual(before.standingRevisions);
@@ -3339,7 +3347,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	// Pixiful shows a layer's eye only while the row is hovered or focused.
 	await layers.getByRole('button', { name: 'Body', exact: true }).hover();
 	await hideBody.click();
-	await close.click();
+	await closeWithoutSaving();
 	await expect(editor).toBeHidden();
 	await expect.poll(() => countDrafts()).toBe(7);
 
@@ -3384,9 +3392,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 		await peer.discard(draft);
 	}, id);
 	await close.click();
-	const discard = page.getByRole('alertdialog', { name: 'Discard changes?' });
+	const discard = host.getByRole('dialog', { name: 'Save changes before closing?' });
 	await expect(discard).toBeVisible();
-	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+	await discard.getByRole('button', { name: "Don't save", exact: true }).click();
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();
