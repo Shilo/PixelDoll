@@ -1,0 +1,2605 @@
+use std::{
+    collections::{HashMap, HashSet},
+    future::poll_fn,
+    sync::{Arc, Mutex},
+    task::Poll,
+    time::Duration,
+};
+
+use rmcp::model::Tool;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    sync::{Mutex as AsyncMutex, Semaphore, mpsc, oneshot, watch},
+    task::{JoinHandle, JoinSet},
+    time::{Instant, sleep, sleep_until, timeout},
+};
+
+use crate::{
+    BridgeError, RENDERER_ABI, RENDERER_ABI_MIN,
+    ipc::{
+        self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, MAX_CALL_TIMEOUT, REPLY_LIMIT,
+        REQUEST_LIMIT, RemoteError, Request, Response, STANDARD_CALL_TIMEOUT, STARTUP_TIMEOUT,
+        platform,
+    },
+};
+
+const MAX_CALLS: usize = 16;
+const MAX_LEASES: usize = 8;
+// Leave room to classify a new peer even when both pools are full. The platform
+// listener reserves its own additional instance for accepting connections.
+pub(crate) const MAX_PEERS: usize = MAX_CALLS + MAX_LEASES + 1;
+const QUEUE_LIMIT: usize = 8;
+// The shell holds a poll for up to 20 seconds. Allow a short gap for the next IPC request.
+const POLL_GRACE: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Call {
+    pub id: String,
+    pub session: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_name: Option<String>,
+    // Keep the reported client name private unless this tool requests it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) reported_client_name: Option<String>,
+    pub name: String,
+    pub arguments: Value,
+    /// Set only by the companion, for a client that can answer questions in its own UI (MCP elicitation).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<CallInput>,
+}
+
+impl Call {
+    fn notification(id: String, session: String, name: &str) -> Self {
+        Self {
+            id,
+            session,
+            client_name: None,
+            reported_client_name: None,
+            name: name.into(),
+            arguments: Value::Object(Default::default()),
+            input: None,
+        }
+    }
+
+    fn resumes(&self) -> Option<&Resume> {
+        self.input.as_ref()?.resume.as_ref()
+    }
+
+    fn watches(&self) -> Option<&str> {
+        self.input.as_ref()?.watch.as_deref()
+    }
+}
+
+/// What the client can answer for this request, and the answers to a question Studio asked on an earlier round.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct CallInput {
+    pub modes: Vec<ElicitMode>,
+    /// The client's self-reported name, which the broker fills in so Studio can apply that app's answer preference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<Resume>,
+    /// A question the companion is asking a client that still uses server-initiated requests. Studio answers this
+    /// call when the question closes elsewhere (PixelDoll's window or a notification), so the companion can withdraw it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<String>,
+    /// The companion sends its launch argument; the broker replaces it with the profile this AI app lists, so Studio
+    /// shapes its hints for the tools the app can see.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<Profile>,
+}
+
+/// Which tools a connection lists: every tool, or the Compact set with proxies that reach the rest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Profile {
+    #[default]
+    Full,
+    Compact,
+}
+
+impl Profile {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "full" => Some(Self::Full),
+            "compact" => Some(Self::Compact),
+            _ => None,
+        }
+    }
+}
+
+/// The profile for an AI app without a launch argument or Settings choice: Compact only where loading every tool up
+/// front is known to fail or cost the most (VS Code's 128-tool cap, Windsurf's 100).
+fn auto_profile(client: &str) -> Option<Profile> {
+    let name = client.to_ascii_lowercase();
+    ["visual studio code", "vscode", "windsurf"]
+        .iter()
+        .any(|known| name.contains(known))
+        .then_some(Profile::Compact)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ElicitMode {
+    Form,
+    Url,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Resume {
+    pub continuation: String,
+    pub answers: std::collections::BTreeMap<String, ElicitAnswer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ElicitAnswer {
+    pub action: ElicitAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<serde_json::Map<String, Value>>,
+    /// Why the companion answered for the client: `unsupported` (the client failed or lacks the mode) or `timeout`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ElicitAction {
+    Accept,
+    Decline,
+    Cancel,
+}
+
+impl ElicitAnswer {
+    pub(crate) fn cancel(reason: &str) -> Self {
+        Self {
+            action: ElicitAction::Cancel,
+            content: None,
+            reason: Some(reason.into()),
+        }
+    }
+}
+
+type Reply = Result<Vec<u8>, RemoteError>;
+type Shared = Arc<Mutex<State>>;
+
+#[derive(Default)]
+struct State {
+    pending: HashMap<String, PendingReply>,
+    sessions: HashMap<String, LeaseEntry>,
+    renderer: Renderer,
+    continuations: HashMap<String, Continuation>,
+    /// AI apps, by sanitized self-reported name, whose owner lets them confirm requests in chat.
+    chat_clients: HashSet<String>,
+    /// The profile the owner chose for an AI app in Settings, by sanitized self-reported name.
+    profiles: HashMap<String, Profile>,
+    /// What Automatic resolved to for each AI app the last time it listed tools, by sanitized self-reported name, so
+    /// Settings can name it. Its launch argument is known only then.
+    automatic: HashMap<String, Profile>,
+}
+
+impl State {
+    /// The Settings choice first, then Automatic.
+    fn profile(&self, client: Option<&str>, launch: Option<Profile>) -> Profile {
+        let name = client.map(sanitize_client_name);
+        name.as_ref()
+            .and_then(|name| self.profiles.get(name).copied())
+            .unwrap_or_else(|| automatic_profile(name.as_deref(), launch))
+    }
+
+    /// The packet index for this AI app: its profile and whether it sees chat-only tools.
+    fn view(&self, client: Option<&str>, launch: Option<Profile>) -> usize {
+        let chat =
+            client.is_some_and(|name| self.chat_clients.contains(&sanitize_client_name(name)));
+        view_index(self.profile(client, launch), chat)
+    }
+}
+
+/// Automatic: the launch argument, then the known-client fallback, then Full.
+fn automatic_profile(name: Option<&str>, launch: Option<Profile>) -> Profile {
+    launch
+        .or_else(|| name.and_then(auto_profile))
+        .unwrap_or_default()
+}
+
+fn view_index(profile: Profile, chat: bool) -> usize {
+    (profile == Profile::Compact) as usize * 2 + chat as usize
+}
+
+/// A question Studio asked through an AI app, so native spending can require that the app really answered it.
+struct Continuation {
+    session: String,
+    created: Instant,
+    /// Set when the companion resumes it: whether any answer was `accept`.
+    accepted: Option<bool>,
+    used: bool,
+}
+
+const CONTINUATIONS_PER_SESSION: usize = 16;
+const CONTINUATION_AGE: Duration = Duration::from_secs(15 * 60);
+
+struct Renderer(watch::Sender<RendererState>);
+
+impl Default for Renderer {
+    fn default() -> Self {
+        Self(watch::channel(RendererState::default()).0)
+    }
+}
+
+#[derive(Default)]
+struct RendererState {
+    generation: u64,
+    catalog: Option<RendererCatalog>,
+    polling: bool,
+    last_poll: Option<Instant>,
+    reload_from: Option<(u64, Instant)>,
+}
+
+impl RendererState {
+    fn is_ready(&self) -> bool {
+        self.catalog.is_some()
+            && (self.polling
+                || self
+                    .last_poll
+                    .is_some_and(|last| last.elapsed() < POLL_GRACE))
+    }
+}
+
+struct RendererPoll<'a> {
+    state: &'a Shared,
+    generation: u64,
+}
+
+impl Drop for RendererPoll<'_> {
+    fn drop(&mut self) {
+        if let Ok(state) = self.state.lock() {
+            state.renderer.0.send_if_modified(|current| {
+                if current.generation != self.generation {
+                    return false;
+                }
+                current.polling = false;
+                current.last_poll = Some(Instant::now());
+                true
+            });
+        }
+    }
+}
+
+struct PendingReply {
+    session: String,
+    generation: u64,
+    sender: Option<oneshot::Sender<Reply>>,
+    delivered: bool,
+    timeout: Option<oneshot::Sender<Duration>>,
+    /// The delivered call carried elicitation modes, so its reply may ask a question.
+    elicits: bool,
+}
+
+struct LeaseEntry {
+    token: Option<String>,
+    generation: u64,
+    delivered: bool,
+}
+
+#[derive(Clone)]
+struct Outgoing {
+    requests: mpsc::Sender<Call>,
+    cancellations: mpsc::UnboundedSender<Call>,
+}
+
+struct Incoming {
+    requests: mpsc::Receiver<Call>,
+    cancellations: mpsc::UnboundedReceiver<Call>,
+}
+
+pub struct Broker {
+    listener: JoinHandle<()>,
+    incoming: AsyncMutex<Incoming>,
+    state: Shared,
+    controls: mpsc::UnboundedSender<Call>,
+    revocation: watch::Sender<u64>,
+    consent_update: Mutex<()>,
+}
+
+impl Broker {
+    pub fn new() -> Result<Self, BridgeError> {
+        let handle = tokio::runtime::Handle::try_current().map_err(|_| BridgeError::Transport)?;
+        let listener = platform::Listener::bind().map_err(|_| BridgeError::Transport)?;
+        let state = Shared::default();
+        let (outgoing, incoming) = channels();
+        let controls = outgoing.cancellations.clone();
+        let (revocation, revoked) = watch::channel(0);
+        Ok(Self {
+            listener: handle.spawn(listen(listener, outgoing, state.clone(), revoked)),
+            incoming: AsyncMutex::new(incoming),
+            state,
+            controls,
+            revocation,
+            consent_update: Mutex::new(()),
+        })
+    }
+
+    pub fn set_enabled(&self, enabled: bool) -> Result<(), BridgeError> {
+        // Serialize marker and generation updates if GUI commands overlap.
+        let _update = self.consent_update.lock().map_err(|_| BridgeError::State)?;
+        crate::set_enabled(enabled)?;
+        if !enabled {
+            self.revocation
+                .send_modify(|generation| *generation = generation.wrapping_add(1));
+            let _ = self.controls.send(Call::notification(
+                uuid::Uuid::new_v4().to_string(),
+                String::new(),
+                "$disconnected",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn session_is_active(&self, session: &str) -> bool {
+        crate::is_enabled().unwrap_or(false)
+            && self.state.lock().is_ok_and(|state| {
+                let generation = *self.revocation.borrow();
+                state
+                    .sessions
+                    .get(session)
+                    .is_some_and(|lease| lease.generation == generation && lease.token.is_some())
+            })
+    }
+
+    /// Register or update the catalog for the current renderer generation.
+    pub fn renderer_ready(
+        &self,
+        generation: u64,
+        abi: u32,
+        catalog: Option<Value>,
+    ) -> Result<(), BridgeError> {
+        if !(RENDERER_ABI_MIN..=RENDERER_ABI).contains(&abi) {
+            return Err(BridgeError::Incompatible);
+        }
+        let catalog = catalog
+            .map(|value| catalog_packet(abi, value))
+            .transpose()?;
+        let state = self.state.lock().map_err(|_| BridgeError::State)?;
+        let renderer = &state.renderer.0;
+        let current = renderer.borrow();
+        if current.generation != generation {
+            return Err(BridgeError::Disconnected);
+        }
+        match (&current.catalog, catalog) {
+            (Some(registered), _) if registered.abi != abi => Err(BridgeError::Incompatible),
+            (Some(_), None) => Ok(()),
+            // A renderer may retry its first poll if it loses the IPC reply.
+            (Some(registered), Some(retried)) if *registered == retried => Ok(()),
+            (_, Some(catalog)) => {
+                drop(current);
+                renderer.send_modify(|current| {
+                    current.catalog = Some(catalog);
+                    if !current
+                        .reload_from
+                        .is_some_and(|(from, _)| from == generation)
+                    {
+                        current.reload_from = None;
+                    }
+                });
+                Ok(())
+            }
+            _ => Err(BridgeError::InvalidMessage),
+        }
+    }
+
+    pub async fn next(&self, renderer_generation: u64) -> Option<Call> {
+        let mut incoming = self.incoming.lock().await;
+        let mut renderer = {
+            let state = self.state.lock().ok()?;
+            let renderer = &state.renderer.0;
+            if !renderer.send_if_modified(|current| {
+                if current.generation != renderer_generation || current.catalog.is_none() {
+                    return false;
+                }
+                current.polling = true;
+                true
+            }) {
+                return None;
+            }
+            renderer.subscribe()
+        };
+        let _poll = RendererPoll {
+            state: &self.state,
+            generation: renderer_generation,
+        };
+        let Incoming {
+            requests,
+            cancellations,
+        } = &mut *incoming;
+        loop {
+            let mut call = tokio::select! {
+                biased;
+                _ = renderer.wait_for(|current| current.generation != renderer_generation) => return None,
+                call = poll_fn(|cx| {
+                    // Check the generation and dequeue under the same lock as navigation.
+                    let Ok(mut state) = self.state.lock() else {
+                        return Poll::Ready(None);
+                    };
+                    if state.renderer.0.borrow().generation != renderer_generation {
+                        return Poll::Ready(None);
+                    }
+                    if let Poll::Ready(Some(control)) = cancellations.poll_recv(cx) {
+                        if control.name == "$session.closed" {
+                            state.sessions.remove(&control.session);
+                        }
+                        return Poll::Ready(Some(control));
+                    }
+                    requests.poll_recv(cx)
+                }) => call?,
+            };
+            if call.name.starts_with('$') {
+                return Some(call);
+            }
+            let generation = *self.revocation.borrow();
+            if crate::is_enabled().is_ok_and(|enabled| enabled)
+                && mark_delivered(&self.state, &mut call, generation, renderer_generation)
+            {
+                return Some(call);
+            }
+        }
+    }
+
+    pub fn fence_reload(&self, generation: u64, pending: bool) -> Result<(), BridgeError> {
+        let mut state = self.state.lock().map_err(|_| BridgeError::State)?;
+        let current = state.renderer.0.borrow();
+        if current.generation != generation {
+            return Err(BridgeError::Disconnected);
+        }
+        drop(current);
+        let fence = pending.then(|| (generation, Instant::now() + Duration::from_secs(45)));
+        state.renderer.0.send_modify(|current| {
+            current.reload_from = fence;
+        });
+        if let Some(fence) = fence {
+            let shared = Arc::downgrade(&self.state);
+            tokio::spawn(async move {
+                sleep_until(fence.1).await;
+                if let Some(shared) = shared.upgrade()
+                    && let Ok(state) = shared.lock()
+                {
+                    state.renderer.0.send_if_modified(|current| {
+                        if current.reload_from != Some(fence) {
+                            return false;
+                        }
+                        current.reload_from = None;
+                        true
+                    });
+                }
+            });
+            for reply in state.pending.values_mut().filter(|reply| !reply.delivered) {
+                if let Some(sender) = reply.sender.take() {
+                    let _ = sender.send(Err(RemoteError::Reloading));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Keep admission and renderer navigation fenced through the native installer handoff.
+    pub fn with_idle_restart<T>(
+        &self,
+        generation: u64,
+        restart: impl FnOnce() -> Result<T, &'static str>,
+    ) -> Result<T, &'static str> {
+        let state = self.state.lock().map_err(|_| "update_busy")?;
+        let renderer = state.renderer.0.borrow();
+        if renderer.generation != generation
+            || !renderer
+                .reload_from
+                .is_some_and(|(origin, deadline)| origin == generation && deadline > Instant::now())
+            || !state.sessions.is_empty()
+            || state
+                .pending
+                .values()
+                .any(|reply| reply.delivered && reply.sender.is_some())
+        {
+            return Err("update_busy");
+        }
+        drop(renderer);
+        restart()
+    }
+
+    pub fn renderer_loading(&self, generation: u64) {
+        if let Ok(mut state) = self.state.lock() {
+            let reload_from = state.renderer.0.borrow().reload_from;
+            state.renderer.0.send_replace(RendererState {
+                generation,
+                reload_from,
+                ..RendererState::default()
+            });
+            for reply in state.pending.values_mut().filter(|reply| reply.delivered) {
+                if let Some(sender) = reply.sender.take() {
+                    let _ = sender.send(Err(if reload_from.is_some() {
+                        RemoteError::Reloading
+                    } else {
+                        RemoteError::Disconnected
+                    }));
+                }
+            }
+        }
+    }
+
+    pub async fn reply(&self, id: &str, value: Value) -> Result<(), BridgeError> {
+        self.reply_with(id, value, crate::is_enabled)
+    }
+
+    fn reply_with(
+        &self,
+        id: &str,
+        value: Value,
+        is_enabled: impl FnOnce() -> Result<bool, BridgeError>,
+    ) -> Result<(), BridgeError> {
+        let sender = {
+            let mut state = self.state.lock().map_err(|_| BridgeError::Transport)?;
+            let reply = state
+                .pending
+                .get_mut(id)
+                .filter(|reply| reply.delivered)
+                .ok_or(BridgeError::UnknownCall)?;
+            let sender = reply.sender.take().ok_or(BridgeError::UnknownCall)?;
+            let asked = reply.elicits.then(|| reply.session.clone());
+            // Recorded before the companion sees the question, so its resume always finds it.
+            if let Some(session) = asked
+                && let Some(continuation) = value
+                    .get("inputRequired")
+                    .and_then(|required| required.get("continuation"))
+                    .and_then(Value::as_str)
+                    .filter(|continuation| uuid::Uuid::parse_str(continuation).is_ok())
+            {
+                record_continuation(&mut state, session, continuation);
+            }
+            sender
+        };
+        let result = match is_enabled() {
+            Ok(true) => ipc::encode(&Response::Result(value), REPLY_LIMIT),
+            Ok(false) => {
+                let _ = sender.send(Err(RemoteError::Disabled));
+                return Err(BridgeError::UnknownCall);
+            }
+            Err(error) => {
+                let _ = sender.send(Err(RemoteError::State));
+                return Err(error);
+            }
+        };
+        let bytes = match result {
+            Ok(bytes) => bytes,
+            Err(BridgeError::TooLarge) => {
+                let _ = sender.send(Err(RemoteError::TooLarge));
+                return Err(BridgeError::TooLarge);
+            }
+            Err(_) => {
+                let _ = sender.send(Err(RemoteError::InvalidMessage));
+                return Err(BridgeError::InvalidMessage);
+            }
+        };
+        sender.send(Ok(bytes)).map_err(|_| BridgeError::UnknownCall)
+    }
+
+    /// Sets the AI apps that may confirm requests in chat, which alone see tools marked `chatConfirm`.
+    pub fn set_chat_clients(&self, clients: impl IntoIterator<Item = String>) {
+        if let Ok(mut state) = self.state.lock() {
+            state.chat_clients = clients
+                .into_iter()
+                .map(|name| sanitize_client_name(&name))
+                .collect();
+        }
+    }
+
+    /// What Automatic resolved to for the AI app named `client` when it last listed tools, if it has.
+    pub fn automatic_profile(&self, client: &str) -> Option<Profile> {
+        let name = sanitize_client_name(client);
+        self.state.lock().ok()?.automatic.get(&name).copied()
+    }
+
+    /// Sets the profile the owner chose per AI app; an app left on Auto is absent.
+    pub fn set_profiles(&self, profiles: impl IntoIterator<Item = (String, Profile)>) {
+        if let Ok(mut state) = self.state.lock() {
+            state.profiles = profiles
+                .into_iter()
+                .map(|(name, profile)| (sanitize_client_name(&name), profile))
+                .collect();
+        }
+    }
+
+    /// Whether the AI app connected as `session` answered Studio's question `continuation` with accept. Each answer
+    /// attests one host approval only, so a renderer cannot reuse it for a second grant.
+    pub fn take_host_answer(&self, session: &str, continuation: &str) -> bool {
+        let Ok(mut state) = self.state.lock() else {
+            return false;
+        };
+        let generation = *self.revocation.borrow();
+        let active = state
+            .sessions
+            .get(session)
+            .is_some_and(|lease| lease.generation == generation && lease.token.is_some());
+        match state.continuations.get_mut(continuation) {
+            Some(entry)
+                if active
+                    && entry.session == session
+                    && entry.accepted == Some(true)
+                    && !entry.used
+                    && entry.created.elapsed() < CONTINUATION_AGE =>
+            {
+                entry.used = true;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+fn record_continuation(state: &mut State, session: String, continuation: &str) {
+    state
+        .continuations
+        .retain(|_, entry| entry.created.elapsed() < CONTINUATION_AGE);
+    let open = state
+        .continuations
+        .values()
+        .filter(|entry| entry.session == session)
+        .count();
+    if open < CONTINUATIONS_PER_SESSION {
+        state
+            .continuations
+            .entry(continuation.to_owned())
+            .or_insert(Continuation {
+                session,
+                created: Instant::now(),
+                accepted: None,
+                used: false,
+            });
+    }
+}
+
+#[derive(PartialEq, Eq)]
+struct RendererCatalog {
+    abi: u32,
+    /// By `view_index`: Full, Full with the chat-only tools, Compact, Compact with the chat-only tools.
+    packets: [Vec<u8>; 4],
+    revisions: [u64; 4],
+    policies: HashMap<String, ToolPolicy>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct ToolPolicy {
+    timeout: TimeoutClass,
+    pub(crate) client_name: bool,
+    /// Listed only for AI apps whose owner lets them confirm requests in chat.
+    chat_confirm: bool,
+    list: Listing,
+}
+
+/// The profiles that list a tool. A proxy is listed only where its targets are not; an old name kept as an alias is
+/// listed nowhere but still routed by its policy.
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Listing {
+    #[default]
+    Full,
+    Compact,
+    Both,
+    None,
+    #[serde(other)]
+    Unknown,
+}
+
+impl Listing {
+    fn lists(self, profile: Profile) -> bool {
+        matches!(
+            (self, profile),
+            (Self::Both, _)
+                | (Self::Full | Self::Unknown, Profile::Full)
+                | (Self::Compact, Profile::Compact)
+        )
+    }
+}
+
+/// The Compact proxies, which call the tool named in their `tool` argument.
+const PROXIES: [&str; 3] = ["pixeldoll_read", "pixeldoll_change", "pixeldoll_delete"];
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum TimeoutClass {
+    #[default]
+    Standard,
+    Interactive,
+    PickerDelivery,
+    #[serde(other)]
+    Unknown,
+}
+
+impl ToolPolicy {
+    fn deadline(self, arguments: &Value) -> Duration {
+        match self.timeout {
+            TimeoutClass::Interactive => MAX_CALL_TIMEOUT,
+            TimeoutClass::PickerDelivery if arguments["delivery"] == "picker" => MAX_CALL_TIMEOUT,
+            _ => STANDARD_CALL_TIMEOUT,
+        }
+    }
+}
+
+pub(crate) fn sanitize_client_name(name: &str) -> String {
+    name.chars().filter(|c| !c.is_control()).take(80).collect()
+}
+
+fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError> {
+    // Bound the raw definitions as well as the MCP response, including fields
+    // the SDK drops when decoding web-only annotations.
+    ipc::encode(&value, CATALOG_LIMIT)?;
+    let Value::Array(definitions) = value else {
+        return Err(BridgeError::InvalidMessage);
+    };
+    if definitions.is_empty() {
+        return Err(BridgeError::InvalidMessage);
+    }
+    let mut tools = Vec::with_capacity(definitions.len());
+    let mut policies = HashMap::new();
+    for definition in definitions {
+        let policy: ToolPolicy = definition["annotations"]
+            .get("desktop")
+            .map(|metadata| serde_json::from_value(metadata.clone()))
+            .transpose()
+            .map_err(|_| BridgeError::InvalidMessage)?
+            .unwrap_or_default();
+        let mut tool: Tool =
+            serde_json::from_value(definition).map_err(|_| BridgeError::InvalidMessage)?;
+        if tool.name.is_empty()
+            || tool.name.starts_with('$')
+            || tool.input_schema.get("type").and_then(Value::as_str) != Some("object")
+            || policies.insert(tool.name.to_string(), policy).is_some()
+        {
+            return Err(BridgeError::InvalidMessage);
+        }
+        // PixelDoll routing and UI hints stay internal. Hosted metadata cannot claim extension privileges.
+        tool.meta = match tool.name.as_ref() {
+            // Entry point, target discovery, status and visual verification cover most sessions.
+            "pixeldoll_overview" | "list_characters" | "inspect_character" | "get_activity"
+            | "render_frames" => {
+                let mut meta = rmcp::model::MetaObject::new();
+                meta.0
+                    .insert("anthropic/alwaysLoad".into(), Value::Bool(true));
+                Some(meta)
+            }
+            _ => None,
+        };
+        tool.icons = None;
+        tools.push(tool);
+    }
+    let mut packets: [Vec<u8>; 4] = Default::default();
+    for profile in [Profile::Full, Profile::Compact] {
+        for chat in [false, true] {
+            let listed: Vec<Tool> = tools
+                .iter()
+                .filter(|tool| {
+                    let policy = policies[tool.name.as_ref()];
+                    policy.list.lists(profile) && (chat || !policy.chat_confirm)
+                })
+                .cloned()
+                .collect();
+            packets[view_index(profile, chat)] =
+                ipc::encode(&Response::Catalog(listed), CATALOG_LIMIT)?;
+        }
+    }
+    Ok(RendererCatalog {
+        abi,
+        revisions: packets
+            .each_ref()
+            .map(|packet| ipc::catalog_revision(packet)),
+        packets,
+        policies,
+    })
+}
+
+impl Drop for Broker {
+    fn drop(&mut self) {
+        self.listener.abort();
+    }
+}
+
+fn channels() -> (Outgoing, Incoming) {
+    let (requests, receive_requests) = mpsc::channel(QUEUE_LIMIT);
+    // Each delivered call can produce one cancellation. A closed session holds its
+    // lease slot until next takes the close notice. No request queue space is needed.
+    let (cancellations, receive_cancellations) = mpsc::unbounded_channel();
+    (
+        Outgoing {
+            requests,
+            cancellations,
+        },
+        Incoming {
+            requests: receive_requests,
+            cancellations: receive_cancellations,
+        },
+    )
+}
+
+fn mark_delivered(
+    state: &Shared,
+    call: &mut Call,
+    generation: u64,
+    renderer_generation: u64,
+) -> bool {
+    let Ok(mut state) = state.lock() else {
+        return false;
+    };
+    let profile = state.profile(
+        call.reported_client_name.as_deref(),
+        call.input.as_ref().and_then(|input| input.profile),
+    );
+    let State {
+        pending,
+        sessions,
+        renderer,
+        continuations,
+        ..
+    } = &mut *state;
+    let Some(reply) = pending.get_mut(&call.id) else {
+        return false;
+    };
+    if reply.generation != generation || reply.sender.is_none() {
+        return false;
+    }
+    let current = renderer.0.borrow();
+    let Some(catalog) = current
+        .catalog
+        .as_ref()
+        .filter(|_| current.generation == renderer_generation)
+    else {
+        if let Some(sender) = reply.sender.take() {
+            let _ = sender.send(Err(RemoteError::Disconnected));
+        }
+        return false;
+    };
+    let Some(lease) = sessions.get_mut(&reply.session) else {
+        return false;
+    };
+    // A proxy waits and names the client as the tool it calls would.
+    let proxy = PROXIES.contains(&call.name.as_str());
+    let target = if proxy {
+        call.arguments["tool"].as_str().unwrap_or_default()
+    } else {
+        call.name.as_str()
+    };
+    let policy = catalog.policies.get(target).copied().unwrap_or_default();
+    if let Some(watched) = call.watches() {
+        // A watch follows an open question this broker delivered to the same AI app, and answers nothing.
+        if call.resumes().is_some()
+            || !continuations
+                .get(watched)
+                .is_some_and(|entry| entry.session == reply.session && entry.accepted.is_none())
+        {
+            if let Some(sender) = reply.sender.take() {
+                let _ = sender.send(Err(RemoteError::InvalidMessage));
+            }
+            return false;
+        }
+    }
+    if let Some(resume) = call.resumes() {
+        // A resume answers a question this broker delivered to the same AI app, once.
+        let Some(asked) = continuations
+            .get_mut(&resume.continuation)
+            .filter(|entry| entry.session == reply.session && entry.accepted.is_none())
+        else {
+            if let Some(sender) = reply.sender.take() {
+                let _ = sender.send(Err(RemoteError::InvalidMessage));
+            }
+            return false;
+        };
+        asked.accepted = Some(
+            resume
+                .answers
+                .values()
+                .any(|answer| answer.action == ElicitAction::Accept),
+        );
+    }
+    let reported = call.reported_client_name.take();
+    if let Some(input) = &mut call.input {
+        input.profile = Some(profile);
+        input.client = reported
+            .as_deref()
+            .map(sanitize_client_name)
+            .filter(|name| !name.is_empty());
+    }
+    call.client_name = reported
+        .filter(|_| policy.client_name)
+        .as_deref()
+        .map(sanitize_client_name)
+        .filter(|name| !name.is_empty());
+    if let Some(timeout) = reply.timeout.take() {
+        // A resume or watch waits while the user finishes answering, like any interactive call.
+        let deadline = if call.resumes().is_some() || call.watches().is_some() {
+            MAX_CALL_TIMEOUT
+        } else {
+            policy.deadline(if proxy {
+                &call.arguments["arguments"]
+            } else {
+                &call.arguments
+            })
+        };
+        let _ = timeout.send(deadline);
+    }
+    reply.elicits = call
+        .input
+        .as_ref()
+        .is_some_and(|input| !input.modes.is_empty());
+    reply.delivered = true;
+    lease.delivered = true;
+    true
+}
+
+async fn listen(
+    mut listener: platform::Listener,
+    outgoing: Outgoing,
+    state: Shared,
+    revoked: watch::Receiver<u64>,
+) {
+    let mut peers = JoinSet::new();
+    let call_slots = Arc::new(Semaphore::new(MAX_CALLS));
+    loop {
+        tokio::select! {
+            Some(_) = peers.join_next(), if !peers.is_empty() => {}
+            accepted = listener.accept(), if peers.len() < MAX_PEERS => match accepted {
+                Ok(Some(peer)) => {
+                    peers.spawn(handle_peer(
+                        peer,
+                        outgoing.clone(),
+                        state.clone(),
+                        revoked.clone(),
+                        call_slots.clone(),
+                        crate::is_enabled,
+                    ));
+                }
+                Ok(None) => crate::log_error(&BridgeError::Unauthorized),
+                Err(_) => {
+                    crate::log_error(&BridgeError::Transport);
+                    sleep(HANDSHAKE_TIMEOUT).await;
+                }
+            },
+        }
+    }
+}
+
+async fn handle_peer(
+    mut stream: impl AsyncReadExt + AsyncWriteExt + Unpin,
+    outgoing: Outgoing,
+    state: Shared,
+    revoked: watch::Receiver<u64>,
+    call_slots: Arc<Semaphore>,
+    is_enabled: impl Fn() -> Result<bool, BridgeError>,
+) {
+    let request = timeout(HANDSHAKE_TIMEOUT, async {
+        stream
+            .write_all(GREETING)
+            .await
+            .map_err(|_| BridgeError::Disconnected)?;
+        ipc::read_frame::<Request>(&mut stream, REQUEST_LIMIT).await
+    })
+    .await;
+    let response = match request {
+        Ok(Ok(Request::Call { call, lease })) => {
+            let Ok(_slot) = call_slots.try_acquire() else {
+                send_reply(&mut stream, Err(RemoteError::Busy)).await;
+                return;
+            };
+            if let Some(reply) = wait_for_gui(
+                call,
+                &lease,
+                &mut stream,
+                outgoing,
+                state,
+                revoked,
+                is_enabled,
+            )
+            .await
+            {
+                send_reply(&mut stream, reply).await;
+            }
+            return;
+        }
+        Ok(Ok(Request::OpenSession { session })) => {
+            match hold_lease(&mut stream, state, outgoing, session, revoked, is_enabled).await {
+                Ok(()) => return,
+                Err(error) => Err(error),
+            }
+        }
+        Ok(Ok(Request::CatalogRevision { client, profile })) => check_enabled(is_enabled)
+            .and_then(|()| current_catalog_revision(&state, client.as_deref(), profile))
+            .and_then(|revision| {
+                ipc::encode(&Response::CatalogRevision(revision), REQUEST_LIMIT)
+                    .map_err(|_| RemoteError::InvalidMessage)
+            }),
+        Ok(Ok(Request::ListTools { client, profile })) => {
+            let Ok(_slot) = call_slots.try_acquire() else {
+                send_reply(&mut stream, Err(RemoteError::Busy)).await;
+                return;
+            };
+            let mut revoked = revoked;
+            revoked.borrow_and_update();
+            if let Err(error) = check_enabled(&is_enabled) {
+                send_reply(&mut stream, Err(error)).await;
+                return;
+            }
+            let catalog = tokio::select! {
+                biased;
+                _ = revoked.changed() => Err(RemoteError::Disabled),
+                _ = stream.read_u8() => return,
+                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state, client.as_deref(), profile)) => {
+                    result.unwrap_or(Err(RemoteError::StartupTimeout))
+                }
+            };
+            send_reply(
+                &mut stream,
+                catalog.and_then(|packet| {
+                    if revoked.has_changed().unwrap_or(true) {
+                        return Err(RemoteError::Disabled);
+                    }
+                    check_enabled(is_enabled)?;
+                    Ok(packet)
+                }),
+            )
+            .await;
+            return;
+        }
+        Ok(Err(BridgeError::TooLarge)) => Err(RemoteError::TooLarge),
+        Ok(Err(BridgeError::InvalidMessage)) => Err(RemoteError::InvalidMessage),
+        _ => return,
+    };
+    send_reply(&mut stream, response).await;
+}
+
+fn current_catalog_revision(
+    state: &Shared,
+    client: Option<&str>,
+    launch: Option<Profile>,
+) -> Result<u64, RemoteError> {
+    let state = state.lock().map_err(|_| RemoteError::State)?;
+    let current = state.renderer.0.borrow();
+    if current.reload_from.is_some() || !current.is_ready() {
+        return Err(RemoteError::Disconnected);
+    }
+    let catalog = current.catalog.as_ref().ok_or(RemoteError::Disconnected)?;
+    Ok(catalog.revisions[state.view(client, launch)])
+}
+
+/// The current catalog for the AI app named `client`: its profile's tools, with the chat-only tools when its owner lets
+/// it confirm in chat.
+async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<Profile>) -> Reply {
+    let (mut renderer, view) = {
+        let mut state = state.lock().map_err(|_| RemoteError::State)?;
+        if let Some(name) = client.map(sanitize_client_name) {
+            let automatic = automatic_profile(Some(&name), launch);
+            state.automatic.insert(name, automatic);
+        }
+        (state.renderer.0.subscribe(), state.view(client, launch))
+    };
+    let ready = renderer
+        .wait_for(|current| current.reload_from.is_some() || current.is_ready())
+        .await
+        .map_err(|_| RemoteError::Disconnected)?;
+    if ready.reload_from.is_some() {
+        return Err(RemoteError::Reloading);
+    }
+    ready
+        .catalog
+        .as_ref()
+        .map(|catalog| catalog.packets[view].clone())
+        .ok_or(RemoteError::Disconnected)
+}
+
+async fn write_reply(stream: &mut (impl AsyncWriteExt + Unpin), response: Reply) -> bool {
+    let bytes = match response {
+        Ok(bytes) => bytes,
+        Err(error) => match ipc::encode(&Response::Error(error), REPLY_LIMIT) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                crate::log_error(&error);
+                return false;
+            }
+        },
+    };
+    if matches!(
+        timeout(HANDSHAKE_TIMEOUT, ipc::write_frame(stream, &bytes)).await,
+        Ok(Ok(()))
+    ) {
+        true
+    } else {
+        crate::log_error(&BridgeError::Disconnected);
+        false
+    }
+}
+
+async fn send_reply(stream: &mut (impl AsyncReadExt + AsyncWriteExt + Unpin), response: Reply) {
+    if write_reply(stream, response).await {
+        // Keep the Windows server handle alive until the client drains the response and closes.
+        let _ = timeout(HANDSHAKE_TIMEOUT, stream.read_u8()).await;
+    }
+}
+
+async fn hold_lease(
+    stream: &mut (impl AsyncReadExt + AsyncWriteExt + Unpin),
+    state: Shared,
+    outgoing: Outgoing,
+    session: String,
+    mut revoked: watch::Receiver<u64>,
+    is_enabled: impl FnOnce() -> Result<bool, BridgeError>,
+) -> Result<(), RemoteError> {
+    let generation = *revoked.borrow_and_update();
+    check_enabled(is_enabled)?;
+    if uuid::Uuid::parse_str(&session).is_err() {
+        return Err(RemoteError::InvalidMessage);
+    }
+    let token = uuid::Uuid::new_v4().to_string();
+    let opened = ipc::encode(
+        &Response::LeaseOpened {
+            token: token.clone(),
+        },
+        REPLY_LIMIT,
+    )
+    .map_err(|_| RemoteError::InvalidMessage)?;
+    {
+        let mut state = state.lock().map_err(|_| RemoteError::State)?;
+        if state.sessions.len() >= MAX_LEASES || state.sessions.contains_key(&session) {
+            return Err(RemoteError::Busy);
+        }
+        state.sessions.insert(
+            session.clone(),
+            LeaseEntry {
+                token: Some(token),
+                generation,
+                delivered: false,
+            },
+        );
+    }
+    let _lease = LeaseGuard {
+        session,
+        state,
+        controls: outgoing.cancellations,
+    };
+    if write_reply(stream, Ok(opened)).await {
+        // The companion holds the stream open and never writes again.
+        tokio::select! {
+            _ = stream.read_u8() => {},
+            _ = revoked.changed() => {},
+        }
+    }
+    Ok(())
+}
+
+struct LeaseGuard {
+    session: String,
+    state: Shared,
+    controls: mpsc::UnboundedSender<Call>,
+}
+
+impl Drop for LeaseGuard {
+    fn drop(&mut self) {
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        let Some(lease) = state.sessions.get_mut(&self.session) else {
+            return;
+        };
+        let delivered = lease.delivered;
+        lease.token = None;
+        let session = &self.session;
+        state
+            .continuations
+            .retain(|_, entry| &entry.session != session);
+        for (id, reply) in &mut state.pending {
+            if reply.session == self.session {
+                if let Some(sender) = reply.sender.take() {
+                    let _ = sender.send(Err(RemoteError::Disconnected));
+                }
+                if reply.delivered {
+                    let _ = self.controls.send(Call::notification(
+                        id.clone(),
+                        self.session.clone(),
+                        "$cancel",
+                    ));
+                    reply.delivered = false;
+                }
+            }
+        }
+        if delivered {
+            // Prevent reopening this session until the GUI has taken the revocation.
+            let _ = self.controls.send(Call::notification(
+                uuid::Uuid::new_v4().to_string(),
+                self.session.clone(),
+                "$session.closed",
+            ));
+        } else {
+            state.sessions.remove(&self.session);
+        }
+    }
+}
+
+fn check_enabled(
+    is_enabled: impl FnOnce() -> Result<bool, BridgeError>,
+) -> Result<(), RemoteError> {
+    match is_enabled() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(RemoteError::Disabled),
+        Err(_) => Err(RemoteError::State),
+    }
+}
+
+async fn wait_for_gui(
+    call: Call,
+    lease: &str,
+    stream: &mut (impl AsyncReadExt + Unpin),
+    outgoing: Outgoing,
+    state: Shared,
+    mut revoked: watch::Receiver<u64>,
+    is_enabled: impl FnOnce() -> Result<bool, BridgeError>,
+) -> Option<Reply> {
+    let generation = *revoked.borrow_and_update();
+    if let Err(error) = check_enabled(is_enabled) {
+        return Some(Err(error));
+    }
+    if uuid::Uuid::parse_str(&call.id).is_err()
+        || uuid::Uuid::parse_str(&call.session).is_err()
+        || call.name.is_empty()
+        || call.name.starts_with('$')
+        || !call.arguments.is_object()
+    {
+        return Some(Err(RemoteError::InvalidMessage));
+    }
+    let (sender, mut receiver) = oneshot::channel();
+    let (timeout_sender, mut timeout_receiver) = oneshot::channel();
+    let mut guard = match PendingCall::insert(
+        state,
+        &call,
+        lease,
+        generation,
+        sender,
+        Some(timeout_sender),
+        outgoing.cancellations,
+    ) {
+        Ok(guard) => guard,
+        Err(error) => return Some(Err(error)),
+    };
+    let started = Instant::now();
+    if outgoing.requests.try_send(call).is_err() {
+        return Some(Err(RemoteError::Busy));
+    }
+    let mut deadline = std::pin::pin!(sleep_until(started + STANDARD_CALL_TIMEOUT));
+    let mut awaiting_delivery = true;
+    let response = loop {
+        tokio::select! {
+            biased;
+            _ = revoked.changed() => break Some(Err(RemoteError::Disabled)),
+            // Each connection carries one request. Extra bytes and EOF both end this request.
+            _ = stream.read_u8() => break None,
+            result = &mut receiver => {
+                guard.abandoned = result.is_err();
+                break result.ok();
+            }
+            // Calls can queue during cold startup. Only the renderer that actually
+            // takes the call may choose a longer deadline, measured from admission.
+            Ok(duration) = &mut timeout_receiver, if awaiting_delivery => {
+                awaiting_delivery = false;
+                deadline.as_mut().reset(started + duration);
+            }
+            _ = &mut deadline => break Some(Err(RemoteError::CallTimeout)),
+        }
+    };
+    drop(guard);
+    response
+}
+
+struct PendingCall {
+    id: String,
+    state: Shared,
+    cancellations: mpsc::UnboundedSender<Call>,
+    abandoned: bool,
+}
+
+impl PendingCall {
+    fn insert(
+        state: Shared,
+        call: &Call,
+        lease: &str,
+        generation: u64,
+        sender: oneshot::Sender<Reply>,
+        timeout: Option<oneshot::Sender<Duration>>,
+        cancellations: mpsc::UnboundedSender<Call>,
+    ) -> Result<Self, RemoteError> {
+        let id = call.id.clone();
+        {
+            use std::collections::hash_map::Entry;
+
+            let mut state = state.lock().map_err(|_| RemoteError::State)?;
+            let active = state
+                .sessions
+                .get(&call.session)
+                .filter(|entry| entry.generation == generation)
+                .and_then(|entry| entry.token.as_deref());
+            if active != Some(lease) {
+                return Err(RemoteError::LeaseExpired);
+            }
+            if state.renderer.0.borrow().reload_from.is_some() {
+                return Err(RemoteError::Reloading);
+            }
+            let Entry::Vacant(slot) = state.pending.entry(id.clone()) else {
+                return Err(RemoteError::InvalidMessage);
+            };
+            slot.insert(PendingReply {
+                session: call.session.clone(),
+                generation,
+                sender: Some(sender),
+                delivered: false,
+                timeout,
+                elicits: false,
+            });
+        }
+        Ok(Self {
+            id,
+            state,
+            cancellations,
+            abandoned: true,
+        })
+    }
+}
+
+impl Drop for PendingCall {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.state.lock() {
+            let reply = state.pending.remove(&self.id);
+            if self.abandoned
+                && let Some(reply) = reply.filter(|reply| reply.delivered)
+            {
+                let event = Call::notification(self.id.clone(), reply.session, "$cancel");
+                // Failure means the GUI broker has already gone away.
+                let _ = self.cancellations.send(event);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::task::{Context, Waker};
+    use tokio::io::{DuplexStream, duplex};
+
+    fn test_call(session: String) -> Call {
+        Call {
+            id: uuid::Uuid::new_v4().to_string(),
+            session,
+            client_name: None,
+            reported_client_name: None,
+            name: "pixeldoll_overview".into(),
+            arguments: json!({}),
+            input: None,
+        }
+    }
+
+    #[derive(Clone)]
+    struct TestPeers {
+        outgoing: Outgoing,
+        state: Shared,
+        revoked: watch::Receiver<u64>,
+        call_slots: Arc<Semaphore>,
+    }
+
+    impl TestPeers {
+        async fn request(&self, request: Request) -> (DuplexStream, JoinHandle<()>) {
+            self.request_with_access(request, true).await
+        }
+
+        async fn request_with_access(
+            &self,
+            request: Request,
+            enabled: bool,
+        ) -> (DuplexStream, JoinHandle<()>) {
+            let (mut client, peer) = duplex(1024);
+            let Self {
+                outgoing,
+                state,
+                revoked,
+                call_slots,
+            } = self.clone();
+            let task = tokio::spawn(handle_peer(
+                peer,
+                outgoing,
+                state,
+                revoked,
+                call_slots,
+                move || Ok(enabled),
+            ));
+            let mut greeting = [0; GREETING.len()];
+            client.read_exact(&mut greeting).await.unwrap();
+            assert_eq!(&greeting, GREETING);
+            ipc::write_frame(&mut client, &ipc::encode(&request, REQUEST_LIMIT).unwrap())
+                .await
+                .unwrap();
+            (client, task)
+        }
+
+        async fn open(&self, session: &str) -> (String, DuplexStream, JoinHandle<()>) {
+            let (mut stream, task) = self
+                .request(Request::OpenSession {
+                    session: session.to_owned(),
+                })
+                .await;
+            let Response::LeaseOpened { token } =
+                ipc::read_frame(&mut stream, REPLY_LIMIT).await.unwrap()
+            else {
+                panic!("lease was not accepted");
+            };
+            (token, stream, task)
+        }
+    }
+
+    fn test_broker() -> (Broker, TestPeers) {
+        let (outgoing, incoming) = channels();
+        let (revocation, revoked) = watch::channel(0);
+        let broker = Broker {
+            listener: tokio::spawn(std::future::pending()),
+            incoming: AsyncMutex::new(incoming),
+            state: Shared::default(),
+            controls: outgoing.cancellations.clone(),
+            revocation,
+            consent_update: Mutex::new(()),
+        };
+        let peers = TestPeers {
+            outgoing,
+            state: broker.state.clone(),
+            revoked,
+            call_slots: Arc::new(Semaphore::new(MAX_CALLS)),
+        };
+        (broker, peers)
+    }
+
+    #[tokio::test]
+    async fn host_answers_are_attested_once_per_question_and_end_with_the_session() {
+        let (broker, peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(
+                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
+                ),
+            )
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, stream, task) = peers.open(&session).await;
+        let input = |resume: Option<(&str, ElicitAction)>| CallInput {
+            modes: vec![ElicitMode::Form],
+            client: None,
+            resume: resume.map(|(continuation, action)| Resume {
+                continuation: continuation.into(),
+                answers: [(
+                    "approve".into(),
+                    ElicitAnswer {
+                        action,
+                        content: None,
+                        reason: None,
+                    },
+                )]
+                .into(),
+            }),
+            watch: None,
+            profile: None,
+        };
+        let watch = |continuation: &str| CallInput {
+            watch: Some(continuation.into()),
+            ..input(None)
+        };
+        let deliver = |input: CallInput| {
+            let mut call = test_call(session.clone());
+            call.input = Some(input);
+            call.reported_client_name = Some("Claude Code".into());
+            let (sender, receiver) = oneshot::channel();
+            let pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                None,
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            let delivered = mark_delivered(&broker.state, &mut call, 0, 0);
+            (call, delivered, receiver, pending)
+        };
+        // Access is injected so the test never depends on this machine's real AI app access setting.
+        async fn ask(broker: &Broker, id: &str) -> String {
+            let continuation = uuid::Uuid::new_v4().to_string();
+            broker
+                .reply_with(
+                    id,
+                    json!({ "inputRequired": { "continuation": continuation, "requests": {} } }),
+                    || Ok(true),
+                )
+                .unwrap();
+            continuation
+        }
+
+        let (call, delivered, _receiver, _pending) = deliver(input(None));
+        assert!(delivered);
+        assert_eq!(
+            call.input.unwrap().client.as_deref(),
+            Some("Claude Code"),
+            "the broker names the app for its answer preference"
+        );
+        let accepted = ask(&broker, &call.id).await;
+        assert!(
+            !broker.take_host_answer(&session, &accepted),
+            "not answered yet"
+        );
+
+        // Watching an open question waits like an interactive call and answers nothing.
+        let (_, delivered, _receiver, _pending) = deliver(watch(&accepted));
+        assert!(delivered);
+        assert!(!broker.take_host_answer(&session, &accepted));
+        let stray = uuid::Uuid::new_v4().to_string();
+        let (_, delivered, receiver, _pending) = deliver(watch(&stray));
+        assert!(!delivered);
+        assert!(matches!(
+            receiver.await.unwrap(),
+            Err(RemoteError::InvalidMessage)
+        ));
+
+        // A resume for a question this broker never delivered is refused before Studio sees it.
+        let (_, delivered, receiver, _pending) =
+            deliver(input(Some((&stray, ElicitAction::Accept))));
+        assert!(!delivered);
+        assert!(matches!(
+            receiver.await.unwrap(),
+            Err(RemoteError::InvalidMessage)
+        ));
+
+        let (_, delivered, _receiver, _pending) =
+            deliver(input(Some((&accepted, ElicitAction::Accept))));
+        assert!(delivered);
+        assert!(!broker.take_host_answer("other", &accepted));
+        assert!(broker.take_host_answer(&session, &accepted));
+        assert!(!broker.take_host_answer(&session, &accepted), "used once");
+        // The same question cannot be answered twice.
+        let (_, delivered, _receiver, _pending) =
+            deliver(input(Some((&accepted, ElicitAction::Accept))));
+        assert!(!delivered);
+
+        let (call, _, _receiver, _pending) = deliver(input(None));
+        let declined = ask(&broker, &call.id).await;
+        deliver(input(Some((&declined, ElicitAction::Decline))));
+        assert!(!broker.take_host_answer(&session, &declined));
+
+        // A question still parked when the AI app disconnects can never attest an approval.
+        let (call, _, _receiver, _pending) = deliver(input(None));
+        let parked = ask(&broker, &call.id).await;
+        drop(stream);
+        task.await.unwrap();
+        assert!(broker.state.lock().unwrap().continuations.is_empty());
+        assert!(!broker.take_host_answer(&session, &parked));
+    }
+
+    #[tokio::test]
+    async fn settings_learn_what_automatic_chose_once_an_app_lists_tools() {
+        let (broker, _peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(
+                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
+                ),
+            )
+            .unwrap();
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.polling = true);
+        assert_eq!(broker.automatic_profile("opencode"), None);
+        ready_catalog(&broker.state, Some("opencode"), Some(Profile::Compact))
+            .await
+            .unwrap();
+        ready_catalog(&broker.state, Some("Claude Code"), None)
+            .await
+            .unwrap();
+        // A Settings choice does not change what Automatic would list.
+        broker.set_profiles([("Visual Studio Code".to_owned(), Profile::Full)]);
+        ready_catalog(&broker.state, Some("Visual Studio Code"), None)
+            .await
+            .unwrap();
+        assert_eq!(broker.automatic_profile("opencode"), Some(Profile::Compact));
+        assert_eq!(broker.automatic_profile("Claude Code"), Some(Profile::Full));
+        assert_eq!(
+            broker.automatic_profile("Visual Studio Code"),
+            Some(Profile::Compact)
+        );
+    }
+
+    #[tokio::test]
+    async fn chat_confirmation_tools_are_listed_only_for_apps_that_confirm_in_chat() {
+        let (broker, _peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!([
+                    { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
+                    {
+                        "name": "confirm_request",
+                        "inputSchema": { "type": "object" },
+                        "annotations": { "desktop": { "chatConfirm": true } }
+                    }
+                ])),
+            )
+            .unwrap();
+        // Discovery waits for a live poll.
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.polling = true);
+        let listed = |client: Option<&'static str>| {
+            let state = broker.state.clone();
+            async move {
+                let packet = ready_catalog(&state, client, None).await.unwrap();
+                let Ok(Response::Catalog(tools)) = serde_json::from_slice(&packet) else {
+                    panic!("catalog")
+                };
+                tools
+                    .into_iter()
+                    .map(|tool| tool.name.to_string())
+                    .collect::<Vec<_>>()
+            }
+        };
+        assert_eq!(listed(None).await, ["pixeldoll_overview"]);
+        assert_eq!(listed(Some("Claude")).await, ["pixeldoll_overview"]);
+        let revision = current_catalog_revision(&broker.state, Some("Claude"), None).unwrap();
+        broker.set_chat_clients(["Claude".to_owned()]);
+        assert_ne!(
+            current_catalog_revision(&broker.state, Some("Claude"), None).unwrap(),
+            revision
+        );
+        assert_eq!(
+            current_catalog_revision(&broker.state, Some("Other"), None).unwrap(),
+            revision
+        );
+        assert_eq!(
+            listed(Some("Claude")).await,
+            ["pixeldoll_overview", "confirm_request"]
+        );
+        assert_eq!(listed(Some("Other")).await, ["pixeldoll_overview"]);
+        broker.set_chat_clients([]);
+        assert_eq!(listed(Some("Claude")).await, ["pixeldoll_overview"]);
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!([{
+                    "name": "pixeldoll_overview",
+                    "title": "Updated overview",
+                    "inputSchema": { "type": "object" }
+                }])),
+            )
+            .unwrap();
+        assert_ne!(
+            current_catalog_revision(&broker.state, Some("Claude"), None).unwrap(),
+            revision
+        );
+    }
+
+    #[test]
+    fn each_profile_lists_its_tools_never_a_proxy_beside_its_targets_and_no_alias() {
+        let catalog = catalog_packet(
+            RENDERER_ABI,
+            json!([
+                { "name": "pixeldoll_overview", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": "both" } } },
+                { "name": "edit_slot", "inputSchema": { "type": "object" } },
+                { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": "compact" } } },
+                { "name": "confirm_request", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "chatConfirm": true, "list": "both" } } },
+                { "name": "manage_or_delete_cloud_copy", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "timeout": "interactive", "clientName": true, "list": "none" } } }
+            ]),
+        )
+        .unwrap();
+        // An alias is listed nowhere, but its calls still wait for the user and name the AI app.
+        let alias = catalog.policies["manage_or_delete_cloud_copy"];
+        assert!(alias.client_name);
+        assert_eq!(alias.deadline(&json!({})), MAX_CALL_TIMEOUT);
+        let names = |profile, chat| {
+            let Ok(Response::Catalog(tools)) =
+                serde_json::from_slice(&catalog.packets[view_index(profile, chat)])
+            else {
+                panic!("catalog")
+            };
+            tools
+                .into_iter()
+                .map(|tool| tool.name.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(Profile::Full, false),
+            ["pixeldoll_overview", "edit_slot"]
+        );
+        assert_eq!(
+            names(Profile::Full, true),
+            ["pixeldoll_overview", "edit_slot", "confirm_request"]
+        );
+        assert_eq!(
+            names(Profile::Compact, false),
+            ["pixeldoll_overview", "pixeldoll_change"]
+        );
+        assert_eq!(
+            names(Profile::Compact, true),
+            ["pixeldoll_overview", "pixeldoll_change", "confirm_request"]
+        );
+    }
+
+    #[test]
+    fn the_settings_choice_beats_the_launch_argument_which_beats_the_client_name() {
+        let mut state = State::default();
+        assert_eq!(state.profile(Some("Claude Code"), None), Profile::Full);
+        assert_eq!(state.profile(None, None), Profile::Full);
+        assert_eq!(
+            state.profile(Some("Visual Studio Code"), None),
+            Profile::Compact
+        );
+        assert_eq!(
+            state.profile(Some("Visual Studio Code"), Some(Profile::Full)),
+            Profile::Full
+        );
+        assert_eq!(
+            state.profile(Some("opencode"), Some(Profile::Compact)),
+            Profile::Compact
+        );
+        state.profiles.insert("opencode".into(), Profile::Full);
+        assert_eq!(
+            state.profile(Some("opencode"), Some(Profile::Compact)),
+            Profile::Full
+        );
+    }
+
+    #[tokio::test]
+    async fn a_proxy_waits_and_names_the_client_as_its_target_would() {
+        let (broker, peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!([
+                    { "name": "export_item", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": "pickerDelivery", "clientName": true } } },
+                    { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": "compact" } } }
+                ])),
+            )
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        for (arguments, expected) in [
+            (json!({ "delivery": "picker" }), MAX_CALL_TIMEOUT),
+            (json!({ "delivery": "folder" }), STANDARD_CALL_TIMEOUT),
+        ] {
+            let mut call = test_call(session.clone());
+            call.name = "pixeldoll_change".into();
+            call.arguments = json!({ "tool": "export_item", "arguments": arguments });
+            call.reported_client_name = Some("Fixture".into());
+            call.input = Some(CallInput {
+                modes: Vec::new(),
+                client: None,
+                resume: None,
+                watch: None,
+                profile: Some(Profile::Compact),
+            });
+            let (sender, _receiver) = oneshot::channel();
+            let (timeout, deadline) = oneshot::channel();
+            let _pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                Some(timeout),
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            assert!(mark_delivered(&broker.state, &mut call, 0, 0));
+            assert_eq!(deadline.await.unwrap(), expected);
+            assert_eq!(call.client_name.as_deref(), Some("Fixture"));
+            assert_eq!(call.input.unwrap().profile, Some(Profile::Compact));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_restart_requires_a_fence_and_no_live_session() {
+        let (broker, peers) = test_broker();
+        assert_eq!(broker.with_idle_restart(0, || Ok(())), Err("update_busy"));
+        let session = uuid::Uuid::new_v4().to_string();
+        let (_, stream, session_task) = peers.open(&session).await;
+        broker.fence_reload(0, true).unwrap();
+        assert_eq!(broker.with_idle_restart(0, || Ok(())), Err("update_busy"));
+        drop(stream);
+        session_task.await.unwrap();
+        assert_eq!(broker.with_idle_restart(0, || Ok(())), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn site_reload_fences_calls_until_the_next_renderer_registers() {
+        let (broker, peers) = test_broker();
+        let definitions = json!([{ "name": "inspect", "inputSchema": { "type": "object" } }]);
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(definitions.clone()))
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        let call = test_call(session.clone());
+        let (sender, receiver) = oneshot::channel();
+        let _pending = PendingCall::insert(
+            broker.state.clone(),
+            &call,
+            &lease,
+            0,
+            sender,
+            None,
+            peers.outgoing.cancellations.clone(),
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+        broker.fence_reload(0, true).unwrap();
+        assert!(matches!(
+            receiver.await.unwrap(),
+            Err(RemoteError::Reloading)
+        ));
+        assert!(matches!(
+            ready_catalog(&broker.state, None, None).await,
+            Err(RemoteError::Reloading)
+        ));
+        broker.fence_reload(0, false).unwrap();
+
+        let mut call = test_call(session.clone());
+        let (sender, mut receiver) = oneshot::channel();
+        let _pending = PendingCall::insert(
+            broker.state.clone(),
+            &call,
+            &lease,
+            0,
+            sender,
+            None,
+            peers.outgoing.cancellations.clone(),
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+        assert!(mark_delivered(&broker.state, &mut call, 0, 0));
+        broker.fence_reload(0, true).unwrap();
+        assert!(matches!(
+            receiver.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        broker.renderer_loading(1);
+        assert!(matches!(
+            receiver.await.unwrap(),
+            Err(RemoteError::Reloading)
+        ));
+        assert!(matches!(
+            broker.fence_reload(0, false),
+            Err(BridgeError::Disconnected)
+        ));
+        assert!(matches!(
+            ready_catalog(&broker.state, None, None).await,
+            Err(RemoteError::Reloading)
+        ));
+        let call = test_call(session);
+        let admit = |sender| {
+            PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                None,
+                peers.outgoing.cancellations.clone(),
+            )
+        };
+        assert!(matches!(
+            admit(oneshot::channel().0),
+            Err(RemoteError::Reloading)
+        ));
+        broker
+            .renderer_ready(1, RENDERER_ABI, Some(definitions))
+            .unwrap();
+        assert!(admit(oneshot::channel().0).is_ok());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn abandoned_reload_fence_expires() {
+        let (broker, _) = test_broker();
+        broker.fence_reload(0, true).unwrap();
+        assert!(matches!(
+            ready_catalog(&broker.state, None, None).await,
+            Err(RemoteError::Reloading)
+        ));
+        tokio::time::advance(Duration::from_secs(46)).await;
+        tokio::task::yield_now().await;
+        assert!(
+            broker
+                .state
+                .lock()
+                .unwrap()
+                .renderer
+                .0
+                .borrow()
+                .reload_from
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn replies_require_a_call_delivered_to_the_current_renderer() {
+        let (broker, _) = test_broker();
+        let (queued, mut queued_result) = oneshot::channel();
+        let (delivered, delivered_result) = oneshot::channel();
+        for (id, sender, delivered) in [("queued", queued, false), ("delivered", delivered, true)] {
+            broker.state.lock().unwrap().pending.insert(
+                id.into(),
+                PendingReply {
+                    session: "fixture".into(),
+                    generation: 0,
+                    sender: Some(sender),
+                    delivered,
+                    timeout: None,
+                    elicits: false,
+                },
+            );
+        }
+        assert!(matches!(
+            broker.reply("queued", json!({})).await,
+            Err(BridgeError::UnknownCall)
+        ));
+        assert!(matches!(
+            queued_result.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        broker.renderer_loading(1);
+        assert!(matches!(
+            delivered_result.await.unwrap(),
+            Err(RemoteError::Disconnected)
+        ));
+        for id in ["delivered", "unknown"] {
+            assert!(matches!(
+                broker.reply(id, json!({})).await,
+                Err(BridgeError::UnknownCall)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn discovery_waits_for_current_renderer_and_requires_consent() {
+        timeout(Duration::from_secs(5), async {
+            let (broker, peers) = test_broker();
+            let (mut disabled, task) = peers
+                .request_with_access(
+                    Request::ListTools {
+                        client: None,
+                        profile: None,
+                    },
+                    false,
+                )
+                .await;
+            assert!(matches!(
+                ipc::read_frame(&mut disabled, CATALOG_LIMIT).await.unwrap(),
+                Response::Error(RemoteError::Disabled)
+            ));
+            drop(disabled);
+            task.await.unwrap();
+
+            for (generation, name) in [(0, "first"), (1, "second")] {
+                broker.renderer_loading(generation);
+                let (mut cold, task) = peers
+                    .request(Request::ListTools {
+                        client: None,
+                        profile: None,
+                    })
+                    .await;
+                assert!(
+                    timeout(Duration::from_millis(30), cold.read_u8())
+                        .await
+                        .is_err()
+                );
+                let catalog = json!([{
+                    "name": name,
+                    "inputSchema": {"type": "object", "properties": {"facing": {"type": "string"}}},
+                    "annotations": {"consequentialHint": true}
+                }]);
+                assert!(matches!(
+                    broker.renderer_ready(generation, 1, Some(catalog.clone())),
+                    Err(BridgeError::Incompatible)
+                ));
+                assert!(matches!(
+                    broker.renderer_ready(generation, RENDERER_ABI + 1, Some(catalog.clone())),
+                    Err(BridgeError::Incompatible)
+                ));
+                assert!(matches!(
+                    broker.renderer_ready(
+                        generation.wrapping_sub(1),
+                        RENDERER_ABI,
+                        Some(catalog.clone())
+                    ),
+                    Err(BridgeError::Disconnected)
+                ));
+                broker
+                    .renderer_ready(generation, RENDERER_ABI, Some(catalog))
+                    .unwrap();
+                broker
+                    .renderer_ready(generation, RENDERER_ABI, None)
+                    .unwrap();
+                let mut poll = std::pin::pin!(broker.next(generation));
+                assert!(
+                    poll.as_mut()
+                        .poll(&mut Context::from_waker(Waker::noop()))
+                        .is_pending()
+                );
+                let Response::Catalog(tools) =
+                    ipc::read_frame(&mut cold, CATALOG_LIMIT).await.unwrap()
+                else {
+                    panic!("discovery did not return the renderer catalog");
+                };
+                assert_eq!(tools.len(), 1);
+                assert_eq!(tools[0].name, name);
+                assert_eq!(
+                    tools[0].input_schema["properties"]["facing"]["type"],
+                    "string"
+                );
+                assert!(tools[0].meta.is_none());
+                drop(cold);
+                task.await.unwrap();
+            }
+            assert!(broker.state.lock().unwrap().sessions.is_empty());
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn renderer_catalog_requires_live_polls_and_recovers_after_an_interruption() {
+        let (broker, peers) = test_broker();
+        let catalog = json!([{"name": "overview", "inputSchema": {"type": "object"}}]);
+        let cx = &mut Context::from_waker(Waker::noop());
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None, None));
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(catalog.clone()))
+            .unwrap();
+        assert!(discovery.as_mut().poll(cx).is_pending());
+
+        {
+            let mut poll = std::pin::pin!(broker.next(0));
+            assert!(poll.as_mut().poll(cx).is_pending());
+            assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
+        }
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None, None));
+        assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.last_poll = Some(Instant::now() - POLL_GRACE));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None, None));
+        assert!(discovery.as_mut().poll(cx).is_pending());
+
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(catalog.clone()))
+            .unwrap();
+        assert!(discovery.as_mut().poll(cx).is_pending());
+        let mut old_poll = Box::pin(broker.next(0));
+        assert!(old_poll.as_mut().poll(cx).is_pending());
+        assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
+
+        broker.renderer_loading(1);
+        broker
+            .renderer_ready(1, RENDERER_ABI, Some(catalog))
+            .unwrap();
+        peers
+            .outgoing
+            .cancellations
+            .send(Call::notification(
+                "notice".into(),
+                String::new(),
+                "$disconnected",
+            ))
+            .unwrap();
+        assert!(matches!(old_poll.as_mut().poll(cx), Poll::Ready(None)));
+        assert!(matches!(
+            std::pin::pin!(broker.next(0)).poll(cx),
+            Poll::Ready(None)
+        ));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None, None));
+        assert!(discovery.as_mut().poll(cx).is_pending());
+        let mut current_poll = std::pin::pin!(broker.next(1));
+        assert!(matches!(
+            current_poll.as_mut().poll(cx),
+            Poll::Ready(Some(call)) if call.id == "notice"
+        ));
+    }
+
+    #[test]
+    fn renderer_catalog_bounds_and_validates_definitions() {
+        let baseline = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../app/src/studio/automation/catalog.json"
+        ))
+        .unwrap();
+        let catalog =
+            catalog_packet(RENDERER_ABI, serde_json::from_str(&baseline).unwrap()).unwrap();
+        let packet: Response = serde_json::from_slice(&catalog.packets[0]).unwrap();
+        let Response::Catalog(tools) = packet else {
+            panic!("expected catalog")
+        };
+        let names: HashSet<_> = tools
+            .iter()
+            .filter_map(|tool| {
+                (tool.meta.as_ref()?.0.get("anthropic/alwaysLoad") == Some(&Value::Bool(true)))
+                    .then_some(tool.name.as_ref())
+            })
+            .collect();
+        assert_eq!(
+            names,
+            HashSet::from([
+                "pixeldoll_overview",
+                "list_characters",
+                "inspect_character",
+                "get_activity",
+                "render_frames"
+            ])
+        );
+        assert!(matches!(
+            catalog_packet(
+                RENDERER_ABI,
+                json!([{"unknown": "x".repeat(CATALOG_LIMIT)}])
+            ),
+            Err(BridgeError::TooLarge)
+        ));
+        let tool = json!({"name": "duplicate", "inputSchema": {"type": "object"}});
+        assert!(matches!(
+            catalog_packet(RENDERER_ABI, json!([tool, tool])),
+            Err(BridgeError::InvalidMessage)
+        ));
+        for metadata in [
+            json!({"timeout": 600}),
+            json!({"clientName": "true"}),
+            Value::Null,
+        ] {
+            assert!(matches!(
+                catalog_packet(
+                    RENDERER_ABI,
+                    json!([{
+                        "name": "fixture",
+                        "inputSchema": {"type": "object"},
+                        "annotations": {"desktop": metadata},
+                    }])
+                ),
+                Err(BridgeError::InvalidMessage)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn tool_policy_is_bound_to_the_negotiated_renderer_and_hidden_from_discovery() {
+        let (broker, peers) = test_broker();
+        let definitions = json!([{
+            "name": "hosted_tool",
+            "inputSchema": {"type": "object"},
+            "annotations": {
+                "desktop": {"timeout": "pickerDelivery", "clientName": true, "futureHint": true},
+                "untrustedContentHint": true,
+                "idempotentHint": true,
+            },
+            "_meta": {"grant": "localFiles"},
+        }, {
+            "name": "export_library_backup",
+            "inputSchema": {"type": "object"},
+            "annotations": {
+                "desktop": {"timeout": "futureClass"},
+            },
+        }]);
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(definitions.clone()))
+            .unwrap();
+        assert!(matches!(
+            broker.renderer_ready(0, RENDERER_ABI_MIN - 1, None),
+            Err(BridgeError::Incompatible)
+        ));
+
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        for (generation, name, with_picker, expected_name, expected_deadline) in [
+            (0, "hosted_tool", true, Some("Fixture"), MAX_CALL_TIMEOUT),
+            (
+                1,
+                "hosted_tool",
+                false,
+                Some("Fixture"),
+                STANDARD_CALL_TIMEOUT,
+            ),
+            (
+                1,
+                "export_library_backup",
+                false,
+                None,
+                STANDARD_CALL_TIMEOUT,
+            ),
+        ] {
+            if broker.state.lock().unwrap().renderer.0.borrow().generation != generation {
+                broker.renderer_loading(generation);
+                broker
+                    .renderer_ready(generation, RENDERER_ABI, Some(definitions.clone()))
+                    .unwrap();
+            }
+            let mut call = test_call(session.clone());
+            call.name = name.into();
+            call.reported_client_name = Some("Fi\nxture".into());
+            if with_picker {
+                call.arguments = json!({"delivery": "picker"});
+            }
+            let (sender, _receiver) = oneshot::channel();
+            let (timeout, deadline) = oneshot::channel();
+            let _pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                Some(timeout),
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            assert!(mark_delivered(&broker.state, &mut call, 0, generation));
+            assert_eq!(deadline.await.unwrap(), expected_deadline);
+            assert_eq!(call.client_name.as_deref(), expected_name);
+            assert!(call.reported_client_name.is_none());
+        }
+
+        let registered = catalog_packet(RENDERER_ABI, definitions).unwrap();
+        let discovery: Value = serde_json::from_slice(&registered.packets[0]).unwrap();
+        let advertised = &discovery["catalog"][0];
+        assert_eq!(advertised["name"], "hosted_tool");
+        assert!(advertised.get("_meta").is_none());
+        assert!(advertised["annotations"].get("desktop").is_none());
+        assert_eq!(advertised["annotations"]["idempotentHint"], true);
+    }
+
+    fn ready_state() -> Shared {
+        let state = State::default();
+        state.renderer.0.send_replace(RendererState {
+            catalog: Some(RendererCatalog {
+                abi: RENDERER_ABI,
+                packets: Default::default(),
+                revisions: [0; 4],
+                policies: HashMap::new(),
+            }),
+            ..RendererState::default()
+        });
+        Arc::new(Mutex::new(state))
+    }
+
+    #[tokio::test]
+    async fn consent_generation_expires_a_lease_before_renderer_delivery() {
+        timeout(Duration::from_secs(5), async {
+            let (outgoing, incoming) = channels();
+            let (generation, revoked) = watch::channel(0);
+            let peers = TestPeers {
+                outgoing,
+                state: Shared::default(),
+                revoked,
+                call_slots: Arc::new(Semaphore::new(MAX_CALLS)),
+            };
+            let session = uuid::Uuid::new_v4().to_string();
+            let (old_token, _lease, old_task) = peers.open(&session).await;
+            generation.send_replace(1);
+            let (mut stream, task) = peers
+                .request(Request::Call {
+                    call: test_call(session.clone()),
+                    lease: old_token,
+                })
+                .await;
+            assert!(matches!(
+                ipc::read_frame(&mut stream, REPLY_LIMIT).await.unwrap(),
+                Response::Error(RemoteError::LeaseExpired)
+            ));
+            assert!(incoming.requests.is_empty());
+            drop(stream);
+            task.await.unwrap();
+            old_task.await.unwrap();
+            let (_, replacement, replacement_task) = peers.open(&session).await;
+            drop(replacement);
+            replacement_task.await.unwrap();
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn dropped_and_revoked_calls_leave_no_pending_replies() {
+        timeout(std::time::Duration::from_secs(5), async {
+            let state = ready_state();
+            let (outgoing, mut incoming) = channels();
+            let (revocation, revoked) = watch::channel(0);
+            let session = uuid::Uuid::new_v4().to_string();
+            let lease = uuid::Uuid::new_v4().to_string();
+            state.lock().unwrap().sessions.insert(
+                session.clone(),
+                LeaseEntry {
+                    token: Some(lease.clone()),
+                    generation: 0,
+                    delivered: false,
+                },
+            );
+            for (delivered, should_revoke) in [(false, false), (true, false), (true, true)] {
+                let call = test_call(session.clone());
+                let id = call.id.clone();
+                let (client, mut peer) = tokio::io::duplex(64);
+                let outgoing = outgoing.clone();
+                let state_task = state.clone();
+                let revoked = revoked.clone();
+                let lease = lease.clone();
+                let task = tokio::spawn(async move {
+                    wait_for_gui(
+                        call,
+                        &lease,
+                        &mut peer,
+                        outgoing,
+                        state_task,
+                        revoked,
+                        || Ok(true),
+                    )
+                    .await
+                });
+                let mut queued = incoming.requests.recv().await.unwrap();
+                assert_eq!(queued.id, id);
+                if delivered {
+                    assert!(mark_delivered(&state, &mut queued, 0, 0));
+                }
+                if should_revoke {
+                    revocation.send_replace(1);
+                    assert!(matches!(
+                        task.await.unwrap(),
+                        Some(Err(RemoteError::Disabled))
+                    ));
+                } else {
+                    drop(client);
+                    assert!(task.await.unwrap().is_none());
+                }
+                assert!(state.lock().unwrap().pending.is_empty());
+                assert!(incoming.requests.try_recv().is_err());
+                if delivered {
+                    let cancel = incoming.cancellations.try_recv().unwrap();
+                    assert_eq!(cancel.id, id);
+                    assert_eq!(cancel.session, session);
+                    assert_eq!(cancel.name, "$cancel");
+                    assert_eq!(cancel.arguments, json!({}));
+                }
+                assert!(incoming.cancellations.try_recv().is_err());
+            }
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn wire_calls_cannot_impersonate_broker_notifications() {
+        let (outgoing, mut incoming) = channels();
+        let (_cancel, revoked) = watch::channel(0);
+        let session = uuid::Uuid::new_v4().to_string();
+        let (_client, mut peer) = tokio::io::duplex(64);
+        for name in ["$cancel", "$session.closed"] {
+            let call = Call::notification(uuid::Uuid::new_v4().to_string(), session.clone(), name);
+            let reply = wait_for_gui(
+                call,
+                "unused",
+                &mut peer,
+                outgoing.clone(),
+                Shared::default(),
+                revoked.clone(),
+                || Ok(true),
+            )
+            .await;
+            assert!(matches!(reply, Some(Err(RemoteError::InvalidMessage))));
+        }
+        assert!(incoming.requests.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn abrupt_lease_eof_revokes_a_completed_session_even_with_a_full_request_queue() {
+        timeout(Duration::from_secs(5), async {
+            let (outgoing, mut incoming) = channels();
+            let (_revocation, revoked) = watch::channel(0);
+            let peers = TestPeers {
+                outgoing,
+                revoked,
+                state: ready_state(),
+                call_slots: Arc::new(Semaphore::new(MAX_CALLS)),
+            };
+            let session = uuid::Uuid::new_v4().to_string();
+            let (token, lease, lease_task) = peers.open(&session).await;
+            let (mut completed, completed_task) = peers
+                .request(Request::Call {
+                    call: test_call(session.clone()),
+                    lease: token.clone(),
+                })
+                .await;
+            let mut delivered = incoming.requests.recv().await.unwrap();
+            assert!(mark_delivered(&peers.state, &mut delivered, 0, 0));
+            let reply = ipc::encode(&Response::Result(json!({})), REPLY_LIMIT).unwrap();
+            peers
+                .state
+                .lock()
+                .unwrap()
+                .pending
+                .get_mut(&delivered.id)
+                .unwrap()
+                .sender
+                .take()
+                .unwrap()
+                .send(Ok(reply))
+                .unwrap();
+            assert!(matches!(
+                ipc::read_frame(&mut completed, REPLY_LIMIT).await.unwrap(),
+                Response::Result(_)
+            ));
+            drop(completed);
+            completed_task.await.unwrap();
+
+            let (active, active_task) = peers
+                .request(Request::Call {
+                    call: test_call(session.clone()),
+                    lease: token.clone(),
+                })
+                .await;
+            let mut active_call = incoming.requests.recv().await.unwrap();
+            assert!(mark_delivered(&peers.state, &mut active_call, 0, 0));
+
+            // Keep one live queued call and fill the rest of the ordinary queue.
+            let (queued, queued_task) = peers
+                .request(Request::Call {
+                    call: test_call(session.clone()),
+                    lease: token.clone(),
+                })
+                .await;
+            let mut queued_call = incoming.requests.recv().await.unwrap();
+            for _ in 0..QUEUE_LIMIT {
+                peers
+                    .outgoing
+                    .requests
+                    .try_send(test_call(session.clone()))
+                    .unwrap();
+            }
+            drop(lease);
+            lease_task.await.unwrap();
+            assert!(!mark_delivered(&peers.state, &mut queued_call, 0, 0));
+            for (mut stream, task) in [(queued, queued_task), (active, active_task)] {
+                assert!(matches!(
+                    ipc::read_frame(&mut stream, REPLY_LIMIT).await.unwrap(),
+                    Response::Error(RemoteError::Disconnected)
+                ));
+                drop(stream);
+                task.await.unwrap();
+            }
+            let cancel = incoming.cancellations.try_recv().unwrap();
+            assert_eq!(cancel.id, active_call.id);
+            assert_eq!(cancel.name, "$cancel");
+            let event = incoming.cancellations.try_recv().unwrap();
+            assert_eq!(event.session, session);
+            assert_eq!(event.name, "$session.closed");
+            assert_eq!(event.arguments, json!({}));
+            assert!(incoming.cancellations.try_recv().is_err());
+            assert_eq!(incoming.requests.len(), QUEUE_LIMIT);
+
+            // Both this broker and a fresh broker reject the old token before queueing a call.
+            let restarted = TestPeers {
+                state: Shared::default(),
+                ..peers.clone()
+            };
+            let (new_token, new_lease, new_task) = restarted.open(&session).await;
+            assert_ne!(new_token, token);
+            for broker in [peers, restarted] {
+                let (mut stale, task) = broker
+                    .request(Request::Call {
+                        call: test_call(session.clone()),
+                        lease: token.clone(),
+                    })
+                    .await;
+                assert!(matches!(
+                    ipc::read_frame(&mut stale, REPLY_LIMIT).await.unwrap(),
+                    Response::Error(RemoteError::LeaseExpired)
+                ));
+                drop(stale);
+                task.await.unwrap();
+            }
+            drop(new_lease);
+            new_task.await.unwrap();
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn held_leases_leave_all_ordinary_call_slots_available() {
+        timeout(Duration::from_secs(5), async {
+            let (outgoing, mut incoming) = channels();
+            let (_revocation, revoked) = watch::channel(0);
+            let peers = TestPeers {
+                outgoing,
+                revoked,
+                state: Shared::default(),
+                call_slots: Arc::new(Semaphore::new(MAX_CALLS)),
+            };
+            let mut leases = Vec::new();
+            for _ in 0..MAX_LEASES {
+                let session = uuid::Uuid::new_v4().to_string();
+                let (token, stream, task) = peers.open(&session).await;
+                leases.push((session, token, stream, task));
+            }
+            let (mut excess, task) = peers
+                .request(Request::OpenSession {
+                    session: uuid::Uuid::new_v4().to_string(),
+                })
+                .await;
+            assert!(matches!(
+                ipc::read_frame(&mut excess, REPLY_LIMIT).await.unwrap(),
+                Response::Error(RemoteError::Busy)
+            ));
+            drop(excess);
+            task.await.unwrap();
+
+            let (session, token, _, _) = &leases[0];
+            let mut calls = Vec::new();
+            for _ in 0..MAX_CALLS {
+                let call = test_call(session.clone());
+                let id = call.id.clone();
+                calls.push(
+                    peers
+                        .request(Request::Call {
+                            call,
+                            lease: token.clone(),
+                        })
+                        .await,
+                );
+                assert_eq!(incoming.requests.recv().await.unwrap().id, id);
+            }
+            assert_eq!(peers.call_slots.available_permits(), 0);
+            assert_eq!(leases.len() + calls.len() + 1, MAX_PEERS);
+            let (mut excess, task) = peers
+                .request(Request::Call {
+                    call: test_call(session.clone()),
+                    lease: token.clone(),
+                })
+                .await;
+            assert!(matches!(
+                ipc::read_frame(&mut excess, REPLY_LIMIT).await.unwrap(),
+                Response::Error(RemoteError::Busy)
+            ));
+            drop(excess);
+            task.await.unwrap();
+            for (_, _, stream, task) in leases {
+                drop(stream);
+                task.await.unwrap();
+            }
+            for (stream, task) in calls {
+                drop(stream);
+                task.await.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+    }
+}

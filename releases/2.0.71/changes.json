@@ -1,0 +1,2004 @@
+{
+	"total": 496,
+	"groups": [
+		{
+			"kind": "new",
+			"items": [
+				{
+					"sha": "4dfb2e321a972b988e4f4649a2e242307557dfc2",
+					"text": "Studio: Let Try on dress held and custom slots"
+				},
+				{
+					"sha": "76cea586fe7f010a4c260422d77d1d05c15c0e1b",
+					"text": "Items: Hair follows the head by default; clearer missing-frames undo label"
+				},
+				{
+					"sha": "38c1d5993776385284ac60fe20765090d397518e",
+					"text": "Items: Follow the slot's joint where an item has no frames"
+				},
+				{
+					"sha": "519237dea58c4ef814a94d0fc7014711d26428f0",
+					"text": "Items: Design standing items with Pro Flash at every square frame size"
+				},
+				{
+					"sha": "35d102fb3f9e88a2e29bdff87d744377a4dbcdf1",
+					"text": "Play: Attack and Jump fall back to Run and Walk made into an attack or jump"
+				},
+				{
+					"sha": "34e4bd671f4a31875285aa80b746366815b2d099",
+					"text": "Studio: Offer a character backup in prompts that change saved artwork"
+				},
+				{
+					"sha": "8c3e0d754f96688ce7c797ad17412225560eaa2c",
+					"text": "Export: Store mirrored views once and flip them in every runtime"
+				},
+				{
+					"sha": "f9561b171bf8c67c6d0dc8d831730d4096c5113f",
+					"text": "Studio: Trim frame padding and review artwork a frame change cuts"
+				},
+				{
+					"sha": "9565b1031c81eb1d9d1b24e37dfc6e3f9c7c00b3",
+					"text": "Export: Hide partly drawn gear in exported games as Play mode does"
+				},
+				{
+					"sha": "583a3f69fcd79435658ce53fe9dab5deca29577f",
+					"text": "Play: Share analog, side-scroller and gait clock rules with every runtime"
+				},
+				{
+					"sha": "ab43892ce4da55e6607b12b8ad94e250fdaedf6e",
+					"text": "Play: Share Play mode role and facing choices between Studio and every runtime"
+				},
+				{
+					"sha": "193651428b1a80041f64583a4b0ca3a5ce951916",
+					"text": "Export: End GameMaker strip names with a short character code"
+				},
+				{
+					"sha": "8d805905c73343c17881c27a35065f80ae900f5a",
+					"text": "Export: Name the layer folder layers/ and keep strip names readable"
+				},
+				{
+					"sha": "11e2d8866c7ac62cc232abd049e77297412966d2",
+					"text": "Export: Flatten the export layout and fix the base body ID"
+				},
+				{
+					"sha": "21d0332241f4a28f08154825b4076e1075a64bd6",
+					"text": "Export: Project readable material IDs"
+				},
+				{
+					"sha": "5cc6faea82b948ce3ecb9e66e41602ca555aad44",
+					"text": "Characters: Allocate readable IDs at library insertion"
+				},
+				{
+					"sha": "fd4ab5d8fdcd9969a3cbe0543c5e79a3b3c82d30",
+					"text": "Items: Assign readable public item IDs"
+				},
+				{
+					"sha": "25ea64b20f554beffbfb0a31503b9208ff909cb9",
+					"text": "Export: Ship Play mode clips per facing with playRole on every runtime"
+				},
+				{
+					"sha": "012abab0d0457a407879610a81e8d12c47d6f9f3",
+					"text": "Studio: Buffer a jump asked for just before landing"
+				},
+				{
+					"sha": "829c00e91674898d929d917bf70a9b2c1103de2b",
+					"text": "Cloud-sync: Surface backup recovery and team rebuild"
+				},
+				{
+					"sha": "bca7ee3876d96cae2d32fca78880de523d457922",
+					"text": "Export: Publish selected game assets to GitHub"
+				},
+				{
+					"sha": "12dbe61eddd4f00811ff2bd5ead9c79b9f1b5bbf",
+					"text": "Cloud-sync: Offer a tip after the first saved character"
+				},
+				{
+					"sha": "054dc791bfa5daad54a9fd3225d3bafeba97de92",
+					"text": "Cloud-sync: Connect GitHub team libraries and hand off foreground sync"
+				},
+				{
+					"sha": "9aedc78ea9d37897a3366b2000f7e66bbedcff29",
+					"text": "Cloud-sync: Add atomic GitHub repository storage"
+				},
+				{
+					"sha": "f247391dcb3a349d398889f00933bbcf4be46ee7",
+					"text": "Cloud-sync: Add GitHub App authorization"
+				},
+				{
+					"sha": "59cff6d256a9e04e5ca10b81a8ecc6dbe976eabb",
+					"text": "Cloud-save: Show Cloud Save in Settings without Developer mode"
+				},
+				{
+					"sha": "ea8154f84c680a698d83c349ea2bac1699519840",
+					"text": "Cloud-save: Add the Cloud Save settings section behind Developer mode"
+				},
+				{
+					"sha": "f882139ff59d2f05eadcd95e6ebc33a0bd24295f",
+					"text": "Cloud-save: Add Google Drive and Dropbox adapters with a shared contract suite"
+				},
+				{
+					"sha": "4e4dc3f7cbbf135c48ff13a3f542604f0d376ee7",
+					"text": "Cloud-save: Add the privacy page, provider CSP and the agent test-token hook"
+				},
+				{
+					"sha": "22ba2a9d8f886efb3115308471fee26e18481b46",
+					"text": "Cloud-save: Connect the engine to the library, startup and Delete local work"
+				},
+				{
+					"sha": "d673d63fdbe130026e2866f5bdc3916f8fbc6bac",
+					"text": "Cloud-save: Port the sync engine with item-level merge and ZIP packs"
+				},
+				{
+					"sha": "7809c1bbf9fc49bdbf96b803f645a445f3f06a33",
+					"text": "Cloud-save: Add PKCE sign-in and the stateless Google token endpoint"
+				},
+				{
+					"sha": "b37ecfa31aa8c2c6cefb73b27cdf45920d4a64b8",
+					"text": "Import: Bring every imported State's PixelLab equipment"
+				},
+				{
+					"sha": "9eb3d2320836661ceb566de0b9bd8bcfe3ba5d56",
+					"text": "Import: Import PixelLab characters with their equipment"
+				},
+				{
+					"sha": "db026da62111e0db728ceb715f3f754148b91d64",
+					"text": "Studio: Use Pixiful from GitHub main"
+				},
+				{
+					"sha": "886a8d0ee3dcf32156b5395e36a2dc1cd65be21e",
+					"text": "Studio: Edit separately saved artwork on either facing"
+				},
+				{
+					"sha": "50fd398aa9dd9b6e5edd79a205c20c0021ccefdb",
+					"text": "Studio: Simplify artwork preview actions"
+				},
+				{
+					"sha": "b802c93b92c97de39682599607405ff42cb095a4",
+					"text": "Studio: Open saved artwork from previews"
+				},
+				{
+					"sha": "fad48cda9827957b5a803fb5a64ab058f858683d",
+					"text": "Editor: Show joint connections and announce positions"
+				},
+				{
+					"sha": "f058d01b806f75d4f717c5c5f800112cc9ee2740",
+					"text": "Studio: Simplify timeline navigation and editing controls"
+				},
+				{
+					"sha": "a3c7427e84e15175211d34725f471cb06d015c76",
+					"text": "Studio: Edit linked facings in one frame editor"
+				},
+				{
+					"sha": "020063452ff2cf11086454ca7b005aafe37c7af4",
+					"text": "Studio: Make the frame editor immersive"
+				},
+				{
+					"sha": "59478b3358d3a3cbeb4c36b61ccde981ac706382",
+					"text": "Studio: Embed the unified frame editor"
+				},
+				{
+					"sha": "3c163766fe85f4436d3fa811476a4b51b9f3ba24",
+					"text": "Editor: Prototype the native unified frame workspace"
+				},
+				{
+					"sha": "8cd3745b413b31b6028dba87a81ad9c2866a3dfb",
+					"text": "Studio: Preserve fitting review when capturing a State"
+				},
+				{
+					"sha": "31ea7f866b9c0e0c19556b9c3dc6bf482f496038",
+					"text": "Editor: Replay checked clip appends in fitting archives"
+				},
+				{
+					"sha": "173a3f86257f338406107c13e8419e85783fd7b4",
+					"text": "Studio: Review affected fitting in workspace copies"
+				},
+				{
+					"sha": "30ee272f65579e8cfc609ac8e52e4d788031cbae",
+					"text": "Editor: Stage exact fitting previews and checked confirmation"
+				},
+				{
+					"sha": "afe09fc1c26edd1d7a0c4251730379270b40a232",
+					"text": "Editor: Apply fitting confirmations to preview and export"
+				},
+				{
+					"sha": "6ea085b6fa9ded77bcb9d3e947ae00a9b615bf4b",
+					"text": "Editor: Bind fitting confirmations to exact frame artwork"
+				},
+				{
+					"sha": "c9199ea2683b57e4375d8d0660b3e0b7b57c763a",
+					"text": "Studio: Dogfood body frame editing in workspace copies"
+				},
+				{
+					"sha": "5693fdaeeeef554cdfb1891b679acdf57771feb8",
+					"text": "Editor: Persist invalidated body guides with fitting"
+				},
+				{
+					"sha": "528880ff7fdeda2e298a5ac646af573297fc5fe9",
+					"text": "Editor: Publish checked body frame edits atomically"
+				},
+				{
+					"sha": "7c380296f985e052a2a144ed8bead83b6a34522b",
+					"text": "Studio: Respect fitting review in live preview"
+				},
+				{
+					"sha": "d6806469b3b7733cc282b82cf6239375c6185e89",
+					"text": "Export: Preserve fitting review in Studio exports"
+				},
+				{
+					"sha": "cae39e2422787564fe642ec03bef2e703eb8edfb",
+					"text": "Studio: Open standing joints directly from character details"
+				},
+				{
+					"sha": "bea099789edd4af3c87bb22d33a524909d303b6d",
+					"text": "Export: Preserve editable fitting alongside filtered engine files"
+				},
+				{
+					"sha": "07acb743ecd1b01987822359aecfa7f5fb36846c",
+					"text": "Export: Archive verified body fitting with character artwork"
+				},
+				{
+					"sha": "a4d9b0d094b418dc7e5504d817f92c08296b21de",
+					"text": "Export: Project unresolved fitting out of engine content"
+				},
+				{
+					"sha": "f7f68b8194f413dfc7ccc25ecc76877c4bb17495",
+					"text": "Editor: Project fitting before frame composition"
+				},
+				{
+					"sha": "37e415dd1506ddb86a4be16fdbe633f9e82d996b",
+					"text": "Editor: Carry body fitting evidence across revisions"
+				},
+				{
+					"sha": "21dbbe23f833fb85325c41a7d0d09693166e8369",
+					"text": "Studio: Save standing joints and pixels together"
+				},
+				{
+					"sha": "788566d913a2c6f3601bbfa999f8fcf8fbfaf14a",
+					"text": "Editor: Capture committed standing save history"
+				},
+				{
+					"sha": "f87d3b18e122c753a530f7e9b8e235f75cd8e344",
+					"text": "Editor: Checkpoint joint-only saves atomically"
+				},
+				{
+					"sha": "5650baf1a18c65bf8f64d4ac2671ec9972b2e2df",
+					"text": "Items: Bind existing equipment fits to standing calibration"
+				},
+				{
+					"sha": "3b5a7254029174cd3703431a1078e81ee0f62888",
+					"text": "Studio: Recover equipment and standing edits together"
+				},
+				{
+					"sha": "a80f2dd7d1a2d3db39b912ca8424f090bb62db5d",
+					"text": "Items: Carry standing calibration through equipment fitting"
+				},
+				{
+					"sha": "44a4cbf4aee2b08efb4e2767c637389faa3dcb94",
+					"text": "Editor: Persist mixed equipment and standing drafts"
+				},
+				{
+					"sha": "3cb36c90213f6f1ec7df02f2239cf29729e8b4c0",
+					"text": "Moves: Pin standing calibration to approved move inputs"
+				},
+				{
+					"sha": "281b0243e951db0d43d89d9cc8114d77bfa9a2b7",
+					"text": "Editor: Publish equipment and standing calibration atomically"
+				},
+				{
+					"sha": "b63cea9c2faa933568e11762eca4cea3ee76237d",
+					"text": "Rig: Resolve effective standing inputs for future requests"
+				},
+				{
+					"sha": "aaad51b76adfd043c24629a75c815b448a41910b",
+					"text": "Studio: Preview standing joints in the embedded frame editor"
+				},
+				{
+					"sha": "07f7594857e1e76664a89d743526ef81fa85ed81",
+					"text": "Export: Round-trip standing calibration in editable ZIPs"
+				},
+				{
+					"sha": "a495295a7125f26467066656ee744c4257c399dd",
+					"text": "Editor: Persist checked standing calibration revisions"
+				},
+				{
+					"sha": "28087646dd5c6fb9b3379556f9b12236da732399",
+					"text": "Editor: Add standing joint canvas interaction"
+				},
+				{
+					"sha": "10d2bd9d91c40f4c8e4134244a7ff7b59581ef06",
+					"text": "Studio: Open the equipment editor from item quality"
+				},
+				{
+					"sha": "6df84b242d0dc438a24f631b6d1b4eada90d3d57",
+					"text": "Editor: Project body fitting into preview and export review"
+				},
+				{
+					"sha": "258a2dcf23ae878ba6b423b6220be13153f2cbc2",
+					"text": "Editor: Stage conflict-checked body revisions"
+				},
+				{
+					"sha": "70cf709ba4c5b7d001095f5bf0174aa347d10129",
+					"text": "Editor: Stage checked standing calibration revisions"
+				},
+				{
+					"sha": "7bf550028e0f6de08551fc455518adddf62b134a",
+					"text": "Editor: Plan body fitting and standing corrections offline"
+				},
+				{
+					"sha": "99ea4dc2472cfbf85301b70dc43a67a758acdc25",
+					"text": "Studio: Recover multi-frame equipment drafts"
+				},
+				{
+					"sha": "ca148007f1073d6ea8e25a9716fef78194f8232c",
+					"text": "Studio: Embed equipment frame editing for local development"
+				},
+				{
+					"sha": "404971f5e7c3579327a450d997baafc3291618a2",
+					"text": "Studio: Copy the cost estimate as a Discord-ready report"
+				},
+				{
+					"sha": "6598119911a47a20ccdfc1a24cc984a6f7cb9d18",
+					"text": "Studio: Jump from the Side-scroller Move rail and W or Up keys"
+				},
+				{
+					"sha": "b2d852b255a4d41b2999874ea824241c7cc5b4a2",
+					"text": "Studio: Show selection dots on Wardrobe category headers"
+				},
+				{
+					"sha": "6445cf1309a3d8e94395ca62ec7d9221a7fb9a8a",
+					"text": "Studio: Show selection dots on Wardrobe slots and folders"
+				},
+				{
+					"sha": "ff6c5dc827a7134c99fd6634bbbf450a89e5395f",
+					"text": "Studio: Select Wardrobe items from Equipped popovers"
+				},
+				{
+					"sha": "933d8a0158a44dac230eda5ddf113942e830949b",
+					"text": "Studio: Add bulk Keep and Wardrobe Edit shortcuts"
+				},
+				{
+					"sha": "9b87f52dcd9b07e7edbd257e2b16aa40d3abdd91",
+					"text": "Make bulk edit span the Wardrobe"
+				},
+				{
+					"sha": "96f7c589a884b31a39094b76b82f5780ac790ec3",
+					"text": "Studio: Keep random menus open and make colors optional"
+				},
+				{
+					"sha": "f90ac145ecf4636ba56b9f21e56d518444230747",
+					"text": "Studio: Show full PixelLab usage in the usage window"
+				},
+				{
+					"sha": "b80756ddcb5ba6a3c947a920f770b0f094902081",
+					"text": "Add a standalone JavaScript export target"
+				},
+				{
+					"sha": "e097853a081d8e3f00caa6bcf26991933d8a96a1",
+					"text": "Studio: Add bulk trash edit mode"
+				},
+				{
+					"sha": "c87a91c36e9e0be4c286bed958453dbce10749d2",
+					"text": "Studio: Register characters when generating template moves"
+				},
+				{
+					"sha": "457a2efe4cdaad049ba1b7c5f59dc3c65ddb9197",
+					"text": "Wardrobe: Preview shared items before keeping them"
+				},
+				{
+					"sha": "e5b92967db291f52f2eb7f08ae3fa60d60b4725b",
+					"text": "Items: Add standing equipment model preferences"
+				},
+				{
+					"sha": "10499046ec033704a19da30221ae1038fb3f7b61",
+					"text": "Items: Lower single-facing standing item costs"
+				},
+				{
+					"sha": "5ba3a7e0af02bdb4427e7737ae544098a35887e0",
+					"text": "Studio: Make import actions discoverable and responsive"
+				},
+				{
+					"sha": "b16f72a0e3639787122b123f975e4569ef9a6aec",
+					"text": "Studio: Add Wardrobe category action menus"
+				},
+				{
+					"sha": "4070a72c0b7898714f14efedc0cbe07ec802d40e",
+					"text": "Studio: Number browser tabs and clarify tab guidance"
+				},
+				{
+					"sha": "d95196fcbacaed1ea8aef45a1d9510619af44879",
+					"text": "Studio: Show equipment and colors in outfit rows"
+				},
+				{
+					"sha": "e7048b5e7273fc7dfcf2bb23591c9fb7be011d05",
+					"text": "Studio: Add Try on controls and reference images"
+				},
+				{
+					"sha": "3e32a8b32d57928b86dd1cf453825dcbe24a451a",
+					"text": "Studio: Place Try on beside Equipped in Wardrobe"
+				},
+				{
+					"sha": "82a1b3079de0d30c5d236e484f8fac2c427d8003",
+					"text": "Studio: Simplify Shop draft creation and add its tip"
+				},
+				{
+					"sha": "4385b98582487d688b3e5c725644f4301908093a",
+					"text": "Studio: Expand Shop folders inline and finish standing designs"
+				},
+				{
+					"sha": "1f18b9049974caccd0a210f0101269c7dedd65b8",
+					"text": "Studio: Make Shop drafts and folders recoverable from Trash"
+				},
+				{
+					"sha": "eba93f098580cc3a73bf0ae00a28e061e5dc10e1",
+					"text": "Studio: Give item drafts a dedicated Shop"
+				},
+				{
+					"sha": "46ae68dae6ce74bb6bfc822d65b4a7191c87ec11",
+					"text": "Studio: Add Wardrobe item draft cases"
+				},
+				{
+					"sha": "995d347f8be3eb5f7db78d9c8ed815517ccc80b9",
+					"text": "Studio: Prototype item draft fitting rooms"
+				},
+				{
+					"sha": "93bc7e3fbc507ed6d36000a9c3babab0cb5cd650",
+					"text": "Studio: Generate side-scroller facing angles"
+				},
+				{
+					"sha": "67be6892226710623b759b5dce41edca545fde6e",
+					"text": "Export: Name categories by their English labels and save Arms as arm_acc"
+				},
+				{
+					"sha": "55f52c5f6099ca4cbb82c81623f53781e8aedd99",
+					"text": "Studio: Add a hidden Arms category and key Hands as hands"
+				},
+				{
+					"sha": "19c9b0621aa7c14ef314555951bd9be4f6a50782",
+					"text": "Studio: Identify blocking tabs and safely hand off edits"
+				},
+				{
+					"sha": "e0892edd9b14772ffa52babd8fd7ab4dc53ce947",
+					"text": "Import: Guide PixelLab paper-doll item import from Import from PixelLab"
+				},
+				{
+					"sha": "961528d77603d48dba23aadc0a965b9119a7f628",
+					"text": "Items: Let headwear show all of the hair under it"
+				},
+				{
+					"sha": "4b9ef7d3a408688cfd8529de3ac15aa40209ecaa",
+					"text": "Import: Import PixelLab paper-doll layers and side-scroller directions"
+				},
+				{
+					"sha": "950c9e727c72696e419fbb218683d7de39471087",
+					"text": "Export: Standardize portable character packages"
+				},
+				{
+					"sha": "12b3f8c8f41a94acae594e1bfb1694ea7703b825",
+					"text": "Studio: Prepare character poses only when needed"
+				},
+				{
+					"sha": "677a2304c367bdf40659db8056b5220c753d9db3",
+					"text": "Studio: Generate moves without full character setup"
+				},
+				{
+					"sha": "25e217b716cc759589415a959dc7fdca1168980f",
+					"text": "Studio: Make pose setup optional after character import"
+				},
+				{
+					"sha": "0dd1efa90c9e8918a5bd021f3999ac8ba4a1b473",
+					"text": "Studio: Share persistent Favorites across Wardrobe and Colors"
+				},
+				{
+					"sha": "6ab249251d10103a955780d4fccbed428632d500",
+					"text": "Studio: Add Wardrobe favorites"
+				},
+				{
+					"sha": "f068efb51811252be69ffd6b6c81277acff622f6",
+					"text": "Studio: Let each item reuse or redraw its design on a move"
+				},
+				{
+					"sha": "68220618e2dcf954ed256b54880d203cc2f99f93",
+					"text": "Studio: Let a model picker take a saved Recommended choice and a compact trigger"
+				},
+				{
+					"sha": "666166a19213b7072b9b9ec181c32211e9b1ada2",
+					"text": "Studio: Mark model pros and cons and show the choice under its field"
+				},
+				{
+					"sha": "b2df32d9e286fcd0152693453d3ad2a3fb2c2922",
+					"text": "Studio: Describe AI models by tested strengths, without cost wording"
+				},
+				{
+					"sha": "5ec4ca302319dcf193e2fc47c1606b71c251fc13",
+					"text": "Studio: Name every AI model by its practical use, with prices and badges"
+				},
+				{
+					"sha": "73cbc5f837e6b213d98b5fbc9adaadfbfc4521fb",
+					"text": "Studio: Require an appearance before Create character"
+				},
+				{
+					"sha": "8b69daac6d88d74f961862bca0daa82f4bdeb494",
+					"text": "Studio: Show the New character price on the Create button"
+				},
+				{
+					"sha": "9ad41b2ae9595ebcb4798bc97ffb5df30cc2427e",
+					"text": "Studio: Drop the paid warning under Create in Add character"
+				},
+				{
+					"sha": "ffb719e6373b14168a2890a6fd9b87b72242a348",
+					"text": "Studio: Name models by what they do, with the real name in parentheses"
+				},
+				{
+					"sha": "a240ff05891fd0e3c7428f48fdbaab9166da56c1",
+					"text": "Studio: Show Colors as palette tiles with section menus"
+				},
+				{
+					"sha": "8695e849de491b91f6c43d059977aa176cdee8e6",
+					"text": "Studio: Animate the stage with the customization panel"
+				},
+				{
+					"sha": "b664b31ce597d71fb83d90045b5bb30023238ecb",
+					"text": "Studio: Reopen the open character in Customize after a refresh"
+				},
+				{
+					"sha": "7de097af50c183fc551554d65800798181a9fe82",
+					"text": "Studio: Simplify the Characters header and show full search counts"
+				},
+				{
+					"sha": "76d3aa5fd93d59eddd67c653954a38aca0e8bbef",
+					"text": "Studio: Name the Colors overview Equipped and give each group its own actions"
+				},
+				{
+					"sha": "77a7d402c4f222907b5ae82b95a9e5856182242f",
+					"text": "Studio: Rename Colors overview to Colors in use and count changed colors"
+				},
+				{
+					"sha": "9a5111bed6ba481bdf7da54ca5ac343ceb350f05",
+					"text": "Studio: Show current colors as tiles in Colors and harden Equipped"
+				},
+				{
+					"sha": "de243fb0b23bea6dc6fcf75f53d0439eabe472b0",
+					"text": "Studio: Show equipped slots and per-slot take-off in Wardrobe"
+				},
+				{
+					"sha": "f96fb97ca74f53ee98b799a5d10fd6be0260615f",
+					"text": "Export: Report accepted findings for delivered artwork"
+				},
+				{
+					"sha": "a7ae57ebaf9d6d1267de1a46357dd2337aa962ab",
+					"text": "Studio: Redraw items that have no design to pose, replacing them when kept"
+				},
+				{
+					"sha": "1c30ddcf51bb91eb8b4fd3d61998d3aceab9e669",
+					"text": "Studio: Keep blocked item generation visible and offer to make the item again"
+				},
+				{
+					"sha": "077a56554273ec851fccaa8fc78cd34664ade6bd",
+					"text": "Studio: Recolor items that are not worn"
+				},
+				{
+					"sha": "f3d5ad15b08ff0b7255f19ad3cab1803646515f2",
+					"text": "Report: Match the report dialog to other sheets and shorten its note"
+				},
+				{
+					"sha": "fb859f06dc085716f63d575fb77618d97a6bf302",
+					"text": "Report: Add a private action trail and failure-time facts to problem reports"
+				},
+				{
+					"sha": "26482d2d8f5c44e02d363237920b15f7d5ade41b",
+					"text": "Studio: Add the What's new window (work in progress)"
+				}
+			]
+		},
+		{
+			"kind": "improved",
+			"items": [
+				{
+					"sha": "bc2f84a946fbc9cb2a80e670b1ed0cf2f1b23491",
+					"text": "Studio: Suspend stage rendering while editing frames"
+				}
+			]
+		},
+		{
+			"kind": "fixed",
+			"items": [
+				{
+					"sha": "87b3e6e84a8c66a6fc66fdac57554dad43fe4016",
+					"text": "Items: Promote held back pixels only over body layers between them and score body contact before promotion"
+				},
+				{
+					"sha": "badd07751ebb4c5c4ced3a28973df7e338aa9a82",
+					"text": "Items: Promote followed held back pixels only between body layers and as exact copies"
+				},
+				{
+					"sha": "57c6ab8b80a8327db382879f664da74766890923",
+					"text": "Items: Only bring followed held back pixels forward, including empty Standing fronts"
+				},
+				{
+					"sha": "0f1a0d019956e12f65dda9a76ee3caef4e090e86",
+					"text": "Items: Keep followed held items whole where they swing over the body"
+				},
+				{
+					"sha": "6734905cefc47a9a9385a31e88b2deb056c8da08",
+					"text": "Backup: Give a restored character a new Export ID when another saved character holds its own"
+				},
+				{
+					"sha": "768610a01a33aa898522e3553d68974aadf3f0b6",
+					"text": "Studio: Keep held Try on dots consistent with the grip review and design"
+				},
+				{
+					"sha": "ac76cb6d8cf1da185fcc10bb5bbe1dfeb35ac540",
+					"text": "Mount: Name what Automatic plays inside the Riding pose menu"
+				},
+				{
+					"sha": "ae0edce9e6d3f33a8254bba5681bda715041098a",
+					"text": "Play: Keep keyboard walking while a sheet, menu or dialog is open"
+				},
+				{
+					"sha": "76e17abbb03d6b3efa80f09f89c200374798a58f",
+					"text": "Play: Name what Automatic really plays in Play mode settings"
+				},
+				{
+					"sha": "ea64df855c31eecf7028a736474c780bd5446fc3",
+					"text": "Export: Keep derived clips one-shot with gaps intact, and follow notes on shipped IDs"
+				},
+				{
+					"sha": "6f35678a04a574feaa723c01ad3b48d44f501252",
+					"text": "States: Record every paid State joint check, fitted or not"
+				},
+				{
+					"sha": "38a8ee6cd9b1f4f916b7d950780ff9f9abcac76c",
+					"text": "Cost: Price the joint checks of every generated State once, outside retries"
+				},
+				{
+					"sha": "bce4f85374df4e2c3dbd25c6dc192b3cc5f85aee",
+					"text": "Items: Leave mirrored facings' body cuts to their source"
+				},
+				{
+					"sha": "163e340e8dcf9071d2ecf1ff46c45cf699cc1853",
+					"text": "Items: Merge item rules per rule and measure States with the verified key"
+				},
+				{
+					"sha": "a3d6227d32be27a214839d6e742518d237e1deed",
+					"text": "Items: Save joint follow, bind State measuring to its account, keep split layers"
+				},
+				{
+					"sha": "42f5f42718e75c5c4e42ed47cc457144960bc80b",
+					"text": "Cost: Keep move and State joint checks out of imported setup spend"
+				},
+				{
+					"sha": "073093aab99eed9219e2c07e2a0de25561bf72f4",
+					"text": "Cost: Price estimates by live PixelLab receipts"
+				},
+				{
+					"sha": "03ad1aa6053565f0f84a7f1bfc6c751c378daa25",
+					"text": "Play: Attack and Jump hold the current pose past their last gait"
+				},
+				{
+					"sha": "6b59ca6124961fecabfcf547793e7bc4912c599e",
+					"text": "Export: Document shared mirrored images and test mirrored action flips"
+				},
+				{
+					"sha": "aa7fc846ddd4321a77e73b3c40856ec4c1866ff2",
+					"text": "Export: Share mirrored textures and honor the mirrored frames setting everywhere"
+				},
+				{
+					"sha": "10de809730cac5f57716ea06af3cc65de6f325b6",
+					"text": "Studio: Label the crop review's safe choice Back"
+				},
+				{
+					"sha": "c423c75a857f61942d72018bd8fb3b876687ecf9",
+					"text": "Studio: Restore tip order after a refresh and point gear tips at the revealed +"
+				},
+				{
+					"sha": "1ed755b2372a6c6bffa93362df96ca831b9d6465",
+					"text": "Phaser: Keep the public layerOf, reporting what a node draws"
+				},
+				{
+					"sha": "a4160a86146f105e6223d9e02b04b6ad059087a7",
+					"text": "Export: Note gear gaps from the exported omissions, shown honors hides"
+				},
+				{
+					"sha": "8429963bc747c6d1da4c7b846e144b37e1f8f349",
+					"text": "Export: One gap rule for notes and runtimes, cache drawn outfits, drop legacy omissions"
+				},
+				{
+					"sha": "e730dec2e5ec271a10e2cec3794b28ab9f1bcf8d",
+					"text": "Export: One gear rule for layered attacks, RPG Maker sheets and earlier characters"
+				},
+				{
+					"sha": "51e502c7dca888e605e16feaf31cde060b6005df",
+					"text": "Experience: Ignore key events that carry no key in the stage's window handlers"
+				},
+				{
+					"sha": "b9407c9da1587b2f0abcb71ae8872042aa259bc1",
+					"text": "Download: Name files after display names"
+				},
+				{
+					"sha": "7c694f8147cfbca8b4c13dcbd555347ad8442f88",
+					"text": "Import: Name another account's PixelLab character only when PixelLab confirms it"
+				},
+				{
+					"sha": "6f2763cf8b393c954003361f6c37533c3b745be0",
+					"text": "Cloud-sync: Guard provider pilot against split Drive folders and native sign-in (#17)"
+				},
+				{
+					"sha": "2c7c3aa55d5ad8d02ebf8e2490789d2edcf11dc6",
+					"text": "Import: Line up items across frame sizes, match State IDs by case, dress every shared frame"
+				},
+				{
+					"sha": "028508217e49ab4408f0d05e1a773bffe046a839",
+					"text": "Export: Drop the editable copy note from lean move downloads"
+				},
+				{
+					"sha": "1c2fad54bd95aed283ec42b9ceadbd89fd123542",
+					"text": "Export: Skip body fitting history for lean downloads"
+				},
+				{
+					"sha": "d923043af232ab116e0d4c77723318ce7b596128",
+					"text": "Cloud-sync: Recover interrupted outfits during quiet reloads"
+				},
+				{
+					"sha": "ca2a93814b75ea408262f8fe50f909d6e1087a26",
+					"text": "Cloud-sync: Make slot validation independent of its caller"
+				},
+				{
+					"sha": "bacaecb3c059dcef0eb77a23bc2672bafd63e6e9",
+					"text": "Cloud-sync: Harden conflict recovery and export publishing"
+				},
+				{
+					"sha": "8c51e541e25c632a99d19b2e13c902aa2712d863",
+					"text": "Cloud-sync: Scope deletion intent to connected profiles"
+				},
+				{
+					"sha": "857996a6599f008379d7d484f09f5cfb316fe976",
+					"text": "Cloud-sync: Preserve deletions and whole-character conflict choices"
+				},
+				{
+					"sha": "de9f2a8ae24f24fb792714369895cfaf6146d9e0",
+					"text": "Cloud-sync: Preserve independent character histories"
+				},
+				{
+					"sha": "4df09f111edd4a140733ef3ad0cf9267212f177c",
+					"text": "Cloud-sync: Verify missing folders without replaying stale outfits"
+				},
+				{
+					"sha": "1401fbe04e9a42cfc8059f07106368211547ed64",
+					"text": "Cloud-sync: Recover restored libraries and clarify destructive choices"
+				},
+				{
+					"sha": "55befae5d8501bb52762b2c1e4f11daa494cebfb",
+					"text": "Cloud-sync: Support synced template registration"
+				},
+				{
+					"sha": "7d0dd4a04e41e49e9931e1a52f4b2054e3ff5cb8",
+					"text": "Cloud-sync: Type saved records with current outfits"
+				},
+				{
+					"sha": "f938260bc56d6350125132c400604aafdaaf68e9",
+					"text": "Cloud-sync: Keep complete motion and paid work across conflicting edits"
+				},
+				{
+					"sha": "0768c9c49ff06a1b125e9a20d3959a0051642876",
+					"text": "Studio: Keep pulled outfits and palettes through later autosaves"
+				},
+				{
+					"sha": "eebdbe8920ab757f6b5998b9beab8e250452490e",
+					"text": "Cloud-sync: Validate clip keys before comparing merged artwork"
+				},
+				{
+					"sha": "e0f63ea18a7a53cad3c748e39020fdfdf4b9913a",
+					"text": "Export: Publish repository guides for engine assets only"
+				},
+				{
+					"sha": "794f85ba6b4207b7820bb19e5f1eb35593000d20",
+					"text": "Cloud-sync: Retain compatible paid looks after rig setup"
+				},
+				{
+					"sha": "59befb64b5ece48a2bff06443941a59e2f8084be",
+					"text": "Cloud-sync: Preserve dependent artwork and equipment during merges"
+				},
+				{
+					"sha": "9abf6aa27da8296f76ad69f1cfa555a0f6431e65",
+					"text": "Export: Show GitHub publishing when sign-in is configured"
+				},
+				{
+					"sha": "9565f81fb04020f2a0e6f518d30dd775c0b53c78",
+					"text": "Studio: Retain cloud-recovered drafts and concurrent outfit edits"
+				},
+				{
+					"sha": "ecdce460cec963eec8b20656b56be8cf7944381d",
+					"text": "Cloud-sync: Retain displaced versions and verify repaired backups"
+				},
+				{
+					"sha": "8738e1e1d1e271d0bb95cf04aaf3ac835c26bd62",
+					"text": "Cloud-sync: Prevent obsolete oauth callbacks from changing connections"
+				},
+				{
+					"sha": "4d74b48c8a9a56989a87bc17c2c52965b4768e22",
+					"text": "Dropbox: Honor throttles and confirm uncertain overwrites"
+				},
+				{
+					"sha": "aa112dd975c14a87ce0114705bd5cff091e8d4c9",
+					"text": "Drive: Verify resumable uploads and detect split roots"
+				},
+				{
+					"sha": "fabb6413bb8a37c3f3a70ff0d343b8666de88858",
+					"text": "Github: Resume large publication batches after throttling"
+				},
+				{
+					"sha": "df7b7deb256e35e69a36b7c4df191bf775f61a67",
+					"text": "Cloud-sync: Recover sync storage without writing stale state"
+				},
+				{
+					"sha": "f77531e249e26a4bd86667970c72bf6d55d051fc",
+					"text": "Cloud-sync: Protect edits and connections across tabs"
+				},
+				{
+					"sha": "55b75dd6649d6425a114e056d27dee1074f8db8e",
+					"text": "Cloud-sync: Guard the token endpoint CSP at build time"
+				},
+				{
+					"sha": "4c79339e1e9147270ddfe00f3b0059053b654ebc",
+					"text": "Github: Publish only from the exact reviewed branch head"
+				},
+				{
+					"sha": "4aedbb813390d6d074a30a83a0e7544511778eb5",
+					"text": "Export: Disclose GitHub enterprise visibility"
+				},
+				{
+					"sha": "305d25d8c7658418cfd1bde0debba07287e0b2db",
+					"text": "Sync-token: Handle upstream failures without replay"
+				},
+				{
+					"sha": "55705a1a8fd8c9a528c7b65cd0212f1c5bf4db0d",
+					"text": "Cloud-sync: Preserve work during rollback and conflict recovery"
+				},
+				{
+					"sha": "3643ce3d61b91391221b44794470c45b67fab159",
+					"text": "Github: Retain confirmed export scope through protection changes"
+				},
+				{
+					"sha": "be49f6f746d89fb56dc88d8d35e7ff2467df40ce",
+					"text": "Cloud-sync: Safeguard Dropbox deletes and verify lost uploads"
+				},
+				{
+					"sha": "b933ceabf7951fac8c78c7260f304be91201452b",
+					"text": "Cloud-sync: Recover Drive creates and removed subfolders"
+				},
+				{
+					"sha": "0fb3cca5b3e94b4a7a221c514cdd955a59651304",
+					"text": "Cloud-sync: Share GitHub refresh results across tabs"
+				},
+				{
+					"sha": "d67d405574421a59155575508884fa7f769f36b5",
+					"text": "Cloud-sync: Bound stalled provider requests"
+				},
+				{
+					"sha": "425d0c7cc5e1073f93aa6795d8284d7968f036cf",
+					"text": "Cloud-sync: Handle interrupted GitHub operations and missing libraries"
+				},
+				{
+					"sha": "fe01e0f2eb1c92d1144b247bf5ef3d61d6d05bc8",
+					"text": "Cloud-sync: Recover revision history without guessing merge bases"
+				},
+				{
+					"sha": "e0d42df91d48b5aac5a29efc3fdf6486deb6a033",
+					"text": "Cloud-sync: Protect unrelated files and recover interrupted uploads"
+				},
+				{
+					"sha": "0cee7ba29ed493609ca50395728da32723a05ff0",
+					"text": "Cloud-sync: Isolate damaged characters during backup"
+				},
+				{
+					"sha": "10d5f39c4602fd1fa4b8079e7b5aba33fce152a0",
+					"text": "Cloud-sync: Keep setup receipts on their originating device"
+				},
+				{
+					"sha": "47c08de9a3634eec3d5f6132ebc60a0978456876",
+					"text": "Cloud-sync: Isolate history by cloud destination"
+				},
+				{
+					"sha": "5e357a95fbed417dcece3ad9f907a185b98d7f77",
+					"text": "Cloud-sync: Keep published character revisions restorable"
+				},
+				{
+					"sha": "3865ecd2e1ed2f27d99f3a7e0ac327d87a59d72f",
+					"text": "Cloud-sync: Consume OAuth callback state atomically"
+				},
+				{
+					"sha": "20a8c28f8ca301b0b72ce5ced39d14bdd3a80825",
+					"text": "Cloud-sync: Bound token requests and prevent response caching"
+				},
+				{
+					"sha": "20b37d7f92eb0a85a22d24fd0ade9b35609d0516",
+					"text": "Cloud-save: Adapt sync to main's library API after the rebase"
+				},
+				{
+					"sha": "6af8618de700509889228a18eedc94521316ec57",
+					"text": "Cloud-save: Wait for first paint inside the startup check"
+				},
+				{
+					"sha": "b6e243d79417cc8a2b7ea7c578030373991d28b4",
+					"text": "Cloud-save: Sync only artwork references, and assert the synced character list"
+				},
+				{
+					"sha": "359b584dde6d23416fe079b2e0e225febe715e5b",
+					"text": "Cloud-save: Requeue interrupted revisions, skip merged heads, ask before rebuilding a lost folder"
+				},
+				{
+					"sha": "ea6535b38cdfcaab0b3876f58be7020ef5311738",
+					"text": "Studio: Jump when the Move rail's knob reaches its lane top"
+				},
+				{
+					"sha": "1c02411d9596f48f8caa4daff35864f57e1a5ec8",
+					"text": "Import: Check another State's own moves inside its equipment, match gear by full name"
+				},
+				{
+					"sha": "357d27785c86fede3f9cdc14a2231718af630b97",
+					"text": "Import: Still ask for the standing State's equipment from an older character ZIP"
+				},
+				{
+					"sha": "95e4a140c90261d1b7a018cea0a37ea5fcbb6f2e",
+					"text": "Import: Never match a nameless piece of PixelLab gear across States"
+				},
+				{
+					"sha": "3b895bc28d0b3b8f7690a2125a5bb6190b22cc01",
+					"text": "Import: Judge each State's equipment against the current standing State"
+				},
+				{
+					"sha": "0933b00b1ee31bf55549522f18ba4527d7b8955a",
+					"text": "Import: Keep each State's equipment failure to that State"
+				},
+				{
+					"sha": "30179106bdcbea4c0ff4d00343e6b0de68de6878",
+					"text": "Export: Skip frame history for lean downloads"
+				},
+				{
+					"sha": "ae99fd877fbc301cd6661b3711f6f3bfce546cc3",
+					"text": "Studio: Detect Play mode States by the same words as Moves"
+				},
+				{
+					"sha": "c3150fe92ab3db2c97c0b431fd8455a035981104",
+					"text": "Studio: Name frame edits in undo history"
+				},
+				{
+					"sha": "ce5978be49a92b02376f3d69d187d71309e2646c",
+					"text": "Studio: Use Pixiful branding throughout the editor"
+				},
+				{
+					"sha": "8341f447dde95a06f39df613bcc85cf07c3b9216",
+					"text": "Studio: Save mixed equipment edits as one frame revision"
+				},
+				{
+					"sha": "357df31b887b63346a0545f2e2159c0d1ffa98e9",
+					"text": "Studio: Open preview edits with saved outfits"
+				},
+				{
+					"sha": "ed559fe5219f1ab251f82d33734d088140bbbf62",
+					"text": "Studio: Preserve artwork in editor preview flows"
+				},
+				{
+					"sha": "798abf62ed8f4ea57d858a970af280853182addc",
+					"text": "Studio: Preserve outfit when editing item previews"
+				},
+				{
+					"sha": "cca50a17b3baeff6ba93827d0d3378b7a5051897",
+					"text": "Studio: Persist independent mirror ownership"
+				},
+				{
+					"sha": "a5bea9a99344debd17ae39f266d44dffc46cf746",
+					"text": "Studio: Safeguard frame drafts and linked artwork"
+				},
+				{
+					"sha": "f2eed3c51fb4deda40ccc6634896ddec1f30c695",
+					"text": "Studio: Load polished frame editor controls"
+				},
+				{
+					"sha": "5c195ed52de1b73646b80c07b064d7bcd2e013b2",
+					"text": "Studio: Use stable editor chrome and fullscreen"
+				},
+				{
+					"sha": "e4b9ec18bf066916235ac3cc4c508d23ea2417cb",
+					"text": "Studio: Surface distinct source colors in the brush palette"
+				},
+				{
+					"sha": "8cafbbb9d6ae7a575f23e5653dd686cdf41c0cb8",
+					"text": "Studio: Use source paint colors and simplify editor actions"
+				},
+				{
+					"sha": "fc6a327266396059efe5b63ed4ad90d3e774b492",
+					"text": "Studio: Expose artwork and joint editing in context"
+				},
+				{
+					"sha": "2cdd5c7b4f15e40cda38cf424d94ee1c7041917d",
+					"text": "Studio: Remove developer gates from the frame editor"
+				},
+				{
+					"sha": "a2b075b8cd2cea3ee0bd4d0a0f0e2ad4801fdca8",
+					"text": "Export: Require explicit fitting state in editor archives"
+				},
+				{
+					"sha": "18c6b2a80ee6c6c9101a8574a969d14b67456c10",
+					"text": "Editor: Clarify unavailable artwork message"
+				},
+				{
+					"sha": "a0119914336aab11b877225ecfce59f937360089",
+					"text": "Studio: Keep Move scope tied to the selected asset"
+				},
+				{
+					"sha": "1ac634d852d21b15e6f6cc5a67a2706c5caf69c6",
+					"text": "Studio: Retain Move scope while panning"
+				},
+				{
+					"sha": "b5545741a27696b29730ebdddbb01feb079115a6",
+					"text": "Studio: Resolve unified frame editor review findings"
+				},
+				{
+					"sha": "296e9489bbe79f340575b26178ece867e695f741",
+					"text": "Studio: Complete inspector editing and fitting review"
+				},
+				{
+					"sha": "8c160500350722b25a6b1c52db63ad5178b9cb26",
+					"text": "Export: Keep fitting proof valid in scoped ZIPs"
+				},
+				{
+					"sha": "8534ac0b2be2bc42d156873b999bc55e01833109",
+					"text": "Studio: Refuse stale body guides during generation"
+				},
+				{
+					"sha": "f5499b854d531723b117496b2bade18186f91b26",
+					"text": "Export: Preserve indexed gaps in editable anchors"
+				},
+				{
+					"sha": "0eb6997298ee0e7131b6635649ca8193d5483841",
+					"text": "Editor: Protect saved review from legacy body writers"
+				},
+				{
+					"sha": "d9dbe0e4f478140e187cfb4a8428972294e1a97e",
+					"text": "Backup: Validate archived body fitting with its artwork"
+				},
+				{
+					"sha": "bcf2f7c50d350d29d19fd9491930f64f1b2c8936",
+					"text": "Export: Retain frame originals from the export dialog"
+				},
+				{
+					"sha": "1d09f39f09b3a961496a5a68cb3c32dc2d601629",
+					"text": "Studio: Carry approved standing guides through riding state"
+				},
+				{
+					"sha": "29621d39e68bf7097fd56db77df2c110e57b7287",
+					"text": "Studio: Bind equipment extraction and joint review to standing inputs"
+				},
+				{
+					"sha": "22f17dcef39baed63569dde782bcc0324bfa3ee2",
+					"text": "Studio: Bind state joint reviews to standing calibration"
+				},
+				{
+					"sha": "533b30d3de23e40eafd947caf1fc7c83242025d8",
+					"text": "Studio: Quote equipment fits from approved standing inputs"
+				},
+				{
+					"sha": "75071300a7510a57434bb2f87646f37772afd790",
+					"text": "Queue: Revalidate standing inputs for equipment builds"
+				},
+				{
+					"sha": "3f542b727fbd96aff2b5e2e3a00c9ff7dcd4e2d7",
+					"text": "Items: Bind build approval to reviewed standing inputs"
+				},
+				{
+					"sha": "773f7256e0abdd7948629b5d3458e36192478d12",
+					"text": "Queue: Revalidate standing move inputs before dispatch"
+				},
+				{
+					"sha": "3bd94a97fda5213071c69553829561dcc55da2da",
+					"text": "Backup: Preserve and rebind standing calibration heads"
+				},
+				{
+					"sha": "5367b1e19cafd7d0beb9ed5b9ad7a41bcbb6877e",
+					"text": "Rig: Reject malformed standing calibration heads"
+				},
+				{
+					"sha": "f44df58cfee2aeb17745f23eec51110f5073e173",
+					"text": "Export: Retain frame originals in editable character ZIPs"
+				},
+				{
+					"sha": "2c5bf85cd484fa596aac2d4b3d6ff39aab6d01d9",
+					"text": "Studio: Publish frame artwork and its draft checkpoint atomically"
+				},
+				{
+					"sha": "288516220a18951b6b17e51e0217f118a49a948e",
+					"text": "Studio: Match Play mode role words as prefixes"
+				},
+				{
+					"sha": "5ba60bde9c787c4c7dbca235d15635fe8b43293f",
+					"text": "Studio: Detect Play mode moves from common names"
+				},
+				{
+					"sha": "a9f5c236477cb880af83395b67d68110e68581cd",
+					"text": "Studio: Remove redundant slot picker notice"
+				},
+				{
+					"sha": "d70f7b04cb346a06cd2fe61e55bb43f985d9bc58",
+					"text": "Studio: Preserve Wardrobe scroll through Edit"
+				},
+				{
+					"sha": "f159fb542f2c6dfdf91d98fb0f503846b67e74eb",
+					"text": "Studio: Open categories from Equipped in Wardrobe Edit"
+				},
+				{
+					"sha": "809343a2b770b827753e5d53aa8de39fcdd384b5",
+					"text": "Studio: Keep Wardrobe Edit actions on one row"
+				},
+				{
+					"sha": "8f5a4dfbafb64c1b1fef96af2b487f6147613d61",
+					"text": "Studio: Clarify and recover Wardrobe bulk actions"
+				},
+				{
+					"sha": "75488c15a62ac541ed9690307439cbd4c1d8992b",
+					"text": "Preserve Wardrobe menu keyboard order"
+				},
+				{
+					"sha": "51896deed1681da4152f56e076d187ee15a9ff35",
+					"text": "Clarify bulk Trash confirmation for equipped gear"
+				},
+				{
+					"sha": "314a36cb3411eab7e465039f14e9e07786d2b6e6",
+					"text": "Preserve look-only Trash recovery"
+				},
+				{
+					"sha": "e9ecb562da41ac4889b25af3b0d6a2889609de0f",
+					"text": "Keep Wardrobe Trash recovery in sync"
+				},
+				{
+					"sha": "4eaa461a948a318b4b042e47726074c599f5a1c0",
+					"text": "Export: Clarify what the editable ZIP includes"
+				},
+				{
+					"sha": "61e9f2c35566e2fba8a8496055b213d104a46469",
+					"text": "Studio: Match try-on trash action to wardrobe"
+				},
+				{
+					"sha": "88218e19acb818de6a6beb5cfa762e76a1b2812f",
+					"text": "Items: Keep repair available for individually fitting views"
+				},
+				{
+					"sha": "b53a43a262d8feef3a67b65b84a2fa212e648218",
+					"text": "Items: Preserve padded masks and reassigned editing"
+				},
+				{
+					"sha": "928cce0391102200da791f414ae860265ec42e53",
+					"text": "Preserve cancellation in the JavaScript export runtime"
+				},
+				{
+					"sha": "f70d8ba961147243594628dac6f716b8190a8af1",
+					"text": "Qualify JavaScript export playback and renderer integration"
+				},
+				{
+					"sha": "0afc809ad22fa1d77b3e992dbe234a76c766f8c3",
+					"text": "Wardrobe: Animate reassigned equipment without shifting artwork"
+				},
+				{
+					"sha": "3e462031b0e41431ede02c5ca3103d3c005d31d5",
+					"text": "Wardrobe: Move equipment between slots as drawn"
+				},
+				{
+					"sha": "ea129e135e74008bc490415e3f90cc810d59b172",
+					"text": "Studio: Price shared saved equipment batches once"
+				},
+				{
+					"sha": "4e258c489505174fdbfd85d208281c67e46edaf2",
+					"text": "Studio: Account for tier packing and fitted item receipts"
+				},
+				{
+					"sha": "3ce68fccf5107e9410e10a03a7437b5b2a1d3964",
+					"text": "Studio: Reconcile recorded character costs and show USD"
+				},
+				{
+					"sha": "12d7dd8fcf5faaa15d5f3c4f6bd327e1d53762c0",
+					"text": "Studio: Align cost estimates with current item generation"
+				},
+				{
+					"sha": "eee65847fa1ad8354a94698a9d3ab5fb3aa8faae",
+					"text": "Export: Clarify ZIP reimport and group saved options"
+				},
+				{
+					"sha": "9bc953fc3e3b2de27b67be6da44a787ce36c9178",
+					"text": "Export: Preserve category paths and verify shared gear"
+				},
+				{
+					"sha": "c781e9a72fffb5d7763be49e0093c54256be7038",
+					"text": "Studio: Preserve paid Try on results through rig setup"
+				},
+				{
+					"sha": "7b71038c642b74efbbe1620723e0e87bdc17be04",
+					"text": "Studio: Redraw move thumbnails after a manifest revision"
+				},
+				{
+					"sha": "5ddbaf6132c7fc16b288c0e6f7e7ea2b9b3a7c5b",
+					"text": "Studio: Keep shared popover arrows within the border"
+				},
+				{
+					"sha": "ff5693ba9680366e6a3d5d23925b420f15b5c71b",
+					"text": "Studio: Clip the Try on folder arrow at the panel edge"
+				},
+				{
+					"sha": "d87b00938abf086a9cb96883fb4a392c7dd51191",
+					"text": "Studio: Shorten the Try on fit warning"
+				},
+				{
+					"sha": "795029a4eff690d45a1d0ec2982fcddbf8007c5c",
+					"text": "Studio: Show equipped and try-on rail dots"
+				},
+				{
+					"sha": "be5dca8bc18cc9f37df88b4dfb30c21800bb77d4",
+					"text": "Studio: Align Try on wearing checks and folder spacing"
+				},
+				{
+					"sha": "ac66f6d4c45cfbeb95b479fef25a13bca2842f44",
+					"text": "Studio: Show Try on tile warnings and fit narrow tabs"
+				},
+				{
+					"sha": "89a301ec7412ba9a92d73e9a4fa78db11c64f48c",
+					"text": "Studio: Show when try-on hides equipped gear"
+				},
+				{
+					"sha": "674bdce8487a2e1f3ad108b4806e64608648e85f",
+					"text": "Studio: Animate mounts during try-on"
+				},
+				{
+					"sha": "7eda9a0282ae93c71b0ccdea7f2b916548e1d29a",
+					"text": "Studio: Preserve try-on while changing equipment"
+				},
+				{
+					"sha": "51824acf43984fd374b4645850b27c048a50bed4",
+					"text": "Outfits: Show where shared items came from"
+				},
+				{
+					"sha": "3a2af5499f3e2ba4c824bbb6bd0e4962e70c1b6d",
+					"text": "Wardrobe: Unify shared item preview controls"
+				},
+				{
+					"sha": "9d880c049491a6415150f0c6b960475e600e2c84",
+					"text": "Studio: Clarify Try on controls and isolate looks"
+				},
+				{
+					"sha": "1241805837f593f783a2355184f34f03df8a0563",
+					"text": "Studio: Let users keep looks with an unchecked fit"
+				},
+				{
+					"sha": "63a88a9c80200b2d5b82b6537e40cb2189a7fe8b",
+					"text": "Studio: Clarify keeping and finishing Try on looks"
+				},
+				{
+					"sha": "c65417b46e1cebaa4a2b759667197b9781723cef",
+					"text": "Studio: Simplify Try on direction choices"
+				},
+				{
+					"sha": "6b6b8e4ee243cf4d92987a8859f75579c194a852",
+					"text": "Studio: Align the Try on fit picker"
+				},
+				{
+					"sha": "b06b676dc12af31208380349a7d314bb8212ef9f",
+					"text": "Studio: Show usable Try on views after direction edits"
+				},
+				{
+					"sha": "165c7504116a0a85da7635dd5c698d0726899cc9",
+					"text": "Studio: Standardize unavailable Wardrobe and Colors menu actions"
+				},
+				{
+					"sha": "e64bc09d46c1ae143bb80e4f7f34dc6c927329d9",
+					"text": "Studio: Keep live Equipped layout steady on hover"
+				},
+				{
+					"sha": "bfdbf7db7a5c3a787a22b5c28fb326aaeed8bea2",
+					"text": "Studio: Clarify the New looks description"
+				},
+				{
+					"sha": "789fc57b7d56b5d31bbe41d37a5d3f1b1847a4bd",
+					"text": "Items: Clarify standing gear model choices"
+				},
+				{
+					"sha": "0f4693dedbc721f0c2b54b6f2ba8e13c9f6da25d",
+					"text": "Studio: Show saved PixelLab character link details"
+				},
+				{
+					"sha": "662db798953569ac82e1930de32d7a01a4614658",
+					"text": "Studio: Simplify character setup and template linking"
+				},
+				{
+					"sha": "9cb38edb78aacfd669f78c263f5d5babb5489c1d",
+					"text": "Studio: Manage PixelLab links in character setup"
+				},
+				{
+					"sha": "a395a2594863e8fa89ba1ca98cd405351da4c36b",
+					"text": "Studio: Restore verified PixelLab links in place"
+				},
+				{
+					"sha": "fea116fced84105d85a366229b43065ef23b7c8b",
+					"text": "Studio: Preserve PixelLab template access on import"
+				},
+				{
+					"sha": "f1381ecebcc268510e790b1c616175f0fa179633",
+					"text": "Studio: Fit list names around More actions"
+				},
+				{
+					"sha": "3c415687f24df9e5d742acd1e44ad92137b457b9",
+					"text": "Studio: Preserve facing in Try on fitting and comparison"
+				},
+				{
+					"sha": "cc6c450ca12b581a4ff22a7a79547344f50ad725",
+					"text": "Studio: Preserve equipment and looks when editing directions"
+				},
+				{
+					"sha": "cc4749dfbdf4b4e2944190fd04fea7b1f5ce535b",
+					"text": "Library: Preserve completed Try on looks in backups"
+				},
+				{
+					"sha": "65afc92eaec7f33b1379191e7a44121f82654599",
+					"text": "Studio: Enable new looks in workspace copies"
+				},
+				{
+					"sha": "19a9627af08a4b5c82f133658cd22cd8b4982de1",
+					"text": "Studio: Refine Wardrobe header actions and counts"
+				},
+				{
+					"sha": "cf3714b46e842d613ae49f2bec3d74ca6209f6ad",
+					"text": "Studio: Surface saved generation reviews in Activity"
+				},
+				{
+					"sha": "2fffbc95de62e1858d8622ab4b05a0ec7804d85e",
+					"text": "Studio: Separate Equipped and Try on tabs"
+				},
+				{
+					"sha": "ad14483873551090b0ebde54b1908662aec22667",
+					"text": "Studio: Preserve Wardrobe progress tile structure"
+				},
+				{
+					"sha": "4e256006e81c6fa653ac7bafeff8d1ea3c2bc0d5",
+					"text": "Studio: Match Try on progress to Wardrobe"
+				},
+				{
+					"sha": "80f4dd285c9435cf295a232b710e14955dd6a8e3",
+					"text": "Outfits: Dismiss the save form with Escape"
+				},
+				{
+					"sha": "549d75d4dc88cc02823a9fa03d7e7529be9cc5a7",
+					"text": "Studio: Align list actions and preserve focus outlines"
+				},
+				{
+					"sha": "ccf278d4d8fc3f6318b29d6112134c14e712275e",
+					"text": "Studio: Align Equipped and Try on tabs"
+				},
+				{
+					"sha": "20bf024b2f730678918bf5721dbb49061e932c65",
+					"text": "Items: Keep front-facing Try on capes behind the body"
+				},
+				{
+					"sha": "e86a3ba934af6169a8ff2997f37653e061e3fb79",
+					"text": "Items: Improve Try on fit and correct proven pixel shifts"
+				},
+				{
+					"sha": "8f9e133bc5f8f28fc5d2fdd1c4fb85bebd72c613",
+					"text": "Studio: Use static trails for Wardrobe take-off actions"
+				},
+				{
+					"sha": "7fd1f7ab0c265f4542f3b9ad7d044c186e5f68c0",
+					"text": "Studio: Reveal new items from filtered Wardrobe headers"
+				},
+				{
+					"sha": "2c6034ac3556fd29215ecfbfc30c183a5eec462d",
+					"text": "Studio: Complete the Wardrobe header actions"
+				},
+				{
+					"sha": "2b7f80f12e26e48cc4a7deeec2a0cffe79028b41",
+					"text": "Studio: Clarify open Try on folders"
+				},
+				{
+					"sha": "54142708cc13f9830a3bf7ffaa2b25b9137ce65a",
+					"text": "Studio: Reuse gear tip eligibility while scrolling"
+				},
+				{
+					"sha": "e7a34ddd291da688d723ba7b3cf2fa436bbf9dc2",
+					"text": "Studio: Avoid planning gear offers when opening Moves"
+				},
+				{
+					"sha": "1ef31195f59815f5f55ec4015d376ab0956b18ef",
+					"text": "Studio: Keep the Preview camera steady in Try on"
+				},
+				{
+					"sha": "870e4eb9f52ddc7e388d9b85f5912ec40011fe98",
+					"text": "Studio: Explain the purpose of New looks"
+				},
+				{
+					"sha": "d8fceecbfc3f2381967a60f5cffac5063a045a48",
+					"text": "Studio: Keep New looks open across tabs"
+				},
+				{
+					"sha": "dac9a0567b5c2d5e828345830390da088b283a8b",
+					"text": "Studio: Reveal dragged slots after restoring scroll"
+				},
+				{
+					"sha": "c6c78e91c6e65123edc93e3c2486492ff51a7055",
+					"text": "Studio: Keep compact tabs and reordered slots visible"
+				},
+				{
+					"sha": "66878a41bcddeabec3dfb2fdcbe4a53c125ca78a",
+					"text": "Studio: Refine Try on controls and look actions"
+				},
+				{
+					"sha": "7382526a7a343910273e61dcfd3bc5e87ec37ef5",
+					"text": "Studio: Simplify Try on suitcase labels"
+				},
+				{
+					"sha": "39725a646af54428d8deaa2b56dfc373ad39e104",
+					"text": "Studio: Restore Trash entries on the first press"
+				},
+				{
+					"sha": "fb170ba85fbfba010d5c81a832181aaedff7ea17",
+					"text": "Studio: Steady the try-on action and simplify its wording"
+				},
+				{
+					"sha": "8246a86c88e0bdec94ff5d9560ef9c09e4070685",
+					"text": "Storage: Apply Trash retention against current records"
+				},
+				{
+					"sha": "bce90f6544597d33fca823e0548dece66319164b",
+					"text": "Studio: Reconcile Shop saves with pending character opens"
+				},
+				{
+					"sha": "7f3d9720c971e1db64a514419c49d2ab91f0259f",
+					"text": "Studio: Save completed paid item drafts"
+				},
+				{
+					"sha": "63be262575a7911d3de7591eae687bb873175e0f",
+					"text": "Studio: Fill item preview sheets to capacity"
+				},
+				{
+					"sha": "9659713df584192a58c4fbfc803ed09dda963fa9",
+					"text": "Studio: Load item drafts only in Wardrobe"
+				},
+				{
+					"sha": "c6f46162691d65c52d80469bb80368a595edbc89",
+					"text": "Studio: Bind draft purchases to confirmed accounts"
+				},
+				{
+					"sha": "1d779ffb37ec77eb3e5345124950458bb5e2eb2b",
+					"text": "Studio: Improve Wardrobe draft discovery and review"
+				},
+				{
+					"sha": "f4b390c4ed8cdb98a8f2f39978bb1db0e4124956",
+					"text": "Studio: Resume local recovery without a PixelLab key"
+				},
+				{
+					"sha": "d1a621dcfa60b672f77f0ec891c4017f0f8fd865",
+					"text": "Studio: Keep tab takeover and generation recovery consistent"
+				},
+				{
+					"sha": "fdd8054fce1c8fe3b23ff785093abe012d39ff44",
+					"text": "Studio: Clear stale generation warnings after tab handoff"
+				},
+				{
+					"sha": "416667b642b0b98d16faa4f238d3de52abf39516",
+					"text": "Studio: Match direction previews to compass order"
+				},
+				{
+					"sha": "72fff35c2ab741d06f335fb3d61ffb6ac2bc47d0",
+					"text": "Studio: Preview and confirm direction edits without deleting gear"
+				},
+				{
+					"sha": "b312f4efd04e3f27cf7bbbe0d17f7e1df473f768",
+					"text": "Import: Confirm PixelLab's ten equipment slot names and hide the clothes tip for paper dolls"
+				},
+				{
+					"sha": "9f2b46160aaf221d39eaca69c4a29f490444fa89",
+					"text": "Import: Always give PixelLab Arms its own category"
+				},
+				{
+					"sha": "99cfde67fecb68155488226096228e4cb3bb2647",
+					"text": "Studio: Show characters without a south view, and guide adding equipment later"
+				},
+				{
+					"sha": "aaf8e3e91f9c099180aaf8c6e92d8998e739ca3a",
+					"text": "Import: Keep a paper doll's camera when its equipment is added"
+				},
+				{
+					"sha": "640f7cadecd1863bca5051938157dcd98a55269c",
+					"text": "Import: Simplify the PixelLab paper-doll equipment step"
+				},
+				{
+					"sha": "d5a9fb9afde8bf31e63779fbc42ab67de0817a8c",
+					"text": "Import: Keep character setup out of import"
+				},
+				{
+					"sha": "8b77021f017757e73538aded33bb6f73d89e9109",
+					"text": "Import: Make the Downloads watch retry and match the picked character"
+				},
+				{
+					"sha": "49d3078d099f692a83871d48739b4cb678c9700c",
+					"text": "Import: Prefer full hair when its headwear is not worn"
+				},
+				{
+					"sha": "d3f7d4a32af22411405455d5d6c287517b5e8c49",
+					"text": "Import: Address second review round"
+				},
+				{
+					"sha": "83d80364ce1599eccb703321cdd3bf11e73dd2f5",
+					"text": "Import: Address branch review findings"
+				},
+				{
+					"sha": "7edb7376f40243c6ae1629d0731f695129de8de3",
+					"text": "Import: Leave out move frames past 256 px instead of failing"
+				},
+				{
+					"sha": "60bf9a53510931fb6ad207b2bbc551c6dcc192e2",
+					"text": "Import: Follow PixelLab's paper-doll download exactly"
+				},
+				{
+					"sha": "e380049fdee4e16571bc6e9b682dc1b0cab05a73",
+					"text": "Import: Wear the paper-doll variant PixelLab drew on moves"
+				},
+				{
+					"sha": "6756c49c48654ce1ac40f38539a7d85af1c1333e",
+					"text": "Import: Import oblique PixelLab characters as high top-down"
+				},
+				{
+					"sha": "50aedb0a5761e19ea2586b1c0e8d144950cf523e",
+					"text": "Studio: Drop the changed-color counts from Colors headers"
+				},
+				{
+					"sha": "db5420ea57ddc2a71fc2b59dac6d9d5f351e8418",
+					"text": "Studio: Left-align Colors menu rows and keep Equipped's title on phones"
+				},
+				{
+					"sha": "a69d7cacb382632d4ae9b19f4fd7ea4cb46e58e8",
+					"text": "Studio: Restore free retry for move recovery reads"
+				},
+				{
+					"sha": "dadc7834f9d8b30166cb86ce50e0f22db668135e",
+					"text": "Studio: Clarify setup costs and equipment requirements"
+				},
+				{
+					"sha": "cedc23124ee1b7fb1316e77e8412f309bf4f3f90",
+					"text": "Studio: Clarify setup and protect recovery quotes"
+				},
+				{
+					"sha": "7fe7aad1f59ebf452f140aebd9f729f1eaad8294",
+					"text": "Studio: Preserve move inputs and simplify rig setup"
+				},
+				{
+					"sha": "156cf8d4f4ca6681e9623283cb7dd940eafa8ea0",
+					"text": "Rig: Register configured mirrors from standing artwork"
+				},
+				{
+					"sha": "27467fbaba5511bf4c07e0ff4dd04f4f2779d1b9",
+					"text": "Studio: Keep Equipped under Favorites and scope the in-place offer guard"
+				},
+				{
+					"sha": "82a1eff189534c3b4628f57f8d96c9b1a76996dc",
+					"text": "Studio: Preserve touch context gestures through release"
+				},
+				{
+					"sha": "aab687d952924012df92926a89d06e49eff9583e",
+					"text": "Studio: Polish Favorites and Colors header interactions"
+				},
+				{
+					"sha": "843be71752c47943e97d99d4b0cdf6db6cceb90e",
+					"text": "Studio: Queue a quick fit by the items it fits and say why when it cannot"
+				},
+				{
+					"sha": "63e97f5d36d7281265a0abb59fbd65748e6f9c9b",
+					"text": "Studio: Read a failed move attempt's own request, not an earlier retry's"
+				},
+				{
+					"sha": "89fcbdb35a0491768848aba7759e525a89a72d9d",
+					"text": "Studio: Title item fitting by its move and say plainly when a State is free or paid"
+				},
+				{
+					"sha": "f9d9bb8f6b8bdc581fb2f7bd9a24ca8843ad9ff9",
+					"text": "Studio: Give model lists room for both badges without squeezing labels"
+				},
+				{
+					"sha": "a252c0caf4d6ddf1e396b3c56ea9fcb43ac38905",
+					"text": "Studio: Let the inspection note's quick fit run when another item is queued on the move"
+				},
+				{
+					"sha": "d0d854af5e724e4a79b4cb29f5748d36d56ee38e",
+					"text": "Studio: Drop the default's tradeoffs when items run their own fitting choice"
+				},
+				{
+					"sha": "e3d24c154ccfde9236659a2c36b7197584b749d3",
+					"text": "Studio: Keep the stage quick fit's price on one line"
+				},
+				{
+					"sha": "235b0bdce529eac105f19d403dcc0f9e29627fad",
+					"text": "Studio: Offer saved-frame recovery only after a failed item redraw"
+				},
+				{
+					"sha": "c167792a427904c6c093c32d7ab46879e6773a88",
+					"text": "Studio: Find the item fitting default in Settings by sword and armor"
+				},
+				{
+					"sha": "da944b1e3df70463c6f35e2b320175d551cb4895",
+					"text": "Studio: Name the move a joint check in Activity is for"
+				},
+				{
+					"sha": "247f5e0b299a8ee628593561708adf1a007c2a0c",
+					"text": "Studio: List items whose checks need a look in Activity's pending work"
+				},
+				{
+					"sha": "cde28535a5751346c3b699f9498168adf710b01f",
+					"text": "Studio: Keep a fitting row's price on one line"
+				},
+				{
+					"sha": "c63b6be18b3e6e78b70da51e2926f6efeb69a27e",
+					"text": "Studio: Name the models that will run when items have their own fitting choice"
+				},
+				{
+					"sha": "6a454a39292d9997fc5b8d2be4ac6a40b13623f9",
+					"text": "Studio: Drop live play's fit buttons when another move shows every item"
+				},
+				{
+					"sha": "ad9a784e00ddc95935b34c8b38ede8f5e08f528b",
+					"text": "Studio: Close a help tip that could not open and place an open one again"
+				},
+				{
+					"sha": "e933ffc881e85f153e6ecd261a154224c16d8ff2",
+					"text": "Studio: Say what PixelLab reported and charged on a failed fitting screen"
+				},
+				{
+					"sha": "44009c5fd96305e1c9a82d5d9f3e2cc8797cd48f",
+					"text": "Studio: Queue stage quick fits through the fitting sheet's review order"
+				},
+				{
+					"sha": "4e4f4f6faab1734d97e61ee2f8a52d74840d3984",
+					"text": "Items: Price the grouped item sheet on its 495x210 receipt"
+				},
+				{
+					"sha": "26b2a31f51c71bc38d2fd17cbf60485b8f3ffcf1",
+					"text": "Studio: Say the cost estimate's parts are full prices, not what was spent"
+				},
+				{
+					"sha": "750748e0a3118b4c5489ccf439a7439935fa9047",
+					"text": "Studio: Offer the quick fit and Other ways from the stage's missing-frames notice"
+				},
+				{
+					"sha": "efacbfab43ed49ce67a821e4c1873c8646218808",
+					"text": "Studio: Run grouped item redraws last and say the queue waits for their review"
+				},
+				{
+					"sha": "05670b5aa6d41bd76c3ed77398a0880260ec06ef",
+					"text": "Studio: Keep move reviews in Activity and name each item redraw request"
+				},
+				{
+					"sha": "6a1fc25a7b0433c700e8088f6155260b3f902137",
+					"text": "Studio: Say when PixelLab could not finish a request and what it charged"
+				},
+				{
+					"sha": "66498d1945728cee0e25e89b9d5394a16c4b731b",
+					"text": "Studio: Point borrowed items to Make copy for self when fitting moves"
+				},
+				{
+					"sha": "c4e3b541602e1def90000a676180b81f2eb357ab",
+					"text": "Items: Snap and name fallbacks by the design route that really runs"
+				},
+				{
+					"sha": "4b02a7bc07fd85a81d1968c638e5132ba6939d25",
+					"text": "Studio: Find the item fitting default by everyday gear words"
+				},
+				{
+					"sha": "c9fd52c8eb72f922bd97826b7b2ac815e59c4901",
+					"text": "Studio: Keep model names on one line in picker fields"
+				},
+				{
+					"sha": "a64235eafa10e0023060e60f4ed373914e76488b",
+					"text": "Studio: Never throw when a help tip opens during another popover"
+				},
+				{
+					"sha": "c17f628976580432a50d9cb412e802ed24f7a5fa",
+					"text": "Studio: Name item redraws and refits consistently"
+				},
+				{
+					"sha": "0a83a2d36808159547e5d5e51b86481bad41b952",
+					"text": "Items: Snap redraws from the rest design to its colors"
+				},
+				{
+					"sha": "4826af59b56dc3e42f180dd80e3c503deda3d525",
+					"text": "Studio: Name the items a fitting choice leaves out"
+				},
+				{
+					"sha": "a3c68ca616ee6fc0de4b380caa29713d049cca17",
+					"text": "Studio: Find the item fitting default in Settings search"
+				},
+				{
+					"sha": "149c5e0894bae256da681b0dcc3dbba8fcd72e03",
+					"text": "Studio: Keep Recommended on the app's item fitting pick"
+				},
+				{
+					"sha": "94f8906d828d42bec4cb2f2dfa78c1c8cd97472e",
+					"text": "Studio: Say when an item fitting choice runs another route"
+				},
+				{
+					"sha": "73a59a3dd1b98a7dcf6ed5cad4580f682ef99a91",
+					"text": "Studio: Name the model each item fitting route really runs"
+				},
+				{
+					"sha": "057d2e54b29101c7d510f0984cecc7ee4c164b3f",
+					"text": "Studio: Redraw items from registered rest designs"
+				},
+				{
+					"sha": "5c0aa288e3bfdb4bceca958897c09e0d819ce81c",
+					"text": "Studio: Localize the held-item redraw progress note"
+				},
+				{
+					"sha": "2664684e26bee17e02a635e641622aa104d5b5c9",
+					"text": "Studio: Declare the picker's tip flag after the choice it reads"
+				},
+				{
+					"sha": "607d829565d6bce309ad006e040bfe6caf566e16",
+					"text": "Studio: Describe new character models for a bare base body"
+				},
+				{
+					"sha": "4262c4830aeedbc87748a40eb69e2d043387d6b2",
+					"text": "Studio: List each Recommended model first and match it to the default"
+				},
+				{
+					"sha": "3829d8181bf2cb09e185060bb83b13ce961e39dd",
+					"text": "Studio: Explain unfit character models and match picker prices to Create"
+				},
+				{
+					"sha": "beb28174337766af67aa5536016fff6122a28032",
+					"text": "Studio: Animate all customization panel visibility changes"
+				},
+				{
+					"sha": "0d5f4bc79b1186fa717247005eb58f21e614f577",
+					"text": "Studio: Sync Wardrobe outlines with press feedback"
+				},
+				{
+					"sha": "ef5e9e542146da65f24d4cf39f7ad75218f09422",
+					"text": "Studio: Keep Wardrobe captions and options readable"
+				},
+				{
+					"sha": "680ebc7f4acb4fa052ccf705f0e2f0d434f1ceb4",
+					"text": "Studio: Outline and tighten Wardrobe captions"
+				},
+				{
+					"sha": "979f6c6d056120be1ef5e020235b15cbd5b178f0",
+					"text": "Studio: Fill library and picker thumbnail boxes"
+				},
+				{
+					"sha": "5c46f8f172f95133c78f77efd449f3224f6d32b5",
+					"text": "Studio: Contain Wardrobe caption fades"
+				},
+				{
+					"sha": "591c96681b150e348760f947f6c7c5695f39189d",
+					"text": "Studio: Fill Wardrobe thumbnail boxes"
+				},
+				{
+					"sha": "38f1382856db0ddf15c43f589605523c68c2d2e2",
+					"text": "Studio: Compact Wardrobe captions with a fade"
+				},
+				{
+					"sha": "e4bd5249a33d48abb529fc1eadc8dfc6a794fb66",
+					"text": "Studio: Share thumbnail crop and fitting rules"
+				},
+				{
+					"sha": "db10303ebf23baaaa0ce2b1857da69fe5c893351",
+					"text": "Studio: Fit Wardrobe names on two lines"
+				},
+				{
+					"sha": "7d6cea453623c03f0a31b23f93a6ee4384268efa",
+					"text": "Studio: Stabilize preview framing during sidebar motion"
+				},
+				{
+					"sha": "2532b3c140a0c11a194f56dc054c3e3f80c6c7ac",
+					"text": "Studio: Describe the customization panel toggle"
+				},
+				{
+					"sha": "dabd16d5a3f5fabe70cd09954ad03f33f39dbd47",
+					"text": "Studio: Animate mobile panel auto-hide in live views"
+				},
+				{
+					"sha": "5c31a93357f1afac54b0ce6e216d6b4044a97075",
+					"text": "Wardrobe: Keep the Not shown header steady when toggling"
+				},
+				{
+					"sha": "4fb702090aa9327c784dc6f5a39d93f170d0b955",
+					"text": "Wardrobe: Keep sticky header controls in bounds"
+				},
+				{
+					"sha": "d35efd44c329bb5a97db1faac50a4114e405cb47",
+					"text": "Wardrobe: Align the Not shown sticky header"
+				},
+				{
+					"sha": "1ba9068f551acc36c9940fff49895515b3d1ee58",
+					"text": "Studio: Keep the view switch clear of a name that loads after a refresh"
+				},
+				{
+					"sha": "f407ecfe4610b09a412ef29c86f4098cbafdbc78",
+					"text": "Studio: Keep the Wardrobe rail current after a jump and the picker's row size"
+				},
+				{
+					"sha": "86323abbae3666f84816c74586787639cf55fbd3",
+					"text": "Studio: Show color reset only when available"
+				},
+				{
+					"sha": "9f5e602edc1b19416fa7126e023b05625fff649b",
+					"text": "Studio: Show custom color picker selection"
+				},
+				{
+					"sha": "c0c607fea32dadb41fe1d1ab54e5013e3cadb5d6",
+					"text": "Studio: Keep pinned color swatch outlines visible"
+				},
+				{
+					"sha": "2c8c1bb3092468c4ddcd7dce7db9465afcc0ce2e",
+					"text": "Studio: Keep shared item tiles steady while equipping"
+				},
+				{
+					"sha": "322f7d2b276be09495691e1a3d31827cf01e3ae2",
+					"text": "Export: Update folder runtime revisions and golden archives"
+				},
+				{
+					"sha": "f31d80ddea6cec7555e34691327c7e6c509700fb",
+					"text": "Studio: Check continuity across retained item batches"
+				},
+				{
+					"sha": "304ce578b5c651cfa9dd61bb067692145590d2e5",
+					"text": "Studio: Bind item batch continuation to reviewed inputs"
+				},
+				{
+					"sha": "9409aacc06b306cc2cd2391f4dd43dfd9adb40e2",
+					"text": "Studio: Preserve completed item pose batches on retry"
+				},
+				{
+					"sha": "db212c48e9d8ab566c24bdd5e47d59996df44ba7",
+					"text": "Studio: Resume reviewed move requests after reload"
+				},
+				{
+					"sha": "e447ea3e994c4b19527202dbbeff6585f7eed0cb",
+					"text": "Bind move recovery to reviewed costs and results"
+				},
+				{
+					"sha": "3cac7be8cb74c274e8b360ce902a9c2eeb017e53",
+					"text": "Studio: Carry paid quotes through PixelLab connection"
+				},
+				{
+					"sha": "8319236401a8d2f894846959bab7164ab42f5f28",
+					"text": "Studio: Honor reviewed character recovery estimates"
+				},
+				{
+					"sha": "6afe73b90b637be9a1e12076e32e4b9dbda72ee1",
+					"text": "Export: Carry only recorded item size findings"
+				},
+				{
+					"sha": "f340626f2d476da82564f3e35d1e50a3c9c89da7",
+					"text": "Studio: Price character recovery joint checks"
+				},
+				{
+					"sha": "9f57a300a28661ca72447e89304757a2978e655a",
+					"text": "Studio: Preserve export warnings and handle review storage errors"
+				},
+				{
+					"sha": "bcf2c851f2e26b9e5e3a75bf71af2d53d7f9a2d4",
+					"text": "Export: Report coverage from delivered layers"
+				},
+				{
+					"sha": "17683f1417fb580763d5d42a8133f299f0fa8db9",
+					"text": "Studio: Align continuation guards and pricing checks"
+				},
+				{
+					"sha": "4862317daa8096382ae648e376c1ff760af58ec9",
+					"text": "Export: Report missing layered frames in the package"
+				},
+				{
+					"sha": "1e30a4229066db2c7f7e3837a7e1bc7ae12eaf3a",
+					"text": "Studio: Reopen changed Connect quotes in context"
+				},
+				{
+					"sha": "c86f8a22cc636c5e0affbd657fcbe865e6d1c02e",
+					"text": "Studio: Draw the sheet rim outside the sheet so it never takes content room"
+				},
+				{
+					"sha": "8b9f35ff3dbba6b59e0ee567cb5fd2176c490876",
+					"text": "Studio: Drop the side rim on full-width phone sheets"
+				},
+				{
+					"sha": "c75bca199124b6a7ae4df4eeac954aa2e8013738",
+					"text": "Copy: Name the missing frames first so the stage note reads for one item or many"
+				},
+				{
+					"sha": "441624ad38f7d702f5b00400aa41047e5c5bb3fd",
+					"text": "Studio: Keep a missing item's reason and action together on phones"
+				},
+				{
+					"sha": "1b11ac5a8b55578934f4bcbc00656cfe3abf697f",
+					"text": "Studio: Settle the item-details author's review"
+				},
+				{
+					"sha": "0a1ba5403fcc8125fc0bb2de391c79aeb5be9bfb",
+					"text": "Studio: Settle the handoff author's review"
+				},
+				{
+					"sha": "869227698a32defe2d2197775459bd48317ef1e6",
+					"text": "Studio: Filter unworn colors from closed characters' downloads"
+				},
+				{
+					"sha": "a99a9569af7b25e69b13b13b769012257889c966",
+					"text": "Studio: Keep unworn item colors out of exported looks"
+				},
+				{
+					"sha": "a861db1a6a55a4d57c5be56d409aecc46beeebf4",
+					"text": "Report: Standard footer buttons, a shorter note and named Settings presses"
+				},
+				{
+					"sha": "86e962c1b8095d50a214cd4e73e40c91e33c1cea",
+					"text": "Report: Classify only the client's error kinds as PixelLab errors"
+				},
+				{
+					"sha": "85fb46d6548d59f729232c8a2549b77ff0c78d27",
+					"text": "Report: Print only known endpoints and keep wrapped request facts"
+				},
+				{
+					"sha": "8208809b6cb4e2cec0ba2e9167c582c79762c1af",
+					"text": "Report: Read an endpoint from text only when it is a PixelLab route"
+				},
+				{
+					"sha": "573c8012a346903ebae34ab24c00a5c5ce861a61",
+					"text": "Report: Close a filename leak and freeze facts found by browser QA"
+				},
+				{
+					"sha": "abd72ff965f7d372f4b3028d72ba416bd61dbb47",
+					"text": "Report: Close coverage gaps found in review"
+				},
+				{
+					"sha": "d840c3dbafaf9542a46dbc8a745ccaa8821384c4",
+					"text": "Report: Time stored failures only from what this tab saw"
+				},
+				{
+					"sha": "c90ca748d2f01945c102ea97bdeef200973a5fa2",
+					"text": "Report: Keep problem report trails accurate after review"
+				},
+				{
+					"sha": "a2bd5f520fd14a573426558b51d59a53ef509814",
+					"text": "Copy: Write move and state as ordinary words in English"
+				},
+				{
+					"sha": "95930935cb582d83ee5e617971e223af1c2ef87b",
+					"text": "Studio: Settle the design review findings"
+				},
+				{
+					"sha": "574d155978b68d0d9b2cbfb265e8b51a7799e376",
+					"text": "Studio: Keep toast actions in place and the reference label's color"
+				},
+				{
+					"sha": "b0c4fc4eac38333a43b1b36951b7d2ac8abaa207",
+					"text": "Moves: Offer generation only for eligible wardrobe items"
+				},
+				{
+					"sha": "eee572e52ac6ade5078c7b14f11688759da0e39d",
+					"text": "Items: Name the scope of findings and repairs"
+				},
+				{
+					"sha": "0598e599c9a16dee5a56ccc626ab2fc56812072c",
+					"text": "Wardrobe: Give empty slots one creation action"
+				},
+				{
+					"sha": "deb8e642dd339d984b0f029984727c84018788dc",
+					"text": "Studio: Keep export reachable in compact headers"
+				},
+				{
+					"sha": "250187abc58a5e21dc237e6ee84a07d60545d53e",
+					"text": "Studio: Clarify character and item purchase steps"
+				},
+				{
+					"sha": "89062ab3946117da7b8a3d96f33adb41b0deade3",
+					"text": "Studio: Announce a release only to an app that has it, keep known releases on a failed refresh and fall back to read notes on server errors"
+				},
+				{
+					"sha": "4c972eae5a7eb3a7e93692a54599af34140033e2",
+					"text": "Studio: Keep the All changes list compact with quiet links and inline new-tab icons"
+				}
+			]
+		}
+	]
+}

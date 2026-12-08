@@ -88,7 +88,8 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    body). A promoted pixel the front canvas cannot hold stays behind and flags the cell `clipped`. Body contact
    (`body`) is scored before promotion, which moves pixels between layers but not across the frame. Accepted limits:
    a held item is always drawn over the body where it crosses it (an item in the far hand too); a frame whose front
-   layer has its own art keeps its split as drawn; a mirrored facing reads its source's split even where custom
+   layer has its own art keeps its split as drawn (the view first reads every stored held cell with whole pieces in front,
+   `frontHeldPieces` in `app/src/lib/compose/split.ts`, and followed cells keep pieces whole after promotion); a mirrored facing reads its source's split even where custom
    depths order the body differently there (as its drawn frames do); and the view does not know the worn outfit, so
    promotion reads the uncut body and a pixel over a body pixel a cover cuts or tucks (such as an ear tip under a
    helmet) also comes in front of that cover.

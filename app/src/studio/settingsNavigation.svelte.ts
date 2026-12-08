@@ -1,8 +1,8 @@
 import { doc, ui } from './state.svelte.ts';
-import type { WhisperKey } from 'svelte-whisper';
+import { t, type WhisperKey } from 'svelte-whisper';
 import type { CreationSection } from './creationSettings.ts';
 
-export type SettingsSection =
+type StandardSettingsSection =
 	| 'general'
 	| 'audio'
 	| 'wardrobe'
@@ -34,7 +34,14 @@ export const settingsLabels = {
 	trash: 'settings.trash',
 	developer: 'developer.title',
 	about: 'settings.about'
-} satisfies Record<SettingsSection, WhisperKey>;
+} satisfies Record<StandardSettingsSection, WhisperKey>;
+
+export type SettingsSection = StandardSettingsSection | 'ai-apps';
+
+export function settingsPageTitle(section: SettingsSection) {
+	if (section === 'ai-apps') return t('aiApps.title');
+	return t(settingsLabels[section]);
+}
 
 export const settingsNavigation = $state<{
 	section: SettingsSection | null;

@@ -10,7 +10,9 @@
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
 	import { repository } from '../lib/repository.ts';
+	import { browserModelContext, isDesktop } from '../lib/renderer.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import Plug from '@lucide/svelte/icons/plug';
 	import { popoverFocus } from './experience/focus.ts';
 	import { experience } from './experience/state.svelte.ts';
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
@@ -193,6 +195,23 @@
 				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
 			/></button
 		>
+		{#if !workspaceCopy && (isDesktop() || browserModelContext())}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				data-ai-apps-help
+				data-trail="more.aiApps"
+				aria-haspopup="dialog"
+				onclick={() => {
+					closeOptions();
+					openSettings('ai-apps');
+				}}
+			>
+				<Plug size={18} aria-hidden="true" />
+				<span class="row-name">{t('aiApps.title')}</span>
+				<SurfaceChevron />
+			</button>
+		{/if}
 		<LanguagePicker />
 		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>
 			{#snippet icon()}<Shirt size={18} aria-hidden="true" />{/snippet}

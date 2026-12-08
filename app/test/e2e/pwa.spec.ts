@@ -803,7 +803,7 @@ async function launchWalkEditor(page: Page) {
 		await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
 	}
-	const edit = details.getByRole('button', { name: 'Edit body frames', exact: true });
+	const edit = details.getByRole('button', { name: 'Open in image editor…', exact: true });
 	if (!(await edit.isVisible()))
 		await details.getByRole('heading', { name: 'Frames & quality', exact: true }).click();
 	await edit.click();
@@ -1052,8 +1052,10 @@ test('update notices expire without hiding the menu action, survive interaction,
 	const server = await pwaServer(a);
 	try {
 		await openInstalled(page, server.url, a);
-		await page.clock.install();
-		await page.clock.pauseAt(new Date());
+		const start = Date.now();
+		await page.clock.install({ time: start });
+		// The browser clock runs between commands. Pause at a future time to avoid racing it.
+		await page.clock.pauseAt(start + 10_000);
 		server.deploy(b);
 		await discover(page, b);
 		const notice = page.locator('.bu-toast').filter({ hasText: 'Update to v8.9.2' });

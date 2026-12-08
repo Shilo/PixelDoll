@@ -7,7 +7,7 @@ over 20% to cost, but agents follow them well when they state conventions an age
 
 ## What belongs
 
-- The project description at the top: product, pipeline, allowed PixelLab models, quality bar. It stays complete; it is
+- The project description at the top: product, pipeline, quality bar. It stays complete; it is
   the only context for judgment calls.
 - Facts the repository does not show: credential policy, paid-API rules, board workflow, which e2e spec covers what,
   intended fallbacks, why something is the way it is.

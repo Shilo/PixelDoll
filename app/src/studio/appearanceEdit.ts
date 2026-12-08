@@ -4,9 +4,9 @@ import { stableStringify } from '../lib/image/hash.ts';
 import { binaryAlpha } from '../lib/image/png.ts';
 import type { ImageReference } from '../lib/image/reference.ts';
 import { LocalizedError, message } from '../lib/message.ts';
-import { appearanceBatchScope } from '../lib/pixellab/activity.ts';
+import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 import { localizedPlanRestriction, planRestriction } from '../lib/pixellab/plans.ts';
-import { live, type JobRec } from '../lib/pixellab/queue.ts';
+import { live, requestIdentity, type JobRec } from '../lib/pixellab/queue.ts';
 import { cellHash } from '../lib/rig/rig.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import * as db from '../lib/store/db.ts';
@@ -46,6 +46,10 @@ export interface AppearanceAttempt {
 	choice: AppearanceChoice;
 	model: StateGenerationModel;
 	plan: EditPlan;
+	/** The AI app's paid activity that bought this attempt; Studio's attempts use their own scopes. */
+	scope?: string;
+	/** Each batch's request hash when an AI app bought it in several requests, which share its paid scope. */
+	batchHashes?: string[];
 }
 
 export interface AppearanceReview {
@@ -136,8 +140,9 @@ export async function generateAppearance(
 	choice: AppearanceChoice,
 	prompt: string,
 	description: string,
-	started: (attempt: AppearanceAttempt) => void,
-	reference?: ImageReference
+	started: (attempt: AppearanceAttempt) => void | Promise<void>,
+	reference?: ImageReference,
+	scope?: string
 ) {
 	return withEditLock(target, async () => {
 		const keyRevision = getKeyRevision();
@@ -170,7 +175,14 @@ export async function generateAppearance(
 			description,
 			choice,
 			model,
-			plan: quote
+			plan: quote,
+			...(scope && { scope }),
+			...(scope &&
+				requests.length > 1 && {
+					batchHashes: await Promise.all(
+						requests.map(async (request) => (await requestIdentity(request)).requestHash)
+					)
+				})
 		};
 		await updateAttempt(target, (before, record) => {
 			if (
@@ -186,7 +198,7 @@ export async function generateAppearance(
 				throw changed();
 			return attempt;
 		});
-		started(attempt);
+		await started(attempt);
 		for (const [index, request] of requests.entries()) {
 			const current = await loadAppearance(attempt.target);
 			if (
@@ -202,7 +214,7 @@ export async function generateAppearance(
 				false,
 				true,
 				undefined,
-				appearanceBatchScope(id, index)
+				appearanceAttemptScope(attempt, index)
 			);
 		}
 	});
@@ -210,8 +222,9 @@ export async function generateAppearance(
 
 export function appearanceReceipts(attempt: AppearanceAttempt, ledger: readonly JobRec[]) {
 	return attempt.plan.batches.flatMap((batch, index) => {
-		const matches = ledger.filter(
-			({ activityScope }) => activityScope === appearanceBatchScope(attempt.id, index)
+		const hash = attempt.batchHashes?.[index];
+		const matches = ledger.filter(({ activityScope, requestHash }) =>
+			hash ? requestHash === hash : activityScope === appearanceAttemptScope(attempt, index)
 		);
 		const [record] = matches;
 		if (

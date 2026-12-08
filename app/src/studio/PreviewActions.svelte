@@ -2,7 +2,7 @@
 	import { t } from 'svelte-whisper';
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
-	import { Maximize, Pencil, PersonStanding } from './icons.ts';
+	import { Maximize, Brush, PersonStanding } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { editActionLabel, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
 
@@ -86,7 +86,7 @@
 					role="menuitem"
 					onclick={() => choose(() => launchUnifiedEditor(intent, opener))}
 				>
-					{#if intent.standing}<PersonStanding size={16} aria-hidden="true" />{:else}<Pencil
+					{#if intent.standing}<PersonStanding size={16} aria-hidden="true" />{:else}<Brush
 							size={16}
 							aria-hidden="true"
 						/>{/if}{editActionLabel(intent, facing)}

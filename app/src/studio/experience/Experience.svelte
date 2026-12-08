@@ -101,6 +101,7 @@
 	import { playbackClips } from '../../lib/runtime/timeline.js';
 	import { pixelSize } from '../model.ts';
 	import { popoverFocus } from './focus.ts';
+	import { MOVEMENT_KEYS } from './movement.ts';
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
@@ -255,12 +256,17 @@
 		comparisonCharacter = next;
 	});
 	let playbackBar = $state<HTMLDivElement>();
-	const hideEquippedForTryOn = $derived(!!realFitting && !experience.showEquippedItems);
+	// Show equipped lives on the Preview comparison bar; the live views always wear the look over the outfit.
+	const hideEquippedForTryOn = $derived(
+		!!realFitting && experience.mode === 'preview' && !experience.showEquippedItems
+	);
 	async function showEquipped() {
 		endItemVariationComparison();
 		await tick();
 		playbackBar?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
 	}
+	// The live views play a Try on look like worn gear instead of posing it still.
+	const liveTryOn = $derived(experience.mode === 'preview' ? undefined : realFitting);
 	const fitting = $derived(
 		realFitting ? { ...realFitting, solo: hideEquippedForTryOn } : mockFitting
 	);
@@ -524,7 +530,7 @@
 		if (e.target !== selection || ui.sheet || e.ctrlKey || e.metaKey || e.altKey || e.repeat)
 			return;
 		const k = e.key.toLowerCase();
-		if (['a', 'w', 'arrowleft', 'arrowup', 'd', 's', 'arrowright', 'arrowdown'].includes(k)) {
+		if (MOVEMENT_KEYS.has(k)) {
 			e.preventDefault();
 			next(['a', 'w', 'arrowleft', 'arrowup'].includes(k) ? -1 : 1);
 		} else if (k === 'enter' && list.length) {
@@ -682,18 +688,32 @@
 	}
 	// The rail, stage and controls share the same clock, including when a second press reverses the slide.
 	let panelMotion: Animation | undefined;
+	/** The open progress at the motion's first and last keyframes: a whole slide runs 0 to 1, a drag's settle less. */
+	let panelRange = { from: 0, to: 1 };
+	/** A drag holding the panel: its open progress, and where it stood when the drag took it. */
+	let panelDrag: { origin: number; progress: number } | null = null;
 	let panelSettle = 0;
 	const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)');
-	function samplePanel() {
+	function motionProgress() {
 		const progress = panelMotion?.effect?.getComputedTiming().progress;
-		if (progress != null) panelProgress = progress;
+		return progress == null ? null : panelRange.from + (panelRange.to - panelRange.from) * progress;
+	}
+	function samplePanel() {
+		const progress = motionProgress();
+		if (progress !== null) panelProgress = progress;
 	}
 	const dockEdge = $derived(g.sheet ? 'bottom' : panelSettings.side);
-	const SLIDE = {
-		left: ['-100% 0', 'inset(0 0 0 100%)'],
-		right: ['100% 0', 'inset(0 100% 0 0)'],
-		bottom: ['0 100%', 'inset(0 0 100% 0)']
-	} as const;
+	/** The rail slid `1 - progress` of its size into its dock edge and clipped to its own box. */
+	function slideFrame(progress: number) {
+		const hidden = `${(1 - progress) * 100}%`;
+		if (dockEdge === 'left')
+			return { translate: `-${hidden} 0`, clipPath: `inset(0 0 0 ${hidden})` };
+		if (dockEdge === 'right')
+			return { translate: `${hidden} 0`, clipPath: `inset(0 ${hidden} 0 0)` };
+		return { translate: `0 ${hidden}`, clipPath: `inset(0 0 ${hidden} 0)` };
+	}
+	const panelSize = () =>
+		!rail ? 0 : dockEdge === 'bottom' ? rail.offsetHeight : rail.offsetWidth;
 	/** A CSS time in ms: the built theme may write the token in seconds (`140ms` minifies to `.14s`). */
 	function timeMs(value: string) {
 		const match = value.trim().match(/^([\d.]+)(ms|s)$/i);
@@ -706,14 +726,78 @@
 		if (!panelFit && !g.sheet && experience.mode === 'preview')
 			panelFit = { open: g, closed: closedLayout };
 	}
+	/** The coordinated slide's full length in ms: Bronze's duration, which is 0 under reduced motion. The scene moves
+	 *  farther than the rail controls, so it gets a little more time in both directions. */
+	const slideDuration = () =>
+		rail ? timeMs(getComputedStyle(rail).getPropertyValue('--bu-duration')) * 1.5 : 0;
+	function animatePanel(from: number, to: number, timing: KeyframeAnimationOptions) {
+		const motion = rail!.animate([slideFrame(from), slideFrame(to)], timing);
+		panelRange = { from, to };
+		panelMotion = motion;
+		motion.onfinish = () => {
+			if (panelMotion === motion) stopPanelMotion();
+		};
+		armPanelSettle(motion);
+		return motion;
+	}
+	/** Carries the panel from a released or interrupted position to its resting place, fast first like a fling. */
+	function settlePanel(from: number, open: boolean) {
+		const to = open ? 1 : 0;
+		const duration = slideDuration() * Math.abs(to - from);
+		if (!rail || !(duration > 0)) return stopPanelMotion();
+		experience.panelClosing = !open;
+		if (!g.panelOnly) {
+			panelProgress = from;
+			capturePanelFit();
+		}
+		animatePanel(from, to, { duration, easing: 'cubic-bezier(0, 0, 0.2, 1)' });
+	}
+	/** Follows a drag `travel` px toward the dock edge, taking over a slide that is still opening. */
+	function dragPanel(travel: number) {
+		const size = panelSize();
+		if (!size) return;
+		if (!panelDrag) {
+			const origin = motionProgress() ?? 1;
+			stopPanelMotion();
+			panelDrag = { origin, progress: origin };
+		}
+		const progress = Math.min(1, Math.max(0, panelDrag.origin - travel / size));
+		panelDrag.progress = progress;
+		Object.assign(rail!.style, slideFrame(progress));
+		if (!g.panelOnly) {
+			panelProgress = progress;
+			capturePanelFit();
+		}
+	}
+	function releasePanel(close: boolean) {
+		if (!panelDrag) return;
+		// Closing goes through the toggle, so focus and scroll are kept as for a press; its slide starts from the drag.
+		if (close) togglePanel();
+		else slidePanel(true);
+	}
+	function dropPanelDrag() {
+		panelDrag = null;
+		rail?.style.removeProperty('translate');
+		rail?.style.removeProperty('clip-path');
+	}
 	function slidePanel(open: boolean) {
+		if (panelDrag) {
+			const { progress } = panelDrag;
+			dropPanelDrag();
+			return settlePanel(progress, open);
+		}
 		if (panelMotion) {
 			// A slide that ended without its finish event reaching us (a backgrounded tab or occluded window can pause
 			// or discard a Web Animation) is over: settle it, then start this press's own slide rather than reverse a
 			// dead one, which would leave the panel shown but inert.
 			if (panelMotion.playState === 'finished' || panelMotion.playState === 'idle')
 				stopPanelMotion();
-			else {
+			else if (panelRange.from !== 0 || panelRange.to !== 1) {
+				// Reversing a drag's settle would stop where the drag let go; carry on from here instead.
+				const from = motionProgress() ?? (open ? 0 : 1);
+				stopPanelMotion();
+				return settlePanel(from, open);
+			} else {
 				experience.panelClosing = !open;
 				if (panelProgress !== null) capturePanelFit();
 				panelMotion.reverse();
@@ -722,29 +806,15 @@
 				return;
 			}
 		}
-		// Bronze's duration, which is 0 under reduced motion.
-		const duration = rail ? timeMs(getComputedStyle(rail).getPropertyValue('--bu-duration')) : 0;
+		const duration = slideDuration();
 		if (!rail || !(duration > 0)) return;
-		const [translate, clipPath] = SLIDE[dockEdge];
-		const motion = rail.animate(
-			[
-				{ translate, clipPath },
-				{ translate: '0 0', clipPath: 'inset(0)' }
-			],
-			// The coordinated scene moves farther than the rail controls. Give it a little more time in both directions.
-			{ duration: duration * 1.5, easing: 'ease-in-out' }
-		);
+		const motion = animatePanel(0, 1, { duration, easing: 'ease-in-out' });
 		if (!open) motion.reverse();
 		experience.panelClosing = !open;
-		panelMotion = motion;
 		if (!g.panelOnly) {
 			panelProgress = open ? 0 : 1;
 			capturePanelFit();
 		}
-		motion.onfinish = () => {
-			if (panelMotion === motion) stopPanelMotion();
-		};
-		armPanelSettle(motion);
 	}
 	/** Settles a slide whose finish event never arrives, so a paused or discarded animation cannot leave the panel
 	 *  shown and inert. The fallback is longer than any slide, including one reversed partway. */
@@ -766,6 +836,7 @@
 	function stopPanelMotion() {
 		clearTimeout(panelSettle);
 		panelSettle = 0;
+		dropPanelDrag();
 		panelProgress = null;
 		panelFit = undefined;
 		const motion = panelMotion;
@@ -807,12 +878,15 @@
 		get enabled() {
 			return panelOpen;
 		},
-		onclose: togglePanel
+		get size() {
+			return panelSize();
+		},
+		onmove: dragPanel,
+		onrelease: releasePanel
 	};
 	function changeMode(mode: WorldMode, pointer = '') {
 		if (experience.mode === mode) return;
 		if (experience.mode === 'preview') {
-			endItemVariationComparison();
 			previewContext = { project: doc.id, tab: ui.tab, scroll: readPanelScroll() };
 			const touch = pointer ? pointer !== 'mouse' : matchMedia('(pointer: coarse)').matches;
 			experience.livePanelOpen =
@@ -1146,7 +1220,8 @@
 		<div class="experience-stage" inert={g.panelOnly}>
 			<WorldStage
 				place={stageLayout}
-				{fitting}
+				fitting={liveTryOn ? undefined : fitting}
+				tryOn={liveTryOn}
 				emptySlot={activeEmptyItemSlot()}
 				{inputLayout}
 				{panelFit}

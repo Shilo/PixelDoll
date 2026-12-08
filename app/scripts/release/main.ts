@@ -31,7 +31,7 @@ import { planHistoryRepair, reachable, writeHistoryRepair } from './history.ts';
 import { GitHub } from './github.ts';
 import { commitReleaseFiles, fetchMain, git } from './git.ts';
 import { checkReleaseTarget, publishRelease } from './publish.ts';
-import { updateRelease } from './update.ts';
+import { editedVersions, updateRelease } from './update.ts';
 import { bannerProblem, emptyNotes, publicNotes } from './notes.ts';
 import { cutoffs, manualCutoffs, requireManualRelease } from './schedule.ts';
 
@@ -44,7 +44,7 @@ const schedulePath = join(folder, 'schedule.json');
  * Versions whose notes or banner changed in the pushed commits since `before` (a push of edited release files). A new
  * default banner changes every release that shows it.
  */
-function editedVersions(before: string | undefined) {
+function pushedEdits(before: string | undefined) {
 	if (!before || /^0+$/.test(before)) return [];
 	// Without rename detection a moved banner lists both folders, so the one that lost it switches to the default.
 	const files = git(
@@ -58,15 +58,7 @@ function editedVersions(before: string | undefined) {
 		'releases'
 	).split('\n');
 	// Only listed releases can be updated: a deleted or still staged release folder is not an edit.
-	const listed = new Set(readJson<Index>(indexPath).releases.map((entry) => entry.version));
-	const versions = files.flatMap(
-		(file) =>
-			/^releases\/(\d+\.\d+\.\d+)\/(?:notes\.[\w-]+\.json|banner\.png)$/.exec(file)?.[1] ?? []
-	);
-	if (files.includes('releases/banner.png'))
-		for (const version of listed)
-			if (!existsSync(join(folder, version, 'banner.png'))) versions.push(version);
-	return [...new Set(versions)].filter((version) => listed.has(version));
+	return editedVersions(folder, files);
 }
 
 /** A problem that did not stop the run, shown in the log and on the run page. */
@@ -252,7 +244,7 @@ async function main() {
 	if (update.length || editsSince) {
 		if (dryRun) throw new Error('--update needs publishing enabled');
 		// Read after syncing to main, so a release listed by a run that finished meanwhile is included.
-		const targets = [...new Set([...update, ...editedVersions(editsSince)])];
+		const targets = [...new Set([...update, ...pushedEdits(editsSince)])];
 		if (!targets.length) console.log('No listed release uses the edited files.');
 		const done: string[] = [];
 		let failed = false;

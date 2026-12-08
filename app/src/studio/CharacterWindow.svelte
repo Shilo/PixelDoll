@@ -43,7 +43,7 @@
 	import type { DirectionName, Manifest, Project } from '../lib/store/manifest.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
 	import * as db from '../lib/store/db.ts';
-	import { Calculator, Compass, Frame, Pencil, PersonStanding } from './icons.ts';
+	import { Calculator, Compass, Frame, Brush, PersonStanding } from './icons.ts';
 	import {
 		canLaunchUnifiedEditor,
 		firstUnifiedBodyFrame,
@@ -414,8 +414,8 @@
 								</div>
 								{#if frameIntent}
 									<ToolRow
-										icon={Pencil}
-										label={t('imageEditor.unified.openBody')}
+										icon={Brush}
+										label={t('imageEditor.unified.open')}
 										aside=""
 										opens
 										trail="characterWindow.unifiedBody"

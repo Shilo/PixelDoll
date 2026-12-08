@@ -46,7 +46,8 @@ export async function loadFixture(read: (path: string) => Promise<Uint8Array>): 
 
 	const base = m.items.find((i) => i.id === m.rig.baseItem)!.layers[0];
 	for (const it of m.items) {
-		const bgZ = m.slots.find((s) => s.id === it.slot)?.bgZ;
+		const slot = m.slots.find((s) => s.id === it.slot);
+		const bgZ = slot?.bgZ;
 		if (bgZ == null || it.layers.length !== 1) continue;
 		const main = it.layers[0],
 			f = layerFrame(m.rig, main),
@@ -63,7 +64,13 @@ export async function loadFixture(read: (path: string) => Promise<Uint8Array>): 
 			bg.cells![anim] = {};
 			for (const [dir, cells] of Object.entries(dirs!) as [DirectionName, (Sha256 | null)[]][]) {
 				const split = cells.map((k, c) =>
-					k ? splitFgBg(images.get(k)!, baseIn(cellImg(p, base, anim, dir, c))) : null
+					k
+						? splitFgBg(
+								images.get(k)!,
+								baseIn(cellImg(p, base, anim, dir, c)),
+								slot?.class === 'held' ? 'held' : undefined
+							)
+						: null
 				);
 				fg.cells![anim]![dir] = await Promise.all(split.map((s) => (s ? put(s.fg) : null)));
 				bg.cells![anim]![dir] = await Promise.all(split.map((s) => (s ? put(s.bg) : null)));

@@ -28,6 +28,8 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	duringCharacterEdit: <T>(write: () => Promise<T>) => write(),
 	flushSave: vi.fn(),
 	openProject: vi.fn(),
+	notifyLibraryChanged: vi.fn(),
+	pushRecovery: vi.fn(),
 	refreshRecentlyDeleted: vi.fn(),
 	restoreDeleted: vi.fn(),
 	toast: vi.fn()
@@ -86,6 +88,30 @@ test('removing a State confirms the State name instead of calling it a Move', as
 	record.manifest.rig.animations[1].kind = 'state';
 	await removeMove('walk');
 	expect(toast).toHaveBeenCalledWith({ key: 'state.removedName', vars: { name: 'Walk' } });
+});
+
+test('guarded Move removal refuses a dependency saved after the open character loaded', async () => {
+	const before = structuredClone(record);
+	record.manifest.items[1].standing = 'walk';
+	vi.mocked(db.get).mockResolvedValueOnce(structuredClone(record));
+	vi.mocked(db.update).mockImplementationOnce(
+		async (
+			_store,
+			_id,
+			update,
+			_keys?: readonly string[],
+			preserve?: (previous: StoredProject, trash: readonly unknown[]) => unknown
+		) => {
+			preserve?.(record, []);
+			return update(record);
+		}
+	);
+	await expect(removeMove('walk', () => {})).rejects.toMatchObject({
+		translation: { key: 'moveRemoval.required' }
+	});
+	expect(record.manifest.rig.animations).toEqual(before.manifest.rig.animations);
+	expect(record.manifest.items[1].standing).toBe('walk');
+	expect(openProject).not.toHaveBeenCalled();
 });
 
 test('a State may use a built-in move name the character lacks, never an existing clip name', () => {

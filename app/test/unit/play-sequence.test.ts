@@ -1,0 +1,180 @@
+// render_play_sequence runs the Play step the stage runs (playStep.ts). These checks hold a scripted run equal to driving
+// the step frame by frame as the stage does, pin what the script does, and check the tool's refusals and output.
+import { beforeAll, expect, test, vi } from 'vitest';
+import type { Project } from '../../src/lib/store/manifest.ts';
+import { liveClips } from '../../src/studio/experience/liveRoles.ts';
+import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
+import { travelSpeed } from '../../src/studio/experience/movement.ts';
+import {
+	buildPresentation,
+	renderPresentation,
+	withDerivedClips
+} from '../../src/studio/experience/presentation.ts';
+import {
+	checkScript,
+	renderPlaySequence,
+	runScript,
+	type PlayScriptStep
+} from '../../src/studio/automation/playSequence.ts';
+import { folderExportFixture } from './export-folder-fixture.ts';
+
+const s = vi.hoisted(() => {
+	Object.assign(globalThis, { $state: <T>(value: T) => value });
+	return { project: null as unknown };
+});
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	activeStoredProject: () => undefined,
+	ui: { dir: 'south' }
+}));
+vi.mock('../../src/studio/automation/freeTools.ts', () => ({
+	look: async () => {
+		const project = s.project as Project;
+		return {
+			id: 'rig-1',
+			open: false,
+			project,
+			outfit: project.manifest.presets[0]?.items ?? { body: project.manifest.rig.baseItem }
+		};
+	}
+}));
+
+let project: Project, scene: PlayScene;
+beforeAll(async () => {
+	project = await folderExportFixture();
+	s.project = project;
+	const roles = liveClips(project.manifest.rig.animations);
+	scene = {
+		availability: withDerivedClips(buildPresentation(project), roles),
+		roles,
+		side: false,
+		mounted: false,
+		items: project.manifest.presets[0]?.items ?? { body: project.manifest.rig.baseItem },
+		layering: { on: true, waist: 0 },
+		facing: 'south'
+	};
+});
+
+const TICK = 1000 / 60;
+const script: PlayScriptStep[] = [
+	{ action: 'walk', direction: 'east', durationMs: 500 },
+	{ action: 'attack', direction: 'north', travel: 'east', durationMs: 400 },
+	{ action: 'jump', durationMs: 600 },
+	{ action: 'run', direction: 'west', durationMs: 300 },
+	{ action: 'idle', durationMs: 200 }
+];
+
+test('a scripted run draws the frames the stage draws for the same inputs', () => {
+	const frameMs = 1000 / 12;
+	const shots = runScript(project, scene, script, frameMs);
+	// The stage: inputs pressed and released as a person would, the step advanced once per 60 Hz frame.
+	const play = new PlayStep(),
+		drawn: { clip: string | null; direction: string | null; cell: number; data: number[] }[] = [];
+	let t = 0,
+		next = frameMs;
+	for (const step of script) {
+		const attack = step.action === 'attack';
+		if (attack) play.actions.hold('mouse', () => ({ x: 0, y: 1 }));
+		if (step.action === 'jump') play.actions.holdJump('key');
+		const travel = attack ? step.travel : step.action === 'idle' ? undefined : step.direction;
+		const velocity =
+			travel === 'east' ? { x: 1, y: 0 } : travel === 'west' ? { x: -1, y: 0 } : { x: 0, y: 0 };
+		for (let n = Math.round(step.durationMs / TICK); n > 0; n--) {
+			t += TICK;
+			const frame = play.advance(scene, { velocity, sprinting: step.action === 'run' }, TICK);
+			const result = renderPresentation(
+				scene.availability,
+				scene.items,
+				frame.presentation,
+				frame.cell,
+				undefined,
+				frame.lower
+			);
+			if (frame.lower) play.rendered(result);
+			if (t < next - 1e-6) continue;
+			next += frameMs;
+			drawn.push({
+				clip: frame.action?.derived ?? frame.presentation.clip,
+				direction: frame.presentation.direction,
+				cell: frame.cell,
+				data: [...(result.image?.data ?? [])]
+			});
+		}
+		if (attack) play.actions.release('mouse');
+		if (step.action === 'jump') play.actions.releaseJump('key');
+	}
+	expect(shots).toHaveLength(drawn.length);
+	expect(shots.map(({ clip, direction, cell }) => ({ clip, direction, cell }))).toEqual(
+		drawn.map(({ clip, direction, cell }) => ({ clip, direction, cell }))
+	);
+	shots.forEach((shot, i) => expect([...(shot.image?.data ?? [])]).toEqual(drawn[i].data));
+	// The script is deterministic: the same inputs draw the same frames again.
+	expect(runScript(project, scene, script, frameMs)).toEqual(shots);
+});
+
+test('the script walks, attacks, jumps and stands as Play does', () => {
+	const play = new PlayStep();
+	const shots = runScript(project, scene, script.slice(0, 1), 1000 / 12, play);
+	// Walking east for half a second covers half a second of Top-down walking speed.
+	expect(play.position.x).toBeCloseTo(travelSpeed('topdown') / 2, 0);
+	expect(shots.at(-1)).toMatchObject({ clip: 'walk', direction: 'east', lift: 0 });
+	const all = runScript(project, scene, script, 1000 / 12);
+	const of = (step: number) => all.filter((shot) => shot.step === step);
+	// The attack is made from Walk's frames, aimed north.
+	expect(of(1)[0]).toMatchObject({ clip: 'walk~attack', direction: 'north' });
+	expect(of(3).at(-1)).toMatchObject({ direction: 'west' });
+	// A jump leaves the ground and lands.
+	const jumping = new PlayStep();
+	runScript(project, scene, [{ action: 'jump', durationMs: 150 }], 50, jumping);
+	expect(jumping.actions.jump.height).toBeGreaterThan(0);
+	runScript(project, scene, [{ action: 'idle', durationMs: 1000 }], 50, jumping);
+	expect(jumping.actions.grounded).toBe(true);
+});
+
+test('a script Play cannot run is refused before drawing', () => {
+	const refuse =
+		(steps: PlayScriptStep[], side = false) =>
+		() =>
+			checkScript(steps, side);
+	expect(refuse([{ action: 'walk', durationMs: 100 }])).toThrow('needs a direction');
+	expect(refuse([{ action: 'idle', direction: 'east', durationMs: 100 }])).toThrow(
+		'takes no direction'
+	);
+	expect(refuse([{ action: 'attackUp', durationMs: 100 }])).toThrow('Side-scroller action');
+	expect(refuse([{ action: 'walk', direction: 'north', durationMs: 100 }], true)).toThrow(
+		'east or west'
+	);
+	expect(refuse([{ action: 'run', direction: 'east', travel: 'east', durationMs: 100 }])).toThrow(
+		'travel is for attacks'
+	);
+	expect(refuse(Array.from({ length: 5 }, () => ({ action: 'idle', durationMs: 5000 })))).toThrow(
+		'within 20000 ms'
+	);
+	expect(checkScript([{ action: 'attackUp', durationMs: 100 }], true)).toBe(100);
+});
+
+test('render_play_sequence returns labeled frames with each step reported', async () => {
+	const signal = new AbortController().signal;
+	await expect(
+		renderPlaySequence({ mode: 'topdown', steps: script, delivery: 'folder' }, signal)
+	).rejects.toThrow('save a GIF');
+	await expect(
+		renderPlaySequence({ mode: 'topdown', steps: script, output: 'gif', scale: 5 }, signal)
+	).rejects.toThrow('GIF scale');
+	const { data, images } = await renderPlaySequence(
+		{ characterId: 'rig-1', mode: 'topdown', steps: script, fps: 10 },
+		signal
+	);
+	const facts = data as Record<string, unknown> & { steps: Record<string, unknown>[] };
+	expect(facts).toMatchObject({ mode: 'topdown', fps: 10, frames: 20, durationMs: 2000 });
+	expect(facts.steps[0]).toMatchObject({ action: 'walk', frames: 5, firstFrame: 0 });
+	expect(facts.steps[1]).toMatchObject({ shown: expect.arrayContaining(['walk~attack north']) });
+	expect(images?.length).toBeGreaterThan(0);
+	expect(images![0].page).toMatchObject({ axes: { rows: 'step', columns: 'frame' } });
+	expect(images![0].page.rows.map((row) => row.label)).toEqual([
+		'1 walk east',
+		'2 attack north',
+		'3 jump',
+		'4 run west',
+		'5 idle'
+	]);
+});

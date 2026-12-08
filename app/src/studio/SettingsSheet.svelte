@@ -11,8 +11,8 @@
 	import {
 		closeSettings,
 		openSettingsExport,
-		settingsLabels,
-		settingsNavigation
+		settingsNavigation,
+		settingsPageTitle
 	} from './settingsNavigation.svelte.ts';
 
 	const loadExport = () => import('./ExportSheet.svelte');
@@ -43,7 +43,7 @@
 	onclose={closeSettings}
 >
 	{#snippet heading()}{#if settingsNavigation.section}<span class="settings-page-title"
-				>{t(settingsLabels[settingsNavigation.section])}</span
+				>{settingsPageTitle(settingsNavigation.section)}</span
 			>{/if}{/snippet}
 	<SettingsContent
 		{busy}

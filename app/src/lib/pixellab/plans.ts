@@ -41,6 +41,48 @@ export const usdOf = (gens: number, rate: Rate, price: 'low' | 'list' = 'list') 
 export const spentUsd = (spent: { generations: number; usd: number }, rate: Rate) =>
 	usdOf(spent.generations, rate) + spent.usd;
 
+/** USD credits are billed per endpoint from PixelLab's catalog, not at a subscription's value per generation. This
+ *  is the highest USD per generation among the dated catalog prices for routes PixelDoll calls (a 64 px V3 draw,
+ *  $0.041 for 2 generations; Edit animation through 128 px is $0.008), so a credit quote never falls below the charge.
+ *  Sources: docs/research/2026-11-22-cost-calculator/cost-model.md and docs/pixellab-plans.md. */
+export const CREDIT_USD_PER_GENERATION = 0.0205;
+/** Generations per uncached /estimate-skeleton joint check on a generation plan. */
+export const EST = 0.1;
+/** USD credits bill a joint check by itself, about 2.6 times its generation share at CREDIT_USD_PER_GENERATION: 146
+ *  completed check receipts on a credit-paid account were $0.005066 to $0.005443 each. This ceiling sits above the
+ *  highest, so a credit quote never falls below the charge. Source: docs/pixellab-plans.md. */
+export const CREDIT_USD_PER_CHECK = 0.0055;
+
+/** No subscription generations left but USD credits remain, so PixelLab charges the credits. */
+export const paysWithCredits = (balance: Balance | null | undefined) =>
+	!!balance?.subscription &&
+	balance.subscription.generations <= 0 &&
+	(balance.credits?.usd ?? 0) > 0;
+
+/** USD credits for `gens` generations of which `checks` joint checks (EST each) are part, each at its own ceiling. */
+export const creditUsd = (gens: number, checks = 0) =>
+	Math.max(0, gens - checks * EST) * CREDIT_USD_PER_GENERATION + checks * CREDIT_USD_PER_CHECK;
+
+/** Approximate USD for generations on this account, labeled with its price basis. The two bases are never mixed.
+ *  `checks` counts the joint checks included in `gens`: a plan prices them as generations, credits at their own rate.
+ *  An account whose plan is unknown gets no USD figure rather than a guessed plan rate. */
+export function approxUsd(
+	gens: number,
+	balance: Balance | null | undefined,
+	checks = 0
+): { usd: number; basis: 'plan' | 'credits' } | null {
+	if (paysWithCredits(balance)) return { usd: creditUsd(gens, checks), basis: 'credits' };
+	const tier = accountTier(balance ?? null);
+	return tier === null ? null : { usd: usdOf(gens, planRate(tier)), basis: 'plan' };
+}
+
+/** Generations a finished request's USD credit charge counts as, at the rates credit quotes use (the inverse of
+ *  creditUsd), so a budget held in generations also settles work paid with credits. */
+export const creditChargeGens = (usd: number, endpoint: string) =>
+	endpoint === '/estimate-skeleton'
+		? (usd / CREDIT_USD_PER_CHECK) * EST
+		: usd / CREDIT_USD_PER_GENERATION;
+
 export const INPAINT_TIER_ONE_SIDE = 256;
 
 /** Local tier 0 means Free/Trial; it is not an API enum. Unknown/enterprise stays unknown. */

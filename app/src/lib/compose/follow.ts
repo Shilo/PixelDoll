@@ -16,6 +16,8 @@ import {
 	resolveZ
 } from '../runtime/paperdoll.js';
 import { makeImg, type Img } from '../image/png.ts';
+import { frontHeldPieces } from './split.ts';
+import { replayable } from '../frames/history.ts';
 import type {
 	CellKey,
 	DirectionName,
@@ -96,6 +98,22 @@ export function followDefault(slot: Slot | undefined): FollowMode {
 	if (slot.class === 'held') return 'turn';
 	return DEFAULTS[slot.profile ?? slot.id] ?? 'off';
 }
+
+/** The joint available to a fitted item that owns its follow setting. */
+export function itemFollowJoint(m: Pick<Manifest, 'slots' | 'rig'>, item: Item) {
+	if (
+		item.id === m.rig.baseItem ||
+		item.unfitted ||
+		item.variantOf ||
+		item.baseHash !== m.rig.baseHash
+	)
+		return undefined;
+	return followJoint(m.slots.find(({ id }) => id === item.slot));
+}
+
+/** Store a choice only when it differs from the category default. */
+export const followOverride = (mode: FollowMode | 'category', categoryDefault: FollowMode) =>
+	mode === 'category' || mode === categoryDefault ? undefined : mode;
 
 /** An item's effective mode: its own choice, else its slot's default. The body, unfitted copies (worn as drawn for another
  *  body, never extended) and items drawn for an earlier body never follow. */
@@ -284,13 +302,158 @@ const opaqueAt = (im: Img | null | undefined, x: number, y: number) =>
 	!!im && x >= 0 && y >= 0 && x < im.w && y < im.h && im.data[(y * im.w + x) * 4 + 3] > 0;
 
 /**
+ * Held art split before 2026-12-07 kept the off-body part of a piece that crosses the body in its back layer, under every
+ * worn layer, so trousers or a robe cut a bat drawn across the legs. Every stored held cell whose halves share a canvas
+ * reads as splitFgBg splits now (frontHeldPieces), worked out when first read; cells with nothing to move keep their pixels.
+ * Mirrored facings read their source's cells. A frame whose back half still holds a Fix frames edit of it keeps the split
+ * the user drew. Returns the project itself when no held item has both halves.
+ */
+/** Whether a stored held cell has a piece in both halves (a back pixel beside a front pixel), by its stored images: alpha
+ *  is the same in every recolor. Cells without one keep their stored art, so a project whose held art is already split this
+ *  way is its own view. */
+const spanning = new WeakMap<Img, WeakMap<Img, boolean>>();
+function spans(fg: string, bg: string, project: Project) {
+	const f = project.images.get(fg),
+		b = project.images.get(bg);
+	if (!f || !b || f.w !== b.w || f.h !== b.h) return false;
+	let byFront = spanning.get(b);
+	if (!byFront) spanning.set(b, (byFront = new WeakMap()));
+	let hit = byFront.get(f);
+	if (hit === undefined) {
+		hit = false;
+		search: for (let y = 0; y < b.h; y++)
+			for (let x = 0; x < b.w; x++) {
+				if (!b.data[(y * b.w + x) * 4 + 3]) continue;
+				for (let dy = -1; dy <= 1; dy++)
+					for (let dx = -1; dx <= 1; dx++)
+						if ((dx || dy) && opaqueAt(f, x + dx, y + dy)) {
+							hit = true;
+							break search;
+						}
+			}
+		byFront.set(f, hit);
+	}
+	return hit;
+}
+/** frontHeldPieces by the exact images, so rebuilt views (each dress or color change) reuse earlier results. */
+const frontedBy = new WeakMap<Img, WeakMap<Img, ReturnType<typeof frontHeldPieces>>>();
+function fronted(fg: Img | null, bg: Img) {
+	if (!fg) return null;
+	let byFront = frontedBy.get(bg);
+	if (!byFront) frontedBy.set(bg, (byFront = new WeakMap()));
+	if (!byFront.has(fg)) byFront.set(fg, frontHeldPieces(fg, bg));
+	return byFront.get(fg)!;
+}
+function heldFront(project: Project): Project {
+	const m = project.manifest;
+	let images: FollowImages | undefined;
+	let layerImages: Project['layerImages'];
+	const items = m.items.map((item) => {
+		if (m.slots.find((s) => s.id === item.slot)?.class !== 'held') return item;
+		const fgOf = item.layers.findIndex((l) => l.role === 'fg'),
+			bgOf = item.layers.findIndex((l) => l.role === 'bg');
+		if (fgOf < 0 || bgOf < 0) return item;
+		const [front, back] = [item.layers[fgOf], item.layers[bgOf]];
+		const [ff, fb] = [layerFrame(m.rig, front), layerFrame(m.rig, back)];
+		if (ff.w !== fb.w || ff.h !== fb.h || ff.x !== fb.x || ff.y !== fb.y) return item;
+		// Frames whose back layer still holds a Fix frames edit that changed it: the user drew that split.
+		const edited = new Set(
+			(item.frameEdits ?? [])
+				.filter(replayable)
+				.flatMap((edit) =>
+					edit.frames
+						.filter((f) =>
+							f.layers.some(
+								(l) =>
+									l.id === back.id &&
+									l.before !== l.after &&
+									back.cells?.[edit.anim]?.[f.dir]?.[f.cell] === l.after
+							)
+						)
+						.map((f) => `${edit.anim}/${f.dir}/${f.cell}`)
+				)
+		);
+		// A mirrored facing with its own row in only one half reads the other half from its source, so moving pixels between
+		// the source's halves would drop them there (followView leaves such facings alone too).
+		const halfMirrored = (clip: string, dir: DirectionName) =>
+			m.rig.directions.some(
+				(d) => d.mirrorOf === dir && !front.cells?.[clip]?.[d.id] !== !back.cells?.[clip]?.[d.id]
+			);
+		// Only art that is loaded: a missing image keeps its stored hash, so the cell stays invalid as before.
+		const loaded = (layer: Layer, hash: string) =>
+			!!project.layerImages?.get(layer)?.has(hash) || project.images.has(hash);
+		const rows = [{ ...front.cells }, { ...back.cells }];
+		let changed = false;
+		for (const [clip, dirs] of Object.entries(front.cells ?? {})) {
+			for (const [dir, fgRow] of Object.entries(dirs ?? {}) as [
+				DirectionName,
+				(Sha256 | null)[]
+			][]) {
+				const bgRow = back.cells?.[clip]?.[dir];
+				if (!fgRow || !bgRow || halfMirrored(clip, dir)) continue;
+				const next = [fgRow.slice(), bgRow.slice()];
+				fgRow.forEach((f, i) => {
+					const b = bgRow[i];
+					if (
+						!f ||
+						!b ||
+						edited.has(`${clip}/${dir}/${i}`) ||
+						!loaded(front, f) ||
+						!loaded(back, b) ||
+						!spans(f, b, project)
+					)
+						return;
+					const key = `${FOLLOW_KEY}front/${item.id}/${clip}/${dir}/${i}`;
+					let split: { fg: Img; bg: Img } | undefined;
+					const made = () => {
+						if (!split) {
+							const [fi, bi] = [front, back].map((l) => cellImg(project, l, clip, dir, i));
+							split = (bi && fronted(fi, bi)) || {
+								fg: fi ?? makeImg(ff.w, ff.h),
+								bg: bi ?? makeImg(fb.w, fb.h)
+							};
+						}
+						return split;
+					};
+					images ??= new FollowImages(project.images);
+					images.recipes.set(`${key}>fg`, () => made().fg);
+					images.recipes.set(`${key}>bg`, () => made().bg);
+					next[0][i] = `${key}>fg` as Sha256;
+					next[1][i] = `${key}>bg` as Sha256;
+					changed = true;
+				});
+				rows[0][clip] = { ...rows[0][clip], [dir]: next[0] };
+				rows[1][clip] = { ...rows[1][clip], [dir]: next[1] };
+			}
+		}
+		if (!changed) return item;
+		const layers = item.layers.map((layer, n) => {
+			if (n !== fgOf && n !== bgOf) return layer;
+			const next: Layer = { ...layer, cells: rows[n === fgOf ? 0 : 1] };
+			const owned = project.layerImages?.get(layer);
+			if (owned) (layerImages ??= new Map(project.layerImages)).set(next, owned);
+			return next;
+		});
+		return { ...item, layers };
+	});
+	if (!images) return project;
+	return {
+		...project,
+		manifest: { ...m, items },
+		images,
+		...(layerImages ? { layerImages } : {})
+	};
+}
+
+/**
  * The project with every following item's gaps filled from its Standing art. Returns the project itself when nothing
  * follows. Pure: the input is never changed. Followed pixels are worked out when first read and get `follow:` keys
  * (exports call materializeFollow for content hashes).
  */
-export function followView(project: Project): Project {
-	const known = views.get(project);
+export function followView(authored: Project): Project {
+	const known = views.get(authored);
 	if (known) return known;
+	const project = heldFront(authored);
 	const m = project.manifest,
 		{ rig } = m;
 	const info = new Map<string, FollowedItem>();
@@ -350,7 +513,9 @@ export function followView(project: Project): Project {
 					back.data.set(bg.data.subarray(s, s + 4), s);
 				}
 			}
-		return { fg: front, bg: back, stuck };
+		// Back pixels of a piece now partly in front join it, as splitFgBg keeps held pieces whole.
+		const whole = frontHeldPieces(front, back);
+		return { fg: whole?.fg ?? front, bg: whole?.bg ?? back, stuck };
 	};
 	const drawOrder = compareDraws(m);
 	/** The body layers drawn between an item's back and front layers in a cell (layer depths can vary by cell). */
@@ -617,6 +782,7 @@ export function followView(project: Project): Project {
 		};
 	});
 	if (!info.size) {
+		views.set(authored, project);
 		views.set(project, project);
 		return project;
 	}
@@ -626,7 +792,7 @@ export function followView(project: Project): Project {
 		images,
 		...(layerImages ? { layerImages } : {})
 	};
-	views.set(project, view);
+	views.set(authored, view);
 	views.set(view, view);
 	infos.set(view, info);
 	return view;
@@ -634,9 +800,8 @@ export function followView(project: Project): Project {
 
 /** followView with content hashes, for exports: every file and validator sees ordinary sha256 cells. */
 export async function materializeFollow(project: Project): Promise<Project> {
-	// A view that already follows is its own followView: check its followed cells, not identity.
+	// A view is its own followView; its worked-out cells (`follow:` keys) get content hashes here.
 	const view = followView(project);
-	if (!followInfo(view).size) return project;
 	const rename = new Map<string, Sha256 | null>();
 	const images = new Map<string, Img>();
 	for (const [hash, image] of view.images) {
@@ -654,10 +819,15 @@ export async function materializeFollow(project: Project): Promise<Project> {
 		rename.set(hash, real);
 		if (!images.has(real)) images.set(real, image);
 	}
+	if (!rename.size) return project;
 	const info = followInfo(view);
 	let layerImages = view.layerImages;
 	const items = view.manifest.items.map((item) =>
-		info.has(item.id)
+		item.layers.some((layer) =>
+			Object.values(layer.cells ?? {}).some((dirs) =>
+				Object.values(dirs ?? {}).some((row) => row?.some((h) => !!h && rename.has(h)))
+			)
+		)
 			? {
 					...item,
 					layers: item.layers.map((layer) => {

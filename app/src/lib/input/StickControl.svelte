@@ -17,6 +17,7 @@
 		size,
 		deadZone,
 		axis = 'xy',
+		active = false,
 		onchange,
 		onactivate,
 		children
@@ -25,6 +26,8 @@
 		size: JoystickSize;
 		deadZone: number;
 		axis?: JoystickAxis;
+		/** Shown pressed while another input performs this action, such as Attack on the E key or a right mouse press. */
+		active?: boolean;
 		/** Every press, drag and release; `starting` is true only on the accepted pointerdown. */
 		onchange: (snapshot: JoystickSnapshot, starting: boolean) => void;
 		/** A click without a pointer (assistive technology): one action along the current facing. */
@@ -85,6 +88,7 @@
 	tabindex="-1"
 	aria-label={label}
 	data-game-action=""
+	data-active={active ? '' : undefined}
 	bind:this={base}
 	onpointerdown={down}
 	onpointermove={move}
@@ -120,6 +124,18 @@
 	.stick-control :global(svg) {
 		inline-size: 32%;
 		block-size: 32%;
+	}
+	/* Pressed by another input, the base shows the game buttons' touchdown (TouchActionButton.svelte). */
+	.stick-control[data-active] {
+		border-color: var(--bu-accent);
+		color: var(--bu-accent);
+		scale: 0.96;
+		background: var(--bu-gesture-thumb);
+	}
+	@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+		.stick-control[data-active] {
+			color: var(--bu-on-accent);
+		}
 	}
 	/* Held, the moving stick stands in for the resting base, which stays as the captured hit target. */
 	.stick-control.held {

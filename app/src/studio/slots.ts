@@ -20,6 +20,7 @@ import {
 	slotLadder
 } from '../lib/items/slots.ts';
 import { windowsDeviceName } from '../lib/export/paths.ts';
+import { hidesOf, oppositeHands } from '../lib/runtime/paperdoll.js';
 import { BASE_CLOTHES, UNDERWEAR_CLOTHES } from './model.ts';
 import { LocalizedError, message, type Message } from '../lib/message.ts';
 import type { WhisperKey } from 'svelte-whisper';
@@ -501,6 +502,22 @@ export function drawsAbove(m: Pick<Manifest, 'slots'>, key: string): string {
 	const order = drawingOrder(m),
 		at = order.findIndex((x) => x.key === key);
 	return at > 0 ? order[at - 1].key : '';
+}
+
+/** The categories an item's layer rules can name: "When worn, hide" (every other category holding items, except the other
+ *  hand, which Two-handed owns) and the categories its category tucks that it can show whole instead. */
+export function layerRuleChoices(m: Manifest, item: Item) {
+	const others = m.slots
+		.filter((s) => s.id !== BASE_KEY && s.id !== item.slot && m.items.some((x) => x.slot === s.id))
+		.map((s) => s.id);
+	const opposite = oppositeHands(m, item.slot),
+		hides = hidesOf(m, item);
+	return {
+		hide: others.filter((slot) => !opposite.includes(slot)),
+		untuck: (m.slots.find((s) => s.id === item.slot)?.clips ?? []).filter(
+			(slot) => others.includes(slot) && !hides.includes(slot)
+		)
+	};
 }
 
 /** Restore the category's authored front depth and, for a custom left-hand category, its near-side order. */

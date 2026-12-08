@@ -43,6 +43,7 @@
 		type CharacterImportState,
 		type ImportedCharacter
 	} from '../lib/store/import.ts';
+	import { readEquippedCharacter } from '../lib/store/pixelLabEquipment.ts';
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
@@ -343,11 +344,6 @@
 	) {
 		bytes = data;
 		previewValid = false;
-		let equipmentFailure: unknown,
-			equipped = false;
-		// Other States whose download failed, and why: the standing State's failure leaves every item out instead.
-		let failedStates: string[] = [],
-			stateFailures = new Map<string, unknown>();
 		// Equipment read while the connection changed belongs to the previous account: prepare again with the new one.
 		const revision = getKeyRevision();
 		const stale = () => fromLibrary && revision !== getKeyRevision();
@@ -363,81 +359,33 @@
 					: !!selection?.includes(state.id);
 			return pose || moves;
 		};
-		// The equipment of every State this import takes, three downloads at a time, the standing State first. A failed
-		// standing download leaves every item out, as before: the other States' gear joins its items.
-		const equipment =
-			fromLibrary && selected && app.key && !app.keyRejected
-				? async (ids: readonly string[]) => {
-						const queue = ids
-							// What fits was measured against the last preview's standing State: another one may fit others.
-							.filter((id) =>
-								takes(id, prepared?.stateId?.toLowerCase() === standing ? states : [])
-							)
-							.sort(
-								(a, b) =>
-									Number(b.toLowerCase() === standing) - Number(a.toLowerCase() === standing)
-							);
-						const found = new Map<string, Uint8Array>(),
-							failures = new Map<string, unknown>();
-						fetchingEquipment = true;
-						try {
-							await Promise.all(
-								Array.from({ length: Math.min(3, queue.length) }, async () => {
-									for (let id = queue.shift(); id !== undefined; id = queue.shift())
-										try {
-											const zip = await equipmentFor(id, selected);
-											if (zip) found.set(id, zip);
-										} catch (e) {
-											if (reads.signal.aborted) throw e;
-											failures.set(id, e);
-										}
-								})
-							);
-						} finally {
-							if (alive) fetchingEquipment = false;
-						}
-						const standingFailure = [...failures].find(([id]) => id.toLowerCase() === standing);
-						if (standingFailure) {
-							equipmentFailure = standingFailure[1];
-							return new Map<string, Uint8Array>();
-						}
-						stateFailures = failures;
-						failedStates = [...failures.keys()];
-						equipped = found.size > 0;
-						return found;
-					}
-				: undefined;
 		try {
-			const read = (scope: 'all' | 'standing' | 'none') =>
-				readCharacterZip(
-					data,
-					selected,
-					selection,
-					{ exclude: excludedPoses },
-					!equipment || scope === 'none'
-						? undefined
-						: scope === 'all'
-							? equipment
-							: async (ids) => equipment(ids.filter((id) => id.toLowerCase() === standing))
-				);
-			let result: ImportedCharacter,
-				others = false;
-			try {
-				result = await read('all');
-			} catch (e) {
-				// Equipment that cannot be used leaves the character as it is: read it again with the standing State's alone,
-				// then without any, and say why.
-				if (!equipped || reads.signal.aborted) throw e;
-				try {
-					result = await read('standing');
-					others = true;
-				} catch {
-					if (reads.signal.aborted) throw e;
-					result = await read('none');
-					failedStates = [];
-				}
-				equipmentFailure = e;
-			}
+			const equipping = fromLibrary && selected && app.key && !app.keyRejected;
+			const read = selected
+				? await readEquippedCharacter(
+						data,
+						selected,
+						selection,
+						{ exclude: excludedPoses },
+						equipping ? (id) => equipmentFor(id, selected) : undefined,
+						// What fits was measured against the last preview's standing State: another one may fit others.
+						(id) => takes(id, prepared?.stateId?.toLowerCase() === standing ? states : []),
+						{
+							aborted: () => reads.signal.aborted,
+							fetching: (active) => {
+								if (alive) fetchingEquipment = active;
+							}
+						}
+					)
+				: {
+						result: await readCharacterZip(data, selected, selection, { exclude: excludedPoses }),
+						failures: new Map<string, unknown>(),
+						others: false
+					};
+			const { result, others } = read;
+			let equipmentFailure = read.failure;
+			const stateFailures = read.failures;
+			const failedStates = [...stateFailures.keys()];
 			if (!alive) return;
 			if (stale()) return prepare(data, selected, selection, fromLibrary);
 			// Only a State this import takes is worth a note.

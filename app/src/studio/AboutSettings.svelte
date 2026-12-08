@@ -23,6 +23,17 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
+	import { isDesktop } from '../lib/renderer.ts';
+	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
+	import type { DesktopRendererBuild } from '../desktop/native.ts';
+	let desktopBuild = $state.raw<DesktopBuild & DesktopRendererBuild>();
+	onMount(() => {
+		if (!isDesktop() || workspaceCopy) return;
+		void import('../desktop/native.ts')
+			.then(({ invoke }) => invoke<DesktopBuild & DesktopRendererBuild>('desktop_build'))
+			.then((build) => (desktopBuild = build))
+			.catch(() => console.warn('PixelDoll desktop version is unavailable.'));
+	});
 
 	const pixiful = `Pixiful ${pixifulVersion}`;
 	const id = $props.id();
@@ -60,7 +71,15 @@
 
 	async function copyDetails() {
 		try {
-			await navigator.clipboard.writeText(`${appBuildDetails}\n${pixifulVersionDetails}`);
+			await navigator.clipboard.writeText(
+				[
+					appBuildDetails,
+					desktopBuild ? t('desktop.desktopVersion', { version: desktopBuild.version }) : undefined,
+					pixifulVersionDetails
+				]
+					.filter(Boolean)
+					.join('\n')
+			);
 			toast(message('toolbar.copiedPrompt'));
 		} catch {
 			toast(message('versionRow.copyFailed'), { tone: 'warning' });
@@ -72,7 +91,14 @@
 	<div class="about-header">
 		<div class="build-summary">
 			<strong>{appName}</strong>
-			<span class="bu-muted">{version}</span>
+			{#if desktopBuild}
+				<span class="bu-muted"
+					>{t('desktop.desktopVersion', { version: desktopBuild.version })}</span
+				>
+				<span class="bu-muted">{t('desktop.studioVersion', { version: appVersion })}</span>
+			{:else}
+				<span class="bu-muted">{version}</span>
+			{/if}
 			{#if mode}<span class="bu-muted">{mode}</span>{/if}
 			<span class="bu-muted">{pixiful}</span>
 		</div>
@@ -90,6 +116,11 @@
 	<p class="settings-description about-description">{t('versionRow.description')}</p>
 	<AffiliationNotice />
 	<div class="about-actions" data-setting="about" tabindex="-1">
+		{#if desktopBuild && (!desktopBuild.testIsolation || desktopBuild.nativeUpdater)}
+			{#await import('../desktop/ui/DesktopUpdate.svelte') then { default: DesktopUpdate }}
+				<DesktopUpdate build={desktopBuild} />
+			{/await}
+		{/if}
 		{#if $pwa.enabled}
 			<SettingsItemButton
 				aria-labelledby={statusId + '-action'}

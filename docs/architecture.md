@@ -32,6 +32,8 @@ Evidence tags: **[S1]–[S4]** live spikes, **[M1]–[M5]** mockup reports, **[R
 
 ## 2. Allowed models [D8, S4]
 
+Superseded by PLAN.md D35: any PixelLab endpoint may now be called. The table records the original core pipeline.
+
 | Purpose | Allowed | Banned |
 |---|---|---|
 | Create characters | `create-character-v3` (default), `create-character-pro` (closer prompt adherence, 32–168 px), `create-character-pro-flash` (chibi styles only) | 4/8-direction standard routes |
@@ -365,7 +367,16 @@ move to fg, so armor wider than the body no longer covers the outer edge of stra
 hidden px in east and north went to 0; south keeps 16 px of back hair between arm and torso, 4 to 5 px from the strand, behind the
 armor). Farther hair, such as a back mass beside the shoulders, stays bg, so pauldrons, collars, beards and an upright staff still
 cover it. Short hair that ends above the neck keeps the plain split, and the demo fixture (no stored keypoints) is unchanged. Hair
-items saved before 2026-11-07 keep their stored split until a move is regenerated. Compose and export as built in M4/M5:
+items saved before 2026-11-07 keep their stored split until a move is regenerated. Held items (any `held` slot): every
+piece of the item with a pixel on the body moves to fg whole, its off-body pixels included, because the back layer draws under
+every worn layer and trousers, robes or armor wider than the body cut a bat or blade drawn across the legs (2026-12-07); pieces
+with no pixel on the body (drawn behind it or beside it) stay bg. Try on looks are split again on every read, and `followView`
+(`app/src/lib/compose/follow.ts`) reads every stored held cell the same way (`frontHeldPieces`) for Play mode, previews and
+exports, so items saved earlier and followed frames match; a frame that still holds a Fix frames edit keeps the split the user
+drew. Accepted limits: one front pixel is enough to bring a piece forward, so a stray pixel on the outline, or a far-hand grip
+over the body, puts the rest of that piece over near-side gear too, and from behind (north) a sword whose grip crosses the body
+draws over a cape hem as its front half already did; a piece the fingers cut off from the rest (a knob below a fully covered
+grip) stays behind. Compose and export as built in M4/M5:
 draw list by resolved z (cell > anim > dir overrides), ties by slot order, bg before fg, item id. Export: manifest-spec §5–§6.
 
 ### 4.7 Streaming, worn drafts and optional review [D26]
@@ -458,7 +469,9 @@ only as a comparison/engine option. Export: source-ramp sheets + `materials` (+ 
   their minimum tier before their first paid request and remain queued until eligible. Count remote jobs rather than requests. The leader shares
   capacity and cooldown with other tabs. Proven capacity refusals (429 or the narrowly validated no-jobs-started response) apply a
   queue-wide jittered backoff up to 60 s, honoring longer exposed `Retry-After` values; after waiting, single in-flight
-  probes refill the account ceiling. Accepted jobs keep polling. Initial balance detection gates submission; periodic
+  probes refill the account ceiling. Agent-approved POSTs wait the same way inside their approval, since a refusal
+  charged nothing; 401 and 402 stay terminal for them. `/estimate-skeleton` never has more than 3 requests in flight.
+  Accepted jobs keep polling. Initial balance detection gates submission; periodic
   refreshes do not interrupt work using a known ceiling. Cooldowns survive reload and first connection.
   Paid retry requires a documented 429 refusal. Generic 423/503/529, network uncertainty and ambiguous 5xx responses leave
   a paid POST `lost` ("may have run, check pixellab.ai"), never automatically resent. Accepted background-job identifiers

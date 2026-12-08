@@ -4,6 +4,8 @@
 	import { openerLabel } from './openerLabel.ts';
 	import Sprite from './Sprite.svelte';
 	import { lookThumbnails } from './moveThumbnails.ts';
+	import { moveReviewThumbnail, stateReviewThumbnail } from './reviewThumbnails.svelte.ts';
+	import { pendingState } from './stateGeneration.ts';
 	import {
 		ui,
 		doc,
@@ -21,7 +23,7 @@
 	import { inFlight } from './itemJobs.ts';
 	import { ChevronRight, Plus } from './icons.ts';
 	import { displayMove } from './displayMove.ts';
-	import type { MoveSpec } from './create.ts';
+	import { readMoveCandidateImages, type MoveSpec } from './create.ts';
 	import type { RigAnimation } from '../lib/rig/rig.ts';
 	import { STATE_CAPTURE_MODE, setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
 	import { clipItemCoverage } from './itemGeneration.ts';
@@ -169,7 +171,23 @@
 		data-trail="moves.reviewState"
 		onclick={() => openStateReview(attempt.token)}
 	>
-		{#if progress.status !== 'ready'}<span
+		{#if progress.status === 'ready'}
+			{@const projectId = doc.id}
+			<span class="move-thumb" aria-hidden="true"
+				><Sprite
+					img={stateReviewThumbnail(
+						attempt.token,
+						`${progress.done}/${progress.total}`,
+						m?.rig.directions ?? [],
+						ui.dir,
+						async () => (await pendingState(projectId, attempt.token))?.views ?? []
+					)}
+					k={1}
+					fitToBox
+					label={t('moves.preview', { move: moveLabel(attempt.id) })}
+				/></span
+			>
+		{:else}<span
 				class="bu-ring ring"
 				class:spin={progress.status === 'generating'}
 				aria-hidden="true"
@@ -210,6 +228,20 @@
 							data-trail="moves.reviewMove"
 							onclick={() => openMoveReview(candidate.spec.id)}
 						>
+							<span class="move-thumb" aria-hidden="true"
+								><Sprite
+									img={moveReviewThumbnail(
+										candidate,
+										m.rig.directions,
+										ui.dir,
+										ui.frame,
+										readMoveCandidateImages
+									)}
+									k={1}
+									fitToBox
+									label={t('moves.preview', { move: nice(candidate.spec.id) })}
+								/></span
+							>
 							<span class="move-text"
 								><b>{nice(candidate.spec.id)}</b><span class="muted small"
 									>{t('moveSheet.checkpoint.review')}</span

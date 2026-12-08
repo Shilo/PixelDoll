@@ -26,7 +26,7 @@ import { hasCompleteCells } from '../lib/dress/dress.ts';
 import { itemAnimationSlot } from '../lib/items/slots.ts';
 import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import { characterReference, costBody } from './characterConfig.ts';
-import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
+import { defaultMoveFrameCount, type MoveAnimationModel } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
 import {
 	MOVE_TEMPLATES,
@@ -36,9 +36,9 @@ import {
 } from '../lib/pixellab/routes.ts';
 import { moveReferenceView } from './moveSource.ts';
 import { FACING_ROTATION_GENS, sideRotationDirections } from './facingRotation.ts';
+import { EST } from '../lib/pixellab/plans.ts';
 
-/** Generations per uncached estimate-skeleton joint check. */
-export const EST = 0.1;
+export { EST };
 /** Registering finished Standing views with PixelLab (create-character-v3 with every view supplied), which a template move
  *  needs once on a character PixelLab does not hold yet. */
 export const STANDING_REGISTRATION_GENS = 0.25;
@@ -115,9 +115,21 @@ export function itemJointHashes(m: Manifest, spec: Pick<MoveSpec, 'id' | 'dirs'>
 	];
 }
 
+/** Joint checks an item fit buys to measure the move's frozen body frames, when it measures them. */
+export const itemJointChecks = (
+	m: Manifest,
+	spec: Pick<MoveSpec, 'id' | 'dirs' | 'measureItemJoints'>
+) => (spec.measureItemJoints ? itemJointHashes(m, spec).length : 0);
+
 /** Frames of a move: the authored table's length, or the text frame count. */
 export const isAuthoredAction = (action?: string): action is string =>
 	!!action && Object.hasOwn(ACTIONS, action);
+
+export const redrawModelFitsSource = (
+	model: MoveAnimationModel,
+	hasStartFrame: boolean,
+	action?: string
+) => model !== 'skeleton-v3' || !hasStartFrame || isAuthoredAction(action);
 /** The PixelLab template a Skeleton V3 move suggestion animates with, when the template can honor the request: the
  *  suggestion's own action (its text unedited, or the sheet would send no action), on a registered character (a resolved
  *  managed source, or a saved template move's spec, which has none), with no start frame, start reference or imported
@@ -352,16 +364,20 @@ export function moveEstimate(
 		poseRig = s.replace
 			? { ...m.rig, animations: m.rig.animations.filter((animation) => animation.id !== s.id) }
 			: m.rig,
-		body =
-			(s.itemsOnly || s.itemMethod === 'grid') && !s.replace
-				? 0
-				: dirs *
-						(n * EST +
-							(model !== 'skeleton-v3'
-								? nativeMoveGens(model, m.rig.cell, n)
-								: poseCallGens(n) +
-									(fixedPoses(s) ? 0 : moveMotionGens(m, s) + moveMotionFrames(m, s) * EST))) +
-					dirsToCheckStart(m, s).length * EST;
+		drawsBody = !((s.itemsOnly || s.itemMethod === 'grid') && !s.replace),
+		body = drawsBody
+			? dirs *
+					(n * EST +
+						(model !== 'skeleton-v3'
+							? nativeMoveGens(model, m.rig.cell, n)
+							: poseCallGens(n) +
+								(fixedPoses(s) ? 0 : moveMotionGens(m, s) + moveMotionFrames(m, s) * EST))) +
+				dirsToCheckStart(m, s).length * EST
+			: 0,
+		bodyChecks = drawsBody
+			? dirs * (n + (model === 'skeleton-v3' && !fixedPoses(s) ? moveMotionFrames(m, s) : 0)) +
+				dirsToCheckStart(m, s).length
+			: 0;
 	const fitting =
 		s.itemMethod === 'grid'
 			? s.items.reduce((sum, id) => {
@@ -421,8 +437,17 @@ export function moveEstimate(
 								))
 					);
 				}, 0);
-	const items = fitting + (s.measureItemJoints ? itemJointHashes(m, s).length * EST : 0);
-	return { gens: body + items, body, items, frames: n, minutes: 4 + s.items.length * 3 };
+	const itemChecks = itemJointChecks(m, s);
+	const items = fitting + itemChecks * EST;
+	return {
+		gens: body + items,
+		body,
+		items,
+		/** Joint checks included in gens, which USD credits price apart from other generations. */
+		checks: bodyChecks + itemChecks,
+		frames: n,
+		minutes: 4 + s.items.length * 3
+	};
 }
 
 /** Forecast the fitting default before the move exists, using full frames to estimate the grouped redraw. */

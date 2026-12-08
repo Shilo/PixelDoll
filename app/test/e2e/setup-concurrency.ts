@@ -68,11 +68,12 @@ async function projectSnapshot(page: Page, name: string) {
 }
 
 for (const tier of [3, 1] as const)
-	test(`rig setup fills Tier ${tier} capacity, waits for every measurement, and preserves frozen artwork`, async ({
+	test(`rig setup keeps joint checks at 3 on Tier ${tier}, waits for every measurement, and preserves frozen artwork`, async ({
 		page,
 		context
 	}, info) => {
-		const limit = tier === 3 ? 20 : 8,
+		// Joint checks stay at 3 in flight below either plan's capacity (ENDPOINT_LIMITS in src/lib/pixellab/capacity.ts).
+		const limit = Math.min(tier === 3 ? 20 : 8, 3),
 			name = `Concurrent setup Tier ${tier}`,
 			managedId = `managed-setup-tier-${tier}`;
 		const bytes = await fixture(name);

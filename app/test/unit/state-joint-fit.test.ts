@@ -22,6 +22,7 @@ import {
 	measureStateJoints,
 	quoteStateJointFit,
 	saveStateJointFit,
+	standingPoseFacings,
 	stateJointFitTarget
 } from '../../src/studio/stateJointFit.ts';
 
@@ -152,6 +153,18 @@ describe('State joint fit target', () => {
 		expect(target?.views.map(({ direction }) => direction)).toEqual(['south', 'east']);
 		expect(await stateJointFitTarget(await fixture('local'), 'glow')).toBeUndefined();
 		expect(await stateJointFitTarget(project, 'default')).toBeUndefined();
+	});
+
+	test('names the facings that keep the Standing silhouette, as an expression-only State does', async () => {
+		const project = await fixture();
+		const target = (await stateJointFitTarget(project, 'glow'))!;
+		// Recolored inside the same silhouette: the pose is unchanged.
+		expect(standingPoseFacings(project, target)).toEqual(['south', 'east']);
+		// A raised arm on the south facing is a new pose.
+		const south = target.views[0].image;
+		for (let y = 4; y < 20; y++)
+			for (let x = 40; x < 46; x++) south.data.set([140, 90, 60, 255], (y * 64 + x) * 4);
+		expect(standingPoseFacings(project, target)).toEqual(['east']);
 	});
 
 	test('finds generated State pixels when some Standing views have no fitted joints', async () => {
@@ -684,8 +697,15 @@ describe('State joint fit service', () => {
 			keypoints: undefined,
 			record: receipt(await cellHash(image))
 		}));
-		await expect(measureStateJoints(await quoteStateJointFit('rig-test', 'glow'))).rejects.toThrow(
-			'no valid joints'
+		const failure = measureStateJoints(await quoteStateJointFit('rig-test', 'glow'));
+		await expect(failure).rejects.toThrow('no valid joints');
+		// Every facing names the check that stopped it.
+		const { gates } = (await failure.catch((error: unknown) => error)) as {
+			gates: Record<string, string>;
+		};
+		expect(Object.values(gates).length).toBeGreaterThan(0);
+		expect(new Set(Object.values(gates))).toEqual(
+			new Set(['the joint check did not find every joint'])
 		);
 	});
 });

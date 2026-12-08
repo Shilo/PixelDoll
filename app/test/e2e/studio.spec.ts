@@ -1249,6 +1249,15 @@ test('Library deletes local work only after confirmation and offers a backup fir
 	expect(await saved()).toEqual(original);
 	await other.close();
 	await third.close();
+	// Chromium can finish closing a page before releasing its shared storage lock.
+	await expect
+		.poll(() =>
+			page.evaluate(async () => {
+				const { held } = await navigator.locks.query();
+				return held?.filter(({ name }) => name === 'pixeldoll-storage').length;
+			})
+		)
+		.toBe(1);
 	await deleteButton.press('Enter');
 	await expect(confirmDelete).toBeFocused();
 	const reloaded = page.waitForEvent('load');
@@ -1518,6 +1527,9 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 }, info) => {
 	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
 	const longPlan = 'EnterpriseWorkspace'.repeat(8);
+	await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+		route.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' } })
+	);
 	await page.route('https://api.pixellab.ai/v2/balance', (route) =>
 		route.fulfill({
 			json: {
@@ -1611,9 +1623,12 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 	expect(await saved()).toEqual(changed);
 
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await expect(page.locator('[data-ai-apps-help]')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const nav = settings.getByRole('navigation', { name: 'Settings', exact: true });
+	// The Settings destination remains discoverable without a compatible browser assistant.
+	await expect(nav.getByRole('button', { name: 'AI apps', exact: true })).toHaveCount(1);
 	const pageReset = settings.getByRole('button', { name: 'Reset this page', exact: true });
 	// Reset all is the last row of the index at every size, never a header button.
 	const resetAll = settings.getByRole('button', { name: 'Reset all settings…', exact: true });
@@ -1655,6 +1670,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 	const sizes = new Set<string>();
 	for (const name of [
 		'PixelLab',
+		'AI apps',
 		'Appearance',
 		'Wardrobe',
 		'Export',
@@ -1667,6 +1683,14 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		await expect(settings.getByRole('heading', { name, exact: true, level: 3 })).toBeVisible();
 		if (name === 'PixelLab')
 			await expect(settings.getByText(longPlan, { exact: true })).toBeVisible();
+		if (name === 'AI apps') {
+			await expect(settings.getByRole('button', { name: 'Install PixelDoll Desktop' })).toHaveCount(
+				0
+			);
+			await expect(
+				settings.getByText('Use PixelDoll to list my characters', { exact: false })
+			).toHaveCount(0);
+		}
 		if (name === 'Export')
 			await expect(settings.getByRole('combobox', { name: 'Default export target' })).toBeVisible();
 		await fits(name);
@@ -4241,7 +4265,9 @@ test('studio demo: move views offer only their directions, call out items withou
 	await page.getByRole('button', { name: 'Enlarge Cross punch facing South', exact: true }).click();
 	const enlargedPunch = page.locator('dialog.image-viewer[open]');
 	await expect(enlargedPunch.locator('.viewer-canvas')).toBeVisible();
-	await expect(enlargedPunch.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+	await expect(
+		enlargedPunch.getByRole('button', { name: 'Open in image editor…', exact: true })
+	).toHaveCount(0);
 	await enlargedPunch.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: 'All directions', exact: true }).click();
 	await page.locator('.canvas-bar select').selectOption('walk');
@@ -7576,6 +7602,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 		};
 		const spec = {
 			projectId: 'prior-attempt-identity',
+			activityScope: 'paid:prior-attempt',
 			description: 'Retry body',
 			name: 'Retry fixture',
 			size: 48,
@@ -7613,6 +7640,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 			const { spec } = s.creates[0];
 			return {
 				projectId: spec.projectId,
+				activityScope: spec.activityScope,
 				seed: spec.seed,
 				directions: spec.directions
 			};
@@ -7620,6 +7648,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 		expect(retry.projectId).toBeTruthy();
 		expect(retry.projectId).not.toBe('prior-attempt-identity');
 		expect(retry.seed).not.toBe(0);
+		expect(retry.activityScope).toMatch(new RegExp(`^create:${retry.seed}:`));
 		expect(retry.directions).toEqual([
 			{ id: 'south' },
 			{ id: 'east' },
@@ -11174,7 +11203,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await first.click();
 	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(true);
 	await openLookMenu();
-	await tryOnMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await tryOnMenu.getByRole('menuitem', { name: 'Select…', exact: true }).click();
 	await expect(batch).toHaveAttribute('aria-expanded', 'true');
 	const editBar = page.getByRole('group', { name: 'Edit', exact: true });
 	const bulkTrash = editBar.getByRole('button', { name: 'Trash…', exact: true });
@@ -11690,21 +11719,27 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(selectedLook).toHaveCount(0);
 	await expect.poll(() => showsColor(blue)).toBe(false);
 	expect((await playback.boundingBox())!.height).toBe(comparedPlayer.height);
+	await second.click();
 	for (const viewName of ['Top-down', 'Side-scroller']) {
-		await second.click();
 		await expect(showEquipped).toBeVisible();
 		await expect(equippedItems).toHaveAttribute('aria-pressed', 'false');
 		await expect(tryOnHidden).toHaveCount(1);
+		// The live views keep the look on, worn over the outfit like gear, and name it on the stage.
 		await page.getByRole('button', { name: viewName, exact: true }).click();
 		await expect(playback).toHaveCount(0);
 		await expect(tryOnHidden).toHaveCount(0);
+		await expect(
+			page.locator('.live-toast', { hasText: `Trying on ${batchName} 3` })
+		).toBeVisible();
+		await expect(second).toHaveAttribute('aria-pressed', 'true');
+		await expect.poll(() => showsColor(blue)).toBe(true);
+		await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 		await page.getByRole('button', { name: 'Preview', exact: true }).click();
 		await expect(review).toBeVisible();
-		await expect(showEquipped).toHaveCount(0);
-		await expect(selectedLook).toHaveCount(0);
-		await expect.poll(() => showsColor(blue)).toBe(false);
+		await expect(selectedLook).toHaveCount(1);
+		await expect(playback).toContainText(`Trying on ${batchName} 3`);
+		await expect.poll(() => showsColor(blue)).toBe(true);
 	}
-	await second.click();
 	const secondY = (await second.boundingBox())!.y;
 	await empty.click();
 	await expect(empty).toHaveAttribute('aria-pressed', 'true');
@@ -11825,14 +11860,14 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await batch.click({ button: 'right' });
 	await expect(batch).toHaveAttribute('aria-expanded', 'false');
 	await expectFolderTrash();
-	await expect(folderMenu.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible();
+	await expect(folderMenu.getByRole('menuitem', { name: 'Select…', exact: true })).toBeVisible();
 	await expect(trashAction.and(folderMenu.locator('.bu-separator + button'))).toBeVisible();
 	await trashAction.press('Escape');
 	await batch.click();
 	await batch.click({ button: 'right' });
 	await expect(batch).toHaveAttribute('aria-expanded', 'true');
 	await expectFolderTrash();
-	await expect(folderMenu.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible();
+	await expect(folderMenu.getByRole('menuitem', { name: 'Select…', exact: true })).toBeVisible();
 	await expect(trashAction.and(folderMenu.locator('.bu-separator + button'))).toBeVisible();
 	await trashAction.press('Escape');
 	await review.getByRole('button', { name: `More options for ${batchName}`, exact: true }).click();
@@ -12061,7 +12096,8 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	for (const mode of ['Top-down', 'Side-scroller']) {
 		await modes.getByRole('button', { name: mode, exact: true }).click();
 		await expect(stage).toHaveAttribute('data-feet-y', /\d/);
-		await expect(shop).toHaveCount(0);
+		// Try on stays open across views.
+		await expect(shop).toHaveAttribute('aria-selected', 'true');
 		await expect.poll(zoom).toBe(chosenZoom);
 	}
 	await modes.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -12137,7 +12173,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await expect(addLook).toHaveAttribute('data-test-original-action', '');
 	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
 	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click({ button: 'right' });
-	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Select…', exact: true }).click();
 	await drafts.getByRole('checkbox', { name: /^Finished trousers\b/ }).click();
 	const bulk = page.getByRole('group', { name: 'Edit', exact: true });
 	await expect(
@@ -12948,7 +12984,7 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 	);
 	expect(audited.reads, audited.stacks.join('\n')).toBe(0);
 	await expect(sheet).toContainText('Retry 1 unfinished joint check ·');
-	await expect(sheet).toContainText('estimated 0.1 gens or $0.005');
+	await expect(sheet).toContainText('estimated 0.1 gens or $0.006');
 	await expect(sheet).toContainText(
 		'Unknown checks may already have charged; retrying can charge again'
 	);
@@ -13240,7 +13276,7 @@ test('bounded body color correction discloses changed checks and equipment cost 
 	await expect(action).toBeVisible();
 	await expect(sheet).toContainText('Match 216 nearby color pixels');
 	await expect(sheet).toContainText('8 cached West frames');
-	await expect(sheet).toContainText('estimated 0.8 gens or $0.041');
+	await expect(sheet).toContainText('estimated 0.8 gens or $0.044');
 	await expect(sheet).toContainText('estimated 3 additional gens');
 	await expect(sheet).toContainText('Existing body views are kept if a check still fails');
 	await action.click();
@@ -13505,7 +13541,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(tile).toHaveAttribute('aria-haspopup', 'menu');
 	await tile.click();
 	await expect(tile).toHaveAttribute('aria-expanded', 'true');
-	await choice.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await choice.getByRole('menuitem', { name: 'Select…', exact: true }).click();
 	const bulkEdit = page.getByRole('group', { name: 'Edit', exact: true });
 	await expect(bulkEdit).toContainText('0 selected');
 	await expect(tile).toHaveRole('checkbox');
@@ -13677,7 +13713,30 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await page.getByRole('button', { name: 'Face north', exact: true }).click();
 	await expect(coverage).toBeVisible();
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
-	await expect(page.locator('.world-coverage')).toContainText('hidden (missing frames)');
+	// Live play names the hidden item in a toast, without buttons.
+	await expect(
+		page.locator('.live-toast', { hasText: /1 item hidden: missing Standing/ })
+	).toBeVisible();
+	// Walking plays Custom walk: a new message, so it shows too.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			experiencePath = '/src/studio/experience/state.svelte.ts',
+			s = await import(statePath),
+			e = await import(experiencePath);
+		e.experience.liveRoles[s.doc.id] = { ...e.experience.liveRoles[s.doc.id], walk: 'custom_walk' };
+	});
+	const hiddenToast = page.locator('.live-toast', {
+		hasText: /items hidden: missing Custom walk/
+	});
+	await page.locator('.world-stage').focus();
+	await page.keyboard.down('d');
+	try {
+		await expect(hiddenToast).toBeVisible();
+	} finally {
+		await page.keyboard.up('d');
+	}
+	await expect(page.locator('.live-toast').getByRole('button')).toHaveCount(0);
+	expect(posts).toEqual([]);
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(coverage).toBeVisible();
 	await page.setViewportSize({ width: 844, height: 390 });
@@ -13931,6 +13990,20 @@ test('move review gates item selection and shows live estimates without spending
 	await expect(review).toBeVisible();
 	await review.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'Moves');
+	// Like a saved move, the move waiting for review shows its frames in the row.
+	await expect
+		.poll(() =>
+			page
+				.getByRole('button', { name: /Walk Review move/ })
+				.locator('.move-thumb canvas')
+				.evaluate((canvas: HTMLCanvasElement) =>
+					canvas
+						.getContext('2d')!
+						.getImageData(0, 0, canvas.width, canvas.height)
+						.data.some((value, index) => index % 4 === 3 && value > 0)
+				)
+		)
+		.toBe(true);
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
 	await review.getByText('Quality notes', { exact: true }).click();
 	await expect(review.getByText(/silhouette bottom differs up to 4 px/)).toBeVisible();
@@ -14751,7 +14824,8 @@ for (const kind of ['outfit', 'move'] as const) {
 		await trigger.click();
 		await expect(menu).toBeVisible();
 		await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-		await expect(menu.locator('hr')).toHaveCount(1);
+		// Moves group their opening rows apart from the rest; every menu sets Move to Trash apart.
+		await expect(menu.locator('hr')).toHaveCount(kind === 'outfit' ? 1 : 2);
 		// The first action takes focus: View and edit for a move (as for characters and items), Rename for an outfit.
 		await expect(
 			menu.getByRole('menuitem', {
@@ -15115,17 +15189,20 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 		list.map((row) => row.getAttribute('aria-label') ?? row.textContent)
 	);
 	await page.keyboard.press('ArrowDown');
-	await expect(items.nth(1)).toHaveAccessibleName('Recolor');
-	await expect(items.nth(1)).toBeEnabled();
+	await expect(items.nth(1)).toHaveAccessibleName('Open in image editor…');
 	await expect(items.nth(1)).toBeFocused();
 	await page.keyboard.press('ArrowDown');
-	await expect(items.nth(2)).toHaveAccessibleName('Make copy with new look…');
+	await expect(items.nth(2)).toHaveAccessibleName('Recolor');
+	await expect(items.nth(2)).toBeEnabled();
 	await expect(items.nth(2)).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(items.nth(3)).toHaveAccessibleName('Make copy with new look…');
+	await expect(items.nth(3)).toBeFocused();
 	await page.keyboard.press('Escape');
 	await hat.click();
 	await expect(hat).toHaveAttribute('aria-pressed', 'true');
 	await more.click();
-	await expect(items.nth(1)).not.toHaveAttribute('aria-disabled');
+	await expect(items.nth(2)).not.toHaveAttribute('aria-disabled');
 	expect(
 		await items.evaluateAll((list) =>
 			list.map((row) => row.getAttribute('aria-label') ?? row.textContent)
@@ -15166,7 +15243,9 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	const helmet = head.getByRole('button', { name: /^Steel helmet(,|$)/ });
 	const helmetWorn = (await helmet.getAttribute('aria-pressed'))!;
 	// Head at the top of the list first: its tiles sit wholly below its header, and the hat's menu has room to open
-	// below the hat instead of beside it, over the helmet's press (Equipped above Head leaves it too little room).
+	// below the hat instead of beside it, over the helmet's press (Equipped above Head leaves it too little room, and
+	// the full item menu needs a tall window).
+	await page.setViewportSize({ width: 1440, height: 1080 });
 	await equipmentGroup(page, 'Head');
 	await page.mouse.move(0, 0);
 	await more.click();
@@ -15447,7 +15526,7 @@ test('item details names what hides an item and shows it again', async ({ page }
 	await cape
 		.getByRole('button', { name: 'More options for Red cape facing South', exact: true })
 		.click();
-	await cape.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await cape.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	await expect
 		.poll(() =>
@@ -15489,8 +15568,8 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	const outfitButton = details.locator('[data-trail="itemPane.openOutfit"]');
 	await outfitButton.click();
 	const outfitMenu = details.getByRole('menu', { name: /^Open .+ in the outfit full size$/ });
-	await expect(outfitMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
-	await outfitMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await expect(outfitMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Open in image editor…']);
+	await outfitMenu.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	const expectHatAndOutfit = () =>
 		expect
@@ -15521,7 +15600,7 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 		exact: true
 	});
 	await hat.click();
-	await details.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await details.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expectHatAndOutfit();
 	await editor.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(hat).toBeFocused();
@@ -16603,7 +16682,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 		});
 	await expect.poll(hasPaddedPixel).toBe(true);
 	const host = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
-	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await viewer.getByRole('button', { name: 'Open in image editor…', exact: true }).click();
 	await expect(host.getByRole('combobox', { name: 'Facing' })).toBeVisible();
 	expect(
 		await host.evaluate(async (node) => {
@@ -16636,7 +16715,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await viewer.locator('.sheet-title').press('.');
 	await viewer.locator('.sheet-title').press('.');
 	await expect(viewer.locator('.viewer-missing')).toBeVisible();
-	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await viewer.getByRole('button', { name: 'Open in image editor…', exact: true }).click();
 	const readTarget = () =>
 		host.evaluate(async (node) => {
 			const controller = await (node as import('pixiful').PixelEditorElement).getController();
@@ -16663,7 +16742,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
 	const close = host.getByRole('button', { name: 'Close', exact: true });
 	await close.click();
-	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await viewer.getByRole('button', { name: 'Open in image editor…', exact: true }).click();
 	await expect.poll(readTarget).toEqual(painted);
 
 	const facing = host.getByRole('combobox', { name: 'Facing' });
@@ -16685,11 +16764,47 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await save.click();
 	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
 	await close.click();
-	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await viewer.getByRole('button', { name: 'Open in image editor…', exact: true }).click();
 	await facing.selectOption({ label: 'West' });
 	if (!(await frames.isVisible())) await host.getByRole('button', { name: 'Animate' }).click();
 	await frames.getByRole('option').nth(2).click();
 	await expect.poll(readTarget).toEqual(west);
+});
+
+test('item, move and State menus open their artwork in the image editor', async ({ page }) => {
+	await editableCopy(page);
+	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
+	const open = page.getByRole('menuitem', { name: 'Open in image editor…', exact: true });
+	const close = () => editor.getByRole('button', { name: 'Close', exact: true }).click();
+
+	const more = section(page, 'Head').getByRole('button', {
+		name: 'More options for Wizard hat',
+		exact: true
+	});
+	await more.click();
+	await open.click();
+	await expect(editor.getByRole('combobox', { name: 'Animation' })).toBeVisible();
+	await close();
+	await expect(more).toBeFocused();
+
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await open.click();
+	await expect(
+		editor.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
+	).toHaveText('Walk');
+	await close();
+
+	// Standing is the read-only reference pose: the row stays in place and says why.
+	await equipmentMode(page, 'States');
+	await page.getByRole('button', { name: 'More actions for Standing', exact: true }).click();
+	const locked = page.getByRole('menuitem', { name: /^Open in image editor…/ });
+	await expect(locked).toHaveAttribute('aria-disabled', 'true');
+	await expect(locked).toHaveAccessibleDescription(
+		'Standing is the reference pose and can’t be changed here'
+	);
+	await locked.dispatchEvent('click');
+	await expect(editor).toHaveCount(0);
 });
 
 test('a saved character opens the image editor on mobile without Developer mode', async ({
@@ -16704,8 +16819,8 @@ test('a saved character opens the image editor on mobile without Developer mode'
 		has: page.getByRole('heading', { name: 'Walk', exact: true })
 	});
 	await details.getByRole('heading', { name: 'Frames & quality', exact: true }).click();
-	const editBody = details.getByRole('button', { name: 'Edit body frames', exact: true });
-	await expect(editBody).toHaveText('Edit body frames');
+	const editBody = details.getByRole('button', { name: 'Open in image editor…', exact: true });
+	await expect(editBody).toHaveText('Open in image editor…');
 	await editBody.click();
 	const editor = page.getByRole('dialog', { name: /^Image editor/ });
 	await expect(
@@ -16727,8 +16842,8 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await page.keyboard.press('Escape');
 	await expect(south).toBeFocused();
 	await south.click();
-	await expect(menu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
-	await menu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await expect(menu.getByRole('menuitem')).toHaveText(['Enlarge', 'Open in image editor…']);
+	await menu.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expect(
 		editor
 			.locator('pixiful-editor')
@@ -16744,7 +16859,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await menu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	const preview = page.locator('dialog.image-viewer[open]');
 	await preview.locator('.sheet-title').press('.');
-	const target = preview.getByRole('button', { name: 'Edit', exact: true });
+	const target = preview.getByRole('button', { name: 'Open in image editor…', exact: true });
 	await target.click();
 	const host = editor.locator('pixiful-editor');
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
@@ -16780,7 +16895,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 		name: 'More options for Standing facing South',
 		exact: true
 	});
-	await expect(standingMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
+	await expect(standingMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Open in image editor…']);
 	await page.keyboard.press('Escape');
 	await expect(standingSouth).toBeFocused();
 	await bar.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
@@ -16798,8 +16913,8 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await expect(westMenu.getByRole('menuitem', { name: 'Enlarge', exact: true })).toBeFocused();
 	await page.keyboard.press('.');
 	await expect(bar.getByText('Frame 2 of 8', { exact: true })).toBeVisible();
-	await expect(westMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
-	await westMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await expect(westMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Open in image editor…']);
+	await westMenu.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'West'
 	);
@@ -16817,7 +16932,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await west.click();
 	await westMenu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	const enlarged = page.locator('dialog.image-viewer[open]');
-	const enlargedEdit = enlarged.getByRole('button', { name: 'Edit', exact: true });
+	const enlargedEdit = enlarged.getByRole('button', { name: 'Open in image editor…', exact: true });
 	await enlargedEdit.click();
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'West'
@@ -16882,7 +16997,12 @@ test('Fix frames opens the selected source cell in the image editor', async ({ p
 	await expect.poll(countStageFrames).toBeGreaterThan(0);
 	const details = await openItemDetails(page, 'Steel helmet');
 	await openItemSection(details, 'Quality');
-	await expect(details.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+	// The preview offers the editor through its click menu, not a button of its own.
+	await expect(
+		details
+			.locator('.facing-strip')
+			.getByRole('button', { name: 'Open in image editor…', exact: true })
+	).toHaveCount(0);
 	await details.getByRole('button', { name: /^Fix frames/ }).click();
 	const frames = page.getByRole('dialog', { name: 'Fix frames' });
 	await frames.getByRole('combobox', { name: 'Move' }).selectOption('walk');
@@ -17005,9 +17125,9 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	});
 	const details = await openItemDetails(page, 'Steel longsword');
 	await openItemSection(details, 'Quality');
-	await expect(details.getByRole('button', { name: 'Edit item frames', exact: true })).toHaveText(
-		'Edit item frames'
-	);
+	await expect(
+		details.getByRole('button', { name: 'Open in image editor…', exact: true })
+	).toHaveText('Open in image editor…');
 	const opener = details.getByRole('button', { name: 'Adjust alignment', exact: true });
 	await expect(opener).toHaveText('Adjust alignment');
 	const documentTimeOrigin = await page.evaluate(() => performance.timeOrigin);
@@ -17597,7 +17717,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await hat.tap();
 		await expect(hat).toHaveAttribute('aria-pressed', 'true');
 		const more = head.getByRole('button', { name: 'More actions for Head', exact: true });
-		const edit = page.getByRole('menuitem', { name: 'Edit', exact: true });
+		const edit = page.getByRole('menuitem', { name: 'Select…', exact: true });
 		const editBar = page.getByRole('group', { name: 'Edit', exact: true });
 		const trash = editBar.getByRole('button', { name: 'Trash…', exact: true });
 		const done = editBar.getByRole('button', { name: 'Done', exact: true });
@@ -17790,7 +17910,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 			return back;
 		});
 		await head.getByRole('button', { name: 'More actions for Head', exact: true }).tap();
-		await page.getByRole('menuitem', { name: 'Edit', exact: true }).tap();
+		await page.getByRole('menuitem', { name: 'Select…', exact: true }).tap();
 		await head.getByRole('checkbox', { name: /^Steel helmet/ }).tap();
 		await page.getByRole('button', { name: 'Trash…', exact: true }).tap();
 		await page
@@ -17909,7 +18029,7 @@ test.describe('bulk Try on Edit on touch', () => {
 		const tryOn = page.getByRole('tab', { name: 'Try on', exact: true });
 		await tryOn.tap();
 		const more = page.getByRole('button', { name: 'More actions for Try on', exact: true });
-		const edit = page.getByRole('menuitem', { name: 'Edit', exact: true });
+		const edit = page.getByRole('menuitem', { name: 'Select…', exact: true });
 		const done = page.getByRole('button', { name: 'Done', exact: true });
 		const trash = page.getByRole('button', { name: 'Trash…', exact: true });
 		const tile = (name: string) => page.getByRole('button', { name, exact: true });

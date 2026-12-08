@@ -9,7 +9,7 @@
 	import { wearClip } from './model.ts';
 	import { clipFitOffers, fitMethodLabel } from './itemFitLabels.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
-	import { Circle, CircleCheck, Pencil, Sparkles } from './icons.ts';
+	import { Circle, CircleCheck, ListChecks, Sparkles } from './icons.ts';
 	import {
 		activeStoredProject,
 		doc,
@@ -185,7 +185,7 @@
 							const opener = openingTrigger();
 							close();
 							onedit?.(opener);
-						}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
+						}}><ListChecks size={16} aria-hidden="true" />{t('bulkEdit.select')}</button
 					>
 				{/if}
 			</div>

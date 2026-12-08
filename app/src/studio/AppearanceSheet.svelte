@@ -9,11 +9,18 @@
 	import { app } from '../lib/app.svelte.ts';
 	import { composeCell, layerFrame } from '../lib/compose/compose.ts';
 	import { errorMessage, message, type Message } from '../lib/message.ts';
+	import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import { DEFAULT_MOVE, type DirectionName } from '../lib/rig/rig.ts';
-	import { appearanceCopyViews, appearancePrompt, editedItem } from './appearanceSource.ts';
+	import {
+		appearanceCaption,
+		appearanceCopyViews,
+		appearancePrompt,
+		appearancePromptLimit,
+		editedItem
+	} from './appearanceSource.ts';
 	import {
 		discardAppearance,
 		generateAppearance,
@@ -79,18 +86,10 @@
 	const tierBlocked = $derived(
 		tierDecision(app.balance, { required: minimumTier }).kind === 'required'
 	);
-	const description = $derived(
-		draft.choice === 'custom'
-			? draft.prompt.trim()
-			: draft.choice === 'underwear'
-				? 'Plain white underwear'
-				: 'Bare paper-doll base'
-	);
+	const description = $derived(appearanceCaption(draft.choice, draft.prompt));
 	const prompt = $derived(appearancePrompt(draft.choice, draft.prompt, item));
 	const reference = $derived(draft.choice === 'custom' ? draft.reference : undefined);
-	const maxPrompt = $derived(
-		(draft.model === 'pixen' ? 500 : 2000) - appearancePrompt('custom', 'x', item).length + 1
-	);
+	const maxPrompt = $derived(appearancePromptLimit(draft.model, item));
 	const tooLong = $derived(draft.choice === 'custom' && draft.prompt.trim().length > maxPrompt);
 	const valid = $derived(!!prompt && !tooLong);
 	const dirty = $derived(
@@ -119,10 +118,13 @@
 			directions.find(({ id }) => id === ui.dir) ??
 			directions[0]
 	);
+	const attemptScopes = $derived(
+		new Set(attempt?.plan.batches.map((_, index) => appearanceAttemptScope(attempt!, index)))
+	);
 	const recordStatus = $derived(
 		attempt
 			? $queue.jobs
-					.filter(({ activityScope }) => activityScope?.startsWith(`appearance:${attempt!.id}:`))
+					.filter(({ activityScope }) => !!activityScope && attemptScopes.has(activityScope))
 					.map(
 						({ id, state, jobs }) =>
 							`${id}:${state}:${jobs.reduce((n, job) => n + job.results.length, 0)}`
