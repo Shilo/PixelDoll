@@ -16,14 +16,14 @@ export function editorAi(signIn: () => Promise<void>): AiEditorOption {
 			const { AiError, pixelLab } = await import('pixiful/ai');
 			// API_BASE is PixelLab's public API in every build (a dev server may point it at a local API).
 			const lab = pixelLab({ baseURL: API_BASE });
+			if (lab.auth !== 'key') throw new Error("Pixiful's PixelLab provider no longer takes a key.");
+			// Keep every descriptive field Pixiful gives PixelLab (links, notice, tagline and any added later);
+			// only how it gets its key changes.
+			const { auth: _auth, key: _key, connect: _connect, signIn: _signIn, ...about } = lab;
 			return {
 				providers: [
 					{
-						id: lab.id,
-						label: lab.label,
-						origin: lab.origin,
-						...(lab.links && { links: lab.links }),
-						...(lab.notice && { notice: lab.notice }),
+						...about,
 						auth: 'host',
 						connect: async () => {
 							const key = app.key;
