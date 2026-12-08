@@ -6095,9 +6095,10 @@ test.describe('live views actions', () => {
 		await jumped(page, () => page.keyboard.press('Space'));
 		await jumped(page, () => jump.click());
 		await expect(host).toBeFocused();
-		// Held Space jumps again on every landing until it is let go.
+		// Held Space jumps again on every landing until it is let go, and shows the Jump button pressed meanwhile.
 		await record(page);
 		await page.keyboard.down('Space');
+		await expect(jump).toHaveAttribute('data-active', '');
 		await expect
 			.poll(async () => {
 				const heights = (await shown(page)).map((s) => s.jump);
@@ -6105,6 +6106,7 @@ test.describe('live views actions', () => {
 			})
 			.toBeGreaterThanOrEqual(2);
 		await page.keyboard.up('Space');
+		await expect(jump).not.toHaveAttribute('data-active');
 		await expect(host).toHaveAttribute('data-jump', '0.000');
 		// Side-scroller has no up to walk, so W and Up jump there too, without moving.
 		await modes(page).getByRole('button', { name: 'Side-scroller', exact: true }).click();
@@ -6133,8 +6135,10 @@ test.describe('live views actions', () => {
 		// Shift sprints while held; the Sprint button toggles it.
 		await page.keyboard.down('Shift');
 		await expect(host).toHaveAttribute('data-sprint', 'true');
+		await expect(sprint).toHaveAttribute('data-active', '');
 		await page.keyboard.up('Shift');
 		await expect(host).toHaveAttribute('data-sprint', '');
+		await expect(sprint).not.toHaveAttribute('data-active');
 		await sprint.click();
 		await expect(sprint).toHaveAttribute('aria-pressed', 'true');
 		await expect(host).toHaveAttribute('data-sprint', 'true');
@@ -6150,13 +6154,17 @@ test.describe('live views actions', () => {
 		await expect(mount).toHaveAttribute('aria-pressed', 'false');
 		await expect(host).not.toHaveAttribute('data-mount');
 		await expect(host).toBeFocused();
-		// E attacks once along the facing; Automatic plays the demo's Cross punch.
+		// E attacks once along the facing; Automatic plays the demo's Cross punch. Held, it shows Attack pressed.
+		const attack = bar.getByRole('button', { name: 'Attack', exact: true });
+		await page.keyboard.down('e');
+		await expect(attack).toHaveAttribute('data-active', '');
+		await page.keyboard.up('e');
+		await expect(attack).not.toHaveAttribute('data-active');
+		await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
 		await attacked(page, 'south', () => page.keyboard.press('e'));
 		await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
 		// The Attack button attacks along the facing, like E.
-		await attacked(page, 'south', () =>
-			bar.getByRole('button', { name: 'Attack', exact: true }).click()
-		);
+		await attacked(page, 'south', () => attack.click());
 		// A left click walks to the floor point and stops there.
 		const [ax, ay] = (await host.getAttribute('data-scene-anchor'))!.split(',').map(Number);
 		await page.mouse.click(ax + 240, ay - 20);
@@ -6205,7 +6213,14 @@ test.describe('live views actions', () => {
 			[ax, ay - 300]
 		);
 		expect(west, 'open stage west of the character').not.toBeNull();
-		await page.mouse.click(west!, ay - 300, { button: 'right' });
+		await page.mouse.move(west!, ay - 300);
+		await page.mouse.down({ button: 'right' });
+		await expect(attack, 'a held right press shows Attack pressed').toHaveAttribute(
+			'data-active',
+			''
+		);
+		await page.mouse.up({ button: 'right' });
+		await expect(attack).not.toHaveAttribute('data-active');
 		await expect(page.locator('body'), 'the stage right press opens no menu').toHaveAttribute(
 			'data-menu',
 			'true'
@@ -6382,6 +6397,38 @@ test.describe('live views actions', () => {
 			}
 		};
 		await attackFrame('true', '');
+		// Walking north while the cursor aims south, the swing faces south over the south walk played backward.
+		const [ax, ay] = (await host.getAttribute('data-scene-anchor'))!.split(',').map(Number);
+		await page.keyboard.down('w');
+		try {
+			await expect(host).toHaveAttribute('data-facing', 'north');
+			await host.evaluate((element) => {
+				const legs: string[] = [];
+				(window as unknown as { legs: string[] }).legs = legs;
+				new MutationObserver(() => {
+					if (element.dataset.attackLegs && element.dataset.attackLegs !== legs.at(-1))
+						legs.push(element.dataset.attackLegs);
+				}).observe(element, { attributeFilter: ['data-attack-legs'] });
+			});
+			const north = Number((await host.getAttribute('data-position'))!.split(',')[1]);
+			await page.mouse.move(ax, ay + 160);
+			await page.mouse.down({ button: 'right' });
+			try {
+				await expect(host).toHaveAttribute('data-attack', 'cross-punch south');
+				await expect(host).toHaveAttribute('data-attack-layered', 'true');
+				await expect(host).toHaveAttribute('data-attack-legs', /^south backward \d+$/);
+				await expect
+					.poll(() => page.evaluate(() => (window as unknown as { legs: string[] }).legs.length))
+					.toBeGreaterThan(2);
+			} finally {
+				await page.mouse.up({ button: 'right' });
+			}
+			expect(Number((await host.getAttribute('data-position'))!.split(',')[1])).toBeGreaterThan(
+				north
+			);
+		} finally {
+			await page.keyboard.up('w');
+		}
 		const hat = page.getByRole('button', { name: /^Wizard hat(,|$)/ });
 		await expect(hat).toHaveAttribute('aria-pressed', 'false');
 		await hat.evaluate((button) => {
@@ -6590,6 +6637,21 @@ test.describe('live views actions', () => {
 			expect(boxes.Jump.y).toBeLessThan(boxes.Attack.y);
 			expect(boxes.Sprint.x).toBeLessThan(boxes.Attack.x);
 			expect(boxes.Mount.x).toBeLessThan(boxes.Sprint.x);
+			// A keyboard held beside the touch controls shows its action pressed on them too.
+			await host.focus();
+			for (const [key, name] of [
+				['e', 'Attack'],
+				['Space', 'Jump'],
+				['Shift', 'Sprint']
+			] as const) {
+				const button = actions.getByRole('button', { name, exact: true });
+				await page.keyboard.down(key);
+				await expect(button).toHaveAttribute('data-active', '');
+				await page.keyboard.up(key);
+				await expect(button).not.toHaveAttribute('data-active');
+			}
+			await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
+			await expect(host).toHaveAttribute('data-jump', '0.000');
 			// An open world point on the stage's right half: movement starts on either side now.
 			const point = await page.evaluate(() => {
 				for (let y = innerHeight * 0.35; y > 40; y -= 8)

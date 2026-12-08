@@ -87,6 +87,8 @@
 		withDerivedClips,
 		renderPresentation,
 		liveActionFallback,
+		actionGait,
+		gaitCell,
 		advancePlayback,
 		livePlaybackDelta,
 		RIDE_MOVE,
@@ -182,6 +184,8 @@
 	// Sprint: the Sprint toggle, or either Shift key held (by physical key, so releasing one keeps the other's sprint).
 	let sprintOn = $state(false);
 	const shifts = new Set<string>();
+	// Attack, Jump and Shift held by any input (keys, mouse, buttons, sticks), so every on-screen control shows its press.
+	const held = $state({ attack: false, jump: false, shift: false });
 	// Jump keys held, by physical key (Space, and W or Up in Side-scroller), so releasing one keeps another's jumps.
 	const jumpKeys = new Set<string>();
 	// The Move stick's lift is holding a jump (steer). Letting go of every held input drops it, so a thumb still up in the
@@ -1303,7 +1307,18 @@
 			cameraStamp = '',
 			imageCache: ReturnType<typeof renderPresentation> | null = null;
 		let layeredAttack: typeof actions.attack;
-		let attackLower: { pose: Presentation; cell: number; waist: number } | undefined;
+		let attackLower:
+			| {
+					pose: Presentation;
+					/** The walking facing; the legs follow its clock while it lasts. */
+					travel: Presentation['direction'];
+					backward: boolean;
+					/** The whole body walks (an attack made from the walk), with no attack layered above. */
+					whole: boolean;
+					cell: number;
+					waist: number;
+			  }
+			| undefined;
 		let attackLayerFallback = 'no-action';
 		const animate = (now: number) => {
 			// Sample the rail before drawing so the actor and backdrop use this frame's stage bounds.
@@ -1537,6 +1552,9 @@
 			host.dataset.sceneMax = String(shared.max);
 			// A press on the stage that has not been dragged yet steers nothing: the keyboard keeps the walk.
 			const sprinting = live && (sprintOn || shifts.size > 0);
+			held.attack = live && actions.holding;
+			held.jump = live && actions.jumping;
+			held.shift = live && shifts.size > 0;
 			const baseSpeed =
 				travelSpeed(experience.mode === 'side' ? 'side' : 'topdown', mountVisible) *
 				(sprinting ? MOTION.sprintMultiplier : 1);
@@ -1779,7 +1797,7 @@
 					);
 				}
 				experience.presentation = p.kind;
-				const cell = fitting
+				let cell = fitting
 					? 'cell' in fitting
 						? fitting.cell
 						: 0
@@ -1791,8 +1809,9 @@
 				if (layeredAttack !== actions.attack) {
 					layeredAttack = actions.attack;
 					const layering = currentLiveLayering(doc.id);
+					const swing = actions.attack?.sequence;
 					const fallback =
-						actions.attack && loco && clock
+						swing && loco && clock
 							? liveActionFallback(
 									layering.on,
 									actions.grounded,
@@ -1800,24 +1819,39 @@
 									loco,
 									p,
 									roles.walk[0],
-									!!(actions.attack.sequence.derived || actions.attack.sequence.held)
+									!!swing.held
 								)
 							: 'no-action';
-					attackLayerFallback = fallback ?? '';
+					// Attacking away from the travel walks backward under the swing (actionGait). An attack made from the
+					// walk's own frames has no upper body to layer: backing away, the whole body walks backward instead.
+					let gait =
+						!fallback && loco && clock && p.direction ? actionGait(a!, loco, p.direction) : null;
+					if (swing?.derived && !gait?.backward) gait = null;
+					attackLayerFallback = fallback ?? (swing?.derived ? 'derived' : gait ? '' : 'direction');
 					attackLower =
-						!fallback && loco && clock
-							? { pose: loco, cell: clock.cell, waist: layering.waist }
+						gait && loco && clock
+							? {
+									...gait,
+									whole: !!swing?.derived,
+									travel: loco.direction,
+									cell: gaitCell(gait.pose, clock, gait.backward),
+									waist: layering.waist
+								}
 							: undefined;
 				}
 				if (
 					attackLower &&
 					loco?.moving &&
 					loco.clip === attackLower.pose.clip &&
-					loco.direction === attackLower.pose.direction &&
+					loco.direction === attackLower.travel &&
 					clock
 				)
-					attackLower.cell = clock.cell;
-				const lower = attackLower;
+					attackLower.cell = gaitCell(attackLower.pose, clock, attackLower.backward);
+				if (attackLower?.whole) {
+					p = attackLower.pose;
+					cell = attackLower.cell;
+				}
+				const lower = attackLower?.whole ? undefined : attackLower;
 				const nextKey = JSON.stringify([
 					p.kind,
 					p.clip,
@@ -1928,6 +1962,9 @@
 				host.dataset.attackCell = actionCell === null || !actions.attack ? '' : String(actionCell);
 				host.dataset.attackLayered = String(!!lower && imageCache?.attackLayered === true);
 				host.dataset.attackFallback = attackLayerFallback;
+				host.dataset.attackLegs = attackLower
+					? `${attackLower.pose.direction} ${attackLower.backward ? 'backward' : 'forward'} ${attackLower.cell}`
+					: '';
 				const intendedMount = loco?.intendedDirection ?? loco?.direction ?? stageDirection;
 				const mountFacing = mountSupportsFacing(intendedMount)
 					? intendedMount
@@ -2354,7 +2391,7 @@
 		<GameControls
 			touch={touchInput}
 			side={experience.mode === 'side'}
-			lifted={stick.lifted}
+			{held}
 			mounted={experience.testMount}
 			sprinting={sprintOn}
 			onattack={attackButton}
