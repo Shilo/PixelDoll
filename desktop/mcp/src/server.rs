@@ -371,9 +371,9 @@ struct PixelDoll {
     session: ipc::Session,
     notices: Arc<Notices>,
     /// Studio's notifications as they arrive from the shell, until the first call starts passing them on.
-    inbox: Mutex<Option<mpsc::Receiver<ipc::Notice>>>,
+    inbox: Mutex<Option<mpsc::Receiver<ipc::Delivery>>>,
     #[cfg(test)]
-    notify: mpsc::Sender<ipc::Notice>,
+    notify: mpsc::Sender<ipc::Delivery>,
     /// From the launch argument (`--profile compact`), a manual override that outranks Studio's registered table. The
     /// owner's Settings choice for the app overrides it in the broker.
     profile: Option<Profile>,
@@ -490,8 +490,13 @@ impl PixelDoll {
                     tokio::select! {
                         biased;
                         _ = closed.changed() => break,
-                        notice = inbox.recv() => match notice {
-                            Some(notice) => notices.deliver(notice).await,
+                        delivery = inbox.recv() => match delivery {
+                            Some(delivery) => {
+                                notices.deliver(delivery.notice).await;
+                                if let Some(done) = delivery.done {
+                                    let _ = done.send(());
+                                }
+                            }
                             None => break,
                         },
                     }
@@ -2139,10 +2144,21 @@ mod tests {
     #[tokio::test]
     async fn studio_notifies_the_ai_app_of_a_running_call_and_of_its_connection() {
         use tokio::io::AsyncWriteExt;
-        type Outbox = std::sync::Arc<std::sync::Mutex<Option<mpsc::Sender<ipc::Notice>>>>;
+        type Outbox = std::sync::Arc<std::sync::Mutex<Option<mpsc::Sender<ipc::Delivery>>>>;
+        // Sends one notification the way a call does: it waits until the client has it, or it was dropped.
+        async fn deliver(notify: &mpsc::Sender<ipc::Delivery>, notice: ipc::Notice) {
+            let (done, sent) = tokio::sync::oneshot::channel();
+            notify
+                .send(ipc::Delivery {
+                    notice,
+                    done: Some(done),
+                })
+                .await
+                .unwrap();
+            sent.await.unwrap();
+        }
         let outbox: Outbox = Default::default();
         let seen: Log = Default::default();
-        let settle = || tokio::time::sleep(std::time::Duration::from_millis(60));
         let studio: FixtureRenderer = {
             let (outbox, seen) = (outbox.clone(), seen.clone());
             std::sync::Arc::new(move |call: Call| {
@@ -2185,16 +2201,16 @@ mod tests {
                             json!({"data": "lost"}),
                         ),
                     ] {
-                        notify
-                            .send(ipc::Notice {
+                        deliver(
+                            &notify,
+                            ipc::Notice {
                                 call: Some(call.to_owned()),
                                 method: method.to_owned(),
                                 params,
-                            })
-                            .await
-                            .unwrap();
+                            },
+                        )
+                        .await;
                     }
-                    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
                     Ok(json!({"content": [{"type": "text", "text": "done"}]}))
                 })
             })
@@ -2275,12 +2291,8 @@ mod tests {
                     ("notifications/resources/updated", json!({"uri": "pixeldoll://b"})),
                     ("notifications/resources/updated", json!({"uri": "pixeldoll://a"})),
                 ] {
-                    notify
-                        .send(ipc::Notice { call: None, method: method.to_owned(), params })
-                        .await
-                        .unwrap();
+                    deliver(&notify, ipc::Notice { call: None, method: method.to_owned(), params }).await;
                 }
-                settle().await;
                 send(json!({"jsonrpc": "2.0", "id": 5, "method": "ping", "params": {"_meta": meta(json!({}))}})).await;
                 let (notifications, _) = until_reply(&mut lines, 5).await;
                 let heard: Vec<_> = notifications

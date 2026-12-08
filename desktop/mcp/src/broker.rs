@@ -365,6 +365,9 @@ struct PendingReply {
     timeout: Option<oneshot::Sender<Duration>>,
     /// The delivered call carried elicitation modes, so its reply may ask a question.
     elicits: bool,
+    /// Studio's notifications for this call, encoded, on their way to the call's own connection. They leave on it
+    /// ahead of the reply, so a reply never overtakes a notification sent before it.
+    notices: Option<mpsc::Sender<Vec<u8>>>,
 }
 
 struct LeaseEntry {
@@ -700,13 +703,19 @@ impl Broker {
         }
         let mut state = self.state.lock().map_err(|_| BridgeError::State)?;
         // A call that has ended, or another AI app's call, takes no notification.
-        if let Some(call) = call
-            && !state.pending.get(call).is_some_and(|reply| {
-                reply.delivered && reply.sender.is_some() && reply.session == session
-            })
-        {
-            return Err(BridgeError::UnknownCall);
-        }
+        let running = match call {
+            Some(call) => Some(
+                state
+                    .pending
+                    .get(call)
+                    .filter(|reply| {
+                        reply.delivered && reply.sender.is_some() && reply.session == session
+                    })
+                    .and_then(|reply| reply.notices.clone())
+                    .ok_or(BridgeError::UnknownCall)?,
+            ),
+            None => None,
+        };
         let lease = state
             .sessions
             .get_mut(session)
@@ -719,7 +728,12 @@ impl Broker {
             return Err(BridgeError::Busy);
         }
         lease.noticed.1 += 1;
-        lease.notices.try_send(frame).map_err(|_| BridgeError::Busy)
+        // A call's notification leaves on the call's own connection, the connection's on its lease.
+        running
+            .as_ref()
+            .unwrap_or(&lease.notices)
+            .try_send(frame)
+            .map_err(|_| BridgeError::Busy)
     }
 
     pub async fn reply(&self, id: &str, value: Value) -> Result<(), BridgeError> {
@@ -1724,7 +1738,7 @@ fn check_enabled(
 async fn wait_for_gui(
     call: Call,
     lease: &str,
-    stream: &mut (impl AsyncReadExt + Unpin),
+    stream: &mut (impl AsyncReadExt + AsyncWriteExt + Unpin),
     outgoing: Outgoing,
     state: Shared,
     mut revoked: watch::Receiver<u64>,
@@ -1757,6 +1771,15 @@ async fn wait_for_gui(
         Ok(guard) => guard,
         Err(error) => return Some(Err(error)),
     };
+    let (notices, mut outbox) = mpsc::channel(NOTICE_QUEUE);
+    match guard.state.lock() {
+        Ok(mut state) => {
+            if let Some(reply) = state.pending.get_mut(&guard.id) {
+                reply.notices = Some(notices);
+            }
+        }
+        Err(_) => return Some(Err(RemoteError::State)),
+    }
     let started = Instant::now();
     if outgoing.requests.try_send(call).is_err() {
         return Some(Err(RemoteError::Busy));
@@ -1769,9 +1792,20 @@ async fn wait_for_gui(
             _ = revoked.changed() => break Some(Err(RemoteError::Disabled)),
             // Each connection carries one request. Extra bytes and EOF both end this request.
             _ = stream.read_u8() => break None,
+            // Studio's notifications for this call, in the order it sent them.
+            Some(frame) = outbox.recv() => {
+                if !write_reply(stream, Ok(frame)).await {
+                    break None;
+                }
+            }
             result = &mut receiver => {
                 guard.abandoned = result.is_err();
-                break result.ok();
+                // One that Studio sent just before it replied still leaves first.
+                let mut open = true;
+                while let Ok(frame) = outbox.try_recv() {
+                    open = open && write_reply(stream, Ok(frame)).await;
+                }
+                break result.ok().filter(|_| open);
             }
             // Calls can queue during cold startup. Only the renderer that actually
             // takes the call may choose a longer deadline, measured from admission.
@@ -1829,6 +1863,7 @@ impl PendingCall {
                 delivered: false,
                 timeout,
                 elicits: false,
+                notices: None,
             });
         }
         Ok(Self {
@@ -3312,8 +3347,9 @@ mod tests {
         timeout(Duration::from_secs(5), async {
             let (broker, peers) = test_broker();
             let session = uuid::Uuid::new_v4().to_string();
-            let (_, mut stream, task) = peers.open(&session).await;
+            let (lease, mut stream, task) = peers.open(&session).await;
             let mut waiting = Vec::new();
+            let (to_call, mut on_call) = mpsc::channel(NOTICE_QUEUE);
             for (id, owner, delivered) in [
                 ("running", session.as_str(), true),
                 ("queued", session.as_str(), false),
@@ -3330,6 +3366,7 @@ mod tests {
                         delivered,
                         timeout: None,
                         elicits: false,
+                        notices: Some(to_call.clone()),
                     },
                 );
             }
@@ -3352,10 +3389,16 @@ mod tests {
                 ),
                 (None, "notifications/fromNextYear", Value::Null),
             ] {
-                let Response::Notify(notice) =
-                    ipc::read_frame(&mut stream, NOTICE_LIMIT).await.unwrap()
-                else {
-                    panic!("the lease carried something other than a notification");
+                // A call's leaves on the call's own connection, the connection's on its lease.
+                let frame = match call {
+                    Some(_) => {
+                        let frame = on_call.try_recv().unwrap();
+                        serde_json::from_slice(&frame).unwrap()
+                    }
+                    None => ipc::read_frame(&mut stream, NOTICE_LIMIT).await.unwrap(),
+                };
+                let Response::Notify(notice) = frame else {
+                    panic!("something other than a notification");
                 };
                 assert_eq!(
                     notice,
@@ -3453,6 +3496,49 @@ mod tests {
                 notify(Some("running"), "notifications/message", json!({})),
                 Err(BridgeError::UnknownCall)
             ));
+            // Sent just before the reply, a call's notifications still reach its connection first and in order.
+            let call = test_call(session.clone());
+            let id = call.id.clone();
+            let (mut calling, call_task) = peers.request(Request::Call { call, lease }).await;
+            while !broker.state.lock().unwrap().pending.contains_key(&id) {
+                tokio::task::yield_now().await;
+            }
+            broker
+                .state
+                .lock()
+                .unwrap()
+                .pending
+                .get_mut(&id)
+                .unwrap()
+                .delivered = true;
+            for step in 1..=3 {
+                broker
+                    .client_notify_with(
+                        &session,
+                        Some(&id),
+                        "notifications/progress",
+                        json!({"progress": step}),
+                        || Ok(true),
+                    )
+                    .unwrap();
+            }
+            broker
+                .reply_with(&id, json!({"content": []}), || Ok(true))
+                .unwrap();
+            for step in 1..=3 {
+                let Response::Notify(notice) =
+                    ipc::read_frame(&mut calling, REPLY_LIMIT).await.unwrap()
+                else {
+                    panic!("the reply overtook a notification");
+                };
+                assert_eq!(notice.params, json!({"progress": step}));
+            }
+            assert!(matches!(
+                ipc::read_frame(&mut calling, REPLY_LIMIT).await.unwrap(),
+                Response::Result(_)
+            ));
+            drop(calling);
+            call_task.await.unwrap();
             // Nor does a connection that has closed.
             drop(stream);
             task.await.unwrap();
@@ -3480,6 +3566,7 @@ mod tests {
                     delivered,
                     timeout: None,
                     elicits: false,
+                    notices: None,
                 },
             );
         }

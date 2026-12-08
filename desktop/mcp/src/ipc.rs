@@ -4,7 +4,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::Command,
-    sync::{Mutex, mpsc, watch},
+    sync::{Mutex, mpsc, oneshot, watch},
     task::JoinHandle,
     time::{Instant, sleep, timeout},
 };
@@ -128,6 +128,13 @@ pub struct Notice {
     pub params: serde_json::Value,
 }
 
+/// A notification on its way to the client. `done` hears when it has been sent or dropped: a call waits for that
+/// before it reads on, so its reply never overtakes a notification Studio sent first.
+pub(crate) struct Delivery {
+    pub notice: Notice,
+    pub done: Option<oneshot::Sender<()>>,
+}
+
 /// Whether Studio may send this notification to an AI app. Every `notifications/` method passes, a later protocol's
 /// too, except the ones this binary sends itself: the request lifecycle, the list changes it derives from Studio's
 /// registration, and what belongs to features it keeps for itself (questions, tasks).
@@ -210,11 +217,11 @@ pub(crate) struct Session {
     lease: Mutex<Option<Lease>>,
     closed: watch::Receiver<()>,
     /// Where the notifications Studio sends this connection go.
-    notices: mpsc::Sender<Notice>,
+    notices: mpsc::Sender<Delivery>,
 }
 
 impl Session {
-    pub fn new(closed: watch::Receiver<()>, notices: mpsc::Sender<Notice>) -> Self {
+    pub fn new(closed: watch::Receiver<()>, notices: mpsc::Sender<Delivery>) -> Self {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
             lease: Mutex::new(None),
@@ -274,7 +281,23 @@ impl Session {
             // terminal response before the companion closes its end of the pipe.
             let response = timeout(LONGEST_CALL_TIMEOUT + HANDSHAKE_TIMEOUT, async {
                 write_frame(&mut stream, &request).await?;
-                read_frame(&mut stream, REPLY_LIMIT).await
+                loop {
+                    match read_frame(&mut stream, REPLY_LIMIT).await? {
+                        // Studio's notifications for this call come ahead of its reply. Each is sent to the client
+                        // before the next frame is read, so the reply never overtakes one.
+                        Response::Notify(notice) => {
+                            let (done, sent) = oneshot::channel();
+                            let delivery = Delivery {
+                                notice,
+                                done: Some(done),
+                            };
+                            if self.notices.send(delivery).await.is_ok() {
+                                let _ = sent.await;
+                            }
+                        }
+                        response => break Ok::<Response, BridgeError>(response),
+                    }
+                }
             })
             .await
             .map_err(|_| BridgeError::CallTimeout)??;
@@ -328,7 +351,7 @@ impl Session {
                     frame = read_frame::<Response>(&mut stream, NOTICE_LIMIT) => match frame {
                         // A full queue drops the notification: none of them is a reply anyone waits for.
                         Ok(Response::Notify(notice)) => {
-                            let _ = notices.try_send(notice);
+                            let _ = notices.try_send(Delivery { notice, done: None });
                         }
                         _ => break,
                     },
