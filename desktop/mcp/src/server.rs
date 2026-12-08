@@ -163,10 +163,10 @@ impl PixelDoll {
         // Studio's reply to this round when it arrived some other way: a watch that saw the question close elsewhere.
         let mut next = None;
         for _ in 0..MAX_ROUNDS {
-            if call.name == FOLDER_ACCESS {
-                // The folder window opens from PixelDoll, which may need this AI app's permission to come to the front.
-                crate::allow_gui_foreground();
-            }
+            // Any tool may open a PixelDoll window (a folder picker, an approval), which may need this AI app's
+            // permission to come to the front. The grant only allows it; PixelDoll decides when, and no tool name is
+            // compiled in.
+            crate::allow_gui_foreground();
             let reply = match next.take() {
                 Some(reply) => reply,
                 None => self.send(call.clone()).await,
@@ -291,8 +291,6 @@ impl PixelDoll {
         tool_error(BridgeError::InvalidMessage).into()
     }
 }
-
-const FOLDER_ACCESS: &str = "request_folder_access";
 
 /// The question modes this request's client declared. On 2026-07-28 clients declare them per request; earlier ones at
 /// initialization. An empty elicitation capability means form only.

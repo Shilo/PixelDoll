@@ -19,6 +19,17 @@ Studio also registers the MCP server instructions (app/src/studio/automation/ins
 
 The desktop library and remembered PixelLab key use the `https://pixeldoll.app` origin in the desktop webview profile. That profile is separate from the browser or installed PWA. PixelLab calls go directly from Studio to PixelLab.
 
+### What the shell still knows
+
+Everything about tools lives on the site: their definitions, which profiles list them, the app table, the server instructions, the guide and the always-loaded set. A site deploy changes any of it. The shell keeps only these, which the site must not rename or drop while installed shells read them:
+
+- The registration envelope: `{ tools, instructions, profiles: { apps, default } }` (or the bare tool array on ABI 2) and each tool's `annotations.desktop` policy: `timeout` (`standard`, `interactive`, `pickerDelivery`, or seconds, clamped to the longest call), `clientName`, `chatConfirm`, `list`, `proxy` and `alwaysLoad`. Old shells read only the timeout classes, so current tools keep sending a class.
+- A proxy's arguments: `tool` names the target and `arguments` holds its input. The broker applies the target's policy, so these two keys are part of the envelope.
+- The profile words `full` (a tool without `list`, a registration without a valid default), `both` (full and compact), `none` (listed nowhere) and `auto` (the Settings choice for no choice). Any other profile name is the site's.
+- Two tool names in text the shell writes without Studio: `pixeldoll_overview` in the one-line fallback instructions, and `get_activity` in the errors that tell an AI app to check an outcome before it retries.
+
+The shell no longer names a tool to decide behavior: it lets PixelDoll come to the front on every call, which only permits it, and PixelDoll decides when a window (a folder picker, an approval) needs it.
+
 ### Cloud Sync sign-in
 
 Provider sign-in opens in the system browser (RFC 8252 section 8.12). Desktop marks its sign-in `state` with `d.`. The provider returns to `https://pixeldoll.app/` in that browser, which lacks the PKCE verifier, so the page hands `state` and `code` (or `error`) to `pixeldoll://oauth` and never exchanges the code. The shell receives the link through `tauri-plugin-deep-link`. `tauri-plugin-single-instance` with its `deep-link` feature forwards a second launch to the running app, and a cold launch reads the link with `get_current`. Rust accepts only `pixeldoll://oauth` with a `d.` state and exactly one of `code` or `error`, keeps the last one, and emits `pixeldoll-oauth-callback` to the main webview. Studio takes it with `desktop_take_oauth_callback` and calls `completeSignIn` with the unchanged redirect `https://pixeldoll.app/`, so the D34 token endpoint and provider registrations stay as they are. A code without this profile's pending verifier for its state fails. Shells advertise the `oauth-deep-link` renderer feature; without it Studio refuses to start a sign-in and asks the user to update. The GitHub sign-in (team library and Export) stays off on Desktop because its return paths still expect a page reload.
