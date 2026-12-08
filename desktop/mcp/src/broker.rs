@@ -113,7 +113,7 @@ pub struct Profile(String);
 
 impl Profile {
     /// Lowercase letters, digits, `-` and `_`, at most 32 bytes, and not one of the words with a meaning of their own:
-    /// `auto` (no choice), `both` (full and compact) and `none` (listed nowhere).
+    /// `auto` (no choice) and `none` (listed nowhere).
     pub fn parse(value: &str) -> Option<Self> {
         (!value.is_empty()
             && !RESERVED_PROFILE_WORDS.contains(&value)
@@ -161,7 +161,7 @@ struct ProfileTable {
 const PROFILE_TABLE_LIMIT: usize = 128;
 /// The most profiles a catalog may define. Each costs two listings.
 const PROFILE_LIMIT: usize = 8;
-const RESERVED_PROFILE_WORDS: [&str; 3] = ["auto", "both", "none"];
+const RESERVED_PROFILE_WORDS: [&str; 2] = ["auto", "none"];
 
 impl ProfileTable {
     /// The table Studio registered. Entries this binary cannot use (an invalid name, past the limit) are skipped and
@@ -873,8 +873,6 @@ pub(crate) struct ToolPolicy {
     chat_confirm: bool,
     /// A Compact proxy, which calls the tool named in its `tool` argument.
     proxy: bool,
-    /// Loaded up front by AI apps that defer tool definitions. The site picks these; the shell has no list of its own.
-    always_load: bool,
 }
 
 /// Whether this shell has every feature a tool's `requires` policy names. A value this binary cannot read counts as a
@@ -892,9 +890,8 @@ fn has_required(value: Option<&Value>) -> bool {
 }
 
 /// The definition AI apps receive: the site's own JSON, so a field this binary does not know still reaches them. Only
-/// PixelDoll's routing policy is taken out; `_meta` and `icons` pass in their MCP shapes, and the policy's loading
-/// hint is added.
-fn wire_definition(mut definition: Value, always_load: bool) -> Value {
+/// PixelDoll's routing policy is taken out; `_meta` and `icons` pass in their MCP shapes.
+fn wire_definition(mut definition: Value) -> Value {
     let Some(tool) = definition.as_object_mut() else {
         return definition;
     };
@@ -910,22 +907,15 @@ fn wire_definition(mut definition: Value, always_load: bool) -> Value {
     if !tool.get("icons").is_none_or(Value::is_array) {
         tool.remove("icons");
     }
-    if always_load {
-        let meta = tool
-            .entry("_meta")
-            .or_insert_with(|| Value::Object(Default::default()));
-        meta["anthropic/alwaysLoad"] = Value::Bool(true);
-    }
     definition
 }
 
-/// The profiles that list a tool, from its `list` policy: a profile name, an array of them, `both` (full and compact)
+/// The profiles that list a tool, from its `list` policy: a profile name, an array of them,
 /// or `none` (an old name kept as an alias: listed nowhere, still routed). Without one, `full`. None for a value this
 /// binary cannot read, which refuses the tool: a listing restricts it, so guessing would fail open. A proxy is listed
 /// only where its targets are not.
 fn listing(value: Option<&Value>) -> Option<Vec<Profile>> {
     let word = |name: &str| match name {
-        "both" => Some(vec![Profile::full(), Profile("compact".into())]),
         "none" => Some(Vec::new()),
         name => Profile::parse(name).map(|profile| vec![profile]),
     };
@@ -975,7 +965,6 @@ enum TimeoutClass {
     #[default]
     Standard,
     Interactive,
-    PickerDelivery,
     Seconds(u64),
 }
 
@@ -992,7 +981,6 @@ enum TimeoutValue {
 enum TimeoutName {
     Standard,
     Interactive,
-    PickerDelivery,
     #[serde(other)]
     Unknown,
 }
@@ -1002,17 +990,15 @@ impl From<TimeoutValue> for TimeoutClass {
         match value {
             TimeoutValue::Seconds(seconds) => Self::Seconds(seconds),
             TimeoutValue::Class(TimeoutName::Interactive) => Self::Interactive,
-            TimeoutValue::Class(TimeoutName::PickerDelivery) => Self::PickerDelivery,
             _ => Self::Standard,
         }
     }
 }
 
 impl ToolPolicy {
-    fn deadline(self, arguments: &Value) -> Duration {
+    fn deadline(self) -> Duration {
         match self.timeout {
             TimeoutClass::Interactive => MAX_CALL_TIMEOUT,
-            TimeoutClass::PickerDelivery if arguments["delivery"] == "picker" => MAX_CALL_TIMEOUT,
             TimeoutClass::Seconds(seconds) => {
                 Duration::from_secs(seconds).clamp(Duration::from_secs(1), LONGEST_CALL_TIMEOUT)
             }
@@ -1118,7 +1104,7 @@ fn catalog_packet(value: Value) -> Result<RendererCatalog, BridgeError> {
             continue;
         }
         policies.insert(name, policy);
-        tools.push((wire_definition(definition, policy.always_load), lists));
+        tools.push((wire_definition(definition), lists));
     }
     // A catalog with no tool this binary can use refuses the registration, as an empty one does.
     if tools.is_empty() {
@@ -1317,11 +1303,7 @@ fn mark_delivered(
         let deadline = if call.resumes().is_some() || call.watches().is_some() {
             MAX_CALL_TIMEOUT
         } else {
-            policy.deadline(if proxy {
-                &call.arguments["arguments"]
-            } else {
-                &call.arguments
-            })
+            policy.deadline()
         };
         let _ = timeout.send(deadline);
     }
@@ -2048,7 +2030,7 @@ mod tests {
                 0,
                 RENDERER_ABI,
                 Some(registration(
-                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": "both" } } }]),
+                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": ["full", "compact"] } } }]),
                 )),
             )
             .unwrap();
@@ -2159,7 +2141,7 @@ mod tests {
             { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
             // A restricting field this binary cannot read: chat-only would fail open as "every app".
             { "name": "confirm_request", "inputSchema": { "type": "object" },
-              "annotations": { "desktop": { "chatConfirm": "only some apps", "list": "both" } } },
+              "annotations": { "desktop": { "chatConfirm": "only some apps", "list": ["full", "compact"] } } },
             // A profile the site adds lists only its own tools, never Full by default.
             { "name": "future_tool", "inputSchema": { "type": "object" },
               "annotations": { "desktop": { "list": "minimal" } } },
@@ -2236,7 +2218,7 @@ mod tests {
             ))
             .unwrap();
             assert!(catalog.refused.is_empty());
-            catalog.policies["tool"].deadline(&json!({}))
+            catalog.policies["tool"].deadline()
         };
         assert_eq!(timeout(json!(45)), Duration::from_secs(45));
         assert_eq!(timeout(json!(0)), Duration::from_secs(1));
@@ -2258,12 +2240,12 @@ mod tests {
     fn each_profile_lists_its_tools_never_a_proxy_beside_its_targets_and_no_alias() {
         let catalog = catalog_packet(registration(json!([
                 { "name": "pixeldoll_overview", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "list": "both" } } },
+                  "annotations": { "desktop": { "list": ["full", "compact"] } } },
                 { "name": "edit_slot", "inputSchema": { "type": "object" } },
                 { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "list": "compact" } } },
                 { "name": "confirm_request", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "chatConfirm": true, "list": "both" } } },
+                  "annotations": { "desktop": { "chatConfirm": true, "list": ["full", "compact"] } } },
                 { "name": "manage_or_delete_cloud_copy", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "timeout": "interactive", "clientName": true, "list": "none" } } }
             ])),
@@ -2272,7 +2254,7 @@ mod tests {
         // An alias is listed nowhere, but its calls still wait for the user and name the AI app.
         let alias = catalog.policies["manage_or_delete_cloud_copy"];
         assert!(alias.client_name);
-        assert_eq!(alias.deadline(&json!({})), MAX_CALL_TIMEOUT);
+        assert_eq!(alias.deadline(), MAX_CALL_TIMEOUT);
         let names = |profile: Profile, chat| listed(&catalog, &profile, chat);
         assert_eq!(
             names(named("full"), false),
@@ -2306,7 +2288,7 @@ mod tests {
                 RENDERER_ABI,
                 Some(registration(json!([
                     { "name": "pixeldoll_overview", "inputSchema": { "type": "object" },
-                      "annotations": { "desktop": { "list": "both" } } }
+                      "annotations": { "desktop": { "list": ["full", "compact"] } } }
                 ]))),
             )
             .unwrap();
@@ -2343,7 +2325,7 @@ mod tests {
                 0,
                 RENDERER_ABI,
                 Some(json!({
-                    "tools": [{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": "both" } } }],
+                    "tools": [{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": ["full", "compact"] } } }],
                     "instructions": "Registered.",
                     "profiles": { "apps": [["Acme", "full"]], "default": "compact" }
                 })),
@@ -2585,7 +2567,7 @@ mod tests {
 
     #[test]
     fn a_newer_registration_keeps_its_tools_and_skips_what_this_binary_cannot_use() {
-        let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": "both" } } }]);
+        let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": ["full", "compact"] } } }]);
         let with = |profiles: Value, instructions: Value| {
             catalog_packet(json!({
                 "tools": tools,
@@ -2754,7 +2736,7 @@ mod tests {
             "fieldFromNextYear": { "nested": [1, 2, 3] }
         });
         let mut registered = definition.clone();
-        registered["annotations"]["desktop"] = json!({ "list": "both" });
+        registered["annotations"]["desktop"] = json!({ "list": ["full", "compact"] });
         let catalog = catalog_packet(registration(json!([registered]))).unwrap();
         let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
             panic!("catalog")
@@ -2763,18 +2745,18 @@ mod tests {
     }
 
     #[test]
-    fn always_load_comes_from_the_policy_and_only_a_boolean_sets_it() {
+    fn a_loading_hint_is_the_sites_to_write_and_reaches_the_ai_app() {
+        // The site marks the tools an AI app loads up front in `_meta`; the shell has no policy for it.
         let catalog = catalog_packet(registration(json!([
             { "name": "loaded", "inputSchema": { "type": "object" },
-              "annotations": { "desktop": { "alwaysLoad": true } } },
+              "_meta": { "anthropic/alwaysLoad": true },
+              "annotations": { "desktop": { "list": "full" } } },
             { "name": "deferred", "inputSchema": { "type": "object" },
-              "annotations": { "desktop": { "alwaysLoad": false } } },
-            { "name": "plain", "inputSchema": { "type": "object" } },
-            { "name": "hopeful", "inputSchema": { "type": "object" },
-              "annotations": { "desktop": { "alwaysLoad": "yes" } } }
+              "annotations": { "desktop": { "alwaysLoad": true } } },
+            { "name": "plain", "inputSchema": { "type": "object" } }
         ])))
         .unwrap();
-        assert!(catalog.refused.contains("hopeful"));
+        assert!(catalog.refused.is_empty());
         let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
             panic!("catalog")
         };
@@ -2801,7 +2783,7 @@ mod tests {
     fn a_list_names_profiles_and_anything_it_cannot_read_refuses_the_tool() {
         let catalog = catalog_packet(registration(json!([
             { "name": "everywhere", "inputSchema": { "type": "object" },
-              "annotations": { "desktop": { "list": ["both", "minimal", "minimal", "none"] } } },
+              "annotations": { "desktop": { "list": ["full", "compact", "minimal", "minimal", "none"] } } },
             { "name": "alias", "inputSchema": { "type": "object" },
               "annotations": { "desktop": { "list": [] } } },
             { "name": "lean", "inputSchema": { "type": "object" },
@@ -2841,7 +2823,7 @@ mod tests {
             assert!(!catalog.policies.contains_key("odd"), "{unreadable}");
             assert_eq!(listed(&catalog, &named("full"), false), ["kept"]);
         }
-        for reserved in ["auto", "both", "none"] {
+        for reserved in ["auto", "none"] {
             assert_eq!(Profile::parse(reserved), None);
         }
     }
@@ -2926,7 +2908,7 @@ mod tests {
         let both = |extra: Value| {
             let mut tools = vec![
                 json!({ "name": "overview", "inputSchema": { "type": "object" },
-                        "annotations": { "desktop": { "list": "both" } } }),
+                        "annotations": { "desktop": { "list": ["full", "compact"] } } }),
                 json!({ "name": "full_only", "inputSchema": { "type": "object" } }),
             ];
             tools.push(extra);
@@ -3044,7 +3026,7 @@ mod tests {
                 RENDERER_ABI,
                 Some(registration(json!([
                     { "name": "export_item", "inputSchema": { "type": "object" },
-                      "annotations": { "desktop": { "timeout": "pickerDelivery", "clientName": true } } },
+                      "annotations": { "desktop": { "timeout": "interactive", "clientName": true } } },
                     { "name": "fixture_proxy", "inputSchema": { "type": "object" },
                       "annotations": { "desktop": { "list": "compact", "proxy": true } } },
                     // A name the compiled binary once treated as a proxy is a plain tool unless the catalog marks it.
@@ -3062,10 +3044,11 @@ mod tests {
                 MAX_CALL_TIMEOUT,
                 true,
             ),
+            // The target's policy decides, whatever its arguments say.
             (
                 "fixture_proxy",
                 json!({ "delivery": "folder" }),
-                STANDARD_CALL_TIMEOUT,
+                MAX_CALL_TIMEOUT,
                 true,
             ),
             (
@@ -3472,7 +3455,7 @@ mod tests {
             "name": "hosted_tool",
             "inputSchema": {"type": "object"},
             "annotations": {
-                "desktop": {"timeout": "pickerDelivery", "clientName": true, "futureHint": true},
+                "desktop": {"timeout": "interactive", "clientName": true, "futureHint": true},
                 "untrustedContentHint": true,
                 "idempotentHint": true,
             },
@@ -3496,13 +3479,7 @@ mod tests {
         let (lease, _stream, _task) = peers.open(&session).await;
         for (generation, name, with_picker, expected_name, expected_deadline) in [
             (0, "hosted_tool", true, Some("Fixture"), MAX_CALL_TIMEOUT),
-            (
-                1,
-                "hosted_tool",
-                false,
-                Some("Fixture"),
-                STANDARD_CALL_TIMEOUT,
-            ),
+            (1, "hosted_tool", false, Some("Fixture"), MAX_CALL_TIMEOUT),
             (
                 1,
                 "export_library_backup",

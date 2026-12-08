@@ -90,7 +90,7 @@ test('every profile lists the two tools the shell points to', () => {
 			.filter(({ annotations }) => {
 				const list = annotations.desktop?.list ?? 'full';
 				const names = typeof list === 'string' ? [list] : list;
-				return names.includes(profile) || names.includes('both');
+				return names.includes(profile);
 			})
 			.map(({ name }) => name);
 		expect(listed, profile).toEqual(expect.arrayContaining(FROZEN));

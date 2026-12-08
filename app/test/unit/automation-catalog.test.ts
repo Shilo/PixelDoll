@@ -75,7 +75,7 @@ const intakeCatalog = catalog
 						desktop: {
 							...(tool.annotations as { desktop?: object }).desktop,
 							list: COMPACT_TOOLS.has(tool.name)
-								? 'both'
+								? ['full', 'compact']
 								: PROXIES.has(tool.name)
 									? 'compact'
 									: 'none',
@@ -97,8 +97,8 @@ const folderPublishTools = [
 ];
 
 test('keeps the one-page catalog and server instructions within their context budgets', () => {
-	// What an AI app receives: Studio registers no hint only the WebMCP bridge reads, and the broker strips
-	// `annotations.desktop` and marks always-loaded tools in `_meta`.
+	// What an AI app receives: Studio registers no hint only the WebMCP bridge reads and marks always-loaded tools
+	// in `_meta`, and the broker strips `annotations.desktop`.
 	const received = ({ annotations, ...tool }: (typeof catalog)[number]) => {
 		const { desktop, ...rest } = annotations as { desktop?: { alwaysLoad?: boolean } };
 		return {

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { fenceDesktopPageReload, selectDesktopRendererAbi } from '../../src/desktop/native.ts';
 import { startDesktop } from '../../src/desktop/start.ts';
 import { desktopDispatcherFailure } from '../../src/desktop/studioWork.ts';
+import catalogTools from '../../src/studio/automation/catalog.json';
 import { SERVER_METHODS } from '../../src/studio/automation/serverMethods.ts';
 
 vi.mock('../../src/desktop/approvals.ts', () => ({ installApprovals: () => () => {} }));
@@ -91,7 +92,13 @@ it('registers tools, instructions and profiles', async () => {
 	startDesktop();
 	await vi.waitFor(() => expect(get(desktopDispatcherFailure)).toBe('disconnected'));
 	const registration = catalog as {
-		tools: { name: string; annotations: Record<string, unknown> }[];
+		tools: {
+			name: string;
+			annotations: Record<string, unknown> & {
+				desktop?: { timeout?: unknown; list?: unknown; alwaysLoad?: unknown };
+			};
+			_meta?: Record<string, unknown>;
+		}[];
 		instructions: string;
 		profiles: unknown;
 	};
@@ -104,6 +111,29 @@ it('registers tools, instructions and profiles', async () => {
 		expect(annotations).not.toHaveProperty('consequentialHint');
 		expect(annotations).not.toHaveProperty('untrustedContentHint');
 	}
+	// The shell knows no tool's arguments, no profile's name and no AI app's fields, so Studio registers its own
+	// values in the shell's generic ones: a wait class, profile names, and the loading hint as the AI app reads it.
+	const policy = (name: string) => registration.tools.find((tool) => tool.name === name)!;
+	expect(policy('export_item').annotations.desktop?.timeout).toBe('interactive');
+	expect(policy('render_frames').annotations.desktop?.list).toEqual(['full', 'compact']);
+	for (const { annotations } of registration.tools) {
+		expect(annotations.desktop?.timeout).not.toBe('pickerDelivery');
+		expect(annotations.desktop?.list).not.toBe('both');
+		expect(annotations.desktop ?? {}).not.toHaveProperty('alwaysLoad');
+		if (annotations.desktop) expect(Object.keys(annotations.desktop).length).toBeGreaterThan(0);
+	}
+	const loaded = registration.tools.filter(({ _meta }) => _meta);
+	expect(loaded.map(({ name }) => name).sort()).toEqual(
+		catalogTools
+			.filter(
+				({ annotations }) =>
+					(annotations as { desktop?: { alwaysLoad?: boolean } }).desktop?.alwaysLoad
+			)
+			.map(({ name }) => name)
+			.sort()
+	);
+	expect(loaded).toHaveLength(5);
+	for (const { _meta } of loaded) expect(_meta).toEqual({ 'anthropic/alwaysLoad': true });
 	// Studio serves only tools today, so it registers no capability and no protocol method.
 	expect(registration).not.toHaveProperty('capabilities');
 	expect(registration).not.toHaveProperty('methods');

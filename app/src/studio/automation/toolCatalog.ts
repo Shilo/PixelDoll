@@ -9,15 +9,19 @@ import type { ToolProfile } from './profiles.ts';
 export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
 
 /** Desktop routing metadata, which the broker reads and strips from discovery. `list`: the profile or profiles that
- *  list a tool (default `full`; `both` is full and compact; `none` for an alias, which keeps its routing). `proxy`: a Compact proxy, which runs the tool named in its `tool`
- *  argument with that tool's timeout and client-name policy. `alwaysLoad`: loaded up front by AI apps that defer tool
- *  definitions; the shell keeps no list of its own. */
+ *  list a tool (default `full`; `none` for an alias, which keeps its routing). `proxy`: a Compact proxy, which runs
+ *  the tool named in its `tool` argument with that tool's timeout and client-name policy.
+ *
+ *  Two values are the site's own and never reach the shell, which knows no tool's arguments and no AI app's fields:
+ *  `desktopRegistration` registers the `pickerDelivery` timeout as `interactive`, and `alwaysLoad` as the
+ *  `_meta` entry AI apps that defer tool definitions read. */
 interface DesktopMetadata {
-	/** A timeout class, or seconds (clamped). */
+	/** `interactive` (waits for the user), `pickerDelivery` (waits for the user when `delivery` is `picker`), or
+	 *  seconds, which the shell clamps. */
 	timeout?: string | number;
 	clientName?: boolean;
 	chatConfirm?: boolean;
-	/** A profile name the site defines, `both`, `none`, or an array of names. */
+	/** A profile name the site defines, `none`, or an array of names. */
 	list?: string | readonly string[];
 	proxy?: boolean;
 	alwaysLoad?: boolean;
@@ -363,7 +367,7 @@ export function preferredExportDelivery(transport: ToolTransport) {
  *  neither, the rest in Full only (the default). Marks the proxies too, which the broker routes by their target. */
 function listedIn(tool: CatalogTool): CatalogTool {
 	const list = COMPACT_TOOLS.has(tool.name)
-		? 'both'
+		? (['full', 'compact'] as const)
 		: PROXIES.has(tool.name)
 			? 'compact'
 			: ALIASES.has(tool.name)
@@ -471,18 +475,32 @@ export function listTools(transport: ToolTransport) {
 	);
 }
 
+/** What an AI app that defers tool definitions reads to load a tool up front. */
+export const ALWAYS_LOAD = 'anthropic/alwaysLoad';
+
 /** Annotations only the WebMCP bridge reads (bridge.ts). */
 const BRIDGE_HINTS = new Set(['consequentialHint', 'untrustedContentHint']);
 
 /** The Desktop tools as Studio registers them with the shell. The shell passes every field of a definition on to the
  *  AI app as written, so what no AI app reads stays out here. */
 export function desktopRegistration() {
-	return listTools('desktop').map(({ annotations, ...tool }) => ({
-		...tool,
-		annotations: Object.fromEntries(
-			Object.entries(annotations).filter(([hint]) => !BRIDGE_HINTS.has(hint))
-		)
-	}));
+	return (listTools('desktop') as CatalogTool[]).map(({ annotations, ...tool }) => {
+		const { alwaysLoad, ...desktop } = annotations.desktop ?? {};
+		// The shell waits as long for a folder delivery as for the picker: its timeout is a bound, not a promise.
+		if (desktop.timeout === 'pickerDelivery') desktop.timeout = 'interactive';
+		return {
+			...tool,
+			annotations: {
+				...Object.fromEntries(
+					Object.entries(annotations).filter(
+						([hint]) => !BRIDGE_HINTS.has(hint) && hint !== 'desktop'
+					)
+				),
+				...(Object.keys(desktop).length > 0 && { desktop })
+			},
+			...(alwaysLoad && { _meta: { [ALWAYS_LOAD]: true } })
+		};
+	});
 }
 
 /** Argument names a tool accepts on any transport. */
