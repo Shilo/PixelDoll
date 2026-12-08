@@ -4669,7 +4669,7 @@
 		"toolProfileAuto": "Automático",
 		"toolProfileFull": "Todas as ferramentas",
 		"toolProfileCompact": "Menos ferramentas",
-		"toolProfileHint": "Menos ferramentas mostra as ferramentas principais e chega às demais pelo nome, para apps de IA que ficam lentos ou param com muitas ferramentas. Automático segue a configuração do app: o PixelDoll configura o OpenCode e o VS Code com menos ferramentas, e o VS Code e o Windsurf usam menos ferramentas mesmo sem essa configuração. Uma mudança vale na próxima vez que o app de IA carregar as ferramentas.",
+		"toolProfileHint": "Menos ferramentas mostra as ferramentas principais e chega às demais pelo nome, para apps de IA que ficam lentos ou param com muitas ferramentas. Automático segue a configuração do app: o PixelDoll configura o OpenCode e o VS Code com menos ferramentas. Uma mudança vale na próxima vez que o app de IA carregar as ferramentas.",
 		"chatDisclosure": "Quando você confirma no chat, o PixelDoll não consegue distinguir sua resposta da própria decisão da IA. Uma página da web, um arquivo ou uma imagem que a IA leia pode fazê-la aprovar sem você. Os limites abaixo se aplicam. Excluir para sempre, conectar contas e alterar estas configurações sempre precisam de você no PixelDoll.",
 		"chatLimits": "Confirmar no chat",
 		"chatRequestLimit": "Máximo que um pedido pode aprovar no chat",

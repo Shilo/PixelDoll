@@ -14,7 +14,7 @@ import { errorNext, nextSteps, withNext, type NextStep } from './next.ts';
 import {
 	assertToolSupported,
 	inCompact,
-	isAvailable,
+	isCatalogTool,
 	isListed,
 	preferredExportDelivery,
 	PROXIES,
@@ -192,8 +192,9 @@ function proxied(transport: ToolTransport, name: string, args: unknown) {
 		arguments?: { [key: string]: Json };
 	};
 	if (PROXIES.has(tool)) throw new AgentError(`Call ${tool} directly.`, 'invalid');
-	// An unknown or unavailable name gets the tool's own refusal, with its closest names. An alias keeps its risk class.
-	if (!isAvailable(transport, tool)) return { tool, arguments: inner };
+	// An unknown name gets the tool's own refusal, with its closest names. A known one keeps its risk class even where
+	// discovery hides it, since desktop still runs it by name. An alias keeps its risk class too.
+	if (!isCatalogTool(tool)) return { tool, arguments: inner };
 	const proxy = proxyFor(tool);
 	if (proxy !== name)
 		throw new AgentError(
@@ -263,7 +264,7 @@ const DELETED_RESULTS: Record<string, [string, Args?]> = {
 
 /** The tool that does the work of `name` with `input`. A merged or split tool runs the handler of the old name it
  *  took over (still callable as an alias), so both names share one implementation, one schema check and its hints. */
-function routed(name: string, input: Args): [string, Args] {
+export function routed(name: string, input: Args): [string, Args] {
 	const without = (field: string) => {
 		const { [field]: _field, ...rest } = input;
 		return rest;

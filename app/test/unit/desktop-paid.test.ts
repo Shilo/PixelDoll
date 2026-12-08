@@ -1409,9 +1409,20 @@ describe('desktop paid tools', () => {
 				expect(await paidTools.create_character(input, signal(), session)).toMatchObject({
 					data: { repeated: true, activityId }
 				});
+			// The quote from before that start never showed it, so another copy needs a dry run that reports it.
+			const another = { ...input, requestId: crypto.randomUUID() };
+			await expect(
+				paidTools.create_character(another, signal(), 'client-b')
+			).resolves.toMatchObject({ data: { started: false, status: 'already_finished' } });
+			const { data: dry } = await paidTools.create_character(
+				{ ...another, dryRun: true },
+				signal(),
+				'client-b'
+			);
+			expect(dry).toMatchObject({ existingActivityId: activityId, quote: expect.any(String) });
 			await expect(
 				paidTools.create_character(
-					{ ...input, requestId: crypto.randomUUID() },
+					{ ...another, expectedQuote: (dry as { quote: string }).quote },
 					signal(),
 					'client-b'
 				)
@@ -2576,13 +2587,17 @@ describe('desktop paid tools', () => {
 				message: expect.stringContaining('UUID v4')
 			});
 		expect(fixture.start).not.toHaveBeenCalled();
+		// A quote from before the first start: it never showed that start, so it must not buy a copy of it.
+		const { expectedQuote: before } = await quoted('create_character', {
+			details: 'A green knight'
+		});
 		await start('client-a', fixtureId(1));
 		await vi.waitFor(async () =>
 			expect((await paidActivity('client-a')).agentWork).toContainEqual(
 				expect.objectContaining({ requestId: fixtureId(1), outcome: 'stopped' })
 			)
 		);
-		for (const options of [{}, { expectedQuote: 'stale-quote' }]) {
+		for (const options of [{}, { expectedQuote: 'stale-quote' }, { expectedQuote: before }]) {
 			const { data: refusal } = await paidTools.create_character(
 				{ details: 'A green knight', requestId: fixtureId(2), ...options },
 				signal(),
@@ -2700,6 +2715,9 @@ describe('desktop paid tools', () => {
 				}
 			] as unknown as JobRec[];
 		});
+		const { expectedQuote: before } = await quoted('create_character', {
+			details: 'A green knight'
+		});
 		const { data } = await start('client-a', crypto.randomUUID());
 		const { activityId } = data as { activityId: string };
 		revokePaidSession('client-a');
@@ -2717,8 +2735,15 @@ describe('desktop paid tools', () => {
 			])
 		);
 		// Lost work never finishes, so an identical start is not told to wait for it: it hears of the possible charge,
-		// and a reviewed quote may still buy another copy.
+		// and a reviewed quote may still buy another copy. A quote from before the lost start never showed it.
 		await approve('client-b');
+		await expect(
+			paidTools.create_character(
+				{ details: 'A green knight', requestId: crypto.randomUUID(), expectedQuote: before },
+				signal(),
+				'client-b'
+			)
+		).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
 		const { data: dry } = await paidTools.create_character(
 			{ details: 'A green knight', requestId: crypto.randomUUID(), dryRun: true },
 			signal(),
@@ -2739,6 +2764,26 @@ describe('desktop paid tools', () => {
 		await expect(start('client-b', crypto.randomUUID())).resolves.toMatchObject({
 			data: { started: true }
 		});
+	});
+
+	test('two identical reviewed starts racing each other buy one copy', async () => {
+		await approve('client-a', 10);
+		fixture.start.mockImplementationOnce(() => new Promise<void>(() => {}));
+		const args = await quoted('create_character', { details: 'A green knight' });
+		const replies = await Promise.all(
+			[0, 1].map(() =>
+				paidTools.create_character(
+					{ ...args, requestId: crypto.randomUUID() },
+					signal(),
+					'client-a'
+				)
+			)
+		);
+		expect(replies.map(({ data }) => (data as { started?: boolean }).started).sort()).toEqual([
+			false,
+			true
+		]);
+		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 
 	test('a dry run after a lost start reply offers that start’s requestId instead of a new purchase', async () => {

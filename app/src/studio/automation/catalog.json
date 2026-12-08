@@ -1040,7 +1040,7 @@
 	{
 		"name": "trash_character",
 		"title": "Move character to Trash",
-		"description": "Move one saved character and its drafts to Trash and return its recovery entry. Requires room in Trash. A team library needs user approval in PixelDoll. Recover it with restore_from_trash.",
+		"description": "Move one saved character and its drafts to Trash and return its recovery entry. Only when the user asks. Requires room in Trash. A team library needs user approval in PixelDoll. Recover it with restore_from_trash.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -1094,7 +1094,7 @@
 	{
 		"name": "trash_outfit",
 		"title": "Move a saved outfit to Trash",
-		"description": "Move one saved outfit on the open character to Trash and return its recovery ID. The current look and regular Wardrobe items stay available. Artwork used only by this saved outfit is archived with it. Requires room in Trash. A team library needs user approval in PixelDoll. Recorded in Studio Undo. Recover it with restore_from_trash.",
+		"description": "Move one saved outfit on the open character to Trash and return its recovery ID. Only when the user asks. The current look and regular Wardrobe items stay available. Artwork used only by this saved outfit is archived with it. Requires room in Trash. A team library needs user approval in PixelDoll. Recorded in Studio Undo. Recover it with restore_from_trash.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "outfitId"],
@@ -1128,7 +1128,7 @@
 	{
 		"name": "trash_move_or_state",
 		"title": "Move a saved Move or State to Trash",
-		"description": "Move one saved Move or State on the open character to Trash and return its recovery ID. Standing, the last clip, and poses required by saved items stay protected. Requires room in Trash. A team library needs user approval in PixelDoll. Recorded in Studio Undo. Recover it with restore_from_trash.",
+		"description": "Move one saved Move or State on the open character to Trash and return its recovery ID. Only when the user asks. Standing, the last clip, and poses required by saved items stay protected. Requires room in Trash. A team library needs user approval in PixelDoll. Recorded in Studio Undo. Recover it with restore_from_trash.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "clipId"],
@@ -1162,7 +1162,7 @@
 	{
 		"name": "trash_wardrobe_item",
 		"title": "Move Wardrobe items to Trash",
-		"description": "Move saved Wardrobe items and Try On looks on the open character to Trash as one recovery entry. Requires room in Trash. A team library needs user approval in PixelDoll. Use restore_from_trash to recover it. Recorded in Studio Undo when the move affects the open character.",
+		"description": "Move saved Wardrobe items and Try On looks on the open character to Trash as one recovery entry. Only when the user asks. Requires room in Trash. A team library needs user approval in PixelDoll. Use restore_from_trash to recover it. Recorded in Studio Undo when the move affects the open character.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],

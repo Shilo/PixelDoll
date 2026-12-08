@@ -168,7 +168,8 @@ function describe(transport: ToolTransport, name: string, profile: ToolProfile):
 function unlistedByProxy(transport: ToolTransport) {
 	const groups: Record<string, string[]> = {};
 	for (const { name } of listTools(transport)) {
-		if (inCompact(name)) continue;
+		// Old names a merged tool took over stay callable but unlisted, so the overview never offers them.
+		if (inCompact(name) || !isListed(transport, name)) continue;
 		(groups[proxyFor(name)] ??= []).push(name);
 	}
 	return groups;

@@ -4545,7 +4545,7 @@
 		"toolProfileAuto": "Otomatis",
 		"toolProfileFull": "Semua alat",
 		"toolProfileCompact": "Lebih sedikit alat",
-		"toolProfileHint": "Lebih sedikit alat menampilkan alat utama dan menjangkau sisanya lewat nama, untuk aplikasi AI yang melambat atau berhenti dengan banyak alat. Otomatis mengikuti pengaturan aplikasi: PixelDoll menyiapkan OpenCode dan VS Code dengan lebih sedikit alat, dan VS Code serta Windsurf juga memakai lebih sedikit alat tanpa pengaturan itu. Perubahan berlaku saat aplikasi AI memuat alat berikutnya.",
+		"toolProfileHint": "Lebih sedikit alat menampilkan alat utama dan menjangkau sisanya lewat nama, untuk aplikasi AI yang melambat atau berhenti dengan banyak alat. Otomatis mengikuti pengaturan aplikasi: PixelDoll menyiapkan OpenCode dan VS Code dengan lebih sedikit alat. Perubahan berlaku saat aplikasi AI memuat alat berikutnya.",
 		"chatDisclosure": "Saat Anda mengonfirmasi di chat, PixelDoll tidak dapat membedakan balasan Anda dari keputusan AI sendiri. Halaman web, file, atau gambar yang dibaca AI dapat membuatnya menyetujui tanpa Anda. Batas di bawah berlaku. Menghapus permanen, menghubungkan akun, dan mengubah pengaturan ini selalu memerlukan Anda di PixelDoll.",
 		"chatLimits": "Konfirmasi di chat",
 		"chatRequestLimit": "Maksimum yang dapat disetujui satu permintaan di chat",

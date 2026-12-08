@@ -1704,7 +1704,12 @@ function handler(
 		const { plan } = result;
 		if (!Number.isFinite(plan.maximum) || plan.maximum <= 0)
 			throw new AgentError('A maximum generation estimate is unavailable for this work.', 'budget');
-		const quote = await planQuote(plan);
+		const planned = await planQuote(plan);
+		// With an earlier identical start, only a quote from a dry run that reported it proves the agent saw that start:
+		// a quote from before it would otherwise buy a second copy after a lost reply.
+		const quote = earlierStart
+			? await sha256(`${planned}:${earlierStart.existingActivityId}`)
+			: planned;
 		checkAbort(signal);
 		const estimate = {
 			...plan.price,
@@ -1791,12 +1796,12 @@ function handler(
 			const rows = await db.update<Record<string, unknown>>('projects', RECEIPTS, (current) => {
 				const records = requireReceiptRecords(current);
 				if (Object.hasOwn(records, key)) return records;
-				// Other connections can follow the earlier-work summary by activity ID.
-				if (!reviewed)
-					duplicate = Object.values(records).find(
-						(row): row is StoredReceipt =>
-							isStoredReceipt(row) && row.fingerprint === fingerprint && active.has(row.activityId)
-					);
+				// Other connections can follow the earlier-work summary by activity ID. A reviewed quote never buys a
+				// second copy of a running start, whichever call claims first.
+				duplicate = Object.values(records).find(
+					(row): row is StoredReceipt =>
+						isStoredReceipt(row) && row.fingerprint === fingerprint && active.has(row.activityId)
+				);
 				if (duplicate) return records;
 				admit?.();
 				return claimReceipt(records, key, receipt);
@@ -1824,7 +1829,7 @@ function handler(
 				'blocked' in next ||
 				next.unacceptedWarnings ||
 				choiceMismatch(args, next.plan) ||
-				(await planQuote(next.plan)) !== quote
+				(await planQuote(next.plan)) !== planned
 			)
 				return;
 			return next.plan;

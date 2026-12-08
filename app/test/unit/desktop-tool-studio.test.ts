@@ -13,7 +13,7 @@ import { CONNECTED_HINT } from '../../src/lib/sync/connection.ts';
 import { LocalizedError, type Message } from '../../src/lib/message.ts';
 import * as evidence from '../../src/studio/automation/evidence.ts';
 import { livePreferences, LIVE_KEY } from '../../src/studio/experience/liveSettings.ts';
-import { callTool } from '../../src/studio/automation/tools.ts';
+import { callTool, routed } from '../../src/studio/automation/tools.ts';
 import { withoutDefaults } from '../../src/studio/automation/presentResult.ts';
 import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
 import { missingCoverage } from '../../src/studio/automation/freeTools.ts';
@@ -27,7 +27,7 @@ import interactionsSource from '../../src/studio/automation/interactions.ts?raw'
 import { INTERACTION_GRACE_MS } from '../../src/studio/automation/interactions.ts';
 import { bindContext } from '../../src/studio/automation/callContext.ts';
 import { recipes, TIPS } from '../../src/studio/automation/overview.ts';
-import { ALIASES } from '../../src/studio/automation/toolCatalog.ts';
+import { ALIASES, isListed } from '../../src/studio/automation/toolCatalog.ts';
 
 const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
 	vi.hoisted(() => {
@@ -2382,6 +2382,12 @@ test('a Compact proxy runs the tool it names, only within its own risk class', a
 	await expect(proxy('pixeldoll_change', 'pixeldoll_read')).rejects.toMatchObject({
 		code: 'invalid'
 	});
+	// Discovery hides intake tools without a folder picker, but desktop still runs them by name, so the risk class holds.
+	expect(isListed('desktop', 'apply_import')).toBe(false);
+	await expect(proxy('pixeldoll_read', 'apply_import', {})).rejects.toMatchObject({
+		code: 'invalid',
+		next: [{ tool: 'pixeldoll_change' }]
+	});
 	await expect(proxy('pixeldoll_change', 'no_such_tool')).rejects.toMatchObject({
 		code: 'not_found'
 	});
@@ -2429,6 +2435,44 @@ test('a merged tool runs the handler of the old name it took over, which still r
 			'compact'
 		)
 	).rejects.toMatchObject({ code: 'invalid', next: [{ tool: 'pixeldoll_delete' }] });
+});
+
+test('each merged tool maps to the old handler and arguments for every kind it covers', () => {
+	const at = { characterId: doc.id };
+	expect(routed('delete_result', { result: 'draft', ...at, draftId: 'd1' })).toEqual([
+		'delete_draft',
+		{ ...at, draftId: 'd1' }
+	]);
+	expect(
+		routed('delete_result', { result: 'move', ...at, moveId: 'm1', candidateId: 'c1' })
+	).toEqual(['delete_new_move', { ...at, moveId: 'm1', candidateId: 'c1' }]);
+	expect(routed('delete_result', { result: 'state', ...at, stateId: 's1' })).toEqual([
+		'delete_new_state',
+		{ ...at, stateId: 's1' }
+	]);
+	expect(
+		routed('delete_result', { result: 'item_fix', ...at, activityId: 'paid:f', candidateId: 'c1' })
+	).toEqual([
+		'accept_or_delete_item_fix',
+		{ ...at, activityId: 'paid:f', candidateId: 'c1', decision: 'delete' }
+	]);
+	expect(routed('delete_result', { result: 'appearance_edit', ...at, candidateId: 'c1' })).toEqual([
+		'accept_or_delete_appearance_edit',
+		{ ...at, candidateId: 'c1', decision: 'delete' }
+	]);
+	expect(routed('set_preferences', { reset: ['audio'] })).toEqual([
+		'reset_preferences_or_delete_suggestions',
+		{ sections: ['audio'] }
+	]);
+	expect(() => routed('set_preferences', { values: {}, reset: ['audio'] })).toThrow(/not both/);
+	expect(() => routed('set_preferences', {})).toThrow(/values to change or reset/);
+	expect(routed('edit_or_delete_prompt_suggestions', { action: 'restore' })).toEqual([
+		'reset_preferences_or_delete_suggestions',
+		{ sections: ['promptSuggestions'] }
+	]);
+	expect(() => routed('edit_or_delete_prompt_suggestions', { action: 'delete', id: 'x' })).toThrow(
+		/Pass list/
+	);
 });
 
 test('in Compact, every hint for a tool it leaves out is a ready proxy call', async () => {
@@ -2511,6 +2555,11 @@ test('the overview gives one tool’s arguments and, in Compact, the proxy for e
 	expect(unlisted.pixeldoll_read).toContain('list_trash');
 	expect(unlisted.pixeldoll_change).toContain('edit_slot');
 	expect(unlisted.pixeldoll_delete).toContain('delete_trash_entry');
+	expect(
+		Object.values(unlisted)
+			.flat()
+			.filter((name) => ALIASES.has(name))
+	).toEqual([]);
 	expect(Object.values(unlisted).flat()).not.toContain('render_frames');
 	expect((await callTool('pixeldoll_overview', {}, signal, 'client-a')).data).not.toHaveProperty(
 		'unlisted'

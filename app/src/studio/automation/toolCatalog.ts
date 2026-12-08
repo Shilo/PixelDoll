@@ -499,6 +499,9 @@ export function assertToolSupported(transport: ToolTransport, name: string, args
 	return structuredClone(tool);
 }
 
+/** Whether `name` is a PixelDoll tool on any transport, aliases included. */
+export const isCatalogTool = (name: string) => everyTool.has(name);
+
 /** Whether this transport runs the tool, ignoring per-connection folder options; aliases included. */
 export function isAvailable(transport: ToolTransport, name: string) {
 	return catalogByTransport[transport].has(name) && canDiscover(name);

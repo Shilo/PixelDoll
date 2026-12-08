@@ -1611,7 +1611,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		...stoppedMove, dismissed: true, repeated: true
 	});
 	const afterDismissal = data(await runTool(b, 'get_activity', { ids: [stoppedMove.activityId], detail: 'full', waitSeconds: 0 }));
-	assert.equal(afterDismissal.move ?? null, null);
+	assert.equal(afterDismissal.move, null);
 	assert.equal(afterDismissal.matched[0].mayHaveUnknownCharge, true);
 	assert.equal(await cdp.evaluate(`new Promise((resolve, reject) => {
 		const opened = indexedDB.open('pixeldoll');
