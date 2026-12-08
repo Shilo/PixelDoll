@@ -4248,7 +4248,7 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	await customize(page);
 	const tabs = page.getByRole('tablist', { name: 'Customization panels' });
 	const equipped = page.locator('.equipped-section');
-	const equippedHeading = equipped.getByRole('heading', { name: 'Equipped', exact: true });
+	const equippedTab = equipped.getByRole('tab', { name: 'Equipped', exact: true });
 	const equippedMore = equipped.getByRole('button', { name: 'More actions for Equipped' });
 	const slotGrid = equipped.getByRole('list', { name: 'Equipped', exact: true });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
@@ -4261,7 +4261,6 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await views.getByRole('button', { name: view, exact: true }).click();
 		await expect(moves).toHaveAttribute('aria-disabled', 'true');
 		await expect(states).toHaveAttribute('aria-disabled', 'true');
-		await expect(tryOn).toHaveCount(0);
 		await expect(moves).toHaveAccessibleDescription(/Moves are picked in Preview/);
 		const box = (await moves.boundingBox())!;
 		expect(Math.abs(box.x - before.x) + Math.abs(box.width - before.width)).toBeLessThan(1);
@@ -4275,13 +4274,15 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await outfits.focus();
 		await page.keyboard.press('ArrowRight');
 		await expect(tabs.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
-		// Revealing the live Equipped actions leaves the title and first row in place.
+		// Wardrobe keeps the same Equipped and Try on header in every view.
+		await expect(tryOn).toBeVisible();
+		// Revealing the Equipped actions leaves the tabs and first row in place.
 		await page.mouse.move(0, 0);
 		await expect(equippedMore).toHaveCSS('pointer-events', 'none');
-		const resting = [await equippedHeading.boundingBox(), await slotGrid.boundingBox()];
-		await equippedHeading.hover();
+		const resting = [await equippedTab.boundingBox(), await slotGrid.boundingBox()];
+		await equippedTab.hover();
 		await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
-		expect([await equippedHeading.boundingBox(), await slotGrid.boundingBox()]).toEqual(resting);
+		expect([await equippedTab.boundingBox(), await slotGrid.boundingBox()]).toEqual(resting);
 
 		// Tab still reaches it, so keyboard and screen reader users get its reason, and arrows step on from it without
 		// selecting it.
