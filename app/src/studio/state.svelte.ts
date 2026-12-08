@@ -40,7 +40,7 @@ import { splitBase } from '../lib/dress/regions.ts';
 import { retainSlotDirections } from '../lib/items/slots.ts';
 import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/relocate.ts';
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
-import { experience, setPanelOpen, setStowed } from './experience/state.svelte.ts';
+import { experience, setPanelOpen } from './experience/state.svelte.ts';
 import {
 	deriveMaterials,
 	randomOutfit,
@@ -1465,8 +1465,6 @@ export async function openProject(
 				m.rig.animations.find((a) => a.id === 'walk') ??
 				m.rig.animations[0]
 			).id;
-		// Stow is a view of the open character: another one opens with its weapons in hand.
-		if (switched) setStowed(false);
 		if (switched || release) {
 			releaseCharacterView?.();
 			releaseCharacterView = release;

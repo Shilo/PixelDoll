@@ -1,5 +1,5 @@
 import { message } from '../lib/message.ts';
-import { setShowMount, syncRiderPose } from './experience/riderPose.ts';
+import { setShowMount, setStowedPreference, syncRiderPose } from './experience/riderPose.ts';
 import { doc, store, toast, ui } from './state.svelte.ts';
 
 /** Mounting with a Riding pose selects it in Preview; dismounting gives Preview back its earlier selection. */
@@ -14,4 +14,10 @@ export function applyRiderPose() {
 export function showMount(show: boolean) {
 	if (!setShowMount(show)) toast(message('settings.mountNotSaved'), { tone: 'warning' });
 	applyRiderPose();
+}
+
+/** The Stow toggle (R, the Stow buttons and the hidden-items notice's Take out); a refused save still applies here.
+ *  Attacking never changes it. */
+export function setStowed(on: boolean) {
+	if (!setStowedPreference(on)) toast(message('settings.stowNotSaved'), { tone: 'warning' });
 }

@@ -10,6 +10,7 @@ import {
 	setMountLegs,
 	setRidingPose,
 	setShowMount,
+	setStowedPreference,
 	syncRiderPose
 } from '../../src/studio/experience/riderPose.ts';
 import { readMountPreferences } from '../../src/studio/experience/mountStorage.ts';
@@ -123,16 +124,34 @@ describe('rider pose', () => {
 		setRidingPose('a', 'riding');
 		setRidingPose('b', 'half');
 		setRidingPose('b', '');
-		expect(readMountPreferences()).toEqual({ show: true, legs: 'both', poses: { a: 'riding' } });
+		// Stow is saved with the mount's choices, and Mount's resets keep it.
+		expect(setStowedPreference(true)).toBe(true);
+		expect(experience.stowed).toBe(true);
+		expect(readMountPreferences()).toEqual({
+			show: true,
+			legs: 'both',
+			poses: { a: 'riding' },
+			stowed: true
+		});
 		expect(mountAtDefaults('a')).toBe(false);
 		resetMount(null);
 		expect(mountAtDefaults('a')).toBe(true);
-		expect(readMountPreferences()).toEqual({ show: false, legs: 'far', poses: {} });
+		expect(readMountPreferences()).toEqual({ show: false, legs: 'far', poses: {}, stowed: true });
+		setStowedPreference(false);
+		expect(experience.stowed).toBe(false);
 		// Unreadable or tampered data falls back to the defaults field by field.
-		store.set('pixeldoll.mount', '{"show":"yes","legs":"left","poses":{"a":7,"c":"riding"}}');
-		expect(readMountPreferences()).toEqual({ show: false, legs: 'far', poses: { c: 'riding' } });
+		store.set(
+			'pixeldoll.mount',
+			'{"show":"yes","legs":"left","poses":{"a":7,"c":"riding"},"stowed":"yes"}'
+		);
+		expect(readMountPreferences()).toEqual({
+			show: false,
+			legs: 'far',
+			poses: { c: 'riding' },
+			stowed: false
+		});
 		store.set('pixeldoll.mount', 'not json');
-		expect(readMountPreferences()).toEqual({ show: false, legs: 'far', poses: {} });
+		expect(readMountPreferences()).toEqual({ show: false, legs: 'far', poses: {}, stowed: false });
 		// Another tab's pose survives this tab's change, and removing a State forgets only its own pose.
 		setRidingPose('a', 'riding');
 		store.set(
@@ -172,13 +191,16 @@ describe('rider pose', () => {
 			}
 		});
 		expect(setShowMount(true)).toBe(false);
+		expect(setStowedPreference(true)).toBe(false);
+		expect(experience.stowed).toBe(true);
 		// A pose chosen while saving fails is still forgotten when its State is removed.
 		setRidingPose('c', 'gone');
 		forgetRidingPose('c', 'gone');
 		expect(experience.ridingPoses.c).toBeUndefined();
 		vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem });
 		expect(setMountLegs('none')).toBe(true);
-		expect(readMountPreferences()).toMatchObject({ show: true, legs: 'none' });
+		expect(readMountPreferences()).toMatchObject({ show: true, legs: 'none', stowed: true });
+		setStowedPreference(false);
 		vi.unstubAllGlobals();
 	});
 });

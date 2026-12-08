@@ -3,6 +3,7 @@
 // every clip and facing, moved with the target's joint as joint follow moves items (follow.ts), and derives the target's
 // depth per facing into the held slots. Nothing derived is stored: Studio Play and every export read this same view, and
 // runtimes only pick the variant while the doll is stowed.
+import { hasCells } from '../dress/dress.ts';
 import { standingMove } from '../equipment/refit.ts';
 import { stableStringify } from '../image/hash.ts';
 import { cellHash } from '../rig/rig.ts';
@@ -122,6 +123,19 @@ const stowStanding = (
 			!!id && id !== clip && m.rig.animations.some((a) => a.id === id && a.cells === 1) && drawn(id)
 	);
 
+/** Whether the body is drawn in every cell of a clip and facing: some pixels there (a null row is not art, though
+ *  missingCells counts an empty cell as drawn) and no cell missing. Only such facings can show or hide a stowed look. */
+const bodyDrawn = (
+	project: Project,
+	body: Item,
+	clip: string,
+	dir: DirectionName,
+	cells: number[],
+	read: (layer: Layer, clip: string, dir: DirectionName, i: number) => ReturnType<typeof layerCell>
+) =>
+	hasCells(project.manifest, body, clip, dir) &&
+	!missingCells(project.manifest, body, clip, dir, cells, read).length;
+
 /** A clip and facing a stowed look cannot show in. */
 export interface StowGap {
 	clip: string;
@@ -154,7 +168,7 @@ export function stowReach(
 		if (!cells.length) continue;
 		for (const { id: dir, mirrorOf } of rig.directions) {
 			if (mirrorOf || drawn[dir] === clip.id) continue;
-			if (missingCells(m, body, clip.id, dir, cells, read).length) continue;
+			if (!bodyDrawn(project, body, clip.id, dir, cells, read)) continue;
 			const standing = follows && stowStanding(m, owner, clip.id, dir, (id) => drawn[dir] === id);
 			const placed =
 				standing &&
@@ -263,8 +277,7 @@ export function stowView(project: Project): Project {
 				const missing = cells.filter((i) => !read(source, clip.id, dir, i).valid);
 				if (!missing.length) continue;
 				// Nothing to show on where the body itself is not drawn.
-				const bodyDrawn = !!body && !missingCells(m, body, clip.id, dir, cells, read).length;
-				if (!bodyDrawn) continue;
+				if (!body || !bodyDrawn(project, body, clip.id, dir, cells, read)) continue;
 				// Not following this body, only its drawn cells show: elsewhere it is hidden while stowed, said so in notes.
 				const standing =
 					follows && stowStanding(m, owner, clip.id, dir, (id) => read(source, id, dir, 0).valid);

@@ -15,8 +15,8 @@ for capes and the reference question are now settled by evidence (see "Generatio
 4. A derived back joint (from NECK and the hip midpoint) is approved, for stowed items and for the back slot's joint
    follow.
 5. Stowing is one plain toggle: on shows stowed art (or hides), off shows hand art. No per-frame special casing in the
-   runtime. Superseded by intent.md (round 2): attacking draws the weapon. `playRole` attack roles unstow in every
-   runtime, as Studio Play does; `play` and `playAction` stay raw, the game's choice.
+   runtime. intent.md round 2 made attacking draw the weapon (`playRole` attack roles unstowed); round 5 reverted that:
+   Stow is independent of combat, so no runtime call and no Studio Play attack changes it.
 6. No quality gate blocks use; checks only flag. Users regenerate or fix art in the Image Editor.
 7. Send the held item's art as a reference image (or use Pro instead of Pro Flash) for identity.
 8. MVP art: one stowed Standing frame per facing, which attaches to the back joint and moves with it in every move
@@ -240,8 +240,8 @@ Shape B's engine impact, the minimum for parity:
   **R** (free today, `WorldStage.svelte:600-634`, same key on QWERTY, AZERTY and QWERTZ, and the common "ready weapon"
   key). Z is rejected: it is "up" for AZERTY players. View state only: not saved, not undoable, not synced, not part of
   outfits or thumbnails.
-- **Play policy.** Attacking (E or the attack button) turns Stow off and leaves it off, like most games; no timer.
-  Preview mode never changes it.
+- **Play policy.** Attacking (E or the attack button) never changes Stow: the attack plays with the held item put away
+  (round 5; round 2 had it unstow). No timer. Preview mode never changes it either.
 - **Equip while stowed.** The flag stays. An item without a stowed look is hidden; the existing hidden-items notice
   lists it as "Hidden while stowed" with a Draw action, so the user is never left wondering where it went.
 - **Item details, held items: "Stowed look".** Without one: a short line ("Hidden while stowed") and **Add stowed look**
@@ -311,7 +311,7 @@ Unity exports yet", and those ports show the hand look.
   Godot and Unity rule in phase 2 (runtime and engine exports run their unit tests, `javascript-runtime.md`).
 - Unit, store: the shared hash walk loads, imports, backs up and syncs stow blobs; undo of add and remove.
 - End to end, one case per control: studio `-g` for the item details stowed look (generation request mocked) and
-  experience-parity for the toggle (R key and touch button, Play attack unstows); api-peek for the request wiring.
+  experience-parity for the toggle (R key and touch button, a Play attack keeps Stow on); api-peek for the request wiring.
 - Offline: the phase 0 bench. Live: only what live-tests-2 and a final real-character check need.
 
 ## What we dropped from v1 and why

@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Pause mount preview",
 		"mount": "Mount",
 		"mountNotSaved": "Mount setting changed, but this browser could not save it.",
+		"stowNotSaved": "Stow changed, but this browser could not save it.",
 		"adjustSeat": "Adjust seat",
 		"seatFacing": "Seat direction",
 		"seatNeedsCharacter": "Select a character to adjust its seat.",
@@ -1170,7 +1171,7 @@
 			"other": "{n} problems"
 		},
 		"workspaceCopyPixelLabOff": "Workspace copy · PixelLab off",
-		"characterSelectionWASDOrArrowsSelectEnter": "Character selection. WASD or arrows select; Enter customizes; F shows the mount; plus and minus zoom.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Character selection. WASD or arrows select; Enter customizes; F shows the mount; R stows; plus and minus zoom.",
 		"previousCharacter": "Previous character",
 		"nextCharacter": "Next character",
 		"noMatchingCharacters": "No matching characters",

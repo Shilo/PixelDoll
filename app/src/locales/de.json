@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Reittier-Vorschau anhalten",
 		"mount": "Reittier",
 		"mountNotSaved": "Reittier-Einstellung geändert, aber dieser Browser konnte sie nicht speichern.",
+		"stowNotSaved": "Wegstecken geändert, aber dieser Browser konnte es nicht speichern.",
 		"adjustSeat": "Sitz anpassen",
 		"seatFacing": "Sitzrichtung",
 		"seatNeedsCharacter": "Wähle eine Figur aus, um ihre Sitzposition anzupassen.",
@@ -1170,7 +1171,7 @@
 			"other": "{n} Probleme"
 		},
 		"workspaceCopyPixelLabOff": "Arbeitsbereichskopie · PixelLab aus",
-		"characterSelectionWASDOrArrowsSelectEnter": "Figurenauswahl. Wähle mit WASD oder den Pfeiltasten, bearbeite mit der Eingabetaste, zeige mit F das Reittier und zoome mit Plus und Minus.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Figurenauswahl. Wähle mit WASD oder den Pfeiltasten, bearbeite mit der Eingabetaste, zeige mit F das Reittier, stecke mit R weg und zoome mit Plus und Minus.",
 		"previousCharacter": "Vorherige Figur",
 		"nextCharacter": "Nächste Figur",
 		"noMatchingCharacters": "Keine passenden Figuren",

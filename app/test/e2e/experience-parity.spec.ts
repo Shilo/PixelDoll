@@ -1487,7 +1487,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(legMode('Far leg')).toBeChecked();
 	// After reload the bundled demo can fall back to its Walk artwork without the injected State.
 	await expect(riderPose).toHaveAccessibleName('Riding pose: Automatic: Walk');
-	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {} });
+	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {}, stowed: false });
 	// The bundled demo keeps its own seat edit even though its source artwork is read-only.
 	const facing = mountMenu.getByRole('combobox', { name: 'Seat direction', exact: true });
 	const adjust = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
@@ -3227,7 +3227,9 @@ async function pause(page: Page) {
 	if (await pauseButton.isVisible()) await pauseButton.click();
 }
 
-test('Stow: R and the buttons share one flag; a Play attack turns it off', async ({ page }) => {
+test('Stow: R and the buttons share one saved flag; Take out turns it off and attacking keeps it', async ({
+	page
+}) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await customize(page);
 	// The demo wears a sword without a stowed look: stowed, it hides and a stage toast names it, without buttons.
@@ -3244,7 +3246,7 @@ test('Stow: R and the buttons share one flag; a Play attack turns it off', async
 	await expect(stow).toHaveAttribute('aria-pressed', 'false');
 	await stow.click();
 	await expect(stow).toHaveAttribute('aria-pressed', 'true');
-	// Play shares the flag; attacking draws the weapon and leaves Stow off.
+	// Play shares the flag; attacking never changes it: the attack plays with the weapon still put away.
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	const liveStow = page
 		.getByRole('group', { name: 'Game actions', exact: true })
@@ -3252,23 +3254,37 @@ test('Stow: R and the buttons share one flag; a Play attack turns it off', async
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
 	await world(page).focus();
 	await page.keyboard.press('e');
-	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
-	await page.keyboard.press('r');
+	await expect(world(page)).toHaveAttribute('data-attack', /^cross-punch /);
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
-	await liveStow.click();
+	await page.keyboard.press('r');
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
-	// The flag is view state: a reload starts drawn.
 	await liveStow.click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	// Stow is saved like the mount: it stays on through a reload, Preview and another character.
 	await page.reload();
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
-	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'false');
-	// Another character opens drawn too.
-	await page.locator('.playback-stow').click();
 	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
-	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
+	// Character selection's cast shows it, and R there toggles the same flag, as F does the mount.
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	const hero = page.locator('.cast-character.chosen');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await selection(page).focus();
+	await page.keyboard.press('r');
+	await expect(hero).not.toHaveAttribute('data-stowed');
+	await page.keyboard.press('r');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	// The next character is stowed too, on selection and in the Side-scroller.
+	const copy = await hero.getAttribute('data-character-id');
+	await page.keyboard.press('d');
+	await expect(hero).not.toHaveAttribute('data-character-id', copy!);
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'Side-scroller', exact: true }).click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('phone More preserves Redo and closes after restoring a taken-off item state', async ({

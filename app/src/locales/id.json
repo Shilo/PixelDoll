@@ -177,6 +177,7 @@
 		"mountPreviewPause": "Jeda pratinjau tunggangan",
 		"mount": "Tunggangan",
 		"mountNotSaved": "Pengaturan tunggangan berubah, tetapi browser ini tidak dapat menyimpannya.",
+		"stowNotSaved": "Simpan berubah, tetapi browser ini tidak dapat menyimpannya.",
 		"adjustSeat": "Sesuaikan posisi duduk",
 		"seatFacing": "Arah tempat duduk",
 		"seatNeedsCharacter": "Pilih karakter untuk menyesuaikan posisi duduknya.",
@@ -1141,7 +1142,7 @@
 			"other": "{n} masalah"
 		},
 		"workspaceCopyPixelLabOff": "Salinan ruang kerja · PixelLab nonaktif",
-		"characterSelectionWASDOrArrowsSelectEnter": "Pemilihan karakter. Pilih dengan WASD atau tombol panah. Tekan Enter untuk menyesuaikan, F untuk menampilkan tunggangan, atau plus dan minus untuk mengubah zoom.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Pemilihan karakter. Pilih dengan WASD atau tombol panah. Tekan Enter untuk menyesuaikan, F untuk menampilkan tunggangan, R untuk menyimpan, atau plus dan minus untuk mengubah zoom.",
 		"previousCharacter": "Karakter sebelumnya",
 		"nextCharacter": "Karakter berikutnya",
 		"noMatchingCharacters": "Tidak ada karakter yang cocok",

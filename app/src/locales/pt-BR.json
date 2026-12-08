@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Pausar prévia da montaria",
 		"mount": "Montaria",
 		"mountNotSaved": "A configuração de montaria mudou, mas este navegador não conseguiu salvá-la.",
+		"stowNotSaved": "Guardar mudou, mas este navegador não conseguiu salvar.",
 		"adjustSeat": "Ajustar assento",
 		"seatFacing": "Direção do assento",
 		"seatNeedsCharacter": "Selecione um personagem para ajustar seu assento.",
@@ -1172,7 +1173,7 @@
 			"other": "{n} problemas"
 		},
 		"workspaceCopyPixelLabOff": "Cópia do espaço de trabalho · PixelLab desativado",
-		"characterSelectionWASDOrArrowsSelectEnter": "Seleção de personagem. Use WASD ou as setas para selecionar, Enter para personalizar, F para mostrar a montaria e mais ou menos para ajustar o zoom.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Seleção de personagem. Use WASD ou as setas para selecionar, Enter para personalizar, F para mostrar a montaria, R para guardar e mais ou menos para ajustar o zoom.",
 		"previousCharacter": "Personagem anterior",
 		"nextCharacter": "Próximo personagem",
 		"noMatchingCharacters": "Nenhum personagem encontrado",

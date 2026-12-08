@@ -255,10 +255,9 @@ Calling `playRole('attack', aim)` again carries on a swing that picks the same c
 The Studio uses the canonical fragment splitter, seam measurement and compositor. It pads the whole cached set around the same pivot without changing Live's world scale. Engine sprites are independently translated and have no shared clipping frame. Export preparation writes source-color body fragments with the original grids and pivots and points whole equipment layers at their existing source sheets. Both parts share normal layer ordering. The upper translation is lower hip minus upper hip plus the baked correction. Native controllers consume only prepared assets and metadata. The host game owns travel speed, action input and hit timing.
 
 Actions while stowed draw the stowed looks: a layered or full attack keeps the weapon on the back and swings empty
-handed, and layering eligibility (`canLayerAction`) checks the shown stowed variants. `playRole` with an attack role
-(`attack`, `attackUp`, `attackDown`) draws the weapon first, as Play mode does: the canonical `roleStep` returns
-`draw`, and every controller (Godot `play_role`, Unity `PlayRole`) calls its `setStowed(false)` before playing. `play`
-and `playAction` stay raw, so a game that plays an attack with them decides itself.
+handed, and layering eligibility (`canLayerAction`) checks the shown stowed variants. Stow is independent of combat:
+no controller call, `playRole` included, changes it, as in Play mode. A game that draws weapons to attack calls
+`setStowed(false)` (Godot `set_stowed`, Unity `SetStowed`) itself first.
 
 For configured attacks, gear without complete attack art is hidden for the whole clip in that facing, in either action mode, and its gap is listed in `export.omissions`; the body item is never listed. It does not block layering; Live retains the hidden-gear or loading notice. A hidden item stays equipped, shows again in clips and facings where it is complete, and stops hiding other slots for those frames. Visible lower-slot gear with complete attack art and incomplete walk art forces a full-body action. Exports record the blockers by walk/attack/facing, which the controllers consume directly. Seam limits are scaled by unpadded rig width, and off-silhouette hips prefer valid measured or requested coordinates before clamping to the occupied silhouette.
 

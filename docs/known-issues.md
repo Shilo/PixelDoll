@@ -326,6 +326,8 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor.
   - MCP tools for stowed looks are pending (the MCP catalog is on the `feat/desktop-mcp` branch).
   - Copying an item to another character drops its stowed look.
+  - By design, attacking never draws a stowed weapon (Studio Play and every runtime): the attack swings empty handed
+    with the weapon on the back. A game that draws weapons to attack calls setStowed(false) first.
 
 ## Library backups
 

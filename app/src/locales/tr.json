@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Binek önizlemesini duraklat",
 		"mount": "Binek",
 		"mountNotSaved": "Binek ayarı değişti ancak bu tarayıcı kaydedemedi.",
+		"stowNotSaved": "Kınına koy değişti ancak bu tarayıcı kaydedemedi.",
 		"adjustSeat": "Oturma konumunu ayarla",
 		"seatFacing": "Oturma yönü",
 		"seatNeedsCharacter": "Oturma konumunu ayarlamak için bir karakter seçin.",
@@ -1170,7 +1171,7 @@
 			"other": "{n} sorun"
 		},
 		"workspaceCopyPixelLabOff": "Çalışma alanı kopyası · PixelLab kapalı",
-		"characterSelectionWASDOrArrowsSelectEnter": "Karakter seçimi. WASD veya ok tuşlarıyla seçin, Enter ile özelleştirin, F ile bineği gösterin, artı ve eksiyle yakınlaştırıp uzaklaştırın.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Karakter seçimi. WASD veya ok tuşlarıyla seçin, Enter ile özelleştirin, F ile bineği gösterin, R ile kınına koyun, artı ve eksiyle yakınlaştırıp uzaklaştırın.",
 		"previousCharacter": "Önceki karakter",
 		"nextCharacter": "Sonraki karakter",
 		"noMatchingCharacters": "Eşleşen karakter bulunamadı",

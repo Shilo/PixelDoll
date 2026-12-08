@@ -7,7 +7,7 @@
 	import StageToasts from './StageToasts.svelte';
 	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
-	import { experience, characters, setStowed, sharedZoom, type WorldMode } from './state.svelte.ts';
+	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
 	import { followView } from '../../lib/compose/follow.ts';
 	import { stowView } from '../../lib/compose/stow.ts';
 	import type { Ground, RenderOptions } from './ground.ts';
@@ -71,7 +71,7 @@
 	import { activeRiderPose, legsKept } from './riderPose.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
-	import { showMount } from '../mountPreview.ts';
+	import { setStowed, showMount } from '../mountPreview.ts';
 	import type { AttackFailure } from './attack.ts';
 	import { mountFacing, PlayStep } from './playStep.ts';
 	import { JUMP, jumpReflection } from './jump.ts';
@@ -1641,8 +1641,6 @@
 							? `${choice.sequence.clip} ${choice.sequence.direction}`
 							: `missing ${choice.failure.kind === 'no-direction' ? (choice.failure.direction ?? '') : ''}`;
 					if ('sequence' in choice) {
-						// Attacking draws the weapon: Stow turns off and stays off, only when an attack plays (intent.md).
-						if (experience.stowed) setStowed(false);
 						attackNote = '';
 					} else {
 						attackNote = describeAttackGap(choice.failure);

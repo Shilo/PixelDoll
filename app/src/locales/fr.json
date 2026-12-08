@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Mettre en pause l’aperçu de la monture",
 		"mount": "Monture",
 		"mountNotSaved": "Le réglage de la monture a changé, mais ce navigateur n’a pas pu l’enregistrer.",
+		"stowNotSaved": "Ranger a changé, mais ce navigateur n’a pas pu l’enregistrer.",
 		"adjustSeat": "Ajuster l’assise",
 		"seatFacing": "Orientation de l’assise",
 		"seatNeedsCharacter": "Sélectionnez un personnage pour ajuster son assise.",
@@ -1170,7 +1171,7 @@
 			"other": "{n} problèmes"
 		},
 		"workspaceCopyPixelLabOff": "Copie de l’espace de travail · PixelLab désactivé",
-		"characterSelectionWASDOrArrowsSelectEnter": "Sélection du personnage. WASD ou les flèches pour choisir ; Entrée pour personnaliser ; F affiche la monture ; plus et moins pour zoomer.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Sélection du personnage. WASD ou les flèches pour choisir ; Entrée pour personnaliser ; F affiche la monture ; R range ; plus et moins pour zoomer.",
 		"previousCharacter": "Personnage précédent",
 		"nextCharacter": "Personnage suivant",
 		"noMatchingCharacters": "Aucun personnage correspondant",
