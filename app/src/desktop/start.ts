@@ -291,16 +291,25 @@ export function startDesktop() {
 				let catalog: unknown;
 				let snapshot: string | undefined;
 				if (firstPoll || renderer.liveToolCatalog) {
-					const { listTools } = await import('../studio/automation/toolCatalog.ts');
-					catalog = listTools(
-						'desktop',
-						renderer.agentExportFolder,
-						renderer.agentExportReplay,
-						renderer.agentImportFolder,
-						renderer.agentBackupFolder,
-						renderer.signIn,
-						renderer.agentAnswerRoutes
-					);
+					const [{ listTools, APP_PROFILES }, { default: instructions }] = await Promise.all([
+						import('../studio/automation/toolCatalog.ts'),
+						import('../studio/automation/instructions.md?raw')
+					]);
+					// The broker keeps the instructions for the companion's next handshake and lists tools per AI app from
+					// the profile table, so both change with a site deploy.
+					catalog = {
+						tools: listTools(
+							'desktop',
+							renderer.agentExportFolder,
+							renderer.agentExportReplay,
+							renderer.agentImportFolder,
+							renderer.agentBackupFolder,
+							renderer.signIn,
+							renderer.agentAnswerRoutes
+						),
+						instructions,
+						profiles: APP_PROFILES
+					};
 					snapshot = JSON.stringify(catalog);
 				}
 				if (closed) break;

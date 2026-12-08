@@ -54,7 +54,8 @@ afterEach(() => {
 const intakeCatalog = catalog
 	// confirm_request is listed only for AI apps whose owner lets them confirm in chat.
 	.filter(({ name }) => name !== 'request_tab_handoff' && name !== 'confirm_request')
-	// The broker reads which profiles list each tool: the core loop in both, a proxy in Compact only, an alias in neither.
+	// The broker reads which profiles list each tool (the core loop in both, a proxy in Compact only, an alias in
+	// neither) and which tools are proxies.
 	.map((tool) =>
 		COMPACT_TOOLS.has(tool.name) || PROXIES.has(tool.name) || ALIASES.has(tool.name)
 			? {
@@ -67,7 +68,8 @@ const intakeCatalog = catalog
 								? 'both'
 								: PROXIES.has(tool.name)
 									? 'compact'
-									: 'none'
+									: 'none',
+							...(PROXIES.has(tool.name) && { proxy: true })
 						}
 					}
 				}

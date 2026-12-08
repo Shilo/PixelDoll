@@ -54,8 +54,17 @@ fn cached_list(tools: Vec<rmcp::model::Tool>) -> ListToolsResult {
     list
 }
 
-/// Shared with Studio's pixeldoll_overview guide, so clients that read server instructions get the same workflow.
+/// Shared with Studio's pixeldoll_overview guide, so clients that read server instructions get the same workflow. Studio
+/// registers its current copy with the catalog; this compiled one serves until it has.
 const INSTRUCTIONS: &str = include_str!("../../../app/src/studio/automation/instructions.md");
+
+/// The instructions `initialize` returns: the copy Studio last registered, kept in `directory`, else the compiled one.
+/// Reads only that local file, so a client's handshake never waits for or launches Studio.
+fn current_instructions(directory: Option<&std::path::Path>) -> String {
+    directory
+        .and_then(crate::state::stored_instructions)
+        .unwrap_or_else(|| INSTRUCTIONS.trim().to_owned())
+}
 
 #[cfg(test)]
 type FixtureRenderer = std::sync::Arc<
@@ -66,9 +75,10 @@ type FixtureRenderer = std::sync::Arc<
 
 struct PixelDoll {
     session: ipc::Session,
-    /// From the launch argument (`--profile compact`), which the install snippet writes for clients that load every
-    /// tool up front. The owner's Settings choice for the app overrides it in the broker.
+    /// From the launch argument (`--profile compact`), a manual override that outranks Studio's registered table. The
+    /// owner's Settings choice for the app overrides it in the broker.
     profile: Option<Profile>,
+    instructions: String,
     calls: Semaphore,
     watching_catalog: AtomicBool,
     elicit_timeout: Duration,
@@ -83,6 +93,7 @@ impl PixelDoll {
         Self {
             session: ipc::Session::new(closed),
             profile,
+            instructions: INSTRUCTIONS.trim().to_owned(),
             calls: Semaphore::new(CALLS_PER_SESSION),
             watching_catalog: AtomicBool::new(false),
             elicit_timeout: ELICIT_TIMEOUT,
@@ -362,7 +373,7 @@ impl ServerHandler for PixelDoll {
             )
             .with_title("PixelDoll"),
         )
-        .with_instructions(INSTRUCTIONS.trim())
+        .with_instructions(self.instructions.as_str())
     }
 
     async fn list_tools(
@@ -1236,8 +1247,29 @@ mod tests {
     #[test]
     fn instructions_stay_concise() {
         let instructions = INSTRUCTIONS.trim();
-        assert!(instructions.len() < 2048, "{} bytes", instructions.len());
+        assert!(
+            crate::state::valid_instructions(instructions),
+            "{} bytes",
+            instructions.len()
+        );
         assert!(instructions.contains("pixeldoll_overview"));
+    }
+
+    #[test]
+    fn initialize_uses_the_registered_instructions_and_falls_back_to_the_compiled_copy() {
+        let directory =
+            std::env::temp_dir().join(format!("pixeldoll-mcp-unit-{}", uuid::Uuid::new_v4()));
+        assert_eq!(current_instructions(None), INSTRUCTIONS.trim());
+        assert_eq!(current_instructions(Some(&directory)), INSTRUCTIONS.trim());
+        crate::state::set_enabled_at(&directory, true).unwrap();
+        crate::state::store_instructions(&directory, Some("Registered by Studio.")).unwrap();
+        assert_eq!(
+            current_instructions(Some(&directory)),
+            "Registered by Studio."
+        );
+        crate::state::store_instructions(&directory, Some(&"x".repeat(4096))).unwrap();
+        assert_eq!(current_instructions(Some(&directory)), INSTRUCTIONS.trim());
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]
@@ -1324,7 +1356,8 @@ async fn serve(
     };
     let transport =
         AsyncRwTransport::new_server(input, output).with_max_line_length(MAX_STDIO_LINE);
-    let server = PixelDoll::new(closed, profile);
+    let mut server = PixelDoll::new(closed, profile);
+    server.instructions = current_instructions(crate::state_directory().ok().as_deref());
     let service = server
         .serve(Stdio::new(transport))
         .await

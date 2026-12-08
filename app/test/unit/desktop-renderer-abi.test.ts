@@ -9,7 +9,7 @@ vi.mock('../../src/desktop/downloadFeedback.ts', () => ({
 	listenForDownloads: async () => () => {}
 }));
 
-const supportedBuild = { rendererAbiMin: 2, rendererAbiMax: 2, rendererGeneration: '2' };
+const supportedBuild = { rendererAbiMin: 3, rendererAbiMax: 3, rendererGeneration: '2' };
 
 afterEach(() => {
 	desktopDispatcherFailure.set(undefined);
@@ -17,14 +17,14 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it('requires an ABI range including ABI 2 and picks the highest overlap', () => {
-	const scalarOnly = { rendererAbi: 2, rendererGeneration: '2' };
+it('requires an ABI range including ABI 3 and picks the highest overlap', () => {
+	const scalarOnly = { rendererAbi: 3, rendererGeneration: '2' };
 	expect(selectDesktopRendererAbi(scalarOnly)).toBeUndefined();
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 1 })).toBeUndefined();
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 2 })).toBeUndefined();
-	expect(selectDesktopRendererAbi(supportedBuild)).toBe(2);
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 50 })).toBe(2);
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 3, rendererAbiMax: 50 })).toBeUndefined();
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 2 })).toBeUndefined();
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 3 })).toBeUndefined();
+	expect(selectDesktopRendererAbi(supportedBuild)).toBe(3);
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 50 })).toBe(3);
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 4, rendererAbiMax: 50 })).toBeUndefined();
 });
 
 it('refuses to reload when the shell did not supply a page generation', async () => {

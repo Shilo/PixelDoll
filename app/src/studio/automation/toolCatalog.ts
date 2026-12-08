@@ -8,12 +8,14 @@ import { AgentError, validate, type ToolMetadata } from './contract.ts';
 export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
 
 /** Desktop routing metadata, which the broker reads and strips from discovery. `list`: the profiles that list a tool
- *  (`none` for an alias, which keeps its routing). */
+ *  (`none` for an alias, which keeps its routing). `proxy`: a Compact proxy, which runs the tool named in its `tool`
+ *  argument with that tool's timeout and client-name policy. */
 interface DesktopMetadata {
 	timeout?: string;
 	clientName?: boolean;
 	chatConfirm?: boolean;
 	list?: 'both' | 'compact' | 'none';
+	proxy?: boolean;
 }
 
 type CatalogTool = ToolMetadata & { annotations: { desktop?: DesktopMetadata } };
@@ -74,6 +76,23 @@ export const PROXIES: ReadonlySet<string> = new Set([
 ]);
 
 export type ToolProfile = 'full' | 'compact';
+
+/** The tools an AI app lists when its owner chose none in Settings and its launch passed no `--profile`: the first entry
+ *  its reported name contains (case-insensitive), else `default`. Compact where loading every tool up front fails or
+ *  costs the most: VS Code caps a request at 128 tools, Windsurf at 100, and OpenCode loads direct tools up front.
+ *  Desktop registers it with the catalog, so it changes with a site deploy. */
+export const APP_PROFILES: {
+	apps: readonly (readonly [name: string, profile: ToolProfile])[];
+	default: ToolProfile;
+} = {
+	apps: [
+		['visual studio code', 'compact'],
+		['vscode', 'compact'],
+		['windsurf', 'compact'],
+		['opencode', 'compact']
+	],
+	default: 'full'
+};
 
 /** Old names that still run for one release, as their own definitions and handlers, but are listed nowhere: each
  *  split a mixed risk class or merged into the tool named here. */
@@ -341,7 +360,7 @@ export function preferredExportDelivery(transport: ToolTransport, exportFolder =
 }
 
 /** Marks the profiles that list a tool, which the broker reads: the core in both, a proxy in Compact only, an alias in
- *  neither, the rest in Full only (the default). */
+ *  neither, the rest in Full only (the default). Marks the proxies too, which the broker routes by their target. */
 function listedIn(tool: CatalogTool): CatalogTool {
 	const list = COMPACT_TOOLS.has(tool.name)
 		? 'both'
@@ -353,7 +372,14 @@ function listedIn(tool: CatalogTool): CatalogTool {
 	return list
 		? {
 				...tool,
-				annotations: { ...tool.annotations, desktop: { ...tool.annotations.desktop, list } }
+				annotations: {
+					...tool.annotations,
+					desktop: {
+						...tool.annotations.desktop,
+						list,
+						...(PROXIES.has(tool.name) && { proxy: true })
+					}
+				}
 			}
 		: tool;
 }
