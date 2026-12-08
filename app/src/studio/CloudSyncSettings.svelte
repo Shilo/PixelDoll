@@ -46,7 +46,6 @@
 	import { openSettings } from './settingsNavigation.svelte.ts';
 	import { store } from './state.svelte.ts';
 	import {
-		Cloud,
 		ExternalLink,
 		LoaderCircle,
 		LogOut,
@@ -56,6 +55,9 @@
 		Upload
 	} from './icons.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
+	// Direct imports keep these brand marks in this lazy chunk; via icons.ts they land in the main bundle.
+	import GoogleDrive from './GoogleDriveIcon.svelte';
+	import Dropbox from './DropboxIcon.svelte';
 	import GitHubTeamSettings from './GitHubTeamSettings.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
@@ -363,13 +365,13 @@
 			<p class="bu-muted settings-description">{t('cloudSync.intro')}</p>
 			{#if googleAvailable}
 				<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('google')}>
-					<Cloud size={18} aria-hidden="true" />
+					<GoogleDrive size={18} />
 					{t('cloudSync.connectGoogle')}
 				</SettingsItemButton>
 			{/if}
 			{#if dropboxAvailable}
 				<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('dropbox')}>
-					<Cloud size={18} aria-hidden="true" />
+					<Dropbox size={18} />
 					{t('cloudSync.connectDropbox')}
 				</SettingsItemButton>
 			{/if}
