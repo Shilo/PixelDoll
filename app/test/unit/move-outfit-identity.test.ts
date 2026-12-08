@@ -95,6 +95,8 @@ test('move and outfit identity edits keep export IDs valid, unique and reserved'
 	expect(() => editMoveIdentity(manifest, 'walk', undefined, DEFAULT_MOVE)).toThrow(/Invalid/);
 	expect(() => editMoveIdentity(manifest, 'walk', undefined, 'standing')).toThrow(/Invalid/);
 	expect(() => editMoveIdentity(manifest, DEFAULT_MOVE, undefined, 'stand')).toThrow(/standing/);
+	expect(() => editMoveIdentity(manifest, DEFAULT_MOVE, undefined, 'standing')).not.toThrow();
+	expect(manifest.rig.animations[0].exportId).toBeUndefined();
 	for (const invalid of ['Walk', 'con', '_walk', 'a'.repeat(41)])
 		expect(() => editMoveIdentity(manifest, 'walk', undefined, invalid)).toThrow(/Invalid/);
 	expect(() => editMoveIdentity(manifest, 'walk', ' ', undefined)).toThrow(/1–60/);

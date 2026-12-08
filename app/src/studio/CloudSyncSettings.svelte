@@ -10,9 +10,7 @@
 		prepareCloudDeletion,
 		disconnect,
 		importFolder,
-		keepBothCharacters,
 		rebuild,
-		resolve,
 		retrySync,
 		restoreVersion,
 		start,
@@ -36,11 +34,14 @@
 	import type { ConflictNote } from '../lib/sync/core/engine.ts';
 	import { conflictChoices } from '../lib/sync/core/merge.ts';
 	import { SyncError } from '../lib/sync/providers/types.ts';
-	import { copyShell } from '../lib/equipment/copy.ts';
-	import { putItem, slotLadder } from '../lib/items/items.ts';
-	import { newItemExportId, withDefaultItemExportIds } from '../lib/store/identity.ts';
-	import type { Item, Manifest } from '../lib/store/manifest.ts';
-	import { removeItems, type DressedRecord } from '../lib/store/project.ts';
+	import type { DressedRecord } from '../lib/store/project.ts';
+	import {
+		canKeepBoth,
+		conflictKey,
+		conflictTarget,
+		settleConflict,
+		type ConflictKeep
+	} from './cloudConflicts.ts';
 	import { displayDate, displayError } from '../lib/i18n.ts';
 	import { openSettings } from './settingsNavigation.svelte.ts';
 	import { store } from './state.svelte.ts';
@@ -228,41 +229,14 @@
 		});
 
 	function describe(note: ConflictNote) {
-		const [root, list] = note.path;
-		if (!note.path.length) return t('cloudSync.conflicts.whole');
-		if (note.path.length === 3 && root === 'manifest' && list === 'items')
-			return ((note.a ?? note.b) as Item | undefined)?.name ?? String(note.path[2]);
-		return String(note.path.at(-1));
+		const { kind, name } = conflictTarget(note);
+		return kind === 'character' ? t('cloudSync.conflicts.whole') : name;
 	}
-
-	const isItem = (note: ConflictNote) =>
-		note.path.length === 3 && note.path[0] === 'manifest' && note.path[1] === 'items';
 
 	function characterLabel(id: string) {
 		return (
 			store.projects.find((entry) => entry.id === id)?.name ?? t('cloudSync.conflicts.unnamed')
 		);
-	}
-
-	/** Keep this device's item and add the other device's as a copy with its own ids and materials. */
-	function keepBothItems(record: string, note: ConflictNote) {
-		return resolve(record, note, 'live', (value) => {
-			const body = value as { manifest: Manifest } | undefined;
-			if (!body) throw new Error(t('cloudSync.conflicts.failed'));
-			const other = conflictChoices(note).other as Item;
-			const { manifest } = body;
-			const { item, materials } = copyShell(manifest, other, {}, manifest, other.coverage ?? []);
-			// The same character: the other device's coverage and checks still describe the copy as drawn.
-			if (other.coverage) item.coverage = other.coverage;
-			else delete item.coverage;
-			if (other.qa) item.qa = structuredClone(other.qa);
-			else delete item.qa;
-			manifest.items = withDefaultItemExportIds(manifest.items);
-			item.exportId = newItemExportId(manifest.items, item);
-			putItem(manifest, item, slotLadder(manifest.rig));
-			manifest.materials.push(...materials);
-			return body;
-		});
 	}
 
 	function summaryManifest(value: unknown) {
@@ -308,30 +282,10 @@
 			.join(' · ');
 	}
 
-	function chooseOther(record: string, note: ConflictNote) {
-		const itemId = note.path[2];
-		if (conflictChoices(note).other === undefined && isItem(note) && typeof itemId === 'string') {
-			return resolve(record, note, 'other', (value) => {
-				const body = value as DressedRecord | undefined;
-				if (!body) throw new Error(t('cloudSync.conflicts.failed'));
-				removeItems(body, new Set([itemId]));
-				return body;
-			});
-		}
-		return resolve(record, note, 'other');
-	}
-
-	function choose(record: string, note: ConflictNote, keep: 'live' | 'other' | 'both') {
+	function choose(record: string, note: ConflictNote, keep: ConflictKeep) {
 		return run(async () => {
-			const settled =
-				keep === 'both'
-					? note.path.length
-						? await keepBothItems(record, note)
-						: await keepBothCharacters(record, note)
-					: keep === 'other'
-						? await chooseOther(record, note)
-						: await resolve(record, note, 'live');
-			if (!settled) throw new Error(t('cloudSync.conflicts.failed'));
+			if (!(await settleConflict(record, note, keep)))
+				throw new Error(t('cloudSync.conflicts.failed'));
 			pending = [...(await openConflicts())];
 			confirmingConflictDelete = undefined;
 		});
@@ -531,7 +485,7 @@
 				{#each pending as [record, notes] (record)}
 					<div class="conflict-character">
 						<h5 class="settings-label"><bdi>{characterLabel(record)}</bdi></h5>
-						{#each notes as note (`${note.path.join('/')}:${note.aRev}:${note.bRev}`)}
+						{#each notes as note (conflictKey(note))}
 							{@const { live, other } = conflictChoices(note)}
 							<div class="conflict">
 								<p class="settings-description"><bdi>{describe(note)}</bdi></p>
@@ -564,7 +518,7 @@
 										{#if describeChoice(other, note)}<bdi>{describeChoice(other, note)}</bdi
 											>{/if}</button
 									>
-									{#if (!note.path.length || isItem(note)) && live !== undefined && other !== undefined}
+									{#if canKeepBoth(note)}
 										<button
 											type="button"
 											class="bu-btn"

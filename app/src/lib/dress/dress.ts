@@ -236,6 +236,10 @@ export function variantRampOf(mat: Material, name: string): Hex[] | undefined {
 	return pick && (tint ? tintRamp : variantRamp)(mat.ramp, pick);
 }
 
+/** The ramp a material shows under these selections (its own when none applies). */
+export const shownRamp = (m: Manifest, variants: Preset['variants'], mat: Material): Hex[] =>
+	variantRampOf(mat, variantOf(m, variants, mat.id) ?? '') ?? mat.ramp;
+
 /** Store every ramp the given selections resolve to in mat.variants (so the manifest carries them for export). */
 export function storeVariants(m: Manifest, ...selections: Preset['variants'][]) {
 	for (const v of selections)
@@ -326,6 +330,13 @@ export function hasCompleteCells(m: Manifest, it: Item, anim: string, dir: Direc
 	)
 		return false;
 	return it.id === m.rig.baseItem ? hasCells(m, it, anim, dir) : covers(it, anim, dir, src, count);
+}
+/** The directions of a move whose frames an item does not fully cover yet. */
+export function missingDirections(m: Manifest, it: Item, anim: string): DirectionName[] {
+	const clip = m.rig.animations.find((a) => a.id === anim);
+	return (clip?.directions ?? m.rig.directions.map(({ id }) => id)).filter(
+		(dir) => !hasCompleteCells(m, it, anim, dir)
+	);
 }
 /** Every cell of the clip is in the item's coverage (a mirrored direction follows its source). */
 const covers = (

@@ -119,23 +119,30 @@ export function setupWarningNote(
 
 /** A character's shape at a glance: "64 px · 4 directions · 2 moves · 6 items". */
 export const pixelSize = ({ w, h }: { w: number; h: number }) => `${w}×${h} px`;
-/** States and moves counted apart, as the header shows them: "1 state · 2 moves". */
-export function clipCounts(m: Manifest): Message[] {
+/** Separate States from Moves in both the Studio header and tool results. */
+function clipTotals(m: Manifest) {
 	const states = m.rig.animations.filter((clip) => clipKind(clip) === 'state').length;
+	return { states, moves: m.rig.animations.length - states };
+}
+export function clipCounts(m: Manifest): Message[] {
+	const { states, moves } = clipTotals(m);
 	return [
 		...(states ? [message('import.count.states', { count: states })] : []),
-		message('export.count.moves', { count: m.rig.animations.length - states })
+		message('export.count.moves', { count: moves })
 	];
 }
-export function characterFacts(m: Manifest): { frame: string; counts: Message[] } {
+export function characterFacts(m: Manifest) {
+	const directions = m.rig.directions.length;
+	const items = m.items.filter(
+		(item) => item.id !== m.rig.baseItem && !outfitOnlyItem(item)
+	).length;
 	return {
 		frame: pixelSize(m.rig.cell),
+		totals: { directions, ...clipTotals(m), items },
 		counts: [
-			message('export.count.directions', { count: m.rig.directions.length }),
+			message('export.count.directions', { count: directions }),
 			...clipCounts(m),
-			message('export.count.items', {
-				count: m.items.filter((item) => item.id !== m.rig.baseItem && !outfitOnlyItem(item)).length
-			})
+			message('export.count.items', { count: items })
 		]
 	};
 }

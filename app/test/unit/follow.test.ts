@@ -9,6 +9,8 @@ import {
 	materializeFollow
 } from '../../src/lib/compose/follow.ts';
 import { composeCell, layerCell, missingCells } from '../../src/lib/runtime/paperdoll.js';
+import { coverageGaps } from '../../src/studio/automation/coverageGaps.ts';
+import { coverageOf } from '../../src/studio/automation/evidence.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash, DEFAULT_MOVE, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
@@ -772,4 +774,31 @@ test('follow notes name a renamed move by the ID the package ships', async () =>
 	const result = await exportFiles(p, { engines: ['phaser'], baked: false });
 	expect(result.errors).toEqual([]);
 	expect(result.warnings).toContain('Sword: Follows its joint in stride (approximate frames).');
+});
+
+test('agent coverage reads the followed view: a followed facing is covered, not missing', () => {
+	const p = character();
+	const m = p.manifest,
+		sword = m.items.find((it) => it.id === 'sword')!;
+	const view = followView(p);
+	// Without the shown view every facing reads as a gap, as before.
+	expect([...coverageGaps(m, sword, 'walk').keys()]).not.toContain('followed');
+	expect(coverageGaps(m, sword, 'walk', view.manifest)).toEqual(
+		new Map([['followed', ['south', 'east', 'west']]])
+	);
+	const worn = { outfit: { main_hand: 'sword' } };
+	expect(coverageOf(m, worn, 'walk', 'south')(1)).toEqual({ covered: true, missing: ['sword'] });
+	const shown = followView(p);
+	// The mirrored west facing reads its source's followed cells.
+	for (const dir of ['south', 'west'] as const)
+		expect(coverageOf(shown.manifest, worn, 'walk', dir, followInfo(shown))(1)).toEqual({
+			covered: true,
+			followed: ['sword']
+		});
+	// An item switched off keeps its gaps: nothing shows it there.
+	const off = character({ follow: 'off' });
+	const offSword = off.manifest.items.find((it) => it.id === 'sword')!;
+	expect(
+		coverageGaps(off.manifest, offSword, 'walk', followView(off).manifest).has('followed')
+	).toBe(false);
 });

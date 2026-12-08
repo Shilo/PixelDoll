@@ -36,6 +36,7 @@
 	import TierNotice from './TierNotice.svelte';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { readSavedKey, SAVED_KEY } from '../lib/shared-auth.ts';
+	import { agentConnect, endAgentConnect } from './agentConnect.svelte.ts';
 
 	// Settings > Replace key opens straight into the replacement form and returns to Settings when it ends.
 	const replaceOnly =
@@ -108,6 +109,7 @@
 	});
 	onDestroy(() => {
 		closed = true;
+		endAgentConnect();
 	});
 	// R6 P1-4: a *.github.io project path (user.github.io/PixelDoll/) shares its origin, and so localStorage, with every other Pages project of that account
 	const sharedOrigin =
@@ -151,6 +153,7 @@
 		checking = false;
 		connectionFailed = !!app.balanceError && !app.keyRejected;
 		if (needsKey || app.balanceError || replacementError) return;
+		endAgentConnect();
 		const tier = tierDecision(app.balance, { required: minimumTier });
 		limitedAccess =
 			accountTier(app.balance) === 0 &&
@@ -172,6 +175,7 @@
 				background: false
 			});
 			if (!isCurrent()) return;
+			if (installed) endAgentConnect();
 			if (installed && replaceOnly && closeSettingsAccount()) return;
 			if (installed) replacing = false;
 			else {
@@ -258,6 +262,14 @@
 		/>
 	{/snippet}
 
+	{#if agentConnect.request}
+		<p class="bu-notice" data-size="compact" data-tone="info" role="status">
+			{t(
+				agentConnect.request.replace ? 'connectSheet.agentAsksReplace' : 'connectSheet.agentAsks',
+				{ app: agentConnect.request.app, reason: agentConnect.request.reason }
+			)}
+		</p>
+	{/if}
 	{#if !showForm}
 		<PixelLabUsage detailed hideHeading>
 			{#snippet actions()}

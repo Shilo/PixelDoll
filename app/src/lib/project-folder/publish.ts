@@ -105,7 +105,10 @@ export async function hashFiles(files: readonly FolderFile[]) {
 }
 
 /** The hash at a path now: null when missing, NOT_A_FILE when a folder is there. */
-export async function hashAt(target: FolderTarget, path: string): Promise<string | null> {
+export async function hashAt(
+	target: Pick<FolderTarget, 'read'>,
+	path: string
+): Promise<string | null> {
 	try {
 		const data = await target.read(path);
 		return data && (await sha256(data));
@@ -144,6 +147,37 @@ export async function inSync(
 	}
 }
 
+/** Reads the disk snapshot used for both preview and publish's staged-write checks. */
+export async function planFolderFiles(
+	target: Pick<FolderTarget, 'check' | 'read'>,
+	files: readonly FolderFile[],
+	o: Pick<Parameters<typeof planPublish>[0], 'record' | 'overwrite' | 'required'>
+) {
+	await target.check();
+	const bytes = new Map(files.map((f) => [f.name, f.data]));
+	const next = await hashFiles(files);
+	const disk = new Map<string, string | null>();
+	// Kept files may be locked or unreadable. Read only the required ones, which must still be there.
+	const kept = new Set(o.record.kept);
+	const paths = [...next.keys()].filter((path) => !kept.has(path) || o.required?.(path));
+	const found = await allAtOnce(paths, (path) => hashAt(target, path));
+	paths.forEach((path, i) => disk.set(path, found[i]));
+	return {
+		bytes,
+		next,
+		disk,
+		plan: planPublish({
+			next,
+			record: o.record,
+			disk,
+			overwrite: o.overwrite,
+			required: o.required
+		})
+	};
+}
+
+type DiskPlan = Awaited<ReturnType<typeof planFolderFiles>>;
+
 /**
  * @param record PixelDoll's trusted record for this folder
  * @param overwrite conflicting paths the user approved replacing, each with the bytes they saw there
@@ -151,6 +185,8 @@ export async function inSync(
  *   swap may or may not have happened, so a crash there leaves it to the user), then the new hash after it, or the
  *   previous hash again (null: none) when the write failed before swapping. If recording fails, no further write
  *   starts; writes already under way finish and are recorded, each under its own PENDING mark.
+ * @param confirmPlan lets a bound publish recheck a read-only plan before returning the snapshot it can write, or
+ *   null to stop. Runs even when the first disk read would report blocked or unchanged.
  * @param proceed asked once the plan is ready, with the writes it will make, just before the first; false stops without writing (such as
  *   automatic updates having been turned off meanwhile).
  * @param manifest the path written after every other file (default manifest.json).
@@ -165,6 +201,7 @@ export async function publishFiles(
 		record: FolderRecord;
 		overwrite?: ReadonlyMap<string, string>;
 		onRecord: (path: string, hash: string | null) => Promise<void>;
+		confirmPlan?: (readPlan: () => Promise<DiskPlan>) => Promise<DiskPlan | null>;
 		proceed?: (writes: readonly PlanAction[]) => Promise<boolean>;
 		required?: (path: string) => boolean;
 		manifest?: string;
@@ -176,23 +213,10 @@ export async function publishFiles(
 	// Approved files not yet written, listed again if a later file pauses this publish.
 	let approved: PlanAction[] = [];
 	try {
-		await target.check();
-		const bytes = new Map(files.map((f) => [f.name, f.data]));
-		const next = await hashFiles(files);
-		const disk = new Map<string, string | null>();
-		// Kept files are the user's and never written, so they are not read either (one may be locked or unreadable),
-		// except required ones, which must still be there.
-		const kept = new Set(o.record.kept);
-		const paths = [...next.keys()].filter((path) => !kept.has(path) || o.required?.(path));
-		const found = await allAtOnce(paths, (path) => hashAt(target, path));
-		paths.forEach((path, i) => disk.set(path, found[i]));
-		const plan = planPublish({
-			next,
-			record: o.record,
-			disk,
-			overwrite: o.overwrite,
-			required: o.required
-		});
+		const readPlan = () => planFolderFiles(target, files, o);
+		const snapshot = await (o.confirmPlan ? o.confirmPlan(readPlan) : readPlan());
+		if (!snapshot) return { kind: 'stopped' };
+		const { bytes, next, disk, plan } = snapshot;
 		// Files already holding the export's bytes that PixelDoll did not write: still the user's, but worth offering.
 		const matching = plan.actions.filter((a) => a.kind === 'foreign');
 		if (plan.conflicts.length) return { kind: 'blocked', conflicts: plan.conflicts, matching };

@@ -46,6 +46,8 @@
 		generationPurchase,
 		createPresentation,
 		startCreate,
+		studioRetrySpec,
+		createRetrySpec,
 		discardCreate,
 		openProject,
 		withKey,
@@ -224,7 +226,7 @@
 			spec = $state.snapshot(option.spec);
 		const go = () => {
 			if (creates.some((attempt) => attempt.id === id && attempt.error && !attempt.running))
-				void startCreate(spec, true, id);
+				void startCreate(option.paid ? studioRetrySpec(spec) : spec, true, id);
 		};
 		if (option.paid)
 			withKey(go, createMinimumTier(spec), generationPurchase(spec.name, option.gens));
@@ -491,12 +493,7 @@
 							onclick={() => {
 								if (!creating) return;
 								const id = creating.id;
-								const spec = {
-									...$state.snapshot(creating.spec),
-									approvedRecovery: undefined,
-									projectId: undefined,
-									seed: freshSeed()
-								};
+								const spec = createRetrySpec($state.snapshot(creating.spec));
 								withKey(
 									() => {
 										if (

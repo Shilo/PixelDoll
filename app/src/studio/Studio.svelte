@@ -78,6 +78,7 @@
 	import { reportDialog } from './report.svelte.ts';
 	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
+	import { studioPwaAvailable } from '../lib/renderer.ts';
 	import { offerReleaseNews, releaseNews, startReleaseNews } from './releaseNews.svelte.ts';
 	import TipsHost from './tips/TipsHost.svelte';
 	import { cacheImageEditorForOffline, prepareImageEditorImport } from '../lib/pwa.ts';
@@ -164,6 +165,17 @@
 			showCloudSignInRecovery();
 			openSettings('cloud', 'cloud-sync');
 		};
+		const previousReturnToDesktop = studioHooks.returnToDesktop;
+		studioHooks.returnToDesktop = (link) => {
+			// The browser asks before opening the app, so the notice keeps the way back if the user dismisses that.
+			const open = () => location.assign(link);
+			toast(message('cloudSync.returnToDesktop'), {
+				duration: 0,
+				action: open,
+				actionLabel: message('cloudSync.openDesktop')
+			});
+			open();
+		};
 		const previousDropboxSignInFailed = studioHooks.dropboxSignInFailed;
 		studioHooks.dropboxSignInFailed = () => openSettings('cloud', 'cloud-sync');
 		const off = initUi();
@@ -234,6 +246,7 @@
 			stopTabGuidance?.();
 			studioHooks.signInContextMissing = previousSignInContextMissing;
 			studioHooks.dropboxSignInFailed = previousDropboxSignInFailed;
+			studioHooks.returnToDesktop = previousReturnToDesktop;
 			off();
 			stopTrail();
 			delete document.documentElement.dataset.app;
@@ -583,7 +596,7 @@
 />
 
 <div class="studio-app" onclickcapture={rememberActivation}>
-	{#if !workspaceCopy}<PwaRuntime />{/if}
+	{#if studioPwaAvailable && !workspaceCopy}<PwaRuntime />{/if}
 	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. -->
 	{#if !workspaceCopy && 'showDirectoryPicker' in window}<Lazy
 			load={parts.projectFolder}

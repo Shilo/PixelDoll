@@ -99,6 +99,22 @@ export function followDefault(slot: Slot | undefined): FollowMode {
 	return DEFAULTS[slot.profile ?? slot.id] ?? 'off';
 }
 
+/** The joint available to a fitted item that owns its follow setting. */
+export function itemFollowJoint(m: Pick<Manifest, 'slots' | 'rig'>, item: Item) {
+	if (
+		item.id === m.rig.baseItem ||
+		item.unfitted ||
+		item.variantOf ||
+		item.baseHash !== m.rig.baseHash
+	)
+		return undefined;
+	return followJoint(m.slots.find(({ id }) => id === item.slot));
+}
+
+/** Store a choice only when it differs from the category default. */
+export const followOverride = (mode: FollowMode | 'category', categoryDefault: FollowMode) =>
+	mode === 'category' || mode === categoryDefault ? undefined : mode;
+
 /** An item's effective mode: its own choice, else its slot's default. The body, unfitted copies (worn as drawn for another
  *  body, never extended) and items drawn for an earlier body never follow. */
 export function followMode(m: Pick<Manifest, 'slots' | 'items' | 'rig'>, item: Item): FollowMode {

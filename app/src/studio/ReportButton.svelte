@@ -4,6 +4,7 @@
 	import { track } from '../lib/report/trail.ts';
 	import { captureProblem } from './problemCapture.svelte.ts';
 	import { reportProblem, type Problem } from './report.svelte.ts';
+	import { noteShownProblem } from './shownProblems.ts';
 	// `name`: what failed, in the user's words, so each Report in a list has its own accessible name.
 	const {
 		name,
@@ -24,11 +25,15 @@
 	let shown: Problem | undefined;
 	$effect(() => {
 		void error;
-		if (timed) return;
+		if (timed) {
+			untrack(() => noteShownProblem({ ...problem }));
+			return;
+		}
 		untrack(() => {
 			if (typeof key === 'string')
 				track({ kind: 'notice', key, tone: problem.tone === 'warning' ? 'warning' : 'error' });
 			shown = captureProblem({ ...problem }, performance.now());
+			noteShownProblem(shown);
 		});
 	});
 </script>

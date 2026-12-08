@@ -49,13 +49,15 @@ export interface ItemRoute {
 	plan(
 		rig: Rig,
 		ctx: RigCtx,
-		input: NewItemInput
+		input: NewItemInput,
+		afterRigSetup?: boolean
 	): {
 		calls: number;
 		cells: number;
 		gens: number;
 		method: Method;
 		model: 'pro-flash' | 'pro';
+		fitRoutes: ('skeleton' | 'grid')[];
 		jointViews: NonNullable<ReturnType<typeof standingItemJointSources>>;
 		minutes: number;
 		minimumTier: number;
@@ -74,24 +76,26 @@ export interface ItemRoute {
 
 export { coverage, standingCoverage } from '../lib/items/coverage.ts';
 
-export const newItemSpec = (ctx: RigCtx, i: NewItemInput): Omit<ItemSpec, 'id'> => ({
-	name: i.name,
-	slot: i.slot,
-	slotConfig: structuredClone(requireSlot(ctx.rec.manifest, i.slot)),
-	prompt: i.prompt,
-	...(i.reference ? { reference: i.reference } : {}),
-	key: i.key ?? pickKey(i.prompt),
-	...(i.method ? { method: i.method } : {}),
-	...(i.model ? { model: i.model } : {}),
-	...standingCoverage(ctx)
-});
+export const newItemSpec = (ctx: RigCtx, i: NewItemInput): Omit<ItemSpec, 'id'> => {
+	return {
+		name: i.name,
+		slot: i.slot,
+		slotConfig: structuredClone(requireSlot(ctx.rec.manifest, i.slot)),
+		prompt: i.prompt,
+		...(i.reference ? { reference: i.reference } : {}),
+		key: i.key ?? pickKey(i.prompt),
+		...(i.method ? { method: i.method } : {}),
+		...(i.model ? { model: i.model } : {}),
+		...standingCoverage(ctx)
+	};
+};
 /** A chosen skeleton fits to the exact standing source. A held item defaults to the padded route where it can fit. */
-export function itemMethod(ctx: RigCtx, s: Omit<ItemSpec, 'id'>): Method {
+export function itemMethod(ctx: RigCtx, s: Omit<ItemSpec, 'id'>, afterRigSetup = false): Method {
 	const { rig } = ctx.rec.manifest;
 	const fit =
 		s.key !== 'none' &&
 		s.standing &&
-		standingItemJointSources(ctx.rec.manifest, s.standing, s.dirs);
+		(afterRigSetup || standingItemJointSources(ctx.rec.manifest, s.standing, s.dirs));
 	if (s.method === 'skel' && !fit)
 		throw new LocalizedError(
 			'Skeleton posing is not available for this item on this character. Choose Direct edit.',
@@ -105,9 +109,9 @@ export function itemMethod(ctx: RigCtx, s: Omit<ItemSpec, 'id'>): Method {
 
 export const chromaEdit: ItemRoute = {
 	label: `chroma mannequin + ${libRoute.name}`,
-	plan(rig, ctx, input) {
+	plan(rig, ctx, input, afterRigSetup) {
 		const s = newItemSpec(ctx, input),
-			method = itemMethod(ctx, s),
+			method = itemMethod(ctx, s, afterRigSetup),
 			p = planItem(rig, { ...s, method }),
 			pad = padOf(specSlot(s), method, rig.cell);
 		// held slots route to S5's 96 px oversize canvas automatically (same price: pose calls bill by frames, not canvas)
@@ -122,8 +126,14 @@ export const chromaEdit: ItemRoute = {
 			}),
 			method,
 			model: p.some((call) => call.flashGens) ? 'pro-flash' : 'pro',
+			fitRoutes: [
+				...(p.some(({ kind }) => kind === 'pose') ? (['skeleton'] as const) : []),
+				...(p.some(({ kind }) => kind === 'grid') ? (['grid'] as const) : [])
+			],
 			jointViews:
-				method === 'skel' ? standingItemJointSources(ctx.rec.manifest, s.standing!, s.dirs)! : [],
+				method === 'skel' && !afterRigSetup
+					? standingItemJointSources(ctx.rec.manifest, s.standing!, s.dirs)!
+					: [],
 			...(pad ? { cell: rig.cell.w + 2 * pad } : {}),
 			poseIssues: poseFitIssues(rig, p)
 		};

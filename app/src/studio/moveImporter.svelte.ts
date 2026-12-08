@@ -6,6 +6,7 @@ import { LocalizedError, errorMessage, message, type Message } from '../lib/mess
 import { lazy } from '../lib/lazy.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import type { Img } from '../lib/image/png.ts';
+import type { ImportedCharacter } from '../lib/store/import.ts';
 import type { MoveImportPlan, MoveImportRow } from '../lib/rig/moveImport.ts';
 import type { RigAnimation } from '../lib/store/manifest.ts';
 import { clipNameId } from './clipName.ts';
@@ -27,6 +28,23 @@ import {
 } from './state.svelte.ts';
 
 export const importableMove = (row: MoveImportRow) => row.action === 'add' || row.action === 'copy';
+
+/** The ZIP's moves and States against the character as saved now, and the record the plan was made on. */
+export async function planZipMoves(projectId: string, imported: ImportedCharacter) {
+	const { planMoveImport } = await lazy(() => import('../lib/rig/moveImport.ts'));
+	await flushSave();
+	const { rec, project } = await loadProject(projectId);
+	const plan = await planMoveImport({ record: rec, images: project.images }, imported, {
+		label: moveLabel,
+		idOf: clipNameId,
+		taken: [
+			...Object.keys(rec.moveReviews ?? {}),
+			...stateAttempts(rec).map((attempt) => attempt.id),
+			...pendingMoves(projectId).map((spec) => spec.id)
+		]
+	});
+	return { rec, plan };
+}
 
 export class MoveImporter {
 	busy = $state(false);
@@ -65,18 +83,7 @@ export class MoveImporter {
 		try {
 			const projectId = doc.id;
 			const imported = await readZipFiles(files);
-			const { planMoveImport } = await lazy(() => import('../lib/rig/moveImport.ts'));
-			await flushSave();
-			const { rec, project } = await loadProject(projectId);
-			const plan = await planMoveImport({ record: rec, images: project.images }, imported, {
-				label: moveLabel,
-				idOf: clipNameId,
-				taken: [
-					...Object.keys(rec.moveReviews ?? {}),
-					...stateAttempts(rec).map((attempt) => attempt.id),
-					...pendingMoves(projectId).map((spec) => spec.id)
-				]
-			});
+			const { rec, plan } = await planZipMoves(projectId, imported);
 			if (this.gone) return;
 			const m = imported.project.manifest,
 				base = m.items.find((item) => item.id === m.rig.baseItem),

@@ -1249,6 +1249,15 @@ test('Library deletes local work only after confirmation and offers a backup fir
 	expect(await saved()).toEqual(original);
 	await other.close();
 	await third.close();
+	// Chromium can finish closing a page before releasing its shared storage lock.
+	await expect
+		.poll(() =>
+			page.evaluate(async () => {
+				const { held } = await navigator.locks.query();
+				return held?.filter(({ name }) => name === 'pixeldoll-storage').length;
+			})
+		)
+		.toBe(1);
 	await deleteButton.press('Enter');
 	await expect(confirmDelete).toBeFocused();
 	const reloaded = page.waitForEvent('load');
@@ -1518,6 +1527,9 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 }, info) => {
 	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
 	const longPlan = 'EnterpriseWorkspace'.repeat(8);
+	await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+		route.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' } })
+	);
 	await page.route('https://api.pixellab.ai/v2/balance', (route) =>
 		route.fulfill({
 			json: {
@@ -1611,9 +1623,12 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 	expect(await saved()).toEqual(changed);
 
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await expect(page.locator('[data-ai-apps-help]')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const nav = settings.getByRole('navigation', { name: 'Settings', exact: true });
+	// The Settings destination remains discoverable without a compatible browser assistant.
+	await expect(nav.getByRole('button', { name: 'AI apps', exact: true })).toHaveCount(1);
 	const pageReset = settings.getByRole('button', { name: 'Reset this page', exact: true });
 	// Reset all is the last row of the index at every size, never a header button.
 	const resetAll = settings.getByRole('button', { name: 'Reset all settings…', exact: true });
@@ -1655,6 +1670,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 	const sizes = new Set<string>();
 	for (const name of [
 		'PixelLab',
+		'AI apps',
 		'Appearance',
 		'Wardrobe',
 		'Export',
@@ -1667,6 +1683,14 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		await expect(settings.getByRole('heading', { name, exact: true, level: 3 })).toBeVisible();
 		if (name === 'PixelLab')
 			await expect(settings.getByText(longPlan, { exact: true })).toBeVisible();
+		if (name === 'AI apps') {
+			await expect(settings.getByRole('button', { name: 'Install PixelDoll Desktop' })).toHaveCount(
+				0
+			);
+			await expect(
+				settings.getByText('Use PixelDoll to list my characters', { exact: false })
+			).toHaveCount(0);
+		}
 		if (name === 'Export')
 			await expect(settings.getByRole('combobox', { name: 'Default export target' })).toBeVisible();
 		await fits(name);
@@ -7578,6 +7602,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 		};
 		const spec = {
 			projectId: 'prior-attempt-identity',
+			activityScope: 'paid:prior-attempt',
 			description: 'Retry body',
 			name: 'Retry fixture',
 			size: 48,
@@ -7615,6 +7640,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 			const { spec } = s.creates[0];
 			return {
 				projectId: spec.projectId,
+				activityScope: spec.activityScope,
 				seed: spec.seed,
 				directions: spec.directions
 			};
@@ -7622,6 +7648,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 		expect(retry.projectId).toBeTruthy();
 		expect(retry.projectId).not.toBe('prior-attempt-identity');
 		expect(retry.seed).not.toBe(0);
+		expect(retry.activityScope).toMatch(new RegExp(`^create:${retry.seed}:`));
 		expect(retry.directions).toEqual([
 			{ id: 'south' },
 			{ id: 'east' },
@@ -12957,7 +12984,7 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 	);
 	expect(audited.reads, audited.stacks.join('\n')).toBe(0);
 	await expect(sheet).toContainText('Retry 1 unfinished joint check ·');
-	await expect(sheet).toContainText('estimated 0.1 gens or $0.005');
+	await expect(sheet).toContainText('estimated 0.1 gens or $0.006');
 	await expect(sheet).toContainText(
 		'Unknown checks may already have charged; retrying can charge again'
 	);
@@ -13249,7 +13276,7 @@ test('bounded body color correction discloses changed checks and equipment cost 
 	await expect(action).toBeVisible();
 	await expect(sheet).toContainText('Match 216 nearby color pixels');
 	await expect(sheet).toContainText('8 cached West frames');
-	await expect(sheet).toContainText('estimated 0.8 gens or $0.041');
+	await expect(sheet).toContainText('estimated 0.8 gens or $0.044');
 	await expect(sheet).toContainText('estimated 3 additional gens');
 	await expect(sheet).toContainText('Existing body views are kept if a check still fails');
 	await action.click();

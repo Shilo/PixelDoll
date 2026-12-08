@@ -88,11 +88,11 @@ export function unifiedJointDraftKey(value: UnifiedJointDraft): string {
 	);
 }
 
-function editsOf(value: UnifiedJointDraft): JointEdits {
+export function editsOf(value: UnifiedJointDraft): JointEdits {
 	return value.kind === 'standing' ? value.draft.correction.edits : value.draft.edits;
 }
 
-function withEdits(value: UnifiedJointDraft, edits: JointEdits): UnifiedJointDraft {
+export function withEdits(value: UnifiedJointDraft, edits: JointEdits): UnifiedJointDraft {
 	if (value.kind === 'animation') return { kind: value.kind, draft: { ...value.draft, edits } };
 	const { kind, draft } = value;
 	return { kind, draft: { ...draft, correction: { ...draft.correction, edits } } };

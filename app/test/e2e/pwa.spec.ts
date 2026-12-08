@@ -1052,8 +1052,10 @@ test('update notices expire without hiding the menu action, survive interaction,
 	const server = await pwaServer(a);
 	try {
 		await openInstalled(page, server.url, a);
-		await page.clock.install();
-		await page.clock.pauseAt(new Date());
+		const start = Date.now();
+		await page.clock.install({ time: start });
+		// The browser clock runs between commands. Pause at a future time to avoid racing it.
+		await page.clock.pauseAt(start + 10_000);
 		server.deploy(b);
 		await discover(page, b);
 		const notice = page.locator('.bu-toast').filter({ hasText: 'Update to v8.9.2' });

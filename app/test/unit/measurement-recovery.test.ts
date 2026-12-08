@@ -35,6 +35,7 @@ import * as db from '../../src/lib/store/db.ts';
 import * as projects from '../../src/lib/store/project.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import * as itemRun from '../../src/lib/items/run.ts';
+import * as characterLink from '../../src/studio/pixelLabCharacterLink.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 afterEach(() => vi.restoreAllMocks());
@@ -399,10 +400,22 @@ async function fixture(
 	});
 	vi.spyOn(db, 'get').mockImplementation(async () => structuredClone(saved));
 	vi.spyOn(db, 'getBlob').mockImplementation(async (h) => blobs.get(h));
+	const publishedReceipts = new Map<string, unknown>();
 	const put = vi.spyOn(db, 'put').mockResolvedValue(undefined),
-		update = vi.spyOn(db, 'update').mockImplementation(async (_s, _id, fn) => {
-			saved = fn(structuredClone(saved)) as projects.StoredProject;
-		});
+		update = vi
+			.spyOn(db, 'update')
+			.mockImplementation(async (_s, _id, fn, ...options: unknown[]) => {
+				const previous = structuredClone(saved);
+				const preserve = options[1] as
+					| ((
+							previous: projects.StoredProject,
+							related: unknown[]
+					  ) => { key: string; record: unknown } | undefined)
+					| undefined;
+				const archived = preserve?.(previous, []);
+				saved = fn(previous) as projects.StoredProject;
+				if (archived) publishedReceipts.set(archived.key, archived.record);
+			});
 	return {
 		spec,
 		q,
@@ -417,6 +430,7 @@ async function fixture(
 		enqueue,
 		put,
 		update,
+		publishedReceipts,
 		bad: () => {
 			bad = true;
 		},
@@ -599,7 +613,7 @@ test('a rig change at the publication transaction preserves the current record w
 test('review is API-free and finds only exact cached raw-frame checks with honest estimates', async () => {
 	const f = await fixture(),
 		plan = await measurementRecoveryPlan('rig-recover', f.spec);
-	expect(plan).toMatchObject({ recordIds: f.lostIds.sort(), checks: 8, gens: 0.8, usd: 0.04104 });
+	expect(plan).toMatchObject({ recordIds: f.lostIds.sort(), checks: 8, gens: 0.8, usd: 0.044 });
 	expect(plan.rawHashes).toHaveLength(2);
 	expect(f.enqueue).not.toHaveBeenCalled();
 	expect(f.posts()).toBe(0);
@@ -2295,7 +2309,24 @@ test('a managed walk whose paid motion sent back a standing that is not ours res
 	expect(recovery.keep?.directions.map((view) => view.dir)).toEqual(['east', 'west']);
 	expect(warned.enqueue).not.toHaveBeenCalled();
 	// Keeping them publishes the dropped echo's evidence with each recovered clip.
-	await addMove('rig-recover', keepConsent(warned.spec, recovery.keep!));
+	const access = vi
+		.spyOn(characterLink, 'managedMoveAccess')
+		.mockRejectedValue(new Error('PixelLab is offline.'));
+	const originalKey = queue.key;
+	queue.key = 'synthetic-key';
+	const activityScope = 'paid:offline-keep';
+	try {
+		await addMove('rig-recover', { ...keepConsent(warned.spec, recovery.keep!), activityScope });
+	} finally {
+		queue.key = originalKey;
+	}
+	expect(access).not.toHaveBeenCalled();
+	expect(warned.enqueue).not.toHaveBeenCalled();
+	expect(warned.publishedReceipts.get(projects.keptMoveReceiptKey(activityScope))).toEqual({
+		characterId: 'rig-recover',
+		moveId: warned.spec.id,
+		reviewId: recovery.keep!.qaHash
+	});
 	const sources = warned.saved().manifest.rig.animations.find((a) => a.id === 'idle')!.sources!;
 	for (const dir of ['east', 'west'] as const)
 		expect(sources[dir]?.motionEcho?.maskIoU).toBeLessThan(1);

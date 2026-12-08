@@ -29,7 +29,7 @@ import {
 	type SubmitResponse,
 	type Usage
 } from './routes.ts';
-import { planCapacity, requestedSlots } from './capacity.ts';
+import { endpointLimit, planCapacity, requestedSlots } from './capacity.ts';
 import { PLAN_JOB_LIMITS, planRestriction, requestTier } from './plans.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { base64ToBytes, bytesToBase64, pngSize } from '../image/png.ts';
@@ -52,7 +52,8 @@ import {
 	requestCost,
 	restoreActivityRequest,
 	usageOf,
-	type ActivityContext
+	type ActivityContext,
+	type PaidEstimate
 } from './activity.ts';
 
 import { workspaceCopy } from '../store/workspace-mode.ts';
@@ -109,6 +110,7 @@ export interface JobRec {
 	title?: Message;
 	tag?: string;
 	activityScope?: string;
+	paidEstimate?: PaidEstimate;
 	method: Req['method'];
 	endpoint: string;
 	params: unknown; // request body; images replaced by {$blob: sha256}; never the key
@@ -139,9 +141,14 @@ export interface JobRec {
 	autoCanceledAttempts?: number[]; // known automatic pre-submit cancellation; only a distinct explicit attempt may reopen
 	gens: number; // reported charges only; with costUnknown they are a known part, never the whole cost
 	usd: number;
+	paidRefusal?: true; // provider response proves this automated POST did not start paid work
 	costUnknown?: true; // settled without a usage report for every job: the cost is unknown, never $0
 	saving?: true; // snapshot only: finished in this tab, its result is still being stored (shown in progress, no Stop)
 }
+
+/** The request may have reached PixelLab, so a POST may already be charged. */
+export const wasRequested = (r: JobRec) =>
+	r.attempts > 0 && r.requestStarted !== false && !/nothing was sent/i.test(r.error ?? '');
 
 export const canReuseActivity = (
 	record: Pick<JobRec, 'state' | 'activityScope' | 'boundActivity'>,
@@ -511,6 +518,67 @@ class ResultNotStored extends Error {
 	}
 }
 
+const paidScopes = new Map<
+	string,
+	{
+		approved: () => boolean;
+		verify?: () => Promise<boolean>;
+		estimate?: PaidEstimate;
+		postCount: number;
+		submissionsStopped: boolean;
+		reused: boolean;
+	}
+>();
+
+function paidPostScope(method: JobRec['method'], scope?: string) {
+	return method === 'POST' && scope?.startsWith('paid:') ? scope : undefined;
+}
+
+/** Automation approvals live in the current renderer. Restoring a ledger can poll its jobs but cannot buy more work. */
+export function authorizePaidScope(
+	scope: string,
+	approved: () => boolean,
+	verify?: () => Promise<boolean>,
+	estimate?: PaidEstimate
+) {
+	if (!scope.startsWith('paid:') || paidScopes.has(scope))
+		throw new Error('This spending approval is unavailable.');
+	const approval = {
+		approved: (): boolean => !approval.submissionsStopped && approved(),
+		verify,
+		estimate,
+		postCount: 0,
+		submissionsStopped: false,
+		reused: false
+	};
+	paidScopes.set(scope, approval);
+	return (): {
+		postInvoked: boolean;
+		postCount: number;
+		canceledBeforeSubmit?: true;
+		remainingSubmissionsStopped?: true;
+	} => {
+		if (paidScopes.get(scope) === approval) paidScopes.delete(scope);
+		return {
+			postInvoked: approval.postCount > 0,
+			postCount: approval.postCount,
+			...(approval.submissionsStopped &&
+				(approval.postCount
+					? { remainingSubmissionsStopped: true as const }
+					: { canceledBeforeSubmit: true as const }))
+		};
+	};
+}
+
+/** The scheduler checks this fence in the same turn in which it starts counting a POST. */
+export function stopPaidScopeSubmissions(scope: string) {
+	const approval = paidScopes.get(scope);
+	if (!approval) return 'inactive';
+	if (!approval.postCount && approval.reused) return 'reused';
+	approval.submissionsStopped = true;
+	return approval.postCount ? 'remaining' : 'canceled';
+}
+
 export class Queue {
 	private recs = new Map<string, JobRec>();
 	private persisting = new Set<string>(); // first ledger write must commit before the scheduler may send
@@ -813,6 +881,14 @@ export class Queue {
 	}
 	/** Resolves with the record once it is finished (done, failed, canceled or lost). */
 	settled(id: string, signal?: AbortSignal): Promise<JobRec> {
+		return this.waitForStoredRecord(id, (record) => !live(record), signal);
+	}
+
+	private waitForStoredRecord(
+		id: string,
+		ready: (record: JobRec) => boolean,
+		signal?: AbortSignal
+	): Promise<JobRec> {
 		return new Promise((res, reject) => {
 			signal?.throwIfAborted();
 			let done = false;
@@ -824,7 +900,7 @@ export class Queue {
 			const un = this.subscribe((s) => {
 				const r = s.jobs.find((j) => j.id === id);
 				// Only a stored outcome counts: a dependent step never advances on a result that reload would not see.
-				if (!done && r && !live(r) && !this.unsaved(id)) {
+				if (!done && r && !this.unsaved(id) && ready(r)) {
 					done = true;
 					signal?.removeEventListener('abort', abort);
 					res(r);
@@ -1096,13 +1172,10 @@ export class Queue {
 		for (const rec of this.recs.values()) {
 			if (
 				(selected.has(rec.id) || (activityScope && rec.activityScope === activityScope)) &&
-				this.wasRequested(rec)
+				wasRequested(rec)
 			)
 				await this.restoreActivity(rec);
 		}
-	}
-	private wasRequested(r: JobRec) {
-		return r.attempts > 0 && r.requestStarted !== false && !/nothing was sent/i.test(r.error ?? '');
 	}
 	/** This tab's explicit Stop failed to save and the stored row is only an automatic cancel: keep the Stop (and its failed
 	 *  write) so its Try again can replace the cancel, which could otherwise be reopened later. */
@@ -1245,7 +1318,7 @@ export class Queue {
 		// Reattach known remote jobs before polling, so reported usage belongs to their original paid submission.
 		if (this.deps.api === realApi)
 			for (const r of [...this.recs.values()]
-				.filter((r) => this.wasRequested(r))
+				.filter((r) => wasRequested(r))
 				.sort((a, b) => a.createdAt - b.createdAt)
 				.slice(-200))
 				await this.restoreActivity(r);
@@ -1286,7 +1359,7 @@ export class Queue {
 		const current = this.recs.get(r.id) ?? r;
 		// The live client records this request next. Only restore interrupted submissions after load marks them lost.
 		if (current.state === 'submitting') return;
-		if (!this.wasRequested(current)) return;
+		if (!wasRequested(current)) return;
 		restoreActivityRequest({
 			queueId: current.id,
 			queueTag: current.tag,
@@ -1617,6 +1690,26 @@ export class Queue {
 				throw new Error('Queue disconnected. Reload PixelDoll before starting more work.');
 		};
 		assertConnected();
+		const paid = paidPostScope(req.method, meta.activityScope);
+		const assertPaidAdmission = () => {
+			if (paid && !paidScopes.get(paid)?.approved())
+				throw new Error('The spending approval ended. No request was made.');
+		};
+		const assertPaidReusable = (r: JobRec) => {
+			if (paid && live(r) && !r.jobs.length && r.activityScope !== meta.activityScope)
+				throw new Error('A matching request is already pending under another approval.');
+		};
+		const claimPaidReuse = (record: JobRec) => {
+			const approval = paid ? paidScopes.get(paid) : undefined;
+			if (approval?.submissionsStopped && !approval.postCount)
+				throw new Error('The AI app canceled this operation.');
+			// Restored flows can read prior work without a live budget. A live operation that
+			// already consumed a result cannot promise that no work will be saved.
+			if (approval && !(record.activityScope === paid && queuedWithoutJobs(record)))
+				approval.reused = true;
+		};
+		const stopIfExplicitlyCanceled = (record: JobRec) =>
+			paid && paidScopes.get(paid)?.submissionsStopped ? this.cancel(record.id, true) : undefined;
 		if (meta.quotedEstimate && (req.method !== 'POST' || req.path !== '/estimate-skeleton'))
 			throw new Error('Quoted joint checks can only estimate a skeleton.');
 		const projectPurchase = meta.tag === 'studio-state' || meta.tag === 'studio-item-variations';
@@ -1705,8 +1798,10 @@ export class Queue {
 		// Retries and repeats of one request share its hash. Prefer useful newer work before considering an old failure.
 		const active = matches.find(live);
 		if (active) {
+			assertPaidReusable(active);
 			if (active.submitCredential !== undefined || meta.standingReview)
 				await assertReusable(active);
+			claimPaidReuse(active);
 			this.observeScope(active.id, meta.signal, meta.attempt);
 			if (this.pollSubmitted(active)) {
 				await this.save(active);
@@ -1719,12 +1814,18 @@ export class Queue {
 			return active;
 		}
 		const done = matches.find((r) => r.state === 'done');
-		if (done && (seeded || meta.cache || resumeSafe)) return this.stored(done);
+		if (done && (seeded || meta.cache || resumeSafe)) {
+			claimPaidReuse(done);
+			return this.stored(done);
+		}
 		let retryOf: string | undefined;
 		if (meta.estimateRetry) {
 			// Deterministic record identity also prevents two follower tabs from creating two retries for one consent.
 			const previous = matches.find((r) => r.estimateRecovery?.id === meta.estimateRetry!.id);
-			if (previous) return this.stored(previous); // including another unknown outcome: reload never grants a second submission
+			if (previous) {
+				claimPaidReuse(previous);
+				return this.stored(previous); // including another unknown outcome: reload never grants a second submission
+			}
 			const source = matches.find((r) => meta.estimateRetry!.recordIds.includes(r.id));
 			if (source) {
 				if (!retryableEstimate(source) || matches[0]?.id !== source.id)
@@ -1734,13 +1835,18 @@ export class Queue {
 		}
 		if (resumeSafe && !retryOf) {
 			const terminal = matches.find((r) => !canReopenQueuedCancellation(r, meta.attempt));
-			if (terminal) return this.stored(terminal);
+			if (terminal) {
+				claimPaidReuse(terminal);
+				return this.stored(terminal);
+			}
 		}
+		assertPaidAdmission();
 		const now = this.deps.now();
 		const submitCredential =
 			bindSubmit && key
 				? (meta.approvedCredential ?? (await captureSubmitCredential(key)))
 				: undefined;
+		const paidEstimate = paid ? paidScopes.get(paid)?.estimate : undefined;
 		const rec: JobRec = {
 			id: meta.estimateRetry
 				? `estimate-recovery-${await sha256(retryOf ?? requestHash)}`
@@ -1752,6 +1858,7 @@ export class Queue {
 			...(meta.title ? { title: meta.title } : {}),
 			tag: meta.tag,
 			activityScope: meta.activityScope,
+			...(paidEstimate && { paidEstimate }),
 			minimumTier: meta.minimumTier,
 			method: req.method,
 			endpoint: req.path,
@@ -1782,6 +1889,7 @@ export class Queue {
 				records = records.filter((r) => this.ownsRecord(r));
 				assertAdmission(); // scope/session changes before the transaction inserts must leave no queued orphan
 				if (projectAdmission) {
+					assertPaidAdmission();
 					if (!rec.submitCredential) throw reconnect();
 					inserted = true;
 					return undefined;
@@ -1792,6 +1900,7 @@ export class Queue {
 					.sort((a, b) => b.createdAt - a.createdAt);
 				const useful = current.find(live) ?? current.find((r) => r.state === 'done');
 				if (useful) return useful;
+				assertPaidAdmission();
 				if (meta.quotedEstimate || (exactEstimate && !meta.estimateRetry)) {
 					if (meta.quotedEstimate?.reuseOnly) meta.quotedEstimate.changed();
 					const terminal = current.find(
@@ -1827,8 +1936,10 @@ export class Queue {
 				claimed.state === 'done' && owned?.state === 'queued' && !this.busy.has(owned.id)
 					? claimed
 					: (owned ?? claimed);
+			if (!inserted) assertPaidReusable(result);
 			if (!inserted && (result.submitCredential !== undefined || meta.standingReview))
 				await assertReusable(result);
+			if (!inserted) claimPaidReuse(result);
 			if (owned !== result) this.recs.set(claimed.id, result);
 			this.observeScope(result.id, meta.signal, meta.attempt);
 			try {
@@ -1848,9 +1959,12 @@ export class Queue {
 			}
 			this.chan?.postMessage({ rec: result.id } satisfies Msg);
 			this.emit();
+			const stopping = inserted && stopIfExplicitlyCanceled(result);
+			if (stopping) await stopping;
 			return result;
 		}
 		assertAdmission();
+		assertPaidAdmission();
 		if (bindSubmit && !rec.submitCredential) throw reconnect();
 		this.persisting.add(rec.id);
 		this.recs.set(rec.id, rec);
@@ -1864,6 +1978,8 @@ export class Queue {
 		} finally {
 			this.persisting.delete(rec.id);
 		}
+		const stopping = stopIfExplicitlyCanceled(rec);
+		if (stopping) await stopping;
 		return rec;
 	}
 
@@ -2080,6 +2196,9 @@ export class Queue {
 			now >= this.capacityRetryAt
 		) {
 			let active = this.activeSlots();
+			const sending = new Map<string, number>();
+			for (const r of this.recs.values())
+				if (r.state === 'submitting') sending.set(r.endpoint, (sending.get(r.endpoint) ?? 0) + 1);
 			const key = this.key;
 			const revision = this.keyRevision;
 			for (const r of [...this.recs.values()].sort((a, b) => a.createdAt - b.createdAt)) {
@@ -2117,6 +2236,9 @@ export class Queue {
 				const slots = requestedSlots(r.endpoint, r.params);
 				// A request needing more slots than the plan allows runs alone; the server is the final authority on acceptance.
 				if (active && active + slots > this.concurrency) continue;
+				const endpointSending = sending.get(r.endpoint) ?? 0;
+				if (endpointSending >= endpointLimit(r.endpoint)) continue;
+				sending.set(r.endpoint, endpointSending + 1);
 				active += slots;
 				const probe = this.throttled ? {} : null;
 				if (probe) this.capacityProbe = probe;
@@ -2235,6 +2357,7 @@ export class Queue {
 				throw e;
 			}
 		};
+		const paid = paidPostScope(r.method, r.activityScope);
 		try {
 			const body = await mapDeep(r.params, (o) => {
 				// inside the try: a missing input fails the record, never sticks it in `submitting`
@@ -2265,6 +2388,10 @@ export class Queue {
 				this.submitScopes.delete(r.id);
 				await this.save(r);
 			};
+			if (paid && !paidScopes.get(paid)?.approved()) {
+				await cancelBeforeSend();
+				return;
+			}
 			if (canceled()) {
 				await cancelBeforeSend();
 				return;
@@ -2320,6 +2447,11 @@ export class Queue {
 			// The final ledger save can yield to an editor publication. Recheck before invoking HTTP.
 			const standingMatches =
 				standingReview === undefined || (await checkStandingReview(standingReview));
+			const verify = paid ? paidScopes.get(paid)?.verify : undefined;
+			if (verify && !(await verify())) {
+				await cancelBeforeSend();
+				return;
+			}
 			if (canceled()) {
 				await cancelBeforeSend();
 				return;
@@ -2332,6 +2464,16 @@ export class Queue {
 			}
 			// Once invoked, HTTP may have left the browser. Scope cancellation never aborts it or changes uncertainty handling.
 			r.submittedAt = this.deps.now();
+			if (paid) {
+				const approval = paidScopes.get(paid);
+				if (!approval?.approved()) {
+					delete r.submittedAt;
+					await cancelBeforeSend();
+					return;
+				}
+				// A missing or refused response cannot justify refunding a POST we invoked; only a capacity requeue can (below).
+				approval.postCount++;
+			}
 			const response = this.deps.api<SubmitResponse>(
 				key,
 				r.method,
@@ -2387,6 +2529,18 @@ export class Queue {
 				r.error = `PixelLab returned job evidence with an error (${err.message}). The request may have run and been charged; not resent.`;
 				this.finish(r, 'lost'); // unknown cost unless the error body reported usage
 			} else if (
+				paid &&
+				paidRequestRejected(r.endpoint, err.status, err.body) &&
+				(err.kind !== 'retry' || r.tag === 'studio-state')
+			) {
+				// 401 and 402 wait for the user. A capacity refusal (429 or no jobs started) falls through to the capacity
+				// requeue below, like Studio work.
+				r.paidRefusal = true;
+				if (currentCredential && (err.kind === 'auth' || err.kind === 'credits'))
+					this.paused = err.kind;
+				r.state = 'failed';
+				r.finishedAt = this.deps.now();
+			} else if (
 				err.kind === 'retry' &&
 				r.tag !== 'studio-state' &&
 				(r.method !== 'POST' || paidRequestRejected(r.endpoint, err.status, err.body))
@@ -2440,6 +2594,11 @@ export class Queue {
 				r.state === 'queued' &&
 				(r.method !== 'POST' || paidRequestRejected(r.endpoint, err.status, err.body))
 			) {
+				// Sending it again inside the same approval is not a paid resend: PixelLab refused this POST before starting
+				// any job (docs/research/pixellab/pixellab_current_capabilities_2026-10.md: 429 is the concurrency limit), so
+				// nothing was charged. The refused POST leaves the scope's count so settlement matches the POSTs it can see.
+				const approval = paid && r.submittedAt !== undefined ? paidScopes.get(paid) : undefined;
+				if (approval && approval.postCount > 0) approval.postCount--;
 				r.requestStarted = false;
 				delete r.submittedAt;
 			}
@@ -2687,6 +2846,53 @@ export class Queue {
 	}
 
 	// ---- user actions ----
+	/** Confirm a stop already fenced by stopPaidScopeSubmissions, including after its approval closes. */
+	async cancelQueuedPaidScope(scope: string, stop: 'canceled' | 'remaining', signal?: AbortSignal) {
+		const late = stop === 'remaining';
+		const records = [...this.recs.values()].filter(
+			(record) =>
+				record.activityScope === scope &&
+				!this.persisting.has(record.id) &&
+				(!late || (record.method === 'POST' && record.submittedAt == null && !record.jobs.length))
+		);
+		await Promise.all(
+			records.map(async (record) => {
+				if (queuedWithoutJobs(record)) await this.cancel(record.id, true);
+				else if (
+					record.state === 'canceled' &&
+					!record.requestStarted &&
+					!record.jobs.length &&
+					this.failedConditionalWrite(record.id)
+				) {
+					const stored = await this.saveIf(record, queuedWithoutJobs);
+					if (stored) {
+						this.recs.set(stored.id, stored);
+						this.emit();
+					}
+				}
+				// A scheduler write can still be replacing the durable pre-POST marker.
+				// Confirm cancellation only after the ledger can survive a reload.
+				if (this.recs.get(record.id)?.state === 'submitting' || this.unsaved(record.id)) {
+					const stored = await this.waitForStoredRecord(
+						record.id,
+						(current) => current.state !== 'submitting' || current.submittedAt != null,
+						signal
+					);
+					// The scheduler may have returned a pre-POST record to the queue while paused.
+					if (queuedWithoutJobs(stored) && stored.submittedAt == null)
+						await this.cancel(record.id, true);
+				}
+			})
+		);
+	}
+
+	private failedConditionalWrite(id: string) {
+		const write = this.writes.get(id);
+		// A scheduler cancellation may still have a persisted submitting row.
+		// Leave its plain write and automatic retry in charge of that transition.
+		return !!write?.failed && !write.pending && !write.retry;
+	}
+
 	async cancel(id: string, queuedOnly = false) {
 		if (this.reloading)
 			await this.reloading.catch(() => {
@@ -2816,9 +3022,30 @@ export class Queue {
 	async clearFinished(keep: (r: JobRec) => boolean): Promise<number> {
 		if (this.role === 'follower') return 0; // the leader owns the ledger
 		let n = 0;
+		const reconciled = new Map<string, boolean>();
 		try {
 			for (const r of [...this.recs.values()])
 				if (!live(r) && !this.unsaved(r.id) && !keep(r)) {
+					const scope = paidPostScope(r.method, r.activityScope);
+					if (scope) {
+						if (!reconciled.has(scope)) {
+							const jobs = [...this.recs.values()].filter((job) => job.activityScope === scope);
+							let saved = false;
+							if (jobs.every((job) => !live(job) && !this.unsaved(job.id))) {
+								const paid = await import('../../studio/automation/paid/index.ts').catch(
+									(error: unknown) => {
+										console.warn(
+											'PixelDoll kept paid Activity while AI app tools were unavailable.',
+											error
+										);
+									}
+								);
+								if (paid) saved = await paid.reconcilePaidActivity(scope, jobs);
+							}
+							reconciled.set(scope, saved);
+						}
+						if (!reconciled.get(scope)) continue;
+					}
 					await this.deps.del(r.id); // a failed delete stays listed and fails Clear finished, instead of returning on reload
 					this.recs.delete(r.id);
 					n++;

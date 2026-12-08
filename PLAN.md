@@ -103,7 +103,8 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 - D8 (2026-10-21, user): Allowed models only — characters `create-character-v3` (Pro Flash alternative); animations
   `v3`, `pixminimax`, `skeleton-v3`; skeleton `estimate-skeleton` + v3. Pro is for editing only (`edit-animation-v2`,
   `inpaint-v3`, …), never for creating from scratch. Banned: `template`/`pro` animation modes, `create-character-pro`,
-  4/8-direction standard routes, legacy `animate-with-skeleton`, `edit-images-v2` for automatic layers. Amended by D28–D30.
+  4/8-direction standard routes, legacy `animate-with-skeleton`, `edit-images-v2` for automatic layers. Amended by D28–D30;
+  superseded by D35.
 - D9 (2026-10-21, user): UI look A only (no pixel fonts/icons), dark by default with a persisted light switch, Lucide
   icons, system font. Theming + "Paper" theme deferred.
 - D10 (2026-10-21): Shirt/shorts regions are kept color-disjoint by a 1/255 blue-channel parity nudge (invisible); upgrade
@@ -222,6 +223,8 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
   refresh tokens only in transit); refresh tokens persist on the device only, and files go browser to provider
   directly. Everything else stays client-side. When it ships, update the "no backend" statements in PRODUCT.md,
   README.md and docs/architecture.md. Rationale and limits: docs/research/2026-11-22-storage-sync/README.md.
+- D35 (2026-12-07, user): supersedes D8. The allowed-model list only guided setting up the core pipeline; any PixelLab
+  endpoint may now be called, checked against docs/research/pixellab/ first. Paid-call rules (consent, no auto-resend) still apply.
 
 ## Progressive equipment generation (2026-11-03)
 

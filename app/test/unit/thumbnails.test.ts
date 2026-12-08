@@ -79,7 +79,7 @@ test('a complete listing drops the thumbnails of characters no longer listed', (
 		frame,
 		body: frame,
 		bodySize: null,
-		facts: { frame: '', counts: [] }
+		facts: { frame: '', counts: [], totals: { directions: 0, states: 0, moves: 0, items: 0 } }
 	};
 	stills.set('rig-kept', still);
 	stills.set('rig-deleted', still);

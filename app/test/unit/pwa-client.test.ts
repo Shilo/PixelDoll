@@ -1,4 +1,5 @@
 import { get } from 'svelte/store';
+import { createHash, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -49,12 +50,16 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-async function setup() {
+async function setup({
+	desktop = false,
+	build = current,
+	keepOldController = false
+}: { desktop?: boolean; build?: Release; keepOldController?: boolean } = {}) {
 	vi.resetModules();
 	vi.useFakeTimers();
 	vi.stubEnv('PROD', true);
 	vi.stubEnv('BASE_URL', './');
-	vi.stubGlobal('__APP_BUILD__', current.build);
+	vi.stubGlobal('__APP_BUILD__', build.build);
 	let published: Release = next;
 	const listeners = new Map<string, Set<EventListener>>();
 	const addEventListener = (type: string, listener: EventListener) => {
@@ -65,6 +70,7 @@ async function setup() {
 		listeners.get(type)?.delete(listener);
 	};
 	const reload = vi.fn();
+	const replace = vi.fn();
 	const messageHolds = new Map<string, Promise<void>>();
 	const messages: string[] = [];
 	let activate = () => {};
@@ -73,14 +79,16 @@ async function setup() {
 		state: 'activated',
 		postMessage: (message: { type: string; build?: string }, ports: Port[]) => {
 			messages.push(message.type);
-			if (message.type === 'CACHE_LOCALE') return;
+			if (!ports?.length) return;
 			const value = release;
 			if (message.type === 'ACTIVATE') activate();
 			const send = () =>
 				ports[0]!.postMessage(
 					message.type === 'GET_RELEASE'
 						? value
-						: { ...value, ready: message.build === value.build }
+						: message.type === 'WARM_DESKTOP'
+							? { warmed: 1 }
+							: { ...value, ready: message.build === value.build }
 				);
 			const held =
 				messageHolds.get(value.build + ':' + message.type) ?? messageHolds.get(message.type);
@@ -90,13 +98,13 @@ async function setup() {
 		addEventListener: vi.fn(),
 		removeEventListener: vi.fn()
 	});
-	const active = worker(current);
+	const active = worker(build);
 	const waiting = worker(next);
 	const update = vi.fn(async () => {});
 	const registration = {
 		scope,
 		active,
-		waiting: waiting as typeof waiting | null,
+		waiting: build === next ? null : waiting,
 		installing: null,
 		update,
 		addEventListener: vi.fn(),
@@ -112,7 +120,7 @@ async function setup() {
 	activate = () => {
 		if (registration.waiting) {
 			registration.active = registration.waiting;
-			serviceWorker.controller = registration.waiting;
+			if (!keepOldController) serviceWorker.controller = registration.waiting;
 		}
 	};
 	const { getRegistration, register } = serviceWorker;
@@ -127,6 +135,9 @@ async function setup() {
 	});
 	const window = {
 		isSecureContext: true,
+		...(desktop
+			? { __TAURI__: { core: { invoke: async () => ({ rendererGeneration: '1' }) } } }
+			: {}),
 		top: undefined as unknown,
 		addEventListener,
 		removeEventListener,
@@ -155,7 +166,7 @@ async function setup() {
 	vi.stubGlobal('removeEventListener', removeEventListener);
 	vi.stubGlobal('matchMedia', matchMedia);
 	vi.stubGlobal('MessageChannel', Channel);
-	vi.stubGlobal('location', { reload });
+	vi.stubGlobal('location', { reload, replace });
 	vi.stubGlobal('fetch', fetch);
 	const client = await import('../../src/lib/pwa.ts');
 	const reloadStates: boolean[] = [];
@@ -170,6 +181,7 @@ async function setup() {
 		serviceWorker,
 		update,
 		reload,
+		replace,
 		messages,
 		holdMessage: (type: string, held: Promise<void>, build?: string) => {
 			messageHolds.set(build ? build + ':' + type : type, held);
@@ -195,6 +207,86 @@ async function setup() {
 /** Flush browser-message and fetch/json promises without advancing the bounded waits. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const never = () => new Promise<never>(() => {});
+
+it('retries an incomplete tool warm for the new page without holding the worker lifecycle', async () => {
+	const asset = (path: string) => ({
+		path,
+		hash: createHash('sha256').update(path).digest('hex')
+	});
+	const unavailable = asset('assets/tool-one.js');
+	const available = asset('assets/tool-two.js');
+	const files = new Map<string, Response>();
+	let resolveFirstFetch!: (response: Response) => void;
+	const firstFetch = new Promise<Response>((resolve) => {
+		resolveFirstFetch = resolve;
+	});
+	let unavailableRequests = 0;
+	const fetchAsset = vi.fn(async (url: string) => {
+		const path = url.slice(scope.length);
+		if (path === unavailable.path && ++unavailableRequests < 3)
+			return unavailableRequests === 1 ? firstFetch : new Response(null, { status: 404 });
+		return new Response(path);
+	});
+	type WorkerMessageEvent = {
+		data: { type: string; build: string; clientBuild: string };
+		ports: { postMessage: (value: unknown) => void }[];
+		waitUntil: () => void;
+	};
+	let receiveMessage!: (event: WorkerMessageEvent) => void;
+	const warn = vi.fn();
+	const source = readFileSync(new URL('../../pwa-worker.js', import.meta.url), 'utf8');
+	runInNewContext(
+		`const RELEASE = ${JSON.stringify(next)}; const FILES = [];
+		 const DESKTOP_FILES = ${JSON.stringify([unavailable, available])};\n${source}`,
+		{
+			self: {
+				registration: { scope },
+				addEventListener(type: string, handler: typeof receiveMessage) {
+					if (type === 'message') receiveMessage = handler;
+				}
+			},
+			caches: {
+				async open() {
+					return {
+						match: async (url: string) => files.get(url)?.clone(),
+						put: async (url: string, response: Response) => files.set(url, response)
+					};
+				}
+			},
+			crypto: webcrypto,
+			fetch: fetchAsset,
+			console: { warn },
+			URL,
+			Response,
+			AbortController,
+			setTimeout,
+			clearTimeout
+		}
+	);
+	const waitUntil = vi.fn();
+	const warm = (clientBuild: string) =>
+		new Promise((resolve) =>
+			receiveMessage({
+				data: { type: 'WARM_DESKTOP', build: next.build, clientBuild },
+				ports: [{ postMessage: resolve }],
+				waitUntil
+			})
+		);
+	const first = warm(current.build);
+	const retry = warm(next.build);
+	expect(waitUntil).not.toHaveBeenCalled();
+	resolveFirstFetch(new Response('wrong bytes'));
+	expect(await first).toEqual({ warmed: 1 });
+	expect(await retry).toEqual({ warmed: 2 });
+	expect(warn).toHaveBeenCalledOnce();
+	expect(fetchAsset.mock.calls.map(([url]) => url)).toEqual([
+		scope + unavailable.path,
+		scope + unavailable.path,
+		scope + available.path,
+		scope + unavailable.path
+	]);
+	expect(await files.get(scope + unavailable.path)?.text()).toBe(unavailable.path);
+});
 
 describe('PWA update schedule', () => {
 	const hour = 3_600_000;
@@ -583,8 +675,11 @@ describe('PWA deployment discovery remains independent of browser worker stalls'
 });
 
 describe('automatic startup updates revalidate asynchronous work', () => {
-	async function readyStartup(configure?: (app: Awaited<ReturnType<typeof setup>>) => void) {
-		const app = await setup();
+	async function readyStartup(
+		configure?: (app: Awaited<ReturnType<typeof setup>>) => void,
+		options?: Parameters<typeof setup>[0]
+	) {
+		const app = await setup(options);
 		configure?.(app);
 		app.start();
 		await settle();
@@ -624,6 +719,61 @@ describe('automatic startup updates revalidate asynchronous work', () => {
 		} finally {
 			app.stop();
 		}
+	});
+
+	it('uses a fresh hosted Desktop navigation with a stale document controller', async () => {
+		const app = await readyStartup(undefined, { desktop: true, keepOldController: true });
+		try {
+			await app.client.applyUpdate(async () => {}, app.automatic);
+			expect(app.serviceWorker.controller).not.toBe(app.registration.active);
+			expect(app.beforeReload).toHaveBeenCalledOnce();
+			expect(app.replace).toHaveBeenCalledExactlyOnceWith(scope);
+			expect(app.reload).not.toHaveBeenCalled();
+		} finally {
+			app.stop();
+		}
+	});
+
+	it.each(['stalls', 'fails'])(
+		'updates the website when optional Desktop warming %s',
+		async (warm) => {
+			const app = await readyStartup(
+				(app) => {
+					if (warm === 'stalls') app.holdMessage('WARM_DESKTOP', never());
+					else {
+						const worker = app.registration.waiting!;
+						const postMessage = worker.postMessage;
+						worker.postMessage = (message, ports) => {
+							if (message.type === 'WARM_DESKTOP') {
+								ports?.[0]?.postMessage({ error: 'Optional tool unavailable' });
+								return;
+							}
+							postMessage(message, ports);
+						};
+					}
+				},
+				{ desktop: true }
+			);
+			try {
+				expect(get(app.client.pwa)).toMatchObject({ ready: true, stagingFailed: false, error: '' });
+				await app.client.applyUpdate(async () => {}, app.automatic);
+				expect(app.messages).toContain('ACTIVATE');
+				expect(app.replace).toHaveBeenCalledOnce();
+			} finally {
+				app.stop();
+			}
+		}
+	);
+
+	it('warms the newly opened Desktop release in the background once per page', async () => {
+		const app = await setup({ desktop: true, build: next });
+		app.holdMessage('WARM_DESKTOP', never());
+		app.start();
+		await settle();
+		expect(get(app.client.pwa)).toMatchObject({ offlineReady: true, checking: false, error: '' });
+		expect(app.messages.filter((type) => type === 'WARM_DESKTOP')).toHaveLength(1);
+		await app.client.checkForUpdate();
+		expect(app.messages.filter((type) => type === 'WARM_DESKTOP')).toHaveLength(1);
 	});
 
 	it('applies an already-ready automatic target while the background browser update check remains stalled', async () => {
