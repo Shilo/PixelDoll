@@ -31,11 +31,9 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
     ipc::platform::install_lease(exclusive)
 }
 
-/// Versions of the desktop webview's dispatcher commands and payloads. Frozen at 2 (the tool array) through 3 (the
-/// registration object): new behavior goes through renderer features, so a shell never stops working because the site
-/// changed. The range stays only as an emergency brake.
+/// The version of the desktop webview's dispatcher commands and payloads. Frozen: new behavior goes through renderer
+/// features, so a shell never stops working because the site changed. The number stays only as an emergency brake.
 pub const RENDERER_ABI: u32 = 3;
-pub const RENDERER_ABI_MIN: u32 = 2;
 
 /// What this shell can do beyond the frozen ABI, as the page reads it from `desktop_build`. A tool whose policy
 /// `requires` a feature missing here is refused, so a restriction a newer site adds fails closed on this shell.

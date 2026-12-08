@@ -17,7 +17,7 @@ use tokio::{
 };
 
 use crate::{
-    BridgeError, RENDERER_ABI, RENDERER_ABI_MIN,
+    BridgeError, RENDERER_ABI,
     ipc::{
         self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, LONGEST_CALL_TIMEOUT, MAX_CALL_TIMEOUT,
         REPLY_LIMIT, REQUEST_LIMIT, RemoteError, Request, Response, STANDARD_CALL_TIMEOUT,
@@ -467,7 +467,7 @@ impl Broker {
         abi: u32,
         catalog: Option<Value>,
     ) -> Result<(), BridgeError> {
-        if !(RENDERER_ABI_MIN..=RENDERER_ABI).contains(&abi) {
+        if abi != RENDERER_ABI {
             return Err(BridgeError::Incompatible);
         }
         let catalog = catalog
@@ -1045,11 +1045,6 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     // Bound the raw definitions as well as the MCP response, including fields
     // the SDK drops when decoding web-only annotations.
     ipc::encode(&value, CATALOG_LIMIT)?;
-    // An ABI 2 page registers the bare tool array.
-    let value = match value {
-        Value::Array(tools) => serde_json::json!({ "tools": tools }),
-        value => value,
-    };
     let Registration {
         tools: definitions,
         instructions,
@@ -2673,8 +2668,8 @@ mod tests {
             catalog_packet(RENDERER_ABI, json!({ "profiles": table })),
             Err(BridgeError::InvalidMessage)
         ));
-        // An ABI 2 page registers the bare array: its tools, no table and no instructions.
-        let bare = catalog_packet(RENDERER_ABI_MIN, tools.clone()).unwrap();
+        // A registration with only tools: no table and no instructions.
+        let bare = catalog_packet(RENDERER_ABI, json!({ "tools": tools })).unwrap();
         assert_eq!(
             bare.profiles,
             ProfileTable {
@@ -3525,7 +3520,7 @@ mod tests {
             .renderer_ready(0, RENDERER_ABI, Some(definitions.clone()))
             .unwrap();
         assert!(matches!(
-            broker.renderer_ready(0, RENDERER_ABI_MIN - 1, None),
+            broker.renderer_ready(0, RENDERER_ABI - 1, None),
             Err(BridgeError::Incompatible)
         ));
 

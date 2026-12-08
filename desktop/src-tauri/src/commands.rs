@@ -1,5 +1,5 @@
 use pixeldoll_mcp::{
-    BridgeError, Broker, Call, RENDERER_ABI, RENDERER_ABI_MIN, RENDERER_FEATURES,
+    BridgeError, Broker, Call, RENDERER_ABI, RENDERER_FEATURES,
 };
 use pixeldoll_registration::{Registration, Status};
 use serde_json::Value;
@@ -48,7 +48,7 @@ pub fn desktop_build(app: AppHandle) -> Value {
     serde_json::json!({
         "version": app.package_info().version.to_string(),
         "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
-        "rendererAbiMin": RENDERER_ABI_MIN,
+        "rendererAbiMin": RENDERER_ABI,
         "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
