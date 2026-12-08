@@ -11701,7 +11701,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await page.getByRole('button', { name: viewName, exact: true }).click();
 		await expect(playback).toHaveCount(0);
 		await expect(tryOnHidden).toHaveCount(0);
-		await expect(page.locator('.world-notes')).toContainText(`Trying on ${batchName} 3`);
+		await expect(
+			page.locator('.live-toast', { hasText: `Trying on ${batchName} 3` })
+		).toBeVisible();
 		await expect(second).toHaveAttribute('aria-pressed', 'true');
 		await expect.poll(() => showsColor(blue)).toBe(true);
 		await expect.poll(() => showsColor(equipmentColor)).toBe(true);
