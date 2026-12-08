@@ -584,3 +584,12 @@ Kept anyway: the one-call start. Before it, a start without an ID was refused, w
 The Automatic option in Settings now names its choice ("Automatic (all tools)" or "Automatic (fewer tools)") once the AI app has listed tools. No findings.
 
 Follow-up `b96653b3b`: H1 and the three nits are fixed in the docs, the code comment and the test. The lead is on the Later card for dry runs, with the Haiku check named. Closed.
+
+### CI on the branch (`0d3481d2f`, `d4e2a59b2`)
+
+After the loop closed I checked CI and found the `build` job red on about 25 runs in a row, since before this review: one unit test file timed out in every run. I had accepted the done line on a local test report without checking CI. That was my miss.
+
+- Cause 1, a real defect: accepting a Move waited its default 5 seconds for work that a stopped rig setup never finishes, then refused. The test did that twice, which is 10 seconds against a 10 second limit. The fix skips the wait when the stopped setup is the reason, so the refusal is immediate. The timeout was not raised.
+- Cause 2: the browser smoke test had never run, because the unit tests failed before it. It was out of date with the batch changes and is updated with no assertion dropped.
+
+Read: both diffs and the CI run. Run 47996141883 at `d4e2a59b2` is green: build and all 16 end-to-end shards. Closed.
