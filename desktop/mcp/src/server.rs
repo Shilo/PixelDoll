@@ -34,7 +34,10 @@ use crate::{
     stdio::Stdio,
 };
 
-const MAX_STDIO_LINE: usize = 128 * 1024;
+/// Larger than the bridge's request limit on purpose: the SDK drops a longer line without a reply, so a request that
+/// is too large must reach the broker's readable refusal first.
+const MAX_STDIO_LINE: usize = 4 * 1024 * 1024;
+const _: () = assert!(MAX_STDIO_LINE > ipc::REQUEST_LIMIT);
 const CALLS_PER_SESSION: usize = 8;
 const CATALOG_CHECK_INTERVAL: Duration = Duration::from_secs(3);
 /// How long a client that still uses server-initiated requests may keep one of Studio's questions open, matching the
@@ -1281,7 +1284,8 @@ mod tests {
             current_instructions(Some(&directory)),
             "Registered by Studio."
         );
-        crate::state::store_instructions(&directory, Some(&"x".repeat(4096))).unwrap();
+        let long = "x".repeat(crate::state::INSTRUCTIONS_LIMIT + 1);
+        crate::state::store_instructions(&directory, Some(&long)).unwrap();
         assert_eq!(current_instructions(Some(&directory)), INSTRUCTIONS.trim());
         std::fs::remove_dir_all(&directory).unwrap();
     }

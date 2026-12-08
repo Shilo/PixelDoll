@@ -19,18 +19,21 @@ use tokio::{
 use crate::{
     BridgeError, RENDERER_ABI, RENDERER_ABI_MIN,
     ipc::{
-        self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, MAX_CALL_TIMEOUT, REPLY_LIMIT,
+        self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, LONGEST_CALL_TIMEOUT, MAX_CALL_TIMEOUT,
+        REPLY_LIMIT,
         REQUEST_LIMIT, RemoteError, Request, Response, STANDARD_CALL_TIMEOUT, STARTUP_TIMEOUT,
         platform,
     },
 };
 
 const MAX_CALLS: usize = 16;
-const MAX_LEASES: usize = 8;
+// One lease per connected AI app session: each agent session starts its own companion.
+const MAX_LEASES: usize = 32;
 // Leave room to classify a new peer even when both pools are full. The platform
 // listener reserves its own additional instance for accepting connections.
 pub(crate) const MAX_PEERS: usize = MAX_CALLS + MAX_LEASES + 1;
-const QUEUE_LIMIT: usize = 8;
+// Calls waiting for the page to take them, as after a cold start.
+const QUEUE_LIMIT: usize = 32;
 // The shell holds a poll for up to 20 seconds. Allow a short gap for the next IPC request.
 const POLL_GRACE: Duration = Duration::from_secs(2);
 
@@ -144,7 +147,7 @@ struct ProfileTable {
 }
 
 /// The most entries a registered table may name.
-const PROFILE_TABLE_LIMIT: usize = 32;
+const PROFILE_TABLE_LIMIT: usize = 128;
 /// The most profiles a catalog may define. Each costs two listings.
 const PROFILE_LIMIT: usize = 8;
 const RESERVED_PROFILE_WORDS: [&str; 3] = ["auto", "both", "none"];
@@ -887,7 +890,7 @@ impl ToolPolicy {
             TimeoutClass::Interactive => MAX_CALL_TIMEOUT,
             TimeoutClass::PickerDelivery if arguments["delivery"] == "picker" => MAX_CALL_TIMEOUT,
             TimeoutClass::Seconds(seconds) => {
-                Duration::from_secs(seconds).clamp(Duration::from_secs(1), MAX_CALL_TIMEOUT)
+                Duration::from_secs(seconds).clamp(Duration::from_secs(1), LONGEST_CALL_TIMEOUT)
             }
             _ => STANDARD_CALL_TIMEOUT,
         }
@@ -2084,7 +2087,8 @@ mod tests {
         };
         assert_eq!(timeout(json!(45)), Duration::from_secs(45));
         assert_eq!(timeout(json!(0)), Duration::from_secs(1));
-        assert_eq!(timeout(json!(86_400)), MAX_CALL_TIMEOUT);
+        assert_eq!(timeout(json!(600)), Duration::from_secs(600));
+        assert_eq!(timeout(json!(86_400)), LONGEST_CALL_TIMEOUT);
         assert_eq!(timeout(json!("interactive")), MAX_CALL_TIMEOUT);
         // A class or shape this binary does not know waits the standard time and keeps the tool.
         for unknown in [
@@ -2322,7 +2326,7 @@ mod tests {
             Some("Start here.")
         );
         for invalid in [
-            json!("x".repeat(4096)),
+            json!("x".repeat(crate::state::INSTRUCTIONS_LIMIT + 1)),
             json!("  "),
             json!("Bell\u{7}"),
             json!(7),
@@ -2608,7 +2612,7 @@ mod tests {
                 json!({ "tool": "slow", "arguments": {} }),
                 Duration::from_secs(45),
             ),
-            ("huge", json!({}), MAX_CALL_TIMEOUT),
+            ("huge", json!({}), LONGEST_CALL_TIMEOUT),
             ("quoted", json!({}), STANDARD_CALL_TIMEOUT),
             ("empty", json!({}), STANDARD_CALL_TIMEOUT),
             ("flag", json!({}), STANDARD_CALL_TIMEOUT),

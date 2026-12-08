@@ -24,13 +24,18 @@ pub(crate) mod platform;
 pub(crate) mod platform;
 
 pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 7\n";
-pub(crate) const REQUEST_LIMIT: usize = 64 * 1024;
+// These sizes and times are safety bounds of the bridge, not product limits: what a tool may take or how long it may
+// run is the site's to decide, inside them, so a site change never waits for a new shell.
+pub(crate) const REQUEST_LIMIT: usize = 1024 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
-pub(crate) const CATALOG_LIMIT: usize = 1024 * 1024;
+pub(crate) const CATALOG_LIMIT: usize = 4 * 1024 * 1024;
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
 pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) const STANDARD_CALL_TIMEOUT: Duration = Duration::from_secs(120);
+/// The wait of the named classes (`interactive`, a picker delivery) and of a question being answered.
 pub(crate) const MAX_CALL_TIMEOUT: Duration = Duration::from_secs(300);
+/// The longest wait a tool may ask for in seconds.
+pub(crate) const LONGEST_CALL_TIMEOUT: Duration = Duration::from_secs(900);
 
 pub(crate) fn encode(value: &impl Serialize, limit: usize) -> Result<Vec<u8>, BridgeError> {
     struct Frame {
@@ -228,7 +233,7 @@ impl Session {
             platform::allow_foreground(&stream);
             // The broker applies the tool deadline. Allow it time to write the
             // terminal response before the companion closes its end of the pipe.
-            let response = timeout(MAX_CALL_TIMEOUT + HANDSHAKE_TIMEOUT, async {
+            let response = timeout(LONGEST_CALL_TIMEOUT + HANDSHAKE_TIMEOUT, async {
                 write_frame(&mut stream, &request).await?;
                 read_frame(&mut stream, REPLY_LIMIT).await
             })

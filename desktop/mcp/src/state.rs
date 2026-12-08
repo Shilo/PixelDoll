@@ -158,8 +158,9 @@ mod tests {
 }
 
 const INSTRUCTIONS: &str = "instructions.md";
-/// The most server instructions a renderer may register; the compiled copy holds to the same size.
-pub(crate) const INSTRUCTIONS_LIMIT: usize = 2048;
+/// The most server instructions a renderer may register: a safety bound. How long the text should be for AI apps is
+/// the site's to decide and test.
+pub(crate) const INSTRUCTIONS_LIMIT: usize = 16 * 1024;
 
 /// Instructions an AI app may receive: plain text within the limit, with only line breaks and tabs as control characters.
 pub(crate) fn valid_instructions(text: &str) -> bool {
