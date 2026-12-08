@@ -1,0 +1,98 @@
+// MCP features beyond tools that Studio serves through PixelDoll Desktop. The shell keeps no list of its own: Studio
+// registers `SERVER_CAPABILITIES` and the names in `SERVER_METHODS` with its tool catalog, the shell advertises them at
+// the next handshake, and each registered method reaches `answerMethod` as the AI app sent it. So prompts, resources,
+// completions or a later protocol method are added here and ship with a site deploy.
+//
+// The shell answers these itself and never passes them on: the handshake (`initialize`, `server/discover`, `ping`),
+// `tools/list`, `tools/call`, `subscriptions/listen`, `resources/subscribe`, `resources/unsubscribe`,
+// `logging/setLevel`, and every `tasks/` and `notifications/` method.
+
+/** Who asks, and in which protocol version the reply must be written. */
+export interface MethodContext {
+	/** The version the AI app negotiated, for example `2025-06-18`. From 2026-07-28 a list result needs `ttlMs` and
+	 *  `cacheScope`; the shell adds `resultType` itself. */
+	protocolVersion?: string;
+	/** The AI app's self-reported name. */
+	client?: string;
+	/** The tool profile that app lists. */
+	profile?: string;
+	/** The AI app's connection. */
+	session: string;
+	signal: AbortSignal;
+}
+
+/** Answers one protocol method with its JSON-RPC `result` object. Throw a `MethodError` for a protocol error. */
+export type MethodHandler = (params: unknown, context: MethodContext) => unknown;
+
+/** A JSON-RPC error the AI app receives with this code, message and data. */
+export class MethodError extends Error {
+	constructor(
+		readonly code: number,
+		message: string,
+		readonly data?: unknown
+	) {
+		super(message);
+	}
+}
+
+const METHOD_NOT_FOUND = -32601;
+const INTERNAL_ERROR = -32603;
+
+/** The capabilities Studio serves besides tools, as the MCP `capabilities` object. The shell adds `tools` itself. */
+export const SERVER_CAPABILITIES: Record<string, unknown> = {};
+
+/** The protocol methods Studio answers, by method name. */
+export const SERVER_METHODS: Record<string, MethodHandler> = {};
+
+/** What Studio registers with the shell about the server besides its tools, or nothing while it serves only tools. A
+ *  `revision` that changes makes the shell announce every list the capabilities advertise. */
+export function serverRegistration(
+	capabilities = SERVER_CAPABILITIES,
+	methods = SERVER_METHODS,
+	revision?: string
+) {
+	const names = Object.keys(methods);
+	if (!names.length && !Object.keys(capabilities).length) return {};
+	return { capabilities, methods: names, ...(revision !== undefined && { revision }) };
+}
+
+export type MethodReply =
+	| { result: Record<string, unknown> }
+	| { error: { code: number; message: string; data?: unknown } };
+
+/** The shell's call for one protocol method: its `params` and the AI app's protocol version. */
+export interface MethodArguments {
+	params?: unknown;
+	protocolVersion?: string | null;
+}
+
+/** Replies to one protocol method the shell passed on. Never rejects: a failure is a JSON-RPC error. */
+export async function answerMethod(
+	method: string,
+	args: MethodArguments,
+	context: Omit<MethodContext, 'protocolVersion'>,
+	methods = SERVER_METHODS
+): Promise<MethodReply> {
+	const handler = Object.hasOwn(methods, method) ? methods[method] : undefined;
+	if (!handler) return { error: { code: METHOD_NOT_FOUND, message: method } };
+	try {
+		const result = await handler(args.params, {
+			...context,
+			...(typeof args.protocolVersion === 'string' && { protocolVersion: args.protocolVersion })
+		});
+		if (result === null || typeof result !== 'object' || Array.isArray(result))
+			throw new Error('A method handler returned no result object.');
+		return { result: result as Record<string, unknown> };
+	} catch (error) {
+		if (error instanceof MethodError)
+			return {
+				error: {
+					code: error.code,
+					message: error.message,
+					...(error.data !== undefined && { data: error.data })
+				}
+			};
+		console.warn(`PixelDoll could not answer ${method}.`, error);
+		return { error: { code: INTERNAL_ERROR, message: 'PixelDoll could not answer this request.' } };
+	}
+}

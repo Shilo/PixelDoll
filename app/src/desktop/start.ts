@@ -8,6 +8,7 @@ import {
 	type DesktopRendererBuild
 } from './native.ts';
 import type { CallInput, HostSupport } from './hostQuestions.ts';
+import type { MethodArguments } from '../studio/automation/serverMethods.ts';
 import { desktopDispatcherFailure } from './studioWork.ts';
 
 interface Call {
@@ -18,6 +19,9 @@ interface Call {
 	arguments: unknown;
 	/** Set by the companion for an AI app that can answer questions in its own UI. */
 	input?: CallInput;
+	/** A protocol method other than a tool call, which Studio registered (serverMethods.ts). `name` is then empty and
+	 *  `arguments` holds the method's params and the AI app's protocol version. */
+	method?: string;
 }
 
 interface CloseRequest {
@@ -39,6 +43,17 @@ const notify: HostSupport['notify'] = async (notice) => {
 };
 
 async function respond(call: Call, signal: AbortSignal) {
+	if (call.method !== undefined) {
+		const { answerMethod } = await import('../studio/automation/serverMethods.ts');
+		const value = await answerMethod(call.method, (call.arguments ?? {}) as MethodArguments, {
+			session: call.session,
+			signal,
+			...(call.client_name !== undefined && { client: call.client_name }),
+			...(call.input?.profile !== undefined && { profile: call.input.profile })
+		});
+		if (!signal.aborted) await invoke('desktop_reply', { id: call.id, value });
+		return;
+	}
 	const [{ mcpResult, mcpError }, { answerCall }] = await Promise.all([
 		import('./mcp-result.ts'),
 		import('./hostQuestions.ts')
@@ -279,13 +294,24 @@ export function startDesktop() {
 						throw 'disconnected';
 					renderer = negotiated;
 				}
-				const [{ listTools, APP_PROFILES }, { default: instructions }] = await Promise.all([
+				const [
+					{ desktopRegistration, APP_PROFILES },
+					{ default: instructions },
+					{ serverRegistration }
+				] = await Promise.all([
 					import('../studio/automation/toolCatalog.ts'),
-					import('../studio/automation/instructions.md?raw')
+					import('../studio/automation/instructions.md?raw'),
+					import('../studio/automation/serverMethods.ts')
 				]);
-				// The broker keeps the instructions for the companion's next handshake and lists tools per AI app from
-				// the profile table, so both change with a site deploy.
-				const catalog = { tools: listTools('desktop'), instructions, profiles: APP_PROFILES };
+				// The broker keeps the instructions for the companion's next handshake, lists tools per AI app from the
+				// profile table and passes on the protocol methods Studio registers, so all of it changes with a site
+				// deploy.
+				const catalog = {
+					tools: desktopRegistration(),
+					instructions,
+					profiles: APP_PROFILES,
+					...serverRegistration()
+				};
 				const snapshot = JSON.stringify(catalog);
 				if (closed) break;
 				call = await invoke<Call | null>('desktop_next', {
@@ -331,12 +357,14 @@ export function startDesktop() {
 				continue;
 			}
 			if (active.size >= MAX_ACTIVE_CALLS) {
+				const busy = 'PixelDoll is busy. Try again shortly.';
 				void invoke('desktop_reply', {
 					id: call.id,
-					value: {
-						content: [{ type: 'text', text: 'PixelDoll is busy. Try again shortly.' }],
-						isError: true
-					}
+					// A protocol method is refused with a JSON-RPC error, a tool call with a tool error.
+					value:
+						call.method !== undefined
+							? { error: { code: -32603, message: busy } }
+							: { content: [{ type: 'text', text: busy }], isError: true }
 				}).catch(() => console.warn('PixelDoll could not reply to the MCP client.'));
 				continue;
 			}

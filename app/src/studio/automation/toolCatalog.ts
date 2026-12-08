@@ -471,6 +471,20 @@ export function listTools(transport: ToolTransport) {
 	);
 }
 
+/** Annotations only the WebMCP bridge reads (bridge.ts). */
+const BRIDGE_HINTS = new Set(['consequentialHint', 'untrustedContentHint']);
+
+/** The Desktop tools as Studio registers them with the shell. The shell passes every field of a definition on to the
+ *  AI app as written, so what no AI app reads stays out here. */
+export function desktopRegistration() {
+	return listTools('desktop').map(({ annotations, ...tool }) => ({
+		...tool,
+		annotations: Object.fromEntries(
+			Object.entries(annotations).filter(([hint]) => !BRIDGE_HINTS.has(hint))
+		)
+	}));
+}
+
 /** Argument names a tool accepts on any transport. */
 export function toolInputProperties(name: string): Set<string> {
 	return new Set(Object.keys(everyTool.get(name)?.inputSchema.properties ?? {}));
@@ -513,8 +527,6 @@ export function isListed(transport: ToolTransport, name: string) {
 
 function missingReason(transport: ToolTransport, name: string) {
 	if (desktopOnly.has(name) && transport !== 'desktop') return 'Needs PixelDoll Desktop.';
-	if (name === 'confirm_request')
-		return 'Listed only for AI apps the user lets confirm requests in chat (Settings > AI apps).';
 	if (browserOnly.has(name) && transport === 'desktop')
 		return 'Desktop has one window, which always runs the jobs.';
 	if (transport === 'webmcp' && sessionControls.has(name))

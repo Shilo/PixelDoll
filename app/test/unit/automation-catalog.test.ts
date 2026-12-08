@@ -97,12 +97,17 @@ const folderPublishTools = [
 ];
 
 test('keeps the one-page catalog and server instructions within their context budgets', () => {
-	// What an AI app receives: the broker strips `annotations.desktop` and marks always-loaded tools in `_meta`.
+	// What an AI app receives: Studio registers no hint only the WebMCP bridge reads, and the broker strips
+	// `annotations.desktop` and marks always-loaded tools in `_meta`.
 	const received = ({ annotations, ...tool }: (typeof catalog)[number]) => {
 		const { desktop, ...rest } = annotations as { desktop?: { alwaysLoad?: boolean } };
 		return {
 			...tool,
-			annotations: rest,
+			annotations: Object.fromEntries(
+				Object.entries(rest).filter(
+					([hint]) => hint !== 'consequentialHint' && hint !== 'untrustedContentHint'
+				)
+			),
 			...(desktop?.alwaysLoad && { _meta: { 'anthropic/alwaysLoad': true } })
 		};
 	};

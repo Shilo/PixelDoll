@@ -39,10 +39,11 @@ export function invoke<T>(
 	return options ? bridge.invoke<T>(command, args, options) : bridge.invoke<T>(command, args);
 }
 
-// The one registration this site sends: the object of tools, instructions and profiles. A shell whose range excludes it
-// is refused.
-const MIN_RENDERER_ABI = 3;
-const MAX_RENDERER_ABI = 3;
+// The registration this site sends: the object of tools, instructions, profiles and what Studio serves besides tools.
+// A shell whose range excludes it is refused. New behavior goes through fields the shell passes on and through
+// renderer features, so this number changes only when the shell itself must.
+const MIN_RENDERER_ABI = 1;
+const MAX_RENDERER_ABI = 1;
 
 export interface DesktopRendererBuild {
 	brokerAvailable?: boolean;

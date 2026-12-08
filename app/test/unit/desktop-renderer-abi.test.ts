@@ -9,7 +9,7 @@ vi.mock('../../src/desktop/downloadFeedback.ts', () => ({
 	listenForDownloads: async () => () => {}
 }));
 
-const supportedBuild = { rendererAbiMin: 3, rendererAbiMax: 3, rendererGeneration: '2' };
+const supportedBuild = { rendererAbiMin: 1, rendererAbiMax: 1, rendererGeneration: '2' };
 
 afterEach(() => {
 	desktopDispatcherFailure.set(undefined);
@@ -17,15 +17,14 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it('accepts only a shell range that includes ABI 3', () => {
-	const scalarOnly = { rendererAbi: 3, rendererGeneration: '2' };
+it('accepts only a shell range that includes ABI 1', () => {
+	const scalarOnly = { rendererAbi: 1, rendererGeneration: '2' };
 	expect(selectDesktopRendererAbi(scalarOnly)).toBeUndefined();
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 1 })).toBeUndefined();
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 3 })).toBeUndefined();
-	expect(selectDesktopRendererAbi(supportedBuild)).toBe(3);
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 2, rendererAbiMax: 2 })).toBeUndefined();
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 50 })).toBe(3);
-	expect(selectDesktopRendererAbi({ rendererAbiMin: 4, rendererAbiMax: 50 })).toBeUndefined();
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 0, rendererAbiMax: 0 })).toBeUndefined();
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 1 })).toBeUndefined();
+	expect(selectDesktopRendererAbi(supportedBuild)).toBe(1);
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 50 })).toBe(1);
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 2, rendererAbiMax: 50 })).toBeUndefined();
 });
 
 it('refuses to reload when the shell did not supply a page generation', async () => {
@@ -92,13 +91,51 @@ it('registers tools, instructions and profiles', async () => {
 	startDesktop();
 	await vi.waitFor(() => expect(get(desktopDispatcherFailure)).toBe('disconnected'));
 	const registration = catalog as {
-		tools: { name: string }[];
+		tools: { name: string; annotations: Record<string, unknown> }[];
 		instructions: string;
 		profiles: unknown;
 	};
 	expect(registration.tools.some(({ name }) => name === 'render_frames')).toBe(true);
 	expect(registration.instructions).toContain('pixeldoll_overview');
 	expect(registration.profiles).toHaveProperty('default');
+	// The shell passes a definition on as written, so the hints only the WebMCP bridge reads are not registered.
+	for (const { annotations } of registration.tools) {
+		expect(annotations).toHaveProperty('readOnlyHint');
+		expect(annotations).not.toHaveProperty('consequentialHint');
+		expect(annotations).not.toHaveProperty('untrustedContentHint');
+	}
+	// Studio serves only tools today, so it registers no capability and no protocol method.
+	expect(registration).not.toHaveProperty('capabilities');
+	expect(registration).not.toHaveProperty('methods');
+});
+
+it('answers a protocol method the shell passes on with a JSON-RPC reply', async () => {
+	const replies: unknown[] = [];
+	let polls = 0;
+	const invoke = vi.fn(async (command: string, args?: unknown) => {
+		if (command === 'desktop_build') return supportedBuild;
+		if (command === 'desktop_reply') return void replies.push(args);
+		if (command !== 'desktop_next') return undefined;
+		// One method call, then a poll that stays open.
+		return polls++
+			? new Promise(() => {})
+			: {
+					id: '7',
+					session: 's',
+					name: '',
+					method: 'prompts/list',
+					arguments: { params: {}, protocolVersion: '2025-06-18' }
+				};
+	});
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
+	vi.stubGlobal('addEventListener', vi.fn());
+	startDesktop();
+	await vi.waitFor(() => expect(replies).toHaveLength(1));
+	// Studio registers no handler for it, so the AI app gets "method not found" and never a tool result.
+	expect(replies[0]).toEqual({
+		id: '7',
+		value: { error: { code: -32601, message: 'prompts/list' } }
+	});
 });
 
 it.each(['incompatible', 'disconnected'] as const)(
