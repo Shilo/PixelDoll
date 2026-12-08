@@ -4,7 +4,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::Command,
-    sync::{Mutex, watch},
+    sync::{Mutex, mpsc, watch},
     task::JoinHandle,
     time::{Instant, sleep, timeout},
 };
@@ -28,6 +28,10 @@ pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 1\n";
 pub(crate) const REQUEST_LIMIT: usize = 1024 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
 pub(crate) const CATALOG_LIMIT: usize = 4 * 1024 * 1024;
+/// One notification from Studio to an AI app.
+pub(crate) const NOTICE_LIMIT: usize = 16 * 1024;
+/// Notifications that may wait for one AI app's connection; one past that is refused, never queued.
+pub(crate) const NOTICE_QUEUE: usize = 32;
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
 pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) const STANDARD_CALL_TIMEOUT: Duration = Duration::from_secs(120);
@@ -109,6 +113,36 @@ pub(crate) enum Response {
     /// Tool definitions as the site wrote them, less PixelDoll's own routing policy. The broker has checked each one.
     Catalog(Vec<serde_json::Value>),
     CatalogRevision(u64),
+    /// Sent on a session's lease connection, any number of times after `LeaseOpened`.
+    Notify(Notice),
+}
+
+/// A notification Studio sends to one AI app: an MCP `notifications/` method and its params, as the site wrote them.
+/// With `call` it belongs to that running call (progress, a log line); without, to the connection.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Notice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<String>,
+    pub method: String,
+    #[serde(default)]
+    pub params: serde_json::Value,
+}
+
+/// Whether Studio may send this notification to an AI app. Every `notifications/` method passes, a later protocol's
+/// too, except the ones this binary sends itself: the request lifecycle, the list changes it derives from Studio's
+/// registration, and what belongs to features it keeps for itself (questions, tasks).
+pub(crate) fn client_notice(method: &str) -> bool {
+    let Some(name) = method.strip_prefix("notifications/") else {
+        return false;
+    };
+    !name.is_empty()
+        && !matches!(name, "cancelled" | "initialized")
+        && !name.ends_with("list_changed")
+        && !name.starts_with("elicitation/")
+        && !name.starts_with("tasks/")
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"/_-.".contains(&byte))
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -175,14 +209,17 @@ pub(crate) struct Session {
     pub id: String,
     lease: Mutex<Option<Lease>>,
     closed: watch::Receiver<()>,
+    /// Where the notifications Studio sends this connection go.
+    notices: mpsc::Sender<Notice>,
 }
 
 impl Session {
-    pub fn new(closed: watch::Receiver<()>) -> Self {
+    pub fn new(closed: watch::Receiver<()>, notices: mpsc::Sender<Notice>) -> Self {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
             lease: Mutex::new(None),
             closed,
+            notices,
         }
     }
 
@@ -282,10 +319,20 @@ impl Session {
             _ => return Err(BridgeError::InvalidMessage),
         };
         let mut closed = self.closed.clone();
+        let notices = self.notices.clone();
+        // The broker writes Studio's notifications on this connection; its end closes the lease.
         let monitor = tokio::spawn(async move {
-            tokio::select! {
-                _ = closed.changed() => {}
-                _ = stream.read_u8() => {}
+            loop {
+                tokio::select! {
+                    _ = closed.changed() => break,
+                    frame = read_frame::<Response>(&mut stream, NOTICE_LIMIT) => match frame {
+                        // A full queue drops the notification: none of them is a reply anyone waits for.
+                        Ok(Response::Notify(notice)) => {
+                            let _ = notices.try_send(notice);
+                        }
+                        _ => break,
+                    },
+                }
             }
         });
         *lease = Some(Lease {
@@ -424,6 +471,35 @@ mod tests {
     use super::*;
     use serde_json::{Value, json};
     use tokio::io::duplex;
+
+    #[test]
+    fn studio_may_send_any_notification_this_binary_does_not_send_itself() {
+        for method in [
+            "notifications/progress",
+            "notifications/message",
+            "notifications/resources/updated",
+            "notifications/fromNextYear",
+            "notifications/next-year/some_thing.v2",
+        ] {
+            assert!(client_notice(method), "{method}");
+        }
+        for method in [
+            "notifications/",
+            "notifications/cancelled",
+            "notifications/initialized",
+            "notifications/tools/list_changed",
+            "notifications/prompts/list_changed",
+            "notifications/resources/list_changed",
+            "notifications/elicitation/complete",
+            "notifications/tasks/status",
+            "notifications/has space",
+            "tools/call",
+            "sampling/createMessage",
+            "",
+        ] {
+            assert!(!client_notice(method), "{method}");
+        }
+    }
 
     #[test]
     fn catalog_revision_is_stable_across_the_ipc_round_trip() {

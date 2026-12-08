@@ -102,6 +102,7 @@ fn main() {
             native_update::desktop_authorize_update_restart,
             native_update::desktop_restart_to_update,
             commands::desktop_reply,
+            commands::desktop_client_notify,
             commands::desktop_show,
             desktop_take_ai_apps_request,
             oauth_link::desktop_take_oauth_callback,

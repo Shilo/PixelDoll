@@ -16,17 +16,21 @@ use rmcp::{
     model::{
         CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult,
         CancelledNotificationParam, ClientNotification, ClientRequest, ClientResult, ContentBlock,
-        CustomResult, ElicitRequest, ElicitRequestParams, ElicitResult, ElicitationAction,
-        ErrorCode, Implementation, InputRequest, InputRequiredResult, InputResponses,
-        ListToolsResult, PaginatedRequestParams, ProtocolVersion, RequestId, ResultType,
-        ServerCapabilities, ServerConfig, ServerRequest, ServerResult, SubscriptionFilter, Tool,
+        CustomNotification, CustomResult, ElicitRequest, ElicitRequestParams, ElicitResult,
+        ElicitationAction, ErrorCode, Implementation, InputRequest, InputRequiredResult,
+        InputResponses, ListToolsResult, PaginatedRequestParams, ProtocolVersion, RequestId,
+        ResultType, ServerCapabilities, ServerConfig, ServerNotification, ServerRequest,
+        ServerResult, SubscriptionFilter, Tool,
     },
-    service::{NotificationContext, PeerRequestOptions, RequestContext, SubscriptionContext},
+    service::{
+        NotificationContext, Peer, PeerRequestOptions, RequestContext, SubscriptionContext,
+        SubscriptionSink,
+    },
     transport::async_rw::AsyncRwTransport,
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
-    sync::{Semaphore, watch},
+    sync::{Semaphore, mpsc, watch},
 };
 
 use crate::{
@@ -188,15 +192,8 @@ impl Registered {
             .as_object()
             .cloned()
             .unwrap_or_default();
-        // What this binary serves itself, and what it has no channel for.
+        // What this binary serves itself, and the tasks it does not serve.
         capabilities.insert("tools".to_owned(), serde_json::json!({"listChanged": true}));
-        capabilities.remove("logging");
-        if let Some(resources) = capabilities
-            .get_mut("resources")
-            .and_then(serde_json::Value::as_object_mut)
-        {
-            resources.remove("subscribe");
-        }
         if let Some(extensions) = capabilities
             .get_mut("extensions")
             .and_then(serde_json::Value::as_object_mut)
@@ -239,8 +236,144 @@ impl Registered {
     }
 }
 
+/// Where the notifications Studio sends this connection go. Studio names a running call or only the connection;
+/// this binary knows which client request that is and how its protocol version carries a notification.
+#[derive(Default)]
+struct Notices {
+    /// The calls that are running, by the id Studio knows each by.
+    calls: Mutex<HashMap<String, Target>>,
+    /// The connection of a client on a protocol before 2026-07-28, which takes a notification at any time.
+    peer: Mutex<Option<Peer<RoleServer>>>,
+    /// The open `subscriptions/listen` streams of a client on 2026-07-28 or later, which takes a notification that
+    /// belongs to no request only on a stream that asked for it.
+    streams: Mutex<Vec<(u64, SubscriptionSink)>>,
+    next_stream: AtomicU64,
+}
+
+#[derive(Clone)]
+struct Target {
+    peer: Peer<RoleServer>,
+    /// The token the client gave this request for progress, if it asked for any.
+    progress: Option<serde_json::Value>,
+}
+
+/// A call's entry in [`Notices`], removed when the call ends however it ends.
+struct Open {
+    notices: Arc<Notices>,
+    call: String,
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.notices
+            .calls
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .remove(&self.call);
+    }
+}
+
+/// A stream's entry in [`Notices`], removed when the stream ends.
+struct Listening {
+    notices: Arc<Notices>,
+    stream: u64,
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.notices
+            .streams
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .retain(|(stream, _)| *stream != self.stream);
+    }
+}
+
+impl Notices {
+    /// Passes one of Studio's notifications to the client, or drops it: for a call that has ended, for progress the
+    /// client did not ask for, or where the client's protocol has no place for it. Nothing here is a reply, so nothing
+    /// is reported back.
+    async fn deliver(&self, notice: ipc::Notice) {
+        let ipc::Notice {
+            call,
+            method,
+            params,
+        } = notice;
+        // The broker checked the method; a frame is still not trusted blindly.
+        if !ipc::client_notice(&method) {
+            return;
+        }
+        let mut params = match params {
+            serde_json::Value::Object(params) => params,
+            serde_json::Value::Null => serde_json::Map::new(),
+            _ => return,
+        };
+        // The protocol's own `_meta` keys (a subscription's id, a related task) are never the page's to set.
+        own_meta(&mut params);
+        let progress = method == "notifications/progress";
+        let peer = match call {
+            Some(call) => {
+                let target = self
+                    .calls
+                    .lock()
+                    .unwrap_or_else(|lock| lock.into_inner())
+                    .get(&call)
+                    .cloned();
+                let Some(target) = target else {
+                    return;
+                };
+                if progress {
+                    // The token says which request the progress belongs to, so only this binary writes it.
+                    let Some(token) = target.progress else {
+                        return;
+                    };
+                    params.insert("progressToken".to_owned(), token);
+                }
+                target.peer
+            }
+            None if progress => return,
+            None => {
+                let peer = self
+                    .peer
+                    .lock()
+                    .unwrap_or_else(|lock| lock.into_inner())
+                    .clone();
+                let Some(peer) = peer else {
+                    if method == "notifications/resources/updated"
+                        && let Some(uri) = params.get("uri").and_then(serde_json::Value::as_str)
+                    {
+                        let streams: Vec<_> = self
+                            .streams
+                            .lock()
+                            .unwrap_or_else(|lock| lock.into_inner())
+                            .iter()
+                            .map(|(_, sink)| sink.clone())
+                            .collect();
+                        for sink in streams {
+                            // The SDK sends it only on a stream that asked for this resource.
+                            let _ = sink.notify_resource_updated(uri).await;
+                        }
+                    }
+                    return;
+                };
+                peer
+            }
+        };
+        let _ = peer
+            .send_notification(ServerNotification::CustomNotification(
+                CustomNotification::new(method, Some(serde_json::Value::Object(params))),
+            ))
+            .await;
+    }
+}
+
 struct PixelDoll {
     session: ipc::Session,
+    notices: Arc<Notices>,
+    /// Studio's notifications as they arrive from the shell, until the first call starts passing them on.
+    inbox: Mutex<Option<mpsc::Receiver<ipc::Notice>>>,
+    #[cfg(test)]
+    notify: mpsc::Sender<ipc::Notice>,
     /// From the launch argument (`--profile compact`), a manual override that outranks Studio's registered table. The
     /// owner's Settings choice for the app overrides it in the broker.
     profile: Option<Profile>,
@@ -271,8 +404,13 @@ struct PixelDoll {
 
 impl PixelDoll {
     fn new(closed: watch::Receiver<()>, profile: Option<Profile>) -> Self {
+        let (notify, inbox) = mpsc::channel(ipc::NOTICE_QUEUE);
         Self {
-            session: ipc::Session::new(closed),
+            #[cfg(test)]
+            notify: notify.clone(),
+            session: ipc::Session::new(closed, notify),
+            notices: Arc::default(),
+            inbox: Mutex::new(Some(inbox)),
             profile,
             instructions: INSTRUCTIONS.trim().to_owned(),
             registered: Registered::tools_only(),
@@ -333,6 +471,48 @@ impl PixelDoll {
             listed: self.listed_revision.clone(),
             #[cfg(test)]
             fixture: self.fixture_revision.clone(),
+        }
+    }
+
+    /// Marks `call` as running for `context`'s request, so Studio's notifications for it reach the client. The
+    /// shell sends notifications only on a lease, which the first call opens, so passing them on starts here.
+    fn open(&self, call: &str, context: &RequestContext<RoleServer>) -> Open {
+        let inbox = self
+            .inbox
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .take();
+        if let Some(mut inbox) = inbox {
+            let notices = self.notices.clone();
+            let mut closed = self.session.closed();
+            tokio::spawn(async move {
+                loop {
+                    tokio::select! {
+                        biased;
+                        _ = closed.changed() => break,
+                        notice = inbox.recv() => match notice {
+                            Some(notice) => notices.deliver(notice).await,
+                            None => break,
+                        },
+                    }
+                }
+            });
+        }
+        let target = Target {
+            peer: context.peer.clone(),
+            progress: context
+                .meta
+                .get_progress_token()
+                .and_then(|token| serde_json::to_value(token).ok()),
+        };
+        self.notices
+            .calls
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .insert(call.to_owned(), target);
+        Open {
+            notices: self.notices.clone(),
+            call: call.to_owned(),
         }
     }
 
@@ -409,7 +589,10 @@ impl PixelDoll {
         for _ in 0..MAX_ROUNDS {
             let reply = match next.take() {
                 Some(reply) => reply,
-                None => self.send(call.clone()).await,
+                None => {
+                    let _open = self.open(&call.id, context);
+                    self.send(call.clone()).await
+                }
             }
             .and_then(|value| decode_reply(value, call.input.as_ref()));
             let (continuation, questions, watchable) = match reply {
@@ -448,6 +631,7 @@ impl PixelDoll {
                     watch: Some(continuation.clone()),
                     profile: self.profile.clone(),
                     protocol_version: None,
+                    request: None,
                 }),
                 ..call.clone()
             });
@@ -522,9 +706,11 @@ impl PixelDoll {
                 watch: None,
                 profile: self.profile.clone(),
                 protocol_version: protocol_version(context),
+                request: request_facts(context),
             });
             // The watch stays open until Studio has the answers, so its end never reads as a cancellation. If the
             // question closed elsewhere at the same moment, the watch carries Studio's reply instead.
+            let _open = self.open(&call.id, context);
             let (resumed, watched) = tokio::join!(self.send(call.clone()), async {
                 if watching { Some(watch.await) } else { None }
             });
@@ -660,12 +846,14 @@ impl PixelDoll {
                 watch: None,
                 profile: self.profile.clone(),
                 protocol_version: protocol_version(&context),
+                request: request_facts(&context),
             }),
         };
         // A client on an earlier protocol hears of changed lists from its first request Studio answers.
         if !complete {
             self.watch_catalog(self.revisions(&context), context.peer.clone());
         }
+        let _open = self.open(&call.id, &context);
         let reply = tokio::select! {
             biased;
             _ = context.ct.cancelled() => {
@@ -794,16 +982,17 @@ impl ServerHandler for PixelDoll {
 
     fn accepted_subscription_filter(
         &self,
-        _requested: &SubscriptionFilter,
+        requested: &SubscriptionFilter,
     ) -> Option<SubscriptionFilter> {
         // The SDK narrows this to what the client asked for and to the capabilities Studio registered.
-        Some(
-            SubscriptionFilter::builder()
-                .tools_list_changed()
-                .prompts_list_changed()
-                .resources_list_changed()
-                .build(),
-        )
+        let mut filter = SubscriptionFilter::builder()
+            .tools_list_changed()
+            .prompts_list_changed()
+            .resources_list_changed()
+            .build();
+        // Which resources change is Studio's to say; it tells the shell, and the SDK passes on the ones asked for.
+        filter.resource_subscriptions = requested.resource_subscriptions.clone();
+        Some(filter)
     }
 
     /// One `subscriptions/listen` request: tells the client each time its tool list changes, until the client cancels
@@ -820,9 +1009,28 @@ impl ServerHandler for PixelDoll {
         let mut closed = self.session.closed();
         let accepted = context.accepted().clone();
         let sink = context.sink();
+        let _listening = accepted
+            .resource_subscriptions
+            .as_ref()
+            .is_some_and(|resources| !resources.is_empty())
+            .then(|| {
+                let stream = self.notices.next_stream.fetch_add(1, Ordering::Relaxed);
+                self.notices
+                    .streams
+                    .lock()
+                    .unwrap_or_else(|lock| lock.into_inner())
+                    .push((stream, sink.clone()));
+                Listening {
+                    notices: self.notices.clone(),
+                    stream,
+                }
+            });
+        // The lists are the only thing this loop watches; a stream for resources alone just stays open.
+        let mut lists = accepted.clone();
+        lists.resource_subscriptions = None;
         let watch = async {
             // One revision covers everything Studio registers, so every list this subscription asked for is told.
-            while accepted != SubscriptionFilter::new() {
+            while lists != SubscriptionFilter::new() {
                 revisions.changed(&mut baseline).await;
                 let mut open = true;
                 if accepted.tools_list_changed == Some(true) {
@@ -888,6 +1096,7 @@ impl ServerHandler for PixelDoll {
                 watch: None,
                 profile: self.profile.clone(),
                 protocol_version: protocol_version(&context),
+                request: request_facts(&context),
             }),
             ..call
         };
@@ -903,6 +1112,18 @@ impl ServerHandler for PixelDoll {
 }
 
 /// The protocol version this client negotiated, as Studio reads it.
+/// What the client sent with this request besides its arguments, for Studio to read. See `CallInput::request`.
+fn request_facts(context: &RequestContext<RoleServer>) -> Option<serde_json::Value> {
+    let mut facts = serde_json::Map::new();
+    if let Ok(meta @ serde_json::Value::Object(_)) = serde_json::to_value(&context.meta) {
+        facts.insert("meta".to_owned(), meta);
+    }
+    if let Some(Ok(capabilities)) = context.client_capabilities().map(serde_json::to_value) {
+        facts.insert("capabilities".to_owned(), capabilities);
+    }
+    (!facts.is_empty()).then_some(serde_json::Value::Object(facts))
+}
+
 fn protocol_version(context: &RequestContext<RoleServer>) -> Option<String> {
     context
         .protocol_version()
@@ -1265,6 +1486,19 @@ impl Service<RoleServer> for Wire {
         request: ClientRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<ServerResult, ErrorData> {
+        // A client that negotiated an earlier protocol takes a notification at any time, so its connection is kept
+        // for the ones Studio sends outside a call. A request that names no version decides nothing.
+        if context
+            .protocol_version()
+            .is_some_and(|version| version.as_str() < "2026-07-28")
+        {
+            self.0
+                .notices
+                .peer
+                .lock()
+                .unwrap_or_else(|lock| lock.into_inner())
+                .get_or_insert_with(|| context.peer.clone());
+        }
         if let Some((method, params)) = self.0.registered_method(&request) {
             return self.0.forward(method, params, context).await;
         }
@@ -1702,8 +1936,9 @@ mod tests {
             json!({
                 "tools": {"listChanged": true},
                 "prompts": {"listChanged": true},
-                "resources": {"listChanged": true},
+                "resources": {"subscribe": true, "listChanged": true},
                 "completions": {},
+                "logging": {},
                 "extensions": {"io.modelcontextprotocol/skills": {}},
                 "capabilityFromNextYear": {"x": 1}
             })
@@ -1881,6 +2116,208 @@ mod tests {
         }
         // Studio learns which protocol the client speaks, so it can write a result that client reads.
         assert_eq!(*seen.lock().unwrap(), ["2025-06-18", "2026-07-28"]);
+    }
+
+    /// Reads until the reply to request `id`, returning the notifications that came before it and the reply.
+    async fn until_reply(
+        lines: &mut tokio::io::Lines<
+            tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>,
+        >,
+        id: u32,
+    ) -> (Vec<serde_json::Value>, serde_json::Value) {
+        let mut notifications = Vec::new();
+        loop {
+            let line = lines.next_line().await.unwrap().unwrap();
+            let message: serde_json::Value = serde_json::from_str(&line).unwrap();
+            if message.get("id") == Some(&json!(id)) {
+                return (notifications, message);
+            }
+            notifications.push(message);
+        }
+    }
+
+    #[tokio::test]
+    async fn studio_notifies_the_ai_app_of_a_running_call_and_of_its_connection() {
+        use tokio::io::AsyncWriteExt;
+        type Outbox = std::sync::Arc<std::sync::Mutex<Option<mpsc::Sender<ipc::Notice>>>>;
+        let outbox: Outbox = Default::default();
+        let seen: Log = Default::default();
+        let settle = || tokio::time::sleep(std::time::Duration::from_millis(60));
+        let studio: FixtureRenderer = {
+            let (outbox, seen) = (outbox.clone(), seen.clone());
+            std::sync::Arc::new(move |call: Call| {
+                let notify = outbox.lock().unwrap().clone().unwrap();
+                let seen = seen.clone();
+                Box::pin(async move {
+                    seen.lock().unwrap().push(
+                        call.input
+                            .and_then(|input| input.request)
+                            .unwrap_or_default()
+                            .to_string(),
+                    );
+                    for (call, method, params) in [
+                        (
+                            call.id.as_str(),
+                            "notifications/progress",
+                            json!({"progress": 1, "message": "Drawing", "progressToken": "forged",
+                                "fieldFromNextYear": true,
+                                "_meta": {"site/key": 1, "io.modelcontextprotocol/subscriptionId": 9}}),
+                        ),
+                        (
+                            call.id.as_str(),
+                            "notifications/message",
+                            json!({"level": "info", "data": "half"}),
+                        ),
+                        (
+                            call.id.as_str(),
+                            "notifications/fromNextYear",
+                            serde_json::Value::Null,
+                        ),
+                        // What this binary sends itself, and a call that is not running, never arrive.
+                        (
+                            call.id.as_str(),
+                            "notifications/tools/list_changed",
+                            json!({}),
+                        ),
+                        (
+                            "another call",
+                            "notifications/message",
+                            json!({"data": "lost"}),
+                        ),
+                    ] {
+                        notify
+                            .send(ipc::Notice {
+                                call: Some(call.to_owned()),
+                                method: method.to_owned(),
+                                params,
+                            })
+                            .await
+                            .unwrap();
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+                    Ok(json!({"content": [{"type": "text", "text": "done"}]}))
+                })
+            })
+        };
+        let directory =
+            std::env::temp_dir().join(format!("pixeldoll-mcp-unit-{}", uuid::Uuid::new_v4()));
+        crate::state::set_enabled_at(&directory, true).unwrap();
+        crate::state::store_server(
+            &directory,
+            Some(
+                &json!({"capabilities": {"resources": {"subscribe": true}, "logging": {}}})
+                    .to_string(),
+            ),
+        )
+        .unwrap();
+        let progress = json!({"method": "notifications/progress", "jsonrpc": "2.0", "params": {
+            "progress": 1, "message": "Drawing", "progressToken": "asked", "fieldFromNextYear": true,
+            "_meta": {"site/key": 1}
+        }});
+        let message = json!({"method": "notifications/message", "jsonrpc": "2.0",
+            "params": {"level": "info", "data": "half"}});
+        let later = json!({"method": "notifications/fromNextYear", "jsonrpc": "2.0", "params": {}});
+        for version in ["2025-06-18", "2026-07-28"] {
+            timeout(std::time::Duration::from_secs(5), async {
+                let (close, closed) = watch::channel(());
+                let mut handler = PixelDoll::new(closed, None);
+                handler.fixture_renderer = Some(studio.clone());
+                handler.registered = Registered::stored(Some(&directory));
+                handler.directory = Some(directory.clone());
+                *outbox.lock().unwrap() = Some(handler.notify.clone());
+                let notify = handler.notify.clone();
+                let (mut lines, mut write, server) = raw_session(handler, version).await;
+                let meta = |extra: serde_json::Value| {
+                    let mut meta = json!({
+                        "io.modelcontextprotocol/protocolVersion": version,
+                        "io.modelcontextprotocol/clientInfo": {"name": "Raw Client", "version": "1"},
+                        "io.modelcontextprotocol/clientCapabilities": {"roots": {}}
+                    });
+                    meta.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+                    meta
+                };
+                let mut send = async |message: serde_json::Value| {
+                    write.write_all(format!("{message}\n").as_bytes()).await.unwrap();
+                };
+                // The client asked for progress: it gets it under its own token, with the site's fields and without
+                // the protocol's own keys.
+                send(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                    "name": "t", "arguments": {}, "_meta": meta(json!({"progressToken": "asked"}))
+                }}))
+                .await;
+                let (notifications, reply) = until_reply(&mut lines, 2).await;
+                assert_eq!(notifications, [progress.clone(), message.clone(), later.clone()], "{version}");
+                assert_eq!(reply["result"]["content"][0]["text"], "done");
+                // It asked for none: progress has nowhere to go, the rest still arrives.
+                send(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+                    "name": "t", "arguments": {}, "_meta": meta(json!({}))
+                }}))
+                .await;
+                let (notifications, _) = until_reply(&mut lines, 3).await;
+                assert_eq!(notifications, [message.clone(), later.clone()], "{version}");
+
+                // Outside a call. A resource stream on 2026-07-28 hears of the resource it asked for.
+                if version >= "2026-07-28" {
+                    send(json!({"jsonrpc": "2.0", "id": 4, "method": "subscriptions/listen", "params": {
+                        "notifications": {"resourceSubscriptions": ["pixeldoll://a"]}, "_meta": meta(json!({}))
+                    }}))
+                    .await;
+                    let acknowledged: serde_json::Value =
+                        serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+                    assert_eq!(acknowledged["method"], "notifications/subscriptions/acknowledged", "{acknowledged}");
+                    assert_eq!(
+                        acknowledged["params"]["notifications"],
+                        json!({"resourceSubscriptions": ["pixeldoll://a"]})
+                    );
+                }
+                for (method, params) in [
+                    ("notifications/message", json!({"level": "info", "data": "idle"})),
+                    ("notifications/resources/updated", json!({"uri": "pixeldoll://b"})),
+                    ("notifications/resources/updated", json!({"uri": "pixeldoll://a"})),
+                ] {
+                    notify
+                        .send(ipc::Notice { call: None, method: method.to_owned(), params })
+                        .await
+                        .unwrap();
+                }
+                settle().await;
+                send(json!({"jsonrpc": "2.0", "id": 5, "method": "ping", "params": {"_meta": meta(json!({}))}})).await;
+                let (notifications, _) = until_reply(&mut lines, 5).await;
+                let heard: Vec<_> = notifications
+                    .iter()
+                    .map(|notice| (notice["method"].as_str().unwrap(), notice["params"]["uri"].as_str()))
+                    .collect();
+                if version >= "2026-07-28" {
+                    // Nothing reaches a client on this protocol outside a request or a stream that asked for it.
+                    assert_eq!(heard, [("notifications/resources/updated", Some("pixeldoll://a"))]);
+                } else {
+                    assert_eq!(
+                        heard,
+                        [
+                            ("notifications/message", None),
+                            ("notifications/resources/updated", Some("pixeldoll://b")),
+                            ("notifications/resources/updated", Some("pixeldoll://a"))
+                        ]
+                    );
+                }
+                // The input ends, which closes the connection and the stream still open on it.
+                drop(write);
+                drop(close);
+                drop(lines);
+                server.await.unwrap();
+            })
+            .await
+            .unwrap();
+        }
+        // Studio reads what the client sent with the request: its progress token and what it supports.
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 4);
+        let facts: serde_json::Value = serde_json::from_str(&seen[0]).unwrap();
+        assert_eq!(facts["meta"]["progressToken"], "asked", "{facts}");
+        let facts: serde_json::Value = serde_json::from_str(&seen[2]).unwrap();
+        assert_eq!(facts["meta"]["progressToken"], "asked", "{facts}");
+        assert_eq!(facts["capabilities"], json!({"roots": {}}), "{facts}");
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[tokio::test]
@@ -2666,6 +3103,7 @@ mod tests {
             watch: None,
             profile: None,
             protocol_version: None,
+            request: None,
         };
         let url_only = CallInput {
             modes: vec![ElicitMode::Url],
@@ -2722,6 +3160,7 @@ mod tests {
             watch: None,
             profile: None,
             protocol_version: None,
+            request: None,
         };
         let form_only = CallInput {
             modes: vec![ElicitMode::Form],

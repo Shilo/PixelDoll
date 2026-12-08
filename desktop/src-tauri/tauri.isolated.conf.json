@@ -12,7 +12,7 @@
           "webviews": ["main"],
           "permissions": [
             "core:event:allow-listen", "core:event:allow-unlisten",
-            "allow-desktop-build", "allow-desktop-next", "allow-desktop-reply",
+            "allow-desktop-build", "allow-desktop-next", "allow-desktop-reply", "allow-desktop-client-notify",
             "allow-desktop-prepare-reload",
             "allow-desktop-close-listener",
             "allow-desktop-close-response",
@@ -44,7 +44,7 @@
             "allow-desktop-close-response",
             "allow-desktop-native-update", "allow-desktop-authorize-update-restart",
             "allow-desktop-restart-to-update",
-            "allow-desktop-reply",
+            "allow-desktop-reply", "allow-desktop-client-notify",
             "allow-desktop-show", "allow-desktop-take-ai-apps-request", "allow-desktop-take-oauth-callback", "allow-desktop-key-ticket", "allow-desktop-key-result", "allow-desktop-signin-ticket", "allow-desktop-ticket-close", "allow-desktop-clients",
             "allow-desktop-enabled", "allow-desktop-spending", "allow-desktop-session-active",
             "allow-desktop-set-enabled", "allow-desktop-register-client", "allow-desktop-setup",

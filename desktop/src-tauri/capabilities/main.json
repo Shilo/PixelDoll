@@ -16,6 +16,7 @@
     "allow-desktop-authorize-update-restart",
     "allow-desktop-restart-to-update",
     "allow-desktop-reply",
+    "allow-desktop-client-notify",
     "allow-desktop-show",
     "allow-desktop-take-ai-apps-request",
     "allow-desktop-take-oauth-callback",

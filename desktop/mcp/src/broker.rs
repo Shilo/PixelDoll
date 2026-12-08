@@ -20,8 +20,8 @@ use crate::{
     BridgeError, RENDERER_ABI,
     ipc::{
         self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, LONGEST_CALL_TIMEOUT, MAX_CALL_TIMEOUT,
-        REPLY_LIMIT, REQUEST_LIMIT, RemoteError, Request, Response, STANDARD_CALL_TIMEOUT,
-        STARTUP_TIMEOUT, platform,
+        NOTICE_LIMIT, NOTICE_QUEUE, Notice, REPLY_LIMIT, REQUEST_LIMIT, RemoteError, Request,
+        Response, STANDARD_CALL_TIMEOUT, STARTUP_TIMEOUT, platform,
     },
 };
 
@@ -103,6 +103,11 @@ pub struct CallInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub protocol_version: Option<String>,
+    /// What the client sent with this request besides its arguments, as it wrote it: `meta` is the request's
+    /// `_meta` (a progress token, a log level, whatever a later protocol adds) and `capabilities` what the client
+    /// declared it supports. Studio reads them to decide what to send; this binary reads neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<Value>,
 }
 
 /// Which tools a connection lists, by a name the site defines with its catalog (`full` and `compact` today). The shell
@@ -366,7 +371,15 @@ struct LeaseEntry {
     token: Option<String>,
     generation: u64,
     delivered: bool,
+    /// Studio's notifications for this AI app, encoded, on their way to its lease connection.
+    notices: mpsc::Sender<Vec<u8>>,
+    /// The second being counted and how many notifications it has had.
+    noticed: (Instant, u32),
 }
+
+/// The most notifications one AI app's connection is sent each second. A safety bound: Studio decides what is worth
+/// telling, and one past the bound is refused so a page that loops cannot flood an AI app.
+const NOTICES_PER_SECOND: u32 = 20;
 
 #[derive(Clone)]
 struct Outgoing {
@@ -646,6 +659,69 @@ impl Broker {
         }
     }
 
+    /// Sends one notification from Studio to one AI app: a `notifications/` method the shell does not send itself
+    /// (`ipc::client_notice`), for a call that is running or for a connection that is open. Never broadcast, never
+    /// queued past a small bound, and nothing is sent once AI access is off.
+    pub fn client_notify(
+        &self,
+        session: &str,
+        call: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<(), BridgeError> {
+        self.client_notify_with(session, call, method, params, crate::is_enabled)
+    }
+
+    fn client_notify_with(
+        &self,
+        session: &str,
+        call: Option<&str>,
+        method: &str,
+        params: Value,
+        is_enabled: impl FnOnce() -> Result<bool, BridgeError>,
+    ) -> Result<(), BridgeError> {
+        // Progress reports on one request, so it has no meaning without its call.
+        if !ipc::client_notice(method)
+            || !(params.is_object() || params.is_null())
+            || (method == "notifications/progress" && call.is_none())
+        {
+            return Err(BridgeError::InvalidMessage);
+        }
+        let frame = ipc::encode(
+            &Response::Notify(Notice {
+                call: call.map(str::to_owned),
+                method: method.to_owned(),
+                params,
+            }),
+            NOTICE_LIMIT,
+        )?;
+        if !is_enabled()? {
+            return Err(BridgeError::Disabled);
+        }
+        let mut state = self.state.lock().map_err(|_| BridgeError::State)?;
+        // A call that has ended, or another AI app's call, takes no notification.
+        if let Some(call) = call
+            && !state.pending.get(call).is_some_and(|reply| {
+                reply.delivered && reply.sender.is_some() && reply.session == session
+            })
+        {
+            return Err(BridgeError::UnknownCall);
+        }
+        let lease = state
+            .sessions
+            .get_mut(session)
+            .filter(|lease| lease.token.is_some())
+            .ok_or(BridgeError::UnknownCall)?;
+        if lease.noticed.0.elapsed() >= Duration::from_secs(1) {
+            lease.noticed = (Instant::now(), 0);
+        }
+        if lease.noticed.1 >= NOTICES_PER_SECOND {
+            return Err(BridgeError::Busy);
+        }
+        lease.noticed.1 += 1;
+        lease.notices.try_send(frame).map_err(|_| BridgeError::Busy)
+    }
+
     pub async fn reply(&self, id: &str, value: Value) -> Result<(), BridgeError> {
         self.reply_with(id, value, crate::is_enabled)
     }
@@ -800,7 +876,8 @@ struct RendererCatalog {
 const METHOD_LIMIT: usize = 64;
 
 /// A method this binary answers or refuses itself, whatever Studio registers: the handshake, the tools (their list is
-/// filtered per AI app and their calls carry the spending rules) and what needs a channel the page does not have.
+/// filtered per AI app and their calls carry the spending rules), the subscription stream and the tasks it does not
+/// serve. Notifications from an AI app stop here too.
 pub(crate) fn shell_owned(method: &str) -> bool {
     matches!(
         method,
@@ -810,9 +887,6 @@ pub(crate) fn shell_owned(method: &str) -> bool {
             | "tools/list"
             | "tools/call"
             | "subscriptions/listen"
-            | "resources/subscribe"
-            | "resources/unsubscribe"
-            | "logging/setLevel"
     ) || method.starts_with("notifications/")
         || method.starts_with("tasks/")
 }
@@ -1548,6 +1622,7 @@ async fn hold_lease(
         REPLY_LIMIT,
     )
     .map_err(|_| RemoteError::InvalidMessage)?;
+    let (notices, mut outbox) = mpsc::channel(NOTICE_QUEUE);
     {
         let mut state = state.lock().map_err(|_| RemoteError::State)?;
         if state.sessions.len() >= MAX_LEASES || state.sessions.contains_key(&session) {
@@ -1559,6 +1634,8 @@ async fn hold_lease(
                 token: Some(token),
                 generation,
                 delivered: false,
+                notices,
+                noticed: (Instant::now(), 0),
             },
         );
     }
@@ -1568,10 +1645,19 @@ async fn hold_lease(
         controls: outgoing.cancellations,
     };
     if write_reply(stream, Ok(opened)).await {
-        // The companion holds the stream open and never writes again.
-        tokio::select! {
-            _ = stream.read_u8() => {},
-            _ = revoked.changed() => {},
+        // The companion holds the stream open and never writes again. Studio's notifications for this AI app leave
+        // on it; a companion that stops reading ends its lease.
+        loop {
+            tokio::select! {
+                biased;
+                _ = revoked.changed() => break,
+                _ = stream.read_u8() => break,
+                Some(frame) = outbox.recv() => {
+                    if !write_reply(stream, Ok(frame)).await {
+                        break;
+                    }
+                }
+            }
         }
     }
     Ok(())
@@ -1927,6 +2013,7 @@ mod tests {
             watch: None,
             profile: None,
             protocol_version: None,
+            request: None,
         };
         let watch = |continuation: &str| CallInput {
             watch: Some(continuation.into()),
@@ -2439,7 +2526,9 @@ mod tests {
                 "prompts/list", "prompts/get", "prompts/list", "skills/list", "methodFromNextYear",
                 // What this binary answers or refuses itself is never Studio's to take over.
                 "tools/call", "tools/list", "initialize", "ping", "server/discover", "subscriptions/listen",
-                "resources/subscribe", "logging/setLevel", "tasks/get", "notifications/cancelled",
+                "tasks/get", "notifications/cancelled",
+                // Studio can tell an AI app of a changed resource and send it log lines, so these are its own.
+                "resources/subscribe", "logging/setLevel",
                 // Not a method name.
                 "", "two words", 7, null, "x".repeat(129)
             ]
@@ -2449,9 +2538,11 @@ mod tests {
         assert_eq!(
             methods,
             [
+                "logging/setLevel",
                 "methodFromNextYear",
                 "prompts/get",
                 "prompts/list",
+                "resources/subscribe",
                 "skills/list"
             ]
         );
@@ -2459,7 +2550,10 @@ mod tests {
             serde_json::from_str::<Value>(registered.server.as_deref().unwrap()).unwrap(),
             json!({
                 "capabilities": { "prompts": { "listChanged": true }, "capabilityFromNextYear": { "x": 1 } },
-                "methods": ["methodFromNextYear", "prompts/get", "prompts/list", "skills/list"]
+                "methods": [
+                    "logging/setLevel", "methodFromNextYear", "prompts/get", "prompts/list", "resources/subscribe",
+                    "skills/list"
+                ]
             })
         );
         // The tools are the same, and the revision still changes with the server part or the site's own revision.
@@ -2518,6 +2612,7 @@ mod tests {
                 watch: None,
                 profile: None,
                 protocol_version: None,
+                request: None,
             });
             call
         };
@@ -3069,6 +3164,7 @@ mod tests {
                 watch: None,
                 profile: Profile::parse("compact"),
                 protocol_version: None,
+                request: None,
             });
             let (sender, _receiver) = oneshot::channel();
             let (timeout, deadline) = oneshot::channel();
@@ -3209,6 +3305,164 @@ mod tests {
                 .reload_from
                 .is_none()
         );
+    }
+
+    #[tokio::test]
+    async fn studio_notifies_only_an_open_connection_and_its_running_calls() {
+        timeout(Duration::from_secs(5), async {
+            let (broker, peers) = test_broker();
+            let session = uuid::Uuid::new_v4().to_string();
+            let (_, mut stream, task) = peers.open(&session).await;
+            let mut waiting = Vec::new();
+            for (id, owner, delivered) in [
+                ("running", session.as_str(), true),
+                ("queued", session.as_str(), false),
+                ("theirs", "another connection", true),
+            ] {
+                let (sender, receiver) = oneshot::channel();
+                waiting.push(receiver);
+                broker.state.lock().unwrap().pending.insert(
+                    id.into(),
+                    PendingReply {
+                        session: owner.into(),
+                        generation: 0,
+                        sender: Some(sender),
+                        delivered,
+                        timeout: None,
+                        elicits: false,
+                    },
+                );
+            }
+            let notify = |call: Option<&str>, method: &str, params: Value| {
+                broker.client_notify_with(&session, call, method, params, || Ok(true))
+            };
+            // A running call of this connection, and the connection itself.
+            notify(
+                Some("running"),
+                "notifications/progress",
+                json!({"progress": 1}),
+            )
+            .unwrap();
+            notify(None, "notifications/fromNextYear", Value::Null).unwrap();
+            for (call, method, params) in [
+                (
+                    Some("running"),
+                    "notifications/progress",
+                    json!({"progress": 1}),
+                ),
+                (None, "notifications/fromNextYear", Value::Null),
+            ] {
+                let Response::Notify(notice) =
+                    ipc::read_frame(&mut stream, NOTICE_LIMIT).await.unwrap()
+                else {
+                    panic!("the lease carried something other than a notification");
+                };
+                assert_eq!(
+                    notice,
+                    Notice {
+                        call: call.map(str::to_owned),
+                        method: method.to_owned(),
+                        params,
+                    }
+                );
+            }
+            // A call Studio has not been handed, another connection's call and one that never was.
+            for call in ["queued", "theirs", "unknown"] {
+                assert!(matches!(
+                    notify(Some(call), "notifications/message", json!({})),
+                    Err(BridgeError::UnknownCall)
+                ));
+            }
+            // What this binary sends itself, a request, a shape that is no notification, and progress for no call.
+            for (call, method, params) in [
+                (None, "notifications/tools/list_changed", json!({})),
+                (None, "notifications/cancelled", json!({})),
+                (None, "notifications/elicitation/complete", json!({})),
+                (None, "notifications/tasks/status", json!({})),
+                (None, "sampling/createMessage", json!({})),
+                (None, "notifications/", json!({})),
+                (None, "notifications/message", json!([1])),
+                (None, "notifications/progress", json!({"progress": 1})),
+            ] {
+                assert!(
+                    matches!(
+                        notify(call, method, params),
+                        Err(BridgeError::InvalidMessage)
+                    ),
+                    "{method}"
+                );
+            }
+            assert!(matches!(
+                notify(
+                    None,
+                    "notifications/message",
+                    json!({"data": "x".repeat(NOTICE_LIMIT)})
+                ),
+                Err(BridgeError::TooLarge)
+            ));
+            assert!(matches!(
+                broker.client_notify_with(
+                    &session,
+                    None,
+                    "notifications/message",
+                    json!({}),
+                    || Ok(false)
+                ),
+                Err(BridgeError::Disabled)
+            ));
+            assert!(matches!(
+                broker.client_notify_with(
+                    "no connection",
+                    None,
+                    "notifications/message",
+                    json!({}),
+                    || Ok(true)
+                ),
+                Err(BridgeError::UnknownCall)
+            ));
+            // A page that loops is refused past the bound for the second.
+            broker
+                .state
+                .lock()
+                .unwrap()
+                .sessions
+                .get_mut(&session)
+                .unwrap()
+                .noticed = (Instant::now(), 0);
+            let sent = (0..NOTICES_PER_SECOND * 2)
+                .filter(|_| notify(None, "notifications/message", json!({})).is_ok())
+                .count();
+            assert_eq!(sent, NOTICES_PER_SECOND as usize);
+            assert!(matches!(
+                notify(None, "notifications/message", json!({})),
+                Err(BridgeError::Busy)
+            ));
+            // A call that has replied takes nothing more.
+            broker
+                .state
+                .lock()
+                .unwrap()
+                .sessions
+                .get_mut(&session)
+                .unwrap()
+                .noticed = (Instant::now(), 0);
+            broker
+                .reply_with("running", json!({"content": []}), || Ok(true))
+                .unwrap();
+            assert!(matches!(
+                notify(Some("running"), "notifications/message", json!({})),
+                Err(BridgeError::UnknownCall)
+            ));
+            // Nor does a connection that has closed.
+            drop(stream);
+            task.await.unwrap();
+            assert!(matches!(
+                notify(None, "notifications/message", json!({})),
+                Err(BridgeError::UnknownCall)
+            ));
+        })
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -3601,6 +3855,8 @@ mod tests {
                     token: Some(lease.clone()),
                     generation: 0,
                     delivered: false,
+                    notices: mpsc::channel(1).0,
+                    noticed: (Instant::now(), 0),
                 },
             );
             for (delivered, should_revoke) in [(false, false), (true, false), (true, true)] {
