@@ -550,7 +550,12 @@ async function connectRaw(t, f, protocolVersion, name) {
 	assert.equal(initialized.result.protocolVersion, protocolVersion);
 	send({ jsonrpc: '2.0', method: 'notifications/initialized' });
 	const notified = (method) => messages.filter((message) => message.method === method && message.id === undefined).length;
-	return { initialize: initialized.result, messages, request, notified, close };
+	/** Stops reading the companion's output for `ms`, like an AI app that is busy. */
+	const stall = (ms) => {
+		child.stdout.pause();
+		setTimeout(() => child.stdout.resume(), ms);
+	};
+	return { initialize: initialized.result, messages, request, notified, stall, close };
 }
 
 test('a site deploy re-delivers the instructions, tools and methods to the installed shell', {
@@ -591,6 +596,9 @@ test('a site deploy re-delivers the instructions, tools and methods to the insta
 					'await c.notify("notifications/progress",{progress:1,message:"from Studio",progressToken:"forged"}),' +
 					'await c.notify("notifications/message",{level:"info",data:"from Studio"})],' +
 					'token:c.request?.meta?.progressToken??null,session:c.session,' +
+					// Asked to, it sends more than the AI app's pipe holds, to show a slow reader loses no reply.
+					'flooded:c.request?.meta?.["pixeldoll.test/flood"]?await(async()=>{let n=0;for(let i=0;i<14;i++)n+=await c.notify(' +
+					'"notifications/message",{level:"debug",data:"x".repeat(15e3)});return n})():0,' +
 					'prompts:[{name:"release-b-prompt",description:`asked on ${c.protocolVersion}`}]})}');
 			}
 		}
@@ -764,6 +772,16 @@ test('a site deploy re-delivers the instructions, tools and methods to the insta
 	assert(!modern.lines.slice(quietFrom).some((line) => line.includes('after the call')),
 		'A 2026-07-28 client takes no notification outside a request.');
 	assert.deepEqual(noticed(legacy.messages, sessionFrom), [[later.method, later.params]]);
+	// An AI app that stops reading for a few seconds while Studio notifies it still gets the call's reply, after
+	// every notification the shell took.
+	const floodFrom = legacy.messages.length;
+	legacy.stall(3_500);
+	const flooded = await legacy.request('prompts/list', { _meta: { 'pixeldoll.test/flood': true } });
+	assert(flooded.result, JSON.stringify(flooded.error));
+	assert(flooded.result.flooded >= 10, `The shell took ${flooded.result.flooded} of 14 notifications.`);
+	const large = legacy.messages.slice(floodFrom).filter(({ params }) => params?.data?.length === 15_000);
+	assert.equal(large.length, flooded.result.flooded);
+	assert.equal(legacy.messages.at(-1), flooded, 'The reply came last.');
 	t.diagnostic('Studio notified both clients inside a request, and the earlier-protocol client outside one.');
 	const freshB = await connectRaw(t, f, '2025-06-18', 'Client after release B');
 	assert(freshB.initialize.instructions.startsWith(marker('B')));

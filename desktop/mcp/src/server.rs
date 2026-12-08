@@ -2245,13 +2245,17 @@ mod tests {
         let outbox: Outbox = Default::default();
         let seen: Log = Default::default();
         let told: Log = Default::default();
+        let calls: Log = Default::default();
         let studio: FixtureRenderer = {
-            let (outbox, seen, told) = (outbox.clone(), seen.clone(), told.clone());
+            let (outbox, seen, told, calls) =
+                (outbox.clone(), seen.clone(), told.clone(), calls.clone());
             std::sync::Arc::new(move |call: Call| {
                 let notify = outbox.lock().unwrap().clone().unwrap();
                 let seen = seen.clone();
                 let told = told.clone();
+                let calls = calls.clone();
                 Box::pin(async move {
+                    calls.lock().unwrap().push(call.id.clone());
                     if let Some(method) = &call.method {
                         let uri = call.arguments["params"]["uri"].as_str().unwrap();
                         told.lock().unwrap().push(format!("{method} {uri}"));
@@ -2381,6 +2385,18 @@ mod tests {
                         json!({"resourceSubscriptions": ["pixeldoll://a"]})
                     );
                 }
+                // A call that has been answered takes nothing more, so nothing of it ever follows its reply: not
+                // one that Studio sends late, and not one still waiting for a client that read slowly.
+                let answered = calls.lock().unwrap().last().cloned();
+                deliver(
+                    &notify,
+                    ipc::Notice {
+                        call: answered,
+                        method: "notifications/progress".to_owned(),
+                        params: json!({"progress": 2}),
+                    },
+                )
+                .await;
                 for (method, params) in [
                     ("notifications/message", json!({"level": "info", "data": "idle"})),
                     ("notifications/resources/updated", json!({"uri": "pixeldoll://b"})),
