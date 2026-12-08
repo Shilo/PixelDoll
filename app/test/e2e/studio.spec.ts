@@ -15650,6 +15650,52 @@ test('item details wears and takes off from its primary action', async ({ page }
 	await expect(details.getByRole('button', { name: 'Wear', exact: true })).toBeVisible();
 });
 
+test('the image editor speaks the language of PixelDoll and follows a change of it', async ({
+	page
+}, info) => {
+	await editableCopy(page, devBaseURL(info));
+	await pickItem(page, 'Red cape');
+	const cape = await selectedItemDetails(page);
+	await cape
+		.getByRole('button', { name: 'More options for Red cape facing South', exact: true })
+		.click();
+	await cape.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: /^Image editor/ })).toBeVisible();
+	// By tag: the name of the dialog around it changes with the language.
+	const editor = page.locator('pixiful-editor');
+	const words = editor.locator('.app');
+	await expect(words).toHaveAttribute('lang', 'en');
+	await expect(editor.getByRole('button', { name: 'Close Pixiful', exact: true })).toBeVisible();
+	const layers = () =>
+		editor.evaluate(async (node) =>
+			(await (node as import('pixiful').PixelEditorElement).getController())
+				.getState()
+				.layers.map(({ name }) => name)
+		);
+	const before = await layers();
+	const select = (id: string) =>
+		page.evaluate(async (locale) => {
+			const path = '/src/lib/i18n.ts';
+			return (await import(path)).selectLanguage(locale);
+		}, id);
+	// A change of language while the editor is open: both follow, and the editor stays open on the drawing.
+	expect(await select('ja')).toBe(true);
+	await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+	await expect(words).toHaveAttribute('lang', 'ja');
+	await expect(editor.getByRole('button', { name: 'Pixifulを閉じる', exact: true })).toBeVisible();
+	// PixelDoll names its layers in its own language; the drawing has the layers it had.
+	expect(await layers()).toHaveLength(before.length);
+	expect(await select('pt-BR')).toBe(true);
+	await expect(words).toHaveAttribute('lang', 'pt-BR');
+	// The editor keeps nothing of its own: the choice lives in PixelDoll's storage alone.
+	expect(
+		await page.evaluate(() => Object.keys(localStorage).filter((key) => /pixiful/i.test(key)))
+	).toEqual([]);
+	// An editor opened later starts in the language of the moment.
+	await editor.getByRole('button', { name: 'Fechar o Pixiful', exact: true }).click();
+	await expect(editor).toHaveCount(0);
+});
+
 test('item details names what hides an item and shows it again', async ({ page }, info) => {
 	await editableCopy(page, devBaseURL(info));
 	await hideHairWithHelmet(page);
