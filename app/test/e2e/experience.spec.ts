@@ -283,7 +283,7 @@ for (const theme of ['dark', 'light'] as const)
 					'true'
 				);
 				await expect(
-					page.locator('.live-toast[data-tone="neutral"]'),
+					page.locator('.live-toast', { hasText: /to move/ }),
 					'Live views name their movement controls on entry'
 				).toBeVisible();
 				if (size === 'phone') {

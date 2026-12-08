@@ -26,17 +26,13 @@
 	let {
 		clip,
 		items,
-		onopen,
-		variant = 'row'
+		onopen
 	}: {
 		clip: string;
 		/** The worn items missing frames there. */
 		items: string[];
 		/** Called before either action, such as to close the popover the rows are in. */
 		onopen?: () => void;
-		/** Menu rows (a popover), or one small button for the live stage's toast that opens every way to fit them, priced,
-		 *  so a tap there never spends. */
-		variant?: 'row' | 'single';
 	} = $props();
 	const m = $derived(store.project?.manifest);
 	const record = $derived(activeStoredProject());
@@ -86,35 +82,30 @@
 	}
 </script>
 
-{#if variant === 'single'}{#if ids.length && (offer?.specs.length || hasWays)}<button
-			class="bu-action btn sm"
-			data-variant="outline"
-			onclick={openWays}>{openerLabel(t('liveViews.fitItems'))}</button
-		>{/if}{:else}{#if offer?.specs.length}<button
-			class="row bu-action"
-			data-variant="quiet"
-			disabled={offer.gens == null || !!access.error || ui.waitingForTab}
-			onclick={generate}
-			><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {
-				move,
-				method: fitMethodLabel(offer, choice)
-			})}<small class="row-aside"
-				>{offer.gens == null
-					? t('common.unavailable')
-					: t('moves.estimate', { gens: formatNumber(offer.gens) })}</small
-			></button
-		>{#if offer.reviewsInTurn}<p class="small muted fit-note">
-				{t('itemGeneration.reviewsInTurn')}
-			</p>{/if}{/if}
-	{#if offer?.error || access.error}
-		<p class="small muted fit-note" role="status">
-			{offer?.error ? displayMessage(offer.error) : access.error}
-		</p>
-	{/if}
-	{#if hasWays}<button class="row bu-action" data-variant="quiet" onclick={openWays}
-			>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
-		>{/if}
+{#if offer?.specs.length}<button
+		class="row bu-action"
+		data-variant="quiet"
+		disabled={offer.gens == null || !!access.error || ui.waitingForTab}
+		onclick={generate}
+		><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {
+			move,
+			method: fitMethodLabel(offer, choice)
+		})}<small class="row-aside"
+			>{offer.gens == null
+				? t('common.unavailable')
+				: t('moves.estimate', { gens: formatNumber(offer.gens) })}</small
+		></button
+	>{#if offer.reviewsInTurn}<p class="small muted fit-note">
+			{t('itemGeneration.reviewsInTurn')}
+		</p>{/if}{/if}
+{#if offer?.error || access.error}
+	<p class="small muted fit-note" role="status">
+		{offer?.error ? displayMessage(offer.error) : access.error}
+	</p>
 {/if}
+{#if hasWays}<button class="row bu-action" data-variant="quiet" onclick={openWays}
+		>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
+	>{/if}
 
 <style>
 	/* A price never wraps between its number and unit. */

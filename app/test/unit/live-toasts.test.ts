@@ -1,128 +1,67 @@
-import { expect, test } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-	LIVE_TOAST,
 	emptyLiveToasts,
+	LIVE_TOAST,
 	nextLiveToastWake,
-	nextLiveToasts,
-	type LiveToastSpec
+	nextLiveToasts
 } from '../../src/studio/experience/liveToasts.ts';
 
-const note = (key: string, extra: Partial<LiveToastSpec<string>> = {}): LiveToastSpec<string> => ({
-	key,
-	text: key,
-	tone: 'info',
-	...extra
-});
-const keys = (state: { shown: readonly { key: string }[] }) =>
-	state.shown.map((toast) => toast.key);
+const texts = (state: ReturnType<typeof emptyLiveToasts>) => state.shown.map((toast) => toast.text);
 
-test('a condition shows once for its time, stays after it ends, and does not follow every step', () => {
-	let state = nextLiveToasts(emptyLiveToasts<string>(), [note('hidden')], 0);
-	expect(keys(state)).toEqual(['hidden']);
-	// Unchanged input keeps the same state, so the stage can report every frame for free.
-	expect(nextLiveToasts(state, [note('hidden')], 100)).toBe(state);
-	// The player stops: a timed row stays readable.
-	state = nextLiveToasts(state, [], 1000);
-	expect(keys(state)).toEqual(['hidden']);
-	expect(nextLiveToastWake(state, 1000)).toBe(LIVE_TOAST.duration - 1000);
-	// Walking on within the cooldown does not show it again.
-	state = nextLiveToasts(state, [note('hidden')], 2000);
-	state = nextLiveToasts(state, [note('hidden')], LIVE_TOAST.duration);
-	expect(keys(state)).toEqual([]);
-	state = nextLiveToasts(state, [], 6000);
-	state = nextLiveToasts(state, [note('hidden')], 7000);
-	expect(keys(state)).toEqual([]);
-	// A condition that stays on never repeats, even after the cooldown.
-	state = nextLiveToasts(state, [note('hidden')], LIVE_TOAST.cooldown + 10);
-	expect(keys(state)).toEqual([]);
-	// Ending and starting again after the cooldown shows it again.
-	state = nextLiveToasts(state, [], LIVE_TOAST.cooldown + 20);
-	state = nextLiveToasts(state, [note('hidden')], LIVE_TOAST.cooldown + 30);
-	expect(keys(state)).toEqual(['hidden']);
-});
+describe('live toasts', () => {
+	it('shows a message when it first comes up, for the set time', () => {
+		const shown = nextLiveToasts(emptyLiveToasts(), ['Leg hiding unavailable'], 1000);
+		expect(shown.shown).toEqual([
+			{ text: 'Leg hiding unavailable', expires: 1000 + LIVE_TOAST.duration }
+		]);
+		expect(nextLiveToastWake(shown, 2000)).toBe(LIVE_TOAST.duration - 1000);
+		const gone = nextLiveToasts(shown, ['Leg hiding unavailable'], 1000 + LIVE_TOAST.duration);
+		expect(gone.shown).toEqual([]);
+		expect(nextLiveToastWake(gone, 9000)).toBeNull();
+	});
 
-test('rows with an action stay longer and never expire while paused', () => {
-	let state = nextLiveToasts(emptyLiveToasts<string>(), [note('fit', { action: 'fit' })], 0);
-	expect(nextLiveToastWake(state, 0)).toBe(LIVE_TOAST.actionDuration);
-	state = nextLiveToasts(state, [], LIVE_TOAST.actionDuration + 500, true);
-	expect(keys(state)).toEqual(['fit']);
-	// The pause ends: a short grace, then it leaves.
-	const at = LIVE_TOAST.actionDuration + 600;
-	state = nextLiveToasts(state, [], at);
-	expect(keys(state)).toEqual(['fit']);
-	expect(nextLiveToasts(state, [], at + LIVE_TOAST.grace).shown).toEqual([]);
-});
+	it('fades on time whether or not its message is still reported', () => {
+		const shown = nextLiveToasts(emptyLiveToasts(), ['No attack set'], 0);
+		const reportEnded = nextLiveToasts(shown, [], 100);
+		expect(texts(reportEnded)).toEqual(['No attack set']);
+		expect(texts(nextLiveToasts(reportEnded, [], LIVE_TOAST.duration))).toEqual([]);
+	});
 
-test('while rows leave with their condition, held errors stay without a timer, and text updates in place', () => {
-	let state = nextLiveToasts(
-		emptyLiveToasts<string>(),
-		[
-			note('loading', { life: 'while', busy: true }),
-			note('error', { life: 'hold', tone: 'danger' })
-		],
-		0
-	);
-	state = nextLiveToasts(
-		state,
-		[
-			{ ...note('loading', { life: 'while', busy: true }), text: 'Hat loading: North' },
-			note('error', { life: 'hold', tone: 'danger' })
-		],
-		100
-	);
-	expect(state.shown.map((toast) => toast.text)).toEqual(['Hat loading: North', 'error']);
-	expect(state.shown[0].expires).toBe(LIVE_TOAST.duration);
-	state = nextLiveToasts(state, [note('error', { life: 'hold', tone: 'danger' })], 200);
-	expect(keys(state)).toEqual(['error']);
-	expect(nextLiveToastWake(state, 200)).toBeNull();
-	expect(keys(nextLiveToasts(state, [note('error', { life: 'hold' })], 1e9))).toEqual(['error']);
-	expect(keys(nextLiveToasts(state, [], 300))).toEqual([]);
-});
+	it('never shows the same message twice in one state', () => {
+		let state = nextLiveToasts(emptyLiveToasts(), ['No attack set'], 0);
+		state = nextLiveToasts(state, [], 100);
+		state = nextLiveToasts(state, ['No attack set'], 200);
+		expect(state.shown).toHaveLength(1);
+		state = nextLiveToasts(state, [], LIVE_TOAST.duration);
+		state = nextLiveToasts(state, ['No attack set'], LIVE_TOAST.duration + 60_000);
+		expect(state.shown).toEqual([]);
+		// A fresh state, as for another character or view, shows it again.
+		expect(texts(nextLiveToasts(emptyLiveToasts(), ['No attack set'], 0))).toEqual([
+			'No attack set'
+		]);
+	});
 
-test('the stack keeps the newest rows at the bottom and drops the oldest timed row past the limit', () => {
-	let state = nextLiveToasts(
-		emptyLiveToasts<string>(),
-		[note('error', { life: 'hold', tone: 'danger' }), note('a')],
-		0
-	);
-	state = nextLiveToasts(state, [note('error', { life: 'hold' }), note('a'), note('b')], 10);
-	state = nextLiveToasts(
-		state,
-		[note('error', { life: 'hold' }), note('a'), note('b'), note('c')],
-		20
-	);
-	expect(keys(state)).toEqual(['error', 'b', 'c']);
-});
+	it('shows a changed message as a new one', () => {
+		let state = nextLiveToasts(emptyLiveToasts(), ['1 item hidden: missing Walk'], 0);
+		state = nextLiveToasts(state, ['2 items hidden: missing Walk'], 100);
+		expect(texts(state)).toEqual(['1 item hidden: missing Walk', '2 items hidden: missing Walk']);
+	});
 
-test('a repeatable row with no cooldown shows each time its condition starts again', () => {
-	const attack = note('attack', { cooldown: 0, duration: 4000 });
-	let state = nextLiveToasts(emptyLiveToasts<string>(), [attack], 0);
-	state = nextLiveToasts(state, [], 4000);
-	expect(keys(state)).toEqual([]);
-	state = nextLiveToasts(state, [attack], 4100);
-	expect(keys(state)).toEqual(['attack']);
-});
+	it('stacks newest last and keeps at most three', () => {
+		let state = nextLiveToasts(emptyLiveToasts(), ['a', 'b'], 0);
+		state = nextLiveToasts(state, ['c'], 10);
+		state = nextLiveToasts(state, ['d', 'd'], 20);
+		expect(texts(state)).toEqual(['b', 'c', 'd']);
+		expect(LIVE_TOAST.max).toBe(3);
+		// A message dropped for room counts as shown.
+		expect(nextLiveToasts(state, ['a'], 30)).toBe(state);
+	});
 
-test('progress stays until it ends, outlasts timed rows past the limit, and every new load shows', () => {
-	const loading = note('loading', { life: 'while', busy: true, duration: Infinity, cooldown: 0 });
-	let state = nextLiveToasts(emptyLiveToasts<string>(), [loading], 0);
-	state = nextLiveToasts(state, [loading, note('a'), note('b'), note('c')], 10);
-	expect(keys(state)).toEqual(['loading', 'b', 'c']);
-	expect(keys(nextLiveToasts(state, [loading], 1e9))).toEqual(['loading']);
-	state = nextLiveToasts(state, [], 20);
-	expect(keys(state)).toEqual(['b', 'c']);
-	expect(keys(nextLiveToasts(state, [loading], 30))).toEqual(['b', 'c', 'loading']);
-});
-
-test('a condition that starts again while it holds shows again and restarts its time', () => {
-	const attack = (since: number) => note('attack', { duration: 4000, cooldown: 0, since });
-	let state = nextLiveToasts(emptyLiveToasts<string>(), [attack(4000)], 0);
-	// A second refusal at 3s keeps the row for another 4s.
-	state = nextLiveToasts(state, [attack(7000)], 3000);
-	expect(nextLiveToasts(state, [attack(7000)], 6000).shown).toHaveLength(1);
-	state = nextLiveToasts(state, [attack(7000)], 7000);
-	expect(keys(state)).toEqual([]);
-	// Still refused, the same refusal does not return; a newer one does.
-	expect(keys(nextLiveToasts(state, [attack(7000)], 7100))).toEqual([]);
-	expect(keys(nextLiveToasts(state, [attack(11000)], 7100))).toEqual(['attack']);
+	it('returns the same state when nothing changes', () => {
+		const state = nextLiveToasts(emptyLiveToasts(), ['a'], 0);
+		expect(nextLiveToasts(state, ['a'], 100)).toBe(state);
+		expect(nextLiveToasts(state, [], 100)).toBe(state);
+		const empty = emptyLiveToasts();
+		expect(nextLiveToasts(empty, [], 0)).toBe(empty);
+	});
 });

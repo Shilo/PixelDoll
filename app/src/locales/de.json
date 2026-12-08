@@ -4139,8 +4139,6 @@
 		"spaceKey": "Leertaste",
 		"jumpKeysSide": "Leertaste, W oder ↑",
 		"noAttack": "Kein Angriff gewählt",
-		"playSettings": "Spielmodus-Einstellungen",
-		"fitItems": "Gegenstände anpassen",
 		"noAttackDirection": "Keine {direction}-Frames für {move}.",
 		"hintTopDown": "Bewegen mit WASD oder gehaltener Maustaste",
 		"hintSide": "Bewegen mit A/D oder gehaltener Maustaste, Springen mit W",

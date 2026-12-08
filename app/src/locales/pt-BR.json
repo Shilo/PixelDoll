@@ -4147,8 +4147,6 @@
 		"spaceKey": "Espaço",
 		"jumpKeysSide": "Espaço, W ou ↑",
 		"noAttack": "Sem ataque definido",
-		"playSettings": "Configurações do modo de jogo",
-		"fitItems": "Ajustar itens",
 		"noAttackDirection": "Sem quadros de {move} para {direction}.",
 		"hintTopDown": "Use WASD ou mantenha o clique para mover",
 		"hintSide": "Use A/D ou mantenha o clique para mover, e W para pular",

@@ -4028,8 +4028,6 @@
 		"spaceKey": "스페이스",
 		"jumpKeysSide": "스페이스, W 또는 ↑",
 		"noAttack": "공격이 설정되지 않았어요",
-		"playSettings": "플레이 모드 설정",
-		"fitItems": "아이템 맞추기",
 		"noAttackDirection": "{move}에 {direction} 프레임이 없어요.",
 		"hintTopDown": "WASD 또는 클릭을 길게 눌러 이동",
 		"hintSide": "A/D 또는 클릭을 길게 눌러 이동, W로 점프",

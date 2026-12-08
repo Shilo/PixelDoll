@@ -2,13 +2,9 @@
 	import { t, type WhisperKey } from 'svelte-whisper';
 	import { onMount, untrack } from 'svelte';
 	import { displayNestedMessage } from '../../lib/i18n.ts';
-	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import { unifiedEditorLaunch } from '../unifiedEditorLaunch.svelte.ts';
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
 	import LiveToasts from './LiveToasts.svelte';
-	import type { LiveToastSpec } from './liveToasts.ts';
-	import { openSettings } from '../settingsNavigation.svelte.ts';
-	import { openerLabel } from '../openerLabel.ts';
 	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
@@ -421,11 +417,9 @@
 	let previewFit = 0;
 	let clock: ReturnType<typeof advancePlayback> | undefined;
 	const reportedDiagnostics = new Set<string>();
-	let attackNote = $state(''),
-		// Each refusal sets a new end, which shows its toast again (liveToasts.ts `since`).
-		attackNoteUntil = $state(0),
-		// No attack is set at all: the note offers Play mode settings, where one is chosen.
-		attackUnset = $state(false);
+	let attackNote = $state('');
+	// The failure last sent to the app's toast in this character and view.
+	let reportedFailure = '';
 	function release() {
 		endMove();
 	}
@@ -463,8 +457,7 @@
 		clock = undefined;
 		reportedDiagnostics.clear();
 		attackNote = '';
-		attackNoteUntil = 0;
-		attackUnset = false;
+		reportedFailure = '';
 		note = '';
 		missing = null;
 		liveHidden = null;
@@ -484,104 +477,53 @@
 					direction: failure.direction ? displayDirectionInSentence(failure.direction) : ''
 				});
 	}
-	// Live views briefly name their movement controls, as in the approved prototype; moving or 6.5s dismisses it.
-	let hint = $state(false);
-	$effect(() => {
-		void doc.id;
-		const live = experience.mode !== 'preview';
-		hint = live;
-		if (!live) return;
-		const t = setTimeout(() => (hint = false), 6500);
-		return () => clearTimeout(t);
-	});
-	type StageAction = { kind: 'fit'; clip: string; items: string[] } | { kind: 'mount' | 'play' };
-	const MOUNT_ACTION: StageAction = { kind: 'mount' },
-		PLAY_ACTION: StageAction = { kind: 'play' };
-	// Kept while the hidden items stay the same, so other notes changing leave the fit row as it is.
-	const fitAction = $derived<StageAction | null>(liveHidden && { kind: 'fit', ...liveHidden });
-	// What the live stage reports now, as toasts (liveToasts.ts): errors hold, everything else shows once and fades. Rows
-	// that start together stack in this order.
-	const toasts = $derived.by(() => {
+	// What the live stage reports now. Each message shows once per character and view, then fades (liveToasts.ts); messages
+	// that come up together stack in this order.
+	const messages = $derived.by(() => {
 		if (!liveView) return [];
-		const list: LiveToastSpec<StageAction>[] = [];
-		if (hint)
-			list.push({
-				key: 'hint',
-				text: touchInput
-					? t('liveViews.hintTouch')
-					: experience.mode === 'side'
-						? t('liveViews.hintSide')
-						: t('liveViews.hintTopDown'),
-				tone: 'neutral',
-				life: 'while',
-				duration: 6500
-			});
-		if (mountIssue)
-			list.push({
-				key: 'mount',
-				text: mountIssue,
-				tone: 'info',
-				action: MOUNT_ACTION
-			});
-		if (liveHidden)
-			list.push({
-				// One row per move: turning or stopping changes which of its items hide, which updates the row in place.
-				key: `fit:${liveHidden.clip}`,
-				text: t('worldStage.notice.hiddenItemsInMove', {
+		const scene = rendererWarning === 'worldStage.sceneUnavailable';
+		return [
+			touchInput
+				? t('liveViews.hintTouch')
+				: experience.mode === 'side'
+					? t('liveViews.hintSide')
+					: t('liveViews.hintTopDown'),
+			mountIssue,
+			liveHidden &&
+				t('worldStage.notice.hiddenItemsInMove', {
 					count: liveHidden.items.length,
 					move: displayMove(liveHidden.clip, view.project?.manifest.rig.animations ?? [])
 				}),
-				tone: 'info',
-				action: fitAction ?? undefined
-			});
-		for (const line of note.split('\n').filter(Boolean))
-			list.push({ key: `note:${line}`, text: line, tone: 'info' });
-		if (loadingNote)
-			list.push({
-				key: 'loading',
-				text: loadingNote,
-				tone: 'info',
-				busy: true,
-				// Progress: it stays until the loading ends, and every new load shows.
-				life: 'while',
-				duration: Infinity,
-				cooldown: 0
-			});
-		// Every refused attack answers, for as long as the attack would have taken.
-		if (attackNote)
-			list.push({
-				key: 'attack',
-				since: attackNoteUntil,
-				text: attackNote,
-				tone: 'info',
-				duration: 4000,
-				cooldown: 0,
-				action: attackUnset ? PLAY_ACTION : undefined
-			});
-		// Failures last, nearest the stack's anchor.
-		if (doc.error)
-			list.push({
-				key: 'error',
-				text: displayNestedMessage(doc.error),
-				tone: 'danger',
-				life: 'hold'
-			});
-		if (rendererWarning) {
-			const failed = rendererWarning === 'worldStage.sceneUnavailable';
-			list.push({
-				key: `renderer:${rendererWarning}`,
-				text: t(rendererWarning),
-				tone: failed ? 'danger' : 'warning',
-				life: failed ? 'hold' : 'timed'
-			});
-		}
-		return list;
+			...note.split('\n'),
+			loadingNote,
+			attackNote,
+			rendererWarning && !scene ? t(rendererWarning) : ''
+		].filter((text): text is string => !!text);
+	});
+	// Failures are not stage notes: in the live views they show in the app's toast, once per character and view. A character
+	// that failed to open already says so there, so its error does not replace that toast.
+	$effect(() => {
+		// After reset (above), which forgets the last failure for a new character or view.
+		void doc.id;
+		void experience.mode;
+		const opening = liveView && !!doc.error;
+		const failure = !liveView
+			? ''
+			: doc.error
+				? displayNestedMessage(doc.error)
+				: rendererWarning === 'worldStage.sceneUnavailable'
+					? t(rendererWarning)
+					: '';
+		untrack(() => {
+			if (!failure || failure === reportedFailure) return;
+			reportedFailure = failure;
+			if (!(opening && ui.toast && ui.toastTone === 'danger')) toast(failure, { tone: 'danger' });
+		});
 	});
 	$effect(() => {
 		void doc.rev;
 		reportedDiagnostics.clear();
 		attackNote = '';
-		attackNoteUntil = 0;
 	});
 	// The top-down and side-scroller renderer stays out of the startup bundle until a live view first opens.
 	let scene: typeof import('./ground.ts') | undefined,
@@ -1582,10 +1524,6 @@
 						})
 					: null;
 			if (loco && a && !paused) {
-				if (attackNoteUntil && now >= attackNoteUntil) {
-					attackNote = '';
-					attackNoteUntil = 0;
-				}
 				const request = actions.step(dt);
 				if (request) {
 					const choice = resolveAttack(a, roles, request, {
@@ -1599,7 +1537,6 @@
 					if ('sequence' in choice) {
 						actions.start(choice.sequence, choice.sector);
 						attackNote = '';
-						attackNoteUntil = 0;
 					} else {
 						// No clip can play it: the body holds the pose it shows for the attack's length.
 						const held =
@@ -1608,8 +1545,6 @@
 						if (held) actions.start(held);
 						else actions.refused();
 						attackNote = describeAttackGap(choice.failure);
-						attackUnset = choice.failure.kind === 'no-attack';
-						attackNoteUntil = now + 4000;
 					}
 				}
 				// A held attack turns with its aim mid-swing and carries on from the same frame. An aim it has no art for,
@@ -1923,8 +1858,7 @@
 				}
 				const result = imageCache,
 					img = result?.image;
-				// Live play names hidden items in its notes, with their ways to fit (MissingItemsFit, nextLiveHidden); they also go
-				// when the items are fitted or taken off.
+				// Live play names hidden items in its toast (nextLiveHidden).
 				const hiddenIds =
 					live && p.clip
 						? [...new Set((result?.hiddenItems ?? []).map((item) => item.variantOf ?? item.id))]
@@ -1950,7 +1884,7 @@
 							missing = { clip: p.clip, direction: p.direction, items };
 					} else if (missing) missing = null;
 				}
-				// Live play names hidden items in its fit toast instead.
+				// Live play names hidden items in its own toast instead.
 				const notes =
 					p.notice && !(live && p.notice.kind === 'hidden-items')
 						? [displayPresentationNotice(p.notice, view.project?.manifest.rig.animations)]
@@ -1998,10 +1932,7 @@
 					if (legResult.source) host.dataset.mountLegSource = legResult.source;
 				}
 				const loadings = new Set(result ? displayLoadingItems(result.loadingItems) : []);
-				if ((velocity.x || velocity.y) && !hasMoved) {
-					hasMoved = true;
-					hint = false;
-				}
+				if ((velocity.x || velocity.y) && !hasMoved) hasMoved = true;
 				// Missing artwork belongs in the stage notes. Escalate malformed data or input once a toast can show it.
 				if (
 					live &&
@@ -2346,7 +2277,7 @@
 	{#if doc.loading}<StageLoading />{/if}
 </div>
 <!-- One bottom-anchored stack. Live views show toasts (LiveToasts) that clear the live controls; Preview keeps its notes
-     above the playback bar, whose top is --playback-top, with the movement hint above the fallback note. -->
+     above the playback bar, whose top is --playback-top. -->
 {#if liveView}<div
 		class="world-notes live-world-notes"
 		style:--live-notes-clearance={notesAboveControls
@@ -2354,8 +2285,8 @@
 			: undefined}
 		style:max-width={`${Math.min(420, notesAboveControls ? stageRoom : noteRoom)}px`}
 	>
-		<!-- Each character and view starts afresh: its hint and notes show again. -->
-		{#key `${doc.id} ${experience.mode}`}<LiveToasts {toasts} action={stageAction} />{/key}
+		<!-- Each character and view starts afresh: its messages show again. -->
+		{#key `${doc.id} ${experience.mode}`}<LiveToasts {messages} />{/key}
 	</div>{:else if mountIssue || loadingNote || note || doc.error}<div
 		class="world-notes"
 		style:bottom={experience.playbackHeight
@@ -2375,20 +2306,6 @@
 			</p>
 		{/if}
 	</div>{/if}
-{#snippet stageAction(action: StageAction)}
-	{#if action.kind === 'fit'}<MissingItemsFit
-			clip={action.clip}
-			items={action.items}
-			variant="single"
-		/>{:else}<button
-			class="bu-action btn sm"
-			data-variant="outline"
-			onclick={() => openSettings(action.kind === 'mount' ? 'mount' : 'live')}
-			>{openerLabel(
-				t(action.kind === 'mount' ? 'toolbar.mountSettings' : 'liveViews.playSettings')
-			)}</button
-		>{/if}
-{/snippet}
 <JoystickView
 	class="world-stick"
 	snapshot={stick}

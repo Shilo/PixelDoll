@@ -4028,8 +4028,6 @@
 		"spaceKey": "Spasi",
 		"jumpKeysSide": "Spasi, W, atau ↑",
 		"noAttack": "Serangan belum diatur",
-		"playSettings": "Pengaturan mode bermain",
-		"fitItems": "Sesuaikan item",
 		"noAttackDirection": "Tidak ada bingkai {direction} untuk {move}.",
 		"hintTopDown": "WASD atau tahan klik untuk bergerak",
 		"hintSide": "A/D atau tahan klik untuk bergerak, W untuk melompat",

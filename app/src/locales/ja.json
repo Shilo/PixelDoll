@@ -4028,8 +4028,6 @@
 		"spaceKey": "スペース",
 		"jumpKeysSide": "スペース、W、↑",
 		"noAttack": "攻撃が未設定です",
-		"playSettings": "プレイモードの設定",
-		"fitItems": "アイテムを合わせる",
 		"noAttackDirection": "{move}の{direction}フレームがありません。",
 		"hintTopDown": "WASDまたはクリック長押しで移動",
 		"hintSide": "A/Dまたはクリック長押しで移動、Wでジャンプ",

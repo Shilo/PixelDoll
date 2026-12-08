@@ -4028,8 +4028,6 @@
 		"spaceKey": "空格",
 		"jumpKeysSide": "空格、W 或 ↑",
 		"noAttack": "尚未设置攻击",
-		"playSettings": "游玩模式设置",
-		"fitItems": "适配装备",
 		"noAttackDirection": "{move}缺少{direction}帧。",
 		"hintTopDown": "按住鼠标或用 WASD 移动",
 		"hintSide": "按住鼠标或用 A/D 移动，W 跳跃",

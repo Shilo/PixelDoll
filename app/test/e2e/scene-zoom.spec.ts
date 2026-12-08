@@ -2111,9 +2111,8 @@ test('playable zoom keeps the fallback actor on its environment camera when the 
 		.getByRole('group', { name: 'Character view', exact: true })
 		.getByRole('button', { name: 'Top-down', exact: true })
 		.click();
-	await expect(page.locator('.live-toast[data-tone="danger"]')).toContainText(
-		'Live scene unavailable'
-	);
+	await expect(page.locator('.toast')).toContainText('Live scene unavailable');
+	await expect(page.locator('.live-toast', { hasText: 'Live scene unavailable' })).toHaveCount(0);
 	await resetZoom(page, host);
 	const base = await actorBounds(page, 255);
 	await zoomStep(page, host, 'in');
@@ -2137,9 +2136,7 @@ test('playable zoom keeps the fallback actor on its environment camera when the 
 test.describe('renderer failure on short screens', () => {
 	test.use({ viewport: { width: 1440, height: 900 }, isMobile: true, hasTouch: true });
 
-	test('short landscape keeps the renderer failure warning when the renderer fails to load', async ({
-		page
-	}, info) => {
+	test('the renderer failure shows in the app toast on every screen', async ({ page }, info) => {
 		await page.route('**/src/studio/experience/ground.ts*', (route) => route.abort());
 		await seedCharacters(page, 1);
 		await page.locator('.customize-action').click();
@@ -2147,21 +2144,12 @@ test.describe('renderer failure on short screens', () => {
 			.getByRole('group', { name: 'Character view', exact: true })
 			.getByRole('button', { name: 'Top-down', exact: true })
 			.click();
-		const warning = page.locator('.live-toast[data-tone="danger"]');
-		const routine = page.locator('.live-toast', { hasText: 'No Idle move' });
+		// A failure is not a stage note: it shows in the app toast, which stays until dismissed.
+		const warning = page.locator('.toast').filter({ hasText: 'Live scene unavailable' });
 		const experience = page.locator('.experience');
-		const hint = page.locator('.live-toast', { hasText: 'Drag to move' });
-		await expect(warning).toHaveText('Live scene unavailable. Reload to try again.');
+		await expect(warning).toContainText('Live scene unavailable. Reload to try again.');
+		await expect(page.locator('.live-toast', { hasText: 'Live scene unavailable' })).toHaveCount(0);
 		await expect(page.locator('.game-touch')).toBeVisible();
-		// The stack keeps its order: the movement hint above, the failure warning under it.
-		const hintBox = (await hint.boundingBox())!,
-			warningBox = (await warning.boundingBox())!;
-		expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(warningBox.y);
-		// The fixture has no Idle art, so the live fallback already reports a routine coverage note.
-		await expect(routine).toContainText('No Idle move. Showing a still pose.');
-		await expect(routine).toBeVisible();
-		// The failure warning holds on every screen, clear of the touch controls and inside the viewport. Short
-		// landscape also drops routine toasts beside it; elsewhere they fade on their own time (live-toasts.test.ts).
 		for (const theme of THEMES) {
 			await setTheme(page, theme);
 			for (const [width, height] of [
@@ -2177,27 +2165,7 @@ test.describe('renderer failure on short screens', () => {
 				const short = height <= 540;
 				if (short) await expect(experience).toHaveClass(/\bshort-layout\b/);
 				else await expect(experience).not.toHaveClass(/\bshort-layout\b/);
-				await expect(warning).toBeVisible();
-				await expect(warning).toHaveText('Live scene unavailable. Reload to try again.');
-				if (short) await expect(routine).toBeHidden();
-				const box = (await warning.boundingBox())!,
-					cluster = (await page.locator('.game-touch').boundingBox())!;
-				expect(
-					box.x,
-					`${width}x${height} ${theme}: the warning starts inside the screen`
-				).toBeGreaterThanOrEqual(0);
-				expect(
-					box.x + box.width,
-					`${width}x${height} ${theme}: clear of the touch controls`
-				).toBeLessThanOrEqual(cluster.x);
-				expect(
-					box.y,
-					`${width}x${height} ${theme}: the warning stays below the top edge`
-				).toBeGreaterThanOrEqual(0);
-				expect(
-					box.y + box.height,
-					`${width}x${height} ${theme}: the warning stays above the bottom edge`
-				).toBeLessThanOrEqual(height);
+				await expect(warning).toBeInViewport();
 				await shot(page, info, `renderer-warning-${theme}-${width}x${height}`);
 				if (singlePane) await panel.tap();
 			}

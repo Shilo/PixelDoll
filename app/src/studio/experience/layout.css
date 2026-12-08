@@ -1654,13 +1654,9 @@
 	font-size: 13px;
 	line-height: 1.2;
 }
-/* Short screens drop Preview's coverage notes, keep the newest two live toasts, and only a failure that needs the
-   space. */
+/* Short screens drop Preview's coverage notes and keep the newest two live toasts. */
 .short-layout .world-coverage,
-.short-layout .live-toast-row:nth-last-child(n + 3),
-.short-layout
-	.live-world-notes:has([data-tone='danger'])
-	.live-toast-row:not(:has([data-tone='danger'])) {
+.short-layout .live-toast-row:nth-last-child(n + 3) {
 	display: none;
 }
 .world-live-note {

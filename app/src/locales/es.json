@@ -4139,8 +4139,6 @@
 		"spaceKey": "Espacio",
 		"jumpKeysSide": "Espacio, W o ↑",
 		"noAttack": "Sin ataque asignado",
-		"playSettings": "Ajustes del modo de juego",
-		"fitItems": "Ajustar objetos",
 		"noAttackDirection": "Sin fotogramas hacia {direction} para {move}.",
 		"hintTopDown": "Mantén pulsado el ratón o usa WASD para moverte",
 		"hintSide": "Mantén pulsado el ratón o usa A/D para moverte, y W para saltar",

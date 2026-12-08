@@ -4142,8 +4142,6 @@
 		"spaceKey": "Space",
 		"jumpKeysSide": "Space, W or ↑",
 		"noAttack": "No attack set",
-		"playSettings": "Play mode settings",
-		"fitItems": "Fit items",
 		"noAttackDirection": "No {direction} frames for {move}.",
 		"hintTopDown": "WASD or hold click to move",
 		"hintSide": "A/D or hold click to move, W to jump",
