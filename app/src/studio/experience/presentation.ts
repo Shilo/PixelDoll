@@ -909,7 +909,8 @@ export function renderPresentation(
 				project,
 				filtered,
 				walk,
-				{ clip, direction, cell: actualCell },
+				// The cells this sequence plays: an attack made from the walk's frames plays only a few of them.
+				{ clip, direction, cell: actualCell, cells },
 				lower.waist,
 				result.frame,
 				stowed

@@ -445,7 +445,7 @@ export async function exportFiles(
 			? actionSheets(p, m, {
 					waist: opts.waist,
 					walk: opts.walk.flatMap((id) => identities.get(id) ?? []),
-					attacks: opts.attacks.flatMap((id) => identities.get(id) ?? [])
+					attacks: opts.attacks.flatMap((id) => identities.get(derivedIds.get(id) ?? id) ?? [])
 				})
 			: [];
 	// Action sheets use the editable tracks above. Portable tracks require a point at every index of an included row.
