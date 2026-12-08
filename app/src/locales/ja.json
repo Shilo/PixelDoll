@@ -1130,15 +1130,12 @@
 			"hiddenItems": {
 				"other": "装備{count}個を非表示：{move}／{direction}のフレーム不足"
 			},
-			"equippedHidden": {
-				"other": "{count}個のアイテムを非表示（フレーム不足）"
-			},
 			"itemLoading": "{item}を読み込み中：{directions}",
 			"legsAxial": "正面と背面のビューでは両脚が表示されたままです。",
 			"legsPose": "このポーズでは脚を隠せません。",
-			"legsUnavailable": "脚を隠せません。乗り物の設定を開いてください。",
-			"mountViewMissing": "オープンサドルに{direction}向きの画像がないため、乗り物を非表示にします。",
-			"mountHeight": "オープンサドルを使うには、キャラクターが立った状態で8～256 pxの高さが必要です。"
+			"legsUnavailable": "脚を隠せません",
+			"mountViewMissing": "乗り物を非表示：{direction}向きの画像なし",
+			"mountHeight": "乗り物には高さ8～256 pxのキャラクターが必要です"
 		}
 	},
 	"zoomControls": {
@@ -4030,7 +4027,9 @@
 		"withShortcut": "{action}（{key}）",
 		"spaceKey": "スペース",
 		"jumpKeysSide": "スペース、W、↑",
-		"noAttack": "攻撃が未設定です。プレイモードの設定を開いてください。",
+		"noAttack": "攻撃が未設定です",
+		"playSettings": "プレイモードの設定",
+		"fitItems": "アイテムを合わせる",
 		"noAttackDirection": "{move}の{direction}フレームがありません。",
 		"hintTopDown": "WASDまたはクリック長押しで移動",
 		"hintSide": "A/Dまたはクリック長押しで移動、Wでジャンプ",

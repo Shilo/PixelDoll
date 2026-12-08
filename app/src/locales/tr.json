@@ -1161,16 +1161,12 @@
 				"one": "{count} eşya gizlendi. Eksik kareler: {move} / {direction}",
 				"other": "{count} eşya gizlendi. Eksik kareler: {move} / {direction}"
 			},
-			"equippedHidden": {
-				"one": "{count} eşya gizli (eksik kareler)",
-				"other": "{count} eşya gizli (eksik kareler)"
-			},
 			"itemLoading": "Yükleniyor: {item} ({directions})",
 			"legsAxial": "Önden ve arkadan görünümlerde iki bacak da görünür kalır.",
 			"legsPose": "Bu pozda bacaklar gizlenemez.",
-			"legsUnavailable": "Bacaklar gizlenemiyor. Binek ayarlarını açın.",
-			"mountViewMissing": "Açık eyerin {direction} yönü için görünümü yok. Binek gizlenir.",
-			"mountHeight": "Açık eyeri kullanmak için karakterin ayakta boyu 8 ile 256 px arasında olmalıdır."
+			"legsUnavailable": "Bacak gizleme kullanılamıyor",
+			"mountViewMissing": "Binek gizlendi: {direction} görünümü yok",
+			"mountHeight": "Binek için 8–256 px boyunda karakter gerekir"
 		}
 	},
 	"zoomControls": {
@@ -4142,7 +4138,9 @@
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Boşluk",
 		"jumpKeysSide": "Boşluk, W veya ↑",
-		"noAttack": "Saldırı seçilmedi. Oyun modu ayarlarını açın.",
+		"noAttack": "Saldırı seçilmedi",
+		"playSettings": "Oyun modu ayarları",
+		"fitItems": "Eşyaları uyarla",
 		"noAttackDirection": "{move} için {direction} karesi yok.",
 		"hintTopDown": "WASD ile veya tıklamayı basılı tutarak hareket edin",
 		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin, W ile zıplayın",

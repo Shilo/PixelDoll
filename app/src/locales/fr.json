@@ -1161,16 +1161,12 @@
 				"one": "{count} objet masqué : images {move} / {direction} manquantes",
 				"other": "{count} objets masqués : images {move} / {direction} manquantes"
 			},
-			"equippedHidden": {
-				"one": "{count} objet masqué (images manquantes)",
-				"other": "{count} objets masqués (images manquantes)"
-			},
 			"itemLoading": "{item} en cours de chargement : {directions}",
 			"legsAxial": "Les vues de face et de dos gardent les deux jambes visibles.",
 			"legsPose": "Impossible de masquer les jambes dans cette pose.",
-			"legsUnavailable": "Impossible de masquer les jambes. Ouvrez les Réglages de la monture.",
-			"mountViewMissing": "Il manque la vue « {direction} » de la selle ouverte. La monture est masquée.",
-			"mountHeight": "Pour utiliser la selle ouverte, le personnage doit mesurer de 8 à 256 px en position debout."
+			"legsUnavailable": "Masquage des jambes indisponible",
+			"mountViewMissing": "Monture masquée : pas de vue « {direction} »",
+			"mountHeight": "La monture exige un personnage de 8 à 256 px"
 		}
 	},
 	"zoomControls": {
@@ -4142,7 +4138,9 @@
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Espace",
 		"jumpKeysSide": "Espace, W ou ↑",
-		"noAttack": "Aucune attaque définie. Ouvrez les réglages du mode jeu.",
+		"noAttack": "Aucune attaque définie",
+		"playSettings": "Réglages du mode jeu",
+		"fitItems": "Ajuster les objets",
 		"noAttackDirection": "{move} manque d’images vers {direction}.",
 		"hintTopDown": "Déplacez-vous avec WASD ou un clic maintenu",
 		"hintSide": "Déplacez-vous avec A/D ou un clic maintenu, sautez avec W",

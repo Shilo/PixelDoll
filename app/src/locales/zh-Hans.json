@@ -1130,15 +1130,12 @@
 			"hiddenItems": {
 				"other": "已隐藏 {count} 件装备：缺少{move} / {direction}的帧"
 			},
-			"equippedHidden": {
-				"other": "已隐藏 {count} 件装备（缺少帧）"
-			},
 			"itemLoading": "{item}正在加载：{directions}",
 			"legsAxial": "从正面和背面看时，双腿都会保持可见。",
 			"legsPose": "此姿势无法隐藏腿部。",
-			"legsUnavailable": "无法隐藏腿部。请打开坐骑设置。",
-			"mountViewMissing": "开放式鞍座没有「{direction}」朝向的视图，已隐藏坐骑。",
-			"mountHeight": "使用开放式鞍座时，角色站立高度必须在 8 到 256 像素之间。"
+			"legsUnavailable": "无法隐藏腿部",
+			"mountViewMissing": "坐骑已隐藏：没有「{direction}」朝向的视图",
+			"mountHeight": "坐骑需要 8–256 像素高的角色"
 		}
 	},
 	"zoomControls": {
@@ -4030,7 +4027,9 @@
 		"withShortcut": "{action}（{key}）",
 		"spaceKey": "空格",
 		"jumpKeysSide": "空格、W 或 ↑",
-		"noAttack": "尚未设置攻击。请打开游玩模式设置。",
+		"noAttack": "尚未设置攻击",
+		"playSettings": "游玩模式设置",
+		"fitItems": "适配装备",
 		"noAttackDirection": "{move}缺少{direction}帧。",
 		"hintTopDown": "按住鼠标或用 WASD 移动",
 		"hintSide": "按住鼠标或用 A/D 移动，W 跳跃",

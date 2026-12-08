@@ -13679,7 +13679,33 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await page.getByRole('button', { name: 'Face north', exact: true }).click();
 	await expect(coverage).toBeVisible();
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
-	await expect(page.locator('.world-coverage')).toContainText('hidden (missing frames)');
+	// Live play names the hidden item with one way on: the priced fit window, so a tap there never spends.
+	await expect(
+		page.locator('.live-toast', { hasText: /1 item hidden: missing Standing/ })
+	).toBeVisible();
+	// Walking plays Custom walk, which can be fitted; its row stays after stopping so its action can be reached.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			experiencePath = '/src/studio/experience/state.svelte.ts',
+			s = await import(statePath),
+			e = await import(experiencePath);
+		e.experience.liveRoles[s.doc.id] = { ...e.experience.liveRoles[s.doc.id], walk: 'custom_walk' };
+	});
+	const hiddenToast = page.locator('.live-toast', {
+		hasText: /items hidden: missing Custom walk/
+	});
+	await page.locator('.world-stage').focus();
+	await page.keyboard.down('d');
+	try {
+		await expect(hiddenToast).toBeVisible();
+	} finally {
+		await page.keyboard.up('d');
+	}
+	await hiddenToast.getByRole('button', { name: 'Fit items…', exact: true }).click();
+	const fitWays = page.getByRole('dialog', { name: /^Generate items for / });
+	await expect(fitWays).toBeVisible();
+	await fitWays.getByRole('button', { name: 'Close', exact: true }).click();
+	expect(posts).toEqual([]);
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(coverage).toBeVisible();
 	await page.setViewportSize({ width: 844, height: 390 });

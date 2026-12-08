@@ -5,6 +5,10 @@
 	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import { unifiedEditorLaunch } from '../unifiedEditorLaunch.svelte.ts';
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
+	import LiveToasts from './LiveToasts.svelte';
+	import type { LiveToastSpec } from './liveToasts.ts';
+	import { openSettings } from '../settingsNavigation.svelte.ts';
+	import { openerLabel } from '../openerLabel.ts';
 	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
@@ -418,7 +422,10 @@
 	let clock: ReturnType<typeof advancePlayback> | undefined;
 	const reportedDiagnostics = new Set<string>();
 	let attackNote = $state(''),
-		attackNoteUntil = 0;
+		// Each refusal sets a new end, which shows its toast again (liveToasts.ts `since`).
+		attackNoteUntil = $state(0),
+		// No attack is set at all: the note offers Play mode settings, where one is chosen.
+		attackUnset = $state(false);
 	function release() {
 		endMove();
 	}
@@ -457,6 +464,7 @@
 		reportedDiagnostics.clear();
 		attackNote = '';
 		attackNoteUntil = 0;
+		attackUnset = false;
 		note = '';
 		missing = null;
 		liveHidden = null;
@@ -485,6 +493,89 @@
 		if (!live) return;
 		const t = setTimeout(() => (hint = false), 6500);
 		return () => clearTimeout(t);
+	});
+	type StageAction = { kind: 'fit'; clip: string; items: string[] } | { kind: 'mount' | 'play' };
+	const MOUNT_ACTION: StageAction = { kind: 'mount' },
+		PLAY_ACTION: StageAction = { kind: 'play' };
+	// Kept while the hidden items stay the same, so other notes changing leave the fit row as it is.
+	const fitAction = $derived<StageAction | null>(liveHidden && { kind: 'fit', ...liveHidden });
+	// What the live stage reports now, as toasts (liveToasts.ts): errors hold, everything else shows once and fades. Rows
+	// that start together stack in this order.
+	const toasts = $derived.by(() => {
+		if (!liveView) return [];
+		const list: LiveToastSpec<StageAction>[] = [];
+		if (hint)
+			list.push({
+				key: 'hint',
+				text: touchInput
+					? t('liveViews.hintTouch')
+					: experience.mode === 'side'
+						? t('liveViews.hintSide')
+						: t('liveViews.hintTopDown'),
+				tone: 'neutral',
+				life: 'while',
+				duration: 6500
+			});
+		if (mountIssue)
+			list.push({
+				key: 'mount',
+				text: mountIssue,
+				tone: 'info',
+				action: MOUNT_ACTION
+			});
+		if (liveHidden)
+			list.push({
+				// One row per move: turning or stopping changes which of its items hide, which updates the row in place.
+				key: `fit:${liveHidden.clip}`,
+				text: t('worldStage.notice.hiddenItemsInMove', {
+					count: liveHidden.items.length,
+					move: displayMove(liveHidden.clip, view.project?.manifest.rig.animations ?? [])
+				}),
+				tone: 'info',
+				action: fitAction ?? undefined
+			});
+		for (const line of note.split('\n').filter(Boolean))
+			list.push({ key: `note:${line}`, text: line, tone: 'info' });
+		if (loadingNote)
+			list.push({
+				key: 'loading',
+				text: loadingNote,
+				tone: 'info',
+				busy: true,
+				// Progress: it stays until the loading ends, and every new load shows.
+				life: 'while',
+				duration: Infinity,
+				cooldown: 0
+			});
+		// Every refused attack answers, for as long as the attack would have taken.
+		if (attackNote)
+			list.push({
+				key: 'attack',
+				since: attackNoteUntil,
+				text: attackNote,
+				tone: 'info',
+				duration: 4000,
+				cooldown: 0,
+				action: attackUnset ? PLAY_ACTION : undefined
+			});
+		// Failures last, nearest the stack's anchor.
+		if (doc.error)
+			list.push({
+				key: 'error',
+				text: displayNestedMessage(doc.error),
+				tone: 'danger',
+				life: 'hold'
+			});
+		if (rendererWarning) {
+			const failed = rendererWarning === 'worldStage.sceneUnavailable';
+			list.push({
+				key: `renderer:${rendererWarning}`,
+				text: t(rendererWarning),
+				tone: failed ? 'danger' : 'warning',
+				life: failed ? 'hold' : 'timed'
+			});
+		}
+		return list;
 	});
 	$effect(() => {
 		void doc.rev;
@@ -1494,6 +1585,7 @@
 						if (held) actions.start(held);
 						else actions.refused();
 						attackNote = describeAttackGap(choice.failure);
+						attackUnset = choice.failure.kind === 'no-attack';
 						attackNoteUntil = now + 4000;
 					}
 				}
@@ -1835,14 +1927,11 @@
 							missing = { clip: p.clip, direction: p.direction, items };
 					} else if (missing) missing = null;
 				}
-				const notes = [
-					p.notice
-						? displayPresentationNotice(p.notice, view.project?.manifest.rig.animations)
-						: '',
-					live && result?.hiddenItems.length
-						? t('worldStage.notice.equippedHidden', { count: result.hiddenItems.length })
-						: ''
-				].filter(Boolean);
+				// Live play names hidden items in its fit toast instead.
+				const notes =
+					p.notice && !(live && p.notice.kind === 'hidden-items')
+						? [displayPresentationNotice(p.notice, view.project?.manifest.rig.animations)]
+						: [];
 				host.dataset.walkCell = live && loco?.moving && clock ? String(clock.cell) : '';
 				host.dataset.attackCell = actionCell === null || !actions.attack ? '' : String(actionCell);
 				host.dataset.attackLayered = String(!!lower && imageCache?.attackLayered === true);
@@ -1964,7 +2053,7 @@
 						.filter((direction) => direction !== stageDirection)
 						.map((direction) => {
 							const entry = companion(a, direction, view.cell);
-							if (entry.result.notice)
+							if (entry.result.notice && !(live && entry.result.notice.kind === 'hidden-items'))
 								notes.push(
 									displayPresentationNotice(
 										entry.result.notice,
@@ -2233,58 +2322,50 @@
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
 	{#if doc.loading}<StageLoading />{/if}
 </div>
-<!-- One bottom-anchored stack: the movement hint always sits above the fallback note, whatever the note wraps to.
-     In Preview it also clears the playback bar, whose top is --playback-top. -->
-{#if mountIssue || hint || liveView || loadingNote || rendererWarning || note || doc.error}<div
-		class={['world-notes', { 'live-world-notes': liveView }]}
-		style:bottom={!liveView && experience.playbackHeight
-			? 'max(calc(var(--stage-bottom) + 16px), calc(100% - var(--playback-top) + 8px))'
-			: undefined}
-		style:--live-notes-clearance={liveView && notesAboveControls
+<!-- One bottom-anchored stack. Live views show toasts (LiveToasts) that clear the live controls; Preview keeps its notes
+     above the playback bar, whose top is --playback-top, with the movement hint above the fallback note. -->
+{#if liveView}<div
+		class="world-notes live-world-notes"
+		style:--live-notes-clearance={notesAboveControls
 			? `${touchInput ? touchControlsHeight + 20 : 68}px`
 			: undefined}
-		style:max-width={liveView
-			? `${Math.min(420, notesAboveControls ? stageRoom : noteRoom)}px`
+		style:max-width={`${Math.min(420, notesAboveControls ? stageRoom : noteRoom)}px`}
+	>
+		<!-- Each character and view starts afresh: its hint and notes show again. -->
+		{#key `${doc.id} ${experience.mode}`}<LiveToasts {toasts} action={stageAction} />{/key}
+	</div>{:else if mountIssue || loadingNote || note || doc.error}<div
+		class="world-notes"
+		style:bottom={experience.playbackHeight
+			? 'max(calc(var(--stage-bottom) + 16px), calc(100% - var(--playback-top) + 8px))'
 			: undefined}
 	>
 		{#if mountIssue}<p class="world-hint" role="status">{mountIssue}</p>{/if}
-		{#if hint}<p class="world-hint">
-				{touchInput
-					? t('liveViews.hintTouch')
-					: experience.mode === 'side'
-						? t('liveViews.hintSide')
-						: t('liveViews.hintTopDown')}
-			</p>{/if}{#if loadingNote}<p class="world-coverage world-loading-items" role="status">
+		{#if loadingNote}<p class="world-coverage world-loading-items" role="status">
 				<LoaderCircle size={14} class="spin" aria-hidden="true" />{loadingNote}
-			</p>{/if}{#if liveView && rendererWarning}<p
-				class="world-coverage world-renderer-warning"
-				role="status"
-			>
-				{t(rendererWarning)}
-			</p>{/if}{#if liveView}
-			<p class={attackNote ? 'world-coverage world-live-note' : 'sr'} role="status">
-				{attackNote}
-			</p>
-		{/if}
+			</p>{/if}
 		{#if note}
-			<p
-				class={[
-					'world-coverage world-stage-note',
-					{ 'world-live-note': liveView && !rendererWarning, 'preview-note': !liveView }
-				]}
-			>
-				{note}
-			</p>
+			<p class="world-coverage world-stage-note preview-note">{note}</p>
 		{/if}
-		{#if liveView && liveHidden}<div class="world-fit">
-				<MissingItemsFit clip={liveHidden.clip} items={liveHidden.items} variant="button" />
-			</div>{/if}
 		{#if doc.error}
 			<p class="world-live-note world-document-error" role="alert">
 				{displayNestedMessage(doc.error)}
 			</p>
 		{/if}
 	</div>{/if}
+{#snippet stageAction(action: StageAction)}
+	{#if action.kind === 'fit'}<MissingItemsFit
+			clip={action.clip}
+			items={action.items}
+			variant="single"
+		/>{:else}<button
+			class="bu-action btn sm"
+			data-variant="outline"
+			onclick={() => openSettings(action.kind === 'mount' ? 'mount' : 'live')}
+			>{openerLabel(
+				t(action.kind === 'mount' ? 'toolbar.mountSettings' : 'liveViews.playSettings')
+			)}</button
+		>{/if}
+{/snippet}
 <JoystickView
 	class="world-stick"
 	snapshot={stick}
@@ -2318,13 +2399,6 @@
 
 <style>
 	/* The stage ends at the panel's top edge. Growing this overlay upward leaves both boxes in place. */
-	/* The ways to fit hidden items: buttons in the note stack, which otherwise lets pointers through to the stage. */
-	.world-fit {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		pointer-events: auto;
-	}
 	.world-notes.live-world-notes {
 		position: absolute;
 		left: var(--edge);

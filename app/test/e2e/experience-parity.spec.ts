@@ -802,9 +802,7 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.doc.rev++;
 	});
 	const notice = page.locator('.toast');
-	const coverageNote = page
-		.locator('.world-live-note')
-		.filter({ hasText: '1 item hidden (missing frames)' });
+	const coverageNote = page.locator('.live-toast').filter({ hasText: /1 item hidden: missing / });
 	const desktop = page.viewportSize()!;
 	for (const mode of ['Side-scroller', 'Top-down']) {
 		await page.setViewportSize(mode === 'Side-scroller' ? { width: 568, height: 320 } : desktop);
@@ -1257,6 +1255,15 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await closeMount();
 	await page.getByRole('button', { name: 'Face north', exact: true }).click();
 	await expect(page.locator('.world-notes')).toContainText('Leg hiding unavailable');
+	// Live play offers Mount settings on the note instead of naming them.
+	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	await page
+		.locator('.live-toast', { hasText: 'Leg hiding unavailable' })
+		.getByRole('button', { name: 'Mount settings…', exact: true })
+		.click();
+	await expect(legMode('Both legs')).toBeChecked();
+	await closeMount();
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();
 	await legMode('None').check();
 	await closeMount();
@@ -6053,7 +6060,9 @@ test.describe('live views actions', () => {
 		await modes(page).getByRole('button', { name: 'Top-down', exact: true }).click();
 		const host = world(page);
 		await expect(host).toBeFocused();
-		await expect(page.locator('.world-hint')).toHaveText('WASD or hold click to move');
+		await expect(
+			page.locator('.live-toast').getByText('WASD or hold click to move', { exact: true })
+		).toBeVisible();
 		const bar = page.getByRole('group', { name: 'Game actions', exact: true });
 		const jump = bar.getByRole('button', { name: 'Jump', exact: true });
 		const mount = bar.getByRole('button', { name: 'Mount', exact: true });

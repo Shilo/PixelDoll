@@ -1130,15 +1130,12 @@
 			"hiddenItems": {
 				"other": "{count} item disembunyikan: frame {move} / {direction} tidak ada"
 			},
-			"equippedHidden": {
-				"other": "{count} item disembunyikan (bingkai kurang)"
-			},
 			"itemLoading": "{item} sedang dimuat: {directions}",
 			"legsAxial": "Tampilan depan dan belakang tetap menampilkan kedua kaki.",
 			"legsPose": "Kaki tidak dapat disembunyikan untuk pose ini.",
-			"legsUnavailable": "Kaki tidak dapat disembunyikan. Buka Pengaturan tunggangan.",
-			"mountViewMissing": "Pelana terbuka tidak memiliki tampilan untuk arah {direction}. Tunggangan disembunyikan.",
-			"mountHeight": "Untuk menggunakan pelana terbuka, tinggi karakter saat berdiri harus antara 8 dan 256 px."
+			"legsUnavailable": "Menyembunyikan kaki tidak tersedia",
+			"mountViewMissing": "Tunggangan disembunyikan: tidak ada tampilan {direction}",
+			"mountHeight": "Tunggangan memerlukan karakter setinggi 8–256 px"
 		}
 	},
 	"zoomControls": {
@@ -4030,7 +4027,9 @@
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Spasi",
 		"jumpKeysSide": "Spasi, W, atau ↑",
-		"noAttack": "Serangan belum diatur. Buka pengaturan mode bermain.",
+		"noAttack": "Serangan belum diatur",
+		"playSettings": "Pengaturan mode bermain",
+		"fitItems": "Sesuaikan item",
 		"noAttackDirection": "Tidak ada bingkai {direction} untuk {move}.",
 		"hintTopDown": "WASD atau tahan klik untuk bergerak",
 		"hintSide": "A/D atau tahan klik untuk bergerak, W untuk melompat",

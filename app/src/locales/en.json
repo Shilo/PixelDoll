@@ -1163,16 +1163,12 @@
 				"one": "{count} item hidden: missing {move} / {direction} frames",
 				"other": "{count} items hidden: missing {move} / {direction} frames"
 			},
-			"equippedHidden": {
-				"one": "{count} item hidden (missing frames)",
-				"other": "{count} items hidden (missing frames)"
-			},
 			"itemLoading": "{item} loading: {directions}",
 			"legsAxial": "Front and back views keep both legs visible.",
 			"legsPose": "Leg hiding isn't available for this pose.",
-			"legsUnavailable": "Leg hiding unavailable. Open Mount settings.",
-			"mountViewMissing": "Open saddle has no {direction} view; mount hidden",
-			"mountHeight": "Open saddle requires the character to be 8–256 px tall when standing"
+			"legsUnavailable": "Leg hiding unavailable",
+			"mountViewMissing": "Mount hidden: no {direction} view",
+			"mountHeight": "Mount needs an 8–256 px tall character"
 		}
 	},
 	"zoomControls": {
@@ -4145,7 +4141,9 @@
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Space",
 		"jumpKeysSide": "Space, W or ↑",
-		"noAttack": "No attack set. Open Play mode settings.",
+		"noAttack": "No attack set",
+		"playSettings": "Play mode settings",
+		"fitItems": "Fit items",
 		"noAttackDirection": "No {direction} frames for {move}.",
 		"hintTopDown": "WASD or hold click to move",
 		"hintSide": "A/D or hold click to move, W to jump",

@@ -34,11 +34,10 @@
 		items: string[];
 		/** Called before either action, such as to close the popover the rows are in. */
 		onopen?: () => void;
-		/** Menu rows (a popover) or small buttons (the stage's notes). */
-		variant?: 'row' | 'button';
+		/** Menu rows (a popover), or one small button for the live stage's toast that opens every way to fit them, priced,
+		 *  so a tap there never spends. */
+		variant?: 'row' | 'single';
 	} = $props();
-	const cls = $derived(variant === 'row' ? 'row bu-action' : 'bu-action btn sm');
-	const look = $derived(variant === 'row' ? 'quiet' : 'outline');
 	const m = $derived(store.project?.manifest);
 	const record = $derived(activeStoredProject());
 	const move = $derived(displayMove(clip, m?.rig.animations ?? []));
@@ -74,6 +73,11 @@
 	);
 	const access = $derived(itemOfferAccess(m, offer?.specs ?? [], record));
 
+	function openWays() {
+		onopen?.();
+		ui.returnTo = null;
+		openItemGeneration(clip, ids);
+	}
 	function generate() {
 		if (!offer?.specs.length || access.error) return;
 		const fit = [doc.id, clip, offer.specs, access.minimumTier] as const;
@@ -82,36 +86,35 @@
 	}
 </script>
 
-{#if offer?.specs.length}<button
-		class={cls}
-		data-variant={look}
-		disabled={offer.gens == null || !!access.error || ui.waitingForTab}
-		onclick={generate}
-		><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {
-			move,
-			method: fitMethodLabel(offer, choice)
-		})}<small class="row-aside"
-			>{offer.gens == null
-				? t('common.unavailable')
-				: t('moves.estimate', { gens: formatNumber(offer.gens) })}</small
-		></button
-	>{#if offer.reviewsInTurn}<p class="small muted fit-note">
-			{t('itemGeneration.reviewsInTurn')}
-		</p>{/if}{/if}
-{#if offer?.error || access.error}
-	<p class="small muted fit-note" role="status">
-		{offer?.error ? displayMessage(offer.error) : access.error}
-	</p>
+{#if variant === 'single'}{#if ids.length && (offer?.specs.length || hasWays)}<button
+			class="bu-action btn sm"
+			data-variant="outline"
+			onclick={openWays}>{openerLabel(t('liveViews.fitItems'))}</button
+		>{/if}{:else}{#if offer?.specs.length}<button
+			class="row bu-action"
+			data-variant="quiet"
+			disabled={offer.gens == null || !!access.error || ui.waitingForTab}
+			onclick={generate}
+			><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {
+				move,
+				method: fitMethodLabel(offer, choice)
+			})}<small class="row-aside"
+				>{offer.gens == null
+					? t('common.unavailable')
+					: t('moves.estimate', { gens: formatNumber(offer.gens) })}</small
+			></button
+		>{#if offer.reviewsInTurn}<p class="small muted fit-note">
+				{t('itemGeneration.reviewsInTurn')}
+			</p>{/if}{/if}
+	{#if offer?.error || access.error}
+		<p class="small muted fit-note" role="status">
+			{offer?.error ? displayMessage(offer.error) : access.error}
+		</p>
+	{/if}
+	{#if hasWays}<button class="row bu-action" data-variant="quiet" onclick={openWays}
+			>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
+		>{/if}
 {/if}
-{#if hasWays}<button
-		class={cls}
-		data-variant={look}
-		onclick={() => {
-			onopen?.();
-			ui.returnTo = null;
-			openItemGeneration(clip, ids);
-		}}>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
-	>{/if}
 
 <style>
 	/* A price never wraps between its number and unit. */
