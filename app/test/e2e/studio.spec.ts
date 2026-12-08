@@ -4241,9 +4241,9 @@ test('studio demo: move views offer only their directions, call out items withou
 	await page.getByRole('button', { name: 'Enlarge Cross punch facing South', exact: true }).click();
 	const enlargedPunch = page.locator('dialog.image-viewer[open]');
 	await expect(enlargedPunch.locator('.viewer-canvas')).toBeVisible();
-	await expect(enlargedPunch.getByRole('button', { name: 'Edit image…', exact: true })).toHaveCount(
-		0
-	);
+	await expect(
+		enlargedPunch.getByRole('button', { name: 'Open in image editor…', exact: true })
+	).toHaveCount(0);
 	await enlargedPunch.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: 'All directions', exact: true }).click();
 	await page.locator('.canvas-bar select').selectOption('walk');
@@ -15162,7 +15162,7 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 		list.map((row) => row.getAttribute('aria-label') ?? row.textContent)
 	);
 	await page.keyboard.press('ArrowDown');
-	await expect(items.nth(1)).toHaveAccessibleName('Edit image…');
+	await expect(items.nth(1)).toHaveAccessibleName('Open in image editor…');
 	await expect(items.nth(1)).toBeFocused();
 	await page.keyboard.press('ArrowDown');
 	await expect(items.nth(2)).toHaveAccessibleName('Recolor');
@@ -15499,7 +15499,7 @@ test('item details names what hides an item and shows it again', async ({ page }
 	await cape
 		.getByRole('button', { name: 'More options for Red cape facing South', exact: true })
 		.click();
-	await cape.getByRole('menuitem', { name: 'Edit image…', exact: true }).click();
+	await cape.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	await expect
 		.poll(() =>
@@ -15541,8 +15541,8 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	const outfitButton = details.locator('[data-trail="itemPane.openOutfit"]');
 	await outfitButton.click();
 	const outfitMenu = details.getByRole('menu', { name: /^Open .+ in the outfit full size$/ });
-	await expect(outfitMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit image…']);
-	await outfitMenu.getByRole('menuitem', { name: 'Edit image…', exact: true }).click();
+	await expect(outfitMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Open in image editor…']);
+	await outfitMenu.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	const expectHatAndOutfit = () =>
 		expect
@@ -15573,7 +15573,7 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 		exact: true
 	});
 	await hat.click();
-	await details.getByRole('menuitem', { name: 'Edit image…', exact: true }).click();
+	await details.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expectHatAndOutfit();
 	await editor.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(hat).toBeFocused();
@@ -16655,7 +16655,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 		});
 	await expect.poll(hasPaddedPixel).toBe(true);
 	const host = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
-	await viewer.getByRole('button', { name: 'Edit image…', exact: true }).click();
+	await viewer.getByRole('button', { name: 'Open in image editor…', exact: true }).click();
 	await expect(host.getByRole('combobox', { name: 'Facing' })).toBeVisible();
 	expect(
 		await host.evaluate(async (node) => {
@@ -16688,7 +16688,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await viewer.locator('.sheet-title').press('.');
 	await viewer.locator('.sheet-title').press('.');
 	await expect(viewer.locator('.viewer-missing')).toBeVisible();
-	await viewer.getByRole('button', { name: 'Edit image…', exact: true }).click();
+	await viewer.getByRole('button', { name: 'Open in image editor…', exact: true }).click();
 	const readTarget = () =>
 		host.evaluate(async (node) => {
 			const controller = await (node as import('pixiful').PixelEditorElement).getController();
@@ -16715,7 +16715,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
 	const close = host.getByRole('button', { name: 'Close', exact: true });
 	await close.click();
-	await viewer.getByRole('button', { name: 'Edit image…', exact: true }).click();
+	await viewer.getByRole('button', { name: 'Open in image editor…', exact: true }).click();
 	await expect.poll(readTarget).toEqual(painted);
 
 	const facing = host.getByRole('combobox', { name: 'Facing' });
@@ -16737,7 +16737,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await save.click();
 	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
 	await close.click();
-	await viewer.getByRole('button', { name: 'Edit image…', exact: true }).click();
+	await viewer.getByRole('button', { name: 'Open in image editor…', exact: true }).click();
 	await facing.selectOption({ label: 'West' });
 	if (!(await frames.isVisible())) await host.getByRole('button', { name: 'Animate' }).click();
 	await frames.getByRole('option').nth(2).click();
@@ -16747,7 +16747,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 test('item, move and State menus open their artwork in the image editor', async ({ page }) => {
 	await editableCopy(page);
 	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
-	const open = page.getByRole('menuitem', { name: 'Edit image…', exact: true });
+	const open = page.getByRole('menuitem', { name: 'Open in image editor…', exact: true });
 	const close = () => editor.getByRole('button', { name: 'Close', exact: true }).click();
 
 	const more = section(page, 'Head').getByRole('button', {
@@ -16771,7 +16771,7 @@ test('item, move and State menus open their artwork in the image editor', async 
 	// Standing is the read-only reference pose: the row stays in place and says why.
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'More actions for Standing', exact: true }).click();
-	const locked = page.getByRole('menuitem', { name: /^Edit image…/ });
+	const locked = page.getByRole('menuitem', { name: /^Open in image editor…/ });
 	await expect(locked).toHaveAttribute('aria-disabled', 'true');
 	await expect(locked).toHaveAccessibleDescription(
 		'Standing is the reference pose and can’t be changed here'
@@ -16792,8 +16792,8 @@ test('a saved character opens the image editor on mobile without Developer mode'
 		has: page.getByRole('heading', { name: 'Walk', exact: true })
 	});
 	await details.getByRole('heading', { name: 'Frames & quality', exact: true }).click();
-	const editBody = details.getByRole('button', { name: 'Edit image…', exact: true });
-	await expect(editBody).toHaveText('Edit image…');
+	const editBody = details.getByRole('button', { name: 'Open in image editor…', exact: true });
+	await expect(editBody).toHaveText('Open in image editor…');
 	await editBody.click();
 	const editor = page.getByRole('dialog', { name: /^Image editor/ });
 	await expect(
@@ -16815,8 +16815,8 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await page.keyboard.press('Escape');
 	await expect(south).toBeFocused();
 	await south.click();
-	await expect(menu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit image…']);
-	await menu.getByRole('menuitem', { name: 'Edit image…', exact: true }).click();
+	await expect(menu.getByRole('menuitem')).toHaveText(['Enlarge', 'Open in image editor…']);
+	await menu.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expect(
 		editor
 			.locator('pixiful-editor')
@@ -16832,7 +16832,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await menu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	const preview = page.locator('dialog.image-viewer[open]');
 	await preview.locator('.sheet-title').press('.');
-	const target = preview.getByRole('button', { name: 'Edit image…', exact: true });
+	const target = preview.getByRole('button', { name: 'Open in image editor…', exact: true });
 	await target.click();
 	const host = editor.locator('pixiful-editor');
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
@@ -16868,7 +16868,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 		name: 'More options for Standing facing South',
 		exact: true
 	});
-	await expect(standingMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit image…']);
+	await expect(standingMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Open in image editor…']);
 	await page.keyboard.press('Escape');
 	await expect(standingSouth).toBeFocused();
 	await bar.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
@@ -16886,8 +16886,8 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await expect(westMenu.getByRole('menuitem', { name: 'Enlarge', exact: true })).toBeFocused();
 	await page.keyboard.press('.');
 	await expect(bar.getByText('Frame 2 of 8', { exact: true })).toBeVisible();
-	await expect(westMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit image…']);
-	await westMenu.getByRole('menuitem', { name: 'Edit image…', exact: true }).click();
+	await expect(westMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Open in image editor…']);
+	await westMenu.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'West'
 	);
@@ -16905,7 +16905,7 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await west.click();
 	await westMenu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	const enlarged = page.locator('dialog.image-viewer[open]');
-	const enlargedEdit = enlarged.getByRole('button', { name: 'Edit image…', exact: true });
+	const enlargedEdit = enlarged.getByRole('button', { name: 'Open in image editor…', exact: true });
 	await enlargedEdit.click();
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'West'
@@ -16972,7 +16972,9 @@ test('Fix frames opens the selected source cell in the image editor', async ({ p
 	await openItemSection(details, 'Quality');
 	// The preview offers the editor through its click menu, not a button of its own.
 	await expect(
-		details.locator('.facing-strip').getByRole('button', { name: 'Edit image…', exact: true })
+		details
+			.locator('.facing-strip')
+			.getByRole('button', { name: 'Open in image editor…', exact: true })
 	).toHaveCount(0);
 	await details.getByRole('button', { name: /^Fix frames/ }).click();
 	const frames = page.getByRole('dialog', { name: 'Fix frames' });
@@ -17096,9 +17098,9 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	});
 	const details = await openItemDetails(page, 'Steel longsword');
 	await openItemSection(details, 'Quality');
-	await expect(details.getByRole('button', { name: 'Edit image…', exact: true })).toHaveText(
-		'Edit image…'
-	);
+	await expect(
+		details.getByRole('button', { name: 'Open in image editor…', exact: true })
+	).toHaveText('Open in image editor…');
 	const opener = details.getByRole('button', { name: 'Adjust alignment', exact: true });
 	await expect(opener).toHaveText('Adjust alignment');
 	const documentTimeOrigin = await page.evaluate(() => performance.timeOrigin);

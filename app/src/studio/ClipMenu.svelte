@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A move's or State's actions, the same rows wherever its ⋮ opens: its row in the Moves or States tab (with View and
 	// edit first) and its View and edit window (without). Frame tools, Redraw, new States and item drawing live in the
-	// window, beside the frames they change; Edit image… is the shortcut to its frames; like every object's
+	// window, beside the frames they change; Open in image editor… is the shortcut to its frames; like every object's
 	// menu it ends with Rename, Download ZIP and Move to Trash (docs/design/menus-and-details.md).
 	import { t } from 'svelte-whisper';
 	import SurfaceChevron from './SurfaceChevron.svelte';

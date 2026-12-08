@@ -3491,7 +3491,7 @@
 		"unified": {
 			"title": "Editor de imágenes",
 			"enlarge": "Ampliar",
-			"open": "Editar imagen…",
+			"open": "Abrir en el editor de imágenes…",
 			"demoLocked": "Haz una copia editable para cambiar el dibujo de la demo",
 			"standingLocked": "De pie es la pose de referencia y no se puede cambiar aquí",
 			"alignItem": "Ajustar la alineación",

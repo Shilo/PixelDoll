@@ -3491,7 +3491,7 @@
 		"unified": {
 			"title": "Bildeditor",
 			"enlarge": "Vergrößern",
-			"open": "Bild bearbeiten…",
+			"open": "Im Bildeditor öffnen…",
 			"demoLocked": "Erstelle eine bearbeitbare Kopie, um die Grafik der Demo zu ändern",
 			"standingLocked": "Die Standpose ist die Referenzpose und kann hier nicht geändert werden",
 			"alignItem": "Ausrichtung anpassen",

@@ -3499,7 +3499,7 @@
 		"unified": {
 			"title": "Editor de imagens",
 			"enlarge": "Ampliar",
-			"open": "Editar imagem…",
+			"open": "Abrir no editor de imagens…",
 			"demoLocked": "Faça uma cópia editável para alterar a arte da demo",
 			"standingLocked": "Em pé é a pose de referência e não pode ser alterada aqui",
 			"alignItem": "Ajustar alinhamento",
