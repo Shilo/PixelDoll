@@ -1601,10 +1601,10 @@ impl Service<RoleServer> for Wire {
         let written = self.0.raw.take(&context.id);
         if let Some((method, params)) = self.0.registered_method(&request) {
             // Studio gets the params as the client wrote them, where the SDK read only the fields it knows.
-            return self
-                .0
-                .forward(method, written.unwrap_or(params), context)
-                .await;
+            let params = written
+                .filter(|(noted, _)| *noted == method)
+                .map_or(params, |(_, written)| written);
+            return self.0.forward(method, params, context).await;
         }
         let kept = Kept {
             handler: &self.0,
@@ -2492,15 +2492,16 @@ mod tests {
         let mut input = SessionInput::new(server, None, raw.clone());
         let large = json!({"jsonrpc": "2.0", "id": "large", "method": "prompts/list",
             "params": {"cursor": "x".repeat(ipc::REQUEST_LIMIT)}});
+        let prompts = |params: serde_json::Value| Some(("prompts/list".to_owned(), params));
         let lines = [
+            // A request too large to pass on is skipped whole, and the one after it is read again.
+            large,
             json!({"jsonrpc": "2.0", "id": 1, "method": "prompts/list", "params": {"later": true}}),
             // What this binary answers itself, a notification, a reply and params that are no object keep nothing.
             json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "t"}}),
             json!({"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progress": 1}}),
             json!({"jsonrpc": "2.0", "id": 3, "result": {"params": {}}}),
             json!({"jsonrpc": "2.0", "id": 4, "method": "prompts/list", "params": [1]}),
-            // A request too large to pass on is skipped whole, and the one after it is read again.
-            large,
             json!({"jsonrpc": "2.0", "id": "five", "method": "methodFromNextYear", "params": {"a": 1}}),
         ];
         let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
@@ -2514,7 +2515,7 @@ mod tests {
         writer.await.unwrap();
         assert_eq!(
             raw.take(&RequestId::Number(1)),
-            Some(json!({"later": true}))
+            prompts(json!({"later": true}))
         );
         // Once: a request id the client uses again gets nothing of the earlier request.
         assert_eq!(raw.take(&RequestId::Number(1)), None);
@@ -2524,8 +2525,33 @@ mod tests {
         assert_eq!(raw.take(&RequestId::String("large".into())), None);
         assert_eq!(
             raw.take(&RequestId::String("five".into())),
-            Some(json!({"a": 1}))
+            Some(("methodFromNextYear".to_owned(), json!({"a": 1})))
         );
+
+        // Params nobody took never reach a later request under the same id: not one whose own params are not
+        // kept, not one this binary answers itself, and not one too large to read.
+        let note = |line: serde_json::Value| raw.note(line.to_string().as_bytes());
+        note(json!({"id": 7, "method": "prompts/list", "params": {"stale": true}}));
+        note(json!({"id": 7, "method": "prompts/list"}));
+        assert_eq!(raw.take(&RequestId::Number(7)), None);
+        note(json!({"id": 7, "method": "prompts/list", "params": {"stale": true}}));
+        note(json!({"id": 7, "method": "tools/call", "params": {"name": "t"}}));
+        assert_eq!(raw.take(&RequestId::Number(7)), None);
+        note(json!({"id": 7, "method": "prompts/list", "params": {"stale": true}}));
+        let (mut client, server) = duplex(64);
+        let mut input = SessionInput::new(server, None, raw.clone());
+        let large = json!({"jsonrpc": "2.0", "id": 7, "method": "prompts/list",
+            "params": {"cursor": "x".repeat(ipc::REQUEST_LIMIT)}});
+        let writer = tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            client
+                .write_all(format!("{large}\n").as_bytes())
+                .await
+                .unwrap();
+        });
+        input.read_to_end(&mut Vec::new()).await.unwrap();
+        writer.await.unwrap();
+        assert_eq!(raw.take(&RequestId::Number(7)), None);
 
         // Requests whose handler never asks give way to newer ones.
         for id in 0..=RAW_PARAMS as i64 {
@@ -2536,7 +2562,7 @@ mod tests {
             );
         }
         assert_eq!(raw.take(&RequestId::Number(0)), None);
-        assert_eq!(raw.take(&RequestId::Number(1)), Some(json!({"n": 1})));
+        assert_eq!(raw.take(&RequestId::Number(1)), prompts(json!({"n": 1})));
         assert_eq!(raw.waiting.lock().unwrap().len(), RAW_PARAMS - 1);
     }
 
@@ -3629,9 +3655,13 @@ async fn serve(
 /// The params of the requests a client sent, as it wrote them, until each request's handler takes its own. The SDK
 /// reads a request it knows by name into its own type, which keeps only the fields that version has a name for. A
 /// method Studio answers gets the client's own params from here, so a field a later protocol adds still reaches it.
+///
+/// Each entry is a request's id, its method and its params. A request never gets what another one wrote: a newer
+/// request under the same id replaces the entry, a line too large to read drops them all, since its id is unknown,
+/// and the handler uses an entry only for the method it was noted under.
 #[derive(Default)]
 struct RawParams {
-    waiting: Mutex<VecDeque<(serde_json::Value, serde_json::Value)>>,
+    waiting: Mutex<VecDeque<(serde_json::Value, String, serde_json::Value)>>,
 }
 
 /// The requests whose params may wait for their handler. A request the SDK answers itself never takes its own, so
@@ -3658,6 +3688,11 @@ impl RawParams {
         else {
             return;
         };
+        // Whatever an earlier request left under this id is not this request's.
+        self.waiting
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .retain(|(noted, _, _)| *noted != id);
         if crate::broker::shell_owned(&method) {
             return;
         }
@@ -3671,15 +3706,25 @@ impl RawParams {
         if waiting.len() >= RAW_PARAMS {
             waiting.pop_front();
         }
-        waiting.push_back((id, params));
+        waiting.push_back((id, method, params));
     }
 
-    /// The params the client wrote for this request, once.
-    fn take(&self, id: &RequestId) -> Option<serde_json::Value> {
+    /// The method and params the client wrote for this request, once.
+    fn take(&self, id: &RequestId) -> Option<(String, serde_json::Value)> {
         let id = serde_json::to_value(id).ok()?;
         let mut waiting = self.waiting.lock().unwrap_or_else(|lock| lock.into_inner());
-        let at = waiting.iter().position(|(noted, _)| *noted == id)?;
-        waiting.remove(at).map(|(_, params)| params)
+        let at = waiting.iter().position(|(noted, _, _)| *noted == id)?;
+        waiting
+            .remove(at)
+            .map(|(_, method, params)| (method, params))
+    }
+
+    /// Drops everything that waits. A line that was not read may have been a request under any of these ids.
+    fn forget(&self) {
+        self.waiting
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .clear();
     }
 }
 
@@ -3715,6 +3760,9 @@ impl<R> SessionInput<R> {
             bytes = &bytes[end + 1..];
         }
         if self.skip || self.line.len() + bytes.len() > ipc::REQUEST_LIMIT {
+            if !self.skip {
+                self.raw.forget();
+            }
             self.line.clear();
             self.skip = true;
         } else {
