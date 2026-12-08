@@ -48,21 +48,51 @@ export function drawStowedLook(itemId: string, gens: number, dirs?: readonly Dir
 	);
 }
 
-async function draw(
+/** What a run of runStowedLook saved. `notDrawn` facings got no art and hide while stowed; `keptEarlier` ones could not be
+ *  redrawn and kept their saved art. `canceled` and `failed` (the error of a call that could not be queued) can come with
+ *  `saved`: what landed before them is saved like any partial result. */
+export interface StowRun {
+	saved: boolean;
+	notDrawn: DirectionName[];
+	keptEarlier: DirectionName[];
+	canceled?: true;
+	failed?: unknown;
+}
+
+/** runStowedLook was asked for an item whose look is being drawn or saved (stowBusy): nothing was sent. */
+export class StowBusyError extends Error {
+	constructor() {
+		super('This stowed look is already being drawn or saved.');
+	}
+}
+
+/** Draw and save item `itemId`'s stowed look on the open character for the `approved` generations: every facing, or only
+ *  `dirs`. The caller has shown that price and holds the user's consent (Studio's button through withKey, an AI app's
+ *  start through its paid approval, which passes its `activityScope`). Throws before anything is sent when the character
+ *  or the price changed, and after a paid draw when nothing usable came back or the save failed; a look that failed to save
+ *  is kept for saveUnsavedStowedLook, so keeping it never needs a new paid request. One run at a time per item
+ *  (StowBusyError). `onQueueFailure` hears of a later call that could not be queued, before what landed is saved. */
+export async function runStowedLook(
 	projectId: string,
 	itemId: string,
 	approved: number,
 	drawnFrom: string,
-	dirs: readonly DirectionName[] | undefined
-) {
+	dirs?: readonly DirectionName[],
+	o: {
+		activityScope?: string;
+		signal?: AbortSignal;
+		onQueueFailure?: (error: unknown) => void;
+	} = {}
+): Promise<StowRun> {
 	const project = store.project,
 		key = runKey(projectId, itemId);
-	if (runs[key]) return;
+	if (runs[key]) throw new StowBusyError();
 	// Nothing has been sent: the user moved to another character before connecting finished.
-	if (doc.id !== projectId || !project) {
-		toast(message('itemPane.stow.errors.characterChanged'), { tone: 'warning' });
-		return;
-	}
+	if (doc.id !== projectId || !project)
+		throw new LocalizedError(
+			'The open character changed before drawing started.',
+			'itemPane.stow.errors.characterChanged'
+		);
 	runs[key] = 'draw';
 	let drawn: Unsaved | undefined;
 	try {
@@ -77,12 +107,20 @@ async function draw(
 				'This item or character changed. Check the price again.',
 				'itemPane.stow.errors.changed'
 			);
-		const result = await generateStow(project, itemId, { dirs });
+		const result = await generateStow(project, itemId, {
+			dirs,
+			activityScope: o.activityScope,
+			signal: o.signal
+		});
+		if (result.failed !== undefined) o.onQueueFailure?.(result.failed);
 		// A canceled run, or one whose later call failed to queue, returns what landed: saved like any partial result (its
 		// unsent views are `missing`, and the failure is reported); with nothing landed a cancel has nothing to report.
-		if (result.failed !== undefined)
-			toast(errorMessage(result.failed), { tone: 'danger', error: result.failed });
-		if (!result.stow && (result.canceled || result.failed !== undefined)) return;
+		const stopped = {
+			...(result.canceled ? { canceled: true as const } : {}),
+			...(result.failed === undefined ? {} : { failed: result.failed })
+		};
+		if (!result.stow && (result.canceled || result.failed !== undefined))
+			return { saved: false, notDrawn: [], keptEarlier: [], ...stopped };
 		if (!result.stow)
 			throw new LocalizedError(
 				'PixelLab returned no usable stowed look. Nothing was saved.',
@@ -105,17 +143,59 @@ async function draw(
 		};
 		unsaved = withoutKey(key);
 		runs[key] = 'save';
-		await save(projectId, itemId, drawn, drawnFrom);
+		return { ...(await save(projectId, itemId, drawn, drawnFrom)), ...stopped };
 	} catch (error) {
 		// Paid art that did not save is kept for a free retry (the error says why it failed).
 		if (drawn) unsaved = { ...unsaved, [key]: drawn };
-		toast(stowErrorMessage(project, itemId, error), { tone: 'danger', error });
+		throw error;
 	} finally {
 		delete runs[key];
 	}
 }
 
-async function save(projectId: string, itemId: string, look: Unsaved, drawnFrom?: string) {
+/** Studio's button: runStowedLook with its outcome said in toasts. */
+async function draw(
+	projectId: string,
+	itemId: string,
+	approved: number,
+	drawnFrom: string,
+	dirs: readonly DirectionName[] | undefined
+) {
+	if (runs[runKey(projectId, itemId)]) return;
+	// Read now: the error names the item on the character the run was ordered for.
+	const project = store.project;
+	try {
+		const run = await runStowedLook(projectId, itemId, approved, drawnFrom, dirs, {
+			onQueueFailure: (failed) => toast(errorMessage(failed), { tone: 'danger', error: failed })
+		});
+		if (run.saved) partialToasts(run);
+	} catch (error) {
+		const changed =
+			error instanceof LocalizedError &&
+			error.translation.key === 'itemPane.stow.errors.characterChanged';
+		toast(
+			changed || !project ? errorMessage(error) : stowErrorMessage(project, itemId, error),
+			changed ? { tone: 'warning' } : { tone: 'danger', error }
+		);
+	}
+}
+
+const partialToasts = ({ notDrawn, keptEarlier }: StowRun) => {
+	const names = (dirs: DirectionName[]) => formatList(dirs.map((dir) => displayDirection(dir)));
+	if (notDrawn.length)
+		toast(message('itemPane.stow.partial', { directions: names(notDrawn) }), { tone: 'warning' });
+	if (keptEarlier.length)
+		toast(message('itemPane.stow.keptEarlier', { directions: names(keptEarlier) }), {
+			tone: 'warning'
+		});
+};
+
+async function save(
+	projectId: string,
+	itemId: string,
+	look: Unsaved,
+	drawnFrom?: string
+): Promise<StowRun> {
 	let saved: ItemStow | undefined;
 	await saveStowedLook(
 		projectId,
@@ -128,48 +208,61 @@ async function save(projectId: string, itemId: string, look: Unsaved, drawnFrom?
 	// A facing whose call drew nothing either has no art (hidden there) or kept its earlier art (a Redraw).
 	const has = (dir: DirectionName) =>
 		Object.values(saved?.layer.cells ?? {}).some((dirs) => dirs?.[dir]?.some(Boolean));
-	const names = (dirs: DirectionName[]) => formatList(dirs.map((dir) => displayDirection(dir)));
-	const notDrawn = look.missing.filter((dir) => !has(dir)),
-		keptEarlier = look.missing.filter(has);
-	if (notDrawn.length)
-		toast(message('itemPane.stow.partial', { directions: names(notDrawn) }), { tone: 'warning' });
-	if (keptEarlier.length)
-		toast(message('itemPane.stow.keptEarlier', { directions: names(keptEarlier) }), {
-			tone: 'warning'
-		});
+	return {
+		saved: true,
+		notDrawn: look.missing.filter((dir) => !has(dir)),
+		keptEarlier: look.missing.filter(has)
+	};
 }
 
 const withoutKey = (key: string) =>
 	Object.fromEntries(Object.entries(unsaved).filter(([entry]) => entry !== key));
 
-/** Save item `itemId`'s drawn look again after a failed save (free, the same undoable step). The user has seen why it
- *  failed, so art changed meanwhile no longer refuses it; a save racing another change still does. */
-export async function retryStowedLook(itemId: string) {
-	const projectId = doc.id,
-		key = runKey(projectId, itemId),
+/** Save item `itemId`'s drawn look again after a failed save (free, the same undoable step); false when none is kept or
+ *  the item is busy. Whoever asks has seen why it failed, so art changed meanwhile no longer refuses it; a save racing
+ *  another change still does, and throws. */
+export async function saveUnsavedStowedLook(projectId: string, itemId: string) {
+	const key = runKey(projectId, itemId),
 		look = unsaved[key];
-	if (!look || runs[key]) return;
+	if (!look || runs[key]) return false;
 	runs[key] = 'save';
 	try {
-		await save(projectId, itemId, look);
+		const run = await save(projectId, itemId, look);
 		unsaved = withoutKey(key);
-	} catch (error) {
-		toast(errorMessage(error), { tone: 'danger', error });
+		return run;
 	} finally {
 		delete runs[key];
 	}
 }
 
-/** Remove item `itemId`'s stowed look (Undo brings it back). */
-export function removeStowedLook(itemId: string) {
-	const projectId = doc.id,
-		item = store.project?.manifest.items.find((entry) => entry.id === itemId);
-	if (!item?.stow) return;
-	void saveStowedLook(
+/** Studio's "Try saving again": saveUnsavedStowedLook on the open character, with its outcome said in toasts. */
+export async function retryStowedLook(itemId: string) {
+	try {
+		const run = await saveUnsavedStowedLook(doc.id, itemId);
+		if (run) partialToasts(run);
+	} catch (error) {
+		toast(errorMessage(error), { tone: 'danger', error });
+	}
+}
+
+/** Remove item `itemId`'s stowed look from the open character `projectId` as one undoable step; false when it has none.
+ *  Throws when the save fails. */
+export async function takeOffStowedLook(projectId: string, itemId: string) {
+	const item = store.project?.manifest.items.find((entry) => entry.id === itemId);
+	if (doc.id !== projectId || !item?.stow) return false;
+	await saveStowedLook(
 		projectId,
 		itemId,
 		undefined,
 		new Map(),
 		message('itemPane.stow.historyRemove', { name: item.name })
-	).catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }));
+	);
+	return true;
+}
+
+/** Studio's Remove: takeOffStowedLook on the open character (Undo brings the look back). */
+export function removeStowedLook(itemId: string) {
+	void takeOffStowedLook(doc.id, itemId).catch((error: unknown) =>
+		toast(errorMessage(error), { tone: 'danger', error })
+	);
 }

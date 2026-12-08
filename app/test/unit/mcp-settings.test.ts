@@ -25,6 +25,7 @@ const s = vi.hoisted(() => ({
 		mode: 'preview',
 		testMount: false,
 		mountLegs: 'far',
+		stowed: false,
 		sceneZoom: null as number | null,
 		zoomFits: { studio: 2, preview: 2, topdown: 0, side: 0 }
 	},
@@ -32,6 +33,7 @@ const s = vi.hoisted(() => ({
 	showFrame: vi.fn(),
 	customize: vi.fn(),
 	setMode: vi.fn((mode: string) => (s.experience.mode = mode)),
+	setStowed: vi.fn((on: boolean) => (s.experience.stowed = on)),
 	resetSettings: vi.fn(async () => [] as string[]),
 	saveCreation: vi.fn(() => true),
 	saveExport: vi.fn(),
@@ -98,6 +100,7 @@ vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: s.experience,
 	customize: s.customize,
 	setMode: s.setMode,
+	setStowed: s.setStowed,
 	sharedZoom: (_screen: string, fit: number) => ({ min: 1, max: 4 * fit })
 }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({
@@ -486,6 +489,12 @@ test('set_view shows a frame of the open character in Preview', async () => {
 	await call('set_view', { characterId: 'rig-a', clipId: 'walk' });
 	expect(s.setMode).toHaveBeenCalledWith('preview');
 	s.experience.mode = 'preview';
+	// Studio's Stow toggle: held items show put away, and every answer says whether they are.
+	expect(kept.data).toMatchObject({ stowed: false });
+	const away = await call('set_view', { characterId: 'rig-a', stowed: true });
+	expect(s.setStowed).toHaveBeenCalledExactlyOnceWith(true);
+	expect(away.data).toMatchObject({ stowed: true });
+	s.experience.stowed = false;
 });
 
 test('get_problem_report lists the problems Studio showed a Report button for', async () => {

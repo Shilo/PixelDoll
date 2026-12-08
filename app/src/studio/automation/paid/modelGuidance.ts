@@ -99,7 +99,8 @@ const workflows = {
 	appearance:
 		'Redraw the body (such as in underwear, for paper dolling) or a saved item as a new copy; the original stays. The result waits for review: review_appearance_edit, then accept_appearance_edit or delete_result.',
 	stateFit:
-		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items that follow a joint show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.'
+		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items that follow a joint show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.',
+	stow: 'Draw how a held item looks put away on the back (Studio: Sheathed look), in each direction the character is drawn in. Exports and Play then show it while the character is stowed; without one the item hides while stowed. It saves when the requests finish; there is nothing to review.'
 } satisfies Record<Kind, string>;
 
 /** Approximate USD beside a generation count, with its basis. An unknown plan gets no number. `checks` counts the joint
@@ -346,6 +347,22 @@ export function modelGuidance(
 				cost: `${EST} generations per facing that needs a check. Checks that already finished are reused at no charge; a stopped check is never resent, and its facing stays without joints.`,
 				alternative:
 					'Skip it: nothing is charged, and worn items without frames for this State stay hidden on it until its joints are measured (here later, or from Moves in Studio). Items with their own frames on the State are not affected.'
+			};
+		case 'stow':
+			return {
+				...base,
+				routes: [
+					{
+						model: MODEL_NAMES.proFlash,
+						bestFor:
+							'Draws the item on the back of the body in up to three directions per request, from its held art.'
+					}
+				],
+				cost: 'Priced by the number and size of the requests, not per view. A view whose request returns nothing usable stays without art (hidden while stowed); nothing is ever resent automatically.',
+				after:
+					'Studio flags views that look off (wrong shoulder, loose parts, very small, length or colors differ); flagged views still show. Check with render_frames stowed true and inspect_item. Fix a view for free with read_frame_pixels and edit_frame_pixels layer stow on the Standing frame, or draw every view again with fix redraw (paid).',
+				alternative:
+					'Skip it: nothing is charged, and the item hides while the character is stowed.'
 			};
 		case 'appearance':
 			return {

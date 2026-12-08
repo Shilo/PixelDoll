@@ -26,6 +26,7 @@
 						"github",
 						"folder",
 						"play",
+						"stow",
 						"pixels",
 						"import",
 						"backup",
@@ -168,7 +169,7 @@
 	{
 		"name": "inspect_item",
 		"title": "Inspect item or draft",
-		"description": "Inspect a saved item or draft, with quality checks, cost and previews. MCP combines item-alone and worn views in one PNG by default; source adds the stored dressed views. Use imageIndex for one sheet. defects lists detached pixels in uncropped frame coordinates.",
+		"description": "Inspect a saved item or draft, with quality checks, cost and previews. One PNG shows the item alone and worn; source adds the stored dressed views. defects lists detached pixels in uncropped frame coordinates.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -231,10 +232,14 @@
 					"type": "boolean",
 					"description": "Add a sheet of the views the item was designed on (default false): what every frame should match."
 				},
+				"stowed": {
+					"type": "boolean",
+					"description": "Show a held item's stowed look."
+				},
 				"imageIndex": {
 					"type": "integer",
 					"minimum": 0,
-					"description": "Return only the PNG at this zero-based index in evidence. Keep the same move, directions, frames, scale and source when selecting another page. Omit to request all sheets from browser adapters or the first sheet from MCP. Later pages return only the image and evidence."
+					"description": "Return only the PNG at this zero-based index in evidence. Keep the same arguments when selecting another page. Omit for all browser sheets or the first MCP sheet. Later pages return only the image and evidence."
 				},
 				"detail": {
 					"type": "string",
@@ -328,6 +333,10 @@
 				"mounted": {
 					"type": "boolean",
 					"description": "Show each direction on the test mount in the riding pose, as Play draws its first step."
+				},
+				"stowed": {
+					"type": "boolean",
+					"description": "Show held items stowed."
 				},
 				"detail": {
 					"type": "string",
@@ -2367,7 +2376,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Fit missing frames on saved Moves. Paid. Omit itemId and itemIds for worn items, and moveId for all Moves with gaps. Batch quotes list priced and skipped pairs. For repair or redraw of existing frames, name one itemId, moveId and directions. Call it to start; PixelDoll gets approval before spending. Follow get_activity. A fix stops for review_item_fix. Saved fits are outside Undo.",
+		"description": "Fit missing frames on saved Moves. Paid. Omit itemId and itemIds for worn items, and moveId for all Moves with gaps. Batch quotes list priced and skipped pairs. For repair or redraw of existing frames, name one itemId, moveId and directions. Call it to start; PixelDoll gets approval before spending. Follow get_activity. A fix stops for review_item_fix. stowed true draws a put-away look. Saved fits are outside Undo.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2391,7 +2400,7 @@
 					"description": "Instead of itemId: fit these items in one start (not with fix).",
 					"items": {
 						"type": "string",
-						"description": "Saved item id",
+
 						"maxLength": 200
 					},
 					"minItems": 1,
@@ -2406,7 +2415,7 @@
 				"fix": {
 					"type": "string",
 					"enum": ["repair", "redraw"],
-					"description": "Fix existing frames instead of filling missing ones: repair keeps the design and changes only the item area; redraw is a new attempt that may change shape or grip. Needs directions."
+					"description": "Fix existing frames: repair keeps the design and changes only the item area; redraw is a new attempt that may change shape or grip. Needs directions."
 				},
 				"directions": {
 					"type": "array",
@@ -2426,11 +2435,15 @@
 					"minItems": 1,
 					"maxItems": 8,
 					"uniqueItems": true,
-					"description": "Facings to fix, with fix. A mirrored facing is fixed through the view it mirrors, which updates both."
+					"description": "Facings to fix. A mirrored facing is fixed through the view it mirrors, updating both."
+				},
+				"stowed": {
+					"type": "boolean",
+					"description": "Draw itemId's stowed look (put away on the back) instead. fix redraw draws all views again."
 				},
 				"acceptWarnings": {
 					"type": "boolean",
-					"description": "Confirm that you reviewed and accept the pose warnings in this equipment quote."
+					"description": "Confirm you reviewed and accept the pose warnings in this quote."
 				},
 				"maxGenerations": { "type": "number", "minimum": 0 },
 				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
@@ -2448,7 +2461,7 @@
 				},
 				"dryRun": {
 					"type": "boolean",
-					"description": "Return the current quote, cost, and warnings without starting PixelLab work."
+					"description": "Price only, to compare options or if asked."
 				},
 				"quoteDetail": {
 					"type": "string",
@@ -5008,7 +5021,7 @@
 	{
 		"name": "edit_item",
 		"title": "Edit item rules",
-		"description": "Set a saved Wardrobe item's layer rules on the open character: hides (slots hidden while it is worn), untuck (tucked slots shown whole under it). Or move it to another slot (alone in its call). Or favorite it on this device. Read hides, untucks, hiddenBy and favorite in inspect_character section items. To show a hidden item, set its hider's hides to false. Recorded in Studio Undo for layer and category changes. Set favorite back separately.",
+		"description": "Set a saved Wardrobe item's layer rules on the open character: hides (slots hidden while it is worn), untuck (tucked slots shown whole under it). Or move it to another slot (alone in its call). Or favorite it on this device. Or remove its stowed look. Read hides, untucks, hiddenBy and favorite in inspect_character section items. To show a hidden item, set its hider's hides to false. Recorded in Studio Undo for layer, category and stowed look changes. Set favorite back separately.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "itemId"],
@@ -5047,6 +5060,11 @@
 				"favorite": {
 					"type": "boolean",
 					"description": "True marks it a favorite."
+				},
+				"stowedLook": {
+					"type": "string",
+					"enum": ["remove"],
+					"description": "remove takes off a held item's stowed look (alone in its call), only when the user asks. undo restores it until PixelDoll reloads."
 				}
 			},
 			"additionalProperties": false
@@ -6024,6 +6042,10 @@
 					"type": "boolean",
 					"description": "Preview: every direction side by side."
 				},
+				"stowed": {
+					"type": "boolean",
+					"description": "Stow on or off (Studio's Stow, R): held items show put away on the back. It stays as set."
+				},
 				"zoom": {
 					"type": ["number", "null"],
 					"minimum": 0.25,
@@ -6430,7 +6452,7 @@
 				},
 				"layer": {
 					"type": "string",
-					"description": "main, fg or bg.",
+					"description": "main, fg or bg; stow is a held item's stowed look, on its Standing frame.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -6520,7 +6542,7 @@
 				},
 				"layer": {
 					"type": "string",
-					"description": "main, fg or bg.",
+					"description": "main, fg or bg; stow is a held item's stowed look, on its Standing frame.",
 					"minLength": 1,
 					"maxLength": 200
 				},

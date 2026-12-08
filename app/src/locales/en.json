@@ -4679,6 +4679,7 @@
 			"finishVariation": "Finish the try-on look “{candidate}” in {slot} for “{character}”",
 			"state": "Generate the “{state}” State for “{character}”",
 			"stateFit": "Measure joints of the “{state}” State for “{character}”",
+			"stow": "Draw the sheathed look of “{item}” for “{character}”",
 			"appearance": "Make an edited copy of “{name}” for “{character}”",
 			"enhance": "Enhance a prompt with PixelLab",
 			"paidOption": "{option} for “{name}”"

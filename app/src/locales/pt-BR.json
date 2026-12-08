@@ -4687,6 +4687,7 @@
 			"finishVariation": "Finalizar a opção experimentada “{candidate}” no espaço {slot} de “{character}”",
 			"state": "Gerar o estado “{state}” de “{character}”",
 			"stateFit": "Medir as articulações do estado “{state}” de “{character}”",
+			"stow": "Desenhar o visual embainhado de “{item}” para “{character}”",
 			"appearance": "Criar uma cópia editada de “{name}” para “{character}”",
 			"enhance": "Aprimorar um prompt com o PixelLab",
 			"paidOption": "{option} para “{name}”"

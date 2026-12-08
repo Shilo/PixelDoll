@@ -4679,6 +4679,7 @@
 			"finishVariation": "Anprobe „{candidate}“ für „{character}“ im Ausrüstungsplatz {slot} fertigstellen",
 			"state": "Zustand „{state}“ für „{character}“ erstellen",
 			"stateFit": "Gelenke von Zustand „{state}“ für „{character}“ messen",
+			"stow": "Rückenansicht von „{item}“ für „{character}“ zeichnen",
 			"appearance": "Bearbeitete Kopie von „{name}“ für „{character}“ erstellen",
 			"enhance": "Einen Prompt mit PixelLab verbessern",
 			"paidOption": "{option} für „{name}“"

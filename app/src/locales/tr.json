@@ -4679,6 +4679,7 @@
 			"finishVariation": "“{character}” karakterinin {slot} yuvasında denenen “{candidate}” görünümünü tamamla",
 			"state": "“{character}” için “{state}” durumunu oluştur",
 			"stateFit": "“{character}” için “{state}” durumunun eklemlerini ölç",
+			"stow": "“{character}” için “{item}” öğesinin sırttaki görünümünü çiz",
 			"appearance": "“{character}” için “{name}” öğesinin düzenlenmiş kopyasını oluştur",
 			"enhance": "PixelLab ile bir istemi geliştirin",
 			"paidOption": "“{name}” için {option}"

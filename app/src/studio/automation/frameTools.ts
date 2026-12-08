@@ -148,8 +148,10 @@ function cellOf(clip: Manifest['rig']['animations'][number], frame: unknown) {
 /** What a frame edit must match: the stored cells of this item and clip, its fit to the body, and the clip's joints. */
 function stripRevision(rec: StoredProject, item: Item, clip: string) {
 	const { rig } = rec.manifest;
+	// A held item's stowed look is one more layer of its Standing frames (frameLayers), so an edit to it must match too.
+	const stow = item.stow?.layer.cells?.[clip] ? [item.stow.layer] : [];
 	return revisionOf({
-		layers: item.layers.map(({ id, cells, independentMirrors }) => ({
+		layers: [...item.layers, ...stow].map(({ id, cells, independentMirrors }) => ({
 			id,
 			cells: cells?.[clip],
 			mirrors: Object.entries(independentMirrors ?? {}).filter(([key]) =>
@@ -219,10 +221,14 @@ function storedPieces(
 	});
 }
 
+/** A held item's stowed look is other art than the item in the hand: a call reaches it only by naming it. */
+const handPiece = ({ id }: { id: string }) => id !== 'stow';
+
 function pieceOf(pieces: Piece[], layer: unknown) {
-	if (layer === undefined && pieces.length > 1)
+	const hand = pieces.filter(handPiece);
+	if (layer === undefined && hand.length > 1)
 		throw new AgentError(`Give layer: ${pieces.map(({ id }) => id).join(' or ')}.`);
-	const piece = layer === undefined ? pieces[0] : pieces.find(({ id }) => id === layer);
+	const piece = layer === undefined ? hand[0] : pieces.find(({ id }) => id === layer);
 	if (!piece)
 		throw new AgentError(
 			`No layer "${String(layer)}" here. Layers: ${pieces.map(({ id }) => id).join(', ')}.`,
@@ -240,7 +246,7 @@ const colorAt = (d: Uint8ClampedArray, i: number) =>
  *  seeds its palette. */
 function paletteOf(m: Manifest, project: Project, item: Item, clip: string) {
 	const colors = new Set<string>();
-	for (const layer of item.layers)
+	for (const layer of [...item.layers, ...(item.stow ? [item.stow.layer] : [])])
 		for (const row of Object.values(layer.cells?.[clip] ?? {}))
 			for (const hash of row ?? []) {
 				const image = hash ? project.images.get(hash) : undefined;
@@ -771,8 +777,11 @@ export const frameTools: Record<string, ToolHandler> = {
 							);
 				}
 			} else {
+				// Without a layer the item's hand layers move together; its stowed look moves on its own, as in Studio.
 				const ids =
-					args.layer === undefined ? [...next.keys()] : [pieceOf(target.pieces, args.layer).id];
+					args.layer === undefined
+						? target.pieces.filter(handPiece).map(({ id }) => id)
+						: [pieceOf(target.pieces, args.layer).id];
 				for (const piece of ids) {
 					const moved = shifted(next.get(piece)!, shift!.dx, shift!.dy);
 					if (moved.cut)

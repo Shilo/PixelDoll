@@ -4564,6 +4564,7 @@
 			"finishVariation": "完成“{character}”在{slot}装备栏中试穿的“{candidate}”",
 			"state": "为“{character}”生成“{state}”状态",
 			"stateFit": "测量“{character}”的“{state}”状态的关节",
+			"stow": "为“{character}”绘制“{item}”的背负外观",
 			"appearance": "为“{character}”创建“{name}”的编辑副本",
 			"enhance": "使用 PixelLab 增强提示词",
 			"paidOption": "“{name}”：{option}"

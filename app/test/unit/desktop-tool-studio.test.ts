@@ -112,6 +112,11 @@ vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: { liveRoles: {}, liveLayering: {}, ridingPoses: {} }
 }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+// Studio's session state for a stowed look (being drawn, or drawn and not saved): nothing is drawing here.
+vi.mock('../../src/studio/stowLook.svelte.ts', () => ({
+	stowDrawing: () => false,
+	stowUnsaved: () => false
+}));
 vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadCharacterZip: download,
 	downloadOutfitZip: downloadOutfit,
@@ -2642,4 +2647,141 @@ test('a standard-timeout decision whose control prompt waits returns a pending r
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+/** The demo's sword with a stowed look drawn for Walk facing south only: the demo has no Standing clip to move the look
+ *  from, so it shows where it is drawn and hides in the other facings. A fresh fixture per call (views are memoized). */
+async function stowedDemo() {
+	const project = await openDemoFixture();
+	const sword = project.manifest.items.find(({ id }) => id === 'sword_steel')!;
+	const [main] = sword.layers;
+	sword.stow = {
+		target: 'back',
+		layer: { ...main, id: 'stow', cells: { walk: { south: main.cells!.walk!.south } } },
+		provenance: []
+	};
+	return { project, sword };
+}
+
+/** The pixels of the first frame on a result's page. */
+function drawn(
+	result: { images?: { page: { rows: { cells: { image: unknown }[] }[] } }[] },
+	page: number
+) {
+	const { image } = result.images![page].page.rows[0].cells[0];
+	const img = (typeof image === 'function' ? image() : image) as { data: Uint8Array } | null;
+	return img && Buffer.from(img.data).toString('base64');
+}
+
+test('render_frames stowed puts held items away and names what a stowed view hides', async () => {
+	const { signal } = new AbortController();
+	await stowedDemo();
+	const outfit = { main_hand: 'sword_steel' };
+	const args = { characterId: doc.id, clipId: 'walk', frames: [0], outfit };
+	const south = await callTool(
+		'render_frames',
+		{ ...args, directions: ['south'], stowed: true },
+		signal
+	);
+	expect(south.data).toMatchObject({ clipId: 'walk', stowed: true });
+	expect(south.data).not.toHaveProperty('stowHidden');
+	expect(south.images![0].page.label).toContain('(stowed)');
+	// The stowed frame is other art than the same frame with the sword in hand.
+	const held = await callTool('render_frames', { ...args, directions: ['south'] }, signal);
+	expect(held.data).not.toHaveProperty('stowed');
+	expect(drawn(south, 0)).not.toBe(drawn(held, 0));
+
+	// No stowed art and no Standing frame to move it from: the look hides there, and the result says where.
+	const east = await callTool(
+		'render_frames',
+		{ ...args, directions: ['south', 'east'], stowed: true },
+		signal
+	);
+	expect(east.data).toMatchObject({
+		stowHidden: [
+			{
+				itemId: 'sword_steel',
+				directions: ['east'],
+				reason: expect.stringContaining('cannot show')
+			}
+		]
+	});
+
+	// A held item without a look hides everywhere, and the result names the call that draws one.
+	await openDemoFixture();
+	const none = await callTool(
+		'render_frames',
+		{ ...args, directions: ['south'], stowed: true },
+		signal
+	);
+	expect(none.data).toMatchObject({
+		stowed: true,
+		stowHidden: [
+			{ itemId: 'sword_steel', reason: expect.stringContaining('pose_equipment with stowed true') }
+		]
+	});
+	// Nothing in the hands: nothing to name.
+	const bare = await callTool(
+		'render_frames',
+		{ characterId: doc.id, clipId: 'walk', frames: [0], directions: ['south'], stowed: true },
+		signal
+	);
+	expect(bare.data).not.toHaveProperty('stowHidden');
+});
+
+test('render_frames refuses stowed where Studio never shows held items put away', async () => {
+	const { signal } = new AbortController();
+	await stowedDemo();
+	for (const extra of [{ review: true }, { mounted: true }])
+		await expect(
+			callTool('render_frames', { characterId: doc.id, stowed: true, ...extra }, signal)
+		).rejects.toThrow('omit review and mounted');
+	await expect(
+		callTool('render_frames', { characterId: doc.id, stowed: true, playRole: 'attack' }, signal)
+	).rejects.toThrow('an attack is never stowed');
+});
+
+test('inspect_item shows a held item put away and says what its stowed look covers', async () => {
+	const { signal } = new AbortController();
+	await stowedDemo();
+	const args = { characterId: doc.id, itemId: 'sword_steel', clipId: 'walk', frames: [0] };
+	const shown = await callTool(
+		'inspect_item',
+		{ ...args, directions: ['south'], stowed: true },
+		signal
+	);
+	expect(shown.data).toMatchObject({ stowed: true, stowedLook: { saved: true } });
+	expect(shown.images!.map(({ page }) => page.label)).toEqual([
+		expect.stringContaining('stowed, alone'),
+		expect.stringContaining('stowed, on the base body')
+	]);
+	const inHand = await callTool('inspect_item', { ...args, directions: ['south'] }, signal);
+	expect(inHand.data).not.toHaveProperty('stowed');
+	expect(drawn(inHand, 1)).not.toBe(drawn(shown, 1));
+	await expect(
+		callTool('inspect_item', { ...args, stowed: true, source: true }, signal)
+	).rejects.toThrow('omit it with stowed');
+	// Only held items have one, and the facts appear only for them.
+	await expect(
+		callTool('inspect_item', { characterId: doc.id, itemId: 'cape_red', stowed: true }, signal)
+	).rejects.toThrow('Only a saved item in a hand slot');
+	const cape = await callTool('inspect_item', { characterId: doc.id, itemId: 'cape_red' }, signal);
+	expect(cape.data).not.toHaveProperty('stowedLook');
+
+	// Without a look the item hides while stowed: the error names the call that draws one, and the facts say why this
+	// character cannot have one drawn (the demo has no Standing frame).
+	await openDemoFixture();
+	await expect(callTool('inspect_item', { ...args, stowed: true }, signal)).rejects.toThrow(
+		'pose_equipment with stowed true'
+	);
+	const plain = await callTool('inspect_item', args, signal);
+	expect(plain.data).toMatchObject({
+		stowedLook: { saved: false, cannotDraw: expect.any(String) }
+	});
+	const listed = await callTool(
+		'inspect_character',
+		{ characterId: doc.id, section: 'items' },
+		signal
+	);
+	expect(JSON.stringify(listed.data)).toContain('"hasStowedLook":false');
 });

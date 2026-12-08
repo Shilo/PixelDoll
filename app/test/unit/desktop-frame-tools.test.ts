@@ -586,3 +586,60 @@ test('export_direction_version saves a kept version and names the saved ones whe
 		})
 	).resolves.toMatchObject({ result: 'saved', versionId: version.savedAt, delivery: 'verified' });
 });
+
+test('a stowed look is its own layer: reached only by name, and left alone by edits to the hand art', async () => {
+	const sword = stored.rec.manifest.items.find(({ id }) => id === 'sword_steel')!;
+	const [main] = sword.layers;
+	// One hand layer, so the look is the only other layer of the frame.
+	sword.layers = [main];
+	// Drawn in Walk facing south here (the demo has no Standing frame); a real look sits in the Standing frame.
+	sword.stow = {
+		target: 'back',
+		layer: { ...main, id: 'stow', cells: { walk: { south: main.cells!.walk!.south } } },
+		provenance: []
+	};
+	const frame = { ...body, itemId: 'sword_steel' };
+	type Read = { region: { x: number; y: number }; rows: string[]; revision: string };
+	const hand = await data('read_frame_pixels', frame);
+	expect(hand).toMatchObject({ layer: 'fg', layers: ['fg', 'stow'], editable: true });
+	const look = (await data('read_frame_pixels', { ...frame, layer: 'stow' })) as unknown as Read;
+	expect(look).toMatchObject({ layer: 'stow', revision: hand.revision });
+	// A frame the look is not drawn in has no such layer.
+	expect(await data('read_frame_pixels', { ...frame, direction: 'east' })).toMatchObject({
+		layers: ['fg']
+	});
+	await expect(
+		callTool('read_frame_pixels', { ...frame, direction: 'east', layer: 'stow' }, signal)
+	).rejects.toMatchObject({ code: 'not_found' });
+
+	type Pieces = Map<string, { w: number; data: Uint8ClampedArray }>;
+	const saved = () => (lib.publish.mock.calls.at(-1)![2] as { pieces: Pieces }[])[0].pieces;
+	const row = look.rows.findIndex((line) => /[^.]/.test(line));
+	const at = { x: look.region.x + look.rows[row].search(/[^.]/), y: look.region.y + row };
+	const alpha = (pieces: Pieces, layer: string) => {
+		const piece = pieces.get(layer)!;
+		return piece.data[(at.y * piece.w + at.x) * 4 + 3];
+	};
+	const edit = (extra: object) =>
+		data('edit_frame_pixels', { ...frame, expectedRevision: look.revision, ...extra });
+	// Named, the look takes the edit and the hand art keeps its pixel.
+	await edit({ layer: 'stow', pixels: [{ ...at, color: 'transparent' }] });
+	expect(alpha(saved(), 'stow')).toBe(0);
+	expect(alpha(saved(), 'fg')).toBe(255);
+	// Unnamed, an edit is the hand art's: a one-layer item needs no layer because it has a stowed look.
+	await edit({ pixels: [{ ...at, color: 'transparent' }] });
+	expect(alpha(saved(), 'fg')).toBe(0);
+	expect(alpha(saved(), 'stow')).toBe(255);
+	// A shift moves the hand art and leaves the look where it is drawn on the back, as Studio's Move does.
+	await edit({ shift: { dx: 1, dy: 0 } });
+	expect(alpha(saved(), 'stow')).toBe(255);
+	expect(Buffer.from(saved().get('fg')!.data).equals(Buffer.from(saved().get('stow')!.data))).toBe(
+		false
+	);
+
+	// The revision covers the look, so a look redrawn since the read refuses the edit.
+	sword.stow.layer = { ...sword.stow.layer, cells: { walk: { south: main.cells!.walk!.east } } };
+	await expect(
+		edit({ layer: 'stow', pixels: [{ ...at, color: 'transparent' }] })
+	).rejects.toMatchObject({ code: 'not_ready' });
+});

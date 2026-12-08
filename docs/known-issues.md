@@ -324,7 +324,7 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   - On a rig with no joints in a facing (the demo's copy), moves place the look by the body outline: approximate, and
     flagged in item details and export notes. States without joints hide it.
   - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor.
-  - MCP tools for stowed looks are pending (the MCP catalog is on the `feat/desktop-mcp` branch).
+  - Over MCP, `render_play_sequence` and `render_frames` with `mounted` do not show stowed looks yet; `render_frames` with `stowed` shows them off the mount ([agent integration](agent-integration.md)).
   - Copying an item to another character drops its stowed look.
   - By design, attacking never draws a stowed weapon (Studio Play and every runtime): the attack swings empty handed
     with the weapon on the back. A game that draws weapons to attack calls setStowed(false) first.

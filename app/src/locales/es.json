@@ -4679,6 +4679,7 @@
 			"finishVariation": "Finalizar la prueba de «{candidate}» en la ranura {slot} para «{character}»",
 			"state": "Generar el estado «{state}» de «{character}»",
 			"stateFit": "Medir las articulaciones del estado «{state}» de «{character}»",
+			"stow": "Dibujar el aspecto envainado de «{item}» para «{character}»",
 			"appearance": "Crear una copia editada de «{name}» para «{character}»",
 			"enhance": "Mejorar un prompt con PixelLab",
 			"paidOption": "{option} para «{name}»"

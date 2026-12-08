@@ -75,6 +75,7 @@ import {
 	customize,
 	experience,
 	setMode,
+	setStowed,
 	sharedZoom,
 	type WorldMode
 } from '../experience/state.svelte.ts';
@@ -617,6 +618,8 @@ export const settingsTools: Record<string, ToolHandler> = {
 			if (args.playing !== undefined) ui.playing = args.playing as boolean;
 		}
 		if (args.allDirections !== undefined) ui.all = args.allDirections as boolean;
+		// Studio's Stow toggle (R): held items show put away, in Preview and Play.
+		if (args.stowed !== undefined) setStowed(args.stowed as boolean);
 		if (args.zoom !== undefined) {
 			// A multiple of the view's fit, kept within the bounds the zoom controls step through.
 			const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
@@ -637,6 +640,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 				characterId: id,
 				mode,
 				direction: ui.dir,
+				stowed: experience.stowed,
 				...(mode === 'preview' && {
 					clipId: ui.anim,
 					playing: ui.playing,
