@@ -339,6 +339,8 @@ test('the production Windows package installs, serves MCP from the live site, su
 		assert.equal(await page.evaluate('location.href'), SITE);
 		const build = await page.invoke('desktop_build');
 		assert.equal(build.testIsolation, false);
+		// A published package that cannot check for updates would strand everyone who installs it on this version.
+		if (fromRelease) assert.equal(build.nativeUpdater, true, 'The release package has no working updater.');
 		assert.deepEqual([build.rendererAbiMin, build.rendererAbiMax], [1, 1]);
 		release = await page.evaluate(`fetch('release.json', { cache: 'no-store' }).then((response) => response.json())`);
 		const published = await (await fetch(new URL('release.json', SITE), { cache: 'no-store' })).json();
