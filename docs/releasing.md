@@ -2,11 +2,11 @@
 
 The release workflow runs on a schedule or on demand with **Release now**. It tags the build that was live at the cutoff, writes and translates notes with Claude, draws a banner with PixelLab and publishes a GitHub Release. The app shows the same notes in What's new.
 
-The [desktop distribution plan](architecture/desktop-distribution.md) describes how installer packaging will extend this workflow.
+Desktop installers ship from their own workflow, [Desktop release](architecture/desktop-distribution.md#release-a-desktop-version), half an hour after this one and only when the installer changed.
 
-Desktop Studio loads the same release notes from Pages as the web app. Desktop packages have a separate native version and update feed.
+Desktop Studio loads the same release notes from Pages as the web app. Desktop packages have a separate native version (`desktop/scripts/version.mjs`) and update feed.
 
-The planned desktop publication job owns `releases/desktop.json`. It will update the feed after verifying the uploaded installers, then request a Pages deploy. The notes workflow commits the notes, banners, and index. A desktop feed edit triggers no notes update.
+The desktop release owns `releases/desktop.json`. It updates the feed after verifying the published installer, then requests a Pages deploy. The notes workflow commits the notes, banners, and index. A desktop feed edit triggers no notes update.
 
 ## Pieces
 
@@ -75,4 +75,4 @@ The release script writes these files and the app reads them (served from `dist/
 
 The GitHub Release body renders the same notes in the same order as the app: headline (release title is "PixelDoll <version>: <headline>"), date, version and an Open PixelDoll link to pixeldoll.app (GitHub only), banner (a 4x copy uploaded as a release asset), summary, highlights, Fixed, then a collapsed `<details><summary>All changes (N)</summary>` with the groups.
 
-When a release carries desktop installers, use the [desktop footer copy](architecture/desktop-distribution.md#first-run-copy) for the attached platforms. Link to the same release's `SHA256SUMS` and the [installation guide](user-guide.md#install-pixeldoll-desktop). Weekly notes can publish before desktop packages are ready.
+A desktop release is its own `desktop-v<version>` GitHub release, never the latest one, so weekly notes stay the latest. If a release ever carries desktop installers, use the [desktop footer copy](architecture/desktop-distribution.md#first-run-copy) for the attached platforms. Link to the same release's `SHA256SUMS` and the [installation guide](user-guide.md#install-pixeldoll-desktop). Weekly notes can publish before desktop packages are ready.

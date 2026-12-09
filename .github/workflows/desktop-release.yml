@@ -1,0 +1,162 @@
+name: Desktop release
+
+# Ships PixelDoll Desktop for Windows x64 when its installer changed (desktop/scripts/version.mjs). Independent of the
+# weekly notes release (release.yml): a desktop failure never holds the notes, and a notes-only week ships no installer.
+# Order: package (no secrets) -> qualify (a clean runner installs and drives those exact bytes against the live site)
+# -> release (environment desktop-release: the owner approves a package that already passed, then it is signed,
+# drafted, checked, published and offered in releases/desktop.json). Every stage resumes from the release's own state.
+on:
+  schedule:
+    # Half an hour after the notes release (release.yml), on the same release day and backup day.
+    - cron: "47 15 * * 5,6"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Package and qualify only; publish nothing and need no approval
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One release at a time. A run waiting for approval holds the group, so later runs queue instead of piling up approvals,
+# and when they start, decide finds the release already done.
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    if: github.repository == 'Shilo/PixelDoll' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+      version: ${{ steps.decide.outputs.version }}
+      sha: ${{ steps.decide.outputs.sha }}
+      previous: ${{ steps.decide.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - id: decide
+        run: node desktop/scripts/desktop-release.mjs decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  package:
+    needs: decide
+    if: needs.decide.outputs.action == 'build'
+    runs-on: windows-2025
+    timeout-minutes: 40
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - name: Package the installer with the committed updater key
+        run: node desktop/scripts/build-signed-updater.mjs package
+      - id: digest
+        shell: bash
+        run: |
+          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.installer])" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-package
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 30
+
+  qualify:
+    needs: [decide, package]
+    uses: ./.github/workflows/desktop-live.yml
+    with:
+      artifact: desktop-package
+      sha256: ${{ needs.package.outputs.sha256 }}
+
+  release:
+    needs: [decide, package, qualify]
+    # Only a package that qualified in this run is signed and published.
+    if: >-
+      !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) &&
+      needs.decide.outputs.action == 'build' && needs.qualify.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: desktop-release
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      PIXELDOLL_DESKTOP_RELEASE_VERSION: ${{ needs.decide.outputs.version }}
+      PIXELDOLL_DESKTOP_RELEASE_SHA: ${{ needs.decide.outputs.sha }}
+      PIXELDOLL_EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --prefix desktop
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-package
+          path: ${{ runner.temp }}/desktop-package
+      - name: Sign the qualified installer
+        run: node desktop/scripts/build-signed-updater.mjs sign
+        env:
+          PIXELDOLL_UPDATER_OUTPUT: ${{ runner.temp }}/desktop-package
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Draft the release
+        run: node desktop/scripts/desktop-release.mjs draft "${{ runner.temp }}/desktop-package"
+      - name: Check and publish the release
+        run: node desktop/scripts/desktop-release.mjs publish
+      - name: Offer it in releases/desktop.json
+        run: node desktop/scripts/desktop-release.mjs feed
+
+  # An approved release that is already published only needs its feed written or deployed: no approval, no secrets.
+  resume:
+    needs: decide
+    if: >-
+      !(github.event_name == 'workflow_dispatch' && inputs.dry_run) &&
+      (needs.decide.outputs.action == 'feed' || needs.decide.outputs.action == 'deploy')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      PIXELDOLL_DESKTOP_RELEASE_VERSION: ${{ needs.decide.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - run: node desktop/scripts/desktop-release.mjs ${{ needs.decide.outputs.action }}

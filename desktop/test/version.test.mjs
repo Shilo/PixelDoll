@@ -41,7 +41,9 @@ test('only shipped desktop commits after the baseline count, and a merge never h
 	change('desktop/mcp/README.md');
 	change('desktop/README.md');
 	assert.equal(desktopVersion(repo, 'HEAD', baseline), '1.0.0', 'Tests and docs never reach the installer.');
-	change('.github/workflows/desktop-updater-package.yml');
+	change('.github/workflows/desktop-release.yml');
+	assert.equal(desktopVersion(repo, 'HEAD', baseline), '1.0.0', 'Release orchestration does not change the installer.');
+	change('desktop/scripts/build.mjs');
 	assert.equal(desktopVersion(repo, 'HEAD', baseline), '1.0.1');
 	git('checkout', '-q', '-b', 'side');
 	change('desktop/mcp/side.rs');
@@ -56,7 +58,7 @@ test('only shipped desktop commits after the baseline count, and a merge never h
 });
 
 test('the installer workflows fetch the full history the count needs', () => {
-	for (const workflow of ['desktop.yml', 'desktop-updater-package.yml']) {
+	for (const workflow of ['desktop.yml', 'desktop-release.yml']) {
 		const text = readFileSync(join(repository, '.github/workflows', workflow), 'utf8');
 		assert.match(text, /fetch-depth: 0/, workflow);
 	}

@@ -55,10 +55,18 @@ The private Windows and macOS workflows build and install two versions signed wi
 ### Enable signed desktop channels
 
 1. On a trusted machine, install the dependencies with `npm ci --prefix desktop` from the repository root. Run `node desktop/node_modules/@tauri-apps/cli/tauri.js signer generate --write-keys <absolute-private-key-path>` and choose a password when prompted. Store the private key outside the checkout and keep a secure backup of the key and its password.
-2. Create the `desktop-release` environment on `Shilo/PixelDoll`, restrict deployments to `main`, and require approval. Set the contents of the generated `.pub` file as environment variable `PIXELDOLL_UPDATER_PUBLIC_KEY`. Set the private key file contents as environment secret `TAURI_SIGNING_PRIVATE_KEY` and its password as environment secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if applicable. Keep the same key for subsequent releases so existing Windows packages can verify them.
-3. Run **Prepare signed desktop release** from the approved source on `main`. Select Windows x64 or Apple Silicon, then repeat for the other platform if needed. The workflow stages the signed update, detached signature, SHA-256 checksums and candidate `desktop.json`. The Mac artifact also includes its `.dmg`. Ordinary desktop builds have no pinned key and use the manual update action.
-4. Qualify the packages and run the oldest supported Windows installer against the candidate Pages build. Upload the verified assets to the versioned `desktop-v<version>` release and verify the published hashes before promoting the feed.
-5. Commit the staged feed as `releases/desktop.json` through the Pages deployment. Under each qualified platform, `version` identifies the release, `tag` gives the manual release link, and `url` and `signature` let the native updater retrieve and verify the update. When staging both platforms, merge their entries from the two artifacts. Preserve other qualified platform entries and leave the feed alone on notes-only releases.
+2. Create the `desktop-release` environment on `Shilo/PixelDoll`, restrict deployments to `main`, and require approval. Set the private key file contents as environment secret `TAURI_SIGNING_PRIVATE_KEY` and its password as environment secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if applicable. Commit the generated `.pub` file as [`desktop/updater.pub`](../../desktop/updater.pub): it is public, every build compiles it in, and it must never change, so existing installs can verify later releases.
+
+### Release a desktop version
+
+[Desktop release](../../.github/workflows/desktop-release.yml) runs half an hour after the weekly notes release, on the same days, and on demand (**Run workflow**, a dry run by default). It ships Windows x64 only when the desktop version on `main` is higher than the one `releases/desktop.json` offers, so a week without installer changes does nothing.
+
+1. **Decide.** Compares the version with the feed on `main`, the feed the site serves and the published `desktop-v<version>` release. A feed that landed but never deployed only needs a deploy, and a published release only needs the feed. Both resume without approval. Anything else builds. A draft means nothing shipped, so it is never resumed: the release step deletes every desktop draft and builds, qualifies and approves its version again.
+2. **Package.** Builds the installer with `desktop/updater.pub` compiled in. No secret is involved, and it writes `SHA256SUMS` and the package description.
+3. **Qualify.** A clean Windows runner installs those exact bytes, checked by SHA-256, and drives them against the live site (`desktop-live.yml`).
+4. **Release.** Waits for the owner's approval on `desktop-release`, then signs the qualified installer after checking its digest, drafts `desktop-v<version>` at the packaged commit with the installer, its `.sig` and `SHA256SUMS`, re-downloads them to check every digest, publishes without making it the latest release, and checks that the tag points at the packaged commit. Last, it writes `releases/desktop.json` into the newest `main`, commits it when it changed (under each platform, `version`, `tag`, `url` and `signature`) and dispatches a Pages deploy. The feed changes no `app/` path, so the site keeps its version with a new build id, as for release notes.
+
+A published installer is never replaced: a fix gets a new version. A dry run packages and qualifies without approval and publishes nothing. macOS stays deferred, and its build support in `build-signed-updater.mjs` is kept.
 
 ## Qualification
 

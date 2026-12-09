@@ -5,15 +5,16 @@ import { fileURLToPath } from 'node:url';
 // (app/version.ts), on its own line: the shell and companion update on their own cadence, and a commit that leaves the
 // installer alone (tests, docs) must not offer every user an update. Only ever add to SHIPPED or remove from EXCLUDED:
 // the other direction lowers the version, and the native updater installs only a higher one.
-export const SHIPPED = ['desktop/**', '.github/workflows/desktop-updater-package.yml'];
+export const SHIPPED = ['desktop/**'];
 export const EXCLUDED = ['desktop/test/**', 'desktop/**/*.md'];
 export const pathspec = [
 	...SHIPPED.map((path) => `:(top,glob)${path}`),
 	...EXCLUDED.map((path) => `:(top,glob,exclude)${path}`)
 ];
 
-/** The last commit before automatic desktop versions. The first counted commit after it is 1.0.0. Never change it. */
-export const BASELINE = '92f38772ded0885bbbb7552d330cc4773d3b4cfd';
+/** The last commit before the first published desktop version (1.0.0 is the first counted commit after it). It may move
+ *  only while no desktop version is published; after that, never change it. */
+export const BASELINE = '237eb5579fdbed5a907fa783b013ead00957dcf1';
 
 /** The count of shipped commits since BASELINE as major.minor.patch, patch 0-99 and minor 0-9: 1 -> 1.0.0, 101 -> 1.1.0. */
 export const formatDesktopVersion = (count) => {

@@ -5,6 +5,12 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { desktopVersion } from './version.mjs';
 
+// Modes:
+//   package  Builds the release installer with the committed updater public key (desktop/updater.pub) compiled in. No
+//            secret is needed, so it runs before qualification and before anyone approves a release.
+//   sign     Signs a packaged installer with TAURI_SIGNING_PRIVATE_KEY after checking its bytes are the ones packaged,
+//            and writes the candidate releases/desktop.json. Builds nothing.
+//   rehearsal  The private rehearsal repository only: packages and signs two versions with a disposable key.
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const cli = join(desktop, 'node_modules/@tauri-apps/cli/tauri.js');
 const node = (script, args, options) =>
@@ -14,17 +20,21 @@ const architecture = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
 const target = mac ? `${architecture}-apple-darwin` : 'x86_64-pc-windows-msvc';
 const platform = mac ? `macos-${architecture}` : 'windows-x86_64';
 const mode = process.argv[2];
-const rehearsal = mode === 'rehearsal';
-if (!(mac && ['arm64', 'x64'].includes(process.arch) || process.platform === 'win32' && process.arch === 'x64') ||
-	!['production', 'rehearsal'].includes(mode))
-	throw new Error('Expected a native macOS or Windows x64 signed updater build in production or rehearsal mode.');
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const output = resolve(process.env.PIXELDOLL_UPDATER_OUTPUT ?? join(desktop, 'target/updater'));
-mkdirSync(output, { recursive: true });
+const committedKey = () => readFileSync(join(desktop, 'updater.pub'), 'utf8').trim();
+const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+/** The package's description, written by `package` and trusted by `sign` only after its digests check out. */
+const CANDIDATE = 'candidate.json';
 
-function build(version, publicKey, privateKey, password) {
-	if (!stableVersion.test(version) || !publicKey?.trim() || !privateKey?.trim())
-		throw new Error('A stable desktop version and both updater signing keys are required.');
+if (!['package', 'sign', 'rehearsal'].includes(mode))
+	throw new Error('Expected a mode: package, sign or rehearsal.');
+if (mode !== 'sign' && !(mac && ['arm64', 'x64'].includes(process.arch) || process.platform === 'win32' && process.arch === 'x64'))
+	throw new Error('Expected a native macOS or Windows x64 build.');
+
+function build(version, publicKey, rehearsal = false) {
+	if (!stableVersion.test(version) || !publicKey?.trim())
+		throw new Error('A stable desktop version and the updater public key are required.');
 	const config = JSON.stringify({
 		version,
 		...(rehearsal && { productName: 'PixelDoll Updater Rehearsal' }),
@@ -36,6 +46,7 @@ function build(version, publicKey, privateKey, password) {
 		CARGO_TARGET_DIR: join(desktop, 'target/shell-updater'),
 		PIXELDOLL_DESKTOP_VERSION: version
 	};
+	// Building never needs the private key; keep it out of cargo, npm and the bundler.
 	delete env.TAURI_SIGNING_PRIVATE_KEY;
 	delete env.TAURI_SIGNING_PRIVATE_KEY_PATH;
 	delete env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
@@ -56,9 +67,25 @@ function build(version, publicKey, privateKey, password) {
 			env: { ...env, COPYFILE_DISABLE: '1' }, stdio: 'inherit'
 		});
 	} else copyFileSync(join(directory, files[0]), updatePath);
+	const assets = [installer];
+	if (mac && !rehearsal) {
+		const dmgDirectory = join(bundle, 'dmg');
+		const dmg = readdirSync(dmgDirectory).find((file) => file.endsWith('.dmg'));
+		if (!dmg) throw new Error(`Expected a disk image for ${version}.`);
+		const name = `PixelDoll_${version}_${architecture}.dmg`;
+		copyFileSync(join(dmgDirectory, dmg), join(output, name));
+		assets.push(name);
+	}
+	return { installer, assets };
+}
+
+/** Signs the installer and checks the signature names the key the shell trusts. */
+function sign(installer, version, publicKey, privateKey, password) {
+	if (!privateKey?.trim()) throw new Error('TAURI_SIGNING_PRIVATE_KEY is required to sign.');
+	const updatePath = join(output, installer);
 	execFileSync(process.execPath, [cli, 'signer', 'sign', '--app-version', version, updatePath], {
 		cwd: desktop,
-		env: { ...env, TAURI_SIGNING_PRIVATE_KEY: privateKey, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: password },
+		env: { ...process.env, TAURI_SIGNING_PRIVATE_KEY: privateKey, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: password },
 		stdio: 'inherit'
 	});
 	const signature = readFileSync(updatePath + '.sig', 'utf8').trim();
@@ -69,21 +96,15 @@ function build(version, publicKey, privateKey, password) {
 	const signatureId = keyPacket(signature).subarray(2, 10);
 	if (keyId.length !== 8 || !keyId.equals(signatureId))
 		throw new Error('The updater package was signed with a different key than the shell trusts.');
-	const assets = [installer];
-	if (mac && !rehearsal) {
-		const dmgDirectory = join(bundle, 'dmg');
-		const dmg = readdirSync(dmgDirectory).find((file) => file.endsWith('.dmg'));
-		if (!dmg) throw new Error(`Expected a disk image for ${version}.`);
-		const name = `PixelDoll_${version}_${architecture}.dmg`;
-		copyFileSync(join(dmgDirectory, dmg), join(output, name));
-		assets.push(name);
-	}
-	return { installer, signature, assets };
+	return signature;
 }
 
-if (rehearsal) {
+const sums = (assets) => assets.map((asset) => `${sha256(join(output, asset))}  ${asset}\n`).join('');
+
+if (mode === 'rehearsal') {
 	if (process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_REPOSITORY !== 'Shilo/pixeldoll-desktop-release-test')
 		throw new Error('The disposable updater identity is restricted to the private rehearsal workflow.');
+	mkdirSync(output, { recursive: true });
 	const key = join(process.env.RUNNER_TEMP, 'pixeldoll-updater-rehearsal.key');
 	try {
 		try {
@@ -93,35 +114,45 @@ if (rehearsal) {
 		}
 		const publicKey = readFileSync(key + '.pub', 'utf8').trim();
 		const privateKey = readFileSync(key, 'utf8').trim();
-		build('0.0.91', publicKey, privateKey, '');
-		build('0.0.92', publicKey, privateKey, '');
+		for (const version of ['0.0.91', '0.0.92']) {
+			const { installer } = build(version, publicKey, true);
+			sign(installer, version, publicKey, privateKey, '');
+		}
 	} finally {
 		rmSync(key, { force: true });
 		rmSync(key + '.pub', { force: true });
 	}
-} else {
+} else if (mode === 'package') {
+	rmSync(output, { recursive: true, force: true });
+	mkdirSync(output, { recursive: true });
 	const version = desktopVersion();
-	const { installer, signature, assets } = build(
-		version,
-		process.env.PIXELDOLL_UPDATER_PUBLIC_KEY,
-		process.env.TAURI_SIGNING_PRIVATE_KEY,
-		process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? ''
-	);
-	const tag = `desktop-v${version}`;
-	const url = `https://github.com/Shilo/PixelDoll/releases/download/${tag}/${installer}`;
-	const feedPath = join(desktop, '../releases/desktop.json');
-	let platforms = {};
-	try {
-		const existing = JSON.parse(readFileSync(feedPath, 'utf8'));
-		if (existing.schema !== 1) throw new Error('Unexpected desktop feed schema.');
-		platforms = existing.platforms;
-	} catch (error) {
-		if (error.code !== 'ENOENT') throw error;
+	const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: desktop, encoding: 'utf8' }).trim();
+	const { installer, assets } = build(version, committedKey());
+	writeFileSync(join(output, 'SHA256SUMS'), sums(assets));
+	writeFileSync(join(output, CANDIDATE), JSON.stringify({
+		schema: 1, platform, version, sha, installer, assets,
+		sha256: Object.fromEntries(assets.map((asset) => [asset, sha256(join(output, asset))]))
+	}, null, '\t') + '\n');
+	console.log(`Packaged PixelDoll Desktop ${version} (${platform}) from ${sha}`);
+} else {
+	// sign: the directory holds what `package` wrote, downloaded as an artifact. Trust nothing in it but the bytes.
+	const candidate = JSON.parse(readFileSync(join(output, CANDIDATE), 'utf8'));
+	const { version, installer, assets } = candidate;
+	if (candidate.schema !== 1 || !stableVersion.test(version) || !Array.isArray(assets) || assets[0] !== installer)
+		throw new Error('The packaged candidate is not a desktop release.');
+	const expected = process.env.PIXELDOLL_EXPECTED_SHA256;
+	const listed = readFileSync(join(output, 'SHA256SUMS'), 'utf8');
+	for (const asset of assets) {
+		const digest = sha256(join(output, asset));
+		if (digest !== candidate.sha256[asset] || !listed.includes(`${digest}  ${asset}\n`))
+			throw new Error(`${asset} does not match the packaged digest.`);
 	}
-	platforms[platform] = { version, tag, url, signature };
-	writeFileSync(join(output, 'desktop.json'), JSON.stringify({ schema: 1, platforms }, null, '\t') + '\n');
-	writeFileSync(join(output, 'SHA256SUMS'), assets.map((asset) => {
-		const digest = createHash('sha256').update(readFileSync(join(output, asset))).digest('hex');
-		return `${digest}  ${asset}\n`;
-	}).join(''));
+	// The qualified bytes: the release job passes the digest the qualification run tested.
+	if (!expected || expected !== candidate.sha256[installer])
+		throw new Error('The installer is not the one that qualified.');
+	const publicKey = committedKey();
+	const signature = sign(installer, version, publicKey, process.env.TAURI_SIGNING_PRIVATE_KEY,
+		process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? '');
+	writeFileSync(join(output, CANDIDATE), JSON.stringify({ ...candidate, signature }, null, '\t') + '\n');
+	console.log(`Signed PixelDoll Desktop ${version} (${candidate.platform})`);
 }

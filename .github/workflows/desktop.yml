@@ -42,7 +42,7 @@ jobs:
       - run: npm ci
         working-directory: desktop
       - name: Desktop package version
-        run: node --test test/version.test.mjs
+        run: node --test test/version.test.mjs test/release.test.mjs
         working-directory: desktop
       - run: cargo test --locked --manifest-path desktop/mcp/Cargo.toml
       - run: cargo test --locked --manifest-path desktop/registration/Cargo.toml
