@@ -28,7 +28,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-live-${{ github.ref }}
+  # A called run takes the caller's workflow name, so a release's call and a run started by hand never displace each other.
+  group: desktop-live-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
