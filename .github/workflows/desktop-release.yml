@@ -2,9 +2,9 @@ name: Desktop release
 
 # Ships PixelDoll Desktop for Windows x64 when its installer changed (desktop/scripts/version.mjs). Independent of the
 # weekly notes release (release.yml): a desktop failure never holds the notes, and a notes-only week ships no installer.
-# Order: package (no secrets) -> qualify (a clean runner installs and drives those exact bytes against the live site)
-# -> release (environment desktop-release: the owner approves a package that already passed, then it is signed,
-# drafted, checked, published and offered in releases/desktop.json). Every stage resumes from the release's own state.
+# Order: package (no secrets) -> qualify (a clean runner installs and drives those exact bytes against the live site),
+# alongside updater (the signed update path on this commit) -> release (environment desktop-release: the owner approves
+# a package that already passed, then it is signed, drafted, checked, published and offered in releases/desktop.json). Every stage resumes from the release's own state.
 on:
   schedule:
     # Half an hour after the notes release (release.yml), on the same release day and backup day.
@@ -93,12 +93,20 @@ jobs:
       sha256: ${{ needs.package.outputs.sha256 }}
       previous: ${{ needs.decide.outputs.previous }}
 
+  # The real updater path (feed, download, signature, staging, handoff) on this commit, with a disposable key. In
+  # parallel with package and qualify.
+  updater:
+    needs: decide
+    if: needs.decide.outputs.action == 'build'
+    uses: ./.github/workflows/desktop-updater-qualification.yml
+
   release:
-    needs: [decide, package, qualify]
-    # Only a package that qualified in this run is signed and published.
+    needs: [decide, package, qualify, updater]
+    # Only a package that qualified in this run, from a commit whose updater passed, is signed and published.
     if: >-
       !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) &&
-      needs.decide.outputs.action == 'build' && needs.qualify.result == 'success'
+      needs.decide.outputs.action == 'build' && needs.qualify.result == 'success' &&
+      needs.updater.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: desktop-release
