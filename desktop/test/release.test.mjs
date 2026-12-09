@@ -68,12 +68,18 @@ test('the release body names the installer and the SmartScreen step', () => {
 	assert.match(body, /More info/);
 });
 
-test('the workflow signs only after qualification and publishes only from main', () => {
+test('the workflow signs only after qualification and the updater pass, and publishes only from main', () => {
 	const workflow = readFileSync(join(repository, '.github/workflows/desktop-release.yml'), 'utf8');
 	const jobs = workflow.slice(workflow.indexOf('\njobs:'));
 	const release = jobs.slice(jobs.indexOf('\n  release:'));
-	assert.match(release, /needs: \[decide, package, qualify\]/);
+	assert.match(release, /needs: \[decide, package, qualify, updater\]/);
 	assert.match(release, /needs\.qualify\.result == 'success'/);
+	assert.match(release, /needs\.updater\.result == 'success'/);
+	assert.match(jobs, /\n {2}updater:\n(?: {4}.*\n)*? {4}uses: \.\/\.github\/workflows\/desktop-updater-qualification\.yml\n/);
+	// The updater's disposable key never meets the release key.
+	const updater = readFileSync(join(repository, '.github/workflows/desktop-updater-qualification.yml'), 'utf8');
+	assert.match(updater, /\n {2}workflow_call:\n/);
+	assert.doesNotMatch(updater, /environment:|secrets\./);
 	assert.match(release, /environment: desktop-release/);
 	// The private key appears in the release job only.
 	assert.equal(jobs.indexOf('TAURI_SIGNING_PRIVATE_KEY'), jobs.indexOf('TAURI_SIGNING_PRIVATE_KEY', jobs.indexOf('\n  release:')));
