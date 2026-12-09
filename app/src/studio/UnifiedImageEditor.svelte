@@ -12,7 +12,7 @@
 		type RecoveryProvider
 	} from 'pixiful';
 	import { tick, untrack } from 'svelte';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import { appBuildDetails } from '../lib/app-build.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { downloadFilename } from '../lib/export/download-filename.ts';
@@ -113,7 +113,9 @@
 			};
 		});
 	});
-	let editorHost: { requestClose(): Promise<boolean> } | undefined;
+	let editorHost:
+		| { requestClose(): Promise<boolean>; setLocale(locale: string | null): Promise<boolean> }
+		| undefined;
 	let editorController = $state.raw<HostEditorController>();
 	let jointInteraction = $state.raw<ViewportInteraction>();
 	let moveScope = $state<'current' | 'all' | 'range'>('current');
@@ -328,6 +330,8 @@
 		};
 	});
 	$effect(() => editorController?.setHostChrome(chrome));
+	// The editor speaks PixelDoll's language and follows a change of it; it has the same ten.
+	$effect(() => void editorHost?.setLocale(getLocale()));
 
 	// Generate's Sign in: PixelDoll's Connect sheet opens over the editor; Generate looks again once it closes.
 	let connectClosed: (() => void) | undefined;
@@ -426,6 +430,7 @@
 			hostBuildDetails: [appBuildDetails],
 			onClose: close,
 			theme: untrack(() => ui.theme),
+			locale: untrack(() => getLocale()),
 			projectDownload: false,
 			// Read once: a key change must not remount the editor (Generate follows it by itself).
 			ai: untrack(() => editorAi(connectForEditor)),

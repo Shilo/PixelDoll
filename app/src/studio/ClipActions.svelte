@@ -2,7 +2,7 @@
 	import { displayTabError, queueTabBlock } from './tabGuidance.svelte.ts';
 	// A move or State row with its ⋮ (and right-click) menu: the shared move and State actions, and the Trash confirmation.
 	import type { Snippet } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import RowActions from './RowActions.svelte';
 	import ClipMenu from './ClipMenu.svelte';
 	import TrashDialog from './TrashDialog.svelte';

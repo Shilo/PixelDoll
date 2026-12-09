@@ -47,7 +47,7 @@
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { errorKey, errorTranslation, LocalizedError, type Message } from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { cameraMessage } from '../lib/store/generation.ts';
 	import { characterLooks } from './appearanceDescription.ts';

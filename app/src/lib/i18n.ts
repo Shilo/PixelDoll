@@ -8,7 +8,8 @@ import {
 	registerLoader,
 	setLocale,
 	t
-} from 'svelte-whisper';
+} from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 import { readonly, writable } from 'svelte/store';
 import en from '../locales/en.json';
 import { errorMessage, type Message } from './message.ts';
@@ -82,7 +83,7 @@ const part = (value: unknown): unknown =>
 		: Array.isArray(value) &&
 			  value.length &&
 			  value.every((entry) => isMessage(entry) || typeof entry === 'string')
-			? new Intl.ListFormat(getLocale() || 'en', { type: 'conjunction' }).format(
+			? intl('ListFormat', { type: 'conjunction' }, getLocale()).format(
 					value.map((entry) => displayNestedMessage(entry as Message | string))
 				)
 			: value;

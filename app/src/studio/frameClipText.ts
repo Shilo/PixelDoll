@@ -1,4 +1,4 @@
-import { formatNumber, t } from 'svelte-whisper';
+import { formatNumber, t } from 'whisper-i18n/svelte';
 import { artLayer } from '../lib/frames/history.ts';
 import type { ItemClip } from '../lib/rig/reframe.ts';
 import type { Manifest } from '../lib/store/manifest.ts';

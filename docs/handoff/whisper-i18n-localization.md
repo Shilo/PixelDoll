@@ -1,9 +1,9 @@
-# Handoff: localize PixelDoll with svelte-whisper (10 languages)
+# Handoff: localize PixelDoll with whisper-i18n (10 languages)
 
 Status: original implementation brief, November 18, 2026. This is not a status report or a direction to restart implementation. See the [localization tracking card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=299807644) for current progress and remaining verification.
 
 Audience: an AI agent (or developer) working in this repository. PixelDoll has no localization today: every user-facing
-string is hard-coded English. Your job is to add the `svelte-whisper` library, move all user-facing text into locale
+string is hard-coded English. Your job is to add the `whisper-i18n` library, move all user-facing text into locale
 files, and ship the app in ten languages. Follow this repository's `AGENTS.md` throughout (board card first, commands
 from `app/`, `npm install -E`, Prettier, the testing policy); this document adds to it and does not replace it.
 
@@ -43,7 +43,7 @@ The owner's instruction: this work is critical and is done by a full team, not b
    lazy chunks, and the page normally downloads only the one in use.
 3. English users see exactly what they see today, down to number precision and grouping. The existing end-to-end
    suite passes with setup changes only.
-4. `svelte-whisper check --usage src` exits 0 and runs as part of `npm run check`, so a missing translation, a
+4. `whisper-i18n check --usage src` exits 0 and runs as part of `npm run check`, so a missing translation, a
    placeholder mismatch or a `t('…')` call with no message fails CI.
 5. Nothing that leaves the app, or is stored, changes with the language: requests to PixelLab, exported
    spritesheets, manifests and file names, and saved data are what they are today (section 6).
@@ -54,7 +54,7 @@ The owner's instruction: this work is critical and is done by a full team, not b
 
 | Decision | Value |
 |---|---|
-| Library | `svelte-whisper` 2.3.0, installed from GitHub (it is not on npm): `npm install -E github:Shilo/svelte-whisper#v2.3.0` |
+| Library | `whisper-i18n` 2.3.0, installed from GitHub (it is not on npm): `npm install -E github:Shilo/whisper-i18n#v2.3.0` |
 | Source language | English, `app/src/locales/en.json`. Every other file mirrors its keys. |
 | Locale files | One JSON file per language in `app/src/locales/`. The file name is the locale id. |
 | Call style | Plain functions (`t('key')`, `formatNumber(n)`, `getLocale()`). None of the 85 components here is a legacy component (no `export let`, no `$:`), so the `$t` store forms are not needed. Do not convert or restructure components. |
@@ -90,15 +90,15 @@ Why these ids (the matching below was tested against the library):
 
 Read these after installing; they ship inside the package and are written for agents:
 
-- `app/node_modules/svelte-whisper/llms.txt`: the whole API on one page.
-- `app/node_modules/svelte-whisper/skills/whisper-setup/SKILL.md`: setup and how to extract text.
-- `app/node_modules/svelte-whisper/skills/whisper-translate/SKILL.md`: how to produce and apply translations.
-- `app/node_modules/svelte-whisper/skills/whisper-audit/SKILL.md`: how to find missing, unused and broken keys.
+- `app/node_modules/whisper-i18n/llms.txt`: the whole API on one page.
+- `app/node_modules/whisper-i18n/skills/whisper-setup/SKILL.md`: setup and how to extract text.
+- `app/node_modules/whisper-i18n/skills/whisper-translate/SKILL.md`: how to produce and apply translations.
+- `app/node_modules/whisper-i18n/skills/whisper-audit/SKILL.md`: how to find missing, unused and broken keys.
 
 Where a skill and this document differ (bundling English, the PWA), this document wins: it is about this app.
 
 ```ts
-import { t, formatNumber, formatDate, formatPercent, getLocale, setLocale, getLocales, localeName } from 'svelte-whisper';
+import { t, formatNumber, formatDate, formatPercent, getLocale, setLocale, getLocales, localeName } from 'whisper-i18n';
 
 t('export.title'); // "Export"
 t('items.count', { count: 3 }); // plural: picks the form from the language's rules
@@ -121,13 +121,13 @@ Vitest 4 with `environment: 'node'` and no Svelte plugin in `app/vitest.config.t
 hand-written PWA build (`app/pwa-build.ts`, `app/pwa-worker.js`), a strict Content-Security-Policy in
 `app/index.html`, and startup in two steps: `app/src/main.ts` imports `app/src/bootstrap.ts`.
 
-1. **Install** from `app/`: `npm install -E github:Shilo/svelte-whisper#v2.3.0`, and commit the lockfile. No Vite or
+1. **Install** from `app/`: `npm install -E github:Shilo/whisper-i18n#v2.3.0`, and commit the lockfile. No Vite or
    Svelte configuration is needed: the package is a `.svelte.js` module that the existing Svelte plugin compiles, in
    dev and in production.
 2. **Create `app/src/locales/en.json`** (start small; it grows as you extract text) and `app/src/lib/i18n.ts`:
 
    ```ts
-   import { addDictionary, init, registerLoader } from 'svelte-whisper';
+   import { addDictionary, init, registerLoader } from 'whisper-i18n';
    import en from '../locales/en.json';
 
    export function setupI18n(): Promise<void> {
@@ -165,7 +165,7 @@ hand-written PWA build (`app/pwa-build.ts`, `app/pwa-worker.js`), a strict Conte
    ```ts
    import type en from './locales/en.json';
 
-   declare module 'svelte-whisper' {
+   declare module 'whisper-i18n' {
      interface Register {
        dictionary: typeof en;
      }
@@ -174,7 +174,7 @@ hand-written PWA build (`app/pwa-build.ts`, `app/pwa-worker.js`), a strict Conte
 
 5. **Content-Security-Policy:** no change. Locale chunks are same-origin scripts, and the dev overlay's inline
    styles are already allowed.
-6. **Add the check to `npm run check`** in `app/package.json`: `svelte-whisper check --usage src`. Know exactly
+6. **Add the check to `npm run check`** in `app/package.json`: `whisper-i18n check --usage src`. Know exactly
    what it does and does not guarantee:
    - It fails on: a key missing from, or extra in, a language file that exists; placeholders that differ from the
      source (compared across a whole plural message, not form by form); a message that differs from its glossary
@@ -184,7 +184,7 @@ hand-written PWA build (`app/pwa-build.ts`, `app/pwa-worker.js`), a strict Conte
      can notice a missing form or a lost `{count}` indirectly, but it does not validate each form. Check these
      yourself before you call the work done: nine target files exist, and every plural has the forms in the table
      in section 2, each with its `{count}`.
-   - The locale files must also pass Prettier: after `svelte-whisper apply` or `sync`, run
+   - The locale files must also pass Prettier: after `whisper-i18n apply` or `sync`, run
      `npx prettier --write` on the locale files it changed.
 7. **Language picker.** There is no preferences screen today; the only preference control is the light/dark switch
    (in `studio/Welcome.svelte`, and wherever else it appears). Put the language control beside that switch, in every
@@ -193,7 +193,7 @@ hand-written PWA build (`app/pwa-build.ts`, `app/pwa-worker.js`), a strict Conte
 
    ```svelte
    <script lang="ts">
-     import { getLocale, setLocale, getLocales, localeName } from 'svelte-whisper';
+     import { getLocale, setLocale, getLocales, localeName } from 'whisper-i18n';
 
      const nameOf = (id: string) => (id === 'id' ? 'Bahasa Indonesia' : localeName(id));
    </script>
@@ -267,7 +267,7 @@ messages, empty states, the help content and PWA notices.
 7. **Pure modules return a key and values, not a sentence.** `studio/generationStatus.ts` returns `{ text, detail }`
    prose that unit tests assert, and `deletionBlocked()` / `moveDeletionBlocked()` return prose too. Change these to
    return the key and its variables (`{ key: 'status.minutesLeft', vars: { count } }`); the component calls
-   `t(key, vars)`, and the unit test asserts the key. This also keeps `svelte-whisper` out of unit-tested modules
+   `t(key, vars)`, and the unit test asserts the key. This also keeps `whisper-i18n` out of unit-tested modules
    (section 9).
 8. **Errors the user sees.** Messages thrown in `app/src/lib/` reach the screen through `e.message`
    (`bodyCutVariantLimit`, `lib/items/items.ts`, `lib/equipment/compatibility.ts`, `lib/store/import.ts`; shown in
@@ -401,7 +401,7 @@ Do this once the English extraction is complete (section 10), in this order:
      when they differ). It does not enforce a term inside a longer sentence. Use it for messages that must be exact,
      such as brand names and one-word labels (`"terms": { "layer": "Ebene" }`).
 3. Translate with the `whisper-translate` skill, one language at a time: write only the missing keys to a temporary
-   file and run `npx svelte-whisper apply <id> <file>`, which keeps key order and removes stale keys. Do not
+   file and run `npx whisper-i18n apply <id> <file>`, which keeps key order and removes stale keys. Do not
    hand-edit whole locale files.
 4. **Review every language with a second reader** that did not write it (a different model or agent), given the
    English source, the translation, `TRANSLATING.md` and the glossary, and asked to judge it as a native speaker
@@ -437,7 +437,7 @@ changing a test config.
   non-English browser locale shows translated Studio text the first time it renders; the picker switches language;
   a reload keeps the choice; a browser set to `zh-TW` only gets English.
 - **Unit (Vitest).** `app/vitest.config.ts` has no Svelte plugin, and the library is a `.svelte.js` module that
-  needs compiling, so a unit-tested module that starts importing `svelte-whisper` fails to load
+  needs compiling, so a unit-tested module that starts importing `whisper-i18n` fails to load
   (`ReferenceError: $state is not defined`; tested). Section 5, points 7 and 8 avoid this: logic modules return
   keys and values, and components call `t()`. Where a tested module really has to import the library, add the
   Svelte plugin to the Vitest config (that alone makes it load; tested) and run the full unit suite. With only
@@ -477,7 +477,7 @@ One board card (one outcome), delivered in two milestones, each leaving `main` s
 
 - `src/lib/i18n.ts`: setup (it loads English lazily; this app bundles it, section 4).
 - `src/lib/buttons/LanguageDropdown.svelte`: a picker that lists the browser's language first.
-- `package.json` `test` script: `svelte-whisper check --usage src` wired into the checks.
+- `package.json` `test` script: `whisper-i18n check --usage src` wired into the checks.
 - `src/locales/TRANSLATING.md` and `src/locales/glossary/`: translation rules and fixed terms.
 
 One difference matters: most of that app's components are legacy components (`export let`, `$:`), so it writes
@@ -492,5 +492,5 @@ layout changes made for long text; the test results (`npm run check`, `npm test`
 what was checked in the T3 Code browser, per language; which team member wrote and which reviewed each part; and
 anything not verified.
 
-Library documentation: https://github.com/Shilo/svelte-whisper (README, CHANGELOG). A browser-based grid editor for
-locale files, which opens pull requests, is at https://shilo.github.io/svelte-whisper/.
+Library documentation: https://github.com/Shilo/whisper-i18n (README, CHANGELOG). A browser-based grid editor for
+locale files, which opens pull requests, is at https://shilo.github.io/whisper-i18n/.

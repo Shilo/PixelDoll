@@ -229,7 +229,7 @@ export function startDesktop() {
 						.catch((error) =>
 							console.warn('PixelDoll could not listen for AI apps settings.', error)
 						);
-					const { locale } = await import('svelte-whisper');
+					const { locale } = await import('whisper-i18n/svelte');
 					if (closed) return;
 					unlistenLocale = locale.subscribe((value) => {
 						void invoke('desktop_set_locale', { locale: value }).catch((error) =>

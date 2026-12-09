@@ -7,7 +7,7 @@ import { readSavedKey } from '../lib/shared-auth.ts';
 import { exportBackup } from '../lib/store/backup.ts';
 import { debugBackupOn } from './developerMode.svelte.ts';
 import { saveZip } from './download.svelte.ts';
-import { getLocale } from 'svelte-whisper';
+import { getLocale } from 'whisper-i18n/svelte';
 import { doc, prepareWorkspaceExport, toast, ui } from './state.svelte.ts';
 
 /** The debug/ folder (Settings > Library, Developer mode). Loaded only when a debugging backup is written. */

@@ -2,7 +2,8 @@
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { message } from '../lib/message.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import ReportButton from './ReportButton.svelte';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import type { Message } from '../lib/message.ts';
@@ -90,7 +91,7 @@
 	let problem = $state<Message | string>('');
 	const labelOf = (key: string) => displayMessage(slotLabelMessage(m, key));
 	const useLabel = (use: SlotUse) =>
-		new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(
+		intl('ListFormat', { type: 'conjunction' }, getLocale()).format(
 			slotUseMessages(use).map(displayMessage)
 		);
 	const busyLabel = (label: string, use: SlotUse, action: 'delete' | 'reattach') =>

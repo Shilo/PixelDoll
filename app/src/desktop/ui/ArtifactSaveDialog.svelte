@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
 
 	let {

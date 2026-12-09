@@ -38,7 +38,7 @@ const s = vi.hoisted(() => ({
 	projects: [{ id: 'rig-a', name: 'Knight' }] as { id: string; name: string; demo?: boolean }[]
 }));
 
-vi.mock('svelte-whisper', () => ({
+vi.mock('whisper-i18n/svelte', () => ({
 	t: (key: string, vars?: { name?: string }) => vars?.name ?? key
 }));
 vi.mock('../../src/lib/i18n.ts', () => ({ displayDate: () => '' }));

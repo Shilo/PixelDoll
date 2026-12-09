@@ -168,7 +168,7 @@
 		type Message
 	} from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
-	import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { requestFailure } from './problemSummary.ts';

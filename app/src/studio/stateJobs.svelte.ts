@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import { errorMessage, message, type Message } from '../lib/message.ts';
 import type { JobRec } from '../lib/pixellab/queue.ts';
 import * as db from '../lib/store/db.ts';

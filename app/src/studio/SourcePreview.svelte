@@ -2,7 +2,7 @@
 	// The turning start-pose preview shared by Create State and Add a move: the stored cell fills the box, the whole
 	// box plays and pauses the turn through every facing, and the frame stepper sits outside it.
 	import { tick } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import type { Img } from '../lib/image/png.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import { displayDirection } from './displayDirection.ts';

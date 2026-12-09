@@ -4,7 +4,7 @@
 	// whose context holds and whose control is whole on screen and not under another layer. See
 	// docs/design/onboarding.md.
 	import { untrack } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { isDesktop } from '../../lib/renderer.ts';
 	import { canRemindAboutCloudSync } from '../cloudSyncReminder.svelte.ts';
 	import { doc, ui } from '../state.svelte.ts';

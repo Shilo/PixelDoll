@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { getLocale, t } from 'svelte-whisper';
+	import { getLocale, t } from 'whisper-i18n/svelte';
 	import CloudRecovery from './CloudRecovery.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import {

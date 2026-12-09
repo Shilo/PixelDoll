@@ -5,7 +5,7 @@
 	import CircleDollarSign from '@lucide/svelte/icons/circle-dollar-sign';
 	import Hand from '@lucide/svelte/icons/hand';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { displayNestedMessage } from '../../lib/i18n.ts';
 	import {
 		approvalAction,

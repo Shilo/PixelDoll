@@ -4,7 +4,7 @@
 // first, where Studio asks; a sign-in is approved there and finished by the user, who picks the account. Nothing here
 // returns a token, an account email or a provider folder ID.
 import { get as readStore } from 'svelte/store';
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import { message } from '../../lib/message.ts';
 import { displayDate, displayNestedMessage } from '../../lib/i18n.ts';
 import { sha256 } from '../../lib/image/hash.ts';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Where a new item goes: one field that names the slot with its Wardrobe icon, opening every slot of this character.
 	// Slots hidden from the Wardrobe come last under their own heading, so all slots stay one tap away.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { displayMessage } from '../lib/i18n.ts';
 	import type { Manifest } from '../lib/store/manifest.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { message } from '../lib/message.ts';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { copyDemo, doc, openProject, toast, ui } from './state.svelte.ts';
 	import { Copy } from './icons.ts';
 	let {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import { getLocale, t } from 'svelte-whisper';
+	import { getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import { message } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
@@ -49,7 +50,7 @@
 			(item) => item.name
 		);
 		return names.length
-			? new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(names)
+			? intl('ListFormat', { type: 'conjunction' }, getLocale()).format(names)
 			: '';
 	});
 	const legOptions = $derived([

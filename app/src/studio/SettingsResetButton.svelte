@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { RotateCcw } from './icons.ts';
 	import type { ResetScope } from './resetSettings.ts';
 	import { settingsAtDefaults } from './settingsDefaults.svelte.ts';

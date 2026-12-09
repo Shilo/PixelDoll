@@ -2,7 +2,7 @@
 // Cloud Sync sign-in launcher. The AI app shows the user only the page address and PixelDoll's message. A key typed on
 // the page reaches Studio from the shell over the exact-origin event channel, never through MCP, the AI app or a tool
 // result (docs/shared-token-security.md).
-import { getLocale, t } from 'svelte-whisper';
+import { getLocale, t } from 'whisper-i18n/svelte';
 import { aiAppRoute, type CallContext } from '../studio/automation/callContext.ts';
 import { AgentError } from '../studio/automation/contract.ts';
 import { questionText, quotedPurpose, requesterName } from '../studio/automation/paid/hostForms.ts';

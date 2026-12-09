@@ -3,7 +3,7 @@
 // folders, Cloud Sync or Developer mode, so an agent cannot widen its own authority. They live outside Studio history:
 // set them back or reset them with set_preferences reset.
 import { get as readStore } from 'svelte/store';
-import { getLocales } from 'svelte-whisper';
+import { getLocales } from 'whisper-i18n/svelte';
 import { languagePreference, selectLanguage } from '../../lib/i18n.ts';
 import { repository } from '../../lib/repository.ts';
 import { ISSUE_TEMPLATE } from '../../lib/report/report.ts';

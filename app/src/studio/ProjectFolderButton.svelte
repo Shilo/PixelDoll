@@ -2,7 +2,7 @@
 	// Export's Project folder control: one clear button below the formats, under its own heading, that shows the folder's state and opens
 	// Settings > Export at the Project folder section, with an Update now beside it once a folder is linked. Absent where the
 	// browser cannot write folders.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { ChevronRight, FolderSync, RefreshCw } from './icons.ts';
 	import {
 		checkFolderSupport,

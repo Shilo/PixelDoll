@@ -3,7 +3,7 @@
 	import AffiliationNotice from './AffiliationNotice.svelte';
 	import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { appBuildDetails, appCommitUrl, appName, appVersion } from '../lib/app-build.ts';
 	import { message } from '../lib/message.ts';
 	import { repository } from '../lib/repository.ts';

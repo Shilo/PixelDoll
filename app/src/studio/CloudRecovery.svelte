@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import { displayError } from '../lib/i18n.ts';
 	import type { openCloudRecovery } from '../lib/sync/client.ts';
 	import type { RecoveryPart } from '../lib/sync/recovery.ts';

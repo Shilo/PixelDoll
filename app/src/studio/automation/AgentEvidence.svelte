@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { devicePixelRatio } from 'svelte/reactivity/window';
 	import { ChevronLeft, ChevronRight, X } from '../icons.ts';
 	import { claimSheetExit } from '../sheetExit.ts';

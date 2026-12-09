@@ -1,6 +1,6 @@
 // A Cloud Sync conflict's choices, shared by Settings › Cloud Sync and AI app tools so both settle a conflict the same
 // way. Loaded only with the sync client.
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import { keepBothCharacters, resolve } from '../lib/sync/client.ts';
 import type { ConflictNote } from '../lib/sync/core/engine.ts';
 import { conflictChoices } from '../lib/sync/core/merge.ts';

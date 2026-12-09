@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { installWorkspaceCopy } from '../lib/store/db.ts';
 	import { readBackupCopy } from '../lib/store/backup.ts';
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';

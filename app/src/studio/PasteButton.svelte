@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { ClipboardPaste } from './icons.ts';
 	import { canPasteImages, clipboardImages } from './clipboard.ts';
 

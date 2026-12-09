@@ -15,7 +15,7 @@
 	// every facing of it (the first frame; any facing opens it playing), then Frames & Quality, Items and About, each tool
 	// beside what it changes. Its footer shows it on the stage.
 	import { untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ObjectWindow from './ObjectWindow.svelte';
 	import { rowOf, selectedTab, successorFocus } from './experience/focus.ts';
 	import WindowSection from './WindowSection.svelte';

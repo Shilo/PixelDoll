@@ -3,7 +3,7 @@
 	// Trash, which asks first like a move's (docs/design/menus-and-details.md). An outfit saved on a demo has no Trash: Delete
 	// asks first too, and Undo brings it back until a reload.
 	import type { Snippet } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import RowActions from './RowActions.svelte';
 	import RenameRow from './RenameRow.svelte';
 	import DeleteRow from './DeleteRow.svelte';

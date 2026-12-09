@@ -1,5 +1,5 @@
 // Catalog keys of direction names, free of the i18n runtime so non-UI modules can name a direction in a Message.
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'whisper-i18n/svelte';
 import type { DirectionName } from '../lib/rig/rig.ts';
 
 export const directionNames = {

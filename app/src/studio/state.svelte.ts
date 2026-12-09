@@ -15,7 +15,7 @@ import {
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
 import { automationEnabled, desktopStudioWorkPending, isDesktop } from '../lib/renderer.ts';
-import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'svelte-whisper';
+import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'whisper-i18n/svelte';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,

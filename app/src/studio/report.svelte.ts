@@ -1,6 +1,6 @@
 // "Report this problem": any failure surface hands reportProblem what it knows, and ReportDialog shows the exact public
 // report before GitHub's prefilled issue form opens. See lib/report/report.ts for what a report may contain.
-import { getLocale } from 'svelte-whisper';
+import { getLocale } from 'whisper-i18n/svelte';
 import {
 	browserEnvironment,
 	buildReport,

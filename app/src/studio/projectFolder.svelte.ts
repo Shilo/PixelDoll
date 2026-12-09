@@ -91,7 +91,7 @@ import {
 	ui
 } from './state.svelte.ts';
 import { timeAgo } from './timeAgo.ts';
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 
 export type FolderStatus =
 	| { kind: 'idle' }

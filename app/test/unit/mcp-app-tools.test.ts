@@ -25,7 +25,7 @@ const s = vi.hoisted(() => ({
 	ask: vi.fn(async (_prompt: object, pick: () => Promise<unknown>) => pick())
 }));
 
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, getLocale: () => 'en' }));
+vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key, getLocale: () => 'en' }));
 vi.mock('../../src/lib/renderer.ts', () => ({ isDesktop: () => s.desktop }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({ queue: s.queue }));
 vi.mock('../../src/lib/pwa.ts', async () => {

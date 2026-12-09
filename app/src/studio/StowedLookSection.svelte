@@ -5,7 +5,7 @@
      drawn look whose save failed offers a free retry. Copy names the toggle "Stow" and explains it in plain words
      ("sheathed", "put away") so each line comes at it from another angle. -->
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
 	import { followView } from '../lib/compose/follow.ts';
 	import { stowGaps, stowStale, stowView } from '../lib/compose/stow.ts';

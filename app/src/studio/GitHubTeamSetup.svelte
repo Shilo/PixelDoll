@@ -2,7 +2,7 @@
 	// Set up a GitHub team library: a private repository, its default branch and a folder chosen once. Review reads the
 	// folder and says whether this joins an existing library or creates one, and what uploads.
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { displayError } from '../lib/i18n.ts';
 	import { connectTeamLibrary } from '../lib/sync/client.ts';
 	import { githubInstallUrl } from '../lib/sync/github-connection.ts';

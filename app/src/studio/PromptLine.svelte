@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The prompt behind a result under review: a code view up to four lines tall that scrolls when longer, and copies whole.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { message } from '../lib/message.ts';
 	import { Check, Copy } from './icons.ts';
 	import { toast } from './state.svelte.ts';

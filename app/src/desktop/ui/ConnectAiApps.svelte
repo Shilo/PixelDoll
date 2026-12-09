@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { Copy } from '../../studio/icons.ts';
 	import PromptLine from '../../studio/PromptLine.svelte';
 	import SettingsItemToggle from '../../studio/SettingsItemToggle.svelte';

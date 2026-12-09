@@ -1,4 +1,4 @@
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'whisper-i18n/svelte';
 import { app } from '../../../lib/app.svelte.ts';
 import { approxUsd } from '../../../lib/pixellab/plans.ts';
 import { englishMessage } from '../../../lib/report/english.ts';

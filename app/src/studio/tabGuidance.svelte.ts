@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import { displayError, displayNestedMessage } from '../lib/i18n.ts';
 import { errorKey, message, type Message } from '../lib/message.ts';
 import { queue, studioQueueLock } from '../lib/pixellab/queue.ts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import type { Snippet } from 'svelte';
 	import { ExternalLink, Info } from './icons.ts';
 

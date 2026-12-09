@@ -1,7 +1,7 @@
 <script lang="ts">
 	import RequestFields from './RequestFields.svelte';
 	import { ChevronRight, Image } from './icons.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 
 	let { value, path = '', depth = 0 }: { value: unknown; path?: string; depth?: number } = $props();
 	const entries: [string, unknown][] = $derived(

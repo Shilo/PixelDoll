@@ -13,7 +13,7 @@
 <script lang="ts">
 	// A quiet keyboard shortcut hint drawn as keycaps, e.g. [Ctrl] [,] or [⌘] [,]. Screen readers get the shortcut from
 	// the control's aria-keyshortcuts instead, so the hint itself is hidden from them.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 
 	let { keys, class: className = '' }: { keys: readonly string[]; class?: string } = $props();
 	const label = (key: string) => (key === 'Mod' ? (appleKeys ? '⌘' : t('shortcut.control')) : key);

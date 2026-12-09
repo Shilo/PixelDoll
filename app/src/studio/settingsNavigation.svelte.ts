@@ -1,5 +1,5 @@
 import { doc, ui } from './state.svelte.ts';
-import { t, type WhisperKey } from 'svelte-whisper';
+import { t, type WhisperKey } from 'whisper-i18n/svelte';
 import type { CreationSection } from './creationSettings.ts';
 
 type StandardSettingsSection =

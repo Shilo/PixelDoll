@@ -3,7 +3,7 @@
 	import { displayTabError, queueTabBlock } from './tabGuidance.svelte.ts';
 	// Fix frames: every frame of one item (or the body) in one move, as the PNG it downloads as. Download, edit anywhere,
 	// import, review what changed, then replace. Free and local; Undo in the toast and Restore originals here.
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import Sheet from './Sheet.svelte';
 	import Sprite from './Sprite.svelte';

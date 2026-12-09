@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 
 /** The name of a character Cloud Recovery saves as a separate copy, kept within the 60-character name limit. */
 export function recoveredName(name: string) {

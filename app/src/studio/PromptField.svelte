@@ -3,7 +3,7 @@
 	// field runs the enhancer its `spec` names (character, item, motion or still pose, with any images), keeps the
 	// text it replaced for Undo, and drops an answer that arrives after the text or its context changed.
 	import { onDestroy } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { Check, Copy, LoaderCircle, Undo2, WandSparkles } from './icons.ts';

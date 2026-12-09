@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { repository } from '../lib/repository.ts';
 	import { browserDesktopPlatforms, desktopRelease } from '../lib/desktopReleases.ts';
 	import { browserModelContext, browserToolsEnabled } from '../lib/renderer.ts';
