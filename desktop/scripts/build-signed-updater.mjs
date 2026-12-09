@@ -102,8 +102,8 @@ function sign(installer, version, publicKey, privateKey, password) {
 const sums = (assets) => assets.map((asset) => `${sha256(join(output, asset))}  ${asset}\n`).join('');
 
 if (mode === 'rehearsal') {
-	if (process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_REPOSITORY !== 'Shilo/pixeldoll-desktop-release-test')
-		throw new Error('The disposable updater identity is restricted to the private rehearsal workflow.');
+	if (process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_REPOSITORY !== 'Shilo/PixelDoll')
+		throw new Error('The disposable updater identity is restricted to the updater qualification workflow.');
 	mkdirSync(output, { recursive: true });
 	const key = join(process.env.RUNNER_TEMP, 'pixeldoll-updater-rehearsal.key');
 	try {

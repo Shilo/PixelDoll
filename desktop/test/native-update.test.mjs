@@ -88,9 +88,9 @@ async function devtools(port, { exclude } = {}) {
 }
 
 test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches with the same profile', { timeout: 180_000 }, async (t) => {
-	assert.equal(repository, 'Shilo/pixeldoll-desktop-release-test');
+	assert.equal(repository, 'Shilo/PixelDoll');
 	assert.equal(process.env.GITHUB_ACTIONS, 'true');
-	assert(root?.startsWith(process.env.RUNNER_TEMP), 'Run from the private installer fixture.');
+	assert(root?.startsWith(process.env.RUNNER_TEMP), 'Run from the runner installer fixture.');
 	const installPath = join(root, 'installed');
 	const oldInstaller = join(output, 'PixelDoll_0.0.91_x64-setup.exe');
 	const newInstaller = join(output, 'PixelDoll_0.0.92_x64-setup.exe');

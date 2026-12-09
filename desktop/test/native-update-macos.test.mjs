@@ -77,7 +77,7 @@ function browserProbe() {
 test('signed Mac update replaces the app bundle and keeps the hosted Studio profile', { timeout: 160_000 }, async (t) => {
 	assert.equal(process.platform, 'darwin');
 	assert.equal(process.env.GITHUB_ACTIONS, 'true');
-	assert.equal(process.env.GITHUB_REPOSITORY, 'Shilo/pixeldoll-desktop-release-test');
+	assert.equal(process.env.GITHUB_REPOSITORY, 'Shilo/PixelDoll');
 	assert(['restart', 'quit', 'deferred'].includes(handoff));
 	const root = await realpath(process.env.PIXELDOLL_UPDATER_TEST_ROOT);
 	assert.match(root, /^\/private\/tmp\/pd-mac-updater\./);
