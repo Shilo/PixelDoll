@@ -1,5 +1,5 @@
-import { getLocale, t } from 'svelte-whisper/svelte';
-import { intl } from 'svelte-whisper';
+import { getLocale, t } from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 import { displayNestedMessage } from './nestedMessage.ts';
 import type { Message } from '../lib/message.ts';
 import { directionLabel } from '../lib/rig/directions.ts';

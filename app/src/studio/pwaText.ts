@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper/svelte';
+import { t } from 'whisper-i18n/svelte';
 import type { PwaError } from '../lib/pwa.ts';
 import { displayStorageTabMessage } from './tabGuidance.svelte.ts';
 

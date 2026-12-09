@@ -55,7 +55,7 @@ const s = vi.hoisted(() => ({
 	recentProblems: [] as { id: string; at: number; problem: object }[]
 }));
 
-vi.mock('svelte-whisper/svelte', () => ({ getLocales: () => ['en', 'de'] }));
+vi.mock('whisper-i18n/svelte', () => ({ getLocales: () => ['en', 'de'] }));
 vi.mock('../../src/lib/i18n.ts', async () => {
 	const { readable } = await import('svelte/store');
 	return { languagePreference: readable(undefined), selectLanguage: s.selectLanguage };

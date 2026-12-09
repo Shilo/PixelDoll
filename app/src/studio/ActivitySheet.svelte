@@ -25,7 +25,7 @@
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { queueErrorMessage } from './generationStatus.ts';
 	import { usdText } from './displayCost.ts';
-	import { formatNumber, t } from 'svelte-whisper/svelte';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { jobProblem } from './report.svelte.ts';
 	import { paidRetryLeads, recordProblemKind } from './problemSummary.ts';

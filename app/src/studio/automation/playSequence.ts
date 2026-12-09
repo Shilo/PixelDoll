@@ -1,7 +1,7 @@
 // render_play_sequence: Play (Top-down or Side-scroller) run through a script instead of live input. The script holds
 // inputs as a person would (a walk, a held attack or jump) and the shared Play step (playStep.ts) advances at the stage's
 // frame rate, so the frames are the ones Studio shows for the same inputs.
-import { t } from 'svelte-whisper/svelte';
+import { t } from 'whisper-i18n/svelte';
 import { makeImg, type Img } from '../../lib/image/png.ts';
 import { over } from '../../lib/compose/compose.ts';
 import { downloadFilename } from '../../lib/export/download-filename.ts';

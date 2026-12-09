@@ -11,7 +11,7 @@
 	} from './developerMode.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { onMount, tick } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper/svelte';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { Archive, Download, Trash, TriangleAlert, Upload } from './icons.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';

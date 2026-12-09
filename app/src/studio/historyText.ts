@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper/svelte';
+import { t } from 'whisper-i18n/svelte';
 import { displayMessage } from '../lib/i18n.ts';
 import { doc } from './state.svelte.ts';
 

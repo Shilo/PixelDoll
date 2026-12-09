@@ -32,8 +32,8 @@
 	import ItemActions from './ItemActions.svelte';
 	import ItemFitPicker from './ItemFitPicker.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper/svelte';
-	import { intl } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import ReportButton from './ReportButton.svelte';
 	import { displayMessage, displayNestedMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';

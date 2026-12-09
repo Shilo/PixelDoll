@@ -2,7 +2,7 @@
 // withKey carries it through a connection step, and the calls run once through the queue (Activity lists them). The
 // result and a removal are ordinary undoable item edits (saveStowedLook). A drawn look that fails to save stays here for
 // the session, so saving it again is free and a new paid request is never the only way to keep it.
-import { t } from 'svelte-whisper/svelte';
+import { t } from 'whisper-i18n/svelte';
 import type { Img } from '../lib/image/png.ts';
 import { generateStow, planStow, stowSource } from '../lib/items/stow-generate.ts';
 import { LocalizedError, errorMessage, message, type Message } from '../lib/message.ts';

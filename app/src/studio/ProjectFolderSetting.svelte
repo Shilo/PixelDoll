@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Settings > Export's "Project folder" section for the open character: where it publishes, its state, and actions.
 	// Nothing where the browser cannot write folders; in Brave with the API switched off, a short hint on turning it on.
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import type { Engine } from '../lib/store/manifest.ts';
 	import type { PlanAction } from '../lib/project-folder/plan.ts';
 	import { BRAVE_FLAG } from '../lib/project-folder/support.ts';

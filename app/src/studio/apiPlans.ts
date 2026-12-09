@@ -64,7 +64,7 @@ import { characterId } from '../lib/pixellab/library.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
 import type { DirectionName } from '../lib/rig/rig.ts';
 import { LocalizedError } from '../lib/message.ts';
-import type { Translate } from 'svelte-whisper/svelte';
+import type { Translate } from 'whisper-i18n/svelte';
 
 export interface PeekCall {
 	method: Req['method'];

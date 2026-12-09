@@ -57,11 +57,11 @@
 	import { displayMove } from './displayMove.ts';
 	import { ChevronRight, CodeXml, Download, Github, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
-	import { getLocale, t } from 'svelte-whisper/svelte';
-	import { intl } from 'svelte-whisper';
+	import { getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import { formatList } from './displayDirectionProblem.ts';
 	import ReportButton from './ReportButton.svelte';
-	import type { WhisperKey } from 'svelte-whisper/svelte';
+	import type { WhisperKey } from 'whisper-i18n/svelte';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { clipCounts } from './model.ts';
 	import { message, type Message } from '../lib/message.ts';

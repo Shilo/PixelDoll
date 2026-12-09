@@ -304,7 +304,7 @@ frame, stowed)` (`presentation.ts:851`) and `dollPixels(..., stowed)` where a st
   `activity.titleStowCall`, `itemPane.stow.*`. The Stow verb per language: de Wegstecken, es/pt-BR Guardar, fr Ranger,
   id Simpan, ja しまう, ko 집어넣기, tr Kınına koy, zh-Hans 收起; Draw is the matching "draw the weapon" verb.
 - "Moves with" Back: Core data's `FOLLOW_JOINTS` and `slotsSheet.joints.back` / `itemPane.followJoint.back` exist in all
-  locales and svelte-whisper reports no missing keys; not checked in a browser this round.
+  locales and whisper-i18n reports no missing keys; not checked in a browser this round.
 - Not built this round (deviations):
   - **Edit image per facing.** The Image Editor (`lib/frames/unified-projection.ts`, `unified-save.ts`) addresses only
     `item.layers`; editing `item.stow.layer` needs a projection and save path for that layer (about five sites). Left
@@ -321,7 +321,7 @@ frame, stowed)` (`presentation.ts:851`) and `dollPixels(..., stowed)` where a st
   Pro Flash, facings shown, Redraw priced, Remove, nothing resent) and `experience-parity -g "Stow"` (R, Preview
   button, Draw, Play shares the flag, E unstows, R and the live button, reload resets; touch cluster tap).
 - Ran: `npm test -- stow.test live-actions locales stow-generate experience-presentation mount-legs body-fitting`
-  (all pass), svelte-check (only the M4.svelte error above), svelte-whisper (no missing keys). Written, not run to a
+  (all pass), svelte-check (only the M4.svelte error above), whisper-i18n (no missing keys). Written, not run to a
   result: `npm run e2e -- studio -g "stowed"` was stopped at the 30 min background limit with no output captured (its
   output was piped through `tail`; most likely queued behind another run), and `experience-parity -g "Stow"` was not
   started. Visual check on the dev server (incognito, demo): Preview bar Stow pressed, sword hidden, "Hidden while

@@ -2,7 +2,7 @@
 // Activity, and reading or installing an update. Each one the user must decide waits for them in PixelDoll: the folder
 // picker opens only from their click, and Clear and Install need their approval because neither can be undone.
 import { get as readStore } from 'svelte/store';
-import { getLocale, t } from 'svelte-whisper/svelte';
+import { getLocale, t } from 'whisper-i18n/svelte';
 import { message } from '../../lib/message.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
 import { pwa, requestUpdate } from '../../lib/pwa.ts';

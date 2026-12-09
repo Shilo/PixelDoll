@@ -32,7 +32,7 @@ import {
 	type Approval
 } from '../../src/studio/automation/paid/approval.ts';
 
-vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/lib/i18n.ts', () => ({
 	displayNestedMessage: (value: string | { key: string }) =>
 		typeof value === 'string' ? value : value.key

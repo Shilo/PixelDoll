@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper/svelte';
+import { t } from 'whisper-i18n/svelte';
 import { saveArtifact, savePicker } from '../../desktop/artifactSave.ts';
 import {
 	approvedExportFolder,

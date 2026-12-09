@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { repository } from '../../lib/repository.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { supportsAgentFolder } from '../agentFolder.ts';

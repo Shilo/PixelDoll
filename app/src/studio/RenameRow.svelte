@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Every object menu's Rename… row. Like Move to Trash…, when `locked` gives a reason (the demo) it stays in its place,
 	// unavailable, with the reason underneath, so every menu ends the same way.
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { Pencil } from './icons.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';

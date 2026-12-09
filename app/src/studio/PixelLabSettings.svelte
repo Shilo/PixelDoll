@@ -2,7 +2,7 @@
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { tick } from 'svelte';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { balanceFacts } from './report.svelte.ts';
 	import { message } from '../lib/message.ts';

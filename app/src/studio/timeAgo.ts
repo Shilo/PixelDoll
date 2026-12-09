@@ -1,7 +1,7 @@
 // "2 minutes ago", "3 days ago": a past moment in the active language, for "Updated …" labels. Under a minute returns
 // null, so callers show their own "just now" wording (a bare "now" reads as an instruction in several languages).
-import { getLocale } from 'svelte-whisper/svelte';
-import { intl } from 'svelte-whisper';
+import { getLocale } from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 	['year', 365 * 24 * 3600],

@@ -16,7 +16,7 @@
 	// any facing opens full size), then Frame & Directions, Cost and About, each tool beside what it changes. Works for the
 	// open character and for any other one (loaded by id, the stage unchanged); Open character switches to it.
 	import { untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper/svelte';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ObjectWindow from './ObjectWindow.svelte';
 	import WindowSection from './WindowSection.svelte';
 	import FacingStrip from './FacingStrip.svelte';

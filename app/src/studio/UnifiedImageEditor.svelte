@@ -12,7 +12,7 @@
 		type RecoveryProvider
 	} from 'pixiful';
 	import { tick, untrack } from 'svelte';
-	import { formatNumber, getLocale, t } from 'svelte-whisper/svelte';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import { appBuildDetails } from '../lib/app-build.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { downloadFilename } from '../lib/export/download-filename.ts';

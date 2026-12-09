@@ -3,7 +3,7 @@
 	import { displayTabMessage } from './tabGuidance.svelte.ts';
 	// "Move {name} to Trash?" for anything the Trash keeps: what it removes, why it cannot go yet (with a way to the work
 	// that blocks it), and the error when moving it fails, so the dialog stays open to say so.
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';

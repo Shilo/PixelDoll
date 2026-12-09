@@ -16,7 +16,7 @@ import { equipmentFixture } from './equipment-fixture.ts';
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({}));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({}));
-vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-test' },
 	store: {

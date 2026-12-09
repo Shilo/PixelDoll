@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { hasEnabledAudio } from './audio.svelte.ts';
 	import { Volume2 } from './icons.ts';

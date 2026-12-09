@@ -1,6 +1,6 @@
 <script lang="ts">
 	// An Import page's footer: free, then Import the chosen moves, States or items.
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	let { busy, disabled, onimport }: { busy: boolean; disabled: boolean; onimport: () => void } =
 		$props();
 </script>

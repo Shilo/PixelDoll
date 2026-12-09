@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The one States and Moves picker: playback bar, Share and the Create State source all use it.
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import type { Img } from '../../lib/image/png.ts';
 	import type { playbackClips } from '../../lib/runtime/timeline.js';
 	import { displayMove } from '../displayMove.ts';

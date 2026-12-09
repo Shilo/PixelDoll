@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { ui } from './state.svelte.ts';
 	import { Plus, FileArchive, Grid2x2, Cloud, Sparkles } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';

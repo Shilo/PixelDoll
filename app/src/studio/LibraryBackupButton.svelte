@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { Bug, Download, LoaderCircle } from './icons.ts';
 	import { debugBackupOn } from './developerMode.svelte.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';

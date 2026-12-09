@@ -15,7 +15,7 @@ import {
 } from '../../src/lib/project-folder/folder.ts';
 import { ChangedError, NotAFileError } from '../../src/lib/project-folder/target.ts';
 
-vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/lib/renderer.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/renderer.ts')>()),
 	isDesktop: () => true

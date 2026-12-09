@@ -8,8 +8,8 @@ import {
 	registerLoader,
 	setLocale,
 	t
-} from 'svelte-whisper/svelte';
-import { intl } from 'svelte-whisper';
+} from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 import { readonly, writable } from 'svelte/store';
 import en from '../locales/en.json';
 import { errorMessage, type Message } from './message.ts';

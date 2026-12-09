@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	let { id, name }: { id: string; name: string } = $props();
 </script>
 

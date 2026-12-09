@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { formatNumber, getLocale, t } from 'svelte-whisper/svelte';
-	import { intl } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import {
 		displayDirection,
 		displayDirectionInSentence,

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { formDrafts } from './formDrafts.ts';
 	import Sheet from './Sheet.svelte';
 	import ItemGenerationList, {

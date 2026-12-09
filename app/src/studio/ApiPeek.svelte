@@ -33,7 +33,7 @@
 	import { popoverFocus } from './experience/focus.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { CodeXml, Copy, Check, ListPlus, ListMinus, X, ChevronRight } from './icons.ts';
-	import { formatNumber, t } from 'svelte-whisper/svelte';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { developerModeEnabled } from './developerMode.svelte.ts';

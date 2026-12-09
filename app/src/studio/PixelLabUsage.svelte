@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { ChevronRight, Gauge } from './icons.ts';
-	import { formatNumber, formatPercent, t } from 'svelte-whisper/svelte';
+	import { formatNumber, formatPercent, t } from 'whisper-i18n/svelte';
 
 	let {
 		label,

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper/svelte';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { prepareBodyFittingReviewPreview } from '../lib/frames/body-fitting-review-preview.ts';
 	import type { ExactFittingReceipt, FittingScope } from '../lib/frames/body-fit-record.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';

@@ -10,8 +10,8 @@
 </script>
 
 <script lang="ts">
-	import { formatNumber, formatPercent, getLocale, t } from 'svelte-whisper/svelte';
-	import { intl } from 'svelte-whisper';
+	import { formatNumber, formatPercent, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
 	// One continuous list of every equipment category with sticky headers, and a slot rail that follows and drives it.

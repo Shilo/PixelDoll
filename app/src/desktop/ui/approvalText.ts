@@ -1,5 +1,5 @@
 // The words every approval surface shows: PixelDoll's window dialog and the in-app assistant's inline card.
-import { formatNumber, t } from 'svelte-whisper/svelte';
+import { formatNumber, t } from 'whisper-i18n/svelte';
 import type { Approval } from '../../studio/automation/paid/approval.ts';
 
 /** The asking app's name, isolated inside each translated sentence regardless of its direction. */

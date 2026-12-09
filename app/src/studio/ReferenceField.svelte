@@ -7,7 +7,7 @@
 	} from '../lib/image/reference.ts';
 	import Upload from '@lucide/svelte/icons/upload';
 	import { onDestroy, type Snippet } from 'svelte';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { errorMessage, errorTranslation, message, type Message } from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { X } from './icons.ts';

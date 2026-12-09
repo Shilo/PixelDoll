@@ -3,7 +3,7 @@
 	// edit first) and its View and edit window (without). Frame tools, Redraw, new States and item drawing live in the
 	// window, beside the frames they change; Open in image editor… is the shortcut to its frames; like every object's
 	// menu it ends with Rename, Download ZIP and Move to Trash (docs/design/menus-and-details.md).
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import DeleteRow from './DeleteRow.svelte';

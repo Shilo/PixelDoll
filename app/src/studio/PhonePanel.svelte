@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Customization content for the desktop rail and the phone sheet: one tab at a time. A character ZIP dropped on Wardrobe,
 	// Moves or States opens New item, New move or New State on its Import page.
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { tick } from 'svelte';
 	import VariationMockup from './VariationMockup.svelte';
 	import { setMode } from './experience/state.svelte.ts';

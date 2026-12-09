@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import { EllipsisVertical } from './icons.ts';
 

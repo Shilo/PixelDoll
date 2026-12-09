@@ -12,7 +12,7 @@
 		shift,
 		type Placement
 	} from '@floating-ui/dom';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { rememberActivation } from '../experience/focus.ts';
 	import PopoverArrow from '../PopoverArrow.svelte';
 	import { Ellipsis, EllipsisVertical, Lightbulb, X } from '../icons.ts';

@@ -28,7 +28,7 @@ const s = vi.hoisted(() => ({
 	end: undefined as undefined | (() => void)
 }));
 
-vi.mock('svelte-whisper/svelte', () => ({
+vi.mock('whisper-i18n/svelte', () => ({
 	getLocale: () => 'en',
 	t: (key: string, values?: Record<string, string>) =>
 		values ? `${key} ${JSON.stringify(values)}` : key,

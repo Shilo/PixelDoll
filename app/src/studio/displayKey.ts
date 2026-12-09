@@ -1,4 +1,4 @@
-import { t, type WhisperKey } from 'svelte-whisper/svelte';
+import { t, type WhisperKey } from 'whisper-i18n/svelte';
 import type { Route } from '../lib/items/items.ts';
 
 const keyText = {

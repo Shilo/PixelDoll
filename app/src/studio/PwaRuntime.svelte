@@ -1,6 +1,6 @@
 <script lang="ts">
 	import SurfaceHeader from './SurfaceHeader.svelte';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { ExternalLink } from './icons.ts';
 	import { onMount, tick } from 'svelte';
 	import {

@@ -3,7 +3,7 @@
 	// tap away under Details, beside Report. An unexpected failure keeps its detailed text in view, and a message written for
 	// the user with no kind of its own (stated) is the notice itself.
 	import { CircleAlert } from './icons.ts';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import { errorMessage, type Message } from '../lib/message.ts';
 	import ReportButton from './ReportButton.svelte';

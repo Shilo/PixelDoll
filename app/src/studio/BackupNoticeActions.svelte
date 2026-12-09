@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { errorMessage, displayNestedMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { downloadLibraryBackup } from './downloadLibraryBackup.ts';

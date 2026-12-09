@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { formatNumber } from 'svelte-whisper/svelte';
+	import { formatNumber } from 'whisper-i18n/svelte';
 
 	const numberOptions = { useGrouping: false, maximumFractionDigits: 2 };
 
@@ -17,7 +17,7 @@
 </script>
 
 <script lang="ts">
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 
 	let {
 		value = $bindable(),

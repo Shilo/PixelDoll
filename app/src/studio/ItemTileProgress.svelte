@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatPercent, t } from 'svelte-whisper/svelte';
+	import { formatPercent, t } from 'whisper-i18n/svelte';
 
 	let { name, pct, status }: { name: string; pct: number; status: string } = $props();
 	const percent = $derived(formatPercent(pct / 100));

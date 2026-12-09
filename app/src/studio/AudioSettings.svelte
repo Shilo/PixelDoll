@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatPercent, t } from 'svelte-whisper/svelte';
+	import { formatPercent, t } from 'whisper-i18n/svelte';
 	import { message } from '../lib/message.ts';
 	import { audioPreferences, setAudioEnabled, setAudioLevel } from './audio.svelte.ts';
 	import { Music2, Volume2, Waves } from './icons.ts';

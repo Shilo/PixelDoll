@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper/svelte';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import SettingsItemToggle from '../../studio/SettingsItemToggle.svelte';
 	import { invoke } from '../native.ts';
 	import { spendingChanged, type SpendingStatus } from '../spending.ts';

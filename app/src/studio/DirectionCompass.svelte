@@ -1,7 +1,7 @@
 <script lang="ts">
 	import MirrorViews from '@lucide/svelte/icons/triangles-centerline-dashed-vertical';
 	import { directionLabel } from '../lib/rig/directions.ts';
-	import { getLocale, t } from 'svelte-whisper/svelte';
+	import { getLocale, t } from 'whisper-i18n/svelte';
 	import { mirrorPartner } from '../lib/rig/mirror.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import { ANGLES, COMPASS, type Mirrors } from './characterConfig.ts';

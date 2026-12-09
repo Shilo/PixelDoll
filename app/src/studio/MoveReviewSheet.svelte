@@ -3,7 +3,7 @@
 	import TabHandoff from './TabHandoff.svelte';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { onMount, tick, untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper/svelte';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import Sheet from './Sheet.svelte';

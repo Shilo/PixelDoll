@@ -2,7 +2,7 @@
 	// A short alert that confirms one destructive action: a question, at most a line or two of consequence, Cancel and
 	// the action. It stays centered at every size, unlike sheets, and Cancel takes focus so Enter never destroys.
 	import type { Snippet } from 'svelte';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { Download, TriangleAlert } from './icons.ts';
 	import { downloadCharacterZip } from './download.svelte.ts';
 	import { backdropDismiss } from './backdropDismiss.ts';

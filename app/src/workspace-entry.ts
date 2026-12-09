@@ -2,7 +2,7 @@ import { mount } from 'svelte';
 import './app.css';
 import './studio/experience/theme.css';
 import OpenWorkspace from './studio/OpenWorkspace.svelte';
-import { t } from 'svelte-whisper/svelte';
+import { t } from 'whisper-i18n/svelte';
 import { setupI18n } from './lib/i18n.ts';
 
 document.documentElement.dataset.app = 'studio';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { Notice } from '@shilo/bronze-ui/svelte';
 	import { pwa, requestUpdate } from '../lib/pwa.ts';
 	import { displayPwaError } from './pwaText.ts';

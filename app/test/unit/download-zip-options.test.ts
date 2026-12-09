@@ -11,7 +11,7 @@ vi.mock('../../src/lib/store/export-settings.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../src/lib/store/export-settings.ts')>()),
 	readExportSettings: vi.fn()
 }));
-vi.mock('svelte-whisper/svelte', () => ({ t: (key: string) => key }));
+vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key }));
 vi.mock('../../src/lib/renderer.ts', () => ({ automationEnabled: () => true }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({ playAudioCue: vi.fn() }));
 vi.mock('../../src/studio/experience/liveViews.ts', () => ({

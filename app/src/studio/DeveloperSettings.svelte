@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
 	import SettingsBackupCopy from './SettingsBackupCopy.svelte';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import { message } from '../lib/message.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import ApiPeek from './ApiPeek.svelte';

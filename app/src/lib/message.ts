@@ -1,4 +1,4 @@
-import type { WhisperKey, WhisperVars } from 'svelte-whisper/svelte';
+import type { WhisperKey, WhisperVars } from 'whisper-i18n/svelte';
 
 export interface Message {
 	key: WhisperKey;

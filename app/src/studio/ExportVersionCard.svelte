@@ -1,6 +1,6 @@
 <script lang="ts" generics="Id extends string">
 	import type { Snippet } from 'svelte';
-	import { t, type WhisperKey } from 'svelte-whisper/svelte';
+	import { t, type WhisperKey } from 'whisper-i18n/svelte';
 	import { Check, ChevronDown } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';

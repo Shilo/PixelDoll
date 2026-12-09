@@ -9,7 +9,7 @@
 	// the image's sides (or Left and Right) walk every view. The move plays at its own timing; a tap on the image, the corner button or
 	// Space pauses it, and , and . step frames. A missing frame says so in place.
 	import { tick, untrack } from 'svelte';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import type { playbackClips } from '../lib/runtime/timeline.js';
 	import ImageViewer from './ImageViewer.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';

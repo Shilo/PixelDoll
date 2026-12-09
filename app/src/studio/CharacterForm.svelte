@@ -19,7 +19,7 @@
 	import { isHorizontalFacing, sideFacingAvailable } from '../lib/rig/sideFacing.ts';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import type { Message } from '../lib/message.ts';
-	import { formatNumber, t, type WhisperKey } from 'svelte-whisper/svelte';
+	import { formatNumber, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import {
 		autoFrame,
 		BODY_SIZES,

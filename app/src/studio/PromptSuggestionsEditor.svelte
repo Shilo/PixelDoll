@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ArrowDown, ArrowUp, Trash2 } from '@lucide/svelte';
 	import { tick } from 'svelte';
-	import { t } from 'svelte-whisper/svelte';
+	import { t } from 'whisper-i18n/svelte';
 	import type { SuggestionListKey } from './promptSuggestionDefaults.ts';
 	import {
 		addSuggestion,

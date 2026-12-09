@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import type { MoveSpec } from '../../src/studio/create.ts';
 
-vi.mock('svelte-whisper/svelte', () => ({
+vi.mock('whisper-i18n/svelte', () => ({
 	t: (key: string, p: Record<string, string> = {}) =>
 		key === 'moves.estimate'
 			? `~${p.gens} gens`

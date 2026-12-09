@@ -1,4 +1,4 @@
-import { formatNumber } from 'svelte-whisper/svelte';
+import { formatNumber } from 'whisper-i18n/svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { displayMessage, errorMessage } from '../lib/i18n.ts';
