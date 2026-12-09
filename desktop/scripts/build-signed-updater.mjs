@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { desktopVersion } from './version.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const cli = join(desktop, 'node_modules/@tauri-apps/cli/tauri.js');
@@ -99,7 +100,7 @@ if (rehearsal) {
 		rmSync(key + '.pub', { force: true });
 	}
 } else {
-	const { version } = JSON.parse(readFileSync(join(desktop, 'src-tauri/tauri.conf.json'), 'utf8'));
+	const version = desktopVersion();
 	const { installer, signature, assets } = build(
 		version,
 		process.env.PIXELDOLL_UPDATER_PUBLIC_KEY,

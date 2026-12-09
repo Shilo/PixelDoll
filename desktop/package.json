@@ -5,7 +5,8 @@
 	"scripts": {
 		"build": "node scripts/build.mjs",
 		"build:isolated": "node scripts/build.mjs --isolated",
-		"test:mcp": "node --test test/mcp.test.mjs"
+		"test:mcp": "node --test test/mcp.test.mjs",
+		"test:version": "node --test test/version.test.mjs"
 	},
 	"devDependencies": {
 		"@modelcontextprotocol/sdk": "1.32.2",
