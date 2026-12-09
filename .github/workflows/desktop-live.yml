@@ -15,7 +15,7 @@ on:
         type: string
         default: ""
       sha256:
-        description: The SHA-256 the installer must have, in hex. Empty skips the comparison.
+        description: The SHA-256 the installer must have, in hex. Required with an artifact.
         type: string
         default: ""
 
@@ -33,6 +33,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 45
     env:
+      PIXELDOLL_DESKTOP_LIVE_ARTIFACT: ${{ inputs.artifact }}
       PIXELDOLL_DESKTOP_LIVE_SHA256: ${{ inputs.sha256 }}
     steps:
       - uses: actions/checkout@v7

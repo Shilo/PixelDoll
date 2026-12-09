@@ -15,6 +15,7 @@ const SITE = 'https://pixeldoll.app/';
 const installer = process.env.PIXELDOLL_DESKTOP_LIVE_INSTALLER;
 const logs = process.env.PIXELDOLL_DESKTOP_LIVE_LOGS;
 const expectedSha256 = process.env.PIXELDOLL_DESKTOP_LIVE_SHA256;
+const fromRelease = process.env.PIXELDOLL_DESKTOP_LIVE_ARTIFACT;
 const hosted = process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted';
 const local = process.env.LOCALAPPDATA ?? '';
 const installDirectory = join(local, 'PixelDoll');
@@ -168,11 +169,13 @@ function png(result, label) {
 const names = (tools) => tools.map(({ name }) => name).sort();
 
 test('the production Windows package installs, serves MCP from the live site, survives offline and uninstalls', {
-	skip: process.platform !== 'win32' || !hosted || !installer
-		? 'Runs only on a GitHub-hosted Windows runner with PIXELDOLL_DESKTOP_LIVE_INSTALLER set.'
-		: false,
+	// Only a run outside GitHub Actions skips. A release waits on this check, and a skip would read to it as a pass.
+	skip: process.env.GITHUB_ACTIONS === 'true' ? false : 'Runs only on a GitHub-hosted Windows runner.',
 	timeout: 1_200_000
 }, async (t) => {
+	assert(process.platform === 'win32' && hosted, 'This check changes the machine: it needs a GitHub-hosted Windows runner.');
+	assert(installer, 'PIXELDOLL_DESKTOP_LIVE_INSTALLER is not set.');
+	assert(!fromRelease || /^[0-9a-f]{64}$/i.test(expectedSha256 ?? ''), 'A release must name the SHA-256 of its package.');
 	assert(isAbsolute(installer) && isAbsolute(logs ?? '') && isAbsolute(local));
 	const version = /^PixelDoll_(\d+\.\d+\.\d+)_x64-setup\.exe$/.exec(basename(installer))?.[1];
 	assert(version, `Unexpected installer name ${basename(installer)}.`);
@@ -504,7 +507,8 @@ test('the production Windows package installs, serves MCP from the live site, su
 		// after the files and shortcuts.
 		await until('the uninstaller to finish', async () =>
 			!(await exists(installDirectory)) && !(await registry(uninstallKey)), 120_000);
-		for (const path of [startMenu, desktopShortcut, join(stateDirectory, 'enabled-v1')])
+		// The state directory held only what the site sent and the access marker, so nothing of it is left.
+		for (const path of [startMenu, desktopShortcut, stateDirectory])
 			assert.equal(await exists(path), false, `${path} is left after uninstall.`);
 		for (const key of [uninstallKey, linkKey])
 			assert.equal(await registry(key), undefined, `${key} is left after uninstall.`);
@@ -512,7 +516,6 @@ test('the production Windows package installs, serves MCP from the live site, su
 		// A silent uninstall keeps the owner's library: only the uninstaller's checkbox deletes app data.
 		assert(await exists(appData), 'The library is gone after a silent uninstall.');
 		note('uninstall', {
-			stateDirectory: await exists(stateDirectory) ? (await readdir(stateDirectory)).sort() : null,
 			appData: (await readdir(appData)).sort(),
 			installKey: await registry(installKey) ?? null
 		});
