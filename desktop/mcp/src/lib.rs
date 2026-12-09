@@ -8,7 +8,7 @@ use std::{io, path::PathBuf};
 
 pub use broker::{Broker, Call, Profile};
 pub use server::serve_stdio;
-pub use state::{is_enabled, set_enabled, state_directory};
+pub use state::{forget_site, is_enabled, set_enabled, state_directory};
 
 /// Hold a shared lease from companion startup through stdio and transport shutdown.
 /// The NSIS installer uses a matching exclusive open before replacing the native pair.

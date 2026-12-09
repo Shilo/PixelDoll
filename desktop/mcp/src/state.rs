@@ -121,6 +121,35 @@ mod tests {
         fs::remove_dir(&directory).unwrap();
     }
     #[test]
+    fn uninstall_forgets_the_site_and_keeps_what_is_not_its_own() {
+        let directory =
+            std::env::temp_dir().join(format!("pixeldoll-mcp-unit-{}", uuid::Uuid::new_v4()));
+        // Nothing to forget before AI access ever created the directory.
+        forget_site_at(&directory).unwrap();
+        assert!(!directory.exists());
+
+        set_enabled_at(&directory, true).unwrap();
+        store_instructions(&directory, Some("Start with pixeldoll_overview.")).unwrap();
+        store_server(&directory, Some("{}")).unwrap();
+        fs::write(directory.join(LAST_ERROR), b"error").unwrap();
+        fs::create_dir(directory.join("registration")).unwrap();
+        set_enabled_at(&directory, false).unwrap();
+        forget_site_at(&directory).unwrap();
+        // The AI app setup's recovery copies stay, so the directory does.
+        assert_eq!(
+            fs::read_dir(&directory)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect::<Vec<_>>(),
+            ["registration"]
+        );
+
+        fs::remove_dir(directory.join("registration")).unwrap();
+        forget_site_at(&directory).unwrap();
+        assert!(!directory.exists());
+    }
+
+    #[test]
     fn registered_instructions_are_kept_and_invalid_ones_fall_back() {
         let directory =
             std::env::temp_dir().join(format!("pixeldoll-mcp-unit-{}", uuid::Uuid::new_v4()));
@@ -259,6 +288,32 @@ pub(crate) fn stored_server(directory: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(&stored(directory, SERVER, SERVER_LIMIT)?).ok()
 }
 
+const LAST_ERROR: &str = "last-error.log";
+
+/// Removes what this binary keeps beside the consent marker: the site's instructions and server description and the
+/// last error. The directory goes too when nothing else is in it. For uninstall, after AI access is turned off: what
+/// the owner's AI app setup left for recovery is not this binary's to delete.
+pub fn forget_site() -> Result<(), BridgeError> {
+    forget_site_at(&state_directory()?)
+}
+
+fn forget_site_at(directory: &Path) -> Result<(), BridgeError> {
+    if !platform::private_directory_exists(directory).map_err(|_| BridgeError::State)? {
+        return Ok(());
+    }
+    for name in [INSTRUCTIONS, SERVER, LAST_ERROR] {
+        match fs::remove_file(directory.join(name)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                return Err(BridgeError::State);
+            }
+            _ => {}
+        }
+    }
+    // Fails when anything is left, which is the point.
+    let _ = fs::remove_dir(directory);
+    Ok(())
+}
+
 pub(crate) fn log_error(error: &BridgeError) {
     use std::io::Write;
 
@@ -279,7 +334,7 @@ pub(crate) fn log_error(error: &BridgeError) {
             let mut file = create_new(&temporary)?;
             writeln!(file, "{error}")?;
             drop(file);
-            fs::rename(&temporary, directory.join("last-error.log"))
+            fs::rename(&temporary, directory.join(LAST_ERROR))
         })();
         if result.is_err() {
             let _ = fs::remove_file(&temporary);

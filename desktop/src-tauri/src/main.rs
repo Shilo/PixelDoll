@@ -65,6 +65,10 @@ fn main() {
             eprintln!("PixelDoll could not revoke AI access: {error}");
             std::process::exit(1);
         }
+        // An uninstall leaves none of the site's cached text behind. Failing to remove it does not stop the uninstall.
+        if let Err(error) = pixeldoll_mcp::forget_site() {
+            eprintln!("PixelDoll could not remove its cached site data: {error}");
+        }
         if let Err(error) = commands::unregister() {
             eprintln!("PixelDoll cleanup: {error}");
             std::process::exit(2);
