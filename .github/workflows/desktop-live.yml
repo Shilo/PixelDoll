@@ -1,8 +1,9 @@
 name: Desktop live qualification
 
-# Installs the production Windows package on a clean runner and drives its MCP server against https://pixeldoll.app/.
-# It needs no secrets, and every call it makes is free. On its own it builds the unsigned package without an updater
-# key. A release workflow calls it with the artifact that holds the package it is about to publish.
+# Installs the production Windows package on clean runners and drives its MCP server against https://pixeldoll.app/.
+# One runner installs it fresh. Another installs the published version and updates it with the package, when a lower
+# version is published. It needs no secrets, and every call it makes is free. On its own it builds the unsigned package
+# without an updater key. A release workflow calls it with the artifact that holds the package it is about to publish.
 # Run it from main, or push to qualification/desktop-live to try a change to the check itself.
 on:
   workflow_dispatch:
@@ -18,6 +19,10 @@ on:
         description: The SHA-256 the installer must have, in hex. Required with an artifact.
         type: string
         default: ""
+      previous:
+        description: URL of the published installer this package replaces. Empty asks the feed the site serves.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -27,14 +32,13 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  windows:
-    name: Windows production install against the live site
-    if: github.repository == 'Shilo/PixelDoll' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+  package:
+    name: Build the package to check
+    if: >-
+      github.repository == 'Shilo/PixelDoll' && (github.event_name == 'push' || github.ref == 'refs/heads/main') &&
+      inputs.artifact == ''
     runs-on: windows-2025
-    timeout-minutes: 45
-    env:
-      PIXELDOLL_DESKTOP_LIVE_ARTIFACT: ${{ inputs.artifact }}
-      PIXELDOLL_DESKTOP_LIVE_SHA256: ${{ inputs.sha256 }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,52 +54,92 @@ jobs:
             app/package-lock.json
             desktop/package-lock.json
       - uses: Swatinem/rust-cache@v2
-        if: inputs.artifact == ''
         with:
           workspaces: |
             desktop/src-tauri -> ../target/shell-live
             desktop/mcp -> ../target/mcp
-      - name: Ensure WebView2 Runtime is installed
-        shell: pwsh
-        run: ./desktop/scripts/ensure-webview2.ps1
       - run: npm ci
-        if: inputs.artifact == ''
         working-directory: app
       - run: npm ci
         working-directory: desktop
       - name: Build the production installer
-        if: inputs.artifact == ''
         shell: pwsh
         working-directory: desktop
         run: |
           $env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'target/shell-live'
           npm run build -- --target x86_64-pc-windows-msvc --bundles nsis
           Copy-Item 'target/shell-live/x86_64-pc-windows-msvc/release/bundle/nsis/PixelDoll_*_x64-setup.exe' (New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'desktop-live-package'))
-      - uses: actions/download-artifact@v8
-        if: inputs.artifact != ''
-        with:
-          name: ${{ inputs.artifact }}
-          path: ${{ runner.temp }}/desktop-live-package
-      - name: Install, drive MCP against the live site, go offline, uninstall
-        shell: pwsh
-        working-directory: desktop
-        run: |
-          $installer = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'desktop-live-package/PixelDoll_*_x64-setup.exe'))
-          if ($installer.Count -ne 1) { throw "Expected one installer, found $($installer.Count)." }
-          $env:PIXELDOLL_DESKTOP_LIVE_INSTALLER = $installer[0].FullName
-          $env:PIXELDOLL_DESKTOP_LIVE_LOGS = Join-Path $env:RUNNER_TEMP 'desktop-live'
-          node --test test/live-install.test.mjs
       - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: desktop-live-logs
-          path: ${{ runner.temp }}/desktop-live
-          if-no-files-found: warn
-          retention-days: 7
-      - uses: actions/upload-artifact@v7
-        if: always() && inputs.artifact == ''
         with:
           name: desktop-live-installer
           path: ${{ runner.temp }}/desktop-live-package
-          if-no-files-found: warn
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows ${{ matrix.scenario }} against the live site
+    needs: package
+    # The package comes from the caller's artifact, or from the job above.
+    if: >-
+      !cancelled() && github.repository == 'Shilo/PixelDoll' &&
+      (github.event_name == 'push' || github.ref == 'refs/heads/main') &&
+      (inputs.artifact != '' || needs.package.result == 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [install, update]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PIXELDOLL_DESKTOP_LIVE_ARTIFACT: ${{ inputs.artifact }}
+      PIXELDOLL_DESKTOP_LIVE_SHA256: ${{ inputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Ensure WebView2 Runtime is installed
+        shell: pwsh
+        run: ./desktop/scripts/ensure-webview2.ps1
+      - run: npm ci
+        working-directory: desktop
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact || 'desktop-live-installer' }}
+          path: ${{ runner.temp }}/desktop-live-package
+      - name: Find the package
+        id: package
+        shell: pwsh
+        run: |
+          $installer = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'desktop-live-package/PixelDoll_*_x64-setup.exe'))
+          if ($installer.Count -ne 1) { throw "Expected one installer, found $($installer.Count)." }
+          "path=$($installer[0].FullName)" >> $env:GITHUB_OUTPUT
+      - name: Download the published package to update
+        id: previous
+        if: matrix.scenario == 'update'
+        shell: pwsh
+        working-directory: desktop
+        run: node test/live-previous.mjs $env:PACKAGE (Join-Path $env:RUNNER_TEMP 'desktop-live-previous') $env:PREVIOUS_URL
+        env:
+          PACKAGE: ${{ steps.package.outputs.path }}
+          PREVIOUS_URL: ${{ inputs.previous }}
+      # Without a lower published version there is no update to check, so the update runner stops here.
+      - name: Install, drive MCP against the live site, go offline, uninstall
+        if: matrix.scenario == 'install' || steps.previous.outputs.path != ''
+        working-directory: desktop
+        run: node --test test/live-install.test.mjs
+        env:
+          PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}
+          PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.previous.outputs.path }}
+          PIXELDOLL_DESKTOP_LIVE_LOGS: ${{ runner.temp }}/desktop-live
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-live-logs-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/desktop-live
+          if-no-files-found: ignore
           retention-days: 7

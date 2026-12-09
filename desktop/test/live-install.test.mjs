@@ -1,6 +1,8 @@
 // Installs the production Windows package on a clean GitHub-hosted runner and drives it against https://pixeldoll.app/.
 // It uses the real identifier, profile and state directory, a machine WebView2 policy and Windows Firewall rules, so it
 // refuses to run anywhere else. Every call is free: no PixelLab key is ever connected.
+// With PIXELDOLL_DESKTOP_LIVE_PREVIOUS it installs that published package first and updates it with the new one the
+// way the updater does, so the same run shows that an update keeps AI access and the library.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -14,6 +16,7 @@ import { Cdp, ModernClient, exec, until } from './fixture.mjs';
 const SITE = 'https://pixeldoll.app/';
 const installer = process.env.PIXELDOLL_DESKTOP_LIVE_INSTALLER;
 const logs = process.env.PIXELDOLL_DESKTOP_LIVE_LOGS;
+const previous = process.env.PIXELDOLL_DESKTOP_LIVE_PREVIOUS;
 const expectedSha256 = process.env.PIXELDOLL_DESKTOP_LIVE_SHA256;
 const fromRelease = process.env.PIXELDOLL_DESKTOP_LIVE_ARTIFACT;
 const hosted = process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted';
@@ -167,6 +170,10 @@ function png(result, label) {
 }
 
 const names = (tools) => tools.map(({ name }) => name).sort();
+const versionOf = (file) => /^PixelDoll_(\d+\.\d+\.\d+)_x64-setup\.exe$/.exec(basename(file))?.[1];
+const productVersion = (file) => powershell(`(Get-Item -LiteralPath '${file}').VersionInfo.ProductVersion`);
+/** Whether version `a` is lower than version `b`. */
+const lower = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0;
 
 test('the production Windows package installs, serves MCP from the live site, survives offline and uninstalls', {
 	// Only a run outside GitHub Actions skips. A release waits on this check, and a skip would read to it as a pass.
@@ -177,10 +184,15 @@ test('the production Windows package installs, serves MCP from the live site, su
 	assert(installer, 'PIXELDOLL_DESKTOP_LIVE_INSTALLER is not set.');
 	assert(!fromRelease || /^[0-9a-f]{64}$/i.test(expectedSha256 ?? ''), 'A release must name the SHA-256 of its package.');
 	assert(isAbsolute(installer) && isAbsolute(logs ?? '') && isAbsolute(local));
-	const version = /^PixelDoll_(\d+\.\d+\.\d+)_x64-setup\.exe$/.exec(basename(installer))?.[1];
-	assert(version, `Unexpected installer name ${basename(installer)}.`);
+	const newVersion = versionOf(installer);
+	assert(newVersion, `Unexpected installer name ${basename(installer)}.`);
+	// The package installed first, and the version that is installed at each point of the run.
+	const first = previous || installer;
+	let version = versionOf(first);
+	assert(isAbsolute(first) && version, `Unexpected published package ${first}.`);
+	assert(!previous || lower(version, newVersion), `${version} cannot update to ${newVersion}.`);
 	await mkdir(logs, { recursive: true });
-	const report = { installer: basename(installer), version, steps: {} };
+	const report = { installer: basename(installer), version: newVersion, updatesFrom: previous ? version : null, steps: {} };
 	const note = (step, facts) => {
 		report.steps[step] = { ...report.steps[step], ...facts };
 		t.diagnostic(`${step}: ${JSON.stringify(facts)}`);
@@ -286,7 +298,7 @@ test('the production Windows package installs, serves MCP from the live site, su
 		note('install', { bytes: bytes.length, sha256 });
 		// A release names the package it is about to publish, so this run can only vouch for those bytes.
 		if (expectedSha256) assert.equal(sha256, expectedSha256.toLowerCase(), 'This is not the package the release named.');
-		const setup = spawn(installer, ['/S'], { stdio: 'ignore' });
+		const setup = spawn(first, ['/S'], { stdio: 'ignore' });
 		const [code] = await once(setup, 'exit');
 		assert.equal(code, 0, 'The silent installer failed.');
 		for (const file of [gui, companion, uninstaller, startMenu, desktopShortcut])
@@ -301,11 +313,10 @@ test('the production Windows package installs, serves MCP from the live site, su
 		assert.equal(uninstall.UninstallString, `"${uninstaller}"`);
 		assert.equal((await registry(installKey))?.[''], installDirectory);
 		assert.equal((await registry(`${linkKey}\\shell\\open\\command`))?.[''], `"${gui}" "%1"`);
-		const productVersion = await powershell(`(Get-Item -LiteralPath '${gui}').VersionInfo.ProductVersion`);
-		assert.equal(productVersion, version);
+		assert.equal(await productVersion(gui), version);
 		assert.deepEqual(await appProcesses(), [], 'A silent install starts nothing.');
 		assert.equal(await exists(stateDirectory), false, 'Installing grants no AI access.');
-		note('install', { files, uninstall, productVersion });
+		note('install', { files, uninstall, installed: version });
 	});
 
 	await step('AI access is off until the owner turns it on', async (t) => {
@@ -437,6 +448,39 @@ test('the production Windows package installs, serves MCP from the live site, su
 			studioVersion: overview.version, pngBytes: frame.length
 		});
 		await full.close();
+	});
+
+	if (previous) await step('the new package updates the published one and keeps AI access and the library', async (t) => {
+		const before = await connect(t, 'Live check before the update');
+		const { characterId } = data(await before.call('copy_demo_character'), 'copy_demo_character');
+		assert(characterId);
+		await before.close();
+		await stopApp();
+		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
+		// The updater's own command line: passive, in place, and reopening Studio once Studio has closed.
+		const started = Date.now();
+		const setup = spawn(installer, ['/P', '/R', '/UPDATE', '/PIXELDOLLNATIVERESTART'], { stdio: 'ignore' });
+		const [code] = await once(setup, 'exit');
+		assert.equal(code, 0, 'The update failed.');
+		const from = version;
+		version = newVersion;
+		assert.equal((await registry(uninstallKey))?.DisplayVersion, version);
+		// The companion carries no version resource. It reports its version to the AI app below.
+		assert.equal(await productVersion(gui), version, 'The update did not replace PixelDoll.');
+		assert(await exists(join(stateDirectory, 'enabled-v1')), 'The update turned AI access off.');
+		const page = await studio();
+		const build = await page.invoke('desktop_build');
+		assert.equal(build.version, version);
+		if (fromRelease) assert.equal(build.nativeUpdater, true, 'The release package has no working updater.');
+		assert.equal(await page.invoke('desktop_enabled'), true);
+		const client = await connect(t, 'Live check after the update');
+		assert.equal(client.initialize.serverInfo.version, version);
+		assert.deepEqual(names(await client.tools()), names(fullTools));
+		const { characters } = data(await client.call('list_characters'), 'list_characters');
+		assert(characters.some(({ id }) => id === characterId), 'The update lost the copy made before it.');
+		note('update', { from, to: version, installMs: Date.now() - started, characters: characters.length,
+			files: (await readdir(installDirectory)).sort() });
+		await client.close();
 	});
 
 	await step('an AI app starts PixelDoll hidden when it is closed', async (t) => {

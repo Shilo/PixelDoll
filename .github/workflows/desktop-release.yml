@@ -91,6 +91,7 @@ jobs:
     with:
       artifact: desktop-package
       sha256: ${{ needs.package.outputs.sha256 }}
+      previous: ${{ needs.decide.outputs.previous }}
 
   release:
     needs: [decide, package, qualify]
