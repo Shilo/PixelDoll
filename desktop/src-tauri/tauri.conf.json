@@ -2,7 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "PixelDoll",
   "mainBinaryName": "pixeldoll",
-  "version": "1.0.0",
   "identifier": "app.pixeldoll.desktop",
   "build": {
     "frontendDist": "../dist-native"
