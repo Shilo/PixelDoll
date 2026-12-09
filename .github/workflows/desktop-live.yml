@@ -1,12 +1,23 @@
 name: Desktop live qualification
 
 # Installs the production Windows package on a clean runner and drives its MCP server against https://pixeldoll.app/.
-# It needs no secrets: the package is unsigned and has no updater key, and every call it makes is free.
+# It needs no secrets, and every call it makes is free. On its own it builds the unsigned package without an updater
+# key. A release workflow calls it with the artifact that holds the package it is about to publish.
 # Run it from main, or push to qualification/desktop-live to try a change to the check itself.
 on:
   workflow_dispatch:
   push:
     branches: [qualification/desktop-live]
+  workflow_call:
+    inputs:
+      artifact:
+        description: Artifact of this run that holds one PixelDoll_<version>_x64-setup.exe. Empty builds the package here.
+        type: string
+        default: ""
+      sha256:
+        description: The SHA-256 the installer must have, in hex. Empty skips the comparison.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -21,10 +32,13 @@ jobs:
     if: github.repository == 'Shilo/PixelDoll' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
     runs-on: windows-2025
     timeout-minutes: 45
+    env:
+      PIXELDOLL_DESKTOP_LIVE_SHA256: ${{ inputs.sha256 }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # The package version is a commit count, so the build needs the history.
           fetch-depth: 0
           filter: blob:none
       - uses: actions/setup-node@v7
@@ -35,6 +49,7 @@ jobs:
             app/package-lock.json
             desktop/package-lock.json
       - uses: Swatinem/rust-cache@v2
+        if: inputs.artifact == ''
         with:
           workspaces: |
             desktop/src-tauri -> ../target/shell-live
@@ -43,33 +58,43 @@ jobs:
         shell: pwsh
         run: ./desktop/scripts/ensure-webview2.ps1
       - run: npm ci
+        if: inputs.artifact == ''
         working-directory: app
       - run: npm ci
         working-directory: desktop
       - name: Build the production installer
+        if: inputs.artifact == ''
         shell: pwsh
         working-directory: desktop
         run: |
           $env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'target/shell-live'
           npm run build -- --target x86_64-pc-windows-msvc --bundles nsis
-          $installer = @(Get-ChildItem 'target/shell-live/x86_64-pc-windows-msvc/release/bundle/nsis/PixelDoll_*_x64-setup.exe')
-          if ($installer.Count -ne 1) { throw "Expected one installer, found $($installer.Count)." }
-          "PIXELDOLL_DESKTOP_LIVE_INSTALLER=$($installer[0].FullName)" >> $env:GITHUB_ENV
-          "PIXELDOLL_DESKTOP_LIVE_LOGS=$(Join-Path $env:RUNNER_TEMP 'desktop-live')" >> $env:GITHUB_ENV
+          Copy-Item 'target/shell-live/x86_64-pc-windows-msvc/release/bundle/nsis/PixelDoll_*_x64-setup.exe' (New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'desktop-live-package'))
+      - uses: actions/download-artifact@v8
+        if: inputs.artifact != ''
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ runner.temp }}/desktop-live-package
       - name: Install, drive MCP against the live site, go offline, uninstall
-        run: node --test test/live-install.test.mjs
+        shell: pwsh
         working-directory: desktop
+        run: |
+          $installer = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'desktop-live-package/PixelDoll_*_x64-setup.exe'))
+          if ($installer.Count -ne 1) { throw "Expected one installer, found $($installer.Count)." }
+          $env:PIXELDOLL_DESKTOP_LIVE_INSTALLER = $installer[0].FullName
+          $env:PIXELDOLL_DESKTOP_LIVE_LOGS = Join-Path $env:RUNNER_TEMP 'desktop-live'
+          node --test test/live-install.test.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: desktop-live-logs
-          path: ${{ env.PIXELDOLL_DESKTOP_LIVE_LOGS }}
+          path: ${{ runner.temp }}/desktop-live
           if-no-files-found: warn
           retention-days: 7
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && inputs.artifact == ''
         with:
           name: desktop-live-installer
-          path: ${{ env.PIXELDOLL_DESKTOP_LIVE_INSTALLER }}
+          path: ${{ runner.temp }}/desktop-live-package
           if-no-files-found: warn
           retention-days: 7

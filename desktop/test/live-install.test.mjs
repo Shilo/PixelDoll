@@ -14,6 +14,7 @@ import { Cdp, ModernClient, exec, until } from './fixture.mjs';
 const SITE = 'https://pixeldoll.app/';
 const installer = process.env.PIXELDOLL_DESKTOP_LIVE_INSTALLER;
 const logs = process.env.PIXELDOLL_DESKTOP_LIVE_LOGS;
+const expectedSha256 = process.env.PIXELDOLL_DESKTOP_LIVE_SHA256;
 const hosted = process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted';
 const local = process.env.LOCALAPPDATA ?? '';
 const installDirectory = join(local, 'PixelDoll');
@@ -222,8 +223,9 @@ test('the production Windows package installs, serves MCP from the live site, su
 		await until('PixelDoll and its WebView2 processes to exit', async () =>
 			!(await appProcesses()).some((entry) => entry.Name.toLowerCase() !== 'pixeldoll-mcp.exe'), 60_000);
 	};
+	// Filtering the whole list finds nothing without an error when no rule is left.
 	const unblock = () => powershell(
-		`Get-NetFirewallRule -DisplayName '${firewallRule}' -ErrorAction SilentlyContinue | Remove-NetFirewallRule`
+		`Get-NetFirewallRule | Where-Object DisplayName -eq '${firewallRule}' | Remove-NetFirewallRule`
 	);
 	t.after(async () => {
 		await unblock().catch((error) => t.diagnostic(`Firewall cleanup: ${error.message}`));
@@ -277,7 +279,10 @@ test('the production Windows package installs, serves MCP from the live site, su
 
 	await step('install', async () => {
 		const bytes = await readFile(installer);
-		note('install', { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+		const sha256 = createHash('sha256').update(bytes).digest('hex');
+		note('install', { bytes: bytes.length, sha256 });
+		// A release names the package it is about to publish, so this run can only vouch for those bytes.
+		if (expectedSha256) assert.equal(sha256, expectedSha256.toLowerCase(), 'This is not the package the release named.');
 		const setup = spawn(installer, ['/S'], { stdio: 'ignore' });
 		const [code] = await once(setup, 'exit');
 		assert.equal(code, 0, 'The silent installer failed.');
