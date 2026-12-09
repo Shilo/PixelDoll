@@ -7,6 +7,7 @@ import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.t
 import { travelSpeed } from '../../src/studio/experience/movement.ts';
 import {
 	buildPresentation,
+	holdsItem,
 	renderPresentation,
 	withDerivedClips
 } from '../../src/studio/experience/presentation.ts';
@@ -128,6 +129,32 @@ test('the script walks, attacks, jumps and stands as Play does', () => {
 	expect(jumping.actions.jump.height).toBeGreaterThan(0);
 	runScript(project, scene, [{ action: 'idle', durationMs: 1000 }], 50, jumping);
 	expect(jumping.actions.grounded).toBe(true);
+});
+
+test('a stowed script plays the same clips with held items put away, attacks included', async () => {
+	// The fixture's hat, made a held item: it has no stowed look, so Stow hides it.
+	const held = await folderExportFixture();
+	held.manifest.slots.find(({ id }) => id === 'head')!.class = 'held';
+	const roles = liveClips(held.manifest.rig.animations);
+	const holding: PlayScene = {
+		...scene,
+		availability: withDerivedClips(buildPresentation(held), roles),
+		roles
+	};
+	expect(holdsItem(held.manifest, holding.items)).toBe(true);
+	const steps = script.slice(0, 2),
+		frameMs = 1000 / 12;
+	const inHand = runScript(held, holding, steps, frameMs),
+		away = runScript(held, holding, steps, frameMs, undefined, true);
+	// Stow changes what is drawn, never what plays: an attack keeps held items away.
+	const played = (shots: typeof inHand) =>
+		shots.map(({ clip, direction, cell }) => [clip, direction, cell]);
+	expect(played(away)).toEqual(played(inHand));
+	expect(inHand.every((shot) => !shot.stowHidden.length)).toBe(true);
+	expect(away.every((shot) => shot.stowHidden.join() === 'hat')).toBe(true);
+	expect(
+		away.every((shot, i) => [...shot.image!.data].join() !== [...inHand[i].image!.data].join())
+	).toBe(true);
 });
 
 test('a script Play cannot run is refused before drawing', () => {

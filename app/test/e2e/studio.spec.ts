@@ -6515,7 +6515,7 @@ test('a draft can be worn while it loads: landed views show, pending ones say lo
 	expect(await studio((s) => ({ items: { ...s.doc.items }, drafts: { ...s.doc.drafts } }))).toEqual(
 		{ items: before, drafts: { head: 'loading_helm' } }
 	);
-	const notes = page.locator('.world-loading-items');
+	const notes = page.locator('.stage-toast', { hasText: 'Loading helm loading' });
 	const coverage = page.getByRole('button', { name: '1 equipped item needs frames', exact: true });
 	await expect(page.locator('.world-stage')).toHaveAttribute('data-facing', 'south');
 	await expect(page.locator('.world-stage')).toHaveAttribute('data-lineup', /north/);
@@ -6528,21 +6528,17 @@ test('a draft can be worn while it loads: landed views show, pending ones say lo
 		await studio((s, d) => {
 			s.ui.dir = d;
 		}, dir);
-		await expect(notes).toHaveText('Loading helm loading: East, North');
-		await expect(page.locator('.world-coverage', { hasText: 'hidden' })).toHaveCount(0);
+		await expect(page.locator('.stage-toast', { hasText: 'hidden' })).toHaveCount(0);
 		await expect(coverage).toHaveCount(0);
 	}
 	await expect(page.locator('.gen')).toHaveCount(0);
 	await tile.click();
 	await expect(tile).toHaveAttribute('aria-pressed', 'false');
-	await expect(notes).toHaveCount(0);
 	await tile.click();
-	await expect(notes).toHaveText('Loading helm loading: East, North');
 	// finished with gaps: those views are missing (hidden and said so), no longer loading; Discard takes the draft off
 	await studio((s) => {
 		s.gens.find((g) => g.draft.spec.id === 'loading_helm').phase = 'review';
 	});
-	await expect(notes).toHaveCount(0);
 	await expect(coverage).toBeInViewport();
 	await coverage.click();
 	await expect(page.locator('#preview-coverage')).toContainText('Loading helm');
@@ -11729,7 +11725,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await expect(playback).toHaveCount(0);
 		await expect(tryOnHidden).toHaveCount(0);
 		await expect(
-			page.locator('.live-toast', { hasText: `Trying on ${batchName} 3` })
+			page.locator('.stage-toast', { hasText: `Trying on ${batchName} 3` })
 		).toBeVisible();
 		await expect(second).toHaveAttribute('aria-pressed', 'true');
 		await expect.poll(() => showsColor(blue)).toBe(true);
@@ -13715,7 +13711,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	// Live play names the hidden item in a toast, without buttons.
 	await expect(
-		page.locator('.live-toast', { hasText: /1 item hidden: missing Standing/ })
+		page.locator('.stage-toast', { hasText: /1 item hidden: missing Standing/ })
 	).toBeVisible();
 	// Walking plays Custom walk: a new message, so it shows too.
 	await page.evaluate(async () => {
@@ -13725,7 +13721,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 			e = await import(experiencePath);
 		e.experience.liveRoles[s.doc.id] = { ...e.experience.liveRoles[s.doc.id], walk: 'custom_walk' };
 	});
-	const hiddenToast = page.locator('.live-toast', {
+	const hiddenToast = page.locator('.stage-toast', {
 		hasText: /items hidden: missing Custom walk/
 	});
 	await page.locator('.world-stage').focus();
@@ -13735,7 +13731,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	} finally {
 		await page.keyboard.up('d');
 	}
-	await expect(page.locator('.live-toast').getByRole('button')).toHaveCount(0);
+	await expect(page.locator('.stage-toast').getByRole('button')).toHaveCount(0);
 	expect(posts).toEqual([]);
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(coverage).toBeVisible();

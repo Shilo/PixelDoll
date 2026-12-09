@@ -60,16 +60,12 @@
 			$desktopDispatcherFailure !== 'disconnected'}
 	/>
 	<SpendingSettings {disabled} />
-	{#if build.rendererFeatures?.includes('agent-elicitation')}
-		<AiAppAnswers {disabled} />
-	{/if}
-	{#if supportsAgentFolder(build.rendererFeatures?.includes('agent-import-folder'))}
+	<AiAppAnswers {disabled} />
+	{#if supportsAgentFolder(true)}
 		<AgentFolderSettings {disabled} />
 	{/if}
-	{#if !workspaceCopy && build.rendererFeatures?.includes('agent-export-folder')}
+	{#if !workspaceCopy}
 		<AgentFolderSettings {disabled} destination="export" />
-	{/if}
-	{#if !workspaceCopy && build.rendererFeatures?.includes('agent-backup-folder')}
 		<AgentFolderSettings {disabled} destination="backup" />
 	{/if}
 </div>

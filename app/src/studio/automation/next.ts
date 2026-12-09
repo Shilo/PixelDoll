@@ -66,7 +66,8 @@ export const PAID_BY_KIND: Record<string, string> = {
 	variationFinish: 'finish_try_on_look',
 	state: 'create_state',
 	stateFit: 'fit_state_joints',
-	appearance: 'edit_appearance'
+	appearance: 'edit_appearance',
+	stow: 'pose_equipment'
 };
 /** What a public receipt cannot supply for a new start of its kind: the original request's other inputs. */
 const RETRY_NEEDS: Record<string, string> = {
@@ -77,7 +78,8 @@ const RETRY_NEEDS: Record<string, string> = {
 	variation: 'the same slot and prompt as before',
 	variationFinish: 'the same batchId and candidateId as before',
 	state: 'the same name and prompt as before (delete_result result state the failed one first)',
-	appearance: 'the same choice and prompt (if used) as before'
+	appearance: 'the same choice and prompt (if used) as before',
+	stow: 'fix redraw if used before'
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
 /** Tools whose start refuses unreviewed warnings. Elsewhere (setup_character_rig) warnings are notes and the input
@@ -524,7 +526,10 @@ function restart(entry: Data, retry: string): NextStep {
 		...(kind !== 'character' && characterId ? { characterId } : {}),
 		...(kind === 'equipment' && str(entry.moveId) ? { moveId: entry.moveId! } : {}),
 		...(kind === 'stateFit' && str(entry.stateId) ? { stateId: entry.stateId! } : {}),
-		...(kind === 'appearance' && str(entry.itemId) ? { itemId: entry.itemId! } : {})
+		...((kind === 'appearance' || kind === 'stow') && str(entry.itemId)
+			? { itemId: entry.itemId! }
+			: {}),
+		...(kind === 'stow' ? { stowed: true } : {})
 	};
 	const needs = RETRY_NEEDS[kind];
 	return {
@@ -587,6 +592,32 @@ function appearanceStep(entry: Data, characterId: string): NextStep | undefined 
 			tool: 'list_characters',
 			why: 'The copy is a new character named "(edited)". Open it to dress it.'
 		};
+}
+
+/** A paid stowed look's steps: see it on the character, or save a drawn look at no charge. */
+function stowSteps(entry: Data, characterId: string): NextStep[] | undefined {
+	const itemId = str(entry.itemId);
+	if (!itemId) return undefined;
+	if (entry.outcome === 'saved')
+		return [
+			{
+				...show(characterId, { stowed: true }),
+				why: `See the character with held items put away, in every direction. ${
+					isData(entry.stowViews)
+						? 'stowViews names the views this run left without new art: notDrawn hide the item while stowed, keptEarlier still show their earlier art. Tell the user. '
+						: ''
+				}inspect_item with this itemId lists views that have no art (missing) and views Studio flagged.`
+			}
+		];
+	if (entry.outcome === 'stopped')
+		return [
+			{
+				tool: 'pose_equipment',
+				why: 'The look was drawn and charged but not saved. While PixelDoll stays open, this call saves it at no charge. maxGenerations 0 lets it buy nothing: if PixelDoll was closed since, the drawn look is gone and the call is refused with the price of drawing it again. Tell the user before buying it again.',
+				args: { characterId, itemId, stowed: true, maxGenerations: 0 }
+			}
+		];
+	return undefined;
 }
 
 /** A paid joint fit's steps: see the State with the outfit, or save finished checks at no charge. */
@@ -717,6 +748,8 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 			steps.push(appearanceStep(entry, characterId)!);
 		else if (entry.kind === 'stateFit' && characterId && stateFitSteps(entry, characterId))
 			steps.push(...stateFitSteps(entry, characterId)!);
+		else if (entry.kind === 'stow' && characterId && stowSteps(entry, characterId))
+			steps.push(...stowSteps(entry, characterId)!);
 		else if (outcome === 'review' && entry.kind === 'move' && characterId)
 			steps.push({
 				tool: 'render_frames',
@@ -822,11 +855,14 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 				'Only after posing the remaining items (accept_new_move lists them in equipmentToPose; pose_equipment itemIds fits them together): '
 			)
 		);
-	// A stopped fit's own step saves it for free, so it needs no general warning.
+	// A stopped fit's or stowed look's own step saves it for free, so it needs no general warning.
 	const stopped = work.filter(
 		(entry) =>
 			entry.outcome === 'unknown' ||
-			(entry.outcome === 'stopped' && entry.kind !== 'stateFit' && !isData(entry.stoppedState))
+			(entry.outcome === 'stopped' &&
+				entry.kind !== 'stateFit' &&
+				entry.kind !== 'stow' &&
+				!isData(entry.stoppedState))
 	);
 	const earlierRunning = [
 		...work,
@@ -972,7 +1008,9 @@ function frameSteps(tool: string, input: Data, data: Data, characterId: string):
 	const direction = str(data.direction) ?? str(input.direction);
 	const shown = show(characterId, {
 		...(clip ? { clipId: clip } : {}),
-		...(direction ? { directions: [direction] } : {})
+		...(direction ? { directions: [direction] } : {}),
+		// An edit to a stowed look shows only with held items put away.
+		...(input.layer === 'stow' ? { stowed: true } : {})
 	});
 	const revision = str(data.revision);
 	if (input.dryRun === true && revision) {
@@ -1245,7 +1283,11 @@ export function nextSteps(
 		steps = movePoses(characterId, input, data, delivery);
 	else if (WARDROBE_EDITS.has(tool) && characterId)
 		steps = [
-			show(characterId, str(input.clipId) ? { clipId: input.clipId! } : {}),
+			show(characterId, {
+				...(str(input.clipId) ? { clipId: input.clipId! } : {}),
+				// A removed stowed look changes only the stowed view.
+				...(input.stowedLook !== undefined ? { stowed: true } : {})
+			}),
 			...(tool === 'randomize_look'
 				? [
 						{

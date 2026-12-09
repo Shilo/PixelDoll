@@ -177,6 +177,7 @@
 		"mountPreviewPause": "乗り物のプレビューを一時停止",
 		"mount": "乗り物",
 		"mountNotSaved": "乗り物の設定を変更しましたが、このブラウザーに保存できませんでした。",
+		"stowNotSaved": "しまう設定を変更しましたが、このブラウザーに保存できませんでした。",
 		"adjustSeat": "座る位置を調整",
 		"seatFacing": "座る向き",
 		"seatNeedsCharacter": "座る位置を調整するには、キャラクターを選んでください。",
@@ -1141,7 +1142,7 @@
 			"other": "{n}件の問題"
 		},
 		"workspaceCopyPixelLabOff": "ワークスペースのコピー・PixelLabは無効",
-		"characterSelectionWASDOrArrowsSelectEnter": "キャラクターの選択。WASDまたは矢印キーで選択、Enterでカスタマイズ、Fで乗り物を表示、プラスとマイナスでズームします。",
+		"characterSelectionWASDOrArrowsSelectEnter": "キャラクターの選択。WASDまたは矢印キーで選択、Enterでカスタマイズ、Fで乗り物を表示、Rでしまい、プラスとマイナスでズームします。",
 		"previousCharacter": "前のキャラクター",
 		"nextCharacter": "次のキャラクター",
 		"noMatchingCharacters": "一致するキャラクターはありません",
@@ -1175,14 +1176,14 @@
 			"hiddenItemsInMove": {
 				"other": "アイテム{count}個を非表示：{move}のフレームが不足しています"
 			},
-			"noMoveNothing": "{move}の動きがありません。",
+			"noMoveNothing": "{move}の動きがありません",
 			"noMoveStill": "{move}がありません。{fallback}を表示します。",
 			"noMovePlays": "{move}がありません。{fallback}を再生します。",
-			"noFramesNothing": "{move}の{direction}フレームがありません。",
+			"noFramesNothing": "{move}の{direction}フレームがありません",
 			"noFramesStill": "{move}の{direction}フレームがありません。{fallback}を表示します。",
 			"noFramesPlays": "{move}の{direction}フレームがありません。{fallback}を再生します。",
 			"noFramesFaces": "{move}の{direction}フレームがありません。{fallback}を向いています。",
-			"undeclaredDirection": "このキャラクターには、この向きが設定されていません",
+			"undeclaredDirection": "未設定の向き",
 			"hiddenItems": {
 				"other": "装備{count}個を非表示：{move}／{direction}のフレーム不足"
 			},
@@ -1192,8 +1193,7 @@
 			"legsUnavailable": "脚を隠せません",
 			"mountViewMissing": "乗り物を非表示：{direction}向きの画像なし",
 			"mountHeight": "乗り物には高さ8～256 pxのキャラクターが必要です",
-			"hiddenWhileStowed": "納めると非表示: {names}",
-			"takeOut": "構える"
+			"hiddenWhileStowed": "納めると非表示: {names}"
 		}
 	},
 	"zoomControls": {
@@ -4099,7 +4099,7 @@
 		"spaceKey": "スペース",
 		"jumpKeysSide": "スペース、W、↑",
 		"noAttack": "攻撃が未設定です",
-		"noAttackDirection": "{move}の{direction}フレームがありません。",
+		"noAttackDirection": "{move}の{direction}フレームがありません",
 		"hintTopDown": "WASDまたはクリック長押しで移動",
 		"hintSide": "A/Dまたはクリック長押しで移動、Wでジャンプ",
 		"hintTouch": "ドラッグで移動",
@@ -4566,6 +4566,7 @@
 			"finishVariation": "「{character}」の装備スロット「{slot}」で試着した「{candidate}」を仕上げる",
 			"state": "「{character}」のステート「{state}」を生成",
 			"stateFit": "「{character}」のステート「{state}」の関節を計測",
+			"stow": "「{character}」の「{item}」の納めた姿を描画",
 			"appearance": "「{character}」の「{name}」の編集コピーを作成",
 			"enhance": "PixelLabでプロンプトを書き直す",
 			"paidOption": "「{name}」の{option}"
@@ -4854,7 +4855,6 @@
 			"none": "新しいキャラクターは見つかりませんでした。",
 			"invalid": "これらのファイルはダウンロードした PixelDoll フォルダーではありません。"
 		},
-		"desktopUpdateNeeded": "Cloud Sync を接続するには PixelDoll Desktop をアップデートしてください。",
 		"returnToDesktop": "サインインしました。PixelDoll Desktop に戻って Cloud Sync の接続を完了してください。",
 		"openDesktop": "PixelDoll を開く"
 	}

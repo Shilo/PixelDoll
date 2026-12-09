@@ -163,16 +163,13 @@ export async function callTool(
 	session?: string,
 	clientName?: string,
 	transport: ToolTransport = 'desktop',
-	/** Whether this connection's catalog listed folder delivery (Desktop only). */
-	exportFolder = false,
 	profile: ToolProfile = 'full'
 ): Promise<ToolResult> {
 	if (PROXIES.has(name)) {
 		const { tool, arguments: inner } = proxied(transport, name, args);
-		return callTool(tool, inner, signal, session, clientName, transport, exportFolder, profile);
+		return callTool(tool, inner, signal, session, clientName, transport, profile);
 	}
-	const run = () =>
-		runTool(name, args, signal, session, clientName, transport, exportFolder, profile);
+	const run = () => runTool(name, args, signal, session, clientName, transport, profile);
 	if (profile !== 'compact') return run();
 	try {
 		const result = await run();
@@ -319,7 +316,6 @@ async function runTool(
 	session: string | undefined,
 	clientName: string | undefined,
 	transport: ToolTransport,
-	exportFolder: boolean,
 	profile: ToolProfile
 ): Promise<ToolResult> {
 	checkAbort(signal);
@@ -332,7 +328,7 @@ async function runTool(
 	const quoteDetail = tool.inputSchema.properties?.quoteDetail ? input.quoteDetail : 'full';
 	delete input.quoteDetail;
 	const has = (tool: string) => isListed(transport, tool);
-	const delivery = preferredExportDelivery(transport, exportFolder);
+	const delivery = preferredExportDelivery(transport);
 	// The approved folder is the verified save that needs no OS dialog, so it is what an omitted delivery means; without
 	// one, the files only Desktop saves go through the picker. Decided here, so a picker call is known to wait for the user.
 	const delivers =

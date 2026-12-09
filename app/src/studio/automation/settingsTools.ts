@@ -55,7 +55,7 @@ import {
 } from '../promptSuggestions.svelte.ts';
 import { panelSettings, setPanelSettings } from '../experience/panelSettings.svelte.ts';
 import { showTipsAgain, tipsEnabled } from '../tips/tips.svelte.ts';
-import { applyRiderPose } from '../mountPreview.ts';
+import { applyRiderPose, setStowed } from '../mountPreview.ts';
 import { openSettings, openSettingsAccount } from '../settingsNavigation.svelte.ts';
 import { jobProblem, problemReport } from '../report.svelte.ts';
 import { recentProblems } from '../shownProblems.ts';
@@ -617,6 +617,9 @@ export const settingsTools: Record<string, ToolHandler> = {
 			if (args.playing !== undefined) ui.playing = args.playing as boolean;
 		}
 		if (args.allDirections !== undefined) ui.all = args.allDirections as boolean;
+		// Studio's Stow toggle (R): held items show put away on selection, in Preview and in Play. It is a saved
+		// preference, kept across characters and reloads.
+		const stowSaved = args.stowed === undefined || setStowed(args.stowed as boolean);
 		if (args.zoom !== undefined) {
 			// A multiple of the view's fit, kept within the bounds the zoom controls step through.
 			const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
@@ -637,6 +640,11 @@ export const settingsTools: Record<string, ToolHandler> = {
 				characterId: id,
 				mode,
 				direction: ui.dir,
+				stowed: experience.stowed,
+				...(!stowSaved && {
+					stowNotSaved:
+						'Stow changed, but this browser could not save it: it lasts until Studio reloads.'
+				}),
 				...(mode === 'preview' && {
 					clipId: ui.anim,
 					playing: ui.playing,

@@ -1,4 +1,4 @@
-use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI, RENDERER_ABI_MIN};
+use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI, RENDERER_FEATURES};
 use pixeldoll_registration::{Registration, Status};
 use serde_json::Value;
 #[cfg(feature = "test-isolation")]
@@ -46,11 +46,11 @@ pub fn desktop_build(app: AppHandle) -> Value {
     serde_json::json!({
         "version": app.package_info().version.to_string(),
         "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
-        "rendererAbiMin": RENDERER_ABI_MIN,
+        "rendererAbiMin": RENDERER_ABI,
         "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
-        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "agent-export-folder", "agent-export-replay", "agent-import-folder", "agent-backup-folder", "agent-export-media", "agent-backup-archive", "oauth-deep-link", "agent-elicitation", "agent-key-page", "native-project-folder", "agent-answer-routes", "live-tool-catalog"],
+        "rendererFeatures": RENDERER_FEATURES,
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })
@@ -493,6 +493,30 @@ pub async fn desktop_reply(
     match broker.reply(&id, value).await {
         Err(BridgeError::UnknownCall) => Ok(()),
         result => result,
+    }
+}
+
+/// Passes one notification from Studio to an AI app: to a running call of its, or to its connection. `false` when
+/// there was nowhere to send it (the call has ended, the connection is closed, AI access is off) or the connection
+/// has had as many as it takes for now. A notification is never a reply, so Studio does not send it again.
+#[tauri::command]
+pub async fn desktop_client_notify(
+    state: State<'_, Desktop>,
+    session: String,
+    call: Option<String>,
+    method: String,
+    params: Option<Value>,
+) -> Result<bool, BridgeError> {
+    let broker = state.broker.as_ref().ok_or(BridgeError::Transport)?;
+    match broker.client_notify(
+        &session,
+        call.as_deref(),
+        &method,
+        params.unwrap_or(Value::Null),
+    ) {
+        Ok(()) => Ok(true),
+        Err(BridgeError::UnknownCall | BridgeError::Busy | BridgeError::Disabled) => Ok(false),
+        Err(error) => Err(error),
     }
 }
 

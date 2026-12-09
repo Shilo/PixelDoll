@@ -14,6 +14,7 @@ import {
 	type FormQuestion,
 	type Notice,
 	type Question,
+	type RequestFacts,
 	type UrlQuestion
 } from '../studio/automation/callContext.ts';
 import { AgentError } from '../studio/automation/contract.ts';
@@ -25,8 +26,13 @@ export interface CallInput {
 	resume?: { continuation: string; answers: Record<string, ElicitAnswer> };
 	/** A question the companion is asking the client, which this call follows until it closes. */
 	watch?: string;
-	/** The tools this AI app lists, which the broker resolves from Settings, the launch argument and the app's name. */
-	profile?: 'full' | 'compact';
+	/** The tools this AI app lists, which the broker resolves from Settings, the launch argument and the app's name
+	 *  against the profiles this catalog defines. */
+	profile?: string;
+	/** The MCP protocol version this AI app speaks, for example `2025-06-18`. */
+	protocolVersion?: string;
+	/** What the AI app sent with this request besides its arguments. */
+	request?: RequestFacts;
 }
 
 export interface HostCall {
@@ -42,19 +48,15 @@ export type Reply =
 			inputRequired: {
 				continuation: string;
 				requests: Record<string, FormQuestion | UrlQuestion>;
-				/** The companion may watch this question (shells with agent-answer-routes). */
-				watch?: true;
+				/** The companion may watch this question. */
+				watch: true;
 			};
 	  }
 	/** A watch whose question the companion's own resume answered: nothing for the client. */
 	| { superseded: true };
 
-/** What the desktop shell supports, and how to read and reach the user for one AI app. */
+/** How to read and reach the user for one AI app. */
 export interface HostSupport {
-	/** The shell asks questions in the AI app (agent-elicitation). */
-	elicitation: boolean;
-	/** The shell watches questions, posts notifications and lists chat confirmation per AI app (agent-answer-routes). */
-	routes: boolean;
 	preferences(client: string): Promise<ClientPreferences>;
 	notify(notice: Notice): Promise<void>;
 }
@@ -122,11 +124,7 @@ export function fingerprint(name: string, args: unknown): string {
 	return JSON.stringify([name, canonical(args)]);
 }
 
-async function drive(
-	execution: Execution,
-	cancel: AbortSignal,
-	watchable: boolean
-): Promise<Reply> {
+async function drive(execution: Execution, cancel: AbortSignal): Promise<Reply> {
 	const stop = () => execution.controller.abort();
 	cancel.addEventListener('abort', stop, { once: true });
 	try {
@@ -138,11 +136,7 @@ async function drive(
 		const continuation = crypto.randomUUID();
 		parked.set(continuation, { execution, question: next.question });
 		return {
-			inputRequired: {
-				continuation,
-				requests: next.question.requests,
-				...(watchable && { watch: true as const })
-			}
+			inputRequired: { continuation, requests: next.question.requests, watch: true }
 		};
 	} finally {
 		cancel.removeEventListener('abort', stop);
@@ -181,7 +175,7 @@ async function watchQuestion(
 		entry.execution.controller.abort();
 		return refusal('The call was canceled.');
 	}
-	return drive(entry.execution, cancel, true);
+	return drive(entry.execution, cancel);
 }
 
 /** Replies to one IPC call: a new tool call, the resume of one parked on a question, or a watch of that question.
@@ -193,8 +187,8 @@ export function answerCall(
 	run: (signal: AbortSignal) => Promise<McpResult>,
 	host: HostSupport
 ): Promise<Reply> {
-	const input = host.elicitation ? call.input : undefined;
-	if (host.routes && input?.watch) return watchQuestion(call, input.watch, cancel);
+	const input = call.input;
+	if (input?.watch) return watchQuestion(call, input.watch, cancel);
 	const resume = input?.resume;
 	if (resume) {
 		const entry = parked.get(resume.continuation);
@@ -208,12 +202,12 @@ export function answerCall(
 			return Promise.resolve(refusal('Retry with the original arguments.'));
 		parked.delete(resume.continuation);
 		entry.question.answer(resume.answers, resume.continuation);
-		return drive(entry.execution, cancel, host.routes);
+		return drive(entry.execution, cancel);
 	}
 	const asks = !!input?.modes.length;
 	const client = input?.client;
-	// Chat confirmation and notifications need to know the AI app, and a shell that supports them.
-	const routes = host.routes && !!client;
+	// Chat confirmation and notifications need to know the AI app.
+	const routes = !!client;
 	const execution = new Execution(
 		call.session,
 		fingerprint(call.name, call.arguments),
@@ -232,7 +226,7 @@ export function answerCall(
 			return run(execution.controller.signal);
 		}
 	);
-	return drive(execution, cancel, host.routes);
+	return drive(execution, cancel);
 }
 
 /** Stops the parked calls of an ended connection (`session`), or of every connection, closing their prompts. */

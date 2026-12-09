@@ -24,7 +24,6 @@ const s = vi.hoisted(() => ({
 	keepBothCharacters: vi.fn(async (..._args: unknown[]) => true),
 	restoreVersion: vi.fn(async (..._args: unknown[]) => true),
 	desktop: false,
-	desktopSignIn: true,
 	reloadBlocker: undefined as Error | undefined,
 	signIn: { connected: true } as Record<string, unknown>,
 	connect: vi.fn(async (_provider: string) => {}),
@@ -79,7 +78,6 @@ vi.mock('../../src/lib/renderer.ts', async (original) => ({
 }));
 vi.mock('../../src/desktop/native.ts', async (original) => ({
 	...(await original<typeof import('../../src/desktop/native.ts')>()),
-	desktopSignInSupported: async () => s.desktopSignIn,
 	invoke: s.invoke
 }));
 vi.mock('../../src/studio/cloudSyncAttention.svelte.ts', () => ({
@@ -177,7 +175,6 @@ let stopPrompts = () => {};
 beforeEach(() => {
 	s.configured = true;
 	s.desktop = false;
-	s.desktopSignIn = true;
 	s.reloadBlocker = undefined;
 	s.signIn = { connected: true };
 	s.state = {
@@ -270,14 +267,6 @@ test('get_sync_status shows a team library and where Cloud Sync cannot be connec
 		expect.objectContaining({ tool: 'connect_cloud_sync' }),
 		expect.objectContaining({ tool: 'open_studio', args: { screen: 'cloud' } })
 	]);
-	// An older Desktop cannot take the sign-in back, so only Studio is offered.
-	s.desktop = true;
-	s.desktopSignIn = false;
-	const oldShell = await cloudTools.get_sync_status({}, signal());
-	expect(oldShell.data).not.toHaveProperty('canConnect');
-	expect(nextSteps('get_sync_status', {}, oldShell.data, () => true)).toEqual([
-		expect.objectContaining({ tool: 'open_studio', args: { screen: 'cloud' } })
-	]);
 	s.configured = false;
 	expect((await cloudTools.get_sync_status({}, signal())).data).toEqual({
 		available: false,
@@ -322,10 +311,7 @@ test('connect_cloud_sync refuses busy tabs, connected libraries and providers it
 	s.reloadBlocker = undefined;
 	await expect(call('dropbox')).rejects.toMatchObject({ code: 'unsupported' });
 	s.desktop = true;
-	s.desktopSignIn = false;
-	await expect(call()).rejects.toMatchObject({ code: 'unsupported' });
 	s.state = { provider: 'dropbox', status: 'reconnect', conflicts: 0 };
-	s.desktopSignIn = true;
 	await expect(call()).rejects.toMatchObject({ code: 'not_ready' });
 	expect(shown.shown).toHaveLength(0);
 	expect(s.connect).not.toHaveBeenCalled();
@@ -625,9 +611,5 @@ test('Cloud Sync changes are listed only where Cloud Sync can be connected', asy
 	expect(names()).not.toContain('resolve_sync_conflict');
 	expect(names()).not.toContain('apply_sync_revision');
 	s.configured = true;
-	// Desktop lists the sign-in only when its shell takes the sign-in back from the browser.
-	const desktop = (signIn: boolean) =>
-		listTools('desktop', false, false, false, false, signIn).map(({ name }) => name);
-	expect(desktop(false)).not.toContain('connect_cloud_sync');
-	expect(desktop(true)).toContain('connect_cloud_sync');
+	expect(listTools('desktop').map(({ name }) => name)).toContain('connect_cloud_sync');
 });

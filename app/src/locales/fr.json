@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Mettre en pause l’aperçu de la monture",
 		"mount": "Monture",
 		"mountNotSaved": "Le réglage de la monture a changé, mais ce navigateur n’a pas pu l’enregistrer.",
+		"stowNotSaved": "Ranger a changé, mais ce navigateur n’a pas pu l’enregistrer.",
 		"adjustSeat": "Ajuster l’assise",
 		"seatFacing": "Orientation de l’assise",
 		"seatNeedsCharacter": "Sélectionnez un personnage pour ajuster son assise.",
@@ -1170,7 +1171,7 @@
 			"other": "{n} problèmes"
 		},
 		"workspaceCopyPixelLabOff": "Copie de l’espace de travail · PixelLab désactivé",
-		"characterSelectionWASDOrArrowsSelectEnter": "Sélection du personnage. WASD ou les flèches pour choisir ; Entrée pour personnaliser ; F affiche la monture ; plus et moins pour zoomer.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Sélection du personnage. WASD ou les flèches pour choisir ; Entrée pour personnaliser ; F affiche la monture ; R range ; plus et moins pour zoomer.",
 		"previousCharacter": "Personnage précédent",
 		"nextCharacter": "Personnage suivant",
 		"noMatchingCharacters": "Aucun personnage correspondant",
@@ -1205,14 +1206,14 @@
 				"one": "{count} objet masqué : images manquantes pour {move}",
 				"other": "{count} objets masqués : images manquantes pour {move}"
 			},
-			"noMoveNothing": "Le mouvement {move} manque.",
+			"noMoveNothing": "Le mouvement {move} manque",
 			"noMoveStill": "{move} manque. {fallback} affiché.",
 			"noMovePlays": "{move} manque. Lecture de {fallback}.",
-			"noFramesNothing": "{move} manque d’images vers {direction}.",
+			"noFramesNothing": "{move} manque d’images vers {direction}",
 			"noFramesStill": "{move} manque d’images vers {direction}. {fallback} affiché.",
 			"noFramesPlays": "{move} manque d’images vers {direction}. Lecture de {fallback}.",
 			"noFramesFaces": "{move} manque d’images vers {direction}. Personnage tourné vers {fallback}.",
-			"undeclaredDirection": "Cette direction n’est pas déclarée pour le personnage",
+			"undeclaredDirection": "Direction non déclarée",
 			"hiddenItems": {
 				"one": "{count} objet masqué : images {move} / {direction} manquantes",
 				"other": "{count} objets masqués : images {move} / {direction} manquantes"
@@ -1223,8 +1224,7 @@
 			"legsUnavailable": "Masquage des jambes indisponible",
 			"mountViewMissing": "Monture masquée : pas de vue « {direction} »",
 			"mountHeight": "La monture exige un personnage de 8 à 256 px",
-			"hiddenWhileStowed": "Masqué une fois rengainé : {names}",
-			"takeOut": "Dégainer"
+			"hiddenWhileStowed": "Masqué une fois rengainé : {names}"
 		}
 	},
 	"zoomControls": {
@@ -4211,7 +4211,7 @@
 		"spaceKey": "Espace",
 		"jumpKeysSide": "Espace, W ou ↑",
 		"noAttack": "Aucune attaque définie",
-		"noAttackDirection": "{move} manque d’images vers {direction}.",
+		"noAttackDirection": "{move} manque d’images vers {direction}",
 		"hintTopDown": "Déplacez-vous avec WASD ou un clic maintenu",
 		"hintSide": "Déplacez-vous avec A/D ou un clic maintenu, sautez avec W",
 		"hintTouch": "Glissez pour vous déplacer",
@@ -4681,6 +4681,7 @@
 			"finishVariation": "Finaliser l’essai « {candidate} » dans l’emplacement {slot} de « {character} »",
 			"state": "Générer l’état « {state} » de « {character} »",
 			"stateFit": "Mesurer les articulations de l’état « {state} » de « {character} »",
+			"stow": "Dessiner l’aspect rengainé de « {item} » pour « {character} »",
 			"appearance": "Créer une copie modifiée de « {name} » pour « {character} »",
 			"enhance": "Améliorer un prompt avec PixelLab",
 			"paidOption": "{option} pour « {name} »"
@@ -4980,7 +4981,6 @@
 			"none": "Aucun nouveau personnage trouvé.",
 			"invalid": "Ces fichiers ne sont pas un dossier PixelDoll téléchargé."
 		},
-		"desktopUpdateNeeded": "Mettez à jour PixelDoll Desktop pour connecter Cloud Sync.",
 		"returnToDesktop": "Vous êtes connecté. Revenez dans PixelDoll Desktop pour terminer la connexion de Cloud Sync.",
 		"openDesktop": "Ouvrir PixelDoll"
 	}

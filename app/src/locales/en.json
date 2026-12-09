@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Pause mount preview",
 		"mount": "Mount",
 		"mountNotSaved": "Mount setting changed, but this browser could not save it.",
+		"stowNotSaved": "Stow changed, but this browser could not save it.",
 		"adjustSeat": "Adjust seat",
 		"seatFacing": "Seat direction",
 		"seatNeedsCharacter": "Select a character to adjust its seat.",
@@ -1170,7 +1171,7 @@
 			"other": "{n} problems"
 		},
 		"workspaceCopyPixelLabOff": "Workspace copy · PixelLab off",
-		"characterSelectionWASDOrArrowsSelectEnter": "Character selection. WASD or arrows select; Enter customizes; F shows the mount; plus and minus zoom.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Character selection. WASD or arrows select; Enter customizes; F shows the mount; R stows; plus and minus zoom.",
 		"previousCharacter": "Previous character",
 		"nextCharacter": "Next character",
 		"noMatchingCharacters": "No matching characters",
@@ -1205,14 +1206,14 @@
 				"one": "{count} item hidden: missing {move} frames",
 				"other": "{count} items hidden: missing {move} frames"
 			},
-			"noMoveNothing": "No {move} move.",
+			"noMoveNothing": "No {move} move",
 			"noMoveStill": "No {move} move. Showing {fallback}.",
 			"noMovePlays": "No {move} move. Playing {fallback}.",
-			"noFramesNothing": "No {direction} frames for {move}.",
+			"noFramesNothing": "No {direction} frames for {move}",
 			"noFramesStill": "No {direction} frames for {move}. Showing {fallback}.",
 			"noFramesPlays": "No {direction} frames for {move}. Playing {fallback}.",
 			"noFramesFaces": "No {direction} frames for {move}. Facing {fallback}.",
-			"undeclaredDirection": "This facing is not declared by the character",
+			"undeclaredDirection": "Facing not declared",
 			"hiddenItems": {
 				"one": "{count} item hidden: missing {move} / {direction} frames",
 				"other": "{count} items hidden: missing {move} / {direction} frames"
@@ -1223,8 +1224,7 @@
 			"legsUnavailable": "Leg hiding unavailable",
 			"mountViewMissing": "Mount hidden: no {direction} view",
 			"mountHeight": "Mount needs an 8–256 px tall character",
-			"hiddenWhileStowed": "Hidden while put away: {names}",
-			"takeOut": "Take out"
+			"hiddenWhileStowed": "Hidden while put away: {names}"
 		}
 	},
 	"zoomControls": {
@@ -4211,7 +4211,7 @@
 		"spaceKey": "Space",
 		"jumpKeysSide": "Space, W or ↑",
 		"noAttack": "No attack set",
-		"noAttackDirection": "No {direction} frames for {move}.",
+		"noAttackDirection": "No {direction} frames for {move}",
 		"hintTopDown": "WASD or hold click to move",
 		"hintSide": "A/D or hold click to move, W to jump",
 		"hintTouch": "Drag to move",
@@ -4681,6 +4681,7 @@
 			"finishVariation": "Finish the try-on look “{candidate}” in {slot} for “{character}”",
 			"state": "Generate the “{state}” State for “{character}”",
 			"stateFit": "Measure joints of the “{state}” State for “{character}”",
+			"stow": "Draw the sheathed look of “{item}” for “{character}”",
 			"appearance": "Make an edited copy of “{name}” for “{character}”",
 			"enhance": "Enhance a prompt with PixelLab",
 			"paidOption": "{option} for “{name}”"
@@ -4980,7 +4981,6 @@
 			"none": "No new characters were found.",
 			"invalid": "These files are not a downloaded PixelDoll folder."
 		},
-		"desktopUpdateNeeded": "Update PixelDoll Desktop to connect Cloud Sync.",
 		"returnToDesktop": "You signed in. Return to PixelDoll Desktop to finish connecting Cloud Sync.",
 		"openDesktop": "Open PixelDoll"
 	}

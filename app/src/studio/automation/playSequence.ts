@@ -50,6 +50,8 @@ export interface PlayShot {
 	layered: boolean;
 	fallback: string;
 	hidden: string[];
+	/** Held items Stow hides here: no stowed look, or one that cannot show in this frame. */
+	stowHidden: string[];
 	attack?: string;
 }
 
@@ -82,13 +84,15 @@ export function checkScript(steps: PlayScriptStep[], side: boolean) {
 	return total;
 }
 
-/** Runs the script and draws every `frameMs`. `play` and `scene` are Studio's own step and scene. */
+/** Runs the script and draws every `frameMs`. `play` and `scene` are Studio's own step and scene; `stowed` puts held
+ *  items away for the whole script, as Stow does in Play (an attack keeps them away). */
 export function runScript(
 	project: Project,
 	scene: PlayScene,
 	steps: PlayScriptStep[],
 	frameMs: number,
-	play = new PlayStep()
+	play = new PlayStep(),
+	stowed = false
 ): PlayShot[] {
 	const a = scene.availability,
 		bounds = previewBounds(project),
@@ -131,7 +135,7 @@ export function runScript(
 			]);
 			if (nextKey !== key) {
 				key = nextKey;
-				rendered = renderPresentation(a, scene.items, p, frame.cell, undefined, lower);
+				rendered = renderPresentation(a, scene.items, p, frame.cell, undefined, lower, stowed);
 				if (lower) play.rendered(rendered);
 			}
 			reference ??= frame.loco.direction ?? undefined;
@@ -173,6 +177,7 @@ export function runScript(
 				layered: !!lower && result.attackLayered === true,
 				fallback: swing ? play.attackFallback : '',
 				hidden: [...new Set(result.hiddenItems.map((item) => item.variantOf ?? item.id))],
+				stowHidden: [...new Set((result.stowHidden ?? []).map((item) => item.id))],
 				...(frame.attack &&
 					!('sequence' in frame.attack) && {
 						attack:
@@ -213,6 +218,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		throw new AgentError('imageIndex pages frames: leave it out for a GIF.');
 	const side = args.mode === 'side',
 		mounted = args.mounted === true,
+		stowed = args.stowed === true,
 		steps = args.steps as PlayScriptStep[],
 		fps = Number(args.fps ?? 12),
 		scale = Number(args.scale ?? (gif ? 2 : 4));
@@ -228,8 +234,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		args,
 		{ tool: 'render_play_sequence', ...args, delivery: undefined, requestId: undefined },
 		signal,
-		clientName,
-		true
+		clientName
 	);
 	const scope: Record<string, Json> = {
 		characterId: String(args.characterId),
@@ -261,7 +266,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		facing: c.open ? ui.dir : undefined
 	};
 	checkAbort(signal);
-	const shots = runScript(project, scene, steps, frameMs);
+	const shots = runScript(project, scene, steps, frameMs, undefined, stowed);
 	const images = stage(shots);
 	const summary = steps.map((step, i) => {
 		const own = shots.filter((shot) => shot.step === i);
@@ -276,18 +281,20 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 				drawnWhole: unique(attacking.map((shot) => shot.fallback).filter(Boolean))
 			}),
 			hiddenItems: unique(own.flatMap((shot) => shot.hidden)),
+			...(stowed && { stowHidden: unique(own.flatMap((shot) => shot.stowHidden)) }),
 			problems: unique(own.flatMap((shot) => (shot.attack ? [shot.attack] : [])))
 		} as Json;
 	});
 	const facts = {
 		...scope,
 		mounted,
+		...(stowed && { stowed: true }),
 		fps,
 		frames: shots.length,
 		durationMs: total,
 		outfit: c.outfit as Json,
 		steps: summary,
-		note: 'Frames show the character in place on one ground line; a jump lifts it. hiddenItems are worn items with no art for what was shown.'
+		note: `Frames show the character in place on one ground line; a jump lifts it. hiddenItems are worn items with no art for what was shown.${stowed ? ' stowHidden are held items with no stowed look to show there.' : ''}`
 	};
 	if (to) {
 		checkAbort(signal);
@@ -319,7 +326,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 	const pages = planEvidence(
 		[
 			{
-				label: `${project.manifest.name}: ${side ? 'side-scroller' : 'top-down'}${mounted ? ', mounted' : ''}`,
+				label: `${project.manifest.name}: ${side ? 'side-scroller' : 'top-down'}${mounted ? ', mounted' : ''}${stowed ? ', stowed' : ''}`,
 				kind: 'frames',
 				axes: { rows: 'step', columns: 'frame' },
 				columns: Array.from({ length: perRow }, (_, i) => String(i)),

@@ -39,8 +39,11 @@ export function invoke<T>(
 	return options ? bridge.invoke<T>(command, args, options) : bridge.invoke<T>(command, args);
 }
 
-const MIN_RENDERER_ABI = 3;
-const MAX_RENDERER_ABI = 3;
+// The registration this site sends: the object of tools, instructions, profiles and what Studio serves besides tools.
+// A shell whose range excludes it is refused. New behavior goes through fields the shell passes on and through
+// renderer features, so this number changes only when the shell itself must.
+const MIN_RENDERER_ABI = 1;
+const MAX_RENDERER_ABI = 1;
 
 export interface DesktopRendererBuild {
 	brokerAvailable?: boolean;
@@ -48,6 +51,8 @@ export interface DesktopRendererBuild {
 	rendererAbiMin?: number;
 	rendererAbiMax?: number;
 	rendererGeneration?: string;
+	/** What the shell can do beyond renderer ABI 1. Empty in the first release; check it before using anything a
+	 *  later shell adds. */
 	rendererFeatures?: string[];
 }
 
@@ -86,33 +91,10 @@ export async function checkDesktopRendererAbi() {
 		throw new IncompatibleDesktopRenderer(
 			'This PixelDoll desktop shell is incompatible with the Studio tool dispatcher.'
 		);
-	return {
-		abi,
-		rendererGeneration: build.rendererGeneration,
-		agentImportFolder: build.rendererFeatures?.includes('agent-import-folder') === true,
-		agentExportFolder: build.rendererFeatures?.includes('agent-export-folder') === true,
-		agentExportReplay: build.rendererFeatures?.includes('agent-export-replay') === true,
-		agentBackupFolder: build.rendererFeatures?.includes('agent-backup-folder') === true,
-		signIn: build.rendererFeatures?.includes(DESKTOP_SIGN_IN) === true,
-		/** The shell's companion and broker ask questions in the AI app (IPC revision 4). */
-		agentElicitation: build.rendererFeatures?.includes('agent-elicitation') === true,
-		/** The shell serves one-time pages on 127.0.0.1 that an AI app opens for the user: the PixelLab key page and
-		 *  the Cloud Sync sign-in launcher. */
-		agentKeyPage: build.rendererFeatures?.includes('agent-key-page') === true,
-		/** The shell watches those questions, posts notifications and lists confirm_request per AI app (IPC revision 5). */
-		agentAnswerRoutes: build.rendererFeatures?.includes('agent-answer-routes') === true,
-		liveToolCatalog: build.rendererFeatures?.includes('live-tool-catalog') === true
-	};
+	return { abi, rendererGeneration: build.rendererGeneration };
 }
 
-/** Whether the shell takes Cloud Sync sign-ins back from the system browser through pixeldoll://oauth. */
-export async function desktopSignInSupported() {
-	const build = await invoke<DesktopRendererBuild>('desktop_build');
-	return build.rendererFeatures?.includes(DESKTOP_SIGN_IN) === true;
-}
-
-/** The shell feature and event for a Cloud Sync sign-in that came back through pixeldoll://oauth. */
-export const DESKTOP_SIGN_IN = 'oauth-deep-link';
+/** The shell's event for a Cloud Sync sign-in that came back through pixeldoll://oauth. */
 export const DESKTOP_SIGN_IN_EVENT = 'pixeldoll-oauth-callback';
 
 export function listenDesktop<T>(event: string, handle: (payload: T) => void) {

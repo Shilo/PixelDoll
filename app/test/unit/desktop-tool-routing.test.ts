@@ -4,17 +4,26 @@ import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import { listTools } from '../../src/studio/automation/toolCatalog.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
-const { handlers, activity, paidHandler, exportToDestination, exportMove } = vi.hoisted(() => ({
-	handlers: {
-		export_character: vi.fn(),
-		open_character: vi.fn(),
-		save_outfit: vi.fn(),
-		wear_items: vi.fn()
-	},
-	activity: vi.fn(),
-	paidHandler: vi.fn(),
-	exportToDestination: vi.fn(),
-	exportMove: vi.fn()
+const { handlers, activity, paidHandler, exportToDestination, exportMove, mode } = vi.hoisted(
+	() => ({
+		handlers: {
+			export_character: vi.fn(),
+			open_character: vi.fn(),
+			save_outfit: vi.fn(),
+			wear_items: vi.fn()
+		},
+		activity: vi.fn(),
+		paidHandler: vi.fn(),
+		exportToDestination: vi.fn(),
+		exportMove: vi.fn(),
+		mode: { workspaceCopy: false }
+	})
+);
+vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/workspace-mode.ts')>()),
+	get workspaceCopy() {
+		return mode.workspaceCopy;
+	}
 }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({ freeTools: handlers }));
 vi.mock('../../src/studio/automation/artifactTools.ts', () => ({
@@ -36,6 +45,7 @@ function deferred<T>() {
 }
 
 afterEach(() => {
+	mode.workspaceCopy = false;
 	vi.resetAllMocks();
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
@@ -59,35 +69,37 @@ test('waits for Desktop edits before updating and leaves read-only calls cancela
 	await read;
 });
 
-test('an export without a delivery saves to the approved folder only when this connection has one', async () => {
+test('an export without a delivery saves to the approved folder, which a workspace copy lacks', async () => {
 	const { signal } = new AbortController();
 	exportToDestination.mockResolvedValue({ data: 'folder' });
 	handlers.export_character.mockResolvedValue({ data: 'download' });
 	const args = { characterId: 'saved', engine: 'unity' };
-	await callTool('export_character', args, signal, undefined, undefined, 'desktop', true);
+	await callTool('export_character', args, signal, undefined, undefined, 'desktop');
 	expect(exportToDestination.mock.calls[0][0]).toEqual({ ...args, delivery: 'folder' });
-	await callTool('export_character', args, signal, undefined, undefined, 'desktop', false);
+	mode.workspaceCopy = true;
+	await callTool('export_character', args, signal, undefined, undefined, 'desktop');
 	expect(handlers.export_character.mock.calls[0][0]).toEqual(args);
+	mode.workspaceCopy = false;
 	await callTool(
 		'export_character',
 		{ ...args, delivery: 'download' },
 		signal,
 		undefined,
 		undefined,
-		'desktop',
-		true
+		'desktop'
 	);
 	expect(handlers.export_character.mock.calls[1][0]).toEqual({ ...args, delivery: 'download' });
 });
 
-test('an item, Move or Share save without a delivery uses the folder when listed, else the picker', async () => {
+test('an item, Move or Share save without a delivery uses the folder, or the picker in a workspace copy', async () => {
 	const { signal } = new AbortController();
 	exportMove.mockResolvedValue({ data: { result: 'saved' } });
 	const args = { characterId: 'saved', clipId: 'walk' };
-	await callTool('export_move', args, signal, 'session', undefined, 'desktop', true);
+	await callTool('export_move', args, signal, 'session', undefined, 'desktop');
 	expect(exportMove.mock.calls[0][0]).toEqual({ ...args, delivery: 'folder' });
 	// A picker call is known to wait for the user, so it answers through the pending-interaction path.
-	await callTool('export_move', args, signal, 'session', undefined, 'desktop', false);
+	mode.workspaceCopy = true;
+	await callTool('export_move', args, signal, 'session', undefined, 'desktop');
 	expect(exportMove.mock.calls[1][0]).toEqual({ ...args, delivery: 'picker' });
 });
 

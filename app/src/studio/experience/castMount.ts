@@ -1,5 +1,6 @@
-// The selection cast's test mount: each character rides it as on stage while Show mount is on (Mount settings). Kept
-// apart from thumbnails.svelte.ts so plain thumbnails do not depend on the Studio's presentation state.
+// The selection cast's test mount and Stow: each character rides the mount as on stage while Show mount is on (Mount
+// settings, F) and puts held items away while Stow is on (R). Kept apart from thumbnails.svelte.ts so plain thumbnails
+// do not depend on the Studio's presentation state.
 import { makeImg, type Img } from '../../lib/image/png.ts';
 import { over } from '../../lib/compose/compose.ts';
 import { stableStringify } from '../../lib/image/hash.ts';
@@ -13,6 +14,7 @@ import { mountedLayers, placeRider, type MountView } from './mounts.ts';
 import {
 	advancePlayback,
 	buildPresentation,
+	holdsItem,
 	renderPresentation,
 	resolveLive,
 	type RenderedPresentation
@@ -20,17 +22,22 @@ import {
 import { activeRiderPose, legsKept } from './riderPose.ts';
 import { currentLiveClips } from './liveViews.ts';
 import { experience } from './state.svelte.ts';
-import { stills, type CharacterStill, type MountedVariant } from './thumbnails.svelte.ts';
+import {
+	characterStill,
+	stills,
+	type CharacterStill,
+	type CastVariant
+} from './thumbnails.svelte.ts';
 
-/** The mount settings a character's cast still rides with, or '' while the mount is hidden. */
-export function mountKey(id: string) {
-	return experience.testMount
-		? JSON.stringify([
-				experience.mountLegs,
-				experience.ridingPoses[id] ?? '',
-				experience.liveRoles[id]?.idle ?? ''
-			])
-		: '';
+/** The settings a character's cast still is drawn with beyond the plain still: the mount's while it shows, and Stow; ''
+ *  while neither is on. */
+export function castKey(id: string) {
+	const mount = experience.testMount && [
+		experience.mountLegs,
+		experience.ridingPoses[id] ?? '',
+		experience.liveRoles[id]?.idle ?? ''
+	];
+	return mount || experience.stowed ? JSON.stringify([mount, experience.stowed]) : '';
 }
 
 const mountedRenders = new WeakMap<
@@ -45,7 +52,11 @@ export function mountedRider(
 	id: string,
 	project: Project,
 	items: Preset['items'],
-	{ bodyFitting, facing }: { bodyFitting?: BodyFitting; facing?: DirectionName } = {}
+	{
+		bodyFitting,
+		facing,
+		stowed = false
+	}: { bodyFitting?: BodyFitting; facing?: DirectionName; stowed?: boolean } = {}
 ):
 	| { image: Img; ground: { x: number; y: number }; clip: string; direction: DirectionName }
 	| string
@@ -63,7 +74,7 @@ export function mountedRider(
 	if (place && !place.view) return place.failure.reason;
 	if (!place?.view || !p.clip || !p.direction) return null;
 	const cell = advancePlayback(p, undefined, 0).cell;
-	const result = renderPresentation(assets, items, p, cell);
+	const result = renderPresentation(assets, items, p, cell, undefined, undefined, stowed);
 	if (!result.image) return null;
 	return {
 		...rideImage(project, place, result, result.image, p.clip, p.direction, 0),
@@ -118,10 +129,10 @@ export function mountedStill(
 	revision = 0,
 	bodyFitting?: BodyFitting
 ): CharacterStill | null {
-	const cacheKey = stableStringify([revision, items, mountKey(id)]);
+	const cacheKey = stableStringify([revision, items, castKey(id)]);
 	const cached = mountedRenders.get(project);
 	if (cached?.key === cacheKey && cached.bodyFitting === bodyFitting) return cached.still;
-	const rider = mountedRider(id, project, items, { bodyFitting });
+	const rider = mountedRider(id, project, items, { bodyFitting, stowed: experience.stowed });
 	let still: CharacterStill | null = null;
 	if (rider && typeof rider !== 'string') {
 		const { image, ground } = rider;
@@ -143,11 +154,33 @@ export function mountedStill(
 	return still;
 }
 
-/** What the selection cast shows: the mounted still while the mount shows and it is drawn, else the plain one. */
+/** The cast's variant for castKey's settings: mounted while the mount shows and can carry the character, stowed while
+ *  Stow is on and it holds an item (on the mount too); null where it looks plain. */
+export function castVariant(
+	id: string,
+	project: Project,
+	items: Preset['items'],
+	revision = 0,
+	bodyFitting?: BodyFitting
+): Omit<NonNullable<CastVariant['cast']>, 'key'> {
+	const stowed = experience.stowed && holdsItem(project.manifest, items);
+	const mounted = experience.testMount && mountedStill(id, project, items, revision, bodyFitting);
+	if (mounted) return { still: mounted, mounted: true, stowed };
+	return stowed
+		? { still: characterStill(project, items, revision, bodyFitting, true), stowed }
+		: { still: null };
+}
+
+/** The cast's variant drawn with the settings now, if any. */
+export function castLook(id: string, entry: CastVariant | undefined = stills.get(id)) {
+	const key = castKey(id);
+	return key && entry?.cast?.key === key && entry.cast.still ? entry.cast : undefined;
+}
+
+/** What the selection cast shows: its variant while the mount shows or Stow is on and it is drawn, else the plain one. */
 export function castStill(
 	id: string,
-	entry: (CharacterStill & MountedVariant) | undefined = stills.get(id)
+	entry: (CharacterStill & CastVariant) | undefined = stills.get(id)
 ): CharacterStill | undefined {
-	const key = mountKey(id);
-	return (key && entry?.mount?.key === key && entry.mount.still) || entry;
+	return castLook(id, entry)?.still ?? entry;
 }

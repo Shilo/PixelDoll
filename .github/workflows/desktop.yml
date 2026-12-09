@@ -3,7 +3,7 @@ name: Desktop verification
 on:
   push:
     branches: ["**"]
-    paths: [desktop/**, app/src/studio/automation/instructions.md, .github/workflows/desktop.yml]
+    paths: [desktop/**, .github/workflows/desktop.yml]
   pull_request:
     # Shared Studio code runs in the packaged webview, so verify app changes at the PR boundary.
     paths: [app/**, desktop/**, .github/workflows/desktop.yml]
@@ -43,16 +43,19 @@ jobs:
         working-directory: desktop
       - run: cargo test --locked --manifest-path desktop/mcp/Cargo.toml
       - run: cargo test --locked --manifest-path desktop/registration/Cargo.toml
+      - name: Keep the site's tool names out of the shell
+        run: npx vitest run test/unit/desktop-shell-names.test.ts
+        working-directory: app
       - name: Build isolated desktop pair
         run: npm run build:isolated -- --no-bundle
         working-directory: desktop
-      - name: Test native folder grants and ZIP filesystem operations
+      - name: Test the shell
         shell: pwsh
         working-directory: desktop
         run: |
           $env:TAURI_CONFIG = Get-Content -Raw 'src-tauri/tauri.isolated.conf.json'
           $env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'target/shell-isolated'
-          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features test-isolation agent_
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features test-isolation
       - name: Build hosted Studio fixture
         run: npm run build:pages
         working-directory: app
@@ -111,9 +114,9 @@ jobs:
           dpkg-deb --extract "$package" "$extracted"
           test -x "$extracted/usr/bin/pixeldoll"
           test -x "$extracted/usr/bin/pixeldoll-mcp"
-      - name: Test native folder grants and ZIP filesystem operations
+      - name: Test the shell
         working-directory: desktop
         run: |
           export TAURI_CONFIG="$(cat src-tauri/tauri.isolated.conf.json)"
           export CARGO_TARGET_DIR="$PWD/target/shell-isolated"
-          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features test-isolation agent_
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features test-isolation

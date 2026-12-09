@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { extname, isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
 	accessOff, answerBudget, answering, approvalQuestion, budgetDialog, characterUrl, childTimeout, clickBudget, data, errorMatching,
@@ -36,15 +38,17 @@ async function expectInterruption(call) {
 	if (outcome.error) assert.match(outcome.error.message, /disconnected during the call/i);
 	else errorMatching(outcome.result, /disconnected during the call/i);
 }
-async function nextHostedRelease(dist) {
+/** A second hosted release derived from the build in `dist`, `step` patch versions later. `patch(path, source)`
+ *  rewrites a text file of the release before its hash is taken, to stand in for a site change. */
+async function nextHostedRelease(dist, { step = 1, patch } = {}) {
 	const [metadata, worker] = await Promise.all([
 		readFile(join(dist, 'release.json'), 'utf8'),
 		readFile(join(dist, 'sw.js'), 'utf8')
 	]);
 	const current = JSON.parse(metadata);
 	assert.match(current.version, /^\d+\.\d+\.\d+$/);
-	const [major, minor, patch] = current.version.split('.').map(Number);
-	const next = { ...current, build: randomUUID(), version: `${major}.${minor}.${patch + 1}` };
+	const [major, minor, patchVersion] = current.version.split('.').map(Number);
+	const next = { ...current, build: randomUUID(), version: `${major}.${minor}.${patchVersion + step}` };
 	const filesLine = /^const FILES = (.*);$/m;
 	const desktopLine = /^const DESKTOP_FILES = (.*);$/m;
 	const precache = JSON.parse(worker.match(filesLine)?.[1] ?? 'null');
@@ -69,7 +73,7 @@ async function nextHostedRelease(dist) {
 				.replaceAll(current.build, next.build)
 				.replaceAll(JSON.stringify(current.version), JSON.stringify(next.version))
 				.replace(assetNames, (name) => renamed.get(name));
-			bytes = Buffer.from(source);
+			bytes = Buffer.from(patch?.(path, source) ?? source);
 		}
 		files.set(target, bytes);
 		return {
@@ -356,10 +360,10 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 	const build = await studio.invoke('desktop_build');
 	assert.deepEqual(
 		{ rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
-		{ rendererAbiMin: 3, rendererAbiMax: 3 }
+		{ rendererAbiMin: 1, rendererAbiMax: 1 }
 	);
-	for (const feature of ['reload-fence', 'spending-policy', 'hosted-ai-settings', 'native-locale'])
-		assert(build.rendererFeatures.includes(feature), feature);
+	// The first release lists no feature beyond renderer ABI 1.
+	assert.deepEqual(build.rendererFeatures, []);
 	await assert.rejects(studio.invoke('desktop_set_locale', { locale: 'invalid' }), /invalid/);
 	await studio.invoke('desktop_set_locale', { locale: 'en' });
 	assert.equal(await studio.invoke('desktop_enabled'), false);
@@ -503,6 +507,334 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 	assert.deepEqual(cachedCatalog.tools, catalog.tools);
 });
 
+/** A raw JSON-RPC client on a protocol before 2026-07-28, so the test reads each message exactly as the companion
+ *  wrote it, including notifications and fields the SDK would drop. */
+async function connectRaw(t, f, protocolVersion, name) {
+	const child = spawn(f.launcher, [], {
+		cwd: f.root, env: { ...getDefaultEnvironment(), ...f.env }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true
+	});
+	await once(child, 'spawn');
+	const messages = [];
+	let buffer = '';
+	let nextId = 0;
+	child.stdout.setEncoding('utf8');
+	child.stdout.on('data', (chunk) => {
+		buffer += chunk;
+		for (let end; (end = buffer.indexOf('\n')) >= 0; ) {
+			const line = buffer.slice(0, end).trim();
+			buffer = buffer.slice(end + 1);
+			if (line) messages.push(JSON.parse(line));
+		}
+	});
+	child.stderr.resume();
+	const close = async () => {
+		if (child.exitCode !== null || child.signalCode !== null) return;
+		const exited = once(child, 'exit');
+		child.stdin.end();
+		const timer = setTimeout(() => child.kill(), 2000);
+		await exited;
+		clearTimeout(timer);
+	};
+	t.after(close);
+	const send = (message) => child.stdin.write(JSON.stringify(message) + '\n');
+	/** The whole JSON-RPC reply, `result` or `error`. */
+	const request = async (method, params = {}) => {
+		const id = ++nextId;
+		send({ jsonrpc: '2.0', id, method, params });
+		return until(`${name}: ${method}`, () => messages.find((message) => message.id === id && !message.method), childTimeout);
+	};
+	const initialized = await request('initialize', {
+		protocolVersion, capabilities: {}, clientInfo: { name, version: '1.0.0' }
+	});
+	assert(initialized.result, JSON.stringify(initialized));
+	assert.equal(initialized.result.protocolVersion, protocolVersion);
+	send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+	const notified = (method) => messages.filter((message) => message.method === method && message.id === undefined).length;
+	/** Stops reading the companion's output for `ms`, like an AI app that is busy. */
+	const stall = (ms) => {
+		child.stdout.pause();
+		setTimeout(() => child.stdout.resume(), ms);
+	};
+	return { initialize: initialized.result, messages, request, notified, stall, close };
+}
+
+test('a site deploy re-delivers the instructions, tools and methods to the installed shell', {
+	skip: !windows || !process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST,
+	timeout: 300_000
+}, async (t) => {
+	const dist = process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST;
+	assert(isAbsolute(dist));
+	const original = await readFile(join(dist, 'assets', (await readdir(join(dist, 'assets')))
+		.find((name) => /^instructions-[\w-]+\.js$/.test(name))), 'utf8');
+	const lead = 'PixelDoll dresses, animates and exports pixel-art game characters as layered sprites.';
+	assert(original.includes(lead), 'The site instructions open with their usual first sentence.');
+	const marker = (release) => `Release ${release} of the site instructions.`;
+	const asset = (path, prefix) => path.startsWith(`assets/${prefix}-`) && path.endsWith('.js');
+	const replaceOnce = (source, from, to, label) => {
+		assert.equal(source.split(from).length, 2, `The built ${label} has exactly one anchor to patch.`);
+		return source.replace(from, () => to);
+	};
+	// Release B: new instructions, a tool field this binary has no name for, one malformed tool and a prompts method.
+	const releaseB = await nextHostedRelease(dist, {
+		patch(path, source) {
+			if (asset(path, 'instructions')) return replaceOnce(source, lead, `${marker('B')} ${lead}`, 'instructions');
+			if (asset(path, 'catalog')) {
+				source = replaceOnce(source, '"name":"list_characters","title":"List characters",',
+					'"name":"list_characters","title":"List characters","fieldFromNextYear":{"kept":[1,"two"]},', 'tool catalog');
+				const undo = /("name":"undo"[^]*?"inputSchema":\{"type":)"object"/;
+				assert.match(source, undo);
+				return source.replace(undo, '$1"array"');
+			}
+			if (asset(path, 'serverMethods')) {
+				// The two empty objects are SERVER_CAPABILITIES and SERVER_METHODS, under whatever names the minifier chose.
+				const empty = /\b([\w$]+)=\{\},([\w$]+)=\{\}/g;
+				assert.equal(source.match(empty)?.length, 1, 'The built server methods have exactly one anchor to patch.');
+				return source.replace(empty, (_, capabilities, methods) =>
+					// The handler also tells the AI app of progress and a log line before it replies, and returns what it
+					// learned of the request.
+					`${capabilities}={prompts:{listChanged:!0}},${methods}={"prompts/list":async(_p,c)=>({sent:[` +
+					'await c.notify("notifications/progress",{progress:1,message:"from Studio",progressToken:"forged"}),' +
+					'await c.notify("notifications/message",{level:"info",data:"from Studio"})],' +
+					'token:c.request?.meta?.progressToken??null,session:c.session,later:_p?.fieldFromNextYear??null,' +
+					// Asked to, it sends more than the AI app's pipe holds, to show a slow reader loses no reply.
+					'flooded:c.request?.meta?.["pixeldoll.test/flood"]?await(async()=>{let n=0;for(let i=0;i<14;i++)n+=await c.notify(' +
+					'"notifications/message",{level:"debug",data:"x".repeat(15e3)});return n})():0,' +
+					'prompts:[{name:"release-b-prompt",description:`asked on ${c.protocolVersion}`}]})}');
+			}
+		}
+	});
+	// Release C, two versions after A: other instructions and no prompts method, so the site takes it back.
+	const releaseC = await nextHostedRelease(dist, {
+		step: 2,
+		patch(path, source) {
+			if (asset(path, 'instructions')) return replaceOnce(source, lead, `${marker('C')} ${lead}`, 'instructions');
+		}
+	});
+
+	let online = true;
+	let deployment;
+	const types = new Map([
+		['.html', 'text/html'], ['.js', 'text/javascript'], ['.css', 'text/css'],
+		['.json', 'application/json'], ['.webmanifest', 'application/manifest+json']
+	]);
+	const server = createHttpServer(async (request, response) => {
+		if (!online) return response.destroy();
+		try {
+			const path = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
+			const name = path.slice(1) || 'index.html';
+			const file = join(dist, name);
+			const scoped = relative(dist, file);
+			if (scoped.startsWith('..') || isAbsolute(scoped)) return response.writeHead(404).end();
+			const bytes = deployment?.files.get(name) ?? await readFile(file);
+			response.writeHead(200, {
+				'Content-Type': types.get(extname(file)) ?? 'application/octet-stream',
+				'Cache-Control': 'no-store'
+			}).end(bytes);
+		} catch (error) {
+			if (error.code !== 'ENOENT') t.diagnostic(String(error));
+			response.writeHead(404).end();
+		}
+	});
+	const url = `http://127.0.0.1:${await listen(server)}/`;
+	t.after(() => {
+		server.close();
+		server.closeAllConnections();
+	});
+
+	const f = await fixture(t, url);
+	const stored = (name) => readFile(join(f.root, 'mcp', name), 'utf8').catch((error) => {
+		if (error.code === 'ENOENT') return undefined;
+		throw error;
+	});
+	const storedServer = async () => JSON.parse((await stored('server.json')) ?? '{}');
+	await f.openApp();
+	const studio = await f.attach(url);
+	const studioMounted = 'Boolean(document.querySelector("#app")?.children.length && !document.querySelector("#startup-message"))';
+	await until('hosted Studio release A', () => studio.evaluate(studioMounted));
+	await studio.invoke('desktop_set_enabled', { enabled: true });
+	await until('release A instructions in the shell cache', async () =>
+		(await stored('instructions.md'))?.startsWith(lead));
+	assert.equal((await storedServer()).methods, undefined, 'Release A serves only tools.');
+	await until('the hosted worker', () => studio.evaluate(
+		'navigator.serviceWorker.getRegistration().then((entry) => Boolean(entry?.active))'
+	));
+	await studio.send('Page.reload');
+	await until('hosted worker control', () => studio.evaluate('Boolean(navigator.serviceWorker.controller)'));
+	await until('hosted Studio after the reload', () => studio.evaluate(studioMounted));
+
+	const legacy = await connectRaw(t, f, '2025-06-18', 'Legacy raw client');
+	assert(legacy.initialize.instructions.startsWith(lead), 'The handshake returns the instructions release A cached.');
+	assert.equal(legacy.initialize.capabilities.prompts, undefined);
+	const listA = (await legacy.request('tools/list')).result.tools;
+	const names = listA.map(({ name }) => name);
+	assert(names.includes('undo') && names.includes('list_characters'));
+	const modern = await f.connectModern('Listening modern client', {});
+	assert.deepEqual((await modern.request('tools/list', {})).tools.map(({ name }) => name), names);
+	const listenId = modern.lines.length;
+	void modern.request('subscriptions/listen', { notifications: { toolsListChanged: true } }, 240_000).catch(() => {});
+	const modernNotices = () => modern.lines.slice(listenId).map((line) => JSON.parse(line))
+		.filter(({ method, id }) => method === 'notifications/tools/list_changed' && id === undefined).length;
+	assert.equal(data(await runTool(await f.connect('Free call before the deploy'), 'list_characters')).characters.length > 0, true);
+
+	// Trusted input closes the startup update opportunity, so each deploy waits for its notice to be clicked.
+	const shift = { key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 };
+	await studio.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...shift });
+	await studio.send('Input.dispatchKeyEvent', { type: 'keyUp', ...shift });
+	async function deploy(release) {
+		deployment = release;
+		await studio.evaluate("window.dispatchEvent(new Event('online'))");
+		const button = `(() => {
+			const notice = [...document.querySelectorAll('.bu-toast')].find((element) =>
+				element.querySelector('strong')?.textContent === ${JSON.stringify(`Update to v${release.version}`)});
+			const button = notice?.querySelector('.bu-notice-activate');
+			return button?.getClientRects().length && !button.disabled ? button : null;
+		})()`;
+		await until(`the update notice for v${release.version}`, () => studio.evaluate(`Boolean(${button})`), 35_000);
+		await studio.evaluate(`${button}.click()`);
+		await until(`hosted Studio v${release.version}`, async () => {
+			try {
+				return await studio.evaluate(`Boolean(document.querySelector('script[type="module"][src*="${release.build}"]')
+					&& ${studioMounted} && navigator.serviceWorker.controller)`);
+			} catch (error) {
+				if (/Cannot find context|Execution context was destroyed|Inspected target navigated/i.test(error.message)) return false;
+				throw error;
+			}
+		}, 30_000);
+	}
+
+	const legacyNotices = legacy.notified('notifications/tools/list_changed');
+	await deploy(releaseB);
+	await until('release B instructions in the shell cache', async () =>
+		(await stored('instructions.md'))?.startsWith(marker('B')));
+	t.diagnostic('The deploy re-delivered the instructions and the shell cached them.');
+	assert.deepEqual(await storedServer(), {
+		capabilities: { prompts: { listChanged: true } }, methods: ['prompts/list']
+	});
+	await until('the legacy client to hear of the changed list',
+		() => legacy.notified('notifications/tools/list_changed') > legacyNotices);
+	await until('the listening 2026-07-28 client to hear of the changed list', () => modernNotices() > 0);
+	t.diagnostic('A 2025-06-18 client and a 2026-07-28 subscription both heard of the changed tool list.');
+
+	const listB = (await legacy.request('tools/list')).result.tools;
+	assert.deepEqual(listB.map(({ name }) => name), names.filter((name) => name !== 'undo'),
+		'The malformed tool costs only itself.');
+	assert.deepEqual(listB.find(({ name }) => name === 'list_characters').fieldFromNextYear, { kept: [1, 'two'] },
+		'A field this binary has no name for reaches the client unchanged.');
+	assert.deepEqual((await modern.request('tools/list', {})).tools.find(({ name }) => name === 'list_characters')
+		.fieldFromNextYear, { kept: [1, 'two'] });
+	// The method arrived with the deploy, so the connection that is already open can use it.
+	const promptsOpen = await until('prompts/list on the open connection', async () => {
+		const reply = await legacy.request('prompts/list');
+		return reply.result ?? (reply.error?.code === -32601 ? false : assert.fail(JSON.stringify(reply)));
+	}, 10_000);
+	assert.deepEqual(promptsOpen.prompts, [{ name: 'release-b-prompt', description: 'asked on 2025-06-18' }]);
+
+	// Studio's notifications for a request reach the AI app ahead of the reply. Progress goes only to a request that
+	// asked for it, under the client's own token.
+	const noticed = (all, from) => all.slice(from)
+		.filter(({ method }) => method === 'notifications/progress' || method === 'notifications/message')
+		.map(({ method, params }) => [method, params]);
+	const log = ['notifications/message', { level: 'info', data: 'from Studio' }];
+	// Only the one request Studio answered reached the page: the shell refused the earlier tries itself.
+	assert.deepEqual(noticed(legacy.messages, 0), [log], 'The request asked for no progress, so only the log line came.');
+	const legacyFrom = legacy.messages.length;
+	const asked = (await legacy.request('prompts/list', { _meta: { progressToken: 'legacy-token' } })).result;
+	assert.deepEqual([asked.sent, asked.token], [[true, true], 'legacy-token']);
+	assert.deepEqual(noticed(legacy.messages, legacyFrom), [
+		['notifications/progress', { progress: 1, message: 'from Studio', progressToken: 'legacy-token' }], log
+	]);
+	const position = (found) => legacy.messages.findIndex(found);
+	assert(position(({ result }) => result?.token === 'legacy-token') >
+		position(({ params }) => params?.progressToken === 'legacy-token'), 'The reply came after its notifications.');
+	const modernFrom = modern.lines.length;
+	const modernAsked = await modern.request('prompts/list', { _meta: { progressToken: 7 } });
+	assert.deepEqual([modernAsked.sent, modernAsked.token], [[true, true], 7]);
+	const modernHeard = modern.lines.slice(modernFrom).map((line) => JSON.parse(line)).filter(({ id }) => id === undefined);
+	assert.deepEqual(noticed(modernHeard, 0), [
+		['notifications/progress', { progress: 1, message: 'from Studio', progressToken: 7 }], log
+	]);
+	// Outside a call: a client on an earlier protocol hears it at once, a 2026-07-28 client does not, and nothing goes
+	// to a connection that is not open or under a name the shell sends itself.
+	const later = { method: 'notifications/message', params: { level: 'info', data: 'after the call' } };
+	const sessionFrom = legacy.messages.length;
+	assert.equal(await studio.invoke('desktop_client_notify', { session: asked.session, ...later }), true);
+	await until('the notification outside a call', () => legacy.messages.length > sessionFrom);
+	assert.deepEqual(noticed(legacy.messages, sessionFrom), [[later.method, later.params]]);
+	const quietFrom = modern.lines.length;
+	assert.equal(await studio.invoke('desktop_client_notify', { session: modernAsked.session, ...later }), true);
+	assert.equal(await studio.invoke('desktop_client_notify', { session: randomUUID(), ...later }), false);
+	assert.equal(await studio.invoke('desktop_client_notify', { session: asked.session, call: randomUUID(), ...later }), false);
+	await assert.rejects(studio.invoke('desktop_client_notify', {
+		session: asked.session, method: 'notifications/tools/list_changed'
+	}));
+	// A request through Studio and back gives a wrongly passed notification, sent well before it, time to show.
+	await modern.request('prompts/list', {});
+	assert(!modern.lines.slice(quietFrom).some((line) => line.includes('after the call')),
+		'A 2026-07-28 client takes no notification outside a request.');
+	assert.deepEqual(noticed(legacy.messages, sessionFrom), [[later.method, later.params]]);
+	// An AI app that stops reading for a few seconds while Studio notifies it still gets the call's reply, after
+	// every notification the shell took.
+	const floodFrom = legacy.messages.length;
+	legacy.stall(3_500);
+	const flooded = await legacy.request('prompts/list', { _meta: { 'pixeldoll.test/flood': true } });
+	assert(flooded.result, JSON.stringify(flooded.error));
+	assert(flooded.result.flooded >= 10, `The shell took ${flooded.result.flooded} of 14 notifications.`);
+	const large = legacy.messages.slice(floodFrom).filter(({ params }) => params?.data?.length === 15_000);
+	assert.equal(large.length, flooded.result.flooded);
+	assert.equal(legacy.messages.at(-1), flooded, 'The reply came last.');
+	// A params field the shell's SDK has no name for reaches the page on a method that SDK knows.
+	assert.deepEqual((await legacy.request('prompts/list', { fieldFromNextYear: { kept: [1] } })).result.later, { kept: [1] });
+	t.diagnostic('Studio notified both clients inside a request, and the earlier-protocol client outside one.');
+	const freshB = await connectRaw(t, f, '2025-06-18', 'Client after release B');
+	assert(freshB.initialize.instructions.startsWith(marker('B')));
+	assert.deepEqual(freshB.initialize.capabilities.prompts, { listChanged: true });
+	assert.deepEqual((await freshB.request('prompts/list')).result.prompts.map(({ name }) => name), ['release-b-prompt']);
+	assert.equal(data(await runTool(await f.connect('Free call after the deploy'), 'list_characters')).characters.length > 0, true);
+	t.diagnostic('Release B: a new tool field passed unchanged, a malformed tool dropped alone, and prompts/list reached the page.');
+
+	await deploy(releaseC);
+	await until('release C instructions in the shell cache', async () =>
+		(await stored('instructions.md'))?.startsWith(marker('C')));
+	await until('release C to take the prompts method back', async () => (await storedServer()).methods === undefined);
+	// The client that started under release B still advertises prompts, but the method is gone.
+	const gone = await until('prompts/list to be refused after release C', async () => {
+		const reply = await freshB.request('prompts/list');
+		return reply.error?.code === -32601 ? reply : false;
+	}, 10_000);
+	assert.equal(gone.result, undefined);
+	const freshC = await connectRaw(t, f, '2025-06-18', 'Client after release C');
+	assert(freshC.initialize.instructions.startsWith(marker('C')));
+	assert.equal(freshC.initialize.capabilities.prompts, undefined);
+	const listC = (await freshC.request('tools/list')).result.tools;
+	assert.deepEqual(listC.map(({ name }) => name), names);
+	assert.equal(listC.find(({ name }) => name === 'list_characters').fieldFromNextYear, undefined);
+	t.diagnostic('Release C replaced the instructions and took the method back at the next handshake.');
+
+	await Promise.all([legacy.close(), freshB.close(), freshC.close(), modern.close()]);
+	await f.stopApp();
+	await f.waitForAppExit();
+	online = false;
+	const offline = await connectRaw(t, f, '2025-06-18', 'Offline client');
+	assert(offline.initialize.instructions.startsWith(marker('C')), 'The cached instructions serve without the site.');
+	assert.deepEqual((await offline.request('tools/list')).result.tools.map(({ name }) => name), names,
+		'Studio starts from the worker cache without the site.');
+	await offline.close();
+	t.diagnostic('Offline, the shell served the cached instructions and Studio listed tools from its cache.');
+
+	// Without a cached copy (a first run, or a copy that is gone), the handshake points to the overview tool.
+	await f.stopApp();
+	await f.waitForAppExit();
+	await rm(join(f.root, 'mcp', 'instructions.md'));
+	online = true;
+	const uncached = await connectRaw(t, f, '2025-06-18', 'Client without cached instructions');
+	assert.match(uncached.initialize.instructions, /^PixelDoll dresses, animates and exports pixel-art game characters\. Start with pixeldoll_overview/);
+	assert(!uncached.initialize.instructions.includes('Release'), 'The pointer is compiled, not a site copy.');
+	assert.deepEqual((await uncached.request('tools/list')).result.tools.map(({ name }) => name), names);
+	await until('Studio to cache the instructions again', async () =>
+		(await stored('instructions.md'))?.startsWith(marker('C')));
+	t.diagnostic('Without a cached copy the handshake returned the pointer, tools listed, and Studio cached the text again.');
+});
+
 test('isolated desktop MCP cold start, shared Studio, recovery, registration and hidden generation', {
 	skip: windows ? false : 'WebView2 CDP and owned-process checks require Windows.',
 	timeout: 300_000
@@ -522,8 +854,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.match(build.version, /^\d+\.\d+\.\d+$/);
 	assert.equal(build.version, a.getServerVersion()?.version);
 	assert.match(build.platform, /^windows-(x86_64|aarch64|x86)$/);
-	assert.equal(build.rendererAbiMin, 3);
-	assert.equal(build.rendererAbiMax, 3);
+	assert.equal(build.rendererAbiMin, 1);
+	assert.equal(build.rendererAbiMax, 1);
 	assert.match(build.rendererGeneration, /^\d+$/);
 	assert.equal(build.testIsolation, true, 'Isolated builds must never check for public updates.');
 	// Tauri's bridge can answer before Studio has mounted its shortcut handler.

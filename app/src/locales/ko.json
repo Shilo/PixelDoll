@@ -177,6 +177,7 @@
 		"mountPreviewPause": "탈것 미리보기 일시 정지",
 		"mount": "탈것",
 		"mountNotSaved": "탈것 설정이 바뀌었지만 이 브라우저에 저장하지 못했어요.",
+		"stowNotSaved": "집어넣기 설정이 바뀌었지만 이 브라우저에 저장하지 못했어요.",
 		"adjustSeat": "탑승 위치 조정",
 		"seatFacing": "좌석 방향",
 		"seatNeedsCharacter": "탑승 위치를 조정할 캐릭터를 선택하세요.",
@@ -1141,7 +1142,7 @@
 			"other": "문제 {n}개"
 		},
 		"workspaceCopyPixelLabOff": "워크스페이스 사본 · PixelLab 꺼짐",
-		"characterSelectionWASDOrArrowsSelectEnter": "캐릭터 선택. WASD 또는 방향키로 선택하고 Enter로 꾸미며, F로 탈것을 보이고, 더하기와 빼기로 확대/축소해요.",
+		"characterSelectionWASDOrArrowsSelectEnter": "캐릭터 선택. WASD 또는 방향키로 선택하고 Enter로 꾸미며, F로 탈것을 보이고, R로 집어넣고, 더하기와 빼기로 확대/축소해요.",
 		"previousCharacter": "이전 캐릭터",
 		"nextCharacter": "다음 캐릭터",
 		"noMatchingCharacters": "일치하는 캐릭터가 없어요",
@@ -1175,14 +1176,14 @@
 			"hiddenItemsInMove": {
 				"other": "아이템 {count}개 숨김: {move} 프레임 부족"
 			},
-			"noMoveNothing": "{move} 동작이 없어요.",
+			"noMoveNothing": "{move} 동작이 없어요",
 			"noMoveStill": "{move} 동작이 없어 {fallback}을 표시해요.",
 			"noMovePlays": "{move} 동작이 없어 {fallback}을 재생해요.",
-			"noFramesNothing": "{move}에 {direction} 프레임이 없어요.",
+			"noFramesNothing": "{move}에 {direction} 프레임이 없어요",
 			"noFramesStill": "{move}에 {direction} 프레임이 없어 {fallback}을 표시해요.",
 			"noFramesPlays": "{move}에 {direction} 프레임이 없어 {fallback}을 재생해요.",
 			"noFramesFaces": "{move}에 {direction} 프레임이 없어 {fallback} 방향을 표시해요.",
-			"undeclaredDirection": "캐릭터에 선언되지 않은 방향이에요",
+			"undeclaredDirection": "선언되지 않은 방향",
 			"hiddenItems": {
 				"other": "아이템 {count}개 숨김: {move} / {direction} 프레임이 없어요"
 			},
@@ -1192,8 +1193,7 @@
 			"legsUnavailable": "다리 숨기기를 사용할 수 없어요",
 			"mountViewMissing": "탈것 숨김: {direction} 방향 이미지 없음",
 			"mountHeight": "탈것에는 키 8~256px 캐릭터가 필요해요",
-			"hiddenWhileStowed": "납도하면 숨김: {names}",
-			"takeOut": "꺼내기"
+			"hiddenWhileStowed": "납도하면 숨김: {names}"
 		}
 	},
 	"zoomControls": {
@@ -4099,7 +4099,7 @@
 		"spaceKey": "스페이스",
 		"jumpKeysSide": "스페이스, W 또는 ↑",
 		"noAttack": "공격이 설정되지 않았어요",
-		"noAttackDirection": "{move}에 {direction} 프레임이 없어요.",
+		"noAttackDirection": "{move}에 {direction} 프레임이 없어요",
 		"hintTopDown": "WASD 또는 클릭을 길게 눌러 이동",
 		"hintSide": "A/D 또는 클릭을 길게 눌러 이동, W로 점프",
 		"hintTouch": "드래그해서 이동",
@@ -4566,6 +4566,7 @@
 			"finishVariation": "캐릭터 ‘{character}’의 {slot} 슬롯에서 입어 본 ‘{candidate}’ 완성하기",
 			"state": "캐릭터 ‘{character}’의 ‘{state}’ 상태 만들기",
 			"stateFit": "캐릭터 ‘{character}’의 ‘{state}’ 상태 관절 측정",
+			"stow": "캐릭터 ‘{character}’의 ‘{item}’ 납도 모습 그리기",
 			"appearance": "캐릭터 ‘{character}’의 ‘{name}’ 편집된 복사본 만들기",
 			"enhance": "PixelLab으로 프롬프트 개선",
 			"paidOption": "‘{name}’ {option}"
@@ -4854,7 +4855,6 @@
 			"none": "새 캐릭터를 찾지 못했어요.",
 			"invalid": "이 파일은 다운로드한 PixelDoll 폴더가 아니에요."
 		},
-		"desktopUpdateNeeded": "Cloud Sync를 연결하려면 PixelDoll Desktop을 업데이트하세요.",
 		"returnToDesktop": "로그인했습니다. PixelDoll Desktop으로 돌아가 Cloud Sync 연결을 마치세요.",
 		"openDesktop": "PixelDoll 열기"
 	}

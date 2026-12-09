@@ -67,14 +67,13 @@ export async function destination(
 	args: Record<string, unknown>,
 	fingerprint: Record<string, unknown>,
 	signal: AbortSignal,
-	clientName: string | undefined,
-	media = false
+	clientName: string | undefined
 ) {
 	const requestId = args.requestId as string | undefined;
 	if (requestId !== undefined && (!UUID_V4.test(requestId) || args.delivery !== 'folder'))
 		throw new AgentError('A UUID v4 requestId requires folder delivery.', 'invalid');
 	const picker = args.delivery === 'folder' ? undefined : savePicker();
-	const grant = picker ? undefined : await approvedExportFolder(requestId !== undefined, media);
+	const grant = picker ? undefined : await approvedExportFolder();
 	const request: ExportRequest | undefined = requestId
 		? {
 				id: requestId.toLowerCase(),
@@ -277,8 +276,7 @@ export const saveShareMedia: ToolHandler = async (args, signal, _session, client
 			scale
 		},
 		signal,
-		clientName,
-		true
+		clientName
 	);
 	const recovered = await to.recover();
 	if (recovered)

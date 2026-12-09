@@ -53,9 +53,10 @@ const SIGN_IN_PAGES: [&str; 3] = [
 /// Desktop sign-ins carry this state prefix (auth.ts DESKTOP_STATE), so they return through pixeldoll://oauth.
 const DESKTOP_STATE: &str = "d.";
 
-/// The key page's wording, localized by Studio (app/src/locales). Every value is escaped before it is shown.
+/// The key page's wording, localized by Studio (app/src/locales). Every value is escaped before it is shown. Text a
+/// newer site adds is ignored, so it never breaks the page on an older shell.
 #[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KeyPage {
     pub lang: String,
     pub title: String,

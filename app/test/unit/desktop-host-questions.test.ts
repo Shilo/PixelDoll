@@ -64,16 +64,10 @@ const PREFERENCES: ClientPreferences = {
 	chat: { requestLimit: 10, limit: 30, usedToday: 0, irreversible: 'recoverable' }
 };
 
-/** What the desktop shell supports, with the owner's choices for every AI app. */
-const shell = (
-	preferences: Partial<ClientPreferences> = {},
-	support: Partial<HostSupport> = {}
-): HostSupport => ({
-	elicitation: true,
-	routes: false,
+/** The owner's choices for every AI app. */
+const shell = (preferences: Partial<ClientPreferences> = {}): HostSupport => ({
 	preferences: async () => ({ ...PREFERENCES, ...preferences }),
-	notify: async () => {},
-	...support
+	notify: async () => {}
 });
 
 const call = (
@@ -91,9 +85,7 @@ function budgetCall(
 	record = vi.fn(async (_limit?: number, _host?: string) => {}),
 	options: {
 		input?: HostCall['input'];
-		elicitation?: boolean;
 		inAiApp?: boolean;
-		routes?: boolean;
 	} = {}
 ) {
 	const reply = answerCall(
@@ -107,10 +99,7 @@ function budgetCall(
 					record
 				)
 			),
-		shell(
-			{ answerInAiApp: options.inAiApp ?? true },
-			{ elicitation: options.elicitation ?? true, routes: options.routes ?? false }
-		)
+		shell({ answerInAiApp: options.inAiApp ?? true })
 	);
 	return { reply, record };
 }
@@ -248,7 +237,6 @@ describe('questions answered in the AI app', () => {
 
 	test.each([
 		['the AI app declares no form questions', { input: { modes: [] } }],
-		['the desktop shell has no question route', { elicitation: false }],
 		[
 			'its owner asks in PixelDoll instead',
 			{ inAiApp: false, input: { modes: ['form'], client: 'Test app' } }
@@ -369,11 +357,11 @@ describe('questions the AI app follows in PixelDoll', () => {
 			call(undefined, { modes: ['form'], watch: continuation }),
 			cancel,
 			() => Promise.reject(new Error('A watch never starts a tool.')),
-			shell({}, { routes: true })
+			shell()
 		);
 
 	test('a question answered in PixelDoll first ends its watch with the result', async () => {
-		const { reply, record } = budgetCall(undefined, { routes: true });
+		const { reply, record } = budgetCall();
 		const question = asked(await reply);
 		expect(question.watch).toBe(true);
 		const watching = watch(question.continuation);
@@ -386,7 +374,7 @@ describe('questions the AI app follows in PixelDoll', () => {
 	});
 
 	test("the AI app's own answer leaves the watch with nothing to add", async () => {
-		const { reply } = budgetCall(undefined, { routes: true });
+		const { reply } = budgetCall();
 		const { continuation } = asked(await reply);
 		const watching = watch(continuation);
 		const result = await resume(continuation, { action: 'accept', content: { approve: true } });
@@ -395,7 +383,7 @@ describe('questions the AI app follows in PixelDoll', () => {
 	});
 
 	test('an AI app that stops the call closes the question in PixelDoll', async () => {
-		const { reply, record } = budgetCall(undefined, { routes: true });
+		const { reply, record } = budgetCall();
 		const { continuation } = asked(await reply);
 		const stop = new AbortController();
 		const watching = watch(continuation, stop.signal);
@@ -404,12 +392,6 @@ describe('questions the AI app follows in PixelDoll', () => {
 		expect(await watching).toMatchObject({ isError: true });
 		await vi.waitFor(() => expect(visible).toBeNull());
 		expect(record).not.toHaveBeenCalled();
-	});
-
-	test('a shell without answer routes neither offers nor takes a watch', async () => {
-		const { reply } = budgetCall();
-		const question = asked(await reply);
-		expect(question.watch).toBeUndefined();
 	});
 });
 

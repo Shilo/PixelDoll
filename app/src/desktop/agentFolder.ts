@@ -9,7 +9,7 @@ import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { AgentError, checkAbort } from '../studio/automation/contract.ts';
 import { folderRequest } from './agentExport.ts';
-import { desktopChannel, invoke, isDesktop, type DesktopRendererBuild } from './native.ts';
+import { desktopChannel, invoke, isDesktop } from './native.ts';
 
 const LOCK = 'pixeldoll-desktop-agent-folder';
 const access = { mode: 'read' } as const;
@@ -43,15 +43,7 @@ async function nativeStatus() {
 
 export async function usesNativeFolder() {
 	if (supportsAgentFolder()) return false;
-	if (supportsAgentFolder(true)) {
-		const build = await invoke<DesktopRendererBuild>('desktop_build').catch(() => {
-			throw new AgentError(
-				'Could not check whether this desktop app supports approved folders.',
-				'failed'
-			);
-		});
-		if (build.rendererFeatures?.includes('agent-import-folder')) return true;
-	}
+	if (supportsAgentFolder(true)) return true;
 	throw new AgentError(
 		'This desktop app does not support an approved folder. Omit fileName to use the picker.',
 		'unsupported'

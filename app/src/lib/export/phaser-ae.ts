@@ -334,7 +334,6 @@ export class Paperdoll {
     const pick = this.resolveRole(role, dir);
     if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(dir));
     const step = roleStep(role, pick.clip, this.anim, this.roleMoving);
-    if (step.draw && this.stowed) this.setStowed(false);
     if (step.turn && !restart && pick.direction !== this.dir) {
       this.cancelAction();
       this.setDirection(pick.direction);
@@ -612,7 +611,7 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
 `;
 
 export const phaserAeRuntime = {
-	revision: 21,
+	revision: 22,
 	files: [
 		{ name: 'paperdoll.js', data: PAPERDOLL_AE_JS },
 		{ name: 'paperdoll.d.ts', data: PAPERDOLL_AE_DTS },
@@ -707,7 +706,7 @@ load in enter() would belong to whatever scene is current then. A clip started w
 Read doll.completed for a once-only move that has ended.
 Switch outfits with doll.applyPreset(outfitId) (an id from manifest.json's presets, or a preset object); it replaces the equipped items and the color selections, so call setVariants after it to keep custom colors. Unknown outfit IDs throw without changing the doll.
 Call setActionLayering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments (manifest.actionLayers). canLayerAction(move, direction) checks the whole action set and equipped gear. Invalid playAction calls throw without changing playback. playAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running; a full action also plays on a doll with no move yet. Read actionPlaying for completion. Calling play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
-doll.setStowed(true) puts held items away: each draws its stowed look (on the back) or hides when it has none. doll.isStowed() reads it; it starts off and equipment changes keep it. Attacks played with playRole take held items back out first (setStowed(false)), as Play mode does. play and playAction leave it to your game: an attack played with them while stowed swings empty handed with the weapon on the back.
+doll.setStowed(true) puts held items away: each draws its stowed look (on the back) or hides when it has none. doll.isStowed() reads it; it starts off and equipment changes keep it. Attacking never changes it, as in Play mode: an attack played while stowed swings empty handed with the weapon on the back. Call setStowed(false) first if your game draws weapons to attack.
 
 play(anim, dir) preserves an active clip's progress, starts changed moves/directions at the beginning and replays a completed once-only clip. Pass true as the third argument to restart explicitly.
 doll.setDirection(dir) turns the active move (e.g. an aimed attack) while keeping its frame, time, loop position and completion. The current direction is a no-op; an unavailable direction or no active move throws before changing state.

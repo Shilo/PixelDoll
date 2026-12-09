@@ -177,6 +177,7 @@
 		"mountPreviewPause": "Jeda pratinjau tunggangan",
 		"mount": "Tunggangan",
 		"mountNotSaved": "Pengaturan tunggangan berubah, tetapi browser ini tidak dapat menyimpannya.",
+		"stowNotSaved": "Simpan berubah, tetapi browser ini tidak dapat menyimpannya.",
 		"adjustSeat": "Sesuaikan posisi duduk",
 		"seatFacing": "Arah tempat duduk",
 		"seatNeedsCharacter": "Pilih karakter untuk menyesuaikan posisi duduknya.",
@@ -1141,7 +1142,7 @@
 			"other": "{n} masalah"
 		},
 		"workspaceCopyPixelLabOff": "Salinan ruang kerja · PixelLab nonaktif",
-		"characterSelectionWASDOrArrowsSelectEnter": "Pemilihan karakter. Pilih dengan WASD atau tombol panah. Tekan Enter untuk menyesuaikan, F untuk menampilkan tunggangan, atau plus dan minus untuk mengubah zoom.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Pemilihan karakter. Pilih dengan WASD atau tombol panah. Tekan Enter untuk menyesuaikan, F untuk menampilkan tunggangan, R untuk menyimpan, atau plus dan minus untuk mengubah zoom.",
 		"previousCharacter": "Karakter sebelumnya",
 		"nextCharacter": "Karakter berikutnya",
 		"noMatchingCharacters": "Tidak ada karakter yang cocok",
@@ -1175,14 +1176,14 @@
 			"hiddenItemsInMove": {
 				"other": "{count} item disembunyikan: bingkai {move} tidak lengkap"
 			},
-			"noMoveNothing": "Gerakan {move} belum ada.",
+			"noMoveNothing": "Gerakan {move} belum ada",
 			"noMoveStill": "{move} belum ada. Menampilkan {fallback}.",
 			"noMovePlays": "{move} belum ada. Memutar {fallback}.",
-			"noFramesNothing": "Tidak ada bingkai {direction} untuk {move}.",
+			"noFramesNothing": "Tidak ada bingkai {direction} untuk {move}",
 			"noFramesStill": "Tidak ada bingkai {direction} untuk {move}. Menampilkan {fallback}.",
 			"noFramesPlays": "Tidak ada bingkai {direction} untuk {move}. Memutar {fallback}.",
 			"noFramesFaces": "Tidak ada bingkai {direction} untuk {move}. Menghadap {fallback}.",
-			"undeclaredDirection": "Arah ini belum ditetapkan untuk karakter ini",
+			"undeclaredDirection": "Arah belum ditetapkan",
 			"hiddenItems": {
 				"other": "{count} item disembunyikan: frame {move} / {direction} tidak ada"
 			},
@@ -1192,8 +1193,7 @@
 			"legsUnavailable": "Menyembunyikan kaki tidak tersedia",
 			"mountViewMissing": "Tunggangan disembunyikan: tidak ada tampilan {direction}",
 			"mountHeight": "Tunggangan memerlukan karakter setinggi 8–256 px",
-			"hiddenWhileStowed": "Tersembunyi saat tersarung: {names}",
-			"takeOut": "Hunus"
+			"hiddenWhileStowed": "Tersembunyi saat tersarung: {names}"
 		}
 	},
 	"zoomControls": {
@@ -4099,7 +4099,7 @@
 		"spaceKey": "Spasi",
 		"jumpKeysSide": "Spasi, W, atau ↑",
 		"noAttack": "Serangan belum diatur",
-		"noAttackDirection": "Tidak ada bingkai {direction} untuk {move}.",
+		"noAttackDirection": "Tidak ada bingkai {direction} untuk {move}",
 		"hintTopDown": "WASD atau tahan klik untuk bergerak",
 		"hintSide": "A/D atau tahan klik untuk bergerak, W untuk melompat",
 		"hintTouch": "Seret untuk bergerak",
@@ -4566,6 +4566,7 @@
 			"finishVariation": "Selesaikan hasil uji pakai “{candidate}” di slot {slot} untuk “{character}”",
 			"state": "Buat keadaan “{state}” untuk “{character}”",
 			"stateFit": "Ukur sendi keadaan “{state}” untuk “{character}”",
+			"stow": "Gambar tampilan tersarung “{item}” untuk “{character}”",
 			"appearance": "Buat salinan “{name}” yang diedit untuk “{character}”",
 			"enhance": "Sempurnakan prompt dengan PixelLab",
 			"paidOption": "{option} untuk “{name}”"
@@ -4854,7 +4855,6 @@
 			"none": "Tidak ada karakter baru yang ditemukan.",
 			"invalid": "File ini bukan folder PixelDoll yang diunduh."
 		},
-		"desktopUpdateNeeded": "Perbarui PixelDoll Desktop untuk menghubungkan Cloud Sync.",
 		"returnToDesktop": "Kamu sudah masuk. Kembali ke PixelDoll Desktop untuk menyelesaikan koneksi Cloud Sync.",
 		"openDesktop": "Buka PixelDoll"
 	}

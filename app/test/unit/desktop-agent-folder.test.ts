@@ -121,8 +121,6 @@ test.each(['binary', 'fallback'] as const)(
 		const bytes = [80, 75, 3, 4, 255];
 		invoke.mockImplementation(async (command, args) => {
 			switch (command) {
-				case 'desktop_build':
-					return { rendererFeatures: ['agent-import-folder'] };
 				case 'desktop_import_folder_status':
 					return status;
 				case 'desktop_read_agent_zip':
@@ -143,6 +141,8 @@ test.each(['binary', 'fallback'] as const)(
 		await expect(zip.commit(save)).rejects.toMatchObject({ code: 'needs_user' });
 		expect(save).not.toHaveBeenCalled();
 		expect(choose).not.toHaveBeenCalled();
+		// Every Desktop takes the native folder, so nothing probes the shell's features.
+		expect(invoke.mock.calls.map(([command]) => command)).not.toContain('desktop_build');
 	}
 );
 
@@ -154,8 +154,6 @@ test('revocation can finish while the native save-time filesystem check is stall
 	let revoked = false;
 	invoke.mockImplementation(async (command, args) => {
 		switch (command) {
-			case 'desktop_build':
-				return { rendererFeatures: ['agent-import-folder'] };
 			case 'desktop_import_folder_status':
 				return { id: 'original-grant', name: 'Exchange', ready: true };
 			case 'desktop_read_agent_zip':
@@ -202,7 +200,6 @@ test('native intake stops waiting if Tauri completes the command without deliver
 	vi.useFakeTimers();
 	browserPicker.mockReturnValue(false);
 	invoke.mockImplementation(async (command) => {
-		if (command === 'desktop_build') return { rendererFeatures: ['agent-import-folder'] };
 		if (command === 'desktop_import_folder_status')
 			return { id: 'grant', name: 'Exchange', ready: true };
 	});

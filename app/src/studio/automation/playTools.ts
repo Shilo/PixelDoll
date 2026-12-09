@@ -54,19 +54,21 @@ export function playClip(id: string, p: Project, role: LiveRole, dirs: Direction
 	};
 }
 
-/** The rider on the test mount, one facing per column, as Play draws its first step (mountedRider). */
+/** The rider on the test mount, one facing per column, as Play draws its first step (mountedRider); `stowed` puts
+ *  held items away, as Stow does on the mount. */
 export async function renderMounted(
 	id: string,
 	p: Project,
 	outfit: Preset['items'],
 	dirs: DirectionName[],
 	scale: number,
-	imageIndex?: number
+	imageIndex?: number,
+	stowed = false
 ) {
 	const { mountedRider } = await import('../experience/castMount.ts');
 	const riders = dirs.map((facing) => ({
 		facing,
-		rider: mountedRider(id, p, outfit, { facing })
+		rider: mountedRider(id, p, outfit, { facing, stowed })
 	}));
 	const drawn = riders.flatMap(({ rider }) => (rider && typeof rider !== 'string' ? [rider] : []));
 	if (!drawn.length)
@@ -94,7 +96,7 @@ export async function renderMounted(
 	const pages = planEvidence(
 		[
 			{
-				label: `${p.manifest.name}: mounted`,
+				label: `${p.manifest.name}: mounted${stowed ? ' (stowed)' : ''}`,
 				kind: 'frames',
 				axes: { rows: '', columns: 'direction' },
 				columns: dirs,
@@ -116,6 +118,7 @@ export async function renderMounted(
 					: { direction: facing, hidden: rider ?? 'Nothing to draw.' }
 			),
 			shownInPlay: experience.testMount,
+			...(stowed && { stowed: true }),
 			legs: experience.mountLegs,
 			outfit: outfit as Json,
 			evidence: pages.map(({ meta }) => meta)

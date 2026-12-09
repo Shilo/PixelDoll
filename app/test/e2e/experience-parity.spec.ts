@@ -802,7 +802,7 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.doc.rev++;
 	});
 	const notice = page.locator('.toast');
-	const coverageNote = page.locator('.live-toast').filter({ hasText: /1 item hidden: missing / });
+	const coverageNote = page.locator('.stage-toast').filter({ hasText: /1 item hidden: missing / });
 	const desktop = page.viewportSize()!;
 	for (const mode of ['Side-scroller', 'Top-down']) {
 		await page.setViewportSize(mode === 'Side-scroller' ? { width: 568, height: 320 } : desktop);
@@ -869,7 +869,7 @@ test('live views show a character error in the app toast, not the stage toasts',
 		expect(before).not.toBeNull();
 		await setError(text);
 		await expect(error).toBeVisible();
-		await expect(page.locator('.live-toast').filter({ hasText: text })).toHaveCount(0);
+		await expect(page.locator('.stage-toast').filter({ hasText: text })).toHaveCount(0);
 		expect(await panel.boundingBox()).toEqual(before);
 		await error.getByRole('button', { name: 'Dismiss notification' }).click();
 		await expect(error).toHaveCount(0);
@@ -1253,10 +1253,8 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await legMode('Both legs').check();
 	await closeMount();
 	await page.getByRole('button', { name: 'Face north', exact: true }).click();
-	await expect(page.locator('.world-notes')).toContainText('Leg hiding unavailable');
-	// Live play shows it as a toast like any other, without buttons.
-	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
-	const legToast = page.locator('.live-toast', { hasText: 'Leg hiding unavailable' });
+	// A stage toast like any other, without buttons.
+	const legToast = page.locator('.stage-toast', { hasText: 'Leg hiding unavailable' });
 	await expect(legToast).toBeVisible();
 	await expect(legToast.getByRole('button')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -1264,9 +1262,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await legMode('None').check();
 	await closeMount();
 	await selectPlaybackClip(page, 'cross-punch');
-	await expect(
-		page.locator('.world-notes, .preview-note').filter({ hasText: 'Test only' })
-	).toHaveCount(0);
+	await expect(page.locator('.world-notes').filter({ hasText: 'Test only' })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Mount preview', exact: true })).toHaveCount(0);
 	await expect(
 		page.getByRole('button', { name: 'Reveal covered parts (diagnostic)', exact: true })
@@ -1491,7 +1487,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(legMode('Far leg')).toBeChecked();
 	// After reload the bundled demo can fall back to its Walk artwork without the injected State.
 	await expect(riderPose).toHaveAccessibleName('Riding pose: Automatic: Walk');
-	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {} });
+	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {}, stowed: false });
 	// The bundled demo keeps its own seat edit even though its source artwork is read-only.
 	const facing = mountMenu.getByRole('combobox', { name: 'Seat direction', exact: true });
 	const adjust = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
@@ -3231,31 +3227,26 @@ async function pause(page: Page) {
 	if (await pauseButton.isVisible()) await pauseButton.click();
 }
 
-test('Stow: R and the buttons share one flag; Take out and a Play attack turn it off', async ({
+test('Stow: R and the buttons share one saved flag; Take out turns it off and attacking keeps it', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await customize(page);
-	// The demo wears a sword without a stowed look: stowed, it hides and the notice names it with Take out, and Add
-	// opens its details on the Stowed look section, where the price shows.
+	// The demo wears a sword without a stowed look: stowed, it hides and a stage toast names it, without buttons.
 	const stow = page.locator('.playback-stow');
 	await expect(stow).toHaveAccessibleName('Stow');
 	await expect(stow).toHaveAttribute('aria-pressed', 'false');
 	await world(page).focus();
 	await page.keyboard.press('r');
 	await expect(stow).toHaveAttribute('aria-pressed', 'true');
-	const note = page.locator('.world-stowed');
-	await expect(note).toContainText('Hidden while put away: Steel longsword');
-	await note.getByRole('button', { name: 'Add sheathed look', exact: true }).click();
-	await expect(page.getByTestId('stowed-look')).toBeVisible();
-	await page.keyboard.press('Escape');
-	await expect(page.getByTestId('stowed-look')).toHaveCount(0);
-	await note.getByRole('button', { name: 'Take out', exact: true }).click();
+	const note = page.locator('.stage-toast', { hasText: 'Hidden while put away: Steel longsword' });
+	await expect(note).toBeVisible();
+	await expect(note.getByRole('button')).toHaveCount(0);
+	await stow.click();
 	await expect(stow).toHaveAttribute('aria-pressed', 'false');
-	await expect(note).toHaveCount(0);
 	await stow.click();
 	await expect(stow).toHaveAttribute('aria-pressed', 'true');
-	// Play shares the flag; attacking draws the weapon and leaves Stow off.
+	// Play shares the flag; attacking never changes it: the attack plays with the weapon still put away.
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	const liveStow = page
 		.getByRole('group', { name: 'Game actions', exact: true })
@@ -3263,24 +3254,37 @@ test('Stow: R and the buttons share one flag; Take out and a Play attack turn it
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
 	await world(page).focus();
 	await page.keyboard.press('e');
-	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
-	await expect(note).toHaveCount(0);
-	await page.keyboard.press('r');
+	await expect(world(page)).toHaveAttribute('data-attack', /^cross-punch /);
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
-	await liveStow.click();
+	await page.keyboard.press('r');
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
-	// The flag is view state: a reload starts drawn.
 	await liveStow.click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	// Stow is saved like the mount: it stays on through a reload, Preview and another character.
 	await page.reload();
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
-	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'false');
-	// Another character opens drawn too.
-	await page.locator('.playback-stow').click();
 	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
-	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
+	// Character selection's cast shows it, and R there toggles the same flag, as F does the mount.
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	const hero = page.locator('.cast-character.chosen');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await selection(page).focus();
+	await page.keyboard.press('r');
+	await expect(hero).not.toHaveAttribute('data-stowed');
+	await page.keyboard.press('r');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	// The next character is stowed too, on selection and in the Side-scroller.
+	const copy = await hero.getAttribute('data-character-id');
+	await page.keyboard.press('d');
+	await expect(hero).not.toHaveAttribute('data-character-id', copy!);
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'Side-scroller', exact: true }).click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('phone More preserves Redo and closes after restoring a taken-off item state', async ({
@@ -4817,7 +4821,7 @@ test.describe('customization panel on compact touch screens', () => {
 		expect(Math.abs(jumpBox.x + jumpBox.width - (attackBox.x + attackBox.width))).toBeLessThan(0.5);
 		await stow.tap();
 		await expect(stow).toHaveAttribute('aria-pressed', 'true');
-		await expect(page.locator('.live-toast').filter({ hasText: 'Steel longsword' })).toBeVisible();
+		await expect(page.locator('.stage-toast').filter({ hasText: 'Steel longsword' })).toBeVisible();
 		// The smallest stage keeps Stow in the cluster, inside the screen, and More offers none in a live view.
 		await page.setViewportSize({ width: 320, height: 240 });
 		if ((await page.locator('.experience').getAttribute('class'))?.includes('panel-only'))
@@ -5579,7 +5583,7 @@ test.describe('Preview facing lineup', () => {
 		await expect(page.locator('.world-actors')).toHaveJSProperty('width', 1280);
 		const toolbar = page.getByRole('toolbar', { name: 'Preview controls' });
 		const baseline = (await toolbar.boundingBox())!;
-		const notice = page.locator('.preview-note');
+		const notice = page.locator('.stage-toast', { hasText: 'Missing mirror source' });
 		for (const mirrorOf of ['missing-facing-' + 'layout-fixture-'.repeat(16), undefined]) {
 			await page.evaluate(async (mirrorOf) => {
 				const path = '/src/studio/state.svelte.ts';
@@ -5589,9 +5593,14 @@ test.describe('Preview facing lineup', () => {
 			}, mirrorOf);
 			if (mirrorOf) {
 				await expect(notice).toContainText('Missing mirror source');
-				const box = (await notice.boundingBox())!;
-				expect(box.y + box.height).toBeLessThan(baseline.y);
-			} else await expect(notice).toHaveCount(0);
+				// Once it has slid into place.
+				await expect
+					.poll(async () => {
+						const box = (await notice.boundingBox())!;
+						return box.y + box.height;
+					})
+					.toBeLessThan(baseline.y);
+			} else await expect(notice).toHaveCount(0, { timeout: 10_000 }); // it fades on its own time
 			expect(await toolbar.boundingBox()).toEqual(baseline);
 		}
 	});
@@ -5915,7 +5924,7 @@ test.describe('Preview facing lineup', () => {
 			s.doc.rev++;
 		});
 		await expect(world(page)).toHaveAttribute('data-facing', 'south');
-		const note = page.locator('.preview-note');
+		const note = page.locator('.world-notes');
 		await expect(note).toContainText('missing Walk / North frames');
 		await expect(note).toContainText('missing Walk / East frames');
 		await expect
@@ -5933,9 +5942,7 @@ test.describe('Preview facing lineup', () => {
 			s.store.project!.manifest.items[1].pending = ['walk/north/0', 'walk/east/0'];
 			s.doc.rev++;
 		});
-		await expect(page.locator('.world-loading-items')).toContainText('Lineup hat loading');
-		await expect(page.locator('.world-loading-items')).toContainText('North, East');
-		await expect(note.filter({ hasText: 'missing Walk' })).toHaveCount(0);
+		await expect(note).toContainText('Lineup hat loading: North, East');
 	});
 
 	type Rig = [DirectionName, DirectionName?][];
@@ -6168,7 +6175,7 @@ test.describe('live views actions', () => {
 		const host = world(page);
 		await expect(host).toBeFocused();
 		await expect(
-			page.locator('.live-toast').getByText('WASD or hold click to move', { exact: true })
+			page.locator('.stage-toast').getByText('WASD or hold click to move', { exact: true })
 		).toBeVisible();
 		const bar = page.getByRole('group', { name: 'Game actions', exact: true });
 		const jump = bar.getByRole('button', { name: 'Jump', exact: true });

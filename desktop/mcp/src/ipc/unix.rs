@@ -74,7 +74,7 @@ impl Drop for Listener {
 }
 
 /// Windows alone restricts which process may take the foreground.
-pub fn allow_foreground() {}
+pub fn allow_foreground(_stream: &Client) {}
 
 pub async fn connect(gui: &Path) -> Result<Option<Client>, BridgeError> {
     let directory = runtime_directory()?;

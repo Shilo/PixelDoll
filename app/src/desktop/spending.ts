@@ -34,9 +34,11 @@ export interface SpendingStatus {
 		name: string;
 		answerInAiApp: boolean;
 		confirmInChat: boolean;
-		profile: 'auto' | 'full' | 'compact';
+		/** `auto`, or a profile the site defines (`ToolProfile`); the shell stores any name and lists the site's default
+		 *  for one the catalog no longer defines. */
+		profile: string;
 		/** What Automatic resolved to when this AI app last listed tools, once it has. */
-		automatic?: 'full' | 'compact';
+		automatic?: string;
 	}[];
 	chat: ClientPreferences['chat'];
 	/** Questions an AI app cannot show are also posted as system notifications. */

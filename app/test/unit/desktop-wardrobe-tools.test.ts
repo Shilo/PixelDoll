@@ -103,6 +103,11 @@ vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: { liveRoles: {}, liveLayering: {} }
 }));
 vi.mock('../../src/lib/items/run.ts', () => itemRun);
+const stowLook = vi.hoisted(() => ({
+	stowBusy: vi.fn(() => false),
+	takeOffStowedLook: vi.fn(async (_characterId: string, _itemId: string) => true)
+}));
+vi.mock('../../src/studio/stowLook.svelte.ts', () => stowLook);
 vi.mock('../../src/studio/download.svelte.ts', () => ({}));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({}));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
@@ -485,4 +490,37 @@ test('set_color reset, layer order reset and outfit or description identity edit
 	).resolves.toMatchObject({ data: { description: 'A tall knight' } });
 	expect(fns.saveDescription).toHaveBeenCalledWith(characterId, ' A tall knight ');
 	expect(fns.saveIdentity).not.toHaveBeenCalled();
+});
+
+test('edit_item stowedLook remove takes the stowed look of a held item off, alone in its call', async () => {
+	const edit = (itemId: string, extra: object = {}) =>
+		callTool('edit_item', { characterId, itemId, stowedLook: 'remove', ...extra }, signal);
+	await expect(edit('sword_steel')).rejects.toMatchObject({
+		code: 'not_found',
+		message: expect.stringContaining('no stowed look')
+	});
+	const sword = itemOf('sword_steel');
+	sword.stow = { target: 'back', layer: { ...sword.layers[0], id: 'stow' }, provenance: [] };
+	await expect(edit('sword_steel', { favorite: true })).rejects.toThrow('in its own call');
+	stowLook.stowBusy.mockReturnValueOnce(true);
+	await expect(edit('sword_steel')).rejects.toMatchObject({ code: 'busy' });
+	expect(stowLook.takeOffStowedLook).not.toHaveBeenCalled();
+
+	doc.undo = [{ label: { key: 'studio.sheathedLookRemoved' } }];
+	const removed = await edit('sword_steel');
+	expect(stowLook.takeOffStowedLook).toHaveBeenCalledExactlyOnceWith(characterId, 'sword_steel');
+	// The answer says how to get it back, and that Undo only lasts until PixelDoll reloads.
+	expect(removed.data).toMatchObject({
+		itemId: 'sword_steel',
+		changed: ['stowedLook'],
+		stowedLook: 'removed',
+		history: { undo: { stepId: expect.any(String) } },
+		note: expect.stringContaining('until PixelDoll reloads')
+	});
+	// Studio could not save the removal: the look is still there, and the error says so.
+	stowLook.takeOffStowedLook.mockRejectedValueOnce(
+		new LocalizedError('This item or character changed.', 'itemPane.stow.errors.changed')
+	);
+	await expect(edit('sword_steel')).rejects.toMatchObject({ code: 'busy' });
+	doc.undo = [];
 });

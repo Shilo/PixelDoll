@@ -4,18 +4,27 @@ import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 import { supportsArtifactSave } from '../../desktop/artifactSaveSupport.ts';
 import catalog from './catalog.json';
 import { AgentError, validate, type ToolMetadata } from './contract.ts';
+import type { ToolProfile } from './profiles.ts';
 
 export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
 
-/** Desktop routing metadata, which the broker reads and strips from discovery. `list`: the profiles that list a tool
- *  (`none` for an alias, which keeps its routing). `proxy`: a Compact proxy, which runs the tool named in its `tool`
- *  argument with that tool's timeout and client-name policy. */
+/** Desktop routing metadata, which the broker reads and strips from discovery. `list`: the profile or profiles that
+ *  list a tool (default `full`; `none` for an alias, which keeps its routing). `proxy`: a Compact proxy, which runs
+ *  the tool named in its `tool` argument with that tool's timeout and client-name policy.
+ *
+ *  Two values are the site's own and never reach the shell, which knows no tool's arguments and no AI app's fields:
+ *  `desktopRegistration` registers the `pickerDelivery` timeout as `interactive`, and `alwaysLoad` as the
+ *  `_meta` entry AI apps that defer tool definitions read. */
 interface DesktopMetadata {
-	timeout?: string;
+	/** `interactive` (waits for the user), `pickerDelivery` (waits for the user when `delivery` is `picker`), or
+	 *  seconds, which the shell clamps. */
+	timeout?: string | number;
 	clientName?: boolean;
 	chatConfirm?: boolean;
-	list?: 'both' | 'compact' | 'none';
+	/** A profile name the site defines, `none`, or an array of names. */
+	list?: string | readonly string[];
 	proxy?: boolean;
+	alwaysLoad?: boolean;
 }
 
 type CatalogTool = ToolMetadata & { annotations: { desktop?: DesktopMetadata } };
@@ -75,7 +84,7 @@ export const PROXIES: ReadonlySet<string> = new Set([
 	'pixeldoll_delete'
 ]);
 
-export type ToolProfile = 'full' | 'compact';
+export { TOOL_PROFILES, toolProfile, type ToolProfile } from './profiles.ts';
 
 /** The tools an AI app lists when its owner chose none in Settings and its launch passed no `--profile`: the first entry
  *  its reported name contains (case-insensitive), else `default`. Compact where loading every tool up front fails or
@@ -328,13 +337,8 @@ const savedFiles = new Set([
 	'export_original_generations'
 ]);
 
-/** A saved-file tool offering only the deliveries this connection has, and requestId only with folder replay. */
-function withDeliveries(
-	tool: CatalogTool,
-	save: boolean,
-	folder: boolean,
-	replay: boolean
-): CatalogTool {
+/** A saved-file tool offering only the deliveries this connection has, and requestId only with the folder. */
+function withDeliveries(tool: CatalogTool, save: boolean, folder: boolean): CatalogTool {
 	const { requestId, delivery, ...properties } = tool.inputSchema.properties ?? {};
 	return {
 		...tool,
@@ -342,7 +346,7 @@ function withDeliveries(
 			...tool.inputSchema,
 			properties: {
 				...properties,
-				...(folder && replay && requestId && { requestId }),
+				...(folder && requestId && { requestId }),
 				delivery: {
 					...delivery,
 					enum: [...(folder ? ['folder'] : []), ...(save ? ['picker'] : [])]
@@ -352,18 +356,18 @@ function withDeliveries(
 	};
 }
 
-/** The verified delivery next steps and recipes name. exportFolder is whether this call's connection was listed
- *  folder delivery, which the caller passes so no connection's catalog changes another's advice. */
-export function preferredExportDelivery(transport: ToolTransport, exportFolder = false) {
+/** The verified delivery next steps and recipes name: on Desktop the approved folder, which a workspace copy lacks,
+ *  else the picker. */
+export function preferredExportDelivery(transport: ToolTransport) {
 	if (transport !== 'desktop') return undefined;
-	return exportFolder && !workspaceCopy ? 'folder' : supportsArtifactSave() ? 'picker' : undefined;
+	return !workspaceCopy ? 'folder' : supportsArtifactSave() ? 'picker' : undefined;
 }
 
 /** Marks the profiles that list a tool, which the broker reads: the core in both, a proxy in Compact only, an alias in
  *  neither, the rest in Full only (the default). Marks the proxies too, which the broker routes by their target. */
 function listedIn(tool: CatalogTool): CatalogTool {
 	const list = COMPACT_TOOLS.has(tool.name)
-		? 'both'
+		? (['full', 'compact'] as const)
 		: PROXIES.has(tool.name)
 			? 'compact'
 			: ALIASES.has(tool.name)
@@ -384,55 +388,46 @@ function listedIn(tool: CatalogTool): CatalogTool {
 		: tool;
 }
 
-function desktopTools(
-	folder: boolean,
-	replay: boolean,
-	nativeImport: boolean,
-	backup: boolean,
-	signIn: boolean,
-	chatConfirm: boolean
-) {
+/** The Desktop registration. The shell imports natively, and the broker lists confirm_request per AI app. */
+function desktopTools() {
 	const save = supportsArtifactSave();
+	// The approved export and backup folders, which a workspace copy lacks.
+	const folder = !workspaceCopy;
+	const intake = canUseIntakeFolder(true);
 	return desktop
 		.filter(
 			({ name }) =>
 				!browserOnly.has(name) &&
-				canDiscover(name, nativeImport) &&
-				// Only a shell that takes the sign-in back from the browser can finish it.
-				(signIn || name !== 'connect_cloud_sync') &&
-				// Only a broker that lists it per AI app may carry it: the AI apps without chat confirmation never see it.
-				(chatConfirm || name !== 'confirm_request') &&
-				(save ||
-					((folder || !savedFiles.has(name)) && (name !== 'export_library_backup' || backup)))
+				canDiscover(name, true) &&
+				(save || folder || (!savedFiles.has(name) && name !== 'export_library_backup'))
 		)
 		.map(listedIn)
 		.map((tool) => {
 			if (savedFiles.has(tool.name))
-				return save && folder && replay ? tool : withDeliveries(tool, save, folder, replay);
+				return save && folder ? tool : withDeliveries(tool, save, folder);
 			if (tool.name === 'render_play_sequence')
-				return save && folder && replay
+				return save && folder
 					? tool
 					: save || folder
-						? withDeliveries(tool, save, folder, replay)
+						? withDeliveries(tool, save, folder)
 						: framesOnly(tool);
 			if (tool.name === 'create_character')
-				return canUseIntakeFolder(nativeImport)
+				return intake
 					? {
 							...tool,
 							description: `${tool.description} Use referenceZip to draw from a PNG in the approved folder.`
 						}
 					: withoutReferenceZip(tool);
-			if (REFERENCE_TOOLS.has(tool.name))
-				return canUseIntakeFolder(nativeImport) ? tool : withoutReferenceZip(tool);
+			if (REFERENCE_TOOLS.has(tool.name)) return intake ? tool : withoutReferenceZip(tool);
 			if (tool.name === 'choose_paid_option') return save ? tool : withoutPicker(tool);
-			if (tool.name === 'preview_library_backup' && !canUseIntakeFolder(nativeImport))
+			if (tool.name === 'preview_library_backup' && !intake)
 				return {
 					...tool,
 					description: `${tool.description} Ask the user to select the ZIP in the picker.`,
 					inputSchema: { ...tool.inputSchema, properties: {} }
 				};
 			if (tool.name === 'export_library_backup') {
-				if (!backup)
+				if (!folder)
 					return {
 						...tool,
 						description:
@@ -446,23 +441,20 @@ function desktopTools(
 							inputSchema: { ...tool.inputSchema, required: ['delivery', 'requestId'] }
 						};
 			}
-			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
+			if (tool.name !== 'export_character' || (save && folder)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
 			const base = save ? tool : withoutNativeDelivery(tool);
 			const { requestId, ...properties } = tool.inputSchema.properties ?? {};
 			return {
 				...base,
-				description:
-					save && folder
-						? tool.description
-						: save
-							? 'Export a character or saved outfit ZIP. Picker delivery requires user approval in the save dialog. Manage the saved file at its destination.'
-							: 'Export a character or saved outfit ZIP. Omit delivery to save and verify a new ZIP in the approved export folder. Manage the saved file at its destination.',
+				description: save
+					? 'Export a character or saved outfit ZIP. Picker delivery requires user approval in the save dialog. Manage the saved file at its destination.'
+					: 'Export a character or saved outfit ZIP. Omit delivery to save and verify a new ZIP in the approved export folder. Manage the saved file at its destination.',
 				inputSchema: {
 					...base.inputSchema,
 					properties: {
 						...properties,
-						...(folder && replay && requestId && { requestId }),
+						...(folder && requestId && { requestId }),
 						delivery: {
 							type: 'string' as const,
 							enum: ['download', ...(save ? ['picker'] : []), ...(folder ? ['folder'] : [])]
@@ -473,29 +465,42 @@ function desktopTools(
 		});
 }
 
-export function listTools(
-	transport: ToolTransport,
-	agentExportFolder = false,
-	agentExportReplay = false,
-	agentImportFolder = false,
-	agentBackupFolder = false,
-	desktopSignIn = false,
-	chatConfirm = false
-) {
+export function listTools(transport: ToolTransport) {
 	return structuredClone(
 		transport === 'desktop'
-			? desktopTools(
-					agentExportFolder && !workspaceCopy,
-					agentExportReplay,
-					agentImportFolder,
-					agentBackupFolder && !workspaceCopy,
-					desktopSignIn,
-					chatConfirm
-				)
+			? desktopTools()
 			: [...catalogByTransport[transport].values()].filter(
 					({ name }) => canDiscover(name) && !ALIASES.has(name)
 				)
 	);
+}
+
+/** What an AI app that defers tool definitions reads to load a tool up front. */
+export const ALWAYS_LOAD = 'anthropic/alwaysLoad';
+
+/** Annotations only the WebMCP bridge reads (bridge.ts). */
+const BRIDGE_HINTS = new Set(['consequentialHint', 'untrustedContentHint']);
+
+/** The Desktop tools as Studio registers them with the shell. The shell passes every field of a definition on to the
+ *  AI app as written, so what no AI app reads stays out here. */
+export function desktopRegistration() {
+	return (listTools('desktop') as CatalogTool[]).map(({ annotations, ...tool }) => {
+		const { alwaysLoad, ...desktop } = annotations.desktop ?? {};
+		// The shell waits as long for a folder delivery as for the picker: its timeout is a bound, not a promise.
+		if (desktop.timeout === 'pickerDelivery') desktop.timeout = 'interactive';
+		return {
+			...tool,
+			annotations: {
+				...Object.fromEntries(
+					Object.entries(annotations).filter(
+						([hint]) => !BRIDGE_HINTS.has(hint) && hint !== 'desktop'
+					)
+				),
+				...(Object.keys(desktop).length > 0 && { desktop })
+			},
+			...(alwaysLoad && { _meta: { [ALWAYS_LOAD]: true } })
+		};
+	});
 }
 
 /** Argument names a tool accepts on any transport. */
@@ -540,8 +545,6 @@ export function isListed(transport: ToolTransport, name: string) {
 
 function missingReason(transport: ToolTransport, name: string) {
 	if (desktopOnly.has(name) && transport !== 'desktop') return 'Needs PixelDoll Desktop.';
-	if (name === 'confirm_request')
-		return 'Listed only for AI apps the user lets confirm requests in chat (Settings > AI apps).';
 	if (browserOnly.has(name) && transport === 'desktop')
 		return 'Desktop has one window, which always runs the jobs.';
 	if (transport === 'webmcp' && sessionControls.has(name))

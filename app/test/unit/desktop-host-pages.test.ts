@@ -119,8 +119,6 @@ const run = (signal: AbortSignal, args: Record<string, unknown>): Promise<McpRes
 		.catch(mcpError);
 
 const host = (answerInAiApp: boolean): HostSupport => ({
-	elicitation: true,
-	routes: false,
 	preferences: async () => ({
 		answerInAiApp,
 		confirmInChat: false,

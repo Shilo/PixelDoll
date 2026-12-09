@@ -22,6 +22,7 @@ import { store } from '../../src/studio/state.svelte.ts';
 import { app } from '../../src/lib/app.svelte.ts';
 import catalog from '../../src/studio/automation/catalog.json';
 import instructions from '../../src/studio/automation/instructions.md?raw';
+import guide from '../../src/studio/automation/guide.md?raw';
 import nextSource from '../../src/studio/automation/next.ts?raw';
 import interactionsSource from '../../src/studio/automation/interactions.ts?raw';
 import { INTERACTION_GRACE_MS } from '../../src/studio/automation/interactions.ts';
@@ -111,6 +112,11 @@ vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: { liveRoles: {}, liveLayering: {}, ridingPoses: {} }
 }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+// Studio's session state for a stowed look (being drawn, or drawn and not saved): nothing is drawing here.
+vi.mock('../../src/studio/stowLook.svelte.ts', () => ({
+	stowDrawing: () => false,
+	stowUnsaved: () => false
+}));
 vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadCharacterZip: download,
 	downloadOutfitZip: downloadOutfit,
@@ -1000,8 +1006,9 @@ test('overview grounds a session in one call: characters, the open character, wo
 		next: [{ tool: 'copy_demo_character' }, { tool: 'create_character', args: {} }]
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
-	// Desktop sends the rules as server instructions, and the rest waits behind a topic.
-	for (const key of ['guide', 'topics', 'studioOnly']) expect(result.data).not.toHaveProperty(key);
+	// Many AI apps ignore server instructions, so Desktop gets the guide too; the rest waits behind a topic.
+	expect(result.data).toHaveProperty('guide', guide.trim());
+	for (const key of ['topics', 'studioOnly']) expect(result.data).not.toHaveProperty(key);
 	await expect(
 		callTool('pixeldoll_overview', { topic: 'studioOnly' }, new AbortController().signal)
 	).resolves.toEqual({ data: { studioOnly: studioOnlyFor() } });
@@ -1310,11 +1317,15 @@ test('exports a named saved outfit without applying it to the active character',
 	downloadOutfit.mockResolvedValue('saved');
 	const live = { ...view.items };
 	await expect(
-		callTool('export_character', { outfitId: 'missing-outfit' }, signal)
+		callTool('export_character', { outfitId: 'missing-outfit', delivery: 'download' }, signal)
 	).rejects.toMatchObject({ code: 'not_found' });
 	expect(downloadOutfit).not.toHaveBeenCalled();
 	await expect(
-		callTool('export_character', { outfitId: outfit.id, engine: 'godot' }, signal)
+		callTool(
+			'export_character',
+			{ outfitId: outfit.id, engine: 'godot', delivery: 'download' },
+			signal
+		)
 	).resolves.toEqual({
 		data: {
 			result: 'started',
@@ -1623,7 +1634,7 @@ test.each([
 	const { signal } = new AbortController();
 	const args = { characterId: doc.id };
 	download.mockResolvedValue(status);
-	const { data } = await callTool('export_character', args, signal);
+	const { data } = await callTool('export_character', { ...args, delivery: 'download' }, signal);
 	expect(data).toMatchObject({ ...args, result, engine: 'generic', ...delivery });
 	if (!('delivery' in delivery)) expect(data).not.toHaveProperty('delivery');
 	if (status === 'recovery') expect(data).toHaveProperty('packageNote');
@@ -1655,7 +1666,7 @@ test('an export names the worn item moves it has no frames for and poses them', 
 	download.mockResolvedValue('saved');
 	const { data } = await callTool(
 		'export_character',
-		{ characterId: doc.id },
+		{ characterId: doc.id, delivery: 'download' },
 		new AbortController().signal
 	);
 	const gap = { itemId: item.id, item: item.name, moveId: 'walk' };
@@ -1724,7 +1735,7 @@ test('an export gap says when the item has no design to pose or the body lacks t
 	download.mockResolvedValue('saved');
 	const { data } = await callTool(
 		'export_character',
-		{ characterId: doc.id },
+		{ characterId: doc.id, delivery: 'download' },
 		new AbortController().signal
 	);
 	const gaps = (data as { missingCoverage: Record<string, unknown>[] }).missingCoverage.filter(
@@ -1753,6 +1764,7 @@ test('routes an engine ZIP request through the shared Studio download', async ()
 	const args = {
 		characterId: doc.id,
 		engine: 'godot',
+		delivery: 'download',
 		options: { includeEditable: false, dressedCharacterSheets: true, mirroredFrames: true }
 	};
 	const { signal } = new AbortController();
@@ -2327,7 +2339,7 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 test('every tool is named by a recipe, the instructions or a next step, and no alias is', () => {
 	// A name in a comment never reaches the agent, so comments cannot hide an orphan.
 	const code = (nextSource + interactionsSource).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-	const guidance = JSON.stringify([recipes(() => true, 'folder'), TIPS]) + instructions;
+	const guidance = JSON.stringify([recipes(() => true, 'folder'), TIPS]) + instructions + guide;
 	const named = new Set((guidance + code).match(/[a-z_]+/g));
 	// Compact lists the proxies beside the core loop, and every hint there calls them. Aliases are listed nowhere.
 	const proxies = ['pixeldoll_read', 'pixeldoll_change', 'pixeldoll_delete'];
@@ -2352,16 +2364,7 @@ test('a Compact proxy runs the tool it names, only within its own risk class', a
 	paidTools.resolve_stopped_move.mockResolvedValueOnce({ data: { dismissed: true } });
 	const signal = new AbortController().signal;
 	const proxy = (name: string, tool: string, inner: object = args) =>
-		callTool(
-			name,
-			{ tool, arguments: inner },
-			signal,
-			'client-a',
-			undefined,
-			'desktop',
-			false,
-			'compact'
-		);
+		callTool(name, { tool, arguments: inner }, signal, 'client-a', undefined, 'desktop', 'compact');
 	await expect(proxy('pixeldoll_change', 'resolve_stopped_move')).resolves.toMatchObject({
 		data: { dismissed: true }
 	});
@@ -2431,7 +2434,6 @@ test('a merged tool runs the handler of the old name it took over, which still r
 			'client-a',
 			undefined,
 			'desktop',
-			false,
 			'compact'
 		)
 	).rejects.toMatchObject({ code: 'invalid', next: [{ tool: 'pixeldoll_delete' }] });
@@ -2484,16 +2486,7 @@ test('in Compact, every hint for a tool it leaves out is a ready proxy call', as
 	const args = { activityId: 'paid:stopped', characterId: doc.id, action: 'dismiss' };
 	const signal = new AbortController().signal;
 	const call = (profile?: 'compact') =>
-		callTool(
-			'resolve_stopped_move',
-			args,
-			signal,
-			'client-a',
-			undefined,
-			'desktop',
-			false,
-			profile
-		);
+		callTool('resolve_stopped_move', args, signal, 'client-a', undefined, 'desktop', profile);
 	paidTools.resolve_stopped_move.mockResolvedValue({
 		data: { dismissed: true, next: [review, { tool: 'get_activity', why: 'Follow.' }] }
 	});
@@ -2531,7 +2524,6 @@ test('the overview gives one tool’s arguments and, in Compact, the proxy for e
 		'client-a',
 		undefined,
 		'desktop',
-		false,
 		'compact'
 	);
 	expect(described.data).toMatchObject({
@@ -2548,7 +2540,6 @@ test('the overview gives one tool’s arguments and, in Compact, the proxy for e
 		'client-a',
 		undefined,
 		'desktop',
-		false,
 		'compact'
 	);
 	const unlisted = (data as { unlisted: Record<string, string[]> }).unlisted;
@@ -2640,4 +2631,147 @@ test('a standard-timeout decision whose control prompt waits returns a pending r
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+/** The demo's sword with a stowed look drawn for Walk facing south only: the demo has no Standing clip to move the look
+ *  from, so it shows where it is drawn and hides in the other facings. A fresh fixture per call (views are memoized). */
+async function stowedDemo() {
+	const project = await openDemoFixture();
+	const sword = project.manifest.items.find(({ id }) => id === 'sword_steel')!;
+	const [main] = sword.layers;
+	sword.stow = {
+		target: 'back',
+		layer: { ...main, id: 'stow', cells: { walk: { south: main.cells!.walk!.south } } },
+		provenance: []
+	};
+	return { project, sword };
+}
+
+/** The pixels of the first frame on a result's page. */
+function drawn(
+	result: { images?: { page: { rows: { cells: { image: unknown }[] }[] } }[] },
+	page: number
+) {
+	const { image } = result.images![page].page.rows[0].cells[0];
+	const img = (typeof image === 'function' ? image() : image) as { data: Uint8Array } | null;
+	return img && Buffer.from(img.data).toString('base64');
+}
+
+test('render_frames stowed puts held items away and names what a stowed view hides', async () => {
+	const { signal } = new AbortController();
+	await stowedDemo();
+	const outfit = { main_hand: 'sword_steel' };
+	const args = { characterId: doc.id, clipId: 'walk', frames: [0], outfit };
+	const south = await callTool(
+		'render_frames',
+		{ ...args, directions: ['south'], stowed: true },
+		signal
+	);
+	expect(south.data).toMatchObject({ clipId: 'walk', stowed: true });
+	expect(south.data).not.toHaveProperty('stowHidden');
+	expect(south.images![0].page.label).toContain('(stowed)');
+	// The stowed frame is other art than the same frame with the sword in hand.
+	const held = await callTool('render_frames', { ...args, directions: ['south'] }, signal);
+	expect(held.data).not.toHaveProperty('stowed');
+	expect(drawn(south, 0)).not.toBe(drawn(held, 0));
+
+	// No stowed art and no Standing frame to move it from: the look hides there, and the result says where.
+	const east = await callTool(
+		'render_frames',
+		{ ...args, directions: ['south', 'east'], stowed: true },
+		signal
+	);
+	expect(east.data).toMatchObject({
+		stowHidden: [
+			{
+				itemId: 'sword_steel',
+				directions: ['east'],
+				reason: expect.stringContaining('cannot show')
+			}
+		]
+	});
+
+	// A held item without a look hides everywhere, and the result names the call that draws one.
+	await openDemoFixture();
+	const none = await callTool(
+		'render_frames',
+		{ ...args, directions: ['south'], stowed: true },
+		signal
+	);
+	expect(none.data).toMatchObject({
+		stowed: true,
+		stowHidden: [
+			{ itemId: 'sword_steel', reason: expect.stringContaining('pose_equipment with stowed true') }
+		]
+	});
+	// Nothing in the hands: nothing to name.
+	const bare = await callTool(
+		'render_frames',
+		{ characterId: doc.id, clipId: 'walk', frames: [0], directions: ['south'], stowed: true },
+		signal
+	);
+	expect(bare.data).not.toHaveProperty('stowHidden');
+});
+
+test('render_frames refuses stowed where Studio never shows held items put away', async () => {
+	const { signal } = new AbortController();
+	await stowedDemo();
+	await expect(
+		callTool('render_frames', { characterId: doc.id, stowed: true, review: true }, signal)
+	).rejects.toThrow('omit review');
+	// Stow is independent of combat: an attack keeps held items put away, in Play and here.
+	const attack = await callTool(
+		'render_frames',
+		{ characterId: doc.id, stowed: true, playRole: 'attack', directions: ['south'] },
+		signal
+	);
+	expect(attack.data).toMatchObject({ stowed: true });
+	expect(attack.images![0].page.label).toContain('(stowed)');
+});
+
+test('inspect_item shows a held item put away and says what its stowed look covers', async () => {
+	const { signal } = new AbortController();
+	await stowedDemo();
+	const args = { characterId: doc.id, itemId: 'sword_steel', clipId: 'walk', frames: [0] };
+	const shown = await callTool(
+		'inspect_item',
+		{ ...args, directions: ['south'], stowed: true },
+		signal
+	);
+	expect(shown.data).toMatchObject({ stowed: true, stowedLook: { saved: true } });
+	expect(shown.images!.map(({ page }) => page.label)).toEqual([
+		expect.stringContaining('stowed, alone'),
+		expect.stringContaining('stowed, on the base body')
+	]);
+	// The look alone has a frame where its art is: it is not drawn as a missing frame for want of a coverage record.
+	expect(shown.images![0].page.rows[0].cells[0].covered).toBe(true);
+	const inHand = await callTool('inspect_item', { ...args, directions: ['south'] }, signal);
+	expect(inHand.data).not.toHaveProperty('stowed');
+	expect(drawn(inHand, 1)).not.toBe(drawn(shown, 1));
+	await expect(
+		callTool('inspect_item', { ...args, stowed: true, source: true }, signal)
+	).rejects.toThrow('omit it with stowed');
+	// Only held items have one, and the facts appear only for them.
+	await expect(
+		callTool('inspect_item', { characterId: doc.id, itemId: 'cape_red', stowed: true }, signal)
+	).rejects.toThrow('Only a saved item in a hand slot');
+	const cape = await callTool('inspect_item', { characterId: doc.id, itemId: 'cape_red' }, signal);
+	expect(cape.data).not.toHaveProperty('stowedLook');
+
+	// Without a look the item hides while stowed: the error names the call that draws one, and the facts say why this
+	// character cannot have one drawn (the demo has no Standing frame).
+	await openDemoFixture();
+	await expect(callTool('inspect_item', { ...args, stowed: true }, signal)).rejects.toThrow(
+		'pose_equipment with stowed true'
+	);
+	const plain = await callTool('inspect_item', args, signal);
+	expect(plain.data).toMatchObject({
+		stowedLook: { saved: false, cannotDraw: expect.any(String) }
+	});
+	const listed = await callTool(
+		'inspect_character',
+		{ characterId: doc.id, section: 'items' },
+		signal
+	);
+	expect(JSON.stringify(listed.data)).toContain('"hasStowedLook":false');
 });

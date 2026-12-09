@@ -8,6 +8,7 @@ import { EXPORT_ENGINES } from '../../src/lib/store/manifest.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import catalog from '../../src/studio/automation/catalog.json';
 import instructions from '../../src/studio/automation/instructions.md?raw';
+import guide from '../../src/studio/automation/guide.md?raw';
 import { AgentError, UUID_V4_PATTERN } from '../../src/studio/automation/contract.ts';
 import {
 	APP_PROFILES,
@@ -28,11 +29,19 @@ import {
 import { callTool } from '../../src/studio/automation/tools.ts';
 import { PAID_BY_KIND } from '../../src/studio/automation/next.ts';
 
-const { exportCharacter, exportToPicker, requestBudget, requestControl } = vi.hoisted(() => ({
+const { exportCharacter, exportToPicker, requestBudget, requestControl, mode } = vi.hoisted(() => ({
 	exportCharacter: vi.fn(),
 	exportToPicker: vi.fn(),
 	requestBudget: vi.fn(),
-	requestControl: vi.fn()
+	requestControl: vi.fn(),
+	mode: { workspaceCopy: false }
+}));
+
+vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/workspace-mode.ts')>()),
+	get workspaceCopy() {
+		return mode.workspaceCopy;
+	}
 }));
 
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({
@@ -49,12 +58,12 @@ vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 afterEach(() => {
 	vi.resetAllMocks();
 	vi.unstubAllGlobals();
+	mode.workspaceCopy = false;
 });
 
 // Desktop has one window, so it never lists the browser tab handoff.
 const intakeCatalog = catalog
-	// confirm_request is listed only for AI apps whose owner lets them confirm in chat.
-	.filter(({ name }) => name !== 'request_tab_handoff' && name !== 'confirm_request')
+	.filter(({ name }) => name !== 'request_tab_handoff')
 	// The broker reads which profiles list each tool (the core loop in both, a proxy in Compact only, an alias in
 	// neither) and which tools are proxies.
 	.map((tool) =>
@@ -66,7 +75,7 @@ const intakeCatalog = catalog
 						desktop: {
 							...(tool.annotations as { desktop?: object }).desktop,
 							list: COMPACT_TOOLS.has(tool.name)
-								? 'both'
+								? ['full', 'compact']
 								: PROXIES.has(tool.name)
 									? 'compact'
 									: 'none',
@@ -88,7 +97,22 @@ const folderPublishTools = [
 ];
 
 test('keeps the one-page catalog and server instructions within their context budgets', () => {
-	const size = (tools: typeof catalog) => new TextEncoder().encode(JSON.stringify(tools)).length;
+	// What an AI app receives: Studio registers no hint only the WebMCP bridge reads and marks always-loaded tools
+	// in `_meta`, and the broker strips `annotations.desktop`.
+	const received = ({ annotations, ...tool }: (typeof catalog)[number]) => {
+		const { desktop, ...rest } = annotations as { desktop?: { alwaysLoad?: boolean } };
+		return {
+			...tool,
+			annotations: Object.fromEntries(
+				Object.entries(rest).filter(
+					([hint]) => hint !== 'consequentialHint' && hint !== 'untrustedContentHint'
+				)
+			),
+			...(desktop?.alwaysLoad && { _meta: { 'anthropic/alwaysLoad': true } })
+		};
+	};
+	const size = (tools: typeof catalog) =>
+		new TextEncoder().encode(JSON.stringify(tools.map(received))).length;
 	// Full never lists the proxies or the aliases; Compact lists only the core loop and the proxies.
 	const full = catalog.filter(({ name }) => !PROXIES.has(name) && !ALIASES.has(name));
 	const bytes = size(full);
@@ -114,9 +138,11 @@ test('keeps the one-page catalog and server instructions within their context bu
 		'instead of buying twice'
 	])
 		expect(first).toContain(rule);
+	// The overview's guide, returned on every transport, carries the paid options in full.
+	expect(new TextEncoder().encode(guide).length).toBeLessThanOrEqual(2_048);
 	for (const option of ['dryRun', 'request_budget', 'maxGenerations', 'expectedQuote'])
-		expect(instructions).toContain(option);
-	expect(instructions).toContain('acceptWarnings only after the user agrees');
+		expect(guide).toContain(option);
+	expect(guide).toContain('acceptWarnings only after the user agrees');
 	const enhance = catalog.find(({ name }) => name === 'enhance_prompt')!;
 	expect(Object.keys(enhance.inputSchema.properties!)).toEqual([
 		'kind',
@@ -151,7 +177,6 @@ test('generation tool discovery offers model guidance beside dryRun, not in the 
 				({ inputSchema }) => new TextEncoder().encode(JSON.stringify(inputSchema)).length > 4_500
 			)
 			.map(({ name }) => name);
-	expect(oversized(listTools('desktop', true, true, true, true, true, true))).toEqual([]);
 	for (const transport of ['desktop', 'assistant', 'webmcp'] as const) {
 		const tools = listTools(transport);
 		expect(oversized(tools)).toEqual([]);
@@ -197,12 +222,11 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		showSaveFilePicker: vi.fn()
 	});
 	vi.stubGlobal('navigator', { locks: {} });
-	expect(listTools('desktop', true, true, true, true, true)).toEqual(
+	expect(listTools('desktop')).toEqual(
 		intakeCatalog.filter(({ name }) => !folderPublishTools.includes(name))
 	);
-	expect(
-		listTools('desktop', true, true, true, true, true, true).map(({ name }) => name)
-	).toContain('confirm_request');
+	// The broker lists confirm_request per AI app, so the registration always carries it.
+	expect(listTools('desktop').map(({ name }) => name)).toContain('confirm_request');
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
 		const tools = listTools(transport);
 		const names = tools.map(({ name }) => name);
@@ -343,11 +367,7 @@ test('publish and plan discovery require folder support while folder status rema
 		isSecureContext: true,
 		showSaveFilePicker: vi.fn()
 	});
-	expect(listTools('desktop', true, true, false, true, true)).toEqual(intakeCatalog);
-	expect(
-		listTools('desktop', true).find(({ name }) => name === 'export_character')?.inputSchema
-			.properties
-	).not.toHaveProperty('requestId');
+	expect(listTools('desktop')).toEqual(intakeCatalog);
 	for (const transport of transports) {
 		for (const name of folderPublishTools) {
 			const available =
@@ -368,6 +388,8 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 		isSecureContext: true
 	};
 	vi.stubGlobal('window', desktop);
+	// A workspace copy has no approved export folder.
+	mode.workspaceCopy = true;
 	const names = listTools('desktop').map(({ name }) => name);
 	for (const name of ['share_media', 'export_item', 'export_move', 'export_library_backup']) {
 		expect(names).not.toContain(name);
@@ -383,29 +405,27 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 		'boolean'
 	);
 	expect(exported.annotations).not.toHaveProperty('desktop');
+	expect(preferredExportDelivery('desktop')).toBeUndefined();
+	mode.workspaceCopy = false;
 	expect(
-		listTools('desktop', true).find(({ name }) => name === 'export_character')!.inputSchema
-			.properties?.delivery?.enum
+		listTools('desktop').find(({ name }) => name === 'export_character')!.inputSchema.properties
+			?.delivery?.enum
 	).toEqual(['download', 'folder']);
-	// Without a picker, the file tools save only to the approved folder, recovering by requestId only with replay.
+	// Without a picker, the file tools save only to the approved folder, recovering by requestId.
 	for (const name of ['share_media', 'export_item', 'export_move']) {
-		const schema = (replay: boolean) =>
-			listTools('desktop', true, replay).find((tool) => tool.name === name)!.inputSchema.properties;
-		expect(schema(false)?.delivery?.enum).toEqual(['folder']);
-		expect(schema(false)).not.toHaveProperty('requestId');
-		expect(schema(true)).toHaveProperty('requestId');
+		const schema = listTools('desktop').find((tool) => tool.name === name)!.inputSchema.properties;
+		expect(schema?.delivery?.enum).toEqual(['folder']);
+		expect(schema).toHaveProperty('requestId');
 	}
-	// Next steps and recipes name the verified delivery the calling connection was offered, never a download.
-	expect(preferredExportDelivery('desktop', true)).toBe('folder');
-	// Listing another connection's catalog without folder delivery changes no other connection's advice.
-	listTools('desktop');
-	expect(preferredExportDelivery('desktop', true)).toBe('folder');
-	expect(preferredExportDelivery('browser', true)).toBeUndefined();
+	// Next steps and recipes name the verified delivery, never a download.
+	expect(preferredExportDelivery('desktop')).toBe('folder');
+	expect(preferredExportDelivery('browser')).toBeUndefined();
 	expect(assertToolSupported('desktop', 'export_character', { delivery: 'picker' }).name).toBe(
 		'export_character'
 	);
 
 	vi.stubGlobal('window', { ...desktop, showSaveFilePicker: vi.fn() });
+	mode.workspaceCopy = true;
 	expect(listTools('desktop').map(({ name }) => name)).toEqual(
 		expect.arrayContaining(['share_media', 'export_item', 'export_move', 'export_library_backup'])
 	);
@@ -419,38 +439,41 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 				?.enum
 		).toEqual(['picker']);
 	expect(
-		listTools('desktop', true, true).find(({ name }) => name === 'export_move')!.inputSchema
-			.properties?.delivery?.enum
-	).toEqual(['folder', 'picker']);
-	expect(
 		listTools('desktop').find(({ name }) => name === 'export_character')!.inputSchema.properties
 			?.delivery?.enum
 	).toEqual(['download', 'picker']);
 	expect(preferredExportDelivery('desktop')).toBe('picker');
-	expect(preferredExportDelivery('desktop', true)).toBe('folder');
+	mode.workspaceCopy = false;
+	expect(
+		listTools('desktop').find(({ name }) => name === 'export_move')!.inputSchema.properties
+			?.delivery?.enum
+	).toEqual(['folder', 'picker']);
+	expect(preferredExportDelivery('desktop')).toBe('folder');
 });
 
 test('read-only native folder discovery does not advertise browser folder publishing', () => {
 	vi.stubGlobal('navigator', { locks: {} });
-	const desktop = listTools('desktop', false, false, true).map(({ name }) => name);
+	// The intake folder belongs to the library this app owns, so a workspace copy has none.
+	const tools = (intake: boolean) => {
+		mode.workspaceCopy = !intake;
+		return listTools('desktop');
+	};
+	const desktop = tools(true).map(({ name }) => name);
 	expect(desktop).toEqual(
 		expect.arrayContaining(['inspect_local_character_zip', 'plan_import', 'apply_import'])
 	);
 	for (const name of folderPublishTools) expect(desktop).not.toContain(name);
-	expect(listTools('desktop').map(({ name }) => name)).not.toEqual(
+	expect(tools(false).map(({ name }) => name)).not.toEqual(
 		expect.arrayContaining(['inspect_local_character_zip', 'plan_import'])
 	);
 	for (const tool of ['create_character', 'create_state', 'edit_appearance']) {
-		const referenceSchema = (nativeImport: boolean) =>
-			listTools('desktop', false, false, nativeImport).find(({ name }) => name === tool)
-				?.inputSchema.properties;
+		const referenceSchema = (intake: boolean) =>
+			tools(intake).find(({ name }) => name === tool)?.inputSchema.properties;
 		expect(referenceSchema(true)).toHaveProperty('referenceZip');
 		expect(referenceSchema(false)).not.toHaveProperty('referenceZip');
 	}
-	const backupPreview = (nativeImport: boolean) =>
-		listTools('desktop', false, false, nativeImport).find(
-			({ name }) => name === 'preview_library_backup'
-		)?.inputSchema.properties;
+	const backupPreview = (intake: boolean) =>
+		tools(intake).find(({ name }) => name === 'preview_library_backup')?.inputSchema.properties;
 	expect(backupPreview(true)).toHaveProperty('fileName');
 	expect(backupPreview(false)).toEqual({});
 	for (const transport of ['assistant', 'webmcp'] as const)
@@ -459,9 +482,8 @@ test('read-only native folder discovery does not advertise browser folder publis
 				'referenceZip'
 			);
 	// add_move reads a planned import's motion or its frames from the same folder.
-	const addMove = (nativeImport: boolean) =>
-		listTools('desktop', false, false, nativeImport).find(({ name }) => name === 'add_move')
-			?.inputSchema.properties;
+	const addMove = (intake: boolean) =>
+		tools(intake).find(({ name }) => name === 'add_move')?.inputSchema.properties;
 	for (const field of ['importedMotion', 'frameZip']) {
 		expect(addMove(true)).toHaveProperty(field);
 		expect(addMove(false)).not.toHaveProperty(field);
@@ -475,8 +497,8 @@ test('read-only native folder discovery does not advertise browser folder publis
 
 test('paid results save through the picker only where the desktop can confirm a save', () => {
 	const delivery = () =>
-		listTools('desktop', false, false, false).find(({ name }) => name === 'choose_paid_option')
-			?.inputSchema.properties?.delivery;
+		listTools('desktop').find(({ name }) => name === 'choose_paid_option')?.inputSchema.properties
+			?.delivery;
 	expect(
 		assertToolSupported('assistant', 'choose_paid_option').inputSchema.properties?.delivery
 	).toMatchObject({ enum: ['download'] });
@@ -490,15 +512,15 @@ test('paid results save through the picker only where the desktop can confirm a 
 	expect(delivery()).toMatchObject({ enum: ['download', 'picker'] });
 });
 
-test('only the backup-folder feature exposes private folder delivery', () => {
+test('a library backup saves to the approved folder except in a workspace copy', () => {
 	const desktop = {
 		__TAURI__: { core: { invoke: vi.fn() } },
 		isSecureContext: true
 	};
-	const backup = (nativeBackup: boolean) =>
-		listTools('desktop', true, true, true, nativeBackup).find(
-			({ name }) => name === 'export_library_backup'
-		);
+	const backup = (folder: boolean) => {
+		mode.workspaceCopy = !folder;
+		return listTools('desktop').find(({ name }) => name === 'export_library_backup');
+	};
 	vi.stubGlobal('window', desktop);
 	expect(backup(false)).toBeUndefined();
 	expect(backup(true)?.inputSchema).toMatchObject({
@@ -630,9 +652,9 @@ test('a budget request waiting for its answer does not hold up other calls', asy
 		'App A'
 	);
 	await vi.waitFor(() => expect(requestBudget).toHaveBeenCalledOnce());
-	await expect(callTool('export_character', {}, signal, 'b', 'App B')).resolves.toEqual({
-		data: 'download requested'
-	});
+	await expect(
+		callTool('export_character', { delivery: 'download' }, signal, 'b', 'App B')
+	).resolves.toEqual({ data: 'download requested' });
 	answer({ data: { answer: 'allowed' } });
 	await expect(asking).resolves.toEqual({ data: { answer: 'allowed' } });
 });
@@ -990,8 +1012,10 @@ test('render_play_sequence offers a GIF only where a verified save can take it',
 	}
 	// Desktop without a picker or approved folder still renders frames.
 	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } }, isSecureContext: true });
+	mode.workspaceCopy = true;
 	expect(schema(listTools('desktop')).output?.enum).toEqual(['frames']);
-	const folder = schema(listTools('desktop', true));
+	mode.workspaceCopy = false;
+	const folder = schema(listTools('desktop'));
 	expect(folder.output?.enum).toEqual(['frames', 'gif']);
 	expect(folder.delivery?.enum).toEqual(['folder']);
 });

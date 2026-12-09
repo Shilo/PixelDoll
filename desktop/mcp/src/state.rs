@@ -153,13 +153,29 @@ mod tests {
         )
         .unwrap();
         assert_eq!(stored_instructions(&directory), None);
+
+        // The server's registered part is kept the same way.
+        assert_eq!(stored_server(&directory), None);
+        store_server(&directory, Some(r#"{"methods":["prompts/list"]}"#)).unwrap();
+        assert_eq!(
+            stored_server(&directory),
+            Some(serde_json::json!({"methods": ["prompts/list"]}))
+        );
+        store_server(&directory, Some(&"x".repeat(SERVER_LIMIT + 1))).unwrap();
+        assert_eq!(stored_server(&directory), None);
+        store_server(&directory, Some("{}")).unwrap();
+        store_server(&directory, None).unwrap();
+        assert_eq!(stored_server(&directory), None);
+        fs::write(directory.join(SERVER), "not json").unwrap();
+        assert_eq!(stored_server(&directory), None);
         fs::remove_dir_all(&directory).unwrap();
     }
 }
 
 const INSTRUCTIONS: &str = "instructions.md";
-/// The most server instructions a renderer may register; the compiled copy holds to the same size.
-pub(crate) const INSTRUCTIONS_LIMIT: usize = 2048;
+/// The most server instructions a renderer may register: a safety bound. How long the text should be for AI apps is
+/// the site's to decide and test.
+pub(crate) const INSTRUCTIONS_LIMIT: usize = 16 * 1024;
 
 /// Instructions an AI app may receive: plain text within the limit, with only line breaks and tabs as control characters.
 pub(crate) fn valid_instructions(text: &str) -> bool {
@@ -170,25 +186,24 @@ pub(crate) fn valid_instructions(text: &str) -> bool {
             .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
 }
 
-/// Keeps the instructions Studio registered for the companion's next `initialize`. Text that is absent or invalid
-/// removes the copy, so the companion falls back to its compiled instructions. A directory that does not exist yet
-/// (AI access never turned on) stores nothing.
-pub(crate) fn store_instructions(directory: &Path, text: Option<&str>) -> io::Result<()> {
+/// Keeps one small file beside the consent marker, or removes it when there is nothing to keep. A directory that does
+/// not exist yet (AI access never turned on) stores nothing.
+fn store(directory: &Path, name: &str, contents: Option<&[u8]>) -> io::Result<()> {
     if !platform::private_directory_exists(directory)? {
         return Ok(());
     }
-    let path = directory.join(INSTRUCTIONS);
-    let Some(text) = text.filter(|text| valid_instructions(text)) else {
+    let path = directory.join(name);
+    let Some(contents) = contents else {
         return match fs::remove_file(&path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         };
     };
-    let temporary = directory.join(format!("instructions-{}.tmp", uuid::Uuid::new_v4()));
+    let temporary = directory.join(format!("{name}-{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| {
         use std::io::Write;
         let mut file = create_new(&temporary)?;
-        file.write_all(text.trim().as_bytes())?;
+        file.write_all(contents)?;
         drop(file);
         fs::rename(&temporary, &path)
     })();
@@ -198,20 +213,60 @@ pub(crate) fn store_instructions(directory: &Path, text: Option<&str>) -> io::Re
     result
 }
 
+/// A file `store` kept, if it is still a plain file within `limit`.
+fn stored(directory: &Path, name: &str, limit: usize) -> Option<String> {
+    let path = directory.join(name);
+    let metadata = fs::symlink_metadata(&path).ok()?;
+    if !platform::plain_file(&metadata) || metadata.len() > limit as u64 {
+        return None;
+    }
+    fs::read_to_string(path).ok()
+}
+
+/// Keeps the instructions Studio registered for the companion's next `initialize`. Text that is absent or invalid
+/// removes the copy, so the companion falls back to its compiled instructions.
+pub(crate) fn store_instructions(directory: &Path, text: Option<&str>) -> io::Result<()> {
+    let text = text.filter(|text| valid_instructions(text));
+    store(
+        directory,
+        INSTRUCTIONS,
+        text.map(|text| text.trim().as_bytes()),
+    )
+}
+
 /// The instructions Studio last registered, if a valid copy is stored. Reads one small local file, so `initialize`
 /// never waits for Studio.
 pub(crate) fn stored_instructions(directory: &Path) -> Option<String> {
-    let path = directory.join(INSTRUCTIONS);
-    let metadata = fs::symlink_metadata(&path).ok()?;
-    if !platform::plain_file(&metadata) || metadata.len() > INSTRUCTIONS_LIMIT as u64 {
-        return None;
-    }
-    let text = fs::read_to_string(path).ok()?;
+    let text = stored(directory, INSTRUCTIONS, INSTRUCTIONS_LIMIT)?;
     valid_instructions(&text).then(|| text.trim().to_owned())
+}
+
+const SERVER: &str = "server.json";
+/// The most a renderer may register about the server besides its tools and instructions (its capabilities and the
+/// protocol methods Studio answers): a safety bound.
+pub(crate) const SERVER_LIMIT: usize = 16 * 1024;
+
+/// Keeps what Studio registered about the server for the companion's next start, as the JSON text the broker checked.
+/// Absent or too long removes the copy, so the companion offers tools only.
+pub(crate) fn store_server(directory: &Path, text: Option<&str>) -> io::Result<()> {
+    let text = text.filter(|text| text.len() <= SERVER_LIMIT);
+    store(directory, SERVER, text.map(str::as_bytes))
+}
+
+/// What Studio last registered about the server, if a readable copy is stored. One small local file, like the
+/// instructions.
+pub(crate) fn stored_server(directory: &Path) -> Option<serde_json::Value> {
+    serde_json::from_str(&stored(directory, SERVER, SERVER_LIMIT)?).ok()
 }
 
 pub(crate) fn log_error(error: &BridgeError) {
     use std::io::Write;
+
+    // Unit tests never write the owner's diagnostic in the real state directory. cfg!(test) covers only this crate's
+    // unit tests: an integration test or another crate's tests must build with `test-isolation` instead.
+    if cfg!(test) {
+        return;
+    }
 
     // Keep one bounded diagnostic and use only bridge-owned, static error text.
     let write = || -> io::Result<()> {

@@ -17,20 +17,22 @@ use tokio::{
 };
 
 use crate::{
-    BridgeError, RENDERER_ABI, RENDERER_ABI_MIN,
+    BridgeError, RENDERER_ABI,
     ipc::{
-        self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, MAX_CALL_TIMEOUT, REPLY_LIMIT,
-        REQUEST_LIMIT, RemoteError, Request, Response, STANDARD_CALL_TIMEOUT, STARTUP_TIMEOUT,
-        platform,
+        self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, LONGEST_CALL_TIMEOUT, MAX_CALL_TIMEOUT,
+        NOTICE_LIMIT, NOTICE_QUEUE, Notice, REPLY_LIMIT, REQUEST_LIMIT, RemoteError, Request,
+        Response, STANDARD_CALL_TIMEOUT, STARTUP_TIMEOUT, platform,
     },
 };
 
 const MAX_CALLS: usize = 16;
-const MAX_LEASES: usize = 8;
+// One lease per connected AI app session: each agent session starts its own companion.
+const MAX_LEASES: usize = 32;
 // Leave room to classify a new peer even when both pools are full. The platform
 // listener reserves its own additional instance for accepting connections.
 pub(crate) const MAX_PEERS: usize = MAX_CALLS + MAX_LEASES + 1;
-const QUEUE_LIMIT: usize = 8;
+// Calls waiting for the page to take them, as after a cold start.
+const QUEUE_LIMIT: usize = 32;
 // The shell holds a poll for up to 20 seconds. Allow a short gap for the next IPC request.
 const POLL_GRACE: Duration = Duration::from_secs(2);
 
@@ -44,6 +46,10 @@ pub struct Call {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) reported_client_name: Option<String>,
     pub name: String,
+    /// A protocol method other than the tool methods, which Studio answers itself (`prompts/list` and the like). Then
+    /// `name` is empty and `arguments` hold the method's `params` and the client's `protocolVersion`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
     pub arguments: Value,
     /// Set only by the companion, for a client that can answer questions in its own UI (MCP elicitation).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -58,6 +64,7 @@ impl Call {
             client_name: None,
             reported_client_name: None,
             name: name.into(),
+            method: None,
             arguments: Value::Object(Default::default()),
             input: None,
         }
@@ -89,30 +96,66 @@ pub struct CallInput {
     /// shapes its hints for the tools the app can see.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<Profile>,
+    /// The protocol version the client negotiated, so Studio can write a result that version can read.
+    #[serde(
+        default,
+        rename = "protocolVersion",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub protocol_version: Option<String>,
+    /// What the client sent with this request besides its arguments, as it wrote it: `meta` is the request's
+    /// `_meta` (a progress token, a log level, whatever a later protocol adds) and `capabilities` what the client
+    /// declared it supports. Studio reads them to decide what to send; this binary reads neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<Value>,
 }
 
-/// Which tools a connection lists: every tool, or the Compact set with proxies that reach the rest.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Profile {
-    #[default]
-    Full,
-    Compact,
-}
+/// Which tools a connection lists, by a name the site defines with its catalog (`full` and `compact` today). The shell
+/// keeps no list of its own: a name the registered catalog does not define resolves to its default.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Profile(String);
 
 impl Profile {
+    /// Lowercase letters, digits, `-` and `_`, at most 32 bytes, and not one of the words with a meaning of their own:
+    /// `auto` (no choice) and `none` (listed nowhere).
     pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "full" => Some(Self::Full),
-            "compact" => Some(Self::Compact),
-            _ => None,
-        }
+        (!value.is_empty()
+            && !RESERVED_PROFILE_WORDS.contains(&value)
+            && value.len() <= 32
+            && value.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte)
+            }))
+        .then(|| Self(value.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The profile a tool without a `list` policy, and a registration without a usable default, mean. A name every
+    /// catalog has used, not a list of tools.
+    fn full() -> Self {
+        Self("full".into())
+    }
+}
+
+impl TryFrom<String> for Profile {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value).ok_or("invalid profile name")
+    }
+}
+
+impl From<Profile> for String {
+    fn from(profile: Profile) -> Self {
+        profile.0
     }
 }
 
 /// Which profile an AI app lists when the owner chose none in Settings and its launch passed no `--profile`: the first
-/// entry its reported name contains, else the default. Studio registers it with the catalog, so the site can change it;
-/// this compiled copy serves only until a renderer has registered.
+/// entry its reported name contains, else the default. Studio registers it with the catalog; the shell has no copy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ProfileTable {
     apps: Vec<(String, Profile)>,
@@ -120,30 +163,20 @@ struct ProfileTable {
 }
 
 /// The most entries a registered table may name.
-const PROFILE_TABLE_LIMIT: usize = 32;
+const PROFILE_TABLE_LIMIT: usize = 128;
+/// The most profiles a catalog may define. Each costs two listings.
+const PROFILE_LIMIT: usize = 8;
+const RESERVED_PROFILE_WORDS: [&str; 2] = ["auto", "none"];
 
 impl ProfileTable {
-    /// Compact where loading every tool up front fails or costs the most (VS Code's 128-tool cap, Windsurf's 100,
-    /// OpenCode's direct tools).
-    fn compiled() -> Self {
-        Self {
-            apps: ["visual studio code", "vscode", "windsurf", "opencode"]
-                .map(|name| (name.to_owned(), Profile::Compact))
-                .into(),
-            default: Profile::Full,
-        }
-    }
-
-    /// The table Studio registered. Entries an older binary cannot use (an unknown profile, an invalid name, past the
-    /// limit) are skipped and unknown fields ignored, so a newer site never empties its tool list. A table that is
-    /// missing or has no usable default falls back to the compiled one.
+    /// The table Studio registered. Entries this binary cannot use (an invalid name, past the limit) are skipped and
+    /// unknown fields ignored, so a newer site never empties its tool list. Without a usable default, `full`.
     fn registered(value: &Value) -> Self {
-        let Some(default) = value["default"].as_str().and_then(Profile::parse) else {
-            // Unit tests must not write the owner's diagnostic in the real state directory.
-            #[cfg(not(test))]
+        let default = value["default"].as_str().and_then(Profile::parse);
+        if default.is_none() && !value.is_null() {
             crate::log_error(&BridgeError::InvalidMessage);
-            return Self::compiled();
-        };
+        }
+        let default = default.unwrap_or_else(Profile::full);
         let apps = value["apps"]
             .as_array()
             .into_iter()
@@ -167,9 +200,9 @@ impl ProfileTable {
             self.apps
                 .iter()
                 .find(|(known, _)| name.contains(known.as_str()))
-                .map(|(_, profile)| *profile)
+                .map(|(_, profile)| profile.clone())
         })
-        .unwrap_or(self.default)
+        .unwrap_or_else(|| self.default.clone())
     }
 }
 
@@ -233,35 +266,36 @@ struct State {
 }
 
 impl State {
-    /// The Settings choice first, then Automatic.
-    fn profile(&self, client: Option<&str>, launch: Option<Profile>) -> Profile {
+    /// The Settings choice first, then Automatic, as the registered catalog resolves it. None before a catalog.
+    fn profile(&self, client: Option<&str>, launch: Option<&Profile>) -> Option<Profile> {
         let name = client.map(sanitize_client_name);
-        name.as_ref()
-            .and_then(|name| self.profiles.get(name).copied())
-            .unwrap_or_else(|| self.automatic_profile(name.as_deref(), launch))
+        match name.as_ref().and_then(|name| self.profiles.get(name)) {
+            Some(chosen) => {
+                let current = self.renderer.0.borrow();
+                Some(current.catalog.as_ref()?.resolve(chosen).clone())
+            }
+            None => self.automatic_profile(name.as_deref(), launch),
+        }
     }
 
-    /// Automatic: the launch argument, then the registered table (or its compiled copy before Studio registers).
-    fn automatic_profile(&self, name: Option<&str>, launch: Option<Profile>) -> Profile {
-        launch.unwrap_or_else(|| {
-            let current = self.renderer.0.borrow();
-            match current.catalog.as_ref() {
-                Some(catalog) => catalog.profiles.lookup(name),
-                None => ProfileTable::compiled().lookup(name),
-            }
+    /// Automatic: the launch argument, then the registered table, as the registered catalog resolves it.
+    fn automatic_profile(&self, name: Option<&str>, launch: Option<&Profile>) -> Option<Profile> {
+        let current = self.renderer.0.borrow();
+        let catalog = current.catalog.as_ref()?;
+        Some(match launch {
+            Some(launch) => catalog.resolve(launch).clone(),
+            None => catalog.resolve(&catalog.profiles.lookup(name)).clone(),
         })
     }
 
-    /// The packet index for this AI app: its profile and whether it sees chat-only tools.
-    fn view(&self, client: Option<&str>, launch: Option<Profile>) -> usize {
+    /// The packet index for this AI app: its profile and whether it sees chat-only tools. None before a catalog.
+    fn view(&self, client: Option<&str>, launch: Option<&Profile>) -> Option<usize> {
         let chat =
             client.is_some_and(|name| self.chat_clients.contains(&sanitize_client_name(name)));
-        view_index(self.profile(client, launch), chat)
+        let profile = self.profile(client, launch)?;
+        let current = self.renderer.0.borrow();
+        Some(current.catalog.as_ref()?.view(&profile, chat))
     }
-}
-
-fn view_index(profile: Profile, chat: bool) -> usize {
-    (profile == Profile::Compact) as usize * 2 + chat as usize
 }
 
 /// A question Studio asked through an AI app, so native spending can require that the app really answered it.
@@ -331,13 +365,24 @@ struct PendingReply {
     timeout: Option<oneshot::Sender<Duration>>,
     /// The delivered call carried elicitation modes, so its reply may ask a question.
     elicits: bool,
+    /// Studio's notifications for this call, encoded, on their way to the call's own connection. They leave on it
+    /// ahead of the reply, so a reply never overtakes a notification sent before it.
+    notices: Option<mpsc::Sender<Vec<u8>>>,
 }
 
 struct LeaseEntry {
     token: Option<String>,
     generation: u64,
     delivered: bool,
+    /// Studio's notifications for this AI app, encoded, on their way to its lease connection.
+    notices: mpsc::Sender<Vec<u8>>,
+    /// The second being counted and how many notifications it has had.
+    noticed: (Instant, u32),
 }
+
+/// The most notifications one AI app's connection is sent each second. A safety bound: Studio decides what is worth
+/// telling, and one past the bound is refused so a page that loops cannot flood an AI app.
+const NOTICES_PER_SECOND: u32 = 20;
 
 #[derive(Clone)]
 struct Outgoing {
@@ -380,10 +425,41 @@ impl Broker {
         })
     }
 
+    /// Keeps the instructions and the server part Studio registered for the companion's next start. The private
+    /// directory exists only once AI access is on, so turning access on keeps them again.
+    fn keep_instructions(&self, instructions: Option<&str>, server: Option<&str>) {
+        if let Some(directory) = &self.instructions {
+            // The companion still has its compiled pointer and its tools, so a failed write only delays the rest.
+            if crate::state::store_instructions(directory, instructions).is_err()
+                | crate::state::store_server(directory, server).is_err()
+            {
+                crate::log_error(&BridgeError::State);
+            }
+        }
+    }
+
+    /// The registered catalog's instructions, kept now. Without a catalog there is nothing to keep yet.
+    fn keep_registered_instructions(&self) {
+        let registered = match self.state.lock() {
+            Ok(state) => {
+                let renderer = state.renderer.0.borrow();
+                match renderer.catalog.as_ref() {
+                    Some(catalog) => (catalog.instructions.clone(), catalog.server.clone()),
+                    None => return,
+                }
+            }
+            Err(_) => return,
+        };
+        self.keep_instructions(registered.0.as_deref(), registered.1.as_deref());
+    }
+
     pub fn set_enabled(&self, enabled: bool) -> Result<(), BridgeError> {
         // Serialize marker and generation updates if GUI commands overlap.
         let _update = self.consent_update.lock().map_err(|_| BridgeError::State)?;
         crate::set_enabled(enabled)?;
+        if enabled {
+            self.keep_registered_instructions();
+        }
         if !enabled {
             self.revocation
                 .send_modify(|generation| *generation = generation.wrapping_add(1));
@@ -414,12 +490,10 @@ impl Broker {
         abi: u32,
         catalog: Option<Value>,
     ) -> Result<(), BridgeError> {
-        if !(RENDERER_ABI_MIN..=RENDERER_ABI).contains(&abi) {
+        if abi != RENDERER_ABI {
             return Err(BridgeError::Incompatible);
         }
-        let catalog = catalog
-            .map(|value| catalog_packet(abi, value))
-            .transpose()?;
+        let catalog = catalog.map(catalog_packet).transpose()?;
         let state = self.state.lock().map_err(|_| BridgeError::State)?;
         let renderer = &state.renderer.0;
         let current = renderer.borrow();
@@ -427,13 +501,13 @@ impl Broker {
             return Err(BridgeError::Disconnected);
         }
         match (&current.catalog, catalog) {
-            (Some(registered), _) if registered.abi != abi => Err(BridgeError::Incompatible),
             (Some(_), None) => Ok(()),
             // A renderer may retry its first poll if it loses the IPC reply.
             (Some(registered), Some(retried)) if *registered == retried => Ok(()),
             (_, Some(catalog)) => {
                 drop(current);
                 let instructions = catalog.instructions.clone();
+                let server = catalog.server.clone();
                 renderer.send_modify(|current| {
                     current.catalog = Some(catalog);
                     if !current
@@ -444,13 +518,7 @@ impl Broker {
                     }
                 });
                 drop(state);
-                if let Some(directory) = &self.instructions {
-                    // The companion still has its compiled copy, so a failed write only delays new text.
-                    if crate::state::store_instructions(directory, instructions.as_deref()).is_err()
-                    {
-                        crate::log_error(&BridgeError::State);
-                    }
-                }
+                self.keep_instructions(instructions.as_deref(), server.as_deref());
                 Ok(())
             }
             _ => Err(BridgeError::InvalidMessage),
@@ -594,6 +662,80 @@ impl Broker {
         }
     }
 
+    /// Sends one notification from Studio to one AI app: a `notifications/` method the shell does not send itself
+    /// (`ipc::client_notice`), for a call that is running or for a connection that is open. Never broadcast, never
+    /// queued past a small bound, and nothing is sent once AI access is off.
+    pub fn client_notify(
+        &self,
+        session: &str,
+        call: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<(), BridgeError> {
+        self.client_notify_with(session, call, method, params, crate::is_enabled)
+    }
+
+    fn client_notify_with(
+        &self,
+        session: &str,
+        call: Option<&str>,
+        method: &str,
+        params: Value,
+        is_enabled: impl FnOnce() -> Result<bool, BridgeError>,
+    ) -> Result<(), BridgeError> {
+        // Progress reports on one request, so it has no meaning without its call.
+        if !ipc::client_notice(method)
+            || !(params.is_object() || params.is_null())
+            || (method == "notifications/progress" && call.is_none())
+        {
+            return Err(BridgeError::InvalidMessage);
+        }
+        let frame = ipc::encode(
+            &Response::Notify(Notice {
+                call: call.map(str::to_owned),
+                method: method.to_owned(),
+                params,
+            }),
+            NOTICE_LIMIT,
+        )?;
+        if !is_enabled()? {
+            return Err(BridgeError::Disabled);
+        }
+        let mut state = self.state.lock().map_err(|_| BridgeError::State)?;
+        // A call that has ended, or another AI app's call, takes no notification.
+        let running = match call {
+            Some(call) => Some(
+                state
+                    .pending
+                    .get(call)
+                    .filter(|reply| {
+                        reply.delivered && reply.sender.is_some() && reply.session == session
+                    })
+                    .and_then(|reply| reply.notices.clone())
+                    .ok_or(BridgeError::UnknownCall)?,
+            ),
+            None => None,
+        };
+        let lease = state
+            .sessions
+            .get_mut(session)
+            .filter(|lease| lease.token.is_some())
+            .ok_or(BridgeError::UnknownCall)?;
+        if lease.noticed.0.elapsed() >= Duration::from_secs(1) {
+            lease.noticed = (Instant::now(), 0);
+        }
+        if lease.noticed.1 >= NOTICES_PER_SECOND {
+            return Err(BridgeError::Busy);
+        }
+        lease.noticed.1 += 1;
+        // A call's notification leaves on the call's own connection, the connection's on its lease.
+        running
+            .as_ref()
+            .unwrap_or(&lease.notices)
+            .try_send(frame)
+            .map_err(|_| BridgeError::Busy)
+    }
+
     pub async fn reply(&self, id: &str, value: Value) -> Result<(), BridgeError> {
         self.reply_with(id, value, crate::is_enabled)
     }
@@ -663,7 +805,7 @@ impl Broker {
     /// What Automatic resolved to for the AI app named `client` when it last listed tools, if it has.
     pub fn automatic_profile(&self, client: &str) -> Option<Profile> {
         let name = sanitize_client_name(client);
-        self.state.lock().ok()?.automatic.get(&name).copied()
+        self.state.lock().ok()?.automatic.get(&name).cloned()
     }
 
     /// Sets the profile the owner chose per AI app; an app left on Auto is absent.
@@ -727,14 +869,87 @@ fn record_continuation(state: &mut State, session: String, continuation: &str) {
 
 #[derive(PartialEq, Eq)]
 struct RendererCatalog {
-    abi: u32,
-    /// By `view_index`: Full, Full with the chat-only tools, Compact, Compact with the chat-only tools.
-    packets: [Vec<u8>; 4],
-    revisions: [u64; 4],
+    /// The profiles this catalog defines, its default first.
+    names: Vec<Profile>,
+    /// By `view`: each profile without, then with, the chat-only tools.
+    packets: Vec<Vec<u8>>,
+    revisions: Vec<u64>,
     policies: HashMap<String, ToolPolicy>,
     profiles: ProfileTable,
     /// The server instructions, or None to use the compiled copy.
     instructions: Option<String>,
+    /// The server's registered capabilities and methods as JSON text for the companion, or None for tools only.
+    server: Option<String>,
+    /// The protocol methods Studio answers itself. Only these are delivered.
+    methods: HashSet<String>,
+    /// Tools whose policy this binary could not read: listed nowhere and never delivered.
+    refused: HashSet<String>,
+}
+
+/// The protocol methods one registration may name.
+const METHOD_LIMIT: usize = 64;
+
+/// A method this binary answers or refuses itself, whatever Studio registers: the handshake, the tools (their list is
+/// filtered per AI app and their calls carry the spending rules), the subscription stream and the tasks it does not
+/// serve. Notifications from an AI app stop here too.
+pub(crate) fn shell_owned(method: &str) -> bool {
+    matches!(
+        method,
+        "initialize"
+            | "ping"
+            | "server/discover"
+            | "tools/list"
+            | "tools/call"
+            | "subscriptions/listen"
+    ) || method.starts_with("notifications/")
+        || method.starts_with("tasks/")
+}
+
+/// What Studio registered about the server besides tools and instructions: the JSON text the companion reads at its
+/// next start, the methods Studio answers, and a number that changes when any of it (or the site's own `revision`)
+/// changes. Anything unreadable is left out, so the server offers tools only.
+fn server_part(
+    capabilities: &Value,
+    methods: &Value,
+    revision: &Value,
+) -> (Option<String>, HashSet<String>, u64) {
+    let mut names: Vec<&str> = methods
+        .as_array()
+        .map(|methods| {
+            methods
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|method| {
+                    (1..=128).contains(&method.len())
+                        && method.bytes().all(|byte| byte.is_ascii_graphic())
+                        && !shell_owned(method)
+                })
+                .take(METHOD_LIMIT)
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort_unstable();
+    names.dedup();
+    let text = (capabilities.is_object() || !names.is_empty())
+        .then(|| {
+            serde_json::json!({
+                "capabilities": if capabilities.is_object() { capabilities.clone() } else { serde_json::json!({}) },
+                "methods": names,
+            })
+            .to_string()
+        })
+        .filter(|text| text.len() <= crate::state::SERVER_LIMIT);
+    let methods: HashSet<String> = text
+        .iter()
+        .flat_map(|_| names.iter().map(|name| (*name).to_owned()))
+        .collect();
+    let fold = match (&text, revision) {
+        (None, Value::Null) => 0,
+        (text, revision) => ipc::catalog_revision(
+            format!("{}\n{revision}", text.as_deref().unwrap_or_default()).as_bytes(),
+        ),
+    };
+    (text, methods, fold)
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -744,52 +959,137 @@ pub(crate) struct ToolPolicy {
     pub(crate) client_name: bool,
     /// Listed only for AI apps whose owner lets them confirm requests in chat.
     chat_confirm: bool,
-    list: Listing,
     /// A Compact proxy, which calls the tool named in its `tool` argument.
     proxy: bool,
 }
 
-/// The profiles that list a tool. A proxy is listed only where its targets are not; an old name kept as an alias is
-/// listed nowhere but still routed by its policy.
-#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-enum Listing {
-    #[default]
-    Full,
-    Compact,
-    Both,
-    None,
-    #[serde(other)]
-    Unknown,
-}
-
-impl Listing {
-    fn lists(self, profile: Profile) -> bool {
-        matches!(
-            (self, profile),
-            (Self::Both, _)
-                | (Self::Full | Self::Unknown, Profile::Full)
-                | (Self::Compact, Profile::Compact)
-        )
+/// Whether this shell has every feature a tool's `requires` policy names. A value this binary cannot read counts as a
+/// feature it lacks: the field exists so a restriction never fails open.
+fn has_required(value: Option<&Value>) -> bool {
+    match value {
+        None => true,
+        Some(Value::Array(features)) => features.iter().all(|feature| {
+            feature
+                .as_str()
+                .is_some_and(|feature| crate::RENDERER_FEATURES.contains(&feature))
+        }),
+        Some(_) => false,
     }
 }
 
+/// The definition AI apps receive: the site's own JSON, so a field this binary does not know still reaches them. Only
+/// PixelDoll's routing policy is taken out; `_meta` and `icons` pass in their MCP shapes.
+fn wire_definition(mut definition: Value) -> Value {
+    let Some(tool) = definition.as_object_mut() else {
+        return definition;
+    };
+    if let Some(annotations) = tool.get_mut("annotations").and_then(Value::as_object_mut) {
+        annotations.remove("desktop");
+        if annotations.is_empty() {
+            tool.remove("annotations");
+        }
+    }
+    if !tool.get("_meta").is_none_or(Value::is_object) {
+        tool.remove("_meta");
+    }
+    if !tool.get("icons").is_none_or(Value::is_array) {
+        tool.remove("icons");
+    }
+    definition
+}
+
+/// The profiles that list a tool, from its `list` policy: a profile name, an array of them,
+/// or `none` (an old name kept as an alias: listed nowhere, still routed). Without one, `full`. None for a value this
+/// binary cannot read, which refuses the tool: a listing restricts it, so guessing would fail open. A proxy is listed
+/// only where its targets are not.
+fn listing(value: Option<&Value>) -> Option<Vec<Profile>> {
+    let word = |name: &str| match name {
+        "none" => Some(Vec::new()),
+        name => Profile::parse(name).map(|profile| vec![profile]),
+    };
+    match value {
+        None => Some(vec![Profile::full()]),
+        Some(Value::String(name)) => word(name),
+        Some(Value::Array(names)) => {
+            let mut profiles = Vec::new();
+            for name in names {
+                for profile in word(name.as_str()?)? {
+                    if !profiles.contains(&profile) {
+                        profiles.push(profile);
+                    }
+                }
+            }
+            Some(profiles)
+        }
+        Some(_) => None,
+    }
+}
+
+impl RendererCatalog {
+    /// The profile this catalog lists for `profile`: itself when defined, else the default.
+    fn resolve<'a>(&'a self, profile: &'a Profile) -> &'a Profile {
+        if self.names.contains(profile) {
+            profile
+        } else {
+            &self.names[0]
+        }
+    }
+
+    fn view(&self, profile: &Profile, chat: bool) -> usize {
+        let index = self
+            .names
+            .iter()
+            .position(|name| name == profile)
+            .unwrap_or(0);
+        index * 2 + chat as usize
+    }
+}
+
+/// A named class or a number of seconds. Seconds are
+/// clamped to the longest call the bridge allows; anything else is the standard timeout.
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[serde(from = "TimeoutValue")]
 enum TimeoutClass {
     #[default]
     Standard,
     Interactive,
-    PickerDelivery,
+    Seconds(u64),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum TimeoutValue {
+    Seconds(u64),
+    Class(TimeoutName),
+    Other(serde::de::IgnoredAny),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum TimeoutName {
+    Standard,
+    Interactive,
     #[serde(other)]
     Unknown,
 }
 
+impl From<TimeoutValue> for TimeoutClass {
+    fn from(value: TimeoutValue) -> Self {
+        match value {
+            TimeoutValue::Seconds(seconds) => Self::Seconds(seconds),
+            TimeoutValue::Class(TimeoutName::Interactive) => Self::Interactive,
+            _ => Self::Standard,
+        }
+    }
+}
+
 impl ToolPolicy {
-    fn deadline(self, arguments: &Value) -> Duration {
+    fn deadline(self) -> Duration {
         match self.timeout {
             TimeoutClass::Interactive => MAX_CALL_TIMEOUT,
-            TimeoutClass::PickerDelivery if arguments["delivery"] == "picker" => MAX_CALL_TIMEOUT,
+            TimeoutClass::Seconds(seconds) => {
+                Duration::from_secs(seconds).clamp(Duration::from_secs(1), LONGEST_CALL_TIMEOUT)
+            }
             _ => STANDARD_CALL_TIMEOUT,
         }
     }
@@ -808,9 +1108,17 @@ struct Registration {
     instructions: Value,
     #[serde(default)]
     profiles: Value,
+    /// The MCP capabilities Studio serves besides tools, and the protocol methods it answers itself.
+    #[serde(default)]
+    capabilities: Value,
+    #[serde(default)]
+    methods: Value,
+    /// Anything that changes when the answers to those methods change, so the companion announces it.
+    #[serde(default)]
+    revision: Value,
 }
 
-fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError> {
+fn catalog_packet(value: Value) -> Result<RendererCatalog, BridgeError> {
     // Bound the raw definitions as well as the MCP response, including fields
     // the SDK drops when decoding web-only annotations.
     ipc::encode(&value, CATALOG_LIMIT)?;
@@ -818,8 +1126,12 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         tools: definitions,
         instructions,
         profiles,
+        capabilities,
+        methods,
+        revision,
     } = serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
-    let profiles = ProfileTable::registered(&profiles);
+    let (server, methods, server_revision) = server_part(&capabilities, &methods, &revision);
+    let mut profiles = ProfileTable::registered(&profiles);
     // Invalid text falls back to the compiled instructions instead of refusing the tools.
     let instructions = instructions
         .as_str()
@@ -830,61 +1142,112 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     }
     let mut tools = Vec::with_capacity(definitions.len());
     let mut policies = HashMap::new();
+    let mut refused = HashSet::new();
     for definition in definitions {
-        let policy: ToolPolicy = definition["annotations"]
-            .get("desktop")
-            .map(|metadata| serde_json::from_value(metadata.clone()))
-            .transpose()
-            .map_err(|_| BridgeError::InvalidMessage)?
-            .unwrap_or_default();
-        let mut tool: Tool =
-            serde_json::from_value(definition).map_err(|_| BridgeError::InvalidMessage)?;
-        if tool.name.is_empty()
-            || tool.name.starts_with('$')
-            || tool.input_schema.get("type").and_then(Value::as_str) != Some("object")
-            || policies.insert(tool.name.to_string(), policy).is_some()
-        {
-            return Err(BridgeError::InvalidMessage);
+        // One definition this binary cannot use costs only that tool: it is neither listed nor called, and the rest of
+        // the catalog stays, so a site deploy can never empty every installed shell's list.
+        let name = definition["name"].as_str().unwrap_or_default().to_owned();
+        // A name used twice is ambiguous: the first definition decides, read or refused, and a later one is dropped.
+        if refused.contains(&name) || policies.contains_key(&name) {
+            crate::log_error(&BridgeError::InvalidMessage);
+            continue;
         }
-        // PixelDoll routing and UI hints stay internal. Hosted metadata cannot claim extension privileges.
-        tool.meta = match tool.name.as_ref() {
-            // Entry point, target discovery, status and visual verification cover most sessions.
-            "pixeldoll_overview" | "list_characters" | "inspect_character" | "get_activity"
-            | "render_frames" => {
-                let mut meta = rmcp::model::MetaObject::new();
-                meta.0
-                    .insert("anthropic/alwaysLoad".into(), Value::Bool(true));
-                Some(meta)
+        let mut refuse = || {
+            if !name.is_empty() {
+                refused.insert(name.clone());
             }
-            _ => None,
+            crate::log_error(&BridgeError::InvalidMessage);
         };
-        tool.icons = None;
-        tools.push(tool);
+        // A policy this binary cannot read may restrict the tool (chat-only, a proxy, its listing, a feature it needs),
+        // so the default would fail open.
+        let desktop = &definition["annotations"]["desktop"];
+        let Ok(policy) = definition["annotations"]
+            .get("desktop")
+            .map(|metadata| serde_json::from_value::<ToolPolicy>(metadata.clone()))
+            .transpose()
+        else {
+            refuse();
+            continue;
+        };
+        let policy = policy.unwrap_or_default();
+        let Some(lists) =
+            listing(desktop.get("list")).filter(|_| has_required(desktop.get("requires")))
+        else {
+            refuse();
+            continue;
+        };
+        // The SDK's types only check the definition; `_meta` and `icons` pass as the site wrote them.
+        let mut checked = definition.clone();
+        if let Some(fields) = checked.as_object_mut() {
+            fields.remove("_meta");
+            fields.remove("icons");
+        }
+        let usable = serde_json::from_value::<Tool>(checked).is_ok_and(|tool| {
+            !tool.name.is_empty()
+                && !tool.name.starts_with('$')
+                && tool.input_schema.get("type").and_then(Value::as_str) == Some("object")
+        });
+        if !usable {
+            refuse();
+            continue;
+        }
+        policies.insert(name, policy);
+        tools.push((wire_definition(definition), lists));
     }
-    let mut packets: [Vec<u8>; 4] = Default::default();
-    for profile in [Profile::Full, Profile::Compact] {
+    // A catalog with no tool this binary can use refuses the registration, as an empty one does.
+    if tools.is_empty() {
+        return Err(BridgeError::InvalidMessage);
+    }
+    // A profile exists when a tool lists it. The default comes first; one no tool lists is replaced by Full, or by the
+    // first listed profile when no tool lists Full either, so an AI app is never sent to an empty list by name alone.
+    // Names past the limit list the default instead.
+    let listed: Vec<&Profile> = tools.iter().flat_map(|(_, lists)| lists).collect();
+    if !listed.contains(&&profiles.default) {
+        let full = Profile::full();
+        profiles.default = match listed.first() {
+            Some(first) if !listed.contains(&&full) => (*first).clone(),
+            _ => full,
+        };
+    }
+    let mut names = vec![profiles.default.clone()];
+    for profile in listed {
+        if !names.contains(profile) {
+            if names.len() == PROFILE_LIMIT {
+                crate::log_error(&BridgeError::InvalidMessage);
+                break;
+            }
+            names.push(profile.clone());
+        }
+    }
+    let mut packets = Vec::with_capacity(names.len() * 2);
+    for profile in &names {
         for chat in [false, true] {
-            let listed: Vec<Tool> = tools
+            let listed: Vec<Value> = tools
                 .iter()
-                .filter(|tool| {
-                    let policy = policies[tool.name.as_ref()];
-                    policy.list.lists(profile) && (chat || !policy.chat_confirm)
+                .filter(|(tool, lists)| {
+                    lists.contains(profile)
+                        && (chat
+                            || !policies[tool["name"].as_str().unwrap_or_default()].chat_confirm)
                 })
-                .cloned()
+                .map(|(tool, _)| tool.clone())
                 .collect();
-            packets[view_index(profile, chat)] =
-                ipc::encode(&Response::Catalog(listed), CATALOG_LIMIT)?;
+            packets.push(ipc::encode(&Response::Catalog(listed), CATALOG_LIMIT)?);
         }
     }
     Ok(RendererCatalog {
-        abi,
+        // Folded in so the companion announces a change to the server part as it does a change to the tools.
         revisions: packets
-            .each_ref()
-            .map(|packet| ipc::catalog_revision(packet)),
+            .iter()
+            .map(|packet| ipc::catalog_revision(packet) ^ server_revision)
+            .collect(),
+        names,
         packets,
         policies,
+        refused,
         profiles,
         instructions,
+        server,
+        methods,
     })
 }
 
@@ -922,7 +1285,7 @@ fn mark_delivered(
     };
     let profile = state.profile(
         call.reported_client_name.as_deref(),
-        call.input.as_ref().and_then(|input| input.profile),
+        call.input.as_ref().and_then(|input| input.profile.as_ref()),
     );
     let State {
         pending,
@@ -951,6 +1314,17 @@ fn mark_delivered(
     let Some(lease) = sessions.get_mut(&reply.session) else {
         return false;
     };
+    // A protocol method reaches Studio only while the page that is running registered it.
+    if call
+        .method
+        .as_ref()
+        .is_some_and(|method| !catalog.methods.contains(method))
+    {
+        if let Some(sender) = reply.sender.take() {
+            let _ = sender.send(Err(RemoteError::InvalidMessage));
+        }
+        return false;
+    }
     // A proxy waits and names the client as the tool it calls would.
     let proxy = catalog
         .policies
@@ -961,6 +1335,12 @@ fn mark_delivered(
     } else {
         call.name.as_str()
     };
+    if catalog.refused.contains(call.name.as_str()) || catalog.refused.contains(target) {
+        if let Some(sender) = reply.sender.take() {
+            let _ = sender.send(Err(RemoteError::InvalidMessage));
+        }
+        return false;
+    }
     let policy = catalog.policies.get(target).copied().unwrap_or_default();
     if let Some(watched) = call.watches() {
         // A watch follows an open question this broker delivered to the same AI app, and answers nothing.
@@ -995,7 +1375,7 @@ fn mark_delivered(
     }
     let reported = call.reported_client_name.take();
     if let Some(input) = &mut call.input {
-        input.profile = Some(profile);
+        input.profile = profile;
         input.client = reported
             .as_deref()
             .map(sanitize_client_name)
@@ -1011,11 +1391,7 @@ fn mark_delivered(
         let deadline = if call.resumes().is_some() || call.watches().is_some() {
             MAX_CALL_TIMEOUT
         } else {
-            policy.deadline(if proxy {
-                &call.arguments["arguments"]
-            } else {
-                &call.arguments
-            })
+            policy.deadline()
         };
         let _ = timeout.send(deadline);
     }
@@ -1104,7 +1480,7 @@ async fn handle_peer(
             }
         }
         Ok(Ok(Request::CatalogRevision { client, profile })) => check_enabled(is_enabled)
-            .and_then(|()| current_catalog_revision(&state, client.as_deref(), profile))
+            .and_then(|()| current_catalog_revision(&state, client.as_deref(), profile.as_ref()))
             .and_then(|revision| {
                 ipc::encode(&Response::CatalogRevision(revision), REQUEST_LIMIT)
                     .map_err(|_| RemoteError::InvalidMessage)
@@ -1124,7 +1500,7 @@ async fn handle_peer(
                 biased;
                 _ = revoked.changed() => Err(RemoteError::Disabled),
                 _ = stream.read_u8() => return,
-                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state, client.as_deref(), profile)) => {
+                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state, client.as_deref(), profile.as_ref())) => {
                     result.unwrap_or(Err(RemoteError::StartupTimeout))
                 }
             };
@@ -1151,22 +1527,28 @@ async fn handle_peer(
 fn current_catalog_revision(
     state: &Shared,
     client: Option<&str>,
-    launch: Option<Profile>,
+    launch: Option<&Profile>,
 ) -> Result<u64, RemoteError> {
     let state = state.lock().map_err(|_| RemoteError::State)?;
     // The view reads the registered table, so take it before holding the renderer state.
-    let view = state.view(client, launch);
+    let view = state
+        .view(client, launch)
+        .ok_or(RemoteError::Disconnected)?;
     let current = state.renderer.0.borrow();
     if current.reload_from.is_some() || !current.is_ready() {
         return Err(RemoteError::Disconnected);
     }
     let catalog = current.catalog.as_ref().ok_or(RemoteError::Disconnected)?;
-    Ok(catalog.revisions[view])
+    catalog
+        .revisions
+        .get(view)
+        .copied()
+        .ok_or(RemoteError::Disconnected)
 }
 
 /// The current catalog for the AI app named `client`: its profile's tools, with the chat-only tools when its owner lets
 /// it confirm in chat.
-async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<Profile>) -> Reply {
+async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<&Profile>) -> Reply {
     let mut renderer = state
         .lock()
         .map_err(|_| RemoteError::State)?
@@ -1188,16 +1570,19 @@ async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<Prof
     if state.renderer.0.borrow().reload_from.is_some() {
         return Err(RemoteError::Reloading);
     }
-    if let Some(name) = client.map(sanitize_client_name) {
-        let automatic = state.automatic_profile(Some(&name), launch);
+    if let Some(name) = client.map(sanitize_client_name)
+        && let Some(automatic) = state.automatic_profile(Some(&name), launch)
+    {
         state.automatic.insert(name, automatic);
     }
-    let view = state.view(client, launch);
+    let view = state
+        .view(client, launch)
+        .ok_or(RemoteError::Disconnected)?;
     let current = state.renderer.0.borrow();
     current
         .catalog
         .as_ref()
-        .map(|catalog| catalog.packets[view].clone())
+        .and_then(|catalog| catalog.packets.get(view).cloned())
         .ok_or(RemoteError::Disconnected)
 }
 
@@ -1251,6 +1636,7 @@ async fn hold_lease(
         REPLY_LIMIT,
     )
     .map_err(|_| RemoteError::InvalidMessage)?;
+    let (notices, mut outbox) = mpsc::channel(NOTICE_QUEUE);
     {
         let mut state = state.lock().map_err(|_| RemoteError::State)?;
         if state.sessions.len() >= MAX_LEASES || state.sessions.contains_key(&session) {
@@ -1262,6 +1648,8 @@ async fn hold_lease(
                 token: Some(token),
                 generation,
                 delivered: false,
+                notices,
+                noticed: (Instant::now(), 0),
             },
         );
     }
@@ -1271,10 +1659,19 @@ async fn hold_lease(
         controls: outgoing.cancellations,
     };
     if write_reply(stream, Ok(opened)).await {
-        // The companion holds the stream open and never writes again.
-        tokio::select! {
-            _ = stream.read_u8() => {},
-            _ = revoked.changed() => {},
+        // The companion holds the stream open and never writes again. Studio's notifications for this AI app leave
+        // on it; a companion that stops reading ends its lease.
+        loop {
+            tokio::select! {
+                biased;
+                _ = revoked.changed() => break,
+                _ = stream.read_u8() => break,
+                Some(frame) = outbox.recv() => {
+                    if !write_reply(stream, Ok(frame)).await {
+                        break;
+                    }
+                }
+            }
         }
     }
     Ok(())
@@ -1341,7 +1738,7 @@ fn check_enabled(
 async fn wait_for_gui(
     call: Call,
     lease: &str,
-    stream: &mut (impl AsyncReadExt + Unpin),
+    stream: &mut (impl AsyncReadExt + AsyncWriteExt + Unpin),
     outgoing: Outgoing,
     state: Shared,
     mut revoked: watch::Receiver<u64>,
@@ -1353,7 +1750,8 @@ async fn wait_for_gui(
     }
     if uuid::Uuid::parse_str(&call.id).is_err()
         || uuid::Uuid::parse_str(&call.session).is_err()
-        || call.name.is_empty()
+        // A call names a tool or a protocol method, never both.
+        || call.name.is_empty() != call.method.is_some()
         || call.name.starts_with('$')
         || !call.arguments.is_object()
     {
@@ -1373,6 +1771,15 @@ async fn wait_for_gui(
         Ok(guard) => guard,
         Err(error) => return Some(Err(error)),
     };
+    let (notices, mut outbox) = mpsc::channel(NOTICE_QUEUE);
+    match guard.state.lock() {
+        Ok(mut state) => {
+            if let Some(reply) = state.pending.get_mut(&guard.id) {
+                reply.notices = Some(notices);
+            }
+        }
+        Err(_) => return Some(Err(RemoteError::State)),
+    }
     let started = Instant::now();
     if outgoing.requests.try_send(call).is_err() {
         return Some(Err(RemoteError::Busy));
@@ -1385,9 +1792,20 @@ async fn wait_for_gui(
             _ = revoked.changed() => break Some(Err(RemoteError::Disabled)),
             // Each connection carries one request. Extra bytes and EOF both end this request.
             _ = stream.read_u8() => break None,
+            // Studio's notifications for this call, in the order it sent them.
+            Some(frame) = outbox.recv() => {
+                if !write_reply(stream, Ok(frame)).await {
+                    break None;
+                }
+            }
             result = &mut receiver => {
                 guard.abandoned = result.is_err();
-                break result.ok();
+                // One that Studio sent just before it replied still leaves first.
+                let mut open = true;
+                while let Ok(frame) = outbox.try_recv() {
+                    open = open && write_reply(stream, Ok(frame)).await;
+                }
+                break result.ok().filter(|_| open);
             }
             // Calls can queue during cold startup. Only the renderer that actually
             // takes the call may choose a longer deadline, measured from admission.
@@ -1445,6 +1863,7 @@ impl PendingCall {
                 delivered: false,
                 timeout,
                 elicits: false,
+                notices: None,
             });
         }
         Ok(Self {
@@ -1474,11 +1893,28 @@ impl Drop for PendingCall {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn named(name: &str) -> Profile {
+        Profile::parse(name).unwrap()
+    }
     use serde_json::json;
     use std::task::{Context, Waker};
     use tokio::io::{DuplexStream, duplex};
 
-    /// A registration of these tool definitions with the compiled profile table.
+    /// A registration of these tool definitions with an app table like the site's.
+    /// The tool names `catalog` lists for `profile`.
+    fn listed(catalog: &RendererCatalog, profile: &Profile, chat: bool) -> Vec<String> {
+        let Ok(Response::Catalog(tools)) =
+            serde_json::from_slice(&catalog.packets[catalog.view(profile, chat)])
+        else {
+            panic!("catalog")
+        };
+        tools
+            .into_iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
     fn registration(definitions: Value) -> Value {
         json!({
             "tools": definitions,
@@ -1496,6 +1932,7 @@ mod tests {
             client_name: None,
             reported_client_name: None,
             name: "pixeldoll_overview".into(),
+            method: None,
             arguments: json!({}),
             input: None,
         }
@@ -1610,6 +2047,8 @@ mod tests {
             }),
             watch: None,
             profile: None,
+            protocol_version: None,
+            request: None,
         };
         let watch = |continuation: &str| CallInput {
             watch: Some(continuation.into()),
@@ -1713,7 +2152,7 @@ mod tests {
                 0,
                 RENDERER_ABI,
                 Some(registration(
-                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
+                    json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": ["full", "compact"] } } }]),
                 )),
             )
             .unwrap();
@@ -1725,22 +2164,22 @@ mod tests {
             .0
             .send_modify(|renderer| renderer.polling = true);
         assert_eq!(broker.automatic_profile("opencode"), None);
-        ready_catalog(&broker.state, Some("opencode"), Some(Profile::Compact))
+        ready_catalog(&broker.state, Some("opencode"), Some(&named("compact")))
             .await
             .unwrap();
         ready_catalog(&broker.state, Some("Claude Code"), None)
             .await
             .unwrap();
         // A Settings choice does not change what Automatic would list.
-        broker.set_profiles([("Visual Studio Code".to_owned(), Profile::Full)]);
+        broker.set_profiles([("Visual Studio Code".to_owned(), named("full"))]);
         ready_catalog(&broker.state, Some("Visual Studio Code"), None)
             .await
             .unwrap();
-        assert_eq!(broker.automatic_profile("opencode"), Some(Profile::Compact));
-        assert_eq!(broker.automatic_profile("Claude Code"), Some(Profile::Full));
+        assert_eq!(broker.automatic_profile("opencode"), Some(named("compact")));
+        assert_eq!(broker.automatic_profile("Claude Code"), Some(named("full")));
         assert_eq!(
             broker.automatic_profile("Visual Studio Code"),
-            Some(Profile::Compact)
+            Some(named("compact"))
         );
     }
 
@@ -1778,7 +2217,7 @@ mod tests {
                 };
                 tools
                     .into_iter()
-                    .map(|tool| tool.name.to_string())
+                    .map(|tool| tool["name"].as_str().unwrap().to_owned())
                     .collect::<Vec<_>>()
             }
         };
@@ -1818,18 +2257,117 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_policy_this_binary_cannot_read_hides_and_blocks_only_that_tool() {
+        let catalog = catalog_packet(registration(json!([
+            { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
+            // A restricting field this binary cannot read: chat-only would fail open as "every app".
+            { "name": "confirm_request", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "chatConfirm": "only some apps", "list": ["full", "compact"] } } },
+            // A profile the site adds lists only its own tools, never Full by default.
+            { "name": "future_tool", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": "minimal" } } },
+            // A listing this binary cannot read refuses the tool, as any unreadable restriction does.
+            { "name": "odd_tool", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": 7 } } }
+        ])))
+        .unwrap();
+        assert!(catalog.refused.contains("confirm_request"));
+        assert!(!catalog.policies.contains_key("confirm_request"));
+        assert!(catalog.refused.contains("odd_tool"));
+        for (profile, expected) in [
+            ("full", &["pixeldoll_overview"][..]),
+            // No tool lists compact here, so it is not a profile of this catalog and lists the default.
+            ("compact", &["pixeldoll_overview"]),
+            ("minimal", &["future_tool"]),
+        ] {
+            for chat in [false, true] {
+                assert_eq!(listed(&catalog, &named(profile), chat), expected);
+            }
+        }
+        // A call to the refused tool, directly or through a proxy, fails instead of reaching Studio.
+        let (broker, peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(registration(json!([
+                    { "name": "pixeldoll_overview", "inputSchema": { "type": "object" } },
+                    { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": "compact", "proxy": true } } },
+                    { "name": "confirm_request", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "chatConfirm": 3 } } }
+                ]))),
+            )
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        for (name, arguments) in [
+            ("confirm_request", json!({})),
+            (
+                "pixeldoll_change",
+                json!({ "tool": "confirm_request", "arguments": {} }),
+            ),
+        ] {
+            let mut call = test_call(session.clone());
+            call.name = name.into();
+            call.arguments = arguments;
+            let (sender, receiver) = oneshot::channel();
+            let _pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                None,
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            assert!(!mark_delivered(&broker.state, &mut call, 0, 0));
+            assert!(matches!(
+                receiver.await.unwrap(),
+                Err(RemoteError::InvalidMessage)
+            ));
+        }
+    }
+
+    #[test]
+    fn a_timeout_in_seconds_is_clamped_and_an_unknown_one_is_standard() {
+        let timeout = |value: Value| {
+            let catalog = catalog_packet(registration(
+                json!([{ "name": "tool", "inputSchema": { "type": "object" },
+                    "annotations": { "desktop": { "timeout": value } } }]),
+            ))
+            .unwrap();
+            assert!(catalog.refused.is_empty());
+            catalog.policies["tool"].deadline()
+        };
+        assert_eq!(timeout(json!(45)), Duration::from_secs(45));
+        assert_eq!(timeout(json!(0)), Duration::from_secs(1));
+        assert_eq!(timeout(json!(600)), Duration::from_secs(600));
+        assert_eq!(timeout(json!(86_400)), LONGEST_CALL_TIMEOUT);
+        assert_eq!(timeout(json!("interactive")), MAX_CALL_TIMEOUT);
+        // A class or shape this binary does not know waits the standard time and keeps the tool.
+        for unknown in [
+            json!("eventually"),
+            json!(-5),
+            json!(2.5),
+            json!({ "max": 9 }),
+        ] {
+            assert_eq!(timeout(unknown), STANDARD_CALL_TIMEOUT);
+        }
+    }
+
     #[test]
     fn each_profile_lists_its_tools_never_a_proxy_beside_its_targets_and_no_alias() {
-        let catalog = catalog_packet(
-            RENDERER_ABI,
-            registration(json!([
+        let catalog = catalog_packet(registration(json!([
                 { "name": "pixeldoll_overview", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "list": "both" } } },
+                  "annotations": { "desktop": { "list": ["full", "compact"] } } },
                 { "name": "edit_slot", "inputSchema": { "type": "object" } },
                 { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "list": "compact" } } },
                 { "name": "confirm_request", "inputSchema": { "type": "object" },
-                  "annotations": { "desktop": { "chatConfirm": true, "list": "both" } } },
+                  "annotations": { "desktop": { "chatConfirm": true, "list": ["full", "compact"] } } },
                 { "name": "manage_or_delete_cloud_copy", "inputSchema": { "type": "object" },
                   "annotations": { "desktop": { "timeout": "interactive", "clientName": true, "list": "none" } } }
             ])),
@@ -1838,92 +2376,100 @@ mod tests {
         // An alias is listed nowhere, but its calls still wait for the user and name the AI app.
         let alias = catalog.policies["manage_or_delete_cloud_copy"];
         assert!(alias.client_name);
-        assert_eq!(alias.deadline(&json!({})), MAX_CALL_TIMEOUT);
-        let names = |profile, chat| {
-            let Ok(Response::Catalog(tools)) =
-                serde_json::from_slice(&catalog.packets[view_index(profile, chat)])
-            else {
-                panic!("catalog")
-            };
-            tools
-                .into_iter()
-                .map(|tool| tool.name.to_string())
-                .collect::<Vec<_>>()
-        };
+        assert_eq!(alias.deadline(), MAX_CALL_TIMEOUT);
+        let names = |profile: Profile, chat| listed(&catalog, &profile, chat);
         assert_eq!(
-            names(Profile::Full, false),
+            names(named("full"), false),
             ["pixeldoll_overview", "edit_slot"]
         );
         assert_eq!(
-            names(Profile::Full, true),
+            names(named("full"), true),
             ["pixeldoll_overview", "edit_slot", "confirm_request"]
         );
         assert_eq!(
-            names(Profile::Compact, false),
+            names(named("compact"), false),
             ["pixeldoll_overview", "pixeldoll_change"]
         );
         assert_eq!(
-            names(Profile::Compact, true),
+            names(named("compact"), true),
             ["pixeldoll_overview", "pixeldoll_change", "confirm_request"]
         );
     }
 
-    #[test]
-    fn the_settings_choice_beats_the_launch_argument_which_beats_the_client_name() {
-        let mut state = State::default();
-        assert_eq!(state.profile(Some("Claude Code"), None), Profile::Full);
-        assert_eq!(state.profile(None, None), Profile::Full);
+    #[tokio::test]
+    async fn the_settings_choice_beats_the_launch_argument_which_beats_the_client_name() {
+        let (broker, _peers) = test_broker();
+        let profile = |client, launch: Option<&str>| {
+            let launch = launch.map(named);
+            let state = broker.state.lock().unwrap();
+            state.profile(client, launch.as_ref()).unwrap()
+        };
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(registration(json!([
+                    { "name": "pixeldoll_overview", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": ["full", "compact"] } } }
+                ]))),
+            )
+            .unwrap();
+        assert_eq!(profile(Some("Claude Code"), None), named("full"));
+        assert_eq!(profile(None, None), named("full"));
+        assert_eq!(profile(Some("Visual Studio Code"), None), named("compact"));
         assert_eq!(
-            state.profile(Some("Visual Studio Code"), None),
-            Profile::Compact
+            profile(Some("Visual Studio Code"), Some("full")),
+            named("full")
         );
-        assert_eq!(
-            state.profile(Some("Visual Studio Code"), Some(Profile::Full)),
-            Profile::Full
-        );
-        assert_eq!(
-            state.profile(Some("opencode"), Some(Profile::Compact)),
-            Profile::Compact
-        );
-        state.profiles.insert("opencode".into(), Profile::Full);
-        assert_eq!(
-            state.profile(Some("opencode"), Some(Profile::Compact)),
-            Profile::Full
-        );
+        assert_eq!(profile(Some("opencode"), Some("compact")), named("compact"));
+        // A name this catalog does not define, from the launch or from Settings, lists the default.
+        assert_eq!(profile(Some("opencode"), Some("retired")), named("full"));
+        broker.set_profiles([("opencode".to_owned(), named("full"))]);
+        assert_eq!(profile(Some("opencode"), Some("compact")), named("full"));
+        broker.set_profiles([("opencode".to_owned(), named("retired"))]);
+        assert_eq!(profile(Some("opencode"), Some("compact")), named("full"));
     }
 
     #[tokio::test]
     async fn the_registered_table_and_default_decide_automatic_under_settings_and_the_launch() {
         let (broker, _peers) = test_broker();
-        let profile = |client, launch| broker.state.lock().unwrap().profile(client, launch);
-        // Before Studio registers, the compiled table applies.
-        assert_eq!(profile(Some("opencode"), None), Profile::Compact);
-        assert_eq!(profile(Some("Claude Code"), None), Profile::Full);
+        let profile = |client, launch: Option<&str>| {
+            let launch = launch.map(named);
+            let state = broker.state.lock().unwrap();
+            state.profile(client, launch.as_ref())
+        };
+        // Before Studio registers, the shell has no table of its own and lists nothing.
+        assert_eq!(profile(Some("opencode"), None), None);
+        assert_eq!(profile(Some("Claude Code"), Some("full")), None);
+        assert_eq!(broker.automatic_profile("opencode"), None);
         broker
             .renderer_ready(
                 0,
                 RENDERER_ABI,
                 Some(json!({
-                    "tools": [{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }],
+                    "tools": [{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": ["full", "compact"] } } }],
                     "instructions": "Registered.",
                     "profiles": { "apps": [["Acme", "full"]], "default": "compact" }
                 })),
             )
             .unwrap();
-        assert_eq!(profile(Some("Acme IDE"), None), Profile::Full);
-        assert_eq!(profile(Some("Claude Code"), None), Profile::Compact);
-        assert_eq!(profile(None, None), Profile::Compact);
-        // The site's table replaces the compiled one: OpenCode now gets the site's default.
-        assert_eq!(profile(Some("opencode"), None), Profile::Compact);
-        assert_eq!(profile(Some("Visual Studio Code"), None), Profile::Compact);
+        assert_eq!(profile(Some("Acme IDE"), None), Some(named("full")));
+        assert_eq!(profile(Some("Claude Code"), None), Some(named("compact")));
+        assert_eq!(profile(None, None), Some(named("compact")));
+        // Only the site's table decides: OpenCode gets the site's default.
+        assert_eq!(profile(Some("opencode"), None), Some(named("compact")));
         assert_eq!(
-            profile(Some("Claude Code"), Some(Profile::Full)),
-            Profile::Full
+            profile(Some("Visual Studio Code"), None),
+            Some(named("compact"))
         );
-        broker.set_profiles([("Acme IDE".to_owned(), Profile::Compact)]);
         assert_eq!(
-            profile(Some("Acme IDE"), Some(Profile::Full)),
-            Profile::Compact
+            profile(Some("Claude Code"), Some("full")),
+            Some(named("full"))
+        );
+        broker.set_profiles([("Acme IDE".to_owned(), named("compact"))]);
+        assert_eq!(
+            profile(Some("Acme IDE"), Some("full")),
+            Some(named("compact"))
         );
         // Settings names what Automatic chose from the registered table, not the Settings choice.
         broker
@@ -1936,29 +2482,236 @@ mod tests {
         ready_catalog(&broker.state, Some("Acme IDE"), None)
             .await
             .unwrap();
-        assert_eq!(broker.automatic_profile("Acme IDE"), Some(Profile::Full));
+        assert_eq!(broker.automatic_profile("Acme IDE"), Some(named("full")));
+    }
+
+    #[tokio::test]
+    async fn turning_ai_access_on_keeps_the_instructions_studio_already_registered() {
+        let (mut broker, _) = test_broker();
+        let directory =
+            std::env::temp_dir().join(format!("pixeldoll-mcp-unit-{}", uuid::Uuid::new_v4()));
+        broker.instructions = Some(directory.clone());
+        // Nothing registered yet: nothing to keep, and no directory is created.
+        broker.keep_registered_instructions();
+        assert!(!directory.exists());
+        let mut catalog =
+            registration(json!([{ "name": "overview", "inputSchema": { "type": "object" } }]));
+        catalog["instructions"] = json!("Registered by Studio.");
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(catalog.clone()))
+            .unwrap();
+        // Studio registered before AI access existed, so its text was not kept.
+        assert!(!directory.exists());
+        // Turning access on creates the private directory, and the registered text is kept for the next handshake.
+        crate::state::set_enabled_at(&directory, true).unwrap();
+        broker.keep_registered_instructions();
+        assert_eq!(
+            crate::state::stored_instructions(&directory).as_deref(),
+            Some("Registered by Studio.")
+        );
+        // The server part is kept beside it, and a registration without one removes the copy.
+        assert_eq!(crate::state::stored_server(&directory), None);
+        let mut with_methods =
+            registration(json!([{ "name": "overview", "inputSchema": { "type": "object" } }]));
+        with_methods["instructions"] = json!("Registered by Studio.");
+        with_methods["capabilities"] = json!({ "prompts": { "listChanged": true } });
+        with_methods["methods"] = json!(["prompts/list", "prompts/get"]);
+        broker.renderer_loading(1);
+        broker
+            .renderer_ready(1, RENDERER_ABI, Some(with_methods))
+            .unwrap();
+        assert_eq!(
+            crate::state::stored_server(&directory),
+            Some(json!({
+                "capabilities": { "prompts": { "listChanged": true } },
+                "methods": ["prompts/get", "prompts/list"]
+            }))
+        );
+        broker.renderer_loading(2);
+        broker
+            .renderer_ready(2, RENDERER_ABI, Some(catalog))
+            .unwrap();
+        assert_eq!(crate::state::stored_server(&directory), None);
+        assert_eq!(
+            crate::state::stored_instructions(&directory).as_deref(),
+            Some("Registered by Studio.")
+        );
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn the_site_registers_the_capabilities_and_methods_studio_answers() {
+        let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]);
+        let with = |extra: Value| {
+            let mut value = registration(tools.clone());
+            for (key, field) in extra.as_object().unwrap() {
+                value[key] = field.clone();
+            }
+            catalog_packet(value).unwrap()
+        };
+        // Nothing registered: tools only, and the revision is the tool list's alone.
+        let plain = with(json!({}));
+        assert_eq!(plain.server, None);
+        assert!(plain.methods.is_empty());
+        assert_eq!(plain.revisions[0], ipc::catalog_revision(&plain.packets[0]));
+
+        let registered = with(json!({
+            "capabilities": { "prompts": { "listChanged": true }, "capabilityFromNextYear": { "x": 1 } },
+            "methods": [
+                "prompts/list", "prompts/get", "prompts/list", "skills/list", "methodFromNextYear",
+                // What this binary answers or refuses itself is never Studio's to take over.
+                "tools/call", "tools/list", "initialize", "ping", "server/discover", "subscriptions/listen",
+                "tasks/get", "notifications/cancelled",
+                // Studio can tell an AI app of a changed resource and send it log lines, so these are its own.
+                "resources/subscribe", "logging/setLevel",
+                // Not a method name.
+                "", "two words", 7, null, "x".repeat(129)
+            ]
+        }));
+        let mut methods: Vec<&str> = registered.methods.iter().map(String::as_str).collect();
+        methods.sort_unstable();
+        assert_eq!(
+            methods,
+            [
+                "logging/setLevel",
+                "methodFromNextYear",
+                "prompts/get",
+                "prompts/list",
+                "resources/subscribe",
+                "skills/list"
+            ]
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(registered.server.as_deref().unwrap()).unwrap(),
+            json!({
+                "capabilities": { "prompts": { "listChanged": true }, "capabilityFromNextYear": { "x": 1 } },
+                "methods": [
+                    "logging/setLevel", "methodFromNextYear", "prompts/get", "prompts/list", "resources/subscribe",
+                    "skills/list"
+                ]
+            })
+        );
+        // The tools are the same, and the revision still changes with the server part or the site's own revision.
+        assert_eq!(registered.packets, plain.packets);
+        assert_ne!(registered.revisions, plain.revisions);
+        let first = with(json!({ "methods": ["prompts/list"], "revision": "prompts-1" }));
+        let second = with(json!({ "methods": ["prompts/list"], "revision": "prompts-2" }));
+        assert_eq!(first.server, second.server);
+        assert_ne!(first.revisions, second.revisions);
+        assert_ne!(with(json!({ "revision": 1 })).revisions, plain.revisions);
+
+        // Unreadable parts are left out and never refuse the tools.
+        let odd = with(json!({ "capabilities": "all", "methods": "prompts/list" }));
+        assert_eq!(odd.server, None);
+        assert!(odd.methods.is_empty());
+        let capabilities_only = with(json!({ "capabilities": {}, "methods": [] }));
+        assert_eq!(
+            capabilities_only.server.as_deref(),
+            Some(r#"{"capabilities":{},"methods":[]}"#)
+        );
+        let too_long = with(json!({
+            "capabilities": { "x": "y".repeat(crate::state::SERVER_LIMIT) },
+            "methods": ["prompts/list"]
+        }));
+        assert_eq!(too_long.server, None);
+        assert!(too_long.methods.is_empty());
+        let many: Vec<String> = (0..METHOD_LIMIT + 5)
+            .map(|index| format!("m/{index:03}"))
+            .collect();
+        assert_eq!(with(json!({ "methods": many })).methods.len(), METHOD_LIMIT);
+    }
+
+    #[tokio::test]
+    async fn a_protocol_method_reaches_studio_only_while_its_page_registered_it() {
+        let (broker, peers) = test_broker();
+        let mut catalog = registration(
+            json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]),
+        );
+        catalog["methods"] = json!(["prompts/list"]);
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(catalog))
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        let method_call = |method: &str| {
+            let mut call = test_call(session.clone());
+            call.name = String::new();
+            call.method = Some(method.into());
+            call.arguments =
+                json!({ "params": { "cursor": "c1" }, "protocolVersion": "2025-06-18" });
+            call.reported_client_name = Some("Fi\nxture".into());
+            call.input = Some(CallInput {
+                modes: Vec::new(),
+                client: None,
+                resume: None,
+                watch: None,
+                profile: None,
+                protocol_version: None,
+                request: None,
+            });
+            call
+        };
+
+        let mut call = method_call("prompts/list");
+        let (sender, _receiver) = oneshot::channel();
+        let (timeout, deadline) = oneshot::channel();
+        let _pending = PendingCall::insert(
+            broker.state.clone(),
+            &call,
+            &lease,
+            0,
+            sender,
+            Some(timeout),
+            peers.outgoing.cancellations.clone(),
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+        assert!(mark_delivered(&broker.state, &mut call, 0, 0));
+        assert_eq!(deadline.await.unwrap(), STANDARD_CALL_TIMEOUT);
+        // Studio learns which AI app asks and its profile, as for a tool call.
+        let input = call.input.as_ref().unwrap();
+        assert_eq!(input.client.as_deref(), Some("Fixture"));
+        assert_eq!(input.profile, Some(Profile::full()));
+        let sent = serde_json::to_value(&call).unwrap();
+        assert_eq!(sent["method"], "prompts/list");
+        assert_eq!(sent["name"], "");
+
+        // A method the running page did not register is refused before Studio sees it.
+        let mut call = method_call("resources/list");
+        let (sender, mut receiver) = oneshot::channel();
+        let _pending = PendingCall::insert(
+            broker.state.clone(),
+            &call,
+            &lease,
+            0,
+            sender,
+            None,
+            peers.outgoing.cancellations.clone(),
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+        assert!(!mark_delivered(&broker.state, &mut call, 0, 0));
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(Err(RemoteError::InvalidMessage))
+        ));
     }
 
     #[test]
     fn a_newer_registration_keeps_its_tools_and_skips_what_this_binary_cannot_use() {
-        let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" } }]);
+        let tools = json!([{ "name": "pixeldoll_overview", "inputSchema": { "type": "object" }, "annotations": { "desktop": { "list": ["full", "compact"] } } }]);
         let with = |profiles: Value, instructions: Value| {
-            catalog_packet(
-                RENDERER_ABI,
-                json!({
-                    "tools": tools,
-                    "instructions": instructions,
-                    "profiles": profiles,
-                    "futureField": true
-                }),
-            )
+            catalog_packet(json!({
+                "tools": tools,
+                "instructions": instructions,
+                "profiles": profiles,
+                "futureField": true
+            }))
             .unwrap()
         };
         let long = "x".repeat(81);
         let table = with(
             json!({
                 "apps": [
-                    ["Acme", "compact"], ["beta", "huge"], ["", "full"], [long, "full"],
+                    ["Acme", "compact"], ["beta", "Huge!"], ["", "full"], [long, "full"],
                     ["gamma"], "delta", ["Omega", "full"]
                 ],
                 "default": "compact",
@@ -1971,10 +2724,10 @@ mod tests {
             table,
             ProfileTable {
                 apps: vec![
-                    ("acme".into(), Profile::Compact),
-                    ("omega".into(), Profile::Full)
+                    ("acme".into(), named("compact")),
+                    ("omega".into(), named("full"))
                 ],
-                default: Profile::Compact
+                default: named("compact")
             }
         );
         let many = with(
@@ -1985,16 +2738,19 @@ mod tests {
             Value::Null,
         );
         assert_eq!(many.profiles.apps.len(), PROFILE_TABLE_LIMIT);
-        // Without a usable default the table falls back to the compiled one.
-        for profiles in [
-            json!({ "apps": [["acme", "full"]], "default": "auto" }),
-            json!({ "apps": [["acme", "full"]] }),
-            json!("compact"),
-            Value::Null,
+        // Without a usable default, Full; the shell has no table of its own to fall back to.
+        for (profiles, apps) in [
+            (json!({ "apps": [["acme", "full"]], "default": "auto" }), 1),
+            (json!({ "apps": [["acme", "full"]] }), 1),
+            (json!("compact"), 0),
+            (Value::Null, 0),
         ] {
             assert_eq!(
                 with(profiles, Value::Null).profiles,
-                ProfileTable::compiled()
+                ProfileTable {
+                    apps: vec![("acme".into(), named("full")); apps],
+                    default: named("full")
+                }
             );
         }
         let table = json!({ "apps": [], "default": "full" });
@@ -2005,7 +2761,7 @@ mod tests {
             Some("Start here.")
         );
         for invalid in [
-            json!("x".repeat(4096)),
+            json!("x".repeat(crate::state::INSTRUCTIONS_LIMIT + 1)),
             json!("  "),
             json!("Bell\u{7}"),
             json!(7),
@@ -2014,13 +2770,381 @@ mod tests {
         }
         // Only the tools can refuse a registration.
         assert!(matches!(
-            catalog_packet(RENDERER_ABI, json!({ "profiles": table })),
+            catalog_packet(json!({ "profiles": table })),
             Err(BridgeError::InvalidMessage)
         ));
+        // A registration with only tools: no table and no instructions.
+        let bare = catalog_packet(json!({ "tools": tools })).unwrap();
+        assert_eq!(
+            bare.profiles,
+            ProfileTable {
+                apps: Vec::new(),
+                default: named("full")
+            }
+        );
+        assert_eq!(bare.instructions, None);
+        assert_eq!(bare.packets, with(Value::Null, Value::Null).packets);
         assert!(matches!(
-            catalog_packet(RENDERER_ABI, tools.clone()),
+            catalog_packet(json!([])),
             Err(BridgeError::InvalidMessage)
         ));
+    }
+
+    #[test]
+    fn one_definition_this_binary_cannot_use_costs_only_that_tool() {
+        let catalog = catalog_packet(registration(json!([
+                { "name": "kept", "inputSchema": { "type": "object" } },
+                { "name": "wrong_type", "description": 5, "inputSchema": { "type": "object" } },
+                { "name": "no_schema" },
+                { "name": "array_schema", "inputSchema": { "type": "array" } },
+                { "name": "$reserved", "inputSchema": { "type": "object" } },
+                { "inputSchema": { "type": "object" } },
+                "not a tool",
+                // Fields the SDK reads strictly never cost the tool: an odd one is left out, a good one passes.
+                { "name": "odd_extras", "inputSchema": { "type": "object" }, "icons": "star", "_meta": 3 },
+                { "name": "extras", "inputSchema": { "type": "object" },
+                  "icons": [{ "src": "https://pixeldoll.app/icon.png", "futureField": 1 }],
+                  "_meta": { "site/key": [1, 2] } }
+            ])),
+        )
+        .unwrap();
+        for name in ["wrong_type", "no_schema", "array_schema", "$reserved"] {
+            assert!(catalog.refused.contains(name), "{name}");
+            assert!(!catalog.policies.contains_key(name), "{name}");
+        }
+        let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
+            panic!("catalog")
+        };
+        assert_eq!(
+            tools,
+            [
+                json!({ "name": "kept", "inputSchema": { "type": "object" } }),
+                json!({ "name": "odd_extras", "inputSchema": { "type": "object" } }),
+                json!({ "name": "extras", "inputSchema": { "type": "object" },
+                  "icons": [{ "src": "https://pixeldoll.app/icon.png", "futureField": 1 }],
+                  "_meta": { "site/key": [1, 2] } }),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tool_that_requires_a_feature_this_shell_lacks_is_refused() {
+        let known = crate::RENDERER_FEATURES[0];
+        let catalog = catalog_packet(registration(json!([
+            { "name": "plain", "inputSchema": { "type": "object" } },
+            { "name": "supported", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": [known] } } },
+            { "name": "nothing_needed", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": [] } } },
+            { "name": "newer", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": [known, "a-feature-from-next-year"] } } },
+            { "name": "odd", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": "live-tool-catalog" } } },
+            { "name": "odd_entry", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "requires": [7] } } }
+        ])))
+        .unwrap();
+        for name in ["newer", "odd", "odd_entry"] {
+            assert!(catalog.refused.contains(name), "{name}");
+        }
+        assert_eq!(
+            listed(&catalog, &named("full"), false),
+            ["plain", "supported", "nothing_needed"]
+        );
+    }
+
+    #[test]
+    fn fields_this_binary_does_not_know_reach_the_ai_app() {
+        let definition = json!({
+            "name": "future_tool",
+            "title": "Future tool",
+            "description": "A tool from a later site build.",
+            "inputSchema": { "type": "object", "futureKeyword": { "a": 1 } },
+            "outputSchema": { "type": "object" },
+            "annotations": { "readOnlyHint": true, "consequentialHint": true, "hintFromNextYear": "x" },
+            "execution": { "taskSupport": "optional", "later": true },
+            "fieldFromNextYear": { "nested": [1, 2, 3] }
+        });
+        let mut registered = definition.clone();
+        registered["annotations"]["desktop"] = json!({ "list": ["full", "compact"] });
+        let catalog = catalog_packet(registration(json!([registered]))).unwrap();
+        let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
+            panic!("catalog")
+        };
+        assert_eq!(tools, [definition]);
+    }
+
+    #[test]
+    fn a_loading_hint_is_the_sites_to_write_and_reaches_the_ai_app() {
+        // The site marks the tools an AI app loads up front in `_meta`; the shell has no policy for it.
+        let catalog = catalog_packet(registration(json!([
+            { "name": "loaded", "inputSchema": { "type": "object" },
+              "_meta": { "anthropic/alwaysLoad": true },
+              "annotations": { "desktop": { "list": "full" } } },
+            { "name": "deferred", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "alwaysLoad": true } } },
+            { "name": "plain", "inputSchema": { "type": "object" } }
+        ])))
+        .unwrap();
+        assert!(catalog.refused.is_empty());
+        let Ok(Response::Catalog(tools)) = serde_json::from_slice(&catalog.packets[0]) else {
+            panic!("catalog")
+        };
+        let loaded: Vec<_> = tools
+            .iter()
+            .map(|tool| {
+                let meta = tool.get("_meta").and_then(Value::as_object).cloned();
+                (tool["name"].as_str().unwrap().to_owned(), meta)
+            })
+            .collect();
+        let mut always = serde_json::Map::new();
+        always.insert("anthropic/alwaysLoad".into(), Value::Bool(true));
+        assert_eq!(
+            loaded,
+            [
+                ("loaded".to_owned(), Some(always)),
+                ("deferred".to_owned(), None),
+                ("plain".to_owned(), None)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_list_names_profiles_and_anything_it_cannot_read_refuses_the_tool() {
+        let catalog = catalog_packet(registration(json!([
+            { "name": "everywhere", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": ["full", "compact", "minimal", "minimal", "none"] } } },
+            { "name": "alias", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": [] } } },
+            { "name": "lean", "inputSchema": { "type": "object" },
+              "annotations": { "desktop": { "list": ["minimal"] } } }
+        ])))
+        .unwrap();
+        assert!(catalog.refused.is_empty());
+        assert_eq!(
+            catalog.names,
+            [named("full"), named("compact"), named("minimal")]
+        );
+        assert_eq!(listed(&catalog, &named("full"), false), ["everywhere"]);
+        assert_eq!(listed(&catalog, &named("compact"), false), ["everywhere"]);
+        assert_eq!(
+            listed(&catalog, &named("minimal"), false),
+            ["everywhere", "lean"]
+        );
+        // An empty list is an alias: listed nowhere, still routed.
+        assert!(catalog.policies.contains_key("alias"));
+        for unreadable in [
+            json!(7),
+            json!(null),
+            json!({ "full": true }),
+            json!("Bad Name"),
+            json!("auto"),
+            json!(["full", 3]),
+            json!(["full", "Bad Name"]),
+            json!(["auto"]),
+        ] {
+            let catalog = catalog_packet(registration(json!([
+                { "name": "kept", "inputSchema": { "type": "object" } },
+                { "name": "odd", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": unreadable } } }
+            ])))
+            .unwrap();
+            assert!(catalog.refused.contains("odd"), "{unreadable}");
+            assert!(!catalog.policies.contains_key("odd"), "{unreadable}");
+            assert_eq!(listed(&catalog, &named("full"), false), ["kept"]);
+        }
+        for reserved in ["auto", "none"] {
+            assert_eq!(Profile::parse(reserved), None);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_profile_exists_only_when_a_tool_lists_it_and_past_the_limit_lists_the_default() {
+        let (broker, _peers) = test_broker();
+        // The table sends VS Code to compact and names a default no tool lists: both resolve to Full, never to an
+        // empty list.
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!({
+                    "tools": [{ "name": "overview", "inputSchema": { "type": "object" } }],
+                    "profiles": { "apps": [["vscode", "compact"]], "default": "lean" }
+                })),
+            )
+            .unwrap();
+        {
+            let state = broker.state.lock().unwrap();
+            assert_eq!(state.profile(Some("vscode"), None), Some(named("full")));
+            assert_eq!(state.profile(Some("other"), None), Some(named("full")));
+            assert_eq!(state.view(Some("vscode"), None), Some(0));
+        }
+        // No tool lists Full: the default becomes the first listed profile, not an empty Full.
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!({
+                    "tools": [{ "name": "proxy_only", "inputSchema": { "type": "object" },
+                                "annotations": { "desktop": { "list": "compact" } } }],
+                    "profiles": { "apps": [], "default": "lean" }
+                })),
+            )
+            .unwrap();
+        {
+            let state = broker.state.lock().unwrap();
+            assert_eq!(state.profile(Some("other"), None), Some(named("compact")));
+            assert_eq!(
+                state.profile(Some("other"), Some(&named("full"))),
+                Some(named("compact"))
+            );
+        }
+        // Nine profiles: the ninth is dropped, and an app sent to it lists the default and is told so.
+        let tools: Vec<Value> = (1..=9)
+            .map(|index| {
+                json!({ "name": format!("tool_{index}"), "inputSchema": { "type": "object" },
+                        "annotations": { "desktop": { "list": format!("p{index}") } } })
+            })
+            .collect();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!({
+                    "tools": tools,
+                    "profiles": { "apps": [["ninth", "p9"], ["eighth", "p8"]], "default": "p1" }
+                })),
+            )
+            .unwrap();
+        let state = broker.state.lock().unwrap();
+        let current = state.renderer.0.borrow();
+        let catalog = current.catalog.as_ref().unwrap();
+        assert_eq!(catalog.names.len(), PROFILE_LIMIT);
+        assert!(!catalog.names.contains(&named("p9")));
+        assert_eq!(listed(catalog, &named("p9"), false), ["tool_1"]);
+        assert_eq!(listed(catalog, &named("p8"), false), ["tool_8"]);
+        drop(current);
+        assert_eq!(state.profile(Some("ninth"), None), Some(named("p1")));
+        assert_eq!(
+            state.profile(Some("x"), Some(&named("p9"))),
+            Some(named("p1"))
+        );
+        assert_eq!(state.profile(Some("eighth"), None), Some(named("p8")));
+    }
+
+    #[tokio::test]
+    async fn a_settings_choice_or_a_new_profile_changes_the_catalog_revision() {
+        let (broker, _peers) = test_broker();
+        let both = |extra: Value| {
+            let mut tools = vec![
+                json!({ "name": "overview", "inputSchema": { "type": "object" },
+                        "annotations": { "desktop": { "list": ["full", "compact"] } } }),
+                json!({ "name": "full_only", "inputSchema": { "type": "object" } }),
+            ];
+            tools.push(extra);
+            registration(Value::Array(tools))
+        };
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(both(
+                    json!({ "name": "spare", "inputSchema": { "type": "object" } }),
+                )),
+            )
+            .unwrap();
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.polling = true);
+        let revision = || current_catalog_revision(&broker.state, Some("Acme"), None).unwrap();
+        let full = revision();
+        broker.set_profiles([("Acme".to_owned(), named("compact"))]);
+        let compact = revision();
+        assert_ne!(full, compact);
+        // A registration that adds a profile, and moves Acme's choice onto it, changes what Acme lists.
+        broker.set_profiles([("Acme".to_owned(), named("lean"))]);
+        assert_eq!(revision(), full, "an undefined choice lists the default");
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(both(
+                    json!({ "name": "spare", "inputSchema": { "type": "object" },
+                                  "annotations": { "desktop": { "list": "lean" } } }),
+                )),
+            )
+            .unwrap();
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.polling = true);
+        let lean = revision();
+        assert_ne!(lean, full);
+        assert_ne!(lean, compact);
+    }
+
+    #[tokio::test]
+    async fn a_timeout_in_seconds_reaches_the_delivered_deadline_directly_and_through_a_proxy() {
+        let (broker, peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(registration(json!([
+                    { "name": "slow", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": 45 } } },
+                    { "name": "huge", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": u64::MAX } } },
+                    { "name": "quoted", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": "45" } } },
+                    { "name": "empty", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": null } } },
+                    { "name": "flag", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": true } } },
+                    { "name": "fixture_proxy", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": "compact", "proxy": true } } }
+                ]))),
+            )
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        for (name, arguments, expected) in [
+            ("slow", json!({}), Duration::from_secs(45)),
+            (
+                "fixture_proxy",
+                json!({ "tool": "slow", "arguments": {} }),
+                Duration::from_secs(45),
+            ),
+            ("huge", json!({}), LONGEST_CALL_TIMEOUT),
+            ("quoted", json!({}), STANDARD_CALL_TIMEOUT),
+            ("empty", json!({}), STANDARD_CALL_TIMEOUT),
+            ("flag", json!({}), STANDARD_CALL_TIMEOUT),
+        ] {
+            let mut call = test_call(session.clone());
+            call.name = name.into();
+            call.arguments = arguments;
+            let (sender, _receiver) = oneshot::channel();
+            let (timeout, deadline) = oneshot::channel();
+            let _pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                Some(timeout),
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            assert!(mark_delivered(&broker.state, &mut call, 0, 0), "{name}");
+            assert_eq!(deadline.await.unwrap(), expected, "{name}");
+        }
     }
 
     #[tokio::test]
@@ -2032,7 +3156,7 @@ mod tests {
                 RENDERER_ABI,
                 Some(registration(json!([
                     { "name": "export_item", "inputSchema": { "type": "object" },
-                      "annotations": { "desktop": { "timeout": "pickerDelivery", "clientName": true } } },
+                      "annotations": { "desktop": { "timeout": "interactive", "clientName": true } } },
                     { "name": "fixture_proxy", "inputSchema": { "type": "object" },
                       "annotations": { "desktop": { "list": "compact", "proxy": true } } },
                     // A name the compiled binary once treated as a proxy is a plain tool unless the catalog marks it.
@@ -2050,10 +3174,11 @@ mod tests {
                 MAX_CALL_TIMEOUT,
                 true,
             ),
+            // The target's policy decides, whatever its arguments say.
             (
                 "fixture_proxy",
                 json!({ "delivery": "folder" }),
-                STANDARD_CALL_TIMEOUT,
+                MAX_CALL_TIMEOUT,
                 true,
             ),
             (
@@ -2072,7 +3197,9 @@ mod tests {
                 client: None,
                 resume: None,
                 watch: None,
-                profile: Some(Profile::Compact),
+                profile: Profile::parse("compact"),
+                protocol_version: None,
+                request: None,
             });
             let (sender, _receiver) = oneshot::channel();
             let (timeout, deadline) = oneshot::channel();
@@ -2089,7 +3216,7 @@ mod tests {
             assert!(mark_delivered(&broker.state, &mut call, 0, 0));
             assert_eq!(deadline.await.unwrap(), expected);
             assert_eq!(call.client_name.as_deref(), named.then_some("Fixture"));
-            assert_eq!(call.input.unwrap().profile, Some(Profile::Compact));
+            assert_eq!(call.input.unwrap().profile, Profile::parse("compact"));
         }
     }
 
@@ -2216,6 +3343,216 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn studio_notifies_only_an_open_connection_and_its_running_calls() {
+        timeout(Duration::from_secs(5), async {
+            let (broker, peers) = test_broker();
+            let session = uuid::Uuid::new_v4().to_string();
+            let (lease, mut stream, task) = peers.open(&session).await;
+            let mut waiting = Vec::new();
+            let (to_call, mut on_call) = mpsc::channel(NOTICE_QUEUE);
+            for (id, owner, delivered) in [
+                ("running", session.as_str(), true),
+                ("queued", session.as_str(), false),
+                ("theirs", "another connection", true),
+            ] {
+                let (sender, receiver) = oneshot::channel();
+                waiting.push(receiver);
+                broker.state.lock().unwrap().pending.insert(
+                    id.into(),
+                    PendingReply {
+                        session: owner.into(),
+                        generation: 0,
+                        sender: Some(sender),
+                        delivered,
+                        timeout: None,
+                        elicits: false,
+                        notices: Some(to_call.clone()),
+                    },
+                );
+            }
+            let notify = |call: Option<&str>, method: &str, params: Value| {
+                broker.client_notify_with(&session, call, method, params, || Ok(true))
+            };
+            // A running call of this connection, and the connection itself.
+            notify(
+                Some("running"),
+                "notifications/progress",
+                json!({"progress": 1}),
+            )
+            .unwrap();
+            notify(None, "notifications/fromNextYear", Value::Null).unwrap();
+            for (call, method, params) in [
+                (
+                    Some("running"),
+                    "notifications/progress",
+                    json!({"progress": 1}),
+                ),
+                (None, "notifications/fromNextYear", Value::Null),
+            ] {
+                // A call's leaves on the call's own connection, the connection's on its lease.
+                let frame = match call {
+                    Some(_) => {
+                        let frame = on_call.try_recv().unwrap();
+                        serde_json::from_slice(&frame).unwrap()
+                    }
+                    None => ipc::read_frame(&mut stream, NOTICE_LIMIT).await.unwrap(),
+                };
+                let Response::Notify(notice) = frame else {
+                    panic!("something other than a notification");
+                };
+                assert_eq!(
+                    notice,
+                    Notice {
+                        call: call.map(str::to_owned),
+                        method: method.to_owned(),
+                        params,
+                    }
+                );
+            }
+            // A call Studio has not been handed, another connection's call and one that never was.
+            for call in ["queued", "theirs", "unknown"] {
+                assert!(matches!(
+                    notify(Some(call), "notifications/message", json!({})),
+                    Err(BridgeError::UnknownCall)
+                ));
+            }
+            // What this binary sends itself, a request, a shape that is no notification, and progress for no call.
+            for (call, method, params) in [
+                (None, "notifications/tools/list_changed", json!({})),
+                (None, "notifications/cancelled", json!({})),
+                (None, "notifications/elicitation/complete", json!({})),
+                (None, "notifications/tasks/status", json!({})),
+                (None, "notifications/subscriptions/acknowledged", json!({})),
+                (None, "sampling/createMessage", json!({})),
+                (None, "notifications/", json!({})),
+                (None, "notifications/message", json!([1])),
+                (None, "notifications/progress", json!({"progress": 1})),
+            ] {
+                assert!(
+                    matches!(
+                        notify(call, method, params),
+                        Err(BridgeError::InvalidMessage)
+                    ),
+                    "{method}"
+                );
+            }
+            assert!(matches!(
+                notify(
+                    None,
+                    "notifications/message",
+                    json!({"data": "x".repeat(NOTICE_LIMIT)})
+                ),
+                Err(BridgeError::TooLarge)
+            ));
+            assert!(matches!(
+                broker.client_notify_with(
+                    &session,
+                    None,
+                    "notifications/message",
+                    json!({}),
+                    || Ok(false)
+                ),
+                Err(BridgeError::Disabled)
+            ));
+            assert!(matches!(
+                broker.client_notify_with(
+                    "no connection",
+                    None,
+                    "notifications/message",
+                    json!({}),
+                    || Ok(true)
+                ),
+                Err(BridgeError::UnknownCall)
+            ));
+            // A page that loops is refused past the bound for the second.
+            broker
+                .state
+                .lock()
+                .unwrap()
+                .sessions
+                .get_mut(&session)
+                .unwrap()
+                .noticed = (Instant::now(), 0);
+            let sent = (0..NOTICES_PER_SECOND * 2)
+                .filter(|_| notify(None, "notifications/message", json!({})).is_ok())
+                .count();
+            assert_eq!(sent, NOTICES_PER_SECOND as usize);
+            assert!(matches!(
+                notify(None, "notifications/message", json!({})),
+                Err(BridgeError::Busy)
+            ));
+            // A call that has replied takes nothing more.
+            broker
+                .state
+                .lock()
+                .unwrap()
+                .sessions
+                .get_mut(&session)
+                .unwrap()
+                .noticed = (Instant::now(), 0);
+            broker
+                .reply_with("running", json!({"content": []}), || Ok(true))
+                .unwrap();
+            assert!(matches!(
+                notify(Some("running"), "notifications/message", json!({})),
+                Err(BridgeError::UnknownCall)
+            ));
+            // Sent just before the reply, a call's notifications still reach its connection first and in order.
+            let call = test_call(session.clone());
+            let id = call.id.clone();
+            let (mut calling, call_task) = peers.request(Request::Call { call, lease }).await;
+            while !broker.state.lock().unwrap().pending.contains_key(&id) {
+                tokio::task::yield_now().await;
+            }
+            broker
+                .state
+                .lock()
+                .unwrap()
+                .pending
+                .get_mut(&id)
+                .unwrap()
+                .delivered = true;
+            for step in 1..=3 {
+                broker
+                    .client_notify_with(
+                        &session,
+                        Some(&id),
+                        "notifications/progress",
+                        json!({"progress": step}),
+                        || Ok(true),
+                    )
+                    .unwrap();
+            }
+            broker
+                .reply_with(&id, json!({"content": []}), || Ok(true))
+                .unwrap();
+            for step in 1..=3 {
+                let Response::Notify(notice) =
+                    ipc::read_frame(&mut calling, REPLY_LIMIT).await.unwrap()
+                else {
+                    panic!("the reply overtook a notification");
+                };
+                assert_eq!(notice.params, json!({"progress": step}));
+            }
+            assert!(matches!(
+                ipc::read_frame(&mut calling, REPLY_LIMIT).await.unwrap(),
+                Response::Result(_)
+            ));
+            drop(calling);
+            call_task.await.unwrap();
+            // Nor does a connection that has closed.
+            drop(stream);
+            task.await.unwrap();
+            assert!(matches!(
+                notify(None, "notifications/message", json!({})),
+                Err(BridgeError::UnknownCall)
+            ));
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
     async fn replies_require_a_call_delivered_to_the_current_renderer() {
         let (broker, _) = test_broker();
         let (queued, mut queued_result) = oneshot::channel();
@@ -2230,6 +3567,7 @@ mod tests {
                     delivered,
                     timeout: None,
                     elicits: false,
+                    notices: None,
                 },
             );
         }
@@ -2293,7 +3631,7 @@ mod tests {
                     "annotations": {"consequentialHint": true}
                 }]));
                 assert!(matches!(
-                    broker.renderer_ready(generation, 1, Some(catalog.clone())),
+                    broker.renderer_ready(generation, RENDERER_ABI - 1, Some(catalog.clone())),
                     Err(BridgeError::Incompatible)
                 ));
                 assert!(matches!(
@@ -2326,12 +3664,12 @@ mod tests {
                     panic!("discovery did not return the renderer catalog");
                 };
                 assert_eq!(tools.len(), 1);
-                assert_eq!(tools[0].name, name);
+                assert_eq!(tools[0]["name"], name);
                 assert_eq!(
-                    tools[0].input_schema["properties"]["facing"]["type"],
+                    tools[0]["inputSchema"]["properties"]["facing"]["type"],
                     "string"
                 );
-                assert!(tools[0].meta.is_none());
+                assert!(tools[0].get("_meta").is_none());
                 drop(cold);
                 task.await.unwrap();
             }
@@ -2412,58 +3750,41 @@ mod tests {
             "/../../app/src/studio/automation/catalog.json"
         ))
         .unwrap();
-        let catalog = catalog_packet(
-            RENDERER_ABI,
-            registration(serde_json::from_str(&baseline).unwrap()),
-        )
-        .unwrap();
-        let packet: Response = serde_json::from_slice(&catalog.packets[0]).unwrap();
-        let Response::Catalog(tools) = packet else {
-            panic!("expected catalog")
-        };
-        let names: HashSet<_> = tools
-            .iter()
-            .filter_map(|tool| {
-                (tool.meta.as_ref()?.0.get("anthropic/alwaysLoad") == Some(&Value::Bool(true)))
-                    .then_some(tool.name.as_ref())
-            })
-            .collect();
-        assert_eq!(
-            names,
-            HashSet::from([
-                "pixeldoll_overview",
-                "list_characters",
-                "inspect_character",
-                "get_activity",
-                "render_frames"
-            ])
-        );
+        let catalog =
+            catalog_packet(registration(serde_json::from_str(&baseline).unwrap())).unwrap();
+        // The site's catalog is readable as a whole: no tool refused. Studio adds the listings when it registers.
+        assert!(catalog.refused.is_empty());
         assert!(matches!(
-            catalog_packet(
-                RENDERER_ABI,
-                registration(json!([{"unknown": "x".repeat(CATALOG_LIMIT)}]))
-            ),
+            catalog_packet(registration(
+                json!([{"unknown": "x".repeat(CATALOG_LIMIT)}])
+            )),
             Err(BridgeError::TooLarge)
         ));
-        let tool = json!({"name": "duplicate", "inputSchema": {"type": "object"}});
-        assert!(matches!(
-            catalog_packet(RENDERER_ABI, registration(json!([tool, tool]))),
-            Err(BridgeError::InvalidMessage)
-        ));
+        // A name used twice keeps its first definition instead of refusing the catalog.
+        let twice = catalog_packet(registration(json!([
+            {"name": "duplicate", "description": "first", "inputSchema": {"type": "object"}},
+            {"name": "duplicate", "description": "second", "inputSchema": {"type": "object"}},
+            {"name": "duplicate", "inputSchema": {"type": "object"},
+             "annotations": {"desktop": {"list": 7}}},
+        ])))
+        .unwrap();
+        assert!(twice.refused.is_empty());
+        let Ok(Response::Catalog(tools)) = serde_json::from_slice(&twice.packets[0]) else {
+            panic!("catalog")
+        };
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0]["description"], "first");
         for metadata in [
-            json!({"timeout": 600}),
+            json!({"proxy": "yes"}),
             json!({"clientName": "true"}),
             Value::Null,
         ] {
             assert!(matches!(
-                catalog_packet(
-                    RENDERER_ABI,
-                    registration(json!([{
-                        "name": "fixture",
-                        "inputSchema": {"type": "object"},
-                        "annotations": {"desktop": metadata},
-                    }]))
-                ),
+                catalog_packet(registration(json!([{
+                    "name": "fixture",
+                    "inputSchema": {"type": "object"},
+                    "annotations": {"desktop": metadata},
+                }]))),
                 Err(BridgeError::InvalidMessage)
             ));
         }
@@ -2476,7 +3797,7 @@ mod tests {
             "name": "hosted_tool",
             "inputSchema": {"type": "object"},
             "annotations": {
-                "desktop": {"timeout": "pickerDelivery", "clientName": true, "futureHint": true},
+                "desktop": {"timeout": "interactive", "clientName": true, "futureHint": true},
                 "untrustedContentHint": true,
                 "idempotentHint": true,
             },
@@ -2492,7 +3813,7 @@ mod tests {
             .renderer_ready(0, RENDERER_ABI, Some(definitions.clone()))
             .unwrap();
         assert!(matches!(
-            broker.renderer_ready(0, RENDERER_ABI_MIN - 1, None),
+            broker.renderer_ready(0, RENDERER_ABI - 1, None),
             Err(BridgeError::Incompatible)
         ));
 
@@ -2500,13 +3821,7 @@ mod tests {
         let (lease, _stream, _task) = peers.open(&session).await;
         for (generation, name, with_picker, expected_name, expected_deadline) in [
             (0, "hosted_tool", true, Some("Fixture"), MAX_CALL_TIMEOUT),
-            (
-                1,
-                "hosted_tool",
-                false,
-                Some("Fixture"),
-                STANDARD_CALL_TIMEOUT,
-            ),
+            (1, "hosted_tool", false, Some("Fixture"), MAX_CALL_TIMEOUT),
             (
                 1,
                 "export_library_backup",
@@ -2545,11 +3860,13 @@ mod tests {
             assert!(call.reported_client_name.is_none());
         }
 
-        let registered = catalog_packet(RENDERER_ABI, definitions).unwrap();
+        let registered = catalog_packet(definitions).unwrap();
         let discovery: Value = serde_json::from_slice(&registered.packets[0]).unwrap();
         let advertised = &discovery["catalog"][0];
         assert_eq!(advertised["name"], "hosted_tool");
-        assert!(advertised.get("_meta").is_none());
+        // The shell's own policy stays private; everything else the site wrote reaches the AI app unchanged.
+        assert_eq!(advertised["_meta"], json!({"grant": "localFiles"}));
+        assert_eq!(advertised["annotations"]["untrustedContentHint"], true);
         assert!(advertised["annotations"].get("desktop").is_none());
         assert_eq!(advertised["annotations"]["idempotentHint"], true);
     }
@@ -2558,12 +3875,18 @@ mod tests {
         let state = State::default();
         state.renderer.0.send_replace(RendererState {
             catalog: Some(RendererCatalog {
-                abi: RENDERER_ABI,
-                packets: Default::default(),
-                revisions: [0; 4],
+                names: vec![Profile::full()],
+                packets: vec![Vec::new(); 2],
+                revisions: vec![0; 2],
                 policies: HashMap::new(),
-                profiles: ProfileTable::compiled(),
+                profiles: ProfileTable {
+                    apps: Vec::new(),
+                    default: Profile::full(),
+                },
                 instructions: None,
+                server: None,
+                methods: HashSet::new(),
+                refused: HashSet::new(),
             }),
             ..RendererState::default()
         });
@@ -2620,6 +3943,8 @@ mod tests {
                     token: Some(lease.clone()),
                     generation: 0,
                     delivered: false,
+                    notices: mpsc::channel(1).0,
+                    noticed: (Instant::now(), 0),
                 },
             );
             for (delivered, should_revoke) in [(false, false), (true, false), (true, true)] {
@@ -2679,8 +4004,16 @@ mod tests {
         let (_cancel, revoked) = watch::channel(0);
         let session = uuid::Uuid::new_v4().to_string();
         let (_client, mut peer) = tokio::io::duplex(64);
-        for name in ["$cancel", "$session.closed"] {
-            let call = Call::notification(uuid::Uuid::new_v4().to_string(), session.clone(), name);
+        // Nor can a call name both a tool and a protocol method, or neither.
+        for (name, method) in [
+            ("$cancel", None),
+            ("$session.closed", None),
+            ("pixeldoll_overview", Some("prompts/list")),
+            ("", None),
+        ] {
+            let mut call =
+                Call::notification(uuid::Uuid::new_v4().to_string(), session.clone(), name);
+            call.method = method.map(str::to_owned);
             let reply = wait_for_gui(
                 call,
                 "unused",

@@ -14,9 +14,9 @@
 		castPose,
 		castTransform
 	} from './carousel.ts';
-	import { castStill } from './castMount.ts';
+	import { castLook, castStill } from './castMount.ts';
 	import { watchSizes } from '../watchSizes.ts';
-	import { groundedThumb, stills } from './thumbnails.svelte.ts';
+	import { groundedThumb } from './thumbnails.svelte.ts';
 	type Entry = { p: { id: string; name: string }; offset: number };
 	type Actor = Entry & { leaving?: boolean; exitDirection?: number };
 	let {
@@ -288,7 +288,8 @@
 				class="cast-character carousel-character"
 				class:chosen={!actor.offset && !actor.leaving}
 				data-character-id={actor.p.id}
-				data-mounted={castStill(actor.p.id) !== stills.get(actor.p.id) || undefined}
+				data-mounted={castLook(actor.p.id)?.mounted || undefined}
+				data-stowed={castLook(actor.p.id)?.stowed || undefined}
 				inert={actor.leaving || culled}
 				aria-hidden={actor.leaving || culled ? 'true' : undefined}
 				style:visibility={culled ? 'hidden' : undefined}

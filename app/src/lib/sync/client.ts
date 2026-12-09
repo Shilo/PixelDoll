@@ -569,21 +569,10 @@ async function completeCallback(url: URL): Promise<boolean> {
 
 // ---- actions ----
 
-/** An older Desktop shell cannot take a sign-in back from the browser, so starting one would strand the user there. */
-async function requireDesktopSignIn() {
-	// The shell bridge is a Desktop-only chunk; the web build must not import it statically.
-	if (isDesktop() && !(await (await import('../../desktop/native.ts')).desktopSignInSupported()))
-		throw new LocalizedError(
-			'Update PixelDoll Desktop to connect Cloud Sync.',
-			'cloudSync.desktopUpdateNeeded'
-		);
-}
-
 /** Starts a sign-in and returns the provider's consent page address, for the caller to open. */
 export async function signInLink(kind: OAuthProvider) {
 	// GitHub sign-in is also used by Export and keeps its own grant-lock check.
 	if (kind !== 'github') requireSyncLocks();
-	await requireDesktopSignIn();
 	const url = await signInUrl(kind, auth);
 	if (state.dropboxSignInFailed) publish({ dropboxSignInFailed: false }, false);
 	return url;

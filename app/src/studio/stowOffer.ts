@@ -10,12 +10,13 @@ import type { DirectionName, Item, ItemStow, Manifest, Project } from '../lib/st
 
 /** The price of a full draw, and of drawing only the facings a saved look is missing (when some, not all, are), with
  *  where the look hides or is placed only approximately (stowReach): the saved look's, else a full draw's, said beside the
- *  price before paying. */
+ *  price before paying. `views` are the facings a look is drawn in: those the saved look has art for, and the rest. */
 export type StowOffer =
 	| {
 			gens: number;
 			minimumTier: number;
 			missing?: { dirs: DirectionName[]; gens: number };
+			views: { drawn: DirectionName[]; missing: DirectionName[] };
 			reach: { hidden: StowGap[]; approximate: string[] };
 	  }
 	| { error: Message | string };
@@ -44,6 +45,12 @@ export function stowOffer(p: Project, itemId: string): StowOffer {
 		return {
 			gens: planStow(src).gens,
 			minimumTier: STANDING_ITEM_FLASH_MINIMUM_TIER,
+			views: stow
+				? {
+						drawn: facings.map(([dir]) => dir).filter((dir) => !dirs.includes(dir)),
+						missing: dirs
+					}
+				: { drawn: [], missing: facings.map(([dir]) => dir) },
 			reach: stowReach(
 				p,
 				itemId,

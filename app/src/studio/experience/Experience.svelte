@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { applyRiderPose, showMount } from '../mountPreview.ts';
+	import { applyRiderPose, setStowed, showMount } from '../mountPreview.ts';
 	import SurfaceChevron from '../SurfaceChevron.svelte';
 	import { openerLabel } from '../openerLabel.ts';
 	import { formatNumber, t } from 'svelte-whisper';
@@ -71,7 +71,6 @@
 		sharedZoom,
 		setMode,
 		setPanelOpen,
-		setStowed,
 		panelIsOpen,
 		experienceLayout,
 		type WorldMode
@@ -149,7 +148,8 @@
 	const m = $derived(store.project?.manifest);
 	// The F shortcut belongs to a keyboard, so only a hovering pointer (a desktop mouse) gets the hint.
 	const hoverPointer = new MediaQuery('(hover: hover) and (pointer: fine)');
-	/** The Stow toggle shows only while a held item is equipped (experience.stowed is shared with Play). */
+	/** The Stow toggle shows, and R on selection works, only while a held item is equipped (experience.stowed is shared
+	 *  with selection and Play). */
 	const stowable = $derived(!!view.project && holdsItem(view.project.manifest, view.items));
 	const stowLabel = $derived(t('liveViews.stow'));
 	const mountTitle = $derived(
@@ -552,6 +552,10 @@
 			// F shows or hides the mount, as in every character view.
 			e.preventDefault();
 			showMount(!experience.testMount);
+		} else if (k === 'r' && stowable) {
+			// R puts held items away, as in every character view, while the selected character holds one.
+			e.preventDefault();
+			setStowed(!experience.stowed);
 		}
 	}
 	onMount(() => {

@@ -1,7 +1,8 @@
 use std::process::ExitCode;
 
-/// `--profile full|compact` (or `--profile=compact`): which tools this AI app lists. A manual override: setup writes
-/// none, so Studio's registered table decides by the app's reported name.
+/// `--profile <name>` (or `--profile=compact`): which tools this AI app lists, by a profile name the site defines (`full`
+/// and `compact` today). A manual override: setup writes none, so Studio's registered table decides by the app's
+/// reported name, and a name the registered catalog does not define lists its default.
 fn launch_profile() -> Result<Option<pixeldoll_mcp::Profile>, String> {
     let mut args = std::env::args().skip(1);
     let mut profile = None;
@@ -11,10 +12,9 @@ fn launch_profile() -> Result<Option<pixeldoll_mcp::Profile>, String> {
             Some(rest) if rest.starts_with('=') => rest[1..].to_owned(),
             _ => return Err(format!("unknown argument {arg:?}")),
         };
-        profile = Some(
-            pixeldoll_mcp::Profile::parse(&value)
-                .ok_or_else(|| format!("--profile takes full or compact, not {value:?}"))?,
-        );
+        profile = Some(pixeldoll_mcp::Profile::parse(&value).ok_or_else(|| {
+            format!("--profile takes a profile name such as full or compact, not {value:?}")
+        })?);
     }
     Ok(profile)
 }

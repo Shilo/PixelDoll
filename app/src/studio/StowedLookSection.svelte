@@ -27,7 +27,6 @@
 		retryStowedLook,
 		stowBusy,
 		stowDrawing,
-		stowFocus,
 		stowUnsaved
 	} from './stowLook.svelte.ts';
 	import { stowOffer } from './stowOffer.ts';
@@ -42,14 +41,6 @@
 
 	let { item }: { item: Item } = $props();
 	let open = $state(false);
-	let body = $state<HTMLElement>();
-	// The stage note's Add opens these details here.
-	$effect(() => {
-		if (stowFocus.item !== item.id) return;
-		stowFocus.item = '';
-		open = true;
-		requestAnimationFrame(() => body?.scrollIntoView({ block: 'nearest' }));
-	});
 
 	const CHECKS: Record<StowCheck, Parameters<typeof t>[0]> = {
 		side: 'itemPane.stow.checks.side',
@@ -171,7 +162,7 @@
 					: undefined}
 	bind:open
 >
-	<div class="window-body stow-body" data-testid="stowed-look" bind:this={body}>
+	<div class="window-body stow-body" data-testid="stowed-look">
 		<p class="muted small">{t('itemPane.stow.hint')}</p>
 		{#if stow}
 			<FacingStrip

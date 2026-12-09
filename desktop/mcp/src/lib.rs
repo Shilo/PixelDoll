@@ -31,9 +31,19 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
     ipc::platform::install_lease(exclusive)
 }
 
-/// Version of the desktop webview's dispatcher commands and payloads.
-pub const RENDERER_ABI: u32 = 3;
-pub const RENDERER_ABI_MIN: u32 = 3;
+/// The version of the desktop webview's dispatcher commands and payloads. Frozen: new behavior goes through renderer
+/// features, so a shell never stops working because the site changed. The number stays only as an emergency brake.
+pub const RENDERER_ABI: u32 = 1;
+
+/// What this shell can do beyond renderer ABI 1, as the page reads it from `desktop_build`. Empty in the first release:
+/// everything it does is ABI 1. A later shell adds a name here for each new native ability, and the site offers what
+/// depends on it only to shells that list it. A tool whose policy `requires` a feature missing here is refused, so a
+/// restriction a newer site adds fails closed on this shell.
+#[cfg(not(test))]
+pub const RENDERER_FEATURES: &[&str] = &[];
+/// The unit tests need one feature this shell has.
+#[cfg(test)]
+pub const RENDERER_FEATURES: &[&str] = &["a-feature-of-this-shell"];
 
 #[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -48,7 +58,9 @@ pub enum BridgeError {
         "The installed PixelDoll application could not be launched. Check the desktop installation."
     )]
     Launch,
-    #[error("PixelDoll did not become ready in time. Open the desktop app and try again.")]
+    #[error(
+        "PixelDoll did not become ready in time. Open the desktop app and try again. If PixelDoll asks for an update, install it first."
+    )]
     StartupTimeout,
     #[error(
         "PixelDoll disconnected during the call. Check its outcome with get_activity before retrying."
@@ -72,6 +84,10 @@ pub enum BridgeError {
     UnknownCall,
     #[error("PixelDoll could not access its private connection settings.")]
     State,
+    #[error(
+        "PixelDoll could not finish the call. Check its outcome with get_activity before retrying."
+    )]
+    Failed,
     #[error("PixelDoll could not open its private connection.")]
     Transport,
     #[error("The PixelDoll MCP protocol could not start.")]
@@ -94,14 +110,11 @@ impl BridgeError {
             | Self::InvalidMessage
             | Self::UnknownCall
             | Self::State
+            | Self::Failed
             | Self::Transport
             | Self::Protocol => "failed",
         }
     }
-}
-
-fn allow_gui_foreground() {
-    ipc::platform::allow_foreground();
 }
 
 pub fn log_error(error: &BridgeError) {

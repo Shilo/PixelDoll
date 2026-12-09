@@ -27,10 +27,17 @@ import {
 	itemFollowJoint,
 	type FollowMode
 } from '../../lib/compose/follow.ts';
-import { SWATCHES, recolor, shownRamp, variantRampOf } from '../../lib/dress/dress.ts';
+import { stowView } from '../../lib/compose/stow.ts';
+import { SWATCHES, hasCells, recolor, shownRamp, variantRampOf } from '../../lib/dress/dress.ts';
 import { rampColor, rampDistance } from '../../lib/dress/palette.ts';
 import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
-import { validEquipment } from '../../lib/runtime/paperdoll.js';
+import {
+	hiddenSlots,
+	layerCell,
+	missingCells,
+	shownItems,
+	validEquipment
+} from '../../lib/runtime/paperdoll.js';
 import { clipKind, playbackClips } from '../../lib/runtime/timeline.js';
 import type { Engine, Item, Preset, Project, RoleCandidate } from '../../lib/store/manifest.ts';
 import { projectItemExportIds, savedCharacterExportId } from '../../lib/store/identity.ts';
@@ -106,6 +113,7 @@ import {
 	type SheetCell,
 	type SheetSpec
 } from './evidence.ts';
+import { heldItem, STOW_CALL } from './stowWords.ts';
 import { DefectDigest } from './defects.ts';
 import {
 	AgentError,
@@ -348,6 +356,57 @@ interface RenderOptions {
 		only?: Item;
 	}[];
 	source?: Item;
+	/** Held items draw their stowed look, or hide without one; `p` is then a stowView. */
+	stowed?: boolean;
+	/** The followed cells to report when `p` is a view made from a followView (a stowView). */
+	followed?: ReturnType<typeof followInfo>;
+}
+
+/** The outfit whose worn items a stowed frame can lack art for: held items draw their stowed look instead, and the call
+ *  names those it hides (stowHidden). */
+const withoutHeld = (m: Project['manifest'], outfit: Preset['items']): Preset['items'] =>
+	Object.fromEntries(Object.entries(outfit).filter(([slot]) => !heldItem(m, { slot })));
+
+/** Whether `item` lacks art in any of `cells`, judged by its cells where it has no coverage record (a stowed variant has
+ *  none), as Studio and the runtime judge it (missingCells). */
+const lacksCells = (
+	p: Project,
+	item: Item,
+	clip: string,
+	dir: DirectionName,
+	cells: readonly number[]
+) =>
+	missingCells(p.manifest, item, clip, dir, cells, (layer, c, d, i) => layerCell(p, layer, c, d, i))
+		.length > 0;
+
+/** Worn held items a stowed view hides in `clip`, with the directions: every direction for an item without a stowed
+ *  look, else those its look cannot show in (no art or no joint there). Studio's rule (presentation.ts stowHidden). */
+function stowHidden(
+	view: Project,
+	outfit: Preset['items'],
+	clip: string,
+	dirs: readonly DirectionName[],
+	cells: readonly number[]
+) {
+	const m = view.manifest,
+		on = equipped(m, outfit),
+		slotHidden = hiddenSlots(m, on),
+		looks = shownItems(m, on, true);
+	return on.flatMap((item) => {
+		if (item.id === m.rig.baseItem || slotHidden.has(item.slot) || !heldItem(m, item)) return [];
+		const look = looks.find((entry) => entry.variantOf === item.id && entry.stowed);
+		if (!look)
+			return [{ itemId: item.id, reason: `No stowed look. ${STOW_CALL} draws one (paid).` }];
+		// Judged by its cells, as Studio and the runtime judge it: the stowed variant has no coverage record. A facing
+		// the body is not drawn in shows nothing at all, so nothing is hidden there.
+		const body = m.items.find((entry) => entry.id === m.rig.baseItem);
+		const gaps = dirs.filter(
+			(dir) => hasCells(m, body, clip, dir) && lacksCells(view, look, clip, dir, cells)
+		);
+		return gaps.length
+			? [{ itemId: item.id, directions: gaps, reason: 'Its stowed look cannot show here.' }]
+			: [];
+	});
 }
 
 /** The frame every view of a call shares: the rig frame and the layers its views can draw, so unworn equipment with a large
@@ -385,13 +444,22 @@ function frameSheet(p: Project, o: RenderOptions) {
 	const pivot = { x: frame.x, y: frame.y };
 	const specs: SheetSpec[] = o.views.map(({ label, kind, only, outfit }, index) => {
 		const rows = o.dirs.map((dir) => {
-			const coverage = coverageOf(m, { only, outfit }, anim.id, dir, followInfo(p));
+			// A stowed look alone has a frame wherever its cells do: it carries no coverage record to read.
+			const coverage = only?.stowed
+				? (cell: number) => ({ covered: !lacksCells(p, only, anim.id, dir, [cell]) })
+				: coverageOf(
+						m,
+						{ only, outfit: o.stowed ? withoutHeld(m, outfit) : outfit },
+						anim.id,
+						dir,
+						o.followed ?? followInfo(p)
+					);
 			return {
 				label: dir,
 				cells: cells.map((cell): SheetCell => {
 					const draw = only
 						? () => itemOnly(p, only, anim.id, dir, cell, frame)
-						: () => composeCell(p, outfit, anim.id, dir, cell, frame);
+						: () => composeCell(p, outfit, anim.id, dir, cell, frame, o.stowed);
 					const fields = coverage(cell);
 					const image = draw();
 					const marks =
@@ -504,6 +572,14 @@ function itemFollow(manifest: Project['manifest'], item: Item | undefined) {
 	};
 }
 
+async function stowSession(characterId: string, itemId: string) {
+	const { stowDrawing, stowUnsaved } = await import('../stowLook.svelte.ts');
+	return {
+		drawing: stowDrawing(characterId, itemId),
+		unsaved: stowUnsaved(characterId, itemId)
+	};
+}
+
 /** `favorites`: the character's favorite item ids on this device. */
 function itemSummary(p: Project, it: Item, outfit: Preset['items'], favorites: readonly string[]) {
 	const m = p.manifest,
@@ -522,6 +598,8 @@ function itemSummary(p: Project, it: Item, outfit: Preset['items'], favorites: r
 		untucks: it.untucks ?? [],
 		hiddenBy: worn ? itemHiders(it.slot, m, outfit).map(({ id }) => id) : [],
 		twoHanded: itemHandedness(m, it),
+		// Held items only: whether it has put-away art (inspect_item stowedLook has the details).
+		...(heldItem(m, it) && !it.variantOf ? { hasStowedLook: !!it.stow } : {}),
 		follow: itemFollow(m, it),
 		moves: Object.keys(it.layers[0]?.cells ?? {}),
 		// Material ids for set_color, so recoloring an item needs no guess from the colors section.
@@ -995,7 +1073,26 @@ export const freeTools: Record<string, ToolHandler> = {
 			dirs = dirsOf(p, args.directions),
 			frames = args.frames as number[] | undefined,
 			scale = Number(args.scale ?? 4);
-		const { images, evidence, defects } = frameSheet(p, {
+		// A saved held item can be put away: its stowed look is its own art, shown instead of the hand art on request.
+		const held = !draft && !it.variantOf && heldItem(m, it);
+		const stowed = args.stowed === true;
+		if (stowed && (!held || args.source === true))
+			throw new AgentError(
+				held
+					? 'source shows the views the hand art was designed on: omit it with stowed.'
+					: 'Only a saved item in a hand slot has a stowed look: omit stowed.'
+			);
+		const sheet = stowed ? stowView(p) : p;
+		const shown = stowed
+			? sheet.manifest.items.find((entry) => entry.variantOf === it.id && entry.stowed)
+			: it;
+		if (!shown)
+			throw new AgentError(
+				`This item has no stowed look yet, so it hides while stowed. ${STOW_CALL} draws one (paid); inspect_item without stowed has the price in stowedLook.`,
+				'not_found'
+			);
+		const named = stowed ? `${it.name}, stowed,` : it.name;
+		const { images, evidence, defects } = frameSheet(sheet, {
 			move: move.id,
 			dirs,
 			frames,
@@ -1003,19 +1100,22 @@ export const freeTools: Record<string, ToolHandler> = {
 			imageIndex: args.imageIndex as number | undefined,
 			views: [
 				{
-					label: `${it.name} alone: ${move.id}`,
+					label: `${named} alone: ${move.id}`,
 					kind: 'item',
 					outfit: {},
-					only: it
+					only: shown
 				},
 				{
-					label: `${it.name} on the base body: ${move.id}`,
+					label: `${named} on the base body: ${move.id}`,
 					kind: 'worn',
 					outfit: { ...baseOutfit(p), [it.slot]: it.id }
 				}
 			],
-			...(args.source === true ? { source: it } : {})
+			...(args.source === true ? { source: it } : {}),
+			...(stowed && { stowed })
 		});
+		// Studio's session state for the look (being drawn, or drawn and not saved) exists only for the open character.
+		const live = held && c!.open ? await stowSession(c!.id, it.id) : {};
 		const candidateId = draft ? await draftCandidateId(draft) : undefined;
 		checkAbort(signal);
 		return {
@@ -1041,6 +1141,8 @@ export const freeTools: Record<string, ToolHandler> = {
 							: null,
 				designWarnings: it.designWarnings ?? [],
 				frameEdits: it.frameEdits?.length ?? 0,
+				...(held && { stowedLook: (await import('./stowFacts.ts')).stowFacts(p, it, live) }),
+				...(stowed && { stowed: true }),
 				...(candidateId ? { candidateId } : {}),
 				// A saved item names the moves it still lacks, so the next steps pose it with real ids.
 				...(!draft && (await missingCoverage(c!.id, it.id))),
@@ -1060,6 +1162,9 @@ export const freeTools: Record<string, ToolHandler> = {
 			);
 		if (args.mounted === true && (args.playRole !== undefined || args.frames !== undefined))
 			throw new AgentError('mounted shows the first step on the mount: omit playRole and frames.');
+		const stowed = args.stowed === true;
+		if (stowed && args.review === true)
+			throw new AgentError('stowed shows saved frames: omit review.');
 		if (args.review === true) return renderReview(args, signal);
 		const c = await look(args.characterId, signal),
 			p = c.project;
@@ -1136,8 +1241,24 @@ export const freeTools: Record<string, ToolHandler> = {
 		const scale = Number(args.scale ?? 4),
 			imageIndex = args.imageIndex as number | undefined;
 		const playTools = await import('./playTools.ts');
-		if (args.mounted === true)
-			return playTools.renderMounted(c.id, p, outfit, dirs, scale, imageIndex);
+		if (args.mounted === true) {
+			const ride = await playTools.renderMounted(c.id, p, outfit, dirs, scale, imageIndex, stowed);
+			if (!stowed) return ride;
+			// What Stow hides on the mount, by the Riding pose's clip and the facing each direction draws.
+			const view = stowView(followView(p)),
+				byClip = new Map<string, DirectionName[]>();
+			for (const rider of ride.data.mounted as { clipId?: string; drawnFacing?: DirectionName }[])
+				if (rider.clipId && rider.drawnFacing)
+					byClip.set(rider.clipId, [...(byClip.get(rider.clipId) ?? []), rider.drawnFacing]);
+			const put = [...byClip].flatMap(([clipId, facings]) => {
+				const clip = view.manifest.rig.animations.find(({ id }) => id === clipId);
+				return clip ? stowHidden(view, outfit, clip.id, facings, [clip.frames[0]?.cell ?? 0]) : [];
+			});
+			return {
+				...ride,
+				data: { ...ride.data, ...(put.length && { stowHidden: put as Json }) }
+			};
+		}
 		// A Play action's clip may be made from another clip's frames, as Play and exports make it.
 		const play =
 			args.playRole === undefined
@@ -1145,15 +1266,36 @@ export const freeTools: Record<string, ToolHandler> = {
 				: playTools.playClip(c.id, p, args.playRole as LiveRole, dirs);
 		const shown = play?.project ?? p;
 		const move = moveOf(shown, play?.clip ?? args.clipId);
-		// Drawn as Play mode and every export show the character: joint follow fills item gaps.
-		const { images, evidence, defects } = frameSheet(followView(shown), {
+		// Drawn as Play mode and every export show the character: joint follow fills item gaps, and Stow puts held items
+		// away as their stowed looks.
+		const followed = followView(shown),
+			view = stowed ? stowView(followed) : followed;
+		const shownDirs = play?.dirs ?? dirs,
+			frames = args.frames as number[] | undefined;
+		const { images, evidence, defects } = frameSheet(view, {
 			move: move.id,
-			dirs: play?.dirs ?? dirs,
-			frames: args.frames as number[] | undefined,
+			dirs: shownDirs,
+			frames,
 			scale,
 			imageIndex,
-			views: [{ label: `${p.manifest.name}: ${move.id}`, kind: 'frames', outfit }]
+			views: [
+				{
+					label: `${p.manifest.name}: ${move.id}${stowed ? ' (stowed)' : ''}`,
+					kind: 'frames',
+					outfit
+				}
+			],
+			...(stowed && { stowed, followed: followInfo(followed) })
 		});
+		const put = stowed
+			? stowHidden(
+					view,
+					outfit,
+					move.id,
+					shownDirs,
+					frames?.length ? frames : [...Array(move.cells).keys()]
+				)
+			: [];
 		return {
 			data: {
 				characterId: c.id,
@@ -1163,6 +1305,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				loop: move.loop,
 				loopIntent: move.moveLoop ?? null,
 				outfit: outfit as Json,
+				...(stowed && { stowed: true, ...(put.length && { stowHidden: put as Json }) }),
 				evidence,
 				defects
 			},

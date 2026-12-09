@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import instructions from '../../src/studio/automation/instructions.md?raw';
+import guide from '../../src/studio/automation/guide.md?raw';
 import catalog from '../../src/studio/automation/catalog.json';
 import { AgentError, LOST_EARLIER, type Json } from '../../src/studio/automation/contract.ts';
 import {
@@ -431,8 +431,8 @@ test('a saved item poses on the moves it lacks with real ids, then more pieces, 
 	});
 	expect(steps[2].why).toMatch(/^Only if the user's request names another piece/);
 	expect(steps[3].why).toMatch(/^Only when every piece .* is posed/);
-	expect(instructions).toContain('Only delivery verified is complete');
-	expect(instructions).toContain('Accept only if imageDelivery.status is delivered');
+	expect(guide).toContain('Only delivery verified is complete');
+	expect(guide).toContain('Accept only if imageDelivery.status is delivered');
 	// An item saved by itself continues the same way from inspect_item, with no draft to accept.
 	expect(
 		nextSteps(
@@ -1162,4 +1162,25 @@ test('a paused queue points to resume_queue only where this tab can resume it', 
 			.why
 	).toContain('after they add credits');
 	expect(paused({ paused: null, tabRole: 'leader' })).not.toContain('resume_queue');
+});
+
+test('a change to a stowed look previews with held items put away', () => {
+	const characterId = 'rig-1';
+	// The look shows only while stowed, so a plain render would show the user no change.
+	expect(
+		nextSteps(
+			'edit_item',
+			{ characterId, itemId: 'sword', stowedLook: 'remove' },
+			{ characterId, itemId: 'sword', stowedLook: 'removed' },
+			all
+		)[0]
+	).toMatchObject({ tool: 'render_frames', args: { characterId, stowed: true } });
+	const frame = { characterId, itemId: 'sword', clipId: 'default', direction: 'south', frame: 0 };
+	expect(
+		nextSteps('edit_frame_pixels', { ...frame, layer: 'stow' }, { ...frame, revision: 'r' }, all)[0]
+	).toMatchObject({ tool: 'render_frames', args: { clipId: 'default', stowed: true } });
+	expect(
+		nextSteps('edit_frame_pixels', { ...frame, layer: 'fg' }, { ...frame, revision: 'r' }, all)[0]
+			.args
+	).not.toHaveProperty('stowed');
 });

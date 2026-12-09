@@ -14,7 +14,8 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import Plug from '@lucide/svelte/icons/plug';
 	import { popoverFocus } from './experience/focus.ts';
-	import { experience, setStowed } from './experience/state.svelte.ts';
+	import { experience } from './experience/state.svelte.ts';
+	import { setStowed } from './mountPreview.ts';
 	import { holdsItem } from './experience/presentation.ts';
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { showTipsAgain, tipsEnabled } from './tips/tips.svelte.ts';

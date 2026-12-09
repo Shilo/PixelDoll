@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import {
 	materializeStow,
+	stowGaps,
 	stowInfo,
 	heldStanding,
 	stowReach,
@@ -23,6 +24,7 @@ import { copyShell } from '../../src/lib/equipment/copy.ts';
 import { retainItemMoves } from '../../src/lib/rig/moves.ts';
 import { artworkRefs, itemArtHashes, itemArtLayers } from '../../src/lib/store/artwork.ts';
 import { SLOTS } from '../../src/lib/items/slots.ts';
+import { hasCells } from '../../src/lib/dress/dress.ts';
 import {
 	buildPresentation,
 	holdsItem,
@@ -297,10 +299,11 @@ test('drawn stowed frames win; a frame without joints hides that facing of the m
 	);
 });
 
-test('the demo copy shows the stowed look per facing, and the notes name the facings it hides in (Cross punch)', async () => {
+test('the demo copy shows the stowed look per facing and names no hidden view where the body has no art (Cross punch)', async () => {
 	// The bundled demo (Adventurer copy's source) with a Standing move and a stowed look drawn south, east and north. Its
 	// rig has no joints; the body outline places the look in Cross punch south (the hilt over the shoulder, walkthrough
-	// 24) but not east or north, so only those facings hide, and stowReach (details, price) says exactly that.
+	// 24). Cross punch has no body art east or north (null cells, which missingCells reads as drawn), so there is nothing
+	// to hide there: stowReach (details, price), the view and its notes agree that nothing hides.
 	const p = await loadFixture(
 		async (path) =>
 			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
@@ -343,11 +346,15 @@ test('the demo copy shows the stowed look per facing, and the notes name the fac
 		);
 	expect(shows('cross-punch')).toBe(true);
 	expect(shows('walk')).toBe(true);
+	const body = m.items.find((it) => it.id === m.rig.baseItem)!;
+	expect((['east', 'north'] as const).map((dir) => hasCells(m, body, 'cross-punch', dir))).toEqual([
+		false,
+		false
+	]);
 	const hidden = stowInfo(view).get(owner.id)!.hidden;
-	expect(hidden.filter((h) => h.clip === 'cross-punch')).toEqual(
-		['east', 'north'].map((direction) => ({ clip: 'cross-punch', direction }))
-	);
+	expect(hidden.filter((h) => h.clip === 'cross-punch')).toEqual([]);
 	expect(reach.hidden).toEqual(hidden);
+	expect(stowGaps(m.rig, reach.hidden).flatMap((g) => g.moves)).not.toContain('cross-punch');
 	// The export bakes the same: Cross punch south only.
 	const exported = (await materializeStow(p)).manifest.items.find((it) => it.id === variant.id)!;
 	const baked = exported.layers[0].cells!['cross-punch'] ?? {};

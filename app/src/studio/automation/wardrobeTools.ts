@@ -52,7 +52,7 @@ import {
 	type ToolHandler,
 	type ToolResult
 } from './contract.ts';
-import { categorySummary, editingSaved, saved, wardrobeItem } from './freeTools.ts';
+import { categorySummary, editingSaved, historyStep, saved, wardrobeItem } from './freeTools.ts';
 
 const savedItem = (m: Manifest, id: unknown) => {
 	const item = m.items.find((entry) => entry.id === id);
@@ -178,6 +178,35 @@ const NEEDS: Record<string, string[]> = {
 	trash: ['slot']
 };
 
+/** edit_item stowedLook remove: Studio's Remove on a held item's stowed look, one step of Studio Undo. */
+async function removeStowedLook(id: string, item: Item, signal: AbortSignal): Promise<ToolResult> {
+	const { stowBusy, takeOffStowedLook } = await import('../stowLook.svelte.ts');
+	if (!item.stow) throw new AgentError('This item has no stowed look to remove.', 'not_found');
+	if (stowBusy(id, item.id))
+		throw new AgentError(
+			'This stowed look is being drawn or saved. Follow get_activity, then try again.',
+			'busy'
+		);
+	checkAbort(signal);
+	try {
+		await takeOffStowedLook(id, item.id);
+	} catch (error) {
+		if (error instanceof LocalizedError) throw new AgentError(error.message, 'busy');
+		throw error;
+	}
+	return {
+		data: {
+			characterId: id,
+			itemId: item.id,
+			changed: ['stowedLook'],
+			stowedLook: 'removed',
+			history: { undo: historyStep(doc.undo) },
+			note: 'The item now hides while stowed. undo brings the look back until PixelDoll reloads; after that it is gone, and drawing it again is paid.',
+			...(await saved())
+		}
+	};
+}
+
 export const wardrobeTools: Record<string, ToolHandler> = {
 	async edit_item(args, signal) {
 		await ready(signal);
@@ -187,8 +216,13 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 		const hides = (args.hides ?? {}) as Rules,
 			untuck = (args.untuck ?? {}) as Rules;
 		const rules = Object.keys(hides).length + Object.keys(untuck).length;
+		if (args.stowedLook !== undefined) {
+			if (rules || args.slot !== undefined || args.favorite !== undefined)
+				throw new AgentError('Remove the stowed look in its own call.');
+			return removeStowedLook(id, item, signal);
+		}
 		if (!rules && args.slot === undefined && args.favorite === undefined)
-			throw new AgentError('Give hides, untuck, slot or favorite.');
+			throw new AgentError('Give hides, untuck, slot, favorite or stowedLook.');
 		if (rules && args.slot !== undefined)
 			throw new AgentError('Move the item in its own call, then set its layer rules.');
 		checkRules(m, item, hides, untuck);

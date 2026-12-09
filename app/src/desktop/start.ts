@@ -1,4 +1,5 @@
 import { installApprovals } from './approvals.ts';
+import { clientNotify, reportProgress, wantsProgress } from './clientNotify.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
 import {
 	checkDesktopRendererAbi,
@@ -8,6 +9,7 @@ import {
 	type DesktopRendererBuild
 } from './native.ts';
 import type { CallInput, HostSupport } from './hostQuestions.ts';
+import type { MethodArguments } from '../studio/automation/serverMethods.ts';
 import { desktopDispatcherFailure } from './studioWork.ts';
 
 interface Call {
@@ -18,6 +20,9 @@ interface Call {
 	arguments: unknown;
 	/** Set by the companion for an AI app that can answer questions in its own UI. */
 	input?: CallInput;
+	/** A protocol method other than a tool call, which Studio registered (serverMethods.ts). `name` is then empty and
+	 *  `arguments` holds the method's params and the AI app's protocol version. */
+	method?: string;
 }
 
 interface CloseRequest {
@@ -38,25 +43,31 @@ const notify: HostSupport['notify'] = async (notice) => {
 	return notify(notice);
 };
 
-async function respond(
-	call: Call,
-	signal: AbortSignal,
-	exportFolder: boolean,
-	shell: { elicitation: boolean; routes: boolean; pages: boolean }
-) {
-	// A shell without the one-time pages on 127.0.0.1 has nothing an AI app could open for the user.
-	if (!shell.pages && call.input)
-		call = {
-			...call,
-			input: { ...call.input, modes: call.input.modes.filter((mode) => mode !== 'url') }
-		};
+async function respond(call: Call, signal: AbortSignal) {
+	if (call.method !== undefined) {
+		const { answerMethod } = await import('../studio/automation/serverMethods.ts');
+		const value = await answerMethod(call.method, (call.arguments ?? {}) as MethodArguments, {
+			session: call.session,
+			signal,
+			...(call.input?.client !== undefined && { client: call.input.client }),
+			...(call.input?.profile !== undefined && { profile: call.input.profile }),
+			...(call.input?.request !== undefined && { request: call.input.request }),
+			notify: (method, params) =>
+				clientNotify({ session: call.session, call: call.id, method, ...(params && { params }) })
+		});
+		if (!signal.aborted) await invoke('desktop_reply', { id: call.id, value });
+		return;
+	}
 	const [{ mcpResult, mcpError }, { answerCall }] = await Promise.all([
 		import('./mcp-result.ts'),
 		import('./hostQuestions.ts')
 	]);
 	const run = async (signal: AbortSignal) => {
 		try {
-			const { callTool } = await import('../studio/automation/tools.ts');
+			const [{ callTool }, { toolProfile }] = await Promise.all([
+				import('../studio/automation/tools.ts'),
+				import('../studio/automation/toolCatalog.ts')
+			]);
 			return await mcpResult(
 				await callTool(
 					call.name,
@@ -65,8 +76,7 @@ async function respond(
 					call.session,
 					call.client_name,
 					'desktop',
-					exportFolder,
-					call.input?.profile
+					toolProfile(call.input?.profile)
 				),
 				{ name: call.name, arguments: call.arguments }
 			);
@@ -75,10 +85,14 @@ async function respond(
 		}
 	};
 	let value;
+	// An AI app that asked for progress hears that a long call is still running.
+	const quiet = wantsProgress(call.input?.request) ? reportProgress(call) : undefined;
 	try {
-		value = await answerCall(call, signal, run, { ...shell, preferences, notify });
+		value = await answerCall(call, signal, run, { preferences, notify });
 	} catch (error) {
 		value = mcpError(error);
+	} finally {
+		quiet?.();
 	}
 	if (!signal.aborted) await invoke('desktop_reply', { id: call.id, value });
 }
@@ -261,6 +275,9 @@ export function startDesktop() {
 			),
 			import('../studio/automation/backupTools.ts').then(({ revokeBackupPlans }) =>
 				revokeBackupPlans(session)
+			),
+			import('../studio/automation/serverMethods.ts').then(({ sessionClosed }) =>
+				sessionClosed(session)
 			)
 		]);
 		for (const result of results) {
@@ -288,37 +305,32 @@ export function startDesktop() {
 						throw 'disconnected';
 					renderer = negotiated;
 				}
-				let catalog: unknown;
-				let snapshot: string | undefined;
-				if (firstPoll || renderer.liveToolCatalog) {
-					const [{ listTools, APP_PROFILES }, { default: instructions }] = await Promise.all([
-						import('../studio/automation/toolCatalog.ts'),
-						import('../studio/automation/instructions.md?raw')
-					]);
-					// The broker keeps the instructions for the companion's next handshake and lists tools per AI app from
-					// the profile table, so both change with a site deploy.
-					catalog = {
-						tools: listTools(
-							'desktop',
-							renderer.agentExportFolder,
-							renderer.agentExportReplay,
-							renderer.agentImportFolder,
-							renderer.agentBackupFolder,
-							renderer.signIn,
-							renderer.agentAnswerRoutes
-						),
-						instructions,
-						profiles: APP_PROFILES
-					};
-					snapshot = JSON.stringify(catalog);
-				}
+				const [
+					{ desktopRegistration, APP_PROFILES },
+					{ default: instructions },
+					{ serverRegistration }
+				] = await Promise.all([
+					import('../studio/automation/toolCatalog.ts'),
+					import('../studio/automation/instructions.md?raw'),
+					import('../studio/automation/serverMethods.ts')
+				]);
+				// The broker keeps the instructions for the companion's next handshake, lists tools per AI app from the
+				// profile table and passes on the protocol methods Studio registers, so all of it changes with a site
+				// deploy.
+				const catalog = {
+					tools: desktopRegistration(),
+					instructions,
+					profiles: APP_PROFILES,
+					...serverRegistration()
+				};
+				const snapshot = JSON.stringify(catalog);
 				if (closed) break;
 				call = await invoke<Call | null>('desktop_next', {
 					abi: renderer.abi,
 					rendererGeneration: renderer.rendererGeneration,
-					...(snapshot !== undefined && snapshot !== publishedCatalog ? { catalog } : {})
+					...(snapshot !== publishedCatalog ? { catalog } : {})
 				});
-				if (snapshot !== undefined) publishedCatalog = snapshot;
+				publishedCatalog = snapshot;
 			} catch (error) {
 				if (closed) break;
 				if (
@@ -356,22 +368,20 @@ export function startDesktop() {
 				continue;
 			}
 			if (active.size >= MAX_ACTIVE_CALLS) {
+				const busy = 'PixelDoll is busy. Try again shortly.';
 				void invoke('desktop_reply', {
 					id: call.id,
-					value: {
-						content: [{ type: 'text', text: 'PixelDoll is busy. Try again shortly.' }],
-						isError: true
-					}
+					// A protocol method is refused with a JSON-RPC error, a tool call with a tool error.
+					value:
+						call.method !== undefined
+							? { error: { code: -32603, message: busy } }
+							: { content: [{ type: 'text', text: busy }], isError: true }
 				}).catch(() => console.warn('PixelDoll could not reply to the MCP client.'));
 				continue;
 			}
 			const request = new AbortController();
 			active.set(call.id, request);
-			void respond(call, request.signal, renderer.agentExportFolder, {
-				elicitation: renderer.agentElicitation,
-				routes: renderer.agentAnswerRoutes,
-				pages: renderer.agentKeyPage
-			})
+			void respond(call, request.signal)
 				.catch(() => console.warn('PixelDoll could not reply to the MCP client.'))
 				.finally(() => active.delete(call.id));
 		}

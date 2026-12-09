@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Pausar vista previa de la montura",
 		"mount": "Montura",
 		"mountNotSaved": "El ajuste de montura cambió, pero este navegador no pudo guardarlo.",
+		"stowNotSaved": "Guardar cambió, pero este navegador no pudo guardarlo.",
 		"adjustSeat": "Ajustar asiento",
 		"seatFacing": "Orientación del asiento",
 		"seatNeedsCharacter": "Selecciona un personaje para ajustar su asiento.",
@@ -1170,7 +1171,7 @@
 			"other": "{n} problemas"
 		},
 		"workspaceCopyPixelLabOff": "Copia del espacio de trabajo · PixelLab desactivado",
-		"characterSelectionWASDOrArrowsSelectEnter": "Selección de personaje. WASD o flechas para elegir; Enter para personalizar; F muestra la montura; más y menos para el zoom.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Selección de personaje. WASD o flechas para elegir; Enter para personalizar; F muestra la montura; R guarda; más y menos para el zoom.",
 		"previousCharacter": "Personaje anterior",
 		"nextCharacter": "Personaje siguiente",
 		"noMatchingCharacters": "No hay personajes que coincidan",
@@ -1205,14 +1206,14 @@
 				"one": "{count} objeto oculto: faltan fotogramas de {move}",
 				"other": "{count} objetos ocultos: faltan fotogramas de {move}"
 			},
-			"noMoveNothing": "Falta el movimiento {move}.",
+			"noMoveNothing": "Falta el movimiento {move}",
 			"noMoveStill": "Falta {move}. Se muestra {fallback}.",
 			"noMovePlays": "Falta {move}. Se reproduce {fallback}.",
-			"noFramesNothing": "Sin fotogramas hacia {direction} para {move}.",
+			"noFramesNothing": "Sin fotogramas hacia {direction} para {move}",
 			"noFramesStill": "Sin fotogramas hacia {direction} para {move}. Se muestra {fallback}.",
 			"noFramesPlays": "Sin fotogramas hacia {direction} para {move}. Se reproduce {fallback}.",
 			"noFramesFaces": "Sin fotogramas hacia {direction} para {move}. Mira hacia {fallback}.",
-			"undeclaredDirection": "El personaje no declara esta dirección",
+			"undeclaredDirection": "Dirección no declarada",
 			"hiddenItems": {
 				"one": "{count} objeto oculto: faltan fotogramas de {move} / {direction}",
 				"other": "{count} objetos ocultos: faltan fotogramas de {move} / {direction}"
@@ -1223,8 +1224,7 @@
 			"legsUnavailable": "Ocultar piernas no disponible",
 			"mountViewMissing": "Montura oculta: sin vista «{direction}»",
 			"mountHeight": "La montura requiere un personaje de 8 a 256 px",
-			"hiddenWhileStowed": "Oculto al envainar: {names}",
-			"takeOut": "Desenvainar"
+			"hiddenWhileStowed": "Oculto al envainar: {names}"
 		}
 	},
 	"zoomControls": {
@@ -4211,7 +4211,7 @@
 		"spaceKey": "Espacio",
 		"jumpKeysSide": "Espacio, W o ↑",
 		"noAttack": "Sin ataque asignado",
-		"noAttackDirection": "Sin fotogramas hacia {direction} para {move}.",
+		"noAttackDirection": "Sin fotogramas hacia {direction} para {move}",
 		"hintTopDown": "Mantén pulsado el ratón o usa WASD para moverte",
 		"hintSide": "Mantén pulsado el ratón o usa A/D para moverte, y W para saltar",
 		"hintTouch": "Arrastra para moverte",
@@ -4681,6 +4681,7 @@
 			"finishVariation": "Finalizar la prueba de «{candidate}» en la ranura {slot} para «{character}»",
 			"state": "Generar el estado «{state}» de «{character}»",
 			"stateFit": "Medir las articulaciones del estado «{state}» de «{character}»",
+			"stow": "Dibujar el aspecto envainado de «{item}» para «{character}»",
 			"appearance": "Crear una copia editada de «{name}» para «{character}»",
 			"enhance": "Mejorar un prompt con PixelLab",
 			"paidOption": "{option} para «{name}»"
@@ -4980,7 +4981,6 @@
 			"none": "No se encontraron personajes nuevos.",
 			"invalid": "Estos archivos no son una carpeta de PixelDoll descargada."
 		},
-		"desktopUpdateNeeded": "Actualiza PixelDoll Desktop para conectar Cloud Sync.",
 		"returnToDesktop": "Iniciaste sesión. Vuelve a PixelDoll Desktop para terminar de conectar Cloud Sync.",
 		"openDesktop": "Abrir PixelDoll"
 	}

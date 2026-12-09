@@ -9,6 +9,7 @@ fn main() {
         "desktop_authorize_update_restart",
         "desktop_restart_to_update",
         "desktop_reply",
+        "desktop_client_notify",
         "desktop_show",
         "desktop_take_ai_apps_request",
         "desktop_take_oauth_callback",

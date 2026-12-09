@@ -955,3 +955,41 @@ Work list: review-r2-triage.md. Each finding was checked against the code before
 - Checks: prettier on changed files; `npm run check` passed; `npm test -- live-actions experience-layout` 130 passed;
   `npm run e2e -- experience-parity` 91 passed (a first attempt failed before tests in the Pixiful prebuild because it
   raced a dev server start doing the same install; rerun alone after `npm run predev` passed).
+
+## Stow saved like the mount, R on character selection
+
+- Owner request: R toggles Stow on character selection as F toggles the mount, and Stow persists across selection,
+  Preview, Top-down, Side-scroller, character switches and reloads, as the mount's show choice does. This replaces the
+  earlier view-state rule (never saved, a reload starts drawn) and Bug 2's reset on switching characters.
+- Storage: `stowed` is one more field of the mount's browser preference (`pixeldoll.mount`, `mountStorage.ts`), set by
+  `setStowedPreference` in `riderPose.ts` and applied with the other mount fields, so other tabs and workspace copies
+  follow it the same way. Mount's resets keep it (it is not a Mount setting). `setStowed` moved to `mountPreview.ts`
+  beside `showMount` and toasts `settings.stowNotSaved` when the browser refuses to save; the choice still applies.
+- Selection: `selectionKey` in `Experience.svelte` toggles on R with F's guards, only while the selected character holds
+  an item (the same rule as Preview's Stow button and the live views' R). The cast's variant (`castMount.ts castVariant`,
+  keyed by `castKey`, which adds Stow to the mount's key) draws held items put away, mounted or not; the cast marks it
+  with `data-stowed` beside `data-mounted`. Other thumbnails, outfit tiles and the try-on comparison stay unstowed.
+
+## Round 5: attacking keeps Stow; stowReach skips facings without body art
+
+- Owner rule: Stow is independent of combat. Attacking never draws a stowed weapon; with Stow on the attack plays with
+  the held item put away. Removed the unstow everywhere: Studio Play's attack path (`WorldStage.svelte`), the canonical
+  `roleStep` in `runtime/facing.js` (no `draw` field; `npm run runtime:sync`), and `playRole` in the JavaScript, Phaser,
+  Phaser AE and GDevelop controllers, Godot `play_role`/`_role_step` and Unity `PlayRole`. API and agent docs in every
+  export now say attacking never changes Stow and a game that draws weapons calls `setStowed(false)` itself. Runtime
+  revisions bumped (Godot 11, Phaser 21, Phaser AE 21, JavaScript 14, Unity 12) with new digest pins, and the ZIP goldens
+  re-pinned (AGENTS.md text changed in every export). intent.md, plan-v2.md, known-issues.md and the runtime doc follow.
+- Tests: stow-runtime's JavaScript and GDevelop `playRole('attack')` now keeps `isStowed()` true; experience-parity's
+  Stow test presses E in Top-down, waits for the Cross punch to play and checks Stow stays on with the notice shown.
+- Peer-review bug: `stowReach` and `stowView` counted a body facing as drawn when its cells are null (`missingCells`
+  reads an empty cell as drawn), so the demo copy's Cross punch east and north were named as hidden views though the
+  body has no art there. Both now share `bodyDrawn` (`hasCells` on the body plus no missing cell). The demo regression
+  test in stow.test.ts now asserts the body has no Cross punch east or north art, nothing hides there, reach equals the
+  view's hidden list, and `stowGaps` names no Cross punch.
+- Checks: prettier on changed files; `npm run check` passed; `npm test` 388 files, 5708 passed; `npm run e2e --
+experience-parity -g "Stow"` 2 passed (a first run failed on a new assertion of mine: the live views show the stow
+  notice as a toast, not `.world-stowed`, so the old "notice gone after attack" check was vacuous; removed);
+  `npm run e2e -- export-picker` 44 passed.
+- Live walkthrough with a real generation: walkthrough/r5/README.md. One edit-image-pro-flash job, $0.0317 of credits.
+  The local API (PIXELLAB_SECRET_DEV) could not be used: the CSP replace in vite.config.ts looks for
+  `connect-src 'self'`, but index.html now starts the directive with `ipc: http://ipc.localhost 'self'`.

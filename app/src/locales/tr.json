@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Binek önizlemesini duraklat",
 		"mount": "Binek",
 		"mountNotSaved": "Binek ayarı değişti ancak bu tarayıcı kaydedemedi.",
+		"stowNotSaved": "Kınına koy değişti ancak bu tarayıcı kaydedemedi.",
 		"adjustSeat": "Oturma konumunu ayarla",
 		"seatFacing": "Oturma yönü",
 		"seatNeedsCharacter": "Oturma konumunu ayarlamak için bir karakter seçin.",
@@ -1170,7 +1171,7 @@
 			"other": "{n} sorun"
 		},
 		"workspaceCopyPixelLabOff": "Çalışma alanı kopyası · PixelLab kapalı",
-		"characterSelectionWASDOrArrowsSelectEnter": "Karakter seçimi. WASD veya ok tuşlarıyla seçin, Enter ile özelleştirin, F ile bineği gösterin, artı ve eksiyle yakınlaştırıp uzaklaştırın.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Karakter seçimi. WASD veya ok tuşlarıyla seçin, Enter ile özelleştirin, F ile bineği gösterin, R ile kınına koyun, artı ve eksiyle yakınlaştırıp uzaklaştırın.",
 		"previousCharacter": "Önceki karakter",
 		"nextCharacter": "Sonraki karakter",
 		"noMatchingCharacters": "Eşleşen karakter bulunamadı",
@@ -1205,14 +1206,14 @@
 				"one": "{count} eşya gizli: {move} kareleri eksik",
 				"other": "{count} eşya gizli: {move} kareleri eksik"
 			},
-			"noMoveNothing": "{move} hareketi yok.",
+			"noMoveNothing": "{move} hareketi yok",
 			"noMoveStill": "{move} yok. {fallback} gösteriliyor.",
 			"noMovePlays": "{move} yok. {fallback} oynatılıyor.",
-			"noFramesNothing": "{move} için {direction} karesi yok.",
+			"noFramesNothing": "{move} için {direction} karesi yok",
 			"noFramesStill": "{move} için {direction} karesi yok. {fallback} gösteriliyor.",
 			"noFramesPlays": "{move} için {direction} karesi yok. {fallback} oynatılıyor.",
 			"noFramesFaces": "{move} için {direction} karesi yok. Yön {fallback}.",
-			"undeclaredDirection": "Bu yön karakter için tanımlanmamış",
+			"undeclaredDirection": "Yön tanımlanmamış",
 			"hiddenItems": {
 				"one": "{count} eşya gizlendi. Eksik kareler: {move} / {direction}",
 				"other": "{count} eşya gizlendi. Eksik kareler: {move} / {direction}"
@@ -1223,8 +1224,7 @@
 			"legsUnavailable": "Bacak gizleme kullanılamıyor",
 			"mountViewMissing": "Binek gizlendi: {direction} görünümü yok",
 			"mountHeight": "Binek için 8–256 px boyunda karakter gerekir",
-			"hiddenWhileStowed": "Kaldırınca gizli: {names}",
-			"takeOut": "Çek"
+			"hiddenWhileStowed": "Kaldırınca gizli: {names}"
 		}
 	},
 	"zoomControls": {
@@ -4211,7 +4211,7 @@
 		"spaceKey": "Boşluk",
 		"jumpKeysSide": "Boşluk, W veya ↑",
 		"noAttack": "Saldırı seçilmedi",
-		"noAttackDirection": "{move} için {direction} karesi yok.",
+		"noAttackDirection": "{move} için {direction} karesi yok",
 		"hintTopDown": "WASD ile veya tıklamayı basılı tutarak hareket edin",
 		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin, W ile zıplayın",
 		"hintTouch": "Hareket etmek için sürükleyin",
@@ -4681,6 +4681,7 @@
 			"finishVariation": "“{character}” karakterinin {slot} yuvasında denenen “{candidate}” görünümünü tamamla",
 			"state": "“{character}” için “{state}” durumunu oluştur",
 			"stateFit": "“{character}” için “{state}” durumunun eklemlerini ölç",
+			"stow": "“{character}” için “{item}” öğesinin sırttaki görünümünü çiz",
 			"appearance": "“{character}” için “{name}” öğesinin düzenlenmiş kopyasını oluştur",
 			"enhance": "PixelLab ile bir istemi geliştirin",
 			"paidOption": "“{name}” için {option}"
@@ -4980,7 +4981,6 @@
 			"none": "Yeni karakter bulunamadı.",
 			"invalid": "Bu dosyalar indirilmiş bir PixelDoll klasörü değil."
 		},
-		"desktopUpdateNeeded": "Cloud Sync’i bağlamak için PixelDoll Desktop’ı güncelle.",
 		"returnToDesktop": "Oturum açtın. Cloud Sync bağlantısını bitirmek için PixelDoll Desktop’a dön.",
 		"openDesktop": "PixelDoll’u aç"
 	}
