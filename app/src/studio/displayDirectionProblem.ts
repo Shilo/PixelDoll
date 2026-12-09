@@ -1,4 +1,5 @@
 import { getLocale, t } from 'svelte-whisper/svelte';
+import { intl } from 'svelte-whisper';
 import { displayNestedMessage } from './nestedMessage.ts';
 import type { Message } from '../lib/message.ts';
 import { directionLabel } from '../lib/rig/directions.ts';
@@ -11,10 +12,14 @@ export function formatList(
 	names: readonly string[],
 	type: 'unit' | 'conjunction' = 'unit'
 ): string {
-	return new Intl.ListFormat(getLocale() || 'en', {
-		type,
-		style: type === 'unit' ? 'short' : 'long'
-	}).format(names);
+	return intl(
+		'ListFormat',
+		{
+			type,
+			style: type === 'unit' ? 'short' : 'long'
+		},
+		getLocale()
+	).format(names);
 }
 
 export function displayDirectionList(ids: readonly DirectionName[]): string {

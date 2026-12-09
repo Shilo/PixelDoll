@@ -58,6 +58,7 @@
 	import { ChevronRight, CodeXml, Download, Github, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
 	import { getLocale, t } from 'svelte-whisper/svelte';
+	import { intl } from 'svelte-whisper';
 	import { formatList } from './displayDirectionProblem.ts';
 	import ReportButton from './ReportButton.svelte';
 	import type { WhisperKey } from 'svelte-whisper/svelte';
@@ -419,7 +420,7 @@
 	function noteValue(value: unknown): unknown {
 		if (Array.isArray(value))
 			// A comma list in each language ("a, b" in English), as these notes read before localization
-			return new Intl.ListFormat(getLocale() || 'en', { type: 'unit', style: 'short' }).format(
+			return intl('ListFormat', { type: 'unit', style: 'short' }, getLocale()).format(
 				value.map((entry) => String(noteValue(entry)))
 			);
 		if (typeof value !== 'object' || value === null) return value;

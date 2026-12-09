@@ -3,6 +3,7 @@
 	// version, recover from a downloaded copy, and leave. Loaded on demand, so the sync client stays out of startup.
 	import { onMount, tick } from 'svelte';
 	import { getLocale, t, type WhisperKey } from 'svelte-whisper/svelte';
+	import { intl } from 'svelte-whisper';
 	import {
 		cloudSync,
 		conflicts as openConflicts,
@@ -180,7 +181,7 @@
 	function savedAgo(at: number) {
 		const seconds = Math.round((at - now) / 1000);
 		if (seconds > -60) return t('cloudSync.status.syncedJustNow');
-		const format = new Intl.RelativeTimeFormat(getLocale() || 'en', { numeric: 'auto' });
+		const format = intl('RelativeTimeFormat', { numeric: 'auto' }, getLocale());
 		const minutes = Math.round(seconds / 60);
 		const hours = Math.round(minutes / 60);
 		const time =

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatNumber, getLocale, t } from 'svelte-whisper/svelte';
+	import { intl } from 'svelte-whisper';
 	import {
 		displayDirection,
 		displayDirectionInSentence,
@@ -178,7 +179,10 @@
 					name,
 					move,
 					facing,
-					items: locale === 'en' ? wearing.join(', ') : new Intl.ListFormat(locale).format(wearing)
+					items:
+						locale === 'en'
+							? wearing.join(', ')
+							: intl('ListFormat', undefined, locale).format(wearing)
 				})
 			: t('stage.characterFacing', { name, move, facing });
 	};
