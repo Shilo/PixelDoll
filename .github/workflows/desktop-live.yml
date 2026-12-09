@@ -1,0 +1,75 @@
+name: Desktop live qualification
+
+# Installs the production Windows package on a clean runner and drives its MCP server against https://pixeldoll.app/.
+# It needs no secrets: the package is unsigned and has no updater key, and every call it makes is free.
+# Run it from main, or push to qualification/desktop-live to try a change to the check itself.
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/desktop-live]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-live-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  windows:
+    name: Windows production install against the live site
+    if: github.repository == 'Shilo/PixelDoll' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            desktop/src-tauri -> ../target/shell-live
+            desktop/mcp -> ../target/mcp
+      - name: Ensure WebView2 Runtime is installed
+        shell: pwsh
+        run: ./desktop/scripts/ensure-webview2.ps1
+      - run: npm ci
+        working-directory: app
+      - run: npm ci
+        working-directory: desktop
+      - name: Build the production installer
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'target/shell-live'
+          npm run build -- --target x86_64-pc-windows-msvc --bundles nsis
+          $installer = @(Get-ChildItem 'target/shell-live/x86_64-pc-windows-msvc/release/bundle/nsis/PixelDoll_*_x64-setup.exe')
+          if ($installer.Count -ne 1) { throw "Expected one installer, found $($installer.Count)." }
+          "PIXELDOLL_DESKTOP_LIVE_INSTALLER=$($installer[0].FullName)" >> $env:GITHUB_ENV
+          "PIXELDOLL_DESKTOP_LIVE_LOGS=$(Join-Path $env:RUNNER_TEMP 'desktop-live')" >> $env:GITHUB_ENV
+      - name: Install, drive MCP against the live site, go offline, uninstall
+        run: node --test test/live-install.test.mjs
+        working-directory: desktop
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-live-logs
+          path: ${{ env.PIXELDOLL_DESKTOP_LIVE_LOGS }}
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-live-installer
+          path: ${{ env.PIXELDOLL_DESKTOP_LIVE_INSTALLER }}
+          if-no-files-found: warn
+          retention-days: 7
