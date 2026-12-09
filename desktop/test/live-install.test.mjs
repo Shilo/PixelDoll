@@ -194,6 +194,18 @@ test('the production Windows package installs, serves MCP from the live site, su
 		assert.equal(await registry(key), undefined, `${key} exists: this is not a clean machine.`);
 	assert.deepEqual(await appProcesses(), []);
 
+	// A step that fails makes the ones that build on it meaningless, so they are skipped. Uninstall always runs.
+	let broken;
+	const step = (name, body, always = false) => t.test(name, async (t) => {
+		if (broken && !always) return t.skip(`"${broken}" failed.`);
+		try {
+			await body(t);
+		} catch (error) {
+			broken ??= name;
+			throw error;
+		}
+	});
+
 	let cdp;
 	const debugPort = await freePort();
 	const stopApp = async () => {
@@ -263,7 +275,7 @@ test('the production Windows package installs, serves MCP from the live site, su
 			.then((response) => ({ status: response.status }), (error) => ({ failed: String(error) }))`
 	);
 
-	await t.test('install', async () => {
+	await step('install', async () => {
 		const bytes = await readFile(installer);
 		note('install', { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
 		const setup = spawn(installer, ['/S'], { stdio: 'ignore' });
@@ -288,7 +300,7 @@ test('the production Windows package installs, serves MCP from the live site, su
 		note('install', { files, uninstall, productVersion });
 	});
 
-	await t.test('AI access is off until the owner turns it on', async (t) => {
+	await step('AI access is off until the owner turns it on', async (t) => {
 		const client = await connect(t, 'Live check before consent');
 		assert.equal(client.initialize.serverInfo.version, version);
 		assert.match(client.initialize.instructions, /pixeldoll_overview/);
@@ -306,7 +318,7 @@ test('the production Windows package installs, serves MCP from the live site, su
 	let release;
 	let fullTools;
 	let webviewPath;
-	await t.test('first launch loads the live site and the owner turns AI access on', async () => {
+	await step('first launch loads the live site and the owner turns AI access on', async () => {
 		// An elevated host ignores the per-user debugger overrides, so the runner sets the machine policy.
 		await exec('reg.exe', [
 			'add', policyKey, '/v', 'pixeldoll.exe', '/t', 'REG_SZ',
@@ -344,8 +356,7 @@ test('the production Windows package installs, serves MCP from the live site, su
 		await page.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
 		const marker = await stat(join(stateDirectory, 'enabled-v1'));
 		assert.equal(marker.size, 0);
-		await until('the site to deliver its instructions and server description', async () =>
-			await exists(join(stateDirectory, 'instructions.md')) && await exists(join(stateDirectory, 'server.json')), 60_000);
+		await until('the site to deliver its instructions', () => exists(join(stateDirectory, 'instructions.md')), 60_000);
 
 		// Offline use needs the optional Desktop files, which the worker fetches after the first load.
 		const worker = await (await fetch(new URL('sw.js', SITE), { cache: 'no-store' })).text();
@@ -363,9 +374,12 @@ test('the production Windows package installs, serves MCP from the live site, su
 		assert(webviewPath, 'The shell runs no WebView2 process.');
 	});
 
-	await t.test('AI apps get the site\'s instructions, tools and free calls', async (t) => {
+	await step('AI apps get the site\'s instructions, tools and free calls', async (t) => {
 		const instructions = await readFile(join(stateDirectory, 'instructions.md'), 'utf8');
-		const server = JSON.parse(await readFile(join(stateDirectory, 'server.json'), 'utf8'));
+		// The site stores a server description only when it serves more than tools, which today it does not.
+		const server = await exists(join(stateDirectory, 'server.json'))
+			? JSON.parse(await readFile(join(stateDirectory, 'server.json'), 'utf8'))
+			: null;
 		await keep(join(stateDirectory, 'instructions.md'));
 		await keep(join(stateDirectory, 'server.json'));
 		assert(instructions.trim().length > 100, 'The cached instructions are the site\'s text, not the fallback.');
@@ -415,7 +429,7 @@ test('the production Windows package installs, serves MCP from the live site, su
 		await full.close();
 	});
 
-	await t.test('an AI app starts PixelDoll hidden when it is closed', async (t) => {
+	await step('an AI app starts PixelDoll hidden when it is closed', async (t) => {
 		await stopApp();
 		const client = await connect(t, 'Live check cold start');
 		const started = Date.now();
@@ -428,7 +442,7 @@ test('the production Windows package installs, serves MCP from the live site, su
 		await client.close();
 	});
 
-	await t.test('offline, the cached site still serves the instructions, tools and free calls', async (t) => {
+	await step('offline, the cached site still serves the instructions, tools and free calls', async (t) => {
 		await stopApp();
 		const blocked = [webviewPath, gui, companion].map((path) =>
 			`New-NetFirewallRule -DisplayName '${firewallRule}' -Direction Outbound -Action Block -Program '${path}' | Out-Null`
@@ -475,14 +489,16 @@ test('the production Windows package installs, serves MCP from the live site, su
 		await client.close();
 	});
 
-	await t.test('uninstall removes the app and AI access and keeps the library', async () => {
+	await step('uninstall removes the app and AI access and keeps the library', async () => {
 		await stopApp();
 		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
 		await keep(join(stateDirectory, 'last-error.log'));
 		const remove = spawn(uninstaller, ['/S'], { stdio: 'ignore' });
 		await once(remove, 'exit');
-		// The uninstaller continues from a copy of itself after this process returns.
-		await until('the install directory to be removed', async () => !(await exists(installDirectory)), 120_000);
+		// The uninstaller continues from a copy of itself after this process returns. It removes its registry entry
+		// after the files and shortcuts.
+		await until('the uninstaller to finish', async () =>
+			!(await exists(installDirectory)) && !(await registry(uninstallKey)), 120_000);
 		for (const path of [startMenu, desktopShortcut, join(stateDirectory, 'enabled-v1')])
 			assert.equal(await exists(path), false, `${path} is left after uninstall.`);
 		for (const key of [uninstallKey, linkKey])
@@ -495,5 +511,5 @@ test('the production Windows package installs, serves MCP from the live site, su
 			appData: (await readdir(appData)).sort(),
 			installKey: await registry(installKey) ?? null
 		});
-	});
+	}, true);
 });
