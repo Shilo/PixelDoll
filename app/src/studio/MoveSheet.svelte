@@ -110,6 +110,7 @@
 		isAuthoredAction,
 		itemFitEstimate,
 		moveEstimate,
+		humanoidBody,
 		STANDING_REGISTRATION_GENS
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
@@ -561,8 +562,13 @@
 		keptFrames === undefined || moveFrameCounts(option, canvas).includes(keptFrames);
 	const fitsSource = (option: MoveAnimationModel) =>
 		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
-	const model = $derived.by(() => {
+	const model = $derived.by((): MoveAnimationModel => {
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
+		const automatic = automaticModel();
+		// Skeleton V3 needs a humanoid skeleton, so a four-legged body starts on V3 (bodyMoveIssue).
+		return automatic === 'skeleton-v3' && m && !humanoidBody(m.rig) ? 'v3' : automatic;
+	});
+	function automaticModel(): MoveAnimationModel {
 		if (!replacing) return preferences?.model ?? creationDefaults.moves.model;
 		const preferred =
 			keptFrames ??
@@ -577,7 +583,7 @@
 			? 'skeleton-v3'
 			: (moveModels.find((option) => fitsSource(option) && fitsPreferred(option)) ??
 					redrawFallbackModel);
-	});
+	}
 	const offersFit = $derived(
 		model === 'skeleton-v3' &&
 			isGeneratedState(sourceClip) &&

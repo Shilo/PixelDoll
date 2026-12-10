@@ -42,6 +42,10 @@ export { EST };
 /** Registering finished Standing views with PixelLab (create-character-v3 with every view supplied), which a template move
  *  needs once on a character PixelLab does not hold yet. */
 export const STANDING_REGISTRATION_GENS = 0.25;
+/** A humanoid (mannequin) body: estimate-skeleton and Skeleton V3 fit only its 18 humanoid joints, so a four-legged
+ *  (quadruped template) body is neither measured nor posed on them. Absent means a mannequin (older and setup rigs). */
+export const humanoidBody = (rig: Pick<Rig, 'template'>) =>
+	!rig.template || rig.template === 'mannequin';
 /** Whether the rig's Standing views can be registered for a template move on these facings: the shape checks of
  *  standingRegistrationPlan that need no artwork, so the cost estimate plans templates only where Studio offers them. */
 export const registrableRig = (
@@ -52,7 +56,7 @@ export const registrableRig = (
 	Number.isInteger(rig.cell.w) &&
 	rig.cell.w >= 32 &&
 	rig.cell.w <= 256 &&
-	(!rig.template || rig.template === 'mannequin') &&
+	humanoidBody(rig) &&
 	rig.sideFacingAngle !== 22.5 &&
 	targets.length > 0 &&
 	targets.every(
@@ -365,9 +369,11 @@ export function moveEstimate(
 			? { ...m.rig, animations: m.rig.animations.filter((animation) => animation.id !== s.id) }
 			: m.rig,
 		drawsBody = !((s.itemsOnly || s.itemMethod === 'grid') && !s.replace),
+		// Native frames of a four-legged body are not measured (humanoidBody); Skeleton V3 is refused for it (bodyMoveIssue).
+		measured = model === 'skeleton-v3' || humanoidBody(m.rig) ? n : 0,
 		body = drawsBody
 			? dirs *
-					(n * EST +
+					(measured * EST +
 						(model !== 'skeleton-v3'
 							? nativeMoveGens(model, m.rig.cell, n)
 							: poseCallGens(n) +
@@ -375,7 +381,8 @@ export function moveEstimate(
 				dirsToCheckStart(m, s).length * EST
 			: 0,
 		bodyChecks = drawsBody
-			? dirs * (n + (model === 'skeleton-v3' && !fixedPoses(s) ? moveMotionFrames(m, s) : 0)) +
+			? dirs *
+					(measured + (model === 'skeleton-v3' && !fixedPoses(s) ? moveMotionFrames(m, s) : 0)) +
 				dirsToCheckStart(m, s).length
 			: 0;
 	const fitting =

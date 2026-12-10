@@ -1,5 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { parallelGeneration, run } from '../../src/studio/create.ts';
+import { creationLooks, drawRequest, parallelGeneration, run } from '../../src/studio/create.ts';
+import {
+	bodyTypeOf,
+	newCharacterDraft,
+	writeBodyType,
+	writeDetails,
+	writeTrait
+} from '../../src/studio/characterConfig.ts';
 import { estimate } from '../../src/studio/movePricing.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import { DIRECTIONS } from '../../src/lib/rig/rig.ts';
@@ -72,6 +79,30 @@ test('aborting one direction consumer leaves shared cancellation to the queue an
 	expect(cancel).not.toHaveBeenCalled();
 	finished.resolve({ ...record, state: 'done' });
 	await expect(result).rejects.toBe(failure);
+});
+
+test('a four-legged body draws on the quadruped template without humanoid prompt text, at the same price', () => {
+	const draft = newCharacterDraft();
+	writeTrait(draft, 'skin', 'Tan');
+	writeDetails(draft, 'a gray war horse');
+	writeBodyType(draft, 'four-legged');
+	const spec = {
+		description: draft.prompt,
+		exactPrompt: true,
+		size: 64,
+		...bodyTypeOf(draft)
+	};
+	const request = drawRequest(spec, 7) as { path: string; body: Record<string, unknown> };
+	expect(request.path).toBe('/create-character-v3');
+	expect(request.body).toMatchObject({ template_id: 'lion', description: 'a gray war horse' });
+	expect(creationLooks(spec)).toBe('a gray war horse, no rider, no weapon');
+	expect(estimate(spec)).toEqual(estimate({ size: 64 }));
+	writeBodyType(draft, 'humanoid');
+	const humanoid = { description: draft.prompt, exactPrompt: true, size: 64, ...bodyTypeOf(draft) };
+	expect(drawRequest(humanoid, 7)).toMatchObject({
+		body: { template_id: 'mannequin', description: draft.prompt }
+	});
+	expect(draft.prompt).toContain('a gray war horse\nplain bald paperdoll base body');
 });
 
 test('creation estimate covers only the standing draw regardless of facing plan', () => {

@@ -181,7 +181,14 @@ import {
 	type Project,
 	type Provenance
 } from '../lib/store/manifest.ts';
-import { baseClothesIn, basePrompt, looksOf, moveName, withoutBaseBody } from './model.ts';
+import {
+	baseClothesIn,
+	basePrompt,
+	creatureLooks,
+	looksOf,
+	moveName,
+	withoutBaseBody
+} from './model.ts';
 import { moveLooks } from './appearanceDescription.ts';
 import {
 	FACING_ROTATION_GENS,
@@ -216,10 +223,12 @@ import {
 	type MoveCandidate
 } from './replaceMove.ts';
 import {
+	BODY_TYPES,
 	DETAIL_VALUES,
 	MODEL_IDS,
 	OUTLINE_VALUES,
 	bodyErrors,
+	bodyTemplate,
 	characterReferenceIssue,
 	facingErrors,
 	modelOf,
@@ -278,6 +287,7 @@ import {
 	partialMoveTemplateIssue,
 	moveChecksStart,
 	dirsToCheckStart,
+	humanoidBody,
 	moveTemplate,
 	nativeMoveGens,
 	type MoveFrameSpec
@@ -296,6 +306,8 @@ export interface CreateSpec {
 	sideFacingAngle?: SideFacingAngle;
 	facingRerolls?: Partial<Record<HorizontalFacing, number>>;
 	reference?: ImageReference;
+	/** Absent: humanoid (PixelLab's mannequin template). Four-legged draws on the quadruped template (bodyTemplate). */
+	bodyType?: 'four-legged';
 	description: string;
 	name: string;
 	seed: number;
@@ -322,7 +334,10 @@ const CELL = 64;
 // Read-only receipt lookup includes previously completed render attempts. New renders submit once.
 const CLIP_ATTEMPTS = 2;
 
-export const creationLooks = (spec: Pick<CreateSpec, 'description' | 'exactPrompt'>) => {
+export const creationLooks = (
+	spec: Pick<CreateSpec, 'description' | 'exactPrompt' | 'bodyType'>
+) => {
+	if (spec.bodyType) return creatureLooks(withoutBaseBody(spec.description));
 	if (!spec.exactPrompt) return looksOf(spec.description);
 	return looksOf(
 		withoutBaseBody(spec.description).trim() || 'humanoid base body',
@@ -333,15 +348,25 @@ export const creationLooks = (spec: Pick<CreateSpec, 'description' | 'exactPromp
 export function drawRequest(
 	spec: Pick<
 		CreateSpec,
-		'description' | 'exactPrompt' | 'size' | 'view' | 'model' | 'outline' | 'detail' | 'reference'
+		| 'description'
+		| 'exactPrompt'
+		| 'size'
+		| 'view'
+		| 'model'
+		| 'outline'
+		| 'detail'
+		| 'reference'
+		| 'bodyType'
 	>,
 	seed: number | undefined
 ): Req {
 	const common = {
-		description: spec.exactPrompt ? spec.description : basePrompt(spec.description),
+		// The base body line describes a humanoid; a four-legged body is drawn from the user's words alone.
+		description:
+			spec.exactPrompt || spec.bodyType ? spec.description : basePrompt(spec.description),
 		image_size: { width: spec.size, height: spec.size },
 		view: spec.view ?? 'low top-down',
-		template_id: 'mannequin',
+		template_id: bodyTemplate(spec.bodyType),
 		...(seed === undefined ? {} : { seed })
 	};
 	const reference = spec.reference;
@@ -938,6 +963,8 @@ interface ClipJob {
 	/** keepUnposed: frames without measured joints are kept (and fail their joint checks) instead of stopping the view. */
 	unposed?: boolean; /** The move and view in the user's words, for messages. */
 	words: ViewWords;
+	/** A four-legged body (humanoidBody): its native frames are not measured, since the joint check fits only a humanoid. */
+	jointless?: boolean;
 }
 interface ClipOut {
 	frames: Img[];
@@ -1030,17 +1057,24 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 	const frames = candidate.frames;
 	// Observation failures retain the generated art. Never re-roll it or silently freeze an incomplete rig.
 	const checks: JobRec[] = [];
-	const measured = await settledAll(
-		frames.map(async (f) => {
-			const k = await joints(f, true, j.signal, j.activityScope, (record) => checks.push(record));
-			j.tick();
-			return k;
-		}),
-		j.signal
-	);
+	const measured = j.jointless
+		? frames.map(() => {
+				j.tick(); // the progress total counts a check per frame
+				return undefined;
+			})
+		: await settledAll(
+				frames.map(async (f) => {
+					const k = await joints(f, true, j.signal, j.activityScope, (record) =>
+						checks.push(record)
+					);
+					j.tick();
+					return k;
+				}),
+				j.signal
+			);
 	const dryJoints = j.signal && dryRuns.get(j.signal);
 	if (dryJoints && dryJoints.unmeasured) throw new Unpaid('render-joints', dryJoints.running);
-	if (!j.unposed && measured.some((k) => !hasAll(k)))
+	if (!j.unposed && !j.jointless && measured.some((k) => !hasAll(k)))
 		throw new PaidStepError(
 			`${j.anim} ${j.dir}: valid joints were not found on every frame. Generated images are retained in Activity; the move stopped without redrawing them.`,
 			'create.errors.validJointsWereFound',
@@ -1055,7 +1089,8 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 		measured,
 		j.authored || !hasAll(j.restKps) ? undefined : { dir: j.dir, rest: j.restKps },
 		j.lifts,
-		nativeFrames ? { of: nativeFrames.frames.length, short: nativeFrames.short } : j.notes
+		nativeFrames ? { of: nativeFrames.frames.length, short: nativeFrames.short } : j.notes,
+		j.jointless
 	);
 	return {
 		frames,
@@ -1076,7 +1111,8 @@ const bodyClipQa = (
 	measured: (Keypoint[] | undefined)[],
 	facing?: { dir: string; rest: Keypoint[] },
 	lifts?: readonly number[],
-	notes?: FrameNotes
+	notes?: FrameNotes,
+	jointless?: boolean
 ) => {
 	const qa = clipQa({
 		anim,
@@ -1086,7 +1122,8 @@ const bodyClipQa = (
 		measured,
 		stray: 0,
 		disconnectedPixels: frames.reduce((sum, f) => sum + bodyComponents(f).detachedPixels, 0),
-		...(facing ? { facing } : {})
+		...(facing ? { facing } : {}),
+		...(jointless ? { jointless } : {})
 	});
 	const lifted = lifts?.filter(Boolean) ?? [];
 	if (lifted.length)
@@ -1912,6 +1949,9 @@ export async function createCharacter(
 		...(spec.model !== undefined && !MODEL_IDS.includes(spec.model)
 			? invalid('Invalid model.', 'create.errors.invalidModel')
 			: []),
+		...(spec.bodyType !== undefined && !BODY_TYPES.includes(spec.bodyType)
+			? invalid('Invalid body type.', 'create.errors.invalidBodyType')
+			: []),
 		...((spec.outline !== undefined || spec.detail !== undefined) && !modelOf(spec.model).styleHints
 			? invalid(
 					`Outline and detail do not apply to ${modelOf(spec.model).label}.`,
@@ -2112,7 +2152,7 @@ export async function createCharacter(
 	const rig = built.rig;
 	rig.view = view;
 	if (spec.sideFacingAngle) rig.sideFacingAngle = spec.sideFacingAngle;
-	rig.template = 'mannequin';
+	rig.template = bodyTemplate(spec.bodyType);
 	rig.pad = { x: pad[0], y: pad[1] };
 	rig.rest = {};
 	for (const d of DIRECTIONS) rig.rest[d] = { image: await cellHash(rest[d]), keypoints: [] };
@@ -2689,12 +2729,15 @@ async function inspectKeptBody(
 	candidates: CachedBodyClip[]
 ): Promise<KeepBodyPlan | undefined> {
 	if (spec.bodyPaletteRepair || plan.checks || plan.recordIds.length) return undefined;
+	const jointless = !humanoidBody(context.rec.manifest.rig);
 	const clips = await Promise.all(
 		candidates.map(async (c) => {
-			const measured = await Promise.all(
-				c.frames.map(async (f) => cachedJoints(context.jobs, await context.measurement(f), f))
-			);
-			if (measured.some((k) => !hasAll(k)))
+			const measured = jointless
+				? c.frames.map(() => undefined)
+				: await Promise.all(
+						c.frames.map(async (f) => cachedJoints(context.jobs, await context.measurement(f), f))
+					);
+			if (!jointless && measured.some((k) => !hasAll(k)))
 				throw new RecoveryUnavailable(
 					`${directionLabel(c.dir)}: some frames have no valid measured joints, so they cannot be kept.`,
 					'create.errors.someFramesValidMeasured',
@@ -2702,7 +2745,17 @@ async function inspectKeptBody(
 				);
 			return {
 				...c,
-				qa: bodyClipQa(spec.id, c.rest, c.frames, c.keypoints, measured, c.facing, c.lifts, c.notes)
+				qa: bodyClipQa(
+					spec.id,
+					c.rest,
+					c.frames,
+					c.keypoints,
+					measured,
+					c.facing,
+					c.lifts,
+					c.notes,
+					jointless
+				)
 			};
 		})
 	);
@@ -3020,64 +3073,66 @@ async function inspectMeasurementRecovery(
 				palette.remainingOutliers += candidate.processing.remainingOutliers;
 				palette.changedFrames += candidate.processing.changedFrames.length;
 			}
-			for (const frame of candidate.frames) {
-				const { input, hash } = await context.measurement(frame);
-				if (seen.has(hash)) continue;
-				seen.add(hash);
-				const matches = jobs
-					.filter((r) => r.requestHash === hash)
-					.reverse()
-					.sort((a, b) => b.createdAt - a.createdAt);
-				const reviewed = approved ? matches.filter((r) => approved.includes(r.id)) : [];
-				for (const old of reviewed) {
-					if (!retryableEstimate(old))
-						throw new LocalizedError(
-							'A reviewed joint check is no longer eligible for explicit recovery.',
-							'create.errors.reviewedJointCheckLonger'
-						);
-					recordIds.add(old.id);
-				}
-				const done = matches.find((r) => r.state === 'done');
-				if (done) {
-					const points = checkedKeypoints((done.response as { keypoints?: unknown })?.keypoints);
-					if (!points || !checkedKeypoints(unpadSkeleton(points, input, frame)))
-						throw new LocalizedError(
-							'A completed joint check has invalid measurements.',
-							'create.errors.completedJointCheckInvalid'
-						);
-					continue;
-				}
-				const active = matches.find(live);
-				if (active) {
-					if (
-						!spec.measurementRecovery ||
-						active.estimateRecovery?.id !== spec.measurementRecovery.id
-					)
-						throw new RecoveryUnavailable(
-							'Wait for the current joint checks to finish before recovering them.',
-							'create.errors.waitCurrentJointChecks'
-						);
-					needed.add(hash);
-					continue;
-				}
-				const latest = matches[0];
-				if (latest) {
-					if (
-						spec.measurementRecovery &&
-						latest.estimateRecovery?.id === spec.measurementRecovery.id
-					) {
+			// A four-legged body's frames were never measured, so they have no joint checks to recover.
+			if (humanoidBody(rig))
+				for (const frame of candidate.frames) {
+					const { input, hash } = await context.measurement(frame);
+					if (seen.has(hash)) continue;
+					seen.add(hash);
+					const matches = jobs
+						.filter((r) => r.requestHash === hash)
+						.reverse()
+						.sort((a, b) => b.createdAt - a.createdAt);
+					const reviewed = approved ? matches.filter((r) => approved.includes(r.id)) : [];
+					for (const old of reviewed) {
+						if (!retryableEstimate(old))
+							throw new LocalizedError(
+								'A reviewed joint check is no longer eligible for explicit recovery.',
+								'create.errors.reviewedJointCheckLonger'
+							);
+						recordIds.add(old.id);
+					}
+					const done = matches.find((r) => r.state === 'done');
+					if (done) {
+						const points = checkedKeypoints((done.response as { keypoints?: unknown })?.keypoints);
+						if (!points || !checkedKeypoints(unpadSkeleton(points, input, frame)))
+							throw new LocalizedError(
+								'A completed joint check has invalid measurements.',
+								'create.errors.completedJointCheckInvalid'
+							);
+						continue;
+					}
+					const active = matches.find(live);
+					if (active) {
+						if (
+							!spec.measurementRecovery ||
+							active.estimateRecovery?.id !== spec.measurementRecovery.id
+						)
+							throw new RecoveryUnavailable(
+								'Wait for the current joint checks to finish before recovering them.',
+								'create.errors.waitCurrentJointChecks'
+							);
 						needed.add(hash);
 						continue;
 					}
-					if (!retryableEstimate(latest) || (approved && !approved.includes(latest.id)))
-						throw new LocalizedError(
-							'A joint-check outcome changed. Review the exact checks again before retrying.',
-							'create.errors.jointCheckOutcomeChanged'
-						);
-					recordIds.add(latest.id);
+					const latest = matches[0];
+					if (latest) {
+						if (
+							spec.measurementRecovery &&
+							latest.estimateRecovery?.id === spec.measurementRecovery.id
+						) {
+							needed.add(hash);
+							continue;
+						}
+						if (!retryableEstimate(latest) || (approved && !approved.includes(latest.id)))
+							throw new LocalizedError(
+								'A joint-check outcome changed. Review the exact checks again before retrying.',
+								'create.errors.jointCheckOutcomeChanged'
+							);
+						recordIds.add(latest.id);
+					}
+					needed.add(hash);
 				}
-				needed.add(hash);
-			}
 		}
 	}
 	if (approved && (recordIds.size !== approved.length || approved.some((id) => !recordIds.has(id))))
@@ -3215,6 +3270,11 @@ export function bodyMoveIssue(
 	const { w, h } = m.rig.cell;
 	if (w !== h)
 		return new LocalizedError('Move generation needs a square frame.', 'moveSheet.squareFrame');
+	if (model === 'skeleton-v3' && !humanoidBody(m.rig))
+		return new LocalizedError(
+			`Skeleton V3 moves need a humanoid body. Choose V3 or PixMiniMax for this character.${suffix}`,
+			blocked ? 'create.errors.skeletonNeedsHumanoidBlocked' : 'create.errors.skeletonNeedsHumanoid'
+		);
 	if (
 		Object.values(s.animation?.references ?? {}).some(({ start, end }) =>
 			[start, model === 'skeleton-v3' ? undefined : end].some(
@@ -4894,6 +4954,7 @@ async function bodyClip(
 			action: bodyAction(spec),
 			unposed: !!spec.keepUnposed,
 			words: viewWords(m, spec.id, d),
+			jointless: !humanoidBody(rig),
 			native: {
 				request: nativeMoveRequest(rec, spec, d, model, await b64(restImg)),
 				model,
@@ -5255,7 +5316,7 @@ function unpaidGens({ rec, spec, model, authored, n }: BodyClipPlan, e: Unpaid):
 	if (model !== 'skeleton-v3')
 		return e.path === 'render-joints'
 			? 0
-			: (e.running ? 0 : nativeMoveGens(model, m.rig.cell, n)) + checks;
+			: (e.running ? 0 : nativeMoveGens(model, m.rig.cell, n)) + (humanoidBody(m.rig) ? checks : 0);
 	if (e.path === 'render-joints') return 0;
 	if (e.path === '/animate-with-skeleton-v3') return (e.running ? 0 : render) + checks;
 	if (e.path === 'motion-joints' || authored) return render + checks;

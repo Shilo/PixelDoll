@@ -163,6 +163,8 @@ export function clipQa(o: {
 	stray: number;
 	disconnectedPixels?: number;
 	facing?: { dir: string; rest: Keypoint[] };
+	/** A body the humanoid joints do not fit (a quadruped): its frames are not measured, so none are missing. */
+	jointless?: boolean;
 }): ClipQa {
 	const cell = { w: o.rest.w, h: o.rest.h };
 	const complete =
@@ -185,7 +187,7 @@ export function clipQa(o: {
 		away = ratios.flatMap((r, i) => (r != null && r < 0 ? [i + 1] : []));
 	const fails = [
 		(!o.frames.length || o.frames.some((f) => !opaqueBox(f))) && 'empty animation frame',
-		!complete && MISSING_JOINTS,
+		!complete && !o.jointless && MISSING_JOINTS,
 		!countMatches && 'requested pose count does not match frames'
 	].filter((s): s is string => !!s);
 	const warnings = [

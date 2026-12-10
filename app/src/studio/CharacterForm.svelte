@@ -25,6 +25,7 @@
 		BODY_SIZES,
 		BODY_STEP,
 		bodyErrors,
+		HUMANOID_TRAITS,
 		characterReference,
 		characterReferenceIssue,
 		DETAILS,
@@ -42,9 +43,11 @@
 		TRAIT_KEYS,
 		UNSET,
 		validBodySize,
+		writeBodyType,
 		writeDetails,
 		writeNudeBase,
 		writeTrait,
+		type BodyType,
 		type CharacterDraft,
 		type CharacterModel,
 		type Trait
@@ -308,23 +311,41 @@
 						onpick={(idea) => details(idea.prompt)}
 					/>
 				</div>
-				<div class="base-clothing compact-segments">
-					<Help title={t('create.form.baseClothing')} text={t('create.form.baseClothingHelp')} />
+				<div class="body-type compact-segments">
+					<Help title={t('create.form.bodyType.label')} text={t('create.form.bodyType.help')} />
 					<SegmentedControl
-						label={t('create.form.baseClothing')}
+						label={t('create.form.bodyType.label')}
 						options={[
-							{ value: 'underwear', label: t('create.form.underwear') },
-							{ value: 'none', label: t('create.form.nothingWorn') }
+							{ value: 'humanoid', label: t('create.form.bodyType.humanoid') },
+							{ value: 'four-legged', label: t('create.form.bodyType.fourLegged') }
 						]}
-						value={isNudeBase(d) ? 'none' : 'underwear'}
+						value={d.bodyType ?? 'humanoid'}
 						onchange={(selection) => {
 							edited();
 							detailsField?.clearUndo();
-							writeNudeBase(d, selection === 'none');
+							writeBodyType(d, selection as BodyType);
 						}}
 					/>
 				</div>
-				{#each TRAIT_KEYS as key (key)}
+				{#if !d.bodyType}
+					<div class="base-clothing compact-segments">
+						<Help title={t('create.form.baseClothing')} text={t('create.form.baseClothingHelp')} />
+						<SegmentedControl
+							label={t('create.form.baseClothing')}
+							options={[
+								{ value: 'underwear', label: t('create.form.underwear') },
+								{ value: 'none', label: t('create.form.nothingWorn') }
+							]}
+							value={isNudeBase(d) ? 'none' : 'underwear'}
+							onchange={(selection) => {
+								edited();
+								detailsField?.clearUndo();
+								writeNudeBase(d, selection === 'none');
+							}}
+						/>
+					</div>
+				{/if}
+				{#each TRAIT_KEYS.filter((key) => !d.bodyType || !HUMANOID_TRAITS.includes(key)) as key (key)}
 					<div class="trait-row">
 						<Help title={t(TRAIT_TEXT[key].label)} text={t(TRAIT_TEXT[key].help)} /><select
 							class="bu-input input"
@@ -673,11 +694,13 @@
 	.trait-row :global(.help-title) {
 		align-self: center;
 	}
-	.base-clothing {
+	.base-clothing,
+	.body-type {
 		display: grid;
 		gap: 4px;
 	}
-	.base-clothing :global(.help-title) {
+	.base-clothing :global(.help-title),
+	.body-type :global(.help-title) {
 		justify-self: start;
 	}
 	.input {

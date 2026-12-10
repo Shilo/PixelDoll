@@ -37,10 +37,13 @@ import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
 import { moveLooks } from '../../appearanceDescription.ts';
 import {
 	autoFrame,
+	BODY_TYPES,
+	bodyTypeOf,
 	characterReference,
 	draftErrors,
 	facingOf,
 	freshSeed,
+	HUMANOID_TRAITS,
 	MODEL_IDS,
 	newCharacterDraft,
 	type CharacterDraft,
@@ -50,6 +53,7 @@ import {
 	styleOf,
 	TRAITS,
 	TRAIT_KEYS,
+	writeBodyType,
 	writeDetails,
 	writeNudeBase,
 	writeTrait
@@ -315,10 +319,18 @@ export function characterDraft(args: Args, details: string) {
 	}
 	if (typeof args.seed === 'number') draft.seed = String(args.seed);
 	if (typeof args.bodySize === 'number') draft.body = args.bodySize;
+	if (args.body !== undefined && !BODY_TYPES.some((type) => type === args.body))
+		throw new AgentError(`Choose a body: ${BODY_TYPES.join(', ')}.`);
+	const fourLegged = args.body === 'four-legged';
+	if (fourLegged && args.underwear !== undefined)
+		throw new AgentError('underwear applies to a humanoid body only.');
 	if (args.underwear === false) writeNudeBase(draft, true);
+	if (fourLegged) writeBodyType(draft, 'four-legged');
 	for (const [trait, value] of Object.entries(args.traits ?? {})) {
 		const key = TRAIT_KEYS.find((key) => key === trait);
 		if (!key) throw new AgentError(`Unknown character trait "${trait}".`);
+		if (fourLegged && HUMANOID_TRAITS.includes(key))
+			throw new AgentError(`The "${trait}" trait applies to a humanoid body only.`);
 		const option = TRAITS[key].options.find(
 			(option) => option.toLowerCase() === text(value).toLowerCase()
 		);
@@ -364,6 +376,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 			directions: facingOf(draft),
 			seed: seed ?? freshSeed(),
 			acceptedWarnings: warnings.map(({ id }) => id),
+			...bodyTypeOf(draft),
 			...styleOf({ model: option })
 		};
 		if (reference) {
@@ -425,6 +438,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 		directions: spec.directions.map(({ id }) => id),
 		frame,
 		camera: draft.view,
+		...(spec.bodyType && { body: spec.bodyType }),
 		generations: quote.gens,
 		maxGenerations: quote.maxGens,
 		minutes: quote.minutes,

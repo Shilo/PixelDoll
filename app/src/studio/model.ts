@@ -281,6 +281,10 @@ export const basePrompt = (desc: string) =>
  * says what the body wears (an exact prompt without a base body line), so no base clothes are added on top of it. */
 export const looksOf = (desc: string, clothes: string | null = UNDERWEAR_CLOTHES) =>
 	`${desc.trim().replace(/[.\s]+$/, '')}, ${clothes == null ? '' : `bald, ${clothes}, barefoot, `}empty hands, no weapon`;
+/** A four-legged body's looks: the user's words without the humanoid base-body framing, and no rider, so the frames of a
+ *  mount never draw one in. */
+export const creatureLooks = (desc: string) =>
+	`${desc.trim().replace(/[.\s]+$/, '')}, no rider, no weapon`;
 
 export const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 /** Readable move names keep their stored IDs; colliding labels expose the IDs so every move remains selectable. */
