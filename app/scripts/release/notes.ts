@@ -117,7 +117,7 @@ function validate(
 			}
 		}
 	};
-	// Only Claude's own reply carries the banner scene; published and translated notes never do.
+	// Only the model's own reply carries the banner scene; published and translated notes never do.
 	const written = english && !original;
 	const notes = object(value, 'notes', [
 		'headline',
@@ -170,7 +170,7 @@ function validate(
 /** Why a banner scene cannot be drawn as written, or undefined when it can. */
 export function bannerProblem(scene: string | undefined) {
 	const text = scene?.trim() ?? '';
-	if (!text) return 'Claude wrote no banner scene';
+	if (!text) return 'The notes have no banner scene';
 	// The prompt asks for 30 words; the scene is never shown, so only a clearly runaway one is dropped. Counted by
 	// spaces, since a word counter splits "sandy-haired" in two.
 	if (text.split(/\s+/).length > 40) return 'the banner scene is longer than 40 words';

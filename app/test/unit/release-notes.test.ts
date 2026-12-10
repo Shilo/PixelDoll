@@ -1,16 +1,22 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
 	afterSeparator,
-	type Claude,
+	type ChatRequest,
+	type DeepSeek,
+	deepseekClient,
 	labelsFor,
-	replayable,
 	model,
 	translations,
 	writeNotes
-} from '../../scripts/release/claude.ts';
+} from '../../scripts/release/deepseek.ts';
 import { buildChanges, type ReleaseCommit } from '../../scripts/release/changes.ts';
 import { releaseMarkdown } from '../../scripts/release/markdown.ts';
-import { publicNotes, validateNotes, validateTranslation } from '../../scripts/release/notes.ts';
+import {
+	publicNotes,
+	releaseNotesSchema,
+	validateNotes,
+	validateTranslation
+} from '../../scripts/release/notes.ts';
 
 const feature = {
 	id: 'aaaaaaa',
@@ -90,41 +96,42 @@ it('requires matching translation item counts and plain, non-empty prose', () =>
 	]);
 });
 
-it('passes the prompt verbatim and asks Claude for corrected JSON at most twice', async () => {
+it('passes the prompt verbatim with the schema and asks for corrected JSON at most twice', async () => {
 	expect(afterSeparator('# Header\r\n\r\n---\r\n\r\nLiteral copy\r\n')).toBe(
 		'\r\nLiteral copy\r\n'
 	);
-	const reply = (value: unknown) => ({
-		stop_reason: 'end_turn',
-		content: [{ type: 'text', text: JSON.stringify(value) }]
-	});
-	const create = vi.fn((_request: Record<string, unknown>) => Promise.resolve(reply(notes)));
-	create.mockResolvedValueOnce(reply({ ...notes, headline: 'Try again!' }));
-	const claude = {
-		beta: { messages: { stream: (request: never) => ({ finalMessage: () => create(request) }) } }
-	} as unknown as Claude;
-	await expect(writeNotes(claude, '0.0.1', '2026-11-27', commits, [])).resolves.toEqual(notes);
-	expect(create).toHaveBeenCalledTimes(2);
-	const request = create.mock.calls[1][0];
+	const reply = (value: unknown) => ({ finish_reason: 'stop', content: JSON.stringify(value) });
+	const complete = vi.fn((_request: ChatRequest) => Promise.resolve(reply(notes)));
+	complete.mockResolvedValueOnce(reply({ ...notes, headline: 'Try again!' }));
+	const deepseek: DeepSeek = { complete };
+	await expect(writeNotes(deepseek, '0.0.1', '2026-11-27', commits, [])).resolves.toEqual(notes);
+	expect(complete).toHaveBeenCalledTimes(2);
+	const request = complete.mock.calls[1][0];
 	expect(request).toMatchObject({
 		model,
-		fallbacks: 'default',
-		output_config: { format: { type: 'json_schema' } },
+		reasoning_effort: 'high',
 		messages: [
+			{ role: 'system' },
 			{ role: 'user' },
 			{ role: 'assistant' },
 			{ role: 'user', content: expect.stringContaining('headline contains an exclamation mark') }
 		]
 	});
-	expect(JSON.stringify(request.output_config)).not.toMatch(/minItems|maxItems|uniqueItems/);
-	expect(request.system).toMatch(/^\s*You write the release notes for PixelDoll/);
-	create.mockReset().mockImplementation(() => Promise.resolve(reply({ ...notes, highlights: [] })));
-	await expect(writeNotes(claude, '0.0.1', '2026-11-27', commits, [])).rejects.toThrow(
+	const system = request.messages[0].content;
+	expect(system).toMatch(/^\s*You write the release notes for PixelDoll/);
+	// DeepSeek's JSON mode requires the word JSON in the prompt and takes the schema only as text.
+	expect(system).toContain(JSON.stringify(releaseNotesSchema));
+	complete
+		.mockReset()
+		.mockImplementation(() => Promise.resolve(reply({ ...notes, highlights: [] })));
+	await expect(writeNotes(deepseek, '0.0.1', '2026-11-27', commits, [])).rejects.toThrow(
 		/highlights must have/
 	);
-	expect(create).toHaveBeenCalledTimes(3);
-	create.mockReset().mockResolvedValue({ stop_reason: 'refusal', content: [] });
-	await expect(writeNotes(claude, '0.0.1', '2026-11-27', commits, [])).rejects.toThrow(/declined/);
+	expect(complete).toHaveBeenCalledTimes(3);
+	complete.mockReset().mockResolvedValue({ finish_reason: 'content_filter', content: '' });
+	await expect(writeNotes(deepseek, '0.0.1', '2026-11-27', commits, [])).rejects.toThrow(
+		/declined/
+	);
 });
 
 it('maps app labels that appear in the notes to the target language', () => {
@@ -202,12 +209,9 @@ it('renders the same data as the app, escaping literal commit subjects and bound
 	expect(shortened).toContain('[See all 3000 changes](https://example.com/compare)');
 });
 
-it('fails the run instead of falling back to English when Claude is unreachable', async () => {
-	const create = vi.fn((_request: unknown) => Promise.reject(new Error('connection reset')));
-	const claude = {
-		beta: { messages: { stream: (request: never) => ({ finalMessage: () => create(request) }) } }
-	} as unknown as Claude;
-	await expect(translations(claude, notes)).rejects.toThrow('connection reset');
+it('fails the run instead of falling back to English when DeepSeek is unreachable', async () => {
+	const deepseek: DeepSeek = { complete: () => Promise.reject(new Error('connection reset')) };
+	await expect(translations(deepseek, notes)).rejects.toThrow('connection reset');
 });
 
 it('accepts the app feature name State in release prose', () => {
@@ -235,19 +239,30 @@ it('leaves out All changes when a maintenance release has none', () => {
 	expect(body).not.toContain('<details>');
 });
 
-it('drops thinking from before a model fallback when replaying a reply', () => {
-	const reply = [
-		{ type: 'thinking', thinking: 'first model' },
-		{ type: 'text', text: 'partial' },
-		{ type: 'fallback' },
-		{ type: 'thinking', thinking: 'second model' },
-		{ type: 'text', text: '{}' }
-	];
-	expect(replayable(reply).map((block) => block.type)).toEqual([
-		'text',
-		'fallback',
-		'thinking',
-		'text'
-	]);
-	expect(replayable(reply.slice(3))).toHaveLength(2);
+it('reads a streamed DeepSeek reply and names the secret to fix when the key is rejected', async () => {
+	const events = [
+		': keep-alive',
+		'',
+		'data: {"choices":[{"delta":{"reasoning_content":"hmm"}}]}',
+		'',
+		'data: {"choices":[{"delta":{"content":"{\\"a\\":"}}]}',
+		'',
+		'data: {"choices":[{"delta":{"content":"1}"},"finish_reason":"stop"}]}',
+		'',
+		'data: [DONE]',
+		''
+	].join('\n');
+	const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(events));
+	vi.stubGlobal('fetch', fetch);
+	const request: ChatRequest = { model, max_tokens: 10, reasoning_effort: 'low', messages: [] };
+	await expect(deepseekClient('key').complete(request)).resolves.toEqual({
+		finish_reason: 'stop',
+		content: '{"a":1}'
+	});
+	expect(JSON.parse(fetch.mock.calls[0][1].body as string)).toMatchObject({
+		response_format: { type: 'json_object' },
+		stream: true
+	});
+	fetch.mockResolvedValue(new Response('{"error":{}}', { status: 401 }));
+	await expect(deepseekClient('key').complete(request)).rejects.toThrow(/DEEPSEEK_API_KEY/);
 });

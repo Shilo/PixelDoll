@@ -1,6 +1,6 @@
 # Release notes instructions
 
-This file is sent verbatim to Claude by the release workflow (app/scripts/release/) as the system prompt for writing each release's notes. Edit it like code: every change is tested with the dry run in docs/releasing.md before it ships.
+This file is sent verbatim to DeepSeek by the release workflow (app/scripts/release/) as the system prompt for writing each release's notes. Edit it like code: every change is tested with the dry run in docs/releasing.md before it ships.
 
 ---
 

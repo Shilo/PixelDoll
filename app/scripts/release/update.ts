@@ -2,7 +2,7 @@ import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { bannerPath, checkBanner, enlargeBanner, readBanner } from './banner.ts';
 import type { Changes } from './changes.ts';
-import { translations, type Claude } from './claude.ts';
+import { translations, type DeepSeek } from './deepseek.ts';
 import { readJson, readSource, writeIndex, writeJson, type Index } from './data.ts';
 import type { GitHub } from './github.ts';
 import { releaseMarkdown } from './markdown.ts';
@@ -45,7 +45,7 @@ export async function updateRelease(
 	github: Updater,
 	folder: string,
 	version: string,
-	claude: () => Claude
+	deepseek: () => DeepSeek
 ): Promise<boolean> {
 	const dir = join(folder, version);
 	const sourcePath = join(dir, 'source.json');
@@ -67,7 +67,7 @@ export async function updateRelease(
 
 	// Edited English notes replace every translation; edits made only to a translation are kept as they are.
 	if (!same(english, source.publishedEn ?? publicNotes(source.notes))) {
-		const translated = await translations(claude(), english);
+		const translated = await translations(deepseek(), english);
 		for (const file of readdirSync(dir).filter((name) => /^notes\.[\w-]+\.json$/.test(name))) {
 			const locale = file.slice('notes.'.length, -'.json'.length);
 			// A locale that could not be translated again falls back to English rather than showing stale text.

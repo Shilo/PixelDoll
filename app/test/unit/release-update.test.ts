@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Claude } from '../../scripts/release/claude.ts';
+import type { DeepSeek } from '../../scripts/release/deepseek.ts';
 import type { Asset, Release } from '../../scripts/release/github.ts';
 import { publicNotes, type CitedNotes } from '../../scripts/release/notes.ts';
 import { editedVersions, updateRelease } from '../../scripts/release/update.ts';
@@ -48,7 +48,7 @@ async function setUp() {
 		cutoff: '2026-11-27T15:00:00.000Z',
 		sha: 'b'.repeat(40),
 		previousSha: 'a'.repeat(40),
-		model: 'claude-sonnet-5-5',
+		model: 'deepseek-flash',
 		commits: [],
 		notes: cited
 	});
@@ -111,11 +111,11 @@ it('ignores desktop feed edits when selecting published notes updates', async ()
 
 it('re-publishes an edited banner and body without translating unchanged English notes', async () => {
 	const { folder, github } = await setUp();
-	const claude = vi.fn((): Claude => {
-		throw new Error('unchanged notes must not call Claude');
+	const deepseek = vi.fn((): DeepSeek => {
+		throw new Error('unchanged notes must not call DeepSeek');
 	});
-	await expect(updateRelease(github, folder, version, claude)).resolves.toBe(false);
-	expect(claude).not.toHaveBeenCalled();
+	await expect(updateRelease(github, folder, version, deepseek)).resolves.toBe(false);
+	expect(deepseek).not.toHaveBeenCalled();
 	expect(github.deleteAsset).toHaveBeenCalledExactlyOnceWith(1);
 	expect(github.uploadAsset).toHaveBeenCalledOnce();
 	expect(github.updateRelease).toHaveBeenCalledExactlyOnceWith(
@@ -124,7 +124,7 @@ it('re-publishes an edited banner and body without translating unchanged English
 		expect.stringContaining('releases/download/v1.2.3/banner.4x.png')
 	);
 	// The same banner again is left alone.
-	await updateRelease(github, folder, version, claude);
+	await updateRelease(github, folder, version, deepseek);
 	expect(github.uploadAsset).toHaveBeenCalledOnce();
 });
 
@@ -132,15 +132,13 @@ it('re-translates edited English notes, updates the index headlines and records 
 	const { folder, dir, github } = await setUp();
 	const edited = { ...publicNotes(cited), headline: 'Dress your cast faster' };
 	writeFileSync(join(dir, 'notes.en.json'), JSON.stringify(edited));
-	const stream = vi.fn(() => ({
-		finalMessage: async () => ({
-			stop_reason: 'end_turn',
-			content: [{ type: 'text', text: JSON.stringify({ ...edited, headline: 'Übersetzt' }) }]
-		})
+	const complete = vi.fn(async () => ({
+		finish_reason: 'stop',
+		content: JSON.stringify({ ...edited, headline: 'Übersetzt' })
 	}));
-	const claude = { beta: { messages: { stream } } } as unknown as Claude;
-	await expect(updateRelease(github, folder, version, () => claude)).resolves.toBe(true);
-	expect(stream).toHaveBeenCalledTimes(9);
+	const deepseek: DeepSeek = { complete };
+	await expect(updateRelease(github, folder, version, () => deepseek)).resolves.toBe(true);
+	expect(complete).toHaveBeenCalledTimes(9);
 	expect(JSON.parse(readFileSync(join(dir, 'notes.de.json'), 'utf8')).headline).toBe('Übersetzt');
 	const index = JSON.parse(readFileSync(join(folder, 'index.json'), 'utf8'));
 	expect(index.releases[0].headline).toMatchObject({
@@ -153,9 +151,9 @@ it('re-translates edited English notes, updates the index headlines and records 
 	});
 	expect(JSON.parse(readFileSync(join(dir, 'source.json'), 'utf8')).publishedEn).toEqual(edited);
 	// A second run sees nothing new to translate.
-	stream.mockClear();
-	await updateRelease(github, folder, version, () => claude);
-	expect(stream).not.toHaveBeenCalled();
+	complete.mockClear();
+	await updateRelease(github, folder, version, () => deepseek);
+	expect(complete).not.toHaveBeenCalled();
 });
 
 it('rejects invalid edited notes before touching GitHub', async () => {
