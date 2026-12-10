@@ -1,5 +1,25 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { TIP_IDS } from '../../src/studio/tips/ids.ts';
+
+/** Bundled demos listed before the user's characters: the Adventurer, then the Griffin it rides. */
+export const DEMO_COUNT = 2;
+
+/**
+ * Serve the Adventurer demo without its default Griffin link, so mounting shows the test saddle; `edit` can change the
+ * fixture further.
+ */
+export async function unlinkDemoMount(
+	target: Pick<Page, 'route'>,
+	edit?: (fixture: Awaited<ReturnType<APIResponse['json']>>) => void
+) {
+	await target.route('**/fixtures/s2/fixture.json*', async (route) => {
+		const response = await route.fetch();
+		const fixture = await response.json();
+		delete fixture.rig.mount;
+		edit?.(fixture);
+		await route.fulfill({ response, json: fixture });
+	});
+}
 
 export const playbackPicker = (page: Page) =>
 	page

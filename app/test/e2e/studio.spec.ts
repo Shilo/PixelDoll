@@ -14,7 +14,8 @@ import {
 	pickItem,
 	section,
 	playbackPicker,
-	selectPlaybackClip
+	selectPlaybackClip,
+	DEMO_COUNT
 } from './immersive-helpers.ts';
 import {
 	expect,
@@ -15131,7 +15132,8 @@ test('a character moved to the Trash from the selection list hands focus to the 
 		.getByRole('button', { name: 'Move to Trash', exact: true })
 		.click();
 	await expect(copy).toHaveCount(0);
-	await expect(rows.locator('.character-row').first()).toBeFocused();
+	// The copy was the last row, so the row before it, the last demo, takes focus.
+	await expect(rows.locator('.character-row').nth(DEMO_COUNT - 1)).toBeFocused();
 });
 
 test('item long-press opens without wearing, cancels on movement, and downloads an editable item ZIP', async ({
