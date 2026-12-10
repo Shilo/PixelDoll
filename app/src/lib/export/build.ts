@@ -92,6 +92,7 @@ async function requestedExport(
 		rpgWalk?: string;
 		actionLayering?: ActionSheetOptions;
 		roles?: ExportOptions['roles'];
+		mount?: ExportOptions['mount'];
 		/** A fixed manifest timestamp, so a project folder republish of an unchanged character writes identical files. */
 		exportedAt?: string;
 		filesOnly?: boolean;
@@ -354,6 +355,7 @@ async function requestedExport(
 			rpgWalk: o.rpgWalk,
 			actionLayering: o.actionLayering,
 			roles: o.roles,
+			mount: o.scope && 'itemId' in o.scope ? undefined : o.mount,
 			exportedAt: o.exportedAt,
 			filesOnly: o.filesOnly,
 			layout: o.layout,

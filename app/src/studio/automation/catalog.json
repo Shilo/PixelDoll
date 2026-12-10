@@ -884,7 +884,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, and attack layering. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, and the mount it rides (another saved character, itself, or the test saddle). With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -918,6 +918,11 @@
 					"minimum": -4,
 					"maximum": 4,
 					"description": "Waist line for walkWhileAttacking, in px (negative raises; 0 is Automatic)."
+				},
+				"mount": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty for the test saddle. A mount with a Fly or Hover move flies while the mount.flying preference is on."
 				}
 			},
 			"additionalProperties": false
@@ -1571,6 +1576,11 @@
 					"type": "string",
 					"description": "Appearance of the base body (face, hair, build). Clothes and gear are items, added later.",
 					"maxLength": 2000
+				},
+				"body": {
+					"type": "string",
+					"enum": ["humanoid", "four-legged"],
+					"description": "humanoid (default) or four-legged: a creature such as a horse, wolf or griffin (a mount). Four-legged takes no underwear, kind or skin, and its moves use v3 or pixminimax, not skeleton-v3."
 				},
 				"name": {
 					"type": "string",

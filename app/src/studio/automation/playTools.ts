@@ -14,7 +14,12 @@ import {
 	currentLiveRoleChoices,
 	exportPlayRoles
 } from '../experience/liveViews.ts';
-import { activeRiderPose, riderPoseOptions, setRidingPose } from '../experience/riderPose.ts';
+import {
+	activeRiderPose,
+	riderPoseOptions,
+	setRidingPose,
+	setShowMount
+} from '../experience/riderPose.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { AgentError, type Json } from './contract.ts';
 import { checkWork, planEvidence, type SheetCell } from './evidence.ts';
@@ -133,8 +138,9 @@ export async function renderMounted(
 	};
 }
 
-/** set_play_role: an action's clip, the Riding pose and attack layering, each optional; with none, the current choices. */
-export function setPlayRole(id: string, project: Project, args: Record<string, unknown>) {
+/** set_play_role: an action's clip, the Riding pose, attack layering and the linked mount, each optional; with none, the
+ *  current choices. */
+export async function setPlayRole(id: string, project: Project, args: Record<string, unknown>) {
 	const { animations } = project.manifest.rig;
 	if ((args.role === undefined) !== (args.clipId === undefined))
 		throw new AgentError('Give role and clipId together.');
@@ -169,6 +175,23 @@ export function setPlayRole(id: string, project: Project, args: Record<string, u
 			waist: (args.waist as number | undefined) ?? current.waist
 		});
 	}
+	let linked = project.manifest.rig.mount?.character ?? null;
+	if (args.mount !== undefined) {
+		const target = String(args.mount);
+		const [{ mountChoices }, { saveMountLink }] = await Promise.all([
+			import('../mountLink.svelte.ts'),
+			import('../state.svelte.ts')
+		]);
+		if (target && !mountChoices().some((ref) => ref.id === target))
+			throw new AgentError(
+				'Choose a characterId from list_characters, or an empty mount for the test saddle.',
+				'not_found'
+			);
+		await saveMountLink(id, target ? { character: target } : null);
+		if (target) setShowMount(true);
+		applyRiderPose();
+		linked = target || null;
+	}
 	const choices = currentLiveRoleChoices(id);
 	const role = args.role as LiveRole | undefined;
 	const layering = currentLiveLayering(id);
@@ -191,6 +214,7 @@ export function setPlayRole(id: string, project: Project, args: Record<string, u
 		ridingPoseChoices: poses.filter(({ missing }) => !missing.length).map(({ id }) => id),
 		walkWhileAttacking: layering.on,
 		waist: layering.waist,
+		mount: linked,
 		saved,
 		warning: saved ? null : 'The choice applies in this tab. The browser could not save it.'
 	} satisfies Json;

@@ -1665,7 +1665,8 @@
 .studio-app .offline-banner {
 	z-index: 30;
 	top: auto;
-	left: var(--scene-edge, 16px);
+	left: var(--scene-banner-left, var(--scene-edge, 16px));
+	right: var(--scene-banner-right, auto);
 	transform: none;
 	bottom: calc(var(--scene-banner-bottom, 12px) + env(safe-area-inset-bottom));
 	width: max-content;

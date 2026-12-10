@@ -110,7 +110,10 @@
       }
     ],
     "baseItem": "base",
-    "baseHash": ""
+    "baseHash": "",
+    "mount": {
+      "character": "fixture:griffin"
+    }
   },
   "materials": [],
   "slots": [

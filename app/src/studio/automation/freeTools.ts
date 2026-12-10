@@ -1487,7 +1487,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { id, project } = editing(args.characterId);
 		const { setPlayRole } = await import('./playTools.ts');
 		checkAbort(signal);
-		return { data: setPlayRole(id, project, args) };
+		return { data: await setPlayRole(id, project, args) };
 	},
 	async set_item_handedness(args, signal) {
 		await ready(signal);

@@ -2,7 +2,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getLocale, t } from 'whisper-i18n/svelte';
 	import { intl } from 'whisper-i18n';
-	import { message } from '../lib/message.ts';
+	import { errorMessage, message } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { displayDirectionInSentence } from './displayDirection.ts';
@@ -13,18 +13,23 @@
 		activeRiderPose,
 		legsKept,
 		riderPoseOptions,
+		setFlying,
 		setMountLegs,
 		setRidingPose
 	} from './experience/riderPose.ts';
 	import type { MountLegMode } from './experience/mountLegs.ts';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
-	import { Footprints, PawPrint, TriangleAlert } from './icons.ts';
+	import { Bird, Footprints, PawPrint, TriangleAlert } from './icons.ts';
+	import { mountCanFly } from './experience/characterMount.ts';
+	import { resolveMount } from './experience/mountSource.ts';
+	import MountPicker from './MountPicker.svelte';
+	import { mountChoices } from './mountLink.svelte.ts';
 	import { applyRiderPose, showMount } from './mountPreview.ts';
 	import { lookClipThumbnail } from './moveThumbnails.ts';
 	import MountPreview from './MountPreview.svelte';
 	import SettingsItemSegmented from './SettingsItemSegmented.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
-	import { doc, store, toast, ui, view } from './state.svelte.ts';
+	import { doc, saveMountLink, store, toast, ui, view } from './state.svelte.ts';
 
 	const manifest = $derived(store.project?.manifest);
 	const moves = $derived(manifest?.rig.animations ?? []);
@@ -59,6 +64,26 @@
 		{ value: 'both', label: t('toolbar.bothLegs') }
 	] as const);
 
+	const characters = $derived(mountChoices());
+	// The project is raw state that a saved link changes in place, so doc.rev marks the change.
+	const linkedId = $derived.by(() => {
+		void doc.rev;
+		return manifest?.rig.mount?.character ?? '';
+	});
+	const linked = $derived(view.project ? resolveMount(view.project) : null);
+	const canFly = $derived(linked?.kind === 'character' && mountCanFly(linked.mount.project));
+	let linking = $state(false);
+	function chooseMount(id: string) {
+		if (!doc.id) return;
+		linking = true;
+		saveMountLink(doc.id, id ? { character: id } : null)
+			.then(() => {
+				// Choosing a mount means wanting to see the character on it.
+				if (id && !experience.testMount) showMount(true);
+			})
+			.catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }))
+			.finally(() => (linking = false));
+	}
 	function saved(ok: boolean) {
 		if (!ok) toast(message('settings.mountNotSaved'), { tone: 'warning' });
 	}
@@ -86,6 +111,31 @@
 			<PawPrint size={18} aria-hidden="true" />
 			<span class="row-name">{t('toolbar.showMount')}</span>
 		</SettingsItemToggle>
+		{#if doc.id}
+			<MountPicker
+				selected={linkedId}
+				{characters}
+				ownId={doc.id}
+				disabled={linking}
+				onselect={chooseMount}
+			/>
+		{/if}
+		{#if canFly}
+			<SettingsItemToggle
+				setting="mount-flying"
+				checked={experience.flying}
+				onchange={(event) => saved(setFlying(event.currentTarget.checked))}
+			>
+				<Bird size={18} aria-hidden="true" />
+				<span class="row-name">{t('toolbar.flying')}</span>
+			</SettingsItemToggle>
+		{:else if linked?.kind === 'character'}
+			<p class="bu-muted small">{t('toolbar.flyingUnavailable', { name: linked.mount.name })}</p>
+		{:else if linked?.kind === 'missing'}
+			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+				<TriangleAlert size={14} aria-hidden="true" />{t('toolbar.mountGone')}
+			</p>
+		{/if}
 	{/snippet}
 	{#snippet poseControls(automaticClip: string | null)}
 		{#if doc.id}

@@ -4,7 +4,15 @@ import { mountSeatOffset, reviewedSeatPoint } from '../../lib/rig/riderSeat.ts';
 import type { MountSeatOffset } from '../../lib/rig/rig.ts';
 import type { DirectionName, Project } from '../../lib/store/manifest.ts';
 import { paintedFrame, type previewBounds } from './bounds.ts';
-import { mountView, riderContact, TEST_MOUNT, type MountView } from './mounts.ts';
+import { characterMountView, mountCanFly, type MountMotion } from './characterMount.ts';
+import {
+	mountView,
+	riderContact,
+	TEST_MOUNT,
+	type MountView,
+	type MountViewResult
+} from './mounts.ts';
+import { mountMotion, resolveMount } from './mountSource.ts';
 import type { Presentation } from './presentation.ts';
 
 /** The same adjusted saddle is used for the marker, rider, bounds and selection thumbnails. */
@@ -19,6 +27,9 @@ export function offsetMountSeat(view: MountView, { x, y }: MountSeatOffset): Mou
 	};
 }
 
+/** Why a linked mount does not show: its character was deleted or could not be read. */
+export const MOUNT_MISSING_REASON = 'The linked mount is no longer available';
+
 /** The mount view, the rider's standing ground and seat contact in rider-image pixels, or why the mount is hidden. */
 export function mountPlacement(
 	project: Project,
@@ -27,14 +38,32 @@ export function mountPlacement(
 	/** previewBounds(project), which callers already hold. */
 	grounding: ReturnType<typeof previewBounds> | null,
 	/** A Mount settings draft also supplies zero when previewing Automatic. */
-	offset?: MountSeatOffset
+	offset?: MountSeatOffset,
+	/** A linked character walks while the rider moves, and always in Preview, like the test saddle's gait. */
+	motion: MountMotion = mountMotion(p.moving)
 ) {
 	if (!mountFacing || p.kind === 'unavailable' || !p.direction || !p.clip) return null;
 	const frame = bakedFrame(project.manifest),
 		body = grounding?.body ?? paintedFrame(project, {});
 	const mount = grounding?.facings.get(mountFacing);
 	const rider = grounding?.facings.get(p.direction);
-	const result = mountView(TEST_MOUNT, mountFacing, mount?.standingHeight ?? body.h);
+	const source = resolveMount(project);
+	// The test saddle is sized for a humanoid; a four-legged character rides only a character it links.
+	const { template } = project.manifest.rig;
+	if (
+		source.kind === 'loading' ||
+		(source.kind === 'saddle' && template && template !== 'mannequin')
+	)
+		return null;
+	const result: MountViewResult =
+		source.kind === 'character'
+			? characterMountView(source.mount, mountFacing, {
+					moving: motion.moving,
+					flying: motion.flying && mountCanFly(source.mount.project)
+				})
+			: source.kind === 'missing'
+				? { ok: false, reason: MOUNT_MISSING_REASON, missingView: false }
+				: mountView(TEST_MOUNT, mountFacing, mount?.standingHeight ?? body.h);
 	if (!result.ok) return { view: null, failure: result, direction: mountFacing } as const;
 	const ground = { x: frame.x + (mount?.x ?? 0), y: frame.y + (mount?.y ?? 0) };
 	const riderGround = { x: frame.x + (rider?.x ?? 0), y: frame.y + (rider?.y ?? 0) };

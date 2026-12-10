@@ -19,6 +19,11 @@ vi.mock('../../src/studio/experience/liveViews.ts', () => ({
 	currentLiveLayering: () => ({ waist: 2 }),
 	currentLiveClips: () => ({ walk: ['walk'], attack: ['slash'], attackUp: [], attackDown: [] })
 }));
+// The demo rides its bundled Griffin; mount.json has its own tests, so the link resolves to nothing here.
+vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
+	loadedMount: async () => ({ kind: 'missing' })
+}));
+vi.mock('../../src/studio/experience/mountExport.ts', () => ({ mountPair: () => null }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: '' },
 	store: { projects: [] },

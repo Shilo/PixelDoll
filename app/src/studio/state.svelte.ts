@@ -1,6 +1,7 @@
 // Studio state: UI (size class, theme, tabs, sheets, playback), the open project + outfit with undo/redo and autosave,
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
+import type { MountLink } from '../lib/rig/mount-link.ts';
 import type { Snippet } from 'svelte';
 import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
 import { playAudioCue } from './audio.svelte.ts';
@@ -322,6 +323,11 @@ const lsSet = (k: string, v: string | null) => {
 };
 export const DEMO = 'fixture:s2';
 const DEMO_NAME = 'Adventurer';
+/** Every bundled character: the Adventurer and the Griffin it rides (docs/architecture/mount-seating.md#character-mounts). */
+const DEMOS = [
+	{ id: DEMO, name: DEMO_NAME },
+	{ id: 'fixture:griffin', name: 'Griffin' }
+];
 
 /** Set on the first startup: later startups are return visits. */
 const visited = 'pixeldoll.visited';
@@ -1286,16 +1292,18 @@ export async function refreshProjects(): Promise<boolean> {
 		own = (listed ?? []).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 	// An outfit save changes the dress state (outfit, palettes, hides, layer order), not savedAt, which orders the list; the
 	// demo's dress state is its own record.
-	const demoDress = await db.get('projects', `dress-${DEMO}`).catch(() => undefined);
+	const demoDresses = await Promise.all(
+		DEMOS.map(({ id }) => db.get('projects', `dress-${id}`).catch(() => undefined))
+	);
 	store.projects = [
-		{
-			id: DEMO,
-			name: `${DEMO_NAME} (demo)`,
+		...DEMOS.map(({ id, name }, i) => ({
+			id,
+			name: `${name} (demo)`,
 			demo: true,
 			dev: false,
 			savedAt: '',
-			look: stableStringify(demoDress ?? null)
-		},
+			look: stableStringify(demoDresses[i] ?? null)
+		})),
 		...own.map(savedProjectRef)
 	];
 	// Items of a character created, renamed or deleted here or in another tab.
@@ -1847,6 +1855,7 @@ function liveParts(r: StoredProject): Part[] {
 		field((x) => x as unknown as Record<string, unknown>, 'savedAt'),
 		field((x) => x.character, 'looks'),
 		field((x) => x.manifest.rig, 'mountSeatOffsets'),
+		field((x) => x.manifest.rig, 'mount'),
 		...(['name', 'exportId', 'presets', 'materials', 'slots'] as const).map((key) =>
 			field(manifestOf, key)
 		),
@@ -4100,7 +4109,7 @@ export async function saveMountSeatOffsets(
 		}
 		return Object.keys(offsets).length ? offsets : undefined;
 	}
-	if (id === DEMO) {
+	if (id.startsWith('fixture:')) {
 		if (!store.project || dressUnread === id) throw changed;
 		const key = `dress-${id}`;
 		const fallback = JSON.parse(snap()) as DressState;
@@ -4163,6 +4172,63 @@ export async function saveMountSeatOffsets(
 		toast(errorMessage(error), { tone: 'danger', error });
 	}
 	return record.manifest.rig.mountSeatOffsets;
+}
+/** Link the character `id` rides, or unlink it (null). A Studio choice like the seat offsets: saved at once, never undone. */
+export async function saveMountLink(id: string, link: MountLink | null) {
+	const request = openRequest;
+	const changed = new LocalizedError(
+		'The character changed. Open it again and try again.',
+		'settings.mountLinkChanged'
+	);
+	if (doc.id !== id || opening) throw changed;
+	const show = (value: MountLink | undefined) => {
+		const project = store.project;
+		if (!project || doc.id !== id || request !== openRequest) return;
+		if (value) project.manifest.rig.mount = value;
+		else delete project.manifest.rig.mount;
+		store.project = { ...project };
+		doc.rev++;
+	};
+	if (id.startsWith('fixture:')) {
+		if (!store.project || dressUnread === id) throw changed;
+		const key = `dress-${id}`;
+		const fallback = JSON.parse(snap()) as DressState;
+		const saved = await db.update<DressState>(
+			'projects',
+			key,
+			(record) => {
+				const current = record?.format === CURRENT_FORMAT ? record : fallback;
+				const next: DressState & { id: string; kind: string } = {
+					id: key,
+					kind: 'dress',
+					...current
+				};
+				next.mount = link;
+				return next;
+			},
+			[],
+			(previous) => archiveFixtureDress(key, previous)
+		);
+		show(saved.mount ?? undefined);
+		store.projects = store.projects.map((ref) =>
+			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
+		);
+		return;
+	}
+	const record = await db
+		.update<StoredProject>('projects', id, (record) => {
+			if (doc.id !== id || request !== openRequest || record?.origin !== 'studio') throw changed;
+			if (link) record.manifest.rig.mount = link;
+			else delete record.manifest.rig.mount;
+			record.savedAt = new Date().toISOString();
+			return record;
+		})
+		.catch(async (error: unknown) => {
+			if (error === changed) await refreshSaved(id, request);
+			throw error;
+		});
+	syncProjectRef(record);
+	show(record.manifest.rig.mount);
 }
 /** Free, explicit correction of one saved item view; keep the open outfit and inspector selection. */
 export async function matchItemPalette(
@@ -5488,7 +5554,12 @@ async function copyDemoAndAdd(entry: SharedItem) {
 export async function copyDemo(): Promise<string> {
 	const project = store.project!, // the open character when asked, not after the pipeline loads
 		request = openRequest;
-	const id = await (await createFlow()).saveCopy(project, 'Adventurer copy', 'walk');
+	const standing = project.manifest.rig.animations.some(({ id }) => id === 'walk')
+		? 'walk'
+		: undefined;
+	const id = await (
+		await createFlow()
+	).saveCopy(project, `${project.manifest.name} copy`, standing);
 	await refreshProjects();
 	if (request === openRequest) await openProject(id);
 	return id;

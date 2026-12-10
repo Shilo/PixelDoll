@@ -4,6 +4,8 @@
 	import { studioHooks } from '../lib/sync/connection.ts';
 	import { t } from 'whisper-i18n/svelte';
 	import './studio.css';
+	// Riders draw the characters they link as mounts (Rig.mount).
+	import './mountLink.svelte.ts';
 	import './share.css';
 	import './experience/theme.css';
 	import './experience/layout.css';
@@ -70,6 +72,7 @@
 	} from './state.svelte.ts';
 	import { lazy } from '../lib/lazy.ts';
 	import { loadExportBuild } from './download.svelte.ts';
+	import { loadMountExport } from './mountExportPair.ts';
 	import { WifiOff } from './icons.ts';
 	import Toast from './Toast.svelte';
 	import { canRemindAboutCloudSync } from './cloudSyncReminder.svelte.ts';
@@ -238,7 +241,8 @@
 				void Promise.allSettled([
 					...Object.values(parts).map((load) => lazy<unknown>(load)),
 					prefetchFlows(),
-					loadExportBuild()
+					loadExportBuild(),
+					loadMountExport()
 				]);
 		})().catch(startupFailed);
 		return () => {

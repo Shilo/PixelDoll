@@ -1,0 +1,241 @@
+// A saved PixelDoll character as a mount (docs/architecture/mount-seating.md#character-mounts). The rider's link names the
+// character; this turns that character's own moves, outfit and colors into the MountView every mount host already draws:
+// its composed frame is the mount body, its pivot the ground, and its worn Saddle (else the top of its back) the seat.
+// Mounts never carry their own mount, so a character may ride itself, and A riding B never meets B riding A.
+import { makeImg, type Img } from '../../lib/image/png.ts';
+import { moveWords } from '../../lib/rig/clips.ts';
+import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
+import type { Preset, Project, RigAnimation } from '../../lib/store/manifest.ts';
+import { stableStringify } from '../../lib/image/hash.ts';
+import { liveClips } from './liveRoles.ts';
+import type { MountFrame, MountView, MountViewResult } from './mounts.ts';
+import { directionInfo } from './movement.ts';
+import {
+	buildPresentation,
+	renderPresentation,
+	resolveLive,
+	type PresentationAvailability
+} from './presentation.ts';
+
+/** A loaded mount: the character as its own Studio shows it (recolored, current outfit). */
+export interface MountCharacter {
+	id: string;
+	name: string;
+	project: Project;
+	items: Preset['items'];
+}
+export interface MountMotion {
+	moving: boolean;
+	flying: boolean;
+}
+
+/** Words that name flight in a clip's ID or name; a trailing * also matches longer words, as in liveRoles.ts. */
+const FLY_WORDS = [
+	'fly*',
+	'flight',
+	'flies',
+	'hover*',
+	'soar*',
+	'glid*',
+	'flap*',
+	'airborne',
+	'wing*'
+];
+const HOVER_WORDS = ['hover*', 'idl*', 'breath*', 'float*'];
+const matches = (words: readonly string[]) => (word: string) =>
+	words.some((w) => (w.endsWith('*') ? word.startsWith(w.slice(0, -1)) : word === w));
+const clipWords = (clip: RigAnimation) => [...moveWords(clip.id), ...moveWords(clip.name ?? '')];
+const flies = (clip: RigAnimation) => clipWords(clip).some(matches(FLY_WORDS));
+
+/**
+ * The clips a mount plays on the ground and in the air. Ground clips are its ordinary Idle and Walk (liveRoles.ts) chosen
+ * among clips that do not name flight. Air clips are those that do: one naming hovering or idling holds still, any other
+ * flies; either stands in for the other. Null `air` means the character cannot fly.
+ */
+export function mountClips(animations: readonly RigAnimation[]) {
+	const ground = liveClips(animations.filter((clip) => !flies(clip)));
+	const air = animations.filter((clip) => clip.id !== DEFAULT_MOVE && flies(clip));
+	const hover = air.find((clip) => clipWords(clip).some(matches(HOVER_WORDS))) ?? air[0];
+	const fly = air.find((clip) => clip !== hover && clip.kind !== 'state') ?? hover;
+	return {
+		ground: { idle: ground.idle, walk: ground.walk },
+		air: hover && fly ? { idle: [hover.id, fly.id], walk: [fly.id, hover.id] } : null
+	};
+}
+export const mountCanFly = (project: Project | undefined) =>
+	!!project && !!mountClips(project.manifest.rig.animations).air;
+
+/** Slots whose items carry the rider: a Saddle-like category or item. */
+const SEAT_WORDS = ['saddle*', 'seat*', 'howdah*', 'pillion*'];
+export function saddleItem(project: Project, items: Preset['items']) {
+	const m = project.manifest;
+	for (const [slot, id] of Object.entries(items)) {
+		if (!id || id === m.rig.baseItem) continue;
+		const item = m.items.find((entry) => entry.id === id);
+		const category = m.slots.find((entry) => entry.id === slot);
+		const words = [item?.name, item?.prompt, category?.label, slot].flatMap((text) =>
+			moveWords(text ?? '')
+		);
+		if (item && words.some(matches(SEAT_WORDS))) return item;
+	}
+}
+
+type Point = { x: number; y: number };
+const opaque = (image: Img, x: number, y: number) =>
+	x >= 0 && y >= 0 && x < image.w && y < image.h && image.data[(y * image.w + x) * 4 + 3] > 0;
+
+/** Pixels where `full` differs from `without`: what the saddle adds to the frame. */
+function addedPixels(full: Img, without: Img): Point[] {
+	const points: Point[] = [];
+	for (let y = 0; y < full.h; y++)
+		for (let x = 0; x < full.w; x++) {
+			const i = (y * full.w + x) * 4;
+			if (!full.data[i + 3]) continue;
+			if (
+				full.data[i] !== without.data[i] ||
+				full.data[i + 1] !== without.data[i + 1] ||
+				full.data[i + 2] !== without.data[i + 2] ||
+				full.data[i + 3] !== without.data[i + 3]
+			)
+				points.push({ x, y });
+		}
+	return points;
+}
+
+/** The middle of a saddle's top edge, in pixel-edge coordinates: where a seated rider's hips rest. */
+export function saddleSeat(points: readonly Point[]): Point | null {
+	if (points.length < 3) return null;
+	let left = Infinity,
+		right = -Infinity;
+	for (const p of points) {
+		left = Math.min(left, p.x);
+		right = Math.max(right, p.x);
+	}
+	const center = (left + right + 1) / 2,
+		half = Math.max(1, (right - left + 1) / 6);
+	const middle = points.filter((p) => Math.abs(p.x + 0.5 - center) <= half);
+	const top = Math.min(...(middle.length ? middle : points).map((p) => p.y));
+	return { x: Math.round(center), y: top + 1 };
+}
+
+/** Without a saddle: the top of the back over the middle of the body, the lowest top among the middle columns so a
+ *  raised head, wing tip or tail never counts as the back. */
+export function backSeat(image: Img): Point | null {
+	let left = Infinity,
+		right = -Infinity;
+	for (let y = 0; y < image.h; y++)
+		for (let x = 0; x < image.w; x++)
+			if (opaque(image, x, y)) {
+				left = Math.min(left, x);
+				right = Math.max(right, x);
+			}
+	if (left > right) return null;
+	const center = Math.round((left + right + 1) / 2),
+		half = Math.max(1, Math.round((right - left + 1) / 10));
+	let best: Point | null = null;
+	for (let x = center - half; x <= center + half; x++) {
+		let y = 0;
+		while (y < image.h && !opaque(image, x, y)) y++;
+		if (y < image.h && (!best || y > best.y)) best = { x, y };
+	}
+	return best && { x: center, y: best.y + 1 };
+}
+
+/** Which mount pixels draw over the rider in each facing. A flat character has no part labels, so the split is a row: in
+ *  facings toward the viewer the creature's front (below the seat) passes in front of the rider's lap; elsewhere the
+ *  whole mount is behind and only the hidden leg goes under it. */
+export function frontRows(direction: DirectionName): 'below-seat' | 'none' {
+	return (directionInfo(direction)?.vector.y ?? 0) < -0.5 ? 'below-seat' : 'none';
+}
+function splitFront(image: Img, seatY: number, rule: ReturnType<typeof frontRows>) {
+	const front = makeImg(image.w, image.h);
+	if (rule === 'none') return { back: image, front };
+	const back = { w: image.w, h: image.h, data: image.data.slice() };
+	for (let y = Math.max(0, Math.ceil(seatY)); y < image.h; y++) {
+		const start = y * image.w * 4,
+			end = start + image.w * 4;
+		front.data.set(image.data.subarray(start, end), start);
+		back.data.fill(0, start, end);
+	}
+	return { back, front };
+}
+
+/** Rows a flying mount rises off its ground: its standing height over three, so the pair reads as airborne. */
+export const flightLift = (height: number) => Math.max(4, Math.round(height / 3));
+
+const views = new WeakMap<Project, Map<string, MountViewResult>>();
+const availability = new WeakMap<Project, PresentationAvailability>();
+
+/**
+ * The mount's view while carrying a rider toward `facing`: its Walk while moving, Idle while still, or its flight clips
+ * while flying, each turned to the nearest facing it has art for. Frames keep the character's own pixel size.
+ */
+export function characterMountView(
+	mount: MountCharacter,
+	facing: DirectionName,
+	motion: MountMotion
+): MountViewResult {
+	const key = stableStringify([mount.items, facing, motion]);
+	let cache = views.get(mount.project);
+	if (!cache) views.set(mount.project, (cache = new Map()));
+	const cached = cache.get(key);
+	if (cached) return cached;
+	const result = buildView(mount, facing, motion);
+	cache.set(key, result);
+	return result;
+}
+
+function buildView(
+	mount: MountCharacter,
+	facing: DirectionName,
+	{ moving, flying }: MountMotion
+): MountViewResult {
+	let assets = availability.get(mount.project);
+	if (!assets) availability.set(mount.project, (assets = buildPresentation(mount.project)));
+	const clips = mountClips(mount.project.manifest.rig.animations);
+	const air = flying ? clips.air : null;
+	const vector = directionInfo(facing)?.vector ?? { x: 0, y: 1 };
+	const p = resolveLive(assets, {
+		velocity: moving ? vector : { x: 0, y: 0 },
+		defaultDirection: facing,
+		clips: air ?? clips.ground,
+		items: mount.items
+	});
+	if (p.kind === 'unavailable' || !p.direction || !p.clip)
+		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
+	const timeline = p.sequence?.frames ?? [{ cell: p.cell, ms: 1000 }];
+	const saddle = saddleItem(mount.project, mount.items);
+	const bare = saddle ? { ...mount.items, [saddle.slot]: null } : null;
+	const frames: MountFrame[] = [];
+	const lift = air ? flightLift(assets.project.manifest.rig.cell.h) : 0;
+	let fallbackSeat: Point | null = null;
+	for (const { cell, ms } of timeline) {
+		const drawn = renderPresentation(assets, mount.items, p, cell);
+		if (!drawn.image) continue;
+		const without = bare && renderPresentation(assets, bare, p, cell).image;
+		const seat: Point | null =
+			(without && saddleSeat(addedPixels(drawn.image, without))) ??
+			backSeat(drawn.image) ??
+			fallbackSeat;
+		if (!seat) continue;
+		fallbackSeat = seat;
+		const { back, front } = splitFront(drawn.image, seat.y, frontRows(p.direction));
+		frames.push({
+			back,
+			front,
+			ground: { x: drawn.frame.x, y: drawn.frame.y + lift },
+			seat,
+			ms: Math.max(1, ms)
+		});
+	}
+	if (!frames.length)
+		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
+	const view: MountView = {
+		fixture: 'character',
+		direction: p.direction,
+		frames,
+		clip: p.clip,
+		lift
+	};
+	return { ok: true, view };
+}

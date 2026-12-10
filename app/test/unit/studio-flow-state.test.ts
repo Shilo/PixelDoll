@@ -2877,12 +2877,13 @@ test('a character that cannot open says why before the demo replaces it', async 
 	);
 });
 
-test('an unreadable character list is reported instead of showing only the demo silently', async () => {
+test('an unreadable character list is reported instead of showing only the demos silently', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	mocks.all.mockRejectedValue(new Error('storage unavailable'));
 	await s.refreshProjects(); // listing throws
-	expect(s.store.projects.map((p) => p.id)).toEqual([s.DEMO]);
+	// Only the bundled characters: the Adventurer and the Griffin it rides.
+	expect(s.store.projects.map((p) => p.id)).toEqual([s.DEMO, 'fixture:griffin']);
 	expect(s.ui.toast).toEqual(
 		message('state.couldNotReadYourSavedCharactersReason', { reason: 'storage unavailable' })
 	);

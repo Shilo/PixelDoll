@@ -6,6 +6,7 @@
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
 	import StageToasts from './StageToasts.svelte';
 	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
+	import { message } from '../../lib/message.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
 	import { followView } from '../../lib/compose/follow.ts';
@@ -68,7 +69,9 @@
 	import type { Img } from '../../lib/image/png.ts';
 	import { addMockupLayer } from '../variationMockup.svelte.ts';
 	import { splitMountedRider } from './mountLegs.ts';
-	import { activeRiderPose, legsKept } from './riderPose.ts';
+	import { activeRiderPose, legsKept, setFlying } from './riderPose.ts';
+	import { mountCanFly } from './characterMount.ts';
+	import { resolveMount } from './mountSource.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { setStowed, showMount } from '../mountPreview.ts';
@@ -643,7 +646,7 @@
 		if (jumpKeys.delete(e.code)) {
 			// The jump had this key: a focused button must not take its release as a click (Space).
 			e.preventDefault();
-			if (!jumpKeys.size) actions.releaseJump('key');
+			if (!jumpKeys.size) releaseJump('key');
 		}
 		previewFacing();
 	}
@@ -654,9 +657,32 @@
 	const jumpKey = (k: string) =>
 		experience.mode !== 'preview' &&
 		(k === ' ' || (experience.mode === 'side' && (k === 'w' || k === 'arrowup')));
+	/** Whether the shown mount is a character that can fly: its flight state, else null. */
+	const flier = $derived.by(() => {
+		const project = view.project;
+		if (!mountVisible || !project) return null;
+		const source = resolveMount(project);
+		return source.kind === 'character' && mountCanFly(source.mount.project)
+			? experience.flying
+			: null;
+	});
+	const flightPresses = new Set<string>();
+	function releaseJump(source: 'key' | 'button' | 'stick') {
+		flightPresses.delete(source);
+		actions.releaseJump(source);
+	}
 	/** Jumps now and on every landing while the source (a jump key, the Jump button, the Move stick's lift) is held. */
 	function jump(source: 'key' | 'button' | 'stick') {
 		if (!playing()) return;
+		// Riding a mount that can fly, Jump takes off and lands instead (once per press).
+		if (flier !== null) {
+			if (flightPresses.has(source)) return;
+			flightPresses.add(source);
+			if (!setFlying(!experience.flying))
+				toast(message('settings.mountNotSaved'), { tone: 'warning' });
+			playAudioCue('press');
+			return;
+		}
 		actions.holdJump(source);
 		if (source !== 'key') playAudioCue('press');
 	}
@@ -666,7 +692,7 @@
 		if (next.lifted !== liftJumping) {
 			liftJumping = next.lifted;
 			if (next.lifted) jump('stick');
-			else actions.releaseJump('stick');
+			else releaseJump('stick');
 		}
 		stick = next;
 	}
@@ -2227,7 +2253,7 @@
 		shifts.clear();
 		jumpKeys.clear();
 		actions.release('key');
-		actions.releaseJump('key');
+		releaseJump('key');
 	}}
 	onpointerdown={down}
 	oncontextmenu={openActorMenu}
@@ -2284,7 +2310,8 @@
 			onattackrelease={() => actions.release('button')}
 			onstick={attackStick}
 			onjump={() => jump('button')}
-			onjumprelease={() => actions.releaseJump('button')}
+			onjumprelease={() => releaseJump('button')}
+			{flier}
 			onsprint={() => {
 				sprintOn = !sprintOn;
 				playAudioCue('press');

@@ -3,6 +3,7 @@
 // another's data. Each engine's own README.txt keeps the full guide.
 import type { Engine, Manifest } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
+import { MOUNT_PAIR_FILE } from './mount-pair.ts';
 
 const AGENTS = `# PixelDoll paper-doll export
 
@@ -431,6 +432,10 @@ export function packageReadme(
 			);
 		if (files.some(({ name }) => /\.(lower|upper)\.png$/.test(name)))
 			contents.push('.lower.png and .upper.png are precut action fragments for the runtime.');
+		if (files.some(({ name }) => name === MOUNT_PAIR_FILE))
+			contents.push(
+				`${MOUNT_PAIR_FILE} seats this character on the character it rides, which exports separately. Per facing and mode it names both clips; draw the mount at the ground point plus mount.offset, then this character with its pivot at each frame's rider offset, then the mount's rows from frontFromY down again over it.`
+			);
 		if (has('outfits/'))
 			contents.push(
 				'outfits/ holds flattened outfit grids. Their size and pivot are export.bakedCell and export.bakedPivot, and their rows match layers/.'

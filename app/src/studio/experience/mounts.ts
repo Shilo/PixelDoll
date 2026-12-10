@@ -28,9 +28,13 @@ export interface MountFrame {
 	ms: number;
 }
 export interface MountView {
-	fixture: MountId;
+	/** The test fixture, or `character` for a linked character (characterMount.ts). */
+	fixture: MountId | 'character';
 	direction: DirectionName;
 	frames: MountFrame[];
+	/** A linked character's clip and how far it rises off the ground while flying, for its export (mountExport.ts). */
+	clip?: string;
+	lift?: number;
 }
 export type MountViewResult =
 	{ ok: true; view: MountView } | { ok: false; reason: string; missingView: boolean };

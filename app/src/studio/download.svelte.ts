@@ -21,6 +21,7 @@ import { errorTranslation, message, type Message } from '../lib/message.ts';
 import type { DownloadAction, DownloadStep } from '../lib/report/report.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import { exportPlayRoles } from './experience/liveViews.ts';
+import { exportMountPair } from './mountExportPair.ts';
 import { exportActionLayering } from './exportLayering.ts';
 
 /** The saved record's rig data, so the ZIP imports back as an editable character (the demo has none). `build` names the app
@@ -177,6 +178,7 @@ async function zipOf(
 		projectData: editableData(record),
 		readFrameArtwork: record && readStoredImage,
 		roles: exportPlayRoles(id, project),
+		mount: await exportMountPair(id, project, look.items),
 		rpgWalk: zipOptions?.rpgMakerWalk,
 		actionLayering: exportActionLayering(
 			id,

@@ -20,6 +20,7 @@ const s = vi.hoisted(() => ({
 	ui: { theme: 'dark', anim: 'walk', dir: 'south', frame: 0, playing: true, all: true },
 	doc: { id: 'rig-a' },
 	store: { project: null as unknown },
+	saveMountLink: vi.fn(async () => {}),
 	experience: {
 		screen: 'studio',
 		mode: 'preview',
@@ -94,6 +95,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	ui: s.ui,
 	isDemo: () => false,
 	refreshShared: vi.fn(),
+	saveMountLink: s.saveMountLink,
 	setTheme: s.setTheme,
 	showFrame: s.showFrame
 }));
@@ -183,7 +185,11 @@ vi.mock('../../src/studio/experience/riderPose.ts', () => ({
 	],
 	setMountLegs: () => true,
 	setRidingPose: s.setRidingPose,
-	setShowMount: () => true
+	setShowMount: () => true,
+	setFlying: () => true
+}));
+vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
+	mountChoices: () => [{ id: 'rig-horse', name: 'Horse' }]
 }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
@@ -538,14 +544,26 @@ const project = {
 	manifest: { rig: { animations: [{ id: 'walk' }, { id: 'sit' }] } }
 } as never;
 
-test('set_play_role sets the Riding pose and layering, and reads them with no change', () => {
-	expect(() => setPlayRole('rig-a', project, { role: 'walk' })).toThrow('together');
-	expect(() => setPlayRole('rig-a', project, { ridingPose: 'jump' })).toThrow('No Riding pose');
-	expect(() => setPlayRole('rig-a', project, { ridingPose: 'walk' })).toThrow('north');
-	const read = setPlayRole('rig-a', project, {});
-	expect(read).toMatchObject({ ridingPoseChoices: ['sit'], walkWhileAttacking: true, waist: 0 });
+test('set_play_role sets the Riding pose, layering and mount, and reads them with no change', async () => {
+	await expect(setPlayRole('rig-a', project, { role: 'walk' })).rejects.toThrow('together');
+	await expect(setPlayRole('rig-a', project, { ridingPose: 'jump' })).rejects.toThrow(
+		'No Riding pose'
+	);
+	await expect(setPlayRole('rig-a', project, { ridingPose: 'walk' })).rejects.toThrow('north');
+	await expect(setPlayRole('rig-a', project, { mount: 'rig-gone' })).rejects.toThrow(
+		'list_characters'
+	);
+	const read = await setPlayRole('rig-a', project, {});
+	expect(read).toMatchObject({
+		ridingPoseChoices: ['sit'],
+		walkWhileAttacking: true,
+		waist: 0,
+		mount: null
+	});
 	expect(s.setRidingPose).not.toHaveBeenCalled();
-	setPlayRole('rig-a', project, { ridingPose: 'sit', waist: -2 });
+	expect(s.saveMountLink).not.toHaveBeenCalled();
+	await setPlayRole('rig-a', project, { ridingPose: 'sit', waist: -2, mount: 'rig-horse' });
+	expect(s.saveMountLink).toHaveBeenCalledWith('rig-a', { character: 'rig-horse' });
 	expect(s.setRidingPose).toHaveBeenCalledWith('rig-a', 'sit');
 	expect(s.chooseLiveLayering).toHaveBeenCalledWith('rig-a', { on: true, waist: -2 });
 	expect(

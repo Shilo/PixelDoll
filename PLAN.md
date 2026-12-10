@@ -225,6 +225,11 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
   README.md and docs/architecture.md. Rationale and limits: docs/research/2026-11-22-storage-sync/README.md.
 - D35 (2026-12-07, user): supersedes D8. The allowed-model list only guided setting up the core pipeline; any PixelLab
   endpoint may now be called, checked against docs/research/pixellab/ first. Paid-call rules (consent, no auto-resend) still apply.
+- D36 (2026-12-09, user-requested): a character can ride another saved character as its mount (rig.mount), including
+  itself; mounts never carry their own mount, so self-links and cycles are safe. This overrides the 2026-11-29 mount
+  research that recommended deferring and rejecting self-links. One link per rider with a picker, the test saddle stays
+  the default, flight is a pair mode chosen by fly/hover clip names, and exports write placement data (mount.json) next
+  to separately exported characters rather than runtime pair playback. See docs/architecture/mount-seating.md#character-mounts.
 
 ## Progressive equipment generation (2026-11-03)
 

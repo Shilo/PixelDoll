@@ -71,6 +71,7 @@ import { SHEET_LAYOUT, type Engine } from '../lib/store/manifest.ts';
 import { editableData } from './download.svelte.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { characterZipId, exportSource } from './download.svelte.ts';
+import { exportMountPair } from './mountExportPair.ts';
 import { exportActionLayering } from './exportLayering.ts';
 import {
 	currentLiveLayering,
@@ -308,7 +309,8 @@ async function snapshot(id: string, savedOnly = false) {
 		look,
 		projectData: editableData(record),
 		actionLayering: exportActionLayering(id, manifest.rig.animations, true),
-		roles: exportPlayRoles(id, copy)
+		roles: exportPlayRoles(id, copy),
+		mount: await exportMountPair(id, copy, look.items)
 	};
 }
 type Snapshot = NonNullable<Awaited<ReturnType<typeof snapshot>>>;
@@ -333,7 +335,8 @@ const fingerprint = (
 			input.look,
 			savedOnly ? input.projectData : input.projectData?.bodyFitting,
 			input.actionLayering,
-			input.roles
+			input.roles,
+			input.mount
 		])
 	);
 
@@ -439,6 +442,7 @@ async function buildFiles(
 				? input.actionLayering
 				: undefined,
 		roles: input.roles,
+		mount: input.mount,
 		exportedAt,
 		filesOnly: true,
 		layout: 'folder'

@@ -509,3 +509,9 @@ regression in Edge, including emulated phone and tablet layouts; no physical-dev
 - A full local end-to-end run at default parallelism can occasionally time out while the app is still starting (20 s),
   most recently in "standing-first items quote only standing…"; the same test passes when run alone (2026-11-11). Board
   card "Stop end-to-end startup timeouts under full parallel load".
+
+- Character mounts (D36) split occlusion by rows: facing the viewer, everything of the mount below the seat draws over
+  the rider, and in other facings the whole mount is behind it. A near wing or a raised neck that should cover part of
+  the rider in a side view does not. Engines receive placement data only (mount.json); leg hiding and pair playback
+  are theirs to implement. The mount turns to its nearest facing with art, so give it the rider's facings (mirror West
+  from East in Directions). Verified in Edge on the bundled Adventurer and Griffin only.

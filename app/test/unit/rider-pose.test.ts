@@ -10,6 +10,7 @@ import {
 	setMountLegs,
 	setRidingPose,
 	setShowMount,
+	setFlying,
 	setStowedPreference,
 	syncRiderPose
 } from '../../src/studio/experience/riderPose.ts';
@@ -121,6 +122,7 @@ describe('rider pose', () => {
 		});
 		expect(setShowMount(true)).toBe(true);
 		setMountLegs('both');
+		setFlying(true);
 		setRidingPose('a', 'riding');
 		setRidingPose('b', 'half');
 		setRidingPose('b', '');
@@ -131,12 +133,19 @@ describe('rider pose', () => {
 			show: true,
 			legs: 'both',
 			poses: { a: 'riding' },
-			stowed: true
+			stowed: true,
+			flying: true
 		});
 		expect(mountAtDefaults('a')).toBe(false);
 		resetMount(null);
 		expect(mountAtDefaults('a')).toBe(true);
-		expect(readMountPreferences()).toEqual({ show: false, legs: 'far', poses: {}, stowed: true });
+		expect(readMountPreferences()).toEqual({
+			show: false,
+			legs: 'far',
+			poses: {},
+			stowed: true,
+			flying: false
+		});
 		setStowedPreference(false);
 		expect(experience.stowed).toBe(false);
 		// Unreadable or tampered data falls back to the defaults field by field.
@@ -148,10 +157,17 @@ describe('rider pose', () => {
 			show: false,
 			legs: 'far',
 			poses: { c: 'riding' },
-			stowed: false
+			stowed: false,
+			flying: false
 		});
 		store.set('pixeldoll.mount', 'not json');
-		expect(readMountPreferences()).toEqual({ show: false, legs: 'far', poses: {}, stowed: false });
+		expect(readMountPreferences()).toEqual({
+			show: false,
+			legs: 'far',
+			poses: {},
+			stowed: false,
+			flying: false
+		});
 		// Another tab's pose survives this tab's change, and removing a State forgets only its own pose.
 		setRidingPose('a', 'riding');
 		store.set(

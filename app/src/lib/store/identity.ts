@@ -232,6 +232,8 @@ export function retainMoveChoices(next: Rig, current: Rig): void {
 	retainPlaybackChoices(next, current);
 	if (current.mountSeatOffsets) next.mountSeatOffsets = structuredClone(current.mountSeatOffsets);
 	else delete next.mountSeatOffsets;
+	if (current.mount) next.mount = structuredClone(current.mount);
+	else delete next.mount;
 	const added: RigAnimation[] = [];
 	for (const move of next.animations) {
 		const saved = current.animations.find((entry) => entry.id === move.id);

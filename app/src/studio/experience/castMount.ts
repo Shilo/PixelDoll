@@ -10,6 +10,7 @@ import { characterFacts } from '../model.ts';
 import { characterBodySize, previewBounds, standingFrame } from './bounds.ts';
 import { splitMountedRider } from './mountLegs.ts';
 import { mountPlacement } from './mountPlacement.ts';
+import { mountLoads } from './mountSource.ts';
 import { mountedLayers, placeRider, type MountView } from './mounts.ts';
 import {
 	advancePlayback,
@@ -29,13 +30,14 @@ import {
 	type CastVariant
 } from './thumbnails.svelte.ts';
 
-/** The settings a character's cast still is drawn with beyond the plain still: the mount's while it shows, and Stow; ''
- *  while neither is on. */
+/** The settings a character's cast still is drawn with beyond the plain still: the mount's while it shows (with linked
+ *  mounts' loads), and Stow; '' while neither is on. */
 export function castKey(id: string) {
 	const mount = experience.testMount && [
 		experience.mountLegs,
 		experience.ridingPoses[id] ?? '',
-		experience.liveRoles[id]?.idle ?? ''
+		experience.liveRoles[id]?.idle ?? '',
+		mountLoads()
 	];
 	return mount || experience.stowed ? JSON.stringify([mount, experience.stowed]) : '';
 }
