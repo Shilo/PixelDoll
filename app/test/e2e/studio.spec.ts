@@ -13808,6 +13808,97 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	expect(posts).toEqual([]);
 });
 
+const seedMoveReview = (page: Page, seed: number, native = false) =>
+	page.evaluate(
+		async ({ seed, native }) => {
+			const statePath = '/src/studio/state.svelte.ts';
+			const dbPath = '/src/lib/store/db.ts';
+			const replacePath = '/src/studio/replaceMove.ts';
+			const s = await import(statePath);
+			const db = await import(dbPath);
+			const { moveCandidateInput } = await import(replacePath);
+			const rec = await db.get('projects', s.doc.id);
+			const rig = rec.manifest.rig;
+			const base = rec.manifest.items.find((item: { id: string }) => item.id === rig.baseItem);
+			const animation = rig.animations.find((move: { id: string }) => move.id === 'walk');
+			animation.frames[0].ms = 137;
+			const cells = { ...base.layers[0].cells.walk };
+			delete cells.west;
+			const reviewed = structuredClone(animation);
+			if (native)
+				reviewed.sources = {
+					east: {
+						...reviewed.sources?.east,
+						route: 'pixminimax',
+						motion: 'template-action:pixminimax:walk'
+					}
+				};
+			rec.moveReviews = {
+				walk: {
+					spec: {
+						id: 'walk',
+						action: 'walk',
+						seed,
+						replace: true,
+						reviewBeforePublish: true,
+						items: [],
+						animation: {
+							model: 'pixminimax',
+							loop: false,
+							...(native ? { templateAction: 'walk' } : { frameCount: 8 })
+						}
+					},
+					input: moveCandidateInput(rec, 'walk'),
+					dirs: ['east'],
+					animation: reviewed,
+					basePlayback: { loop: animation.loop, moveLoop: animation.moveLoop },
+					cells,
+					provenance: [],
+					provenanceStart: base.provenance.length,
+					anchors: {},
+					skeletons: {},
+					checks: {
+						'walk/east': { feetDrift: 4, paletteFit: 1, border: 0, fails: [], warnings: [] }
+					},
+					warnings: ['walk/east: silhouette bottom differs up to 4 px from standing reference'],
+					itemsBlocked: true
+				}
+			};
+			if (seed === 76) animation.loop = animation.moveLoop = true;
+			await db.put('projects', s.doc.id, rec);
+		},
+		{ seed, native }
+	);
+
+test('regenerating a PixelLab preset keeps the action and model', async ({ page }, info) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem(
+			'pixeldoll.tips',
+			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
+		);
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await openStudio(
+		page,
+		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+	);
+	await targetedRepairFixture(page, true);
+	await seedMoveReview(page, 78, true);
+	await reloadStudio(page);
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: /Walk Review move/ }).click();
+	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
+	await review.getByRole('button', { name: 'Regenerate…', exact: true }).click();
+	const replacement = page.getByRole('dialog', { name: /^Redraw / });
+	await expect(replacement.getByRole('combobox', { name: 'Action' })).toHaveValue('walk');
+	await expect(replacement.getByRole('textbox', { name: 'Describe the motion' })).toHaveCount(0);
+	const model = modelPicker(replacement);
+	if (!(await model.isVisible()))
+		await replacement.getByRole('button', { name: /^Advanced/ }).click();
+	await expect(model).toHaveAttribute('value', 'pixminimax');
+});
+
 test('move review gates item selection and shows live estimates without spending', async ({
 	page,
 	context
@@ -13836,53 +13927,12 @@ test('move review gates item selection and shows live estimates without spending
 		(await import(path)).ui.sheet = 'move';
 	});
 	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
+	await sheet.getByRole('combobox', { name: 'Action', exact: true }).selectOption('custom');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the motion', exact: true })
+		.fill('wave slowly');
 	await expect(sheet.getByRole('checkbox')).toHaveCount(0);
 	await expect(sheet.getByRole('button', { name: /^Generate / })).toBeEnabled();
-	const seedReview = (seed: number) =>
-		page.evaluate(async (seed) => {
-			const statePath = '/src/studio/state.svelte.ts';
-			const dbPath = '/src/lib/store/db.ts';
-			const replacePath = '/src/studio/replaceMove.ts';
-			const s = await import(statePath);
-			const db = await import(dbPath);
-			const { moveCandidateInput } = await import(replacePath);
-			const rec = await db.get('projects', s.doc.id);
-			const rig = rec.manifest.rig;
-			const base = rec.manifest.items.find((item: { id: string }) => item.id === rig.baseItem);
-			const animation = rig.animations.find((move: { id: string }) => move.id === 'walk');
-			animation.frames[0].ms = 137;
-			const cells = { ...base.layers[0].cells.walk };
-			delete cells.west;
-			rec.moveReviews = {
-				walk: {
-					spec: {
-						id: 'walk',
-						action: 'walk',
-						seed,
-						replace: true,
-						reviewBeforePublish: true,
-						items: [],
-						animation: { model: 'pixminimax', frameCount: 8, loop: false }
-					},
-					input: moveCandidateInput(rec, 'walk'),
-					dirs: ['east'],
-					animation: structuredClone(animation),
-					basePlayback: { loop: animation.loop, moveLoop: animation.moveLoop },
-					cells,
-					provenance: [],
-					provenanceStart: base.provenance.length,
-					anchors: {},
-					skeletons: {},
-					checks: {
-						'walk/east': { feetDrift: 4, paletteFit: 1, border: 0, fails: [], warnings: [] }
-					},
-					warnings: ['walk/east: silhouette bottom differs up to 4 px from standing reference'],
-					itemsBlocked: true
-				}
-			};
-			if (seed === 76) animation.loop = animation.moveLoop = true;
-			await db.put('projects', s.doc.id, rec);
-		}, seed);
 	const savedPlayback = () =>
 		page.evaluate(async () => {
 			const statePath = '/src/studio/state.svelte.ts';
@@ -13895,7 +13945,7 @@ test('move review gates item selection and shows live estimates without spending
 			);
 			return { loop, moveLoop, firstMs: frames[0].ms };
 		});
-	await seedReview(75);
+	await seedMoveReview(page, 75);
 	await reloadStudio(page);
 	// A finished move waiting for its review stays in Activity and opens from there.
 	await page.evaluate(async () => {
@@ -14112,7 +14162,7 @@ test('move review gates item selection and shows live estimates without spending
 	await expect(picker).not.toBeVisible();
 	await expect(page.getByRole('button', { name: /Walk Review move/ })).toHaveCount(0);
 	expect(posts).toEqual([]);
-	await seedReview(76);
+	await seedMoveReview(page, 76);
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
@@ -14134,7 +14184,7 @@ test('move review gates item selection and shows live estimates without spending
 		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
 		.getByRole('button', { name: 'Close', exact: true })
 		.click();
-	await seedReview(77);
+	await seedMoveReview(page, 77);
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	const walkReview = page.getByRole('button', { name: /Walk Review move/ });

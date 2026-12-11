@@ -30,12 +30,14 @@
 	import { pendingClipItems } from './savedClipItemGeneration.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import {
+		builtInMotion,
 		moveAnimationModel,
 		moveFrames,
 		moveTemplate,
 		nativeMoveTemplate
 	} from './movePricing.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+	import { moveActions, savedMoveAction } from './moveActions.ts';
 	import { moveTemplatePrompt } from './moveAnimationOptions.ts';
 	import {
 		moveCandidateHasStructuralFailure,
@@ -202,7 +204,17 @@
 	function regenerate(skeletonRetry?: typeof skeletonOffer) {
 		if (!candidate || blocked) return;
 		const { spec } = candidate;
-		const animation = skeletonRetry?.review.animation;
+		const retry = skeletonRetry?.review;
+		const animation = retry?.animation;
+		const preset =
+			!retry && builtInMotion(spec)
+				? savedMoveAction(
+						moveActions(
+							spec.animation?.skeletonPreset?.body ?? manifest?.rig.template ?? 'mannequin'
+						),
+						candidate.animation
+					)
+				: undefined;
 		const saved = manifest?.rig.animations.find((move) => move.id === id);
 		const picked = (reference: ImageReference, kind: 'startFrame' | 'endFrame') => ({
 			...reference,
@@ -212,6 +224,8 @@
 		formDrafts.move = {
 			projectId,
 			reopen: true,
+			picker: preset?.id ?? 'custom',
+			modelChoice: moveAnimationModel(retry ?? spec),
 			regeneration: { id, seed: spec.seed, activityScope: spec.activityScope },
 			skeletonRetry,
 			action: spec.replace ? id : (spec.action ?? ''),

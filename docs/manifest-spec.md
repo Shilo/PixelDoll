@@ -150,7 +150,8 @@ export interface ClipSource {
   reference: Sha256; // alignment reference and first_frame unless a custom start was supplied (normally rig.rest[dir].image)
   referenceKeypoints?: Keypoint[]; // pins the exact non-Standing source; its PNG travels in editable ZIPs
   keypoints?: Keypoint[][]; // [cell][18]: requested sequence, or measured sequence on frozen imported art
-  motion?: string; // "managed-skeleton-v3:walking-8-frames" | "authored:slash" | "estimated"
+  motion?: string; // e.g. "managed-skeleton-v3:walking-8-frames", "managed-template:bark",
+                   // "template-action:pixminimax:walk", "authored:slash", or "estimated"
   measured?: Keypoint[][]; // [cell][18]: re-estimated on the frozen frames (anchors, QA)
   provenance: number[]; // indexes into the base item's provenance
 }

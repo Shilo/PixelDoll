@@ -408,7 +408,6 @@
 	});
 	// Ids allow only a-z, 0-9, - and _ (rig.ts): a description in another script gets the first free "move-N".
 	const freeMoveId = () => {
-		if (draftRegeneration && text.trim() === draft?.text?.trim()) return draftRegeneration.id;
 		let n = 1;
 		while (
 			have.has(`move-${n}`) ||
@@ -420,7 +419,14 @@
 		return `move-${n}`;
 	};
 	const id = $derived.by(() => {
-		if (replacing || draft?.skeletonRetry) return action;
+		if (replacing) return action;
+		if (
+			draftRegeneration &&
+			draft &&
+			(draft.skeletonRetry ||
+				(picker === draft.picker && (preset || text.trim() === draft.text.trim())))
+		)
+			return draftRegeneration.id;
 		if (preset) return preset.id;
 		if (!text.trim()) return '';
 		const name = clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(
@@ -436,7 +442,9 @@
 	);
 	let selectedDirs = $state<DirectionName[]>(draft?.dirs ?? untrack(() => [...availableDirs]));
 	const targetDirs = $derived(
-		replacing ? availableDirs.filter((d) => selectedDirs.includes(d)) : availableDirs
+		replacing || draftRegeneration?.id === id
+			? availableDirs.filter((d) => selectedDirs.includes(d))
+			: availableDirs
 	);
 	const standingInputs = $derived(
 		rec && recFor === doc.id ? moveStandingInputs(rec, {}, targetDirs) : undefined
@@ -755,6 +763,9 @@
 			: undefined;
 	}
 	const motionAccess = $derived(accessFor(managedId));
+	const accessError = $derived(
+		motionAccess?.cause ?? (ownStart ? motionAccess?.access?.templateError : undefined)
+	);
 	const templateFits = (access: ManagedMoveAccess | undefined, native = false) =>
 		access?.source === 'managed' &&
 		(!native || !!access.templateCell) &&
@@ -803,7 +814,15 @@
 				: managed && app.key && !app.keyRejected
 					? access?.source
 					: ('standalone' as const),
-			action: preset ? (preset.authored ? preset.id : undefined) : describing ? undefined : action,
+			action: draft?.skeletonRetry
+				? draft.skeletonRetry.review.action
+				: preset
+					? preset.authored
+						? preset.id
+						: undefined
+					: describing
+						? undefined
+						: action,
 			text: preset?.prompt ?? text.trim(),
 			frames: baseFrames,
 			replace: replacing,
@@ -957,7 +976,7 @@
 						...motion,
 						items: [],
 						seed: 0,
-						...(replacing ? { dirs: [...targetDirs] } : {})
+						...(replacing || regeneration ? { dirs: [...targetDirs] } : {})
 					},
 					checkedUploads?.input === uploadedStarts ? checkedUploads.images : undefined
 				)
@@ -1590,7 +1609,8 @@
 			approvedStartChecks: startChecks,
 			approvedStartImages: moveStartImages(m, motion, targetDirs),
 			approvedStandingInputs: motion.startFrom ? undefined : standingInputs,
-			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
+			...(replacing || regeneration ? { dirs: [...targetDirs] } : {}),
+			...(!replacing ? { approvedDirs: [...targetDirs] } : {}),
 			...(preflight.length ? { acceptedWarnings: preflight.map((warning) => warning.id) } : {})
 		};
 		// Fitting Standing can change an automatic preset's frame count. A resumed request keeps the quoted count.
@@ -3335,10 +3355,10 @@
 						{/if}
 					</div>
 
-					{#if motionAccess?.error}
-						<p class="bu-notice" data-size="compact" data-tone="warning">
-							<CircleAlert size={14} />{motionAccess.error}<ReportButton
-								error={motionAccess.cause}
+					{#if accessError}
+						<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+							<CircleAlert size={14} />{displayError(accessError)}<ReportButton
+								error={accessError}
 								tone="warning"
 							/>
 						</p>
@@ -3355,7 +3375,12 @@
 							data-tone="warning"
 						>
 							<CircleAlert size={14} />{displayError(reservedMove(id, replacing))}
-						</p>{:else if motionIssue}<p class="bu-notice" data-size="compact" data-tone="warning">
+						</p>{:else if motionIssue && !(accessError && motionIssue === displayError(accessError))}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
+						>
 							<CircleAlert size={14} />{displayError(motionIssue)}
 						</p>{:else if uploadIssue}<p
 							class="bu-notice"
