@@ -66,7 +66,8 @@
 		cancelWaitingForTab,
 		undo,
 		redo,
-		stepPreviewFrame
+		stepPreviewFrame,
+		leaveCreation
 	} from './state.svelte.ts';
 	import { lazy } from '../lib/lazy.ts';
 	import { loadExportBuild } from './download.svelte.ts';
@@ -96,7 +97,9 @@
 		move: () => import('./MoveSheet.svelte'),
 		moveReview: () => import('./MoveReviewSheet.svelte'),
 		itemGeneration: () => import('./ItemGenerationSheet.svelte'),
-		stateCapture: () => import('./StateCaptureSheet.svelte'),
+		importStates: () => import('./ImportStatesSheet.svelte'),
+		// The New state creation screen's panel (Experience.svelte), not a sheet.
+		newState: () => import('./creation/NewState.svelte'),
 		stateReview: () => import('./StateReviewSheet.svelte'),
 		appearance: () => import('./AppearanceSheet.svelte'),
 		releaseNews: () => import('./ReleaseNewsSheet.svelte'),
@@ -266,7 +269,8 @@
 		return () => clearTimeout(t);
 	});
 
-	type ViewEntry = { studio: boolean; sheet: boolean };
+	/** History levels: the Studio over Characters, a creation screen over the Studio, a sheet on top. */
+	type ViewEntry = { studio: boolean; creation?: boolean; sheet: boolean };
 	// History belongs to the tab and survives a reload. The character ID is a hint until the library can open it.
 	const savedView = workspaceCopy ? null : history.state;
 	const hasSavedView =
@@ -320,7 +324,8 @@
 
 	function syncViewHistory() {
 		if (restoringCharacter) return;
-		const studio = experience.screen === 'studio';
+		const studio = experience.screen !== 'characters';
+		const creation = experience.screen === 'creation';
 		const sheet = sheetOpen();
 		const imageEditor = !!unifiedEditorLaunch.intent;
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
@@ -342,18 +347,24 @@
 			history.replaceState(historyView(), '');
 		}
 		const leavingStudio = viewEntry.studio && !studio;
-		if (leavingStudio || (viewEntry.sheet && !sheet)) {
+		// A reload restores the Studio, so the creation entry it leaves behind is stepped back over too.
+		const leavingCreation = !!viewEntry.creation && !creation;
+		if (leavingStudio || leavingCreation || (viewEntry.sheet && !sheet)) {
 			returningToView = true;
 			expectAppTraversal();
-			history.go(-Number(leavingStudio) - Number(viewEntry.sheet));
+			history.go(-Number(leavingStudio) - Number(leavingCreation) - Number(viewEntry.sheet));
 			return;
 		}
 		if (studio && !viewEntry.studio) {
 			viewEntry = { studio: true, sheet: false };
 			history.pushState(historyView(), '');
 		}
+		if (creation && !viewEntry.creation) {
+			viewEntry = { studio: true, creation: true, sheet: false };
+			history.pushState(historyView(), '');
+		}
 		if (sheet && !viewEntry.sheet) {
-			viewEntry = { studio, sheet: true };
+			viewEntry = { studio, creation, sheet: true };
 			history.pushState(historyView(), '');
 		}
 		if (studio && !workspaceCopy && id !== history.state?.projectId)
@@ -382,7 +393,7 @@
 		// A tool (or Rename, Move to Trash) returns to the window it was opened from only while it, or that window, is open.
 		const returnsTo = {
 			details: ['details', 'adjustFrame', 'directions', 'cost', 'rename', 'delete'],
-			clip: ['clip', 'frames', 'move', 'stateCapture', 'itemGeneration', 'rename']
+			clip: ['clip', 'frames', 'move', 'itemGeneration', 'rename']
 		} as const;
 		if (ui.returnTo && !(returnsTo[ui.returnTo] as readonly string[]).includes(sheet ?? ''))
 			ui.returnTo = null;
@@ -453,10 +464,13 @@
 			if (wasSheet && !viewEntry.sheet && sheetOpen()) backThroughSheet();
 			if (!sheetOpen()) {
 				if (!viewEntry.studio) characters();
+				// Back from a creation screen takes the same exit as its Back button.
+				else if (experience.screen === 'creation' && !viewEntry.creation) leaveCreation();
 				// Back from a sheet stays on the open character: the entry below may predate a switch made in the sheet.
 				else if (!wasSheet && entry.projectId && (entry.projectId !== doc.id || doc.error))
 					void restoreCharacter(entry.projectId);
-				else experience.screen = 'studio';
+				// A creation screen cannot come back by Forward: its entry is stepped back over (syncViewHistory).
+				else if (experience.screen !== 'creation') experience.screen = 'studio';
 			}
 		}
 		syncViewHistory();
@@ -542,6 +556,8 @@
 			ui.settingsOverlay ||
 			ui.releaseOverlay ||
 			(ui.sheet && ui.sheet !== 'inspect') ||
+			// A creation screen has no Undo, Redo or Inspect.
+			experience.screen === 'creation' ||
 			t.closest('input, textarea, select, [contenteditable], .image-viewer')
 		)
 			return;
@@ -603,7 +619,7 @@
 			sheet={false}
 			onLoadError={() => {}}
 		/>{/if}
-	<Experience {restoringCharacter} />
+	<Experience {restoringCharacter} creationFlow={parts.newState} />
 	<TipsHost />
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
@@ -628,7 +644,7 @@
 	{#if ui.sheet === 'itemGeneration'}{#key ui.itemGeneration}<Lazy
 				load={parts.itemGeneration}
 			/>{/key}{/if}
-	{#if ui.sheet === 'stateCapture'}<Lazy load={parts.stateCapture} />{/if}
+	{#if ui.sheet === 'importStates'}<Lazy load={parts.importStates} />{/if}
 	{#if ui.sheet === 'stateReview'}{#key ui.stateReview}<Lazy load={parts.stateReview} />{/key}{/if}
 	{#if ui.sheet === 'appearance' && ui.appearance}<Lazy load={parts.appearance} />{/if}
 	{#if ui.sheet === 'rename'}<RenameSheet />{/if}

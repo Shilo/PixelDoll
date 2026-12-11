@@ -61,7 +61,8 @@
 		showStanding,
 		toast,
 		view,
-		matchStateColors
+		matchStateColors,
+		leaveCreation
 	} from '../state.svelte.ts';
 	import { stateColorDrift } from '../../lib/dress/stateColors.ts';
 	import {
@@ -94,11 +95,10 @@
 		PersonStanding,
 		TriangleAlert
 	} from '../icons.ts';
-	import {
-		displayDirection,
-		displayDirectionInSentence,
-		displayDirectionShort
-	} from '../displayDirection.ts';
+	import { displayDirection } from '../displayDirection.ts';
+	import FacingButtons from './FacingButtons.svelte';
+	import SourceBar from '../creation/SourceBar.svelte';
+	import Lazy from '../Lazy.svelte';
 	import { displayMove } from '../displayMove.ts';
 	import { playbackClips } from '../../lib/runtime/timeline.js';
 	import { pixelSize } from '../model.ts';
@@ -107,7 +107,15 @@
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
-	let { restoringCharacter }: { restoringCharacter: boolean } = $props();
+	let {
+		restoringCharacter,
+		creationFlow
+	}: {
+		restoringCharacter: boolean;
+		/** Loads the creation flow's panel (New state), out of the startup bundle. */
+		creationFlow: () => Promise<{ default: import('svelte').Component<{ compact: boolean }> }>;
+	} = $props();
+	const creating = $derived(experience.screen === 'creation');
 	let search = $state('');
 	let rows = $state<HTMLDivElement>();
 	let castDirection = $state(1);
@@ -328,7 +336,7 @@
 			worldArt(ui.theme),
 			{
 				x: stageLayout.feet.x,
-				y: stageLayout.feet.y - (experience.screen === 'studio' ? experience.lift : 0)
+				y: stageLayout.feet.y - (experience.screen !== 'characters' ? experience.lift : 0)
 			},
 			heroHeight
 		)
@@ -487,11 +495,20 @@
 	// The offline banner lives outside the scene: just above the playback bar on Customize, above Customize on a
 	// phone's cast list, else at the bottom left, clear of the caption, actions and toasts.
 	const bannerBottom = $derived(
-		experience.screen === 'studio'
-			? stageLayout.h - stageLayout.playbackTop + 8
-			: g.sheet
-				? g.edge + 56
-				: 12
+		creating && g.sheet
+			? g.h - g.sheetTop + 8
+			: experience.screen !== 'characters'
+				? stageLayout.h - stageLayout.playbackTop + 8
+				: g.sheet
+					? g.edge + 56
+					: 12
+	);
+	/** The source bar takes the playback bar's slot on side panels in windows over 600 px tall (spec: stage bar). */
+	const sourceBar = $derived(creating && !g.sheet && g.h > 600);
+	/** A short creation panel draws the compact receipt: one text row and the button. */
+	const compactCreation = $derived(
+		g.h <= 600 ||
+			(g.sheet ? (g.panelOnly ? g.h - g.headerBottom : g.sheetHeight) : g.h - g.railTop) < 420
 	);
 	$effect(() => {
 		const root = document.documentElement.style;
@@ -941,6 +958,7 @@
 		if (experience.mode !== 'preview' && (ui.tab === 'moves' || ui.tab === 'states'))
 			ui.tab = 'wardrobe';
 	});
+	let previousScreen = experience.screen;
 	$effect(() => {
 		const screen = experience.screen;
 		if (screen === 'characters') {
@@ -948,8 +966,11 @@
 			previewContext = undefined;
 			hiddenScroll = undefined;
 		}
+		// A creation screen places focus itself, and returns it to its opener when it closes (CreationPanel).
+		const fromCreation = previousScreen === 'creation';
+		previousScreen = screen;
 		void tick().then(() => {
-			if (!ui.sheet)
+			if (!ui.sheet && screen !== 'creation' && !fromCreation)
 				(screen === 'characters'
 					? selection
 					: document.querySelector<HTMLElement>('.world-stage')
@@ -983,7 +1004,10 @@
 		}
 		// Backspace on ordinary controls stays native; the focused world owns Back.
 		if (e.key === 'Backspace') return;
-		if (experience.screen === 'studio') {
+		if (creating) {
+			leaveCreation();
+			e.preventDefault();
+		} else if (experience.screen === 'studio') {
 			characters();
 			e.preventDefault();
 		}
@@ -1007,8 +1031,9 @@
 	class:phone-layout={g.phone}
 	class:compact-playback={g.compactPlayback}
 	class:panel-only={g.panelOnly}
-	class:panel-left={experience.screen === 'studio' && !g.sheet && panelSettings.side === 'left'}
-	class:panel-open={experience.screen === 'studio' && panelShown}
+	class:panel-left={experience.screen !== 'characters' && !g.sheet && panelSettings.side === 'left'}
+	class:panel-open={creating || (experience.screen === 'studio' && panelShown)}
+	class:creation={creating}
 	style:--world-image="url('{background}')"
 	style={vars}
 >
@@ -1236,8 +1261,8 @@
 		<div class="experience-stage" inert={g.panelOnly}>
 			<WorldStage
 				place={stageLayout}
-				fitting={liveTryOn ? undefined : fitting}
-				tryOn={liveTryOn}
+				fitting={liveTryOn || creating ? undefined : fitting}
+				tryOn={creating ? undefined : liveTryOn}
 				emptySlot={activeEmptyItemSlot()}
 				{inputLayout}
 				{panelFit}
@@ -1254,7 +1279,12 @@
 				<ZoomControls zoom={previewZoom} onchange={changeZoom} />
 			</div>
 		{/if}
-		{#if experience.mode === 'preview' && m}
+		{#if sourceBar && m && experience.frozen}
+			<!-- The playback bar's slot, reporting its height, so the hero stands where Preview put it. -->
+			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
+				<SourceBar manifest={m} frozen={experience.frozen} cycle={g.cycleFacing} />
+			</div>
+		{:else if experience.mode === 'preview' && m && !creating}
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<div
 					class="playback-bar bu-floating"
@@ -1335,30 +1365,12 @@
 									: t('experience.still')}</span
 							>{/if}
 						<span class="playback-sep" aria-hidden="true"></span>
-						{#if g.cycleFacing}
-							<!-- Too narrow for a button per direction: one button steps through them, so the bar stays one row. -->
-							{@const dirs = m.rig.directions.map((d) => d.id)}
-							<button
-								class="bu-action facing-cycle"
-								data-trail="playback.nextDirection"
-								data-variant="direction"
-								aria-label={t('experience.facing', { direction: displayDirection(ui.dir) })}
-								title={t('experience.nextDirection', { direction: displayDirection(ui.dir) })}
-								onclick={() => (ui.dir = dirs[(dirs.indexOf(ui.dir) + 1) % dirs.length] ?? dirs[0])}
-								>{displayDirectionShort(ui.dir)}</button
-							>
-						{:else}
-							<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
-								{#each m.rig.directions as d (d.id)}<button
-										class="bu-action"
-										data-variant="direction"
-										aria-pressed={ui.dir === d.id}
-										data-trail="playback.direction"
-										aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
-										onclick={() => (ui.dir = d.id)}>{displayDirectionShort(d.id)}</button
-									>{/each}
-							</div>
-						{/if}
+						<FacingButtons
+							directions={m.rig.directions.map((d) => d.id)}
+							selected={ui.dir}
+							cycle={g.cycleFacing}
+							onface={(direction) => (ui.dir = direction)}
+						/>
 						<span class="playback-sep" aria-hidden="true"></span>
 						<button
 							class="bu-action playback-inspect"
@@ -1470,8 +1482,8 @@
 			id="customization-rail"
 			class="equipment-rail"
 			aria-label={t('experience.customization')}
-			hidden={!panelShown}
-			inert={!panelOpen}
+			hidden={!panelShown || creating}
+			inert={!panelOpen || creating}
 			bind:this={rail}
 		>
 			{#if g.sheet}<span
@@ -1515,8 +1527,20 @@
 			<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
 			<PhonePanel {wardrobeScroll} {mockupAvailable} {hideEquippedForTryOn} />
 		</aside>
+		{#if creating}
+			<!-- The Studio's panel box with a creation flow in it. It cannot close: no toggle, handle or swipe. The Studio's
+			     panel stays mounted (hidden) under it, so its tab and scroll are as they were on return. -->
+			<section class="equipment-rail creation-rail" aria-labelledby="creation-title">
+				<Lazy
+					load={creationFlow}
+					sheet={false}
+					onLoadError={leaveCreation}
+					compact={compactCreation}
+				/>
+			</section>
+		{/if}
 	{/if}
-	{#if doc.error && experience.screen !== 'studio'}
+	{#if doc.error && experience.screen === 'characters'}
 		<p class="experience-error" role="alert">{displayNestedMessage(doc.error)}</p>
 	{/if}
 </div>

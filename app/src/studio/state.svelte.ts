@@ -40,7 +40,12 @@ import { splitBase } from '../lib/dress/regions.ts';
 import { retainSlotDirections } from '../lib/items/slots.ts';
 import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/relocate.ts';
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
-import { experience, setPanelOpen } from './experience/state.svelte.ts';
+import {
+	closeCreation,
+	experience,
+	openCreation,
+	setPanelOpen
+} from './experience/state.svelte.ts';
 import {
 	deriveMaterials,
 	randomOutfit,
@@ -357,7 +362,7 @@ export type SheetId =
 	| 'move'
 	| 'moveReview'
 	| 'itemGeneration'
-	| 'stateCapture'
+	| 'importStates'
 	| 'stateReview'
 	| 'appearance'
 	| 'rename'
@@ -522,6 +527,8 @@ let afterConnect = $state.raw<{
 } | null>(null);
 let afterTakeOver: (() => void) | null = null;
 let handoffPanel: SheetId = null;
+// A New state waiting for the jobs: leaving its creation screen cancels the wait, as closing a sheet does.
+let handoffCreation = false;
 let waitingNotice: ReturnType<typeof setTimeout> | undefined;
 /** How long a click waits for an idle tab to hand over the jobs before Activity explains the wait: a handoff takes well
  *  under a second, so most clicks simply continue. */
@@ -831,6 +838,7 @@ const follower = (
 	if (queue.role !== 'follower') return false;
 	clearTimeout(waitingNotice);
 	handoffPanel = null;
+	handoffCreation = false;
 	afterTakeOver = waits ?? null;
 	ui.waitingForTab = !!waits;
 	queue.requestHandoff(!!waits);
@@ -849,6 +857,7 @@ export function withStateHandoff(run: () => void) {
 		)
 	) {
 		handoffPanel = ui.sheet;
+		handoffCreation = experience.screen === 'creation';
 		return;
 	}
 	run();
@@ -870,6 +879,7 @@ export function cancelWaitingForTab() {
 	clearTimeout(waitingNotice);
 	afterTakeOver = null;
 	handoffPanel = null;
+	handoffCreation = false;
 	ui.waitingForTab = false;
 	queue.requestHandoff(false);
 }
@@ -5309,7 +5319,8 @@ export async function importItems(
 	return { added, skipped, failed, notes };
 }
 
-/** Where an import starts: the New item, New move or New State sheet opens on its Import page, reading a dropped ZIP. */
+/** Where an import starts: the New item or New move sheet opens on its Import page, and Import states opens, reading a dropped
+ *  ZIP. */
 export type ImportKind = 'items' | 'moves' | 'states';
 let importOpening: { kind: ImportKind; projectId: string; files?: File[] } | undefined;
 export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.group) {
@@ -5318,12 +5329,25 @@ export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.grou
 	else if (kind === 'moves') {
 		ui.redrawMove = '';
 		ui.sheet = 'move';
-	} else {
-		ui.stateCaptureMove = '';
-		ui.sheet = 'stateCapture';
+	} else ui.sheet = 'importStates';
+}
+/** Opens New state for the open character, starting from `move` (else its last choice, else Standing). From the move's View
+ *  and edit window (`returnTo`), Back returns there. */
+export function openNewState(move = '', returnTo: 'clip' | null = null) {
+	ui.stateCaptureMove = move;
+	ui.sheet = null;
+	openCreation('state', doc.id, returnTo);
+}
+/** Back, Escape and browser Back from a creation screen: its input stays in formDrafts, and the window it was opened
+ *  from opens again. */
+export function leaveCreation() {
+	if (handoffCreation) cancelWaitingForTab();
+	if (closeCreation()?.returnTo === 'clip' && ui.clip) {
+		ui.returnTo = 'clip';
+		ui.sheet = 'clip';
 	}
 }
-/** The import a sheet of `kind` was opened for, or undefined. Every New item, New move and New State sheet takes it as it
+/** The import a sheet of `kind` was opened for, or undefined. Every New item, New move and Import states sheet takes it as it
  *  opens, so a request is used once and never resurfaces later, for another sheet or character. */
 export function takeImport(kind: ImportKind): { files?: File[] } | undefined {
 	const opening = importOpening;

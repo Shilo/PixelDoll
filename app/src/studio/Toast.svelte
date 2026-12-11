@@ -142,7 +142,7 @@
 				height: Math.min(viewportHeight * 0.45, sheetBox.bottom - 12 - sheetBox.top)
 			};
 		const g = experienceLayout(viewportWidth, viewportHeight),
-			studio = experience.screen === 'studio',
+			studio = experience.screen !== 'characters',
 			bottom = Math.min(
 				studio && g.sheet ? g.sheetTop - 12 : viewportHeight - 16,
 				studio && !g.panelOnly && experience.mode === 'preview' ? g.playbackTop - 12 : Infinity

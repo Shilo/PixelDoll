@@ -3468,6 +3468,27 @@
 		"concurrentEdit": "La source a changé. Rechargez-la pour voir ses images les plus récentes.",
 		"reload": "Recharger la source"
 	},
+	"creation": {
+		"forCharacter": "pour {name}",
+		"sections": "Sections",
+		"changed": "Modifié",
+		"pose": "Pose",
+		"change": "Changement",
+		"frame": "Image",
+		"sourceFrame": "{source}, image {frame}",
+		"keepPose": "Garder cette pose",
+		"keepValue": "Garder (gratuit)",
+		"editValue": "Modifier (payant)",
+		"free": "Gratuit",
+		"paid": "Payant",
+		"stateStarted": "Génération de {name}. Il apparaîtra dans États.",
+		"blockers": {
+			"describe": "Décrivez d’abord le changement",
+			"name": "Choisissez d’abord un autre nom",
+			"reloadSource": "Rechargez d’abord la source",
+			"frame": "Choisissez d’abord une image avec des vues enregistrées"
+		}
+	},
 	"moveRemoval": {
 		"unavailable": "Cette animation n’est plus disponible.",
 		"keepStanding": "Conservez les vues debout qui servent à créer des objets ou à les adapter à d’autres animations.",

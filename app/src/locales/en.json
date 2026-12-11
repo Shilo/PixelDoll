@@ -3468,6 +3468,27 @@
 		"concurrentEdit": "The source changed. Reload it to see its latest frames.",
 		"reload": "Reload source"
 	},
+	"creation": {
+		"forCharacter": "for {name}",
+		"sections": "Sections",
+		"changed": "Changed",
+		"pose": "Pose",
+		"change": "Change",
+		"frame": "Frame",
+		"sourceFrame": "{source}, frame {frame}",
+		"keepPose": "Keep this pose",
+		"keepValue": "Keep (free)",
+		"editValue": "Edit (paid)",
+		"free": "Free",
+		"paid": "Paid",
+		"stateStarted": "Generating {name}. It appears in States.",
+		"blockers": {
+			"describe": "Describe the change first",
+			"name": "Choose another name first",
+			"reloadSource": "Reload the source first",
+			"frame": "Choose a frame with saved views first"
+		}
+	},
 	"moveRemoval": {
 		"unavailable": "This move is no longer available.",
 		"keepStanding": "Keep the standing views used to create and extend items.",

@@ -4,13 +4,28 @@ import { resolveZoom, type SceneCamera } from './zoom.ts';
 import type { MountLegMode } from './mountLegs.ts';
 import { readMountPreferences } from './mountStorage.ts';
 import { livePreferences } from './liveSettings.ts';
-import { layout } from './geometry.ts';
+import { layout, type Screen } from './geometry.ts';
+import type { DirectionName } from '../../lib/rig/rig.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
+/** The creation flows shown as a creation screen in the Studio's shell. */
+export type CreationFlow = 'state';
+/** A stage frozen on one frame of a clip and one facing, shown instead of the Studio's playback (ui.anim, ui.dir, ui.frame,
+ *  ui.playing), which it never writes. */
+export interface FrozenFrame {
+	clip: string;
+	/** Index into the clip's frames. */
+	frame: number;
+	direction: DirectionName;
+}
 const saved = readMountPreferences();
 const liveSaved = livePreferences.read();
 export const experience = $state({
-	screen: 'characters' as 'characters' | 'studio',
+	screen: 'characters' as Screen,
+	/** The open creation screen: its flow, its character and the window its Back returns to. */
+	creation: null as { flow: CreationFlow; projectId: string; returnTo: 'clip' | null } | null,
+	/** A creation screen's presentation override: the stage reads it before the Studio's playback state. */
+	frozen: null as FrozenFrame | null,
 	mode: 'preview' as WorldMode,
 	previewPanelOpen: true,
 	/** A separate visibility choice for one compact touch visit. Null shares Preview's visibility. */
@@ -57,11 +72,32 @@ export function sharedZoom(screen: 'characters' | 'studio', fit: number) {
 	);
 }
 export function customize() {
+	closeCreation();
 	experience.screen = 'studio';
 	experience.mode = 'preview';
 }
 export function characters() {
+	closeCreation();
 	experience.screen = 'characters';
+}
+/** Shows a creation screen in the Studio's shell, on Preview's stage. */
+export function openCreation(
+	flow: CreationFlow,
+	projectId: string,
+	returnTo: 'clip' | null = null
+) {
+	experience.creation = { flow, projectId, returnTo };
+	experience.screen = 'creation';
+	// Creation screens stand on Preview's stage.
+	experience.mode = 'preview';
+}
+/** Ends the creation screen (to the Studio, unless the caller moves elsewhere) and returns what it was. */
+export function closeCreation() {
+	const creation = experience.creation;
+	experience.creation = null;
+	experience.frozen = null;
+	if (experience.screen === 'creation') experience.screen = 'studio';
+	return creation;
 }
 export function setMode(mode: WorldMode) {
 	if (mode !== 'preview') cancelStartupUpdate();

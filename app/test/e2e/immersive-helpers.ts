@@ -223,3 +223,7 @@ export async function openAccount(page: Page) {
 		})
 		.click();
 }
+
+/** A creation screen's panel (New state): a region named by the flow's title in the top bar. */
+export const creationPanel = (page: Page, title = 'New state') =>
+	page.getByRole('region', { name: title, exact: true });

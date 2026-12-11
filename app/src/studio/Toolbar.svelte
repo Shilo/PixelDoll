@@ -1,13 +1,19 @@
 <script lang="ts">
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { formatNumber, t } from 'whisper-i18n/svelte';
+	import { formatNumber, t, type WhisperKey } from 'whisper-i18n/svelte';
+	import { displayMove } from './displayMove.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
 	import { tick } from 'svelte';
 	import { contextMenu } from '../lib/input/contextMenu.ts';
-	import { experience, characters, type WorldMode } from './experience/state.svelte.ts';
+	import {
+		experience,
+		characters,
+		type CreationFlow,
+		type WorldMode
+	} from './experience/state.svelte.ts';
 	import type { PanelSide } from './experience/panelSettings.svelte.ts';
 	import CharacterThumb from './experience/CharacterThumb.svelte';
 	import SharePopover from './SharePopover.svelte';
@@ -32,7 +38,8 @@
 		redo,
 		refreshProjects,
 		characterName,
-		isDemo
+		isDemo,
+		leaveCreation
 	} from './state.svelte.ts';
 	import {
 		ChevronDown,
@@ -89,6 +96,17 @@
 
 	const m = $derived(store.project?.manifest);
 	const facts = $derived(m && characterFacts(m));
+	const CREATION_TITLES = { state: 'moves.addState' } as const satisfies Record<
+		CreationFlow,
+		WhisperKey
+	>;
+	const creationFlow = $derived(experience.creation?.flow ?? 'state');
+	// Back names where it returns: the move's View and edit window it was opened from, else the character's Studio.
+	const creationReturn = $derived(
+		experience.creation?.returnTo === 'clip'
+			? displayMove(ui.clip, m?.rig.animations ?? [])
+			: characterName()
+	);
 	const name = $derived(characterName());
 	const prompt = $derived(m?.items.find((it) => it.id === m.rig.baseItem)?.prompt ?? '');
 	const VIEWS = [
@@ -298,7 +316,23 @@
 
 <header class="experience-header" {@attach resumeWorldAfterPointer} {@attach fitActions}>
 	<div class="header-start">
-		{#if experience.screen === 'studio'}<button
+		{#if experience.screen === 'creation'}
+			{@const back = t('common.backTo', { place: creationReturn })}
+			<button
+				class="bu-action header-back"
+				data-trail="creation.back"
+				data-variant="quiet"
+				aria-label={back}
+				title={back}
+				onclick={leaveCreation}><ChevronLeft size={20} /></button
+			>
+			<div class="creation-identity">
+				<h1 id="creation-title" class="creation-title" tabindex="-1">
+					{t(CREATION_TITLES[creationFlow])}
+				</h1>
+				<span class="creation-caption">{t('creation.forCharacter', { name })}</span>
+			</div>
+		{:else if experience.screen === 'studio'}<button
 				class="bu-action header-back"
 				data-trail="toolbar.characters"
 				data-variant="quiet"
@@ -372,6 +406,8 @@
 		{#if experience.screen === 'characters'}
 			<AudioSettingsButton />
 			<NewCharacterButton />
+		{:else if experience.screen === 'creation'}
+			<AudioSettingsButton />
 		{:else}
 			<!-- Undo shows once there is something to undo, and Redo after it once there is something to redo. Each takes room
 			     only while usable (the owner's choice: no idle space, at the cost of Undo shifting when Redo appears). -->
@@ -599,5 +635,32 @@
 	}
 	.slot-gone {
 		display: none;
+	}
+	/* A creation screen's identity: the flow's title in the display face, and whom it is for. */
+	.creation-identity {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 4px;
+		min-width: 0;
+		padding: 0 4px;
+	}
+	.creation-title {
+		margin: 0;
+		font: 400 20px/1.15 var(--bu-display);
+	}
+	:global(.phone-layout) .creation-title {
+		font-size: 18px;
+	}
+	.creation-title,
+	.creation-caption {
+		max-width: 100%;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.creation-caption {
+		color: var(--bu-muted);
+		font-size: 12px;
 	}
 </style>

@@ -3468,6 +3468,27 @@
 		"concurrentEdit": "Die Quelle hat sich geändert. Lade sie neu, um die aktuellen Frames zu sehen.",
 		"reload": "Quelle neu laden"
 	},
+	"creation": {
+		"forCharacter": "für {name}",
+		"sections": "Abschnitte",
+		"changed": "Geändert",
+		"pose": "Pose",
+		"change": "Änderung",
+		"frame": "Frame",
+		"sourceFrame": "{source}, Frame {frame}",
+		"keepPose": "Diese Pose behalten",
+		"keepValue": "Behalten (kostenlos)",
+		"editValue": "Bearbeiten (kostenpflichtig)",
+		"free": "Kostenlos",
+		"paid": "Kostenpflichtig",
+		"stateStarted": "{name} wird generiert. Er erscheint unter Zustände.",
+		"blockers": {
+			"describe": "Beschreibe zuerst die Änderung",
+			"name": "Wähle zuerst einen anderen Namen",
+			"reloadSource": "Lade zuerst die Quelle neu",
+			"frame": "Wähle zuerst einen Frame mit gespeicherten Ansichten"
+		}
+	},
 	"moveRemoval": {
 		"unavailable": "Diese Animation ist nicht mehr verfügbar.",
 		"keepStanding": "Behalte die Standansichten, die zum Erstellen und Erweitern von Gegenständen dienen.",

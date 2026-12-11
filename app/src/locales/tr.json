@@ -3468,6 +3468,27 @@
 		"concurrentEdit": "Kaynak değişti. En son karelerini görmek için yeniden yükleyin.",
 		"reload": "Kaynağı yeniden yükle"
 	},
+	"creation": {
+		"forCharacter": "{name} için",
+		"sections": "Bölümler",
+		"changed": "Değişti",
+		"pose": "Poz",
+		"change": "Değişiklik",
+		"frame": "Kare",
+		"sourceFrame": "{source}, kare {frame}",
+		"keepPose": "Bu pozu koru",
+		"keepValue": "Koru (ücretsiz)",
+		"editValue": "Düzenle (ücretli)",
+		"free": "Ücretsiz",
+		"paid": "Ücretli",
+		"stateStarted": "{name} oluşturuluyor. Durumlar’da görünecek.",
+		"blockers": {
+			"describe": "Önce değişikliği açıkla",
+			"name": "Önce başka bir ad seç",
+			"reloadSource": "Önce kaynağı yeniden yükle",
+			"frame": "Önce kayıtlı görünümleri olan bir kare seç"
+		}
+	},
 	"moveRemoval": {
 		"unavailable": "Bu animasyon artık kullanılamıyor.",
 		"keepStanding": "Eşya üretmek ve eşyaları yeni animasyonlara uyarlamak için kullanılan ayakta duruş görünümlerini koruyun.",

@@ -3,7 +3,8 @@
 // Approved in docs/design/2026-11-11-ui-refinement/ui-lab-5.html (its geo()).
 
 import type { PanelSide } from './panelSettings.svelte.ts';
-export type Screen = 'characters' | 'studio';
+/** A creation screen (New state) is the Studio's shell with a creation panel in place of the customization panel. */
+export type Screen = 'characters' | 'studio' | 'creation';
 export interface Box {
 	l: number;
 	r: number;
@@ -18,7 +19,7 @@ export interface Layout {
 	short: boolean;
 	/** The panel is a bottom sheet (phones and portrait tablets). */
 	sheet: boolean;
-	/** The editor uses the space below the toolbar when a split cannot fit. */
+	/** The editor uses the space below the toolbar when a split cannot fit; a creation panel does below CREATION_ROOM. */
 	panelOnly: boolean;
 	phone: boolean;
 	edge: number;
@@ -95,13 +96,18 @@ const STAGE_FLOOR = 16 + 14 + PLAYBACK_HEIGHT + 10;
 const MIN_STAGE = 200;
 /** Room above the feet a phone keeps for the hero: a whole 64 px frame at 2 whole pixels per pixel. */
 const PHONE_HERO = 128;
+/** Below this much height under the header, a creation panel takes all of it and the stage is hidden. */
+const CREATION_ROOM = 300;
+/** Room a creation sheet leaves under the feet for the floor ring and the gap above the sheet. */
+const CREATION_BELOW_FEET = 44;
 
 export function layout(
 	w: number,
 	h: number,
 	screen: Screen,
 	measuredPlaybackHeight = 0,
-	panelOpen = true,
+	/** The Studio's panel is open; a creation panel always is. */
+	panelShown = true,
 	panelSide: PanelSide = 'right',
 	showPlayback = true,
 	/** Width of optional playback buttons beyond the usual set (PLAYBACK_BUTTON each). */
@@ -109,7 +115,7 @@ export function layout(
 ): Layout {
 	const playbackHeight = !showPlayback
 		? 0
-		: screen === 'studio'
+		: screen !== 'characters'
 			? Math.max(PLAYBACK_HEIGHT, measuredPlaybackHeight)
 			: PLAYBACK_HEIGHT;
 	const short = h <= 540,
@@ -121,7 +127,11 @@ export function layout(
 	// Desktop panels grow to a third of the window (up to 480 px) so the Wardrobe fits 3 items per row at 1280 and 4 from
 	// 1440 (ui-lab-9); the hero's scale is set by the height, so it only shifts left.
 	const rail = w < 1100 ? (w < 900 ? 300 : 320) : Math.min(480, Math.max(340, w * 0.33));
-	const studio = screen === 'studio';
+	// A creation screen keeps the Studio's panel box and stage, so entering it moves nothing on a side panel. Its panel
+	// cannot close; on a sheet layout it opens taller (creationSheet).
+	const creation = screen === 'creation';
+	const studio = screen === 'studio' || creation;
+	const panelOpen = panelShown || creation;
 	const singlePane = studio && h - headerBottom < STAGE_FLOOR + PANEL_ROW;
 	// Keep small portrait displays and windows too short for side-by-side editing below the header.
 	let sheet = singlePane || phone || (!short && (w <= 760 || (w < h && w <= 1024)));
@@ -170,7 +180,7 @@ export function layout(
 		studio ? playbackTop - (tight ? 10 : 14) : sheet ? listTop - 86 : h - edge - 100
 	);
 	const column = sheet || short ? { l: 0, r: w } : { l: stage.l, r: stage.r };
-	return {
+	const placed: Layout = {
 		screen,
 		w,
 		h,
@@ -201,6 +211,36 @@ export function layout(
 			headerBottom + 8 + tabs + (panelOnly ? PANEL_ROW : 0),
 			studio && panelOpen && !sheet && short ? railTop + PANEL_ROW + 8 : 0
 		)
+	};
+	return creation && sheet ? creationSheet(placed) : placed;
+}
+
+/**
+ * A creation screen on a sheet layout: the Studio's sheet opened taller (at least the Studio's, else 62% of the window
+ * while 200 px of stage remain), with no view tabs and no stage bar, and the feet just above the sheet. With under
+ * CREATION_ROOM px below the header, or room for less than the shortest usable sheet, the panel takes all of it and the
+ * stage is hidden.
+ */
+function creationSheet(g: Layout): Layout {
+	const room = g.h - g.headerBottom;
+	const taller = Math.min(
+		room,
+		Math.max(g.sheetHeight, Math.min(Math.round(0.62 * g.h), room - 200))
+	);
+	const panelOnly = room < CREATION_ROOM || taller < MIN_SHEET;
+	const sheetHeight = panelOnly ? 0 : taller;
+	const sheetTop = g.h - sheetHeight;
+	const feetY = Math.max(g.headerBottom + 16, sheetTop - CREATION_BELOW_FEET);
+	return {
+		...g,
+		panelOnly,
+		sheetHeight,
+		sheetTop,
+		stage: { ...g.stage, t: g.headerBottom, b: sheetTop },
+		playbackTop: feetY + 14,
+		playbackHeight: 0,
+		feet: { x: g.feet.x, y: feetY },
+		toastTop: g.headerBottom + 8 + (panelOnly ? PANEL_ROW : 0)
 	};
 }
 
@@ -347,8 +387,8 @@ export function placeWorld(
 	feet: { x: number; y: number },
 	characterHeight: number
 ): Placement {
-	// Only Customize shows a bottom sheet; the world reaches just under it. Characters' list sits on the world itself.
-	const coverBottom = g.sheetHeight && g.screen === 'studio' ? g.sheetTop + 24 : g.h;
+	// Only Customize and creation show a bottom sheet; the world reaches just under it. Characters' list sits on the world.
+	const coverBottom = g.sheetHeight && g.screen !== 'characters' ? g.sheetTop + 24 : g.h;
 	const eye = feet.y - EYE * characterHeight,
 		above = art.horizon * art.height,
 		below = (1 - art.horizon) * art.height;

@@ -14,7 +14,8 @@ import {
 	pickItem,
 	section,
 	playbackPicker,
-	selectPlaybackClip
+	selectPlaybackClip,
+	creationPanel
 } from './immersive-helpers.ts';
 import {
 	expect,
@@ -6154,15 +6155,16 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
-	const state = page.getByRole('dialog', { name: 'New state', exact: true });
-	await state.getByRole('switch', { name: 'Edit this pose' }).check();
+	const state = creationPanel(page);
+	await state.getByRole('radio', { name: 'Edit this pose', exact: true }).click();
 	await expect(modelPicker(state)).toHaveAttribute('value', 'pixen');
 	await modelPicker(state).selectOption('pro');
-	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: /^Back to /, exact: false }).click();
+	// New state keeps its input for the session, the chosen model included.
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
-	await state.getByRole('switch', { name: 'Edit this pose' }).check();
-	await expect(modelPicker(state)).toHaveAttribute('value', 'pixen');
-	await page.keyboard.press('Escape');
+	await expect(state.getByRole('radio', { name: 'Edit this pose', exact: true })).toBeChecked();
+	await expect(modelPicker(state)).toHaveAttribute('value', 'pro');
+	await page.getByRole('button', { name: /^Back to /, exact: false }).click();
 	await newItem(page, 'Head');
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
 	await item.getByText('Advanced', { exact: true }).click();

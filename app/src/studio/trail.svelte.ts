@@ -4,7 +4,7 @@
 import { track, watchRequests } from '../lib/report/trail.ts';
 import { queue } from '../lib/pixellab/queue.ts';
 import { experience } from './experience/state.svelte.ts';
-import { areaOf, currentArea } from './problemCapture.svelte.ts';
+import { areaOf, currentArea, screenArea } from './problemCapture.svelte.ts';
 import { ui } from './state.svelte.ts';
 
 const requests = watchRequests(performance.timeOrigin);
@@ -71,7 +71,7 @@ export function installTrail(): () => void {
 			const next = experience.screen;
 			if (next === screen) return;
 			screen = next;
-			track({ kind: 'screen', area: next === 'studio' ? 'Studio' : 'Characters' });
+			track({ kind: 'screen', area: screenArea() });
 		});
 		// Effects batch changes, so a sheet opened and closed again within one tick is not recorded.
 		$effect(() => {

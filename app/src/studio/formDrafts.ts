@@ -34,6 +34,21 @@ export const formDrafts: {
 		reference?: import('../lib/image/reference.ts').PickedReference;
 	};
 	character?: CharacterDraft;
+	/** New state's input, kept when its screen is left and restored when it opens again for the same character. */
+	state?: {
+		projectId: string;
+		source: import('./stateGenerationSource.ts').StateSourceFrame;
+		name: string;
+		/** A typed name sticks; an untouched suggestion follows the chosen source. */
+		named: boolean;
+		editing: boolean;
+		description: string;
+		/** The Riding pose idea is pressed, so the State is named and reviewed as a riding stance. */
+		riding: boolean;
+		model: import('./stateGenerationPlan.ts').StateGenerationModel;
+		modelEdited: boolean;
+		reference?: PickedReference;
+	};
 	itemGeneration?: {
 		projectId: string;
 		clipId: string;

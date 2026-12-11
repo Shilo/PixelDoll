@@ -3382,6 +3382,27 @@
 		"concurrentEdit": "来源已更改。重新加载即可查看最新的帧。",
 		"reload": "重新加载来源"
 	},
+	"creation": {
+		"forCharacter": "用于 {name}",
+		"sections": "分区",
+		"changed": "已更改",
+		"pose": "姿势",
+		"change": "更改",
+		"frame": "帧",
+		"sourceFrame": "{source}，第 {frame} 帧",
+		"keepPose": "保留此姿势",
+		"keepValue": "保留（免费）",
+		"editValue": "编辑（付费）",
+		"free": "免费",
+		"paid": "付费",
+		"stateStarted": "正在生成 {name}，完成后会显示在“状态”中。",
+		"blockers": {
+			"describe": "请先描述更改",
+			"name": "请先换一个名称",
+			"reloadSource": "请先重新加载来源",
+			"frame": "请先选择有已保存视图的帧"
+		}
+	},
 	"moveRemoval": {
 		"unavailable": "此动作已不可用。",
 		"keepStanding": "请保留用于创建和扩展装备的站立视图。",

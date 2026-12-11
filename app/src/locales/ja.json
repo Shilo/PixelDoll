@@ -3382,6 +3382,27 @@
 		"concurrentEdit": "元が変更されました。再読み込みすると最新のフレームを表示します。",
 		"reload": "元を再読み込み"
 	},
+	"creation": {
+		"forCharacter": "{name} 用",
+		"sections": "セクション",
+		"changed": "変更あり",
+		"pose": "ポーズ",
+		"change": "変更",
+		"frame": "フレーム",
+		"sourceFrame": "{source}、フレーム {frame}",
+		"keepPose": "このポーズのまま",
+		"keepValue": "そのまま（無料）",
+		"editValue": "編集（有料）",
+		"free": "無料",
+		"paid": "有料",
+		"stateStarted": "{name} を生成中です。ステートに表示されます。",
+		"blockers": {
+			"describe": "先に変更内容を入力してください",
+			"name": "先に別の名前を選んでください",
+			"reloadSource": "先に元を再読み込みしてください",
+			"frame": "先に保存済みの向きがあるフレームを選んでください"
+		}
+	},
 	"moveRemoval": {
 		"unavailable": "このモーションは利用できなくなりました。",
 		"keepStanding": "アイテムの作成や、既存のアイテムを別のモーションに対応させるときに使う立ちポーズの画像は残してください。",

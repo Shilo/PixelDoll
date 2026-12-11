@@ -7,7 +7,7 @@ import { trailSnapshot } from '../lib/report/trail.ts';
 import { creationModelOf } from '../lib/store/generation.ts';
 import { DEFAULT_MOVE, type RigAnimation } from '../lib/rig/rig.ts';
 import { pwa } from '../lib/pwa.ts';
-import { experience } from './experience/state.svelte.ts';
+import { experience, type CreationFlow } from './experience/state.svelte.ts';
 import { moveTemplate } from './movePricing.ts';
 import { doc, frames, moving, store, ui, view, type SheetId } from './state.svelte.ts';
 
@@ -24,7 +24,7 @@ const AREAS: Record<NonNullable<SheetId>, AreaName> = {
 	move: 'Add a move',
 	moveReview: 'Move review',
 	itemGeneration: 'Generate items',
-	stateCapture: 'New state',
+	importStates: 'Import states',
 	stateReview: 'State review',
 	appearance: 'Edit appearance',
 	rename: 'Rename',
@@ -53,8 +53,15 @@ const LIBRARY_AREAS: ReadonlySet<string> = new Set<AreaName>([
 	'Workspace copy'
 ]);
 
-export const areaOf = (sheet: SheetId): AreaName =>
-	sheet ? AREAS[sheet] : experience.screen === 'characters' ? 'Characters' : 'Studio';
+/** The screen in front without a sheet: Characters, the Studio or a creation screen (named by its flow). */
+export const screenArea = (): AreaName =>
+	experience.screen === 'characters'
+		? 'Characters'
+		: experience.screen === 'creation'
+			? CREATION_AREAS[experience.creation?.flow ?? 'state']
+			: 'Studio';
+const CREATION_AREAS = { state: 'New state' } as const satisfies Record<CreationFlow, AreaName>;
+export const areaOf = (sheet: SheetId): AreaName => (sheet ? AREAS[sheet] : screenArea());
 /** The area in front now: Settings can open over a sheet without replacing it. */
 export const currentArea = (): AreaName => (ui.settingsOverlay ? 'Settings' : areaOf(ui.sheet));
 
@@ -118,7 +125,7 @@ export function captureProblem(
 		problem.facts?.character ??
 		(problem.facts?.download === undefined &&
 		!problem.record &&
-		experience.screen === 'studio' &&
+		experience.screen !== 'characters' &&
 		!LIBRARY_AREAS.has(area)
 			? characterFacts(area)
 			: undefined);

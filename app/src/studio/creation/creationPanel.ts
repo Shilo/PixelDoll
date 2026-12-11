@@ -1,0 +1,33 @@
+/** One section of a creation panel's page: its index entry and sticky header. */
+export interface CreationSection {
+	id: string;
+	label: string;
+	/** The section's current value in words, shown on its sticky header. */
+	value?: string;
+	/** Its values differ from their defaults (a dot on its index entry). */
+	changed?: boolean;
+}
+
+/** The page is scrolled to its end (a page that does not scroll never is, so its first section stays current). */
+export const scrolledToEnd = (scrollTop: number, maxScroll: number) =>
+	maxScroll > 2 && scrollTop >= maxScroll - 2;
+
+/**
+ * The index of the section the scroll is in: the last one whose top (`tops`, page coordinates) has reached the top of the
+ * page within `slack` px, or the last section once the page is scrolled to its end, so a short last section can still
+ * become current.
+ */
+export function currentSection(
+	tops: readonly number[],
+	scrollTop: number,
+	maxScroll: number,
+	slack = 8
+): number {
+	if (!tops.length) return -1;
+	if (scrolledToEnd(scrollTop, maxScroll)) return tops.length - 1;
+	let current = 0;
+	tops.forEach((top, index) => {
+		if (top <= scrollTop + slack) current = index;
+	});
+	return current;
+}

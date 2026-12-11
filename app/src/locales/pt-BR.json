@@ -3476,6 +3476,27 @@
 		"concurrentEdit": "A origem mudou. Recarregue para ver os quadros mais recentes.",
 		"reload": "Recarregar origem"
 	},
+	"creation": {
+		"forCharacter": "para {name}",
+		"sections": "Seções",
+		"changed": "Alterado",
+		"pose": "Pose",
+		"change": "Alteração",
+		"frame": "Quadro",
+		"sourceFrame": "{source}, quadro {frame}",
+		"keepPose": "Manter esta pose",
+		"keepValue": "Manter (grátis)",
+		"editValue": "Editar (pago)",
+		"free": "Grátis",
+		"paid": "Pago",
+		"stateStarted": "Gerando {name}. Ele aparecerá em Estados.",
+		"blockers": {
+			"describe": "Descreva a alteração primeiro",
+			"name": "Escolha outro nome primeiro",
+			"reloadSource": "Recarregue a origem primeiro",
+			"frame": "Escolha um quadro com vistas salvas primeiro"
+		}
+	},
 	"moveRemoval": {
 		"unavailable": "Esta animação não está mais disponível.",
 		"keepStanding": "Mantenha as vistas da pose em pé usadas para criar itens e estendê-los a outras animações.",

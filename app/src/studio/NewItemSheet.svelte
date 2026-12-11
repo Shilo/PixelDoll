@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isSubmitShortcut } from './submitShortcut.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import Sheet from './Sheet.svelte';
@@ -470,16 +471,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 		withKey(() => void make(i, consent), plan.minimumTier, generationPurchase(i.name, gens));
 	}
 	function promptKeydown(event: KeyboardEvent) {
-		if (
-			event.key !== 'Enter' ||
-			!(event.ctrlKey || event.metaKey) ||
-			event.altKey ||
-			event.shiftKey ||
-			event.isComposing ||
-			event.repeat ||
-			event.defaultPrevented
-		)
-			return;
+		if (!isSubmitShortcut(event)) return;
 		event.preventDefault();
 		go();
 	}

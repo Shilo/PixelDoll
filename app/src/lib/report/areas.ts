@@ -16,6 +16,7 @@ export const AREA_NAMES = [
 	'Move review',
 	'Generate items',
 	'New state',
+	'Import states',
 	'State review',
 	'Edit appearance',
 	'Rename',

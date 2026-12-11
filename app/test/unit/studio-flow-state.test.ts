@@ -3636,15 +3636,17 @@ describe('move queue', () => {
 		queue.role = 'follower';
 		vi.useFakeTimers();
 		try {
-			s.ui.sheet = 'stateCapture';
+			const { experience } = await import('../../src/studio/experience/state.svelte.ts');
+			s.openNewState();
 			s.withStateHandoff(run);
 			await expect(s.withPaidStateOwnership(run)).rejects.toMatchObject({
 				translation: { key: 'stateGeneration.changed' }
 			});
 			await vi.advanceTimersByTimeAsync(1600);
-			expect(s.ui.sheet).toBe('stateCapture');
+			expect(experience.screen).toBe('creation');
+			expect(s.ui.sheet).toBeNull();
 			expect(mocks.handoff).toHaveBeenLastCalledWith(true);
-			s.ui.sheet = null;
+			s.leaveCreation();
 			expect(mocks.handoff).toHaveBeenLastCalledWith(false);
 			queue.role = 'leader';
 			s.startupResumed();

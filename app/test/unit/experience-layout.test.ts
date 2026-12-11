@@ -361,6 +361,69 @@ test('panel disclosure frees the reserved area, and left docking mirrors the sce
 	expect(layout(320, 300, 'studio', 0, false).panelOnly).toBe(false);
 });
 
+describe('creation screen', () => {
+	test('keeps the Studio panel box, stage and feet on side panels, on either side, closed or open', () => {
+		for (const [w, h] of [
+			[1920, 1080],
+			[1440, 900],
+			[1280, 800],
+			[1024, 768],
+			[844, 390],
+			[568, 320]
+		])
+			for (const side of ['right', 'left'] as const) {
+				const studio = layout(w, h, 'studio', 58, true, side);
+				const creation = layout(w, h, 'creation', 58, false, side);
+				expect(creation.sheet).toBe(false);
+				expect(creation.panelOnly).toBe(false);
+				expect({ ...creation, screen: 'studio' }).toEqual(studio);
+			}
+	});
+
+	test('opens the sheet taller than the Studio’s, with the feet just above it and no view tabs', () => {
+		for (const [w, h, studioSheet, creationSheet] of [
+			[390, 844, 380, 523],
+			[768, 1024, 461, 635],
+			[320, 568, 211, 316],
+			[390, 500, 200, 248]
+		]) {
+			const studio = layout(w, h, 'studio');
+			const creation = layout(w, h, 'creation');
+			expect(studio.sheetHeight).toBe(studioSheet);
+			expect(creation.sheetHeight).toBe(creationSheet);
+			expect(creation.sheetTop).toBe(h - creationSheet);
+			expect(creation.panelOnly).toBe(false);
+			expect(creation.stage).toEqual({
+				l: 0,
+				r: w,
+				t: creation.headerBottom,
+				b: h - creationSheet
+			});
+			expect(creation.feet.y).toBe(h - creationSheet - 44);
+			expect(creation.playbackHeight).toBe(0);
+			expect(creation.sheetHeight).toBeLessThanOrEqual(h - creation.headerBottom);
+			expect(creation.toastTop).toBe(creation.headerBottom + 8);
+			expect(placeWorld(creation, worldArt('dark'), creation.feet, 100).coverBottom).toBe(
+				creation.sheetTop + 24
+			);
+		}
+	});
+
+	test('fills everything under the header when less than 300 px remain or the sheet would be too short', () => {
+		for (const [w, h] of [
+			[320, 256],
+			[390, 340],
+			[390, 360]
+		]) {
+			const creation = layout(w, h, 'creation');
+			expect(creation.panelOnly).toBe(true);
+			expect(creation.sheetHeight).toBe(0);
+			expect(creation.stage.t).toBe(creation.headerBottom);
+			expect(creation.toastTop).toBe(creation.headerBottom + 8 + 44);
+		}
+	});
+});
+
 test('an extra playback button (Stow) makes the bar compact sooner instead of wrapping', () => {
 	// 800×600 leaves a 468 px stage beside the panel: the usual bar fits, one more button would wrap it.
 	const usual = layout(800, 600, 'studio');

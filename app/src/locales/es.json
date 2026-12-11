@@ -3468,6 +3468,27 @@
 		"concurrentEdit": "El origen cambió. Recárgalo para ver sus fotogramas más recientes.",
 		"reload": "Recargar origen"
 	},
+	"creation": {
+		"forCharacter": "para {name}",
+		"sections": "Secciones",
+		"changed": "Cambiado",
+		"pose": "Pose",
+		"change": "Cambio",
+		"frame": "Fotograma",
+		"sourceFrame": "{source}, fotograma {frame}",
+		"keepPose": "Mantener esta pose",
+		"keepValue": "Mantener (gratis)",
+		"editValue": "Editar (de pago)",
+		"free": "Gratis",
+		"paid": "De pago",
+		"stateStarted": "Generando {name}. Aparecerá en Estados.",
+		"blockers": {
+			"describe": "Primero describe el cambio",
+			"name": "Primero elige otro nombre",
+			"reloadSource": "Primero recarga el origen",
+			"frame": "Primero elige un fotograma con vistas guardadas"
+		}
+	},
 	"moveRemoval": {
 		"unavailable": "Esta animación ya no está disponible.",
 		"keepStanding": "Conserva las vistas de la pose de pie que se usan para crear objetos y añadirles fotogramas.",

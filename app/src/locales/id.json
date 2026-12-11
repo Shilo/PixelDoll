@@ -3382,6 +3382,27 @@
 		"concurrentEdit": "Sumber berubah. Muat ulang untuk melihat frame terbarunya.",
 		"reload": "Muat ulang sumber"
 	},
+	"creation": {
+		"forCharacter": "untuk {name}",
+		"sections": "Bagian",
+		"changed": "Diubah",
+		"pose": "Pose",
+		"change": "Perubahan",
+		"frame": "Frame",
+		"sourceFrame": "{source}, frame {frame}",
+		"keepPose": "Pertahankan pose ini",
+		"keepValue": "Pertahankan (gratis)",
+		"editValue": "Edit (berbayar)",
+		"free": "Gratis",
+		"paid": "Berbayar",
+		"stateStarted": "Membuat {name}. Akan muncul di Keadaan.",
+		"blockers": {
+			"describe": "Jelaskan perubahannya dulu",
+			"name": "Pilih nama lain dulu",
+			"reloadSource": "Muat ulang sumber dulu",
+			"frame": "Pilih frame dengan tampilan tersimpan dulu"
+		}
+	},
 	"moveRemoval": {
 		"unavailable": "Animasi ini tidak lagi tersedia.",
 		"keepStanding": "Pertahankan tampilan berdiri yang digunakan untuk membuat item dan menambahkannya ke animasi lain.",
