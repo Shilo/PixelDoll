@@ -3487,13 +3487,22 @@
 		"anyColor": "Beliebige Farbe",
 		"values": "{first} · {second}",
 		"itemStarted": "{name} wird erstellt. Ca. {minutes} Min.",
+		"showProgress": "Fortschritt zeigen",
 		"makeAnother": "Noch einen erstellen",
+		"motion": "Bewegung",
+		"hasMoves": "Hat {moves}",
+		"timing": "Timing",
+		"loops": "Wiederholt sich",
+		"playsOnce": "Läuft einmal",
+		"fromSource": "Ab {source}",
 		"blockers": {
 			"describe": "Beschreibe zuerst die Änderung",
 			"describeItem": "Beschreibe zuerst den Gegenstand",
 			"name": "Wähle zuerst einen anderen Namen",
 			"reloadSource": "Lade zuerst die Quelle neu",
-			"frame": "Wähle zuerst einen Frame mit gespeicherten Ansichten"
+			"frame": "Wähle zuerst einen Frame mit gespeicherten Ansichten",
+			"describeMotion": "Beschreibe zuerst die Bewegung",
+			"directions": "Wähle zuerst eine Richtung"
 		}
 	},
 	"moveRemoval": {

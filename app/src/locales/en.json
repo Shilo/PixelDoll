@@ -3487,13 +3487,22 @@
 		"anyColor": "Any color",
 		"values": "{first} · {second}",
 		"itemStarted": "Making {name}. About {minutes} min.",
+		"showProgress": "Show progress",
 		"makeAnother": "Make another",
+		"motion": "Motion",
+		"hasMoves": "Has {moves}",
+		"timing": "Timing",
+		"loops": "Loops",
+		"playsOnce": "Plays once",
+		"fromSource": "From {source}",
 		"blockers": {
 			"describe": "Describe the change first",
 			"describeItem": "Describe the item first",
 			"name": "Choose another name first",
 			"reloadSource": "Reload the source first",
-			"frame": "Choose a frame with saved views first"
+			"frame": "Choose a frame with saved views first",
+			"describeMotion": "Describe the motion first",
+			"directions": "Choose a direction first"
 		}
 	},
 	"moveRemoval": {

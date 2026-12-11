@@ -9,7 +9,7 @@ import { DEFAULT_MOVE, type RigAnimation } from '../lib/rig/rig.ts';
 import { pwa } from '../lib/pwa.ts';
 import { experience, type CreationFlow } from './experience/state.svelte.ts';
 import { moveTemplate } from './movePricing.ts';
-import { doc, frames, moving, store, ui, view, type SheetId } from './state.svelte.ts';
+import { doc, frames, moving, store, ui, type SheetId } from './state.svelte.ts';
 
 /** English area names for reports, by the sheet the problem appeared in. */
 const AREAS: Record<NonNullable<SheetId>, AreaName> = {
@@ -22,9 +22,10 @@ const AREAS: Record<NonNullable<SheetId>, AreaName> = {
 	activity: 'Activity',
 	item: 'Item View and edit',
 	gen: 'Item generation',
-	move: 'Add a move',
+	move: 'Move progress',
 	moveReview: 'Move review',
 	itemGeneration: 'Generate items',
+	importMoves: 'Import moves',
 	importStates: 'Import states',
 	stateReview: 'State review',
 	appearance: 'Edit appearance',
@@ -61,10 +62,11 @@ export const screenArea = (): AreaName =>
 		: experience.screen === 'creation'
 			? CREATION_AREAS[experience.creation?.flow ?? 'state']
 			: 'Studio';
-const CREATION_AREAS = { state: 'New state', item: 'New item' } as const satisfies Record<
-	CreationFlow,
-	AreaName
->;
+const CREATION_AREAS = {
+	state: 'New state',
+	item: 'New item',
+	move: 'New move'
+} as const satisfies Record<CreationFlow, AreaName>;
 export const areaOf = (sheet: SheetId): AreaName => (sheet ? AREAS[sheet] : screenArea());
 /** The area in front now: Settings can open over a sheet without replacing it. */
 export const currentArea = (): AreaName => (ui.settingsOverlay ? 'Settings' : areaOf(ui.sheet));
@@ -81,7 +83,11 @@ function characterFacts(area: string): ProblemFacts['character'] {
 		area === 'Frames'
 			? manifest.rig.animations.find((animation) => animation.id === frames.anim)
 			: undefined;
-	const shownMove = area === 'Add a move' ? view.anim : undefined;
+	// New move names the saved move it redraws.
+	const redraw = area === 'New move' ? experience.creation?.redraw : undefined;
+	const shownMove = redraw
+		? manifest.rig.animations.find((animation) => animation.id === redraw)
+		: undefined;
 	const moveSpec = move ?? candidate?.spec;
 	return {
 		frame: { ...manifest.rig.cell },

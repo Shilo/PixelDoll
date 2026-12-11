@@ -3487,13 +3487,22 @@
 		"anyColor": "Herhangi bir renk",
 		"values": "{first} · {second}",
 		"itemStarted": "{name} üretiliyor. Yaklaşık {minutes} dk.",
+		"showProgress": "İlerlemeyi göster",
 		"makeAnother": "Bir tane daha üret",
+		"motion": "Hareket",
+		"hasMoves": "Mevcut: {moves}",
+		"timing": "Zamanlama",
+		"loops": "Döngüde",
+		"playsOnce": "Bir kez oynar",
+		"fromSource": "Başlangıç: {source}",
 		"blockers": {
 			"describe": "Önce değişikliği açıkla",
 			"describeItem": "Önce eşyayı açıkla",
 			"name": "Önce başka bir ad seç",
 			"reloadSource": "Önce kaynağı yeniden yükle",
-			"frame": "Önce kayıtlı görünümleri olan bir kare seç"
+			"frame": "Önce kayıtlı görünümleri olan bir kare seç",
+			"describeMotion": "Önce hareketi tarif edin",
+			"directions": "Önce bir yön seç"
 		}
 	},
 	"moveRemoval": {

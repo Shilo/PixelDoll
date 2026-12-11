@@ -3487,13 +3487,22 @@
 		"anyColor": "Cualquier color",
 		"values": "{first} · {second}",
 		"itemStarted": "Creando {name}. Unos {minutes} min.",
+		"showProgress": "Ver progreso",
 		"makeAnother": "Crear otro",
+		"motion": "Movimiento",
+		"hasMoves": "Tiene {moves}",
+		"timing": "Ritmo",
+		"loops": "Se repite",
+		"playsOnce": "Se reproduce una vez",
+		"fromSource": "Desde {source}",
 		"blockers": {
 			"describe": "Primero describe el cambio",
 			"describeItem": "Primero describe el objeto",
 			"name": "Primero elige otro nombre",
 			"reloadSource": "Primero recarga el origen",
-			"frame": "Primero elige un fotograma con vistas guardadas"
+			"frame": "Primero elige un fotograma con vistas guardadas",
+			"describeMotion": "Primero describe el movimiento",
+			"directions": "Primero elige una dirección"
 		}
 	},
 	"moveRemoval": {

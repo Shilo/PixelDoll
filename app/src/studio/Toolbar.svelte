@@ -98,7 +98,8 @@
 	const facts = $derived(m && characterFacts(m));
 	const CREATION_TITLES = {
 		state: 'moves.addState',
-		item: 'newItem.title'
+		item: 'newItem.title',
+		move: 'moves.add'
 	} as const satisfies Record<CreationFlow, WhisperKey>;
 	const creationFlow = $derived(experience.creation?.flow ?? 'state');
 	// Back names where it returns: the move's View and edit window it was opened from, else the character's Studio.
@@ -328,7 +329,11 @@
 			>
 			<div class="creation-identity">
 				<h1 id="creation-title" class="creation-title" tabindex="-1">
-					{t(CREATION_TITLES[creationFlow])}
+					{experience.creation?.redraw
+						? t('moveSheet.redraw', {
+								move: displayMove(experience.creation.redraw, m?.rig.animations ?? [])
+							})
+						: t(CREATION_TITLES[creationFlow])}
 				</h1>
 				<span class="creation-caption">{t('creation.forCharacter', { name })}</span>
 			</div>

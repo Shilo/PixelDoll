@@ -3401,13 +3401,22 @@
 		"anyColor": "색상 상관없음",
 		"values": "{first} · {second}",
 		"itemStarted": "{name} 만드는 중입니다. 약 {minutes}분.",
+		"showProgress": "진행 상황 보기",
 		"makeAnother": "하나 더 만들기",
+		"motion": "움직임",
+		"hasMoves": "보유: {moves}",
+		"timing": "타이밍",
+		"loops": "반복함",
+		"playsOnce": "한 번 재생",
+		"fromSource": "시작: {source}",
 		"blockers": {
 			"describe": "먼저 변경 내용을 설명하세요",
 			"describeItem": "먼저 아이템을 설명하세요",
 			"name": "먼저 다른 이름을 선택하세요",
 			"reloadSource": "먼저 원본을 다시 불러오세요",
-			"frame": "먼저 저장된 방향이 있는 프레임을 선택하세요"
+			"frame": "먼저 저장된 방향이 있는 프레임을 선택하세요",
+			"describeMotion": "먼저 움직임을 설명하세요",
+			"directions": "먼저 방향을 선택하세요"
 		}
 	},
 	"moveRemoval": {

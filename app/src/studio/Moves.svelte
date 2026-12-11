@@ -14,6 +14,7 @@
 		isDemo,
 		moving,
 		openMoveReview,
+		openNewMove,
 		characterItemJobs,
 		elsewhereMove,
 		mirrorElsewhereMove,
@@ -413,7 +414,7 @@
 						data-variant="outline"
 						data-tip-anchor="add-move"
 						data-trail="moves.add"
-						onclick={() => (ui.sheet = 'move')}
+						onclick={() => openNewMove()}
 						><Plus size={16} />{openerLabel(t('moves.add'))}<SurfaceChevron /></button
 					>{:else if kind === 'state' && onaddstate}<button
 						class="bu-action add-row"

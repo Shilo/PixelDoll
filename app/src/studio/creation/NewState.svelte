@@ -11,12 +11,11 @@
 	import ReportButton from '../ReportButton.svelte';
 	import PromptField from '../PromptField.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
-	import Sprite from '../Sprite.svelte';
+	import SourceFrames from './SourceFrames.svelte';
 	import { promptSuggestions } from '../promptSuggestions.svelte.ts';
 	import type { PromptSuggestion } from '../promptSuggestions.ts';
 	import { RIDING_STATE } from '../experience/presentation.ts';
 	import { closeCreation, experience } from '../experience/state.svelte.ts';
-	import { croppedThumbnail } from '../experience/thumbnails.svelte.ts';
 	import type { EnhanceSpec } from '../promptEnhance.ts';
 	import { app, getKeyRevision } from '../../lib/app.svelte.ts';
 	import { cellImg } from '../../lib/compose/compose.ts';
@@ -578,8 +577,7 @@
 	function frameImage(index: number) {
 		const cell = capture?.move.frames[index]?.cell;
 		if (!project || !body || cell === undefined) return null;
-		const image = cellImg(project, body, clip, frozen.direction, cell);
-		return image && croppedThumbnail(image);
+		return cellImg(project, body, clip, frozen.direction, cell) ?? null;
 	}
 </script>
 
@@ -610,66 +608,22 @@
 				<p class="muted small">{t('stateCapture.savedAs', { name: moveLabel(id) })}</p>
 			{/if}
 		</div>
-		<div class="field">
-			<span class="label" id="{formId}-source-label">{t('stateCapture.source')}</span>
-			<div
-				id="{formId}-sources"
-				class="source-tiles"
-				role="radiogroup"
-				aria-labelledby="{formId}-source-label"
-			>
-				{#each sourceTiles as option (option.key)}
-					{@const checked = option.key === clip}
-					{@const art = project && bodyClipThumbnail(project, option.key, frozen.direction)}
-					<button
-						class="bu-tile source-tile"
-						type="button"
-						role="radio"
-						aria-checked={checked}
-						tabindex={checked ? 0 : -1}
-						aria-disabled={!!busy}
-						data-trail="newState.source"
-						onclick={() => chooseClip(option.key)}
-						><span class="bu-tile-art"
-							>{#if art}{@const cropped = croppedThumbnail(art)}{#if cropped}<Sprite
-										img={cropped}
-										k={1}
-										fitToBox
-										label=""
-									/>{/if}{/if}</span
-						><span class="bu-tile-label">{clipName(option.key)}</span></button
-					>
-				{/each}
-			</div>
-		</div>
-		{#if total > 1}
-			<div class="field">
-				<span class="label" id="{formId}-frame-label">{t('creation.frame')}</span>
-				<div
-					id="{formId}-frames"
-					class="bu-frame-strip frame-strip"
-					role="radiogroup"
-					aria-labelledby="{formId}-frame-label"
-				>
-					{#each { length: total }, index (index)}
-						{@const checked = index === frame}
-						{@const image = frameImage(index)}
-						<button
-							class="bu-frame"
-							type="button"
-							role="radio"
-							aria-checked={checked}
-							tabindex={checked ? 0 : -1}
-							aria-disabled={!!busy}
-							aria-label={t('stage.framePosition', { frame: index + 1, total })}
-							data-trail="newState.frame"
-							onclick={() => chooseFrame(index)}
-							>{#if image}<Sprite img={image} k={1} fitToBox label="" />{/if}</button
-						>
-					{/each}
-				</div>
-			</div>
-		{/if}
+		<SourceFrames
+			id={formId}
+			label={t('stateCapture.source')}
+			tiles={sourceTiles.map((option) => ({
+				key: option.key,
+				label: clipName(option.key),
+				art: project && bodyClipThumbnail(project, option.key, frozen.direction)
+			}))}
+			selected={clip}
+			frames={total}
+			{frame}
+			{frameImage}
+			disabled={!!busy}
+			onsource={chooseClip}
+			onframe={chooseFrame}
+		/>
 		{#if changed}
 			<div class="bu-notice source-changed" data-size="compact" data-tone="warning" role="status">
 				<p>{t('stateCapture.concurrentEdit')}</p>
@@ -902,21 +856,13 @@
 	.field p {
 		margin: 0;
 	}
-	/* Tiles at least 80 px wide, as many as fit. */
-	.source-tiles,
+	/* Room for each choice's whole name. */
 	.change-tiles {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
 		gap: 8px;
 		padding: 4px;
 		margin: -4px;
-	}
-	.source-tile {
-		height: 96px;
-	}
-	/* Room for each choice's whole name. */
-	.change-tiles {
-		grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
 	}
 	.change-tile {
 		min-height: 96px;
@@ -924,13 +870,6 @@
 	.change-note {
 		color: var(--bu-muted);
 		font-size: 12px;
-	}
-	.frame-strip {
-		margin-inline: -5px;
-	}
-	.frame-strip > :global(.bu-frame) {
-		width: 48px;
-		height: 48px;
 	}
 	.source-changed {
 		display: grid;

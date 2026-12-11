@@ -219,7 +219,7 @@ describe('buildReport', () => {
 		);
 		const report = buildReport(
 			{
-				area: 'Add a move',
+				area: 'New move',
 				message: message('state.couldNotSaveReason', { reason: SECRETS.prompt }),
 				error,
 				uptime: 754,
@@ -227,10 +227,10 @@ describe('buildReport', () => {
 			},
 			context
 		);
-		expect(report.title).toBe('Add a move: Could not save: ...');
+		expect(report.title).toBe('New move: Could not save: ...');
 		expect(report.details).toBe(
 			[
-				'Area: Add a move',
+				'Area: New move',
 				'Kind: error',
 				'Message key: state.couldNotSaveReason',
 				'Error type: ApiError',
@@ -336,11 +336,11 @@ describe('buildReport', () => {
 	test('the URL encodes spaces as %20, never +', () => {
 		const url = reportUrl(
 			buildReport(
-				{ area: 'Add a move', message: message('report.unexpected') },
+				{ area: 'New move', message: message('report.unexpected') },
 				{ ...context, english: () => 'a + b c' }
 			)
 		);
-		expect(url).toContain('title=Add%20a%20move%3A%20a%20%2B%20b%20c');
+		expect(url).toContain('title=New%20move%3A%20a%20%2B%20b%20c');
 		expect(url.split('?')[1]).not.toContain('+');
 	});
 
@@ -374,13 +374,13 @@ describe('buildReport', () => {
 });
 
 describe('character facts', () => {
-	const details = (character: unknown, area = 'Add a move') =>
+	const details = (character: unknown, area = 'New move') =>
 		buildReport({ area, facts: { character } as unknown as ProblemFacts }, context).details;
 
 	test('frame, directions, model and move kind appear as one fixed line', () => {
 		const report = buildReport(
 			{
-				area: 'Add a move',
+				area: 'New move',
 				facts: {
 					character: {
 						frame: { w: 64, h: 64 },
@@ -409,7 +409,7 @@ describe('character facts', () => {
 	});
 
 	test('move kind appears for move and frame reports, or a failing move from any area', () => {
-		for (const area of ['Add a move', 'Move review', 'Frames', 'Adjust frame'])
+		for (const area of ['New move', 'Move progress', 'Move review', 'Frames', 'Adjust frame'])
 			expect(details({ moveKind: 'custom' }, area)).toContain('custom move');
 		expect(details({ moveKind: 'custom', moveFailure: true }, 'Activity')).toContain('custom move');
 		// Only the boolean true is a move failure; anything else cannot widen the gate.

@@ -51,6 +51,7 @@
 		store,
 		toast,
 		ui,
+		openNewMove,
 		withKey
 	} from './state.svelte.ts';
 	import { app } from '../lib/app.svelte.ts';
@@ -200,7 +201,7 @@
 		});
 		formDrafts.move = {
 			projectId,
-			reopen: true,
+			redraw: spec.replace ? id : '',
 			regeneration: { id, seed: spec.seed, activityScope: spec.activityScope },
 			skeletonRetry,
 			action: spec.replace ? id : (spec.action ?? ''),
@@ -231,7 +232,7 @@
 				])
 			)
 		};
-		ui.sheet = 'move';
+		openNewMove(spec.replace ? id : '');
 	}
 	async function decide(accept: boolean) {
 		if (busy || blocked || !candidate || !project || (accept && (!images || hardFailure))) return;

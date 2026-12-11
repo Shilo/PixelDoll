@@ -1314,8 +1314,13 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	await move.getByRole('button', { name: /^Advanced/ }).click();
+	const move = creationPanel(page, 'New move');
+	// New move keeps its input, Advanced left open included, for the session.
+	const openAdvanced = async () => {
+		const advanced = move.getByRole('button', { name: /^Advanced/ });
+		if ((await advanced.getAttribute('aria-expanded')) !== 'true') await advanced.click();
+	};
+	await openAdvanced();
 	expect(requests).toEqual([]);
 	const wrongId = '00000000-0000-4000-8000-000000000001';
 	const wrongImage = makeImg(48, 48);
@@ -1337,7 +1342,7 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 		move.getByRole('button', { name: 'Link PixelLab character', exact: true })
 	).toHaveCount(0);
 	await expect(move).not.toContainText('Templates use the original character’s standing artwork.');
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
@@ -1361,11 +1366,11 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await expect(viewLink(setup)).toHaveAttribute('href', new RegExp(ID));
 	await setup.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await move.getByRole('button', { name: /^Advanced/ }).click();
+	await openAdvanced();
 	await expect(
 		move.getByRole('button', { name: 'Connect PixelLab…', exact: true })
 	).toHaveAccessibleDescription('Connect PixelLab to check which templates you can use.');
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const replacementId = '00000000-0000-4000-8000-000000000002';
@@ -1429,7 +1434,7 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	);
 	await setup.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await move.getByRole('button', { name: /^Advanced/ }).click();
+	await openAdvanced();
 	await move.getByRole('button', { name: 'Connect PixelLab…', exact: true }).click();
 	await page
 		.getByLabel('Paste your Secret API key', { exact: true })
@@ -3913,7 +3918,7 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await appearance.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const move = creationPanel(page, 'New move');
 	await expect(move.getByRole('textbox', { name: 'Describe the motion' })).toBeVisible();
 	const startingJoints = move.getByText(/includes up to [\d.]+ gens for starting joints/i);
 	await expect(startingJoints).toBeVisible();
@@ -3922,7 +3927,7 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await modelPicker(move).selectOption('pixminimax');
 	await expect(startingJoints).toHaveCount(0);
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'View and edit…');
 	const details = page.getByRole('dialog', { name: 'Imported one', exact: true });
@@ -4036,12 +4041,12 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		return () => target.dispatchEvent('drop', { dataTransfer: transfer });
 	};
 	const sameBody = 'Made for this character. Its frames fit as they are.';
-	// New move pages to Import and back, then browses for the ZIP there.
+	// New move's Advanced opens Import moves over it and goes back there, then browses for the ZIP.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const moveSheet = page.getByRole('dialog', { name: 'New move', exact: true });
-	const importMoves = moveSheet.getByRole('button', { name: 'Import', exact: true });
+	const newMove = creationPanel(page, 'New move');
+	await newMove.getByRole('button', { name: /^Advanced/ }).click();
+	const importMoves = newMove.getByRole('button', { name: 'Import moves', exact: true });
 	await expect(importMoves.locator('svg')).toBeVisible();
-	await expect(importMoves.getByText('Import', { exact: true })).toBeVisible();
 	await importMoves.click();
 	const sheet = page.getByRole('dialog', { name: 'Import moves', exact: true });
 	await expect(sheet.getByRole('heading', { name: 'Import moves', exact: true })).toBeFocused();
@@ -4054,6 +4059,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await expect(sheet).toContainText('Already on this character');
 	await sheet.getByRole('button', { name: 'Import', exact: true }).click();
 	await expect(sheet).toBeHidden({ timeout: 30_000 });
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(punch).toHaveCount(1);
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
@@ -4417,8 +4423,8 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(page.locator('.world-loading')).toBeHidden();
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	await move.locator('summary', { hasText: /^Advanced/ }).click();
+	const move = creationPanel(page, 'New move');
+	await move.getByRole('button', { name: /^Advanced/ }).click();
 	const templates = move.getByRole('combobox', { name: 'More templates', exact: true });
 	await expect(templates).toBeEnabled();
 	const walk = move.getByRole('button', { name: 'Walk', exact: true });
@@ -4430,7 +4436,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 		'aria-pressed',
 		'true'
 	);
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(move).toHaveCount(0);
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'Move to Trash…');
@@ -4718,12 +4724,17 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await page.getByRole('button', { name: 'Idle', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const move = creationPanel(page, 'New move');
 	await move.getByRole('button', { name: /^Advanced/ }).click();
 	await modelPicker(move).selectOption('skeleton-v3');
 	// Item fitting is chosen after the body move is saved.
 	await expect(move.locator('.model-trigger')).toHaveCount(1);
 	await page.getByRole('button', { name: /^Generate / }).click();
+	// Generating returns to Moves; the running move's progress opens its review when it is ready.
+	await page
+		.locator('[data-trail="moves.openRunning"], [data-trail="moves.openQueued"]')
+		.first()
+		.click();
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await review.getByRole('button', { name: 'Save move', exact: true }).click({ timeout: 45_000 });
 	await expect(review).not.toBeVisible();
@@ -4937,29 +4948,30 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 			.locator('[data-trail="moves.add"] + details')
 	).toBeVisible();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const moveSheet = page.getByRole('dialog', { name: 'New move' });
-	// Add a move picks its start pose with the same Source picker and turning preview as Create State.
+	const moveSheet = creationPanel(page, 'New move');
+	// New move picks its start frame with the same source tiles and frame strip as New state, and the stage's source
+	// bar steps the same frame.
 	const startFrom = (name: string) =>
-		moveSheet.getByRole('button', { name: `Start from: ${name}`, exact: true });
-	const pickStart = async (name: string) => {
-		await moveSheet.getByRole('button', { name: /^Start from: / }).click();
-		await page
-			.getByRole('menu', { name: 'Start from' })
-			.getByRole('menuitemradio', { name, exact: true })
-			.click();
-	};
-	const previousStartFrame = moveSheet.getByRole('button', { name: 'Previous frame', exact: true });
-	await expect(startFrom('Standing')).toBeVisible();
+		moveSheet
+			.getByRole('radiogroup', { name: 'Source', exact: true })
+			.getByRole('radio', { name, exact: true });
+	const pickStart = (name: string) => startFrom(name).click();
+	const startFrame = (frame: number) =>
+		moveSheet.getByRole('radio', { name: `Frame ${frame} of 4`, exact: true });
+	const startBar = page.getByRole('toolbar', { name: 'Start from', exact: true });
+	const previousStartFrame = startBar.getByRole('button', { name: 'Previous frame', exact: true });
+	await expect(startFrom('Standing')).toBeChecked();
 	await pickStart('Idle');
-	await expect(moveSheet.getByText('Frame 4 of 4', { exact: true })).toBeVisible();
+	await expect(startFrame(4)).toBeChecked();
 	await previousStartFrame.click();
 	await previousStartFrame.click();
-	await expect(moveSheet.getByText('Frame 2 of 4', { exact: true })).toBeVisible();
+	await expect(startFrame(2)).toBeChecked();
+	await expect(startBar.getByText('Frame 2 of 4', { exact: true })).toBeVisible();
 	await expect(previousStartFrame).toBeFocused();
 	// Reaching the first frame disables Previous, so focus moves to Next.
 	await previousStartFrame.click();
-	await expect(moveSheet.getByRole('button', { name: 'Next frame', exact: true })).toBeFocused();
-	await moveSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(startBar.getByRole('button', { name: 'Next frame', exact: true })).toBeFocused();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'More actions for Rest pose', exact: true }).click();
 	await page.getByRole('menuitem', { name: /^Move to Trash/ }).click();
@@ -4980,23 +4992,26 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await moveSheet.getByRole('button', { name: /^Advanced/ }).click();
 	await modelPicker(moveSheet).selectOption('skeleton-v3');
 	await pickStart('Idle');
-	await previousStartFrame.click();
-	await previousStartFrame.click();
-	await expect(moveSheet.getByText('Frame 2 of 4', { exact: true })).toBeVisible();
+	await startFrame(2).click();
+	await expect(startBar.getByText('Frame 2 of 4', { exact: true })).toBeVisible();
 	await moveSheet.getByRole('button', { name: /^Generate / }).click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab' });
 	await connect
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('test-only-not-a-real-key');
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+	await page
+		.locator('[data-trail="moves.openRunning"], [data-trail="moves.openQueued"]')
+		.first()
+		.click();
 	await expect(review).toBeVisible({ timeout: 45_000 });
 	const pending = await read();
 	expect(pending.manifest.rig.animations.some(({ id }) => id === 'slash')).toBe(false);
 	expect(pending.moveReviews?.slash?.spec.startFrom).toMatchObject({ clip: 'idle', cell: 1 });
 	await review.getByRole('button', { name: /^Regenerate/ }).click();
-	await expect(startFrom('Idle')).toBeVisible();
-	await expect(moveSheet.getByText('Frame 2 of 4', { exact: true })).toBeVisible();
-	await moveSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(startFrom('Idle')).toBeChecked();
+	await expect(startFrame(2)).toBeChecked();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await equipmentMode(page, 'States');
 	await addState.click();
 	const newState = createState;
@@ -5270,7 +5285,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await saveJoints.click();
 	await expect.poll(async () => (await savedSource())?.south?.measured?.[0]?.length).toBe(18);
 	await expect(moveSheet.getByRole('button', { name: /^Generate / })).toBeEnabled();
-	await moveSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await equipmentMode(page, 'States');
 	await addState.click();
 	await expect(standing).toBeChecked();

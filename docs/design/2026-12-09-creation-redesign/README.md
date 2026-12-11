@@ -112,7 +112,7 @@ Build order, each step shipping alone:
 1. **Done 2026-12-10 (Bronze 0.3.17 and 0.3.18).** Release the new recipes in `@shilo/bronze-ui` (recap value button, changed dot on a tab, disclosure row with a summary, priced tile, stepper, frame strip, description field with an inner footer, selection on `aria-checked`) and update the dependency.
 2. **Done 2026-12-10.** The creation screen, shipped with New state (the smallest flow, free by default): the creation branch inside `layout()` with unit tests, `CreationPanel`, `SectionIndex`, `PaidAction`, the source bar with a presentation override for frozen frames, and New state's draft in `formDrafts`, kept silently for the session.
 3. **Done 2026-12-10.** New item, with slot brackets from rig keypoints; making returns to the Wardrobe.
-4. New move; its progress detail and repair reviews stay dialogs at first.
+4. **Done 2026-12-10.** New move; its progress detail and repair reviews stay dialogs at first.
 5. New character on the Characters host: the silhouette and facings on the selection world, the creation panel in the list's box, and removal of today's creator return machinery.
 6. Characters honors the panel side.
 

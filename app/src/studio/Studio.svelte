@@ -98,10 +98,11 @@
 		move: () => import('./MoveSheet.svelte'),
 		moveReview: () => import('./MoveReviewSheet.svelte'),
 		itemGeneration: () => import('./ItemGenerationSheet.svelte'),
-		importStates: () => import('./ImportStatesSheet.svelte'),
+		importMoves: () => import('./ImportMovesSheet.svelte'),
 		// The creation screens' panels (Experience.svelte), not sheets.
 		newState: () => import('./creation/NewState.svelte'),
 		newItem: () => import('./creation/NewItem.svelte'),
+		newMove: () => import('./creation/NewMove.svelte'),
 		stateReview: () => import('./StateReviewSheet.svelte'),
 		appearance: () => import('./AppearanceSheet.svelte'),
 		releaseNews: () => import('./ReleaseNewsSheet.svelte'),
@@ -621,7 +622,10 @@
 			sheet={false}
 			onLoadError={() => {}}
 		/>{/if}
-	<Experience {restoringCharacter} creationFlows={{ state: parts.newState, item: parts.newItem }} />
+	<Experience
+		{restoringCharacter}
+		creationFlows={{ state: parts.newState, item: parts.newItem, move: parts.newMove }}
+	/>
 	<TipsHost />
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
@@ -647,7 +651,9 @@
 	{#if ui.sheet === 'itemGeneration'}{#key ui.itemGeneration}<Lazy
 				load={parts.itemGeneration}
 			/>{/key}{/if}
-	{#if ui.sheet === 'importStates'}<Lazy load={parts.importStates} />{/if}
+	{#if ui.sheet === 'importMoves' || ui.sheet === 'importStates'}{#key ui.sheet}<Lazy
+				load={parts.importMoves}
+			/>{/key}{/if}
 	{#if ui.sheet === 'stateReview'}{#key ui.stateReview}<Lazy load={parts.stateReview} />{/key}{/if}
 	{#if ui.sheet === 'appearance' && ui.appearance}<Lazy load={parts.appearance} />{/if}
 	{#if ui.sheet === 'rename'}<RenameSheet />{/if}

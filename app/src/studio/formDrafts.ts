@@ -67,9 +67,12 @@ export const formDrafts: {
 		failedReference?: string;
 		recoveryAlternates?: string[];
 	};
+	/** New move's input, kept when its screen is left and restored when it opens again for the same character and the same
+	 *  saved move to redraw (none for a new move). */
 	move?: {
 		projectId: string;
-		reopen?: true;
+		/** The saved move the form was opened to redraw, else ''. */
+		redraw: string;
 		advancedOpen?: boolean;
 		savedCustomFrames?: number;
 		frameChoice?: number | null;
@@ -80,7 +83,6 @@ export const formDrafts: {
 		text: string;
 		dirs?: import('../lib/store/manifest.ts').DirectionName[];
 		source?: import('./moveSource.ts').MoveSourceSelection;
-		poseStyle?: 'visible-side-v1';
 		animation?: import('./moveAnimationOptions.ts').MoveAnimationOptions;
 		frameReferences?: import('./moveAnimationOptions.ts').MoveFrameReferences<
 			import('../lib/image/reference.ts').PickedReference

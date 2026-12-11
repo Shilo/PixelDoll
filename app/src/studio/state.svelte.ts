@@ -363,6 +363,7 @@ export type SheetId =
 	| 'move'
 	| 'moveReview'
 	| 'itemGeneration'
+	| 'importMoves'
 	| 'importStates'
 	| 'stateReview'
 	| 'appearance'
@@ -429,8 +430,6 @@ export const ui = $state({
 		reference?: import('../lib/image/reference.ts').PickedReference;
 		back?: 'item' | 'setup';
 	} | null,
-	redrawMove: '',
-	moveFormOpen: false,
 	get imageEditorIntent() {
 		return imageEditorIntent;
 	},
@@ -448,7 +447,6 @@ export const ui = $state({
 					next !== 'activity'))
 		)
 			cancelWaitingForTab();
-		if (panel === 'move' && next !== 'move') ui.moveFormOpen = false;
 		const id = createPresentation.id,
 			remembered = !next ? creatorReturn?.attempt : '';
 		if (panel === 'create' && next && next !== 'create') creatorReturn = { attempt: id };
@@ -5320,19 +5318,20 @@ export async function importItems(
 	return { added, skipped, failed, notes };
 }
 
-/** Where an import starts: the New move sheet opens on its Import page, and Import items or Import states opens, reading a
- *  dropped ZIP. */
+/** Where an import starts: Import items, Import moves or Import states opens, reading a dropped ZIP. */
 export type ImportKind = 'items' | 'moves' | 'states';
 let importOpening:
 	{ kind: ImportKind; projectId: string; files?: File[]; group?: string } | undefined;
 /** `group`: the category an imported item made new again goes to when the character has none of its own. */
 export function openImport(kind: ImportKind, files?: File[], group = ui.group) {
 	importOpening = { kind, projectId: doc.id, files, group };
-	if (kind === 'items') ui.sheet = 'importItems';
-	else if (kind === 'moves') {
-		ui.redrawMove = '';
-		ui.sheet = 'move';
-	} else ui.sheet = 'importStates';
+	ui.sheet = kind === 'items' ? 'importItems' : kind === 'moves' ? 'importMoves' : 'importStates';
+}
+/** Opens New move for the open character, or the form that redraws its saved move `redraw`. From the move's View and edit
+ *  window (`returnTo`), Back returns there. Every sheet closes for it. */
+export function openNewMove(redraw = '', returnTo: 'clip' | null = null) {
+	ui.sheet = null;
+	openCreation('move', doc.id, returnTo, redraw);
 }
 /** Opens New state for the open character, starting from `move` (else its last choice, else Standing). From the move's View
  *  and edit window (`returnTo`), Back returns there. */
@@ -5350,8 +5349,8 @@ export function leaveCreation() {
 		ui.sheet = 'clip';
 	}
 }
-/** The import a sheet of `kind` was opened for, or undefined. Every New move, Import items and Import states sheet takes it as it
- *  opens, so a request is used once and never resurfaces later, for another sheet or character. */
+/** The import a sheet of `kind` was opened for, or undefined. Every Import items, Import moves and Import states sheet takes it
+ *  as it opens, so a request is used once and never resurfaces later, for another sheet or character. */
 export function takeImport(kind: ImportKind): { files?: File[]; group?: string } | undefined {
 	const opening = importOpening;
 	importOpening = undefined;
@@ -6556,7 +6555,7 @@ export async function openDraft(g: Gen) {
 	ui.selected = `gen:${g.draft.spec.id}`;
 }
 /** Opens a character's move or setup panel, which shows its progress or failure and how to retry or dismiss it. */
-async function openFlow(sheet: 'move' | 'setup', projectId: string) {
+export async function openFlow(sheet: 'move' | 'setup', projectId: string) {
 	if (projectId && doc.id !== projectId) await openProject(projectId);
 	if (!projectId || doc.id === projectId) ui.sheet = sheet;
 }
@@ -8343,7 +8342,7 @@ export async function startMove(
 			await refreshMoveReviews(projectId);
 			if (!current()) return;
 			moving.spec = null;
-			if (viewing(projectId) && ui.sheet === 'move' && !ui.moveFormOpen) openMoveReview(id);
+			if (viewing(projectId) && ui.sheet === 'move') openMoveReview(id);
 			else
 				toast(message('moveSheet.checkpoint.ready', { move: moveName }), {
 					action: async () => {

@@ -3401,13 +3401,22 @@
 		"anyColor": "Warna apa saja",
 		"values": "{first} · {second}",
 		"itemStarted": "Membuat {name}. Sekitar {minutes} menit.",
+		"showProgress": "Lihat progres",
 		"makeAnother": "Buat lagi",
+		"motion": "Gerakan",
+		"hasMoves": "Sudah ada {moves}",
+		"timing": "Waktu",
+		"loops": "Berulang",
+		"playsOnce": "Diputar sekali",
+		"fromSource": "Dari {source}",
 		"blockers": {
 			"describe": "Jelaskan perubahannya dulu",
 			"describeItem": "Jelaskan itemnya dulu",
 			"name": "Pilih nama lain dulu",
 			"reloadSource": "Muat ulang sumber dulu",
-			"frame": "Pilih frame dengan tampilan tersimpan dulu"
+			"frame": "Pilih frame dengan tampilan tersimpan dulu",
+			"describeMotion": "Deskripsikan gerakannya dulu",
+			"directions": "Pilih arah dulu"
 		}
 	},
 	"moveRemoval": {

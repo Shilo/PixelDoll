@@ -9,7 +9,7 @@ import type { DirectionName } from '../../lib/rig/rig.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
 /** The creation flows shown as a creation screen in the Studio's shell. */
-export type CreationFlow = 'state' | 'item';
+export type CreationFlow = 'state' | 'item' | 'move';
 /** A stage frozen on one frame of a clip and one facing, shown instead of the Studio's playback (ui.anim, ui.dir, ui.frame,
  *  ui.playing), which it never writes. */
 export interface FrozenFrame {
@@ -22,8 +22,14 @@ const saved = readMountPreferences();
 const liveSaved = livePreferences.read();
 export const experience = $state({
 	screen: 'characters' as Screen,
-	/** The open creation screen: its flow, its character and the window its Back returns to. */
-	creation: null as { flow: CreationFlow; projectId: string; returnTo: 'clip' | null } | null,
+	/** The open creation screen: its flow, its character, the window its Back returns to and, for New move, the saved
+	 *  move it redraws. */
+	creation: null as {
+		flow: CreationFlow;
+		projectId: string;
+		returnTo: 'clip' | null;
+		redraw?: string;
+	} | null,
 	/** A creation screen's presentation override: the stage reads it before the Studio's playback state. */
 	frozen: null as FrozenFrame | null,
 	/** New item's slot, marked with corner brackets on every figure of the stage (creation/slotBracket.ts). */
@@ -86,9 +92,10 @@ export function characters() {
 export function openCreation(
 	flow: CreationFlow,
 	projectId: string,
-	returnTo: 'clip' | null = null
+	returnTo: 'clip' | null = null,
+	redraw = ''
 ) {
-	experience.creation = { flow, projectId, returnTo };
+	experience.creation = { flow, projectId, returnTo, ...(redraw ? { redraw } : {}) };
 	experience.screen = 'creation';
 	// Creation screens stand on Preview's stage.
 	experience.mode = 'preview';

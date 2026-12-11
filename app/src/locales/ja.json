@@ -3401,13 +3401,22 @@
 		"anyColor": "色の指定なし",
 		"values": "{first} · {second}",
 		"itemStarted": "{name} を作成中です。約{minutes}分。",
+		"showProgress": "進行状況を表示",
 		"makeAnother": "もう1つ作成",
+		"motion": "動き",
+		"hasMoves": "作成済み：{moves}",
+		"timing": "タイミング",
+		"loops": "ループする",
+		"playsOnce": "1回再生",
+		"fromSource": "開始：{source}",
 		"blockers": {
 			"describe": "先に変更内容を入力してください",
 			"describeItem": "先にアイテムを説明してください",
 			"name": "先に別の名前を選んでください",
 			"reloadSource": "先に元を再読み込みしてください",
-			"frame": "先に保存済みの向きがあるフレームを選んでください"
+			"frame": "先に保存済みの向きがあるフレームを選んでください",
+			"describeMotion": "先に動きを説明してください",
+			"directions": "先に向きを選んでください"
 		}
 	},
 	"moveRemoval": {

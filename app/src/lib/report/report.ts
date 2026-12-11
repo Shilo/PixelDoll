@@ -75,7 +75,7 @@ export const DOWNLOAD_STEPS = ['source', 'builder', 'settings', 'build', 'save']
 export type DownloadStep = (typeof DOWNLOAD_STEPS)[number];
 
 export interface Problem {
-	/** The failing area in English, such as "Add a move"; the Studio fills in the current one. */
+	/** The failing area in English, such as "New move"; the Studio fills in the current one. */
 	area?: string;
 	/** The message the user saw. Only its key and English template are reported, never its variables' text. */
 	message?: Message;
@@ -327,7 +327,7 @@ const FRAME_MAX = 256;
 const MODEL_LABELS = new Set(Object.values(CREATION_MODEL_LABELS));
 const MOVE_KINDS = new Set(['built-in', 'custom']);
 /** Surfaces where a move or frame failure makes the current move context meaningful. */
-const MOVE_AREAS = new Set(['Add a move', 'Move review', 'Frames', 'Adjust frame']);
+const MOVE_AREAS = new Set(['New move', 'Move progress', 'Move review', 'Frames', 'Adjust frame']);
 const within = (value: unknown, min: number, max: number) =>
 	typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 		? value

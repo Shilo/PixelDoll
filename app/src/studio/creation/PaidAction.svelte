@@ -37,6 +37,7 @@
 		onblocked: () => void;
 	} = $props();
 	const noteId = $props.id();
+	const estimateId = `${noteId}-estimate`;
 </script>
 
 <div class="creation-foot" class:compact>
@@ -75,7 +76,7 @@
 			type="button"
 			data-trail="creation.action"
 			aria-disabled={busy || !!blocker}
-			aria-describedby={noteId}
+			aria-describedby={estimate ? `${estimateId} ${noteId}` : noteId}
 			onclick={() => {
 				if (blocker) onblocked();
 				else if (!busy) onpress();
@@ -84,6 +85,8 @@
 					· {estimate}</span
 				>{/if}</button
 		>
+		<!-- The cost is the button's description, so assistive tech announces it before paying. -->
+		{#if estimate}<span class="bu-sr" id={estimateId}>{estimate}</span>{/if}
 	{/if}
 </div>
 

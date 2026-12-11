@@ -4989,7 +4989,7 @@ test('Enhance keeps the template a new move opened with, and its settings', asyn
 	await targetedRepairFixture(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const move = creationPanel(page, 'New move');
 	const applied = move
 		.getByRole('group', { name: 'Move templates', exact: true })
 		.getByRole('button', { pressed: true });
@@ -5038,7 +5038,7 @@ test('New move opens on the customized template prompt, and an added suggestion 
 	await targetedRepairFixture(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const move = creationPanel(page, 'New move');
 	const templates = move.getByRole('group', { name: 'Move templates', exact: true });
 	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await expect(templates.getByRole('button', { pressed: true })).toHaveCount(1);
@@ -5075,7 +5075,7 @@ test('picking the opening gait template after turning Loop off keeps the templat
 	await targetedRepairFixture(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const move = creationPanel(page, 'New move');
 	const run = move
 		.getByRole('group', { name: 'Move templates', exact: true })
 		.getByRole('button', { name: 'Run', exact: true });
@@ -5132,7 +5132,7 @@ test('Advanced picks a qualified template for a registered character and shows i
 	await targetedRepairFixture(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const move = creationPanel(page, 'New move');
 	await move.getByRole('button', { name: /^Advanced/ }).click();
 	const picker = move.getByRole('combobox', { name: 'More templates', exact: true });
 	await expect(picker).toBeEnabled();
@@ -5248,40 +5248,48 @@ test('a picked template registers an unlinked character before requesting motion
 	});
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const move = creationPanel(page, 'New move');
 	const picker = move.getByRole('combobox', { name: 'More templates', exact: true });
 	await move.getByRole('button', { name: /^Advanced/ }).click();
 	await picker.selectOption('getting-up');
 	await expect(
 		move.getByText('Includes 0.25 gens to register this character with PixelLab.')
 	).toBeVisible();
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	expect(registrations).toBe(0);
 	expect(motionBodies).toHaveLength(0);
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	if (!(await picker.isVisible())) await move.getByRole('button', { name: /^Advanced/ }).click();
 	await picker.selectOption('getting-up');
 	const generate = move.getByRole('button', { name: /^Generate Getting up/ });
-	const fullPrice = (await generate.locator('.cost').innerText()).trim();
+	const fullPrice = (await generate.locator('.creation-estimate').innerText())
+		.replace('·', '')
+		.trim();
 	await generate.click();
-	const registerAgain = move.getByRole('button', { name: /^Register again/ });
+	// Generating returns to Moves; the toast opens the move's progress.
+	const progress = page.getByRole('dialog', { name: 'New move', exact: true });
+	const showProgress = page.locator('.toast').getByRole('button', { name: 'Show progress' });
+	await showProgress.click();
+	const registerAgain = progress.getByRole('button', { name: /^Register again/ });
 	await expect(registerAgain).toBeVisible();
 	expect(registrations).toBe(1);
 	expect(motionBodies).toHaveLength(0);
-	await move.locator('[data-trail="move.newSetup"]').click();
+	// New setup opens New move on the failed move's input.
+	await progress.locator('[data-trail="move.newSetup"]').click();
 	await generate.click();
+	await showProgress.click();
 	await expect(registerAgain).toContainText(fullPrice);
 	expect(registrations).toBe(1);
 	await registerAgain.click();
 	await expect(
-		move.getByText(/PixelLab could not verify the registered standing views/)
+		progress.getByText(/PixelLab could not verify the registered standing views/)
 	).toBeVisible();
-	await expect(move.getByRole('button', { name: 'Continue with paid results' })).toHaveCount(0);
+	await expect(progress.getByRole('button', { name: 'Continue with paid results' })).toHaveCount(0);
 	expect(registrations).toBe(2);
 	expect(new Set(registrationSeeds).size).toBe(2);
 	expect(motionBodies).toHaveLength(0);
 	standingReady = true;
-	const retry = move.getByRole('button', { name: /^Try again/ });
+	const retry = progress.getByRole('button', { name: /^Try again/ });
 	await expect(retry).toContainText(/~[\d.]+ gens/);
 	await retry.click();
 	await expect.poll(() => motionBodies.length, { timeout: 15_000 }).toBeGreaterThan(0);
@@ -5986,8 +5994,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		}).observe(document.body, { subtree: true, childList: true, characterData: true });
 	});
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'New move', exact: true })).toBeVisible();
-	const move = page.getByRole('dialog', { name: /^(New move|Redraw .+)$/ });
+	const move = creationPanel(page, 'New move');
 	await expect(move.getByRole('textbox', { name: /^Describe the motion$/ })).toBeVisible();
 	expect(
 		await page.evaluate(() => (window as unknown as { setupNoticeSeen?: boolean }).setupNoticeSeen)
@@ -6086,6 +6093,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		.getByRole('dialog', { name: 'Connect PixelLab' })
 		.getByRole('button', { name: 'Close', exact: true })
 		.click();
+	// Connect opened over New move, which stays as it was.
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	const defaultsTab = await context.newPage();
 	await defaultsTab.goto(page.url());
@@ -6095,7 +6103,6 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		localStorage.setItem('pixeldoll.creation.items', JSON.stringify({ method: 'anchor' }));
 	});
 	await defaultsTab.close();
-	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await expect(description).toHaveValue('jumping in place');
 	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await expect(move.getByRole('checkbox', { name: new RegExp(vest.name) })).toHaveCount(0);
@@ -6107,8 +6114,14 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await expect(cast).toHaveAttribute('aria-pressed', 'true');
 	await expect(advanced).toHaveCount(1);
 	await expect(templates.getByRole('button', { name: 'Ride', exact: true })).toHaveCount(0);
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(move).toHaveCount(0);
+	// New move keeps its input for the session; a new session opens on the creation defaults.
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await expect(cast).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await reloadStudio(page);
+	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await description.fill('A jump that starts low');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
@@ -6119,7 +6132,6 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		.getByRole('dialog', { name: 'Connect PixelLab' })
 		.getByRole('button', { name: 'Close', exact: true })
 		.click();
-	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await expect(cast).toHaveAttribute('aria-pressed', 'true');
 	await expect(slider).toHaveAttribute('aria-valuetext', '8 frames');
 	await cast.click();
@@ -6134,22 +6146,24 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await cast.click();
 	await expect(slider).toHaveAttribute('aria-valuetext', '4 frames');
 	await model.selectOption('pixminimax');
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await description.fill('A jump that starts low');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	// Leaving asks nothing: the input stays for the session.
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
-	await openClipTool(page, /^Redraw/);
-	if (!(await model.isVisible())) await advanced.click();
-	await expect(model).toHaveAttribute('value', 'skeleton-v3');
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	const clipWindow = await openClipTool(page, /^Redraw/);
+	const redraw = creationPanel(page, 'Redraw Walk');
+	if (!(await modelPicker(redraw).isVisible()))
+		await redraw.getByRole('button', { name: /^Advanced/ }).click();
+	await expect(modelPicker(redraw)).toHaveAttribute('value', 'skeleton-v3');
+	// Back returns to the move's View and edit window.
+	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
+	await clipWindow.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
 	const state = creationPanel(page);
@@ -8643,8 +8657,10 @@ test('moves waiting behind another character’s failed move point to it', async
 		expect(Math.abs(center(cancelBox) - center(retryBox))).toBeLessThan(1);
 	}
 	await startNew.click();
-	await expect(sheet.getByRole('textbox', { name: 'Describe the motion' })).toBeVisible();
-	await expect(sheet.getByText('Cast stopped')).toHaveCount(0);
+	await expect(
+		creationPanel(page, 'New move').getByRole('textbox', { name: 'Describe the motion' })
+	).toBeVisible();
+	await expect(sheet).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toHaveCount(0);
 });
 
@@ -9249,15 +9265,24 @@ async function skeletonMoveApi(
 	return posts;
 }
 
+/** Generating returns to Moves, where the running move's row opens its progress, which opens its review when ready. */
+async function showMoveProgress(page: Page) {
+	await page
+		.locator('[data-trail="moves.openRunning"], [data-trail="moves.openQueued"]')
+		.first()
+		.click();
+	return page.getByRole('dialog', { name: /^(New move|Redraw .+)$/ });
+}
+
 async function generateNewSkeletonMove(page: Page, template: string) {
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
-	await sheet.getByRole('button', { name: template, exact: true }).click();
-	await sheet.getByRole('button', { name: /^Advanced/ }).click();
-	await modelPicker(sheet).selectOption('skeleton-v3');
-	await sheet.getByRole('button', { name: /^Generate / }).click();
-	return sheet;
+	const form = creationPanel(page, 'New move');
+	await form.getByRole('button', { name: template, exact: true }).click();
+	await form.getByRole('button', { name: /^Advanced/ }).click();
+	await modelPicker(form).selectOption('skeleton-v3');
+	await form.getByRole('button', { name: /^Generate / }).click();
+	return showMoveProgress(page);
 }
 
 test('a new move whose one view stopped saves its finished views for free and ends the hold', async ({
@@ -9313,8 +9338,10 @@ test('a new move whose one view stopped saves its finished views for free and en
 	expect(saved).toEqual({ views: ['south', 'east', 'north'], hold: false, record: null });
 	// No failed-move hold: a new move opens on a fresh form.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await expect(sheet.getByRole('textbox', { name: 'Describe the motion' })).toBeVisible();
-	await expect(sheet.getByRole('region', { name: 'Paid results', exact: true })).toHaveCount(0);
+	await expect(
+		creationPanel(page, 'New move').getByRole('textbox', { name: 'Describe the motion' })
+	).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Paid results', exact: true })).toHaveCount(0);
 });
 
 test('a replacement missing only numeric body checks lands in the staged review with a free Save', async ({
@@ -9339,12 +9366,13 @@ test('a replacement missing only numeric body checks lands in the staged review 
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await openClipTool(page, /^Redraw/);
-	const sheet = page.getByRole('dialog', { name: /^Redraw / });
+	const sheet = page.getByRole('region', { name: /^Redraw / });
 	await sheet
 		.getByRole('group', { name: 'Directions to redraw' })
 		.getByRole('button', { name: 'West direction', exact: true })
 		.click();
 	await sheet.getByRole('button', { name: /^Replace Walk views/ }).click();
+	await showMoveProgress(page);
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	const replace = review.getByRole('button', { name: 'Replace move', exact: true });
 	await expect(replace).toBeEnabled({ timeout: 45_000 });
@@ -9675,7 +9703,15 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 		await openClipTool(page, /^Redraw/);
 	};
 	await redraw('Cross punch');
-	const sheet = page.getByRole('dialog', { name: /^Redraw / });
+	const sheet = page.getByRole('region', { name: /^Redraw / });
+	// Back returns to the move's View and edit window, which closes for the next move's.
+	const leaveRedraw = async (move: string) => {
+		await page.getByRole('button', { name: `Back to ${move}`, exact: true }).click();
+		await page
+			.locator('dialog.clip-window[open]')
+			.getByRole('button', { name: 'Close', exact: true })
+			.click();
+	};
 	await expect(sheet).toHaveAccessibleName('Redraw Cross punch');
 	await expect(sheet.getByRole('group', { name: 'Move templates', exact: true })).toHaveCount(0);
 	const replacePunch = sheet.getByRole('button', { name: /^Replace Cross punch views/ });
@@ -9685,12 +9721,9 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 		.getByRole('textbox', { name: 'Describe the replacement', exact: true })
 		.fill('Punch across the body');
 	await expect(replacePunch).toBeEnabled();
-	// The typed replacement is unsaved, so closing asks first.
-	await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	// Leaving keeps the typed replacement for the session without asking.
+	await leaveRedraw('Cross punch');
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	await redraw('Idle');
 	await expect(sheet).toHaveAccessibleName('Redraw Idle');
 	const replace = sheet.getByRole('button', { name: /^Replace Idle views/ });
@@ -9761,16 +9794,11 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await expect(start).not.toContainText('start.png');
 	await startWarning.getByRole('button', { name: 'Continue', exact: true }).click();
 	await expect(start).toContainText('start.png');
-	// The typed description is unsaved, so closing asks first.
-	await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	await leaveRedraw('Idle');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const custom = page.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await custom.fill('jumping in place');
-	const add = page.getByRole('dialog', { name: 'New move', exact: true });
+	const add = creationPanel(page, 'New move');
 	await expect(add.getByRole('button', { name: /^Generate / })).toBeEnabled();
 	await expect(add.getByText('Directions to redraw')).toHaveCount(0);
 	const loop = add.getByRole('switch', { name: 'Loop', exact: true });
@@ -9972,7 +10000,7 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await openClipTool(page, /^Redraw/);
-	const sheet = page.getByRole('dialog', { name: /^Redraw / });
+	const sheet = page.getByRole('region', { name: /^Redraw / });
 	const directions = sheet.getByRole('group', { name: 'Directions to redraw' });
 	const east = directions.getByRole('button', { name: 'East direction', exact: true });
 	const west = directions.getByRole('button', { name: 'West direction', exact: true });
@@ -10008,7 +10036,7 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 		.getByRole('dialog', { name: 'Connect PixelLab' })
 		.getByRole('button', { name: 'Close', exact: true })
 		.click();
-	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	// Connect opened over the redraw, which keeps its input.
 	await expect(east).toHaveAttribute('aria-pressed', 'true');
 	await expect(west).toHaveAttribute('aria-pressed', 'false');
 	await page.evaluate(() => {
@@ -10038,8 +10066,11 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	expect(enhancements).toEqual([
 		{ action: originalPrompt, engine: 'pixminimax', frame_count: 8, end: 'none' }
 	]);
-	await sheet.getByRole('button', { name: /^Replace Walk views.*~6 gens/ }).click();
-	await expect(sheet).toContainText('Offline repair persistence stopped before paid work');
+	const replaceViews = sheet.getByRole('button', { name: /^Replace Walk views/ });
+	await expect(replaceViews).toHaveAccessibleDescription(/~6 gens/);
+	await replaceViews.click();
+	const progress = await showMoveProgress(page);
+	await expect(progress).toContainText('Offline repair persistence stopped before paid work');
 	const scope = await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
 			s = await import(path);
@@ -10054,7 +10085,7 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 		reviewBeforePublish: true,
 		poseStyle: 'visible-side-v1'
 	});
-	const suggestion = sheet.getByRole('button', { name: /^Review Skeleton V3/ });
+	const suggestion = progress.getByRole('button', { name: /^Review Skeleton V3/ });
 	await expect(suggestion).toHaveCount(0);
 	const before = await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
@@ -10115,7 +10146,7 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('synthetic-reconnected-repair-key');
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
-	await expect(sheet).toContainText('Offline repair persistence stopped before paid work');
+	await expect(progress).toContainText('Offline repair persistence stopped before paid work');
 	const confirmed = await page.evaluate(async () => {
 		const state = await import('/src/studio/state.svelte.ts' as string);
 		return state.moving.spec;
@@ -10209,10 +10240,9 @@ test('targeted move replacement names mirrored effects without offering a separa
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await openClipTool(page, /^Redraw/);
+	const redraw = creationPanel(page, 'Redraw Walk');
 	await expect(
-		page
-			.getByRole('dialog', { name: 'Redraw Walk', exact: true })
-			.getByRole('textbox', { name: 'Describe the replacement', exact: true })
+		redraw.getByRole('textbox', { name: 'Describe the replacement', exact: true })
 	).toBeVisible();
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
@@ -10222,14 +10252,12 @@ test('targeted move replacement names mirrored effects without offering a separa
 		s.moving.progress = null;
 	});
 	// A redraw starts from its original frame, and Standing stays a real choice away from it.
-	const start = page.getByRole('button', { name: /^Start from: / });
-	await expect(start).toHaveAccessibleName('Start from: Original starting frame');
-	await start.click();
-	await page
-		.getByRole('menu', { name: 'Start from' })
-		.getByRole('menuitemradio', { name: 'Standing', exact: true })
-		.click();
-	await expect(start).toHaveAccessibleName('Start from: Standing');
+	const start = redraw.getByRole('radiogroup', { name: 'Source', exact: true });
+	await expect(start.getByRole('radio', { checked: true })).toHaveAccessibleName(
+		'Original starting frame'
+	);
+	await start.getByRole('radio', { name: 'Standing', exact: true }).click();
+	await expect(start.getByRole('radio', { checked: true })).toHaveAccessibleName('Standing');
 	const directions = page.getByRole('group', { name: 'Directions to redraw' });
 	await expect(directions.getByRole('button', { name: /West direction/ })).toHaveCount(0);
 	await expect(directions).toHaveAccessibleDescription(/Mirrored views also change: West/);
@@ -13873,13 +13901,12 @@ test('move review gates item selection and shows live estimates without spending
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
 	const fixture = await targetedRepairFixture(page, true);
-	await page.evaluate(async () => {
-		const path = '/src/studio/state.svelte.ts';
-		(await import(path)).ui.sheet = 'move';
-	});
-	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	const sheet = creationPanel(page, 'New move');
 	await expect(sheet.getByRole('checkbox')).toHaveCount(0);
 	await expect(sheet.getByRole('button', { name: /^Generate / })).toBeEnabled();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	const seedReview = (seed: number) =>
 		page.evaluate(async (seed) => {
 			const statePath = '/src/studio/state.svelte.ts';
@@ -14002,11 +14029,11 @@ test('move review gates item selection and shows live estimates without spending
 	await review.getByText('Quality notes', { exact: true }).click();
 	await expect(review.getByText(/silhouette bottom differs up to 4 px/)).toBeVisible();
 	await review.getByRole('button', { name: /^Review Skeleton V3.*~/ }).click();
-	const retry = page.getByRole('dialog', { name: /^Redraw / });
+	const retry = creationPanel(page, 'Redraw Walk');
 	await expect(modelPicker(retry)).toHaveAttribute('value', 'skeleton-v3');
 	await expect(retry.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
 	await expect(retry.getByRole('button', { name: /^Replace Walk views/ })).toContainText('~6 gens');
-	await retry.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
 	await expect(review.getByRole('button', { name: 'Replace move', exact: true })).toBeEnabled();
 	await expect(review.getByRole('button', { name: new RegExp(fixture.itemName) })).toHaveCount(0);
@@ -14182,12 +14209,14 @@ test('move review gates item selection and shows live estimates without spending
 	const walkReview = page.getByRole('button', { name: /Walk Review move/ });
 	await walkReview.click();
 	await review.getByRole('button', { name: 'Regenerate…', exact: true }).click();
-	const replacement = page.getByRole('dialog', { name: /^Redraw / });
+	const replacement = creationPanel(page, 'Redraw Walk');
 	await expect(replacement.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
-	await replacement.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await walkReview.click();
 	await review.getByRole('button', { name: 'Discard draft', exact: true }).click();
-	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	// Redraw opens on the kept input, which no longer regenerates the discarded draft.
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await openClipTool(page, /^Redraw/);
 	await replacement.getByRole('button', { name: /^Replace Walk views/ }).click();
 	const staleRegeneration = await page.evaluate(async () => {
 		const path = '/src/studio/formDrafts.ts';

@@ -3,7 +3,8 @@ import {
 	reloadStudio,
 	equipmentMode,
 	openAccount,
-	noDisabledHover
+	noDisabledHover,
+	creationPanel
 } from './immersive-helpers.ts';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { CharacterApi } from '../fixtures/character-api.ts';
@@ -446,19 +447,17 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 		.getByRole('button', { name: 'Open character', exact: true })
 		.click({ timeout: 90_000 });
 	await equipmentMode(page, 'Moves');
-	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const newMove = page.getByRole('button', { name: 'New move…', exact: true });
+	await newMove.click();
+	const move = creationPanel(page, 'New move');
 	await expect(page.getByRole('button', { name: /Add idle \+ walk/i })).toHaveCount(0);
 	await move.getByRole('button', { name: 'Walk', exact: true }).click();
 	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
 	await move.getByRole('button', { name: /^Generate / }).click();
-	await expect(move).not.toContainText('Queued next: Idle');
-	await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
-	// The form keeps Walk applied, so it says Walk is already queued.
-	await expect(move.getByRole('button', { name: 'Walk', exact: true })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	// Paying lands on Moves with the move generating there.
+	await expect(move).toHaveCount(0);
+	await newMove.click();
+	await move.getByRole('button', { name: 'Walk', exact: true }).click();
 	await expect(move).toContainText('Walk is already queued.');
 	await expect(move.getByRole('button', { name: /^Queue Walk/ })).toBeDisabled();
 	await expect(move.getByRole('button', { name: 'Inspect API calls', exact: true })).toHaveCount(0);
@@ -466,25 +465,29 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
 	await expect(move).toContainText('It waits for the move in progress, then runs by itself.');
 	await move.getByRole('button', { name: /^Queue Idle/ }).click();
-	await expect(move).toContainText('Queued next: Idle');
+	await expect(move).toHaveCount(0);
 	await expect(page.locator('.move-row', { hasText: 'Idle' })).toContainText('Queued');
-	await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
+	await page.locator('[data-trail="moves.openRunning"]').click();
+	const progress = page.getByRole('dialog', { name: 'New move', exact: true });
+	await expect(progress).toContainText('Queued next: Idle');
+	await progress.getByRole('button', { name: 'Queue another move', exact: true }).click();
 	const draft = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await draft.fill('jump softly');
 	held = false;
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
+	// Leaving keeps the typed prompt for the session without asking.
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(move).toHaveCount(0);
+	// The creation screen covers the Moves list, so both moves are awaited there after leaving.
 	await expect(
 		page.locator('.move-list button').filter({ hasText: 'Idle' }).filter({ hasText: 'Review move' })
 	).toBeVisible({
 		timeout: 120_000
 	});
+	await newMove.click();
 	await expect(draft).toHaveValue('jump softly');
-	// The typed move prompt asks before it is dropped.
-	await move.getByRole('button', { name: 'Close', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(move).toHaveCount(0);
 	await equipmentMode(page, 'States');
 	await expect(page.getByRole('button', { name: /Idle Review move/ })).toHaveCount(0);
 	await equipmentMode(page, 'Moves');
@@ -534,19 +537,22 @@ test('a failed required measurement stops the queued idle without paying for an 
 	await expect(sheet.getByRole('button', { name: /Add idle \+ walk/i })).toHaveCount(0);
 	await sheet.getByRole('button', { name: 'Open character', exact: true }).click();
 	await equipmentMode(page, 'Moves');
-	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const newMove = page.getByRole('button', { name: 'New move…', exact: true });
+	await newMove.click();
+	const move = creationPanel(page, 'New move');
 	await chooseSkeletonMove(move);
 	await move.getByRole('button', { name: /^Generate / }).click();
 	try {
-		await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
+		await newMove.click();
 		await move.getByRole('button', { name: 'Walk', exact: true }).click();
 		await move.getByRole('button', { name: /^Queue Walk/ }).click();
 	} finally {
 		releaseMeasurement();
 	}
-	await expect(move).toContainText(/no usable pose was found/i, { timeout: 90_000 });
-	await expect(move).toContainText('Queued next: Walk');
+	await page.locator('[data-trail="moves.openRunning"]').click();
+	const progress = page.getByRole('dialog', { name: 'New move', exact: true });
+	await expect(progress).toContainText(/no usable pose was found/i, { timeout: 90_000 });
+	await expect(progress).toContainText('Queued next: Walk');
 	expect(api.calls.filter((c) => c.path === '/v2/animate-with-skeleton-v3')).toHaveLength(0);
 	const saved = await page.evaluate(
 		() =>
@@ -1679,7 +1685,7 @@ function offlineCreation(config: CreationCase) {
 			.getByRole('button', { name: 'Back', exact: true })
 			.click();
 		await equipmentMode(page, 'Moves');
-		const move = page.getByRole('dialog', { name: 'New move', exact: true });
+		const move = creationPanel(page, 'New move');
 		const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 		for (const name of ['Idle', 'Walk']) {
 			if (name === 'Walk') {

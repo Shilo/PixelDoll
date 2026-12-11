@@ -113,7 +113,7 @@
 		creationFlows
 	}: {
 		restoringCharacter: boolean;
-		/** Loads each creation flow's panel (New state, New item), out of the startup bundle. */
+		/** Loads each creation flow's panel (New state, New item, New move), out of the startup bundle. */
 		creationFlows: Record<
 			CreationFlow,
 			() => Promise<{ default: import('svelte').Component<{ compact: boolean }> }>
@@ -1290,7 +1290,13 @@
 					manifest={m}
 					frozen={experience.frozen}
 					cycle={g.cycleFacing}
-					label={t(experience.creation?.flow === 'item' ? 'creation.pose' : 'stateCapture.source')}
+					label={t(
+						experience.creation?.flow === 'item'
+							? 'creation.pose'
+							: experience.creation?.flow === 'move'
+								? 'moveSheet.startFrom.label'
+								: 'stateCapture.source'
+					)}
 				/>
 			</div>
 		{:else if experience.mode === 'preview' && m && !creating}

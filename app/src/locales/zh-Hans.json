@@ -3401,13 +3401,22 @@
 		"anyColor": "任意颜色",
 		"values": "{first} · {second}",
 		"itemStarted": "正在制作 {name}，约 {minutes} 分钟。",
+		"showProgress": "查看进度",
 		"makeAnother": "再做一个",
+		"motion": "动作",
+		"hasMoves": "已有：{moves}",
+		"timing": "节奏",
+		"loops": "循环播放",
+		"playsOnce": "播放一次",
+		"fromSource": "起始：{source}",
 		"blockers": {
 			"describe": "请先描述更改",
 			"describeItem": "请先描述装备",
 			"name": "请先换一个名称",
 			"reloadSource": "请先重新加载来源",
-			"frame": "请先选择有已保存视图的帧"
+			"frame": "请先选择有已保存视图的帧",
+			"describeMotion": "请先描述动作",
+			"directions": "请先选择一个方向"
 		}
 	},
 	"moveRemoval": {

@@ -40,6 +40,7 @@
 		openItemGeneration,
 		openPendingWork,
 		blockedByWork,
+		openNewMove,
 		openNewState
 	} from './state.svelte.ts';
 	import { bakedFrame, composeCell, equipped } from '../lib/compose/compose.ts';
@@ -342,11 +343,7 @@
 											aside: '',
 											opens: true,
 											trail: 'clipWindow.redraw',
-											onclick: () =>
-												tool('redraw', () => {
-													ui.redrawMove = id;
-													ui.sheet = 'move';
-												})
+											onclick: () => tool('redraw', () => openNewMove(id, 'clip'))
 										}}
 									/>
 								</div>{/if}
