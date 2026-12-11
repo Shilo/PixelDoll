@@ -2533,7 +2533,7 @@
 		"adding": "Ekleniyor… {done}/{total}",
 		"waitingForFailed": "Başarısız animasyon bekleniyor",
 		"add": "Yeni animasyon",
-		"regenerate": "Animasyonu yeniden oluştur",
+		"redraw": "Yeniden çiz",
 		"addState": "Yeni durum",
 		"estimate": "~{gens} üretim hakkı",
 		"bodySize": "{w}×{h} piksel",
@@ -3336,7 +3336,7 @@
 		"runningJump": "Koşarak zıplama"
 	},
 	"appearance": {
-		"action": "Düzenlenmiş kopya oluştur…",
+		"action": "Yeni görünümle kopya yap…",
 		"title": "Düzenlenmiş kopya",
 		"choose": "Düzenlemeyi seçin",
 		"custom": "Özel düzenleme",
@@ -3455,8 +3455,6 @@
 			"riding": "Binme"
 		},
 		"changeHint": "Neyin değişeceğini açıklayın. PixelLab bunun için ücret alır.",
-		"variant": "Poz varyasyonu oluştur",
-		"variantHint": "Yeni bir durum kaydeder. Aynı pozu yeniden çizdirmek için talimatları ve referansı boş bırakın.",
 		"name": "Durum adı",
 		"noEquipment": "Ekipman kopyalanmaz.",
 		"noCredits": "Ücretsiz. PixelLab’e hiçbir şey gönderilmez.",

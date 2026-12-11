@@ -414,7 +414,6 @@ export const ui = $state({
 	itemGenerationChosen: [] as string[],
 	itemGenerationRefit: false,
 	stateCaptureMove: '',
-	stateCaptureVariant: false,
 	stateReview: '', // token of the State attempt the review sheet shows
 	appearance: null as {
 		target: import('./appearanceSource.ts').AppearanceTarget;
@@ -5321,7 +5320,6 @@ export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.grou
 		ui.sheet = 'move';
 	} else {
 		ui.stateCaptureMove = '';
-		ui.stateCaptureVariant = false;
 		ui.sheet = 'stateCapture';
 	}
 }

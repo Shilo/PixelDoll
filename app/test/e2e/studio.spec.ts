@@ -39,7 +39,7 @@ import { sha256 } from '../../src/lib/image/hash.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
-import type { EditAnimationV2, EditImagesV2, InpaintV3 } from '../../src/lib/pixellab/routes.ts';
+import type { EditAnimationV2, InpaintV3 } from '../../src/lib/pixellab/routes.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
 import { itemSheetCells, itemSheetLayout, itemSheetWindows } from '../../src/lib/items/items.ts';
 import { answer, FRAME, sheetCharacter } from '../fixtures/item-sheet.ts';
@@ -6148,7 +6148,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
-	await openClipTool(page, /^Regenerate move$/);
+	await openClipTool(page, /^Redraw/);
 	if (!(await model.isVisible())) await advanced.click();
 	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
@@ -9338,7 +9338,7 @@ test('a replacement missing only numeric body checks lands in the staged review 
 	const posts = await skeletonMoveApi(page, context, { recolor: 'east' });
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
-	await openClipTool(page, /^Regenerate move$/);
+	await openClipTool(page, /^Redraw/);
 	const sheet = page.getByRole('dialog', { name: /^Redraw / });
 	await sheet
 		.getByRole('group', { name: 'Directions to redraw' })
@@ -9672,7 +9672,7 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await equipmentMode(page, 'Moves');
 	const redraw = async (name: string) => {
 		await page.getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
-		await openClipTool(page, /^Regenerate move$/);
+		await openClipTool(page, /^Redraw/);
 	};
 	await redraw('Cross punch');
 	const sheet = page.getByRole('dialog', { name: /^Redraw / });
@@ -9971,7 +9971,7 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	const fixture = await targetedRepairFixture(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
-	await openClipTool(page, /^Regenerate move$/);
+	await openClipTool(page, /^Redraw/);
 	const sheet = page.getByRole('dialog', { name: /^Redraw / });
 	const directions = sheet.getByRole('group', { name: 'Directions to redraw' });
 	const east = directions.getByRole('button', { name: 'East direction', exact: true });
@@ -10170,137 +10170,6 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	expect(errors).toEqual([]);
 });
 
-test('a saved state generates a reviewed variant while keeping the original pose', async ({
-	page,
-	context
-}, info) => {
-	const requests: EditImagesV2[] = [];
-	await context.route('https://api.pixellab.ai/**', async (route) => {
-		const path = new URL(route.request().url()).pathname;
-		if (path.endsWith('/balance'))
-			return route.fulfill({
-				json: {
-					subscription: {
-						type: 'generations',
-						status: 'active',
-						tier: 1,
-						generations: 100,
-						total: 100
-					}
-				}
-			});
-		if (path.endsWith('/edit-images-v2') && route.request().method() === 'POST') {
-			const index = requests.push(route.request().postDataJSON());
-			return route.fulfill({ status: 202, json: { background_job_id: `pose-variant-${index}` } });
-		}
-		const job = path.match(/\/background-jobs\/pose-variant-(\d+)$/);
-		if (job)
-			return route.fulfill({
-				json: {
-					id: `pose-variant-${job[1]}`,
-					status: 'completed',
-					created_at: '',
-					last_response: {
-						images: requests[Number(job[1]) - 1].edit_images.map(({ image }) => image)
-					},
-					usage: { type: 'generations', generations: 10 }
-				}
-			});
-		return route.fulfill({ status: 404, json: {} });
-	});
-	await openStudio(
-		page,
-		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
-	);
-	const original = await page.evaluate(async () => {
-		const studioPath = '/src/studio/state.svelte.ts';
-		const actionsPath = '/src/studio/moveActions.svelte.ts';
-		const sourcePath = '/src/studio/stateGenerationSource.ts';
-		const studio = (await import(studioPath)) as typeof import('../../src/studio/state.svelte.ts');
-		const actions = (await import(
-			actionsPath
-		)) as typeof import('../../src/studio/moveActions.svelte.ts');
-		const { stateGenerationSource } = (await import(
-			sourcePath
-		)) as typeof import('../../src/studio/stateGenerationSource.ts');
-		const projectId = await studio.copyDemo();
-		await studio.openProject(projectId);
-		const source = actions.stateCaptureSource(studio.store.project!.manifest, 'walk')!;
-		const id = actions.stateId('Saved pose');
-		await actions.captureState(projectId, 'walk', 4, id, source.version);
-		await studio.saveIdentity(projectId, { moveId: id }, 'Practice pose');
-		const project = studio.store.project!;
-		const pose = stateGenerationSource(project, { clip: id, frame: 0 })!;
-		const standing = stateGenerationSource(project, { clip: 'default', frame: 0 })!;
-		return {
-			id,
-			version: pose.version,
-			hashes: pose.views.map(({ hash }) => hash),
-			standingHashes: standing.views.map(({ hash }) => hash),
-			directions: pose.views.map(({ direction }) => direction)
-		};
-	});
-	await equipmentMode(page, 'States');
-	await page.getByRole('button', { name: 'More actions for Practice pose', exact: true }).click();
-	await openClipTool(page, /^Generate pose variant$/);
-	const dialog = page.getByRole('dialog', { name: 'Generate pose variant', exact: true });
-	await expect(dialog.getByText('Practice pose', { exact: true })).toBeVisible();
-	await expect(dialog.getByRole('textbox', { name: 'State name', exact: true })).toHaveValue(
-		'Practice pose variant'
-	);
-	await dialog.getByRole('button', { name: 'Connect PixelLab', exact: true }).click();
-	await page.evaluate(async (id) => {
-		const studioPath = '/src/studio/state.svelte.ts';
-		const studio = (await import(studioPath)) as typeof import('../../src/studio/state.svelte.ts');
-		await studio.saveIdentity(studio.doc.id, { moveId: id }, 'Updated pose');
-	}, original.id);
-	await page.getByLabel('Paste your Secret API key').fill('test-only-pose-variant-key');
-	await page.getByRole('button', { name: 'Connect', exact: true }).click();
-	const generate = dialog.getByRole('button', { name: 'Generate state', exact: true });
-	await expect(dialog.getByText('Updated pose', { exact: true })).toBeVisible();
-	await expect(
-		dialog.getByRole('button', { name: 'Back to Updated pose', exact: true })
-	).toBeVisible();
-	await expect(generate).toBeDisabled();
-	await dialog.getByRole('button', { name: 'Reload source', exact: true }).click();
-	await expect(generate).toBeEnabled();
-	await expect(dialog).toContainText(/gens/);
-	expect(requests).toHaveLength(0);
-	await generate.click();
-	const pending = page.getByRole('button', { name: 'Practice pose variant Ready to review' });
-	await expect(pending).toBeVisible();
-	await pending.click();
-	const review = page.getByRole('dialog', { name: 'Practice pose variant', exact: true });
-	await review.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(
-		page.getByRole('button', { name: 'More actions for Practice pose variant', exact: true })
-	).toBeVisible();
-	expect(requests[0].description).toMatch(/^Redraw this pose/);
-	expect(original.hashes).not.toEqual(original.standingHashes);
-	expect(original.directions).toEqual(['south', 'east', 'north']);
-	const submittedHashes = await Promise.all(
-		requests.flatMap(({ edit_images }) =>
-			edit_images.map(async ({ image }) =>
-				cellHash(await decodePngBytes(base64ToBytes(image.base64)))
-			)
-		)
-	);
-	expect(submittedHashes).toEqual(original.hashes);
-	expect(
-		await page.evaluate(async (id) => {
-			const studioPath = '/src/studio/state.svelte.ts';
-			const sourcePath = '/src/studio/stateGenerationSource.ts';
-			const studio = (await import(
-				studioPath
-			)) as typeof import('../../src/studio/state.svelte.ts');
-			const { stateGenerationSource } = (await import(
-				sourcePath
-			)) as typeof import('../../src/studio/stateGenerationSource.ts');
-			return stateGenerationSource(studio.store.project!, { clip: id, frame: 0 })!.version;
-		}, original.id)
-	).toBe(original.version);
-});
-
 test('targeted move replacement names mirrored effects without offering a separate redraw', async ({
 	page
 }, info) => {
@@ -10339,7 +10208,7 @@ test('targeted move replacement names mirrored effects without offering a separa
 	});
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
-	await openClipTool(page, /^Regenerate move$/);
+	await openClipTool(page, /^Redraw/);
 	await expect(
 		page
 			.getByRole('dialog', { name: 'Redraw Walk', exact: true })
@@ -15459,7 +15328,7 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	await expect(items.nth(2)).toBeEnabled();
 	await expect(items.nth(2)).toBeFocused();
 	await page.keyboard.press('ArrowDown');
-	await expect(items.nth(3)).toHaveAccessibleName('Generate edited copy…');
+	await expect(items.nth(3)).toHaveAccessibleName('Make copy with new look…');
 	await expect(items.nth(3)).toBeFocused();
 	await page.keyboard.press('Escape');
 	await hat.click();

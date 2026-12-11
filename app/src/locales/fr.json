@@ -2533,7 +2533,7 @@
 		"adding": "Ajout… {done}/{total}",
 		"waitingForFailed": "En attente de la résolution de l’animation en échec",
 		"add": "Nouvelle animation",
-		"regenerate": "Régénérer l’animation",
+		"redraw": "Redessiner",
 		"addState": "Nouvel état",
 		"estimate": "~{gens} gén.",
 		"bodySize": "{w} × {h} px",
@@ -3336,7 +3336,7 @@
 		"runningJump": "Saut en course"
 	},
 	"appearance": {
-		"action": "Générer une copie modifiée…",
+		"action": "Faire une copie avec un nouveau look…",
 		"title": "Copie modifiée",
 		"choose": "Choisissez une modification",
 		"custom": "Modification personnalisée",
@@ -3455,8 +3455,6 @@
 			"riding": "À cheval"
 		},
 		"changeHint": "Décrivez ce qui doit changer. PixelLab le facture.",
-		"variant": "Générer une variante de pose",
-		"variantHint": "Enregistre un nouvel état. Laissez les instructions et la référence vides pour redessiner la même pose.",
 		"name": "Nom de l’état",
 		"noEquipment": "Équipement non copié.",
 		"noCredits": "Gratuit. Rien n’est envoyé à PixelLab.",

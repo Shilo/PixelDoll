@@ -2462,7 +2462,7 @@
 		"adding": "追加中… {done}/{total}",
 		"waitingForFailed": "先に失敗したモーションへの対応待ち",
 		"add": "新しいモーション",
-		"regenerate": "モーションを再生成",
+		"redraw": "描き直す",
 		"addState": "新しいステート",
 		"estimate": "~{gens}回分",
 		"bodySize": "{w}×{h} px",
@@ -3250,7 +3250,7 @@
 		"runningJump": "走りジャンプ"
 	},
 	"appearance": {
-		"action": "編集したコピーを生成…",
+		"action": "新しい見た目でコピー…",
 		"title": "編集したコピー",
 		"choose": "編集内容を選択",
 		"custom": "カスタム編集",
@@ -3369,8 +3369,6 @@
 			"riding": "騎乗"
 		},
 		"changeHint": "変更内容を入力してください。PixelLab の料金がかかります。",
-		"variant": "ポーズのバリエーションを生成",
-		"variantHint": "新しい状態として保存します。同じポーズを描き直すには、指示と参照画像を空欄にしてください。",
 		"name": "ステート名",
 		"noEquipment": "装備はコピーされません。",
 		"noCredits": "無料です。PixelLab には何も送信されません。",
