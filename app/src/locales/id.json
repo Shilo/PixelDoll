@@ -3025,6 +3025,8 @@
 		"templateAccessDenied": "PixelLab tidak dapat membuka karakter ini. Pastikan karakternya masih ada dan hubungkan akun pemiliknya.",
 		"templateChecking": "Memeriksa akses ke karakter ini di PixelLab…",
 		"describeMotion": "Deskripsikan gerakannya",
+		"copyMotion": "Buat salinan dengan gerakan baru",
+		"copyMotionHint": "Menyimpan animasi baru berdasarkan {move}.",
 		"motionOnly": "Jelaskan gerakan tubuh saja. Tambahkan senjata dan properti sebagai item.",
 		"motionModelHelp": "Skeleton V3 memakai pose yang sama untuk tubuh dan perlengkapan. V3 dan PixMiniMax menggambar tubuh terlebih dahulu, lalu PixelDoll mendeteksi pose untuk perlengkapan.",
 		"frames": "Frame",
@@ -3369,6 +3371,8 @@
 			"riding": "Menunggang"
 		},
 		"changeHint": "Jelaskan apa yang diubah. PixelLab mengenakan biaya untuk ini.",
+		"copyPose": "Buat salinan dengan pose baru",
+		"copyPoseHint": "Menyimpan keadaan baru. Kosongkan instruksi dan referensi untuk menggambar ulang pose yang sama.",
 		"name": "Nama status",
 		"noEquipment": "Perlengkapan tidak disalin.",
 		"noCredits": "Gratis. Tidak ada yang dikirim ke PixelLab.",

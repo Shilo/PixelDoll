@@ -3104,6 +3104,8 @@
 		"templateAccessDenied": "PixelLab bu karakteri açamadı. Karakterin hâlâ var olduğunu kontrol et ve karakterin sahibi olan hesaba bağlan.",
 		"templateChecking": "PixelLab’de bu karaktere erişim kontrol ediliyor…",
 		"describeMotion": "Hareketi tarif edin",
+		"copyMotion": "Yeni hareketle kopya oluştur",
+		"copyMotionHint": "{move} temel alınarak yeni bir animasyon kaydedilir.",
 		"motionOnly": "Yalnızca gövdenin hareketini tarif edin. Silah ve aksesuarları eşya olarak ekleyin.",
 		"motionModelHelp": "Skeleton V3, gövde ve ekipman için aynı pozları kullanır. V3 ve PixMiniMax önce gövdeyi çizer, ardından PixelDoll ekipman için pozları belirler.",
 		"frames": "Kareler",
@@ -3455,6 +3457,8 @@
 			"riding": "Binme"
 		},
 		"changeHint": "Neyin değişeceğini açıklayın. PixelLab bunun için ücret alır.",
+		"copyPose": "Yeni pozla kopya oluştur",
+		"copyPoseHint": "Yeni bir durum kaydeder. Aynı pozu yeniden çizdirmek için talimatları ve referansı boş bırakın.",
 		"name": "Durum adı",
 		"noEquipment": "Ekipman kopyalanmaz.",
 		"noCredits": "Ücretsiz. PixelLab’e hiçbir şey gönderilmez.",

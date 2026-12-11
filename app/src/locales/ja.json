@@ -3025,6 +3025,8 @@
 		"templateAccessDenied": "PixelLab でこのキャラクターを開けませんでした。キャラクターがまだ存在することを確認し、所有者のアカウントに接続してください。",
 		"templateChecking": "PixelLab でこのキャラクターへのアクセスを確認中…",
 		"describeMotion": "動きを説明",
+		"copyMotion": "新しい動きでコピーを作成",
+		"copyMotionHint": "{move}をもとに新しいモーションを保存します。",
 		"motionOnly": "体の動きだけを説明してください。武器や小道具はアイテムとして追加します。",
 		"motionModelHelp": "Skeleton V3 は体と装備に同じポーズを使います。V3 と PixMiniMax は先に体を描き、その後 PixelDoll が装備用のポーズを検出します。",
 		"frames": "フレーム",
@@ -3369,6 +3371,8 @@
 			"riding": "騎乗"
 		},
 		"changeHint": "変更内容を入力してください。PixelLab の料金がかかります。",
+		"copyPose": "新しいポーズでコピーを作成",
+		"copyPoseHint": "新しい状態として保存します。同じポーズを描き直すには、指示と参照画像を空欄にしてください。",
 		"name": "ステート名",
 		"noEquipment": "装備はコピーされません。",
 		"noCredits": "無料です。PixelLab には何も送信されません。",

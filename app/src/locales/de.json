@@ -3104,6 +3104,8 @@
 		"templateAccessDenied": "PixelLab konnte die Figur nicht öffnen. Prüfe, ob sie noch existiert, und verbinde das Konto, dem sie gehört.",
 		"templateChecking": "Zugriff auf diese Figur in PixelLab wird geprüft…",
 		"describeMotion": "Beschreibe die Bewegung",
+		"copyMotion": "Kopie mit neuer Bewegung erstellen",
+		"copyMotionHint": "Speichert eine neue Animation basierend auf {move}.",
 		"motionOnly": "Beschreibe nur die Körperbewegung. Füge Waffen und Requisiten als Gegenstände hinzu.",
 		"motionModelHelp": "Skeleton V3 verwendet dieselben Posen für Körper und Ausrüstung. V3 und PixMiniMax zeichnen zuerst den Körper. Danach ermittelt PixelDoll die Posen für die Ausrüstung.",
 		"frames": "Frames",
@@ -3455,6 +3457,8 @@
 			"riding": "Reiten"
 		},
 		"changeHint": "Beschreibe, was sich ändern soll. PixelLab berechnet das.",
+		"copyPose": "Kopie mit neuer Pose erstellen",
+		"copyPoseHint": "Speichert einen neuen Zustand. Lass die Anweisungen und die Referenz leer, um dieselbe Pose neu zeichnen zu lassen.",
 		"name": "Zustandsname",
 		"noEquipment": "Ausrüstung bleibt zurück.",
 		"noCredits": "Kostenlos. Nichts wird an PixelLab gesendet.",

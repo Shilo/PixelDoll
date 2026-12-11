@@ -3025,6 +3025,8 @@
 		"templateAccessDenied": "PixelLab 无法打开此角色。请确认角色仍然存在，并连接拥有该角色的账号。",
 		"templateChecking": "正在检查 PixelLab 中的角色访问权限…",
 		"describeMotion": "描述动作",
+		"copyMotion": "复制并生成新动作",
+		"copyMotionHint": "基于{move}另存为新动作。",
 		"motionOnly": "只描述身体动作。武器和道具请通过装备添加。",
 		"motionModelHelp": "Skeleton V3 为身体和装备使用相同的姿势。V3 和 PixMiniMax 会先绘制身体，再由 PixelDoll 检测装备所用的姿势。",
 		"frames": "帧",
@@ -3369,6 +3371,8 @@
 			"riding": "骑乘"
 		},
 		"changeHint": "描述要更改的内容。PixelLab 会对此收费。",
+		"copyPose": "复制并生成新姿势",
+		"copyPoseHint": "会另存为新状态。将指令和参考图留空即可重绘同一姿势。",
 		"name": "状态名称",
 		"noEquipment": "不会复制装备。",
 		"noCredits": "免费。不会向 PixelLab 发送任何内容。",

@@ -3112,6 +3112,8 @@
 		"templateAccessDenied": "O PixelLab não conseguiu abrir este personagem. Confira se ele ainda existe e conecte a conta que o possui.",
 		"templateChecking": "Verificando o acesso a este personagem no PixelLab…",
 		"describeMotion": "Descreva o movimento",
+		"copyMotion": "Fazer cópia com novo movimento",
+		"copyMotionHint": "Salva uma nova animação com base em {move}.",
 		"motionOnly": "Descreva apenas o movimento do corpo. Adicione armas e acessórios como itens.",
 		"motionModelHelp": "Skeleton V3 usa as mesmas poses para o corpo e o equipamento. V3 e PixMiniMax desenham o corpo primeiro. Depois, o PixelDoll detecta as poses para o equipamento.",
 		"frames": "Quadros",
@@ -3463,6 +3465,8 @@
 			"riding": "Montaria"
 		},
 		"changeHint": "Descreva o que mudar. O PixelLab cobra por isso.",
+		"copyPose": "Fazer cópia com nova pose",
+		"copyPoseHint": "Salva um novo estado. Deixe as instruções e a referência em branco para redesenhar a mesma pose.",
 		"name": "Nome do estado",
 		"noEquipment": "Equipamento não copiado.",
 		"noCredits": "Grátis. Nada é enviado ao PixelLab.",

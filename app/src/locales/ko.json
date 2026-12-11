@@ -3025,6 +3025,8 @@
 		"templateAccessDenied": "PixelLab에서 이 캐릭터를 열 수 없었어요. 캐릭터가 아직 있는지 확인하고 소유한 계정에 연결하세요.",
 		"templateChecking": "PixelLab에서 이 캐릭터에 접근할 수 있는지 확인 중…",
 		"describeMotion": "움직임 설명",
+		"copyMotion": "새 동작으로 사본 만들기",
+		"copyMotionHint": "{move} 기반으로 새 동작을 저장해요.",
 		"motionOnly": "몸체의 움직임만 설명하세요. 무기와 소품은 아이템으로 추가하세요.",
 		"motionModelHelp": "Skeleton V3는 몸과 장비에 같은 포즈를 사용해요. V3와 PixMiniMax는 몸을 먼저 그리고, 이후 PixelDoll이 장비에 사용할 포즈를 찾아요.",
 		"frames": "프레임",
@@ -3369,6 +3371,8 @@
 			"riding": "탑승"
 		},
 		"changeHint": "바꿀 내용을 설명하세요. PixelLab 요금이 부과돼요.",
+		"copyPose": "새 포즈로 사본 만들기",
+		"copyPoseHint": "새 상태로 저장해요. 같은 포즈를 다시 그리려면 지시 사항과 참조 이미지를 비워 두세요.",
 		"name": "상태 이름",
 		"noEquipment": "장비는 복사되지 않습니다.",
 		"noCredits": "무료예요. PixelLab에 아무것도 보내지 않아요.",
