@@ -2533,7 +2533,7 @@
 		"adding": "Adding… {done}/{total}",
 		"waitingForFailed": "Waiting for the failed move",
 		"add": "New move",
-		"redraw": "Redraw",
+		"regenerate": "Regenerate move",
 		"addState": "New state",
 		"estimate": "~{gens} gens",
 		"bodySize": "{w}×{h} px",
@@ -3336,7 +3336,7 @@
 		"runningJump": "Running jump"
 	},
 	"appearance": {
-		"action": "Make copy with new look…",
+		"action": "Generate edited copy…",
 		"title": "Edited copy",
 		"choose": "Choose an edit",
 		"custom": "Custom edit",
@@ -3455,6 +3455,8 @@
 			"riding": "Riding"
 		},
 		"changeHint": "Describe what to change. PixelLab charges for this.",
+		"variant": "Generate pose variant",
+		"variantHint": "Saves a new state. To redraw the same pose, leave the instructions and reference empty.",
 		"name": "State name",
 		"noEquipment": "Equipment isn’t copied.",
 		"noCredits": "Free. Nothing is sent to PixelLab.",

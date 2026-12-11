@@ -8,7 +8,7 @@ coordinating agent and two independent reviewers (Bob and Ada, GPT Sol 6.2 mediu
 Ask one question about the action: **can the player do it without looking at anything first?**
 
 - **Yes: it goes in the menu.** They already know they want it just from seeing the object in a list. Examples: Rename,
-  Download ZIP, Move to Trash, Recolor, Make copy with new look. A window that opens next may still ask for the
+  Download ZIP, Move to Trash, Recolor, Generate edited copy. A window that opens next may still ask for the
   remaining choices.
 - **No, they need to look at something first: it goes in the object's window,** right next to what they look at.
   Something to look at means frames, facings, problems the checks found, or how a setting changes the outfit. Examples:
@@ -61,7 +61,7 @@ changing anything. Omit actions that belong to a different target or workflow, s
 **Add to favorites** on the Character colors section.
 
 Every menu ends with **Rename…, Download ZIP, Move to Trash…**, in that order. Dividers group a menu's rows: opening
-rows (View and edit…, Open in image editor…), then making new art from it (items: Recolor, Make copy with new look…,
+rows (View and edit…, Open in image editor…), then making new art from it (items: Recolor, Generate edited copy…,
 Create a variant…), then organizing it, then Move to Trash… on its own.
 
 **Recolor** opens an item's Colors section from its menu. For an unworn item, Colors adds a temporary **Not worn**
@@ -75,13 +75,13 @@ Delete local work.
 
 | Object    | Menu                                                                                                                                                                                                                  | Details                                                                                                                                                                                                                          |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Item      | View and edit, Open in image editor │ Recolor, Make copy with new look, Create a variant (or Make copy for self as a blocker shortcut) │ Add to favorites, Move to slot, Select, Rename, Download ZIP │ Move to Trash | Preview and facings, coverage and drawing missing frames, Quality findings with Fix frames and one-view repair or redraw, the re-fit beside its findings, Outfit (hand settings, layer order, hiding), About; Wear in the footer |
-| Character | View and edit, Open in image editor │ Make copy with new look, Make editable copy (demo), Rename, Download ZIP │ Move to Trash                                                                                        | Frame & Directions (Adjust frame, Directions), Cost (recorded cost, Cost estimate), About; Open character in the footer when it is not the open one                                                                              |
-| Move      | View and edit, Open in image editor │ Rename, Download ZIP │ Move to Trash                                                                                                                                            | Facings and frames, Fix frames, Redraw (after seeing the facings), Add state from frame (the frame in view), which items are drawn for it and drawing the missing ones                                                           |
-| State     | View and edit, Open in image editor (unavailable on Standing) │ Rename, Download ZIP │ Move to Trash                                                                                                                  | Facings, Fix frames, Add state from frame, items drawn for it; no Redraw (capture again from a better frame)                                                                                                                     |
+| Item      | View and edit, Open in image editor │ Recolor, Generate edited copy, Create a variant (or Make copy for self as a blocker shortcut) │ Add to favorites, Move to slot, Select, Rename, Download ZIP │ Move to Trash | Preview and facings, coverage and drawing missing frames, Quality findings with Fix frames and one-view repair or redraw, the re-fit beside its findings, Outfit (hand settings, layer order, hiding), About; Wear in the footer |
+| Character | View and edit, Open in image editor │ Generate edited copy, Make editable copy (demo), Rename, Download ZIP │ Move to Trash                                                                                        | Frame & Directions (Adjust frame, Directions), Cost (recorded cost, Cost estimate), About; Open character in the footer when it is not the open one                                                                              |
+| Move      | View and edit, Open in image editor │ Rename, Download ZIP │ Move to Trash                                                                                                                                            | Facings and frames, Fix frames, Regenerate move (after seeing the facings), Add state from frame (the frame in view), which items are drawn for it and drawing the missing ones                                                           |
+| State     | View and edit, Open in image editor (unavailable on Standing) │ Rename, Download ZIP │ Move to Trash                                                                                                                  | Facings, Fix frames, Generate pose variant (a separate State), Add state from frame, items drawn for it                                                                                                                     |
 | Outfit    | Rename, Download ZIP, Move to Trash (on a demo, which has no Trash: Delete, which asks first and Undo reverts; its own outfits are locked)                                                                            | None: wearing it is the row itself                                                                                                                                                                                               |
 
-Redraw sits in the window for moves, as an item's redraw does: you look at the facings before paying. Repairing body
+Regenerate move and Generate pose variant sit in the window beside the existing facings. Repairing body
 frames is deferred: every item layer is drawn on the body, so a repair would need to show the affected layers and keep
 the original.
 

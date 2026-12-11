@@ -2533,7 +2533,7 @@
 		"adding": "Agregando… {done}/{total}",
 		"waitingForFailed": "En espera hasta resolver el fallo de la animación",
 		"add": "Nueva animación",
-		"redraw": "Redibujar",
+		"regenerate": "Volver a generar la animación",
 		"addState": "Nuevo estado",
 		"estimate": "~{gens} generaciones",
 		"bodySize": "{w}×{h} px",
@@ -3336,7 +3336,7 @@
 		"runningJump": "Salto corriendo"
 	},
 	"appearance": {
-		"action": "Hacer copia con nuevo aspecto…",
+		"action": "Generar copia editada…",
 		"title": "Copia editada",
 		"choose": "Elige una edición",
 		"custom": "Edición personalizada",
@@ -3455,6 +3455,8 @@
 			"riding": "Montar"
 		},
 		"changeHint": "Describe qué cambiar. PixelLab cobra por esto.",
+		"variant": "Generar variante de pose",
+		"variantHint": "Guarda un estado nuevo. Deja las instrucciones y la referencia en blanco para volver a dibujar la misma pose.",
 		"name": "Nombre del estado",
 		"noEquipment": "No se copia el equipo.",
 		"noCredits": "Gratis. No se envía nada a PixelLab.",

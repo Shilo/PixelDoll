@@ -2462,7 +2462,7 @@
 		"adding": "正在添加… {done}/{total}",
 		"waitingForFailed": "正在等待失败的动作",
 		"add": "新建动作",
-		"redraw": "重绘",
+		"regenerate": "重新生成动作",
 		"addState": "新建状态",
 		"estimate": "~{gens} 次生成",
 		"bodySize": "{w}×{h} 像素",
@@ -3250,7 +3250,7 @@
 		"runningJump": "奔跑跳跃"
 	},
 	"appearance": {
-		"action": "以新外观制作副本…",
+		"action": "生成编辑后的副本…",
 		"title": "编辑后的副本",
 		"choose": "选择编辑方式",
 		"custom": "自定义编辑",
@@ -3369,6 +3369,8 @@
 			"riding": "骑乘"
 		},
 		"changeHint": "描述要更改的内容。PixelLab 会对此收费。",
+		"variant": "生成姿势变体",
+		"variantHint": "会另存为新状态。将指令和参考图留空即可重绘同一姿势。",
 		"name": "状态名称",
 		"noEquipment": "不会复制装备。",
 		"noCredits": "免费。不会向 PixelLab 发送任何内容。",

@@ -402,6 +402,8 @@ In **States**, choose **Add a state...**. **New** edits your Standing artwork wi
 
 If a local edit finishes some batches before the rest enter the queue, reopen **New** and choose **Check remaining cost** when offered. Use the original PixelLab key. **Generate remaining views** keeps the completed views and sends only views that haven't been queued. PixelDoll won't offer this option when it can't verify which requests were sent.
 
+To redraw a saved State, open its **⋮ → View and edit… → Frames & quality → Generate pose variant**. Leave the instructions and reference empty to redraw the same pose, or describe a change. Check the price before generating, then review and save the result as a new State. The source State and its Moves stay in place. For Standing artwork, use the character's **Generate edited copy…** action.
+
 Choose **From Move** to save a frame without spending credits. A Move's **More actions → Create State from...** opens the same tab with that Move selected. The preview rotates through the available facings of the last saved playback frame. Use the arrows to change frames without restarting the rotation, or click the preview to pause or resume. Single-frame Moves show a still preview. Changing the source resets the suggested State name. Name the State and save it. Studio switches to **States** and previews the new pose. Equipment isn't copied or borrowed from Standing. Deleting a State removes its own frames and fits, not finished Moves that used it. Generic runtime exports include both States and Moves; engine formats limited to specific animations may omit additional States.
 
 **Generate move** buys only the character's motion. In **Review move**, play or step through the new frames and check
@@ -418,8 +420,9 @@ continues with the queued moves, **Start over** drops them.
 Moves are added to your own characters (not the demo), using their existing direction policy. Older mirrored characters
 stay mirrored; the new-character setting does not rebuild their frozen artwork.
 
-To repair an existing move, select its **added** chip in **Add a move**, then use the **Directions to redraw** compass. Views with failed body
-checks are selected initially. The current move and its fitted equipment stay in place until you accept the replacement.
+To regenerate a saved move, open its **⋮ → View and edit… → Frames & quality → Regenerate move**, then use the
+**Directions to redraw** compass. Views with failed body checks are selected initially. The current move and its fitted
+equipment stay in place until you accept the replacement.
 Only the replaced views lose their old equipment frames. Animate selected items there or use **Make it** later.
 Visual warnings don't stop you from saving or replacing a move. Missing frames or invalid joints still prevent saving.
 

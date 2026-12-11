@@ -2462,7 +2462,7 @@
 		"adding": "Menambahkan… {done}/{total}",
 		"waitingForFailed": "Menunggu penanganan animasi yang gagal",
 		"add": "Animasi baru",
-		"redraw": "Gambar ulang",
+		"regenerate": "Buat ulang animasi",
 		"addState": "Status baru",
 		"estimate": "~{gens} generasi",
 		"bodySize": "{w}×{h} px",
@@ -3250,7 +3250,7 @@
 		"runningJump": "Lompat sambil berlari"
 	},
 	"appearance": {
-		"action": "Buat salinan dengan tampilan baru…",
+		"action": "Buat salinan dengan AI…",
 		"title": "Salinan yang diedit",
 		"choose": "Pilih perubahan",
 		"custom": "Edit khusus",
@@ -3369,6 +3369,8 @@
 			"riding": "Menunggang"
 		},
 		"changeHint": "Jelaskan apa yang diubah. PixelLab mengenakan biaya untuk ini.",
+		"variant": "Buat variasi pose",
+		"variantHint": "Menyimpan keadaan baru. Kosongkan instruksi dan referensi untuk menggambar ulang pose yang sama.",
 		"name": "Nama status",
 		"noEquipment": "Perlengkapan tidak disalin.",
 		"noCredits": "Gratis. Tidak ada yang dikirim ke PixelLab.",

@@ -2533,7 +2533,7 @@
 		"adding": "Wird hinzugefügt… {done}/{total}",
 		"waitingForFailed": "Wartet auf die fehlgeschlagene Animation",
 		"add": "Neue Animation",
-		"redraw": "Neu zeichnen",
+		"regenerate": "Animation neu generieren",
 		"addState": "Neuer Zustand",
 		"estimate": "~{gens} Generierungen",
 		"bodySize": "{w}×{h} px",
@@ -3336,7 +3336,7 @@
 		"runningJump": "Sprung im Lauf"
 	},
 	"appearance": {
-		"action": "Kopie mit neuem Look…",
+		"action": "Bearbeitete Kopie generieren…",
 		"title": "Bearbeitete Kopie",
 		"choose": "Änderung wählen",
 		"custom": "Eigene Änderung",
@@ -3455,6 +3455,8 @@
 			"riding": "Reiten"
 		},
 		"changeHint": "Beschreibe, was sich ändern soll. PixelLab berechnet das.",
+		"variant": "Posenvariante generieren",
+		"variantHint": "Speichert einen neuen Zustand. Lass die Anweisungen und die Referenz leer, um dieselbe Pose neu zeichnen zu lassen.",
 		"name": "Zustandsname",
 		"noEquipment": "Ausrüstung bleibt zurück.",
 		"noCredits": "Kostenlos. Nichts wird an PixelLab gesendet.",

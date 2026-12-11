@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	type Tool = 'frames' | 'redraw' | 'capture' | 'items';
+	type Tool = 'frames' | 'redraw' | 'variant' | 'capture' | 'items';
 	/** Where the window was when one of its tools (or Rename) opened, so coming back returns to the same place. */
 	let resume: {
 		projectId: string;
@@ -49,6 +49,7 @@
 	import { extendable } from './movePricing.ts';
 	import { redrawItem } from './redrawItem.ts';
 	import { moveDeletionBlocked, removeMove, stateCaptureSource } from './moveActions.svelte.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
 	import { moveExportId } from '../lib/store/identity.ts';
 	import { cropAll } from './model.ts';
@@ -336,7 +337,7 @@
 									<ToolRow
 										{...{
 											icon: RefreshCw,
-											label: t('moves.redraw'),
+											label: t('moves.regenerate'),
 											detail: t('clipWindow.redrawDetail', { move: name }),
 											aside: '',
 											opens: true,
@@ -349,6 +350,23 @@
 										}}
 									/>
 								</div>{/if}
+							{#if kind === 'state' && id !== DEFAULT_MOVE && canCapture}
+								<div class="tool-slot" data-tool="variant">
+									<ToolRow
+										icon={RefreshCw}
+										label={t('stateCapture.variant')}
+										aside=""
+										opens
+										trail="clipWindow.stateVariant"
+										onclick={() =>
+											tool('variant', () => {
+												ui.stateCaptureMove = id;
+												ui.stateCaptureVariant = true;
+												ui.sheet = 'stateCapture';
+											})}
+									/>
+								</div>
+							{/if}
 							{#if canCapture}<div class="tool-slot" data-tool="capture">
 									<ToolRow
 										{...{

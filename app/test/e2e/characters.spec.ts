@@ -153,7 +153,7 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 		);
 	const source = (await read()).find(({ manifest }) => manifest.name === 'Appearance source')!;
 	const edit = page.getByRole('dialog', { name: /^Edited copy of / });
-	const action = /^Make copy with new look…$/;
+	const action = /^Generate edited copy…$/;
 	const characterEditor = async () => {
 		await nameMenu.click();
 		await currentCharacterAction(page, action);
@@ -1759,7 +1759,7 @@ test('character directions can be mirrored and unlinked on import and after savi
 			'View and edit…',
 			// This test character has no editable frames, so the row says why it is unavailable.
 			/^Open in image editor…/,
-			'Make copy with new look…',
+			'Generate edited copy…',
 			'Rename…',
 			'Download ZIP',
 			'Move to Trash…'
@@ -3900,7 +3900,7 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 			.locator('.bu-notice[data-size="compact"]')
 			.filter({ hasText: 'Clothes drawn on the body' });
 		await page.getByLabel('Character name', { exact: true }).fill(name);
-		await expect(appearanceNote.locator('code')).toHaveText(['Make copy with new look…']);
+		await expect(appearanceNote.locator('code')).toHaveText(['Generate edited copy…']);
 		const setup = page.getByRole('switch', { name: 'Review pose setup after import' });
 		await expect(setup).toHaveCount(0);
 		await page.getByRole('button', { name: 'Import character', exact: true }).click();
@@ -3911,7 +3911,7 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 		);
 	}
 	await importCopy('Imported one');
-	await page.getByRole('button', { name: 'Make copy with new look…', exact: true }).click();
+	await page.getByRole('button', { name: 'Generate edited copy…', exact: true }).click();
 	const appearance = page.getByRole('dialog', { name: /^Edited copy of / });
 	await expect(appearance).toContainText('Imported one');
 	await appearance.getByRole('button', { name: 'Close', exact: true }).click();
