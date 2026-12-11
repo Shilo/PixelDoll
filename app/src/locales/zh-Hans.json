@@ -3010,6 +3010,11 @@
 		"chooseTemplate": "选择模板…",
 		"templateUnavailableSlightTurn": "轻微转身的角色使用已保存的图像制作动作。请选择描述以创建动作。",
 		"templateNeedsStanding": "要使用模板，请选择站立姿势并清除上传的起始帧。",
+		"actionTemplate": "PixelLab 模板",
+		"actionTemplateOwnFrames": "模板自带姿势，帧数固定。",
+		"actionTemplateAttackEffects": "攻击模板可能会把动作特效直接画在身体图像上。",
+		"actionTemplateNeedsStanding": "要使用模板，请选择站立姿势，并重置起始帧和结束帧。",
+		"actionTemplateNeedsLink": "此模板需要 PixelLab 中有相匹配的站立视图。",
 		"registrationCost": "包含在 PixelLab 注册角色所需的 {gens} 次生成。",
 		"registrationUnverified": "PixelLab 无法验证已注册的站立视图。模板动作尚未开始。",
 		"registrationStopped": "再次注册前，请在活动中查看上一次注册记录。",
@@ -3079,7 +3084,24 @@
 			"viewFrame": "{view}，第 {number} 帧",
 			"keepFailedViews": "同时保留未通过检查的 {views}",
 			"chooseViews": "保存前请选择要保留的视图。"
-		}
+		},
+		"actionLabel": "动作",
+		"existingAction": "重绘{name}",
+		"chooseAction": "选择动作",
+		"customAction": "自定义动作",
+		"customizeAction": "用作自定义动作",
+		"actionModelUnavailable": "此模型不适用于该动作。",
+		"actionUnavailable": "此动作需要与 PixelLab 中的站姿视图匹配。可尝试使用自定义动作。",
+		"actionDetail": "动画描述（可选）",
+		"actionDetailHint": "将你的描述发送到 PixelLab，保留预设的动作轨迹。",
+		"actionGroups": {
+			"movement": "移动",
+			"rests": "待机与姿势",
+			"combat": "战斗",
+			"reactions": "反应",
+			"everyday": "日常"
+		},
+		"savedActions": "已保存的提示词"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3247,7 +3269,15 @@
 		"jump": "跳跃",
 		"gettingUp": "起身",
 		"scaryWalk": "诡异行走",
-		"runningJump": "奔跑跳跃"
+		"runningJump": "奔跑跳跃",
+		"sprint": "全速冲刺",
+		"breathingIdle": "呼吸待机",
+		"rightPunch": "右拳",
+		"leftPunch": "左拳",
+		"highKick": "高踢",
+		"swoopKick": "扫踢",
+		"twoPunchCombo": "连续两拳",
+		"uppercut": "上勾拳"
 	},
 	"appearance": {
 		"action": "以新外观制作副本…",

@@ -3089,6 +3089,11 @@
 		"chooseTemplate": "Choose a template…",
 		"templateUnavailableSlightTurn": "Slight-turn characters use their saved artwork for motion. Choose Describe to make a move.",
 		"templateNeedsStanding": "Choose Standing and clear any uploaded start frames to use templates.",
+		"actionTemplate": "PixelLab template",
+		"actionTemplateOwnFrames": "Templates come with their own poses and frame count.",
+		"actionTemplateAttackEffects": "Attack templates can draw motion effects into the body art.",
+		"actionTemplateNeedsStanding": "Choose Standing and reset the start and end frames to use a template.",
+		"actionTemplateNeedsLink": "This template needs matching standing views on PixelLab.",
 		"registrationCost": "Includes {gens} gens to register this character with PixelLab.",
 		"registrationUnverified": "PixelLab could not verify the registered standing views. The template move has not started.",
 		"registrationStopped": "Review the previous registration in Activity before registering again.",
@@ -3162,7 +3167,24 @@
 			"viewFrame": "{view}, frame {number}",
 			"keepFailedViews": "Also keep {views}, which did not pass their checks",
 			"chooseViews": "Choose the views to keep before saving."
-		}
+		},
+		"actionLabel": "Action",
+		"existingAction": "Redraw {name}",
+		"chooseAction": "Choose an action",
+		"customAction": "Custom action",
+		"customizeAction": "Use as custom action",
+		"actionModelUnavailable": "This model has no preset for this action.",
+		"actionUnavailable": "This action needs matching standing views on PixelLab. Try a custom action for this character.",
+		"actionDetail": "Animation wording (optional)",
+		"actionDetailHint": "Sends your wording to PixelLab. The preset keeps its motion.",
+		"actionGroups": {
+			"movement": "Movement",
+			"rests": "Idle and poses",
+			"combat": "Combat",
+			"reactions": "Reactions",
+			"everyday": "Everyday"
+		},
+		"savedActions": "Saved prompts"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3333,7 +3355,15 @@
 		"jump": "Jump",
 		"gettingUp": "Getting up",
 		"scaryWalk": "Scary walk",
-		"runningJump": "Running jump"
+		"runningJump": "Running jump",
+		"sprint": "Full sprint",
+		"breathingIdle": "Breathing idle",
+		"rightPunch": "Right punch",
+		"leftPunch": "Left punch",
+		"highKick": "High kick",
+		"swoopKick": "Swoop kick",
+		"twoPunchCombo": "Two-punch combo",
+		"uppercut": "Uppercut"
 	},
 	"appearance": {
 		"action": "Make copy with new look…",

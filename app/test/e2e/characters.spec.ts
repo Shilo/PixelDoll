@@ -1314,7 +1314,6 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	await move.getByRole('button', { name: /^Advanced/ }).click();
 	expect(requests).toEqual([]);
 	const wrongId = '00000000-0000-4000-8000-000000000001';
 	const wrongImage = makeImg(48, 48);
@@ -1331,7 +1330,7 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 			body: Buffer.from(route.request().url().includes(wrongId) ? wrongZip : bytes)
 		});
 	});
-	await expect(move.getByRole('combobox', { name: 'More templates' })).toBeDisabled();
+	await expect(move.getByRole('combobox', { name: 'Action', exact: true })).toBeEnabled();
 	await expect(
 		move.getByRole('button', { name: 'Link PixelLab character', exact: true })
 	).toHaveCount(0);
@@ -1428,15 +1427,14 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	);
 	await setup.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await move.getByRole('button', { name: /^Advanced/ }).click();
-	await move.getByRole('button', { name: 'Connect PixelLab…', exact: true }).click();
+	const actions = move.getByRole('combobox', { name: 'Action', exact: true });
+	await actions.selectOption('getting-up');
+	await move.getByRole('button', { name: /^Generate Getting up/ }).click();
 	await page
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('test-only-not-a-real-key');
 	await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
-	const templates = move.getByRole('combobox', { name: 'More templates', exact: true });
-	await expect(templates).toBeEnabled();
-	await templates.selectOption('getting-up');
+	await expect(actions).toHaveValue('getting-up');
 	await expect(move.getByRole('button', { name: /^Generate Getting up/ })).toBeEnabled();
 	await transfer.dispose();
 	expect(requests).toEqual([]);
@@ -3918,7 +3916,7 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	await expect(move.getByRole('textbox', { name: 'Describe the motion' })).toBeVisible();
+	await expect(move.getByRole('combobox', { name: 'Action', exact: true })).toBeVisible();
 	const startingJoints = move.getByText(/includes up to [\d.]+ gens for starting joints/i);
 	await expect(startingJoints).toBeVisible();
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
@@ -4432,18 +4430,13 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	await move.locator('summary', { hasText: /^Advanced/ }).click();
-	const templates = move.getByRole('combobox', { name: 'More templates', exact: true });
-	await expect(templates).toBeEnabled();
-	const walk = move.getByRole('button', { name: 'Walk', exact: true });
-	await walk.click();
-	await expect(walk).toHaveAttribute('aria-pressed', 'true');
-	await expect(walk).not.toHaveAttribute('data-described');
-	await templates.selectOption('getting-up');
-	await expect(move.getByRole('button', { name: 'Getting up', exact: true })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	const actions = move.getByRole('combobox', { name: 'Action', exact: true });
+	await actions.selectOption('walk');
+	await expect(actions).toHaveValue('walk');
+	await expect(move.getByRole('button', { name: /^Generate Walk/ })).toBeEnabled();
+	await actions.selectOption('getting-up');
+	await expect(actions).toHaveValue('getting-up');
+	await expect(move.getByRole('button', { name: /^Generate Getting up/ })).toBeEnabled();
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(move).toHaveCount(0);
 	await page.locator('.project-btn').click();
@@ -4734,8 +4727,8 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await page.getByRole('button', { name: 'Idle', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('idle');
 	await move.getByRole('button', { name: /^Advanced/ }).click();
 	await modelPicker(move).selectOption('skeleton-v3');
 	// Item fitting is chosen after the body move is saved.
@@ -4955,6 +4948,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	).toBeVisible();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const moveSheet = page.getByRole('dialog', { name: 'New move' });
+	await moveSheet.getByRole('combobox', { name: 'Action', exact: true }).selectOption('custom');
 	// Add a move picks its start pose with the same Source picker and turning preview as Create State.
 	const startFrom = (name: string) =>
 		moveSheet.getByRole('button', { name: `Start from: ${name}`, exact: true });
@@ -4993,7 +4987,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	expect(posts).toHaveLength(posted);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await moveSheet.getByRole('button', { name: 'Slash', exact: true }).click();
+	await moveSheet.getByRole('combobox', { name: 'Action', exact: true }).selectOption('slash');
 	await moveSheet.getByRole('button', { name: /^Advanced/ }).click();
 	await modelPicker(moveSheet).selectOption('skeleton-v3');
 	await pickStart('Idle');
@@ -5269,7 +5263,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	expect(statePosts()).toHaveLength(1);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await moveSheet.getByRole('button', { name: 'Cast', exact: true }).click();
+	await moveSheet.getByRole('combobox', { name: 'Action', exact: true }).selectOption('cast');
 	await pickStart('Ready stance');
 	const jointPosts = () => posts.filter(({ path }) => path.endsWith('/estimate-skeleton')).length;
 	const beforeJointFit = jointPosts();

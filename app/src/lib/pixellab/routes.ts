@@ -99,10 +99,38 @@ export interface EnhanceAnimationV3Prompt {
 	engine: 'v3' | 'pixminimax' | 'skeleton-v3';
 	frame_count: number;
 }
+export const CHARACTER_ACTION_TEMPLATES = {
+	walk: { action: 'walking', frames: 8, loop: true, v3: true },
+	run: { action: 'running', frames: 8, loop: true, v3: true },
+	sprint: { action: 'full sprinting', frames: 8, loop: true, v3: true },
+	'breathing-idle': { action: 'idle breathing', frames: 8, loop: true, v3: false },
+	'right-punch': { action: 'punch', frames: 8, loop: false, v3: false },
+	'left-punch': { action: 'left punch', frames: 8, loop: false, v3: false },
+	'high-kick': { action: 'high kick', frames: 8, loop: false, v3: false },
+	'swoop-kick': { action: 'swoop kick', frames: 8, loop: false, v3: false },
+	'two-punch-combo': { action: 'two punch combo', frames: 16, loop: false, v3: false },
+	uppercut: { action: 'uppercut', frames: 8, loop: false, v3: false }
+} as const;
+export type CharacterActionTemplate = keyof typeof CHARACTER_ACTION_TEMPLATES;
+
+export function savedCharacterActionTemplate(
+	motion?: string,
+	model?: 'v3' | 'pixminimax'
+): CharacterActionTemplate | undefined {
+	const match = motion?.match(/^template-action:(v3|pixminimax):(.+)$/);
+	if (
+		match &&
+		(!model || model === match[1]) &&
+		Object.hasOwn(CHARACTER_ACTION_TEMPLATES, match[2])
+	)
+		return match[2] as CharacterActionTemplate;
+}
+
 export interface CharacterAnimation {
 	character_id: string;
 	mode?: BaseAnimMode; // newer models only: legacy template/pro modes do not type-check (D8, user rule 2026-10-21)
 	template_animation_id?: string; // optional in skeleton-v3: omit for one custom action_description motion shared by group
+	template_action?: (typeof CHARACTER_ACTION_TEMPLATES)[CharacterActionTemplate]['action'];
 	action_description?: string;
 	animation_name?: string;
 	animation_group_id?: string;

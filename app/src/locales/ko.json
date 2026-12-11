@@ -3010,6 +3010,11 @@
 		"chooseTemplate": "템플릿 선택…",
 		"templateUnavailableSlightTurn": "살짝 돌린 캐릭터의 모션에는 저장된 이미지를 사용합니다. 모션을 만들려면 설명을 선택하세요.",
 		"templateNeedsStanding": "템플릿을 사용하려면 서 있는 자세를 선택하고 업로드한 시작 프레임을 지우세요.",
+		"actionTemplate": "PixelLab 템플릿",
+		"actionTemplateOwnFrames": "템플릿에는 고유한 자세와 고정된 프레임 수가 있습니다.",
+		"actionTemplateAttackEffects": "공격 템플릿은 몸체 이미지에 움직임 효과를 직접 그릴 수 있습니다.",
+		"actionTemplateNeedsStanding": "템플릿을 사용하려면 서 있는 자세를 선택하고 시작 및 끝 프레임을 초기화하세요.",
+		"actionTemplateNeedsLink": "이 템플릿에는 PixelLab에 일치하는 방향의 서 있는 자세가 필요합니다.",
 		"registrationCost": "PixelLab 캐릭터 등록 비용 {gens}회가 포함됩니다.",
 		"registrationUnverified": "PixelLab에서 등록한 서 있는 모습을 확인하지 못했습니다. 템플릿 동작은 아직 시작되지 않았습니다.",
 		"registrationStopped": "다시 등록하기 전에 활동에서 이전 등록 내역을 확인하세요.",
@@ -3079,7 +3084,24 @@
 			"viewFrame": "{view}, 프레임 {number}",
 			"keepFailedViews": "검사를 통과하지 못한 뷰도 보관: {views}",
 			"chooseViews": "저장하기 전에 보관할 뷰를 선택하세요."
-		}
+		},
+		"actionLabel": "동작",
+		"existingAction": "{name} 다시 그리기",
+		"chooseAction": "동작 선택",
+		"customAction": "사용자 지정 동작",
+		"customizeAction": "사용자 지정 동작으로 사용",
+		"actionModelUnavailable": "이 모델은 이 동작에 사용할 수 없어요.",
+		"actionUnavailable": "이 동작에는 PixelLab의 일치하는 서 있는 모습이 필요해요. 사용자 지정 동작을 사용해 보세요.",
+		"actionDetail": "애니메이션 설명(선택 사항)",
+		"actionDetailHint": "작성한 설명을 PixelLab에 보내요. 프리셋 움직임은 유지해요.",
+		"actionGroups": {
+			"movement": "이동",
+			"rests": "대기 및 자세",
+			"combat": "전투",
+			"reactions": "반응",
+			"everyday": "일상"
+		},
+		"savedActions": "저장한 프롬프트"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3247,7 +3269,15 @@
 		"jump": "점프",
 		"gettingUp": "일어나기",
 		"scaryWalk": "으스스한 걷기",
-		"runningJump": "달리며 점프"
+		"runningJump": "달리며 점프",
+		"sprint": "전력 질주",
+		"breathingIdle": "숨 쉬는 대기 자세",
+		"rightPunch": "오른손 펀치",
+		"leftPunch": "왼손 펀치",
+		"highKick": "높은 발차기",
+		"swoopKick": "쓸어 차기",
+		"twoPunchCombo": "두 번 연속 펀치",
+		"uppercut": "어퍼컷"
 	},
 	"appearance": {
 		"action": "새 모습으로 복사본 만들기…",

@@ -33,6 +33,7 @@ import {
 	moveMotionGens,
 	moveSpecForFacing,
 	nativeMoveGens,
+	nativeMoveCell,
 	STANDING_REGISTRATION_GENS
 } from './movePricing.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
@@ -503,7 +504,7 @@ export function movePlan(
 								: moveMotionRequest(rec, spec, direction, undefined, true)),
 							label: `Create motion · ${direction}`,
 							generations: native
-								? nativeMoveGens(model, m.rig.cell, frames)
+								? nativeMoveGens(model, nativeMoveCell(m, spec), frames)
 								: moveMotionGens(m, spec),
 							note: spec.seed === undefined ? `Known fields only. ${selectedSeed}` : undefined
 						},

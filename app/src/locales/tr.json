@@ -3089,6 +3089,11 @@
 		"chooseTemplate": "Şablon seçin…",
 		"templateUnavailableSlightTurn": "Hafif dönük karakterler hareket için kayıtlı çizimlerini kullanır. Hareket oluşturmak için Açıkla’yı seçin.",
 		"templateNeedsStanding": "Şablonları kullanmak için ayakta duruşu seç ve yüklediğin başlangıç karelerini kaldır.",
+		"actionTemplate": "PixelLab şablonu",
+		"actionTemplateOwnFrames": "Şablonların kendi pozları ve sabit kare sayısı vardır.",
+		"actionTemplateAttackEffects": "Saldırı şablonları hareket efektlerini doğrudan gövde çizimine ekleyebilir.",
+		"actionTemplateNeedsStanding": "Şablon kullanmak için Ayakta duruşu seç ve başlangıç ile bitiş karelerini sıfırla.",
+		"actionTemplateNeedsLink": "Bu şablon için PixelLab’de eşleşen ayakta duruş görünümleri gerekir.",
 		"registrationCost": "Bu karakteri PixelLab’e kaydetmek için {gens} üretim dahildir.",
 		"registrationUnverified": "PixelLab kayıtlı duruş görünümlerini doğrulayamadı. Şablon hareketi henüz başlamadı.",
 		"registrationStopped": "Yeniden kaydetmeden önce önceki kaydı Etkinlik bölümünde inceleyin.",
@@ -3162,7 +3167,24 @@
 			"viewFrame": "{view}, kare {number}",
 			"keepFailedViews": "Denetimlerden geçmeyen görünümleri de tut: {views}",
 			"chooseViews": "Kaydetmeden önce tutulacak görünümleri seçin."
-		}
+		},
+		"actionLabel": "Hareket",
+		"existingAction": "{name} hareketini yeniden çiz",
+		"chooseAction": "Hareket seçin",
+		"customAction": "Özel hareket",
+		"customizeAction": "Özel hareket olarak kullan",
+		"actionModelUnavailable": "Bu model bu hareket için kullanılamaz.",
+		"actionUnavailable": "Bu hareket için PixelLab’de eşleşen ayakta görünümler gerekir. Özel hareketi deneyin.",
+		"actionDetail": "Animasyon açıklaması (isteğe bağlı)",
+		"actionDetailHint": "Açıklamanız PixelLab’e gönderilir. Hazır hareketin akışı korunur.",
+		"actionGroups": {
+			"movement": "Hareket",
+			"rests": "Bekleme ve pozlar",
+			"combat": "Dövüş",
+			"reactions": "Tepkiler",
+			"everyday": "Günlük"
+		},
+		"savedActions": "Kayıtlı açıklamalar"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3333,7 +3355,15 @@
 		"jump": "Zıplama",
 		"gettingUp": "Ayağa kalkma",
 		"scaryWalk": "Ürkütücü yürüyüş",
-		"runningJump": "Koşarak zıplama"
+		"runningJump": "Koşarak zıplama",
+		"sprint": "Tam hız koşu",
+		"breathingIdle": "Nefes alarak bekleme",
+		"rightPunch": "Sağ yumruk",
+		"leftPunch": "Sol yumruk",
+		"highKick": "Yüksek tekme",
+		"swoopKick": "Süpürme tekmesi",
+		"twoPunchCombo": "İki yumruk kombosu",
+		"uppercut": "Aparkat"
 	},
 	"appearance": {
 		"action": "Yeni görünümle kopya yap…",

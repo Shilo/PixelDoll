@@ -3010,6 +3010,11 @@
 		"chooseTemplate": "Pilih templat…",
 		"templateUnavailableSlightTurn": "Karakter yang sedikit berputar menggunakan gambar tersimpan untuk gerakan. Pilih Deskripsikan untuk membuat gerakan.",
 		"templateNeedsStanding": "Pilih pose berdiri dan hapus bingkai awal yang diunggah untuk memakai templat.",
+		"actionTemplate": "Templat PixelLab",
+		"actionTemplateOwnFrames": "Templat memiliki pose sendiri dan jumlah frame tetap.",
+		"actionTemplateAttackEffects": "Templat serangan bisa menggambar efek gerak langsung pada gambar tubuh.",
+		"actionTemplateNeedsStanding": "Pilih Berdiri dan reset frame awal dan akhir untuk memakai templat.",
+		"actionTemplateNeedsLink": "Templat ini memerlukan tampilan berdiri yang cocok di PixelLab.",
 		"registrationCost": "Termasuk {gens} generasi untuk mendaftarkan karakter ini di PixelLab.",
 		"registrationUnverified": "PixelLab tidak dapat memverifikasi tampilan berdiri yang didaftarkan. Gerakan templat belum dimulai.",
 		"registrationStopped": "Tinjau pendaftaran sebelumnya di Aktivitas sebelum mendaftar ulang.",
@@ -3079,7 +3084,24 @@
 			"viewFrame": "{view}, frame {number}",
 			"keepFailedViews": "Simpan juga {views}, yang tidak lolos pemeriksaan",
 			"chooseViews": "Pilih tampilan yang ingin disimpan sebelum menyimpan."
-		}
+		},
+		"actionLabel": "Aksi",
+		"existingAction": "Gambar ulang {name}",
+		"chooseAction": "Pilih aksi",
+		"customAction": "Aksi kustom",
+		"customizeAction": "Gunakan sebagai aksi kustom",
+		"actionModelUnavailable": "Model ini tidak tersedia untuk aksi ini.",
+		"actionUnavailable": "Aksi ini memerlukan tampilan berdiri yang sesuai di PixelLab. Coba aksi kustom.",
+		"actionDetail": "Deskripsi animasi (opsional)",
+		"actionDetailHint": "Deskripsi Anda dikirim ke PixelLab. Gerakan preset tetap digunakan.",
+		"actionGroups": {
+			"movement": "Gerakan",
+			"rests": "Diam dan pose",
+			"combat": "Pertarungan",
+			"reactions": "Reaksi",
+			"everyday": "Sehari-hari"
+		},
+		"savedActions": "Deskripsi tersimpan"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3247,7 +3269,15 @@
 		"jump": "Melompat",
 		"gettingUp": "Bangun",
 		"scaryWalk": "Jalan seram",
-		"runningJump": "Lompat sambil berlari"
+		"runningJump": "Lompat sambil berlari",
+		"sprint": "Sprint penuh",
+		"breathingIdle": "Diam sambil bernapas",
+		"rightPunch": "Pukulan kanan",
+		"leftPunch": "Pukulan kiri",
+		"highKick": "Tendangan tinggi",
+		"swoopKick": "Tendangan menyapu",
+		"twoPunchCombo": "Kombo dua pukulan",
+		"uppercut": "Pukulan dari bawah"
 	},
 	"appearance": {
 		"action": "Buat salinan dengan tampilan baru…",

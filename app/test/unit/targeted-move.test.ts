@@ -42,10 +42,17 @@ import {
 	resolveMoveSource
 } from '../../src/studio/moveSource.ts';
 import { managedMoveAccess } from '../../src/studio/pixelLabCharacterLink.ts';
+import { actionModels, moveActions } from '../../src/studio/moveActions.ts';
+import { skeletonCatalogs } from '../../src/lib/pixellab/motionCatalog.ts';
 import { movePlan } from '../../src/studio/apiPlans.ts';
 import { withClipWriteLock } from '../../src/studio/clipName.ts';
 import { queue, requestIdentity, type JobRec } from '../../src/lib/pixellab/queue.ts';
-import { MOVE_TEMPLATES, png, routes } from '../../src/lib/pixellab/routes.ts';
+import {
+	CHARACTER_ACTION_TEMPLATES,
+	MOVE_TEMPLATES,
+	png,
+	routes
+} from '../../src/lib/pixellab/routes.ts';
 import * as db from '../../src/lib/store/db.ts';
 import * as projects from '../../src/lib/store/project.ts';
 import { decodePng, makeImg } from '../../src/lib/image/png.ts';
@@ -77,6 +84,57 @@ vi.mock('whisper-i18n/svelte', () => ({
 }));
 afterEach(() => vi.restoreAllMocks());
 
+test('every catalog clip survives grouping and resolves to its own request and count', async () => {
+	const { original } = await fixture();
+	for (const [body, entries] of Object.entries(skeletonCatalogs)) {
+		const choices = moveActions(body);
+		expect(new Set(choices.map(({ id }) => id)).size, body).toBe(choices.length);
+		expect(choices.flatMap(({ skeleton }) => (skeleton ? [skeleton.clip] : [])).sort()).toEqual(
+			entries.map(([clip]) => clip).sort()
+		);
+		for (const action of choices) {
+			for (const model of actionModels(action)) {
+				if (action.authored) continue;
+				const animation =
+					model === 'skeleton-v3'
+						? { model, skeletonPreset: action.skeleton, templatePrompt: 'Use a relaxed expression' }
+						: { model, templateAction: action.native };
+				const spec: MoveSpec = {
+					id: action.id,
+					frames: 8,
+					items: [],
+					motionSource: 'managed',
+					animation,
+					seed: 17
+				};
+				expect(moveFrames(original.manifest, spec), `${body}/${action.id}/${model}`).toBe(
+					action.frames
+				);
+				const request =
+					model === 'skeleton-v3'
+						? moveMotionRequest(original, spec, 'south')
+						: nativeMoveRequest(original, spec, 'south', model, '');
+				expect(request.body).toMatchObject(
+					model === 'skeleton-v3'
+						? {
+								mode: model,
+								template_animation_id: action.skeleton!.clip,
+								action_description: 'Use a relaxed expression'
+							}
+						: { mode: model, template_action: CHARACTER_ACTION_TEMPLATES[action.native!].action }
+				);
+				expect(request.body).not.toHaveProperty('frame_count');
+				if (model !== 'skeleton-v3') expect(request.body).not.toHaveProperty('action_description');
+			}
+		}
+	}
+	const mannequin = moveActions('mannequin');
+	for (const gait of ['walk', 'run']) {
+		const action = mannequin.find(({ id }) => id === gait)!;
+		expect(actionModels(action)).toEqual(['skeleton-v3', 'pixminimax', 'v3']);
+	}
+});
+
 test('managed ownership decides the quoted source without sending any generation', async () => {
 	const { original, images } = await fixture();
 	const project = { manifest: original.manifest, images };
@@ -98,13 +156,25 @@ test('managed ownership decides the quoted source without sending any generation
 	const { source: managed, templateDirections } = await route();
 	expect(managed).toBe('managed');
 	expect(templateDirections).toEqual(['east']);
+	fetch.mockResolvedValueOnce(
+		Response.json({
+			id: 'test-character',
+			template_id: 'custom',
+			rotation_urls: { east: 'https://example.com/east.png' }
+		})
+	);
+	expect(await route()).toMatchObject({
+		source: 'managed',
+		templateDirections: [],
+		actionTemplateDirections: ['east']
+	});
 	for (const status of [403, 404]) {
 		fetch.mockResolvedValueOnce(Response.json({ detail: 'unavailable' }, { status }));
 		expect((await route()).source).toBe('standalone');
 	}
 	fetch.mockResolvedValueOnce(Response.json({ detail: 'unauthorized' }, { status: 401 }));
 	await expect(route()).rejects.toMatchObject({ status: 401 });
-	expect(fetch).toHaveBeenCalledTimes(4);
+	expect(fetch).toHaveBeenCalledTimes(5);
 	for (const [url, init] of fetch.mock.calls) {
 		expect(String(url)).toMatch(/\/characters\/test-character$/);
 		expect(init?.method).toBe('GET');
@@ -173,6 +243,20 @@ test('a partial redraw keeps the exact template used by its retained independent
 	expect(
 		partialMoveTemplateIssue(manifest, { ...spec, motionSource: 'standalone' }, ['south', 'east'])
 	).toBeUndefined();
+	clip.sources.east = {
+		...clip.sources.east!,
+		route: 'v3',
+		motion: 'template-action:v3:walk'
+	};
+	const v3 = { ...spec, animation: { model: 'v3', templateAction: 'walk' } } as const;
+	expect(partialMoveTemplateIssue(manifest, v3, ['south'])).toBeUndefined();
+	expect(
+		partialMoveTemplateIssue(
+			manifest,
+			{ ...v3, animation: { ...v3.animation, model: 'pixminimax' } },
+			['south']
+		)
+	).toBeDefined();
 });
 
 test('a suggestion animates with its PixelLab template only when the template can honor the request', async () => {
@@ -210,6 +294,58 @@ test('a suggestion animates with its PixelLab template only when the template ca
 			{ ...spec, motionSource: 'standalone' as const }
 		])
 			expect(moveTemplate(other)).toBeUndefined();
+	}
+});
+
+test('native PixelLab presets use their own frame count and request contract', async () => {
+	const { original } = await fixture();
+	const record = { ...original, character: { id: 'template-character', looks: '' } };
+	for (const [id, template] of Object.entries(CHARACTER_ACTION_TEMPLATES)) {
+		for (const model of ['v3', 'pixminimax'] as const) {
+			const spec = {
+				id,
+				frames: 4,
+				items: [],
+				motionSource: 'managed',
+				seed: 47,
+				animation: { model, templateAction: id as keyof typeof CHARACTER_ACTION_TEMPLATES }
+			} satisfies MoveSpec;
+			if (model === 'v3' && !template.v3) {
+				expect(bodyMoveIssue(record.manifest, spec)).toBeDefined();
+				continue;
+			}
+			expect(bodyMoveIssue(record.manifest, spec)).toBeUndefined();
+			expect(moveEstimate(record.manifest, { ...spec, dirs: ['east'] })).toMatchObject({
+				frames: template.frames,
+				checks: template.frames
+			});
+			const templateCell = { w: 128, h: 128 };
+			expect(
+				moveEstimate(record.manifest, {
+					...spec,
+					dirs: ['east'],
+					animation: { ...spec.animation, templateCell }
+				}).body
+			).toBeCloseTo(nativeMoveGens(model, templateCell, template.frames) + template.frames * 0.1);
+			expect(nativeMoveRequest(record, spec, 'east', model, 'unused')).toEqual({
+				method: 'POST',
+				path: '/characters/animations',
+				body: {
+					character_id: 'template-character',
+					mode: model,
+					template_action: template.action,
+					directions: ['east'],
+					animation_name: id,
+					seed: 47
+				}
+			});
+			expect(
+				bodyMoveIssue(record.manifest, {
+					...spec,
+					animation: { ...spec.animation, references: { east: { end: null } } }
+				})
+			).toBeDefined();
+		}
 	}
 });
 

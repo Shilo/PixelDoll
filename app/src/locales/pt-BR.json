@@ -3097,6 +3097,11 @@
 		"chooseTemplate": "Escolha um modelo…",
 		"templateUnavailableSlightTurn": "Personagens com giro leve usam a arte salva para os movimentos. Escolha Descrever para criar um movimento.",
 		"templateNeedsStanding": "Escolha a pose em pé e remova os quadros iniciais enviados para usar modelos.",
+		"actionTemplate": "Modelo do PixelLab",
+		"actionTemplateOwnFrames": "Os modelos têm poses próprias e um número fixo de quadros.",
+		"actionTemplateAttackEffects": "Os modelos de ataque podem desenhar efeitos de movimento diretamente na arte do corpo.",
+		"actionTemplateNeedsStanding": "Escolha Em pé e redefina os quadros inicial e final para usar um modelo.",
+		"actionTemplateNeedsLink": "Este modelo precisa de vistas em pé correspondentes no PixelLab.",
 		"registrationCost": "Inclui {gens} gerações para registrar este personagem no PixelLab.",
 		"registrationUnverified": "O PixelLab não conseguiu verificar as vistas em pé registradas. O movimento de modelo ainda não começou.",
 		"registrationStopped": "Confira o registro anterior em Atividade antes de registrar novamente.",
@@ -3170,7 +3175,24 @@
 			"viewFrame": "{view}, quadro {number}",
 			"keepFailedViews": "Manter também {views}, que não passaram nas verificações",
 			"chooseViews": "Escolha as vistas que serão mantidas antes de salvar."
-		}
+		},
+		"actionLabel": "Ação",
+		"existingAction": "Redesenhar {name}",
+		"chooseAction": "Escolha uma ação",
+		"customAction": "Ação personalizada",
+		"customizeAction": "Usar como ação personalizada",
+		"actionModelUnavailable": "Este modelo não está disponível para esta ação.",
+		"actionUnavailable": "Esta ação precisa de vistas de pé correspondentes no PixelLab. Experimente uma ação personalizada.",
+		"actionDetail": "Descrição da animação (opcional)",
+		"actionDetailHint": "Sua descrição é enviada ao PixelLab. O movimento predefinido é mantido.",
+		"actionGroups": {
+			"movement": "Movimento",
+			"rests": "Repouso e poses",
+			"combat": "Combate",
+			"reactions": "Reações",
+			"everyday": "Cotidiano"
+		},
+		"savedActions": "Descrições salvas"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3341,7 +3363,15 @@
 		"jump": "Salto",
 		"gettingUp": "Levantar",
 		"scaryWalk": "Caminhada assustadora",
-		"runningJump": "Salto em corrida"
+		"runningJump": "Salto em corrida",
+		"sprint": "Corrida em velocidade máxima",
+		"breathingIdle": "Repouso com respiração",
+		"rightPunch": "Soco direito",
+		"leftPunch": "Soco esquerdo",
+		"highKick": "Chute alto",
+		"swoopKick": "Chute de varredura",
+		"twoPunchCombo": "Combo de dois socos",
+		"uppercut": "Uppercut"
 	},
 	"appearance": {
 		"action": "Fazer cópia com novo visual…",

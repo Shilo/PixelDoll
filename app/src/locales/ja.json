@@ -3010,6 +3010,11 @@
 		"chooseTemplate": "テンプレートを選択…",
 		"templateUnavailableSlightTurn": "軽くひねったキャラクターの動きには保存済みの画像を使います。「説明」を選んで動きを作成してください。",
 		"templateNeedsStanding": "テンプレートを使うには、立ち姿を選び、アップロードした開始フレームを外してください。",
+		"actionTemplate": "PixelLabテンプレート",
+		"actionTemplateOwnFrames": "テンプレートには専用のポーズと決まったフレーム数があります。",
+		"actionTemplateAttackEffects": "攻撃テンプレートでは、体の画像に動きのエフェクトが描かれることがあります。",
+		"actionTemplateNeedsStanding": "テンプレートを使うには、立ち姿を選び、開始と終了のフレームをリセットします。",
+		"actionTemplateNeedsLink": "このテンプレートには、PixelLab上に一致する向きの立ち姿が必要です。",
 		"registrationCost": "PixelLab へのキャラクター登録に必要な {gens} 生成を含みます。",
 		"registrationUnverified": "PixelLab で登録した立ち姿を確認できませんでした。テンプレートの動きはまだ生成されていません。",
 		"registrationStopped": "再登録する前に、アクティビティで前回の登録を確認してください。",
@@ -3079,7 +3084,24 @@
 			"viewFrame": "{view}、フレーム {number}",
 			"keepFailedViews": "チェックに合格しなかった{views}も保存する",
 			"chooseViews": "保存する前に、残す向きを選んでください。"
-		}
+		},
+		"actionLabel": "アクション",
+		"existingAction": "{name}を描き直す",
+		"chooseAction": "アクションを選択",
+		"customAction": "カスタムアクション",
+		"customizeAction": "カスタムアクションとして使う",
+		"actionModelUnavailable": "このアクションにこのモデルは使えません。",
+		"actionUnavailable": "このアクションには、PixelLab 上の一致する立ち姿が必要です。カスタムアクションをお試しください。",
+		"actionDetail": "アニメーションの説明（任意）",
+		"actionDetailHint": "入力した説明を PixelLab に送ります。プリセットの動きは変わりません。",
+		"actionGroups": {
+			"movement": "移動",
+			"rests": "待機とポーズ",
+			"combat": "戦闘",
+			"reactions": "リアクション",
+			"everyday": "日常"
+		},
+		"savedActions": "保存したプロンプト"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3247,7 +3269,15 @@
 		"jump": "ジャンプ",
 		"gettingUp": "立ち上がり",
 		"scaryWalk": "不気味な歩き",
-		"runningJump": "走りジャンプ"
+		"runningJump": "走りジャンプ",
+		"sprint": "全力疾走",
+		"breathingIdle": "呼吸する待機",
+		"rightPunch": "右パンチ",
+		"leftPunch": "左パンチ",
+		"highKick": "ハイキック",
+		"swoopKick": "足払い",
+		"twoPunchCombo": "2連パンチ",
+		"uppercut": "アッパーカット"
 	},
 	"appearance": {
 		"action": "新しい見た目でコピー…",

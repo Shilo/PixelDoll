@@ -293,7 +293,15 @@ const moveNameKeys: Readonly<Record<string, WhisperKey>> = {
 	run: 'moveNames.run',
 	'getting-up': 'moveNames.gettingUp',
 	'scary-walk': 'moveNames.scaryWalk',
-	'running-jump': 'moveNames.runningJump'
+	'running-jump': 'moveNames.runningJump',
+	sprint: 'moveNames.sprint',
+	'breathing-idle': 'moveNames.breathingIdle',
+	'right-punch': 'moveNames.rightPunch',
+	'left-punch': 'moveNames.leftPunch',
+	'high-kick': 'moveNames.highKick',
+	'swoop-kick': 'moveNames.swoopKick',
+	'two-punch-combo': 'moveNames.twoPunchCombo',
+	uppercut: 'moveNames.uppercut'
 };
 /** The move's name as words for a Message: a built-in move's catalog name, else its label (a name the user gave it stays as
  *  typed). Free of the i18n runtime, so flows can name a move in an error that follows a language switch. */

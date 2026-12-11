@@ -3089,6 +3089,11 @@
 		"chooseTemplate": "Elige una plantilla…",
 		"templateUnavailableSlightTurn": "Los personajes con giro leve usan su imagen guardada para moverse. Elige Describir para crear un movimiento.",
 		"templateNeedsStanding": "Elige la pose de pie y quita los fotogramas iniciales que hayas subido para usar plantillas.",
+		"actionTemplate": "Plantilla de PixelLab",
+		"actionTemplateOwnFrames": "Las plantillas tienen sus propias poses y un número fijo de fotogramas.",
+		"actionTemplateAttackEffects": "Las plantillas de ataque pueden dibujar efectos de movimiento en el propio cuerpo.",
+		"actionTemplateNeedsStanding": "Elige De pie y restablece los fotogramas inicial y final para usar una plantilla.",
+		"actionTemplateNeedsLink": "Esta plantilla necesita vistas de pie que coincidan en PixelLab.",
 		"registrationCost": "Incluye {gens} generaciones para registrar este personaje en PixelLab.",
 		"registrationUnverified": "PixelLab no pudo verificar las vistas de pie registradas. El movimiento de plantilla aún no ha comenzado.",
 		"registrationStopped": "Revisa el registro anterior en Actividad antes de volver a registrar.",
@@ -3162,7 +3167,24 @@
 			"viewFrame": "{view}, fotograma {number}",
 			"keepFailedViews": "Conservar también {views}, que no pasaron sus controles",
 			"chooseViews": "Elige las vistas que quieres conservar antes de guardar."
-		}
+		},
+		"actionLabel": "Acción",
+		"existingAction": "Volver a dibujar {name}",
+		"chooseAction": "Elige una acción",
+		"customAction": "Acción personalizada",
+		"customizeAction": "Usar como acción personalizada",
+		"actionModelUnavailable": "Este modelo no está disponible para esta acción.",
+		"actionUnavailable": "Esta acción requiere vistas de pie coincidentes en PixelLab. Prueba una acción personalizada.",
+		"actionDetail": "Descripción de la animación (opcional)",
+		"actionDetailHint": "Envía tu descripción a PixelLab. El movimiento predefinido se conserva.",
+		"actionGroups": {
+			"movement": "Movimiento",
+			"rests": "Reposo y poses",
+			"combat": "Combate",
+			"reactions": "Reacciones",
+			"everyday": "Cotidianas"
+		},
+		"savedActions": "Descripciones guardadas"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3333,7 +3355,15 @@
 		"jump": "Saltar",
 		"gettingUp": "Levantarse",
 		"scaryWalk": "Caminar amenazante",
-		"runningJump": "Salto corriendo"
+		"runningJump": "Salto corriendo",
+		"sprint": "Esprint a máxima velocidad",
+		"breathingIdle": "Reposo con respiración",
+		"rightPunch": "Puñetazo derecho",
+		"leftPunch": "Puñetazo izquierdo",
+		"highKick": "Patada alta",
+		"swoopKick": "Patada de barrido",
+		"twoPunchCombo": "Combo de dos puñetazos",
+		"uppercut": "Gancho ascendente"
 	},
 	"appearance": {
 		"action": "Hacer copia con nuevo aspecto…",

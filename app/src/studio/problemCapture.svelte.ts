@@ -8,7 +8,8 @@ import { creationModelOf } from '../lib/store/generation.ts';
 import { DEFAULT_MOVE, type RigAnimation } from '../lib/rig/rig.ts';
 import { pwa } from '../lib/pwa.ts';
 import { experience } from './experience/state.svelte.ts';
-import { moveTemplate } from './movePricing.ts';
+import { usesMoveTemplate } from './movePricing.ts';
+import { savedCharacterActionTemplate } from '../lib/pixellab/routes.ts';
 import { doc, frames, moving, store, ui, view, type SheetId } from './state.svelte.ts';
 
 /** English area names for reports, by the sheet the problem appeared in. */
@@ -78,7 +79,7 @@ function characterFacts(area: string): ProblemFacts['character'] {
 		model: base ? creationModelOf(base) : undefined,
 		moveFailure: !!move,
 		moveKind: moveSpec
-			? moveTemplate(moveSpec)
+			? usesMoveTemplate(moveSpec)
 				? 'built-in'
 				: 'custom'
 			: savedMoveKind(frameMove ?? shownMove)
@@ -91,7 +92,12 @@ function savedMoveKind(anim: RigAnimation | undefined): 'built-in' | 'custom' | 
 	if (!anim || anim.id === DEFAULT_MOVE || anim.kind === 'state') return undefined;
 	const motions = Object.values(anim.sources ?? {}).map((source) => source?.motion);
 	if (!motions.length) return undefined;
-	if (motions.every((motion) => motion?.startsWith('managed-skeleton-v3:'))) return 'built-in';
+	if (
+		motions.every(
+			(motion) => motion?.startsWith('managed-skeleton-v3:') || savedCharacterActionTemplate(motion)
+		)
+	)
+		return 'built-in';
 	if (
 		motions.every((motion) => motion?.startsWith('authored:') || motion?.startsWith('pixminimax:'))
 	)

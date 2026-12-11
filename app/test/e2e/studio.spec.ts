@@ -4954,10 +4954,7 @@ test('New item Enhance describes the item alone at its canvas size, then Undo re
 	await expect(slot).not.toHaveAccessibleName('Where does it go?: Head');
 });
 
-test('Enhance keeps the template a new move opened with, and its settings', async ({
-	page,
-	context
-}, info) => {
+test('Enhance keeps a custom move and its settings', async ({ page, context }, info) => {
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const path = new URL(route.request().url()).pathname;
 		if (path.endsWith('/balance'))
@@ -4990,29 +4987,20 @@ test('Enhance keeps the template a new move opened with, and its settings', asyn
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	const applied = move
-		.getByRole('group', { name: 'Move templates', exact: true })
-		.getByRole('button', { pressed: true });
-	await expect(applied).toHaveCount(1);
-	const template = (await applied.textContent())!.trim();
+	const action = move.getByRole('combobox', { name: 'Action', exact: true });
+	await action.selectOption('custom');
+	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
+	await description.fill('Sway gently');
 	const loop = move.getByRole('switch', { name: 'Loop', exact: true });
 	const looping = await loop.isChecked();
 	await loop.click();
 	await move.getByRole('button', { name: 'Enhance', exact: true }).click();
-	await expect(move.getByRole('textbox', { name: 'Describe the motion', exact: true })).toHaveValue(
-		'Sway gently, weight shifting side to side'
-	);
-	// Enhancing is not typing: the opened template and the Loop change both stay.
-	await expect(applied).toHaveText(template);
+	await expect(description).toHaveValue('Sway gently, weight shifting side to side');
+	await expect(action).toHaveValue('custom');
 	await expect(loop).toBeChecked({ checked: !looping });
-	await expect(
-		move.getByRole('button', { name: new RegExp(`^Generate ${template}`) })
-	).toBeVisible();
 });
 
-test('New move opens on the customized template prompt, and an added suggestion is a custom move', async ({
-	page
-}, info) => {
+test('New move offers edited and added prompts in the action picker', async ({ page }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
@@ -5039,22 +5027,18 @@ test('New move opens on the customized template prompt, and an added suggestion 
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	const templates = move.getByRole('group', { name: 'Move templates', exact: true });
+	const action = move.getByRole('combobox', { name: 'Action', exact: true });
 	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
-	await expect(templates.getByRole('button', { pressed: true })).toHaveCount(1);
-	await expect(description).toHaveValue(/^[a-z]+, edited$/);
-	// Its text names the template's own move, which must not count as a duplicate of it.
-	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
-	await templates.getByRole('button', { name: 'Hop', exact: true }).click();
-	// No template applies; the added suggestion shows as pressed only because the text is its prompt.
-	await expect(templates.getByRole('button', { pressed: true })).toHaveText(['Hop']);
+	await expect(action).toHaveValue('');
+	await expect(description).toHaveCount(0);
+	await action.selectOption('prompt:run');
+	await expect(description).toHaveValue('run, edited');
+	await action.selectOption('prompt:u_hop');
 	await expect(description).toHaveValue('hop in place');
 	await expect(move.getByRole('button', { name: /^Generate move/ })).toBeVisible();
 });
 
-test('picking the opening gait template after turning Loop off keeps the template', async ({
-	page
-}, info) => {
+test('turning Loop off keeps the chosen gait action', async ({ page }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
@@ -5076,16 +5060,10 @@ test('picking the opening gait template after turning Loop off keeps the templat
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	const run = move
-		.getByRole('group', { name: 'Move templates', exact: true })
-		.getByRole('button', { name: 'Run', exact: true });
-	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
-	await expect(run).toHaveAttribute('aria-pressed', 'true');
+	const action = move.getByRole('combobox', { name: 'Action', exact: true });
+	await action.selectOption('run');
 	await move.getByRole('switch', { name: 'Loop', exact: true }).uncheck();
-	await run.click();
-	// The text follows Loop off, so the move stays the Run template rather than a described move.
-	await expect(run).toHaveAttribute('aria-pressed', 'true');
-	await expect(description).toHaveValue('running');
+	await expect(action).toHaveValue('run');
 	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
 	await expect(move.getByRole('button', { name: /^Generate Run/ })).toBeVisible();
 });
@@ -5093,12 +5071,13 @@ test('picking the opening gait template after turning Loop off keeps the templat
 const templateFixtureDetail = {
 	id: 'offline-repair-fixture',
 	template_id: 'mannequin',
+	size: { width: 64, height: 64 },
 	rotation_urls: Object.fromEntries(
 		DIRECTIONS.map((dir) => [dir, `https://example.com/${dir}.png`])
 	)
 };
 
-test('Advanced picks a qualified template for a registered character and shows its route', async ({
+test('New move switches actions and compatible models without losing the custom draft', async ({
 	page,
 	context
 }, info) => {
@@ -5133,37 +5112,40 @@ test('Advanced picks a qualified template for a registered character and shows i
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	await move.getByRole('button', { name: /^Advanced/ }).click();
-	const picker = move.getByRole('combobox', { name: 'More templates', exact: true });
-	await expect(picker).toBeEnabled();
-	await picker.selectOption('getting-up');
+	const picker = move.getByRole('combobox', { name: 'Action', exact: true });
 	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
-	await expect(description).toHaveValue('getting up from the ground');
-	await expect(move.getByRole('slider', { name: 'Frames', exact: true })).toHaveAttribute(
-		'aria-valuetext',
-		'5 frames'
-	);
-	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
-	// The chosen template keeps a pill of its own, filled while it is the motion that will run.
-	const pill = move
-		.getByRole('group', { name: 'Move templates', exact: true })
-		.getByRole('button', { name: 'Getting up', exact: true });
-	await expect(pill).toHaveAttribute('aria-pressed', 'true');
-	await expect(pill).not.toHaveAttribute('data-described');
-	await move.locator('summary', { hasText: 'Details' }).click();
-	await expect(move.getByText(/getting-up skeleton-v3 template/)).toBeVisible();
-	// Editing the prompt makes it a described move without releasing the pill.
-	await description.fill('getting up slowly');
-	await expect(pill).toHaveAttribute('data-described', '');
-	await expect(move.getByText(/pixminimax motion/)).toBeVisible();
-	// The field does not claim the template while the prompt is described, so choosing it again restores it.
+	await expect(picker).toHaveValue('');
+	await expect(move.getByRole('button', { name: /^Generate / })).toBeDisabled();
 	await picker.selectOption('getting-up');
-	await expect(description).toHaveValue('getting up from the ground');
-	await expect(pill).not.toHaveAttribute('data-described');
-	await expect(move.getByText(/getting-up skeleton-v3 template/)).toBeVisible();
-	// The picker belongs to Skeleton V3 alone.
-	await modelPicker(move).selectOption('pixminimax');
-	await expect(move.getByRole('combobox', { name: 'More templates', exact: true })).toHaveCount(0);
+	await expect(move.getByText('5 frames', { exact: true })).toBeVisible();
+	await expect(description).toHaveCount(0);
+	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
+	await move.getByRole('button', { name: /^Advanced/ }).click();
+	await move
+		.getByRole('textbox', { name: 'Animation wording (optional)', exact: true })
+		.fill('Stand up slowly');
+	await expect(move.getByRole('button', { name: /^Generate Getting up/ })).toBeEnabled();
+	await picker.selectOption('two-punch-combo');
+	await expect(move.getByText('16 frames', { exact: true })).toBeVisible();
+	const model = modelPicker(move);
+	await model.open();
+	await expect(model.menu.locator('[value="v3"]')).toHaveAttribute('aria-disabled', 'true');
+	await page.keyboard.press('Escape');
+	await expect(picker).toHaveValue('two-punch-combo');
+	await picker.selectOption('sprint');
+	await model.selectOption('v3');
+	await expect(picker).toHaveValue('sprint');
+	await model.selectOption('pixminimax');
+	await expect(picker).toHaveValue('sprint');
+	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).toBeChecked();
+	await move.getByRole('button', { name: 'Use as custom action', exact: true }).click();
+	await expect(picker).toHaveValue('custom');
+	await expect(description).toHaveValue('full sprinting');
+	await description.fill('softly spring left');
+	await picker.selectOption('two-punch-combo');
+	await expect(description).toHaveCount(0);
+	await picker.selectOption('custom');
+	await expect(description).toHaveValue('softly spring left');
 });
 
 test('a picked template registers an unlinked character before requesting motion', async ({
@@ -5249,8 +5231,7 @@ test('a picked template registers an unlinked character before requesting motion
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	const picker = move.getByRole('combobox', { name: 'More templates', exact: true });
-	await move.getByRole('button', { name: /^Advanced/ }).click();
+	const picker = move.getByRole('combobox', { name: 'Action', exact: true });
 	await picker.selectOption('getting-up');
 	await expect(
 		move.getByText('Includes 0.25 gens to register this character with PixelLab.')
@@ -5259,7 +5240,6 @@ test('a picked template registers an unlinked character before requesting motion
 	expect(registrations).toBe(0);
 	expect(motionBodies).toHaveLength(0);
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	if (!(await picker.isVisible())) await move.getByRole('button', { name: /^Advanced/ }).click();
 	await picker.selectOption('getting-up');
 	const generate = move.getByRole('button', { name: /^Generate Getting up/ });
 	const fullPrice = (await generate.locator('.cost').innerText()).trim();
@@ -5990,53 +5970,26 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'New move', exact: true })).toBeVisible();
 	const move = page.getByRole('dialog', { name: /^(New move|Redraw .+)$/ });
-	await expect(move.getByRole('textbox', { name: /^Describe the motion$/ })).toBeVisible();
+	const action = move.getByRole('combobox', { name: 'Action', exact: true });
+	await expect(action).toBeVisible();
 	expect(
 		await page.evaluate(() => (window as unknown as { setupNoticeSeen?: boolean }).setupNoticeSeen)
 	).toBe(false);
+	await action.selectOption('cast');
 	const description = move.getByRole('textbox', { name: /^Describe the (motion|replacement)$/ });
-	// Templates are suggestions under the prompt: pressed while applied.
-	const templates = move.getByRole('group', { name: 'Move templates', exact: true });
-	const cast = templates.getByRole('button', { name: 'Cast', exact: true });
-	const applied = templates.getByRole('button', { pressed: true });
-	await expect(description).toBeVisible();
-	await expect(applied).toHaveCount(1);
-	await cast.click();
-	await description.focus();
-	await expect(cast).toHaveAttribute('aria-pressed', 'true');
-	// Cast's authored keyframes run while its prompt stands; editing the prompt outlines the pill.
-	await expect(cast).not.toHaveAttribute('data-described');
-	await expect(cast).toHaveAttribute('title', "Uses this move's built-in motion.");
-	const describedBy = await cast.getAttribute('aria-describedby');
-	await expect(move.locator(`#${describedBy}`)).toHaveText("Uses this move's built-in motion.");
-	// The fill is the visible signal, so the two states must actually paint differently.
-	await expect(cast).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(description).toHaveCount(0);
+	await move.getByRole('button', { name: 'Use as custom action', exact: true }).click();
+	await expect(action).toHaveValue('custom');
 	await description.fill('cast with a wide overhead sweep');
-	await expect(cast).toHaveAttribute('data-described', '');
-	await expect(cast).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-	await expect(move.locator(`#${describedBy}`)).toHaveText(
-		'PixelLab animates this move from your prompt instead of its built-in motion.'
-	);
-	await expect(move.getByRole('button', { name: /^Generate Cast/ })).toBeEnabled();
-	// Pressing the applied template again lets the text stand as a custom move.
-	await cast.click();
-	await expect(applied).toHaveCount(0);
-	await expect(description).toHaveValue('cast with a wide overhead sweep');
-	await description.fill('walk');
-	await expect(move.getByRole('button', { name: /^Generate / })).toBeDisabled();
+	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
 	await expect(move.getByText('Directions to redraw')).toHaveCount(0);
-	await expect(move).toContainText('Walk is already a move option.');
 	await description.fill('jumping in place');
-	await expect(applied).toHaveCount(0);
-	const first = templates.getByRole('button').first();
-	await first.press('Enter');
-	await expect(first).toHaveAttribute('aria-pressed', 'true');
-	await expect(description).not.toHaveValue('jumping in place');
-	await first.click();
-	await description.fill('jumping in place');
+	await action.selectOption('cast');
+	await expect(description).toHaveCount(0);
+	await action.selectOption('custom');
+	await expect(description).toHaveValue('jumping in place');
 	await description.clear();
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeDisabled();
-	await expect(applied).toHaveCount(0);
 	await description.fill('jumping in place');
 	const advanced = move.getByRole('button', { name: /^Advanced/ });
 	await advanced.click();
@@ -6101,20 +6054,14 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await expect(description).toHaveValue('jumping in place');
 	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await expect(move.getByRole('checkbox', { name: new RegExp(vest.name) })).toHaveCount(0);
-	await expect(applied).toHaveCount(0);
-	await cast.click();
-	await expect(description).toBeEnabled();
-	await expect(description).toHaveValue('cast');
-	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
-	await expect(cast).toHaveAttribute('aria-pressed', 'true');
-	await expect(advanced).toHaveCount(1);
-	await expect(templates.getByRole('button', { name: 'Ride', exact: true })).toHaveCount(0);
+	await expect(action.locator('option[value="ride"]')).toHaveCount(0);
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await action.selectOption('custom');
 	await description.fill('A jump that starts low');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
-	await cast.click();
+	await action.selectOption('cast');
 	await expect(slider).toHaveAttribute('aria-valuetext', '8 frames');
 	await move.getByRole('button', { name: /^Generate / }).click();
 	await page
@@ -6122,9 +6069,9 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		.getByRole('button', { name: 'Close', exact: true })
 		.click();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await expect(cast).toHaveAttribute('aria-pressed', 'true');
+	await expect(action).toHaveValue('cast');
 	await expect(slider).toHaveAttribute('aria-valuetext', '8 frames');
-	await cast.click();
+	await action.selectOption('custom');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
 	await advanced.click();
 	await expect(model).toHaveAttribute('value', 'v3');
@@ -6133,13 +6080,15 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await model.selectOption('v3');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
 	await slider.press('Home');
-	await cast.click();
+	await action.selectOption('cast');
+	await action.selectOption('custom');
 	await expect(slider).toHaveAttribute('aria-valuetext', '4 frames');
 	await model.selectOption('pixminimax');
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await action.selectOption('custom');
 	await description.fill('A jump that starts low');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
@@ -8643,7 +8592,7 @@ test('moves waiting behind another character’s failed move point to it', async
 		expect(Math.abs(center(cancelBox) - center(retryBox))).toBeLessThan(1);
 	}
 	await startNew.click();
-	await expect(sheet.getByRole('textbox', { name: 'Describe the motion' })).toBeVisible();
+	await expect(sheet.getByRole('combobox', { name: 'Action', exact: true })).toBeVisible();
 	await expect(sheet.getByText('Cast stopped')).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toHaveCount(0);
 });
@@ -9313,7 +9262,7 @@ test('a new move whose one view stopped saves its finished views for free and en
 	expect(saved).toEqual({ views: ['south', 'east', 'north'], hold: false, record: null });
 	// No failed-move hold: a new move opens on a fresh form.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await expect(sheet.getByRole('textbox', { name: 'Describe the motion' })).toBeVisible();
+	await expect(sheet.getByRole('combobox', { name: 'Action', exact: true })).toBeVisible();
 	await expect(sheet.getByRole('region', { name: 'Paid results', exact: true })).toHaveCount(0);
 });
 
@@ -9677,7 +9626,7 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await redraw('Cross punch');
 	const sheet = page.getByRole('dialog', { name: /^Redraw / });
 	await expect(sheet).toHaveAccessibleName('Redraw Cross punch');
-	await expect(sheet.getByRole('group', { name: 'Move templates', exact: true })).toHaveCount(0);
+	await expect(sheet.getByRole('combobox', { name: 'Action', exact: true })).toHaveCount(0);
 	const replacePunch = sheet.getByRole('button', { name: /^Replace Cross punch views/ });
 	await sheet.getByRole('textbox', { name: 'Describe the replacement', exact: true }).fill('');
 	await expect(replacePunch).toBeDisabled();
@@ -9768,6 +9717,7 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('custom');
 	const custom = page.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await custom.fill('jumping in place');
 	const add = page.getByRole('dialog', { name: 'New move', exact: true });

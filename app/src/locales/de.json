@@ -3089,6 +3089,11 @@
 		"chooseTemplate": "Vorlage wählen…",
 		"templateUnavailableSlightTurn": "Figuren mit leichter Drehung verwenden für Bewegungen ihre gespeicherten Bilder. Wähle Beschreiben, um eine Bewegung zu erstellen.",
 		"templateNeedsStanding": "Wähle „Stand“ und entferne hochgeladene Startframes, um Vorlagen zu nutzen.",
+		"actionTemplate": "PixelLab-Vorlage",
+		"actionTemplateOwnFrames": "Vorlagen haben eigene Posen und eine feste Bildanzahl.",
+		"actionTemplateAttackEffects": "Angriffsvorlagen können Bewegungseffekte direkt in die Körpergrafik zeichnen.",
+		"actionTemplateNeedsStanding": "Wähle Stehen und setze das Start- und Endbild zurück, um eine Vorlage zu verwenden.",
+		"actionTemplateNeedsLink": "Diese Vorlage braucht passende Standansichten in PixelLab.",
 		"registrationCost": "Enthält {gens} Generationen für die Registrierung dieser Figur bei PixelLab.",
 		"registrationUnverified": "PixelLab konnte die registrierten Standansichten nicht überprüfen. Die Vorlagenbewegung wurde noch nicht gestartet.",
 		"registrationStopped": "Prüfe die vorherige Registrierung unter Aktivität, bevor du erneut registrierst.",
@@ -3162,7 +3167,24 @@
 			"viewFrame": "{view}, Frame {number}",
 			"keepFailedViews": "Auch {views} übernehmen, obwohl die Prüfungen nicht bestanden wurden",
 			"chooseViews": "Wähle vor dem Speichern die Ansichten aus, die übernommen werden sollen."
-		}
+		},
+		"actionLabel": "Aktion",
+		"existingAction": "{name} neu zeichnen",
+		"chooseAction": "Aktion auswählen",
+		"customAction": "Eigene Aktion",
+		"customizeAction": "Als eigene Aktion verwenden",
+		"actionModelUnavailable": "Für diese Aktion ist dieses Modell nicht verfügbar.",
+		"actionUnavailable": "Diese Aktion braucht passende Standansichten in PixelLab. Versuche es mit einer eigenen Aktion.",
+		"actionDetail": "Animationsbeschreibung (optional)",
+		"actionDetailHint": "Deine Beschreibung geht an PixelLab. Die voreingestellte Bewegung bleibt erhalten.",
+		"actionGroups": {
+			"movement": "Bewegung",
+			"rests": "Leerlauf und Posen",
+			"combat": "Kampf",
+			"reactions": "Reaktionen",
+			"everyday": "Alltag"
+		},
+		"savedActions": "Gespeicherte Beschreibungen"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3333,7 +3355,15 @@
 		"jump": "Springen",
 		"gettingUp": "Aufstehen",
 		"scaryWalk": "Gruselgang",
-		"runningJump": "Sprung im Lauf"
+		"runningJump": "Sprung im Lauf",
+		"sprint": "Voller Sprint",
+		"breathingIdle": "Leerlauf mit Atmung",
+		"rightPunch": "Rechter Faustschlag",
+		"leftPunch": "Linker Faustschlag",
+		"highKick": "Hoher Tritt",
+		"swoopKick": "Fegender Tritt",
+		"twoPunchCombo": "Doppelter Faustschlag",
+		"uppercut": "Aufwärtshaken"
 	},
 	"appearance": {
 		"action": "Kopie mit neuem Look…",

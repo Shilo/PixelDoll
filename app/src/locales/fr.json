@@ -3089,6 +3089,11 @@
 		"chooseTemplate": "Choisir un modèle…",
 		"templateUnavailableSlightTurn": "Les personnages légèrement tournés utilisent leur image enregistrée pour les mouvements. Choisissez Décrire pour créer un mouvement.",
 		"templateNeedsStanding": "Choisissez la pose debout et retirez les images de départ importées pour utiliser les modèles.",
+		"actionTemplate": "Modèle PixelLab",
+		"actionTemplateOwnFrames": "Chaque modèle a ses propres poses et un nombre fixe d’images.",
+		"actionTemplateAttackEffects": "Les modèles d’attaque peuvent dessiner des effets de mouvement directement sur le corps.",
+		"actionTemplateNeedsStanding": "Choisis la pose debout et réinitialise les images de début et de fin pour utiliser un modèle.",
+		"actionTemplateNeedsLink": "Ce modèle nécessite les vues debout correspondantes dans PixelLab.",
 		"registrationCost": "Inclut {gens} générations pour inscrire ce personnage sur PixelLab.",
 		"registrationUnverified": "PixelLab n’a pas pu vérifier les vues debout enregistrées. Le mouvement du modèle n’a pas commencé.",
 		"registrationStopped": "Vérifiez l’inscription précédente dans Activité avant de recommencer.",
@@ -3162,7 +3167,24 @@
 			"viewFrame": "{view}, image {number}",
 			"keepFailedViews": "Conserver aussi {views}, qui n’ont pas passé leurs contrôles",
 			"chooseViews": "Choisissez les vues à conserver avant d’enregistrer."
-		}
+		},
+		"actionLabel": "Action",
+		"existingAction": "Redessiner {name}",
+		"chooseAction": "Choisir une action",
+		"customAction": "Action personnalisée",
+		"customizeAction": "Utiliser comme action personnalisée",
+		"actionModelUnavailable": "Ce modèle est indisponible pour cette action.",
+		"actionUnavailable": "Cette action nécessite des vues debout correspondantes dans PixelLab. Essayez une action personnalisée.",
+		"actionDetail": "Description de l’animation (facultatif)",
+		"actionDetailHint": "Votre description est envoyée à PixelLab. Le mouvement prédéfini est conservé.",
+		"actionGroups": {
+			"movement": "Déplacements",
+			"rests": "Repos et poses",
+			"combat": "Combat",
+			"reactions": "Réactions",
+			"everyday": "Vie quotidienne"
+		},
+		"savedActions": "Descriptions enregistrées"
 	},
 	"itemRoute": {
 		"errors": {
@@ -3333,7 +3355,15 @@
 		"jump": "Saut",
 		"gettingUp": "Se relever",
 		"scaryWalk": "Marche menaçante",
-		"runningJump": "Saut en course"
+		"runningJump": "Saut en course",
+		"sprint": "Sprint à pleine vitesse",
+		"breathingIdle": "Repos avec respiration",
+		"rightPunch": "Coup de poing droit",
+		"leftPunch": "Coup de poing gauche",
+		"highKick": "Coup de pied haut",
+		"swoopKick": "Coup de pied balayé",
+		"twoPunchCombo": "Enchaînement de deux coups de poing",
+		"uppercut": "Uppercut"
 	},
 	"appearance": {
 		"action": "Faire une copie avec un nouveau look…",
