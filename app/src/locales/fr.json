@@ -2828,9 +2828,6 @@
 			"enhance": "Améliorer",
 			"enhancing": "Amélioration…",
 			"undoTitle": "Rétablir le prompt précédent",
-			"appearanceSection": "Apparence du personnage",
-			"promptEditor": "Éditeur de prompt",
-			"appearanceTab": "Apparence",
 			"appearanceHelpTitle": "Aide sur l’apparence",
 			"promptHelpTitle": "Aide sur le prompt",
 			"enhanceDetails": "Améliorer les détails",
@@ -2853,8 +2850,6 @@
 			"nothingWorn": "Aucun vêtement",
 			"underwear": "Sous-vêtements",
 			"exactPrompt": "Prompt exact",
-			"sizeGuide": "Guide des tailles",
-			"geometrySection": "Taille et caméra du personnage",
 			"bodySize": "Taille du corps",
 			"bodySizeHelp": "Taille en pixels de la zone dans laquelle le modèle dessine, pas nécessairement la hauteur visible du corps. Ce modèle accepte de {min} à {max} pixels par pas de {step} px. Le cadre laisse de la place pour les mouvements et l’équipement.",
 			"bodyPresets": "Préréglages de taille du corps",
@@ -2869,7 +2864,6 @@
 				"high": "Forte plongée",
 				"side": "Profil"
 			},
-			"directionsSection": "Directions du personnage",
 			"directionsHelp": "Choisissez les vues à conserver et à animer. V3 crée d’abord les huit vues d’origine. Un bouton miroir reprend la vue opposée sur l’axe horizontal. S’il est bleu, la vue est en miroir et les mains y sont inversées : une épée en main principale apparaît dans la main gauche. Le préréglage « 8 vues distinctes » garde les objets dans la même main. Pour rétablir le visuel d’origine d’une vue, désactivez son bouton miroir. Pour garder une seule direction, choisissez « Défilement horizontal · 2 » et désactivez la direction ouest.",
 			"directionPresets": "Préréglages de directions",
 			"facingAngle": {
@@ -2893,7 +2887,6 @@
 				"failedApi": "PixelLab n’a pas pu améliorer ce texte. Votre texte a été conservé.",
 				"failed": "L’amélioration a échoué. Votre texte a été conservé."
 			},
-			"sizeGuideReference": "Guide des tailles et référence",
 			"reference": {
 				"frontFacing": "Utilisez un sprite vu de face.",
 				"characterSprite": "Sprite du personnage",
@@ -2919,7 +2912,7 @@
 			"progressLabel": "Génération du personnage en cours",
 			"standingFrame": "{name} debout, orientation {direction}",
 			"declined": "PixelLab a refusé cette description. Essayez d’autres mots.",
-			"time": "Comptez environ {minutes} min, plus le temps d’attente chez PixelLab. Une file chargée ou les contrôles de qualité peuvent rallonger ce délai. Vous pouvez masquer ce panneau et continuer à travailler. Après un rechargement, consultez « Activité » si une requête demande votre attention.",
+			"time": "Comptez environ {minutes} min, plus le temps d’attente chez PixelLab. Une file chargée ou les contrôles de qualité peuvent rallonger ce délai. Vous pouvez quitter cet écran et continuer à travailler. Après un rechargement, consultez « Activité » si une requête demande votre attention.",
 			"feature": "Génération de personnage",
 			"saved": "Enregistré sur cet appareil.",
 			"startDressing": "Commencer à habiller",
@@ -3495,6 +3488,16 @@
 		"loops": "En boucle",
 		"playsOnce": "Une seule fois",
 		"fromSource": "Depuis {source}",
+		"gameView": "Vue de jeu",
+		"body": "Corps",
+		"hardToChange": "Difficile à changer ensuite :",
+		"lockNotice": "Les directions et la caméra ne peuvent plus être modifiées après la création. Une autre taille nécessite une copie payante.",
+		"facingsEdited": "Orientations modifiées",
+		"drawing": "Dessin de {name}",
+		"autoFrame": "Cadre automatique",
+		"randomSeed": "Seed aléatoire",
+		"characterTime": "Environ {minutes} min. Continue si vous partez.",
+		"characterShortcut": "Ctrl+Entrée ou Cmd+Entrée pour créer le personnage.",
 		"blockers": {
 			"describe": "Décrivez d’abord le changement",
 			"describeItem": "Décrivez d’abord l’objet",
@@ -3521,10 +3524,7 @@
 	},
 	"sizePreview": {
 		"label": "Guide des tailles : zone du corps de {body} pixels dans un cadre de {frame} pixels",
-		"body": "Corps {measure}",
-		"frame": "Cadre {measure}",
-		"bodyMeasure": "{size} px",
-		"frameMeasure": "{size} × {size} px"
+		"bodyMeasure": "{size} px"
 	},
 	"toast": {
 		"dismiss": "Fermer la notification"

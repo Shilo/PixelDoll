@@ -1,4 +1,4 @@
-import { openStudio } from './immersive-helpers.ts';
+import { creationPanel, openStudio } from './immersive-helpers.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 
@@ -125,17 +125,26 @@ async function newCharacter(page: Page) {
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	await expect(page.locator('dialog[open]')).toHaveAccessibleName('New character');
+	await expect(characterPanel(page)).toBeVisible();
+}
+/** New character is a creation screen; its API calls sit in Advanced, which starts closed. */
+const characterPanel = (page: Page) => creationPanel(page, 'New character');
+async function openAdvanced(page: Page) {
+	const row = characterPanel(page).getByRole('button', { name: /^Advanced/, expanded: false });
+	if (await row.count()) await row.click();
 }
 
-async function expectSingleHeaderPeek(page: Page) {
-	const sheet = page.locator('dialog[open]');
-	const inspect = sheet.locator('.sheet-end > .api-peek-trigger:first-child');
-	await expect(sheet.locator('.api-peek-trigger')).toHaveCount(1);
+async function expectSinglePeek(page: Page) {
+	const panel = characterPanel(page);
+	await openAdvanced(page);
+	const inspect = panel.getByRole('button', { name: 'Inspect API calls', exact: true });
+	await expect(panel.locator('.api-peek-trigger')).toHaveCount(1);
 	await expect(inspect).toHaveAttribute('title', 'PixelLab API calls');
 	await expect(inspect.locator('svg')).toHaveCount(1);
+	await inspect.scrollIntoViewIfNeeded();
+	// The trigger scrolls with the form, above the pinned receipt's Create button.
 	const icon = await inspect.boundingBox(),
-		primary = await sheet.locator('.sheet-foot .btn.primary').boundingBox();
+		primary = await panel.locator('[data-trail="creation.action"]').boundingBox();
 	expect(icon).not.toBeNull();
 	expect(primary).not.toBeNull();
 	expect(icon!.y + icon!.height).toBeLessThanOrEqual(primary!.y);
@@ -153,14 +162,11 @@ test('request preview follows the current character draft and copying never subm
 	await openStudio(page, '/');
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await newCharacter(page);
-	await expectSingleHeaderPeek(page);
-	const sheet = page.locator('dialog[open]');
+	await expectSinglePeek(page);
+	const sheet = characterPanel(page);
 	const prompt = sheet.getByRole('textbox', { name: 'Details', exact: true });
 	await prompt.fill('a cheerful dwarf with freckles');
-	await sheet
-		.locator('.sheet-head')
-		.getByRole('button', { name: 'Inspect API calls', exact: true })
-		.click();
+	await sheet.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	await expect(peek(page)).toBeVisible();
 	await expect(peek(page).locator('summary', { hasText: '/create-character-v3' })).toHaveCount(1);
 	await expect(peek(page).locator('summary', { hasText: '/estimate-skeleton' })).toHaveCount(0);
@@ -229,10 +235,7 @@ test('request preview follows the current character draft and copying never subm
 	await peek(page).getByRole('button', { name: 'Close API calls', exact: true }).click();
 	await expect(peek(page)).toHaveCount(0);
 	await prompt.fill('a patient elf with silver hair');
-	await sheet
-		.locator('.sheet-head')
-		.getByRole('button', { name: 'Inspect API calls', exact: true })
-		.click();
+	await sheet.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	await expect(peek(page)).toBeVisible();
 	const reopenedStatus = await peek(page).getByRole('status').innerText();
 	await finishBulkCopy();
@@ -686,12 +689,9 @@ test('an action peek includes its shared balance check without another operation
 		});
 		reviewFailedCreate('rig-scope');
 	});
-	const sheet = page.locator('dialog[open]');
-	await expect(sheet).toHaveAccessibleName('New character');
-	await sheet
-		.locator('.sheet-head')
-		.getByRole('button', { name: 'Inspect API calls', exact: true })
-		.click();
+	const sheet = characterPanel(page);
+	await expect(sheet).toBeVisible();
+	await sheet.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	const rows = peek(page).locator('.peek-call');
 	await expect(rows).toHaveCount(1);
 	await expect(rows).toContainText('Own operation request');
@@ -1082,13 +1082,11 @@ test('attached phone peeks stay above their sheet and dismiss without losing the
 	await openStudio(page, '/');
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await newCharacter(page);
-	await expectSingleHeaderPeek(page);
-	const sheet = page.locator('dialog[open]');
+	await expectSinglePeek(page);
+	const sheet = characterPanel(page);
 	const prompt = sheet.getByRole('textbox', { name: 'Details', exact: true });
 	await prompt.fill('a tiny woodland ranger');
-	const inspect = sheet
-		.locator('.sheet-head')
-		.getByRole('button', { name: 'Inspect API calls', exact: true });
+	const inspect = sheet.getByRole('button', { name: 'Inspect API calls', exact: true });
 	await inspect.click();
 	await expect(peek(page)).toBeVisible();
 	await expect(peek(page)).toHaveAttribute('data-positioned', '');
@@ -1110,16 +1108,19 @@ test('attached phone peeks stay above their sheet and dismiss without losing the
 	await expect(peek(page).getByRole('status')).toHaveText(/^Endpoint copied:/);
 	await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 	await touch.detach();
-	// A nonmodal native popover belongs to the sheet's top layer; no nested native dialog.
-	await expect(page.locator('dialog[open]')).toHaveCount(1);
-	expect(await peek(page).evaluate((element) => element.closest('dialog')?.open)).toBe(true);
+	// New character is a screen, not a dialog: the nonmodal native popover opens no dialog of its own.
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
 	for (const viewport of [
 		{ width: 390, height: 844 },
 		{ width: 320, height: 700 },
 		{ width: 844, height: 390 }
 	]) {
 		await page.setViewportSize(viewport);
-		await expectSingleHeaderPeek(page);
+		await expectSinglePeek(page);
+		// The trigger now scrolls with New character's form, and a peek whose trigger a resize scrolls out of view closes
+		// by design (focus.ts); reopen it from the trigger, back in view, to check where it attaches.
+		if (!(await peek(page).count())) await inspect.click();
+		await expect(peek(page)).toBeVisible();
 		await expect(async () => {
 			// the popover repositions on the next resize frame
 			const bounds = await peek(page).boundingBox();
@@ -1161,13 +1162,11 @@ test('attached phone peeks stay above their sheet and dismiss without losing the
 		.toBe(false);
 	await peek(page).getByRole('button', { name: 'Close API calls', exact: true }).click();
 	await expect(prompt).toHaveValue('a tiny woodland ranger');
-	await expect(page.locator('dialog[open]')).toHaveCount(1);
-	// Leaving the typed draft asks first.
-	await sheet.getByRole('button', { name: 'Back', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
 	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	// Leaving keeps the typed draft for the next visit instead of asking to discard it.
+	// Opened from the Studio, Back returns there.
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	expect(requests).toEqual([]);
 });

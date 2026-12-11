@@ -3,7 +3,6 @@
 // never through visible text or an accessible name, which can hold a character name or a prompt.
 import { track, watchRequests } from '../lib/report/trail.ts';
 import { queue } from '../lib/pixellab/queue.ts';
-import { experience } from './experience/state.svelte.ts';
 import { areaOf, currentArea, screenArea } from './problemCapture.svelte.ts';
 import { ui } from './state.svelte.ts';
 
@@ -64,14 +63,15 @@ export function installTrail(): () => void {
 
 	let sheet: typeof ui.sheet = null;
 	let overlay = false;
-	let screen = experience.screen;
+	let screen = screenArea();
 	const stopScreen = $effect.root(() => {
-		// Changes only: the screen the app opens on is not an action.
+		// Changes only: the screen the app opens on is not an action. One creation screen replacing another (New item's
+		// Create your character) is a change too.
 		$effect(() => {
-			const next = experience.screen;
+			const next = screenArea();
 			if (next === screen) return;
 			screen = next;
-			track({ kind: 'screen', area: screenArea() });
+			track({ kind: 'screen', area: next });
 		});
 		// Effects batch changes, so a sheet opened and closed again within one tick is not recorded.
 		$effect(() => {

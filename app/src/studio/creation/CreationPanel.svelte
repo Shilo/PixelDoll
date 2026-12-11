@@ -2,26 +2,47 @@
 	// A creation flow's panel in the Studio's panel box: the section index, one scrolling page of sections (each after
 	// the first under a sticky header with its current value; a disclosure section is one row with its value as a summary)
 	// and the pinned receipt (PaidAction). Flow-agnostic: the flow supplies its sections, their content and its footer, or a
-	// gate in their place when the flow cannot be used here (no index, no receipt).
+	// gate in place of the sections (no index; a footer only if the gate has one, such as a running attempt's).
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
 	import SectionIndex from './SectionIndex.svelte';
 	import { currentSection, scrolledToEnd, type CreationSection } from './creationPanel.ts';
-	import { openingTrigger, restoreTrigger } from '../experience/focus.ts';
+	import {
+		heldScreenOpener,
+		holdScreenOpener,
+		openingTrigger,
+		outsideClosedMenus,
+		restoreTrigger,
+		takeScreenOpener,
+		visibleInViewport
+	} from '../experience/focus.ts';
 	import { ChevronDown } from '../icons.ts';
 	let {
 		sections,
 		section,
 		footer,
-		gate
+		gate,
+		focus
 	}: {
 		sections: readonly CreationSection[];
 		section: Snippet<[string]>;
 		footer?: Snippet;
-		/** Shown instead of the sections and footer. */
+		/** Shown instead of the sections. */
 		gate?: Snippet;
+		/** Only this section and the footer show, for typing on a short panel; the rest stay mounted, hidden. */
+		focus?: string;
 	} = $props();
 	let page = $state<HTMLElement>();
+	/** Where Back returns focus: the opener, the menu button for an item of a closed menu, or the same control drawn anew. */
+	const redrawn = (target: HTMLElement | null) => {
+		const opener = outsideClosedMenus(target);
+		const trail = opener?.dataset.trail;
+		if (opener?.isConnected || !trail) return opener;
+		const twins = [...document.querySelectorAll<HTMLElement>('[data-trail]')].filter(
+			(element) => element.dataset.trail === trail
+		);
+		return twins.find(visibleInViewport) ?? null;
+	};
 	let current = $state('');
 	let fadeEnd = $state(false);
 	// While a jump scrolls, the index already shows its target, rather than every section the scroll passes.
@@ -64,26 +85,49 @@
 		const row = entry.disclosure ? document.getElementById(`creation-${id}-row`) : undefined;
 		(target ?? row ?? heading(id))?.focus({ preventScroll: true });
 		await scrollToTop(page, sectionNode);
+		// A target low in a long section can still be below the page; scroll-padding keeps it clear of the sticky header.
+		target?.scrollIntoView({ block: 'nearest' });
 		jumping = '';
 		// A page too short to scroll keeps the pressed entry current.
 		if (page.scrollHeight - page.clientHeight > 2) spy();
 	}
 
-	// The panel opens with focus on its title, and Back returns it to what opened the screen.
+	// The panel opens with focus on its title, and Back returns it to what opened the screen. A panel that replaces another
+	// on the same screen (New character's form and its run) inherits that opener instead of returning focus.
 	onMount(() => {
-		const opener = openingTrigger();
+		const opener = takeScreenOpener() ?? openingTrigger();
 		void tick().then(() =>
 			document.getElementById('creation-title')?.focus({ preventScroll: true })
 		);
 		spy();
-		return () => void tick().then(() => restoreTrigger(opener));
+		return () => {
+			holdScreenOpener(opener);
+			void tick().then(() => {
+				if (heldScreenOpener() !== opener) return;
+				takeScreenOpener();
+				if (document.getElementById('creation-title')) return;
+				restoreTrigger(redrawn(opener));
+				// The screen it returns to may draw its opener anew, a frame later; the same control stands in for it.
+				requestAnimationFrame(() => {
+					const target = redrawn(opener);
+					if (visibleInViewport(target) && document.activeElement !== target)
+						restoreTrigger(target);
+					// Nothing to return to (an opener gone with no stand-in): the stage takes focus, as on any screen change.
+					else if (!document.activeElement || document.activeElement === document.body)
+						document
+							.querySelector<HTMLElement>('.world-stage, .selection-world')
+							?.focus({ preventScroll: true });
+				});
+			});
+		};
 	});
 </script>
 
 {#if gate}
 	<div class="creation-page creation-gate">{@render gate()}</div>
+	{@render footer?.()}
 {:else}
-	<SectionIndex {sections} {current} onjump={(id) => void jump(id)} />
+	{#if !focus}<SectionIndex {sections} {current} onjump={(id) => void jump(id)} />{/if}
 	<div
 		class="creation-page bu-edge-fade"
 		style:--bu-fade-end={fadeEnd ? '24px' : '0px'}
@@ -96,6 +140,7 @@
 				id="creation-{entry.id}"
 				class="creation-section"
 				aria-labelledby="creation-{entry.id}-title"
+				hidden={!!focus && entry.id !== focus}
 			>
 				{#if entry.disclosure}
 					<!-- One row: the section's name and a summary of its values; it opens in place. -->
@@ -160,8 +205,14 @@
 		gap: 12px;
 		padding-bottom: var(--panel-bottom);
 	}
+	.creation-gate:not(:last-child) {
+		padding-bottom: 8px;
+	}
 	.creation-section + .creation-section {
 		margin-top: 28px;
+	}
+	.creation-section[hidden] {
+		display: none;
 	}
 	.creation-section-head:not(.bu-section-head) {
 		display: contents;

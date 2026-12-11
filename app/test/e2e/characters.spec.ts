@@ -317,16 +317,15 @@ test.describe('first Studio render in French', () => {
 				exact: true
 			})
 			.click();
-		const draft = page.getByRole('dialog', { name: french.create.sheet.title, exact: true });
+		const draft = page.getByRole('region', { name: french.create.sheet.title, exact: true });
 		const name = draft.getByRole('textbox', { name: french.common.name, exact: true });
 		await name.fill('Draft hero');
 		await expect(name).toHaveValue('Draft hero');
-		// Move off Help so Escape reaches the dirty sheet and asks before discarding.
-		await page.mouse.move(0, 0);
-		await page.keyboard.press('Escape');
+		// New character is a screen: its localized Back leaves it, keeping the draft without asking.
 		await page
-			.getByRole('alertdialog', { name: french.common.discardChangesTitle, exact: true })
-			.getByRole('button', { name: french.common.discard, exact: true })
+			.getByRole('button', {
+				name: new RegExp('^' + french.common.backTo.replace('{place}', ''))
+			})
 			.click();
 		await expect(draft).toBeHidden();
 		await page.getByRole('button', { name: label, exact: true }).click();
@@ -360,12 +359,13 @@ test.describe('first Studio render in French', () => {
 		await page.keyboard.press('Escape');
 		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		// The draft left in French survives the language switch.
 		await expect(
-			page.getByRole('dialog', { name: 'New character', exact: true }).getByRole('textbox', {
+			creationPanel(page, 'New character').getByRole('textbox', {
 				name: 'Name',
 				exact: true
 			})
-		).toHaveValue('');
+		).toHaveValue('Draft hero');
 		await page.reload();
 		await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 		await page.getByRole('button', { name: 'More options', exact: true }).click();

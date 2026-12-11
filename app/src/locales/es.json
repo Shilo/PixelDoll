@@ -2828,9 +2828,6 @@
 			"enhance": "Mejorar",
 			"enhancing": "Mejorando…",
 			"undoTitle": "Restaurar el prompt anterior",
-			"appearanceSection": "Apariencia del personaje",
-			"promptEditor": "Editor de prompt",
-			"appearanceTab": "Apariencia",
 			"appearanceHelpTitle": "Ayuda de apariencia",
 			"promptHelpTitle": "Ayuda del prompt",
 			"enhanceDetails": "Mejorar detalles",
@@ -2853,8 +2850,6 @@
 			"nothingWorn": "Sin ropa",
 			"underwear": "Ropa interior",
 			"exactPrompt": "Prompt exacto",
-			"sizeGuide": "Guía de tamaño",
-			"geometrySection": "Tamaño y cámara del personaje",
 			"bodySize": "Tamaño del cuerpo",
 			"bodySizeHelp": "Es el tamaño, en píxeles, del lienzo donde dibuja el modelo. No garantiza la altura de la parte opaca del cuerpo. Este modelo admite de {min} a {max} píxeles, en incrementos de {step} px. El marco deja espacio para el movimiento y el equipamiento.",
 			"bodyPresets": "Tamaños de cuerpo predefinidos",
@@ -2869,7 +2864,6 @@
 				"high": "Cenital alta",
 				"side": "Lateral"
 			},
-			"directionsSection": "Direcciones del personaje",
 			"directionsHelp": "Elige qué vistas conservar y animar. V3 crea primero las ocho vistas originales. Cada botón de reflejo invierte la vista del lado opuesto. Si el botón está en azul, la vista es reflejada y se intercambian las manos (una espada en Mano principal aparece en la izquierda). La opción «8 únicas» conserva cada mano. Desactiva el reflejo para usar la imagen original de esa vista. Para una sola dirección, elige «Lateral: 2» y desactiva O.",
 			"directionPresets": "Preajustes de dirección",
 			"facingAngle": {
@@ -2893,7 +2887,6 @@
 				"failedApi": "PixelLab no pudo mejorar este texto. Se conservó tu texto.",
 				"failed": "No se pudo mejorar. Se conservó tu texto."
 			},
-			"sizeGuideReference": "Guía de tamaños y referencia",
 			"reference": {
 				"frontFacing": "Usa un sprite visto de frente.",
 				"characterSprite": "Sprite del personaje",
@@ -2919,7 +2912,7 @@
 			"progressLabel": "Generación de personaje en curso",
 			"standingFrame": "{name} de pie, {direction}",
 			"declined": "PixelLab rechazó esta descripción. Prueba con otras palabras.",
-			"time": "Tiempo estimado: unos {minutes} minutos más el tiempo en la cola de PixelLab. Las colas saturadas y las comprobaciones de calidad pueden tardar mucho más. Puedes ocultar este panel y seguir trabajando. Después de recargar, revisa Actividad por si alguna solicitud requiere atención.",
+			"time": "Tiempo estimado: unos {minutes} minutos más el tiempo en la cola de PixelLab. Las colas saturadas y las comprobaciones de calidad pueden tardar mucho más. Puedes salir de esta pantalla y seguir trabajando. Después de recargar, revisa Actividad por si alguna solicitud requiere atención.",
 			"feature": "Generación de personajes",
 			"saved": "Guardado en este dispositivo.",
 			"startDressing": "Empezar a vestir al personaje",
@@ -3495,6 +3488,16 @@
 		"loops": "Se repite",
 		"playsOnce": "Se reproduce una vez",
 		"fromSource": "Desde {source}",
+		"gameView": "Vista de juego",
+		"body": "Cuerpo",
+		"hardToChange": "Difícil de cambiar después:",
+		"lockNotice": "Las direcciones y la cámara no se pueden cambiar tras crearlo. Otro tamaño requiere una copia de pago.",
+		"facingsEdited": "Direcciones editadas",
+		"drawing": "Dibujando a {name}",
+		"autoFrame": "Marco automático",
+		"randomSeed": "Semilla aleatoria",
+		"characterTime": "Unos {minutes} min. Sigue en marcha si sales.",
+		"characterShortcut": "Ctrl+Enter o Cmd+Enter para crear el personaje.",
 		"blockers": {
 			"describe": "Primero describe el cambio",
 			"describeItem": "Primero describe el objeto",
@@ -3521,10 +3524,7 @@
 	},
 	"sizePreview": {
 		"label": "Guía de tamaño: lienzo del cuerpo de {body} píxeles dentro de un marco de {frame} píxeles",
-		"body": "Cuerpo {measure}",
-		"frame": "Marco {measure}",
-		"bodyMeasure": "{size} px",
-		"frameMeasure": "{size} × {size} px"
+		"bodyMeasure": "{size} px"
 	},
 	"toast": {
 		"dismiss": "Descartar notificación"

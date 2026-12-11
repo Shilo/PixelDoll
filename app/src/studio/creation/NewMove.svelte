@@ -1083,7 +1083,7 @@
 	/** The input no longer matches the character: New move opens again with it, to check the change. */
 	function reopen(reason: Message) {
 		if (doc.id === projectId && experience.creation?.flow !== 'move' && !ui.sheet)
-			openNewMove(redrawTarget, opened?.returnTo ?? null);
+			openNewMove(redrawTarget, opened?.returnTo === 'clip' ? 'clip' : null);
 		toast(reason, { tone: 'warning', report: false });
 	}
 

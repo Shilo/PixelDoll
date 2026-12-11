@@ -422,6 +422,50 @@ describe('creation screen', () => {
 			expect(creation.toastTop).toBe(creation.headerBottom + 8 + 44);
 		}
 	});
+
+	test('New character keeps Characters’ panel box and feet line on side panels', () => {
+		for (const [w, h] of [
+			[1920, 1080],
+			[1440, 900],
+			[1024, 768],
+			[844, 390]
+		]) {
+			const characters = layout(w, h, 'characters');
+			const creation = layout(w, h, 'creation', 0, true, 'right', true, 0, { characters: true });
+			expect(creation.sheet).toBe(false);
+			expect(creation.screen).toBe('creation');
+			expect(creation.feet).toEqual(characters.feet);
+			expect(creation.feet.y).toBe(h - characters.edge - 100);
+			expect([creation.rail, creation.railTop]).toEqual([characters.rail, characters.railTop]);
+			expect(creation.stage).toEqual(characters.stage);
+		}
+	});
+
+	test('New character on a sheet layout takes the creation sheet with the hero above it', () => {
+		for (const [w, h] of [
+			[390, 844],
+			[768, 1024],
+			[320, 568]
+		])
+			expect(layout(w, h, 'creation', 0, true, 'right', true, 0, { characters: true })).toEqual(
+				layout(w, h, 'creation')
+			);
+	});
+
+	test('lays New character out in the visible part of a window a phone keyboard covers', () => {
+		// 390 x 844 with a keyboard leaving 340 px: too short for a sheet, so the panel fills the room under the header.
+		const typing = layout(390, 844, 'creation', 0, true, 'right', true, 0, {
+			characters: true,
+			visible: 340
+		});
+		expect(typing).toEqual(layout(390, 340, 'creation'));
+		expect(typing.panelOnly).toBe(true);
+		expect(typing.h).toBe(340);
+		// A visible height as tall as the window changes nothing.
+		expect(layout(390, 844, 'creation', 0, true, 'right', true, 0, { visible: 844 })).toEqual(
+			layout(390, 844, 'creation')
+		);
+	});
 });
 
 test('an extra playback button (Stow) makes the bar compact sooner instead of wrapping', () => {

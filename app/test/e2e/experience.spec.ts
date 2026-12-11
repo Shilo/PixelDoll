@@ -180,39 +180,24 @@ for (const theme of ['dark', 'light'] as const)
 			await screenshot(page, `${size}-${theme}-characters`);
 			await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 			await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-			const creator = page.getByRole('dialog', { name: 'New character', exact: true });
+			const creator = page.getByRole('region', { name: 'New character', exact: true });
 			await expect(creator.getByLabel('Details', { exact: true })).toBeVisible();
-			// Name sits above the form in the heading; fine pointers start there, phones avoid forcing the keyboard
-			if (size === 'desktop')
-				await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
+			// Fine pointers start typing the description; phones focus the screen's heading, so no keyboard opens on arrival.
+			await expect(
+				size === 'desktop'
+					? creator.getByRole('textbox', { name: 'Details', exact: true })
+					: page.getByRole('heading', { name: 'New character', level: 1, exact: true })
+			).toBeFocused();
 			if (size === 'phone') {
-				const appearance = creator.getByRole('tab', { name: 'Appearance', exact: true });
-				const prompt = creator.getByRole('tab', { name: 'Prompt', exact: true });
-				for (const tab of [appearance, prompt]) {
-					const widths = await tab.evaluate((button) => {
-						const text = document.createRange();
-						text.selectNodeContents(button);
-						return {
-							control: button.getBoundingClientRect().width,
-							text: text.getBoundingClientRect().width
-						};
-					});
-					expect(
-						widths.control,
-						'Creator mode labels must fit their controls'
-					).toBeGreaterThanOrEqual(widths.text - 1);
-				}
-				const appearanceBox = (await appearance.boundingBox())!,
-					promptBox = (await prompt.boundingBox())!;
-				expect(appearanceBox.x + appearanceBox.width).toBeLessThanOrEqual(promptBox.x + 1);
-				const nameField = (await creator.locator('.character-name-field').boundingBox())!;
-				const nameInput = (await creator
+				const name = (await creator
 					.getByRole('textbox', { name: 'Name', exact: true })
 					.boundingBox())!;
-				expect(nameInput.width).toBeGreaterThanOrEqual(nameField.width - 2);
+				const width = await page.evaluate(() => innerWidth);
+				expect(name.x, 'Name starts on screen').toBeGreaterThanOrEqual(0);
+				expect(name.x + name.width, 'Name ends on screen').toBeLessThanOrEqual(width);
 			}
 			await screenshot(page, `${size}-${theme}-create`);
-			await creator.getByRole('button', { name: 'Back', exact: true }).click();
+			await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
 			await expect(creator).toHaveCount(0);
 			await page.locator('.customize-action').click();
 			await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
@@ -474,9 +459,9 @@ test('creator validation stays real; Cancel and Escape restore the native opener
 	await opener.focus();
 	await page.keyboard.press('Enter');
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const creator = page.getByRole('dialog', { name: 'New character', exact: true });
-	const create = creator.getByRole('button', { name: 'Create character', exact: true });
-	await creator.getByRole('tab', { name: 'Prompt', exact: true }).click();
+	const creator = page.getByRole('region', { name: 'New character', exact: true });
+	const create = creator.locator('[data-trail="creation.action"]');
+	await creator.getByRole('button', { name: /^Advanced/, expanded: false }).click();
 	await creator.getByRole('textbox', { name: 'Exact prompt', exact: true }).fill('');
 	await expect(create).toBeDisabled();
 	await creator
@@ -486,12 +471,9 @@ test('creator validation stays real; Cancel and Escape restore the native opener
 	await expect(create).toBeDisabled();
 	await creator.getByLabel('Body size', { exact: true }).fill('64');
 	await expect(create).toBeEnabled();
-	// Leaving the typed prompt asks first.
-	await creator.getByRole('button', { name: 'Back', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	// Leaving keeps the typed prompt without asking.
+	await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
+	await expect(creator).toHaveCount(0);
 	await expect(opener).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(creator).toBeVisible();

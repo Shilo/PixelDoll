@@ -32,7 +32,8 @@
 		pendingMoves,
 		openCopyForSelf,
 		shared,
-		copyFromSource
+		copyFromSource,
+		openNewCharacter
 	} from './state.svelte.ts';
 	import { TriangleAlert } from './icons.ts';
 	import TierNotice from './TierNotice.svelte';
@@ -207,7 +208,8 @@
 					<button
 						class="bu-action btn sm"
 						data-variant="outline"
-						onclick={() => (ui.sheet = 'create')}>{t('stageNote.makeYourOwn')}</button
+						data-trail="stageNote.makeYourOwn"
+						onclick={openNewCharacter}>{t('stageNote.makeYourOwn')}</button
 					>
 				{:else if freeCopy?.copiedFrom}
 					<!-- An exact copy whose source item gained these frames since: copied over for free, not made again. -->

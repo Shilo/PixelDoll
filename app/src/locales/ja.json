@@ -2754,9 +2754,6 @@
 			"enhance": "書き直す",
 			"enhancing": "書き直し中…",
 			"undoTitle": "前のプロンプトに戻す",
-			"appearanceSection": "キャラクターの外見",
-			"promptEditor": "プロンプトエディター",
-			"appearanceTab": "外見",
 			"appearanceHelpTitle": "外見のヘルプ",
 			"promptHelpTitle": "プロンプトのヘルプ",
 			"enhanceDetails": "説明を書き直す",
@@ -2779,8 +2776,6 @@
 			"nothingWorn": "何も着ていない",
 			"underwear": "下着",
 			"exactPrompt": "送信されるプロンプト",
-			"sizeGuide": "サイズガイド",
-			"geometrySection": "キャラクターのサイズとカメラ",
 			"bodySize": "体のサイズ",
 			"bodySizeHelp": "モデルが描画する元のキャンバスのサイズ（ピクセル単位）です。描かれる素体の高さそのものではありません。このモデルでは{min}～{max}ピクセルを{step} px刻みで指定できます。フレームには、動きや装備のための余白が加わります。",
 			"bodyPresets": "体のサイズのプリセット",
@@ -2795,7 +2790,6 @@
 				"high": "高い見下ろし",
 				"side": "横"
 			},
-			"directionsSection": "キャラクターの向き",
 			"directionsHelp": "残してアニメーションさせる向きを選びます。V3は、まず元の8方向すべての画像を作成します。向きの横にある反転ボタンを使うと、左右の対になる向きの画像を反転します。青いボタンは反転で作った向きで、持ち手が左右で入れ替わります（メインハンドの剣が左手に表示されます）。「個別8方向」で作成した場合、向きを変えても持ち手は変わりません。反転をオフにすると、その向きの元の画像を使います。1方向だけにするには、「横スクロール2方向」を選び、西をオフにしてください。",
 			"directionPresets": "向きのプリセット",
 			"facingAngle": {
@@ -2819,7 +2813,6 @@
 				"failedApi": "PixelLabで書き直せませんでした。元の入力は残っています。",
 				"failed": "書き直せませんでした。元の入力は残っています。"
 			},
-			"sizeGuideReference": "サイズガイドと参考画像",
 			"reference": {
 				"frontFacing": "正面を向いたスプライトを使ってください。",
 				"characterSprite": "キャラクタースプライト",
@@ -2844,7 +2837,7 @@
 			"progressLabel": "現在のキャラクター生成",
 			"standingFrame": "{direction}向きに立つ{name}",
 			"declined": "PixelLabがこの説明を拒否しました。別の言葉でお試しください。",
-			"time": "所要時間の目安：約{minutes}分＋PixelLabのキューの待ち時間。キューの混雑や品質チェックによって、大幅に長くかかる場合があります。このシートを隠して作業を続けられます。再読み込みしたあとは、対応が必要なリクエストがないかアクティビティで確認してください。",
+			"time": "所要時間の目安：約{minutes}分＋PixelLabのキューの待ち時間。キューの混雑や品質チェックによって、大幅に長くかかる場合があります。この画面を離れて作業を続けられます。再読み込みしたあとは、対応が必要なリクエストがないかアクティビティで確認してください。",
 			"feature": "キャラクターの生成",
 			"saved": "このデバイスに保存しました。",
 			"startDressing": "着せ替えを始める",
@@ -3409,6 +3402,16 @@
 		"loops": "ループする",
 		"playsOnce": "1回再生",
 		"fromSource": "開始：{source}",
+		"gameView": "ゲーム表示",
+		"body": "素体",
+		"hardToChange": "後から変更しにくい項目：",
+		"lockNotice": "向きとカメラは作成後に変更できません。サイズを変えるには有料のコピーが必要です。",
+		"facingsEdited": "向きを編集済み",
+		"drawing": "{name}を描画中",
+		"autoFrame": "自動フレーム",
+		"randomSeed": "ランダムシード",
+		"characterTime": "約{minutes}分。画面を離れても続きます。",
+		"characterShortcut": "Ctrl+Enter または Cmd+Enter でキャラクターを作成します。",
 		"blockers": {
 			"describe": "先に変更内容を入力してください",
 			"describeItem": "先にアイテムを説明してください",
@@ -3435,10 +3438,7 @@
 	},
 	"sizePreview": {
 		"label": "サイズガイド：{frame}ピクセルのフレーム内に、{body}ピクセルの素体キャンバスがあります",
-		"body": "素体：{measure}",
-		"frame": "フレーム：{measure}",
-		"bodyMeasure": "{size} px",
-		"frameMeasure": "{size} × {size} px"
+		"bodyMeasure": "{size} px"
 	},
 	"toast": {
 		"dismiss": "通知を閉じる"

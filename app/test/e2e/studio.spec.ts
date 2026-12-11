@@ -476,22 +476,23 @@ test('Audio settings start after a gesture and preserve independent levels and m
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const creator = page.getByRole('dialog', { name: 'New character', exact: true });
+	const creator = page.getByRole('region', { name: 'New character', exact: true });
 	const draftName = creator.getByRole('textbox', { name: 'Name', exact: true });
-	const creatorScreen = page.locator('dialog.character-sheet:modal');
 	await draftName.fill('Audio draft');
-	await creator.getByRole('button', { name: 'Audio settings', exact: true }).click();
+	// New character is a screen: its header is the top bar, with the same audio shortcut.
+	await expect(shortcut).toHaveAccessibleName('Audio settings');
+	await shortcut.click();
 	await expect(settings).toBeVisible();
-	await expect(creatorScreen).toBeVisible();
+	await expect(creator).toBeVisible();
 	await expect(settings.locator(':focus')).toHaveCount(1);
-	await expect(creatorScreen.locator('.character-name')).toHaveValue('Audio draft');
+	await expect(draftName).toHaveValue('Audio draft');
 	await master.uncheck();
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(draftName).toHaveValue('Audio draft');
-	await expect(creator.locator('.header-audio')).toHaveCSS('display', 'none');
+	await expect(shortcut).toHaveCSS('display', 'none');
 	await draftName.press('ControlOrMeta+,');
 	await expect(settings).toBeVisible();
-	await expect(creatorScreen).toBeVisible();
+	await expect(creator).toBeVisible();
 	await page.goBack();
 	await expect(settings.getByRole('button', { name: 'Audio', exact: true })).toBeVisible();
 	await page.goBack();
@@ -4093,31 +4094,32 @@ test('studio demo: base colors, Create size and direction pricing, stripped dev 
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const cost = async () => {
-		const value = await page.locator('dialog .sheet-foot .btn.primary .cost').textContent();
+		const value = await page.locator('.creation-action .creation-estimate').textContent();
 		assert.ok(value, 'Create cost is shown');
 		return value;
 	};
 	const eight = await cost();
 	assert.equal(
-		await page
-			.getByRole('button', { name: 'Top-down 8', exact: true })
-			.getAttribute('aria-pressed'),
+		await page.getByRole('radio', { name: 'Top-down 8', exact: true }).getAttribute('aria-checked'),
 		'true'
 	);
 	assert.equal(
 		await page.getByRole('spinbutton', { name: 'Body size', exact: true }).inputValue(),
 		'64'
 	);
-	await page.getByRole('button', { name: 'Top-down 4', exact: true }).click();
+	await page.getByRole('radio', { name: 'Top-down 4', exact: true }).click();
 	assert.equal(await cost(), eight); // creation draws every view once and animates none: directions do not change its price
-	await page.getByRole('button', { name: '96', exact: true }).click();
+	await page.getByRole('radio', { name: '96', exact: true }).click();
+	// Frame size is under Advanced.
+	await page.getByRole('button', { name: /^Advanced/, expanded: false }).click();
 	assert.equal(
 		await page.getByRole('spinbutton', { name: 'Frame size', exact: true }).inputValue(),
 		'128'
 	);
 	assert.notEqual(await cost(), eight); // the draw is priced by body size
+	await page.getByRole('button', { name: /^Advanced/ }).focus();
 	await page.keyboard.press('Escape');
-	await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+	await page.waitForFunction(() => !document.querySelector('.creation-rail'));
 	step('Create: visible size and direction controls update frame and full generation cost');
 	assert.equal(
 		await page.evaluate(() => !!window.__queue || !!window.__studio),
@@ -4133,7 +4135,7 @@ test('studio demo: base colors, Create size and direction pricing, stripped dev 
 	finish();
 });
 
-test('studio demo: New character fits an HD window and smaller screens scroll to the same fields', async ({
+test('studio demo: New character keeps Create in view on every window size while its form scrolls', async ({
 	context,
 	page
 }) => {
@@ -4146,48 +4148,44 @@ test('studio demo: New character fits an HD window and smaller screens scroll to
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const creator = page.getByRole('dialog', { name: 'New character', exact: true });
-	const body = creator.locator('.sheet-body');
-	const foot = creator.locator('.sheet-foot');
-	const create = creator.getByRole('button', { name: /^Create/ });
-	const fitsWithoutScrolling = () => body.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
-	// The window's name and the character's name share the bar; the form keeps only character controls.
-	await expect(creator.locator('.sheet-head .sheet-title')).toHaveText('New character');
-	await expect(creator.locator('.sheet-head .character-name')).toBeVisible();
-	await expect.poll(fitsWithoutScrolling).toBe(true);
-	await expect(create).toBeInViewport();
-	step('1920x1080: the whole form and Create fit without scrolling the sheet');
-	// 1440x900: the traits pair up, so the appearance fields clear the floating footer.
-	await page.setViewportSize({ width: 1440, height: 900 });
-	await expect.poll(fitsWithoutScrolling).toBe(true);
-	const [appearance, footer] = await Promise.all([
-		creator.locator('#appearance-panel').boundingBox(),
-		foot.boundingBox()
-	]);
-	expect(appearance!.y + appearance!.height).toBeLessThanOrEqual(footer!.y);
-	await expect(create).toBeInViewport();
-	step('1440x900: paired traits keep the lowest field above the footer');
-	// Expanding Advanced may scroll the sheet, but every field stays reachable and Create stays put.
-	await creator.locator('details.advanced > summary').click();
+	const creator = page.getByRole('region', { name: 'New character', exact: true });
+	const body = creator.locator('.creation-page');
+	const create = creator.getByRole('button', { name: 'Create character', exact: true });
+	const scrolls = () => body.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+	// A creation screen: the screen's name sits in the top bar, the character's Name in the form.
+	await expect(
+		page.locator('.experience-header').getByRole('heading', { name: 'New character', level: 1 })
+	).toBeVisible();
+	await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+	for (const [width, height] of [
+		[1920, 1080],
+		[1440, 900]
+	] as const) {
+		await page.setViewportSize({ width, height });
+		await expect(create).toBeInViewport();
+	}
+	step('1920x1080 and 1440x900: the panel and Create stay in view');
+	// Expanding Advanced scrolls the page, but every field stays reachable and Create stays put.
+	await creator.getByRole('button', { name: /^Advanced/, expanded: false }).click();
 	const seed = creator.getByRole('textbox', { name: 'Seed', exact: true });
 	await seed.scrollIntoViewIfNeeded();
 	await expect(seed).toBeInViewport();
 	await expect(create).toBeInViewport();
-	await creator.locator('details.advanced > summary').click();
-	step('Advanced expands over a scrolling sheet, with Create fixed');
-	// Phones and short landscape keep their scrolling layouts; the create action never leaves the viewport.
+	await creator.getByRole('button', { name: /^Advanced/, expanded: true }).click();
+	step('Advanced expands over a scrolling page, with Create fixed');
+	// Phones and short landscape scroll the same page; the create action never leaves the viewport.
 	for (const [width, height] of [
 		[390, 844],
 		[844, 390]
 	] as const) {
 		await page.setViewportSize({ width, height });
-		await expect.poll(fitsWithoutScrolling).toBe(false);
+		await expect.poll(scrolls).toBe(true);
 		await body.evaluate((el) => el.scrollTo(0, 200));
 		expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 		await expect(create).toBeInViewport();
 		await body.evaluate((el) => el.scrollTo(0, 0));
 	}
-	step('390x844 and 844x390: the sheet scrolls with the action in place');
+	step('390x844 and 844x390: the page scrolls with the action in place');
 	finish();
 });
 
@@ -4205,13 +4203,14 @@ test('studio demo: Create without a key opens Connect, Escape restores focus and
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	await expect(page.locator('dialog').getByLabel('Name', { exact: true })).toBeFocused(); // first field focused, not Cancel (checked before fill() moves focus)
-	await page.locator('dialog').getByLabel('Name', { exact: true }).fill('Elf archer');
-	await page.locator('dialog textarea').fill('a cheerful elf archer');
-	await page
-		.locator('dialog')
-		.getByRole('button', { name: /^Create/ })
-		.click();
+	const creator = page.getByRole('region', { name: 'New character', exact: true });
+	// With a fine pointer New character opens ready to type its description (checked before fill() moves focus).
+	await expect(creator.getByRole('textbox', { name: 'Details', exact: true })).toBeFocused();
+	await creator.getByLabel('Name', { exact: true }).fill('Elf archer');
+	await creator
+		.getByRole('textbox', { name: 'Details', exact: true })
+		.fill('a cheerful elf archer');
+	await creator.getByRole('button', { name: 'Create character', exact: true }).click();
 	await page.waitForFunction(
 		() => document.querySelector('dialog[open] h2')?.textContent === 'Connect PixelLab'
 	);
@@ -4223,6 +4222,14 @@ test('studio demo: Create without a key opens Connect, Escape restores focus and
 	step('Create without a key opens Connect (P0 sheet chaining)');
 	await page.keyboard.press('Escape');
 	await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+	// Canceling Connect returns to New character with its input; leaving that returns focus to what opened it.
+	await expect(creator.getByLabel('Name', { exact: true })).toHaveValue('Elf archer');
+	await page
+		.locator('.experience-header')
+		.getByRole('button', { name: /^Back to / })
+		.focus();
+	await page.keyboard.press('Escape');
+	await expect(creator).toHaveCount(0);
 	assert.ok(
 		await page.evaluate(() => document.activeElement?.classList.contains('project-btn')),
 		'focus back on the menu button'
@@ -5176,6 +5183,8 @@ test('a picked template registers an unlinked character before requesting motion
 	let registrations = 0;
 	let standingReady = false;
 	const registrationSeeds: number[] = [];
+	let openProgress = () => {};
+	const progressOpened = new Promise<void>((resolve) => (openProgress = resolve));
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request(),
 			path = new URL(request.url()).pathname;
@@ -5194,8 +5203,11 @@ test('a picked template registers an unlinked character before requesting motion
 			expect(body.template_id).toBe('mannequin');
 			const images = { south: body.reference_image, ...body.direction_images };
 			expect(Object.keys(images).sort()).toEqual(['east', 'north', 'south', 'west']);
-			if (registrations === 1)
+			if (registrations === 1) {
+				// Answered once the test has opened the progress, so the instant failure cannot replace the toast first.
+				await progressOpened;
 				return route.fulfill({ status: 500, json: { detail: 'Unknown registration outcome' } });
+			}
 			standingZip = await zip([
 				{ name: 'metadata.json', data: new TextEncoder().encode('{}') },
 				...Object.entries<{ base64: string }>(images).map(([direction, image]) => ({
@@ -5259,6 +5271,8 @@ test('a picked template registers an unlinked character before requesting motion
 	expect(registrations).toBe(0);
 	expect(motionBodies).toHaveLength(0);
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	// The restored draft decides whether Advanced reopens; read it only once the panel has drawn.
+	await expect(move.getByRole('button', { name: /^Advanced/ })).toBeVisible();
 	if (!(await picker.isVisible())) await move.getByRole('button', { name: /^Advanced/ }).click();
 	await picker.selectOption('getting-up');
 	const generate = move.getByRole('button', { name: /^Generate Getting up/ });
@@ -5270,6 +5284,7 @@ test('a picked template registers an unlinked character before requesting motion
 	const progress = page.getByRole('dialog', { name: 'New move', exact: true });
 	const showProgress = page.locator('.toast').getByRole('button', { name: 'Show progress' });
 	await showProgress.click();
+	openProgress();
 	const registerAgain = progress.getByRole('button', { name: /^Register again/ });
 	await expect(registerAgain).toBeVisible();
 	expect(registrations).toBe(1);
@@ -5277,7 +5292,8 @@ test('a picked template registers an unlinked character before requesting motion
 	// New setup opens New move on the failed move's input.
 	await progress.locator('[data-trail="move.newSetup"]').click();
 	await generate.click();
-	await showProgress.click();
+	// It stops at once, waiting for Register again, so its start toast goes with it; the failed row opens the progress.
+	await page.getByRole('button', { name: /^Getting up Failed/ }).click();
 	await expect(registerAgain).toContainText(fullPrice);
 	expect(registrations).toBe(1);
 	await registerAgain.click();
@@ -5510,15 +5526,18 @@ test('canceling Connect preserves generation drafts and discards the pending act
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const character = page.getByRole('dialog', { name: 'New character', exact: true });
+	const character = page.getByRole('region', { name: 'New character', exact: true });
+	const broad = character
+		.getByRole('radiogroup', { name: 'Build', exact: true })
+		.getByRole('radio', { name: 'Broad', exact: true });
 	await character
 		.getByRole('textbox', { name: 'Details', exact: true })
 		.fill('a cheerful elf archer');
-	await character.getByRole('combobox', { name: 'Build', exact: true }).selectOption('Broad');
-	await character.getByRole('button', { name: 'Top-down 8', exact: true }).click();
-	await character.getByRole('button', { name: '96', exact: true }).click();
+	await broad.click();
+	await character.getByRole('radio', { name: 'Top-down 8', exact: true }).click();
+	await character.getByRole('radio', { name: '96', exact: true }).click();
 	await character.getByRole('textbox', { name: 'Name', exact: true }).fill('Archer draft');
-	await character.getByRole('button', { name: /^Create/ }).click();
+	await character.getByRole('button', { name: 'Create character', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toBeVisible();
 	// Back from Connect returns to New character, which keeps every choice.
 	await page.goBack();
@@ -5526,26 +5545,15 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	await expect(character.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
 		'a cheerful elf archer'
 	);
-	await expect(character.getByRole('combobox', { name: 'Build', exact: true })).toHaveValue(
-		'Broad'
-	);
-	await expect(character.getByRole('button', { name: 'Top-down 8', exact: true })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
-	await expect(character.getByRole('button', { name: '96', exact: true })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	await expect(broad).toBeChecked();
+	await expect(character.getByRole('radio', { name: 'Top-down 8', exact: true })).toBeChecked();
+	await expect(character.getByRole('radio', { name: '96', exact: true })).toBeChecked();
 	await expect(character.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
 		'Archer draft'
 	);
-	// Leaving the typed draft asks first; Discard drops it with its pending creation.
-	await character.getByRole('button', { name: 'Back', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	// Leaving keeps the draft without asking; closing Connect already dropped its pending creation.
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(character).toHaveCount(0);
 
 	// Connecting later must not start the character generation canceled above.
 	await openAccount(page);
@@ -5620,16 +5628,20 @@ test('closing Connect before its code loads still discards the pending action', 
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const character = page.getByRole('dialog', { name: 'New character', exact: true });
+	const character = page.getByRole('region', { name: 'New character', exact: true });
 	await character
 		.getByRole('textbox', { name: 'Details', exact: true })
 		.fill('a cheerful elf archer');
 	await character.getByRole('textbox', { name: 'Name', exact: true }).fill('Archer draft');
-	await character.getByRole('button', { name: /^Create/ }).click();
+	await character.getByRole('button', { name: 'Create character', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect.poll(() => connectFetches).toBeGreaterThan(0);
 	await page.goBack();
 	release();
+	// Back closed only the Connect level: New character stays, and is left here.
+	await expect(character).toBeVisible();
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(character).toHaveCount(0);
 
 	// Connecting later must not start the character generation abandoned above.
 	await openAccount(page);
@@ -6248,27 +6260,20 @@ test('radio groups and tabs use one Tab stop and arrow selection', async ({ page
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const editor = page.getByRole('tablist', { name: 'Prompt editor', exact: true });
-	await expect(editor.locator('[tabindex="0"]')).toHaveCount(1);
-	await editor.getByRole('tab', { name: 'Appearance', exact: true }).focus();
+	// New character's trait chips are a radio group: one Tab stop, and arrows move and choose.
+	const skin = page
+		.getByRole('region', { name: 'New character', exact: true })
+		.getByRole('radiogroup', { name: 'Skin', exact: true });
+	await expect(skin.locator('[tabindex="0"]')).toHaveCount(1);
+	await expect(skin.getByRole('radio', { name: 'Not set', exact: true })).toBeChecked();
+	await skin.getByRole('radio', { name: 'Not set', exact: true }).focus();
 	await page.keyboard.press('ArrowRight');
-	await expect(editor.getByRole('tab', { name: 'Prompt', exact: true })).toBeFocused();
-	await expect(editor.getByRole('tab', { name: 'Prompt', exact: true })).toHaveAttribute(
-		'aria-selected',
-		'true'
-	);
-	await expect(editor.locator('[tabindex="0"]')).toHaveCount(1);
-	await page.keyboard.press('ArrowLeft');
-	const skin = page.getByRole('combobox', { name: 'Skin', exact: true });
-	await expect(skin).toHaveValue('Not set');
-	await skin.focus();
-	await expect(skin).toBeFocused();
-	await page.keyboard.press('Space'); // Open the native select before moving its highlighted option.
-	await page.keyboard.press('ArrowDown');
-	await page.keyboard.press('Enter'); // Commit native Windows/Chromium select navigation.
-	await expect(skin).toHaveValue('Deep brown');
+	const deepBrown = skin.getByRole('radio', { name: 'Deep brown', exact: true });
+	await expect(deepBrown).toBeFocused();
+	await expect(deepBrown).toBeChecked();
+	await expect(skin.locator('[tabindex="0"]')).toHaveCount(1);
 	await page.keyboard.press('Tab');
-	await expect(skin).not.toBeFocused();
+	await expect(deepBrown).not.toBeFocused();
 });
 
 test('draft review can inspect every generated move and only its available views', async ({
@@ -6638,11 +6643,11 @@ async function busyFirstTab(
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await second.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const create = second.getByRole('dialog', { name: 'New character', exact: true });
+	const create = second.getByRole('region', { name: 'New character', exact: true });
 	await create
 		.getByRole('textbox', { name: 'Details', exact: true })
 		.fill('a cheerful copper clockwork scout');
-	await create.getByRole('button', { name: /^Create/ }).click();
+	await create.getByRole('button', { name: 'Create character', exact: true }).click();
 	const activity = second.getByRole('dialog', { name: 'Activity', exact: true });
 	const notice = activity.locator('.act-list > :first-child');
 	await expect(notice.getByRole('heading', { name: 'Waiting for another tab' })).toBeVisible();
@@ -6673,12 +6678,12 @@ test('a click waiting on a busy first tab continues as soon as that tab is idle,
 		.getByRole('dialog', { name: 'Activity', exact: true })
 		.getByRole('button', { name: /Open New character.*Failed/ })
 		.click();
-	// The failed creation's footer Discard releases its jobs.
+	// The failed creation's Discard releases its jobs.
 	await page
-		.getByRole('dialog', { name: 'New character', exact: true })
+		.getByRole('region', { name: 'New character', exact: true })
 		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
-	await expect(page.getByRole('dialog', { name: 'New character', exact: true })).toBeHidden();
+	await expect(page.getByRole('region', { name: 'New character', exact: true })).toBeHidden();
 	await expect(second.getByRole('dialog', { name: 'Connect PixelLab', exact: true })).toBeVisible({
 		timeout: 15000
 	}); // no key: Connect
@@ -6695,11 +6700,9 @@ for (const dismissal of ['Back', 'Cancel request'] as const) {
 		if (dismissal === 'Back') await second.goBack();
 		else await activity.getByRole('button', { name: dismissal, exact: true }).click();
 		await expect(activity).toHaveCount(0);
-		// Both routes step back to New character, where the click waited; its own More reopens Activity.
-		await second
-			.getByRole('dialog', { name: 'New character', exact: true })
-			.getByRole('button', { name: 'More options', exact: true })
-			.click();
+		// Both routes step back to New character, where the click waited; the header's More reopens Activity.
+		await expect(second.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
+		await second.getByRole('button', { name: 'More options', exact: true }).click();
 		await second
 			.locator('#experience-options')
 			.getByRole('button', { name: /Activity/ })
@@ -6773,14 +6776,14 @@ test('Create in a second tab takes the jobs from the idle first tab at once and 
 			.getByRole('button', { name: 'Add character', exact: true })
 			.click();
 		await follower.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-		return follower.getByRole('dialog', { name: 'New character', exact: true });
+		return follower.getByRole('region', { name: 'New character', exact: true });
 	}
 	let create = await openCreate();
 	await create
 		.getByRole('textbox', { name: 'Details', exact: true })
 		.fill('a cheerful copper clockwork scout');
-	await create.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
-	await create.getByRole('button', { name: /^Create/ }).click();
+	await create.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
+	await create.getByRole('button', { name: 'Create character', exact: true }).click();
 	// The first tab runs nothing, so it hands the jobs over and the click continues here (no key: Connect) without
 	// Activity ever opening. A busy first tab keeps them and the click waits in Activity (the tests above).
 	const connect = follower.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
@@ -6790,13 +6793,14 @@ test('Create in a second tab takes the jobs from the idle first tab at once and 
 	await expect(page.locator('#experience-options')).toContainText('Tab · PixelDoll (2)');
 	await page.keyboard.press('Escape');
 	await connect.getByRole('button', { name: 'Close', exact: true }).click();
+	// Closing Connect returns to New character; leaving and reopening it keeps the draft.
+	await follower.getByRole('button', { name: /^Back to / }).click();
+	await expect(create).toHaveCount(0);
 	create = await openCreate();
 	await expect(create.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
 		'a cheerful copper clockwork scout'
 	);
-	await expect(
-		create.getByRole('button', { name: 'Side-scroller 2', exact: true })
-	).toHaveAttribute('aria-pressed', 'true');
+	await expect(create.getByRole('radio', { name: 'Side-scroller 2', exact: true })).toBeChecked();
 	expect(requests).toEqual([]);
 });
 
@@ -7227,10 +7231,10 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const sheet = page.getByRole('dialog', { name: 'New character', exact: true });
+	const sheet = page.getByRole('region', { name: 'New character', exact: true });
 	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
 	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Recovery fixture');
-	await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
+	await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
 	await page.evaluate(() => {
 		const add = IDBObjectStore.prototype.add;
 		IDBObjectStore.prototype.add = function (value, key) {
@@ -7528,7 +7532,7 @@ test('interrupted character specifications retain their own estimates', async ({
 		});
 		s.reviewFailedCreate('rig-cost-fixture');
 	});
-	const create = page.getByRole('dialog', { name: 'New character', exact: true });
+	const create = page.getByRole('region', { name: 'New character', exact: true });
 	const generateAgain = create.getByRole('button', { name: 'Generate again', exact: true });
 	// Creation is priced by the saved draw size. Facing selection and later joint checks do not affect that quote.
 	await expect(generateAgain).toContainText('~2 gens');
@@ -7632,7 +7636,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 	});
 	try {
 		await page
-			.getByRole('dialog', { name: 'New character', exact: true })
+			.getByRole('region', { name: 'New character', exact: true })
 			.getByRole('button', { name: /^Generate again/ })
 			.click();
 		const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
@@ -7640,8 +7644,8 @@ test('character retry preserves the direction plan and allocates a fresh publica
 			.getByLabel('Paste your Secret API key', { exact: true })
 			.fill('synthetic-retry-test-key');
 		await connect.getByRole('button', { name: 'Connect', exact: true }).click();
-		await expect(page.getByRole('dialog', { name: 'New character', exact: true })).toBeVisible();
-		await expect(page.getByRole('dialog', { name: 'New character', exact: true })).toContainText(
+		await expect(page.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
+		await expect(page.getByRole('region', { name: 'New character', exact: true })).toContainText(
 			'Synthetic draft persistence stopped before any paid request'
 		);
 		const retry = await page.evaluate(async () => {
@@ -8529,7 +8533,8 @@ test('reload restores failed create, move and setup for review without paid subm
 			if (sheet === 'create') s.reviewFailedCreate('rig-failed-browser-fixture');
 			else s.ui.sheet = sheet;
 		}, sheet);
-		const dialog = page.getByRole('dialog', { name, exact: true });
+		// New character is a creation screen rather than a dialog.
+		const dialog = page.getByRole(sheet === 'create' ? 'region' : 'dialog', { name, exact: true });
 		await expect(dialog).toContainText('Saved terminal failure; inspect Activity');
 		await expect(dialog.locator('.steps-list .ring.spin')).toHaveCount(0);
 		await page.keyboard.press('Escape');

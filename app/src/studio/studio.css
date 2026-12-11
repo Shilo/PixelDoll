@@ -1165,18 +1165,8 @@ dialog.sheet.settings-size.side {
 dialog.sheet.center.character-sheet {
 	width: min(1000px, calc(100vw - 32px));
 }
-.character-sheet .character-name {
-	width: 160px;
-	min-width: 70px;
-	font-weight: 400;
-}
 .character-sheet .sheet-foot {
 	justify-content: flex-end;
-}
-/* Why Create is disabled sits right beside it, not across the footer. */
-.character-sheet .sheet-foot > .create-blocker {
-	margin-inline-end: 0;
-	text-align: end;
 }
 .character-sheet .sheet-foot .cost {
 	white-space: nowrap;
@@ -1609,19 +1599,6 @@ dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
 	flex: none;
 	width: min(100dvh, 46vw);
 }
-/* create sheet review */
-.create-review {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 12px;
-	text-align: center;
-}
-.create-review > h3 {
-	font-size: var(--fs-title);
-	font-weight: 600;
-}
-
 @media (max-width: 599px) {
 	.sheet-body {
 		padding: 16px;

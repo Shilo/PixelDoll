@@ -540,10 +540,28 @@ test('a published creation remains ready when removing its recovery draft fails'
 	expect(s.ui.toast).toEqual(
 		message('state.couldNotSaveReason', { reason: 'Could not remove draft' })
 	);
-	s.ui.sheet = null;
-	s.ui.sheet = 'create';
+	// Leaving New character (its teardown) ends the presentation and drops the finished attempt.
+	s.endCreatePresentation();
 	expect(s.createPresentation.id).toBe('');
 	expect(s.creates).toHaveLength(0);
+});
+
+test('reviewing a failed attempt over a Ready one lets the Ready one leave as it would on exit', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const form = {
+		description: 'body',
+		seed: 1,
+		size: 48,
+		directions: [{ id: 'south' as const }]
+	};
+	mocks.create.mockResolvedValueOnce('rig-ready');
+	await s.startCreate({ ...form, projectId: 'rig-ready', name: 'Ready' }, true);
+	mocks.create.mockRejectedValueOnce(new Error('Fixture failed'));
+	await s.startCreate({ ...form, projectId: 'rig-failed', name: 'Failed' });
+	expect(s.createPresentation.id).toBe('rig-ready');
+	s.reviewFailedCreate('rig-failed');
+	expect(s.createPresentation.id).toBe('rig-failed');
+	expect(s.creates.map((run) => run.id)).toEqual(['rig-failed']);
 });
 
 test('discarding a failed creation cannot race a retry for the same draft', async () => {
@@ -566,7 +584,8 @@ test('discarding a failed creation cannot race a retry for the same draft', asyn
 	deletion.resolve();
 	await removing;
 	expect(s.creates).toHaveLength(0);
-	expect(s.ui.sheet).toBe('create');
+	const { creatingCharacter } = await import('../../src/studio/experience/state.svelte.ts');
+	expect(creatingCharacter()).toBe(true);
 	expect(s.createPresentation.id).toBe('');
 });
 
@@ -3608,17 +3627,17 @@ describe('move queue', () => {
 		}
 	});
 
-	test('closing a Create form before the handoff notice cancels its waiting action', async () => {
+	test('leaving New character before the handoff notice cancels its waiting action', async () => {
 		const s = await import('../../src/studio/state.svelte.ts');
 		const { queue } = await import('../../src/lib/pixellab/queue.ts');
 		queue.role = 'follower';
 		try {
-			s.ui.sheet = 'create';
+			s.openNewCharacter();
 			const create = vi.fn();
 			s.withKey(create);
 			expect(s.ui.waitingForTab).toBe(true);
-			s.ui.sheet = null;
-			s.ui.sheet = 'create';
+			s.leaveCreation();
+			s.openNewCharacter();
 			expect(s.ui.waitingForTab).toBe(false);
 			queue.role = 'leader';
 			s.startupResumed();

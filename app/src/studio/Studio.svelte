@@ -89,7 +89,6 @@
 	// On-demand parts, out of the startup bundle.
 	const parts = {
 		connect: () => import('./ConnectSheet.svelte'),
-		create: () => import('./CreateSheet.svelte'),
 		importItems: () => import('./ImportItemsSheet.svelte'),
 		finishLook: () => import('./FinishLookSheet.svelte'),
 		export: () => import('./ExportSheet.svelte'),
@@ -103,6 +102,7 @@
 		newState: () => import('./creation/NewState.svelte'),
 		newItem: () => import('./creation/NewItem.svelte'),
 		newMove: () => import('./creation/NewMove.svelte'),
+		newCharacter: () => import('./creation/NewCharacter.svelte'),
 		stateReview: () => import('./StateReviewSheet.svelte'),
 		appearance: () => import('./AppearanceSheet.svelte'),
 		releaseNews: () => import('./ReleaseNewsSheet.svelte'),
@@ -272,7 +272,7 @@
 		return () => clearTimeout(t);
 	});
 
-	/** History levels: the Studio over Characters, a creation screen over the Studio, a sheet on top. */
+	/** History levels: the Studio over Characters, a creation screen over the screen it opened from, a sheet on top. */
 	type ViewEntry = { studio: boolean; creation?: boolean; sheet: boolean };
 	// History belongs to the tab and survives a reload. The character ID is a hint until the library can open it.
 	const savedView = workspaceCopy ? null : history.state;
@@ -327,8 +327,12 @@
 
 	function syncViewHistory() {
 		if (restoringCharacter) return;
-		const studio = experience.screen !== 'characters';
 		const creation = experience.screen === 'creation';
+		// New character opened from Characters stands over Characters; every other creation screen over the Studio.
+		const studio =
+			experience.screen === 'studio' ||
+			(creation &&
+				(experience.creation?.flow !== 'character' || experience.creation.returnTo === 'studio'));
 		const sheet = sheetOpen();
 		const imageEditor = !!unifiedEditorLaunch.intent;
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
@@ -363,7 +367,7 @@
 			history.pushState(historyView(), '');
 		}
 		if (creation && !viewEntry.creation) {
-			viewEntry = { studio: true, creation: true, sheet: false };
+			viewEntry = { studio, creation: true, sheet: false };
 			history.pushState(historyView(), '');
 		}
 		if (sheet && !viewEntry.sheet) {
@@ -466,14 +470,15 @@
 		} else {
 			if (wasSheet && !viewEntry.sheet && sheetOpen()) backThroughSheet();
 			if (!sheetOpen()) {
-				if (!viewEntry.studio) characters();
-				// Back from a creation screen takes the same exit as its Back button.
-				else if (experience.screen === 'creation' && !viewEntry.creation) leaveCreation();
+				// Back from a creation screen takes the same exit as its Back button; Back from a sheet over it stays there. A
+				// creation screen cannot come back by Forward: its entry is stepped back over (syncViewHistory).
+				if (experience.screen === 'creation') {
+					if (!viewEntry.creation) leaveCreation();
+				} else if (!viewEntry.studio) characters();
 				// Back from a sheet stays on the open character: the entry below may predate a switch made in the sheet.
 				else if (!wasSheet && entry.projectId && (entry.projectId !== doc.id || doc.error))
 					void restoreCharacter(entry.projectId);
-				// A creation screen cannot come back by Forward: its entry is stepped back over (syncViewHistory).
-				else if (experience.screen !== 'creation') experience.screen = 'studio';
+				else experience.screen = 'studio';
 			}
 		}
 		syncViewHistory();
@@ -624,7 +629,12 @@
 		/>{/if}
 	<Experience
 		{restoringCharacter}
-		creationFlows={{ state: parts.newState, item: parts.newItem, move: parts.newMove }}
+		creationFlows={{
+			state: parts.newState,
+			item: parts.newItem,
+			move: parts.newMove,
+			character: parts.newCharacter
+		}}
 	/>
 	<TipsHost />
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
@@ -637,7 +647,6 @@
 
 	{#if ui.sheet === 'inspect'}<Lazy load={parts.notes} />{/if}
 	{#if ui.sheet === 'connect'}<Lazy load={parts.connect} />{/if}
-	{#if ui.sheet === 'create'}<Lazy load={parts.create} />{/if}
 	{#if ui.sheet === 'importItems'}<Lazy load={parts.importItems} />{/if}
 	{#if ui.sheet === 'finishLook'}<Lazy load={parts.finishLook} />{/if}
 	{#if ui.sheet === 'export' || (ui.sheet === 'settings' && settingsNavigation.fromExport)}<Lazy

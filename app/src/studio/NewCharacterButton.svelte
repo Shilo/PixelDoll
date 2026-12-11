@@ -2,7 +2,7 @@
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { t } from 'whisper-i18n/svelte';
-	import { ui } from './state.svelte.ts';
+	import { openNewCharacter, ui } from './state.svelte.ts';
 	import { Plus, FileArchive, Grid2x2, Cloud, Sparkles } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { popoverFocus, rememberActivation } from './experience/focus.ts';
@@ -20,7 +20,7 @@
 			.querySelectorAll<HTMLElement>('[popover]:popover-open')
 			.forEach((popover) => popover.hidePopover());
 	}
-	function choose(sheet: 'create' | 'importZip' | 'importPixelLab') {
+	function choose(sheet: 'importZip' | 'importPixelLab') {
 		closeMenus();
 		ui.sheet = sheet;
 	}
@@ -64,7 +64,10 @@
 			data-variant="quiet"
 			role="menuitem"
 			data-trail="newCharacter.create"
-			onclick={() => choose('create')}
+			onclick={() => {
+				closeMenus();
+				openNewCharacter();
+			}}
 			><Sparkles size={18} aria-hidden="true" /><span class="row-name"
 				>{openerLabel(t('newCharacterButton.createFromScratch'))}</span
 			><SurfaceChevron /></button

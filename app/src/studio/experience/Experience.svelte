@@ -74,6 +74,7 @@
 		setPanelOpen,
 		panelIsOpen,
 		experienceLayout,
+		creatingCharacter,
 		type CreationFlow,
 		type WorldMode
 	} from './state.svelte.ts';
@@ -99,6 +100,7 @@
 	import { displayDirection } from '../displayDirection.ts';
 	import FacingButtons from './FacingButtons.svelte';
 	import SourceBar from '../creation/SourceBar.svelte';
+	import UnbornStage from '../creation/UnbornStage.svelte';
 	import Lazy from '../Lazy.svelte';
 	import { displayMove } from '../displayMove.ts';
 	import { playbackClips } from '../../lib/runtime/timeline.js';
@@ -113,13 +115,37 @@
 		creationFlows
 	}: {
 		restoringCharacter: boolean;
-		/** Loads each creation flow's panel (New state, New item, New move), out of the startup bundle. */
+		/** Loads each creation flow's panel (New state, New item, New move, New character), out of the startup bundle. */
 		creationFlows: Record<
 			CreationFlow,
 			() => Promise<{ default: import('svelte').Component<{ compact: boolean }> }>
 		>;
 	} = $props();
 	const creating = $derived(experience.screen === 'creation');
+	// New character stands on Characters' stage, not in the Studio's shell.
+	const characterCreation = $derived(creatingCharacter());
+	// A phone keyboard covers the window's bottom without resizing it: New character lays out in the visible part, so its
+	// panel and the description being typed stay above the keyboard. iOS may also scroll the page under the keyboard; the
+	// screen follows that offset so it stays in the visible part. A pinch-zoomed view is not a keyboard and is ignored.
+	let visibleTop = $state(0);
+	$effect(() => {
+		const visible = window.visualViewport;
+		if (!characterCreation || !visible) return;
+		const read = () => {
+			const zoomed = visible.scale > 1.01;
+			experience.visibleHeight = zoomed ? 0 : visible.height;
+			visibleTop = zoomed ? 0 : Math.max(0, visible.offsetTop);
+		};
+		read();
+		visible.addEventListener('resize', read);
+		visible.addEventListener('scroll', read);
+		return () => {
+			visible.removeEventListener('resize', read);
+			visible.removeEventListener('scroll', read);
+			experience.visibleHeight = 0;
+			visibleTop = 0;
+		};
+	});
 	let search = $state('');
 	let rows = $state<HTMLDivElement>();
 	let castDirection = $state(1);
@@ -328,8 +354,9 @@
 			0.01
 		)
 	);
+	// New character keeps Characters' world placement, so the backdrop holds still between the two.
 	const heroHeight = $derived(
-		experience.screen === 'characters'
+		experience.screen === 'characters' || characterCreation
 			? 50 * castScale * castPose(0, g.stage.r - g.stage.l, castSize, castSpan).scale
 			: experience.heroHeight || 50 * castScale
 	);
@@ -340,7 +367,9 @@
 			worldArt(ui.theme),
 			{
 				x: stageLayout.feet.x,
-				y: stageLayout.feet.y - (experience.screen !== 'characters' ? experience.lift : 0)
+				y:
+					stageLayout.feet.y -
+					(experience.screen !== 'characters' && !characterCreation ? experience.lift : 0)
 			},
 			heroHeight
 		)
@@ -441,7 +470,11 @@
 			: []
 	);
 	const activeCamera = $derived(
-		experience.screen === 'characters' ? selectionCamera : experience.sceneCamera
+		experience.screen === 'characters'
+			? selectionCamera
+			: characterCreation
+				? undefined
+				: experience.sceneCamera
 	);
 	const world = $derived(activeCamera?.backdrop ?? baseWorld);
 	// The automatic fit needs no controls; they appear once the person zooms, mainly to reset it.
@@ -501,11 +534,13 @@
 	const bannerBottom = $derived(
 		creating && g.sheet
 			? g.h - g.sheetTop + 8
-			: experience.screen !== 'characters'
-				? stageLayout.h - stageLayout.playbackTop + 8
-				: g.sheet
-					? g.edge + 56
-					: 12
+			: characterCreation
+				? 12
+				: experience.screen !== 'characters'
+					? stageLayout.h - stageLayout.playbackTop + 8
+					: g.sheet
+						? g.edge + 56
+						: 12
 	);
 	/** The source bar takes the playback bar's slot on side panels in windows over 600 px tall (spec: stage bar). */
 	const sourceBar = $derived(creating && !g.sheet && g.h > 600);
@@ -531,7 +566,7 @@
 	});
 	const background = $derived(
 		WORLDS[ui.theme].backgrounds[
-			ui.sheet === 'create'
+			characterCreation
 				? 'creation'
 				: experience.screen === 'characters'
 					? 'selection'
@@ -995,7 +1030,20 @@
 			e.altKey
 		)
 			return;
-		if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
+		if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) {
+			// A creation screen can open with the caret in its description, so Escape there steps out of the field
+			// first (the next Escape leaves) instead of doing nothing; mid-typing it never leaves at once.
+			if (
+				creating &&
+				e.key === 'Escape' &&
+				!e.isComposing &&
+				(e.target as HTMLElement).matches('textarea,input')
+			) {
+				document.getElementById('creation-title')?.focus();
+				e.preventDefault();
+			}
+			return;
+		}
 		const popover = document.querySelector<HTMLElement>(
 			'[popover]:popover-open:not(:has([popover]:popover-open))'
 		);
@@ -1035,11 +1083,16 @@
 	class:phone-layout={g.phone}
 	class:compact-playback={g.compactPlayback}
 	class:panel-only={g.panelOnly}
-	class:panel-left={experience.screen !== 'characters' && !g.sheet && panelSettings.side === 'left'}
+	class:panel-left={experience.screen !== 'characters' &&
+		!characterCreation &&
+		!g.sheet &&
+		panelSettings.side === 'left'}
 	class:panel-open={creating || (experience.screen === 'studio' && panelShown)}
 	class:creation={creating}
 	style:--world-image="url('{background}')"
 	style={vars}
+	style:height={characterCreation && g.h < viewportHeight ? `${g.h}px` : undefined}
+	style:translate={visibleTop ? `0 ${visibleTop}px` : undefined}
 >
 	<div class="scene-backdrop" aria-hidden="true"></div>
 	<div class="scene-reading" style:--panel-progress={panelProgress} aria-hidden="true"></div>
@@ -1261,6 +1314,23 @@
 				><span>{t('experience.customizeName', { name })}</span><ChevronRight size={16} /></button
 			>
 		</aside>
+	{:else if characterCreation}
+		<!-- Characters' world with the character being made on it. Nothing here is interactive while creating. -->
+		<div class="selection-world creation-world" inert={g.panelOnly}>
+			{#if experience.unborn}<UnbornStage
+					place={g}
+					subject={experience.unborn}
+					hero={heroHeight}
+				/>{/if}
+		</div>
+		<section class="equipment-rail creation-rail" aria-labelledby="creation-title">
+			<Lazy
+				load={creationFlows.character}
+				sheet={false}
+				onLoadError={leaveCreation}
+				compact={compactCreation}
+			/>
+		</section>
 	{:else}
 		<div class="experience-stage" inert={g.panelOnly}>
 			<WorldStage

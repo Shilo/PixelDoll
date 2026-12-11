@@ -6,7 +6,7 @@
 	import type { Component, Snippet } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
 	import { WORLDS } from './experience/config.ts';
-	import { ui, canReturnToCreator, returnToCreator } from './state.svelte.ts';
+	import { ui } from './state.svelte.ts';
 	import Toast from './Toast.svelte';
 	import { developerModeEnabled } from './developerMode.svelte.ts';
 	import { backdropDismiss } from './backdropDismiss.ts';
@@ -83,9 +83,7 @@
 	let footHeight = $state(0);
 	// The native `close` event from our own unmount fires after a replacement sheet is already set; ignore it.
 	let unmounting = false;
-	// Without an inner pane of its own, a sheet opened over New character steps back to it.
-	const backTo = $derived(back ?? (!overlay && canReturnToCreator() ? returnToCreator : undefined));
-	const backName = $derived(back ? backPlace : backTo ? t('create.sheet.title') : undefined);
+	const backName = $derived(back ? backPlace : undefined);
 	function guarded(exit: () => void) {
 		if (locked || discarding) return;
 		if (dirty) discarding = exit;
@@ -97,7 +95,7 @@
 		restoreScene = !overlay;
 		requestClose();
 	};
-	const goBack = $derived(backTo && backDiscards ? () => guarded(backTo as () => void) : backTo);
+	const goBack = $derived(back && backDiscards ? () => guarded(back) : back);
 	$effect(() => {
 		if (overlay) return;
 		ui.sheetBusy = locked;

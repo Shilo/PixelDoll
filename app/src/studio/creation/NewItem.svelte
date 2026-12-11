@@ -57,6 +57,7 @@
 		busySlots,
 		openImport,
 		openNewItem,
+		openNewCharacter,
 		toast
 	} from '../state.svelte.ts';
 	import { encodePng } from '../../lib/image/png.ts';
@@ -494,10 +495,8 @@
 		data-variant="primary"
 		type="button"
 		data-trail="newItem.createCharacter"
-		onclick={() => {
-			closeCreation();
-			ui.sheet = 'create';
-		}}>{openerLabel(t('welcome.createYourCharacter'))}<SurfaceChevron /></button
+		onclick={openNewCharacter}
+		>{openerLabel(t('welcome.createYourCharacter'))}<SurfaceChevron /></button
 	>
 	<button
 		class="bu-btn copy-demo"

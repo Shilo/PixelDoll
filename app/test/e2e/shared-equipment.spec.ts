@@ -312,15 +312,21 @@ test('demo offers are opt-in and both visibility choices survive reload', async 
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const creator = page.getByRole('dialog', { name: 'New character', exact: true });
-	// The creator reaches Wardrobe visibility through its own More menu.
-	const creatorMore = creator.getByRole('button', { name: 'More options', exact: true });
+	const creator = page.getByRole('region', { name: 'New character', exact: true });
+	// New character reaches Wardrobe visibility through the header's More menu.
+	const creatorMore = page
+		.locator('.experience-header')
+		.getByRole('button', { name: 'More options', exact: true });
+	const creatorMenu = page.locator('#experience-options');
 	await creator.getByRole('textbox', { name: 'Name', exact: true }).fill('Unfinished character');
 	await creatorMore.click();
-	const creatorSettings = creator.getByRole('button', { name: /^Wardrobe visibility/ });
+	const creatorSettings = creatorMenu.getByRole('button', { name: /^Wardrobe visibility/ });
 	if ((await creatorSettings.getAttribute('aria-expanded')) === 'false')
 		await creatorSettings.click();
-	const creatorVisibility = creator.getByRole('group', { name: 'Hide shared items', exact: true });
+	const creatorVisibility = creatorMenu.getByRole('group', {
+		name: 'Hide shared items',
+		exact: true
+	});
 	await creatorVisibility.scrollIntoViewIfNeeded();
 	await expect(creatorVisibility).toBeInViewport({ ratio: 1 });
 	await expect(hideInDemo).toBeVisible();
@@ -333,12 +339,8 @@ test('demo offers are opt-in and both visibility choices survive reload', async 
 	await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
 		'Unfinished character'
 	);
-	// Leaving typed text asks first.
-	await creator.getByRole('button', { name: 'Back', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	// Leaving keeps the typed draft for the next visit, without asking.
+	await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
 	await expect(creator).toBeHidden();
 
 	await library.getByRole('button', { name: /^Adventurer copy\b/ }).click();

@@ -2828,9 +2828,6 @@
 			"enhance": "Enhance",
 			"enhancing": "Enhancing…",
 			"undoTitle": "Restore the previous prompt",
-			"appearanceSection": "Character appearance",
-			"promptEditor": "Prompt editor",
-			"appearanceTab": "Appearance",
 			"appearanceHelpTitle": "Appearance help",
 			"promptHelpTitle": "Prompt help",
 			"enhanceDetails": "Enhance details",
@@ -2853,8 +2850,6 @@
 			"nothingWorn": "Nothing worn",
 			"underwear": "Underwear",
 			"exactPrompt": "Exact prompt",
-			"sizeGuide": "Size guide",
-			"geometrySection": "Character size and camera",
 			"bodySize": "Body size",
 			"bodySizeHelp": "The source canvas the model draws into, in pixels—not a guaranteed opaque body height. This model accepts {min}–{max} pixels in {step} px steps. The frame adds space for movement and equipment.",
 			"bodyPresets": "Body size presets",
@@ -2869,7 +2864,6 @@
 				"high": "High top-down",
 				"side": "Side"
 			},
-			"directionsSection": "Character directions",
 			"directionsHelp": "Choose the views to keep and animate. V3 first creates all eight original views. Attached mirror buttons mirror a horizontal partner; a blue mirror button marks a derived view, so hands swap there (a Main hand sword appears in the left hand). Characters made with Unique 8 keep each hand. Turning it off uses that view’s original artwork. For one facing, choose Side-scroller 2 and turn W off.",
 			"directionPresets": "Direction presets",
 			"facingAngle": {
@@ -2893,7 +2887,6 @@
 				"failedApi": "PixelLab could not enhance this text. Your text was kept.",
 				"failed": "Enhancement failed. Your text was kept."
 			},
-			"sizeGuideReference": "Size guide and reference",
 			"reference": {
 				"frontFacing": "Use a front-facing sprite.",
 				"characterSprite": "Character sprite",
@@ -2919,7 +2912,7 @@
 			"progressLabel": "Current character generation",
 			"standingFrame": "{name} standing {direction}",
 			"declined": "PixelLab declined this description. Try different words.",
-			"time": "Estimated time: about {minutes} minutes plus PixelLab queue time. Busy queues and quality checks can take much longer. You can hide this sheet and keep working. After a reload, check Activity if a request needs attention.",
+			"time": "Estimated time: about {minutes} minutes plus PixelLab queue time. Busy queues and quality checks can take much longer. You can leave this screen and keep working. After a reload, check Activity if a request needs attention.",
 			"feature": "Character generation",
 			"saved": "Saved on this device.",
 			"startDressing": "Start dressing up",
@@ -3495,6 +3488,16 @@
 		"loops": "Loops",
 		"playsOnce": "Plays once",
 		"fromSource": "From {source}",
+		"gameView": "Game view",
+		"body": "Body",
+		"hardToChange": "Hard to change later:",
+		"lockNotice": "Directions and camera cannot be changed after creation. A different size needs a paid copy.",
+		"facingsEdited": "Facings edited",
+		"drawing": "Drawing {name}",
+		"autoFrame": "Auto frame",
+		"randomSeed": "Random seed",
+		"characterTime": "About {minutes} min. Keeps running if you leave.",
+		"characterShortcut": "Ctrl+Enter or Cmd+Enter to create the character.",
 		"blockers": {
 			"describe": "Describe the change first",
 			"describeItem": "Describe the item first",
@@ -3521,10 +3524,7 @@
 	},
 	"sizePreview": {
 		"label": "Size guide: {body} pixel body canvas inside a {frame} pixel frame",
-		"body": "Body {measure}",
-		"frame": "Frame {measure}",
-		"bodyMeasure": "{size} px",
-		"frameMeasure": "{size} × {size} px"
+		"bodyMeasure": "{size} px"
 	},
 	"toast": {
 		"dismiss": "Dismiss notification"

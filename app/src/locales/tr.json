@@ -2828,9 +2828,6 @@
 			"enhance": "Geliştirin",
 			"enhancing": "Geliştiriliyor…",
 			"undoTitle": "Önceki istemi geri yükleyin",
-			"appearanceSection": "Karakter görünümü",
-			"promptEditor": "İstem düzenleyicisi",
-			"appearanceTab": "Görünüm",
 			"appearanceHelpTitle": "Görünüm yardımı",
 			"promptHelpTitle": "İstem yardımı",
 			"enhanceDetails": "Ayrıntıları geliştirin",
@@ -2853,8 +2850,6 @@
 			"nothingWorn": "Üzerinde giysi yok",
 			"underwear": "İç çamaşırı",
 			"exactPrompt": "İstemin tamamı",
-			"sizeGuide": "Boyut kılavuzu",
-			"geometrySection": "Karakter boyutu ve kamera",
 			"bodySize": "Gövde boyutu",
 			"bodySizeHelp": "Modelin çizim yaptığı kaynak tuvalin piksel boyutu. Gövdenin görünür yüksekliğini garanti etmez. Bu model {step} px adımlarla {min}–{max} piksel kabul eder. Kare, hareket ve ekipman için ek alan sağlar.",
 			"bodyPresets": "Hazır gövde boyutları",
@@ -2869,7 +2864,6 @@
 				"high": "Dik üstten",
 				"side": "Yandan"
 			},
-			"directionsSection": "Karakter yönleri",
 			"directionsHelp": "Tutulacak ve canlandırılacak görünümleri seçin. V3 önce sekiz özgün görünümün tümünü oluşturur. Yönün yanındaki aynalama düğmesi, yatayda karşısındaki görünümü aynalar. Mavi düğme aynalanmış görünümü belirtir; burada eller yer değiştirir (Ana el kılıcı sol elde görünür). 8 özgün yön ile oluşturulan karakterlerde eller değişmez. Aynalamayı kapatırsanız görünümün özgün çizimi kullanılır. Tek yön için Yandan 2 yön seçeneğini seçin ve B yönünü kapatın.",
 			"directionPresets": "Hazır yön ayarları",
 			"facingAngle": {
@@ -2893,7 +2887,6 @@
 				"failedApi": "PixelLab bu metni geliştiremedi. Metniniz korundu.",
 				"failed": "Geliştirme başarısız oldu. Metniniz korundu."
 			},
-			"sizeGuideReference": "Boyut kılavuzu ve referans",
 			"reference": {
 				"frontFacing": "Öne bakan bir sprite kullanın.",
 				"characterSprite": "Karakter sprite’ı",
@@ -2919,7 +2912,7 @@
 			"progressLabel": "Devam eden karakter üretimi",
 			"standingFrame": "{name} ayakta, yön: {direction}",
 			"declined": "PixelLab bu tarifi reddetti. Farklı sözcüklerle deneyin.",
-			"time": "Tahmini süre: Yaklaşık {minutes} dakika, artı PixelLab kuyruk süresi. Yoğun kuyruklar ve kalite kontrolleri süreyi çok uzatabilir. Bu paneli gizleyip çalışmaya devam edebilirsiniz. Sayfayı yeniden yükledikten sonra ilgilenmeniz gereken bir istek varsa Etkinlik bölümüne bakın.",
+			"time": "Tahmini süre: Yaklaşık {minutes} dakika, artı PixelLab kuyruk süresi. Yoğun kuyruklar ve kalite kontrolleri süreyi çok uzatabilir. Bu ekrandan çıkıp çalışmaya devam edebilirsiniz. Sayfayı yeniden yükledikten sonra ilgilenmeniz gereken bir istek varsa Etkinlik bölümüne bakın.",
 			"feature": "Karakter üretimi",
 			"saved": "Bu cihaza kaydedildi.",
 			"startDressing": "Giydirmeye başlayın",
@@ -3495,6 +3488,16 @@
 		"loops": "Döngüde",
 		"playsOnce": "Bir kez oynar",
 		"fromSource": "Başlangıç: {source}",
+		"gameView": "Oyun görünümü",
+		"body": "Gövde",
+		"hardToChange": "Sonradan değiştirmesi zor:",
+		"lockNotice": "Yönler ve kamera oluşturulduktan sonra değiştirilemez. Farklı bir boyut ücretli bir kopya gerektirir.",
+		"facingsEdited": "Yönler düzenlendi",
+		"drawing": "Çiziliyor: {name}",
+		"autoFrame": "Otomatik kare",
+		"randomSeed": "Rastgele seed",
+		"characterTime": "Yaklaşık {minutes} dk. Ayrılsanız da devam eder.",
+		"characterShortcut": "Karakteri oluşturmak için Ctrl+Enter veya Cmd+Enter.",
 		"blockers": {
 			"describe": "Önce değişikliği açıkla",
 			"describeItem": "Önce eşyayı açıkla",
@@ -3521,10 +3524,7 @@
 	},
 	"sizePreview": {
 		"label": "Boyut kılavuzu: {frame} piksellik kare içinde {body} piksellik gövde tuvali",
-		"body": "Gövde: {measure}",
-		"frame": "Kare: {measure}",
-		"bodyMeasure": "{size} px",
-		"frameMeasure": "{size} × {size} px"
+		"bodyMeasure": "{size} px"
 	},
 	"toast": {
 		"dismiss": "Bildirimi kapatın"

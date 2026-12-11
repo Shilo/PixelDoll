@@ -55,8 +55,6 @@
 		openProject,
 		cleanUp,
 		toast,
-		canReturnToCreator,
-		returnToCreator,
 		openMoveReview,
 		openItemReview,
 		isDemo,
@@ -422,14 +420,12 @@
 						{t($queue.recovering ? 'tabGuidance.checking' : 'activity.waitingTitle')}
 					</h3>
 					{#if !$queue.recovering}<p>{@render switchTabCopy(t('activity.waitingBody'))}</p>{/if}
-					<!-- Leaving Activity cancels the waiting click (Studio.svelte), so this leaves it the same way: back to
-					     New character when it waited there, so its draft stays. -->
+					<!-- Leaving Activity cancels the waiting click (Studio.svelte), so this leaves it the same way. -->
 					<button
 						class="bu-action btn sm"
 						data-variant="outline"
 						data-trail="activity.cancelRequest"
-						onclick={() => (canReturnToCreator() ? returnToCreator() : (ui.sheet = null))}
-						>{t('activity.cancelRequest')}</button
+						onclick={() => (ui.sheet = null)}>{t('activity.cancelRequest')}</button
 					>
 				</div>
 			</div>

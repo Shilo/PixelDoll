@@ -5,7 +5,8 @@ import { characterDraftWithDefaults, openingCreationSettings } from '../creation
 import { invoke, isDesktop } from '../../desktop/native.ts';
 import { writeDetails } from '../characterConfig.ts';
 import { formDrafts } from '../formDrafts.ts';
-import { createPresentation, creates, ui } from '../state.svelte.ts';
+import { creatingCharacter } from '../experience/state.svelte.ts';
+import { createPresentation, creates, openNewCharacter, ui } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
 
@@ -30,7 +31,7 @@ const nextFrame = () =>
 const reducedMotion = () =>
 	globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-/** Scrolls the existing reference picker into view and focuses its drop control once the sheet has rendered. */
+/** Scrolls the existing reference picker into view and focuses its drop control once the screen has rendered. */
 async function revealReferencePicker(signal: AbortSignal): Promise<boolean> {
 	if (typeof document === 'undefined') return false;
 	const end = performance.now() + REVEAL_WAIT_MS;
@@ -66,7 +67,8 @@ export const prepareCharacterReference: ToolHandler = async (args, signal): Prom
 		throw new AgentError('Close the open window before preparing a character reference.', 'busy');
 	if (createPresentation.id || creates.some(({ running }) => running))
 		throw new AgentError('Finish the current character creation first.', 'busy');
-	if (formDrafts.character)
+	// The open screen holds its draft live; a parked one waits in formDrafts.
+	if (creatingCharacter() || formDrafts.character)
 		throw new AgentError(
 			'A New character draft is already waiting. Open it to keep or discard it before preparing a reference.',
 			'busy'
@@ -76,7 +78,7 @@ export const prepareCharacterReference: ToolHandler = async (args, signal): Prom
 	draft.name = name;
 	writeDetails(draft, description);
 	formDrafts.character = draft;
-	ui.sheet = 'create';
+	openNewCharacter();
 
 	const revealed = await revealReferencePicker(signal);
 	return {

@@ -1314,25 +1314,22 @@ test('wheel, keys, middle click and native controls only change zoom where the s
 	).toBe(selectedBefore);
 	await expect(world(page)).toHaveCount(0);
 
-	// The creator is native: typing, caret moves and wheel stay inside the dialog.
+	// New character is native: typing, caret moves and wheel stay inside its panel. Its stage has no camera, so the
+	// Characters scene is checked at its fit once New character is left.
 	await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'New character', exact: true });
-	const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+	const panel = page.getByRole('region', { name: 'New character', exact: true });
+	const name = panel.getByRole('textbox', { name: 'Name', exact: true });
 	await name.click();
 	await page.keyboard.type('+-0');
 	await expect(name).toHaveValue('+-0');
-	await expectAtFit(host, 'typing in the creator never zooms');
 	await page.keyboard.press('ArrowLeft');
 	await expect(name).toBeFocused();
-	expect(await wheel(dialog, { deltaY: 240 }), 'the dialog keeps its native wheel').toBe(false);
-	await expectAtFit(host, 'wheel over the dialog never zooms the scene');
-	// Leaving typed text asks first.
-	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	expect(await wheel(panel, { deltaY: 240 }), 'the panel keeps its native wheel').toBe(false);
+	// Leaving keeps the typed draft, without asking.
+	await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
+	await expect(panel).toHaveCount(0);
+	await expectAtFit(host, 'typing and wheel in New character never zoom the scene');
 
 	// Preview: plain or modified wheel zooms; Shift and Alt stay native.
 	await page.locator('.customize-action').click();

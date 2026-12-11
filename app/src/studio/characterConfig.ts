@@ -124,8 +124,6 @@ export interface CharacterDraft {
 	model?: CharacterModel;
 	outline?: string;
 	detail?: string;
-	tab: 'appearance' | 'prompt';
-	enhanceOnConnect?: 'details' | 'prompt';
 }
 /** The model that draws a new character. All end in the same V3 registration, so moves and items work the same way. */
 export type CharacterModel = 'v3' | 'standard' | 'pro' | 'pro-flash';
@@ -232,16 +230,6 @@ export function styleOf(d: Pick<CharacterDraft, 'model' | 'outline' | 'detail'>)
 }
 export const autoFrame = (body: number) =>
 	Math.min(256, 16 * Math.ceil((body + 2 * Math.min(16, Math.max(8, Math.ceil(body / 8)))) / 16));
-/** The draft holds typed text (name, details, prompt or seed) that leaving would lose, compared with the form it
- * opened as (saved defaults can write the prompt's base body line). */
-export function draftTyped(
-	draft: CharacterDraft,
-	opening: CharacterDraft = newCharacterDraft()
-): boolean {
-	const text = (d: CharacterDraft) => [d.name, d.details, d.prompt, d.seed].join('\n');
-	return text(draft) !== text(opening);
-}
-
 export function newCharacterDraft(): CharacterDraft {
 	return {
 		name: '',
@@ -258,8 +246,7 @@ export function newCharacterDraft(): CharacterDraft {
 		view: 'low top-down',
 		selected: [...DIRECTIONS],
 		mirrors: { 'north-west': 'north-east', west: 'east', 'south-west': 'south-east' },
-		seed: '',
-		tab: 'appearance'
+		seed: ''
 	};
 }
 

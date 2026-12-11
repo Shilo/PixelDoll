@@ -2754,9 +2754,6 @@
 			"enhance": "Sempurnakan",
 			"enhancing": "Menyempurnakan…",
 			"undoTitle": "Kembalikan prompt sebelumnya",
-			"appearanceSection": "Penampilan karakter",
-			"promptEditor": "Editor prompt",
-			"appearanceTab": "Penampilan",
 			"appearanceHelpTitle": "Bantuan penampilan",
 			"promptHelpTitle": "Bantuan prompt",
 			"enhanceDetails": "Sempurnakan detail",
@@ -2779,8 +2776,6 @@
 			"nothingWorn": "Tanpa pakaian",
 			"underwear": "Pakaian dalam",
 			"exactPrompt": "Prompt final",
-			"sizeGuide": "Panduan ukuran",
-			"geometrySection": "Ukuran karakter dan kamera",
 			"bodySize": "Ukuran tubuh",
 			"bodySizeHelp": "Ukuran kanvas sumber yang dipakai model untuk menggambar, dalam piksel. Ini bukan jaminan tinggi bagian tubuh yang terlihat. Model ini menerima {min}–{max} piksel dengan kenaikan {step} px. Frame memberi ruang untuk gerakan dan perlengkapan.",
 			"bodyPresets": "Prasetel ukuran tubuh",
@@ -2795,7 +2790,6 @@
 				"high": "Tampak atas tinggi",
 				"side": "Samping"
 			},
-			"directionsSection": "Arah karakter",
 			"directionsHelp": "Pilih tampilan yang ingin dipertahankan dan dianimasikan. V3 terlebih dahulu membuat kedelapan tampilan asli. Tombol cermin di sebelah arah membalik tampilan pasangannya secara horizontal. Tombol biru menandai tampilan hasil cerminan, sehingga tangan bertukar sisi di sana (pedang di Tangan utama terlihat di tangan kiri). Karakter dengan 8 arah unik mempertahankan masing-masing tangan. Nonaktifkan cerminan untuk memakai gambar asli arah itu. Untuk satu arah hadap, pilih Gulir samping 2 arah lalu nonaktifkan B.",
 			"directionPresets": "Prasetel arah",
 			"facingAngle": {
@@ -2819,7 +2813,6 @@
 				"failedApi": "PixelLab tidak dapat menyempurnakan teks ini. Teks Anda tetap disimpan.",
 				"failed": "Penyempurnaan gagal. Teks Anda tetap disimpan."
 			},
-			"sizeGuideReference": "Panduan ukuran dan referensi",
 			"reference": {
 				"frontFacing": "Gunakan sprite yang menghadap ke depan.",
 				"characterSprite": "Sprite karakter",
@@ -2844,7 +2837,7 @@
 			"progressLabel": "Pembuatan karakter saat ini",
 			"standingFrame": "{name} berdiri menghadap {direction}",
 			"declined": "PixelLab menolak deskripsi ini. Coba kata-kata lain.",
-			"time": "Perkiraan waktu: sekitar {minutes} menit ditambah waktu antrean PixelLab. Antrean yang padat dan pemeriksaan kualitas bisa memakan waktu lebih lama. Anda bisa menyembunyikan panel ini dan terus bekerja. Setelah memuat ulang, lihat Aktivitas jika ada permintaan yang perlu ditangani.",
+			"time": "Perkiraan waktu: sekitar {minutes} menit ditambah waktu antrean PixelLab. Antrean yang padat dan pemeriksaan kualitas bisa memakan waktu lebih lama. Anda bisa meninggalkan layar ini dan terus bekerja. Setelah memuat ulang, lihat Aktivitas jika ada permintaan yang perlu ditangani.",
 			"feature": "Pembuatan karakter",
 			"saved": "Tersimpan di perangkat ini.",
 			"startDressing": "Mulai mendandani",
@@ -3409,6 +3402,16 @@
 		"loops": "Berulang",
 		"playsOnce": "Diputar sekali",
 		"fromSource": "Dari {source}",
+		"gameView": "Tampilan game",
+		"body": "Tubuh",
+		"hardToChange": "Sulit diubah nanti:",
+		"lockNotice": "Arah dan kamera tidak dapat diubah setelah dibuat. Ukuran lain memerlukan salinan berbayar.",
+		"facingsEdited": "Arah diedit",
+		"drawing": "Menggambar {name}",
+		"autoFrame": "Frame otomatis",
+		"randomSeed": "Seed acak",
+		"characterTime": "Sekitar {minutes} mnt. Tetap berjalan jika Anda pergi.",
+		"characterShortcut": "Ctrl+Enter atau Cmd+Enter untuk membuat karakter.",
 		"blockers": {
 			"describe": "Jelaskan perubahannya dulu",
 			"describeItem": "Jelaskan itemnya dulu",
@@ -3435,10 +3438,7 @@
 	},
 	"sizePreview": {
 		"label": "Panduan ukuran: kanvas tubuh {body} piksel di dalam frame {frame} piksel",
-		"body": "Tubuh {measure}",
-		"frame": "Frame {measure}",
-		"bodyMeasure": "{size} px",
-		"frameMeasure": "{size} × {size} px"
+		"bodyMeasure": "{size} px"
 	},
 	"toast": {
 		"dismiss": "Tutup notifikasi"

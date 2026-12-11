@@ -5,19 +5,26 @@
 	// to the field that blocks it. Short panels draw a compact receipt: one row (the blocker, else the recap) and the button.
 	import type { Snippet } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
+	import { formatList } from '../displayDirectionProblem.ts';
 	let {
+		lead,
 		recap,
 		note,
 		alerts,
 		blocker,
 		label,
 		estimate,
+		estimateLabel = estimate,
+		scope = [],
 		busy = false,
 		retry,
 		compact,
 		onpress,
 		onblocked
 	}: {
+		/** Words before the recap saying what its values are (New character's "Hard to change later:"). Visually hidden on a
+		 *  compact receipt, and still read there when a blocker takes the recap's place. */
+		lead?: string;
 		recap: readonly { text: string; onclick: () => void }[];
 		/** The note when nothing blocks: the price, or that it is free, and what is not included. */
 		note: Snippet;
@@ -28,6 +35,11 @@
 		label: string;
 		/** Shown on the button; the note says it for assistive technology, so the button's name stays the result. */
 		estimate?: string;
+		/** The estimate as the button's description reads it ("Estimated ~1 gen"); the shown estimate by default. */
+		estimateLabel?: string;
+		/** What the price buys (a model other than the default, what is drawn): shown beside the button on every receipt,
+		 *  blocked or compact, and part of the button's description. */
+		scope?: readonly string[];
 		/** The action is running or waiting for its price: the button does nothing. */
 		busy?: boolean;
 		/** The price could not be checked: Try again replaces the button. */
@@ -37,17 +49,25 @@
 		onblocked: () => void;
 	} = $props();
 	const noteId = $props.id();
-	const estimateId = `${noteId}-estimate`;
+	const estimateId = `${noteId}-estimate`,
+		scopeId = `${noteId}-scope`;
 </script>
+
+{#snippet compactScope()}
+	{#each scope as part (part)}<span aria-hidden="true">{' · '}{part}</span>{/each}
+{/snippet}
 
 <div class="creation-foot" class:compact>
 	{@render alerts?.()}
 	{#if compact && blocker}
 		<!-- The note (visually hidden here) announces it. -->
-		<p class="creation-blocker" aria-hidden="true">{blocker}</p>
+		<p class="creation-blocker" aria-hidden="true">{blocker}{@render compactScope()}</p>
+		<!-- What the action commits stays readable while the blocker takes its row. -->
+		{#if lead}<p class="bu-sr">{lead} {formatList(recap.map(({ text }) => text))}</p>{/if}
 	{:else}
 		<p class="creation-recap">
-			{#each recap as value, index (value.text)}{#if index}<span aria-hidden="true">
+			{#if lead}<span class="creation-lead" class:bu-sr={compact}>{lead}</span
+				>{/if}{#each recap as value, index (value.text)}{#if index}<span aria-hidden="true">
 						·
 					</span>{/if}<button
 					class="bu-action"
@@ -55,7 +75,14 @@
 					type="button"
 					data-trail="creation.recap"
 					onclick={value.onclick}>{value.text}</button
-				>{/each}
+				>{/each}{#if compact}{@render compactScope()}{/if}
+		</p>
+	{/if}
+	<!-- A compact receipt shows the scope on its one row (above); this copy is the button's description. -->
+	{#if scope.length}
+		<p class="creation-scope" class:bu-sr={compact} id={scopeId}>
+			{#each scope as part, index (part)}{#if index}<span aria-hidden="true">{' · '}</span
+					>{/if}<span>{part}</span>{/each}
 		</p>
 	{/if}
 	<p class="creation-note" class:bu-sr={compact} id={noteId} role="status">
@@ -76,7 +103,9 @@
 			type="button"
 			data-trail="creation.action"
 			aria-disabled={busy || !!blocker}
-			aria-describedby={estimate ? `${estimateId} ${noteId}` : noteId}
+			aria-describedby={[estimate && estimateId, scope.length && scopeId, noteId]
+				.filter(Boolean)
+				.join(' ')}
 			onclick={() => {
 				if (blocker) onblocked();
 				else if (!busy) onpress();
@@ -86,7 +115,7 @@
 				>{/if}</button
 		>
 		<!-- The cost is the button's description, so assistive tech announces it before paying. -->
-		{#if estimate}<span class="bu-sr" id={estimateId}>{estimate}</span>{/if}
+		{#if estimate}<span class="bu-sr" id={estimateId}>{estimateLabel}</span>{/if}
 	{/if}
 </div>
 
@@ -109,17 +138,21 @@
 		min-width: 0;
 		font-size: 14px;
 	}
+	.creation-lead {
+		color: var(--bu-muted);
+	}
 	.creation-recap > button {
 		overflow-wrap: anywhere;
 		text-align: start;
 	}
 	.creation-note,
-	.creation-blocker {
+	.creation-blocker,
+	.creation-scope {
 		color: var(--bu-muted);
 		font-size: 14px;
 		overflow-wrap: anywhere;
 	}
-	.creation-note :global(:is(span, strong)) {
+	.creation-note > :global(:is(span, strong)) {
 		display: block;
 	}
 	.creation-action {

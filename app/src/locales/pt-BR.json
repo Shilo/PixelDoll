@@ -2836,9 +2836,6 @@
 			"enhance": "Aprimorar",
 			"enhancing": "Aprimorando…",
 			"undoTitle": "Restaurar o prompt anterior",
-			"appearanceSection": "Aparência do personagem",
-			"promptEditor": "Editor de prompt",
-			"appearanceTab": "Aparência",
 			"appearanceHelpTitle": "Ajuda com a aparência",
 			"promptHelpTitle": "Ajuda com o prompt",
 			"enhanceDetails": "Aprimorar detalhes",
@@ -2861,8 +2858,6 @@
 			"nothingWorn": "Sem roupa",
 			"underwear": "Roupa íntima",
 			"exactPrompt": "Prompt exato",
-			"sizeGuide": "Guia de tamanho",
-			"geometrySection": "Tamanho e câmera do personagem",
 			"bodySize": "Tamanho do corpo",
 			"bodySizeHelp": "Área de desenho original usada pelo modelo, em pixels. Não garante que essa seja a altura da parte visível e opaca do corpo. Este modelo aceita de {min} a {max} pixels em incrementos de {step} px. O quadro dá espaço para movimento e equipamentos.",
 			"bodyPresets": "Tamanhos predefinidos do corpo",
@@ -2877,7 +2872,6 @@
 				"high": "Vista de cima alta",
 				"side": "Lateral"
 			},
-			"directionsSection": "Direções do personagem",
 			"directionsHelp": "Escolha as vistas que você quer manter e animar. O V3 cria primeiro as oito vistas originais. Os botões de espelhar invertem a vista correspondente do outro lado. Um botão azul indica uma vista derivada, na qual as mãos trocam de lado (uma espada da Mão principal aparece na mão esquerda). Personagens com 8 direções únicas mantêm cada mão. Desative o espelhamento para usar a arte original dessa vista. Para ficar com uma única direção, escolha Rolagem lateral · 2 direções e desative O (oeste).",
 			"directionPresets": "Conjuntos predefinidos de direções",
 			"facingAngle": {
@@ -2901,7 +2895,6 @@
 				"failedApi": "O PixelLab não conseguiu aprimorar este texto. Seu texto foi mantido.",
 				"failed": "Não foi possível aprimorar o texto. Seu texto foi mantido."
 			},
-			"sizeGuideReference": "Guia de tamanhos e referência",
 			"reference": {
 				"frontFacing": "Use um sprite de frente.",
 				"characterSprite": "Sprite do personagem",
@@ -2927,7 +2920,7 @@
 			"progressLabel": "Geração atual de personagem",
 			"standingFrame": "{name} em pé na direção {direction}",
 			"declined": "O PixelLab recusou esta descrição. Tente outras palavras.",
-			"time": "Tempo estimado: cerca de {minutes} minutos, mais o tempo na fila do PixelLab. Uma fila cheia e as verificações de qualidade podem demorar bem mais. Você pode ocultar este painel e continuar trabalhando. Depois de recarregar a página, confira a Atividade se alguma solicitação precisar de atenção.",
+			"time": "Tempo estimado: cerca de {minutes} minutos, mais o tempo na fila do PixelLab. Uma fila cheia e as verificações de qualidade podem demorar bem mais. Você pode sair desta tela e continuar trabalhando. Depois de recarregar a página, confira a Atividade se alguma solicitação precisar de atenção.",
 			"feature": "Geração de personagem",
 			"saved": "Salvo neste dispositivo.",
 			"startDressing": "Começar a vestir",
@@ -3503,6 +3496,16 @@
 		"loops": "Repete",
 		"playsOnce": "Toca uma vez",
 		"fromSource": "A partir de {source}",
+		"gameView": "Visão do jogo",
+		"body": "Corpo",
+		"hardToChange": "Difícil de mudar depois:",
+		"lockNotice": "Direções e câmera não podem ser alteradas após a criação. Outro tamanho exige uma cópia paga.",
+		"facingsEdited": "Direções editadas",
+		"drawing": "Desenhando {name}",
+		"autoFrame": "Quadro automático",
+		"randomSeed": "Seed aleatória",
+		"characterTime": "Cerca de {minutes} min. Continua se você sair.",
+		"characterShortcut": "Ctrl+Enter ou Cmd+Enter para criar o personagem.",
 		"blockers": {
 			"describe": "Descreva a alteração primeiro",
 			"describeItem": "Descreva o item primeiro",
@@ -3529,10 +3532,7 @@
 	},
 	"sizePreview": {
 		"label": "Guia de tamanho: área do corpo de {body} pixels dentro de um quadro de {frame} pixels",
-		"body": "Corpo {measure}",
-		"frame": "Quadro {measure}",
-		"bodyMeasure": "{size} px",
-		"frameMeasure": "{size} × {size} px"
+		"bodyMeasure": "{size} px"
 	},
 	"toast": {
 		"dismiss": "Dispensar notificação"

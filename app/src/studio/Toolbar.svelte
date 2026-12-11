@@ -99,14 +99,18 @@
 	const CREATION_TITLES = {
 		state: 'moves.addState',
 		item: 'newItem.title',
-		move: 'moves.add'
+		move: 'moves.add',
+		character: 'create.sheet.title'
 	} as const satisfies Record<CreationFlow, WhisperKey>;
 	const creationFlow = $derived(experience.creation?.flow ?? 'state');
-	// Back names where it returns: the move's View and edit window it was opened from, else the character's Studio.
+	// Back names where it returns: the move's View and edit window it was opened from, Characters for New character
+	// opened there, else the character's Studio.
 	const creationReturn = $derived(
 		experience.creation?.returnTo === 'clip'
 			? displayMove(ui.clip, m?.rig.animations ?? [])
-			: characterName()
+			: creationFlow === 'character' && experience.creation?.returnTo !== 'studio'
+				? t('common.characters')
+				: characterName()
 	);
 	const name = $derived(characterName());
 	const prompt = $derived(m?.items.find((it) => it.id === m.rig.baseItem)?.prompt ?? '');
@@ -335,7 +339,10 @@
 							})
 						: t(CREATION_TITLES[creationFlow])}
 				</h1>
-				<span class="creation-caption">{t('creation.forCharacter', { name })}</span>
+				<!-- A new character has no one to be for yet. -->
+				{#if creationFlow !== 'character'}<span class="creation-caption"
+						>{t('creation.forCharacter', { name })}</span
+					>{/if}
 			</div>
 		{:else if experience.screen === 'studio'}<button
 				class="bu-action header-back"
@@ -468,7 +475,7 @@
 	</div>
 </header>
 <SharePopover />
-{#if ui.sheet !== 'create'}<MoreMenu />{/if}
+<MoreMenu />
 
 <div
 	id="project-menu"

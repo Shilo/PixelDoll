@@ -353,7 +353,6 @@ export type SheetId =
 	| null
 	| 'inspect'
 	| 'connect'
-	| 'create'
 	| 'importItems'
 	| 'finishLook'
 	| 'export'
@@ -392,20 +391,9 @@ const sizeNow = (): Size => {
 
 let panel = $state<SheetId>(null);
 let imageEditorIntent = $state.raw<UnifiedEditorIntent>();
+/** The creation attempt New character shows (its progress, recovery or result), else ''. Sheets opened over the screen
+ *  (Connect, Activity, More) keep it; leaving the screen ends it (endCreatePresentation). */
 export const createPresentation = $state({ id: '' });
-/** A sheet opened over New character (from More, Connect, Activity...) steps Back to it; its X leaves both. The
- *  creator keeps its draft in formDrafts and the attempt it was presenting. */
-let creatorReturn = $state<{ attempt: string } | null>(null);
-export const canReturnToCreator = () => !!creatorReturn && panel !== 'create';
-// Effect teardowns read state from before the change that removed them, so New character's own cleanup checks this
-// plain copy instead.
-let leftCreatorForSheet = false;
-export const leavingCreatorForSheet = () => leftCreatorForSheet;
-export function returnToCreator() {
-	const attempt = creatorReturn?.attempt ?? '';
-	ui.sheet = 'create';
-	if (attempt && creates.some((run) => run.id === attempt)) createPresentation.id = attempt;
-}
 export const ui = $state({
 	size: sizeNow(),
 	dpr: devicePixelRatio || 1,
@@ -443,22 +431,9 @@ export const ui = $state({
 		if (
 			afterTakeOver &&
 			((handoffPanel && handoffPanel === panel && next !== panel) ||
-				((panel === 'create' || panel === 'moveReview' || panel === 'itemGeneration') &&
-					next !== 'activity'))
+				((panel === 'moveReview' || panel === 'itemGeneration') && next !== 'activity'))
 		)
 			cancelWaitingForTab();
-		const id = createPresentation.id,
-			remembered = !next ? creatorReturn?.attempt : '';
-		if (panel === 'create' && next && next !== 'create') creatorReturn = { attempt: id };
-		else if (!next || next === 'create') creatorReturn = null;
-		leftCreatorForSheet = !!creatorReturn;
-		createPresentation.id = '';
-		// A finished attempt leaves with its screen, unless a sheet over New character can still step back to it.
-		for (const gone of new Set([id, remembered]))
-			if (gone && creatorReturn?.attempt !== gone) {
-				const attempt = creates.find((run) => run.id === gone);
-				if (attempt?.projectId) removeCreate(attempt);
-			}
 		panel = next;
 	},
 	renameTarget: null as ({ projectId: string } & RenameOf) | null,
@@ -921,9 +896,7 @@ export function connected() {
 	}
 	const f = afterConnect;
 	clearPendingConnection();
-	// Connected from New character's More: back to it, as its Back would.
-	if (canReturnToCreator()) returnToCreator();
-	else ui.sheet = null;
+	ui.sheet = null;
 	if (f && !reportEditRecovery() && allowsTier(f.minimumTier)) f.run();
 }
 export const pendingConnectionMinimumTier = () => afterConnect?.minimumTier ?? null;
@@ -2741,13 +2714,14 @@ function savedWorkLoadBlocker(): LocalizedError | undefined {
 export function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined | Error {
 	const load = savedWorkLoadBlocker();
 	if (load) return load;
-	// Standalone About has no editable form. Export and a suspended creator still own their work.
+	// Standalone About has no editable form. Export and a creation screen, even behind Settings, still own their work.
 	if (
+		experience.screen === 'creation' ||
 		ui.sheetBusy ||
 		ui.imageEditorIntent ||
 		ui.settingsOverlay ||
 		ui.releaseOverlay ||
-		(ui.sheet && !(allowAbout?.() && ui.sheet === 'settings' && !canReturnToCreator()))
+		(ui.sheet && !(allowAbout?.() && ui.sheet === 'settings'))
 	)
 		return new LocalizedError(
 			'Finish and close the open panel before updating.',
@@ -5340,10 +5314,19 @@ export function openNewState(move = '', returnTo: 'clip' | null = null) {
 	ui.sheet = null;
 	openCreation('state', doc.id, returnTo);
 }
+/** Opens New character, the creation screen on Characters' stage, over Characters or the Studio it was opened from (its
+ *  Back returns there). Every sheet closes for it; an open New character stays as it is. */
+export function openNewCharacter() {
+	ui.sheet = null;
+	if (experience.screen === 'creation' && experience.creation?.flow === 'character') return;
+	if (experience.screen === 'creation') closeCreation();
+	openCreation('character', '', experience.screen === 'studio' ? 'studio' : null);
+}
 /** Back, Escape and browser Back from a creation screen: its input stays in formDrafts, and the window it was opened
- *  from opens again. */
+ *  from opens again. A click New character left waiting for another tab's jobs is canceled, as closing its sheet did. */
 export function leaveCreation() {
-	if (handoffCreation) cancelWaitingForTab();
+	if (handoffCreation || (experience.creation?.flow === 'character' && afterTakeOver))
+		cancelWaitingForTab();
 	if (closeCreation()?.returnTo === 'clip' && ui.clip) {
 		ui.returnTo = 'clip';
 		ui.sheet = 'clip';
@@ -7566,8 +7549,20 @@ function addCreate(id: string, spec: CreateSpec) {
 }
 export function reviewFailedCreate(id: string) {
 	if (!creates.some((run) => run.id === id && run.error && !run.running)) return;
-	ui.sheet = 'create';
+	presentCreate(id);
+}
+/** Shows an attempt on New character. One it replaces leaves as it would on exit (a finished one is saved and goes). */
+function presentCreate(id: string) {
+	openNewCharacter();
+	if (createPresentation.id !== id) endCreatePresentation();
 	createPresentation.id = id;
+}
+/** New character's screen closed by any route: it stops presenting its attempt, which keeps running and shows on the
+ *  Characters list, and a finished one leaves with it (its character is saved). */
+export function endCreatePresentation() {
+	const run = creates.find((attempt) => attempt.id === createPresentation.id);
+	createPresentation.id = '';
+	if (run?.projectId) removeCreate(run);
 }
 const canDriveCreate = () => !hmrReloading && queue.role !== 'follower';
 export async function startCreate(
@@ -7593,10 +7588,7 @@ export async function startCreate(
 	const id = attemptId ?? spec.projectId;
 	const run = creates.find((attempt) => attempt.id === id) ?? addCreate(id, spec);
 	if (run.running || run.projectId) return;
-	if (present) {
-		ui.sheet = 'create';
-		createPresentation.id = run.id;
-	}
+	if (present) presentCreate(run.id);
 	run.running = true;
 	const key = createDraftKey(run.id);
 	let active = true;
@@ -7640,8 +7632,8 @@ export async function startCreate(
 						tone: 'danger'
 					}
 				);
-		// A result also waits behind a sheet opened over New character, which steps back to it.
-		if (createPresentation.id === run.id || creatorReturn?.attempt === run.id) run.projectId = id;
+		// Only the attempt New character still shows waits there as Ready; others are in the Characters list already.
+		if (createPresentation.id === run.id) run.projectId = id;
 		else removeCreate(run);
 		if (present) playAudioCue('success');
 	} catch (e) {
@@ -7658,7 +7650,7 @@ export async function startCreate(
 				if (present && !(e instanceof LoadError) && !isGenerationCancellation(e))
 					playAudioCue('failure');
 			}
-			if (current() && (ui.sheet !== 'create' || createPresentation.id !== run.id))
+			if (current() && createPresentation.id !== run.id)
 				toast(message('state.createFailedOpen', { name: spec.name }), {
 					tone: 'danger',
 					report: false,

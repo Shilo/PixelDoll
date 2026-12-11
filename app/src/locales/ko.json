@@ -2754,9 +2754,6 @@
 			"enhance": "개선",
 			"enhancing": "개선 중…",
 			"undoTitle": "이전 프롬프트 복원",
-			"appearanceSection": "캐릭터 외형",
-			"promptEditor": "프롬프트 편집기",
-			"appearanceTab": "외형",
 			"appearanceHelpTitle": "외형 도움말",
 			"promptHelpTitle": "프롬프트 도움말",
 			"enhanceDetails": "세부 정보 개선",
@@ -2779,8 +2776,6 @@
 			"nothingWorn": "아무것도 입지 않음",
 			"underwear": "속옷",
 			"exactPrompt": "정확한 프롬프트",
-			"sizeGuide": "크기 가이드",
-			"geometrySection": "캐릭터 크기와 카메라",
 			"bodySize": "몸체 크기",
 			"bodySizeHelp": "모델이 그리는 원본 캔버스 크기(픽셀)이며, 불투명한 몸 높이를 보장하지는 않아요. 이 모델은 {step}px 단위로 {min}–{max}픽셀을 지원해요. 프레임은 움직임과 장비를 위한 여백을 더해요.",
 			"bodyPresets": "몸체 크기 프리셋",
@@ -2795,7 +2790,6 @@
 				"high": "높은 탑다운",
 				"side": "측면"
 			},
-			"directionsSection": "캐릭터 방향",
 			"directionsHelp": "유지하고 애니메이션할 뷰를 선택하세요. V3는 먼저 여덟 개 원본 뷰를 모두 만들어요. 연결된 대칭 버튼은 가로 파트너를 대칭 복사하고, 파란 대칭 버튼은 파생 뷰를 표시하므로 그곳에서는 손이 바뀌어요(주 손 검은 왼손에 나타나요). 독립 8로 만든 캐릭터는 각 손을 유지해요. 끄면 해당 뷰의 원본 아트워크를 사용해요. 한 방향만 쓰려면 사이드 스크롤러 2를 선택하고 W를 끄세요.",
 			"directionPresets": "방향 프리셋",
 			"facingAngle": {
@@ -2819,7 +2813,6 @@
 				"failedApi": "PixelLab이 이 텍스트를 개선하지 못했어요. 입력한 텍스트는 유지됐어요.",
 				"failed": "개선에 실패했어요. 입력한 텍스트는 유지됐어요."
 			},
-			"sizeGuideReference": "크기 안내 및 참고 이미지",
 			"reference": {
 				"frontFacing": "정면을 향한 스프라이트를 사용하세요.",
 				"characterSprite": "캐릭터 스프라이트",
@@ -2844,7 +2837,7 @@
 			"progressLabel": "현재 캐릭터 생성",
 			"standingFrame": "{name}, {direction} 방향 서 있는 모습",
 			"declined": "PixelLab이 이 설명을 거부했어요. 다른 표현을 사용해 보세요.",
-			"time": "예상 시간: 약 {minutes}분에 PixelLab 대기열 시간이 더해져요. 대기열이 붐비거나 품질 검사가 오래 걸리면 훨씬 더 걸릴 수 있어요. 이 시트를 숨기고 계속 작업할 수 있어요. 다시 불러온 후 요청 확인이 필요하면 활동을 보세요.",
+			"time": "예상 시간: 약 {minutes}분에 PixelLab 대기열 시간이 더해져요. 대기열이 붐비거나 품질 검사가 오래 걸리면 훨씬 더 걸릴 수 있어요. 이 화면을 나가도 계속 작업할 수 있어요. 다시 불러온 후 요청 확인이 필요하면 활동을 보세요.",
 			"feature": "캐릭터 생성",
 			"saved": "이 기기에 저장됐어요.",
 			"startDressing": "꾸미기 시작",
@@ -3409,6 +3402,16 @@
 		"loops": "반복함",
 		"playsOnce": "한 번 재생",
 		"fromSource": "시작: {source}",
+		"gameView": "게임 화면",
+		"body": "몸체",
+		"hardToChange": "나중에 바꾸기 어려움:",
+		"lockNotice": "방향과 카메라는 만든 뒤에 바꿀 수 없어요. 다른 크기는 유료 복사본이 필요해요.",
+		"facingsEdited": "방향 편집됨",
+		"drawing": "{name} 그리는 중",
+		"autoFrame": "자동 프레임",
+		"randomSeed": "무작위 시드",
+		"characterTime": "약 {minutes}분. 나가도 계속 진행돼요.",
+		"characterShortcut": "Ctrl+Enter 또는 Cmd+Enter로 캐릭터를 만들어요.",
 		"blockers": {
 			"describe": "먼저 변경 내용을 설명하세요",
 			"describeItem": "먼저 아이템을 설명하세요",
@@ -3435,10 +3438,7 @@
 	},
 	"sizePreview": {
 		"label": "크기 가이드: {frame}픽셀 프레임 안의 {body}픽셀 몸체 캔버스",
-		"body": "몸체 {measure}",
-		"frame": "프레임 {measure}",
-		"bodyMeasure": "{size}px",
-		"frameMeasure": "{size} × {size}px"
+		"bodyMeasure": "{size}px"
 	},
 	"toast": {
 		"dismiss": "알림 닫기"

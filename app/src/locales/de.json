@@ -2828,9 +2828,6 @@
 			"enhance": "Verbessern",
 			"enhancing": "Wird verbessert…",
 			"undoTitle": "Vorherigen Prompt wiederherstellen",
-			"appearanceSection": "Aussehen der Figur",
-			"promptEditor": "Prompt-Editor",
-			"appearanceTab": "Aussehen",
 			"appearanceHelpTitle": "Hilfe zum Aussehen",
 			"promptHelpTitle": "Hilfe zum Prompt",
 			"enhanceDetails": "Details verbessern",
@@ -2853,8 +2850,6 @@
 			"nothingWorn": "Keine Kleidung",
 			"underwear": "Unterwäsche",
 			"exactPrompt": "Exakter Prompt",
-			"sizeGuide": "Größenübersicht",
-			"geometrySection": "Figurengröße und Perspektive",
 			"bodySize": "Grundkörpergröße",
 			"bodySizeHelp": "Größe der Zeichenfläche für das Modell in Pixeln, nicht die garantierte Höhe der sichtbaren Figur. Dieses Modell akzeptiert {min}–{max} Pixel in Schritten von {step} px. Der Frame schafft Platz für Bewegung und Ausrüstung.",
 			"bodyPresets": "Vorgaben für die Grundkörpergröße",
@@ -2869,7 +2864,6 @@
 				"high": "Steile Draufsicht",
 				"side": "Seitenansicht"
 			},
-			"directionsSection": "Blickrichtungen der Figur",
 			"directionsHelp": "Wähle die Ansichten, die du behalten und animieren möchtest. V3 erstellt zunächst alle acht Originalansichten. Die zugehörigen Spiegelschaltflächen spiegeln die waagerecht gegenüberliegende Ansicht. Eine blaue Schaltfläche markiert eine abgeleitete Ansicht: Dort tauschen die Hände die Seiten (ein Schwert in der Haupthand erscheint links). Mit „8 eigene Ansichten“ erstellte Figuren behalten ihre Handzuordnung. Wenn du die Spiegelung ausschaltest, wird die Originalgrafik der Ansicht verwendet. Für nur eine Blickrichtung wähle „Seitenansicht · 2“ und schalte W aus.",
 			"directionPresets": "Vorgaben für Blickrichtungen",
 			"facingAngle": {
@@ -2893,7 +2887,6 @@
 				"failedApi": "PixelLab konnte diesen Text nicht verbessern. Dein Text bleibt erhalten.",
 				"failed": "Der Text konnte nicht verbessert werden. Dein Text bleibt erhalten."
 			},
-			"sizeGuideReference": "Größenhilfe und Referenzbild",
 			"reference": {
 				"frontFacing": "Nutze ein Sprite in Vorderansicht.",
 				"characterSprite": "Figuren-Sprite",
@@ -2919,7 +2912,7 @@
 			"progressLabel": "Laufende Figurengenerierung",
 			"standingFrame": "{name} in Standpose, Blickrichtung: {direction}",
 			"declined": "PixelLab hat diese Beschreibung abgelehnt. Verwende andere Worte.",
-			"time": "Geschätzte Dauer: ca. {minutes} Minuten plus Wartezeit bei PixelLab. Hohe Auslastung und Qualitätsprüfungen können deutlich länger dauern. Du kannst diesen Dialog ausblenden und weiterarbeiten. Prüfe nach dem Neuladen unter „Aktivität“, ob eine Anfrage deine Aufmerksamkeit braucht.",
+			"time": "Geschätzte Dauer: ca. {minutes} Minuten plus Wartezeit bei PixelLab. Hohe Auslastung und Qualitätsprüfungen können deutlich länger dauern. Du kannst diesen Bildschirm verlassen und weiterarbeiten. Prüfe nach dem Neuladen unter „Aktivität“, ob eine Anfrage deine Aufmerksamkeit braucht.",
 			"feature": "Figurengenerierung",
 			"saved": "Auf diesem Gerät gespeichert.",
 			"startDressing": "Figur ausstatten",
@@ -3495,6 +3488,16 @@
 		"loops": "Wiederholt sich",
 		"playsOnce": "Läuft einmal",
 		"fromSource": "Ab {source}",
+		"gameView": "Spielansicht",
+		"body": "Körper",
+		"hardToChange": "Später schwer zu ändern:",
+		"lockNotice": "Blickrichtungen und Perspektive lassen sich nach dem Erstellen nicht ändern. Eine andere Größe braucht eine kostenpflichtige Kopie.",
+		"facingsEdited": "Blickrichtungen bearbeitet",
+		"drawing": "{name} wird gezeichnet",
+		"autoFrame": "Frame automatisch",
+		"randomSeed": "Zufälliger Seed",
+		"characterTime": "Etwa {minutes} Min. Läuft weiter, wenn du gehst.",
+		"characterShortcut": "Strg+Enter oder Cmd+Enter erstellt die Figur.",
 		"blockers": {
 			"describe": "Beschreibe zuerst die Änderung",
 			"describeItem": "Beschreibe zuerst den Gegenstand",
@@ -3521,10 +3524,7 @@
 	},
 	"sizePreview": {
 		"label": "Größenübersicht: {body} px große Grundkörper-Zeichenfläche in einem {frame} px großen Frame",
-		"body": "Grundkörper: {measure}",
-		"frame": "Frame: {measure}",
-		"bodyMeasure": "{size} px",
-		"frameMeasure": "{size} × {size} px"
+		"bodyMeasure": "{size} px"
 	},
 	"toast": {
 		"dismiss": "Benachrichtigung schließen"

@@ -5,11 +5,29 @@ import type { MountLegMode } from './mountLegs.ts';
 import { readMountPreferences } from './mountStorage.ts';
 import { livePreferences } from './liveSettings.ts';
 import { layout, type Screen } from './geometry.ts';
+import { holdScreenOpener } from './focus.ts';
 import type { DirectionName } from '../../lib/rig/rig.ts';
+import type { Img } from '../../lib/image/png.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
-/** The creation flows shown as a creation screen in the Studio's shell. */
-export type CreationFlow = 'state' | 'item' | 'move';
+/** The creation flows shown as a creation screen: New state, New item and New move in the Studio's shell, New character in
+ *  Characters'. */
+export type CreationFlow = 'state' | 'item' | 'move' | 'character';
+/** What New character stands on its stage while it is made: the body's size and facings, or the reference image. */
+export interface UnbornSubject {
+	/** Body size in px (the source canvas the model draws into). */
+	body: number;
+	frame: number;
+	/** The kept facings; a mirrored one is drawn from its partner. */
+	facings: { id: DirectionName; mirrored: boolean }[];
+	/** A side camera's one horizontal facing and its angle, drawn in profile. */
+	side?: { direction: 'east' | 'west'; angle: number; label: string };
+	reference?: { url: string; width: number; height: number };
+	/** Once Ready, the made character's standing south frame, shown in place of the mannequin. */
+	made?: Img;
+	/** The typed name, else '' (the nameplate then says New character). */
+	name: string;
+}
 /** A stage frozen on one frame of a clip and one facing, shown instead of the Studio's playback (ui.anim, ui.dir, ui.frame,
  *  ui.playing), which it never writes. */
 export interface FrozenFrame {
@@ -22,14 +40,19 @@ const saved = readMountPreferences();
 const liveSaved = livePreferences.read();
 export const experience = $state({
 	screen: 'characters' as Screen,
-	/** The open creation screen: its flow, its character, the window its Back returns to and, for New move, the saved
-	 *  move it redraws. */
+	/** The open creation screen: its flow, its character ('' for New character, which has none yet), what its Back returns
+	 *  to (a move's View and edit window; for New character the Studio it was opened from, else Characters) and, for New
+	 *  move, the saved move it redraws. */
 	creation: null as {
 		flow: CreationFlow;
 		projectId: string;
-		returnTo: 'clip' | null;
+		returnTo: 'clip' | 'studio' | null;
 		redraw?: string;
 	} | null,
+	/** New character's subject, drawn on Characters' stage while the screen is open. */
+	unborn: null as UnbornSubject | null,
+	/** The visible viewport's height on a creation screen (a phone keyboard shortens it), else 0. */
+	visibleHeight: 0,
 	/** A creation screen's presentation override: the stage reads it before the Studio's playback state. */
 	frozen: null as FrozenFrame | null,
 	/** New item's slot, marked with corner brackets on every figure of the stage (creation/slotBracket.ts). */
@@ -88,25 +111,32 @@ export function characters() {
 	closeCreation();
 	experience.screen = 'characters';
 }
-/** Shows a creation screen in the Studio's shell, on Preview's stage. */
+/** Shows a creation screen: in the Studio's shell on Preview's stage, or New character on Characters' stage. */
 export function openCreation(
 	flow: CreationFlow,
 	projectId: string,
-	returnTo: 'clip' | null = null,
+	returnTo: 'clip' | 'studio' | null = null,
 	redraw = ''
 ) {
+	if (experience.screen !== 'creation') holdScreenOpener();
 	experience.creation = { flow, projectId, returnTo, ...(redraw ? { redraw } : {}) };
 	experience.screen = 'creation';
-	// Creation screens stand on Preview's stage.
-	experience.mode = 'preview';
+	// The Studio's creation screens stand on Preview's stage.
+	if (flow !== 'character') experience.mode = 'preview';
 }
-/** Ends the creation screen (to the Studio, unless the caller moves elsewhere) and returns what it was. */
+/** New character is open: the creation screen hosted on Characters. */
+export const creatingCharacter = () =>
+	experience.screen === 'creation' && experience.creation?.flow === 'character';
+/** Ends the creation screen (to the screen it stands on, unless the caller moves elsewhere) and returns what it was. */
 export function closeCreation() {
 	const creation = experience.creation;
 	experience.creation = null;
 	experience.frozen = null;
 	experience.slotMark = null;
-	if (experience.screen === 'creation') experience.screen = 'studio';
+	experience.unborn = null;
+	if (experience.screen === 'creation')
+		experience.screen =
+			creation?.flow === 'character' && creation.returnTo !== 'studio' ? 'characters' : 'studio';
 	return creation;
 }
 export function setMode(mode: WorldMode) {
@@ -133,14 +163,16 @@ export function experienceLayout(
 	showPlayback = true,
 	playbackExtra = 0
 ) {
+	const characters = creatingCharacter();
 	return layout(
 		width,
 		height,
 		experience.screen,
-		experience.mode === 'preview' ? experience.playbackHeight : 0,
+		experience.mode === 'preview' && !characters ? experience.playbackHeight : 0,
 		panelReserved,
 		panelSettings.side,
 		showPlayback,
-		playbackExtra
+		playbackExtra,
+		{ characters, visible: experience.visibleHeight }
 	);
 }

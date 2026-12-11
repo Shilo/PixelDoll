@@ -975,17 +975,14 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 	await create.focus();
 	await page.keyboard.press('Enter');
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'New character', exact: true });
-	const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+	const panel = page.getByRole('region', { name: 'New character', exact: true });
+	const name = panel.getByRole('textbox', { name: 'Name', exact: true });
 	await name.fill('Keyboard draft');
 	await page.keyboard.press('ArrowLeft');
 	await expect(name).toBeFocused();
-	// Leaving typed text asks first.
-	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	// Leaving keeps the typed draft for the next visit, without asking.
+	await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
+	await expect(panel).toHaveCount(0);
 	await expect(create).toBeFocused();
 	await expect(selection(page)).toBeVisible();
 	await page.locator('.customize-action').click();

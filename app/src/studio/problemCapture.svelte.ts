@@ -15,7 +15,6 @@ import { doc, frames, moving, store, ui, type SheetId } from './state.svelte.ts'
 const AREAS: Record<NonNullable<SheetId>, AreaName> = {
 	inspect: 'Inspect',
 	connect: 'Connect PixelLab',
-	create: 'New character',
 	importItems: 'Import items',
 	finishLook: 'Finish look',
 	export: 'Export',
@@ -65,7 +64,8 @@ export const screenArea = (): AreaName =>
 const CREATION_AREAS = {
 	state: 'New state',
 	item: 'New item',
-	move: 'New move'
+	move: 'New move',
+	character: 'New character'
 } as const satisfies Record<CreationFlow, AreaName>;
 export const areaOf = (sheet: SheetId): AreaName => (sheet ? AREAS[sheet] : screenArea());
 /** The area in front now: Settings can open over a sheet without replacing it. */

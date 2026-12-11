@@ -2754,9 +2754,6 @@
 			"enhance": "增强",
 			"enhancing": "正在增强…",
 			"undoTitle": "恢复之前的提示词",
-			"appearanceSection": "角色外观",
-			"promptEditor": "提示词编辑器",
-			"appearanceTab": "外观",
 			"appearanceHelpTitle": "外观帮助",
 			"promptHelpTitle": "提示词帮助",
 			"enhanceDetails": "增强详情",
@@ -2779,8 +2776,6 @@
 			"nothingWorn": "不穿任何衣物",
 			"underwear": "内衣",
 			"exactPrompt": "确切提示词",
-			"sizeGuide": "尺寸指南",
-			"geometrySection": "角色尺寸与相机",
 			"bodySize": "身体尺寸",
 			"bodySizeHelp": "模型绘制所用的源画布，以像素为单位，并不保证不透明身体的高度。此模型接受 {min}–{max} 像素，步长为 {step} px。帧会为动作和装备增加空间。",
 			"bodyPresets": "身体尺寸预设",
@@ -2795,7 +2790,6 @@
 				"high": "高俯视",
 				"side": "侧视"
 			},
-			"directionsSection": "角色朝向",
 			"directionsHelp": "选择要保留和制作动画的视图。V3 首先创建全部八个原始视图。附带的镜像按钮会镜像水平配对的视图；蓝色镜像按钮标记派生视图，因此手会在那里互换（主手剑会出现在左手中）。使用独立 8 向创建的角色会保留每只手。关闭它会使用该视图的原始图像。若只需要一个朝向，请选择“横版 2 向”并关闭“西”。",
 			"directionPresets": "朝向预设",
 			"facingAngle": {
@@ -2819,7 +2813,6 @@
 				"failedApi": "PixelLab 无法增强此文本。你的文本已保留。",
 				"failed": "增强失败。你的文本已保留。"
 			},
-			"sizeGuideReference": "尺寸指南和参考图",
 			"reference": {
 				"frontFacing": "使用正面朝向的精灵图。",
 				"characterSprite": "角色精灵图",
@@ -2844,7 +2837,7 @@
 			"progressLabel": "当前角色生成",
 			"standingFrame": "{name}站立，朝向{direction}",
 			"declined": "PixelLab 拒绝了此描述。请尝试不同的措辞。",
-			"time": "预计时间：约 {minutes} 分钟，另加 PixelLab 排队时间。繁忙队列和质量检查可能耗时更长。你可以隐藏此面板并继续工作。重新加载后，如果有请求需要处理，请查看“活动”。",
+			"time": "预计时间：约 {minutes} 分钟，另加 PixelLab 排队时间。繁忙队列和质量检查可能耗时更长。你可以离开此页面并继续工作。重新加载后，如果有请求需要处理，请查看“活动”。",
 			"feature": "角色生成",
 			"saved": "已保存到此设备。",
 			"startDressing": "开始换装",
@@ -3409,6 +3402,16 @@
 		"loops": "循环播放",
 		"playsOnce": "播放一次",
 		"fromSource": "起始：{source}",
+		"gameView": "游戏视角",
+		"body": "身体",
+		"hardToChange": "以后难以更改：",
+		"lockNotice": "创建后无法更改朝向和相机。改用其他尺寸需要付费复制。",
+		"facingsEdited": "已编辑朝向",
+		"drawing": "正在绘制 {name}",
+		"autoFrame": "自动帧",
+		"randomSeed": "随机种子",
+		"characterTime": "约 {minutes} 分钟。离开后仍会继续。",
+		"characterShortcut": "按 Ctrl+Enter 或 Cmd+Enter 创建角色。",
 		"blockers": {
 			"describe": "请先描述更改",
 			"describeItem": "请先描述装备",
@@ -3435,10 +3438,7 @@
 	},
 	"sizePreview": {
 		"label": "尺寸指南：{frame} 像素帧内的 {body} 像素身体画布",
-		"body": "身体 {measure}",
-		"frame": "帧 {measure}",
-		"bodyMeasure": "{size} px",
-		"frameMeasure": "{size} × {size} px"
+		"bodyMeasure": "{size} px"
 	},
 	"toast": {
 		"dismiss": "关闭通知"

@@ -3,8 +3,16 @@
 // Approved in docs/design/2026-11-11-ui-refinement/ui-lab-5.html (its geo()).
 
 import type { PanelSide } from './panelSettings.svelte.ts';
-/** A creation screen (New state) is the Studio's shell with a creation panel in place of the customization panel. */
+/** A creation screen is the Studio's shell (New state, New item, New move) or Characters' (New character) with a creation
+ *  panel in place of the host's own panel. */
 export type Screen = 'characters' | 'studio' | 'creation';
+/** How a creation screen is placed beyond the Studio's rules. */
+export interface CreationPlacement {
+	/** Hosted on Characters (New character): a side panel keeps Characters' feet line and panel box. */
+	characters?: boolean;
+	/** The visible viewport's height, which a phone keyboard can make shorter than the window; 0 reads as the window's. */
+	visible?: number;
+}
 export interface Box {
 	l: number;
 	r: number;
@@ -111,8 +119,13 @@ export function layout(
 	panelSide: PanelSide = 'right',
 	showPlayback = true,
 	/** Width of optional playback buttons beyond the usual set (PLAYBACK_BUTTON each). */
-	playbackExtra = 0
+	playbackExtra = 0,
+	placement: CreationPlacement = {}
 ): Layout {
+	// A creation screen lays out in what a phone keyboard leaves visible, so its panel, stage and toasts stay above it.
+	if (screen === 'creation' && placement.visible && placement.visible < h)
+		h = Math.round(placement.visible);
+	if (screen === 'creation' && placement.characters) return charactersCreation(w, h);
 	const playbackHeight = !showPlayback
 		? 0
 		: screen !== 'characters'
@@ -213,6 +226,20 @@ export function layout(
 		)
 	};
 	return creation && sheet ? creationSheet(placed) : placed;
+}
+
+/**
+ * New character on Characters. On a side panel it is Characters' own layout, so the feet line and the panel box do not
+ * move on entry (the panel stays on Characters' side until Characters honors the saved one). On a sheet layout, or with
+ * the stage hidden, it takes the same taller creation sheet as every other creation screen, with the hero just above it:
+ * the documented exception to the fixed feet line, since Characters' phone layout puts its list on the world, not in a
+ * sheet.
+ */
+function charactersCreation(w: number, h: number): Layout {
+	const shared = layout(w, h, 'creation');
+	if (shared.sheet || shared.panelOnly) return shared;
+	// Beside a short rail, toasts start under the panel's index row, as on every creation screen.
+	return { ...layout(w, h, 'characters'), screen: 'creation', toastTop: shared.toastTop };
 }
 
 /**
