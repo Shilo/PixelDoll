@@ -22,7 +22,9 @@
 		section,
 		footer,
 		gate,
-		focus
+		focus,
+		compact = false,
+		current = $bindable('')
 	}: {
 		sections: readonly CreationSection[];
 		section: Snippet<[string]>;
@@ -31,8 +33,25 @@
 		gate?: Snippet;
 		/** Only this section and the footer show, for typing on a short panel; the rest stay mounted, hidden. */
 		focus?: string;
+		compact?: boolean;
+		/** The section currently visible in the panel. */
+		current?: string;
 	} = $props();
 	let page = $state<HTMLElement>();
+	let focusedField = $state<HTMLTextAreaElement>();
+	let indexPointer = $state<number | null>(null);
+	const typing = $derived(compact && (!!focusedField || indexPointer !== null));
+
+	function holdIndex(event: PointerEvent) {
+		if (typing && event.isPrimary) indexPointer = event.pointerId;
+	}
+	function releaseIndex(event: PointerEvent) {
+		if (event.pointerId !== indexPointer) return;
+		// Blur can happen on pointer down. Keep the target under the pointer until its click lands.
+		requestAnimationFrame(() => {
+			if (event.pointerId === indexPointer) indexPointer = null;
+		});
+	}
 	/** Where Back returns focus: the opener, the menu button for an item of a closed menu, or the same control drawn anew. */
 	const redrawn = (target: HTMLElement | null) => {
 		const opener = outsideClosedMenus(target);
@@ -43,10 +62,10 @@
 		);
 		return twins.find(visibleInViewport) ?? null;
 	};
-	let current = $state('');
 	let fadeEnd = $state(false);
 	// While a jump scrolls, the index already shows its target, rather than every section the scroll passes.
 	let jumping = '';
+	let jumpRequest = 0;
 	const heading = (id: string) => document.getElementById(`creation-${id}-title`);
 
 	function spy() {
@@ -63,12 +82,26 @@
 		);
 		current = sections[currentSection(tops, page.scrollTop, maxScroll)]?.id ?? '';
 	}
+	function revealField() {
+		if (!typing || !page || !focusedField) return;
+		const area = page.getBoundingClientRect();
+		const field = focusedField.getBoundingClientRect();
+		const start = field.top - area.top - 6;
+		const end = field.bottom - area.bottom + 6;
+		if (start < 0 || end > 0) page.scrollTop += Math.min(start, Math.max(0, end));
+	}
 	$effect(() => {
 		if (!page) return;
-		const observer = new ResizeObserver(spy);
+		const observer = new ResizeObserver((entries) => {
+			if (entries.some(({ target }) => target === page)) revealField();
+			spy();
+		});
 		observer.observe(page);
 		for (const child of page.children) observer.observe(child);
 		return () => observer.disconnect();
+	});
+	$effect(() => {
+		if (typing) revealField();
 	});
 
 	/** Scrolls a section to the top of the page and moves focus to `target` (else its heading, or a disclosure's row, which
@@ -76,20 +109,24 @@
 	export async function jump(id: string, target?: HTMLElement | null) {
 		const sectionNode = document.getElementById(`creation-${id}`);
 		const entry = sections.find((candidate) => candidate.id === id);
-		if (!page || !sectionNode || !entry) return;
+		const scroller = page;
+		if (!scroller || !sectionNode || !entry) return;
+		const request = ++jumpRequest;
 		current = jumping = id;
 		if (entry.disclosure && !entry.disclosure.open) {
 			entry.disclosure.ontoggle(true);
 			await tick();
+			if (page !== scroller || request !== jumpRequest) return;
 		}
 		const row = entry.disclosure ? document.getElementById(`creation-${id}-row`) : undefined;
 		(target ?? row ?? heading(id))?.focus({ preventScroll: true });
-		await scrollToTop(page, sectionNode);
+		await scrollToTop(scroller, sectionNode);
+		if (page !== scroller || request !== jumpRequest) return;
 		// A target low in a long section can still be below the page; scroll-padding keeps it clear of the sticky header.
 		target?.scrollIntoView({ block: 'nearest' });
 		jumping = '';
 		// A page too short to scroll keeps the pressed entry current.
-		if (page.scrollHeight - page.clientHeight > 2) spy();
+		if (scroller.scrollHeight - scroller.clientHeight > 2) spy();
 	}
 
 	// The panel opens with focus on its title, and Back returns it to what opened the screen. A panel that replaces another
@@ -123,16 +160,29 @@
 	});
 </script>
 
+<svelte:window
+	onpointerup={releaseIndex}
+	onpointercancel={releaseIndex}
+	onblur={() => (indexPointer = null)}
+/>
+
 {#if gate}
 	<div class="creation-page creation-gate">{@render gate()}</div>
 	{@render footer?.()}
 {:else}
-	{#if !focus}<SectionIndex {sections} {current} onjump={(id) => void jump(id)} />{/if}
+	{#if !focus && !typing}<SectionIndex {sections} {current} onjump={(id) => void jump(id)} />{/if}
 	<div
-		class="creation-page bu-edge-fade"
+		class={['creation-page bu-edge-fade', { typing }]}
 		style:--bu-fade-end={fadeEnd ? '24px' : '0px'}
 		bind:this={page}
 		onscroll={spy}
+		onpointerdowncapture={holdIndex}
+		onfocusin={(event) => {
+			if (event.target instanceof HTMLTextAreaElement) focusedField = event.target;
+		}}
+		onfocusout={(event) => {
+			if (event.target === focusedField) focusedField = undefined;
+		}}
 		{@attach stickyFade({ inside: 6, outside: 10 })}
 	>
 		{#each sections as entry, index (entry.id)}
@@ -193,6 +243,7 @@
 	.creation-page {
 		flex: 1;
 		min-height: 0;
+		container-type: inline-size;
 		overflow: auto;
 		overscroll-behavior: contain;
 		scroll-padding-top: 52px;
@@ -204,6 +255,9 @@
 		align-content: start;
 		gap: 12px;
 		padding-bottom: var(--panel-bottom);
+	}
+	.creation-page.typing {
+		scroll-padding-top: 6px;
 	}
 	.creation-gate:not(:last-child) {
 		padding-bottom: 8px;

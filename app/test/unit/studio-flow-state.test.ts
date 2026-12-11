@@ -271,6 +271,27 @@ test('the keyless Studio owner keeps a generation approval while Connect is open
 	s.clearPendingConnection();
 	expect(queue.canYieldToConnected()).toBe(true);
 });
+test('leaving creation cancels a paid click that is still waiting for another tab', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { queue } = await import('../../src/lib/pixellab/queue.ts');
+	s.startupResumed();
+	queue.role = 'follower';
+	try {
+		for (const open of [() => s.openNewItem('head'), () => s.openNewMove()]) {
+			open();
+			const approved = vi.fn();
+			s.withKey(approved);
+			expect(s.ui.waitingForTab).toBe(true);
+			s.leaveCreation();
+			expect(s.ui.waitingForTab).toBe(false);
+			expect(mocks.handoff).toHaveBeenLastCalledWith(false);
+			expect(approved).not.toHaveBeenCalled();
+		}
+	} finally {
+		s.cancelWaitingForTab();
+		queue.role = 'leader';
+	}
+});
 afterEach(() => vi.unstubAllGlobals());
 test('a review draft whose frames cannot be read says so and reads them again for free', async () => {
 	const state = await import('../../src/studio/state.svelte.ts');
@@ -2068,6 +2089,51 @@ describe('undo history', () => {
 	const itemIn = (record: any, id: string) =>
 		record.manifest.items.find((item: { id: string }) => item.id === id);
 
+	test('creation returns to the invoking play view and exits if another character opens', async () => {
+		const { s } = await opened('rig-a', 'rig-b');
+		const { customize, experience, setMode } =
+			await import('../../src/studio/experience/state.svelte.ts');
+		customize();
+		setMode('topdown');
+		s.openNewItem('head');
+		expect(experience.mode).toBe('preview');
+		await s.openProject('rig-a', { quiet: true });
+		expect(experience.creation?.projectId).toBe('rig-a');
+		s.leaveCreation();
+		expect(experience.mode).toBe('topdown');
+		s.openNewItem('head');
+		await s.openProject('rig-b');
+		expect(experience.creation).toBeNull();
+		expect(experience.screen).toBe('studio');
+		expect(s.doc.id).toBe('rig-b');
+	});
+
+	test('leaving New item cancels switching to the demo copy while it loads', async () => {
+		const { s } = await opened('fixture:s2', 'rig-b');
+		const { customize, experience } = await import('../../src/studio/experience/state.svelte.ts');
+		const { saveCopy } = await import('../../src/studio/create.ts');
+		vi.mocked(saveCopy).mockResolvedValue('rig-b');
+		customize();
+		s.openNewItem('head');
+		const screen = experience.creation;
+		const read = pending<void>();
+		const source = mocks.source.getMockImplementation()!;
+		mocks.source.mockImplementationOnce(async (id) => {
+			await read.promise;
+			return source(id);
+		});
+		const copy = s.copyDemo(() => experience.creation === screen);
+		try {
+			await vi.waitFor(() => expect(mocks.source.mock.calls.at(-1)?.[0]).toBe('rig-b'));
+			s.leaveCreation();
+		} finally {
+			read.resolve();
+			await copy;
+		}
+		expect(s.doc.id).toBe('fixture:s2');
+		expect(experience.screen).toBe('studio');
+	});
+
 	test('reopening the open character keeps its history, and each character keeps its own until it is deleted', async () => {
 		const { s } = await opened('rig-a', 'rig-b');
 		const listed = s.store.projects;
@@ -2980,6 +3046,109 @@ describe('move queue', () => {
 		await queued;
 		expect(records.has('studio-move')).toBe(false);
 		expect(s.moving).toMatchObject({ spec: walk, done: true, queued: [] });
+	});
+
+	test('New move acknowledges one approval once it is saved, before the generation completes', async () => {
+		storage();
+		const saved = pending<void>();
+		mocks.put.mockReturnValueOnce(saved.promise);
+		const result = pending<typeof done>();
+		mocks.move.mockReturnValueOnce(result.promise);
+		const s = await import('../../src/studio/state.svelte.ts');
+		const approved = { validate: () => true, accepted: vi.fn() };
+		const queued = s.queueMoves('project', [idle], undefined, approved);
+		try {
+			await vi.waitFor(() => expect(s.pendingMoves('project')).toHaveLength(1));
+			expect(approved.accepted).not.toHaveBeenCalled();
+			expect(mocks.move).not.toHaveBeenCalled();
+			await expect(
+				s.queueMoves('project', [{ ...idle, seed: 2 }], undefined, approved)
+			).resolves.toBe(false);
+			saved.resolve();
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+			expect(approved.accepted).toHaveBeenCalledOnce();
+		} finally {
+			saved.resolve();
+			result.resolve(done);
+			await queued;
+			await vi.waitFor(() => expect(s.moving.done).toBe(true));
+		}
+	});
+
+	test('two New move approvals during the first queue write run in order', async () => {
+		storage();
+		const saved = pending<void>();
+		mocks.put.mockReturnValueOnce(saved.promise);
+		const first = pending<typeof done>();
+		mocks.move.mockReturnValueOnce(first.promise).mockResolvedValueOnce(done);
+		const s = await import('../../src/studio/state.svelte.ts');
+		const approved = { validate: () => true, accepted: vi.fn() };
+		const initial = s.queueMoves('project', [idle], undefined, approved);
+		const next = s.queueMoves('project', [walk], undefined, approved);
+		try {
+			await vi.waitFor(() => expect(s.pendingMoves('project')).toHaveLength(2));
+			saved.resolve();
+			await Promise.all([initial, next]);
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+			expect(approved.accepted).toHaveBeenCalledTimes(2);
+			expect(s.pendingMoves('project').map(({ id }) => id)).toEqual(['idle', 'walk']);
+		} finally {
+			saved.resolve();
+			first.resolve(done);
+			await Promise.allSettled([initial, next]);
+			await vi.waitFor(() => expect(s.moving).toMatchObject({ spec: walk, done: true }));
+		}
+	});
+
+	test('New move keeps its draft when the approval changes or the queue write fails', async () => {
+		storage();
+		const s = await import('../../src/studio/state.svelte.ts');
+		const accepted = vi.fn();
+		await expect(
+			s.queueMoves('project', [idle], undefined, { validate: () => false, accepted })
+		).resolves.toBe(false);
+		expect(mocks.put).not.toHaveBeenCalled();
+		mocks.put.mockRejectedValueOnce(new Error('queue unavailable'));
+		await expect(
+			s.queueMoves('project', [idle], undefined, { validate: () => true, accepted })
+		).rejects.toThrow('queue unavailable');
+		expect(s.pendingMoves('project')).toEqual([]);
+		expect(mocks.move).not.toHaveBeenCalled();
+		expect(accepted).not.toHaveBeenCalled();
+	});
+
+	test('one successful New move write cannot save a second approval whose write fails', async () => {
+		const records = storage();
+		const heldWrite = pending<void>();
+		const write = mocks.put.getMockImplementation()!;
+		let writes = 0;
+		mocks.put.mockImplementation(async (...args) => {
+			if (++writes === 1) await heldWrite.promise;
+			if (writes === 3) throw new Error('write refused');
+			return write(...args);
+		});
+		const first = pending<typeof done>();
+		mocks.move.mockReturnValueOnce(first.promise).mockResolvedValueOnce(done);
+		const s = await import('../../src/studio/state.svelte.ts');
+		const approved = { validate: () => true, accepted: vi.fn() };
+		const rejected = { validate: () => true, accepted: vi.fn() };
+		const running = s.queueMoves('project', [idle]);
+		const queued = s.queueMoves('project', [walk], undefined, approved);
+		const refused = expect(
+			s.queueMoves('project', [{ ...walk, id: 'run' }], undefined, rejected)
+		).rejects.toThrow('write refused');
+		try {
+			await vi.waitFor(() => expect(s.pendingMoves('project')).toHaveLength(3));
+			heldWrite.resolve();
+			await Promise.all([queued, refused]);
+			expect(approved.accepted).toHaveBeenCalledOnce();
+			expect(rejected.accepted).not.toHaveBeenCalled();
+			expect(records.get('studio-move').queued).toEqual([{ projectId: 'project', spec: walk }]);
+		} finally {
+			heldWrite.resolve();
+			first.resolve(done);
+			await Promise.allSettled([running, queued, refused]);
+		}
 	});
 
 	test('a move added while one runs waits; a failure holds the queue across reload until it is dismissed', async () => {

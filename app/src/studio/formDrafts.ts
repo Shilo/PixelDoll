@@ -26,6 +26,7 @@ export const formDrafts: {
 		sourceGroup: string;
 		sourcePrompt: string;
 		sourceItem?: string;
+		referenceItemId?: string;
 		group: string;
 		slot: string;
 		prompt: string;
@@ -35,6 +36,7 @@ export const formDrafts: {
 		method?: import('../lib/items/items.ts').Method;
 		model?: StandingItemModel;
 		reference?: PickedReference;
+		referencePending?: boolean;
 		advanced: boolean;
 	};
 	character?: CharacterDraft;

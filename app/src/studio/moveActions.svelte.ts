@@ -35,6 +35,7 @@ import { clipNameId, sameClipName, withClipWriteLock } from './clipName.ts';
 import { stateAttempts } from './stateRecovery.ts';
 export { clipNameId as stateCaptureId } from './clipName.ts';
 import {
+	blockedByWork,
 	deletionBlocked,
 	duringCharacterEdit,
 	directionEditsBlocked,
@@ -113,6 +114,17 @@ export const pendingStateName = async (projectId: string, id: string) =>
 	(await pendingBodyMoveName(projectId, id)) ||
 	(stateClipBase(id) !== id && (await pendingBodyMoveName(projectId, stateClipBase(id))));
 
+const stateCaptureWorkBlocked = () =>
+	new LocalizedError(
+		'Wait for the character to load and resolve pending work before capturing a state.',
+		'stateCapture.blocked'
+	);
+
+export function captureStateBlocked(projectId: string): LocalizedError | '' {
+	const reason = directionEditsBlocked(projectId);
+	return blockedByWork(reason) ? stateCaptureWorkBlocked() : reason;
+}
+
 export function captureState(
 	projectId: string,
 	moveId: string,
@@ -141,11 +153,7 @@ async function captureStateUnlocked(
 				'The selected character changed.',
 				'moveRemoval.selectedCharacterChanged'
 			);
-		if (directionEditsBlocked(projectId))
-			throw new LocalizedError(
-				'Wait for the character to load and resolve pending work before capturing a state.',
-				'stateCapture.blocked'
-			);
+		if (directionEditsBlocked(projectId)) throw stateCaptureWorkBlocked();
 	};
 	const unavailable = () =>
 		new LocalizedError('This frame is missing saved views.', 'stateCapture.unavailable');

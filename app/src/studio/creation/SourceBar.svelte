@@ -5,6 +5,7 @@
 	import { tick } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
 	import type { Manifest } from '../../lib/store/manifest.ts';
+	import type { DirectionName } from '../../lib/rig/rig.ts';
 	import type { FrozenFrame } from '../experience/state.svelte.ts';
 	import FacingButtons from '../experience/FacingButtons.svelte';
 	import { displayMove } from '../displayMove.ts';
@@ -12,11 +13,13 @@
 	let {
 		manifest,
 		frozen,
+		directions,
 		cycle,
 		label
 	}: {
 		manifest: Manifest;
 		frozen: FrozenFrame;
+		directions: DirectionName[];
 		/** The stage is too narrow for a button per facing (geometry.ts cycleFacing). */
 		cycle: boolean;
 		/** The bar's name: what the frozen frame is to the flow (New state's Source, New item's Pose). */
@@ -65,13 +68,15 @@
 			onclick={() => step(1)}><ChevronRight size={20} /></button
 		>
 	{/if}
-	<span class="playback-sep" aria-hidden="true"></span>
-	<FacingButtons
-		directions={manifest.rig.directions.map(({ id }) => id)}
-		selected={frozen.direction}
-		{cycle}
-		onface={(direction) => (frozen.direction = direction)}
-	/>
+	{#if directions.length}
+		<span class="playback-sep" aria-hidden="true"></span>
+		<FacingButtons
+			{directions}
+			selected={frozen.direction}
+			{cycle}
+			onface={(direction) => (frozen.direction = direction)}
+		/>
+	{/if}
 </div>
 
 <style>

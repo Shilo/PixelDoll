@@ -103,7 +103,7 @@ html[data-app='studio'] body {
 	flex: none;
 	display: block;
 }
-.studio-app a {
+.studio-app a:not([data-variant='tab']) {
 	color: var(--accent-text);
 }
 

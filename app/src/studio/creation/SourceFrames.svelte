@@ -32,6 +32,30 @@
 		onsource: (key: string) => void;
 		onframe: (index: number) => void;
 	} = $props();
+	let strip = $state<HTMLDivElement>();
+	function revealFrame() {
+		const checked = strip?.querySelector('[aria-checked=true]');
+		if (!strip || !checked) return;
+		const visible = strip.getBoundingClientRect();
+		const target = checked.getBoundingClientRect();
+		const offset =
+			target.left < visible.left
+				? target.left - visible.left
+				: Math.max(0, target.right - visible.right);
+		if (offset) strip.scrollBy({ left: offset, behavior: 'instant' });
+	}
+	$effect(() => {
+		void frame;
+		void selected;
+		void frames;
+		revealFrame();
+	});
+	$effect(() => {
+		if (!strip) return;
+		const observer = new ResizeObserver(revealFrame);
+		observer.observe(strip);
+		return () => observer.disconnect();
+	});
 </script>
 
 <div class="field">
@@ -66,6 +90,7 @@
 	<div class="field">
 		<span class="label" id="{id}-frame-label">{t('creation.frame')}</span>
 		<div
+			bind:this={strip}
 			id="{id}-frames"
 			class="bu-frame-strip frame-strip"
 			role="radiogroup"

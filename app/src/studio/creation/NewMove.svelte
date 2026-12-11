@@ -10,7 +10,7 @@
 	import CreationPanel from './CreationPanel.svelte';
 	import PaidAction from './PaidAction.svelte';
 	import SourceFrames from './SourceFrames.svelte';
-	import type { CreationSection } from './creationPanel.ts';
+	import { checkedSourceFrame, type CreationSection } from './creationPanel.ts';
 	import { currentItemDrawing } from '../settingsDefaults.svelte.ts';
 	import PromptField from '../PromptField.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
@@ -120,6 +120,7 @@
 		openImport,
 		openNewMove,
 		openProject,
+		bodyMoveQueued,
 		pendingMoves,
 		queueMoves,
 		withKey,
@@ -193,7 +194,11 @@
 	const stateIds = $derived(
 		new Set(sourceClips.filter((a) => a.kind === 'state').map((a) => a.key))
 	);
-	const pendingIds = $derived(pendingMoves(projectId).map((s) => s.id));
+	const pendingIds = $derived(
+		pendingMoves(projectId)
+			.filter((spec) => !spec.itemsOnly)
+			.map((s) => s.id)
+	);
 	// Default is the standing views themselves: nothing to generate or replace.
 	const options = $derived(
 		promptSuggestionDefaults.move.flatMap(({ action }) =>
@@ -1049,8 +1054,9 @@
 	}
 
 	// Kept for this session: Back, Connect and every other way out leave the input as it is.
+	let keptDraft: typeof formDrafts.move;
 	$effect(() => {
-		formDrafts.move = {
+		formDrafts.move = keptDraft = {
 			projectId,
 			redraw: redrawTarget,
 			advancedOpen,
@@ -1070,11 +1076,10 @@
 		};
 	});
 	/** The move is under way: back to Moves, where it shows its progress. */
-	function land(name: string, minutes: number) {
-		if (experience.creation?.flow === 'move' && experience.creation.projectId === projectId)
-			closeCreation();
-		if (formDrafts.move?.projectId === projectId) delete formDrafts.move;
-		if (doc.id === projectId) ui.tab = 'moves';
+	function land(name: string, minutes: number, approved: typeof keptDraft) {
+		if (experience.creation === opened && keptDraft === approved) closeCreation();
+		if (formDrafts.move === approved) delete formDrafts.move;
+		if (doc.id === projectId && experience.screen === 'studio') ui.tab = 'moves';
 		toast(message('creation.itemStarted', { name, minutes: formatNumber(minutes) }), {
 			action: () => void openFlow('move', projectId),
 			actionLabel: message('creation.showProgress')
@@ -1082,13 +1087,29 @@
 	}
 	/** The input no longer matches the character: New move opens again with it, to check the change. */
 	function reopen(reason: Message) {
-		if (doc.id === projectId && experience.creation?.flow !== 'move' && !ui.sheet)
+		if (
+			formDrafts.move === keptDraft &&
+			doc.id === projectId &&
+			experience.screen === 'studio' &&
+			!ui.sheet
+		)
 			openNewMove(redrawTarget, opened?.returnTo === 'clip' ? 'clip' : null);
 		toast(reason, { tone: 'warning', report: false });
 	}
 
+	let submitting = $state(false);
 	function go() {
-		if (fitBusy || !m || !rec || !ok || !est || addAccess.error || checkingUploads || uploadIssue)
+		if (
+			submitting ||
+			fitBusy ||
+			!m ||
+			!rec ||
+			!ok ||
+			!est ||
+			addAccess.error ||
+			checkingUploads ||
+			uploadIssue
+		)
 			return;
 		if (
 			model === 'skeleton-v3' &&
@@ -1128,16 +1149,27 @@
 		const quotedCharacter = standingMotionId;
 		const needsConnection = !quotedKey || app.keyRejected;
 		const name = jobName(spec);
+		const approvedDraft = keptDraft;
+		const inputStillApproved = () =>
+			experience.creation === opened &&
+			keptDraft === approvedDraft &&
+			!checkingUploads &&
+			!startLoading &&
+			!endLoading &&
+			!fitBusy;
+		const validate = () => {
+			if (inputStillApproved()) return true;
+			if (experience.creation === opened) reopen(message('stateGeneration.changed'));
+			return false;
+		};
 		const confirm = async () => {
-			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
-				return;
+			if (doc.id !== projectId || !validate()) return;
 			if (needsManagedQuote && (app.key !== quotedKey || !spec.motionSource)) {
 				toast(message('genCard.estimateFailed'), { tone: 'warning' });
 				return;
 			}
 			const latest = await db.get<StoredProject>('projects', projectId);
-			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
-				return;
+			if (doc.id !== projectId || !validate()) return;
 			if (
 				!latest ||
 				!moveStartMatches(latest, spec, approvedDirs) ||
@@ -1166,7 +1198,7 @@
 						stableStringify(
 							skeletonMoveReview(latest, candidate.spec, undefined, [], candidate)
 						) !== stableStringify(skeletonRetry)) ||
-					pendingMoves(projectId).some((entry) => entry.id === spec.id) ||
+					bodyMoveQueued(projectId, spec.id) ||
 					stableStringify(nextEstimate) !== stableStringify(estimate) ||
 					moveMinimumTier(latest.manifest, spec) !== minimumTier ||
 					tierBlocked(minimumTier)
@@ -1181,13 +1213,7 @@
 					captureSubmitCredential(quotedKey),
 					registration && standingRegistrationSeed(projectId, registration.requestInput)
 				]);
-				if (
-					doc.id !== projectId ||
-					app.key !== quotedKey ||
-					app.keyRejected ||
-					pendingMoves(projectId).some((entry) => entry.id === spec.id)
-				)
-					return;
+				if (doc.id !== projectId || app.key !== quotedKey || app.keyRejected || !validate()) return;
 				spec.templateCredential = credential;
 				spec.templateCharacterId = quotedCharacter;
 				if (registration && registrationSeed !== undefined) {
@@ -1201,14 +1227,20 @@
 					};
 				}
 			}
-			land(name, estimate.minutes);
-			void queueMoves(projectId, [spec]);
+			await queueMoves(projectId, [spec], undefined, {
+				validate,
+				accepted: () => land(name, estimate.minutes, approvedDraft)
+			});
 		};
 		withKey(
-			() =>
-				void duringCharacterEdit(confirm).catch((error: unknown) =>
-					toast(errorMessage(error), { tone: 'warning', error })
-				),
+			() => {
+				if (submitting || experience.creation !== opened) return;
+				if (!validate()) return;
+				submitting = true;
+				void duringCharacterEdit(confirm)
+					.catch((error: unknown) => toast(errorMessage(error), { tone: 'warning', error }))
+					.finally(() => (submitting = false));
+			},
 			minimumTier,
 			generationPurchase(name, totalGens)
 		);
@@ -1504,10 +1536,7 @@
 	let panel = $state<CreationPanel>();
 	const byId = (suffix: string) => () => document.getElementById(`${formId}-${suffix}`);
 	const description = () => document.getElementById('move-description');
-	const checkedSource = () =>
-		document.querySelector<HTMLElement>(
-			`#${CSS.escape(formId)}-frames [aria-checked=true], #${CSS.escape(formId)}-sources [aria-checked=true]`
-		);
+	const checkedSource = () => checkedSourceFrame(formId);
 	// What blocks the action, and the control pressing it moves focus to.
 	const blocker = $derived.by((): { text: string; field: () => HTMLElement | null } | undefined => {
 		if (!ok) return;
@@ -1523,7 +1552,7 @@
 		if (!text.trim()) return { text: t('creation.blockers.describeMotion'), field: description };
 		if (uploadIssue) return { text: displayMessage(uploadIssue), field: byId('frame-panel') };
 		if (addAccess.error) return { text: addAccess.error, field: description };
-		if (pendingIds.includes(id))
+		if (bodyMoveQueued(projectId, id))
 			return { text: t('moveSheet.alreadyQueued', { move: nice(id) }), field: description };
 	});
 	const needsConnection = $derived(
@@ -1553,7 +1582,8 @@
 	);
 	const showStartChecks = $derived(!!est && !needsConnection && startChecks.length > 0);
 	const waiting = $derived(
-		fitBusy ||
+		submitting ||
+			fitBusy ||
 			(!est && !needsConnection) ||
 			checkingUploads ||
 			startLoading ||
@@ -1572,7 +1602,7 @@
 {:else if !ok}
 	<CreationPanel sections={[]} {section} gate={readingGate} />
 {:else}
-	<CreationPanel bind:this={panel} {sections} {section} footer={receipt} />
+	<CreationPanel bind:this={panel} {sections} {section} footer={receipt} {compact} />
 {/if}
 
 {#snippet demoGate()}
@@ -2224,7 +2254,9 @@
 		{note}
 		{alerts}
 		blocker={blocker?.text}
+		caution={!blocker && preflight[0] ? displayError(preflight[0]) : undefined}
 		label={actionLabel}
+		scope={model === creationDefaults.moves.model ? [] : [choiceLabel('move', model)]}
 		estimate={needsConnection
 			? t('toolbar.connectPixelLab2')
 			: totalGens === undefined

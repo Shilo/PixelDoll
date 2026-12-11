@@ -130,8 +130,9 @@ async function newCharacter(page: Page) {
 /** New character is a creation screen; its API calls sit in Advanced, which starts closed. */
 const characterPanel = (page: Page) => creationPanel(page, 'New character');
 async function openAdvanced(page: Page) {
-	const row = characterPanel(page).getByRole('button', { name: /^Advanced/, expanded: false });
-	if (await row.count()) await row.click();
+	const row = characterPanel(page).getByRole('button', { name: /^Advanced/ });
+	await expect(row).toBeVisible();
+	if ((await row.getAttribute('aria-expanded')) === 'false') await row.click();
 }
 
 async function expectSinglePeek(page: Page) {

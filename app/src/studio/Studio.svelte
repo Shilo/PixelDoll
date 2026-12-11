@@ -147,6 +147,7 @@
 	const cloudReminder = $derived(
 		cloudReminderReady &&
 			!doc.loading &&
+			experience.screen !== 'creation' &&
 			(experience.screen === 'characters' || experience.mode === 'preview') &&
 			store.projects.some((project) => !project.demo && !project.dev) &&
 			canRemindAboutCloudSync()

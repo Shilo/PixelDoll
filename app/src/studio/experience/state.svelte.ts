@@ -18,6 +18,7 @@ export interface UnbornSubject {
 	/** Body size in px (the source canvas the model draws into). */
 	body: number;
 	frame: number;
+	frameGuide: boolean;
 	/** The kept facings; a mirrored one is drawn from its partner. */
 	facings: { id: DirectionName; mirrored: boolean }[];
 	/** A side camera's one horizontal facing and its angle, drawn in profile. */
@@ -47,6 +48,7 @@ export const experience = $state({
 		flow: CreationFlow;
 		projectId: string;
 		returnTo: 'clip' | 'studio' | null;
+		mode: WorldMode;
 		redraw?: string;
 	} | null,
 	/** New character's subject, drawn on Characters' stage while the screen is open. */
@@ -119,7 +121,10 @@ export function openCreation(
 	redraw = ''
 ) {
 	if (experience.screen !== 'creation') holdScreenOpener();
-	experience.creation = { flow, projectId, returnTo, ...(redraw ? { redraw } : {}) };
+	const mode = experience.creation?.mode ?? experience.mode;
+	experience.frozen = null;
+	experience.slotMark = null;
+	experience.creation = { flow, projectId, returnTo, mode, ...(redraw ? { redraw } : {}) };
 	experience.screen = 'creation';
 	// The Studio's creation screens stand on Preview's stage.
 	if (flow !== 'character') experience.mode = 'preview';

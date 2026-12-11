@@ -144,14 +144,14 @@
 		const g = experienceLayout(viewportWidth, viewportHeight),
 			studio = experience.screen !== 'characters',
 			bottom = Math.min(
-				studio && g.sheet ? g.sheetTop - 12 : viewportHeight - 16,
+				studio && g.sheet ? g.sheetTop - 12 : g.h - 16,
 				studio && !g.panelOnly && experience.mode === 'preview' ? g.playbackTop - 12 : Infinity
 			);
 		return {
 			top: g.toastTop,
 			center: (g.column.l + g.column.r) / 2,
 			room: g.column.r - g.column.l - 2 * g.edge,
-			height: Math.min(viewportHeight * 0.45, bottom - g.toastTop)
+			height: Math.min(g.h * 0.45, bottom - g.toastTop)
 		};
 	});
 	// In a very short window, wait for room to read the reminder and reach its choices without covering playback.
@@ -189,7 +189,9 @@
 		class:cloud-reminder-region={showCloudReminder}
 		class:cloud-reminder-controls-only={showCloudReminder && !cloudReminderScrolls}
 		data-placement="top"
-		style:--bu-toast-top="{place.top}px"
+		style:--bu-toast-top={sheetBox
+			? `${place.top}px`
+			: `calc(${place.top}px + var(--scene-viewport-top, 0px))`}
 		style:--bu-toast-center="{place.center}px"
 		style:--bu-toast-room="{place.room}px"
 		style:--bu-toast-height="{Math.max(44, place.height)}px"

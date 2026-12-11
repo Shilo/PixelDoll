@@ -129,6 +129,7 @@
 		fitting,
 		tryOn,
 		emptySlot,
+		sourceDirections,
 		place,
 		inputLayout,
 		panelFit,
@@ -153,6 +154,7 @@
 		/** A Try on look worn in the live views: it plays every move like worn gear (joint follow included). */
 		tryOn?: { slot: string; item: string; project: Project };
 		emptySlot?: string;
+		sourceDirections: DirectionName[];
 		place: Layout;
 		inputLayout: Layout;
 		panelFit?: { open: Layout; closed: Layout };
@@ -162,12 +164,19 @@
 		onmode: (mode: WorldMode) => void;
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
-	const previewItems = $derived(emptySlot ? { ...view.items, [emptySlot]: null } : view.items);
+	// A state records only the body. An item preview clears the slot it will fill.
+	const previewItems = $derived(
+		experience.creation?.flow === 'state'
+			? {}
+			: emptySlot
+				? { ...view.items, [emptySlot]: null }
+				: view.items
+	);
 	/** The Stow toggle shows only while a held item is equipped, and not while trying on (a Preview comparison or a live
 	 *  Try on look), which always composes the hand look; the flag itself stays (experience.stowed). */
 	const stowable = $derived(
 		!!view.project &&
-			holdsItem(view.project.manifest, view.items) &&
+			holdsItem(view.project.manifest, previewItems) &&
 			!(fitting && 'project' in fitting) &&
 			!tryOn
 	);
@@ -276,7 +285,7 @@
 		const p = view.project;
 		return grounding?.body ?? (p ? paintedFrame(p, {}) : null);
 	});
-	const mountVisible = $derived(experience.testMount);
+	const mountVisible = $derived(experience.testMount && experience.screen !== 'creation');
 	// The saved Idle, Walk, Attack and Jump of the open character (Live views settings).
 	const roles = $derived(currentLiveClips(doc.id, view.project?.manifest.rig.animations ?? []));
 	// Attack and Jump fall back to Walk's clips made into an attack or jump (derivedClips.ts), playable here like any clip.
@@ -657,7 +666,7 @@
 		)
 			return;
 		const direction = nearestDirection(
-			availability.directions,
+			experience.frozen ? sourceDirections : availability.directions,
 			keyboardVector(keys),
 			shownDirection
 		);
@@ -738,6 +747,13 @@
 			return;
 		const k = e.key.toLowerCase();
 		if (k === 'escape' && document.fullscreenElement) return;
+		if (
+			experience.screen === 'creation' &&
+			!MOVEMENT_KEYS.has(k) &&
+			k !== 'escape' &&
+			k !== 'backspace'
+		)
+			return;
 		if (gameKey(e, k)) return;
 		if (!e.repeat && ['1', '2', '3'].includes(k)) {
 			e.preventDefault();
@@ -2286,15 +2302,17 @@
 	bind:this={host}
 	role="application"
 	tabindex="0"
-	aria-label={experience.mode === 'preview'
-		? t(
-				fitting && 'project' in fitting
-					? 'itemDrafts.fittingStage'
-					: 'worldStage.characterPreviewWASDOrArrowsChangeFacing'
-			)
-		: experience.mode === 'side'
-			? t('liveViews.stageSide')
-			: t('liveViews.stageTopDown')}
+	aria-label={experience.screen === 'creation'
+		? t('creation.pose')
+		: experience.mode === 'preview'
+			? t(
+					fitting && 'project' in fitting
+						? 'itemDrafts.fittingStage'
+						: 'worldStage.characterPreviewWASDOrArrowsChangeFacing'
+				)
+			: experience.mode === 'side'
+				? t('liveViews.stageSide')
+				: t('liveViews.stageTopDown')}
 	onkeydown={key}
 	onfocusout={(e) => {
 		if (handoff) return;

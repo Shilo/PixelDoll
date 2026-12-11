@@ -56,6 +56,7 @@
 		copyDemo,
 		busySlots,
 		openImport,
+		openProject,
 		openNewItem,
 		openNewCharacter,
 		toast
@@ -77,13 +78,15 @@
 
 	const formId = $props.id();
 	const projectId = doc.id;
+	const screen = untrack(() => experience.creation);
 	// Read once: what opened New item (a slot's plus, Redraw, Make copy for self, an import's Make new).
 	const opened = untrack(() => ui.newItem);
 	const saved =
 		formDrafts.item?.projectId === projectId &&
 		formDrafts.item.sourceGroup === opened.group &&
 		formDrafts.item.sourcePrompt === opened.prompt &&
-		formDrafts.item.sourceItem === opened.supersedes?.id
+		formDrafts.item.sourceItem === opened.supersedes?.id &&
+		formDrafts.item.referenceItemId === opened.referenceItemId
 			? formDrafts.item
 			: undefined;
 	const m = $derived(doc.id === projectId ? store.project?.manifest : undefined);
@@ -111,7 +114,7 @@
 	let referenceLoading = $state(false);
 	// Make copy for self opens with the item's first frame attached, read like a picked file so it is sized for this
 	// item's canvas.
-	const referenceFrom = saved ? undefined : opened.referenceFrom;
+	const referenceFrom = !saved || saved.referencePending ? opened.referenceFrom : undefined;
 	/** Redraw: the item this one replaces once kept, while it stays in the same category. */
 	const supersedes = opened.supersedes;
 	const supersedeSlot = opened.slot;
@@ -139,12 +142,14 @@
 	}
 
 	// Kept for this session: Back, Connect and every other way out leave the input as it is.
+	let draft: typeof formDrafts.item;
 	$effect(() => {
-		formDrafts.item = {
+		formDrafts.item = draft = {
 			projectId,
 			sourceGroup: opened.group,
 			sourcePrompt: opened.prompt,
 			...(opened.supersedes ? { sourceItem: opened.supersedes.id } : {}),
+			...(opened.referenceItemId ? { referenceItemId: opened.referenceItemId } : {}),
 			group,
 			slot,
 			prompt,
@@ -153,6 +158,7 @@
 			...(methodChoice ? { method: methodChoice } : {}),
 			...(modelChoice ? { model: modelChoice } : {}),
 			...(reference ? { reference } : {}),
+			...(referenceFrom && referenceLoading && !reference ? { referencePending: true } : {}),
 			advanced
 		};
 	});
@@ -357,11 +363,17 @@
 
 	/** The item is under way: back to the Wardrobe, where its tile shows it generating. */
 	async function make(i: NewItemInput, consent: NonNullable<Parameters<typeof startItem>[1]>) {
+		if (busy || experience.creation !== screen) return;
 		busy = true;
-		if (experience.creation?.projectId === consent.projectId) closeCreation();
+		closeCreation();
 		// Failed to start: New item opens again with the input as it was.
 		const reopen = () => {
-			if (doc.id === consent.projectId && !ui.sheet && experience.screen === 'studio')
+			if (
+				formDrafts.item === draft &&
+				doc.id === consent.projectId &&
+				!ui.sheet &&
+				experience.screen === 'studio'
+			)
 				openCreation('item', consent.projectId);
 		};
 		try {
@@ -370,18 +382,23 @@
 				keyRevision: consent.keyRevision ?? getKeyRevision()
 			});
 			if (!id) return reopen();
-			delete formDrafts.item;
+			if (formDrafts.item === draft) delete formDrafts.item;
 			// Started from Wardrobe's Equipped: the new item goes on as it generates, unless its slot already wears a
 			// draft (this one, worn meanwhile, or another chosen since).
 			const started = itemGenerations.find((g) => g.draft.spec.id === id)?.draft.spec.slot;
-			if (wearNew && started && !doc.drafts[started]) wearDraft(id);
-			ui.tab = 'wardrobe';
-			ui.tryOnCharacter = '';
+			if (doc.id === consent.projectId) {
+				if (wearNew && started && !doc.drafts[started]) wearDraft(id);
+				if (experience.screen === 'studio') ui.tab = 'wardrobe';
+				ui.tryOnCharacter = '';
+			}
 			if (plan)
 				toast(
 					message('creation.itemStarted', { name: i.name, minutes: formatNumber(plan.minutes) }),
 					{
-						action: () => openNewItem(i.slot),
+						action: async () => {
+							if (doc.id !== consent.projectId) await openProject(consent.projectId);
+							if (doc.id === consent.projectId) openNewItem(i.slot);
+						},
 						actionLabel: message('creation.makeAnother')
 					}
 				);
@@ -394,7 +411,8 @@
 	}
 	function press() {
 		if (!canMake || !plan || !m || !context || gens === undefined) return;
-		const i = { ...$state.snapshot(plannedInput), method: plan.method, model };
+		const approved = plannedInput;
+		const i = { ...$state.snapshot(approved), method: plan.method, model };
 		let standingInputs: ReturnType<typeof reviewItemStanding>;
 		try {
 			standingInputs = reviewItemStanding(context.rec, {
@@ -414,15 +432,33 @@
 			...(joints?.quote ? { joints: joints.quote } : {})
 		};
 		// Connect opens over this screen and runs the item with this price once connected.
-		withKey(() => void make(i, consent), plan.minimumTier, generationPurchase(i.name, gens));
+		withKey(
+			() => {
+				if (experience.creation !== screen) return;
+				if (
+					plannedInput !== approved ||
+					referenceLoading ||
+					gens !== consent.gens ||
+					plan?.method !== i.method ||
+					model !== i.model
+				) {
+					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+					return;
+				}
+				void make(i, consent);
+			},
+			plan.minimumTier,
+			generationPurchase(i.name, gens)
+		);
 	}
 	/** The demo's editable copy opens, and New item starts again for it. */
 	async function useCopy() {
 		busy = true;
 		try {
-			await copyDemo();
-			if (doc.id !== projectId && !isDemo() && experience.creation?.projectId === projectId)
-				openCreation('item', doc.id);
+			let openedFromHere = false;
+			const id = await copyDemo(() => (openedFromHere = experience.creation === screen));
+			if (openedFromHere && doc.id === id && experience.screen === 'studio' && !ui.sheet)
+				openCreation('item', id);
 		} finally {
 			busy = false;
 		}
@@ -462,27 +498,12 @@
 		document.querySelector<HTMLElement>(`#${CSS.escape(formId)}-slots [aria-checked=true]`);
 	const checkedColor = () =>
 		document.querySelector<HTMLElement>(`#${CSS.escape(formId)}-colors [aria-checked=true]`);
-	/** Arrow keys move the choice within a radio group of tiles, and focus with it. */
-	function roving(event: KeyboardEvent) {
-		const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
-		if (!keys.includes(event.key)) return;
-		const radios = [
-			...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role=radio]')
-		];
-		const at = radios.indexOf(event.target as HTMLElement);
-		if (at < 0) return;
-		event.preventDefault();
-		const step = keys.indexOf(event.key) < 2 ? 1 : -1;
-		const next = radios[(at + step + radios.length) % radios.length];
-		next?.click();
-		next?.focus();
-	}
 </script>
 
 {#if isDemo()}
 	<CreationPanel sections={[]} {section} gate={demoGate} />
 {:else}
-	<CreationPanel bind:this={panel} {sections} {section} footer={receipt} />
+	<CreationPanel bind:this={panel} {sections} {section} footer={receipt} {compact} />
 {/if}
 
 {#snippet demoGate()}
@@ -577,7 +598,6 @@
 			role="radiogroup"
 			aria-label={t('newItem.where')}
 			tabindex="-1"
-			onkeydown={roving}
 		>
 			{#each visibleSlots as category (category.key)}{@render slotTile(category.key)}{/each}
 			{#if hiddenSlots.length}
@@ -599,13 +619,7 @@
 				>{t('newItem.colorHint')} <span class="faint">{t('common.optional')}</span></span
 			>
 			<!-- svelte-ignore a11y_interactive_supports_focus -->
-			<div
-				id="{formId}-colors"
-				class="dots"
-				role="radiogroup"
-				aria-label={t('newItem.colorHint')}
-				onkeydown={roving}
-			>
+			<div id="{formId}-colors" class="dots" role="radiogroup" aria-label={t('newItem.colorHint')}>
 				<button
 					class="dot-swatch none"
 					type="button"
@@ -749,6 +763,7 @@
 		{alerts}
 		blocker={blocker?.text}
 		label={t('newItem.makeLabel')}
+		scope={model === 'automatic' ? [] : [choiceLabel('itemStanding', model)]}
 		estimate={gens === undefined ? undefined : t('moves.estimate', { gens: formatNumber(gens) })}
 		busy={busy || referenceLoading || gens === undefined || !plan?.calls || tierBlocked}
 		{compact}

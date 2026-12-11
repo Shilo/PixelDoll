@@ -12,6 +12,8 @@
 	import { MANNEQUIN, bodyScale, facingMark, paintedScale, unbornPlacement } from './unborn.ts';
 	import { paintedPixels } from '../experience/bounds.ts';
 	import { assetUrl } from '../../lib/assets.ts';
+	import { canvasLift } from '../../lib/rig/reframe.ts';
+	import { FLOOR } from '../../lib/rig/normalize.ts';
 	let { place, subject, hero }: { place: Layout; subject: UnbornSubject; hero: number } = $props();
 	// The made character's standing frame, cropped to its painted pixels so its feet stand on the line.
 	const made = $derived.by(() => {
@@ -93,19 +95,37 @@
 		ctx.fillRect(0, 0, size, size);
 	});
 	const label = $derived(
-		formatList(
-			[
-				t('sizePreview.label', {
-					body: formatNumber(subject.body),
-					frame: formatNumber(subject.frame)
-				}),
-				subject.side && displayDirection(subject.side.direction),
-				subject.side?.label
-			].filter((part): part is string => !!part)
-		)
+		made
+			? subject.name || t('creationSettings.character')
+			: formatList(
+					[
+						t('sizePreview.label', {
+							body: formatNumber(subject.body),
+							frame: formatNumber(subject.frame)
+						}),
+						subject.side && displayDirection(subject.side.direction),
+						subject.side?.label
+					].filter((part): part is string => !!part)
+				)
 	);
 	const ringWidth = $derived(2 * (fit.rx + 12)),
 		ringHeight = $derived(2 * (fit.ry + 12));
+	const frameBox = $derived.by(() => {
+		if (!subject.frameGuide || subject.frame < subject.body || made || subject.reference) return;
+		const size = subject.frame * fit.scale;
+		const left = (fit.width - size) / 2;
+		const below =
+			Math.min(FLOOR, subject.frame - subject.body) + canvasLift(subject.body, subject.frame);
+		const top = fit.height + below * fit.scale - size;
+		if (
+			fit.top + top < place.headerBottom + 8 ||
+			fit.top + top + size > place.stage.b ||
+			fit.left + left < place.stage.l + place.edge ||
+			fit.left + left + size > place.stage.r - place.edge
+		)
+			return;
+		return { left, top, size };
+	});
 	// The nameplate stands where Characters shows the selected name, under the ring; sheets have none (the Name field and
 	// the receipt carry it there).
 	const plate = $derived(!place.sheet && !place.panelOnly);
@@ -120,6 +140,23 @@
 	style:width="{fit.width}px"
 	style:height="{fit.height}px"
 >
+	{#if frameBox}
+		<svg
+			class="unborn-frame"
+			aria-hidden="true"
+			width={frameBox.size}
+			height={frameBox.size}
+			viewBox="0 0 {subject.frame} {subject.frame}"
+			style:left="{frameBox.left}px"
+			style:top="{frameBox.top}px"
+		>
+			<rect width={subject.frame} height={subject.frame} vector-effect="non-scaling-stroke" />
+			{#each { length: Math.floor((subject.frame - 1) / 8) }, index (index)}
+				{@const step = (index + 1) * 8}
+				<path d="M{step} 0 v2 M0 {step} h2" vector-effect="non-scaling-stroke" />
+			{/each}
+		</svg>
+	{/if}
 	<svg
 		class="unborn-ring"
 		aria-hidden="true"
@@ -179,6 +216,13 @@
 	.unborn-ring {
 		position: absolute;
 		overflow: visible;
+	}
+	.unborn-frame {
+		position: absolute;
+		overflow: visible;
+		fill: none;
+		stroke: var(--bu-muted);
+		stroke-opacity: 0.65;
 	}
 	.unborn-ring ellipse {
 		fill: none;

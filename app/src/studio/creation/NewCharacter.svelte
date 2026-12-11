@@ -96,6 +96,7 @@
 	import {
 		createPresentation,
 		creates,
+		doc,
 		discardCreate,
 		endCreatePresentation,
 		generationPurchase,
@@ -104,6 +105,7 @@
 		startCreate,
 		studioRetrySpec,
 		createRetrySpec,
+		toast,
 		withKey
 	} from '../state.svelte.ts';
 	import { Check, Info, TriangleAlert } from '../icons.ts';
@@ -128,11 +130,13 @@
 	if (parked) formDrafts.character = undefined;
 	let d = $state<CharacterDraft>(parked ?? structuredClone(defaults));
 	const creating = $derived(creates.find((run) => run.id === createPresentation.id));
+	let sectionInView = $state('');
 	let closed = false;
+	let submitted = false;
 	onDestroy(() => {
 		closed = true;
 		// Kept silently for this session, as every creation screen's input is, unless an attempt took it.
-		if (!untrack(() => creating)) {
+		if (!submitted) {
 			const draft = $state.snapshot(d);
 			if (JSON.stringify(draft) !== JSON.stringify(defaults)) formDrafts.character = draft;
 		}
@@ -410,14 +414,21 @@
 
 	function press() {
 		if (creating || errors.length || enhancing || referenceLoading || tierBlocked) return;
+		const approved = formSpec;
 		const spec = {
-			...$state.snapshot(formSpec),
+			...$state.snapshot(approved),
 			seed: d.seed ? Number(d.seed) : freshSeed(),
 			...(accepted.length ? { acceptedWarnings: [...accepted] } : {})
 		};
 		// Connect opens over this screen and creates with this scope and price once connected; canceling it keeps the input.
 		withKey(
 			() => {
+				if (closed || submitted || creating) return;
+				if (formSpec !== approved || referenceLoading || enhancing) {
+					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+					return;
+				}
+				submitted = true;
 				formDrafts.character = undefined;
 				void startCreate(spec, true);
 			},
@@ -440,6 +451,7 @@
 		experience.unborn = {
 			body,
 			frame: (spec ? spec.frame : frame) || autoFrame(body),
+			frameGuide: !spec && (sectionInView === 'game' || sectionInView === 'advanced'),
 			facings,
 			...(view === 'side' &&
 			sideFacingAvailable(
@@ -496,7 +508,6 @@
 			edited: !preset
 		})
 	);
-	const gameValue = $derived(formatList(recap.values.map(({ text }) => text)));
 	const traits = $derived(
 		formatList([
 			...TRAIT_KEYS.filter((key) => d[key] !== UNSET).map((key) => optionText(d[key])),
@@ -537,7 +548,6 @@
 		{
 			id: 'game',
 			label: t('creation.gameView'),
-			value: gameValue,
 			changed:
 				d.view !== defaults.view ||
 				d.body !== defaults.body ||
@@ -650,7 +660,11 @@
 		const spec = createRetrySpec($state.snapshot(creating.spec));
 		withKey(
 			() => {
-				if (creates.some((attempt) => attempt.id === id && attempt.error && !attempt.running))
+				if (
+					!closed &&
+					createPresentation.id === id &&
+					creates.some((attempt) => attempt.id === id && attempt.error && !attempt.running)
+				)
 					void startCreate(spec, true, id);
 			},
 			createMinimumTier(spec),
@@ -659,6 +673,7 @@
 	}
 	let tickFrame = $state(0);
 	$effect(() => {
+		if (!creating?.projectId) return;
 		const timer = setInterval(() => tickFrame++, 110);
 		return () => clearInterval(timer);
 	});
@@ -666,8 +681,9 @@
 	async function openResult() {
 		const id = creating?.projectId;
 		if (!id) return;
-		await openProject(id);
-		customize();
+		const canOpen = () => !closed && creating?.projectId === id;
+		await openProject(id, { canOpen });
+		if (canOpen() && doc.id === id) customize();
 	}
 	const costId = `${formId}-cost`;
 
@@ -703,9 +719,11 @@
 {:else}
 	<CreationPanel
 		bind:this={panel}
+		bind:current={sectionInView}
 		{sections}
 		{section}
 		footer={receipt}
+		{compact}
 		focus={focusing ? 'describe' : undefined}
 	/>
 {/if}
@@ -755,7 +773,7 @@
 				onconnect={() => connectEnhance('details')}
 				onmessage={(next) => (note = next)}
 				maxlength={2000}
-				rows={3}
+				rows={2}
 				onkeydown={(event) => {
 					if (!isSubmitShortcut(event)) return;
 					event.preventDefault();
@@ -774,13 +792,14 @@
 			/>
 		</div>
 		{#if note}<p class="creator-message" role="status">{displayMessage(note)}</p>{/if}
-		<p class="faint small" id="{formId}-submit-hint">{t('creation.characterShortcut')}</p>
+		<p class="bu-sr" id="{formId}-submit-hint">{t('creation.characterShortcut')}</p>
 		<!-- Typing on a short panel keeps only the description in view (focusing); these stay mounted. -->
 		<div class="describe-more" hidden={focusing}>
 			<div data-create-reference id="{formId}-reference">
 				<ReferenceField
 					bind:value={d.reference}
 					bind:loading={referenceLoading}
+					sideBySide
 					label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
 					hint={t(characterReference[modelId].hint)}
 					max={{ width: referenceMax, height: referenceMax }}
@@ -804,7 +823,7 @@
 			<Help title={t('common.directions')} text={t('create.form.directionsHelp')} />
 			<div
 				id="{formId}-directions"
-				class="tiles"
+				class="tiles direction-tiles"
 				role="radiogroup"
 				aria-label={t('create.form.directionPresets')}
 			>
@@ -1256,6 +1275,7 @@
 								w={result.manifest.rig.cell.w}
 								h={result.manifest.rig.cell.h}
 								{k}
+								limit={96}
 								checker
 								label={t('create.sheet.resultFrame', {
 									name,
@@ -1298,6 +1318,7 @@
 							<Sprite
 								img={v.img}
 								{k}
+								limit={96}
 								checker
 								label={t('create.sheet.standingFrame', {
 									name: creating.spec?.name ?? '',
@@ -1401,8 +1422,9 @@
 						type="button"
 						disabled={creating.running}
 						data-trail="create.editSetup"
-						onclick={() => creating && discardCreate(creating.id)}
-						>{t('create.sheet.editSetup')}</button
+						onclick={async () => {
+							if (creating && (await discardCreate(creating.id))) submitted = false;
+						}}>{t('create.sheet.editSetup')}</button
 					>
 				</div>
 				<button
@@ -1447,6 +1469,12 @@
 		display: grid;
 		gap: 12px;
 	}
+	@container (min-width: 400px) {
+		.describe-more {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+			align-items: start;
+		}
+	}
 	.describe-more[hidden] {
 		display: none;
 	}
@@ -1466,6 +1494,7 @@
 		padding: 4px;
 		margin: -4px;
 	}
+	.direction-tiles,
 	.size-tiles {
 		grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
 	}

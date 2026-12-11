@@ -7,7 +7,7 @@
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import CreationPanel from './CreationPanel.svelte';
 	import PaidAction from './PaidAction.svelte';
-	import type { CreationSection } from './creationPanel.ts';
+	import { checkedSourceFrame, type CreationSection } from './creationPanel.ts';
 	import ReportButton from '../ReportButton.svelte';
 	import PromptField from '../PromptField.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
@@ -20,7 +20,7 @@
 	import { app, getKeyRevision } from '../../lib/app.svelte.ts';
 	import { cellImg } from '../../lib/compose/compose.ts';
 	import { playbackClips } from '../../lib/runtime/timeline.js';
-	import { displayNestedMessage } from '../../lib/i18n.ts';
+	import { displayError, displayNestedMessage } from '../../lib/i18n.ts';
 	import { errorMessage, LocalizedError, message, type Message } from '../../lib/message.ts';
 	import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
 	import { moveLabel } from '../model.ts';
@@ -30,6 +30,7 @@
 	import { Copy, Import, WandSparkles } from '../icons.ts';
 	import {
 		captureState,
+		captureStateBlocked,
 		stateCaptureId,
 		stateCaptureNameIssue,
 		stateCaptureSource,
@@ -75,6 +76,7 @@
 
 	const formId = $props.id();
 	const projectId = doc.id;
+	const screen = untrack(() => experience.creation);
 	const referenceMax = { width: 512, height: 512 };
 	const saved = formDrafts.state?.projectId === projectId ? formDrafts.state : undefined;
 
@@ -82,9 +84,13 @@
 	const manifest = $derived(project?.manifest);
 	const clipIds = $derived(manifest?.rig.animations.map(({ id }) => id) ?? []);
 	const clips = $derived(stateSourceClips(manifest));
-	// Moves, then states, as the playback picker groups them.
+	// Standing first, then moves and states, like New move's source picker.
 	const sourceTiles = $derived(
-		playbackClips(clips).sort((a, b) => Number(a.kind === 'state') - Number(b.kind === 'state'))
+		playbackClips(clips).sort(
+			(a, b) =>
+				Number(a.key !== DEFAULT_MOVE) - Number(b.key !== DEFAULT_MOVE) ||
+				Number(a.kind === 'state') - Number(b.kind === 'state')
+		)
 	);
 	const body = $derived(manifest?.items.find(({ id }) => id === manifest.rig.baseItem)?.layers[0]);
 	const clipName = (id: string) => displayMove(id, clipIds);
@@ -166,8 +172,9 @@
 	let referenceLoading = $state(false);
 
 	// Kept for this session: Back, Connect and every other way out leave the input as it is.
+	let draft: typeof formDrafts.state;
 	$effect(() => {
-		formDrafts.state = {
+		formDrafts.state = draft = {
 			projectId,
 			source: { clip, frame },
 			name,
@@ -261,6 +268,7 @@
 			: null
 	);
 	const formReady = $derived(sourceReady && !nameIssue && (!editing || editReady));
+	const captureBlock = $derived(!editing && captureStateBlocked(projectId));
 
 	// What blocks the action, and the control pressing it moves focus to.
 	const blocker = $derived.by((): { text: string; field: () => HTMLElement | null } | undefined => {
@@ -268,13 +276,11 @@
 		if (changed) return { text: t('creation.blockers.reloadSource'), field: byId('reload') };
 		if (!views) return { text: t('creation.blockers.frame'), field: checkedFrame };
 		if (nameIssue) return { text: t('creation.blockers.name'), field: byId('name') };
+		if (captureBlock) return { text: displayError(captureBlock), field: () => null };
 		if (editing && !editReady && !referenceLoading)
 			return { text: t('creation.blockers.describe'), field: byId('instructions') };
 	});
-	const checkedFrame = () =>
-		document.querySelector<HTMLElement>(
-			`#${CSS.escape(formId)}-frames [aria-checked=true], #${CSS.escape(formId)}-sources [aria-checked=true]`
-		);
+	const checkedFrame = () => checkedSourceFrame(formId);
 
 	function chooseClip(next: string, reloading = false) {
 		if ((busy && !reloading) || !project || !experience.frozen) return;
@@ -319,7 +325,7 @@
 		void run('common.loading', async () => {
 			await openProject(projectId, { quiet: true });
 			const current = doc.id === projectId ? store.project?.manifest : undefined;
-			if (!current || !experience.frozen) return;
+			if (experience.creation !== screen || !current || !experience.frozen) return;
 			quoted = null;
 			const latest = stateCaptureSource(current, clip);
 			if (!latest) {
@@ -357,12 +363,12 @@
 	}
 	// The input is used up: the next New state starts fresh.
 	function finish() {
-		delete formDrafts.state;
-		if (experience.creation?.projectId === projectId) closeCreation();
+		if (formDrafts.state === draft) delete formDrafts.state;
+		if (experience.creation === screen) closeCreation();
 	}
 
 	function press() {
-		if (busy || ui.waitingForTab) return;
+		if (busy || ui.waitingForTab || captureBlock || referenceLoading) return;
 		if (!editing) return createCopy();
 		if (!connected) return connect();
 		generate();
@@ -521,13 +527,20 @@
 	});
 
 	function generate() {
-		if (!quote || !formReady || busy || ui.waitingForTab) return;
+		if (!quote || !formReady || busy || referenceLoading || ui.waitingForTab) return;
 		const prepared = quote;
 		// Pro Flash with a reference sends no instructions, so the Riding idea was not used.
 		const riding = ridingIdea && !flashReference;
 		const stateName = moveLabel(id);
 		withStateHandoff(() => {
-			if (quote !== prepared || !formReady || busy || riding !== (ridingIdea && !flashReference))
+			if (
+				experience.creation !== screen ||
+				quote !== prepared ||
+				!formReady ||
+				busy ||
+				referenceLoading ||
+				riding !== (ridingIdea && !flashReference)
+			)
 				return;
 			quoted = null;
 			void run('stateGeneration.generating', async () => {
@@ -535,7 +548,11 @@
 				if (prepared.jointFit && doc.id === projectId)
 					await openProject(projectId, { quiet: true });
 				// Like a Move, it carries on in the background: the States list shows it until it is reviewed.
-				ui.tab = 'states';
+				if (
+					doc.id === projectId &&
+					(experience.creation === screen || experience.screen === 'studio')
+				)
+					ui.tab = 'states';
 				toast(message('creation.stateStarted', { name: stateName }));
 				finish();
 			});
@@ -581,7 +598,7 @@
 	}
 </script>
 
-<CreationPanel bind:this={panel} {sections} {section} footer={receipt} />
+<CreationPanel bind:this={panel} {sections} {section} footer={receipt} {compact} />
 
 {#snippet section(sectionId: string)}
 	{#if sectionId === 'pose'}
@@ -804,6 +821,10 @@
 		blocker={blocker?.text}
 		label={actionLabel}
 		estimate={quote ? stateCostText(quote.cost) : undefined}
+		scope={[
+			...(editing && model !== 'pro' ? [choiceLabel('state', model)] : []),
+			t('stateCapture.noEquipment')
+		]}
 		busy={!!busy || !!ui.waitingForTab || waitingForPrice || referenceLoading}
 		retry={editing && connected && priceFailure && !quote && !pricing && !busy
 			? () => priceRetry++
@@ -831,7 +852,6 @@
 	{:else}
 		<span>{t('stateGeneration.costFirst')}</span>
 	{/if}
-	<span>{t('stateCapture.noEquipment')}</span>
 {/snippet}
 
 {#snippet alerts()}

@@ -12,6 +12,7 @@
 		note,
 		alerts,
 		blocker,
+		caution,
 		label,
 		estimate,
 		estimateLabel = estimate,
@@ -32,6 +33,8 @@
 		alerts?: Snippet;
 		/** What must change before the action can run. */
 		blocker?: string;
+		/** A consequence the user can accept by pressing the action. */
+		caution?: string;
 		label: string;
 		/** Shown on the button; the note says it for assistive technology, so the button's name stays the result. */
 		estimate?: string;
@@ -50,7 +53,8 @@
 	} = $props();
 	const noteId = $props.id();
 	const estimateId = `${noteId}-estimate`,
-		scopeId = `${noteId}-scope`;
+		scopeId = `${noteId}-scope`,
+		cautionId = `${noteId}-caution`;
 </script>
 
 {#snippet compactScope()}
@@ -59,9 +63,11 @@
 
 <div class="creation-foot" class:compact>
 	{@render alerts?.()}
-	{#if compact && blocker}
+	{#if compact && (blocker || caution)}
 		<!-- The note (visually hidden here) announces it. -->
-		<p class="creation-blocker" aria-hidden="true">{blocker}{@render compactScope()}</p>
+		<p class="creation-blocker" aria-hidden={!!blocker} id={blocker ? undefined : cautionId}>
+			{blocker || caution}{@render compactScope()}
+		</p>
 		<!-- What the action commits stays readable while the blocker takes its row. -->
 		{#if lead}<p class="bu-sr">{lead} {formatList(recap.map(({ text }) => text))}</p>{/if}
 	{:else}
@@ -77,6 +83,9 @@
 					onclick={value.onclick}>{value.text}</button
 				>{/each}{#if compact}{@render compactScope()}{/if}
 		</p>
+	{/if}
+	{#if caution && (!compact || blocker)}
+		<p class="creation-note" class:bu-sr={compact} id={cautionId}>{caution}</p>
 	{/if}
 	<!-- A compact receipt shows the scope on its one row (above); this copy is the button's description. -->
 	{#if scope.length}
@@ -103,7 +112,12 @@
 			type="button"
 			data-trail="creation.action"
 			aria-disabled={busy || !!blocker}
-			aria-describedby={[estimate && estimateId, scope.length && scopeId, noteId]
+			aria-describedby={[
+				estimate && estimateId,
+				scope.length && scopeId,
+				caution && cautionId,
+				noteId
+			]
 				.filter(Boolean)
 				.join(' ')}
 			onclick={() => {

@@ -10,6 +10,13 @@ export interface CreationSection {
 	disclosure?: { open: boolean; ontoggle: (open: boolean) => void };
 }
 
+/** The recap returns to the selected frame when there is a strip, or to the selected source tile. */
+export function checkedSourceFrame(id: string) {
+	const checked = (suffix: string) =>
+		document.getElementById(`${id}-${suffix}`)?.querySelector<HTMLElement>('[aria-checked=true]');
+	return checked('frames') ?? checked('sources') ?? null;
+}
+
 /** The page is scrolled to its end (a page that does not scroll never is, so its first section stays current). */
 export const scrolledToEnd = (scrollTop: number, maxScroll: number) =>
 	maxScroll > 2 && scrollTop >= maxScroll - 2;

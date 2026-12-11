@@ -16,7 +16,7 @@
 	const changedId = $props.id();
 </script>
 
-<nav class="creation-index" aria-label={t('creation.sections')}>
+<nav class="panel-index creation-index" aria-label={t('creation.sections')}>
 	{#each sections as section (section.id)}<a
 			class="bu-action"
 			data-variant="tab"
@@ -35,26 +35,3 @@
 		>{/each}
 </nav>
 <span hidden id={changedId}>{t('creation.changed')}</span>
-
-<style>
-	/* The Studio panel's tab row geometry (layout.css .equipment-modes), without its drag: this panel cannot close. */
-	.creation-index {
-		display: flex;
-		flex: none;
-		container: creation-index / inline-size;
-	}
-	.creation-index > a {
-		flex: 1 1 0;
-		justify-content: center;
-		min-width: 44px;
-		min-height: 44px;
-		padding: 0;
-		font-size: 15px;
-	}
-	@container creation-index (max-width: 370px) {
-		.creation-index > a {
-			flex: 1 1 auto;
-			font-size: clamp(11px, 3.8cqi, 15px);
-		}
-	}
-</style>

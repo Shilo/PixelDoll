@@ -43,7 +43,11 @@
 }
 .experience:not(.sheet-layout) .scene-reading::before {
 	opacity: var(--panel-progress, 0);
-	background: linear-gradient(var(--reading-angle, 270deg), var(--bu-reading-end), transparent 35%);
+	background: linear-gradient(
+		var(--reading-angle, 270deg),
+		var(--bu-reading-end) calc(var(--rail) + var(--edge)),
+		transparent calc(var(--rail) + var(--edge) + 10vw)
+	);
 }
 .panel-left .scene-reading {
 	--reading-angle: 90deg;
@@ -546,10 +550,12 @@
 	top: var(--stage-top);
 	height: auto;
 }
-.equipment-modes {
+.panel-index {
 	display: flex;
 	flex: none;
-	container: equipment-tabs / inline-size;
+	container: panel-index / inline-size;
+}
+.equipment-modes {
 	/* The tab row is the panel's other drag surface: a pull toward the dock edge closes the panel. */
 	touch-action: none;
 }
@@ -561,7 +567,7 @@
 
 /* Equal-width tabs with centered labels, like Material fixed tabs and Apple segmented controls: they fill the row, so
    there is no dead space between targets, and the label carries the underline (Bronze .bu-tab-label). */
-.equipment-modes button {
+.panel-index > .bu-action {
 	flex: 1 1 0;
 	justify-content: center;
 	min-width: 44px;
@@ -569,11 +575,20 @@
 	padding: 0;
 	font-size: 15px;
 }
-@container equipment-tabs (max-width: 370px) {
-	.equipment-modes button {
+@container panel-index (max-width: 370px) {
+	.panel-index > .bu-action {
 		flex: 1 1 auto;
 		font-size: clamp(11px, 3.8cqi, 15px);
 	}
+}
+.creation-index > .bu-action {
+	padding-inline: 3px;
+	text-align: center;
+	line-height: 1.1;
+	overflow-wrap: anywhere;
+}
+.creation-index :is(.bu-tab-label, .bu-tab-text) {
+	min-width: 0;
 }
 /* Work on a Wardrobe, Moves or States tab: a 6px dot 4px after its label (the flex label sets the gap and centers it),
    like the one on More; red when some of it failed. */

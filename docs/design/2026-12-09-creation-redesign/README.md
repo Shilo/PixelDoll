@@ -138,18 +138,15 @@ Still open, not blocking the build:
 
 Shipped in `app/src/studio/creation/` (`CreationPanel`, `SectionIndex`, `PaidAction`, `SourceBar`, `SourceFrames`, `NewState`, `NewItem`, `NewMove`, `NewCharacter`, `UnbornStage`) with the creation branch of `layout()` in `experience/geometry.ts`. Deleted: `CharacterForm`, `CreateSheet`, `SizePreview`, `NewItemSheet`, `StateCaptureSheet`, `SourcePreview`, `sheetPage.ts`, MoveSheet's form and the creator return machinery. Every step was planned and reviewed by GPT Sol 6.2 and DeepSeek 4.1 Flash (steps 5 and 6; steps 2 to 4 by one model) and built by Opus 5.5; captures per step are in `build/step-N/` (not committed).
 
-Known gaps in the build:
+#### Whole-branch review
 
-- Real phones, a phone keyboard and the iOS visual viewport offset are untested; keyboard-open sizes were simulated as short windows. The app does not set `interactive-widget`; New character measures `visualViewport` instead.
-- New character: no "Match {character}" (body size is not stored for reference or imported characters); no frame ruler, facing letters, Adventurer comparison figure or nameplate caption on the stage; the Ready stage (the made character standing) was not captured offline; the developer API peek sits inside Advanced.
-- Light theme: floor lines show through the panel on Characters and creation screens (constraint 15 still needs a measured Bronze reading surface).
-- The Cloud Sync reminder covers the hero's head on phones and part of the panel at 844x390 until dismissed (pre-existing banner placement).
-- 320x568: the page between the index and the receipt is 169 px, 1 px under the spec's 170.
-- New state: the note line does not name a non-default model; the checked frame is not scrolled into view in the frame strip; header overflow logic only runs on the Studio screen.
-- New item: "How many looks" is not built (Looks is a color hint); the demo rig has no keypoints, so it shows no slot brackets.
-- New move: templates are still pills, not the spec's tile grid; the progress dialog is titled "New move", not "Generating {name}".
-- Entering a creation screen from a Studio with its panel closed opens the panel, so the hero shifts by the slide (accepted).
-- Decision 6, examples in motion, stays open and unbuilt.
+- Keep the character on the stage while the sidebar changes roles. MetaHuman puts category tools beside the character viewport. Godot's Inspector changes with the selected object while the editor stays in place. PixelDoll shares the geometry and index styling across creation and Studio, with linked sections and the current section announced. [MetaHuman Creator](https://dev.epicgames.com/documentation/metahuman/navigating-metahuman-creator-in-unreal-engine), [Godot Inspector](https://docs.godotengine.org/en/stable/tutorials/editor/inspector_dock.html)
+- Preview facts the user can verify before spending. New character shows a measured frame guide in setup. New item clears the selected slot. New state shows the body that will be saved. The move and state frame strips follow the selected frame, and the source toolbar offers the facings available in that frame. [Aseprite timeline](https://aseprite.org/docs/timeline/), [Larian character creation](https://baldursgate3.game/news/community-update-21-forging-your-legacy_77)
+- Keep the price, selected non-default model, and move frame warning near the paid action. An approval waiting on a connection or another tab checks the input again before it runs. New move keeps the draft until its queue entry is saved. Back restores the invoking play view, and a character switch closes the form tied to the previous character.
+- The compact reference field leaves room for the full Directions group and the Camera heading when New character opens at 1440×900. The Game view index link brings the remaining camera controls and body size into view.
+- Short windows and simulated keyboards keep the field and receipt in the visible viewport. Side panels extend the existing Bronze reading gradient across the rail. Cloud Sync reminders wait for the player to return to browsing. The Ready stage was checked using a locally saved fixture.
+
+The mannequin retains its stage height as body size changes so the user can compare pixel density on a stable subject. Batch variants have their own priced New looks flow. The demo's item slot brackets depend on rig keypoints. Reference and imported characters can omit the body-size information needed for Match character. Motion examples remain decision 6. Real phone keyboards, Safari, Firefox and screen-reader output require device or assistive technology verification.
 
 ### Known gaps
 

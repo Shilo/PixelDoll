@@ -9,6 +9,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { contextMenu } from '../../lib/input/contextMenu.ts';
+	import { cellImg } from '../../lib/compose/compose.ts';
 	import Toolbar from '../Toolbar.svelte';
 	import { openSettings, settingsNavigation } from '../settingsNavigation.svelte.ts';
 	import CharacterActions from '../CharacterActions.svelte';
@@ -124,13 +125,12 @@
 	const creating = $derived(experience.screen === 'creation');
 	// New character stands on Characters' stage, not in the Studio's shell.
 	const characterCreation = $derived(creatingCharacter());
-	// A phone keyboard covers the window's bottom without resizing it: New character lays out in the visible part, so its
-	// panel and the description being typed stay above the keyboard. iOS may also scroll the page under the keyboard; the
-	// screen follows that offset so it stays in the visible part. A pinch-zoomed view is not a keyboard and is ignored.
+	// Creation lays out above the phone keyboard, including when iOS scrolls the visual viewport under it.
+	// Pinch zoom is excluded so the user can pan the enlarged scene.
 	let visibleTop = $state(0);
 	$effect(() => {
 		const visible = window.visualViewport;
-		if (!characterCreation || !visible) return;
+		if (!creating || !visible) return;
 		const read = () => {
 			const zoomed = visible.scale > 1.01;
 			experience.visibleHeight = zoomed ? 0 : visible.height;
@@ -184,6 +184,24 @@
 	const panelShown = $derived(panelOpen || experience.panelClosing);
 	onMount(watchPanelSettings);
 	const m = $derived(store.project?.manifest);
+	const sourceDirections = $derived.by(() => {
+		const project = store.project;
+		const source = experience.frozen;
+		if (!project || !source) return [];
+		const { rig, items } = project.manifest;
+		const layer = items.find(({ id }) => id === rig.baseItem)?.layers[0];
+		const cell = rig.animations.find(({ id }) => id === source.clip)?.frames[source.frame]?.cell;
+		return layer && cell !== undefined
+			? rig.directions
+					.map(({ id }) => id)
+					.filter((id) => cellImg(project, layer, source.clip, id, cell))
+			: [];
+	});
+	$effect(() => {
+		const source = experience.frozen;
+		if (source && sourceDirections.length && !sourceDirections.includes(source.direction))
+			source.direction = sourceDirections[0];
+	});
 	// The F shortcut belongs to a keyboard, so only a hovering pointer (a desktop mouse) gets the hint.
 	const hoverPointer = new MediaQuery('(hover: hover) and (pointer: fine)');
 	/** The Stow toggle shows, and R on selection works, only while a held item is equipped (experience.stowed is shared
@@ -552,7 +570,11 @@
 	);
 	$effect(() => {
 		const root = document.documentElement.style;
-		root.setProperty('--scene-banner-bottom', `${bannerBottom}px`);
+		root.setProperty(
+			'--scene-banner-bottom',
+			`${bannerBottom + Math.max(0, viewportHeight - g.h - visibleTop)}px`
+		);
+		root.setProperty('--scene-viewport-top', `${visibleTop}px`);
 		root.setProperty('--scene-banner-left', `${stageLayout.stage.l + g.edge}px`);
 		root.setProperty(
 			'--scene-banner-width',
@@ -566,6 +588,7 @@
 	onMount(() => () => {
 		const root = document.documentElement.style;
 		root.removeProperty('--scene-banner-bottom');
+		root.removeProperty('--scene-viewport-top');
 		root.removeProperty('--scene-banner-left');
 		root.removeProperty('--scene-banner-width');
 		root.removeProperty('--scene-edge');
@@ -1098,7 +1121,7 @@
 	class:creation={creating}
 	style:--world-image="url('{background}')"
 	style={vars}
-	style:height={characterCreation && g.h < viewportHeight ? `${g.h}px` : undefined}
+	style:height={creating && g.h < viewportHeight ? `${g.h}px` : undefined}
 	style:translate={visibleTop ? `0 ${visibleTop}px` : undefined}
 >
 	<div class="scene-backdrop" aria-hidden="true"></div>
@@ -1344,7 +1367,8 @@
 				place={stageLayout}
 				fitting={liveTryOn || creating ? undefined : fitting}
 				tryOn={creating ? undefined : liveTryOn}
-				emptySlot={activeEmptyItemSlot()}
+				emptySlot={experience.slotMark?.slot ?? (creating ? undefined : activeEmptyItemSlot())}
+				{sourceDirections}
 				{inputLayout}
 				{panelFit}
 				{panelProgress}
@@ -1366,6 +1390,7 @@
 				<SourceBar
 					manifest={m}
 					frozen={experience.frozen}
+					directions={sourceDirections}
 					cycle={g.cycleFacing}
 					label={t(
 						experience.creation?.flow === 'item'
@@ -1584,7 +1609,7 @@
 					{@attach (node) => panelSwipe(node, panelSwipeOptions)}
 				></span>{/if}
 			<div
-				class="equipment-modes"
+				class="equipment-modes panel-index"
 				role="tablist"
 				aria-label={t('experience.customizationPanels')}
 				{@attach (node) => panelSwipe(node, panelSwipeOptions)}

@@ -4862,8 +4862,14 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(sourceBar.getByText('Frame 3 of 4', { exact: true })).toBeVisible();
 	await expect(createState.getByRole('radio', { name: 'Frame 3 of 4', exact: true })).toBeChecked();
 	await expect(nextFrame).toBeEnabled();
+	await createState.getByRole('button', { name: 'Idle, frame 3', exact: true }).click();
+	await expect(createState.getByRole('radio', { name: 'Frame 3 of 4', exact: true })).toBeFocused();
 	// The stage stays on that frame: New state never plays the Studio's preview.
 	await expect(page.getByRole('button', { name: /^(Pause|Play)$/ })).toHaveCount(0);
+	await page.locator('#world-stage').focus();
+	await page.keyboard.press('2');
+	await expect(page.locator('#world-stage')).not.toHaveClass(/\blive\b/);
+	await expect(sourceBar.getByText('Frame 3 of 4', { exact: true })).toBeVisible();
 	await expect(
 		createState.getByText('Free. Nothing is sent to PixelLab.', { exact: true })
 	).toBeVisible();
@@ -4911,14 +4917,16 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await addState.click();
 	// A saved copy uses up the input: New state starts fresh, from Standing.
 	const sources = createState.getByRole('radiogroup', { name: 'Source', exact: true });
-	await expect(sources.getByRole('radio')).toHaveText(['Idle', 'Standing', 'Rest pose']);
+	await expect(sources.getByRole('radio')).toHaveText(['Standing', 'Idle', 'Rest pose']);
 	const standing = sources.getByRole('radio', { name: 'Standing', exact: true });
 	await expect(standing).toBeChecked();
-	// Keyboard: End reaches the last source, Home returns to the first (Idle) and picks it.
+	// Keyboard: End reaches the last source, Home returns to Standing, and Right picks Idle.
 	await standing.focus();
 	await page.keyboard.press('End');
 	await expect(sources.getByRole('radio', { name: 'Rest pose', exact: true })).toBeFocused();
 	await page.keyboard.press('Home');
+	await expect(standing).toBeFocused();
+	await page.keyboard.press('ArrowRight');
 	const idleSource = sources.getByRole('radio', { name: 'Idle', exact: true });
 	await expect(idleSource).toBeFocused();
 	await expect(idleSource).toBeChecked();
@@ -5099,7 +5107,37 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	// The price arrives by itself; the one Generate state button enables once it is shown.
 	const generateState = newState.getByRole('button', { name: 'Generate state', exact: true });
 	await expect(generateState).toBeEnabled();
-	// Only the Generate state button approves a paid request, never Enter in a field.
+	// A file decode can outlive the already displayed quote. The shortcut must wait for the replacement too.
+	await page.evaluate(() => {
+		const bitmap = window.createImageBitmap;
+		let release!: () => void;
+		const waiting = new Promise<void>((resolve) => (release = resolve));
+		window.createImageBitmap = (async (...args: Parameters<typeof createImageBitmap>) => {
+			if (args[0] instanceof File && args[0].name === 'replacement-pose.png') await waiting;
+			return bitmap(...args);
+		}) as typeof createImageBitmap;
+		(window as Window & { releasePose?: () => void }).releasePose = () => {
+			window.createImageBitmap = bitmap;
+			release();
+		};
+	});
+	try {
+		await newState.locator('input[type=file]').setInputFiles({
+			name: 'replacement-pose.png',
+			mimeType: 'image/png',
+			buffer: Buffer.from(await encodePngBytes(pose))
+		});
+		await expect(generateState).toBeDisabled();
+		await instructions.press('Control+Enter');
+		await expect(newState).toBeVisible();
+		expect(statePosts()).toHaveLength(0);
+	} finally {
+		await page.evaluate(() => (window as Window & { releasePose?: () => void }).releasePose?.());
+	}
+	await expect(newState.getByText('replacement-pose.png', { exact: true })).toBeVisible();
+	await newState.getByRole('button', { name: 'Remove reference', exact: true }).click();
+	await expect(generateState).toBeEnabled();
+	// Plain Enter in the name field does not approve a paid request.
 	await newState.getByRole('textbox', { name: 'State name' }).press('Enter');
 	await expect(newState.getByText('This state will be saved in PixelDoll only.')).toBeVisible();
 	expect(statePosts()).toHaveLength(0);

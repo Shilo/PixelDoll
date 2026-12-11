@@ -4926,6 +4926,32 @@ test('New item Enhance describes the item alone at its canvas size, then Undo re
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const item = creationPanel(page, 'New item');
 	const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
+	// A phone keyboard can shrink the visual viewport without changing the layout viewport.
+	const viewport = page.viewportSize()!;
+	await page.setViewportSize({ width: 390, height: 844 });
+	await prompt.focus();
+	await page.evaluate(() => {
+		Object.defineProperty(visualViewport, 'height', { value: 500, configurable: true });
+		Object.defineProperty(visualViewport, 'offsetTop', { value: 38, configurable: true });
+		visualViewport!.dispatchEvent(new Event('resize'));
+	});
+	try {
+		const action = item.getByRole('button', { name: 'Make item', exact: true });
+		await expect
+			.poll(async () => {
+				const { y, height } = (await action.boundingBox())!;
+				return y + height;
+			})
+			.toBeLessThanOrEqual(538);
+		await expect(prompt).toBeFocused();
+	} finally {
+		await page.evaluate(() => {
+			Reflect.deleteProperty(visualViewport!, 'height');
+			Reflect.deleteProperty(visualViewport!, 'offsetTop');
+			visualViewport!.dispatchEvent(new Event('resize'));
+		});
+		await page.setViewportSize(viewport);
+	}
 	// All suggestions are visible, and titles typed by the user are literal.
 	const ideas = item.getByRole('group', { name: 'Ideas', exact: true });
 	await expect(ideas.getByRole('button')).toHaveText([
@@ -5442,8 +5468,13 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 		await expect(make).toContainText(/~\d+ gens/);
 	}
 	await page.setViewportSize({ width: 844, height: 390 });
+	await prompt.focus();
+	const index = item.getByRole('navigation', { name: 'Sections' });
+	await expect(index).toHaveCount(0);
+	// The index returns after this click. It must not shift Remove under the pointer when the prompt blurs.
 	await item.getByRole('button', { name: 'Remove reference', exact: true }).click();
 	await expect(drop).toBeFocused();
+	await expect(index).toBeVisible();
 	expect((await drop.boundingBox())!.height).toBeCloseTo(dropHeight);
 	await item
 		.getByRole('radiogroup', { name: 'Where does it go?', exact: true })
@@ -6095,6 +6126,9 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await expect(move.getByRole('checkbox', { name: new RegExp(vest.name) })).toHaveCount(0);
 	// The s2 body stands on its frame's last row: the move warns and offers free room first, keeping every choice.
 	await expect(move).toContainText('This move may step past the 64 px frame');
+	await expect(
+		move.getByRole('button', { name: /Generate .* anyway/ })
+	).toHaveAccessibleDescription(/This move may step past the 64 px frame/);
 	await move.getByRole('button', { name: 'Make room', exact: true }).click();
 	await expect(page.locator('.toast')).toContainText('Frame adjusted');
 	await expect(move).not.toContainText('This move may step past');
@@ -10046,9 +10080,16 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	await expect(west).toHaveAttribute('aria-pressed', 'false');
 	await page.evaluate(() => {
 		const original = IDBObjectStore.prototype.put;
+		let queueAdmission = false;
+		window.addEventListener('test-allow-redraw-admission', () => (queueAdmission = true), {
+			once: true
+		});
 		IDBObjectStore.prototype.put = function (value, key) {
-			if (key === 'studio-move')
-				throw new Error('Offline repair persistence stopped before paid work');
+			if (key === 'studio-move' && value.status === 'running') {
+				if (value.spec.activityScope)
+					throw new Error('Offline repair persistence stopped before paid work');
+				if (!queueAdmission) throw new Error('Offline repair queue admission stopped');
+			}
 			return original.call(this, value, key);
 		};
 	});
@@ -10073,6 +10114,13 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	]);
 	const replaceViews = sheet.getByRole('button', { name: /^Replace Walk views/ });
 	await expect(replaceViews).toHaveAccessibleDescription(/~6 gens/);
+	await replaceViews.click();
+	await expect(page.locator('.toast')).toContainText('Offline repair queue admission stopped');
+	await expect(prompt).toHaveValue(originalPrompt);
+	await expect(east).toHaveAttribute('aria-pressed', 'true');
+	await expect(west).toHaveAttribute('aria-pressed', 'false');
+	expect(posts).toEqual([]);
+	await page.evaluate(() => window.dispatchEvent(new Event('test-allow-redraw-admission')));
 	await replaceViews.click();
 	const progress = await showMoveProgress(page);
 	await expect(progress).toContainText('Offline repair persistence stopped before paid work');

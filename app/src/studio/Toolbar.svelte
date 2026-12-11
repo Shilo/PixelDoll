@@ -329,7 +329,7 @@
 				data-variant="quiet"
 				aria-label={back}
 				title={back}
-				onclick={leaveCreation}><ChevronLeft size={20} /></button
+				onclick={() => leaveCreation()}><ChevronLeft size={20} /></button
 			>
 			<div class="creation-identity">
 				<h1 id="creation-title" class="creation-title" tabindex="-1">
