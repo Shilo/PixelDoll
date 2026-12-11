@@ -2197,7 +2197,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Add or redraw a body move from an action or prompt. Paid. Follow get_activity and use render_frames review true to see the result.",
+		"description": "Add or redraw a body move from an action or prompt. Paid. PixelDoll asks before spending. Follow get_activity and use render_frames review true to see the result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

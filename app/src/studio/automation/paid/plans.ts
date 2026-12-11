@@ -884,7 +884,9 @@ export async function movePlan(
 		throw new AgentError('Choose a preset from inspect_character with section actionPresets.');
 	if (hasSavedPreset && !preset && !prompt)
 		throw new AgentError(
-			'This saved action is unavailable. Choose a compatible preset or supply a custom prompt.'
+			args.startFrom || args.frameZip
+				? 'Supply a custom prompt to redraw a saved action with custom starting or ending artwork.'
+				: 'This saved action is unavailable. Choose a compatible preset or supply a custom prompt.'
 		);
 	if (preset && (action || prompt || args.startFrom || args.frameZip || args.frames !== undefined))
 		throw new AgentError(
