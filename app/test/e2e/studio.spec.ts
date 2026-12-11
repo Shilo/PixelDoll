@@ -15140,8 +15140,12 @@ for (const kind of ['outfit', 'move'] as const) {
 		await trigger.click();
 		await expect(menu).toBeVisible();
 		await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-		// Moves group their opening rows apart from the rest; every menu sets Move to Trash apart.
-		await expect(menu.locator('hr')).toHaveCount(kind === 'outfit' ? 1 : 2);
+		// Moves group opening, copying, organizing and trash actions. Outfits only separate trash.
+		await expect(menu.locator('hr')).toHaveCount(kind === 'outfit' ? 1 : 3);
+		if (kind === 'move')
+			await expect(
+				menu.getByRole('menuitem', { name: 'Make copy with new motion…', exact: true })
+			).toBeVisible();
 		// The first action takes focus: View and edit for a move (as for characters and items), Rename for an outfit.
 		await expect(
 			menu.getByRole('menuitem', {
