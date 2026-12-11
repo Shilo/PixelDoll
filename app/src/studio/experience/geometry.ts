@@ -125,7 +125,7 @@ export function layout(
 	// A creation screen lays out in what a phone keyboard leaves visible, so its panel, stage and toasts stay above it.
 	if (screen === 'creation' && placement.visible && placement.visible < h)
 		h = Math.round(placement.visible);
-	if (screen === 'creation' && placement.characters) return charactersCreation(w, h);
+	if (screen === 'creation' && placement.characters) return charactersCreation(w, h, panelSide);
 	const playbackHeight = !showPlayback
 		? 0
 		: screen !== 'characters'
@@ -173,7 +173,7 @@ export function layout(
 	const sheetTop = h - sheetHeight;
 	const railTop = headerBottom + (short ? 4 : 12);
 	const reserved = !sheet && (!studio || panelOpen) ? edge + rail + GAP : 0;
-	const left = studio && panelSide === 'left' ? reserved : 0;
+	const left = (studio || screen === 'characters') && panelSide === 'left' ? reserved : 0;
 	const stage: Box = { l: left, r: w - (reserved - left), t: headerBottom + tabs, b: sheetTop };
 	const stageWidth = stage.r - stage.l,
 		compactPlayback = stageWidth <= COMPACT_STAGE + playbackExtra,
@@ -229,17 +229,20 @@ export function layout(
 }
 
 /**
- * New character on Characters. On a side panel it is Characters' own layout, so the feet line and the panel box do not
- * move on entry (the panel stays on Characters' side until Characters honors the saved one). On a sheet layout, or with
- * the stage hidden, it takes the same taller creation sheet as every other creation screen, with the hero just above it:
- * the documented exception to the fixed feet line, since Characters' phone layout puts its list on the world, not in a
- * sheet.
+ * New character on Characters. On a side panel it is Characters' own layout on the same side, so the feet line and the
+ * panel box do not move on entry. On a sheet layout, or with the stage hidden, it takes the same taller creation sheet as
+ * every other creation screen, with the hero just above it: the documented exception to the fixed feet line, since
+ * Characters' phone layout puts its list on the world, not in a sheet.
  */
-function charactersCreation(w: number, h: number): Layout {
-	const shared = layout(w, h, 'creation');
+function charactersCreation(w: number, h: number, panelSide: PanelSide): Layout {
+	const shared = layout(w, h, 'creation', 0, true, panelSide);
 	if (shared.sheet || shared.panelOnly) return shared;
 	// Beside a short rail, toasts start under the panel's index row, as on every creation screen.
-	return { ...layout(w, h, 'characters'), screen: 'creation', toastTop: shared.toastTop };
+	return {
+		...layout(w, h, 'characters', 0, true, panelSide),
+		screen: 'creation',
+		toastTop: shared.toastTop
+	};
 }
 
 /**

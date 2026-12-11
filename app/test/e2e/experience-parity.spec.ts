@@ -421,7 +421,9 @@ test('rapid clicks operate controls without selecting their labels', async ({ pa
 	expect((await selected())?.trim()).toBeTruthy();
 });
 
-test('the Characters panel keeps its Customize button on the edge margin', async ({ page }) => {
+test('the Characters panel keeps its Customize button on the edge margin and the saved side', async ({
+	page
+}) => {
 	for (const [width, height] of [
 		[1440, 900],
 		[1920, 1080]
@@ -431,6 +433,42 @@ test('the Characters panel keeps its Customize button on the edge margin', async
 		const g = layout(width, height, 'characters');
 		const action = (await page.locator('.customize-action').boundingBox())!;
 		expect(action.y + action.height).toBeCloseTo(height - g.edge, 0);
+		const library = (await page.locator('.cast-library').boundingBox())!;
+		const nameplate = (await page.locator('.selected-name').boundingBox())!;
+		expect(nameplate.x + nameplate.width).toBeLessThan(library.x);
+	}
+	// Characters and New character dock their panel on the saved side; a portrait sheet ignores it.
+	await page.evaluate(() =>
+		localStorage.setItem('pixeldoll.studioPanel', JSON.stringify({ side: 'left', autoHide: true }))
+	);
+	for (const [width, height] of [
+		[1440, 900],
+		[1024, 768],
+		[844, 390],
+		[390, 844]
+	]) {
+		await page.setViewportSize({ width, height });
+		await landing(page);
+		const g = layout(width, height, 'characters', 0, true, 'left');
+		const library = (await page.locator('.cast-library').boundingBox())!;
+		expect(library.x, `${width}×${height}`).toBeCloseTo(g.edge, 0);
+		if (g.sheet) {
+			expect(library.x + library.width).toBeCloseTo(width - g.edge, 0);
+			continue;
+		}
+		expect(library.width).toBeCloseTo(g.rail, 0);
+		const nameplate = (await page.locator('.selected-name').boundingBox())!;
+		expect(nameplate.x).toBeGreaterThan(library.x + library.width);
+		expect(Math.abs(nameplate.x + nameplate.width / 2 - g.feet.x)).toBeLessThanOrEqual(1);
+		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
+		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		const panel = page.getByRole('region', { name: 'New character', exact: true });
+		await expect(panel).toBeVisible();
+		const creation = (await panel.boundingBox())!;
+		expect(creation.x).toBeCloseTo(library.x, 0);
+		expect(creation.width).toBeCloseTo(library.width, 0);
+		await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
+		await expect(panel).toHaveCount(0);
 	}
 });
 
@@ -3228,6 +3266,10 @@ test('Stow: R and the buttons share one saved flag; Take out turns it off and at
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
+	// A left panel puts the stage toasts and the offline banner in the same corner beside it.
+	await page.addInitScript(() =>
+		localStorage.setItem('pixeldoll.studioPanel', JSON.stringify({ side: 'left', autoHide: true }))
+	);
 	await customize(page);
 	// The demo wears a sword without a stowed look: stowed, it hides and a stage toast names it, without buttons.
 	const stow = page.locator('.playback-stow');
@@ -3239,6 +3281,18 @@ test('Stow: R and the buttons share one saved flag; Take out turns it off and at
 	const note = page.locator('.stage-toast', { hasText: 'Hidden while put away: Steel longsword' });
 	await expect(note).toBeVisible();
 	await expect(note.getByRole('button')).toHaveCount(0);
+	// Offline, the banner keeps its corner and the toasts rise above it.
+	await page.context().setOffline(true);
+	const banner = page.locator('.offline-banner');
+	await expect(banner).toBeVisible();
+	await expect
+		.poll(async () => {
+			const [a, b] = [(await banner.boundingBox())!, (await note.boundingBox())!];
+			return b.y + b.height <= a.y;
+		})
+		.toBe(true);
+	await page.context().setOffline(false);
+	await expect(banner).toHaveCount(0);
 	await stow.click();
 	await expect(stow).toHaveAttribute('aria-pressed', 'false');
 	await stow.click();

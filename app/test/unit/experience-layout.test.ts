@@ -441,6 +441,48 @@ describe('creation screen', () => {
 		}
 	});
 
+	test('Characters and New character mirror onto a left panel, and sheets ignore the side', () => {
+		for (const [w, h] of [
+			[1920, 1080],
+			[1440, 900],
+			[1024, 768],
+			[844, 390]
+		]) {
+			const right = layout(w, h, 'characters');
+			const left = layout(w, h, 'characters', 0, true, 'left');
+			expect(left.sheet).toBe(false);
+			expect(Math.abs(left.stage.l - (w - right.stage.r))).toBeLessThanOrEqual(1);
+			expect(Math.abs(left.stage.r - (w - right.stage.l))).toBeLessThanOrEqual(1);
+			expect(Math.abs(left.feet.x - (w - right.feet.x))).toBeLessThanOrEqual(1);
+			expect(left.feet.y).toBe(right.feet.y);
+			expect([left.rail, left.railTop]).toEqual([right.rail, right.railTop]);
+			expect(heroScale(left, 50, 48)).toBe(heroScale(right, 50, 48));
+			// Toasts follow the stage's column, mirrored with it.
+			if (!left.short) {
+				expect(Math.abs(left.column.l - (w - right.column.r))).toBeLessThanOrEqual(1);
+				expect(Math.abs(left.column.r - (w - right.column.l))).toBeLessThanOrEqual(1);
+			}
+			const creation = layout(w, h, 'creation', 0, true, 'left', true, 0, { characters: true });
+			expect(creation.stage).toEqual(left.stage);
+			expect(creation.feet).toEqual(left.feet);
+		}
+		for (const [w, h] of [
+			[390, 844],
+			[768, 1024],
+			[320, 256]
+		]) {
+			expect(layout(w, h, 'characters', 0, true, 'left')).toEqual(layout(w, h, 'characters'));
+			const creation = layout(w, h, 'creation', 0, true, 'left', true, 0, { characters: true });
+			expect(creation).toEqual(
+				layout(w, h, 'creation', 0, true, 'right', true, 0, { characters: true })
+			);
+			expect(creation.sheet).toBe(true);
+		}
+		expect(
+			layout(320, 256, 'creation', 0, true, 'left', true, 0, { characters: true }).panelOnly
+		).toBe(true);
+	});
+
 	test('New character on a sheet layout takes the creation sheet with the hero above it', () => {
 		for (const [w, h] of [
 			[390, 844],

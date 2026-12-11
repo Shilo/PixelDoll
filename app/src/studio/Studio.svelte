@@ -610,6 +610,8 @@
 	// B15: offline (browser says so, or PixelLab got no answer and the queue paused): a small banner, never a blocker
 	let online = $state(navigator.onLine);
 	const offline = $derived(!online || $queue.paused === 'offline');
+	const offlineBanner = $derived(!workspaceCopy && offline);
+	let offlineBannerHeight = $state(0);
 </script>
 
 <svelte:window
@@ -619,7 +621,14 @@
 	onoffline={() => (online = false)}
 />
 
-<div class="studio-app" onclickcapture={rememberActivation}>
+<!-- Stage toasts share the banner's corner, so they rise above it while it shows. -->
+<div
+	class="studio-app"
+	onclickcapture={rememberActivation}
+	style:--offline-banner-room={offlineBanner && offlineBannerHeight
+		? `${offlineBannerHeight + 8}px`
+		: undefined}
+>
 	{#if studioPwaAvailable && !workspaceCopy}<PwaRuntime />{/if}
 	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. -->
 	{#if !workspaceCopy && 'showDirectoryPicker' in window}<Lazy
@@ -637,7 +646,11 @@
 		}}
 	/>
 	<TipsHost />
-	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
+	{#if offlineBanner}<div
+			class="offline-banner"
+			role="status"
+			bind:offsetHeight={offlineBannerHeight}
+		>
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
 		</div>{/if}
 	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast

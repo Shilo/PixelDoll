@@ -530,7 +530,8 @@
 			.join(';')
 	);
 	// The offline banner lives outside the scene: just above the playback bar on Customize, above Customize on a
-	// phone's cast list, else at the bottom left, clear of the caption, actions and toasts.
+	// phone's cast list, else at the bottom left of the stage (beside a left panel), clear of the caption, actions and
+	// toasts.
 	const bannerBottom = $derived(
 		creating && g.sheet
 			? g.h - g.sheetTop + 8
@@ -552,6 +553,11 @@
 	$effect(() => {
 		const root = document.documentElement.style;
 		root.setProperty('--scene-banner-bottom', `${bannerBottom}px`);
+		root.setProperty('--scene-banner-left', `${stageLayout.stage.l + g.edge}px`);
+		root.setProperty(
+			'--scene-banner-width',
+			`${Math.max(0, stageLayout.stage.r - stageLayout.stage.l - 2 * g.edge)}px`
+		);
 		root.setProperty('--scene-edge', `${g.edge}px`);
 		// The New character screen lines its own bar up with this one (Full screen and More stay put).
 		root.setProperty('--scene-header-top', `${g.top}px`);
@@ -560,6 +566,8 @@
 	onMount(() => () => {
 		const root = document.documentElement.style;
 		root.removeProperty('--scene-banner-bottom');
+		root.removeProperty('--scene-banner-left');
+		root.removeProperty('--scene-banner-width');
 		root.removeProperty('--scene-edge');
 		root.removeProperty('--scene-header-top');
 		root.removeProperty('--scene-header-row');
@@ -1037,7 +1045,9 @@
 				creating &&
 				e.key === 'Escape' &&
 				!e.isComposing &&
-				(e.target as HTMLElement).matches('textarea,input')
+				(e.target as HTMLElement).matches(
+					'.creation-rail :is(textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file]))'
+				)
 			) {
 				document.getElementById('creation-title')?.focus();
 				e.preventDefault();
@@ -1083,10 +1093,7 @@
 	class:phone-layout={g.phone}
 	class:compact-playback={g.compactPlayback}
 	class:panel-only={g.panelOnly}
-	class:panel-left={experience.screen !== 'characters' &&
-		!characterCreation &&
-		!g.sheet &&
-		panelSettings.side === 'left'}
+	class:panel-left={!g.sheet && panelSettings.side === 'left'}
 	class:panel-open={creating || (experience.screen === 'studio' && panelShown)}
 	class:creation={creating}
 	style:--world-image="url('{background}')"

@@ -494,7 +494,7 @@
 .equipment-rail[hidden] {
 	display: none;
 }
-.panel-left .equipment-rail {
+.panel-left :is(.cast-library, .equipment-rail) {
 	left: var(--edge);
 	right: auto;
 }
@@ -1633,6 +1633,8 @@
 	align-items: flex-start;
 	gap: 6px;
 	max-width: min(420px, calc(100% - var(--stage-left) - var(--stage-right) - 2 * var(--edge)));
+	/* The offline banner shares this corner; the toasts rise above it while it shows (Studio.svelte). */
+	margin-bottom: var(--offline-banner-room, 0px);
 	pointer-events: none;
 }
 /* Short screens fit stage toasts into a strip beside the touch controls as plain lines, without the surface. */
@@ -1655,20 +1657,24 @@
 .studio-app .world-stick {
 	z-index: 3;
 }
+/* On the stage, so a left panel's Customize button stays clear. */
 .experience-error {
 	position: absolute;
 	bottom: 16px;
-	left: var(--edge);
+	left: calc(var(--stage-left) + var(--edge));
+	right: calc(var(--stage-right) + var(--edge));
 	z-index: 6;
 	color: var(--bu-danger);
 }
 .studio-app .offline-banner {
 	z-index: 30;
 	top: auto;
-	left: var(--scene-edge, 16px);
+	left: var(--scene-banner-left, 16px);
 	transform: none;
 	bottom: calc(var(--scene-banner-bottom, 12px) + env(safe-area-inset-bottom));
 	width: max-content;
+	/* Wraps within the stage beside a side panel instead of running under it or off the window. */
+	max-width: var(--scene-banner-width, calc(100vw - 32px));
 }
 
 /* The existing real creator becomes a full-screen work surface, retaining every
