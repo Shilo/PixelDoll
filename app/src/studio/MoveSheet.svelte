@@ -1783,7 +1783,8 @@
 	}
 	function customize() {
 		if (!preset) return;
-		const prompt = templatePrompt.trim() || preset.prompt;
+		const wording = templatePrompt.trim();
+		const prompt = wording ? `${preset.prompt}\n${wording}` : preset.prompt;
 		const loop = looping;
 		if (replacing) {
 			picker = 'custom';

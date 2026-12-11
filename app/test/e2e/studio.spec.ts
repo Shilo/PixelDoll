@@ -5123,8 +5123,10 @@ test('New move switches actions and compatible models without losing the custom 
 	await move.getByRole('button', { name: /^Advanced/ }).click();
 	await move
 		.getByRole('textbox', { name: 'Animation wording (optional)', exact: true })
-		.fill('Stand up slowly');
+		.fill('Eyes looking down');
 	await expect(move.getByRole('button', { name: /^Generate Getting up/ })).toBeEnabled();
+	await move.getByRole('button', { name: 'Use as custom action', exact: true }).click();
+	await expect(description).toHaveValue(/.+\nEyes looking down/);
 	await picker.selectOption('two-punch-combo');
 	await expect(picker.locator('option:checked')).toHaveText('Two-punch combo · 16 frames');
 	const model = modelPicker(move);

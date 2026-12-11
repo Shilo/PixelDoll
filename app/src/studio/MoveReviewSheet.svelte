@@ -29,7 +29,12 @@
 	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { pendingClipItems } from './savedClipItemGeneration.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
-	import { moveAnimationModel, moveFrames } from './movePricing.ts';
+	import {
+		moveAnimationModel,
+		moveFrames,
+		moveTemplate,
+		nativeMoveTemplate
+	} from './movePricing.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { moveTemplatePrompt } from './moveAnimationOptions.ts';
 	import {
@@ -67,6 +72,12 @@
 	const candidate = untrack(() =>
 		Object.hasOwn(store.moveReviews, id) ? store.moveReviews[id] : undefined
 	);
+	const reviewPrompt = candidate
+		? nativeMoveTemplate(candidate.spec) || moveTemplate(candidate.spec)
+			? candidate.spec.animation?.templatePrompt
+			: (candidate.spec.text ??
+				moveTemplatePrompt(candidate.spec.action ?? id, !!candidate.spec.animation?.loop))
+		: undefined;
 	const project = $derived(doc.id === projectId ? store.project : null);
 	const manifest = $derived(project?.manifest);
 	const record = $derived(activeStoredProject(projectId));
@@ -530,10 +541,7 @@
 				/>
 			{/if}
 		</div>
-		<PromptLine
-			text={candidate.spec.text ??
-				moveTemplatePrompt(candidate.spec.action ?? id, !!candidate.spec.animation?.loop)}
-		/>
+		{#if reviewPrompt}<PromptLine text={reviewPrompt} />{/if}
 		{#if !candidate.spec.replace && !hardFailure}
 			<p class="checkpoint-note muted small">
 				{t('moveSheet.checkpoint.reviewNote', { move: name })}
