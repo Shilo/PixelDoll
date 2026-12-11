@@ -661,6 +661,37 @@ test('a linked move only uses a managed template for verified target directions'
 	});
 });
 
+test('a native action quote binds its provider route, original canvas and compatible models', async () => {
+	fixture.app.key = 'offline-test-key';
+	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
+	const probe = vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'managed',
+		skeletonBody: 'mannequin',
+		templateDirections: ['south'],
+		actionTemplateDirections: ['south'],
+		templateCell: { w: 80, h: 80 }
+	});
+	const result = await movePlan(
+		{ characterId, preset: 'sprint', model: 'v3', dryRun: true },
+		signal
+	);
+	if (!('plan' in result)) throw new Error('Expected a native action quote.');
+	expect(result.plan.price).toMatchObject({ preset: 'sprint', model: 'v3', frames: 8 });
+	expect(result.modelOptions).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: 'skeleton-v3', eligible: false }),
+			expect.objectContaining({ id: 'pixminimax', eligible: true, frames: 8 })
+		])
+	);
+	await result.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({
+		motionSource: 'managed',
+		templateCharacterId: 'linked-test',
+		animation: { model: 'v3', templateAction: 'sprint', templateCell: { w: 80, h: 80 } }
+	});
+	expect(probe).toHaveBeenCalledOnce();
+});
+
 test('add_move names a new Move from name, and a redraw keeps its name', async () => {
 	const named = await movePlan(
 		{ characterId, prompt: 'Draw and loose an arrow', name: 'Bow shot', acceptWarnings: true },
@@ -672,6 +703,37 @@ test('add_move names a new Move from name, and a redraw keeps its name', async (
 	await expect(movePlan({ characterId, redraw: 'walk', name: 'Stroll' }, signal)).rejects.toThrow(
 		'edit_identity'
 	);
+});
+
+test('a preset redraw keeps its source clip and uses saved wording only as an override', async () => {
+	fixture.app.key = 'offline-test-key';
+	const record = fixture.record!;
+	record.character = { id: 'linked-test', looks: '' };
+	const walk = record.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	walk.sources!.south!.motion = 'managed-skeleton-v3:walking-8-frames';
+	walk.source = {
+		endpoint: '/characters/animations',
+		mode: 'skeleton-v3',
+		template_animation_id: 'walking-8-frames',
+		action_description: 'Eyes looking down'
+	};
+	vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'managed',
+		bodyTemplate: 'mannequin',
+		skeletonBody: 'mannequin',
+		templateDirections: ['south']
+	});
+	const result = await movePlan({ characterId, redraw: 'walk' }, signal);
+	if (!('plan' in result)) throw new Error('Expected a Skeleton V3 action quote.');
+	await result.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({
+		id: 'walk',
+		text: expect.stringContaining('walking'),
+		animation: {
+			skeletonPreset: { body: 'mannequin', clip: 'walking-8-frames' },
+			templatePrompt: 'Eyes looking down'
+		}
+	});
 });
 
 test('move automation stages a body review and retains the priced starting views', async () => {

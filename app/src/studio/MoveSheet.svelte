@@ -11,6 +11,7 @@
 		actionModels,
 		mannequinClipsToReview,
 		moveActions,
+		savedMoveAction,
 		skeletonPresetMode
 	} from './moveActions.ts';
 	import type { MoveActionGroup } from '../lib/pixellab/motionCatalog.ts';
@@ -119,7 +120,7 @@
 		moveEstimate,
 		STANDING_REGISTRATION_GENS
 	} from './movePricing.ts';
-	import { MOVE_TEMPLATES, savedCharacterActionTemplate } from '../lib/pixellab/routes.ts';
+	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
 	import { managedMoveAccess, type ManagedMoveAccess } from './pixelLabCharacterLink.ts';
 	import {
 		activeStoredProject,
@@ -979,6 +980,7 @@
 	const formEstimate = $derived(estimateFor(model, motion) ?? null);
 	const startChecks = $derived(m ? dirsToCheckStart(m, { ...motion, dirs: targetDirs }) : []);
 	function modelPrice(option: MoveAnimationModel): OptionPrice | undefined {
+		if (presetModels && !presetModels.includes(option)) return;
 		// Like Generate, a managed character's Skeleton V3 price waits for a connection to check its motion.
 		if (managedFor(option) && (!app.key || app.keyRejected)) return { kind: 'connect' };
 		const estimate = estimateFor(option);
@@ -1765,17 +1767,7 @@
 	});
 	function restoredPicker(id: string) {
 		const clip = m?.rig.animations.find((entry) => entry.id === id);
-		for (const source of Object.values(clip?.sources ?? {})) {
-			const native = savedCharacterActionTemplate(source.motion);
-			if (native) return native;
-			const skeleton = source.motion?.match(/^managed-(?:skeleton-v3|template):(.+)$/)?.[1];
-			if (skeleton) {
-				const entry = catalog.find(({ skeleton: option }) => option?.clip === skeleton);
-				if (entry) return entry.id;
-			}
-			if (source.motion === 'authored:' + id) return id;
-		}
-		return 'custom';
+		return savedMoveAction(catalog, clip)?.id ?? 'custom';
 	}
 	function pickAction(next: string) {
 		if (next === picker) return;

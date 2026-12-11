@@ -174,7 +174,8 @@
 			{@const optionId = option.id as Id}
 			{@const reason = unavailable?.[optionId]}
 			{@const note = reason ?? cautions?.[optionId]}
-			{@const price = priceOf(optionId)}
+			{@const price = reason ? '' : priceOf(optionId)}
+			{@const recommended = !reason && option.recommended}
 			{@const low = cheapest.includes(optionId)}
 			{@const rowId = `${menuId}-${index}`}
 			<button
@@ -188,7 +189,7 @@
 					t(option.label),
 					modelOf(option),
 					price,
-					option.recommended ? t('modelPicker.recommended') : '',
+					recommended ? t('modelPicker.recommended') : '',
 					low ? t('modelPicker.lowestCost') : ''
 				]
 					.filter(Boolean)
@@ -207,7 +208,7 @@
 				>
 				<span class="row-use" aria-hidden="true">{t(option.label)}</span>
 				<span class="row-badges" aria-hidden="true"
-					>{#if option.recommended}<span class="badge accent">{t('modelPicker.recommended')}</span
+					>{#if recommended}<span class="badge accent">{t('modelPicker.recommended')}</span
 						>{/if}{#if low}<span class="badge clean">{t('modelPicker.lowestCost')}</span>{/if}</span
 				>
 				<span class="row-model" aria-hidden="true">{modelOf(option)}</span>

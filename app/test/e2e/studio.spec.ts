@@ -9203,7 +9203,9 @@ async function generateNewSkeletonMove(page: Page, template: string) {
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
-	await sheet.getByRole('button', { name: template, exact: true }).click();
+	await sheet
+		.getByRole('combobox', { name: 'Action', exact: true })
+		.selectOption(template.toLowerCase());
 	await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await modelPicker(sheet).selectOption('skeleton-v3');
 	await sheet.getByRole('button', { name: /^Generate / }).click();

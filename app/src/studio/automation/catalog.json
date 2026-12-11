@@ -2197,7 +2197,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Add a body Move from a template (idle, walk, run, slash, hurt, death, cast) or prompt, or redraw selected directions. Paid. makeRoom applies Studio’s free frame adjustment before drawing when needed. itemIds includes fitting after explicit keep. Call it to start; PixelDoll gets approval before spending. Follow get_activity. Review with render_frames review true. Accept or delete via the corresponding review tool.",
+		"description": "Add or redraw a body move from an action or prompt. Paid. Follow get_activity and use render_frames review true to see the result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2213,21 +2213,21 @@
 				"action": {
 					"type": "string",
 					"enum": ["idle", "walk", "run", "slash", "hurt", "death", "cast"],
-					"description": "Template action for a new move; slash is a melee swing. For a move no template fits (a bow shot, a throw), omit it and use prompt. The character must not have it yet; to redraw one it has, use redraw."
+					"description": "Basic Studio action for a new move. Use redraw for an existing move."
 				},
 				"preset": {
 					"type": "string",
 					"maxLength": 100,
-					"description": "Action ID from inspect_character section actionPresets. Uses its own frames and standing views. May be used with redraw. Omit action, prompt and custom frames."
+					"description": "ID from inspect_character section actionPresets. Fixed frames from Standing. May be used with redraw."
 				},
 				"presetWording": {
 					"type": "string",
 					"maxLength": 500,
-					"description": "Optional wording to send with a skeleton preset. The motion remains fixed."
+					"description": "Optional wording for a fixed skeleton action."
 				},
 				"prompt": {
 					"type": "string",
-					"description": "What the body does: describe the body motion only and never name worn or held items (a sword, a bow), which would be painted into the body; pose them with pose_equipment. Alone: a described new move, named from its first words. With action or redraw: replaces the template or saved text.",
+					"description": "Describe body motion only. Use pose_equipment for gear. With action or redraw, this replaces the motion text.",
 					"maxLength": 500
 				},
 				"name": {
@@ -2261,7 +2261,7 @@
 				},
 				"frameZip": {
 					"type": "object",
-					"description": "Desktop: start and end frames from images, as Studio’s From device. A ZIP of start/<direction>.png and end/<direction>.png, each a PNG of the exact frame size with transparency. End frames need pixminimax or v3.",
+					"description": "Desktop ZIP with start/<direction>.png and end/<direction>.png at the exact frame size. End frames need pixminimax or v3.",
 					"required": ["fileName", "archiveSha256"],
 					"properties": {
 						"fileName": {
@@ -2280,7 +2280,7 @@
 				},
 				"importedMotion": {
 					"type": "object",
-					"description": "Desktop: redraw this character in a motion row of plan_import kind moves, as Studio’s Use motion (Skeleton V3, every drawn direction). Only with acceptWarnings and the paid fields.",
+					"description": "Desktop: redraw all directions with a motion from plan_import kind moves (Skeleton V3).",
 					"required": ["fileName", "archiveSha256", "clipId"],
 					"properties": {
 						"fileName": {
@@ -2329,7 +2329,7 @@
 				"model": {
 					"type": "string",
 					"enum": ["pixminimax", "skeleton-v3", "v3"],
-					"description": "Animation model. Default: the saved Move's route, a model that fits a saved starting pose, or Studio Settings (skeleton-v3 unless changed). modelGuidance names the source."
+					"description": "Compatible model. Defaults follow the action, saved route or Studio Settings."
 				},
 				"frames": {
 					"type": "integer",

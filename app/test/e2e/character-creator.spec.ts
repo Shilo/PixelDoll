@@ -532,6 +532,7 @@ test('a failed required measurement stops the queued idle without paying for an 
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('idle');
 	await chooseSkeletonMove(move);
 	await move.getByRole('button', { name: /^Generate / }).click();
 	try {
@@ -1684,7 +1685,9 @@ function offlineCreation(config: CreationCase) {
 				await expect(page.getByRole('button', { name: 'More actions for Idle' })).toBeVisible();
 			}
 			await page.getByRole('button', { name: 'New move…', exact: true }).click();
-			await move.getByRole('button', { name, exact: true }).click();
+			await move
+				.getByRole('combobox', { name: 'Action', exact: true })
+				.selectOption(name.toLowerCase());
 			await chooseSkeletonMove(move);
 			if (name === 'Idle') await expect(move.getByText(/gens for starting joints/i)).toBeVisible();
 			else await expect(move.getByText(/gens for starting joints/i)).toHaveCount(0);

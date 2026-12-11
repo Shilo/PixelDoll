@@ -120,7 +120,7 @@ import {
 	namesOffHandItem
 } from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
-import { actionModels, moveActions } from '../../moveActions.ts';
+import { actionModels, moveActions, savedMoveAction } from '../../moveActions.ts';
 import { standingRegistrationPlan, standingRegistrationSeed } from '../../moveRegistration.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
@@ -860,11 +860,32 @@ export async function movePlan(
 	const redraw = text(args.redraw);
 	const prompt = text(args.prompt);
 	const presetId = text(args.preset);
-	const preset =
-		presetId && moveActions(manifest.rig.template ?? 'mannequin').find(({ id }) => id === presetId);
-	const wording = text(args.presetWording);
+	const savedClip = redraw ? manifest.rig.animations.find((move) => move.id === redraw) : undefined;
+	const hasSavedPreset = !!(
+		savedClip?.source?.template_animation_id ||
+		Object.values(savedClip?.sources ?? {}).some((source) =>
+			/^(?:template-action:|managed-(?:skeleton-v3|template):)/.test(source.motion ?? '')
+		)
+	);
+	const presetAccess =
+		(presetId || (hasSavedPreset && !prompt)) && rec.character?.id && app.key && !app.keyRejected
+			? await managedMoveAccess(app.key, rec.character, project, signal)
+			: undefined;
+	const actions = moveActions(presetAccess?.bodyTemplate ?? manifest.rig.template ?? 'mannequin');
+	const preset = presetId
+		? actions.find(({ id }) => id === presetId)
+		: hasSavedPreset && !prompt && !args.startFrom && !args.frameZip
+			? savedMoveAction(actions, savedClip)
+			: undefined;
+	const wording =
+		text(args.presetWording) ||
+		(!presetId && preset?.skeleton ? (savedClip?.source?.action_description ?? '') : '');
 	if (presetId && !preset)
 		throw new AgentError('Choose a preset from inspect_character with section actionPresets.');
+	if (hasSavedPreset && !preset && !prompt)
+		throw new AgentError(
+			'This saved action is unavailable. Choose a compatible preset or supply a custom prompt.'
+		);
 	if (preset && (action || prompt || args.startFrom || args.frameZip || args.frames !== undefined))
 		throw new AgentError(
 			'A preset defines its own motion and frames. Omit action, prompt, startFrom, frameZip and frames.'
@@ -959,8 +980,11 @@ export async function movePlan(
 	)?.prompt;
 	const description = preset
 		? preset.prompt
-		: prompt || prior?.source?.action_description || suggested || canonical;
-	const builtIn = (action || redraw) && description.trim() === canonical;
+		: prompt ||
+			(!prior?.source?.template_animation_id && prior?.source?.action_description) ||
+			suggested ||
+			canonical;
+	const builtIn = (action || (redraw && !prompt)) && description.trim() === canonical;
 	const motionAction = preset
 		? preset.authored
 			? preset.id
@@ -1012,7 +1036,9 @@ export async function movePlan(
 			: undefined;
 	if (linked?.id && (!app.key || app.keyRejected))
 		throw new NotConnectedError(' It is needed to check the saved character skeleton.');
-	const access = linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined;
+	const access =
+		presetAccess ??
+		(linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined);
 	const templateCredential =
 		managedPreset && app.key && !app.keyRejected
 			? await captureSubmitCredential(app.key)

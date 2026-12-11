@@ -45,8 +45,6 @@ import { managedMoveAccess } from '../../src/studio/pixelLabCharacterLink.ts';
 import { actionModels, moveActions, skeletonPresetMode } from '../../src/studio/moveActions.ts';
 import { skeletonCatalogs } from '../../src/lib/pixellab/motionCatalog.ts';
 import { movePlan } from '../../src/studio/apiPlans.ts';
-import { movePlan as agentMovePlan } from '../../src/studio/automation/paid/plans.ts';
-import { app } from '../../src/lib/app.svelte.ts';
 import { withClipWriteLock } from '../../src/studio/clipName.ts';
 import { queue, requestIdentity, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import {
@@ -134,44 +132,6 @@ test('every catalog clip survives grouping and resolves to its own request and c
 	for (const gait of ['walk', 'run']) {
 		const action = mannequin.find(({ id }) => id === gait)!;
 		expect(actionModels(action)).toEqual(['skeleton-v3', 'pixminimax', 'v3']);
-	}
-});
-
-test('an agent quotes the same registered eight-frame action without a generation request', async () => {
-	const { original, images } = await fixture();
-	const rec = { ...original, character: { id: 'test-character', looks: 'pixel character' } };
-	const project = { manifest: rec.manifest, images };
-	const target = { id: rec.id, rec, project };
-	const previousKey = app.key;
-	app.key = 'test-only';
-	try {
-		const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-			Response.json({
-				id: rec.character.id,
-				template_id: 'mannequin',
-				size: { width: 64, height: 64 },
-				rotation_urls: Object.fromEntries(
-					rec.manifest.rig.directions.map(({ id }) => [id, 'https://example.com/view.png'])
-				)
-			})
-		);
-		const quoted = await agentMovePlan(
-			{ preset: 'sprint', model: 'v3', dryRun: true },
-			new AbortController().signal,
-			target
-		);
-		expect(quoted).toMatchObject({ plan: { price: { preset: 'sprint', frames: 8, model: 'v3' } } });
-		expect(fetch.mock.calls).toHaveLength(1);
-		expect(fetch.mock.calls[0][1]?.method).toBe('GET');
-		expect(
-			await agentMovePlan(
-				{ preset: 'sprint', model: 'skeleton-v3', dryRun: true },
-				new AbortController().signal,
-				target
-			)
-		).toHaveProperty('blocked');
-	} finally {
-		app.key = previousKey;
 	}
 });
 

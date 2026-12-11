@@ -2,9 +2,11 @@ import { skeletonCatalogs, type MoveActionGroup } from '../lib/pixellab/motionCa
 import {
 	CHARACTER_ACTION_TEMPLATES,
 	MOVE_TEMPLATES,
+	savedCharacterActionTemplate,
 	type CharacterActionTemplate,
 	type MoveTemplate
 } from '../lib/pixellab/routes.ts';
+import type { RigAnimation } from '../lib/rig/rig.ts';
 import { moveTemplatePrompt, type MoveAnimationModel } from './moveAnimationOptions.ts';
 
 export type SkeletonPreset = { body: string; clip: string };
@@ -132,4 +134,18 @@ export function actionModels(action: MoveAction): MoveAnimationModel[] {
 		...(action.native ? (['pixminimax'] as const) : []),
 		...(action.native && CHARACTER_ACTION_TEMPLATES[action.native].v3 ? (['v3'] as const) : [])
 	];
+}
+
+export function savedMoveAction(actions: readonly MoveAction[], clip?: RigAnimation) {
+	if (!clip) return;
+	for (const source of Object.values(clip.sources ?? {})) {
+		const native = savedCharacterActionTemplate(source.motion);
+		if (native) return actions.find((action) => action.native === native);
+		const skeleton = source.motion?.match(/^managed-(?:skeleton-v3|template):(.+)$/)?.[1];
+		if (skeleton) return actions.find((action) => action.skeleton?.clip === skeleton);
+		if (source.motion === `authored:${clip.id}`)
+			return actions.find((action) => action.authored && action.id === clip.id);
+	}
+	if (clip.source?.template_animation_id)
+		return actions.find((action) => action.skeleton?.clip === clip.source!.template_animation_id);
 }

@@ -42,8 +42,6 @@ import { moveReferenceView } from './moveSource.ts';
 import { FACING_ROTATION_GENS, sideRotationDirections } from './facingRotation.ts';
 import { EST } from '../lib/pixellab/plans.ts';
 import { skeletonPreset, skeletonPresetMode } from './moveActions.ts';
-import { skeletonCatalogs } from '../lib/pixellab/motionCatalog.ts';
-import { DIRECTIONS } from '../lib/rig/rig.ts';
 
 export { EST };
 /** Registering finished Standing views with PixelLab (create-character-v3 with every view supplied), which a template move
@@ -59,10 +57,12 @@ export const registrableRig = (
 	Number.isInteger(rig.cell.w) &&
 	rig.cell.w >= 32 &&
 	rig.cell.w <= 256 &&
-	(!rig.template || rig.template === 'custom' || Object.hasOwn(skeletonCatalogs, rig.template)) &&
+	(!rig.template || rig.template === 'mannequin') &&
 	rig.sideFacingAngle !== 22.5 &&
 	targets.length > 0 &&
-	targets.every((direction) => DIRECTIONS.includes(direction));
+	targets.every(
+		(direction) => direction === 'south' || direction === 'east' || direction === 'north'
+	);
 
 /** Cost to draw standing artwork. Later actions quote their own preparation when needed. */
 export function estimate(

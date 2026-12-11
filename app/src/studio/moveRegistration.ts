@@ -4,6 +4,7 @@ import { bytesToBase64, type Img } from '../lib/image/png.ts';
 import { encodePngBytes } from '../lib/image/pngraw.ts';
 import { LocalizedError } from '../lib/message.ts';
 import { png, routes } from '../lib/pixellab/routes.ts';
+import { skeletonCatalogs } from '../lib/pixellab/motionCatalog.ts';
 import { DIRECTIONS } from '../lib/rig/rig.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import * as db from '../lib/store/db.ts';
@@ -36,9 +37,11 @@ export function standingRegistrationPlan(
 	const { manifest, images } = project;
 	const { rig } = manifest;
 	const looks = characterLooks(rec);
+	const body = rig.template ?? 'mannequin';
 	if (
 		!looks ||
-		!registrableRig(rig, targets) ||
+		(!Object.hasOwn(skeletonCatalogs, body) && body !== 'custom') ||
+		!registrableRig({ ...rig, template: undefined }, targets) ||
 		manifest.items.find(({ id }) => id === rig.baseItem)?.layers.length !== 1 ||
 		Object.keys(rec.moveReviews ?? {}).length
 	)
@@ -58,7 +61,6 @@ export function standingRegistrationPlan(
 		for (const direction of views.keys())
 			if (!cardinals.some((cardinal) => cardinal === direction)) views.delete(direction);
 	if (targets.some((direction) => !views.has(direction))) return;
-	const body = rig.template ?? 'mannequin';
 	const requestInput = stableStringify([
 		looks,
 		rig.view,

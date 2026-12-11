@@ -1359,10 +1359,10 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await expect(viewLink(setup)).toHaveAttribute('href', new RegExp(ID));
 	await setup.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await move.getByRole('button', { name: /^Advanced/ }).click();
-	await expect(
-		move.getByRole('button', { name: 'Connect PixelLab…', exact: true })
-	).toHaveAccessibleDescription('Connect PixelLab to check which templates you can use.');
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('getting-up');
+	await expect(move.getByRole('button', { name: /^Generate Getting up/ })).toContainText(
+		'Connect PixelLab'
+	);
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
@@ -3917,6 +3917,10 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
 	await expect(move.getByRole('combobox', { name: 'Action', exact: true })).toBeVisible();
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('custom');
+	await move
+		.getByRole('textbox', { name: 'Describe the motion', exact: true })
+		.fill('Reach carefully');
 	const startingJoints = move.getByText(/includes up to [\d.]+ gens for starting joints/i);
 	await expect(startingJoints).toBeVisible();
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
@@ -3925,6 +3929,10 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await expect(startingJoints).toHaveCount(0);
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page
+		.getByRole('alertdialog', { name: 'Discard changes?' })
+		.getByRole('button', { name: 'Discard', exact: true })
+		.click();
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'View and edit…');
 	const details = page.getByRole('dialog', { name: 'Imported one', exact: true });
