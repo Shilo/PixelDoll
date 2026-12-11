@@ -3542,14 +3542,15 @@ test('suspicious imported walking joints plan a priced frozen-frame alternative 
 		};
 	});
 	await newItem(page, 'Body');
-	const sheet = page.getByRole('dialog', { name: 'New item', exact: true });
+	const sheet = creationPanel(page, 'New item');
 	await sheet.locator('textarea').fill('long coat and boots');
 	expect(planned.posts).toEqual(['/edit-animation-v2']);
 	expect(planned.gens).toBe(10);
 	await expect(sheet.getByRole('alert')).toHaveCount(0);
-	await expect(
-		sheet.getByRole('button', { name: `Make · ~${planned.gens} gens`, exact: true })
-	).toBeEnabled();
+	const make = sheet.getByRole('button', { name: 'Make item', exact: true });
+	await expect(make).toContainText(`~${planned.gens} gens`);
+	await expect(make).toBeEnabled();
+	await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await sheet.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	const api = page.getByRole('dialog', { name: 'API calls', exact: true });
 	await expect(api.locator('.peek-call')).toHaveCount(1);
@@ -3557,12 +3558,9 @@ test('suspicious imported walking joints plan a priced frozen-frame alternative 
 	await expect(api).not.toContainText('/inpaint-v3');
 	await expect(api).not.toContainText('/animate-with-skeleton-v3');
 	await api.getByRole('button', { name: 'Close API calls', exact: true }).click();
-	// The typed prompt asks before it is dropped.
-	await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	// Back leaves at once: the typed prompt is kept for the session, not asked about.
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(sheet).toHaveCount(0);
 
 	expect(planned.extensionGens).toBe(10);
 	expect(planned.extension).toHaveLength(1);
@@ -4113,7 +4111,8 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await expect(newState).toHaveCount(0);
 	await clipWindow.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.setViewportSize({ width: 1280, height: 800 });
-	// Items: trash one, then New item pages to Import, keeping its typed draft, and takes the ZIP dropped on the page.
+	// Items: trash one, then New item opens Import items over it and gets its typed draft back; Import items takes the
+	// ZIP dropped on it.
 	await equipmentMode(page, 'Wardrobe');
 	const hat = page.locator('.equipment-scroll .item-tile', { hasText: 'Wizard hat' });
 	await page.getByRole('button', { name: 'More options for Wizard hat', exact: true }).click();
@@ -4130,10 +4129,11 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await expect(favorites).toHaveAttribute('aria-pressed', 'true');
 	await page.locator('[data-slot-button="head"]').hover();
 	await page.getByRole('button', { name: 'New head item', exact: true }).first().click();
-	const itemSheet = page.getByRole('dialog', { name: 'New item', exact: true });
+	const itemSheet = creationPanel(page, 'New item');
 	const prompt = itemSheet.getByRole('textbox', { name: 'What is it?', exact: true });
 	await prompt.fill('a straw hat');
-	const importItems = itemSheet.getByRole('button', { name: 'Import', exact: true });
+	await itemSheet.getByRole('button', { name: /^Advanced/ }).click();
+	const importItems = itemSheet.getByRole('button', { name: 'Import items', exact: true });
 	await expect(importItems.locator('svg')).toBeVisible();
 	await importItems.click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
@@ -4142,7 +4142,8 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await expect(prompt).toHaveValue('a straw hat');
 	await expect(importItems).toBeFocused();
 	await prompt.fill('');
-	await itemSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(itemSheet).toHaveCount(0);
 	const headMore = page.getByRole('button', { name: 'More actions for Head', exact: true });
 	const importFromCategory = page.getByRole('menuitem', { name: 'Import items…', exact: true });
 	await page.locator('[data-slot-button="head"]').hover();
@@ -4703,16 +4704,17 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 			.adherence
 	).toBeNull();
 	await newItem(page, 'Main hand');
-	await page.getByRole('button', { name: /^Where does it go\?: / }).click();
-	await page
-		.getByRole('menu', { name: 'Where does it go?' })
-		.getByRole('menuitemradio', { name: 'Main hand', exact: true })
-		.click();
-	await page.getByRole('dialog').getByText('Advanced', { exact: true }).click();
+	const item = creationPanel(page, 'New item');
+	await expect(
+		item
+			.getByRole('radiogroup', { name: 'Where does it go?', exact: true })
+			.getByRole('radio', { name: 'Main hand', exact: true })
+	).toBeChecked();
+	await item.getByRole('button', { name: /^Advanced/ }).click();
 	// The import added room for moves (feet 4 px above a 64 px canvas edge: 64 -> 80), so held items pad to 112 px.
 	expect(before.manifest.rig.cell).toEqual({ w: 80, h: 80 });
-	await expect(page.getByRole('dialog')).toContainText('112 px canvas');
-	await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(item).toContainText('112 px canvas');
+	await page.getByRole('button', { name: /^Back to / }).click();
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await page.getByRole('button', { name: 'Idle', exact: true }).click();

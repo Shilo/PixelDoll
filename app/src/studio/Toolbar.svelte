@@ -96,10 +96,10 @@
 
 	const m = $derived(store.project?.manifest);
 	const facts = $derived(m && characterFacts(m));
-	const CREATION_TITLES = { state: 'moves.addState' } as const satisfies Record<
-		CreationFlow,
-		WhisperKey
-	>;
+	const CREATION_TITLES = {
+		state: 'moves.addState',
+		item: 'newItem.title'
+	} as const satisfies Record<CreationFlow, WhisperKey>;
 	const creationFlow = $derived(experience.creation?.flow ?? 'state');
 	// Back names where it returns: the move's View and edit window it was opened from, else the character's Studio.
 	const creationReturn = $derived(

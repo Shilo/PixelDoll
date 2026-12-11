@@ -354,7 +354,8 @@ export type SheetId =
 	| 'inspect'
 	| 'connect'
 	| 'create'
-	| 'newitem'
+	| 'importItems'
+	| 'finishLook'
 	| 'export'
 	| 'activity'
 	| 'item'
@@ -5319,13 +5320,15 @@ export async function importItems(
 	return { added, skipped, failed, notes };
 }
 
-/** Where an import starts: the New item or New move sheet opens on its Import page, and Import states opens, reading a dropped
- *  ZIP. */
+/** Where an import starts: the New move sheet opens on its Import page, and Import items or Import states opens, reading a
+ *  dropped ZIP. */
 export type ImportKind = 'items' | 'moves' | 'states';
-let importOpening: { kind: ImportKind; projectId: string; files?: File[] } | undefined;
-export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.group) {
-	importOpening = { kind, projectId: doc.id, files };
-	if (kind === 'items') openNewItem(itemGroup);
+let importOpening:
+	{ kind: ImportKind; projectId: string; files?: File[]; group?: string } | undefined;
+/** `group`: the category an imported item made new again goes to when the character has none of its own. */
+export function openImport(kind: ImportKind, files?: File[], group = ui.group) {
+	importOpening = { kind, projectId: doc.id, files, group };
+	if (kind === 'items') ui.sheet = 'importItems';
 	else if (kind === 'moves') {
 		ui.redrawMove = '';
 		ui.sheet = 'move';
@@ -5347,9 +5350,9 @@ export function leaveCreation() {
 		ui.sheet = 'clip';
 	}
 }
-/** The import a sheet of `kind` was opened for, or undefined. Every New item, New move and Import states sheet takes it as it
+/** The import a sheet of `kind` was opened for, or undefined. Every New move, Import items and Import states sheet takes it as it
  *  opens, so a request is used once and never resurfaces later, for another sheet or character. */
-export function takeImport(kind: ImportKind): { files?: File[] } | undefined {
+export function takeImport(kind: ImportKind): { files?: File[]; group?: string } | undefined {
 	const opening = importOpening;
 	importOpening = undefined;
 	return opening?.kind === kind && opening.projectId === doc.id && !isDemo() ? opening : undefined;
@@ -7136,10 +7139,15 @@ export function openNewItem(
 		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {}),
 		...(prefill?.variation ? { variation: prefill.variation } : {})
 	};
-	ui.sheet = 'newitem';
+	// Finishing a look is a sheet over the Wardrobe; New item is a creation screen, and every sheet closes for it.
+	if (prefill?.variation) ui.sheet = 'finishLook';
+	else {
+		ui.sheet = null;
+		openCreation('item', doc.id);
+	}
 }
 /** Make copy for self: the same description drawn again to fit this character's body, with the item's first frame as the
- *  reference so the copy keeps its look. The New item sheet prices it before anything is spent. */
+ *  reference so the copy keeps its look. New item prices it before anything is spent. */
 export function openCopyForSelf(it: Item) {
 	const p = store.project;
 	openNewItem(it.slot, {

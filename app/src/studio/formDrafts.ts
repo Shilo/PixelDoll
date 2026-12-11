@@ -19,6 +19,8 @@ export interface NewLooksDraft {
 // In-memory form values survive switching Studio tabs or opening Connect. Never persisted or exported.
 export const formDrafts: {
 	newLooks?: Map<string, NewLooksDraft>;
+	/** New item's input, kept when its screen is left and restored when it opens again from the same place (the slot,
+	 *  description and item it was opened with) for the same character. */
 	item?: {
 		projectId: string;
 		sourceGroup: string;
@@ -29,9 +31,11 @@ export const formDrafts: {
 		prompt: string;
 		color: string;
 		name: string;
+		/** A fit method chosen in Advanced; none follows the plan. */
 		method?: import('../lib/items/items.ts').Method;
 		model?: StandingItemModel;
-		reference?: import('../lib/image/reference.ts').PickedReference;
+		reference?: PickedReference;
+		advanced: boolean;
 	};
 	character?: CharacterDraft;
 	/** New state's input, kept when its screen is left and restored when it opens again for the same character. */

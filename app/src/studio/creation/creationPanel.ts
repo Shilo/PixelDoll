@@ -6,6 +6,8 @@ export interface CreationSection {
 	value?: string;
 	/** Its values differ from their defaults (a dot on its index entry). */
 	changed?: boolean;
+	/** A section shown as one row with its value as a summary (Advanced), opened in place. The flow keeps whether it is open. */
+	disclosure?: { open: boolean; ontoggle: (open: boolean) => void };
 }
 
 /** The page is scrolled to its end (a page that does not scroll never is, so its first section stays current). */

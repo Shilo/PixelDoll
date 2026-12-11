@@ -16,7 +16,8 @@ const AREAS: Record<NonNullable<SheetId>, AreaName> = {
 	inspect: 'Inspect',
 	connect: 'Connect PixelLab',
 	create: 'New character',
-	newitem: 'New item',
+	importItems: 'Import items',
+	finishLook: 'Finish look',
 	export: 'Export',
 	activity: 'Activity',
 	item: 'Item View and edit',
@@ -60,7 +61,10 @@ export const screenArea = (): AreaName =>
 		: experience.screen === 'creation'
 			? CREATION_AREAS[experience.creation?.flow ?? 'state']
 			: 'Studio';
-const CREATION_AREAS = { state: 'New state' } as const satisfies Record<CreationFlow, AreaName>;
+const CREATION_AREAS = { state: 'New state', item: 'New item' } as const satisfies Record<
+	CreationFlow,
+	AreaName
+>;
 export const areaOf = (sheet: SheetId): AreaName => (sheet ? AREAS[sheet] : screenArea());
 /** The area in front now: Settings can open over a sheet without replacing it. */
 export const currentArea = (): AreaName => (ui.settingsOverlay ? 'Settings' : areaOf(ui.sheet));

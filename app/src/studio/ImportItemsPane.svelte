@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The Import page of New item (itemImporter.svelte.ts holds its state): the ZIP's items with how each comes to this
+	// Import items' page (itemImporter.svelte.ts holds its state): the ZIP's items with how each comes to this
 	// character. The sheet renders the footer (ImportFoot).
 	import ReportButton from './ReportButton.svelte';
 	import SharedThumb from './SharedThumb.svelte';

@@ -8,7 +8,8 @@ import {
 	openItemSection,
 	section,
 	playbackPicker,
-	selectPlaybackClip
+	selectPlaybackClip,
+	creationPanel
 } from './immersive-helpers.ts';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -36,8 +37,10 @@ async function threeCharacters(page: Page, leaveDemoHelmet = false) {
 	await openStudio(page, '/');
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
-	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
+	// The copy opens, and New item starts again for it; Escape leaves to the Studio.
+	await expect(page.locator('.creation-caption')).toHaveText('for Adventurer copy');
 	await page.keyboard.press('Escape');
+	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.evaluate(async (leaveDemoHelmet) => {
 		const request = indexedDB.open('pixeldoll', 1);
@@ -874,19 +877,24 @@ test('a shared item’s ⋮ explains how it fits and makes one for this characte
 	await expect(menu.getByRole('menuitem', { name: /^Wear/ })).toHaveCount(0);
 	await expect(menu.getByRole('menuitem', { name: 'Add to Wardrobe', exact: true })).toBeFocused();
 	await menu.getByRole('menuitem', { name: /^Make copy for self…/ }).click();
-	const sheet = page.getByRole('dialog', { name: 'New item', exact: true });
+	const sheet = creationPanel(page, 'New item');
 	await expect(
-		sheet.getByRole('button', { name: 'Where does it go?: Head', exact: true })
-	).toBeVisible();
+		sheet
+			.getByRole('radiogroup', { name: 'Where does it go?', exact: true })
+			.getByRole('radio', { name: 'Head', exact: true })
+	).toBeChecked();
 	await expect(sheet.getByRole('textbox', { name: 'What is it?', exact: true })).toHaveValue(
 		'a giant helmet'
 	);
-	await sheet.getByText('Advanced', { exact: true }).click();
+	await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(sheet.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
 		'Giant helmet'
 	);
-	await expect(sheet.getByRole('button', { name: /^Make\b.*~\d+ gens$/ })).toBeEnabled();
-	await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+	const make = sheet.getByRole('button', { name: 'Make item', exact: true });
+	await expect(make).toContainText(/~\d+ gens$/);
+	await expect(make).toBeEnabled();
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(sheet).toHaveCount(0);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([]);
 });
@@ -1268,8 +1276,10 @@ test('another character’s sword re-fits a body standing 1 px aside for free an
 	await openStudio(page, dev);
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
-	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
+	// The copy opens, and New item starts again for it; Escape leaves to the Studio.
+	await expect(page.locator('.creation-caption')).toHaveText('for Adventurer copy');
 	await page.keyboard.press('Escape');
+	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.evaluate(async () => {
 		const paths = {
@@ -1419,9 +1429,10 @@ test('another character’s sword re-fits a body standing 1 px aside for free an
 	).toBeVisible();
 	// It opens New item with the item's first frame attached as the reference, so the copy keeps its look.
 	await details.getByRole('button', { name: 'Make copy for self…', exact: true }).click();
-	const copySheet = page.getByRole('dialog', { name: 'New item', exact: true });
+	const copySheet = creationPanel(page, 'New item');
 	await expect(copySheet.getByText('reference.png', { exact: true })).toBeVisible();
-	await copySheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(copySheet).toHaveCount(0);
 	details = await selectedItemDetails(page);
 	// Each note shows its frame on the stage, paused.
 	await openItemSection(details, 'Quality');

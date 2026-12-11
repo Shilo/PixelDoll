@@ -90,7 +90,8 @@
 	const parts = {
 		connect: () => import('./ConnectSheet.svelte'),
 		create: () => import('./CreateSheet.svelte'),
-		newitem: () => import('./NewItemSheet.svelte'),
+		importItems: () => import('./ImportItemsSheet.svelte'),
+		finishLook: () => import('./FinishLookSheet.svelte'),
 		export: () => import('./ExportSheet.svelte'),
 		settings: () => import('./SettingsSheet.svelte'),
 		activity: () => import('./ActivitySheet.svelte'),
@@ -98,8 +99,9 @@
 		moveReview: () => import('./MoveReviewSheet.svelte'),
 		itemGeneration: () => import('./ItemGenerationSheet.svelte'),
 		importStates: () => import('./ImportStatesSheet.svelte'),
-		// The New state creation screen's panel (Experience.svelte), not a sheet.
+		// The creation screens' panels (Experience.svelte), not sheets.
 		newState: () => import('./creation/NewState.svelte'),
+		newItem: () => import('./creation/NewItem.svelte'),
 		stateReview: () => import('./StateReviewSheet.svelte'),
 		appearance: () => import('./AppearanceSheet.svelte'),
 		releaseNews: () => import('./ReleaseNewsSheet.svelte'),
@@ -619,7 +621,7 @@
 			sheet={false}
 			onLoadError={() => {}}
 		/>{/if}
-	<Experience {restoringCharacter} creationFlow={parts.newState} />
+	<Experience {restoringCharacter} creationFlows={{ state: parts.newState, item: parts.newItem }} />
 	<TipsHost />
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
@@ -632,7 +634,8 @@
 	{#if ui.sheet === 'inspect'}<Lazy load={parts.notes} />{/if}
 	{#if ui.sheet === 'connect'}<Lazy load={parts.connect} />{/if}
 	{#if ui.sheet === 'create'}<Lazy load={parts.create} />{/if}
-	{#if ui.sheet === 'newitem'}<Lazy load={parts.newitem} />{/if}
+	{#if ui.sheet === 'importItems'}<Lazy load={parts.importItems} />{/if}
+	{#if ui.sheet === 'finishLook'}<Lazy load={parts.finishLook} />{/if}
 	{#if ui.sheet === 'export' || (ui.sheet === 'settings' && settingsNavigation.fromExport)}<Lazy
 			load={parts.export}
 		/>

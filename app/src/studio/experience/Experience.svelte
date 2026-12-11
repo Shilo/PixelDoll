@@ -74,6 +74,7 @@
 		setPanelOpen,
 		panelIsOpen,
 		experienceLayout,
+		type CreationFlow,
 		type WorldMode
 	} from './state.svelte.ts';
 	import { panelSettings, watchPanelSettings } from './panelSettings.svelte.ts';
@@ -109,11 +110,14 @@
 	import { app } from '../../lib/app.svelte.ts';
 	let {
 		restoringCharacter,
-		creationFlow
+		creationFlows
 	}: {
 		restoringCharacter: boolean;
-		/** Loads the creation flow's panel (New state), out of the startup bundle. */
-		creationFlow: () => Promise<{ default: import('svelte').Component<{ compact: boolean }> }>;
+		/** Loads each creation flow's panel (New state, New item), out of the startup bundle. */
+		creationFlows: Record<
+			CreationFlow,
+			() => Promise<{ default: import('svelte').Component<{ compact: boolean }> }>
+		>;
 	} = $props();
 	const creating = $derived(experience.screen === 'creation');
 	let search = $state('');
@@ -1282,7 +1286,12 @@
 		{#if sourceBar && m && experience.frozen}
 			<!-- The playback bar's slot, reporting its height, so the hero stands where Preview put it. -->
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
-				<SourceBar manifest={m} frozen={experience.frozen} cycle={g.cycleFacing} />
+				<SourceBar
+					manifest={m}
+					frozen={experience.frozen}
+					cycle={g.cycleFacing}
+					label={t(experience.creation?.flow === 'item' ? 'creation.pose' : 'stateCapture.source')}
+				/>
 			</div>
 		{:else if experience.mode === 'preview' && m && !creating}
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
@@ -1527,16 +1536,17 @@
 			<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
 			<PhonePanel {wardrobeScroll} {mockupAvailable} {hideEquippedForTryOn} />
 		</aside>
-		{#if creating}
+		{#if creating && experience.creation}
 			<!-- The Studio's panel box with a creation flow in it. It cannot close: no toggle, handle or swipe. The Studio's
-			     panel stays mounted (hidden) under it, so its tab and scroll are as they were on return. -->
+			     panel stays mounted (hidden) under it, so its tab and scroll are as they were on return. Opening a flow again
+			     (an import's Make new) starts it afresh. -->
 			<section class="equipment-rail creation-rail" aria-labelledby="creation-title">
-				<Lazy
-					load={creationFlow}
-					sheet={false}
-					onLoadError={leaveCreation}
-					compact={compactCreation}
-				/>
+				{#key experience.creation}<Lazy
+						load={creationFlows[experience.creation.flow]}
+						sheet={false}
+						onLoadError={leaveCreation}
+						compact={compactCreation}
+					/>{/key}
 			</section>
 		{/if}
 	{/if}

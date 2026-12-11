@@ -41,6 +41,8 @@
 	} from './geometry.ts';
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
+	import { drawSlotBracket } from './slotMark.ts';
+	import { slotBracket } from '../creation/slotBracket.ts';
 	import { ArrowBigUp } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
@@ -1266,8 +1268,11 @@
 			companions.set(direction, entry);
 			return entry;
 		};
-		// The theme's accent for the lineup ring, read when the page's applied theme changes.
+		// The theme's accent for the lineup ring and slot brackets, and the page font for their tag, read when the page's
+		// applied theme changes.
 		let accent = '',
+			onAccent = '',
+			font = '',
 			accentTheme = '';
 		// The mount's own clock: its gait runs on its own timeline while the rider plays the selected move.
 		let mountElapsed = 0;
@@ -1381,7 +1386,10 @@
 			}
 			if (accentTheme !== document.documentElement.dataset.theme) {
 				accentTheme = document.documentElement.dataset.theme ?? '';
-				accent = getComputedStyle(host).getPropertyValue('--bu-accent').trim();
+				const style = getComputedStyle(host);
+				accent = style.getPropertyValue('--bu-accent').trim();
+				onAccent = style.getPropertyValue('--bu-on-accent').trim();
+				font = style.fontFamily;
 			}
 			g.setTransform(dpr, 0, 0, dpr, 0, 0);
 			g.clearRect(0, 0, width, height);
@@ -2037,6 +2045,7 @@
 								experience.mountLegIssue = t('worldStage.notice.legsPose');
 							}
 							return {
+								direction,
 								entry,
 								actor,
 								ground,
@@ -2132,6 +2141,42 @@
 					for (const other of others)
 						if (other.actor) drawActor(other.actor, other.x, other.y, scale);
 					const mountIndex = actor ? drawActor(actor, x, y - lift, scale) : null;
+					// New item marks its slot on every unmounted figure, from the joints the rig stored for the cell shown.
+					const marked: DirectionName[] = [];
+					const mark = !live && experience.slotMark;
+					if (mark && view.project && p.clip) {
+						const { manifest } = view.project;
+						const figures = [
+							{ direction: stageDirection, x, y: y - lift, frame, riding: !!mounted?.view },
+							...others.map((other) => ({
+								direction: other.direction,
+								x: other.x,
+								y: other.y,
+								frame: other.entry.result.frame,
+								riding: !!other.actor?.mounted?.view
+							}))
+						];
+						for (const figure of figures) {
+							const box =
+								!figure.riding && slotBracket(manifest, mark.slot, p.clip, figure.direction, cell);
+							if (!box) continue;
+							const left = figure.x + (figure.frame.x - manifest.rig.pivot.x + box.x0) * scale,
+								top = figure.y + (figure.frame.y - manifest.rig.pivot.y + box.y0) * scale;
+							drawSlotBracket(
+								g,
+								{
+									l: left,
+									t: top,
+									r: left + (box.x1 - box.x0) * scale,
+									b: top + (box.y1 - box.y0) * scale
+								},
+								mark.label,
+								{ accent, onAccent, font }
+							);
+							marked.push(figure.direction);
+						}
+					}
+					host.dataset.slotMark = mark ? marked.join(' ') : '';
 					host.dataset.mountedLineup = facings
 						.filter((direction) =>
 							direction === stageDirection

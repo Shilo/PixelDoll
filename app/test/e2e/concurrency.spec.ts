@@ -200,7 +200,7 @@ test('Free/Trial is a valid connection, and equipment shows Tier 1 required with
 	await expect(connect.getByText('PixelLab Tier 1 required', { exact: true })).toBeVisible();
 	await connect.getByRole('button', { name: 'Continue with limited access', exact: true }).click();
 	await expect(connect).toHaveCount(0);
-	await newItem(page, 'Head');
+	// Connect opened over New item, which is still there with its input.
 	await expect(prompt).toBeVisible();
 	await expect(prompt).toHaveValue('A red wizard hat');
 	await expect(page.getByText('PixelLab Tier 1 required', { exact: true })).toBeVisible();
@@ -400,8 +400,10 @@ test('a follower tab lists the move another tab is running in Moves, read-only, 
 async function openFollowerDirections(page: Page, follower: Page) {
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
-	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
+	// The copy opens, and New item starts again for it; Escape leaves to the Studio.
+	await expect(page.locator('.creation-caption')).toHaveText('for Adventurer copy');
 	await page.keyboard.press('Escape');
+	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await reloadStudio(follower);
 	await follower.locator('.project-btn').click();
 	await follower

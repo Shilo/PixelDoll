@@ -12,12 +12,15 @@
 	let {
 		manifest,
 		frozen,
-		cycle
+		cycle,
+		label
 	}: {
 		manifest: Manifest;
 		frozen: FrozenFrame;
 		/** The stage is too narrow for a button per facing (geometry.ts cycleFacing). */
 		cycle: boolean;
+		/** The bar's name: what the frozen frame is to the flow (New state's Source, New item's Pose). */
+		label: string;
 	} = $props();
 	const frames = $derived(
 		manifest.rig.animations.find(({ id }) => id === frozen.clip)?.frames.length ?? 1
@@ -34,11 +37,7 @@
 	}
 </script>
 
-<div
-	class="playback-bar bu-floating source-bar"
-	role="toolbar"
-	aria-label={t('stateCapture.source')}
->
+<div class="playback-bar bu-floating source-bar" role="toolbar" aria-label={label}>
 	<strong class="source-name">{displayMove(frozen.clip, manifest.rig.animations)}</strong>
 	{#if frames > 1}
 		<span class="playback-sep" aria-hidden="true"></span>

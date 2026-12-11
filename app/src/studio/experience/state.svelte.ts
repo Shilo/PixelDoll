@@ -9,7 +9,7 @@ import type { DirectionName } from '../../lib/rig/rig.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
 /** The creation flows shown as a creation screen in the Studio's shell. */
-export type CreationFlow = 'state';
+export type CreationFlow = 'state' | 'item';
 /** A stage frozen on one frame of a clip and one facing, shown instead of the Studio's playback (ui.anim, ui.dir, ui.frame,
  *  ui.playing), which it never writes. */
 export interface FrozenFrame {
@@ -26,6 +26,8 @@ export const experience = $state({
 	creation: null as { flow: CreationFlow; projectId: string; returnTo: 'clip' | null } | null,
 	/** A creation screen's presentation override: the stage reads it before the Studio's playback state. */
 	frozen: null as FrozenFrame | null,
+	/** New item's slot, marked with corner brackets on every figure of the stage (creation/slotBracket.ts). */
+	slotMark: null as { slot: string; label: string } | null,
 	mode: 'preview' as WorldMode,
 	previewPanelOpen: true,
 	/** A separate visibility choice for one compact touch visit. Null shares Preview's visibility. */
@@ -96,6 +98,7 @@ export function closeCreation() {
 	const creation = experience.creation;
 	experience.creation = null;
 	experience.frozen = null;
+	experience.slotMark = null;
 	if (experience.screen === 'creation') experience.screen = 'studio';
 	return creation;
 }
