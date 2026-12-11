@@ -1,6 +1,6 @@
 # Creation redesign
 
-Two rounds of research, mockups and critique for New character, New item, New move and New state. **The owner approved round 2's direction on 2026-12-10. No app code has changed yet.**
+Two rounds of research, mockups and critique for New character, New item, New move and New state. **The owner approved round 2's direction on 2026-12-10, and it was built on 2026-12-10 and 2026-12-11** (build order steps 1 to 6 below): New state, New item, New move and New character are creation screens in the shared shell, New character on the Characters host, and Characters honors the saved panel side. What shipped and its known gaps: [Build result](#build-result).
 
 - **Round 2 (2026-12-10), current proposal: one shell, one panel.** This section.
 - Round 1 (2026-12-09), "the creation stage": kept below from [Round 1 record](#round-1-record) on, for comparison.
@@ -114,7 +114,7 @@ Build order, each step shipping alone:
 3. **Done 2026-12-10.** New item, with slot brackets from rig keypoints; making returns to the Wardrobe.
 4. **Done 2026-12-10.** New move; its progress detail and repair reviews stay dialogs at first.
 5. **Done 2026-12-11.** New character on the Characters host: the silhouette and facings on the selection world, the creation panel in the list's box, and removal of today's creator return machinery. Reviewed before and after by GPT Sol 6.2 and DeepSeek 4.1 Flash. Decided on review: defaults stay the saved creation settings (not the newest character's); "Match {character}" is not built because body size is not stored for reference or imported characters; no derived name in the Name placeholder (unnamed characters save as "Character"); Ready keeps today's explicit delete path rather than a quiet Discard; the silhouette uses Characters' finished-character height rule so unborn and finished stand alike; Escape in a creation text field steps out of the field and a second Escape leaves, because desktop now opens with the caret in Details.
-6. Characters honors the panel side.
+6. **Done 2026-12-11.** Characters honors the panel side: the list, New character's panel, the stage, nameplate and camera mirror with the saved side on side-panel layouts (sheets ignore it), and the offline banner and the Characters load alert stay on the stage, clear of a left panel and of Preview's stage notices. Reviewed before and after by GPT Sol 6.2 and DeepSeek 4.1 Flash. Kept on review: the list keeps its DOM and keyboard order after the stage on either side, as the Studio's left dock does.
 
 **Dropped on 2026-12-10, when the build started: the separate extraction step 0** that both critiques proposed (item quote, move pricing, exit guard, a shared paid action inside today's sheets, New state's draft, the frozen-frame override). Checked against the code, none of it has a second caller before its flow's own step. Item quoting in New item and in item drafts uses different quotes, not copied logic. The four footers share no behavior beyond a button: each has its own quoting, retry and recovery states. Nothing writes the Studio's playback state from a creation sheet today. The exit guard already lives in `Sheet.svelte`, and creation screens will not prompt (decision 4). Extracting ahead of time would move code twice, against the repo's rule to extract shared code only when a second caller needs it.
 
@@ -134,7 +134,26 @@ Still open, not blocking the build:
 
 6. **Examples in motion** (carried): playing a move template on the demo character, labeled as an example, would let people see Jump versus Cast before paying. It needs new bundled demo animations, which cost generations to make.
 
+### Build result
+
+Shipped in `app/src/studio/creation/` (`CreationPanel`, `SectionIndex`, `PaidAction`, `SourceBar`, `SourceFrames`, `NewState`, `NewItem`, `NewMove`, `NewCharacter`, `UnbornStage`) with the creation branch of `layout()` in `experience/geometry.ts`. Deleted: `CharacterForm`, `CreateSheet`, `SizePreview`, `NewItemSheet`, `StateCaptureSheet`, `SourcePreview`, `sheetPage.ts`, MoveSheet's form and the creator return machinery. Every step was planned and reviewed by GPT Sol 6.2 and DeepSeek 4.1 Flash (steps 5 and 6; steps 2 to 4 by one model) and built by Opus 5.5; captures per step are in `build/step-N/` (not committed).
+
+Known gaps in the build:
+
+- Real phones, a phone keyboard and the iOS visual viewport offset are untested; keyboard-open sizes were simulated as short windows. The app does not set `interactive-widget`; New character measures `visualViewport` instead.
+- New character: no "Match {character}" (body size is not stored for reference or imported characters); no frame ruler, facing letters, Adventurer comparison figure or nameplate caption on the stage; the Ready stage (the made character standing) was not captured offline; the developer API peek sits inside Advanced.
+- Light theme: floor lines show through the panel on Characters and creation screens (constraint 15 still needs a measured Bronze reading surface).
+- The Cloud Sync reminder covers the hero's head on phones and part of the panel at 844x390 until dismissed (pre-existing banner placement).
+- 320x568: the page between the index and the receipt is 169 px, 1 px under the spec's 170.
+- New state: the note line does not name a non-default model; the checked frame is not scrolled into view in the frame strip; header overflow logic only runs on the Studio screen.
+- New item: "How many looks" is not built (Looks is a color hint); the demo rig has no keypoints, so it shows no slot brackets.
+- New move: templates are still pills, not the spec's tile grid; the progress dialog is titled "New move", not "Generating {name}".
+- Entering a creation screen from a Studio with its panel closed opens the panel, so the hero shifts by the slide (accepted).
+- Decision 6, examples in motion, stays open and unbuilt.
+
 ### Known gaps
+
+The rest of this section records the round 2 mockup, before the build.
 
 **Verified** (Chromium through the repo's Playwright, 92 captures from `round-2-jobs.mjs`, no page errors, no horizontal overflow):
 

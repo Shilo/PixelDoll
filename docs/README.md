@@ -93,7 +93,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 - [Item details rework](design/2026-11-26-item-details/README.md): study of two earlier attempts, the layer-order and hide findings, the decisions with rejected alternatives, and live verification behind the current item window.
 - [Simplicity-first app review](design/2026-11-27-simplicity-review/README.md): surface inventory, independent design findings, decisions, and before-and-after evidence.
-- [Creation redesign: one shell, one panel](design/2026-12-09-creation-redesign/README.md): two rounds of research, audits and working mockups for New character, New item, New move and New state. Round 2 hosts all four in the Studio's own panel with stacked sections, an index row and a pinned recap of hard-to-change choices; round 1's full-screen creation stage is kept for comparison. Round 2 approved by the owner; not built yet.
+- [Creation redesign: one shell, one panel](design/2026-12-09-creation-redesign/README.md): two rounds of research, audits and working mockups for New character, New item, New move and New state. Round 2 hosts all four in the Studio's own panel with stacked sections, an index row and a pinned recap of hard-to-change choices; round 1's full-screen creation stage is kept for comparison. Round 2 approved by the owner and built on 2026-12-11; the README lists what shipped and its known gaps.
 - [First-run onboarding: tips](design/onboarding.md): why PixelDoll onboards with a few self-ending tips pointed at real
   controls instead of a welcome screen, slideshow or tour; the reusable tips module, per-tip saved state, placement,
   accessibility, and best practices for future onboarding.
