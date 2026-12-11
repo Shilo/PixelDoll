@@ -54,6 +54,7 @@ export const formDrafts: {
 		advancedOpen?: boolean;
 		picker?: string;
 		modelChoice?: import('./moveAnimationOptions.ts').MoveAnimationModel;
+		modelPreference?: import('./moveAnimationOptions.ts').MoveAnimationModel;
 		savedCustomFrames?: number;
 		frameChoice?: number | null;
 		regeneration?: { id: string; seed: number; activityScope?: string };

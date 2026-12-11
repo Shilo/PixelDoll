@@ -7,7 +7,12 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import PromptField from './PromptField.svelte';
 	import { defaultSuggestions, promptSuggestions } from './promptSuggestions.svelte.ts';
-	import { actionModels, moveActions } from './moveActions.ts';
+	import {
+		actionModels,
+		mannequinClipsToReview,
+		moveActions,
+		skeletonPresetMode
+	} from './moveActions.ts';
 	import type { MoveActionGroup } from '../lib/pixellab/motionCatalog.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import Sheet from './Sheet.svelte';
@@ -105,6 +110,7 @@
 		moveMotionFrames,
 		moveTemplate,
 		usesMoveTemplate,
+		pricesOnRegisteredCanvas,
 		partialMoveTemplateIssue,
 		redrawModelFitsSource,
 		retainedTemplateRoutes,
@@ -323,6 +329,7 @@
 	if (reopen) delete draft.reopen;
 	const redrawFallbackModel: MoveAnimationModel = 'pixminimax';
 	const preferences = !draft && !redrawTarget ? openingCreationSettings('moves') : undefined;
+	const modelPreference = draft?.modelPreference ?? preferences?.model;
 	const advancedId = $props.id();
 	// Advanced is a second column on a centered sheet with room for two, and an accordion otherwise.
 	const roomy = new MediaQuery('min-width: 840px');
@@ -374,7 +381,7 @@
 	const savedMove = $derived(m?.rig.animations.find((a) => a.id === action));
 	const catalog = $derived(
 		moveActions(
-			accessFor(rec?.character?.id)?.access?.skeletonBody ?? m?.rig.template ?? 'mannequin'
+			accessFor(rec?.character?.id)?.access?.bodyTemplate ?? m?.rig.template ?? 'mannequin'
 		)
 	);
 	const choiceGroups: MoveActionGroup[] = ['movement', 'rests', 'combat', 'reactions', 'everyday'];
@@ -383,7 +390,7 @@
 	);
 	const preset = $derived(actionOptions.find((entry) => entry.id === picker));
 	const ownStart = $derived(!!(preset?.skeleton || preset?.native));
-	const customMode = $derived(picker === 'custom' || picker.startsWith('prompt:'));
+	const customMode = $derived(!!picker && !preset);
 	const presetModels = $derived(preset ? actionModels(preset) : undefined);
 	const looping = $derived(
 		loopChoice ??
@@ -411,12 +418,18 @@
 			n++;
 		return `move-${n}`;
 	};
-	const id = $derived(
-		(replacing || draft?.skeletonRetry ? action : preset?.id) ||
-			(text.trim() &&
-				(clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(0, 24) ||
-					freeMoveId()))
-	);
+	const id = $derived.by(() => {
+		if (replacing || draft?.skeletonRetry) return action;
+		if (preset) return preset.id;
+		if (!text.trim()) return '';
+		const name = clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(
+			0,
+			24
+		);
+		return !name || (!have.has(name) && catalog.some((entry) => entry.id === name))
+			? freeMoveId()
+			: name;
+	});
 	const availableDirs = $derived(
 		m?.rig.directions.filter((d) => !d.mirrorOf).map((d) => d.id) ?? []
 	);
@@ -543,7 +556,10 @@
 			: ''
 	);
 	const describing = $derived(
-		!preset && (!action || text.trim() !== moveTemplatePrompt(action, looping))
+		!preset &&
+			((customMode && !draft?.skeletonRetry) ||
+				!action ||
+				text.trim() !== moveTemplatePrompt(action, looping))
 	);
 	const canvas = $derived(m?.rig.cell.w ?? 0);
 	// The frame count the core falls back to: a replaced clip's cells, otherwise PixelDoll's 8-frame preset.
@@ -555,7 +571,9 @@
 	const fitsKept = (option: MoveAnimationModel) =>
 		keptFrames === undefined ||
 		(preset?.frames !== undefined
-			? preset.frames === keptFrames
+			? option === 'skeleton-v3' && preset.skeleton
+				? preset.frames >= keptFrames
+				: preset.frames === keptFrames
 			: moveFrameCounts(option, canvas).includes(keptFrames));
 	const fitsSource = (option: MoveAnimationModel) =>
 		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
@@ -563,10 +581,12 @@
 		if (presetModels?.length) {
 			if (modelChoice && presetModels.includes(modelChoice) && fitsKept(modelChoice))
 				return modelChoice;
+			const preferred = modelPreference;
+			if (preferred && presetModels.includes(preferred) && fitsKept(preferred)) return preferred;
 			return presetModels[0];
 		}
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
-		if (!replacing) return preferences?.model ?? creationDefaults.moves.model;
+		if (!replacing) return modelPreference ?? creationDefaults.moves.model;
 		const preferred =
 			keptFrames ??
 			(m && moveFrames(m, { action: describing ? undefined : action, frames: baseFrames }));
@@ -595,7 +615,15 @@
 	const usesSavedFrames = $derived(!replacing && describing && frameChoice === undefined);
 	// Model-valid counts for this character's actual canvas; the same object prices and submits the move.
 	function framesFor(option: MoveAnimationModel) {
-		if (preset?.frames !== undefined) return { counts: [], user: undefined, chosen: undefined };
+		if (preset?.frames !== undefined)
+			return {
+				counts: [],
+				user: undefined,
+				chosen:
+					keptFrames !== undefined && option === 'skeleton-v3' && fitsKept(option)
+						? keptFrames
+						: undefined
+			};
 		const counts = moveFrameCounts(option, canvas);
 		const user =
 			keptFrames === undefined
@@ -778,7 +806,7 @@
 			text: preset?.prompt ?? text.trim(),
 			frames: baseFrames,
 			replace: replacing,
-			animation: native
+			animation: pricesOnRegisteredCanvas({ animation })
 				? {
 						...animation,
 						templateCell: access?.templateCell ?? (registrationPlan ? m?.rig.cell : undefined)
@@ -813,8 +841,7 @@
 			const native = !!motion.animation.templateAction;
 			if (manifest.rig.sideFacingAngle === 22.5)
 				return t('moveSheet.templateUnavailableSlightTurn');
-			if (keptFrames !== undefined && keptFrames !== preset?.frames)
-				return t('moveSheet.templateRedrawAll');
+			if (!fitsKept(option)) return t('moveSheet.templateRedrawAll');
 			if (!registrationPlan) {
 				if (!standingMotionId) return t('moveSheet.actionTemplateNeedsLink');
 				const probe = accessFor(standingMotionId);
@@ -822,6 +849,7 @@
 					app.key &&
 					!app.keyRejected &&
 					(!templateFits(probe?.access, native) ||
+						(pricesOnRegisteredCanvas(motion) && !probe?.access?.templateCell) ||
 						(!native && probe?.access?.skeletonBody !== motion.animation.skeletonPreset?.body))
 				)
 					return (
@@ -1464,6 +1492,7 @@
 			advancedOpen,
 			picker,
 			modelChoice,
+			modelPreference,
 			savedCustomFrames,
 			frameChoice,
 			regeneration,
@@ -1693,6 +1722,10 @@
 				(source) => source.route !== 'import'
 			)?.route;
 			if (route && route !== 'import') modelChoice = route;
+			templatePrompt =
+				clip?.source?.mode === 'skeleton-v3' || clip?.source?.mode === 'template'
+					? (clip.source.action_description ?? '')
+					: '';
 		}
 		const prompt = savedPrompt || moveTemplatePrompt(next, clip?.moveLoop ?? clip?.loop);
 		if (action === next && replaceSelected === replace) {
@@ -1735,7 +1768,7 @@
 		for (const source of Object.values(clip?.sources ?? {})) {
 			const native = savedCharacterActionTemplate(source.motion);
 			if (native) return native;
-			const skeleton = source.motion?.match(/^managed-skeleton-v3:(.+)$/)?.[1];
+			const skeleton = source.motion?.match(/^managed-(?:skeleton-v3|template):(.+)$/)?.[1];
 			if (skeleton) {
 				const entry = catalog.find(({ skeleton: option }) => option?.clip === skeleton);
 				if (entry) return entry.id;
@@ -1754,16 +1787,21 @@
 		loopChoice = undefined;
 		templatePrompt = '';
 		selectedDirs = [...availableDirs];
+		if (next === 'custom' || prompt) focusPrompt();
 	}
 	function customize() {
 		if (!preset) return;
 		const prompt = templatePrompt.trim() || preset.prompt;
+		const loop = looping;
 		if (replacing) {
 			picker = 'custom';
-			loopChoice = looping;
 		} else pickAction('custom');
+		loopChoice = loop;
 		text = prompt;
 		textTyped = true;
+		if (replacing) focusPrompt();
+	}
+	function focusPrompt() {
 		void tick().then(() => document.getElementById('move-description')?.focus());
 	}
 	function templateText(template: string) {
@@ -2239,6 +2277,132 @@
 	{/if}
 {/snippet}
 
+{#snippet moveStart()}
+	<div class="move-start">
+		<PlaybackPicker
+			clips={startClips}
+			moveRefs={m?.rig.animations ?? []}
+			selected={startFrom?.replacement ? '' : selectedSource}
+			field={t('moveSheet.startFrom.label')}
+			valueLabel={startFrom?.replacement ? t('moveSheet.startFrom.savedSource') : undefined}
+			disabled={fitBusy}
+			thumbnail={(key) =>
+				store.project &&
+				(key === DEFAULT_MOVE ? restArt(ui.dir) : bodyClipThumbnail(store.project, key, ui.dir))}
+			onselect={selectSource}
+		/>
+		{#if !startFrom?.replacement}
+			<SourcePreview
+				previews={startPreviews}
+				source={nice(selectedSource)}
+				frame={Math.max(0, sourceFrames.indexOf(startCell ?? -1))}
+				frames={sourceFrames.length}
+				disabled={fitBusy}
+				onstep={(delta) => {
+					const at = Math.max(0, sourceFrames.indexOf(startCell ?? -1));
+					sourceCell = sourceFrames[Math.max(0, Math.min(sourceFrames.length - 1, at + delta))];
+				}}
+			/>
+		{/if}
+		{#if offersFit}
+			<div class="fit-panel" aria-busy={fitBusy}>
+				{#if fitReview}
+					<p class="small" role="status">{t('stateJointFit.review')}</p>
+					<div class="fit-views">
+						{#each fitReview.views as view (view.direction)}
+							{@const label = directionLabel(view.direction)}
+							<div>
+								<div class="fit-overlay">
+									<Sprite
+										img={store.project?.images.get(view.hash) ?? null}
+										k={2}
+										limit={112}
+										{label}
+									/>
+									<svg viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="none">
+										{#each view.keypoints as point (point.label)}
+											<circle cx={point.x * 100} cy={point.y * 100} r="1.7" fill="currentColor" />
+										{/each}
+									</svg>
+								</div>
+								<div class="small">{label}</div>
+								{#each [...view.qa.fails, ...(view.qa.warnings ?? [])] as finding, index (index)}
+									<p class="small">{displayMessage(plainReasonMessage(finding))}</p>
+								{/each}
+							</div>
+						{/each}
+					</div>
+					{#if fitReview.unchecked.length}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
+						>
+							{t('stateJointFit.notChecked', {
+								directions: displayDirectionList(fitReview.unchecked)
+							})}
+						</p>{/if}
+					{#if fitReview.notFitted.length}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
+						>
+							{t('stateJointFit.notFitted', {
+								directions: displayDirectionList(fitReview.notFitted)
+							})}
+						</p>{/if}
+					<button
+						class="bu-action"
+						data-variant="primary"
+						disabled={fitBusy}
+						data-trail="move.saveFit"
+						onclick={saveFit}
+					>
+						{t('stateJointFit.save')}
+					</button>
+					<button class="bu-action" data-variant="outline" onclick={() => (fitReview = null)}>
+						{t('moveSheet.skeleton.back')}
+					</button>
+				{:else if fitQuote}
+					<button
+						class="bu-action"
+						data-variant="primary"
+						data-trail="move.measureFit"
+						onclick={measureFit}
+					>
+						{t('stateJointFit.measure')}
+						<span class="cost"
+							>{fitQuote.generations
+								? t('moves.estimate', { gens: formatNumber(fitQuote.generations) })
+								: t('stateCapture.noCredits')}</span
+						>
+					</button>
+				{:else}
+					<button
+						class="bu-action"
+						data-variant="outline"
+						disabled={fitBusy}
+						data-trail="move.checkFitCost"
+						onclick={checkFitCost}
+					>
+						{t(
+							fitBusy
+								? 'activity.waitingForPixelLab'
+								: app.key && !app.keyRejected
+									? 'stateJointFit.quote'
+									: 'connectSheet.titleConnectPixelLab'
+						)}
+					</button>
+				{/if}
+				{#if fitError}<p class="bu-notice" data-size="compact" data-tone="neutral" role="alert">
+						{displayNestedMessage(fitError)}
+					</p>{/if}
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
 {#snippet advancedFields()}
 	<div class="advanced-field">
 		<div class="advanced-label">
@@ -2276,12 +2440,22 @@
 				class="bu-input input"
 				maxlength={900}
 				aria-describedby="{advancedId}-action-detail-hint"
-				bind:value={templatePrompt}
+				value={templatePrompt}
+				oninput={(event) => {
+					templatePrompt = event.currentTarget.value;
+					textTyped = true;
+				}}
 			/>
 			<p class="faint small" id="{advancedId}-action-detail-hint">
 				{t('moveSheet.actionDetailHint')}
 			</p>
 		</div>
+	{/if}
+	{#if skeletonPresetMode(selectedSkeleton) === 'template'}
+		<p class="faint small">{t('moveSheet.animalActionMotion')}</p>
+	{/if}
+	{#if !ownStart && (customMode || replacing || preset?.authored)}
+		{@render moveStart()}
 	{/if}
 	{#if frameDirection && m && !ownStart && (customMode || replacing || preset?.authored)}
 		{@const direction = frameDirection}
@@ -2485,7 +2659,12 @@
 	exitNote={progress && !moving.done && !moving.error && !repairReview
 		? 'sheet-exit-note'
 		: undefined}
-	dirty={ok && !progress && !skeletonReview && !repairReview && textTyped && !!text.trim()}
+	dirty={ok &&
+		!progress &&
+		!skeletonReview &&
+		!repairReview &&
+		textTyped &&
+		!!(text.trim() || templatePrompt.trim())}
 	footer={importPage
 		? importer.ready
 			? importFoot
@@ -2965,7 +3144,10 @@
 						<select
 							id="{advancedId}-action"
 							class="bu-select input"
-							bind:value={() => picker, pickAction}
+							bind:value={
+								() => (preset || picker.startsWith('prompt:') ? picker : picker ? 'custom' : ''),
+								pickAction
+							}
 						>
 							<option value="" disabled>{t('moveSheet.chooseAction')}</option>
 							<option value="custom">{t('moveSheet.customAction')}</option>
@@ -2981,7 +3163,10 @@
 								{#if entries.length}
 									<optgroup label={t(`moveSheet.actionGroups.${group}`)}>
 										{#each entries as entry (entry.id)}
-											{@const name = nice(entry.clipName ?? entry.name)}
+											{@const name =
+												entry.skeleton?.clip === 'walking'
+													? `${nice(entry.clipName ?? entry.name)} (${t('appearance.original')})`
+													: nice(entry.clipName ?? entry.name)}
 											<option value={entry.id}>
 												{have.has(entry.id)
 													? t('moveSheet.existingAction', { name })
@@ -3000,6 +3185,8 @@
 					<div class="action-summary">
 						{#if actionTemplate && !actionTemplate.loop}
 							<p class="faint small">{t('moveSheet.actionTemplateAttackEffects')}</p>
+						{:else if selectedSkeleton?.body === 'mannequin' && mannequinClipsToReview.has(selectedSkeleton.clip)}
+							<p class="faint small">{t('moveSheet.actionReviewFrames')}</p>
 						{/if}
 						<button type="button" class="bu-action" data-variant="quiet" onclick={customize}>
 							{t('moveSheet.customizeAction')}
@@ -3030,142 +3217,7 @@
 						</p>
 					</div>
 				{/if}
-				<div class="move-start" hidden={ownStart || !picker}>
-					<PlaybackPicker
-						clips={startClips}
-						moveRefs={m?.rig.animations ?? []}
-						selected={startFrom?.replacement ? '' : selectedSource}
-						field={t('moveSheet.startFrom.label')}
-						valueLabel={startFrom?.replacement ? t('moveSheet.startFrom.savedSource') : undefined}
-						disabled={fitBusy}
-						thumbnail={(key) =>
-							store.project &&
-							(key === DEFAULT_MOVE
-								? restArt(ui.dir)
-								: bodyClipThumbnail(store.project, key, ui.dir))}
-						onselect={selectSource}
-					/>
-					{#if !startFrom?.replacement}
-						<SourcePreview
-							previews={startPreviews}
-							source={nice(selectedSource)}
-							frame={Math.max(0, sourceFrames.indexOf(startCell ?? -1))}
-							frames={sourceFrames.length}
-							disabled={fitBusy}
-							onstep={(delta) => {
-								const at = Math.max(0, sourceFrames.indexOf(startCell ?? -1));
-								sourceCell =
-									sourceFrames[Math.max(0, Math.min(sourceFrames.length - 1, at + delta))];
-							}}
-						/>
-					{/if}
-					{#if offersFit}
-						<div class="fit-panel" aria-busy={fitBusy}>
-							{#if fitReview}
-								<p class="small" role="status">{t('stateJointFit.review')}</p>
-								<div class="fit-views">
-									{#each fitReview.views as view (view.direction)}
-										{@const label = directionLabel(view.direction)}
-										<div>
-											<div class="fit-overlay">
-												<Sprite
-													img={store.project?.images.get(view.hash) ?? null}
-													k={2}
-													limit={112}
-													{label}
-												/>
-												<svg viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="none">
-													{#each view.keypoints as point (point.label)}
-														<circle
-															cx={point.x * 100}
-															cy={point.y * 100}
-															r="1.7"
-															fill="currentColor"
-														/>
-													{/each}
-												</svg>
-											</div>
-											<div class="small">{label}</div>
-											{#each [...view.qa.fails, ...(view.qa.warnings ?? [])] as finding, index (index)}
-												<p class="small">{displayMessage(plainReasonMessage(finding))}</p>
-											{/each}
-										</div>
-									{/each}
-								</div>
-								{#if fitReview.unchecked.length}<p
-										class="bu-notice"
-										data-size="compact"
-										data-tone="warning"
-										role="status"
-									>
-										{t('stateJointFit.notChecked', {
-											directions: displayDirectionList(fitReview.unchecked)
-										})}
-									</p>{/if}
-								{#if fitReview.notFitted.length}<p
-										class="bu-notice"
-										data-size="compact"
-										data-tone="warning"
-										role="status"
-									>
-										{t('stateJointFit.notFitted', {
-											directions: displayDirectionList(fitReview.notFitted)
-										})}
-									</p>{/if}
-								<button
-									class="bu-action"
-									data-variant="primary"
-									disabled={fitBusy}
-									data-trail="move.saveFit"
-									onclick={saveFit}
-								>
-									{t('stateJointFit.save')}
-								</button>
-								<button class="bu-action" data-variant="outline" onclick={() => (fitReview = null)}>
-									{t('moveSheet.skeleton.back')}
-								</button>
-							{:else if fitQuote}
-								<button
-									class="bu-action"
-									data-variant="primary"
-									data-trail="move.measureFit"
-									onclick={measureFit}
-								>
-									{t('stateJointFit.measure')}
-									<span class="cost"
-										>{fitQuote.generations
-											? t('moves.estimate', { gens: formatNumber(fitQuote.generations) })
-											: t('stateCapture.noCredits')}</span
-									>
-								</button>
-							{:else}
-								<button
-									class="bu-action"
-									data-variant="outline"
-									disabled={fitBusy}
-									data-trail="move.checkFitCost"
-									onclick={checkFitCost}
-								>
-									{t(
-										fitBusy
-											? 'activity.waitingForPixelLab'
-											: app.key && !app.keyRejected
-												? 'stateJointFit.quote'
-												: 'connectSheet.titleConnectPixelLab'
-									)}
-								</button>
-							{/if}
-							{#if fitError}<p
-									class="bu-notice"
-									data-size="compact"
-									data-tone="neutral"
-									role="alert"
-								>
-									{displayNestedMessage(fitError)}
-								</p>{/if}
-						</div>
-					{/if}
-				</div>
+
 				<div class="move-edit" hidden={!picker && !replacing && !skeletonRetry}>
 					{#if replacing}
 						<div class="field">
@@ -3219,50 +3271,52 @@
 						/>
 					</label>
 					<div class="frame-settings">
-						<div class="advanced-field frames-field">
-							<div class="advanced-label">
-								{#if keptFrames === undefined && frameCounts.length}
-									<label for={`${advancedId}-frames`}>{t('moveSheet.frames')}</label>
-								{:else}
-									<span>{t('moveSheet.frames')}</span>
-								{/if}
-								<Help
-									iconOnly
-									title={t('moveSheet.frames')}
-									text={t('moveSheet.framesHelp', { canvas: formatNumber(canvas) })}
-								/>
-								{#if keptFrames === undefined && frameCounts.length}
-									<button
-										type="button"
-										class="bu-action btn plain frame-default"
-										data-variant="quiet"
-										aria-disabled={userFrameCount === undefined}
-										onclick={() => (frameChoice = null)}
-										>{t('moveSheet.framesDefault', { count: defaultFrames })}</button
-									>
+						{#if !ownStart || keptFrames !== undefined || redrawTarget}
+							<div class="advanced-field frames-field">
+								<div class="advanced-label">
+									{#if keptFrames === undefined && frameCounts.length}
+										<label for={`${advancedId}-frames`}>{t('moveSheet.frames')}</label>
+									{:else}
+										<span>{t('moveSheet.frames')}</span>
+									{/if}
+									<Help
+										iconOnly
+										title={t('moveSheet.frames')}
+										text={t('moveSheet.framesHelp', { canvas: formatNumber(canvas) })}
+									/>
+									{#if keptFrames === undefined && frameCounts.length}
+										<button
+											type="button"
+											class="bu-action btn plain frame-default"
+											data-variant="quiet"
+											aria-disabled={userFrameCount === undefined}
+											onclick={() => (frameChoice = null)}
+											>{t('moveSheet.framesDefault', { count: defaultFrames })}</button
+										>
+									{/if}
+								</div>
+								{#if keptFrames !== undefined}
+									<span class="faint">{t('moveSheet.framesKept', { count: keptFrames })}</span>
+								{:else if preset?.frames !== undefined}
+									<span class="faint">{t('moveSheet.framesValue', { count: shownFrames })}</span>
+								{:else if frameCounts.length}
+									<div class="frame-controls">
+										<input
+											id={`${advancedId}-frames`}
+											type="range"
+											aria-valuetext={t('moveSheet.framesValue', { count: shownFrames })}
+											min={0}
+											max={frameCounts.length - 1}
+											value={frameCounts.indexOf(shownFrames)}
+											oninput={(e) => (frameChoice = frameCounts[e.currentTarget.valueAsNumber])}
+										/>
+										<span class="frame-value"
+											>{t('moveSheet.framesValue', { count: shownFrames })}</span
+										>
+									</div>
 								{/if}
 							</div>
-							{#if keptFrames !== undefined}
-								<span class="faint">{t('moveSheet.framesKept', { count: keptFrames })}</span>
-							{:else if preset?.frames !== undefined}
-								<span class="faint">{t('moveSheet.framesValue', { count: shownFrames })}</span>
-							{:else if frameCounts.length}
-								<div class="frame-controls">
-									<input
-										id={`${advancedId}-frames`}
-										type="range"
-										aria-valuetext={t('moveSheet.framesValue', { count: shownFrames })}
-										min={0}
-										max={frameCounts.length - 1}
-										value={frameCounts.indexOf(shownFrames)}
-										oninput={(e) => (frameChoice = frameCounts[e.currentTarget.valueAsNumber])}
-									/>
-									<span class="frame-value"
-										>{t('moveSheet.framesValue', { count: shownFrames })}</span
-									>
-								</div>
-							{/if}
-						</div>
+						{/if}
 						{#if sideBySide}
 							<button
 								type="button"
@@ -3287,6 +3341,7 @@
 							</details>
 						{/if}
 					</div>
+
 					{#if motionAccess?.error}
 						<p class="bu-notice" data-size="compact" data-tone="warning">
 							<CircleAlert size={14} />{motionAccess.error}<ReportButton
@@ -3370,13 +3425,15 @@
 									{[
 										actionTemplate
 											? `${nice(templateChoice!)} · ${choiceLabel('move', model)}`
-											: moveTemplate(motion)
-												? t('moveSheet.pipeline.template', {
-														template: moveTemplate(motion)!.template
-													})
-												: builtInMotion(motion)
-													? t('moveSheet.pipeline.authored')
-													: t('moveSheet.pipeline.described'),
+											: skeletonPresetMode(motion.animation.skeletonPreset) === 'template'
+												? moveTemplate(motion)?.template
+												: moveTemplate(motion)
+													? t('moveSheet.pipeline.template', {
+															template: moveTemplate(motion)!.template
+														})
+													: builtInMotion(motion)
+														? t('moveSheet.pipeline.authored')
+														: t('moveSheet.pipeline.described'),
 										affectedMirrors
 											? t('moveSheet.pipeline.gridMirrored', {
 													frames: est.frames,
@@ -3437,8 +3494,7 @@
 		align-content: start;
 		min-inline-size: 0;
 	}
-	.move-edit[hidden],
-	.move-start[hidden] {
+	.move-edit[hidden] {
 		display: none;
 	}
 	/* Open Advanced widens the sheet into a second column beside the move. */

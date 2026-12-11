@@ -8,6 +8,34 @@ import {
 import { moveTemplatePrompt, type MoveAnimationModel } from './moveAnimationOptions.ts';
 
 export type SkeletonPreset = { body: string; clip: string };
+export const skeletonPresetMode = (preset?: SkeletonPreset) =>
+	preset && preset.body !== 'mannequin' ? ('template' as const) : ('skeleton-v3' as const);
+// These clips had torn frames, invented props, or a facing error in the November mannequin study.
+export const mannequinClipsToReview = new Set([
+	'backflip',
+	'cross-punch',
+	'crouched-walking',
+	'crouching',
+	'drinking',
+	'falling-back-death',
+	'fireball',
+	'flying-kick',
+	'front-flip',
+	'high-kick',
+	'hurricane-kick',
+	'jumping-1',
+	'lead-jab',
+	'leg-sweep',
+	'picking-up',
+	'pull-heavy-object',
+	'pushing',
+	'roundhouse-kick',
+	'running-slide',
+	'sad-walk',
+	'surprise-uppercut',
+	'taking-punch',
+	'throw-object'
+]);
 export type MoveAction = {
 	id: string;
 	name: string;

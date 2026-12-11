@@ -5117,7 +5117,7 @@ test('New move switches actions and compatible models without losing the custom 
 	await expect(picker).toHaveValue('');
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeDisabled();
 	await picker.selectOption('getting-up');
-	await expect(move.getByText('5 frames', { exact: true })).toBeVisible();
+	await expect(picker.locator('option:checked')).toHaveText('Getting up · 5 frames');
 	await expect(description).toHaveCount(0);
 	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
 	await move.getByRole('button', { name: /^Advanced/ }).click();
@@ -5126,7 +5126,7 @@ test('New move switches actions and compatible models without losing the custom 
 		.fill('Stand up slowly');
 	await expect(move.getByRole('button', { name: /^Generate Getting up/ })).toBeEnabled();
 	await picker.selectOption('two-punch-combo');
-	await expect(move.getByText('16 frames', { exact: true })).toBeVisible();
+	await expect(picker.locator('option:checked')).toHaveText('Two-punch combo · 16 frames');
 	const model = modelPicker(move);
 	await model.open();
 	await expect(model.menu.locator('[value="v3"]')).toHaveAttribute('aria-disabled', 'true');
@@ -5141,6 +5141,7 @@ test('New move switches actions and compatible models without losing the custom 
 	await move.getByRole('button', { name: 'Use as custom action', exact: true }).click();
 	await expect(picker).toHaveValue('custom');
 	await expect(description).toHaveValue('full sprinting');
+	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).toBeChecked();
 	await description.fill('softly spring left');
 	await picker.selectOption('two-punch-combo');
 	await expect(description).toHaveCount(0);
@@ -10173,6 +10174,7 @@ test('targeted move replacement names mirrored effects without offering a separa
 	});
 	// A redraw starts from its original frame, and Standing stays a real choice away from it.
 	const start = page.getByRole('button', { name: /^Start from: / });
+	if (!(await start.isVisible())) await page.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(start).toHaveAccessibleName('Start from: Original starting frame');
 	await start.click();
 	await page

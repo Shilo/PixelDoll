@@ -128,7 +128,7 @@ export function savedCharacterActionTemplate(
 
 export interface CharacterAnimation {
 	character_id: string;
-	mode?: BaseAnimMode; // newer models only: legacy template/pro modes do not type-check (D8, user rule 2026-10-21)
+	mode?: BaseAnimMode | 'template'; // Animal skeleton clips use PixelLab's template renderer.
 	template_animation_id?: string; // optional in skeleton-v3: omit for one custom action_description motion shared by group
 	template_action?: (typeof CHARACTER_ACTION_TEMPLATES)[CharacterActionTemplate]['action'];
 	action_description?: string;

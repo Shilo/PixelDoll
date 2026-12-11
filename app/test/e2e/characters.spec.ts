@@ -4949,6 +4949,8 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const moveSheet = page.getByRole('dialog', { name: 'New move' });
 	await moveSheet.getByRole('combobox', { name: 'Action', exact: true }).selectOption('custom');
+	const advanced = moveSheet.getByRole('button', { name: /^Advanced/ });
+	await advanced.click();
 	// Add a move picks its start pose with the same Source picker and turning preview as Create State.
 	const startFrom = (name: string) =>
 		moveSheet.getByRole('button', { name: `Start from: ${name}`, exact: true });
@@ -5264,6 +5266,8 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await moveSheet.getByRole('combobox', { name: 'Action', exact: true }).selectOption('cast');
+	if (!(await startFrom('Standing').isVisible()))
+		await moveSheet.getByRole('button', { name: /^Advanced/ }).click();
 	await pickStart('Ready stance');
 	const jointPosts = () => posts.filter(({ path }) => path.endsWith('/estimate-skeleton')).length;
 	const beforeJointFit = jointPosts();

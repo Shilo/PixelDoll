@@ -8,7 +8,7 @@ The service produced a distinct first silhouette for every tested walk, run, and
 
 ## Live body results
 
-Each listed model and template ran once facing south on the same registered 64 px humanoid. Both models also returned east-facing Walk and Run clips, for 17 clips with reported usage of one generation each. The local API used its default seeds in this matrix. It stopped responding after accepting both east-facing Sprint jobs and a seeded V3 Walk job on a separate four-legged character. Their terminal results and charges were unavailable. No jobs were resubmitted.
+Each listed model and template ran once facing south on the same registered 64 px humanoid. Both models also returned east-facing Walk and Run clips, for 17 clips with reported usage of one generation each. The local API used its default seeds in this matrix. After restoring the development API, both east-facing Sprint jobs and the seeded V3 dog Walk job reported infrastructure failures and zero charges.
 
 The 16-frame Two-punch combo reported one generation in both the job usage and its billing receipt. PixelDoll estimates two generations for the 64 px draw using the published custom-animation pricing rule. The estimate also includes joint checks. One development-server receipt is insufficient to lower the quote across accounts and sizes.
 
@@ -31,9 +31,11 @@ Both east-facing Walk clips were readable. PixMiniMax's seam was 205 changed pix
 
 New move uses one Action picker. Actions are grouped by purpose, and compatible models appear in Advanced. Walk and Run share the same eight-frame entry across engines. Distinct motions and lengths have their own entries. The fixed motion and frame count stay in place when a user changes between compatible models. Custom action has its own retained prompt and can use saved or uploaded starting artwork.
 
-Skeleton V3 uses the registered body's catalog. There are 49 mannequin clips, 21 bear clips, 19 cat clips, 10 dog clips, 28 horse clips and 15 lion clips in the PixelLab registry. The mannequin counts were checked against the stored [November jobs](2026-11-24-template-study/evidence/pipeline-results-s31.json). The animal counts come from the registry's numbered 3D frames. The older `template` mode addresses the same clip IDs. Skeleton V3 is the renderer exposed here for those motions.
+The skeleton catalog follows the registered body. Validation responses from the development API matched all 142 body-and-clip entries, including 49 mannequin, 21 bear, 19 cat, 10 dog, 28 horse and 15 lion entries. The mannequin frame counts were checked against the stored [November jobs](2026-11-24-template-study/evidence/pipeline-results-s31.json). The animal frame counts come from the registry's numbered 3D frames.
 
-Advanced can pass optional Skeleton V3 `action_description` with a fixed skeleton clip. It does not change the clip's poses. PixelLab rejects that field with native V3 and PixMiniMax presets and generates the per-direction wording internally. Use as custom action copies PixelDoll's short motion description into the editable prompt.
+The mannequin uses Skeleton V3 for its source motion. Animal clips use PixelLab's compatible `template` mode because a registered animal can lack the humanoid skeleton needed by the Skeleton V3 preset renderer. The cat's Angry clip demonstrated the difference on the development API: Skeleton V3 refused it and `template` returned seven frames. PixelDoll uses the existing pose-guided body pipeline for the resulting motion. The managed legacy call quotes one generation per direction through 96 px, and up to one per frame on larger canvases, as the service may batch larger calls.
+
+Advanced can pass optional `action_description` with a fixed skeleton clip. The clip supplies the poses. PixelLab rejects that field with native V3 and PixMiniMax presets and writes the per-direction wording internally. The completed native jobs did not return that wording. Use as custom action copies PixelDoll's short motion description into the editable prompt.
 
 The form discloses effects on native attack clips. PixelDoll checks for clipped frames and reviews the paid body before publication. When a clip overflows the local cell, Make room can reuse the cached render.
 

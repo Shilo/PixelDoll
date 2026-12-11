@@ -285,8 +285,10 @@ import {
 	usesMoveTemplate,
 	nativeMoveGens,
 	nativeMoveCell,
+	pricesOnRegisteredCanvas,
 	type MoveFrameSpec
 } from './movePricing.ts';
+import { skeletonPresetMode } from './moveActions.ts';
 import { activityStateMessage } from './generationStatus.ts';
 import type { WhisperKey } from 'whisper-i18n/svelte';
 import en from '../locales/en.json';
@@ -3229,7 +3231,7 @@ export function bodyMoveIssue(
 			(!skeleton ||
 				s.motionSource !== 'managed' ||
 				m.rig.sideFacingAngle === 22.5 ||
-				(s.animation.frameCount !== undefined && s.animation.frameCount !== skeleton.frames) ||
+				(s.animation.frameCount !== undefined && s.animation.frameCount > skeleton.frames) ||
 				Object.values(s.animation.references ?? {}).some(
 					(reference) => reference?.end !== undefined
 				))) ||
@@ -3344,7 +3346,7 @@ export function skeletonMoveReview(
 			!draftWarning &&
 			!bodyRejected &&
 			failedDirs.some((dir) => savedCharacterActionTemplate(saved?.sources?.[dir]?.motion))
-				? genDirs(manifest)
+				? genDirs(manifest).filter((dir) => saved?.sources?.[dir]?.motion !== undefined)
 				: failedDirs;
 		if (bodyRejected && !moveStartMatches(rec, spec, dirs)) return;
 		const motions = new Set(
@@ -4653,6 +4655,8 @@ export function moveMotionRequest(
 						[direction],
 						viewSeed(spec, dir, 'motion')
 					),
+					mode: skeletonPresetMode(spec.animation?.skeletonPreset),
+					...(spec.animation?.skeletonPreset ? { animation_name: spec.id } : {}),
 					...(spec.animation?.templatePrompt
 						? { action_description: spec.animation.templatePrompt }
 						: {})
@@ -5862,7 +5866,13 @@ async function addBodyClip(
 			templatePurchases.set(signal, credential);
 			onProgress({ step: 'register', done: 0, total: 1, recIds: [] });
 			const managed = await run(
-				await standingRegistrationRequest(plan.views, plan.looks, plan.view, registration.seed),
+				await standingRegistrationRequest(
+					plan.views,
+					plan.looks,
+					plan.view,
+					registration.seed,
+					plan.body
+				),
 				{
 					text: `${m.name} · PixelLab`,
 					title: message('apiPeek.plan.registerExisting')
@@ -6043,15 +6053,16 @@ async function addBodyClip(
 			AbortSignal.timeout(120_000)
 		);
 		if (access.templateError) throw access.templateError;
-		const actionTemplate = nativeMoveTemplate(spec);
 		const canvas = spec.animation?.templateCell;
-		const available = actionTemplate ? access.actionTemplateDirections : access.templateDirections;
+		const available = nativeMoveTemplate(spec)
+			? access.actionTemplateDirections
+			: access.templateDirections;
 		if (
 			revision !== queue.credentialRevision ||
 			dirs.some((dir) => !available?.includes(dir)) ||
 			(spec.animation?.skeletonPreset &&
 				spec.animation.skeletonPreset.body !== access.skeletonBody) ||
-			(actionTemplate &&
+			(pricesOnRegisteredCanvas(spec) &&
 				(!canvas ||
 					!access.templateCell ||
 					canvas.w !== access.templateCell.w ||
@@ -6183,10 +6194,12 @@ async function addBodyClip(
 	const original = rec.manifest.rig.animations.find((animation) => animation.id === spec.id);
 	const basePlayback = original && { loop: original.loop, moveLoop: original.moveLoop };
 	const frameMs = defaultMs(spec.id);
+	const skeletonPreset = moveTemplate(spec);
 	const referenceCount =
-		model === 'skeleton-v3' && (authored || moveTemplate(spec))
+		skeletonPreset?.frames ??
+		(model === 'skeleton-v3' && authored
 			? moveFrames(m, { action: spec.action, frames: spec.frames, poses: spec.poses })
-			: n;
+			: n);
 	const durationMs = referenceCount * frameMs;
 	const anim: RigAnimation = {
 		...old,
@@ -6202,6 +6215,19 @@ async function addBodyClip(
 					})),
 		sources: { ...old?.sources }
 	};
+	if (dirs.length === genDirs(m).length) {
+		if (skeletonPreset) {
+			anim.source = {
+				endpoint: routes.animateCharacter({ character_id: '' }).path,
+				mode: skeletonPresetMode(spec.animation?.skeletonPreset),
+				template_animation_id: skeletonPreset.template,
+				...(spec.animation?.templatePrompt
+					? { action_description: spec.animation.templatePrompt }
+					: {})
+			};
+		} else if (anim.source?.mode === 'skeleton-v3' || anim.source?.mode === 'template')
+			delete anim.source;
+	}
 	for (const d of affected) delete anim.sources![d];
 	const keep = spec.measurementRecovery?.keep;
 	let staged = !!spec.reviewBeforePublish;
@@ -6282,7 +6308,7 @@ async function addBodyClip(
 				(model !== 'skeleton-v3'
 					? `${model}:${spec.text?.trim() || spec.action || spec.id}`
 					: moveTemplate(spec)
-						? `managed-skeleton-v3:${moveTemplate(spec)!.template}`
+						? `managed-${skeletonPresetMode(spec.animation?.skeletonPreset)}:${moveTemplate(spec)!.template}`
 						: spec.poses
 							? IMPORTED_MOTION
 							: authored

@@ -41,7 +41,9 @@ import {
 import { moveReferenceView } from './moveSource.ts';
 import { FACING_ROTATION_GENS, sideRotationDirections } from './facingRotation.ts';
 import { EST } from '../lib/pixellab/plans.ts';
-import { skeletonPreset } from './moveActions.ts';
+import { skeletonPreset, skeletonPresetMode } from './moveActions.ts';
+import { skeletonCatalogs } from '../lib/pixellab/motionCatalog.ts';
+import { DIRECTIONS } from '../lib/rig/rig.ts';
 
 export { EST };
 /** Registering finished Standing views with PixelLab (create-character-v3 with every view supplied), which a template move
@@ -57,12 +59,10 @@ export const registrableRig = (
 	Number.isInteger(rig.cell.w) &&
 	rig.cell.w >= 32 &&
 	rig.cell.w <= 256 &&
-	(!rig.template || rig.template === 'mannequin') &&
+	(!rig.template || rig.template === 'custom' || Object.hasOwn(skeletonCatalogs, rig.template)) &&
 	rig.sideFacingAngle !== 22.5 &&
 	targets.length > 0 &&
-	targets.every(
-		(direction) => direction === 'south' || direction === 'east' || direction === 'north'
-	);
+	targets.every((direction) => DIRECTIONS.includes(direction));
 
 /** Cost to draw standing artwork. Later actions quote their own preparation when needed. */
 export function estimate(
@@ -173,6 +173,7 @@ export function retainedTemplateRoutes(
 		const source = clip?.sources?.[direction];
 		const template = source
 			? (source.motion?.match(/^managed-skeleton-v3:(.+)$/)?.[1] ??
+				(source.motion?.startsWith('managed-template:') ? source.motion : undefined) ??
 				(source.motion?.startsWith('template-action:') ? source.motion : undefined))
 			: clip?.source?.template_animation_id;
 		return [template ?? null];
@@ -185,7 +186,12 @@ export function partialMoveTemplateIssue(
 	directions: readonly DirectionName[]
 ) {
 	if (!spec.replace) return;
-	const intended = moveTemplate(spec)?.template ?? nativeTemplateMotion(spec) ?? null;
+	const template = moveTemplate(spec);
+	const intended = template
+		? skeletonPresetMode(spec.animation?.skeletonPreset) === 'template'
+			? `managed-template:${template.template}`
+			: template.template
+		: (nativeTemplateMotion(spec) ?? null);
 	if (retainedTemplateRoutes(manifest, spec.id, directions).some((route) => route !== intended))
 		return new LocalizedError(
 			'The kept directions use a different motion. Select all directions to redraw this move.',
@@ -224,6 +230,11 @@ export const usesMoveTemplate = (spec: MoveFrameSpec) =>
 /** A resized local cell still uses the original PixelLab canvas for a managed template request. */
 export const nativeMoveCell = (m: Manifest, spec: MoveFrameSpec) =>
 	(nativeMoveTemplate(spec) && spec.animation?.templateCell) || m.rig.cell;
+
+/** Legacy template renders can charge per batch on a large original canvas. */
+export const pricesOnRegisteredCanvas = ({ animation }: Pick<MoveFrameSpec, 'animation'>) =>
+	(!!animation && !!characterActionTemplate(animation.model, animation.templateAction)) ||
+	skeletonPresetMode(animation?.skeletonPreset) === 'template';
 
 /** Managed motions start from the registered compass view. A slight turn uses its own frozen artwork. */
 export function moveSpecForFacing<T extends MoveFrameSpec>(manifest: Manifest, spec: T): T {
@@ -354,6 +365,10 @@ export function moveMotionFrames(m: Manifest, spec: MoveFrameSpec): number {
 /** A template motion bills like a raw skeleton-v3 call of its frames (2-3 gens per view in the 2026-11-24 study). */
 export function moveMotionGens(m: Manifest, spec: MoveFrameSpec): number {
 	const template = moveTemplate(spec);
+	if (template && skeletonPresetMode(spec.animation?.skeletonPreset) === 'template') {
+		const { w, h } = spec.animation?.templateCell ?? m.rig.cell;
+		return Math.max(w, h) <= 96 ? 1 : template.frames;
+	}
 	return template
 		? poseCallGens(template.frames)
 		: nativeMoveGens('pixminimax', m.rig.cell, moveMotionFrames(m, spec));

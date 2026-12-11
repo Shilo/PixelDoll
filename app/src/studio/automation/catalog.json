@@ -113,7 +113,8 @@
 						"colors",
 						"outfits",
 						"drafts",
-						"moveReviews"
+						"moveReviews",
+						"actionPresets"
 					],
 					"description": "Read one list (up to 50 entries or the size limit). Omit for the overview."
 				},
@@ -2213,6 +2214,16 @@
 					"type": "string",
 					"enum": ["idle", "walk", "run", "slash", "hurt", "death", "cast"],
 					"description": "Template action for a new move; slash is a melee swing. For a move no template fits (a bow shot, a throw), omit it and use prompt. The character must not have it yet; to redraw one it has, use redraw."
+				},
+				"preset": {
+					"type": "string",
+					"maxLength": 100,
+					"description": "Action ID from inspect_character section actionPresets. Uses its own frames and standing views. May be used with redraw. Omit action, prompt and custom frames."
+				},
+				"presetWording": {
+					"type": "string",
+					"maxLength": 500,
+					"description": "Optional wording to send with a skeleton preset. The motion remains fixed."
 				},
 				"prompt": {
 					"type": "string",

@@ -3,6 +3,7 @@ import { LocalizedError } from '../lib/message.ts';
 import { characterId, downloadCharacter } from '../lib/pixellab/library.ts';
 import { api, ApiError } from '../lib/pixellab/client.ts';
 import { routes } from '../lib/pixellab/routes.ts';
+import { skeletonCatalogs } from '../lib/pixellab/motionCatalog.ts';
 import * as db from '../lib/store/db.ts';
 import type { DirectionName, Manifest, Project } from '../lib/store/manifest.ts';
 import type { StoredProject } from '../lib/store/project.ts';
@@ -29,6 +30,7 @@ async function readPixelLabStanding(id: string, signal: AbortSignal) {
 export type ManagedMoveAccess = {
 	source: 'managed' | 'standalone';
 	templateDirections: DirectionName[];
+	bodyTemplate?: string;
 	skeletonBody?: string;
 	actionTemplateDirections?: DirectionName[];
 	templateCell?: { w: number; h: number };
@@ -85,6 +87,7 @@ export async function managedMoveAccess(
 	}
 	return {
 		source: 'managed',
+		bodyTemplate: detail.template_id,
 		skeletonBody:
 			detail.template_id && Object.hasOwn(skeletonCatalogs, detail.template_id)
 				? detail.template_id
@@ -157,4 +160,3 @@ export async function linkPixelLabCharacter(
 		};
 	});
 }
-import { skeletonCatalogs } from '../lib/pixellab/motionCatalog.ts';

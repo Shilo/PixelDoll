@@ -41,7 +41,8 @@ import {
 	type RecordedCost
 } from '../lib/store/generation.ts';
 import { spentUsd, usdOf, type Rate } from '../lib/pixellab/plans.ts';
-import { MOVE_TEMPLATES, proFlashImageGens } from '../lib/pixellab/routes.ts';
+import { proFlashImageGens, savedCharacterActionTemplate } from '../lib/pixellab/routes.ts';
+import { skeletonPreset } from './moveActions.ts';
 import {
 	EST,
 	estimate,
@@ -184,10 +185,8 @@ function savedMove(m: Manifest, a: RigAnimation): CostMove {
 		const source = a.sources?.[dir];
 		const motion = source?.motion ?? '';
 		const authored = /^authored:(.+)$/.exec(motion)?.[1];
-		const template = /^managed-skeleton-v3:(.+)$/.exec(motion)?.[1];
-		const templateAction =
-			template &&
-			Object.entries(MOVE_TEMPLATES).find(([, entry]) => entry.template === template)?.[0];
+		const template = /^managed-(?:skeleton-v3|template):(.+)$/.exec(motion)?.[1];
+		const preset = template ? { body: m.rig.template ?? 'mannequin', clip: template } : undefined;
 		const model = source?.route ?? 'import';
 		const described = (model: MoveAnimationModel): BodySpec => ({
 			id: a.id,
@@ -199,9 +198,21 @@ function savedMove(m: Manifest, a: RigAnimation): CostMove {
 			model === 'import'
 				? described('skeleton-v3')
 				: model !== 'skeleton-v3'
-					? described(model)
-					: templateAction
-						? { id: a.id, action: templateAction, frames, animation: { model, frameCount: frames } }
+					? {
+							...described(model),
+							animation: {
+								model,
+								frameCount: frames,
+								templateAction: savedCharacterActionTemplate(motion, model)
+							}
+						}
+					: preset && skeletonPreset(preset)
+						? {
+								id: a.id,
+								frames,
+								motionSource: 'managed',
+								animation: { model, frameCount: frames, skeletonPreset: preset }
+							}
 						: motion === IMPORTED_MOTION && source?.keypoints?.length
 							? {
 									id: a.id,

@@ -94,7 +94,9 @@ function savedMoveKind(anim: RigAnimation | undefined): 'built-in' | 'custom' | 
 	if (!motions.length) return undefined;
 	if (
 		motions.every(
-			(motion) => motion?.startsWith('managed-skeleton-v3:') || savedCharacterActionTemplate(motion)
+			(motion) =>
+				/^managed-(?:skeleton-v3|template):/.test(motion ?? '') ||
+				savedCharacterActionTemplate(motion)
 		)
 	)
 		return 'built-in';
