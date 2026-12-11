@@ -1,0 +1,149 @@
+/* Round 2: layout and spacing for New move (m-*) and New state (s-*). Design evidence only, never shipped.
+   Color, borders, radii and states come from Bronze tokens and kit classes; this file only arranges them. */
+
+/* ---------- New move ---------- */
+/* Move templates: icon beside the name and its timing, two columns, one radio group. */
+.f-moves .bu-tile {
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr);
+	grid-template-rows: auto auto;
+	align-content: center;
+	justify-items: start;
+	column-gap: 12px;
+	row-gap: 0;
+	min-height: 56px;
+	padding: 8px 28px 8px 12px;
+	text-align: left;
+}
+.f-moves .bu-tile-art {
+	grid-row: 1 / 3;
+	width: 24px;
+	min-height: 0;
+}
+.f-moves .bu-tile-label {
+	align-self: end;
+}
+.f-moves .f-tile-sub {
+	align-self: start;
+}
+.m-template {
+	margin-top: 12px;
+	font-size: 16px;
+	line-height: 1.5;
+}
+.m-gap {
+	margin-top: 12px;
+}
+.m-has {
+	margin-top: 4px;
+}
+/* Source tiles show a real frame, large enough to tell the poses apart. */
+.m-thumbs .bu-tile {
+	min-height: 104px;
+}
+.m-thumbs .bu-tile-art canvas {
+	height: 64px;
+}
+.m-switchrow .bu-check {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	min-height: 52px;
+	cursor: pointer;
+}
+.m-switchrow .bu-check > span {
+	display: grid;
+	min-width: 0;
+}
+.m-switchrow strong {
+	font-size: 16px;
+	font-weight: 400;
+}
+.m-switchrow small {
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+.m-switchrow input {
+	flex: none;
+}
+.m-reset {
+	margin-top: 8px;
+	margin-left: -4px;
+}
+.m-more {
+	margin-top: 8px;
+}
+
+/* ---------- New state ---------- */
+.s-name .bu-input {
+	width: 100%;
+	min-height: 44px;
+	font-size: 16px;
+}
+.s-name label {
+	cursor: pointer;
+}
+/* Keep or edit: two large choices with the price in words. */
+.s-choice {
+	display: flex;
+	flex-direction: row;
+	justify-content: flex-start;
+	align-items: flex-start;
+	gap: 10px;
+	min-height: 88px;
+	padding: 12px 24px 12px 12px;
+	text-align: left;
+}
+.s-choice > svg {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin-top: 1px;
+}
+.s-choice-text {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+.s-choice-text strong {
+	font-weight: 600;
+}
+.s-choice-text small {
+	color: var(--bu-muted);
+	font-size: 13px;
+	line-height: 1.35;
+}
+/* What Edit reveals stays in the same section, under the choice it belongs to. */
+.s-edit {
+	margin-top: 16px;
+}
+.s-model {
+	margin-top: 16px;
+}
+
+/* Narrow rails and sheets: the two choices stack before their words get cramped. */
+.short-layout .s-choices,
+.compact-sheet .s-choices {
+	grid-template-columns: minmax(0, 1fr);
+}
+.short-layout .s-choice,
+.compact-sheet .s-choice {
+	min-height: 64px;
+}
+
+/* ---------- The source bar (New move and New state only) ----------
+   With the frame stepper it is wider than the playback bar. Where the playback bar is compact, the facings collapse to
+   the one cycling button so the bar stays one row and never covers the hero's feet. */
+.compact-playback .r2-source {
+	flex-wrap: nowrap;
+}
+.compact-playback .r2-source .r2-full-facing {
+	display: none !important;
+}
+.compact-playback .r2-source .r2-cycle {
+	display: flex !important;
+}
+.compact-playback .r2-source .r2-source-name {
+	padding: 0 6px;
+}

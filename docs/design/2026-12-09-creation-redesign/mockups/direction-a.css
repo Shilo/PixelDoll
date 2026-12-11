@@ -1,0 +1,1042 @@
+/* Direction A, "Command bar". Mockup layout only: every color, material, radius and state is a Bronze role from the kit.
+   The hero stands alone; one docked bar holds the description, the facet chips and the paid action. */
+
+:root {
+	--gutter: 24px;
+	--top: 12px;
+	--dock-gap: 20px;
+	--chip-h: 40px;
+}
+@media (max-width: 1099px) {
+	:root {
+		--gutter: 20px;
+	}
+}
+@media (max-width: 600px), (max-height: 500px) {
+	:root {
+		--gutter: 16px;
+		--top: 8px;
+	}
+}
+@media (pointer: coarse) {
+	:root {
+		--chip-h: 44px;
+	}
+}
+
+/* ---------- Top bar ---------- */
+.topbar {
+	position: fixed;
+	z-index: 20;
+	inset: var(--top) var(--gutter) auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 48px;
+}
+.topbar .bu-action {
+	display: grid;
+	place-items: center;
+	min-width: 44px;
+	min-height: 44px;
+}
+.topbar svg {
+	width: 20px;
+	height: 20px;
+}
+.title {
+	min-width: 0;
+	margin-left: 4px;
+}
+.title h1 {
+	font-size: 24px;
+	white-space: nowrap;
+}
+.title p {
+	color: var(--bu-muted);
+	font-size: 12px;
+	margin-top: 2px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.tools {
+	margin-left: auto;
+	display: flex;
+	gap: 2px;
+}
+@media (max-width: 600px) {
+	.title h1 {
+		font-size: 20px;
+	}
+}
+
+/* ---------- Stage ---------- */
+.stage {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+}
+.hero,
+.peer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	transition:
+		translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		opacity 200ms;
+}
+.hero canvas,
+.peer canvas,
+.hero img {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.hero .pd-ring,
+.peer .pd-ring {
+	bottom: var(--ring-y, 4%);
+}
+.peer .pd-ring {
+	opacity: 0.45;
+}
+.peer {
+	opacity: 0;
+}
+.peer[data-on] {
+	opacity: 1;
+}
+
+/* A reference image replaces the silhouette: shown as the picture it is, on the floor, unlit. */
+.hero .ref {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: end center;
+}
+.hero .ref canvas {
+	width: 100%;
+	height: 100%;
+}
+
+/* Facings drawn on the floor (New character). Quiet until Game view is open. */
+.floor {
+	position: absolute;
+	overflow: visible;
+	pointer-events: none;
+}
+.floor .mark {
+	fill: var(--bu-muted);
+	opacity: 0.55;
+	transition: opacity var(--bu-duration);
+}
+.floor .mark[data-mirror] {
+	fill: none;
+	stroke: var(--bu-muted);
+	stroke-width: 1.5;
+	stroke-dasharray: 2 2;
+}
+.floor .lab {
+	fill: var(--bu-muted);
+	font: 600 11px var(--bu-font);
+	text-anchor: middle;
+	dominant-baseline: middle;
+	opacity: 0;
+	transition: opacity var(--bu-duration);
+}
+.stage[data-focus='view'] .floor .mark {
+	fill: var(--bu-accent);
+	opacity: 1;
+}
+.stage[data-focus='view'] .floor .mark[data-mirror] {
+	fill: none;
+	stroke: var(--bu-accent);
+}
+.stage[data-focus='view'] .floor .lab {
+	opacity: 1;
+}
+
+/* Arriving standing frames sit on the floor at their facing while the character is drawn. */
+.arrive {
+	position: absolute;
+	transition: opacity 400ms;
+}
+.arrive canvas {
+	width: 100%;
+	height: 100%;
+}
+
+/* The slot marker (New item): a dashed bracket on the body with the slot's name, a progress ring once sent. */
+.slot-mark {
+	position: absolute;
+	border: 1.5px dashed var(--bu-accent);
+	border-radius: var(--bu-radius-control);
+	transition:
+		left 200ms,
+		top 200ms,
+		width 200ms,
+		height 200ms;
+}
+.slot-mark span {
+	position: absolute;
+	left: 100%;
+	top: 50%;
+	translate: 10px -50%;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 8px;
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-floating);
+	border: 1px solid var(--bu-rim);
+	color: var(--bu-accent);
+	font-size: 13px;
+	white-space: nowrap;
+}
+.slot-mark svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* ---------- Nameplate ---------- */
+.plate {
+	position: absolute;
+	translate: -50% 0;
+	display: grid;
+	justify-items: center;
+	gap: 2px;
+	text-align: center;
+	pointer-events: auto;
+	max-width: calc(100vw - 32px);
+}
+.plate .name {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 4px 12px;
+	font-size: 26px;
+}
+.plate .name svg {
+	width: 16px;
+	height: 16px;
+	color: var(--bu-muted);
+}
+.plate .name[data-unnamed] {
+	color: var(--bu-muted);
+}
+.plate input {
+	font: 26px/1.15 var(--bu-display);
+	text-align: center;
+	width: min(320px, 80vw);
+	min-height: 44px;
+	padding: 4px 12px;
+	background: var(--bu-field);
+	color: var(--bu-text);
+	border: 1px solid var(--bu-border);
+	border-radius: var(--bu-radius-control);
+}
+.plate input:focus-visible {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 2px;
+}
+.plate .facts {
+	color: var(--bu-muted);
+	font-size: 12px;
+}
+.plate .issue {
+	color: var(--bu-danger);
+	font-size: 13px;
+}
+.plate .tag {
+	font-size: 12px;
+	color: var(--bu-muted);
+	letter-spacing: 0.02em;
+}
+@media (max-width: 600px), (max-height: 500px) {
+	.plate .name,
+	.plate input {
+		font-size: 20px;
+	}
+	.plate .facts {
+		display: none;
+	}
+}
+
+/* ---------- The command bar ---------- */
+.dock {
+	position: fixed;
+	z-index: 30;
+	left: 50%;
+	bottom: var(--dock-gap);
+	translate: -50% 0;
+	width: min(960px, calc(100vw - 2 * var(--gutter)));
+	padding: 6px;
+	display: grid;
+}
+.line {
+	display: flex;
+	align-items: flex-start;
+	gap: 2px;
+	border-radius: var(--bu-radius-control);
+}
+.line:focus-within:has(textarea:focus-visible) {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: -2px;
+}
+.line .bu-action {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0 10px;
+}
+.line .bu-action svg {
+	width: 20px;
+	height: 20px;
+}
+.desc {
+	flex: 1;
+	min-width: 0;
+	min-height: 44px;
+	max-height: 132px;
+	padding: 11px 8px;
+	border: 0;
+	background: transparent;
+	resize: none;
+	font-size: 16px;
+	line-height: 22px;
+	color: var(--bu-text);
+	outline: none;
+}
+.desc::placeholder {
+	color: var(--bu-muted);
+}
+.desc::selection,
+.plate input::selection {
+	background: var(--bu-selected);
+	color: var(--bu-text);
+}
+.count {
+	flex: none;
+	align-self: center;
+	color: var(--bu-muted);
+	font-size: 12px;
+	padding-right: 8px;
+	opacity: 0;
+	transition: opacity var(--bu-duration);
+}
+.line:focus-within .count {
+	opacity: 1;
+}
+
+/* The template token (New move) and the source token (New state) lead the line in place of free text. */
+.token {
+	font-weight: 600;
+	color: var(--bu-accent) !important;
+	border: 1px solid var(--bu-rim) !important;
+	background: var(--bu-outline) !important;
+	margin: 0 2px 0 0;
+}
+.token[aria-expanded='true'] {
+	border-color: var(--bu-accent) !important;
+	background: var(--bu-selected) !important;
+}
+.token .chev {
+	width: 14px !important;
+	height: 14px !important;
+}
+
+/* Attached reference: a small thumbnail pill on the line. */
+.refpill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	align-self: center;
+	min-height: 36px;
+	padding: 2px 4px 2px 2px;
+	border: 1px solid var(--bu-rim);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-outline);
+	font-size: 13px;
+}
+.refpill canvas {
+	width: 32px;
+	height: 32px;
+	border-radius: 6px;
+	background: var(--bu-canvas);
+}
+.refpill button {
+	display: grid;
+	place-items: center;
+	min-width: 32px;
+	min-height: 32px;
+}
+.refpill svg {
+	width: 16px;
+	height: 16px;
+}
+
+.rule {
+	height: 1px;
+	margin: 4px 6px;
+	background: var(--bu-line);
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.chips {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	padding: 3px;
+	margin: -3px;
+}
+.chips::-webkit-scrollbar {
+	display: none;
+}
+.chip {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-height: var(--chip-h);
+	padding: 0 12px 0 10px;
+	font-size: 14px;
+	white-space: nowrap;
+}
+.chip svg {
+	width: 18px;
+	height: 18px;
+	color: var(--bu-muted);
+}
+.chip .val[data-unset] {
+	color: var(--bu-muted);
+}
+.chip[aria-expanded='true'] {
+	color: var(--bu-accent);
+	border-color: var(--bu-accent);
+	background-color: var(--bu-selected);
+}
+.chip[aria-expanded='true'] svg {
+	color: var(--bu-accent);
+}
+.chip[data-quiet] {
+	border-color: transparent;
+	background: none;
+}
+.chip[data-quiet][aria-expanded='true'] {
+	border-color: var(--bu-accent);
+}
+.stepper {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	font-size: 14px;
+}
+.stepper .bu-action {
+	display: grid;
+	place-items: center;
+	min-width: 40px;
+	min-height: var(--chip-h);
+}
+.stepper svg {
+	width: 18px;
+	height: 18px;
+}
+.stepper output {
+	min-width: 88px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
+.act {
+	flex: none;
+	margin-left: auto;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.note {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 240px;
+	color: var(--bu-muted);
+	font-size: 13px;
+	line-height: 1.3;
+	text-align: right;
+}
+.note svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+}
+.note[data-tone='success'] {
+	color: var(--bu-success);
+}
+.go {
+	min-height: 46px;
+	padding: 10px 18px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.go .cost {
+	font-weight: 400;
+	opacity: 0.85;
+}
+.go[aria-disabled='true'] {
+	opacity: 0.5;
+}
+
+/* After the send-off the bar becomes the job's status line. */
+.status {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 56px;
+	padding: 4px 6px 4px 12px;
+}
+.status .what {
+	min-width: 0;
+	flex: 1;
+}
+.status .what strong {
+	display: block;
+	font-weight: 600;
+}
+.status .what span {
+	color: var(--bu-muted);
+	font-size: 13px;
+}
+.status .bu-ring {
+	width: 28px;
+	height: 28px;
+}
+.status .done {
+	color: var(--bu-success);
+	width: 24px;
+	height: 24px;
+}
+.steps {
+	display: flex;
+	gap: 16px;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	font-size: 13px;
+	color: var(--bu-muted);
+}
+.steps li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.steps li svg {
+	width: 16px;
+	height: 16px;
+}
+.steps [aria-current='step'] {
+	color: var(--bu-text);
+	font-weight: 600;
+}
+.steps [data-done] {
+	color: var(--bu-success);
+}
+.notes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+	padding: 0 6px 6px 54px;
+	font-size: 13px;
+	color: var(--bu-muted);
+}
+.notes span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.notes svg {
+	width: 14px;
+	height: 14px;
+	color: var(--bu-success);
+}
+
+/* ---------- Picker: one at a time, anchored to its chip ---------- */
+.picker {
+	position: fixed;
+	z-index: 40;
+	width: var(--pw, 380px);
+	max-width: calc(100vw - 2 * var(--gutter));
+	max-height: var(--ph, 60vh);
+	overflow: auto;
+	padding: 14px 16px 16px;
+	overscroll-behavior: contain;
+}
+.picker[hidden] {
+	display: none;
+}
+#arrow {
+	position: fixed;
+	z-index: 41;
+	width: 14px;
+	height: 8px;
+	pointer-events: none;
+}
+.ph {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+.ph h2 {
+	font-size: 15px;
+	font-weight: 600;
+}
+.ph p {
+	color: var(--bu-muted);
+	font-size: 13px;
+	margin-top: 2px;
+}
+.ph .x {
+	margin-left: auto;
+	display: grid;
+	place-items: center;
+	min-width: 36px;
+	min-height: 36px;
+	margin: -6px -8px 0 auto;
+}
+.ph .x svg {
+	width: 18px;
+	height: 18px;
+}
+.sec {
+	margin-top: 14px;
+}
+.sec > h3 {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--bu-muted);
+	margin-bottom: 8px;
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+.sec > h3 small {
+	font-weight: 400;
+	font-size: 12px;
+}
+.tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(var(--tw, 84px), 1fr));
+	gap: 8px;
+}
+.tiles .bu-tile {
+	min-height: var(--th, 96px);
+	font-size: 13px;
+}
+.tiles .bu-tile .sub {
+	font-size: 11px;
+	color: var(--bu-muted);
+	line-height: 1.2;
+}
+.tiles .bu-tile[aria-pressed='true'] .sub {
+	color: inherit;
+}
+.tiles .bu-tile svg.glyph {
+	width: 26px;
+	height: 26px;
+	stroke-width: 1.5;
+}
+.tiles .bu-tile[data-text] {
+	--th: 48px;
+	min-height: 48px;
+	justify-content: center;
+	padding: 6px 8px;
+}
+.tile-art canvas {
+	image-rendering: pixelated;
+}
+.pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.pills .bu-action {
+	min-height: 40px;
+	padding: 0 12px;
+	font-size: 14px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.pills .bu-action svg {
+	width: 16px;
+	height: 16px;
+}
+.swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+}
+.swatches .any {
+	min-height: 44px;
+	padding: 0 12px;
+	margin-right: 4px;
+}
+.seg {
+	display: flex;
+	gap: 6px;
+}
+.seg .bu-action {
+	flex: 1;
+	min-height: 44px;
+	padding: 0 10px;
+	font-size: 14px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+}
+.seg .bu-action svg {
+	width: 16px;
+	height: 16px;
+}
+.models {
+	display: grid;
+	gap: 6px;
+}
+.models .bu-action {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 0 12px;
+	text-align: left;
+	padding: 8px 12px;
+	min-height: 52px;
+}
+.models b {
+	font-weight: 600;
+}
+.models .meta {
+	grid-row: span 2;
+	align-self: center;
+	text-align: right;
+	font-size: 13px;
+	color: var(--bu-muted);
+}
+.models .detail {
+	font-size: 12px;
+	color: var(--bu-muted);
+}
+.models [aria-pressed='true'] .detail,
+.models [aria-pressed='true'] .meta {
+	color: inherit;
+}
+.hint {
+	color: var(--bu-muted);
+	font-size: 12px;
+	margin-top: 8px;
+	line-height: 1.4;
+}
+.pnote {
+	margin-top: 14px;
+}
+.numrow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.numrow .bu-action {
+	display: grid;
+	place-items: center;
+	min-width: 44px;
+	min-height: 44px;
+}
+.numrow svg {
+	width: 18px;
+	height: 18px;
+}
+.numrow output {
+	min-width: 64px;
+	text-align: center;
+	font-size: 16px;
+	font-variant-numeric: tabular-nums;
+}
+.compass {
+	display: grid;
+	grid-template-columns: repeat(3, 64px);
+	gap: 6px;
+}
+.compass .bu-action {
+	min-height: 44px;
+	font-size: 12px;
+	display: grid;
+	place-items: center;
+	position: relative;
+}
+.compass .bu-action[data-mirror]::after {
+	content: 'mirror';
+	position: absolute;
+	bottom: 2px;
+	font-size: 9px;
+	color: var(--bu-muted);
+}
+.compass .mid {
+	display: grid;
+	place-items: center;
+	color: var(--bu-muted);
+}
+.compass .mid svg {
+	width: 18px;
+	height: 18px;
+}
+.picker textarea.bu-input,
+.picker input.bu-input {
+	font-size: 16px;
+}
+.picker textarea.bu-input {
+	min-height: 88px;
+	font-family: var(--bu-mono);
+	font-size: 13px;
+}
+.tools-row {
+	display: flex;
+	gap: 6px;
+	margin-top: 6px;
+}
+.tools-row .bu-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 40px;
+	padding: 0 10px;
+	font-size: 13px;
+}
+.tools-row svg {
+	width: 16px;
+	height: 16px;
+}
+.linkrow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 44px;
+	padding: 0 8px;
+	margin-top: 10px;
+	font-size: 14px;
+	text-align: left;
+}
+.linkrow svg {
+	width: 18px;
+	height: 18px;
+	color: var(--bu-muted);
+}
+.linkrow .chev {
+	margin-left: auto;
+}
+.example {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 12px;
+	padding: 8px;
+	border: 1px solid var(--bu-line);
+	border-radius: var(--bu-radius-control);
+	font-size: 12px;
+	color: var(--bu-muted);
+}
+.example canvas {
+	width: 64px;
+	height: 64px;
+	flex: none;
+}
+.chars {
+	display: flex;
+	gap: 8px;
+}
+.chars .bu-tile {
+	width: 96px;
+	min-height: 112px;
+}
+.chars canvas {
+	width: 64px;
+	height: 64px;
+}
+
+/* ---------- Demo notice in the bar (New item on the bundled demo) ---------- */
+.blocked {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+	padding: 6px 6px 6px 12px;
+}
+.blocked p {
+	flex: 1 1 260px;
+	font-size: 14px;
+}
+.blocked p span {
+	display: block;
+	color: var(--bu-muted);
+	font-size: 13px;
+}
+
+/* ---------- Phones: the bar is the bottom of the screen ---------- */
+@media (max-width: 600px) {
+	.dock {
+		left: 0;
+		right: 0;
+		bottom: 0;
+		translate: none;
+		width: auto;
+		padding: 6px 10px calc(10px + env(safe-area-inset-bottom));
+		border-radius: var(--bu-radius-dialog) var(--bu-radius-dialog) 0 0;
+		border-bottom: 0;
+		border-left: 0;
+		border-right: 0;
+	}
+	.row.main {
+		flex-wrap: wrap;
+	}
+	.row.main .chips {
+		flex: 1 1 100%;
+		order: 1;
+		/* edge fade shows there is more to scroll */
+		mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+	}
+	.row.main .act {
+		order: 2;
+		flex: 1 1 100%;
+		margin: 6px 0 0;
+	}
+	.act .go {
+		flex: 1;
+	}
+	.note {
+		max-width: 46%;
+		text-align: left;
+	}
+	.line .label {
+		display: none;
+	}
+	.status {
+		flex-wrap: wrap;
+	}
+	.status .bu-btn {
+		flex: 1;
+	}
+	.steps {
+		order: 3;
+		flex-basis: 100%;
+		padding-left: 42px;
+	}
+	.notes {
+		padding-left: 12px;
+	}
+	.picker {
+		left: 8px !important;
+		right: 8px;
+		width: auto;
+		max-width: none;
+		border-radius: var(--bu-radius-panel);
+	}
+	#arrow {
+		display: none;
+	}
+	.count {
+		display: none;
+	}
+}
+/* Short landscape: one compact row, pickers take the right side and the hero steps left. */
+@media (max-height: 500px) and (min-width: 601px) {
+	:root {
+		--dock-gap: 8px;
+	}
+	.dock {
+		width: min(960px, calc(100vw - 2 * var(--gutter)));
+	}
+	.rule {
+		margin: 2px 6px;
+	}
+	.title p {
+		display: none;
+	}
+	.go {
+		min-height: 44px;
+	}
+	.note {
+		max-width: 170px;
+	}
+}
+@media (max-width: 760px) and (min-width: 601px) {
+	.line .label {
+		display: none;
+	}
+}
+/* Narrow docks: the chip row scrolls beside the action, so fade its edge to show there is more. */
+@media (max-width: 900px) and (min-width: 601px) {
+	.row.main .chips {
+		mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+	}
+	.row.main .chips::after {
+		content: '';
+		flex: none;
+		width: 22px;
+	}
+}
+/* Tablet portrait has height to spare: give every chip its own full row, action below. */
+@media (max-width: 900px) and (min-width: 601px) and (min-height: 501px) {
+	.row.main {
+		flex-wrap: wrap;
+	}
+	.row.main .chips {
+		flex: 1 1 100%;
+	}
+	.row.main .act {
+		flex: 1 1 100%;
+		justify-content: flex-end;
+		margin-top: 4px;
+	}
+}
+#arrow[hidden]{display:none}
+@media (max-width: 600px) {
+	.picker .tiles {
+		grid-template-columns: repeat(auto-fill, minmax(min(var(--tw, 84px), 96px), 1fr)) !important;
+	}
+}
+/* Sprite thumbnails in tiles: crop the empty headroom of the 64 px cell so the figure reads at a glance. */
+.picker .bu-tile-art {
+	overflow: hidden;
+}
+.picker .bu-tile-art > canvas.live {
+	flex: none;
+	width: 96px;
+	height: 96px;
+	margin-top: -18px;
+}
+.refpill canvas.live {
+	object-fit: none;
+}
+.row.main:has(.stepper) .chips {
+	flex: 0 1 auto;
+}
+@media (max-width: 600px) {
+	.picker .tiles .bu-tile {
+		min-height: min(var(--th, 96px), 84px);
+	}
+	.picker {
+		padding: 12px 14px 14px;
+	}
+}

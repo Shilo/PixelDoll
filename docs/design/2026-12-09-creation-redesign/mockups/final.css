@@ -1,0 +1,1254 @@
+/* Final creation stage. Mockup layout only: every color, material, radius and state comes from the kit's Bronze copy.
+   Spacing uses the Bronze steps (4, 8, 12, 16, 24, 32). The panel sits where Customize keeps Wardrobe. */
+
+:root {
+	--f-margin: 24px;
+	--f-col: clamp(340px, 24vw, 420px);
+	--f-top: 12px;
+	--f-bar: 48px;
+}
+[hidden] {
+	display: none !important;
+}
+::selection {
+	background: var(--bu-selected);
+	color: var(--bu-text);
+}
+textarea,
+input {
+	caret-color: var(--bu-accent);
+}
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--bu-scroll-thumb) var(--bu-scroll-track);
+}
+
+/* Reading gradient from the right, under the panel, so text on the world stays readable. */
+.f-read {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: calc(var(--f-col) + var(--f-margin) + 160px);
+	pointer-events: none;
+	background: linear-gradient(to left, var(--bu-reading-end) 0, var(--bu-reading-start) calc(var(--f-col) * 0.55), transparent 100%);
+}
+
+/* ---------- Top bar ---------- */
+.f-top {
+	position: fixed;
+	z-index: 20;
+	top: var(--f-top);
+	left: var(--f-margin);
+	right: calc(var(--f-margin) + 3 * 44px + 16px);
+	height: var(--f-bar);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.f-tools {
+	position: fixed;
+	z-index: 20;
+	top: calc(var(--f-top) + (var(--f-bar) - 44px) / 2);
+	right: var(--f-margin);
+	display: flex;
+	gap: 4px;
+}
+.f-icon {
+	width: 44px;
+	height: 44px;
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.f-icon svg {
+	width: 20px;
+	height: 20px;
+}
+.f-title {
+	min-width: 0;
+}
+.f-title h1 {
+	font-size: 20px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.f-owner {
+	color: var(--bu-muted);
+	font-size: 12px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* ---------- Stage ---------- */
+.f-stage {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+}
+.f-fig {
+	position: absolute;
+	display: block;
+}
+.f-fig[data-pulse] {
+	animation: f-pulse 2.4s ease-in-out infinite;
+}
+@keyframes f-pulse {
+	50% {
+		opacity: 0.55;
+	}
+}
+.f-ring {
+	position: absolute;
+	border: 1.5px solid var(--bu-accent);
+	border-radius: 50%;
+	opacity: 0.85;
+}
+.f-overlay {
+	position: absolute;
+	overflow: visible;
+}
+.f-overlay .f-orbit {
+	stroke: var(--bu-border);
+	stroke-dasharray: 3 5;
+}
+.f-overlay .f-drawn {
+	fill: var(--bu-accent);
+}
+.f-overlay .f-mirror {
+	fill: none;
+	stroke: var(--bu-accent);
+	stroke-width: 1.5;
+}
+.f-overlay .f-off {
+	fill: var(--bu-muted);
+	opacity: 0.6;
+}
+.f-overlay text {
+	font: 600 12px var(--bu-font);
+	fill: var(--bu-accent);
+}
+.f-overlay text.f-muted {
+	fill: var(--bu-muted);
+	font-weight: 400;
+}
+.f-tag {
+	position: absolute;
+	translate: -50% 0;
+	color: var(--bu-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+.f-reftag {
+	position: absolute;
+	padding: 2px 8px;
+	border: 1px solid var(--bu-rim);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-floating);
+	color: var(--bu-text);
+	font-size: 12px;
+}
+.f-framebox {
+	position: absolute;
+	border: 1px dashed var(--bu-border);
+	border-radius: 2px;
+}
+.f-framebox[data-clipped] {
+	border-top: 0;
+}
+.f-framebox span {
+	position: absolute;
+	right: 0;
+	bottom: 100%;
+	padding-bottom: 4px;
+	color: var(--bu-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+.f-framebox[data-clipped] span {
+	bottom: auto;
+	top: 4px;
+	right: 8px;
+}
+
+/* Slot brackets on the figures. */
+.f-bracket {
+	position: absolute;
+}
+.f-bracket i {
+	position: absolute;
+	width: 12px;
+	height: 12px;
+	border: 0 solid var(--bu-accent);
+}
+.f-bracket i:nth-child(1) {
+	left: 0;
+	top: 0;
+	border-width: 2px 0 0 2px;
+}
+.f-bracket i:nth-child(2) {
+	right: 0;
+	top: 0;
+	border-width: 2px 2px 0 0;
+}
+.f-bracket i:nth-child(3) {
+	left: 0;
+	bottom: 0;
+	border-width: 0 0 2px 2px;
+}
+.f-bracket i:nth-child(4) {
+	right: 0;
+	bottom: 0;
+	border-width: 0 2px 2px 0;
+}
+.f-bracket b {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 8px;
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-floating);
+	color: var(--bu-accent);
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.f-bracket[data-side='left'] b {
+	left: 0;
+}
+.f-bracket[data-side='right'] b {
+	right: 0;
+}
+.f-bracket b .bu-ring {
+	width: 16px;
+	height: 16px;
+}
+
+/* ---------- Nameplate ---------- */
+.f-plate {
+	position: absolute;
+	translate: -50% 0;
+	pointer-events: auto;
+	display: grid;
+	justify-items: center;
+	gap: 2px;
+	text-align: center;
+}
+.f-name {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+}
+.f-name input,
+.f-name-static {
+	font: 400 30px/1.2 var(--bu-display);
+	color: var(--bu-text);
+	text-align: center;
+	background: transparent;
+	border: 0;
+	border-bottom: 1px dashed transparent;
+	border-radius: 0;
+	padding: 2px 4px 4px;
+	min-height: 44px;
+	field-sizing: content;
+	min-width: 6ch;
+	max-width: min(80vw, 520px);
+}
+.f-name-static {
+	min-height: 0;
+}
+.f-name input::placeholder {
+	color: var(--bu-muted);
+	opacity: 1;
+}
+.f-name input:hover {
+	border-bottom-color: var(--bu-border);
+}
+.f-name input:focus-visible {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+.f-name svg {
+	position: absolute;
+	left: 100%;
+	width: 16px;
+	height: 16px;
+	margin-left: 4px;
+	color: var(--bu-muted);
+	pointer-events: none;
+}
+.f-plate small {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.4;
+	text-wrap: balance;
+}
+.f-plate small[data-confirm] {
+	color: var(--bu-success);
+}
+.f-plate small svg {
+	width: 16px;
+	height: 16px;
+}
+
+/* ---------- Panel ---------- */
+.f-panel {
+	position: fixed;
+	z-index: 10;
+	top: calc(var(--f-top) + var(--f-bar) + 12px);
+	right: var(--f-margin);
+	bottom: var(--f-margin);
+	width: var(--f-col);
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.f-handle {
+	display: none;
+}
+
+/* Tabs: Bronze underline tabs on one line; long labels wrap inside their tab instead of clipping. */
+.f-tabs {
+	display: flex;
+	align-items: stretch;
+	border-bottom: 1px solid var(--bu-line);
+	min-width: 0;
+}
+.f-tab {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 44px;
+	padding: 0 6px;
+	justify-content: center;
+	font-size: 16px;
+	line-height: 1.2;
+	--bu-tab-stroke: 2px;
+	--bu-focus-offset: -2px;
+	margin-bottom: -1px;
+}
+.f-tab .bu-tab-label {
+	justify-content: center;
+	gap: 6px;
+	padding: 10px 0 9px;
+	text-align: center;
+}
+.f-tab .bu-tab-text {
+	overflow-wrap: break-word;
+}
+.f-tab[aria-selected='false'] {
+	color: var(--bu-text);
+}
+.f-tab:only-child {
+	flex: 0 0 auto;
+	padding-left: 0;
+}
+.f-dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--bu-accent);
+}
+.f-busyhead {
+	padding: 10px 0 11px;
+	font-size: 19px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.f-content {
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 16px 4px 16px 2px;
+	margin-right: -4px;
+	min-height: 0;
+}
+
+/* Value header on secondary tabs: the facet's name and its current value. */
+.f-vhead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 16px;
+}
+.f-vhead h2 {
+	font-size: 16px;
+	font-weight: 600;
+}
+.f-vhead p {
+	color: var(--bu-muted);
+	font-size: 14px;
+	text-align: right;
+	min-width: 0;
+}
+.f-row + .f-row,
+.f-row + .f-notice,
+.f-grid + .f-row,
+.f-row + .f-grid {
+	margin-top: 24px;
+}
+.f-rhead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 8px;
+}
+.f-rhead h3 {
+	font-size: 14px;
+	font-weight: 600;
+}
+.f-rhead span {
+	color: var(--bu-muted);
+	font-size: 14px;
+	text-align: right;
+}
+.f-inline {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.f-inline .f-rhead {
+	margin: 0;
+	flex: none;
+}
+
+/* Description field: the only bordered box, with its tools inside the lower edge. */
+.f-field {
+	border: 1px solid var(--bu-border);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-field);
+}
+.f-field:focus-within {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 2px;
+}
+.f-desc {
+	display: block;
+	width: 100%;
+	min-height: calc(4 * 1.5em + 20px);
+	padding: 10px 12px 4px;
+	border: 0;
+	background: transparent;
+	font-size: 16px;
+	line-height: 1.5;
+	resize: none;
+	outline: none;
+}
+.f-desc::placeholder {
+	color: var(--bu-muted);
+	opacity: 1;
+}
+.f-field-foot {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+	padding: 0 4px 4px 12px;
+}
+.f-count {
+	margin-right: auto;
+	color: var(--bu-muted);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.f-mini {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	padding: 4px 8px;
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+.f-mini:hover {
+	color: var(--bu-text);
+}
+.f-mini small {
+	font-size: 12px;
+}
+.f-mini svg {
+	width: 16px;
+	height: 16px;
+}
+
+.f-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+}
+.f-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 40px;
+	padding: 4px 12px;
+	font-size: 14px;
+	text-align: left;
+}
+.f-chip svg {
+	width: 16px;
+	height: 16px;
+}
+
+/* Quiet full-width rows that open something. */
+.f-rowlink {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 52px;
+	margin-top: 12px;
+	padding: 8px 8px 8px 4px;
+	text-align: left;
+}
+.f-row .f-rowlink {
+	margin-top: 0;
+}
+.f-rowlink > svg {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	color: var(--bu-muted);
+}
+.f-rowlink > svg:last-child {
+	width: 16px;
+	height: 16px;
+	margin-left: auto;
+}
+.f-rowlink span {
+	display: grid;
+	min-width: 0;
+}
+.f-rowlink strong {
+	font-weight: 400;
+	font-size: 16px;
+}
+.f-rowlink small {
+	color: var(--bu-muted);
+	font-size: 12px;
+}
+.f-refrow {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 12px;
+}
+.f-refrow canvas {
+	width: 52px;
+	height: 52px;
+	border: 1px solid var(--bu-rim);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-tile);
+}
+.f-refrow span {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+}
+.f-refrow small {
+	color: var(--bu-muted);
+	font-size: 12px;
+}
+
+/* ---------- Tiles ---------- */
+.f-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+	gap: 8px;
+}
+.f-grid.f-2 {
+	grid-template-columns: repeat(2, minmax(88px, 1fr));
+}
+.f-grid.f-3 {
+	grid-template-columns: repeat(3, minmax(88px, 1fr));
+}
+.f-grid .bu-tile {
+	min-height: 48px;
+	padding: 8px 6px 9px;
+}
+.f-grid .bu-tile-label {
+	white-space: normal;
+	overflow: visible;
+	overflow-wrap: break-word;
+	font-size: 14px;
+}
+.f-tile-sub {
+	text-wrap: balance;
+	color: var(--bu-muted);
+	font-size: 12px;
+	line-height: 1.25;
+	overflow-wrap: break-word;
+}
+.bu-tile[aria-pressed='true'] .f-tile-sub {
+	color: var(--bu-muted);
+}
+.f-grid.f-text .bu-tile {
+	justify-content: center;
+	gap: 2px;
+}
+.f-grid.f-art .bu-tile,
+.f-match {
+	min-height: 112px;
+}
+.f-grid.f-art.f-short .bu-tile {
+	min-height: 88px;
+}
+.f-grid.f-art .bu-tile-art {
+	min-height: 48px;
+}
+.bu-tile-art canvas {
+	height: 44px;
+	width: auto;
+	max-width: 100%;
+}
+.bu-tile-art svg {
+	width: 24px;
+	height: 24px;
+	stroke-width: 1.6;
+}
+.bu-tile-art svg.f-diagram {
+	width: 64px;
+	height: 44px;
+}
+.f-size .bu-tile-art {
+	align-items: end;
+}
+.f-size .bu-tile-art canvas {
+	height: auto;
+	width: auto;
+	transform: scale(1);
+}
+.f-grid.f-art.f-icons .bu-tile {
+	min-height: 84px;
+}
+.f-icons .bu-tile-art {
+	min-height: 32px;
+}
+.f-thumbs .bu-tile-art canvas {
+	height: 72px;
+}
+.f-thumbs .bu-tile {
+	min-height: 104px;
+}
+.f-match .bu-tile-art canvas {
+	height: 56px;
+}
+
+/* Move templates: icon beside the name, two columns. */
+.f-moves .bu-tile {
+	flex-direction: row;
+	justify-content: flex-start;
+	align-items: center;
+	gap: 12px;
+	min-height: 56px;
+	padding: 8px 12px;
+	text-align: left;
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr);
+	grid-template-rows: auto auto;
+	column-gap: 12px;
+	row-gap: 0;
+}
+.f-moves .bu-tile-art {
+	grid-row: 1 / 3;
+	width: 24px;
+	min-height: 0;
+}
+.f-moves .bu-tile-label {
+	align-self: end;
+}
+.f-moves .f-tile-sub {
+	align-self: start;
+}
+
+/* Priced model tiles. */
+.f-priced {
+	display: grid !important;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-content: start;
+	text-align: left;
+	gap: 2px 8px;
+	padding: 10px 12px !important;
+	min-height: 64px;
+}
+.f-priced .bu-tile-check {
+	display: none;
+}
+.f-priced-name {
+	font-weight: 600;
+	overflow-wrap: break-word;
+}
+.f-priced-cost {
+	color: var(--bu-muted);
+	font-size: 13px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.f-priced[aria-pressed='true'] .f-priced-cost {
+	color: var(--bu-accent);
+}
+.f-priced .f-tile-sub {
+	grid-column: 1 / -1;
+}
+.f-pricedgrid.f-3 .f-priced {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* Large free-or-paid choice tiles. */
+.f-choices {
+	margin-top: 24px;
+}
+.f-choice {
+	flex-direction: row !important;
+	justify-content: flex-start !important;
+	align-items: flex-start !important;
+	gap: 10px !important;
+	min-height: 88px;
+	padding: 12px !important;
+	text-align: left !important;
+}
+.f-choice > svg {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin-top: 1px;
+}
+.f-choice-text {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+.f-choice-text strong {
+	font-weight: 600;
+}
+.f-choice-text small {
+	color: var(--bu-muted);
+	font-size: 13px;
+	line-height: 1.35;
+}
+
+.f-swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	margin-left: -6px;
+}
+.f-none span {
+	background: transparent !important;
+	border-style: dashed !important;
+	display: grid;
+	place-items: center;
+	color: var(--bu-muted);
+}
+.f-none svg {
+	width: 16px;
+	height: 16px;
+}
+.f-seg {
+	width: 100%;
+}
+.f-seg .bu-segment-face {
+	min-height: 44px;
+	overflow-wrap: normal;
+	hyphens: auto;
+}
+/* Four-up segments are too narrow for an inline check, so it moves to the corner instead of splitting words. */
+.f-seg .bu-segment-face > svg {
+	position: absolute;
+	top: 5px;
+	right: 5px;
+	width: 12px;
+	height: 12px;
+}
+
+.f-stepper {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+}
+.f-stepper .bu-btn {
+	width: 44px;
+	padding: 0;
+}
+.f-stepper input {
+	width: 88px;
+	text-align: center;
+	font-size: 16px;
+	font-variant-numeric: tabular-nums;
+}
+.f-stepper span {
+	color: var(--bu-muted);
+}
+.f-stepper + .f-mini,
+.f-stepper + .f-note-line {
+	margin-top: 8px;
+}
+.f-seed {
+	width: 128px;
+	margin-left: auto;
+	font-size: 16px;
+}
+.f-seed.f-wide {
+	width: auto;
+	flex: 1;
+}
+.f-switchrow .bu-check {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	min-height: 52px;
+	cursor: pointer;
+}
+.f-switchrow .bu-check span {
+	display: grid;
+}
+.f-switchrow strong {
+	font-weight: 400;
+	font-size: 16px;
+}
+.f-switchrow small {
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+.f-switchrow input {
+	flex: none;
+}
+
+.f-compass {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(88px, 1fr));
+	gap: 8px;
+}
+.f-face {
+	min-height: 56px !important;
+	justify-content: center !important;
+	gap: 0 !important;
+}
+.f-face[aria-pressed='false'] {
+	color: var(--bu-muted);
+	border-style: dashed;
+}
+.f-face[data-mirror] {
+	border-style: dashed;
+}
+.f-face-center {
+	display: grid;
+	place-items: center;
+	color: var(--bu-muted);
+}
+.f-face-center svg {
+	width: 22px;
+	height: 22px;
+}
+
+.f-notice {
+	margin-top: 24px;
+	background: transparent !important;
+	padding-left: 0;
+	padding-right: 0;
+}
+.f-note-line {
+	margin-top: 12px;
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.45;
+}
+.f-template {
+	margin-top: 16px;
+	font-size: 16px;
+	line-height: 1.5;
+}
+.f-has {
+	margin-top: 8px;
+}
+.f-center {
+	text-align: center;
+	margin-top: 6px;
+}
+.f-muted {
+	color: var(--bu-muted);
+	font-size: 14px;
+	margin-top: 12px;
+}
+.f-lede {
+	font-size: 16px;
+	margin-bottom: 16px;
+}
+.f-prompt {
+	margin-top: 8px;
+	padding: 12px;
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-tile);
+	font: 13px/1.6 var(--bu-mono);
+}
+.f-prompt .f-mini {
+	margin: 8px 0 0 -8px;
+	font-family: var(--bu-font);
+}
+
+/* Frame strip: the move's real frames with previous and next. */
+.f-strip {
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr) 44px;
+	align-items: center;
+	gap: 6px;
+	margin-top: 12px;
+}
+.f-strip .bu-btn {
+	padding: 0;
+}
+.f-frames {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	gap: 2px;
+	padding: 2px;
+	border: 1px solid var(--bu-rim);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-tile);
+	cursor: pointer;
+}
+.f-frames:focus-visible {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 3px;
+}
+.f-frames span {
+	aspect-ratio: 1;
+	border-radius: 5px;
+	border: 1px solid transparent;
+	min-width: 0;
+}
+.f-frames span[data-on] {
+	border-color: var(--bu-accent);
+	background: var(--bu-selected);
+}
+.f-frames canvas {
+	width: 100%;
+	height: 100%;
+}
+
+/* ---------- Progress and result ---------- */
+.f-progress {
+	display: grid;
+	gap: 16px;
+}
+.f-steps li {
+	min-height: 28px;
+	color: var(--bu-muted);
+}
+.f-steps li[data-done],
+.f-steps li[aria-current] {
+	color: var(--bu-text);
+}
+.f-steps svg {
+	width: 20px;
+	height: 20px;
+	color: var(--bu-success);
+}
+.f-pending {
+	width: 20px;
+	height: 20px;
+	border: 1.5px solid var(--bu-border);
+	border-radius: 50%;
+}
+.f-slots {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
+}
+.f-slot {
+	position: relative;
+	aspect-ratio: 1;
+	border: 1px dashed var(--bu-border);
+	border-radius: var(--bu-radius-control);
+}
+.f-slot[data-in] {
+	border: 1px solid var(--bu-rim);
+	background: var(--bu-tile);
+}
+.f-slot canvas {
+	width: 100%;
+	height: 100%;
+}
+.f-slot small {
+	position: absolute;
+	left: 6px;
+	bottom: 4px;
+	color: var(--bu-muted);
+	font-size: 12px;
+}
+.f-checks {
+	list-style: none;
+	margin: 16px 0 0;
+	padding: 0;
+	display: grid;
+	gap: 8px;
+}
+.f-checks li {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+	font-size: 14px;
+	line-height: 1.45;
+}
+.f-checks svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+	color: var(--bu-success);
+}
+.f-wardrobe-head {
+	align-items: center;
+	justify-content: flex-start;
+}
+.f-wardrobe-head svg {
+	width: 16px;
+	height: 16px;
+	color: var(--bu-accent);
+}
+.f-wardrobe-head h3 {
+	flex: 1;
+	color: var(--bu-accent);
+}
+.f-wardrobe .bu-tile {
+	min-height: 104px;
+}
+.f-wardrobe .bu-tile-art canvas {
+	height: 52px;
+}
+.f-making .bu-tile-art {
+	position: relative;
+}
+.f-making b {
+	position: absolute;
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.f-gate {
+	display: grid;
+	justify-items: start;
+	gap: 8px;
+	padding-top: 8px;
+}
+.f-gate > svg {
+	width: 28px;
+	height: 28px;
+	color: var(--bu-accent);
+}
+.f-gate h2 {
+	font-size: 19px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+.f-gate p {
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+/* ---------- Action footer: pinned, never scrolls ---------- */
+.f-foot {
+	display: grid;
+	gap: 8px;
+	padding-top: 12px;
+	border-top: 1px solid var(--bu-line);
+}
+.f-note {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.4;
+}
+.f-note svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+}
+.f-note[data-tone='block'] {
+	color: var(--bu-text);
+}
+.f-go {
+	width: 100%;
+	min-height: 48px;
+	height: auto;
+	padding: 10px 16px;
+	font-size: 16px;
+	font-weight: 600;
+	white-space: normal;
+	text-align: center;
+}
+.f-go .f-est {
+	font-weight: 400;
+}
+.f-go[aria-disabled='true'] {
+	opacity: 0.45;
+}
+.f-go[data-variant='outline'] {
+	background: var(--bu-outline);
+	border-color: var(--bu-line);
+	font-weight: 500;
+}
+.f-quiet {
+	justify-self: center;
+	min-height: 40px;
+}
+.f-foot-row {
+	display: grid;
+	gap: 8px;
+}
+.f-foot-row[data-count='2'] {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---------- Phones and portrait tablets: Customize's bottom sheet ---------- */
+@media (max-width: 899.98px) and (min-height: 540.02px) {
+	:root {
+		--f-margin: 16px;
+		--f-top: 8px;
+		--f-bar: 44px;
+	}
+	.f-read {
+		display: none;
+	}
+	.f-title h1 {
+		font-size: 18px;
+	}
+	.f-panel {
+		top: auto;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		width: auto;
+		height: min(max(300px, 50dvh), calc(100dvh - 220px));
+		grid-template-rows: auto auto minmax(0, 1fr) auto;
+		padding: 0 16px max(12px, env(safe-area-inset-bottom));
+		background: var(--bu-sheet);
+		border-top: 1px solid var(--bu-rim);
+		border-radius: var(--bu-radius-dialog) var(--bu-radius-dialog) 0 0;
+	}
+	.f-handle {
+		display: block;
+		justify-self: center;
+		width: 36px;
+		height: 4px;
+		margin: 8px 0 0;
+		border-radius: 2px;
+		background: var(--bu-border);
+		opacity: 0.6;
+	}
+	.f-content {
+		padding-top: 12px;
+	}
+	.f-name input,
+	.f-name-static {
+		font-size: 24px;
+	}
+	.f-plate small {
+		font-size: 13px;
+		max-width: calc(100vw - 48px);
+	}
+	.f-plate small:not([data-confirm]) {
+		display: block;
+	}
+	.bu-swatch {
+		width: 44px;
+		height: 44px;
+	}
+}
+/* Four tabs fit one line on the narrowest phones. */
+@media (max-width: 359.98px) {
+	.f-tab {
+		padding: 0 4px;
+		font-size: 15px;
+	}
+}
+@media (min-width: 600px) and (max-width: 899.98px) and (min-height: 540.02px) {
+	.f-panel > * {
+		width: min(100%, 560px);
+		justify-self: center;
+	}
+	.f-handle {
+		width: 36px;
+	}
+}
+
+/* ---------- Short landscape: the panel stays on the right ---------- */
+@media (max-height: 540px) {
+	:root {
+		--f-margin: 16px;
+		--f-top: 6px;
+		--f-bar: 44px;
+		--f-col: 45vw;
+	}
+	.f-owner {
+		display: none;
+	}
+	.f-title h1 {
+		font-size: 18px;
+	}
+	.f-panel {
+		top: 56px;
+		bottom: 8px;
+	}
+	.f-read {
+		width: calc(var(--f-col) + var(--f-margin) + 80px);
+	}
+	.f-tab .bu-tab-label {
+		padding: 8px 0 7px;
+	}
+	.f-tab {
+		font-size: 15px;
+	}
+	.f-content {
+		padding-top: 12px;
+	}
+	.f-desc {
+		min-height: 0;
+		height: calc(3 * 1.5em + 14px);
+	}
+	.f-foot {
+		padding-top: 8px;
+		gap: 6px;
+	}
+	.f-note {
+		font-size: 13px;
+	}
+	.f-go {
+		min-height: 44px;
+		padding: 8px 12px;
+	}
+	.f-name input,
+	.f-name-static {
+		font-size: 22px;
+		min-height: 40px;
+	}
+}
+
+@media (pointer: coarse) {
+	.f-chip,
+	.f-mini {
+		min-height: 44px;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.f-fig[data-pulse] {
+		animation: none;
+	}
+}

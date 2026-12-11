@@ -1,0 +1,1121 @@
+/* Direction B, "Guided path". Mockup only: layout, geometry and spacing are local; every color, material, radius and
+   state comes from the copied Bronze kit. Additions the kit lacks: a bottom reading gradient for the tray (the kit's
+   reading token, mirrored), small trait and facing diagrams, and the compact step indicator. */
+
+:root {
+	--m: 24px;
+	--bar: 72px;
+	--tray-h: 284px;
+	--act-w: 300px;
+}
+@media (max-width: 1100px) {
+	:root {
+		--m: 20px;
+		--act-w: 260px;
+	}
+}
+
+/* ---------- top bar ---------- */
+.b-bar {
+	position: fixed;
+	inset: 0 0 auto;
+	z-index: 20;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+	gap: 16px;
+	height: var(--bar);
+	padding: 12px var(--m) 0;
+}
+.b-lead {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+.b-lead h1 {
+	font-size: clamp(20px, 1.6vw, 24px);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.b-icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+}
+.b-icon svg {
+	width: 20px;
+	height: 20px;
+}
+.b-tools {
+	display: flex;
+	justify-content: flex-end;
+	gap: 4px;
+}
+
+/* ---------- the step track (wide screens: in the bar, where Customize keeps its view tabs) ---------- */
+.b-track {
+	display: flex;
+	align-items: stretch;
+	gap: 4px;
+}
+.b-tab {
+	--bu-tab-stroke: 2px;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 52px;
+	padding: 4px 14px 6px 10px;
+	text-align: left;
+	color: var(--bu-text);
+}
+.b-tab > svg {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	color: var(--bu-muted);
+}
+.b-tab[aria-selected='true'] > svg {
+	color: var(--bu-accent);
+}
+.b-tab-text {
+	display: grid;
+	min-width: 0;
+}
+.b-tab-label {
+	font-size: 15px;
+	line-height: 1.25;
+}
+.b-tab[aria-selected='true'] .b-tab-label {
+	font-weight: 600;
+}
+.b-tab-value {
+	max-width: 190px;
+	overflow: hidden;
+	color: var(--bu-muted);
+	font-size: 12px;
+	font-weight: 400;
+	line-height: 1.35;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.b-tab-value[data-needed] {
+	color: var(--bu-warning);
+}
+.b-tab[aria-selected='true'] .b-tab-value {
+	color: var(--bu-text);
+}
+.b-link {
+	align-self: center;
+	flex: none;
+	width: 20px;
+	height: 1px;
+	background: var(--bu-rim);
+}
+.b-track[aria-disabled='true'] .b-tab {
+	cursor: default;
+}
+
+/* ---------- stage ---------- */
+.b-stage {
+	position: fixed;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+}
+.b-hero {
+	position: absolute;
+	left: var(--hx, 50%);
+	top: var(--hy, 50%);
+	width: var(--cell, 384px);
+	height: var(--cell, 384px);
+	translate: -50% -100%;
+	pointer-events: none;
+}
+.b-hero > canvas,
+.b-hero > img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+.b-hero > img {
+	object-fit: contain;
+	object-position: bottom;
+	image-rendering: pixelated;
+}
+.b-hero .pd-ring {
+	width: 40%;
+}
+.b-hero[data-pick] {
+	pointer-events: auto;
+	cursor: crosshair;
+}
+.b-floor {
+	position: absolute;
+	left: 50%;
+	bottom: 0;
+	translate: -50% 50%;
+	overflow: visible;
+	pointer-events: none;
+}
+.b-floor ellipse {
+	fill: none;
+	stroke: var(--bu-accent);
+	stroke-width: 1.5;
+	opacity: 0.85;
+}
+.b-floor .drawn {
+	stroke: var(--bu-text);
+	stroke-width: 2;
+	stroke-linecap: round;
+}
+.b-floor .drawn-dot {
+	fill: var(--bu-text);
+}
+.b-floor .mirror {
+	stroke: var(--bu-muted);
+	stroke-width: 1.5;
+	stroke-dasharray: 3 3;
+}
+.b-floor .mirror-dot {
+	fill: var(--bu-canvas);
+	stroke: var(--bu-muted);
+	stroke-width: 1.5;
+}
+.b-floor text {
+	fill: var(--bu-muted);
+	font: 11px var(--bu-font);
+	text-anchor: middle;
+	dominant-baseline: middle;
+}
+
+/* The nameplate under the feet, as on Characters. */
+.b-plate {
+	position: absolute;
+	left: 50%;
+	top: calc(100% + var(--plate-gap, 22px));
+	translate: -50% 0;
+	display: grid;
+	justify-items: center;
+	gap: 0;
+	width: max-content;
+	max-width: min(80vw, 520px);
+	pointer-events: auto;
+	text-align: center;
+}
+.b-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 2px 12px;
+	font-family: var(--bu-display);
+	font-size: clamp(22px, 2vw, 28px);
+	line-height: 1.15;
+}
+.b-name svg {
+	width: 16px;
+	height: 16px;
+	color: var(--bu-muted);
+}
+.b-name[data-placeholder] {
+	color: var(--bu-muted);
+}
+.b-name-input {
+	width: 14ch;
+	min-height: 44px;
+	text-align: center;
+	font-family: var(--bu-display);
+	font-size: clamp(20px, 2vw, 26px);
+}
+.b-sub {
+	color: var(--bu-muted);
+	font-size: 13px;
+	line-height: 1.4;
+}
+.b-sub[data-tone='danger'] {
+	color: var(--bu-danger);
+}
+
+/* Item: the slot the new item is made for, outlined on the body. */
+.b-slot {
+	position: absolute;
+	border: 1.5px solid var(--bu-accent);
+	border-radius: 6px;
+	pointer-events: none;
+}
+.b-slot[data-hover] {
+	border-style: dashed;
+	border-color: var(--bu-text);
+	opacity: 0.7;
+}
+.b-slot[data-making] {
+	border-style: dashed;
+	animation: b-pulse 1.6s ease-in-out infinite;
+}
+.b-slot-label {
+	position: absolute;
+	left: calc(100% + 12px);
+	top: 50%;
+	translate: 0 -50%;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	white-space: nowrap;
+	font-size: 13px;
+	border-radius: var(--bu-radius-control);
+}
+.b-slot-label::before {
+	content: '';
+	position: absolute;
+	right: 100%;
+	top: 50%;
+	width: 12px;
+	height: 1px;
+	background: var(--bu-accent);
+}
+.b-slot-label i {
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	border: 1px solid var(--bu-border);
+	background: var(--swatch);
+}
+@keyframes b-pulse {
+	50% {
+		opacity: 0.45;
+	}
+}
+/* Looks beyond the first: empty frames, never a fake design. */
+.b-looks {
+	position: absolute;
+	right: calc(100% + 8px);
+	bottom: 6%;
+	display: flex;
+	flex-direction: row-reverse;
+	gap: 8px;
+}
+.b-look {
+	display: grid;
+	place-items: center;
+	width: calc(var(--cell) * 0.2);
+	aspect-ratio: 1;
+	border: 1px dashed var(--bu-rim);
+	border-radius: var(--bu-radius-control);
+	color: var(--bu-muted);
+	font-size: 12px;
+}
+.b-caption {
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% - var(--cell) * 0.16);
+	translate: -50% 0;
+	white-space: nowrap;
+	color: var(--bu-muted);
+	font-size: 13px;
+}
+.b-lineup {
+	position: absolute;
+	bottom: 0;
+	display: flex;
+	gap: calc(var(--cell) * 0.02);
+	align-items: end;
+}
+.b-lineup canvas {
+	width: calc(var(--cell) * 0.5);
+	height: calc(var(--cell) * 0.5);
+}
+.b-lineup[data-side='left'] {
+	right: 92%;
+}
+.b-lineup[data-side='right'] {
+	left: 92%;
+}
+
+/* ---------- tray ---------- */
+.b-shade {
+	position: fixed;
+	inset: auto 0 0;
+	height: calc(var(--tray-h) + 120px);
+	z-index: 2;
+	background: linear-gradient(to top, var(--bu-reading-end) 0, var(--bu-reading-end) calc(var(--tray-h) - 40px), transparent);
+	pointer-events: none;
+}
+.b-tray {
+	position: fixed;
+	inset: auto 0 0;
+	z-index: 10;
+	height: var(--tray-h);
+	padding: 0 var(--m) var(--m);
+}
+.b-tray-in {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) var(--act-w);
+	gap: 32px;
+	width: 100%;
+	height: 100%;
+	max-width: 1240px;
+	margin: 0 auto;
+}
+.b-step {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+	gap: 12px;
+	min-width: 0;
+}
+.b-step-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 44px;
+}
+.b-q {
+	font-size: 19px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+.b-q small {
+	margin-left: 10px;
+	color: var(--bu-muted);
+	font-size: 14px;
+	font-weight: 400;
+}
+.b-body {
+	min-height: 0;
+	overflow: auto;
+	scrollbar-width: thin;
+	padding: 3px;
+	margin: -3px;
+}
+.b-quiet {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 44px;
+	padding: 0 10px;
+	color: var(--bu-text);
+	font-size: 14px;
+	white-space: nowrap;
+}
+.b-quiet svg {
+	width: 18px;
+	height: 18px;
+}
+.b-quiet .b-val {
+	color: var(--bu-muted);
+}
+.b-quiet[aria-expanded='true'] {
+	color: var(--bu-accent);
+}
+
+/* The paid action column. */
+.b-act {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	gap: 10px;
+	min-width: 0;
+}
+.b-go {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 56px;
+	padding: 10px 16px;
+	font-size: 16px;
+	line-height: 1.25;
+	text-align: center;
+}
+.b-go[aria-disabled='true'] {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.b-go svg {
+	width: 20px;
+	height: 20px;
+}
+.b-cost {
+	font-weight: 400;
+	opacity: 0.85;
+	white-space: nowrap;
+}
+.b-note {
+	min-height: 20px;
+	color: var(--bu-muted);
+	font-size: 13px;
+	line-height: 1.45;
+}
+.b-note button {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--bu-accent);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+.b-second {
+	width: 100%;
+	min-height: 44px;
+}
+
+/* ---------- step content ---------- */
+.b-field {
+	display: grid;
+	gap: 6px;
+}
+.b-desc {
+	min-height: 0 !important;
+	height: 84px;
+	resize: none !important;
+	font-size: 16px;
+	line-height: 1.45;
+}
+.b-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.b-row-label {
+	flex: none;
+	min-width: 88px;
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+.b-tools-row {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+.b-count {
+	margin-left: auto;
+	flex: none;
+	color: var(--bu-muted);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.b-chips {
+	display: flex;
+	gap: 6px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	padding: 3px;
+	margin: -3px;
+}
+.b-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	min-height: 40px;
+	padding: 0 12px;
+	font-size: 14px;
+	white-space: nowrap;
+}
+.b-chip svg {
+	width: 16px;
+	height: 16px;
+}
+.b-refchip img {
+	width: 28px;
+	height: 28px;
+	object-fit: contain;
+	image-rendering: pixelated;
+}
+
+/* Large visual tiles, the direction's main material. */
+.b-tiles {
+	display: flex;
+	gap: 8px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	padding: 3px 3px 6px;
+	margin: -3px;
+}
+.b-tile {
+	flex: none;
+	width: 104px;
+	height: 108px;
+	font-size: 14px;
+}
+.b-tile .bu-tile-art svg {
+	width: 28px;
+	height: 28px;
+	color: var(--bu-text);
+}
+.b-tile[aria-pressed='true'] .bu-tile-art svg {
+	color: var(--bu-accent);
+}
+.b-tile .bu-tile-art canvas {
+	height: 100%;
+	max-height: 64px;
+}
+.b-tile-cap {
+	color: var(--bu-muted);
+	font-size: 12px;
+	line-height: 1.2;
+}
+.b-tile[aria-pressed='true'] .b-tile-cap {
+	color: var(--bu-text);
+}
+.b-tile[data-size='wide'] {
+	width: 148px;
+}
+.b-tile[data-size='word'] {
+	justify-content: center;
+	width: 104px;
+	height: 72px;
+	font-size: 15px;
+}
+.b-tile[data-size='slot'] {
+	width: 76px;
+	height: 84px;
+	padding-inline: 2px;
+	font-size: 13px;
+}
+.b-tiles:has(> [data-size='slot']) {
+	gap: 6px;
+}
+.b-tile[data-size='big'] {
+	width: auto;
+	flex: 1 1 0;
+	max-width: 280px;
+	height: 112px;
+	align-items: flex-start;
+	text-align: left;
+	padding: 14px 16px;
+}
+.b-tile[data-size='big'] strong {
+	font-size: 16px;
+	font-weight: 600;
+}
+.b-tile[data-size='big'] .b-tile-cap {
+	font-size: 13px;
+}
+.b-compass {
+	width: 44px;
+	height: 44px;
+	overflow: visible;
+}
+.b-compass circle.on {
+	fill: currentColor;
+}
+.b-compass circle.mir {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.2;
+}
+.b-compass circle.off {
+	fill: var(--bu-rim);
+}
+.b-compass .c {
+	fill: none;
+	stroke: var(--bu-rim);
+}
+
+/* Sub-facets inside one step (Body: Kind, Build, ...): underline tabs with their value. */
+.b-subtabs {
+	display: flex;
+	gap: 4px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	margin-bottom: 10px;
+}
+.b-subtab {
+	display: grid;
+	flex: none;
+	min-height: 44px;
+	padding: 2px 12px 4px;
+	text-align: left;
+	--bu-tab-stroke: 2px;
+}
+.b-subtab span:first-child {
+	font-size: 14px;
+}
+.b-subtab span:last-child {
+	color: var(--bu-muted);
+	font-size: 12px;
+	font-weight: 400;
+}
+.b-swatches {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+.b-swatch-tile {
+	display: grid;
+	justify-items: center;
+	gap: 4px;
+	width: 84px;
+	padding: 6px 4px;
+	border-radius: var(--bu-radius-control);
+	font-size: 12px;
+}
+.b-swatch-tile .dot {
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	border: 1px solid var(--bu-border);
+	background: var(--swatch);
+}
+.b-swatch-tile[aria-pressed='true'] .dot {
+	outline: 2px solid var(--bu-text);
+	outline-offset: 2px;
+}
+.b-swatch-tile[aria-pressed='true'] {
+	color: var(--bu-accent);
+}
+.b-colors {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	padding: 3px;
+	margin: -3px;
+}
+.b-color {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	background: none;
+	border-radius: var(--bu-radius-control);
+	cursor: pointer;
+}
+.b-color i {
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	border: 1px solid var(--bu-border);
+	background: var(--swatch);
+}
+.b-color[aria-pressed='true'] i {
+	outline: 2px solid var(--bu-text);
+	outline-offset: 2px;
+}
+.b-color[data-any] {
+	width: auto;
+	padding: 0 10px;
+	font-size: 14px;
+}
+.b-color[data-any][aria-pressed='true'] {
+	color: var(--bu-accent);
+	box-shadow: inset 0 -2px var(--bu-accent);
+}
+.b-color:focus-visible {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 1px;
+}
+
+.b-seg {
+	flex: 1 1 auto;
+	max-width: 420px;
+}
+.b-seg .bu-segment-face {
+	min-height: 44px;
+	padding: 4px 10px;
+	white-space: nowrap;
+}
+.b-pair {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 28px;
+	margin-top: 12px;
+}
+.b-pair > .b-row {
+	flex: 1 1 320px;
+}
+.b-stepper {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	border: 1px solid var(--bu-border);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-field);
+}
+.b-stepper output {
+	min-width: 112px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+	font-size: 14px;
+}
+.b-prompt-line {
+	margin-top: 10px;
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+.b-prompt-line strong {
+	color: var(--bu-text);
+	font-weight: 400;
+}
+.b-more-grid {
+	display: grid;
+	gap: 14px;
+}
+.b-more-grid .b-row {
+	flex-wrap: wrap;
+}
+.b-mono {
+	font-family: var(--bu-mono);
+	font-size: 13px;
+	line-height: 1.6;
+	color: var(--bu-muted);
+}
+.b-facings {
+	display: grid;
+	grid-template-columns: repeat(3, 44px);
+	gap: 4px;
+}
+.b-facings button {
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	font-size: 12px;
+}
+.b-facings button[data-mirror] {
+	border-style: dashed;
+}
+.b-facings span {
+	display: grid;
+	place-items: center;
+	color: var(--bu-muted);
+	font-size: 11px;
+}
+
+/* Progress inside the tray. */
+.b-progress {
+	display: grid;
+	gap: 14px;
+	align-content: start;
+}
+.b-phases {
+	display: flex;
+	gap: 20px;
+	padding: 0;
+	margin: 0;
+	list-style: none;
+}
+.b-phases li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+.b-phases li[aria-current='step'] {
+	color: var(--bu-text);
+	font-weight: 600;
+}
+.b-phases li svg {
+	width: 18px;
+	height: 18px;
+}
+.b-frames {
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+.b-frame {
+	display: grid;
+	justify-items: center;
+	gap: 2px;
+	flex: none;
+	width: 64px;
+	color: var(--bu-muted);
+	font-size: 11px;
+}
+.b-frame > div {
+	display: grid;
+	place-items: center;
+	width: 64px;
+	height: 64px;
+	border: 1px solid var(--bu-rim);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-tile);
+}
+.b-frame[data-wait] > div {
+	border-style: dashed;
+	background: none;
+}
+.b-frame canvas {
+	width: 64px;
+	height: 64px;
+}
+.b-made {
+	display: flex;
+	gap: 16px;
+	align-items: center;
+}
+.b-made .bu-tile {
+	width: 92px;
+	height: 102px;
+	flex: none;
+}
+.b-made .bu-ring {
+	width: 28px;
+	height: 28px;
+}
+
+/* ---------- compact indicator (phones, short landscape) ---------- */
+.b-ctrack {
+	display: none;
+}
+.b-handle {
+	display: none;
+}
+.b-steplist {
+	display: none;
+}
+
+/* Tablet portrait and narrower: the track keeps its values but drops the connectors. */
+@media (max-width: 1100px) {
+	.b-tools .b-wide {
+		display: none;
+	}
+	.b-link {
+		display: none;
+	}
+	.b-tab {
+		padding-inline: 8px 10px;
+		gap: 8px;
+	}
+	.b-tab-value {
+		max-width: 132px;
+	}
+	.b-lead h1 {
+		font-size: 20px;
+	}
+}
+@media (max-width: 1100px) and (min-width: 701px) and (min-height: 501px) {
+	:root {
+		--tray-h: 336px;
+	}
+	.b-tray-in {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) auto;
+		gap: 12px;
+	}
+	.b-act {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+		align-items: center;
+		gap: 4px 16px;
+	}
+	.b-act .b-note {
+		grid-column: 1;
+		grid-row: 1;
+	}
+	.b-act .b-go,
+	.b-act .b-second {
+		grid-column: 2;
+	}
+	.b-lead h1 {
+		display: none;
+	}
+}
+
+/* Phones and short landscape: the tray is a sheet; the track collapses to a compact indicator in it. */
+@media (max-width: 700px), (max-height: 500px) {
+	:root {
+		--m: 16px;
+		--bar: 56px;
+	}
+	.b-bar {
+		grid-template-columns: minmax(0, 1fr) auto;
+		padding-top: 6px;
+		height: var(--bar);
+	}
+	.b-bar .b-track {
+		display: none;
+	}
+	.b-shade {
+		display: none;
+	}
+	.b-tray {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		padding: 0;
+		background: var(--bu-sheet);
+		border-top: 1px solid var(--bu-rim);
+		border-radius: var(--bu-radius-dialog) var(--bu-radius-dialog) 0 0;
+	}
+	.b-tray-in {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) auto;
+		gap: 10px;
+		padding: 0 var(--m) calc(12px + env(safe-area-inset-bottom));
+		min-height: 0;
+	}
+	.b-ctrack {
+		display: grid;
+		grid-template-columns: 44px minmax(0, 1fr) 44px;
+		align-items: center;
+		padding: 4px 4px 0;
+		border-bottom: 1px solid var(--bu-line);
+	}
+	.b-cmid {
+		display: grid;
+		justify-items: center;
+		gap: 2px;
+		min-height: 52px;
+		padding: 4px 8px 6px;
+		min-width: 0;
+	}
+	.b-cmid .b-ctitle {
+		max-width: 100%;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.b-cmid .b-ctitle span {
+		color: var(--bu-muted);
+		font-weight: 400;
+	}
+	.b-dots {
+		display: flex;
+		gap: 4px;
+	}
+	.b-dots i {
+		width: 22px;
+		height: 3px;
+		border-radius: 2px;
+		background: var(--bu-rim);
+	}
+	.b-dots i[data-on] {
+		background: var(--bu-accent);
+	}
+	.b-steplist:not([hidden]) {
+		display: grid;
+		gap: 2px;
+		padding: 8px var(--m);
+		border-bottom: 1px solid var(--bu-line);
+	}
+	.b-steplist .b-tab {
+		width: 100%;
+		min-height: 52px;
+	}
+	.b-steplist .b-tab-value {
+		max-width: none;
+	}
+	.b-step {
+		gap: 8px;
+		padding-top: 10px;
+	}
+	.b-step-head {
+		min-height: 40px;
+	}
+	.b-q {
+		font-size: 17px;
+	}
+	.b-act {
+		gap: 6px;
+	}
+	.b-go {
+		min-height: 52px;
+	}
+	.b-desc {
+		height: 76px;
+	}
+	.b-tile {
+		width: 96px;
+		height: 96px;
+	}
+	.b-tile[data-size='big'] {
+		height: 104px;
+		padding: 12px;
+	}
+	.b-tile[data-size='slot'] {
+		width: 76px;
+		height: 80px;
+	}
+	.b-pair {
+		gap: 10px;
+	}
+	.b-pair > .b-row {
+		flex-basis: 100%;
+	}
+	.b-row-label {
+		min-width: 72px;
+	}
+	.b-slot-label {
+		font-size: 12px;
+		max-width: 136px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		display: block;
+	}
+	.b-slot-label i {
+		display: inline-block;
+		vertical-align: -1px;
+		margin-right: 6px;
+	}
+	.b-step-head .b-val {
+		display: none;
+	}
+	.b-seg .bu-segment-face {
+		white-space: normal;
+		line-height: 1.2;
+	}
+}
+@media (max-width: 700px) and (min-height: 501px) {
+	:root {
+		--tray-h: min(58dvh, 480px);
+	}
+}
+/* Short landscape: the sheet becomes a side panel, as Customize's rail does. */
+@media (max-height: 500px) and (min-width: 600px) {
+	:root {
+		--tray-h: auto;
+	}
+	.b-tray {
+		inset: var(--bar) 0 0 auto;
+		width: min(400px, 48vw);
+		height: auto;
+		border-top: 0;
+		border-left: 1px solid var(--bu-rim);
+		border-radius: var(--bu-radius-dialog) 0 0 0;
+	}
+	.b-q {
+		font-size: 16px;
+	}
+	.b-desc {
+		height: 60px;
+	}
+	.b-plate {
+		--plate-gap: 8px;
+	}
+	.b-sub {
+		display: none;
+	}
+	.b-tile {
+		width: 84px;
+		height: 84px;
+		font-size: 13px;
+	}
+}
+.b-tile .bu-tile-art svg.b-glyph {
+	width: 48px;
+	height: 48px;
+}

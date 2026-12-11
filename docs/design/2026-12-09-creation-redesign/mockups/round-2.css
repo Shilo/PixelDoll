@@ -1,0 +1,2180 @@
+/* Round 2 shell. Mockup layout only: every color, material, radius and state comes from the kit's Bronze copy.
+   Every position and size of the top bar, stage, stage bar, panel and sheet comes from round-2-geometry.js through the
+   custom properties and body classes round-2-shell.js sets; this file has no media query or clamp for them. Media
+   queries below are only inside panel content (pointer size). Classes named f-* are round 1's panel helpers, ported. */
+
+[hidden] {
+	display: none !important;
+}
+::selection {
+	background: var(--bu-selected);
+	color: var(--bu-text);
+}
+textarea,
+input {
+	caret-color: var(--bu-accent);
+}
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--bu-scroll-thumb) var(--bu-scroll-track);
+}
+.r2-icon {
+	width: 44px;
+	height: 44px;
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.r2-icon svg {
+	width: 20px;
+	height: 20px;
+}
+
+/* ---------- World and reading gradients ---------- */
+.r2-world {
+	position: fixed;
+	z-index: 0;
+	top: 0;
+	left: 0;
+	width: 100%;
+	background-color: var(--bu-canvas);
+	background-repeat: no-repeat;
+	image-rendering: pixelated;
+}
+/* Top-down: a floor grid instead of the sky (the app draws its ground plane). */
+.r2-world[data-floor='grid'] {
+	height: 100% !important;
+	background-image:
+		linear-gradient(color-mix(in srgb, var(--bu-accent) 14%, transparent) 1px, transparent 1px),
+		linear-gradient(90deg, color-mix(in srgb, var(--bu-accent) 14%, transparent) 1px, transparent 1px) !important;
+	background-size: 100px 100px !important;
+	background-position: var(--feet-x) var(--feet-y) !important;
+	background-repeat: repeat !important;
+}
+/* Side-scroller: the sky above the eye line, the floor grid below it. */
+.r2-world[data-floor='side']::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: var(--eye);
+	bottom: 0;
+	background:
+		linear-gradient(color-mix(in srgb, var(--bu-accent) 14%, transparent) 1px, transparent 1px) 0 0 / 100px 100px,
+		linear-gradient(90deg, color-mix(in srgb, var(--bu-accent) 14%, transparent) 1px, transparent 1px) var(--feet-x) 0 / 100px 100px,
+		var(--bu-canvas);
+}
+.r2-read {
+	position: fixed;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+}
+.r2-read::before,
+.r2-read::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+.r2-read::after {
+	background: linear-gradient(180deg, var(--bu-reading-start), transparent 30%);
+}
+.has-rail .r2-read::before {
+	background: linear-gradient(var(--reading-angle, 270deg), var(--bu-reading-end), transparent 35%);
+}
+.panel-left .r2-read {
+	--reading-angle: 90deg;
+}
+/* Light creation rails: the reading color holds under the whole panel and receipt, then fades over 64 px, so the
+   floor lines never cross panel text. */
+[data-theme='light'] .is-creation.has-rail .r2-read::before {
+	background: linear-gradient(
+		var(--reading-angle, 270deg),
+		var(--bu-reading-end) calc(var(--rail) + var(--edge) + 8px),
+		transparent calc(var(--rail) + var(--edge) + 72px)
+	);
+}
+.panel-float .r2-read::before {
+	background: linear-gradient(0deg, var(--bu-reading-end), transparent 45%);
+}
+
+/* ---------- Top bar: not a surface; controls sit on the scene ---------- */
+.r2-top {
+	position: fixed;
+	z-index: 6;
+	top: var(--top);
+	left: var(--edge);
+	right: var(--edge);
+	height: var(--row);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+	align-items: center;
+	gap: 12px;
+	pointer-events: none;
+}
+.r2-top-start,
+.r2-top-end,
+.r2-views {
+	display: flex;
+	align-items: center;
+	pointer-events: auto;
+}
+/* Without view tabs nothing needs centering: the title takes all the room the tools leave. */
+body:not(.is-studio) .r2-top {
+	grid-template-columns: minmax(0, 1fr) 0 auto;
+	column-gap: 0;
+}
+.r2-top-start {
+	grid-column: 1;
+	gap: 4px;
+	min-width: 0;
+}
+.r2-top-end {
+	grid-column: 3;
+	justify-content: flex-end;
+	gap: 4px;
+}
+.r2-screen-actions {
+	display: flex;
+	gap: 4px;
+}
+.r2-mark {
+	width: 44px;
+	height: 44px;
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.r2-mark svg {
+	width: 20px;
+	height: 20px;
+}
+.r2-identity {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 0;
+}
+.r2-title {
+	margin: 0;
+	font-size: 20px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.phone-layout .r2-title {
+	font-size: 18px;
+}
+.r2-caption {
+	color: var(--bu-muted);
+	font-size: 12px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.r2-namemenu {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	gap: 4px;
+	min-width: 0;
+	min-height: 44px;
+	padding: 0 4px;
+	text-align: left;
+}
+.r2-nameline {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+}
+.r2-nameline svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--bu-muted);
+}
+.no-facts .r2-facts {
+	display: none;
+}
+.r2-top-end .bu-action[data-variant='outline'] {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0 12px;
+	font-size: 14px;
+	white-space: nowrap;
+}
+.r2-top-end .bu-action svg {
+	width: 16px;
+	height: 16px;
+}
+.r2-top-end .r2-icon svg {
+	width: 20px;
+	height: 20px;
+}
+.bar-narrow .r2-wordy {
+	padding: 0 !important;
+	width: 44px;
+	justify-content: center;
+	border-color: transparent !important;
+	background: none !important;
+}
+.bar-narrow .r2-wordy span {
+	display: none;
+}
+.bar-narrow .r2-wordy svg {
+	width: 20px !important;
+	height: 20px !important;
+}
+.phone-layout .r2-add {
+	width: 44px;
+	padding: 0 !important;
+	justify-content: center;
+}
+.phone-layout .r2-add-label {
+	display: none;
+}
+.phone-layout:is(.is-studio, .is-creation) :is(.r2-share, [data-tool='full']) {
+	display: none;
+}
+/* Phones put "(demo)" under the name so the name keeps its room. */
+.phone-layout .r2-title .bu-muted {
+	display: block;
+	font-size: 12px;
+	line-height: 1.2;
+}
+.phone-layout .r2-top-end,
+.phone-layout .r2-screen-actions {
+	gap: 0;
+}
+
+/* View tabs: equal-width underline tabs centered in the bar; icons under 1000 px; a floating row on sheets. */
+.r2-views {
+	grid-column: 2;
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: 1fr;
+}
+.r2-views .bu-action {
+	display: inline-flex;
+	align-items: stretch;
+	justify-content: center;
+	height: var(--row);
+	padding: 0 12px;
+	font-size: 15px;
+	--bu-tab-stroke: 1px;
+}
+.r2-views svg {
+	display: none;
+	width: 20px;
+	height: 20px;
+	align-self: center;
+}
+.views-icons .r2-views .bu-action {
+	width: 44px;
+	padding: 0;
+}
+.views-icons .r2-views .bu-tab-label {
+	display: none;
+}
+.views-icons .r2-views svg {
+	display: block;
+}
+.views-icons .r2-views .bu-action[aria-pressed='true'] {
+	box-shadow: inset 0 -1px 0 var(--bu-accent);
+}
+.views-floating .r2-views {
+	position: absolute;
+	top: var(--row);
+	left: 50%;
+	transform: translateX(-50%);
+}
+.views-floating .r2-views .bu-action {
+	height: 40px;
+}
+
+/* ---------- Stage ---------- */
+.r2-actors {
+	position: fixed;
+	inset: 0;
+	z-index: 2;
+	pointer-events: none;
+}
+.r2-fig,
+.r2-herobox,
+.r2-marks,
+.r2-tag,
+.r2-reftag,
+.r2-framebox,
+.r2-ring {
+	position: absolute;
+	display: block;
+}
+.r2-fig {
+	z-index: 1;
+}
+.r2-fig[data-pulse] {
+	animation: r2-pulse 2.4s ease-in-out infinite;
+}
+@keyframes r2-pulse {
+	50% {
+		opacity: 0.55;
+	}
+}
+.r2-ring {
+	border: 1.5px solid var(--bu-accent);
+	border-radius: 50%;
+	opacity: 0.85;
+}
+.r2-marks svg {
+	display: block;
+	overflow: visible;
+}
+.r2-orbit {
+	stroke: var(--bu-border);
+	stroke-dasharray: 3 5;
+}
+.r2-drawn {
+	fill: var(--bu-accent);
+}
+.r2-mirror {
+	fill: none;
+	stroke: var(--bu-accent);
+	stroke-width: 1.5;
+}
+.r2-off {
+	fill: var(--bu-muted);
+	opacity: 0.6;
+}
+.r2-marks text {
+	font: 600 12px var(--bu-font);
+	fill: var(--bu-accent);
+}
+.r2-marks text.r2-muted {
+	fill: var(--bu-muted);
+	font-weight: 400;
+}
+.r2-tag {
+	translate: -50% 0;
+	color: var(--bu-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+.r2-reftag {
+	padding: 2px 8px;
+	border: 1px solid var(--bu-rim);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-floating);
+	font-size: 12px;
+}
+.r2-framebox {
+	z-index: 2;
+	border: 1px dashed var(--bu-border);
+	border-radius: 2px;
+}
+.r2-framebox[data-clipped] {
+	border-top: 0;
+}
+.r2-framebox span {
+	position: absolute;
+	right: 0;
+	bottom: 100%;
+	padding-bottom: 4px;
+	color: var(--bu-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+.r2-framebox[data-clipped] span {
+	bottom: auto;
+	top: 4px;
+	right: 8px;
+}
+/* Ruler ticks every 8 frame pixels (--tick), counted up from the frame's bottom edge; every fourth is longer. */
+.r2-ruler {
+	position: absolute;
+	right: 100%;
+	bottom: 0;
+	top: 0;
+	width: 10px;
+	margin-right: 2px;
+	background:
+		repeating-linear-gradient(to top, var(--bu-muted) 0 1px, transparent 1px calc(var(--tick) * 4)) right bottom / 10px 100% no-repeat,
+		repeating-linear-gradient(to top, var(--bu-muted) 0 1px, transparent 1px var(--tick)) right bottom / 5px 100% no-repeat;
+	opacity: 0.8;
+}
+/* Slot brackets on the figures (round 1's f-bracket). */
+.r2-bracket {
+	position: absolute;
+	z-index: 2;
+}
+.r2-bracket i {
+	position: absolute;
+	width: 12px;
+	height: 12px;
+	border: 0 solid var(--bu-accent);
+}
+.r2-bracket i:nth-child(1) {
+	left: 0;
+	top: 0;
+	border-width: 2px 0 0 2px;
+}
+.r2-bracket i:nth-child(2) {
+	right: 0;
+	top: 0;
+	border-width: 2px 2px 0 0;
+}
+.r2-bracket i:nth-child(3) {
+	left: 0;
+	bottom: 0;
+	border-width: 0 0 2px 2px;
+}
+.r2-bracket i:nth-child(4) {
+	right: 0;
+	bottom: 0;
+	border-width: 0 2px 2px 0;
+}
+.r2-bracket b {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 8px;
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-floating);
+	color: var(--bu-accent);
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.r2-bracket[data-side='left'] b {
+	left: 0;
+}
+.r2-bracket[data-side='right'] b {
+	right: 0;
+}
+.r2-bracket b .bu-ring {
+	width: 16px;
+	height: 16px;
+}
+.r2-stage {
+	position: fixed;
+	z-index: 3;
+	left: var(--stage-l);
+	top: var(--stage-t);
+	width: calc(var(--stage-r) - var(--stage-l));
+	height: calc(var(--stage-b) - var(--stage-t));
+	pointer-events: none;
+}
+.r2-stage-ui {
+	position: absolute;
+	inset: 0;
+}
+.r2-stage-ui > * {
+	position: absolute;
+	pointer-events: auto;
+}
+
+/* Names under the feet: Characters' caption and New character's nameplate share the place and the type. */
+.r2-caption-under,
+.r2-plate {
+	width: calc(var(--stage-r) - var(--stage-l));
+	display: flex;
+	justify-content: center;
+	text-align: center;
+}
+.r2-selected-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 0 8px;
+}
+.r2-selected-name .pd-display,
+.r2-plate-name {
+	font: 400 30px/1.2 var(--bu-display);
+	white-space: nowrap;
+}
+.phone-layout :is(.r2-selected-name .pd-display, .r2-plate-name) {
+	font-size: 24px;
+}
+.r2-selected-name svg {
+	width: 16px;
+	height: 16px;
+	color: var(--bu-muted);
+}
+.short-layout .r2-plate-name {
+	font-size: 22px;
+}
+.r2-plate-name {
+	margin: 0;
+	padding: 4px 8px;
+	max-width: calc(var(--stage-r) - var(--stage-l) - 32px);
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.r2-plate-name.bu-muted {
+	color: var(--bu-muted);
+}
+.r2-plate {
+	flex-direction: column;
+	align-items: center;
+}
+.r2-plate[data-facts] .r2-plate-name {
+	padding: 0 8px;
+	line-height: 34px;
+}
+.r2-plate-facts {
+	margin: 0;
+	color: var(--bu-muted);
+	font-size: 13px;
+	line-height: 16px;
+	white-space: nowrap;
+}
+/* Light: a soft reading backdrop in the world's own tone behind the name and caption, so floor lines never cross the
+   letters. No box, no border. */
+[data-theme='light'] .r2-plate {
+	isolation: isolate;
+}
+[data-theme='light'] .r2-plate::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	top: -14px;
+	bottom: -14px;
+	left: max(-40px, calc(50% - 260px));
+	right: max(-40px, calc(50% - 260px));
+	background: radial-gradient(closest-side, var(--bu-surface) 62%, transparent);
+	filter: blur(8px);
+	pointer-events: none;
+}
+[data-theme='light'] .r2-plate[data-beside]::before {
+	left: -40px;
+	right: -40px;
+}
+/* Beside the ring's east end, on the feet line, where there is no room under the marks. */
+.r2-plate[data-beside] {
+	width: auto;
+	align-items: flex-start;
+	text-align: left;
+}
+
+/* Live views: notes at the lower left, the action bar at the lower right. */
+.r2-livenotes {
+	display: grid;
+	justify-items: start;
+	gap: 8px;
+}
+.r2-livenote {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 12px;
+	font-size: 14px;
+	border-radius: var(--bu-radius-control);
+}
+.r2-livenote svg {
+	width: 16px;
+	height: 16px;
+	color: var(--bu-muted);
+}
+.r2-liveactions {
+	display: flex;
+	gap: 2px;
+	padding: 4px 6px;
+	border-radius: var(--bu-radius-panel);
+}
+.r2-liveactions .bu-action {
+	width: 44px;
+	height: 44px;
+	display: grid;
+	place-items: center;
+}
+.r2-liveactions svg {
+	width: 18px;
+	height: 18px;
+}
+
+/* ---------- Stage bar: the playback bar's slot, 14 px under the feet ---------- */
+.r2-bar {
+	position: fixed;
+	z-index: 4;
+	left: var(--stage-l);
+	width: calc(var(--stage-r) - var(--stage-l));
+	bottom: calc(100% - var(--bar-top) - var(--bar-h));
+	display: flex;
+	justify-content: center;
+	padding: 0 8px;
+	pointer-events: none;
+}
+.r2-playback {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 2px;
+	min-height: 54px;
+	max-width: 100%;
+	padding: 4px 6px;
+	pointer-events: auto;
+}
+.r2-playback .bu-action {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	height: 44px;
+	padding: 0 8px;
+	font-size: 15px;
+}
+.r2-playback svg {
+	width: 18px;
+	height: 18px;
+}
+.r2-sep {
+	width: 1px;
+	height: 24px;
+	margin: 0 4px;
+	background: var(--bu-line);
+}
+.r2-facings {
+	display: flex;
+	gap: 2px;
+}
+.r2-facings .bu-action {
+	padding: 0;
+}
+.r2-cycle {
+	display: none !important;
+}
+.compact-playback .r2-playback {
+	padding: 4px;
+}
+.compact-playback .r2-playback .bu-action {
+	padding: 0;
+}
+.compact-playback .r2-move {
+	padding: 0 8px !important;
+}
+.compact-playback .r2-extra,
+.compact-playback .r2-playback > .r2-sep {
+	display: none !important;
+}
+.cycle-facing .r2-full-facing {
+	display: none !important;
+}
+.cycle-facing .r2-cycle {
+	display: flex !important;
+}
+.r2-source-name {
+	padding: 0 10px;
+	font-weight: 600;
+	font-size: 15px;
+}
+.r2-source-frame {
+	font-size: 14px;
+	color: var(--bu-muted);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* ---------- Panel: the Studio's rail or sheet, the same box on every screen ---------- */
+.r2-panel {
+	position: fixed;
+	z-index: 5;
+	top: var(--rail-top);
+	bottom: 0;
+	right: var(--edge);
+	width: var(--rail);
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+.panel-left .r2-panel {
+	left: var(--edge);
+	right: auto;
+}
+.sheet-layout .r2-panel {
+	left: 0;
+	right: 0;
+	top: auto;
+	width: auto;
+	height: var(--sheet-h);
+	padding: 0 var(--edge);
+	background: var(--bu-sheet);
+	border-top: 1px solid var(--bu-rim);
+	border-radius: var(--bu-radius-dialog) var(--bu-radius-dialog) 0 0;
+	box-shadow: var(--bu-shadow);
+}
+/* Characters on a sheet layout keeps its list on the world, from the list line down. */
+.panel-float .r2-panel {
+	left: var(--edge);
+	right: var(--edge);
+	top: var(--list-top);
+	width: auto;
+}
+.panel-closed .r2-panel {
+	visibility: hidden;
+	translate: calc(100% + var(--edge)) 0;
+	transition:
+		translate 210ms ease-out,
+		visibility 0s 210ms;
+}
+.panel-closed.panel-left .r2-panel {
+	translate: calc(-100% - var(--edge)) 0;
+}
+.panel-closed.sheet-layout .r2-panel {
+	translate: 0 100%;
+}
+.r2-panel {
+	transition: translate 210ms ease-out;
+}
+.r2-handle {
+	display: none;
+}
+.sheet-layout .r2-handle {
+	display: block;
+	flex: none;
+	position: relative;
+	height: 20px;
+}
+/* Creation sheets have no handle: nothing drags them. */
+.sheet-layout.is-creation .r2-handle {
+	display: none;
+}
+.sheet-layout.is-creation .r2-panel {
+	padding-top: 4px;
+}
+/* Under 300 px below the top bar: the panel fills everything under it and the stage is hidden. */
+.panel-only .r2-panel {
+	border-radius: 0;
+	border-top: 0;
+	box-shadow: none;
+}
+.panel-only :is(.r2-stage, .r2-actors, .r2-bar) {
+	visibility: hidden;
+}
+.sheet-layout .r2-handle::before {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 8px;
+	width: 36px;
+	height: 4px;
+	margin-left: -18px;
+	border-radius: 2px;
+	background: var(--bu-muted);
+	opacity: 0.5;
+}
+
+/* The tab row: 44 px, equal-width underline tabs, the Studio's styling, on every screen with a panel. */
+.r2-tabrow {
+	flex: none;
+	min-width: 0;
+}
+.r2-tabs {
+	display: flex;
+	min-height: 44px;
+	container: r2-tabs / inline-size;
+}
+.r2-tabs > .bu-action {
+	flex: 1 1 0;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0 2px;
+	justify-content: center;
+	color: var(--bu-text);
+	font-size: 15px;
+	line-height: 1.2;
+	text-decoration: none;
+	--bu-focus-offset: -2px;
+}
+.r2-tabs .bu-tab-label {
+	justify-content: center;
+	column-gap: 4px;
+	padding: 10px 0 9px;
+	text-align: center;
+}
+.r2-tabs .bu-tab-text {
+	overflow-wrap: break-word;
+	min-width: 0;
+}
+@container r2-tabs (max-width: 370px) {
+	.r2-tabs > .bu-action {
+		flex: 1 1 auto;
+		font-size: clamp(11px, 3.8cqi, 15px);
+	}
+}
+.r2-tabs > .bu-action[aria-selected='true'] {
+	color: var(--bu-accent);
+}
+/* The creation index marks the section in view with aria-current (navigation, not a tablist). */
+.r2-index > [aria-current='location'] {
+	color: var(--bu-accent);
+	font-weight: 600;
+}
+.r2-index > [aria-current='location'] > .bu-tab-label {
+	border-bottom-color: var(--bu-accent);
+}
+.r2-dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--bu-accent);
+}
+.r2-busyhead {
+	display: flex;
+	align-items: center;
+	min-height: 44px;
+	font-size: 17px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.r2-content {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+.r2-foot {
+	flex: none;
+	display: grid;
+	gap: 8px;
+	padding: 12px 0 var(--edge);
+}
+
+/* ---------- Characters ---------- */
+.r2-cast {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 5px;
+	margin: -5px;
+	overflow: auto;
+	flex: 1;
+	min-height: 0;
+}
+.r2-charrow {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 74px;
+	flex-shrink: 0;
+	padding: 4px 12px 4px 8px;
+	text-align: left;
+}
+.r2-charthumb {
+	display: grid;
+	place-items: center;
+	width: 56px;
+	flex: none;
+}
+.r2-charthumb canvas {
+	width: 64px;
+	height: 64px;
+}
+.r2-charthumb .bu-ring {
+	width: 32px;
+	height: 32px;
+}
+.r2-chartext {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.r2-chartext strong {
+	font-size: 16px;
+	font-weight: 600;
+}
+.r2-charrow[aria-pressed='true'] strong {
+	color: var(--bu-accent);
+}
+.r2-demo {
+	font-weight: 400;
+}
+.r2-chartext small {
+	color: var(--bu-muted);
+	font-size: 13px;
+	line-height: 1.35;
+}
+.r2-chartext small span {
+	white-space: nowrap;
+}
+.r2-customize {
+	width: 100%;
+	min-height: 52px;
+	gap: 12px;
+	font-size: 16px;
+	font-weight: 600;
+}
+.r2-customize svg {
+	width: 16px;
+	height: 16px;
+}
+.is-characters .r2-foot {
+	padding-top: 12px;
+}
+
+/* ---------- Studio panel content ---------- */
+.r2-studio {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	padding-top: 8px;
+}
+.r2-wardrobe {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	flex: 1;
+	min-height: 0;
+}
+.r2-search {
+	position: relative;
+	display: flex;
+	flex: none;
+}
+.r2-search svg {
+	position: absolute;
+	left: 12px;
+	top: 50%;
+	translate: 0 -50%;
+	width: 16px;
+	height: 16px;
+	color: var(--bu-muted);
+}
+.r2-search input {
+	padding-left: 36px;
+	font-size: 16px;
+}
+.r2-wpanes {
+	display: flex;
+	gap: 12px;
+	flex: 1;
+	min-height: 0;
+}
+.panel-left .r2-wpanes {
+	flex-direction: row-reverse;
+}
+.r2-wlist {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	padding: 4px 6px var(--edge) 5px;
+}
+.r2-wsec {
+	padding-bottom: 16px;
+}
+.r2-wsec .bu-section-head {
+	font-size: 14px;
+}
+.r2-wsec .bu-section-head svg {
+	width: 16px;
+	height: 16px;
+	color: var(--bu-text);
+}
+.r2-section-action {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	margin: -6px -6px -6px -2px;
+}
+.r2-section-action svg {
+	color: inherit !important;
+}
+.r2-eqhead {
+	gap: 16px;
+}
+.r2-eqtab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	font-weight: 600;
+	font-size: 14px;
+}
+.r2-eqtab[aria-current] {
+	color: var(--bu-accent);
+	box-shadow: inset 0 -1px 0 var(--bu-accent);
+}
+.r2-eqtab[aria-current] svg {
+	color: var(--bu-accent) !important;
+}
+.r2-eqhead .bu-section-count {
+	margin-left: auto;
+}
+.r2-eqgrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, 44px);
+	justify-content: space-between;
+	gap: 6px 5px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.r2-eq {
+	width: 44px;
+	height: 64px;
+	padding: 4px 2px 3px;
+	gap: 2px;
+}
+.r2-eq .bu-tile-art {
+	width: 32px;
+	height: 32px;
+	flex: none;
+}
+.r2-eq .bu-tile-art canvas {
+	max-width: 32px;
+	max-height: 32px;
+}
+.r2-eq .bu-tile-art svg {
+	width: 20px;
+	height: 20px;
+}
+.r2-eq .bu-tile-label {
+	font-size: 10px;
+	white-space: normal;
+	line-height: 1.15;
+}
+.r2-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(max(88px, calc((100% - 24px) / 4)), 1fr));
+	gap: 8px;
+}
+.sheet-layout .r2-tiles {
+	grid-template-columns: repeat(auto-fill, minmax(max(92px, calc((100% - 24px) / 4)), 1fr));
+}
+.r2-item {
+	height: 102px;
+	padding: 4px 4px 6px;
+	gap: 2px;
+}
+.r2-item .bu-tile-art canvas {
+	max-width: 70px;
+	max-height: 70px;
+	width: auto;
+	height: auto;
+	min-width: 48px;
+}
+.r2-item .bu-tile-art svg {
+	width: 26px;
+	height: 26px;
+}
+.r2-item .bu-tile-label {
+	font-size: 10px;
+	width: 100%;
+}
+.r2-slotrail {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	flex: none;
+	width: 64px;
+	min-height: 0;
+	padding-bottom: var(--edge);
+}
+.r2-slotrail ul {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-y: auto;
+	scrollbar-width: none;
+	min-height: 0;
+}
+.r2-slot {
+	width: 100%;
+	min-height: 52px;
+	padding: 7px 2px 6px;
+}
+.r2-slot svg {
+	width: 22px;
+	height: 22px;
+}
+.r2-simple {
+	overflow: auto;
+	flex: 1;
+	min-height: 0;
+	padding: 4px 4px var(--edge) 2px;
+}
+.r2-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.r2-listrow {
+	height: 74px;
+}
+.r2-addrow {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 56px;
+	padding: 8px 12px;
+	text-align: left;
+}
+.r2-addrow span {
+	display: grid;
+}
+.r2-addrow small {
+	color: var(--bu-muted);
+	font-size: 13px;
+}
+.r2-addrow svg {
+	width: 20px;
+	height: 20px;
+}
+.r2-ramps {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+	gap: 8px;
+}
+.r2-ramp {
+	padding: 4px 4px 6px;
+}
+.r2-ramp .bu-ramp {
+	width: 100%;
+	min-width: 0;
+	height: 28px;
+}
+.r2-ramp .bu-tile-label {
+	font-size: 12px;
+}
+
+/* ---------- Creation panel: one scrolling page of sections ---------- */
+/* scroll-padding-top: a sticky section header's height, so a focused control never hides under it. The bottom fades
+   over 16 px where the content meets the receipt. */
+.is-creation .r2-content {
+	display: block;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scroll-padding-top: 44px;
+	padding: 0 6px 16px 5px;
+	margin: 0 -6px 0 -5px;
+	mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+}
+.r2-adv-h {
+	margin: 0;
+	font: inherit;
+}
+.r2-sec-h:focus {
+	outline: none;
+}
+.r2-sec-h:focus-visible {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 2px;
+}
+.r2-sec + .r2-sec {
+	margin-top: 16px;
+}
+.r2-sec-head {
+	min-height: 36px;
+	padding: 8px 0 6px;
+	gap: 12px;
+}
+.r2-sec-head .bu-section-title {
+	flex: none;
+	font-size: 14px;
+}
+.r2-sec-value {
+	flex: 1;
+	min-width: 0;
+	color: var(--bu-muted);
+	font-size: 14px;
+	text-align: right;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.r2-sec-close {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	margin: -8px -6px -8px 0;
+	color: var(--bu-muted);
+}
+.r2-sec-close svg {
+	width: 16px;
+	height: 16px;
+}
+.r2-sec-body {
+	padding-top: 8px;
+}
+.r2-sec-first > .r2-sec-body {
+	padding-top: 12px;
+}
+.r2-adv {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 52px;
+	padding: 8px 6px 8px 0;
+	text-align: left;
+}
+.r2-adv-text {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	column-gap: 12px;
+	flex: 1;
+	min-width: 0;
+}
+.r2-adv-name {
+	font-size: 14px;
+	font-weight: 600;
+}
+.r2-adv-sum {
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+.r2-adv svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--bu-muted);
+}
+.r2-placeholder,
+.r2-busy {
+	padding-top: 12px;
+}
+.r2-placeholder {
+	display: grid;
+	justify-items: start;
+	gap: 8px;
+}
+.r2-placeholder > svg {
+	width: 24px;
+	height: 24px;
+	color: var(--bu-muted);
+}
+.r2-placeholder h2 {
+	font-size: 17px;
+	font-weight: 600;
+}
+.r2-placeholder p {
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.5;
+	max-width: 60ch;
+}
+
+/* The receipt: recap, note, action. */
+.is-creation .r2-foot {
+	border-top: 1px solid var(--bu-line);
+	gap: 6px;
+}
+.r2-recap {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 6px;
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.4;
+}
+.r2-recap-lead {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.r2-recap-lead svg {
+	width: 14px;
+	height: 14px;
+}
+.r2-recap-v {
+	min-height: 28px;
+	padding: 0 2px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--bu-text);
+	font: inherit;
+	text-decoration: underline dotted;
+	text-decoration-color: var(--bu-muted);
+	text-underline-offset: 4px;
+	cursor: pointer;
+}
+.r2-recap-v:hover {
+	color: var(--bu-accent);
+	text-decoration-color: currentColor;
+}
+.r2-recap-v:focus-visible {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 2px;
+}
+@media (pointer: coarse) {
+	.r2-recap-v {
+		min-height: 44px;
+	}
+}
+.r2-recap-items {
+	display: contents;
+}
+.sheet-layout :is(.r2-recap, .f-note) {
+	font-size: 13px;
+}
+.compact-sheet .f-desc {
+	height: calc(3 * 1.5em + 14px);
+}
+/* The compact receipt (a panel under 420 px, or a window 600 px tall or less): one text row and the button. The row is
+   the blocker when blocked, else the recap values. What leaves the row stays as text for assistive technology: the
+   lead words, the time note (the button's description and the live region) or the recap. */
+.compact-receipt .r2-foot {
+	gap: 4px;
+	padding-top: 8px;
+}
+.r2-recap-v {
+	white-space: nowrap;
+}
+.compact-receipt .r2-recap-words,
+.compact-receipt .r2-foot:not([data-blocked]) .f-note,
+.compact-receipt .r2-foot[data-blocked] .r2-recap {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+.compact-receipt .f-go {
+	min-height: 44px;
+	padding: 8px 12px;
+}
+
+/* ---------- Round 1 panel helpers (f-*), ported ---------- */
+.f-row + .f-row,
+.f-row + .f-notice {
+	margin-top: 12px;
+}
+.f-matchbtn + .f-row {
+	margin-top: 8px;
+}
+.f-rhead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 6px;
+}
+.f-rhead label {
+	font-size: 14px;
+	color: var(--bu-muted);
+}
+.f-namerow {
+	margin-top: 8px;
+}
+/* A label beside its control where the width allows (Proportions, Skin, Base clothing); it wraps under on narrow
+   panels. The label column carries the value under the name. */
+.f-row.f-pair {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+}
+.f-pair > .f-rhead {
+	flex: 0 0 96px;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	gap: 0;
+	margin: 0;
+}
+.f-pair > .f-rhead span {
+	text-align: left;
+}
+.f-pair > :not(.f-rhead) {
+	flex: 1 1 240px;
+	min-width: 0;
+	margin-top: 0;
+}
+.f-row + .f-row.f-pair {
+	margin-top: 8px;
+}
+@media (pointer: fine) {
+	.f-pair .f-seg .bu-segment-face {
+		min-height: 36px;
+	}
+}
+.f-name {
+	flex: 1;
+	min-width: 0;
+	font-size: 16px;
+}
+.f-grid.f-art.f-icons .bu-tile {
+	min-height: 84px;
+}
+.f-icons .bu-tile-art {
+	min-height: 32px;
+}
+.f-seed.f-wide {
+	width: auto;
+	flex: 1;
+}
+.f-rhead h3 {
+	font-size: 14px;
+	font-weight: 400;
+	color: var(--bu-muted);
+}
+.f-rhead span {
+	color: var(--bu-muted);
+	font-size: 13px;
+	text-align: right;
+}
+.f-inline {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.f-inline .f-rhead {
+	margin: 0;
+	flex: none;
+}
+.f-matchbtn {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	column-gap: 8px;
+	min-height: 40px;
+	padding: 4px 8px 4px 4px;
+	margin-left: -4px;
+	font-size: 14px;
+	text-align: left;
+}
+.f-matchbtn svg {
+	width: 16px;
+	height: 16px;
+}
+.f-matchbtn small {
+	color: var(--bu-muted);
+	font-size: 12px;
+}
+.f-matchbtn[aria-pressed='true'] small {
+	color: var(--bu-muted);
+}
+
+.f-field {
+	border: 1px solid var(--bu-border);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-field);
+}
+.f-field:focus-within {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 2px;
+}
+.f-desc {
+	display: block;
+	width: 100%;
+	height: calc(4 * 1.5em + 14px);
+	padding: 10px 12px 4px;
+	border: 0;
+	background: transparent;
+	font-size: 16px;
+	line-height: 1.5;
+	resize: none;
+	outline: none;
+}
+/* Rails and short windows: 3 rows, so the first paint reaches further down the page. */
+:is(.has-rail, .short-layout) .f-desc {
+	height: calc(3 * 1.5em + 14px);
+}
+.f-refhelp {
+	margin-top: 8px;
+}
+.f-desc::placeholder {
+	color: var(--bu-muted);
+	opacity: 1;
+}
+.f-field-foot {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-height: 36px;
+	padding: 0 4px 2px;
+}
+.f-count {
+	margin-left: auto;
+	padding: 0 4px;
+	color: var(--bu-muted);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.f-mini {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	padding: 4px 8px;
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+.f-mini:hover {
+	color: var(--bu-text);
+}
+.f-mini small {
+	font-size: 12px;
+}
+.f-mini svg {
+	width: 16px;
+	height: 16px;
+}
+.f-refchip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding-left: 4px;
+	font-size: 14px;
+}
+.f-refchip canvas {
+	width: 28px;
+	height: 28px;
+	border: 1px solid var(--bu-rim);
+	border-radius: 4px;
+	background: var(--bu-tile);
+}
+.f-refchip .f-mini {
+	padding: 4px;
+	min-width: 32px;
+	justify-content: center;
+}
+.f-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}
+.f-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 40px;
+	padding: 4px 12px;
+	font-size: 14px;
+	text-align: left;
+}
+.f-chip svg {
+	width: 16px;
+	height: 16px;
+}
+.f-rowlink {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 52px;
+	margin-top: 12px;
+	padding: 8px 8px 8px 4px;
+	text-align: left;
+}
+.f-row .f-rowlink {
+	margin-top: 0;
+}
+.f-rowlink > svg {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	color: var(--bu-muted);
+}
+.f-rowlink > svg:last-child {
+	width: 16px;
+	height: 16px;
+	margin-left: auto;
+}
+.f-rowlink span {
+	display: grid;
+	min-width: 0;
+}
+.f-rowlink strong {
+	font-weight: 400;
+	font-size: 16px;
+}
+.f-rowlink small {
+	color: var(--bu-muted);
+	font-size: 12px;
+}
+
+/* Tiles. At least 80 px wide; groups that must fit one row use f-fit. */
+.f-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+	gap: 8px;
+}
+.f-grid.f-fit {
+	grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+}
+.f-grid.f-2 {
+	grid-template-columns: repeat(2, minmax(84px, 1fr));
+}
+.f-grid.f-3 {
+	grid-template-columns: repeat(3, minmax(84px, 1fr));
+}
+.f-grid .bu-tile {
+	min-height: 48px;
+	padding: 8px 6px 9px;
+}
+.f-grid .bu-tile-label {
+	white-space: normal;
+	overflow: visible;
+	overflow-wrap: break-word;
+	font-size: 14px;
+	line-height: 1.2;
+}
+.f-tile-sub {
+	text-wrap: balance;
+	color: var(--bu-muted);
+	font-size: 12px;
+	line-height: 1.25;
+	overflow-wrap: break-word;
+}
+.f-grid.f-text .bu-tile {
+	justify-content: center;
+	gap: 2px;
+}
+.f-grid.f-art .bu-tile {
+	min-height: 104px;
+}
+.f-grid.f-art.f-compact .bu-tile {
+	min-height: 80px;
+	padding: 6px 4px 8px;
+	gap: 2px;
+}
+.f-grid.f-art.f-short .bu-tile {
+	min-height: 88px;
+}
+.f-grid.f-art .bu-tile-art {
+	min-height: 40px;
+}
+/* Camera: 64 px tiles with a smaller diagram, so Size shows on a 1440x900 first paint. */
+.f-grid.f-art.f-compact.f-cam .bu-tile {
+	min-height: 64px;
+	padding: 4px 4px 6px;
+}
+.f-cam .bu-tile-art {
+	min-height: 0 !important;
+}
+.f-cam .bu-tile-art svg.f-diagram {
+	width: 48px;
+	height: 30px;
+}
+/* Build: one row of five 64 px tiles at every width. */
+.f-grid.f-build {
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 6px;
+}
+.f-grid.f-art.f-build .bu-tile {
+	min-height: 64px;
+	padding: 4px 2px 6px;
+	gap: 2px;
+}
+.f-build .bu-tile-art {
+	min-height: 0 !important;
+}
+.f-build .bu-tile-art canvas {
+	height: 28px;
+}
+.f-build .bu-tile-art svg {
+	width: 20px;
+	height: 20px;
+}
+.f-build .bu-tile-label {
+	font-size: 13px;
+}
+/* Wrapping chips with radio semantics (Kind, Proportions): 36 px tall. */
+.f-radiochips {
+	gap: 6px;
+	margin-top: 0;
+}
+.f-radiochips .f-chip {
+	min-height: 36px;
+	padding: 2px 12px;
+}
+@media (pointer: coarse) {
+	.f-radiochips .f-chip {
+		min-height: 44px;
+	}
+}
+/* Bronze marks selection on aria-pressed; radios here carry aria-checked only, so the same selected look is mapped onto
+   it in this mockup. Bronze gap: key bu-tile, bu-swatch and outline bu-action selection on aria-checked too. */
+.bu-tile[role='radio'][aria-checked='true'],
+.bu-action[data-variant='outline'][role='radio'][aria-checked='true'] {
+	color: var(--bu-accent);
+	border-color: var(--bu-accent);
+	background: var(--bu-selected);
+}
+.bu-tile[data-variant='empty'][role='radio'][aria-checked='true'] {
+	border-style: solid;
+}
+.bu-swatch[role='radio'][aria-checked='true'] span {
+	outline: 2px solid var(--bu-accent);
+	outline-offset: 3px;
+}
+@media (forced-colors: active) {
+	:is(.bu-tile, .bu-action, .bu-swatch)[role='radio'][aria-checked='true'] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}
+.bu-tile-art canvas {
+	height: 44px;
+	width: auto;
+	max-width: 100%;
+}
+.bu-tile-art svg {
+	width: 24px;
+	height: 24px;
+	stroke-width: 1.6;
+}
+.bu-tile-art svg.f-diagram {
+	width: 64px;
+	height: 40px;
+}
+.f-size .bu-tile-art {
+	align-items: end;
+}
+.f-size .bu-tile-art canvas {
+	width: auto;
+}
+.f-priced {
+	display: grid !important;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-content: start;
+	text-align: left;
+	gap: 2px 8px;
+	padding: 10px 12px !important;
+	min-height: 64px;
+}
+.f-priced .bu-tile-check {
+	display: none;
+}
+.f-priced-name {
+	font-weight: 600;
+	overflow-wrap: break-word;
+}
+.f-priced-cost {
+	color: var(--bu-muted);
+	font-size: 13px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.f-priced[aria-checked='true'] .f-priced-cost {
+	color: var(--bu-accent);
+}
+.f-priced .f-tile-sub {
+	grid-column: 1 / -1;
+}
+.f-pricedgrid.f-3 .f-priced {
+	grid-template-columns: minmax(0, 1fr);
+}
+.f-swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	margin-left: -6px;
+}
+.f-none span {
+	background: transparent !important;
+	border-style: dashed !important;
+	display: grid;
+	place-items: center;
+	color: var(--bu-muted);
+}
+.f-none svg {
+	width: 16px;
+	height: 16px;
+}
+.f-seg {
+	width: 100%;
+}
+.f-seg .bu-segment-face {
+	position: relative;
+	min-height: 44px;
+	overflow-wrap: normal;
+	hyphens: auto;
+}
+.f-seg .bu-segment-face > svg {
+	position: absolute;
+	top: 5px;
+	right: 5px;
+	width: 12px;
+	height: 12px;
+}
+.f-stepper {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+}
+.f-stepper .bu-btn {
+	width: 44px;
+	padding: 0;
+}
+.f-stepper input {
+	width: 88px;
+	text-align: center;
+	font-size: 16px;
+	font-variant-numeric: tabular-nums;
+}
+.f-stepper span {
+	color: var(--bu-muted);
+}
+.f-seed {
+	width: 128px;
+	margin-left: auto;
+	font-size: 16px;
+}
+.f-compass {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(80px, 1fr));
+	gap: 8px;
+}
+.f-face {
+	min-height: 56px !important;
+	justify-content: center !important;
+	gap: 0 !important;
+}
+.f-face[aria-pressed='false'] {
+	color: var(--bu-muted);
+	border-style: dashed;
+}
+.f-face[data-mirror] {
+	border-style: dashed;
+}
+.f-face-center {
+	display: grid;
+	place-items: center;
+	color: var(--bu-muted);
+}
+.f-face-center svg {
+	width: 22px;
+	height: 22px;
+}
+.f-notice {
+	margin-top: 12px;
+}
+.f-note-line {
+	margin-top: 12px;
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.45;
+}
+.f-center {
+	text-align: center;
+	margin-top: 6px;
+}
+.f-muted {
+	color: var(--bu-muted);
+	font-size: 14px;
+	margin-top: 12px;
+}
+.f-lede {
+	font-size: 16px;
+	margin-bottom: 16px;
+}
+.f-prompt {
+	margin-top: 8px;
+	padding: 12px;
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-tile);
+	font: 13px/1.6 var(--bu-mono);
+}
+.f-strip {
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr) 44px;
+	align-items: center;
+	gap: 6px;
+	margin-top: 12px;
+}
+.f-strip .bu-btn {
+	padding: 0;
+}
+.f-frames {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	gap: 2px;
+	padding: 2px;
+	border: 1px solid var(--bu-rim);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-tile);
+	cursor: pointer;
+}
+.f-frames:focus-visible {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 3px;
+}
+.f-frames span {
+	aspect-ratio: 1;
+	border-radius: 5px;
+	border: 1px solid transparent;
+	min-width: 0;
+}
+.f-frames span[data-on] {
+	border-color: var(--bu-accent);
+	background: var(--bu-selected);
+}
+.f-frames canvas {
+	width: 100%;
+	height: 100%;
+}
+.f-progress {
+	display: grid;
+	gap: 16px;
+}
+.f-steps li {
+	min-height: 28px;
+	color: var(--bu-muted);
+}
+.f-steps li[data-done],
+.f-steps li[aria-current] {
+	color: var(--bu-text);
+}
+/* Status marks, not controls: a check, a small spinner, a hollow dot, each centered in a 20 px column. */
+.f-mark {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+}
+.f-steps .f-mark svg {
+	width: 16px;
+	height: 16px;
+	stroke-width: 2.2;
+	color: var(--bu-success);
+}
+.f-pending {
+	width: 8px;
+	height: 8px;
+	border: 1.5px solid var(--bu-muted);
+	border-radius: 50%;
+}
+.f-current {
+	width: 14px;
+	height: 14px;
+	border-width: 2px;
+}
+.f-steps li[aria-current] {
+	font-weight: 600;
+}
+/* A move or state being generated, in the Studio's Moves or States list. */
+.r2-job .r2-charthumb {
+	position: relative;
+	height: 56px;
+}
+.r2-job .bu-ring {
+	width: 44px;
+	height: 44px;
+}
+.r2-job b {
+	position: absolute;
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.r2-making .bu-tile-art {
+	position: relative;
+	display: grid;
+	place-items: center;
+}
+.r2-making .bu-ring {
+	width: 44px;
+	height: 44px;
+}
+.r2-making b {
+	position: absolute;
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.f-gate {
+	display: grid;
+	justify-items: start;
+	gap: 8px;
+	padding-top: 12px;
+}
+.f-gate > svg {
+	width: 28px;
+	height: 28px;
+	color: var(--bu-accent);
+}
+.f-gate h2 {
+	font-size: 19px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+.f-gate p {
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.5;
+}
+.f-slots {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
+}
+.f-slot {
+	position: relative;
+	aspect-ratio: 1;
+	border: 1px dashed var(--bu-border);
+	border-radius: var(--bu-radius-control);
+}
+.f-slot[data-in] {
+	border: 1px solid var(--bu-rim);
+	background: var(--bu-tile);
+}
+.f-slot canvas {
+	width: 100%;
+	height: 100%;
+}
+.f-slot small {
+	position: absolute;
+	left: 6px;
+	bottom: 4px;
+	color: var(--bu-muted);
+	font-size: 12px;
+}
+.f-checks {
+	list-style: none;
+	margin: 16px 0 0;
+	padding: 0;
+	display: grid;
+	gap: 8px;
+}
+.f-checks li {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+	font-size: 14px;
+	line-height: 1.45;
+}
+.f-checks svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+	color: var(--bu-success);
+}
+.f-note {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.4;
+}
+.f-note svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+}
+.f-note[data-tone='block'] {
+	color: var(--bu-text);
+}
+.f-go {
+	width: 100%;
+	min-height: 48px;
+	height: auto;
+	padding: 10px 16px;
+	font-size: 16px;
+	font-weight: 600;
+	white-space: normal;
+	text-align: center;
+}
+.f-go .f-est {
+	font-weight: 400;
+}
+.f-go[aria-disabled='true'] {
+	opacity: 0.45;
+}
+.f-go[data-variant='outline'] {
+	background: var(--bu-outline);
+	border-color: var(--bu-line);
+	font-weight: 500;
+}
+.f-quiet {
+	justify-self: center;
+	min-height: 40px;
+}
+.short-layout .f-go {
+	min-height: 44px;
+	padding: 8px 12px;
+}
+@media (pointer: coarse) {
+	.f-chip,
+	.f-mini {
+		min-height: 44px;
+	}
+}
+
+/* ---------- Toasts and transitions ---------- */
+/* The Studio gives a toast up to 420 px: tighter spacing keeps a short sentence and its action on one line each. */
+#toasts .bu-toast {
+	gap: 8px;
+	padding-inline: 14px 6px;
+}
+#toasts .bu-toast > span {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.r2-toast-act {
+	flex: none;
+	min-height: 36px;
+	padding: 0 8px;
+	color: var(--bu-accent);
+	font-weight: 600;
+	white-space: nowrap;
+}
+#toasts .bu-notice-dismiss {
+	flex: none;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	display: grid;
+	place-items: center;
+}
+@media (pointer: coarse) {
+	#toasts .bu-notice-dismiss {
+		width: 44px;
+		height: 44px;
+	}
+}
+.r2-swap,
+.r2-actors {
+	transition: opacity 70ms ease-out;
+}
+.r2-out :is(.r2-swap, .r2-actors) {
+	opacity: 0;
+}
+.r2-mockbar {
+	flex-wrap: wrap;
+	max-width: calc(100vw - 16px);
+	justify-content: center;
+}
+@media (prefers-reduced-motion: reduce) {
+	.r2-panel,
+	.panel-closed .r2-panel {
+		transition: none;
+	}
+}

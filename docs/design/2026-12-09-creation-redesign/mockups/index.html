@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Creation redesign mockups</title>
+		<link rel="stylesheet" href="kit/bronze-tokens.css" />
+		<style>
+			body {
+				margin: 0;
+				padding: 32px clamp(16px, 4vw, 48px) 64px;
+				background: var(--bu-canvas);
+				color: var(--bu-text);
+				font: 15px/1.5 var(--bu-font);
+			}
+			h1 {
+				font: 400 30px/1.15 var(--bu-display);
+				margin: 0 0 4px;
+			}
+			h2 {
+				font: 600 18px/1.4 var(--bu-font);
+				margin: 40px 0 4px;
+			}
+			h3 {
+				font: 600 15px/1.4 var(--bu-font);
+				margin: 28px 0 4px;
+			}
+			p {
+				margin: 0 0 12px;
+				color: var(--bu-muted);
+				max-width: 72ch;
+			}
+			a {
+				color: var(--bu-accent);
+			}
+			.grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+				gap: 16px;
+				margin-top: 12px;
+			}
+			figure {
+				margin: 0;
+			}
+			figure img {
+				display: block;
+				width: 100%;
+				border: 1px solid var(--bu-line);
+				border-radius: 8px;
+			}
+			figcaption {
+				margin-top: 6px;
+				font-size: 13px;
+				color: var(--bu-muted);
+			}
+			.flows {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 4px 16px;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>Creation redesign mockups</h1>
+		<p>
+			Working mockups built on the app's real Bronze tokens, world plates and demo sprites. Resize the window to see phone
+			and tablet layouts. The strip at the top of each mockup switches flow and theme; press H to hide it.
+		</p>
+
+		<div id="round2"></div>
+
+		<h2 style="margin-top: 64px">Round 1, for comparison</h2>
+		<p>The 2026-12-09 round: the converged "creation stage" and the three directions it came from.</p>
+		<div id="sections"></div>
+
+		<h2>Today, for comparison</h2>
+		<div class="grid">
+			<figure><a href="../current/new-character-1440x900-dark.png"><img src="../current/new-character-1440x900-dark.png" alt="" /></a><figcaption>New character</figcaption></figure>
+			<figure><a href="../current/new-item-1440x900-dark.png"><img src="../current/new-item-1440x900-dark.png" alt="" /></a><figcaption>New item</figcaption></figure>
+			<figure><a href="../current/new-move-1440x900-dark.png"><img src="../current/new-move-1440x900-dark.png" alt="" /></a><figcaption>New move</figcaption></figure>
+			<figure><a href="../current/new-state-edit-pose-1440x900-dark.png"><img src="../current/new-state-edit-pose-1440x900-dark.png" alt="" /></a><figcaption>New state</figcaption></figure>
+		</div>
+
+		<script>
+			const FLOWS = [
+				['character', 'New character'],
+				['item', 'New item'],
+				['move', 'New move'],
+				['state', 'New state']
+			];
+			const SECTIONS = [
+				['final', 'Final design', 'The converged design: the best of the three directions after critique.'],
+				['direction-a', 'Direction A: Command bar', 'The hero alone on the stage and one docked bar with the description, value chips and the paid action.'],
+				['direction-b', 'Direction B: Guided path', 'A short, freely navigable step track with large visual tiles, in the tradition of Final Fantasy XIV and Lost Ark.'],
+				['direction-c', 'Direction C: Atelier rail', 'A category rail with one open panel where Customize keeps its Wardrobe, as in World of Warcraft and Black Desert.']
+			];
+			const root = document.getElementById('sections');
+			for (const [file, title, text] of SECTIONS) {
+				fetch(file + '.html', { method: 'HEAD' }).then((response) => {
+					if (!response.ok) return;
+					const section = document.createElement('section');
+					section.style.order = SECTIONS.findIndex((entry) => entry[0] === file);
+					const shot = file === 'final' ? 'final' : file.slice(-1);
+					section.innerHTML =
+						`<h2>${title}</h2><p>${text}</p><div class="flows">` +
+						FLOWS.map(([id, label]) => `<a href="${file}.html?flow=${id}">${label}</a>`).join('') +
+						`</div><div class="grid">` +
+						FLOWS.map(
+							([id, label]) =>
+								`<figure><a href="${file}.html?flow=${id}"><img src="shots/${shot}-${id}-start-1440x900-dark.png" alt="" /></a><figcaption>${label}</figcaption></figure>`
+						).join('') +
+						`</div>`;
+					root.append(section);
+				});
+			}
+			root.style.display = 'flex';
+			root.style.flexDirection = 'column';
+
+			/* Round 2: one shell, one panel. */
+			const R2 = 'round-2.html';
+			const SCREENS = [
+				['characters', 'Characters'],
+				['preview', 'Studio: Preview'],
+				['top-down', 'Studio: Top-down'],
+				['side-scroller', 'Studio: Side-scroller'],
+				['character', 'New character'],
+				['item', 'New item'],
+				['move', 'New move'],
+				['state', 'New state']
+			];
+			const SIZES = [
+				['1440x900', 'Desktop'],
+				['1024x768', 'Tablet, landscape'],
+				['768x1024', 'Tablet, portrait'],
+				['390x844', 'Phone'],
+				['844x390', 'Phone, landscape'],
+				['320x568', 'Small phone']
+			];
+			const fig = (src, caption, href = src) =>
+				`<figure><a href="${href}"><img src="${src}" alt="" loading="lazy" /></a><figcaption>${caption}</figcaption></figure>`;
+			const shot = (screen, state, size = '1440x900', theme = 'dark') => `shots/r2-${screen}-${state}-${size}-${theme}.png`;
+			const link = (screen, extra = '') => `${R2}?screen=${screen}${extra}`;
+			const grid = (inner, min = 260) => `<div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(${min}px, 1fr))">${inner}</div>`;
+			const before = {
+				character: 'new-character-1440x900-dark.png',
+				item: 'new-item-1440x900-dark.png',
+				move: 'new-move-1440x900-dark.png',
+				state: 'new-state-edit-pose-1440x900-dark.png'
+			};
+			document.getElementById('round2').innerHTML =
+				`<h2>Round 2: one shell, one panel</h2>
+				<p>Every screen is the Studio's shell: the same top bar, stage and panel box from the app's own geometry. Only the panel's content changes. Creation panels put every section on one page under an index row, and pin a recap of the hard-to-change choices above the paid action. <a href="${link('characters')}">Start on Characters and click through</a>, or open a screen below. <a href="ROUND-2-SPEC.md">Spec</a>.</p><p>After paying, each flow lands where its result will live ("progress" below): the Wardrobe, Moves or States with a generating tile or row; a new character is drawn on its own stage. On phones the creation sheet opens taller than the Studio's.</p>` +
+				`<h3>The eight screens, one panel</h3>` +
+				grid(SCREENS.map(([id, label]) => fig(shot(id, 'start'), label, link(id))).join('')) +
+				`<h3>Before and after</h3><p>Today's app, round 1 and round 2, at 1440x900.</p>` +
+				FLOWS.map(([id, label]) =>
+					grid(
+						fig(`../current/${before[id]}`, `${label}: today`) +
+							fig(`shots/final-${id}-start-1440x900-dark.png`, `${label}: round 1`, `final.html?flow=${id}`) +
+							fig(shot(id, 'start'), `${label}: round 2`, link(id)),
+						300
+					)
+				).join('') +
+				grid(
+					fig('../current/studio-preview-1440x900-dark.png', 'Studio Preview: today (unchanged in round 2)') +
+						fig(shot('preview', 'start'), 'Studio Preview: the mockup, in the shared shell', link('preview')) +
+						fig(shot('item', 'start'), 'New item: same stage and panel box', link('item')),
+					300
+				) +
+				`<h3>States</h3>` +
+				FLOWS.map(([id, label]) =>
+					grid(
+						['start', 'mid', 'ready', 'progress', ...(id === 'character' ? ['result'] : []), ...(id === 'move' ? ['detail'] : [])]
+							.map((state) => fig(shot(id, state), `${label}: ${state}`, link(id, `&state=${state}`)))
+							.join(''),
+						220
+					)
+				).join('') +
+				`<h3>Sizes</h3>` +
+				SIZES.map(
+					([size, name]) =>
+						`<p style="margin-top:16px">${name}, ${size}</p>` +
+						grid(
+							['preview', 'character', 'item', 'move', 'state']
+								.map((id) => fig(shot(id, id === 'preview' ? 'start' : 'mid', size), SCREENS.find((s) => s[0] === id)[1]))
+								.join(''),
+							size === '390x844' || size === '320x568' ? 150 : 220
+						)
+				).join('') +
+				`<h3>Light, and the panel on the left</h3>` +
+				grid(
+					fig(shot('preview', 'start', '1440x900', 'light'), 'Preview, light', link('preview', '&theme=light')) +
+						fig(shot('character', 'mid', '1440x900', 'light'), 'New character, light', link('character', '&state=mid&theme=light')) +
+						fig(shot('item', 'mid', '1440x900', 'light'), 'New item, light', link('item', '&state=mid&theme=light')) +
+						fig('shots/r2-preview-start-1440x900-dark-left.png', 'Preview, panel on the left', link('preview', '&side=left')) +
+						fig('shots/r2-character-start-1440x900-dark-left.png', 'New character, panel on the left', link('character', '&side=left'))
+				);
+		</script>
+	</body>
+</html>
