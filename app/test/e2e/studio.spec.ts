@@ -13808,9 +13808,9 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	expect(posts).toEqual([]);
 });
 
-const seedMoveReview = (page: Page, seed: number, native = false) =>
+const seedMoveReview = (page: Page, seed: number, preset?: 'walk' | 'sprint') =>
 	page.evaluate(
-		async ({ seed, native }) => {
+		async ({ seed, preset }) => {
 			const statePath = '/src/studio/state.svelte.ts';
 			const dbPath = '/src/lib/store/db.ts';
 			const replacePath = '/src/studio/replaceMove.ts';
@@ -13824,32 +13824,42 @@ const seedMoveReview = (page: Page, seed: number, native = false) =>
 			animation.frames[0].ms = 137;
 			const cells = { ...base.layers[0].cells.walk };
 			delete cells.west;
-			const reviewed = structuredClone(animation);
-			if (native)
-				reviewed.sources = {
-					east: {
-						...reviewed.sources?.east,
-						route: 'pixminimax',
-						motion: 'template-action:pixminimax:walk'
-					}
-				};
+			const id = preset ?? 'walk';
+			const newMove = id === 'sprint';
+			const dirs = preset
+				? rig.directions
+						.filter((d: { mirrorOf?: string }) => !d.mirrorOf)
+						.map((d: { id: string }) => d.id)
+				: ['east'];
+			const reviewed = { ...structuredClone(animation), id };
+			if (preset)
+				reviewed.sources = Object.fromEntries(
+					dirs.map((dir: string) => [
+						dir,
+						{
+							...reviewed.sources?.[dir],
+							route: 'pixminimax',
+							motion: `template-action:pixminimax:${id}`
+						}
+					])
+				);
 			rec.moveReviews = {
-				walk: {
+				[id]: {
 					spec: {
-						id: 'walk',
-						action: 'walk',
+						id,
+						...(newMove ? { text: 'full sprinting' } : { action: 'walk' }),
 						seed,
-						replace: true,
+						replace: !newMove,
 						reviewBeforePublish: true,
 						items: [],
 						animation: {
 							model: 'pixminimax',
 							loop: false,
-							...(native ? { templateAction: 'walk' } : { frameCount: 8 })
+							...(preset ? { templateAction: preset } : { frameCount: 8 })
 						}
 					},
-					input: moveCandidateInput(rec, 'walk'),
-					dirs: ['east'],
+					input: moveCandidateInput(rec, id),
+					dirs,
 					animation: reviewed,
 					basePlayback: { loop: animation.loop, moveLoop: animation.moveLoop },
 					cells,
@@ -13858,7 +13868,7 @@ const seedMoveReview = (page: Page, seed: number, native = false) =>
 					anchors: {},
 					skeletons: {},
 					checks: {
-						'walk/east': { feetDrift: 4, paletteFit: 1, border: 0, fails: [], warnings: [] }
+						[`${id}/east`]: { feetDrift: 4, paletteFit: 1, border: 0, fails: [], warnings: [] }
 					},
 					warnings: ['walk/east: silhouette bottom differs up to 4 px from standing reference'],
 					itemsBlocked: true
@@ -13867,7 +13877,7 @@ const seedMoveReview = (page: Page, seed: number, native = false) =>
 			if (seed === 76) animation.loop = animation.moveLoop = true;
 			await db.put('projects', s.doc.id, rec);
 		},
-		{ seed, native }
+		{ seed, preset }
 	);
 
 test('regenerating a PixelLab preset keeps the action and model', async ({ page }, info) => {
@@ -13884,7 +13894,7 @@ test('regenerating a PixelLab preset keeps the action and model', async ({ page 
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
 	await targetedRepairFixture(page, true);
-	await seedMoveReview(page, 78, true);
+	await seedMoveReview(page, 78, 'walk');
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
@@ -13897,6 +13907,23 @@ test('regenerating a PixelLab preset keeps the action and model', async ({ page 
 	if (!(await model.isVisible()))
 		await replacement.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(model).toHaveAttribute('value', 'pixminimax');
+	await expect(replacement.getByRole('button', { name: /^Replace Walk views/ })).toBeEnabled();
+
+	await seedMoveReview(page, 79, 'sprint');
+	await reloadStudio(page);
+	await equipmentMode(page, 'Moves');
+	const sprintReview = page.getByRole('button', { name: /Full sprint Review move/ });
+	await sprintReview.click();
+	await review.getByRole('button', { name: 'Regenerate…', exact: true }).click();
+	const replay = page.getByRole('dialog', { name: 'New move', exact: true });
+	await expect(replay.getByRole('combobox', { name: 'Action' })).toHaveValue('sprint');
+	const generate = replay.getByRole('button', { name: /^Generate / });
+	await expect(generate).toBeEnabled();
+	await replay.getByRole('button', { name: 'Close', exact: true }).click();
+	await sprintReview.click();
+	await review.getByRole('button', { name: /^Review Skeleton V3/ }).click();
+	await expect(generate).toBeEnabled();
+	await expect(generate).toContainText(/gens/);
 });
 
 test('move review gates item selection and shows live estimates without spending', async ({
