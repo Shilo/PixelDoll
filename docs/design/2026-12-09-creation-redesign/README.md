@@ -1,5 +1,7 @@
 # Creation redesign
 
+[Creator screenshots, sidebar behavior and recommendations](creator-findings.md) compares the game references, interactive study and local build.
+
 **Object-first revision** · [Review, research and implementation](object-first.md) · [Interactive mockups](mockups/object-first.html). The earlier rounds below document the starting point at `4c08d4e21`.
 
 Two rounds of research, mockups and critique for New character, New item, New move and New state. **The owner approved round 2's direction on 2026-12-10, and it was built on 2026-12-10 and 2026-12-11** (build order steps 1 to 6 below): New state, New item, New move and New character are creation screens in the shared shell, New character on the Characters host, and Characters honors the saved panel side. What shipped and its known gaps: [Build result](#build-result).

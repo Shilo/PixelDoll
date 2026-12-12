@@ -1,5 +1,7 @@
 # From a visible choice to a saved sprite
 
+See [the screenshot comparison and screen-by-screen recommendations](creator-findings.md) for the short version.
+
 [Open the interactive study](mockups/object-first.html) locally. Choose one of eight views, change the first selection, then switch to Phone. Prices in the study are examples. The implemented screens use the app's estimates.
 
 ## What the branch already solved
