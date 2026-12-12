@@ -6043,7 +6043,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		await page.evaluate(() => (window as unknown as { setupNoticeSeen?: boolean }).setupNoticeSeen)
 	).toBe(false);
 	const description = move.getByRole('textbox', { name: /^Describe the (motion|replacement)$/ });
-	// Templates are suggestions under the prompt: pressed while applied.
+	// A selected template stays pressed while its prompt is edited.
 	const templates = move.getByRole('group', { name: 'Move templates', exact: true });
 	const cast = templates.getByRole('button', { name: 'Cast', exact: true });
 	const applied = templates.getByRole('button', { pressed: true });
@@ -6059,7 +6059,13 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await expect(move.locator(`#${describedBy}`)).toHaveText("Uses this move's built-in motion.");
 	// The fill is the visible signal, so the two states must actually paint differently.
 	await expect(cast).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	const example = move.getByRole('group', { name: 'Motion example' });
+	await example.getByRole('button', { name: 'Play · Motion example · Cast' }).click();
+	await expect(
+		example.getByRole('button', { name: 'Pause · Motion example · Cast' })
+	).toBeVisible();
 	await description.fill('cast with a wide overhead sweep');
+	await expect(example).toHaveCount(0);
 	await expect(cast).toHaveAttribute('data-described', '');
 	await expect(cast).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 	await expect(move.locator(`#${describedBy}`)).toHaveText(

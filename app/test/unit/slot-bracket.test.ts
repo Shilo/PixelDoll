@@ -55,6 +55,8 @@ describe('slot brackets from rig keypoints', () => {
 	test('the body boxes run from the neck down to the hips', () => {
 		const box = regionBox('torso_inner', standing, cell)!;
 		expect(box.y0).toBe(27);
+		expect(box.labelCenter).toBe(points.NOSE[0]);
+		expect(box.labelTop).toBe(regionBox('head', standing, cell)!.y0);
 		expect(box.y1).toBeGreaterThan(42);
 		expect(box.y1).toBeLessThan(51);
 	});

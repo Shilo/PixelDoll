@@ -13,6 +13,7 @@
 	import { checkedSourceFrame, type CreationSection } from './creationPanel.ts';
 	import { currentItemDrawing } from '../settingsDefaults.svelte.ts';
 	import PromptField from '../PromptField.svelte';
+	import MotionExample from './MotionExample.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
 	import { promptSuggestionDefaults } from '../promptSuggestionDefaults.ts';
 	import { promptSuggestions } from '../promptSuggestions.svelte.ts';
@@ -823,6 +824,15 @@
 		if (managedId && app.key && !app.keyRejected && !motionAccess?.access) return undefined;
 		return builtInMotion(motion) ? 'built-in' : 'described';
 	});
+	const exampleAction = $derived(
+		!replacing &&
+			!customFrames &&
+			suggestionRoute === 'built-in' &&
+			isAuthoredAction(motion.action) &&
+			!moveTemplate(motion)
+			? motion.action
+			: undefined
+	);
 	// The pill says which route it has in a tooltip and to screen readers; its fill and dashes carry it in the form.
 	const suggestionHint = $derived(
 		suggestionRoute
@@ -1666,7 +1676,8 @@
 			>
 			<PromptField
 				id="move-description"
-				rows={2}
+				class={exampleAction ? 'example-prompt' : ''}
+				rows={exampleAction ? 1 : 2}
 				value={text}
 				onvalue={inputMotion}
 				onreplace={(motion) => {
@@ -1682,7 +1693,12 @@
 				keyshortcuts="Control+Enter Meta+Enter"
 				maxlength={900}
 			/>
-			<p class="faint small" id="move-description-hint">
+			{#if exampleAction}
+				{#key exampleAction}
+					<MotionExample action={exampleAction} name={nice(exampleAction)} />
+				{/key}
+			{/if}
+			<p class="faint small" class:bu-sr={!!exampleAction} id="move-description-hint">
 				{t('moveSheet.motionOnly')}
 			</p>
 			{#if have.size}<p class="faint small">
@@ -2432,6 +2448,11 @@
 {/if}
 
 <style>
+	.field :global(textarea.example-prompt) {
+		min-block-size: 0;
+		field-sizing: content;
+		max-block-size: 10rem;
+	}
 	.field p {
 		margin: 0;
 	}

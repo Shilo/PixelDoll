@@ -770,7 +770,10 @@
 		{alerts}
 		blocker={blocker?.text}
 		label={t('newItem.makeLabel')}
-		scope={model === 'automatic' ? [] : [choiceLabel('itemStanding', model)]}
+		scope={[
+			t('costSheet.standingOnly'),
+			...(model === 'automatic' ? [] : [choiceLabel('itemStanding', model)])
+		]}
 		estimate={gens === undefined ? undefined : t('moves.estimate', { gens: formatNumber(gens) })}
 		busy={busy || referenceLoading || gens === undefined || !plan?.calls || tierBlocked}
 		{compact}

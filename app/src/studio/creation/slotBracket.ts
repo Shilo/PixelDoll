@@ -8,11 +8,16 @@ import { handSide } from '../../lib/runtime/paperdoll.js';
 import { profileOf, slotDef } from '../slots.ts';
 
 /** A box in the rig cell's pixels, edges: x0 and y0 inclusive, x1 and y1 exclusive. */
-export interface SlotBox {
+interface Bounds {
 	x0: number;
 	y0: number;
 	x1: number;
 	y1: number;
+}
+export interface SlotBox extends Bounds {
+	/** Keep the label above the head even when marking a hand or foot. */
+	labelCenter: number;
+	labelTop: number;
 }
 /** The body region a slot covers: its profile, or for held items and custom categories the joint they follow. */
 export type SlotRegion =
@@ -76,7 +81,8 @@ export function regionBox(
 	const head = mean(all(...HEAD));
 	if (!neck || !head) return undefined;
 	const u = Math.max(2, neck.y - head.y);
-	const around = (points: Point[], pad: number, below = pad): SlotBox | undefined =>
+	const headTop = head.y - 1.4 * u;
+	const around = (points: Point[], pad: number, below = pad): Bounds | undefined =>
 		points.length
 			? {
 					x0: Math.min(...points.map((p) => p.x)) - pad * u,
@@ -85,7 +91,7 @@ export function regionBox(
 					y1: Math.max(...points.map((p) => p.y)) + below * u
 				}
 			: undefined;
-	const centered = (x: number, half: number, y0: number, y1: number): SlotBox => ({
+	const centered = (x: number, half: number, y0: number, y1: number): Bounds => ({
 		x0: x - half * u,
 		y0,
 		x1: x + half * u,
@@ -104,12 +110,12 @@ export function regionBox(
 					y1: lowest(hips) + below * u
 				}
 			: undefined;
-	const box = ((): SlotBox | undefined => {
+	const box = ((): Bounds | undefined => {
 		switch (region) {
 			case 'head':
-				return centered(head.x, 1.2, head.y - 1.4 * u, head.y + 0.7 * u);
+				return centered(head.x, 1.2, headTop, head.y + 0.7 * u);
 			case 'hair':
-				return centered(head.x, 1.3, head.y - 1.4 * u, neck.y + 0.3 * u);
+				return centered(head.x, 1.3, headTop, neck.y + 0.3 * u);
 			case 'face_acc':
 				return centered(head.x, 0.9, head.y - 0.6 * u, head.y + 0.6 * u);
 			case 'facial_hair':
@@ -158,6 +164,8 @@ export function regionBox(
 	})();
 	if (!box) return undefined;
 	const clipped = {
+		labelCenter: head.x,
+		labelTop: Math.max(0, Math.floor(Math.min(headTop, box.y0))),
 		x0: Math.max(0, Math.floor(box.x0)),
 		y0: Math.max(0, Math.floor(box.y0)),
 		x1: Math.min(cell.w, Math.ceil(box.x1)),

@@ -3378,6 +3378,8 @@
 		"forCharacter": "{name}용",
 		"sections": "섹션",
 		"changed": "변경됨",
+		"sizeGuide": "크기 가이드",
+		"motionExample": "동작 예시",
 		"pose": "포즈",
 		"change": "변경",
 		"frame": "프레임",

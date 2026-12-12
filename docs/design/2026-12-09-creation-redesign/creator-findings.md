@@ -41,3 +41,16 @@ The [object-first mockup](mockups/object-first.html) demonstrates the first choi
 To test discovery, give a first-time user a side-scroller character to make and ask what Create will buy before they press it. Then ask them to save a Walk pose for free and find the paid editing option. Watch whether they can explain the defaults and cost without prompting them to visit particular sections.
 
 The local comparison at `docs/design/screenshots/creator-comparison/index.html` includes game references and paired 1280 px captures for each creator. The mockup captures use its example data. The app captures use a keyless demo copy. Per repository policy, screenshot files stay in the review worktree. The source links above remain available in other checkouts.
+
+## Follow-up comparison against 822c37368
+
+The next pass keeps the same scrolling sidebar, section links and pinned action. Open `docs/design/screenshots/creator-refinements/index.html` in the review worktree. **Compare** pairs the relevant part of each 1280 × 800 capture. **Before** and **After** show the full screens. **Phone** shows the revised layout at 390 × 780 or 320 × 568.
+
+| Screen | What to try | What to watch for |
+| --- | --- | --- |
+| Character | Compare Top-down 8 and Side-scroller 2, change the side angle, then add a reference. | A shaded demo body shows scale. East and north appear only when both are selected and fit. Smaller screens keep one figure. A reference replaces the guide. |
+| Item | Switch from Head to Body and check the brackets and “Standing only” beside the price. | Both desktop captures use the same temporary joints on a demo copy. A real character needs stored joints. The label sits above the head when there is room. The brackets show the target area and cannot predict fit. |
+| Move | Pick Cast, play the example, then edit the prompt. | The first figure plays the authored sequence on a neutral body. The others show sampled poses. Idle moves by only one pixel. The example disappears when the prompt drives the motion. Redraws, custom frames and external templates also omit it. |
+| State | Choose Walk, frame 3, then switch between Keep and Edit. | The free and paid choices precede Name and Import. At 390 × 780, the frame strip can push them below the fold. Scroll or select Change. Check that Edit reveals paid controls and Keep restores free capture. |
+
+The before and after screens show layout and behavior. Whether people notice the choices or better understand charges still needs a first-time user test. No paid images or animations were generated for this comparison.

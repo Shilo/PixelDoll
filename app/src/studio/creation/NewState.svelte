@@ -564,13 +564,13 @@
 			id: 'pose',
 			label: t('creation.pose'),
 			value: poseValue(),
-			changed: named || clip !== start.clip || frame !== start.frame
+			changed: clip !== start.clip || frame !== start.frame
 		},
 		{
 			id: 'change',
 			label: t('creation.change'),
 			value: t(editing ? 'creation.editValue' : 'creation.keepValue'),
-			changed: editing
+			changed: editing || named
 		}
 	]);
 	function poseValue() {
@@ -642,42 +642,6 @@
 				{t('stateCapture.unavailable')}
 			</p>
 		{/if}
-		<div class="field">
-			<label class="label" for="{formId}-name">{t('stateCapture.name')}</label>
-			<input
-				id="{formId}-name"
-				class="bu-input input"
-				type="text"
-				bind:value={name}
-				disabled={!!busy}
-				maxlength="64"
-				aria-invalid={!!nameIssue}
-				oninput={() => {
-					named = true;
-					failure = '';
-				}}
-			/>
-			{#if nameIssue}
-				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
-					{t(nameIssue)}
-				</p>
-			{:else if name.trim() !== moveLabel(id)}
-				<p class="muted small">{t('stateCapture.savedAs', { name: moveLabel(id) })}</p>
-			{/if}
-		</div>
-		{#if !isDemo()}
-			<!-- Bringing states in from a ZIP is a different task from making one: a quiet way there, at the end. -->
-			<button
-				class="bu-action import-link"
-				data-variant="quiet"
-				type="button"
-				aria-haspopup="dialog"
-				data-trail="newState.import"
-				disabled={!!busy}
-				onclick={() => openImport('states')}
-				><Import size={16} />{t('moveImport.importStates')}</button
-			>
-		{/if}
 	{:else}
 		<div class="change-tiles" role="radiogroup" aria-label={t('creation.change')}>
 			{#each [false, true] as edit (edit)}
@@ -704,6 +668,29 @@
 					></button
 				>
 			{/each}
+		</div>
+		<div class="field">
+			<label class="label" for="{formId}-name">{t('stateCapture.name')}</label>
+			<input
+				id="{formId}-name"
+				class="bu-input input"
+				type="text"
+				bind:value={name}
+				disabled={!!busy}
+				maxlength="64"
+				aria-invalid={!!nameIssue}
+				oninput={() => {
+					named = true;
+					failure = '';
+				}}
+			/>
+			{#if nameIssue}
+				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+					{t(nameIssue)}
+				</p>
+			{:else if name.trim() !== moveLabel(id)}
+				<p class="muted small">{t('stateCapture.savedAs', { name: moveLabel(id) })}</p>
+			{/if}
 		</div>
 		{#if editing}
 			<p class="muted small">{t('stateCapture.changeHint')}</p>
@@ -812,6 +799,19 @@
 				</div>
 			{/if}
 		{/if}
+		{#if !isDemo()}
+			<!-- Keep importing separate from the pose choice. -->
+			<button
+				class="bu-action import-link"
+				data-variant="quiet"
+				type="button"
+				aria-haspopup="dialog"
+				data-trail="newState.import"
+				disabled={!!busy}
+				onclick={() => openImport('states')}
+				><Import size={16} />{t('moveImport.importStates')}</button
+			>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -886,13 +886,27 @@
 	/* Room for each choice's whole name. */
 	.change-tiles {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 8px;
 		padding: 4px;
 		margin: -4px;
 	}
 	.change-tile {
-		min-height: 96px;
+		display: grid;
+		grid-template-columns: auto 1fr;
+		align-content: center;
+		gap: 2px 8px;
+		text-align: start;
+		min-height: 64px;
+		padding: 8px;
+	}
+	.change-tile .bu-tile-art {
+		grid-row: span 2;
+		align-self: center;
+	}
+	.change-tile .bu-tile-label {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.change-note {
 		color: var(--bu-muted);

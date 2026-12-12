@@ -3378,6 +3378,8 @@
 		"forCharacter": "用于 {name}",
 		"sections": "分区",
 		"changed": "已更改",
+		"sizeGuide": "尺寸参考",
+		"motionExample": "动作示例",
 		"pose": "姿势",
 		"change": "更改",
 		"frame": "帧",

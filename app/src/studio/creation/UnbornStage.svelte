@@ -1,10 +1,9 @@
 <script lang="ts">
-	// New character's subject on Characters' stage, in place of the cast: a quiet silhouette of the demo's base body at the
+	// New character's subject on Characters' stage, in place of the cast: a size guide of the demo's base body at the
 	// chosen body size (or the attached reference image) on Characters' feet line, as tall as Characters stands a finished
 	// character, with its facings on the floor (filled drawn, hollow mirrored) and a display-only nameplate where Characters
 	// shows the selected name. The measurement below the name returns to the direction choices.
 	import { formatNumber, t } from 'whisper-i18n/svelte';
-	import { ui } from '../state.svelte.ts';
 	import type { Layout } from '../experience/geometry.ts';
 	import type { UnbornSubject } from '../experience/state.svelte.ts';
 	import { displayDirection } from '../displayDirection.ts';
@@ -47,7 +46,6 @@
 					subject.reference ?? { width: subject.body, height: subject.body }
 				)
 	);
-	let canvas = $state<HTMLCanvasElement>();
 	let madeCanvas = $state<HTMLCanvasElement>();
 	$effect(() => {
 		if (!madeCanvas || !made) return;
@@ -63,26 +61,18 @@
 		image.onerror = () => console.error('New character mannequin failed to load:', image.src);
 		image.src = assetUrl(MANNEQUIN.sheet);
 	});
-	// The demo's base body resampled to the chosen body size and filled flat with a muted theme color, a quiet silhouette; a
-	// Side camera's one horizontal facing stands in profile, widened as it turns toward the viewer.
-	$effect(() => {
-		void ui.theme;
-		if (!canvas || !sheet) return;
-		const size = Math.max(1, Math.round(subject.body)),
-			side = subject.side;
+	function drawGuide(canvas: HTMLCanvasElement, row: number, side?: UnbornSubject['side']) {
+		if (!sheet) return;
+		const size = Math.max(1, Math.round(subject.body));
 		const ctx = canvas.getContext('2d')!;
 		canvas.width = canvas.height = size;
 		ctx.imageSmoothingEnabled = false;
-		ctx.globalCompositeOperation = 'source-over';
-		ctx.clearRect(0, 0, size, size);
-		const { cell, body, rows } = MANNEQUIN;
+		const { cell, body } = MANNEQUIN;
 		const width = side ? size * (1 + 0.5 * Math.sin((side.angle * Math.PI) / 180)) : size;
-		ctx.save();
 		if (side?.direction === 'west') {
 			ctx.translate(size, 0);
 			ctx.scale(-1, 1);
 		}
-		const row = side ? rows.east : rows.south;
 		ctx.drawImage(
 			sheet,
 			body.x,
@@ -94,11 +84,7 @@
 			width,
 			size
 		);
-		ctx.restore();
-		ctx.globalCompositeOperation = 'source-in';
-		ctx.fillStyle = getComputedStyle(canvas).getPropertyValue('--bu-muted').trim();
-		ctx.fillRect(0, 0, size, size);
-	});
+	}
 	const label = $derived(
 		made
 			? subject.name || t('creationSettings.character')
@@ -130,6 +116,28 @@
 		)
 			return;
 		return { left, top, size };
+	});
+	// Only show additional views that the demo sheet and the selected preset both support.
+	const views = ['east', 'north'] as const;
+	const spread = $derived(fit.width * 1.04);
+	const showViews = $derived(
+		!place.sheet &&
+			!place.panelOnly &&
+			!subject.side &&
+			views.every((id) => subject.facings.some((f) => f.id === id)) &&
+			Math.min(place.feet.x - place.stage.l, place.stage.r - place.feet.x) >=
+				spread + fit.width * 0.36 + place.edge &&
+			(!frameBox || frameBox.size / 2 + 12 < spread - fit.width * 0.36)
+	);
+	let mainGuide = $state<HTMLCanvasElement>();
+	let otherGuides = $state<Partial<Record<(typeof views)[number], HTMLCanvasElement>>>({});
+	$effect(() => {
+		if (mainGuide)
+			drawGuide(mainGuide, subject.side ? MANNEQUIN.rows.east : MANNEQUIN.rows.south, subject.side);
+		for (const view of views) {
+			const canvas = otherGuides[view];
+			if (canvas) drawGuide(canvas, MANNEQUIN.rows[view]);
+		}
 	});
 	// The nameplate stands where Characters shows the selected name, under the ring; sheets have none (the Name field and
 	// the receipt carry it there).
@@ -186,7 +194,20 @@
 	{:else if subject.reference}
 		<img class="unborn-art" src={subject.reference.url} alt="" />
 	{:else}
-		<canvas class="unborn-art" bind:this={canvas}></canvas>
+		{#if fit.top + (frameBox?.top ?? 0) >= place.headerBottom + 36}
+			<span class="guide-label label" style:bottom="calc(100% + {12 - (frameBox?.top ?? 0)}px)"
+				>{t('creation.sizeGuide')}</span
+			>
+		{/if}
+		<canvas class="unborn-art guide" bind:this={mainGuide}></canvas>
+		{#if showViews}
+			{#each views as view, i (view)}
+				<div class="other-view" style:left="calc(14% + {i ? spread : -spread}px)">
+					<canvas class="guide" bind:this={otherGuides[view]}></canvas>
+					<span class="label">{displayDirection(view)}</span>
+				</div>
+			{/each}
+		{/if}
 	{/if}
 </div>
 {#if plate}
@@ -245,8 +266,29 @@
 		object-fit: contain;
 		object-position: bottom;
 	}
-	canvas.unborn-art:not(.made) {
-		opacity: 0.7;
+	.guide {
+		filter: grayscale(1) sepia(0.35);
+		image-rendering: pixelated;
+	}
+	.guide-label {
+		position: absolute;
+		left: 50%;
+		transform: translateX(-50%);
+		white-space: nowrap;
+	}
+	.other-view {
+		position: absolute;
+		bottom: 0;
+		width: 72%;
+		height: 72%;
+		text-align: center;
+	}
+	.other-view canvas {
+		display: block;
+		width: 100%;
+		height: 100%;
+		margin-bottom: 12px;
+		opacity: 0.8;
 	}
 	.unborn-ring {
 		position: absolute;

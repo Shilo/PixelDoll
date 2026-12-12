@@ -751,12 +751,9 @@
 						}}
 						><span class="bu-tile-art" aria-hidden="true"
 							><svg class="diagram" viewBox="0 0 64 40"
-								><ellipse
-									cx="32"
-									cy="22"
-									rx="24"
-									ry="13"
-									class="orbit"
+								><ellipse cx="32" cy="22" rx="24" ry="13" class="orbit" /><path
+									fill="currentColor"
+									d="M29 10h6v6h-6z M28 17h8v2h2v6h-2v-4h-1v9h-2v-5h-2v5h-2v-9h-1v4h-2v-6h2z"
 								/>{#each presetMarks(option.selected, option.mirrors) as mark (mark.dir)}<circle
 										cx={mark.x}
 										cy={mark.y}

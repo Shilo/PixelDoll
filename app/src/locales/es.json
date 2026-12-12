@@ -3464,6 +3464,8 @@
 		"forCharacter": "para {name}",
 		"sections": "Secciones",
 		"changed": "Cambiado",
+		"sizeGuide": "Guía de tamaño",
+		"motionExample": "Animación de ejemplo",
 		"pose": "Pose",
 		"change": "Cambio",
 		"frame": "Fotograma",

@@ -4,14 +4,14 @@ import { ANGLES } from '../characterConfig.ts';
 import type { DirectionName } from '../../lib/rig/rig.ts';
 
 /** The mannequin is the demo's base body (public/fixtures/s2), its 48 px body canvas in each 64 px walk cell: south's first
- *  cell (row 0), and east's (row 1) for a side camera. Its body canvas spans x 8 to 56 and y 16 to 64 of the cell, and
+ *  cell (row 0), east's (row 1) and north's (row 2). Its body canvas spans x 8 to 56 and y 16 to 64 of the cell, and
  *  its painted body the bottom 45 of those 48 rows. */
 export const MANNEQUIN = {
 	sheet: 'fixtures/s2/layers/body/base/main/walk.png',
 	cell: 64,
 	body: { x: 8, y: 16, size: 48 },
 	painted: 45 / 48,
-	rows: { south: 0, east: 1 }
+	rows: { south: 0, east: 1, north: 2 }
 } as const;
 
 export interface UnbornPlacement {

@@ -2223,7 +2223,10 @@
 									l: left,
 									t: top,
 									r: left + (box.x1 - box.x0) * scale,
-									b: top + (box.y1 - box.y0) * scale
+									b: top + (box.y1 - box.y0) * scale,
+									labelTop: top + (box.labelTop - box.y0) * scale,
+									labelCenter: left + (box.labelCenter - box.x0) * scale,
+									headerBottom: place.headerBottom
 								},
 								mark.label,
 								{ accent, onAccent, font }
