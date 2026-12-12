@@ -156,7 +156,7 @@
 	const slotName = $derived(displayMessage(slotLabelMessage(manifest, slot)));
 	const sections = $derived<CreationSection[]>([
 		{ id: 'slot', label: t('creation.slot'), value: slotName },
-		{ id: 'describe', label: t('creation.describe') },
+		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
 		{
 			id: 'looks',
 			label: t('itemDrafts.previews'),
@@ -276,9 +276,6 @@
 				onselect={(key) => (form.category = key)}
 			/>
 		{/if}
-		<p class="muted small">
-			{t('itemDrafts.newLooksDescription')}
-		</p>
 		{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
 	{:else if id === 'describe'}
 		<div class="field">
@@ -318,6 +315,7 @@
 			</div>
 		{/if}
 	{:else if id === 'looks'}
+		<p class="muted small">{t('itemDrafts.newLooksDescription')}</p>
 		{#if automaticQuote}
 			<div class="field">
 				<label class="label" for={countId}>{t('itemDrafts.quantity')}</label>

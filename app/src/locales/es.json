@@ -3243,7 +3243,7 @@
 		"finishAction": "Terminar",
 		"reviewFinish": "Terminar {name} · {estimate}",
 		"finishUnavailable": "Ahora mismo no se puede añadir este diseño.",
-		"newPreviews": "Nuevos diseños",
+		"newPreviews": "Nueva prueba",
 		"newLooksDescription": "Previsualiza varios diseños de un mismo objeto y luego termina tus favoritos.",
 		"heldNoJoints": "PixelDoll aún no puede marcar la mano de este personaje, así que un look puede poner el objeto en la otra mano o junto a la mano. Configura las articulaciones del personaje para solucionarlo.",
 		"tryingOnName": "Probando {name}",
@@ -4424,7 +4424,7 @@
 		"addMoveTitle": "Añade una animación",
 		"addMoveBody": "Anima a tu personaje, por ejemplo con Idle, Walk o Attack.",
 		"addDraftsTitle": "Prueba varios diseños",
-		"addDraftsBody": "Elige **Nuevos diseños** y describe un objeto para crear variaciones. Pruébatelas y añade tu favorita al guardarropa.",
+		"addDraftsBody": "Elige **Nueva prueba** y describe un objeto para crear variaciones. Pruébatelas y añade tu favorita al guardarropa.",
 		"addStateTitle": "Añade un estado",
 		"addStateBody": "Crea una **nueva pose fija** desde la que empezar animaciones, como el inicio de un ataque, un paso a mitad de caminar o una postura sentada."
 	},

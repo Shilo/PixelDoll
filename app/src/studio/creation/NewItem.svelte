@@ -468,7 +468,7 @@
 			value: slotName(slot),
 			changed: group !== opened.group
 		},
-		{ id: 'describe', label: t('creation.describe') },
+		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
 		{
 			id: 'color',
 			label: t('creation.color'),

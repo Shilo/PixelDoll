@@ -6,6 +6,16 @@
 
 ## Live creator review
 
+### Compact creators after `6542c389b`
+
+**New try on** is the entry point for making preview variations. Its tile reads **New** when the translated name would overflow. The full accessible name stays in place. **Looks** still names the results, so the count and **Create looks** describe what the price buys.
+
+All five creators keep one scrolling page with section links. On phones, sheets and short panels, headings scroll away. On taller desktop panels they can stay pinned. New item and New try on use the prompt label in place of a second visible Describe heading. The link still targets a semantic heading. The first section starts 4 px below the index, down from 16 px.
+
+The summary sits beside the action when both fit. Longer labels, price disclosures and warnings can move the button to its own row. This keeps the full price and a 44 px target. In [local before and after captures](../screenshots/creator-density/index.html) at 390 × 780, the New try on footer shrank from 109 to 58 px and the editable area grew from 306 to 357 px. At 320 × 568, the 76 px footer still needs two rows. Moving the preview explanation to the quantity section brings the prompt into view sooner.
+
+Checked the five default flows in resized Chromium, plus light appearance, German labels, keyboard navigation, blocked-action focus and the ready Try on action. Physical touch, on-screen keyboards and all translated label combinations remain unverified.
+
 ### Design after `d52791b86`
 
 **New looks** opens the same dedicated stage and sidebar as **New item**, replacing Studio so the form has room alongside the character. **Back to Try on** returns to the suitcases and keeps the character's unfinished draft in memory. **Looks** controls quantity. The existing model and reference restrictions still apply. **Create looks** prices the previews. **Add to Wardrobe** shows any extra cost to finish a favorite.

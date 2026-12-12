@@ -3251,7 +3251,7 @@
 		"finishAction": "Finalizar",
 		"reviewFinish": "Finalizar {name} · {estimate}",
 		"finishUnavailable": "Não dá para adicionar este design agora.",
-		"newPreviews": "Novos designs",
+		"newPreviews": "Nova prova",
 		"newLooksDescription": "Veja vários designs para o mesmo item e depois finalize seus favoritos.",
 		"heldNoJoints": "O PixelDoll ainda não consegue marcar a mão deste personagem, então um visual pode colocar o item na outra mão ou ao lado da mão. Configure as articulações do personagem para corrigir isso.",
 		"tryingOnName": "Experimentando {name}",
@@ -4432,7 +4432,7 @@
 		"addMoveTitle": "Adicione uma animação",
 		"addMoveBody": "Anime seu personagem, por exemplo com Idle, Walk ou Attack.",
 		"addDraftsTitle": "Experimente vários designs",
-		"addDraftsBody": "Escolha **Novos designs** e descreva um item para criar variações. Experimente as opções e adicione sua favorita ao guarda-roupa.",
+		"addDraftsBody": "Escolha **Nova prova** e descreva um item para criar variações. Experimente as opções e adicione sua favorita ao guarda-roupa.",
 		"addStateTitle": "Adicione um estado",
 		"addStateBody": "Crie uma **nova pose parada** para começar animações, como a preparação de um ataque, um passo no meio da caminhada ou uma postura sentada."
 	},

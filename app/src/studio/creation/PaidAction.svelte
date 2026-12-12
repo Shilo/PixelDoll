@@ -1,5 +1,5 @@
 <script lang="ts">
-	// One wrapping row of shortcuts and purchase scope above the priced action. On short panels a blocker
+	// Shortcuts and purchase scope share a row with the priced action when they fit. On short panels a blocker
 	// takes the shortcuts' place. Pressing the blocked action moves focus to the field that needs attention.
 	import type { Snippet } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
@@ -60,88 +60,110 @@
 
 <div class={['creation-foot', { compact }]}>
 	{@render alerts?.()}
-	<p class="creation-recap" id={recapId}>
-		{#if compact && blocker}
-			<!-- The persistent status region announces the blocker. -->
-			<span aria-hidden="true">{blocker}</span>
-			{#if lead}<span class="bu-sr">{lead} {formatList(recap.map(({ text }) => text))}</span>{/if}
+	<div class="creation-purchase">
+		<div class={['creation-summary', { warned: !!caution }]}>
+			<p class="creation-recap" id={recapId}>
+				{#if compact && blocker}
+					{#if lead}<span class="bu-sr">{lead} {formatList(recap.map(({ text }) => text))}</span
+						>{/if}
+				{:else}
+					{#if lead}<span class="bu-sr">{lead}</span>{/if}
+					{#each recap as value (value.text)}
+						<button
+							class="bu-action"
+							data-variant="value"
+							type="button"
+							data-trail="creation.recap"
+							onclick={value.onclick}>{value.text}</button
+						>
+					{/each}
+				{/if}
+				{#each scope as part (part)}
+					<span class="creation-scope">{part}</span>
+				{/each}
+			</p>
+			{#if caution}
+				<p class="creation-note" id={cautionId}>{caution}</p>
+			{/if}
+			<p class="creation-note" id={noteId} role="status">
+				{#if blocker}{blocker}{:else}{@render note?.()}{/if}
+			</p>
+		</div>
+		{#if retry}
+			<button
+				class="bu-btn creation-action"
+				data-variant="outline"
+				type="button"
+				data-trail="creation.retryPrice"
+				onclick={retry}>{t('common.tryAgain')}</button
+			>
 		{:else}
-			{#if lead}<span class="bu-sr">{lead}</span>{/if}
-			{#each recap as value (value.text)}
-				<button
-					class="bu-action"
-					data-variant="value"
-					type="button"
-					data-trail="creation.recap"
-					onclick={value.onclick}>{value.text}</button
-				>
-			{/each}
+			<button
+				class="bu-btn creation-action"
+				data-variant="primary"
+				type={onpress ? 'button' : 'submit'}
+				data-trail="creation.action"
+				aria-disabled={busy || !!blocker}
+				aria-describedby={[
+					estimate && estimateId,
+					recapId,
+					caution && cautionId,
+					noteId,
+					estimateDetailId
+				]
+					.filter(Boolean)
+					.join(' ')}
+				onclick={(event) => {
+					if (blocker || busy) event.preventDefault();
+					if (blocker) onblocked();
+					else if (!busy) onpress?.();
+				}}
+				>{label}{#if estimate}<span class="creation-estimate" aria-hidden="true">
+						· {estimate}</span
+					>{/if}</button
+			>
+			<!-- The cost is the button's description, so assistive tech announces it before paying. -->
+			{#if estimate}<span class="bu-sr" id={estimateId}>{estimateLabel}</span>{/if}
 		{/if}
-		{#each scope as part (part)}
-			<span class="creation-scope">{part}</span>
-		{/each}
-	</p>
-	{#if caution}
-		<p class={['creation-note', { 'bu-sr': compact && !!blocker }]} id={cautionId}>{caution}</p>
-	{/if}
-	<p class={['creation-note', { 'bu-sr': compact && !!blocker }]} id={noteId} role="status">
-		{#if blocker}{blocker}{:else}{@render note?.()}{/if}
-	</p>
-	{#if retry}
-		<button
-			class="bu-btn creation-action"
-			data-variant="outline"
-			type="button"
-			data-trail="creation.retryPrice"
-			onclick={retry}>{t('common.tryAgain')}</button
-		>
-	{:else}
-		<button
-			class="bu-btn creation-action"
-			data-variant="primary"
-			type={onpress ? 'button' : 'submit'}
-			data-trail="creation.action"
-			aria-disabled={busy || !!blocker}
-			aria-describedby={[
-				estimate && estimateId,
-				recapId,
-				caution && cautionId,
-				noteId,
-				estimateDetailId
-			]
-				.filter(Boolean)
-				.join(' ')}
-			onclick={(event) => {
-				if (blocker || busy) event.preventDefault();
-				if (blocker) onblocked();
-				else if (!busy) onpress?.();
-			}}
-			>{label}{#if estimate}<span class="creation-estimate" aria-hidden="true">
-					· {estimate}</span
-				>{/if}</button
-		>
-		<!-- The cost is the button's description, so assistive tech announces it before paying. -->
-		{#if estimate}<span class="bu-sr" id={estimateId}>{estimateLabel}</span>{/if}
-	{/if}
+	</div>
 </div>
 
 <style>
 	.creation-foot {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		flex: none;
-		gap: 6px;
+		gap: 4px;
 		padding: 8px 6px var(--panel-bottom) 5px;
 	}
-	.creation-foot p {
-		margin: 0;
+	.creation-purchase {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 12px;
 	}
-	/* Values wrap to a second line rather than clip. */
+	/* Keep choices and the hint together when the action wraps below them. */
+	.creation-summary,
 	.creation-recap {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 0 8px;
-		min-width: 0;
+	}
+	.creation-summary {
+		/* Reserve the same space with or without a hint so the action stays put. */
+		flex: 9 1 10em;
+		max-width: 100%;
+	}
+	/* Long sets of shortcuts need room for two columns beside the action. */
+	.creation-summary:where(:has(.creation-recap > button:nth-of-type(3))) {
+		flex-basis: 14em;
+	}
+	/* Give alerts, consent and additional charges the full width above the action. */
+	.creation-purchase:not(:first-child) .creation-summary,
+	.creation-summary.warned,
+	.creation-summary:has(.creation-note > :global(*)) {
+		flex-basis: 100%;
 	}
 	.creation-recap > button {
 		overflow-wrap: anywhere;
@@ -149,29 +171,40 @@
 	}
 	.creation-note,
 	.creation-recap {
+		margin: 0;
+		width: max-content;
+		max-width: 100%;
 		color: var(--bu-muted);
 		font-size: 14px;
 		overflow-wrap: anywhere;
 	}
-	/* Keep the live region mounted without reserving a grid row between updates. */
-	.creation-note:empty {
+	.creation-recap {
+		width: fit-content;
+	}
+	/* Keep the live region mounted without reserving space between updates. */
+	.creation-note:empty,
+	.creation-recap:empty {
 		position: absolute;
 	}
 	.creation-note > :global(:is(span, strong)) {
 		display: block;
 	}
 	.creation-action {
-		width: 100%;
+		/* Bronze extends shortcut hit areas on touch. Keep the whole action above them. */
+		z-index: 1;
+		flex: 1 1 max-content;
+		flex-wrap: wrap;
+		min-width: min(100%, 12em);
 		min-height: 44px;
 		gap: 0.25em;
 		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.compact .creation-recap:has(> button) {
 		column-gap: 4px;
 		font-size: var(--fs-sm);
 	}
 	.compact {
-		gap: 4px;
 		padding-top: 2px;
 	}
 </style>

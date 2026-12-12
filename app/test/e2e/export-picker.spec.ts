@@ -518,8 +518,8 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	await tryOnTab.click();
 	const looksHeader = copy.locator('[data-try-on-header]');
 	await tryOnTab.hover();
-	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
-	const looksForm = creationPanel(copy, 'New looks');
+	await looksHeader.getByRole('button', { name: 'New try on', exact: true }).click();
+	const looksForm = creationPanel(copy, 'New try on');
 	await expect(looksForm).toBeVisible();
 	await expect(tryOnTab).toBeHidden();
 	await copy.getByRole('button', { name: 'Back to Try on', exact: true }).click();
@@ -654,7 +654,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	).toBeHidden();
 	expect(copyRequests).toEqual(['GET /v2/balance']);
 	await tryOnTab.hover();
-	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
+	await looksHeader.getByRole('button', { name: 'New try on', exact: true }).click();
 	await looksForm.getByRole('slider', { name: 'How many looks?' }).press('Home');
 	await looksForm.getByRole('textbox', { name: 'What is this?' }).fill('Leather vest');
 	await looksForm.getByRole('button', { name: /^Create looks ·/ }).click();

@@ -300,9 +300,9 @@ and asks for standing views. Missing item frames stay hidden in preview and empt
 
 ### Try on looks
 
-In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. The creator takes over
-the stage and sidebar, just like **New item**. Use **Back to Try on** to return to Wardrobe. Reopen **New looks**
-for the same character to resume your draft before you reload or close the tab.
+In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New try on** (**New** on narrow tiles).
+The creator takes over the stage and sidebar, just like **New item**. Use **Back to Try on** to return to Wardrobe.
+Reopen **New try on** for the same character to resume your draft before you reload or close the tab.
 
 1. Pick a **Slot**. In **Describe**, enter the item details and optionally attach a reference image.
    Your description supplies the name unless you enter one under **Advanced**.

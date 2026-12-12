@@ -11095,9 +11095,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		exact: true
 	});
 	const tryOnMenu = page.getByRole('menu', { name: 'Actions for Try on', exact: true });
-	const newLooks = tryOnHeader.getByRole('button', { name: 'New looks', exact: true });
+	const newLooks = tryOnHeader.getByRole('button', { name: 'New try on', exact: true });
 	const backToTryOn = page.getByRole('button', { name: 'Back to Try on', exact: true });
-	const looksTitle = page.getByRole('heading', { name: 'New looks', exact: true });
+	const looksTitle = page.getByRole('heading', { name: 'New try on', exact: true });
 	const newLooksTile = page.locator('[data-trail="shop.newDrafts"]');
 	const randomLook = tryOnMenu.getByRole('menuitem', { name: 'Try a random look', exact: true });
 	const randomLookAndColors = tryOnMenu.getByRole('menuitem', {
@@ -11120,12 +11120,20 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await page.keyboard.press('Escape');
 	};
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
-	const form = creationPanel(page, 'New looks');
+	const form = creationPanel(page, 'New try on');
 	const tierNotice = form.getByText('PixelLab Tier 2 required', { exact: true });
 	const shopTip = page.locator('[data-tip]').getByRole('heading', { name: 'Try a few looks' });
 	await expect(shopTip).toBeVisible();
+	await expect(page.locator('[data-tip]')).toContainText('New try on');
 	await expect(page.locator('[data-tip]')).toContainText('variations');
 	await expect(newLooksTile).toBeVisible();
+	await expect(newLooksTile).toHaveText('New try on');
+	await newLooksTile.evaluate((tile) => (tile.style.maxWidth = '5em'));
+	await expect(newLooksTile).toHaveText('New');
+	await expect(newLooksTile).toHaveAccessibleName('New try on');
+	await expect(newLooksTile).toHaveAttribute('title', 'New try on');
+	await newLooksTile.evaluate((tile) => tile.style.removeProperty('max-width'));
+	await expect(newLooksTile).toHaveText('New try on');
 	const tryOnPanelBox = (await tryOnPanel.boundingBox())!;
 	const firstLookBox = (await newLooksTile.boundingBox())!;
 	expect([firstLookBox.x - tryOnPanelBox.x, firstLookBox.y - tryOnPanelBox.y]).toEqual([
@@ -12075,9 +12083,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(createDrafts).toBeDisabled();
 	const noticeBox = (await tierNotice.boundingBox())!;
 	const actionBox = (await createDrafts.boundingBox())!;
-	// The shared receipt places the blocker directly above its full-width action.
-	expect(noticeBox.x).toBeCloseTo(actionBox.x, 0);
-	expect(noticeBox.y + noticeBox.height).toBeLessThan(actionBox.y);
+	// Back at desktop width, the entire blocker fits beside the priced action.
+	expect(noticeBox.x + noticeBox.width).toBeLessThan(actionBox.x);
+	expect(noticeBox.y).toBeGreaterThanOrEqual(actionBox.y);
+	expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(actionBox.y + actionBox.height);
 	await expect(createDrafts).toHaveAccessibleDescription(/PixelLab Tier 2 required/);
 	for (const tier of ['Tier 2', 'Tier 3']) {
 		plan = tier;
@@ -12273,7 +12282,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		.and(page.locator('[data-item-draft-panel]'));
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: name });
 	await page.locator('[data-trail="shop.newDrafts"]').click();
-	const form = creationPanel(page, 'New looks');
+	const form = creationPanel(page, 'New try on');
 	await form
 		.getByRole('radiogroup', { name: 'Where does it go?', exact: true })
 		.getByRole('radio', { name: 'Legs', exact: true })

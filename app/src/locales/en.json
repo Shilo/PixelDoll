@@ -3243,7 +3243,7 @@
 		"finishAction": "Finish",
 		"reviewFinish": "Finish {name} · {estimate}",
 		"finishUnavailable": "This look can’t be added right now.",
-		"newPreviews": "New looks",
+		"newPreviews": "New try on",
 		"newLooksDescription": "Preview several designs for the same item, then finish your favorites.",
 		"heldNoJoints": "PixelDoll can’t mark the hand on this character yet, so a look may put the item in the other hand or beside the hand. Setting up the character’s joints fixes this.",
 		"tryingOnName": "Trying on {name}",
@@ -4424,7 +4424,7 @@
 		"addMoveTitle": "Add a move",
 		"addMoveBody": "Animate your character, such as Idle, Walk or Attack.",
 		"addDraftsTitle": "Try a few looks",
-		"addDraftsBody": "Choose **New looks** and describe one item to make variations. Try them on, then add your favorite to Wardrobe.",
+		"addDraftsBody": "Choose **New try on** and describe one item to make variations. Try them on, then add your favorite to Wardrobe.",
 		"addStateTitle": "Add a state",
 		"addStateBody": "Make a **new still pose** to start moves from, such as an attack wind-up, mid-walk step or sitting stance."
 	},

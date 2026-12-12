@@ -3157,7 +3157,7 @@
 		"finishAction": "仕上げる",
 		"reviewFinish": "{name}を仕上げる · {estimate}",
 		"finishUnavailable": "現在このデザインは追加できません。",
-		"newPreviews": "新しいデザイン",
+		"newPreviews": "新しい試着",
 		"newLooksDescription": "同じアイテムのデザインをいくつかプレビューして、気に入ったものを仕上げましょう。",
 		"heldNoJoints": "PixelDollはまだこのキャラクターの手の位置を示せないため、ルックによってはアイテムが反対の手や手の横に描かれることがあります。キャラクターの関節をセットアップすると解決します。",
 		"tryingOnName": "{name}を試着中",
@@ -4310,7 +4310,7 @@
 		"addMoveTitle": "モーションを追加",
 		"addMoveBody": "Idle、Walk、Attackなどでキャラクターを動かしましょう。",
 		"addDraftsTitle": "いろいろなデザインを試着",
-		"addDraftsBody": "**新しいデザイン**でアイテムを一つ説明すると、バリエーションを作れます。試着して、お気に入りをワードローブに追加しましょう。",
+		"addDraftsBody": "**新しい試着**でアイテムを一つ説明すると、バリエーションを作れます。試着して、お気に入りをワードローブに追加しましょう。",
 		"addStateTitle": "ステートを追加",
 		"addStateBody": "攻撃の構えや歩行の途中、座った姿勢など、モーションの起点になる**新しい静止ポーズ**を作ります。"
 	},

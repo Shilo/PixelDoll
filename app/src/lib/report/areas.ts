@@ -8,7 +8,7 @@ export const AREA_NAMES = [
 	'Connect PixelLab',
 	'New character',
 	'New item',
-	'New looks',
+	'New try on',
 	'Import items',
 	'Finish look',
 	'Export',

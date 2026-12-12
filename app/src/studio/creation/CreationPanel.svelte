@@ -1,8 +1,6 @@
 <script lang="ts">
-	// A creation flow's panel in the Studio's panel box: the section index, one scrolling page of sections (each after
-	// the first under a sticky header with its current value; a disclosure section is one row with its value as a summary)
-	// and the pinned receipt (PaidAction). Flow-agnostic: the flow supplies its sections, their content and its footer, or a
-	// gate in place of the sections (no index; a footer only if the gate has one, such as a running attempt's).
+	// A section index, one scrolling page and a pinned receipt (PaidAction). The flow supplies its sections,
+	// their content and its footer, or a gate in place of the sections with an optional footer.
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
 	import { experience } from '../experience/state.svelte.ts';
@@ -124,6 +122,9 @@
 		}
 		const row = entry.disclosure ? document.getElementById(`creation-${id}-row`) : undefined;
 		(target ?? row ?? heading(id))?.focus({ preventScroll: true });
+		// Focusing a field on a short panel can hide the index and resize the page before the jump.
+		await tick();
+		if (page !== scroller || request !== jumpRequest) return;
 		await scrollToTop(scroller, sectionNode);
 		if (page !== scroller || request !== jumpRequest) return;
 		// A target low in a long section can still be below the page; scroll-padding keeps it clear of the sticky header.
@@ -188,9 +189,8 @@
 {:else}
 	{#if !focus && !typing}<SectionIndex {sections} {current} onjump={(id) => void jump(id)} />{/if}
 	<div
-		class="creation-page bu-edge-fade"
-		class:typing
-		style:--bu-fade-end={fadeEnd ? '24px' : '0px'}
+		class={['creation-page', 'bu-edge-fade', { compact }]}
+		style:--bu-fade-end={fadeEnd && !typing ? '16px' : '0px'}
 		bind:this={page}
 		onscroll={spy}
 		onpointerdowncapture={holdIndex}
@@ -200,7 +200,7 @@
 		onfocusout={(event) => {
 			if (event.target === focusedField) focusedField = undefined;
 		}}
-		{@attach stickyFade({ inside: 6, outside: 10 })}
+		{@attach stickyFade({ inside: 6, outside: 6 })}
 	>
 		{#each sections as entry, index (entry.id)}
 			<section
@@ -211,7 +211,7 @@
 			>
 				{#if entry.disclosure}
 					<!-- One row: the section's name and a summary of its values; it opens in place. -->
-					<header class="creation-section-head bu-section-head">
+					<header class="creation-section-head bu-section-head disclosure-head">
 						<h2 id="creation-{entry.id}-title" class="creation-disclosure">
 							<button
 								id="creation-{entry.id}-row"
@@ -236,16 +236,17 @@
 						{#if entry.disclosure.open}{@render section(entry.id)}{/if}
 					</div>
 				{:else}
-					<!-- The first section sits directly under its own name in the index, so a header there would repeat it. -->
-					<header class={['creation-section-head', index && 'bu-section-head']}>
+					{@const showHeading = index > 0 && !entry.hideHeading}
+					<header class={['creation-section-head', showHeading && 'bu-section-head']}>
 						<h2
 							id="creation-{entry.id}-title"
-							class={index ? 'bu-section-title' : 'bu-sr'}
+							class={showHeading ? 'bu-section-title' : 'bu-sr'}
 							tabindex="-1"
 						>
 							{entry.label}
 						</h2>
-						{#if index && entry.value}<span class="creation-section-value">{entry.value}</span>{/if}
+						{#if showHeading && entry.value}<span class="creation-section-value">{entry.value}</span
+							>{/if}
 					</header>
 					<div class="creation-section-body">{@render section(entry.id)}</div>
 				{/if}
@@ -256,37 +257,57 @@
 {/if}
 
 <style>
-	/* One page: no spacer after the last section. Focus never lands under a sticky header. */
+	/* Keep focused controls clear of the page edges and the end fade. */
 	.creation-page {
 		flex: 1;
 		min-height: 0;
 		container-type: inline-size;
 		overflow: auto;
 		overscroll-behavior: contain;
-		scroll-padding-top: 52px;
-		padding: 8px 6px 8px 5px;
+		scroll-padding-block: 6px calc(var(--bu-fade-end, 0px) + 6px);
+		padding: 0 6px 6px 5px;
 		scrollbar-width: thin;
 	}
 	.creation-gate {
 		display: grid;
 		align-content: start;
 		gap: 12px;
-		padding-bottom: var(--panel-bottom);
-	}
-	.creation-page.typing {
-		scroll-padding-top: 6px;
+		padding-block: 8px var(--panel-bottom);
 	}
 	.creation-gate:not(:last-child) {
 		padding-bottom: 8px;
 	}
+	/* Put the focus inset inside the jump target so it survives a scroll to the section's top. */
+	.creation-section {
+		padding-top: 4px;
+	}
 	.creation-section + .creation-section {
-		margin-top: 16px;
+		margin-top: 8px;
 	}
 	.creation-section[hidden] {
 		display: none;
 	}
 	.creation-section-head:not(.bu-section-head) {
 		display: contents;
+	}
+	/* The index alone stays put on sheets and short panels. Bronze fades only under a pinned head. */
+	.creation-section-head.bu-section-head {
+		position: static;
+		min-height: 32px;
+	}
+	:global(.experience:not(.phone-layout, .sheet-layout, .short-layout))
+		.creation-page:not(.compact) {
+		.bu-section-head {
+			position: sticky;
+		}
+		/* Only the focused section's body needs clearance for its head (32px, or 56px for
+		   the padded disclosure), the 6px fade and the focus ring. */
+		&:has(.bu-section-head + .creation-section-body:focus-within) {
+			scroll-padding-top: 44px;
+		}
+		&:has(.disclosure-head + .creation-section-body:focus-within) {
+			scroll-padding-top: 68px;
+		}
 	}
 	.creation-section-value {
 		flex: 0 1 auto;
@@ -312,8 +333,7 @@
 	.creation-section-body {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 12px;
-		padding-top: 8px;
+		gap: 8px;
 	}
 	.creation-section-body[hidden] {
 		display: none;

@@ -3243,7 +3243,7 @@
 		"finishAction": "Tamamla",
 		"reviewFinish": "{name} görünümünü tamamla · {estimate}",
 		"finishUnavailable": "Bu tasarım şu anda eklenemiyor.",
-		"newPreviews": "Yeni tasarımlar",
+		"newPreviews": "Yeni deneme",
 		"newLooksDescription": "Aynı eşyanın farklı tasarımlarını önizle, ardından favorilerini tamamla.",
 		"heldNoJoints": "PixelDoll bu karakterin elini henüz işaretleyemiyor, bu yüzden bir görünüm eşyayı diğer ele ya da elin yanına koyabilir. Bunu düzeltmek için karakterin eklemlerini kur.",
 		"tryingOnName": "{name} deneniyor",
@@ -4424,7 +4424,7 @@
 		"addMoveTitle": "Animasyon ekle",
 		"addMoveBody": "Karakterini Idle, Walk veya Attack gibi hareketlerle canlandır.",
 		"addDraftsTitle": "Birkaç tasarımı dene",
-		"addDraftsBody": "**Yeni tasarımlar** seçeneğini seç ve bir eşya tarif ederek varyasyonlar oluştur. Bunları dene, sonra favorini gardıroba ekle.",
+		"addDraftsBody": "**Yeni deneme** seçeneğini seçin ve bir eşya tarif ederek varyasyonlar oluşturun. Bunları deneyin, sonra favorinizi gardıroba ekleyin.",
 		"addStateTitle": "Durum ekle",
 		"addStateBody": "Animasyonlara başlangıç olacak **yeni bir duruş pozu** oluştur: örneğin saldırıya hazırlık, yürüyüşün ortası veya oturma duruşu."
 	},

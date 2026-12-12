@@ -3157,7 +3157,7 @@
 		"finishAction": "完成",
 		"reviewFinish": "完成{name} · {estimate}",
 		"finishUnavailable": "暂时无法添加这个款式。",
-		"newPreviews": "新款式",
+		"newPreviews": "新建试穿",
 		"newLooksDescription": "预览同一件装备的多种设计，再完成你最喜欢的款式。",
 		"heldNoJoints": "PixelDoll 还无法标记这个角色的手部，因此某些造型可能会把装备放在另一只手上或手的旁边。设置角色的关节即可解决。",
 		"tryingOnName": "正在试穿{name}",
@@ -4310,7 +4310,7 @@
 		"addMoveTitle": "添加动作",
 		"addMoveBody": "为角色加入动画，例如 Idle、Walk 或 Attack。",
 		"addDraftsTitle": "试穿几种款式",
-		"addDraftsBody": "选择**新款式**，描述一件装备来生成多个变体。试穿后，将最喜欢的款式加入衣柜。",
+		"addDraftsBody": "选择**新建试穿**，描述一件装备来生成多个变体。试穿后，将最喜欢的款式加入衣柜。",
 		"addStateTitle": "添加状态",
 		"addStateBody": "创建一个**新的静止姿势**作为动作的起点，例如攻击的起手、行走中途或坐姿。"
 	},

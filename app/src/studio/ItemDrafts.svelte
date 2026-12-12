@@ -92,6 +92,12 @@
 	});
 	const canCreate = $derived(itemVariationSlots().length > 0);
 	const showCreateTile = $derived(canCreate && batches.length === 0);
+	const createLabel = $derived(t('itemDrafts.newPreviews'));
+	let createCaptionBox = $state<DOMRectReadOnly>();
+	let createLabelBox = $state<DOMRectReadOnly>();
+	const shortLabel = $derived(
+		createCaptionBox && createLabelBox && createLabelBox.width > createCaptionBox.width
+	);
 	const shuffleChoices = $derived(
 		batches.flatMap((item) =>
 			item.candidates.flatMap((candidate) => (candidate.image ? [{ item, candidate }] : []))
@@ -716,13 +722,21 @@
 			data-variant="add"
 			data-trail="shop.newDrafts"
 			data-tip-anchor="add-drafts"
+			aria-label={createLabel}
+			title={createLabel}
 			disabled={edit.active}
 			onclick={openCreate}
 		>
 			<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
-			<span class="tile-caption"
-				><span class="bu-tile-label">{t('itemDrafts.newPreviews')}</span></span
-			>
+			<span class="tile-caption create-caption" bind:contentRect={createCaptionBox}>
+				<span class="bu-tile-label">{shortLabel ? t('common.new') : createLabel}</span>
+				<span
+					class="create-label-measure"
+					aria-hidden="true"
+					data-label={createLabel}
+					bind:contentRect={createLabelBox}
+				></span>
+			</span>
 		</button>
 	{/if}
 	{#each entries as entry (entry.kind + ':' + entry.item.id)}
@@ -864,6 +878,17 @@
 <span class="sr" role="status">{announcement}</span>
 
 <style>
+	.create-caption {
+		overflow: clip;
+	}
+	.create-label-measure {
+		position: absolute;
+		visibility: hidden;
+		width: max-content;
+	}
+	.create-label-measure::before {
+		content: attr(data-label);
+	}
 	.item-tile > .case-art {
 		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		width: 100%;

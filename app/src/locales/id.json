@@ -3157,7 +3157,7 @@
 		"finishAction": "Selesaikan",
 		"reviewFinish": "Selesaikan {name} · {estimate}",
 		"finishUnavailable": "Desain ini belum bisa ditambahkan.",
-		"newPreviews": "Desain baru",
+		"newPreviews": "Coba item baru",
 		"newLooksDescription": "Pratinjau beberapa desain untuk item yang sama, lalu selesaikan desain favoritmu.",
 		"heldNoJoints": "PixelDoll belum bisa menandai tangan karakter ini, jadi sebuah tampilan bisa menaruh item di tangan yang lain atau di samping tangan. Siapkan sendi karakter untuk memperbaikinya.",
 		"tryingOnName": "Mencoba {name}",
@@ -4310,7 +4310,7 @@
 		"addMoveTitle": "Tambah animasi",
 		"addMoveBody": "Animasikan karakter Anda, misalnya Idle, Walk, atau Attack.",
 		"addDraftsTitle": "Coba beberapa desain",
-		"addDraftsBody": "Pilih **Desain baru** dan deskripsikan satu benda untuk membuat variasi. Coba variasinya, lalu tambahkan favorit Anda ke Lemari.",
+		"addDraftsBody": "Pilih **Coba item baru** dan jelaskan satu item untuk membuat beberapa variasi. Coba variasinya, lalu tambahkan favorit Anda ke Lemari.",
 		"addStateTitle": "Tambah status",
 		"addStateBody": "Buat **pose diam baru** sebagai awal animasi, seperti ancang-ancang serangan, langkah di tengah berjalan, atau sikap duduk."
 	},

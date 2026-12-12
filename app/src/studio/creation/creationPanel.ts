@@ -1,8 +1,10 @@
-/** One section of a creation panel's page: its index entry and sticky header. */
+/** One section of a creation panel's page and its index entry. */
 export interface CreationSection {
 	id: string;
 	label: string;
-	/** The section's current value in words, shown on its sticky header. */
+	/** The field label already introduces the section. Keep the heading for navigation only. */
+	hideHeading?: boolean;
+	/** The section's current value in words, shown on its header. */
 	value?: string;
 	/** Its values differ from their defaults (a dot on its index entry). */
 	changed?: boolean;
