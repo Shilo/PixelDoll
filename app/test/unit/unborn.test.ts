@@ -24,6 +24,22 @@ test('a reference image keeps its own size at the body’s scale', () => {
 	expect(fit.top + fit.height).toBeCloseTo(g.feet.y);
 });
 
+test('reducing body size keeps an attached reference below the toolbar and inside the stage', () => {
+	const phone = onCharacters(390, 780);
+	const scale = bodyScale(100, 32);
+	for (const art of [
+		{ width: 40, height: 80 },
+		{ width: 256, height: 48 }
+	]) {
+		const fit = unbornPlacement(phone, scale, art);
+		expect(fit.top).toBeGreaterThanOrEqual(phone.stage.t + 4);
+		expect(fit.left).toBeGreaterThanOrEqual(phone.stage.l + phone.edge);
+		expect(fit.left + fit.width).toBeLessThanOrEqual(phone.stage.r - phone.edge);
+		expect(fit.top + fit.height).toBeCloseTo(phone.feet.y);
+		expect(fit.width / fit.height).toBeCloseTo(art.width / art.height);
+	}
+});
+
 test('the measured frame can approach the toolbar but never cross it or the controls below', () => {
 	const phone = onCharacters(390, 780);
 	const fit = unbornPlacement(phone, bodyScale(100, 64), { width: 64, height: 64 });

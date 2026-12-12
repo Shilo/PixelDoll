@@ -61,6 +61,7 @@ export const experience = $state({
 		importShortcut?: CreationImport;
 		selectFrame?: (index: number) => void;
 		customStart?: string;
+		minimumSheet?: number;
 	} | null,
 	/** New character's subject, drawn on Characters' stage while the screen is open. */
 	unborn: null as UnbornSubject | null,
@@ -189,6 +190,10 @@ export function experienceLayout(
 		panelSettings.side,
 		showPlayback,
 		playbackExtra,
-		{ characters, visible: experience.visibleHeight }
+		{
+			characters,
+			visible: experience.visibleHeight,
+			minimumSheet: experience.creation?.minimumSheet
+		}
 	);
 }

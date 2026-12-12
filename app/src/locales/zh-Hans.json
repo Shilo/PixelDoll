@@ -3148,6 +3148,7 @@
 		},
 		"preview": "试穿",
 		"sourcePose": "源姿势 · {pose}",
+		"finishCost": "其他方向可能需要额外付费。",
 		"finish": "完成{name}",
 		"preserve": "绘制剩余的站立视图，然后将此外观保存到衣柜。",
 		"currentOutfit": "当前套装",

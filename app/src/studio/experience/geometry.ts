@@ -8,6 +8,8 @@ import type { PanelSide } from './panelSettings.svelte.ts';
 export type Screen = 'characters' | 'studio' | 'creation';
 /** How a creation screen is placed beyond the Studio's rules. */
 export interface CreationPlacement {
+	/** Space for a pinned purchase, section links and one complete row of choices. */
+	minimumSheet?: number;
 	/** Hosted on Characters (New character): a side panel keeps Characters' feet line and panel box. */
 	characters?: boolean;
 	/** The visible viewport's height, which a phone keyboard can make shorter than the window; 0 reads as the window's. */
@@ -128,7 +130,8 @@ export function layout(
 	// A creation screen lays out in what a phone keyboard leaves visible, so its panel, stage and toasts stay above it.
 	if (screen === 'creation' && placement.visible && placement.visible < h)
 		h = Math.round(placement.visible);
-	if (screen === 'creation' && placement.characters) return charactersCreation(w, h, panelSide);
+	if (screen === 'creation' && placement.characters)
+		return charactersCreation(w, h, panelSide, placement.minimumSheet);
 	const playbackHeight = !showPlayback
 		? 0
 		: screen !== 'characters'
@@ -236,7 +239,7 @@ export function layout(
 			studio && panelOpen && !sheet && short ? railTop + PANEL_ROW + 8 : 0
 		)
 	};
-	return creation && sheet ? creationSheet(placed) : placed;
+	return creation && sheet ? creationSheet(placed, placement.minimumSheet) : placed;
 }
 
 /**
@@ -245,8 +248,13 @@ export function layout(
  * every other creation screen, with the hero just above it: the documented exception to the fixed feet line, since
  * Characters' phone layout puts its list on the world, not in a sheet.
  */
-function charactersCreation(w: number, h: number, panelSide: PanelSide): Layout {
-	const shared = layout(w, h, 'creation', 0, true, panelSide);
+function charactersCreation(
+	w: number,
+	h: number,
+	panelSide: PanelSide,
+	minimumSheet?: number
+): Layout {
+	const shared = layout(w, h, 'creation', 0, true, panelSide, true, 0, { minimumSheet });
 	if (shared.sheet || shared.panelOnly) return shared;
 	// Beside a short rail, toasts start under the panel's index row, as on every creation screen.
 	return {
@@ -261,10 +269,10 @@ function charactersCreation(w: number, h: number, panelSide: PanelSide): Layout 
  * and the feet sit just above the sheet. With under CREATION_ROOM px below the header or less than MIN_SHEET
  * for the panel, the panel fills the room and the stage is hidden.
  */
-function creationSheet(g: Layout): Layout {
+function creationSheet(g: Layout, minimumSheet = 0): Layout {
 	const room = g.h - g.headerBottom;
 	const taller = Math.min(room, Math.max(g.sheetHeight, Math.min(sheetTarget(g.h), room - 200)));
-	const panelOnly = room < CREATION_ROOM || taller < MIN_SHEET;
+	const panelOnly = room < CREATION_ROOM || taller < Math.max(MIN_SHEET, minimumSheet);
 	const sheetHeight = panelOnly ? 0 : taller;
 	const sheetTop = g.h - sheetHeight;
 	const feetY = Math.max(g.headerBottom + 16, sheetTop - CREATION_BELOW_FEET);

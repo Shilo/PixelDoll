@@ -5086,7 +5086,7 @@ test('New move opens on the customized template prompt, and an added suggestion 
 	// No template applies; the added suggestion shows as pressed only because the text is its prompt.
 	await expect(templates.getByRole('button', { pressed: true })).toHaveText(['Hop']);
 	await expect(description).toHaveValue('hop in place');
-	await expect(move.getByRole('button', { name: /^Generate move/ })).toBeVisible();
+	await expect(move.getByRole('button', { name: /^Generate Hop in\b/ })).toBeVisible();
 });
 
 test('picking the opening gait template after turning Loop off keeps the template', async ({
@@ -5556,6 +5556,20 @@ test('canceling Connect preserves generation drafts and discards the pending act
 		'aria-checked',
 		'true'
 	);
+	await page.getByRole('button', { name: /^Back to / }).click();
+
+	// A user-defined slot and the default color can have identical labels. Both shortcuts must work.
+	await page.getByRole('button', { name: 'Add slot', exact: true }).click();
+	const addSlot = page.getByRole('dialog', { name: 'Add slot', exact: true });
+	await addSlot.getByRole('textbox', { name: 'Slot name', exact: true }).fill('Any color');
+	await addSlot.getByRole('button', { name: 'Create slot', exact: true }).click();
+	await newItem(page, 'Any color');
+	const shortcuts = item.locator('.creation-recap').getByRole('button', { name: 'Any color' });
+	await expect(shortcuts).toHaveCount(2);
+	await shortcuts.last().click();
+	await expect(item.getByRole('radio', { name: 'Any', exact: true })).toBeFocused();
+	await shortcuts.first().click();
+	await expect(slots.getByRole('radio', { name: 'Any color', exact: true })).toBeFocused();
 	await page.getByRole('button', { name: /^Back to / }).click();
 
 	await page.locator('.project-btn').click();
@@ -6060,6 +6074,12 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	const applied = templates.getByRole('button', { pressed: true });
 	await expect(description).toBeVisible();
 	await expect(applied).toHaveCount(1);
+	// Opening the form twice does not explicitly choose the suggested template.
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await description.fill('rolling forward quickly');
+	await expect(applied).toHaveCount(0);
+	await expect(move.getByRole('button', { name: /^Generate Rolling forward\b/ })).toBeVisible();
 	await cast.click();
 	await description.focus();
 	await expect(cast).toHaveAttribute('aria-pressed', 'true');
@@ -11193,6 +11213,16 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const createLooks = form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true });
 		await expect(createLooks).toBeInViewport();
 		if (rememberedCount === '16') {
+			const previous = page.viewportSize()!;
+			await page.setViewportSize({ width: 390, height: 780 });
+			await looksLink.click();
+			await quantity.focus();
+			await quantity.press('Home');
+			await page.setViewportSize({ width: 780, height: 390 });
+			await expect(quantity).toBeFocused();
+			await expect(quantity).toBeInViewport({ ratio: 1 });
+			await expect(looksLink).toHaveAttribute('aria-current', 'location');
+			await page.setViewportSize(previous);
 			await expect(
 				form.getByRole('textbox', { name: 'Item name (optional)', exact: true })
 			).toBeVisible();
@@ -11255,7 +11285,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 				await expect(legs).toBeChecked();
 			}
 			await expect(form.getByRole('button', { name: /^Create looks/ })).toHaveAccessibleDescription(
-				/6 looks/
+				/6 looks South Other views may cost extra/
 			);
 			await expect(
 				form.getByRole('button', { name: 'Remove reference', exact: true })
@@ -11270,6 +11300,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await requestPreviews('16');
 	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
 	await expect(connect).toContainText('Legs · 6 looks');
+	await expect(connect).toContainText('South · Other views may cost extra.');
 	await expect(connect.getByRole('button', { name: /^Connect/ })).toContainText('~10 gens');
 	await expect(connect).toContainText('PixelLab will receive your reference image.');
 	await expect(connect.getByRole('button', { name: /^Connect/ })).toHaveAccessibleDescription(

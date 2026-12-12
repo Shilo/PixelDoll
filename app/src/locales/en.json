@@ -3234,6 +3234,7 @@
 		},
 		"preview": "Try on",
 		"sourcePose": "Source pose · {pose}",
+		"finishCost": "Other views may cost extra.",
 		"finish": "Finish {name}",
 		"preserve": "Draws the remaining standing views, then saves the look to Wardrobe.",
 		"currentOutfit": "Current outfit",

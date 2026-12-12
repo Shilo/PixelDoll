@@ -3242,6 +3242,7 @@
 		},
 		"preview": "Experimentar",
 		"sourcePose": "Pose de origem · {pose}",
+		"finishCost": "Outras vistas podem ter custo extra.",
 		"finish": "Finalizar {name}",
 		"preserve": "Desenha as vistas em pé restantes e salva o visual no guarda-roupa.",
 		"currentOutfit": "Traje atual",

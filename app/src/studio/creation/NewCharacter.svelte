@@ -811,7 +811,12 @@
 					aria-checked={customDirections}
 					tabindex={customDirections ? 0 : -1}
 					data-trail="newCharacter.customDirections"
-					onclick={() => (customDirections = true)}
+					onclick={async () => {
+						customDirections = true;
+						await tick();
+						// On a short sheet the entire compass can open below the fold.
+						firstFacing()?.scrollIntoView({ block: 'nearest' });
+					}}
 					><span class="bu-tile-art" aria-hidden="true"><Compass size={22} /></span>
 					<span class="bu-tile-label">{t('creationSettings.custom')}</span></button
 				>
@@ -894,8 +899,8 @@
 		</div>
 		{#if note}<p class="creator-message" role="status">{displayMessage(note)}</p>{/if}
 		<p class="bu-sr" id="{formId}-submit-hint">{t('creation.characterShortcut')}</p>
-		<!-- Typing on a short panel keeps only the description in view (focusing); these stay mounted. -->
-		<div class="describe-more" hidden={focusing}>
+		<!-- The next Tab after the prompt controls must still reach Name and Reference. -->
+		<div class="describe-more">
 			<CreationName
 				label={t('import.characterName')}
 				title={t('create.sheet.nameTitle')}
@@ -1513,8 +1518,7 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 	}
-	.field[hidden],
-	.describe-more[hidden] {
+	.field[hidden] {
 		display: none;
 	}
 	.label {

@@ -1,5 +1,6 @@
 import { categories, slotLabelMessage } from './slots.ts';
 import { displayDirection } from './displayDirection.ts';
+import { choiceLabel } from './modelPickers.ts';
 import { displayMove } from './displayMove.ts';
 import { t, formatNumber } from 'whisper-i18n/svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -302,6 +303,16 @@ export function itemVariationSlots() {
 
 export function draftCount(count: number) {
 	return t('itemDrafts.count', { count, n: formatNumber(count) });
+}
+
+/** The priced preview uses the plan's standing view, even when the stage is turned. */
+export function previewScope(quote: Quote) {
+	return [
+		draftCount(quote.count),
+		displayDirection(poseFrom(quote.key).direction),
+		...(quote.model === 'automatic' ? [] : [choiceLabel('itemStanding', quote.model)]),
+		t('itemDrafts.finishCost')
+	];
 }
 
 /** Try on may mirror the look's original facing. */
@@ -767,7 +778,8 @@ export async function startItemVariations(
 		!!reference,
 		[
 			displayMessage(slotLabelMessage(store.project?.manifest, input.slot)),
-			draftCount(quote.count)
+			...previewScope(quote),
+			...(quote.model === 'automatic' ? [choiceLabel('itemStanding', quote.model)] : [])
 		].join(' · ')
 	);
 }

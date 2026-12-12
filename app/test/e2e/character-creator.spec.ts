@@ -1345,6 +1345,12 @@ test('an accepted fit warning is shown beside Create anyway before anything is p
 	await expect(create).toBeVisible();
 	await expect(sheet.locator('.creation-note')).toContainText(warning);
 	await expect(create).toHaveAccessibleDescription(new RegExp(warning.replace(/\./g, '\\.')));
+	// A long warning on a short phone must not squeeze out the field or the priced action.
+	await page.setViewportSize({ width: 320, height: 452 });
+	await expect(create).toBeInViewport({ ratio: 1 });
+	await expect
+		.poll(() => sheet.locator('.creation-page').evaluate((el) => el.clientHeight))
+		.toBeGreaterThanOrEqual(96);
 	await create.click();
 	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toBeVisible();
 	expect(api.calls.filter((c) => c.path === '/v2/create-character-v3')).toEqual([]);
@@ -1564,6 +1570,7 @@ for (const viewport of [
 			.boundingBox();
 		expect(autoHeight!.height).toBeCloseTo(frameHeight!.height, 0);
 		await customPreset(sheet, 'Direction presets').click();
+		await expect(sheet.locator('.direction').first()).toBeInViewport({ ratio: 1 });
 		const arrowWidths = await sheet
 			.locator('.direction')
 			.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().width));

@@ -3234,6 +3234,7 @@
 		},
 		"preview": "Probar",
 		"sourcePose": "Pose de origen · {pose}",
+		"finishCost": "Otras vistas pueden costar más.",
 		"finish": "Terminar {name}",
 		"preserve": "Dibuja las vistas de pie restantes y guarda el look en el armario.",
 		"currentOutfit": "Atuendo actual",

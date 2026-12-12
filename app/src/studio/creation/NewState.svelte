@@ -33,6 +33,7 @@
 		captureState,
 		captureStateBlocked,
 		stateCaptureNameIssue,
+		pendingBodyMoveIds,
 		stateCaptureSource,
 		stateId,
 		stateSourceClips,
@@ -97,8 +98,9 @@
 	const lastFrame = (id: string) =>
 		Math.max(0, (manifest?.rig.animations.find((clip) => clip.id === id)?.frames.length ?? 1) - 1);
 
-	// Moves awaiting review and States still generating keep their names.
+	// Queued moves, moves awaiting review and States still generating keep their names.
 	const reservedNames = $derived([
+		...pendingBodyMoveIds(projectId),
 		...Object.keys(store.moveReviews),
 		...stateAttempts({ stateGenerations: store.stateAttempts }).map(({ id }) => id)
 	]);
@@ -548,7 +550,7 @@
 		{
 			id: 'change',
 			label: t('creation.change'),
-			value: t(editing ? 'creation.editValue' : 'creation.keepValue'),
+			value: compact ? undefined : t(editing ? 'creation.editValue' : 'creation.keepValue'),
 			changed: editing || !!customName.trim()
 		}
 	]);
@@ -570,6 +572,9 @@
 		)
 	);
 	const waitingForPrice = $derived(editing && connected && !quote);
+	const failedPrice = $derived(
+		waitingForPrice && formReady && !referenceLoading && !pricing && !busy && priceFailure
+	);
 	function frameImage(index: number) {
 		const cell = capture?.move.frames[index]?.cell;
 		if (!project || !body || cell === undefined) return null;
@@ -807,9 +812,7 @@
 			t('stateCapture.noEquipment')
 		]}
 		busy={!!busy || !!ui.waitingForTab || waitingForPrice || referenceLoading}
-		retry={editing && connected && priceFailure && !quote && !pricing && !busy
-			? () => priceRetry++
-			: undefined}
+		retry={failedPrice ? () => priceRetry++ : undefined}
 		{compact}
 		onpress={press}
 		onblocked={() => {
@@ -836,12 +839,7 @@
 	{#if failure}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 			{displayNestedMessage(failure)}<ReportButton error={failure} />
 		</p>{/if}
-	{#if priceFailure && editing}<p
-			class="bu-notice"
-			data-size="compact"
-			data-tone="danger"
-			role="alert"
-		>
+	{#if failedPrice}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 			{displayNestedMessage(priceFailure)}<ReportButton
 				error={priceCause ?? priceFailure}
 				message={typeof priceFailure === 'object' ? priceFailure : undefined}
@@ -873,6 +871,15 @@
 	.change-tile .bu-tile-art {
 		grid-row: span 2;
 		align-self: center;
+	}
+	@container (max-width: 320px) {
+		.change-tile {
+			grid-template-columns: 1fr;
+			text-align: center;
+		}
+		.change-tile .bu-tile-art {
+			display: none;
+		}
 	}
 	.change-tile .bu-tile-label,
 	.change-tile .bu-tile-note {

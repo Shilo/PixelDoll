@@ -47,6 +47,7 @@ import {
 	openProject,
 	syncStoredProject,
 	pendingBodyMoveName,
+	pendingMoves,
 	pushRecovery,
 	refreshRecentlyDeleted,
 	restoreDeleted,
@@ -83,6 +84,10 @@ export function stateSourceClips(manifest: Manifest | undefined) {
 
 /** The clip id of a typed State name: built-in move names move to a prefixed id and keep their label. */
 export const stateId = (name: string) => stateClipId(clipNameId(name));
+
+/** Fitting an item to a move does not reserve a new clip name. */
+export const pendingBodyMoveIds = (projectId: string) =>
+	pendingMoves(projectId).flatMap((spec) => (spec.itemsOnly ? [] : [spec.id]));
 
 /** Whether a State id or the name it was typed as matches `other`, a clip id or label. */
 const sameStateName = (id: string, other: string) =>

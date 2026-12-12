@@ -38,7 +38,24 @@
 		compact?: boolean;
 	} = $props();
 	let current = $state('');
-	let page = $state<HTMLElement>();
+	let body = $state<HTMLElement>();
+	let fields = $state<HTMLElement>();
+	let room = $state(0);
+	let receipt = $state(0);
+	// If pinning the receipt would leave less than one choice, let the fields and
+	// receipt scroll together. Keep warnings immediately before the priced button.
+	const choiceHeight = 96;
+	const stacked = $derived(room > 0 && receipt > 0 && room - receipt < choiceHeight);
+	$effect(() => {
+		const screen = experience.creation;
+		if (!screen || !receipt) return;
+		// Reserve the index even while typing so focusing a field cannot toggle the stage.
+		screen.minimumSheet = receipt + choiceHeight + 44 + 5;
+		return () => {
+			screen.minimumSheet = undefined;
+		};
+	});
+	const page = $derived(stacked ? body : fields);
 	let focusedField = $state<HTMLTextAreaElement>();
 	let indexPointer = $state<number | null>(null);
 	const typing = $derived(compact && (!!focusedField || indexPointer !== null));
@@ -87,22 +104,37 @@
 		current = sections[currentSection(tops, page.scrollTop, maxScroll)]?.id ?? '';
 	}
 	function revealField() {
-		if (!typing || !page || !focusedField) return;
+		if (!page || jumping) return;
+		const active = document.activeElement;
+		if (!(active instanceof HTMLElement) || !page.contains(active)) return;
 		const area = page.getBoundingClientRect();
-		const field = focusedField.getBoundingClientRect();
+		const field = active.getBoundingClientRect();
 		const start = field.top - area.top - 6;
 		const end = field.bottom - area.bottom + 6;
-		if (start < 0 || end > 0) page.scrollTop += Math.min(start, Math.max(0, end));
+		if (start < 0 || end > 0) active.scrollIntoView({ block: 'nearest' });
+		// Rotation can leave a sliver of the preceding section above the focused control.
+		// Treat this as a landing until the user scrolls, just like a section link.
+		const section = active.closest('.creation-section');
+		if (section) {
+			current = section.id.slice('creation-'.length);
+			landedAt = page.scrollTop;
+		}
 	}
 	$effect(() => {
-		if (!page) return;
+		if (!page || !fields) return;
 		const observer = new ResizeObserver((entries) => {
 			if (entries.some(({ target }) => target === page)) revealField();
 			spy();
 		});
 		observer.observe(page);
-		for (const child of page.children) observer.observe(child);
-		return () => observer.disconnect();
+		for (const child of fields.children) observer.observe(child);
+		return () => {
+			observer.disconnect();
+			// Switching between a pinned and scrolling receipt retires this scroll target.
+			jumping = '';
+			landedAt = undefined;
+			jumpRequest++;
+		};
 	});
 	$effect(() => {
 		if (typing) revealField();
@@ -201,77 +233,104 @@
 {:else}
 	{#if !focus && !typing}<SectionIndex {sections} {current} onjump={(id) => void jump(id)} />{/if}
 	<div
-		class={['creation-page', 'bu-edge-fade', { compact }]}
-		style:--bu-fade-end={fadeEnd && !typing ? '8px' : '0px'}
-		bind:this={page}
+		class="creation-body"
+		class:stacked
+		class:creation-page={stacked}
+		class:bu-edge-fade={stacked}
+		style:--bu-fade-end={stacked && fadeEnd && !typing ? '8px' : '0px'}
+		bind:this={body}
+		bind:clientHeight={room}
 		onscroll={spy}
-		onpointerdowncapture={holdIndex}
-		onfocusin={(event) => {
-			if (event.target instanceof HTMLTextAreaElement) focusedField = event.target;
-		}}
-		onfocusout={(event) => {
-			if (event.target === focusedField) focusedField = undefined;
-		}}
-		{@attach stickyFade({ inside: 6, outside: 6 })}
 	>
-		{#each sections as entry, index (entry.id)}
-			<section
-				id="creation-{entry.id}"
-				class="creation-section"
-				aria-labelledby="creation-{entry.id}-title"
-				hidden={!!focus && entry.id !== focus}
-			>
-				{#if entry.disclosure}
-					<!-- One row: the section's name and a summary of its values; it opens in place. -->
-					<header class="creation-section-head bu-section-head disclosure-head">
-						<h2 id="creation-{entry.id}-title" class="creation-disclosure">
-							<button
-								id="creation-{entry.id}-row"
-								class="bu-action"
-								data-variant="disclosure"
-								type="button"
-								data-trail="creation.disclosure"
-								aria-expanded={entry.disclosure.open}
-								aria-controls="creation-{entry.id}-body"
-								onclick={() => entry.disclosure?.ontoggle(!entry.disclosure.open)}
-								><span class="bu-disclosure-title">{entry.label}</span>{#if entry.value}<span
-										class="bu-disclosure-summary">{entry.value}</span
-									>{/if}<ChevronDown aria-hidden="true" /></button
-							>
-						</h2>
-					</header>
-					<div
-						id="creation-{entry.id}-body"
-						class="creation-section-body"
-						hidden={!entry.disclosure.open}
-					>
-						{#if entry.disclosure.open}{@render section(entry.id)}{/if}
-					</div>
-				{:else}
-					{@const showHeading = index > 0 && !entry.hideHeading}
-					<header
-						class={['creation-section-head', showHeading && 'bu-section-head']}
-						data-current={(showHeading && current === entry.id) || undefined}
-					>
-						<h2
-							id="creation-{entry.id}-title"
-							class={showHeading ? 'bu-section-title' : 'bu-sr'}
-							tabindex="-1"
+		<div
+			class={['creation-fields', { 'creation-page': !stacked, 'bu-edge-fade': !stacked, compact }]}
+			style:--bu-fade-end={fadeEnd && !typing ? '8px' : '0px'}
+			bind:this={fields}
+			onscroll={spy}
+			onpointerdowncapture={holdIndex}
+			onfocusin={(event) => {
+				if (event.target instanceof HTMLTextAreaElement) focusedField = event.target;
+			}}
+			onfocusout={(event) => {
+				if (event.target === focusedField) focusedField = undefined;
+			}}
+			{@attach stickyFade({ inside: 6, outside: 6 })}
+		>
+			{#each sections as entry, index (entry.id)}
+				<section
+					id="creation-{entry.id}"
+					class="creation-section"
+					aria-labelledby="creation-{entry.id}-title"
+					hidden={!!focus && entry.id !== focus}
+				>
+					{#if entry.disclosure}
+						<!-- One row: the section's name and a summary of its values; it opens in place. -->
+						<header class="creation-section-head bu-section-head disclosure-head">
+							<h2 id="creation-{entry.id}-title" class="creation-disclosure">
+								<button
+									id="creation-{entry.id}-row"
+									class="bu-action"
+									data-variant="disclosure"
+									type="button"
+									data-trail="creation.disclosure"
+									aria-expanded={entry.disclosure.open}
+									aria-controls="creation-{entry.id}-body"
+									onclick={() => entry.disclosure?.ontoggle(!entry.disclosure.open)}
+									><span class="bu-disclosure-title">{entry.label}</span>{#if entry.value}<span
+											class="bu-disclosure-summary">{entry.value}</span
+										>{/if}<ChevronDown aria-hidden="true" /></button
+								>
+							</h2>
+						</header>
+						<div
+							id="creation-{entry.id}-body"
+							class="creation-section-body"
+							hidden={!entry.disclosure.open}
 						>
-							{entry.label}
-						</h2>
-						{#if showHeading && entry.value}<span class="creation-section-value">{entry.value}</span
-							>{/if}
-					</header>
-					<div class="creation-section-body">{@render section(entry.id)}</div>
-				{/if}
-			</section>
-		{/each}
+							{#if entry.disclosure.open}{@render section(entry.id)}{/if}
+						</div>
+					{:else}
+						{@const showHeading = index > 0 && !entry.hideHeading}
+						<header
+							class={['creation-section-head', showHeading && 'bu-section-head']}
+							data-current={(showHeading && current === entry.id) || undefined}
+						>
+							<h2
+								id="creation-{entry.id}-title"
+								class={showHeading ? 'bu-section-title' : 'bu-sr'}
+								tabindex="-1"
+							>
+								{entry.label}
+							</h2>
+							{#if showHeading && entry.value}<span class="creation-section-value"
+									>{entry.value}</span
+								>{/if}
+						</header>
+						<div class="creation-section-body">{@render section(entry.id)}</div>
+					{/if}
+				</section>
+			{/each}
+		</div>
+		<div class="receipt" bind:offsetHeight={receipt}>{@render footer?.()}</div>
 	</div>
-	{@render footer?.()}
 {/if}
 
 <style>
+	.creation-body:not(.stacked) {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	.receipt {
+		flex: none;
+	}
+	.stacked .creation-fields {
+		display: contents;
+	}
+	.stacked .receipt {
+		margin: 4px -6px -4px -5px;
+	}
 	/* Keep focused controls clear of the page edges and the end fade. */
 	.creation-page {
 		flex: 1;

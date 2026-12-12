@@ -79,6 +79,8 @@ export const formDrafts: {
 		regeneration?: { id: string; seed: number; activityScope?: string };
 		skeletonRetry?: NonNullable<ReturnType<typeof import('./create.ts').skeletonMoveReview>>;
 		action: string;
+		/** False for the automatic opening suggestion, which typing may still detach. */
+		templatePicked?: boolean;
 		replace: boolean;
 		text: string;
 		dirs?: import('../lib/store/manifest.ts').DirectionName[];

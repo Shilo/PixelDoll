@@ -34,9 +34,17 @@ export const bodyScale = (hero: number, body: number) => paintedScale(hero, body
  *  sheet's top. */
 export function unbornPlacement(
 	g: Layout,
-	scale: number,
+	requestedScale: number,
 	art: { width: number; height: number }
 ): UnbornPlacement {
+	// A reference can outgrow the body after a preset change. Keep the whole image
+	// visible without moving its feet or changing the source sent for generation.
+	const halfWidth = Math.min(g.feet.x - g.stage.l, g.stage.r - g.feet.x) - g.edge;
+	const scale = Math.min(
+		requestedScale,
+		Math.max(0, g.feet.y - g.stage.t - 4) / art.height,
+		Math.max(0, 2 * halfWidth) / art.width
+	);
 	const width = art.width * scale,
 		height = art.height * scale;
 	const stageWidth = Math.max(0, g.stage.r - g.stage.l);

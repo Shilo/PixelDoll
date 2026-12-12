@@ -68,7 +68,8 @@
 						>{/if}
 				{:else}
 					{#if lead}<span class="bu-sr">{lead}</span>{/if}
-					{#each recap as value (value.text)}
+					<!-- User-defined slot names can match another shortcut or scope label. -->
+					{#each recap as value, index (index)}
 						<button
 							class="bu-action"
 							data-variant="value"
@@ -78,7 +79,7 @@
 						>
 					{/each}
 				{/if}
-				{#each scope as part (part)}
+				{#each scope as part, index (index)}
 					<span class="creation-scope">{part}</span>
 				{/each}
 			</p>

@@ -22,7 +22,8 @@
 	// Reserve both arrows together. Deciding from the outer width avoids a loop when they appear.
 	const minimum = $derived(frames ? 56 : 80);
 	const paged = $derived(width > 0 && count * minimum > width);
-	const columns = $derived(Math.max(1, Math.floor((width - (paged ? 64 : 0)) / minimum)));
+	const arrow = 44;
+	const columns = $derived(Math.max(1, Math.floor((width - (paged ? 2 * arrow : 0)) / minimum)));
 	let before = $state(false),
 		after = $state(false);
 	function measure() {
@@ -59,7 +60,13 @@
 	}
 </script>
 
-<div class="choice-row" class:frames bind:clientWidth={width} style:--columns={columns}>
+<div
+	class="choice-row"
+	class:frames
+	bind:clientWidth={width}
+	style:--columns={columns}
+	style:--arrow-width="{arrow}px"
+>
 	{#if paged}
 		<button
 			type="button"
@@ -118,7 +125,7 @@
 		margin-inline: -4px;
 	}
 	.choice-row > button {
-		flex: 0 0 32px;
+		flex: 0 0 var(--arrow-width);
 		padding: 0;
 	}
 	.choices {

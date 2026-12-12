@@ -3148,6 +3148,7 @@
 		},
 		"preview": "試着",
 		"sourcePose": "元のポーズ · {pose}",
+		"finishCost": "他の向きには追加料金がかかる場合があります。",
 		"finish": "{name}を仕上げる",
 		"preserve": "残りの立ち姿を描画し、ワードローブに保存します。",
 		"currentOutfit": "現在のコーディネート",

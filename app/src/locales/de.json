@@ -3234,6 +3234,7 @@
 		},
 		"preview": "Anprobieren",
 		"sourcePose": "Ausgangspose · {pose}",
+		"finishCost": "Weitere Ansichten können extra kosten.",
 		"finish": "{name} fertigstellen",
 		"preserve": "Zeichnet die restlichen Standansichten und speichert den Look dann in der Garderobe.",
 		"currentOutfit": "Aktuelles Outfit",

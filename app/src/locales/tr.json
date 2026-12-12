@@ -3234,6 +3234,7 @@
 		},
 		"preview": "Üzerinde dene",
 		"sourcePose": "Kaynak poz · {pose}",
+		"finishCost": "Diğer görünümler ek ücrete tabi olabilir.",
 		"finish": "{name} görünümünü tamamla",
 		"preserve": "Kalan ayakta duruş görünümlerini çizer, ardından görünümü Gardırop’a kaydeder.",
 		"currentOutfit": "Mevcut kıyafet",

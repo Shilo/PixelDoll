@@ -5059,6 +5059,16 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(sourceBar.getByText('Frame 3 of 4', { exact: true })).toBeVisible();
 	await newState.getByRole('radio', { name: 'Edit this pose', exact: true }).click();
 	const instructions = newState.getByRole('textbox', { name: 'Instructions' });
+	// Invalid instructions fail the local quote check. Clearing them should bring
+	// back the instructions shortcut, not offer to retry an impossible quote.
+	await instructions.fill('x'.repeat(2001));
+	const retryPrice = newState.getByRole('button', { name: 'Try again', exact: true });
+	await expect(retryPrice).toBeVisible();
+	await instructions.clear();
+	await expect(retryPrice).toHaveCount(0);
+	await newState.getByRole('button', { name: 'Generate state', exact: true }).focus();
+	await page.keyboard.press('Enter');
+	await expect(instructions).toBeFocused();
 	// The Riding pose idea fills editable instructions and names the State for mounted riding.
 	const ideas = newState.getByRole('group', { name: 'Pose ideas' });
 	const ridingIdea = ideas.getByRole('button', { name: 'Riding', exact: true });

@@ -12,6 +12,7 @@
 	import SourceFrames from './SourceFrames.svelte';
 	import { checkedSourceFrame, type CreationSection } from './creationPanel.ts';
 	import { currentItemDrawing } from '../settingsDefaults.svelte.ts';
+	import { pendingBodyMoveIds } from '../moveActions.svelte.ts';
 	import PromptField from '../PromptField.svelte';
 	import MotionExample from './MotionExample.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
@@ -122,7 +123,6 @@
 		openNewMove,
 		openProject,
 		bodyMoveQueued,
-		pendingMoves,
 		queueMoves,
 		withKey,
 		withStateHandoff,
@@ -195,11 +195,7 @@
 	const stateIds = $derived(
 		new Set(sourceClips.filter((a) => a.kind === 'state').map((a) => a.key))
 	);
-	const pendingIds = $derived(
-		pendingMoves(projectId)
-			.filter((spec) => !spec.itemsOnly)
-			.map((s) => s.id)
-	);
+	const pendingIds = $derived(pendingBodyMoveIds(projectId));
 	// Default is the standing views themselves: nothing to generate or replace.
 	const options = $derived(
 		promptSuggestionDefaults.move.flatMap(({ action }) =>
@@ -325,7 +321,8 @@
 	let text = $state(draft?.text ?? untrack(() => templateText(action)));
 	// A template opened on its customized prompt counts as picked, as if its pill had been pressed.
 	let templatePicked = $state(
-		!!draft?.action || untrack(() => !!action && text !== moveTemplatePrompt(action))
+		draft?.templatePicked ??
+			(!!draft?.action || untrack(() => !!action && text !== moveTemplatePrompt(action)))
 	);
 	// Advanced includes a qualified template when no pill offers its original motion.
 	const pickerTemplates = $derived(
@@ -1089,6 +1086,7 @@
 			...(draftRegeneration ? { regeneration: draftRegeneration } : {}),
 			...(draftRegeneration && skeletonRetry ? { skeletonRetry } : {}),
 			action,
+			templatePicked,
 			replace: replaceSelected,
 			text,
 			dirs: [...selectedDirs],
@@ -1602,8 +1600,7 @@
 					: preflight.length
 						? 'moveSheet.checkpoint.generateAnyway'
 						: 'moveSheet.checkpoint.generate',
-			// Names the move once one is chosen; a custom prompt is just "move".
-			{ move: replacing || action ? nice(id) : t('moveSheet.submit.move') }
+			{ move: id ? nice(id) : t('moveSheet.submit.move') }
 		)
 	);
 	const totalGens = $derived(

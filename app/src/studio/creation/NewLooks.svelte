@@ -14,6 +14,7 @@
 		itemVariationQuote,
 		startItemVariations,
 		draftCount,
+		previewScope,
 		lookPose,
 		type ItemVariationInput
 	} from '../itemVariations.svelte.ts';
@@ -389,8 +390,12 @@
 		recap={[{ text: slotName, onclick: inspectSlot }]}
 		scope={[
 			...(compact && blocker ? [slotName] : []),
-			...(automaticQuote ? [draftCount(automaticQuote.count)] : []),
-			...(model === 'automatic' ? [] : [choiceLabel('itemStanding', model)])
+			...(quote && !blocker
+				? previewScope(quote)
+				: [
+						...(automaticQuote ? [draftCount(automaticQuote.count)] : []),
+						...(model === 'automatic' ? [] : [choiceLabel('itemStanding', model)])
+					])
 		]}
 		blocker={blocker?.text}
 		caution={form.reference ? t('itemDrafts.referenceSent') : undefined}

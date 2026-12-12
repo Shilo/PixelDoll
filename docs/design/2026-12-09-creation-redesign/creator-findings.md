@@ -6,6 +6,27 @@
 
 ## Live creator review
 
+### Design challenge after `5390a8c38`
+
+Two independent reviews covered the branch, mockups and 28 captures, then exercised all five flows on small screens. The most useful test was whether a choice, name or cost could change while the control responsible was out of sight.
+
+- **Shared layout.** Keep the section links and a pinned action while at least one 96 px choice fits. If warnings leave less room, use the existing full-height phone panel. If even the full panel or a short landscape rail cannot fit them, scroll the receipt with the form. The price stays on the button and the warnings stay beside it. At 320 × 452 with two character fit warnings, this recovered 180 px for the form from 4 px. The tradeoff is losing the stage on that short portrait screen. Rotation and returning section links should keep the focused control visible. Paging arrows now reserve 44 px each, so narrow strips can show fewer choices at once.
+- **Character.** Constrain references to the available stage even when the body grid shrinks. At 390 × 780 an 80 px reference previously reached 14 px above the window after switching to a 32 px body. It now clears the toolbar by 4 px. Custom reveals the first compass row and keyboard navigation continues from Enhance to the optional name and reference.
+- **Item.** Slot and color shortcuts can have the same translated or user-entered label. Both must keep their own action. A slot named “Any color” reproduced the crash and now opens alongside the independent color shortcut.
+- **Try on.** The preview plan determines the purchased direction. Turning the stage is free inspection. Show the actual direction, count, chosen model and potential finishing charge when buying previews, including through Connect.
+- **Move.** Preserve the distinction between an untouched opening suggestion and an explicitly selected template across Back and reopen. Show the resolved name on Generate. A second editable name would add another source of identity for templates and replacements, so the prompt remains the source for custom motions.
+- **State.** Reserve queued move names before suggesting a pose name. Offer a failed quote retry only while the edit can be priced. Clearing instructions should lead back to the field. On narrow panels give the free and paid labels the tile width.
+
+Local Chromium captures, stored with the other ignored design evidence, show the tradeoffs.
+
+| Check | Earlier | Verified result |
+| --- | --- | --- |
+| Two fit warnings, 320 × 452 | [Clipped action](../screenshots/creator-review/character-before.png) | [Full action and editable frame size](../screenshots/creator-review/character-after.png) |
+| German move, 568 × 320 | [51 px form in dark mode](../screenshots/creator-review/move-before.png) | [216 px source picker](../screenshots/creator-review/move-source.png) and [receipt at the end](../screenshots/creator-review/move-price.png) in light mode |
+| German try on, rotated to 780 × 390 | [Slider visible but Describe active](../screenshots/creator-review/try-on-index-before.png) | [Slider visible and Looks active](../screenshots/creator-review/try-on-index-after.png) |
+
+At 320 × 568, Tab reached [Character name](../screenshots/creator-review/character-name.png) from Enhance. The [selected item suggestion](../screenshots/creator-review/item-suggestion.png) cleared the receipt by 14 px. The [German State choices](../screenshots/creator-review/state-choice.png) fit each cost label on one line. These checks used emulated viewport sizes and desktop input. Physical touch, native software keyboards and live paid requests remain unverified.
+
 ### Creator controls after `ab346d2ba`
 
 The [local comparison](../screenshots/creator-controls/index.html) pairs real 390 × 780 Chromium captures for all five screens. The section index and the pinned action now meet the scroll area directly. The last 8 px of scrolling content fade while more remains below. Focus clearance, phone safe areas and 44 px action targets remain. The form gained 26 px on each screen in this comparison.

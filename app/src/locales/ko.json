@@ -3148,6 +3148,7 @@
 		},
 		"preview": "입어 보기",
 		"sourcePose": "원본 자세 · {pose}",
+		"finishCost": "다른 방향에는 추가 비용이 들 수 있습니다.",
 		"finish": "{name} 완성",
 		"preserve": "남은 서 있는 방향을 그린 뒤 옷장에 저장합니다.",
 		"currentOutfit": "현재 코디",

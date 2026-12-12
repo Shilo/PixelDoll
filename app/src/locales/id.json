@@ -3148,6 +3148,7 @@
 		},
 		"preview": "Coba pakai",
 		"sourcePose": "Pose sumber · {pose}",
+		"finishCost": "Tampilan lain mungkin dikenai biaya tambahan.",
 		"finish": "Selesaikan {name}",
 		"preserve": "Menggambar tampilan berdiri yang tersisa, lalu menyimpan tampilan ke Lemari.",
 		"currentOutfit": "Setelan saat ini",

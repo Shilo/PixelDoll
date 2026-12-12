@@ -3234,6 +3234,7 @@
 		},
 		"preview": "Essayer",
 		"sourcePose": "Pose source · {pose}",
+		"finishCost": "Les autres vues peuvent coûter plus cher.",
 		"finish": "Terminer {name}",
 		"preserve": "Dessine les vues debout restantes, puis enregistre le look dans la garde-robe.",
 		"currentOutfit": "Tenue actuelle",

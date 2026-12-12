@@ -316,8 +316,8 @@ Reopen **New try on** for the same character to resume your draft before you rel
    **Item name** follows the description unless you type your own. A batch numbers its individual looks.
 2. Scroll to **Looks** or select its section link. Use the slider to choose how many previews to make.
    A 64 × 64 character starts with 16 looks for about 10 gens without a reference.
-3. Review your selections at the bottom and check the estimate on **Create looks**. This buys the previews.
-   Finishing a favorite can cost extra.
+3. Check the direction beside **Create looks** and the estimate on the button. All previews use that standing
+   direction, even if you turn the character on the stage. Finishing a favorite in other directions can cost extra.
 
 The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
 or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.
@@ -419,7 +419,8 @@ generated frame. Redraw keeps the saved source views unless you select another s
 
 For a newly generated State with no joint measurements, select it under **Start from** in New move. Choose **Check joint fitting cost**, then **Measure joints** if you want to proceed. Check the marks on each view before choosing **Save joints**. This is a separate charge from generating the Move. Saving joints doesn't change the State's artwork or fit equipment.
 
-**Generate move** buys only the character's motion. In **Review move**, play or step through the new frames and check
+Check the move name and estimate on **Generate**. For a custom motion, the name follows your description.
+This purchase covers only the character's motion. In **Review move**, play or step through the new frames and check
 each direction. Choose **Save move** or **Replace move** when it looks right. If any items can be animated, the optional
 item picker opens with nothing selected. Each item has its own estimate, and the total updates as you select items.
 Click **Animate** with the selected count to request those frames, or **Done** to finish without spending more.
