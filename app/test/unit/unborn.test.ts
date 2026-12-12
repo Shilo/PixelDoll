@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { layout } from '../../src/studio/experience/geometry.ts';
-import { bodyScale, unbornPlacement } from '../../src/studio/creation/unborn.ts';
+import { bodyScale, guideFrame, unbornPlacement } from '../../src/studio/creation/unborn.ts';
 
 const onCharacters = (w: number, h: number) =>
 	layout(w, h, 'creation', 0, true, 'right', true, 0, { characters: true });
@@ -22,6 +22,21 @@ test('a reference image keeps its own size at the body’s scale', () => {
 	const fit = unbornPlacement(g, bodyScale(150, 64), { width: 32, height: 64 });
 	expect(fit.width * 2).toBeCloseTo(fit.height);
 	expect(fit.top + fit.height).toBeCloseTo(g.feet.y);
+});
+
+test('the measured frame can approach the toolbar but never cross it or the controls below', () => {
+	const phone = onCharacters(390, 780);
+	const fit = unbornPlacement(phone, bodyScale(100, 64), { width: 64, height: 64 });
+	const box = guideFrame(phone, fit, 64, 124)!;
+	expect(fit.top + box.top).toBeCloseTo(phone.headerBottom + 5);
+	expect(box.size).toBeCloseTo(124 * fit.scale);
+	expect(fit.top + box.top + box.size).toBeLessThan(phone.sheetTop);
+	expect(guideFrame(phone, fit, 64, 128)).toBeUndefined();
+
+	// At this scale the small body's auto frame fits the stage but reaches into the nameplate.
+	const desktop = onCharacters(1440, 900);
+	const small = unbornPlacement(desktop, bodyScale(400, 32), { width: 32, height: 32 });
+	expect(guideFrame(desktop, small, 32, 48)).toBeUndefined();
 });
 
 test('on a sheet layout the facing ring stays above the sheet’s top edge', () => {

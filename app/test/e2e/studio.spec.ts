@@ -477,7 +477,10 @@ test('Audio settings start after a gesture and preserve independent levels and m
 	await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const creator = page.getByRole('region', { name: 'New character', exact: true });
-	const draftName = creator.getByRole('textbox', { name: 'Name', exact: true });
+	const draftName = creator.getByRole('textbox', {
+		name: 'Character name (optional)',
+		exact: true
+	});
 	await draftName.fill('Audio draft');
 	// New character is a screen: its header is the top bar, with the same audio shortcut.
 	await expect(shortcut).toHaveAccessibleName('Audio settings');
@@ -4103,10 +4106,7 @@ test('studio demo: base colors, Create size and direction pricing, stripped dev 
 		await page.getByRole('radio', { name: 'Top-down 8', exact: true }).getAttribute('aria-checked'),
 		'true'
 	);
-	assert.equal(
-		await page.getByRole('spinbutton', { name: 'Body size', exact: true }).inputValue(),
-		'64'
-	);
+	await expect(page.getByRole('radio', { name: '64', exact: true })).toBeChecked();
 	await page.getByRole('radio', { name: 'Top-down 4', exact: true }).click();
 	assert.equal(await cost(), eight); // creation draws every view once and animates none: directions do not change its price
 	await page.getByRole('radio', { name: '96', exact: true }).click();
@@ -4156,7 +4156,9 @@ test('studio demo: New character keeps Create in view on every window size while
 	await expect(
 		page.locator('.experience-header').getByRole('heading', { name: 'New character', level: 1 })
 	).toBeVisible();
-	await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+	await expect(
+		creator.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+	).toBeVisible();
 	for (const [width, height] of [
 		[1920, 1080],
 		[1440, 900]
@@ -4206,7 +4208,7 @@ test('studio demo: Create without a key opens Connect, Escape restores focus and
 	const creator = page.getByRole('region', { name: 'New character', exact: true });
 	// With a fine pointer New character opens ready to type its description (checked before fill() moves focus).
 	await expect(creator.getByRole('textbox', { name: 'Details', exact: true })).toBeFocused();
-	await creator.getByLabel('Name', { exact: true }).fill('Elf archer');
+	await creator.getByLabel('Character name (optional)', { exact: true }).fill('Elf archer');
 	await creator
 		.getByRole('textbox', { name: 'Details', exact: true })
 		.fill('a cheerful elf archer');
@@ -4223,7 +4225,9 @@ test('studio demo: Create without a key opens Connect, Escape restores focus and
 	await page.keyboard.press('Escape');
 	await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 	// Canceling Connect returns to New character with its input; leaving that returns focus to what opened it.
-	await expect(creator.getByLabel('Name', { exact: true })).toHaveValue('Elf archer');
+	await expect(creator.getByLabel('Character name (optional)', { exact: true })).toHaveValue(
+		'Elf archer'
+	);
 	await page
 		.locator('.experience-header')
 		.getByRole('button', { name: /^Back to / })
@@ -5531,7 +5535,7 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	await expect(item.getByRole('button', { name: /^Make/ })).toContainText(/~\d+(?:\.\d+)? gens/);
 	await expect(
 		item.getByText(
-			'Consistency checks run automatically. If issues are detected, you choose whether to keep the item or request a paid retry. No quality retries or repairs run without your request.',
+			'If automatic checks flag issues, you can keep the item. Paid retries and repairs require your approval.',
 			{ exact: true }
 		)
 	).toBeVisible();
@@ -5570,7 +5574,9 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	await broad.click();
 	await character.getByRole('radio', { name: 'Top-down 8', exact: true }).click();
 	await character.getByRole('radio', { name: '96', exact: true }).click();
-	await character.getByRole('textbox', { name: 'Name', exact: true }).fill('Archer draft');
+	await character
+		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+		.fill('Archer draft');
 	await character.getByRole('button', { name: 'Create character', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toBeVisible();
 	// Back from Connect returns to New character, which keeps every choice.
@@ -5582,9 +5588,9 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	await expect(broad).toBeChecked();
 	await expect(character.getByRole('radio', { name: 'Top-down 8', exact: true })).toBeChecked();
 	await expect(character.getByRole('radio', { name: '96', exact: true })).toBeChecked();
-	await expect(character.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
-		'Archer draft'
-	);
+	await expect(
+		character.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+	).toHaveValue('Archer draft');
 	// Leaving keeps the draft without asking; closing Connect already dropped its pending creation.
 	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(character).toHaveCount(0);
@@ -5666,7 +5672,9 @@ test('closing Connect before its code loads still discards the pending action', 
 	await character
 		.getByRole('textbox', { name: 'Details', exact: true })
 		.fill('a cheerful elf archer');
-	await character.getByRole('textbox', { name: 'Name', exact: true }).fill('Archer draft');
+	await character
+		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+		.fill('Archer draft');
 	await character.getByRole('button', { name: 'Create character', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect.poll(() => connectFetches).toBeGreaterThan(0);
@@ -7276,7 +7284,9 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const sheet = page.getByRole('region', { name: 'New character', exact: true });
 	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
-	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Recovery fixture');
+	await sheet
+		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+		.fill('Recovery fixture');
 	await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
 	await page.evaluate(() => {
 		const add = IDBObjectStore.prototype.add;
@@ -11183,7 +11193,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const createLooks = form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true });
 		await expect(createLooks).toBeInViewport();
 		if (rememberedCount === '16') {
-			await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).toBeHidden();
+			await expect(
+				form.getByRole('textbox', { name: 'Item name (optional)', exact: true })
+			).toBeVisible();
 			await quantity.press('End');
 			await expect(tierNotice).toBeHidden();
 			await quantity.press('Home');
@@ -12287,9 +12299,19 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		.getByRole('radiogroup', { name: 'Where does it go?', exact: true })
 		.getByRole('radio', { name: 'Legs', exact: true })
 		.click();
-	await form.getByRole('link', { name: 'Advanced', exact: true }).click();
-	await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(name);
+	const itemName = form.getByRole('textbox', { name: 'Item name (optional)', exact: true });
+	await itemName.fill(name);
 	await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill('blue jeans');
+	const importItems = page
+		.locator('.experience-header')
+		.getByRole('button', { name: 'Import items', exact: true });
+	await importItems.click();
+	await page
+		.getByRole('dialog', { name: 'Import items', exact: true })
+		.getByRole('button', { name: 'Back to New try on', exact: true })
+		.click();
+	await expect(importItems).toBeFocused();
+	await expect(itemName).toHaveValue(name);
 	await form.getByRole('slider', { name: 'How many looks?', exact: true }).press('Home');
 	await form.locator('input[type="file"]').setInputFiles({
 		name: 'jeans.png',
@@ -13579,7 +13601,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await newItem(page, 'Main hand');
 	const newSheet = creationPanel(page, 'New item');
 	await newSheet.getByRole('textbox', { name: 'What is it?', exact: true }).fill('a steel sword');
-	await expect(newSheet).toContainText('Make the standing design first');
+	await expect(newSheet).toContainText('Generate this item for each move separately in Details.');
 	await newSheet.getByRole('button', { name: /^Advanced/ }).click();
 	await newSheet.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	const peek = page.getByRole('dialog', { name: 'API calls', exact: true });

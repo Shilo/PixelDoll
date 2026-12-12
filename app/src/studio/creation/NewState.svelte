@@ -1,11 +1,12 @@
 <script lang="ts">
-	// New state, a creation screen: Pose (name, source move or state, frame) and Change (keep the pose free, or edit it
+	// New state, a creation screen: Pose (source move or state, frame) and Change (name, keep the pose free, or edit it
 	// with PixelLab). The stage shows the chosen frame through the presentation override (experience.frozen), which the
 	// source bar and the Pose section share. The input stays in formDrafts.state when the screen is left (Back, Escape,
 	// browser Back, Connect) and comes back when it opens again for the same character.
 	import { untrack } from 'svelte';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import CreationPanel from './CreationPanel.svelte';
+	import CreationName from './CreationName.svelte';
 	import PaidAction from './PaidAction.svelte';
 	import { checkedSourceFrame, type CreationSection } from './creationPanel.ts';
 	import ReportButton from '../ReportButton.svelte';
@@ -27,15 +28,15 @@
 	import { choiceLabel, MODEL_NAMES, type OptionPrice } from '../modelPickers.ts';
 	import { displayDirectionList } from '../displayDirectionProblem.ts';
 	import { displayMove } from '../displayMove.ts';
-	import { Copy, Import, WandSparkles } from '../icons.ts';
+	import { Copy, WandSparkles } from '../icons.ts';
 	import {
 		captureState,
 		captureStateBlocked,
-		stateCaptureId,
 		stateCaptureNameIssue,
 		stateCaptureSource,
 		stateId,
-		stateSourceClips
+		stateSourceClips,
+		suggestedStateName
 	} from '../moveActions.svelte.ts';
 	import ReferenceField from '../ReferenceField.svelte';
 	import { bodyClipThumbnail } from '../moveThumbnails.ts';
@@ -82,7 +83,6 @@
 
 	const project = $derived(doc.id === projectId ? store.project : null);
 	const manifest = $derived(project?.manifest);
-	const clipIds = $derived(manifest?.rig.animations.map(({ id }) => id) ?? []);
 	const clips = $derived(stateSourceClips(manifest));
 	// Standing first, then moves and states, like New move's source picker.
 	const sourceTiles = $derived(
@@ -93,15 +93,15 @@
 		)
 	);
 	const body = $derived(manifest?.items.find(({ id }) => id === manifest.rig.baseItem)?.layers[0]);
-	const clipName = (id: string) => displayMove(id, clipIds);
+	const clipName = (id: string) => displayMove(id, manifest?.rig.animations);
 	const lastFrame = (id: string) =>
 		Math.max(0, (manifest?.rig.animations.find((clip) => clip.id === id)?.frames.length ?? 1) - 1);
 
 	// Moves awaiting review and States still generating keep their names.
-	const reservedNames = () => [
+	const reservedNames = $derived([
 		...Object.keys(store.moveReviews),
 		...stateAttempts({ stateGenerations: store.stateAttempts }).map(({ id }) => id)
-	];
+	]);
 	function initialSource(): StateSourceFrame {
 		const sources = stateSourceClips(store.project?.manifest);
 		const has = (id: string) => sources.some((clip) => clip.id === id);
@@ -116,21 +116,6 @@
 		const clip = has(DEFAULT_MOVE) ? DEFAULT_MOVE : (sources[0]?.id ?? DEFAULT_MOVE);
 		return { clip, frame: lastFrame(clip) };
 	}
-	function suggestedName(sourceId: string, chosen = '') {
-		const current = store.project?.manifest;
-		const root =
-			chosen ||
-			(stateCaptureId(sourceId === DEFAULT_MOVE ? 'standing' : moveLabel(sourceId)).slice(0, 48) ||
-				'state') + '-pose';
-		let candidate = root;
-		for (
-			let suffix = 2;
-			current && stateCaptureNameIssue(current, candidate, reservedNames());
-			suffix++
-		)
-			candidate = root + '-' + suffix;
-		return moveLabel(candidate);
-	}
 
 	const start = untrack(initialSource);
 	const startDirection = untrack(() => ui.dir);
@@ -142,10 +127,7 @@
 	);
 	const clip = $derived(frozen.clip);
 	const frame = $derived(frozen.frame);
-	const keepsDraft = saved?.source.clip === start.clip;
-	let name = $state(keepsDraft && saved ? saved.name : untrack(() => suggestedName(start.clip)));
-	// A typed name sticks; an untouched suggestion follows the chosen source.
-	let named = $state(keepsDraft && !!saved?.named);
+	let customName = $state(saved?.name ?? '');
 	let editing = $state(saved?.editing ?? false);
 	let description = $state(saved?.description ?? '');
 	// The Riding idea stays pressed through edits, like a move template, until it is pressed again, another pose is
@@ -178,8 +160,7 @@
 		formDrafts.state = draft = {
 			projectId,
 			source: { clip, frame },
-			name,
-			named,
+			name: customName,
 			editing,
 			description,
 			riding: ridingIdea,
@@ -220,6 +201,18 @@
 	const changed = $derived(
 		stale || doc.id !== projectId || (!!pinned && capture?.version !== pinned)
 	);
+	const flashReference = $derived(model === 'pro-flash' && !!reference);
+	// Mounted riding needs the same id in every language. Other ideas name the pose while their prompt is active.
+	const poseName = $derived.by(() => {
+		if (!editing || flashReference) return;
+		if (ridingIdea) return RIDING_STATE;
+		const idea = promptSuggestions('state.pose').find(
+			({ action, prompt }) => !action && prompt.trim() === description.trim()
+		);
+		return idea?.title ?? description.trim().split(/[.,;!?\n]/, 1)[0];
+	});
+	const suggestedName = $derived(suggestedStateName(manifest, clip, reservedNames, poseName));
+	const name = $derived(customName.trim() || suggestedName);
 	const id = $derived(stateId(name));
 	// PixelLab has no enhancer for edit instructions. The animation enhancer is the one that reads images: it grounds the
 	// text in the source frame and, with a reference, describes the change from the source pose toward it.
@@ -234,11 +227,8 @@
 		return image ? { kind: 'pose', first: image, last: reference?.base64 } : null;
 	});
 	const enhanceScope = `state-enhance:${projectId}:${crypto.randomUUID()}`;
-	const nameIssue = $derived(
-		project && stateCaptureNameIssue(project.manifest, id, reservedNames())
-	);
+	const nameIssue = $derived(project && stateCaptureNameIssue(project.manifest, id, reservedNames));
 	const connected = $derived(!!app.key && !app.keyRejected);
-	const flashReference = $derived(model === 'pro-flash' && !!reference);
 	const ridingGuideAvailable = $derived(
 		!!(ridingIdea && !reference && manifest && views && canGuideRidingState(manifest.rig, source))
 	);
@@ -290,21 +280,11 @@
 		pinned = stateCaptureSource(project.manifest, next)?.version;
 		stale = false;
 		failure = '';
-		if (!named) name = autoName(next);
 	}
 	function chooseFrame(next: number) {
 		if (busy || !experience.frozen) return;
 		experience.frozen.frame = next;
 		failure = '';
-	}
-	// An untyped name follows the pressed idea: Riding keeps the id mounted riding looks for in every language; other
-	// ideas use their title, and the source's default name returns once none applies.
-	function autoName(sourceId: string) {
-		if (ridingIdea) return suggestedName(sourceId, RIDING_STATE);
-		const idea = promptSuggestions('state.pose').find(
-			({ action, prompt }) => !action && prompt.trim() === description.trim()
-		);
-		return suggestedName(sourceId, idea ? stateCaptureId(idea.title).slice(0, 48) : '');
 	}
 	function pickIdea(idea: PromptSuggestion) {
 		if (busy) return;
@@ -314,12 +294,10 @@
 			description = idea.prompt;
 			ridingIdea = idea.action === RIDING_STATE;
 		}
-		if (!named) name = autoName(clip);
 	}
 	function describe(text: string) {
 		description = text;
 		if (!text.trim()) ridingIdea = false;
-		if (!named) name = autoName(clip);
 	}
 	// Reads the saved character again (paid quotes read storage), keeping the input.
 	function reloadSource() {
@@ -571,7 +549,7 @@
 			id: 'change',
 			label: t('creation.change'),
 			value: t(editing ? 'creation.editValue' : 'creation.keepValue'),
-			changed: editing || named
+			changed: editing || !!customName.trim()
 		}
 	]);
 	function poseValue() {
@@ -601,6 +579,14 @@
 
 <CreationPanel
 	oninspect={() => void panel?.jump('pose', checkedFrame())}
+	importShortcut={() =>
+		isDemo()
+			? undefined
+			: {
+					label: t('moveImport.importStates'),
+					disabled: !!busy,
+					open: () => openImport('states')
+				}}
 	bind:this={panel}
 	{sections}
 	{section}
@@ -671,29 +657,6 @@
 			{/each}
 		</div>
 		{#if !editing}<p class="muted small">{t('stateCapture.noCredits')}</p>{/if}
-		<div class="field">
-			<label class="label" for="{formId}-name">{t('stateCapture.name')}</label>
-			<input
-				id="{formId}-name"
-				class="bu-input input"
-				type="text"
-				bind:value={name}
-				disabled={!!busy}
-				maxlength="64"
-				aria-invalid={!!nameIssue}
-				oninput={() => {
-					named = true;
-					failure = '';
-				}}
-			/>
-			{#if nameIssue}
-				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
-					{t(nameIssue)}
-				</p>
-			{:else if name.trim() !== moveLabel(id)}
-				<p class="muted small">{t('stateCapture.savedAs', { name: moveLabel(id) })}</p>
-			{/if}
-		</div>
 		{#if editing}
 			<p class="muted small">{t('stateCapture.changeHint')}</p>
 			{#if !flashReference}
@@ -729,6 +692,27 @@
 					/>
 				</div>
 			{/if}
+		{/if}
+		<div class="field">
+			<CreationName
+				id="{formId}-name"
+				label={t('stateCapture.name')}
+				bind:value={customName}
+				placeholder={suggestedName}
+				disabled={!!busy}
+				maxlength={64}
+				aria-invalid={!!nameIssue}
+				oninput={() => (failure = '')}
+			/>
+			{#if nameIssue}
+				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+					{t(nameIssue)}
+				</p>
+			{:else if name !== moveLabel(id)}
+				<p class="muted small">{t('stateCapture.savedAs', { name: moveLabel(id) })}</p>
+			{/if}
+		</div>
+		{#if editing}
 			<ReferenceField
 				bind:value={reference}
 				bind:loading={referenceLoading}
@@ -800,19 +784,6 @@
 					</div>
 				</div>
 			{/if}
-		{/if}
-		{#if !isDemo()}
-			<!-- Keep importing separate from the pose choice. -->
-			<button
-				class="bu-action import-link"
-				data-variant="quiet"
-				type="button"
-				aria-haspopup="dialog"
-				data-trail="newState.import"
-				disabled={!!busy}
-				onclick={() => openImport('states')}
-				><Import size={16} />{t('moveImport.importStates')}</button
-			>
 		{/if}
 	{/if}
 {/snippet}
@@ -915,11 +886,5 @@
 	}
 	.source-changed p {
 		margin: 0;
-	}
-	.import-link {
-		justify-self: start;
-		gap: 6px;
-		min-height: 44px;
-		padding-inline: 4px;
 	}
 </style>

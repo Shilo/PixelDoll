@@ -49,3 +49,13 @@
 		{@render contents()}
 	{/if}
 </svelte:element>
+
+<style>
+	/* Creation's scroller and pinned action provide their own focus insets. Keep the
+	   safe area outside them on both the rail and the sheet. */
+	.stage-sidebar.creation-rail {
+		gap: 0;
+		padding-bottom: max(4px, env(safe-area-inset-bottom));
+		--panel-bottom: 4px;
+	}
+</style>

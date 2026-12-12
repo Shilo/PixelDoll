@@ -6,6 +6,31 @@
 
 ## Live creator review
 
+### Creator controls after `ab346d2ba`
+
+The [local comparison](../screenshots/creator-controls/index.html) pairs real 390 × 780 Chromium captures for all five screens. The section index and the pinned action now meet the scroll area directly. The last 8 px of scrolling content fade while more remains below. Focus clearance, phone safe areas and 44 px action targets remain. The form gained 26 px on each screen in this comparison.
+
+| Editable height | Character | Item | Try on | Move | State |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before | 314 | 342 | 357 | 294 | 357 |
+| After | 340 | 368 | 383 | 320 | 383 |
+
+With the entire form visible, section links still select and focus a destination. On New state, **Keep or edit** highlights the heading. **Pose** returns to the selected source. In New item and New try on, **Describe** focuses the prompt label so the keyboard stays closed until requested. There is no extra blank scrolling space. On narrow screens More can take Full screen and Audio settings to keep the creator title and Import available.
+
+**Custom** now sits with the direction and size presets. The six direction choices wrap to two rows on a phone. This costs a little vertical room but exposes every choice without a horizontal scroll. The camera changes the guide's proportions while direction and angle choose its facing. The feet stay planted as the selected pixel grid changes. The frame needs 4 px clearance from the toolbar and any controls below. In the 390 × 780 check with a 64 px body, a manual 124 px frame fit with 5 px above it. A 125 px frame no longer fit.
+
+#### Why these five body sizes
+
+Use **32, 48, 64, 96 and 128 px** with **64 px** as the default. The numbers describe the requested body canvas. Tile dimensions, painted height and animation frame size are separate. [Barely Games](https://barely-games.itch.io/2d-pixel-quest-vol12-the-npcs) uses approximately 32 px characters on 16 px tiles. [Fantasy Village & Dungeon](https://tattuattor.itch.io/fantasy-village-dungeon) uses roughly 48 px characters in 68 px frames on a 32 px grid. [Benchmoth](https://benchmoth.itch.io/free-pixel-art-characters-cc0) publishes eight-direction characters at both 32 and 64 px. These examples show useful scales. They cannot establish a market ranking or a preference for ever-larger sprites.
+
+PixelDoll's [32 px creation check](../../testing/character-creator-live-verification-2026-10-23.md) exercised one facing. The [standing-item tests](../../research/2026-12-04-pro-flash-sizes/README.md) found 33 of 36 checks passed at its 48 px automatic frame. Small accessories leave little margin for error. The 64 px default gives more detail while keeping the automatic frame at 80 px. Larger frames can cost more to dress. The two larger presets keep higher-detail work accessible within every model's size limit. Use **Custom** for 80, 112 and supported sizes above 128. See [model limits and automatic frame calculation](../../../app/src/studio/characterConfig.ts).
+
+#### Names and imports
+
+The empty name field previews the name used by the creation request. A typed override stays through prompt changes. Clearing it restores the live suggestion. The same field appears by the prompt for characters, items, preview batches and states. State suggestions avoid existing and pending names. Move creation already uses its template or description, with the result on the action. Fixed redraws retain their existing identity. Try on's **Import items** opens the item ZIP workflow for the selected slot. It does not create preview candidates.
+
+Checked default flows in dark and light Chromium windows at 390 × 780, 320 × 568 and 1366 × 900 across the review. Compared canvas pixels through camera round trips and five presets plus Custom. Verified keyboard focus, import cancellation, and successful ZIP import followed by Back and Forward. The test suite uses offline fixtures. On-screen phone keyboards, real touch input, and new paid generations were outside this review.
+
 ### Compact creators after `6542c389b`
 
 **New try on** is the entry point for making preview variations. Its tile reads **New** when the translated name would overflow. The full accessible name stays in place. **Looks** still names the results, so the count and **Create looks** describe what the price buys.

@@ -28,9 +28,10 @@
 	import { busySlots, doc, leaveCreation, store, toast } from '../state.svelte.ts';
 	import { isSubmitShortcut } from '../submitShortcut.ts';
 	import CreationPanel from './CreationPanel.svelte';
+	import CreationName from './CreationName.svelte';
 	import type { CreationSection } from './creationPanel.ts';
 	import ItemSlotChoices from './ItemSlotChoices.svelte';
-	import { setupItemStage } from './itemStage.svelte.ts';
+	import { itemImportShortcut, setupItemStage } from './itemStage.svelte.ts';
 	import PaidAction from './PaidAction.svelte';
 
 	let { compact }: { compact: boolean } = $props();
@@ -167,7 +168,7 @@
 			id: 'advanced',
 			label: t('common.advanced'),
 			value: choiceLabel('itemStanding', model),
-			changed: !!form.model || !!form.name.trim(),
+			changed: !!form.model,
 			disclosure: { open: form.advanced, ontoggle: (open) => (form.advanced = open) }
 		}
 	]);
@@ -261,6 +262,7 @@
 	{compact}
 	footer={receipt}
 	oninspect={inspectSlot}
+	importShortcut={() => itemImportShortcut(slot, preparing)}
 />
 
 {#snippet section(id: string)}
@@ -279,7 +281,9 @@
 		{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
 	{:else if id === 'describe'}
 		<div class="field">
-			<label class="label" for={promptId}>{t('itemDrafts.what')}</label>
+			<label class="label bu-focus" tabindex="-1" data-reveal-focus for={promptId}
+				>{t('itemDrafts.what')}</label
+			>
 			<PromptField
 				id={promptId}
 				value={form.prompt}
@@ -300,6 +304,12 @@
 				keyshortcuts="Control+Enter Meta+Enter"
 			/>
 		</div>
+		<CreationName
+			label={t('itemDrafts.itemName')}
+			bind:value={form.name}
+			placeholder={suggestedName}
+			disabled={form.creating}
+		/>
 		{#if automaticSingle}
 			<div id={createId + '-reference'} tabindex="-1">
 				<ReferenceField
@@ -371,15 +381,6 @@
 				onpick={(next) => (form.model = next)}
 			/>
 		</div>
-		<label class="field">
-			<span class="label">{t('itemDrafts.itemName')}</span>
-			<input
-				class="bu-input input"
-				bind:value={form.name}
-				placeholder={suggestedName}
-				disabled={form.creating}
-			/>
-		</label>
 	{/if}
 {/snippet}
 

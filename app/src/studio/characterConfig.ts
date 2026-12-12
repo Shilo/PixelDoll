@@ -10,7 +10,7 @@ import {
 	type PickedReference
 } from '../lib/image/reference.ts';
 
-export const BODY_SIZES = [48, 64, 96, 128] as const;
+export const BODY_SIZES = [32, 48, 64, 96, 128] as const;
 export const CREATE_STEPS: { id: string; label: Message }[] = [
 	{ id: 'draw', label: message('create.steps.draw') },
 	{ id: 'save', label: message('create.steps.save') }

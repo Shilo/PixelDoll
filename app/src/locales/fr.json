@@ -2864,7 +2864,7 @@
 				"high": "Forte plongée",
 				"side": "Profil"
 			},
-			"directionsHelp": "Choisissez les vues à conserver et à animer. V3 crée d’abord les huit vues d’origine. Un bouton miroir reprend la vue opposée sur l’axe horizontal. S’il est bleu, la vue est en miroir et les mains y sont inversées : une épée en main principale apparaît dans la main gauche. Le préréglage « 8 vues distinctes » garde les objets dans la même main. Pour rétablir le visuel d’origine d’une vue, désactivez son bouton miroir. Pour garder une seule direction, choisissez « Défilement horizontal · 2 » et désactivez la direction ouest.",
+			"directionsHelp": "Choisissez les vues à conserver et à animer. V3 dessine d’abord les huit vues. Choisissez « Personnalisé » pour modifier les directions une par une. Le bouton miroir à côté d’une direction inverse la vue de l’autre côté et intervertit les mains. Désactivez le miroir pour utiliser le dessin d’origine. Avec « 8 vues distinctes », les objets restent dans la même main. Pour une seule direction, choisissez « Défilement horizontal · 2 », puis « Personnalisé » et désactivez la direction ouest.",
 			"directionPresets": "Préréglages de directions",
 			"facingAngle": {
 				"help": "Le modèle IA des options avancées dessine toujours le personnage. Le léger pivot utilise PixMiniMax et vise 22,5°. L’angle exact peut varier.",
@@ -3278,7 +3278,7 @@
 		"copyDemo": "Copier le corps de la démo",
 		"feature": "Génération d’équipement",
 		"poseIssues": "Certaines articulations mesurées semblent inhabituelles. L’objet les suivra, vérifiez donc ces images une fois créé :",
-		"standingFirst": "Créez d’abord l’objet en pose debout. Si le résultat vous convient, générez ensuite ses images une animation à la fois depuis ses détails.",
+		"standingFirst": "Dans Détails, générez cet objet séparément pour chaque animation.",
 		"where": "Où se porte-t-il ?",
 		"notShown": "Cet emplacement n’est pas encore visible dans la Garde-robe. Il s’affiche dès que vous y créez un objet.",
 		"rightHand": "Tenu dans la main droite du personnage.",
@@ -3293,9 +3293,9 @@
 		"ideas": "Idées",
 		"colorHint": "Indication de couleur",
 		"anyColor": "Sans préférence",
-		"checksNote": "Les contrôles de cohérence sont automatiques. En cas de problème, vous choisissez de garder l’objet ou de demander une nouvelle tentative payante. Aucune relance ni réparation liée à la qualité ne démarre sans votre demande.",
-		"plan": "Appels PixelLab : {calls} · images : {cells} · {route}. Chaque lot prévu s’exécute une seule fois. Si un contrôle échoue, le résultat attend votre vérification.",
-		"planCanvas": "Appels PixelLab : {calls} · images : {cells} · {route} · zone de {cell} px pour éviter toute coupure des armes longues. Chaque lot prévu s’exécute une seule fois. Si un contrôle échoue, le résultat attend votre vérification.",
+		"checksNote": "Si les contrôles automatiques signalent un problème, vous pouvez garder l’objet. Les nouvelles tentatives et réparations payantes nécessitent votre accord.",
+		"plan": "{calls} appels à PixelLab · {cells} images · {route}.",
+		"planCanvas": "{calls} appels à PixelLab · {cells} images · {route} · zone de dessin de {cell} px.",
 		"swatches": {
 			"crimson": "cramoisi",
 			"ember": "braise",

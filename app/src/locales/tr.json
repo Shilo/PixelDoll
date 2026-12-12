@@ -2864,7 +2864,7 @@
 				"high": "Dik üstten",
 				"side": "Yandan"
 			},
-			"directionsHelp": "Tutulacak ve canlandırılacak görünümleri seçin. V3 önce sekiz özgün görünümün tümünü oluşturur. Yönün yanındaki aynalama düğmesi, yatayda karşısındaki görünümü aynalar. Mavi düğme aynalanmış görünümü belirtir; burada eller yer değiştirir (Ana el kılıcı sol elde görünür). 8 özgün yön ile oluşturulan karakterlerde eller değişmez. Aynalamayı kapatırsanız görünümün özgün çizimi kullanılır. Tek yön için Yandan 2 yön seçeneğini seçin ve B yönünü kapatın.",
+			"directionsHelp": "Tutulacak ve canlandırılacak görünümleri seçin. V3 önce sekiz görünümün tümünü çizer. Yönleri tek tek değiştirmek için Özel seçeneğini kullanın. Yönün yanındaki aynalama düğmesi karşı taraftaki görünümü ters çevirir ve ellerin yerini değiştirir. Özgün çizimi kullanmak için aynalamayı kapatın. 8 özgün yön seçeneğinde nesneler aynı elde kalır. Tek yön için sırasıyla Yandan 2 yön ve Özel seçeneklerini seçip B yönünü kapatın.",
 			"directionPresets": "Hazır yön ayarları",
 			"facingAngle": {
 				"help": "Karakteri Gelişmiş ayarlarındaki yapay zekâ modeli çizer. Hafif dönüşte PixMiniMax 22,5° hedefler. Gerçek açı değişebilir.",
@@ -3278,7 +3278,7 @@
 		"copyDemo": "Demo gövdesini kopyalayın",
 		"feature": "Ekipman üretimi",
 		"poseIssues": "Ölçülen bazı eklemler alışılmadık görünüyor. Eşya bunları izleyecek, bu yüzden oluşturulduktan sonra bu kareleri kontrol edin:",
-		"standingFirst": "Önce ayakta duruş tasarımını üretin. Sonucu beğendiğinizde eşya ayrıntılarından her animasyon için ayrı kare üretebilirsiniz.",
+		"standingFirst": "Ayrıntılar bölümünde bu eşyayı her animasyon için ayrı ayrı üretin.",
 		"where": "Nereye takılır?",
 		"notShown": "Henüz Gardırop bölümünde gösterilmiyor. Bir eşya üretirseniz görünür.",
 		"rightHand": "Karakter sağ elinde tutar.",
@@ -3293,9 +3293,9 @@
 		"ideas": "Fikirler",
 		"colorHint": "Renk ipucu",
 		"anyColor": "Fark etmez",
-		"checksNote": "Tutarlılık kontrolleri otomatik çalışır. Sorun bulunursa eşyayı saklamaya veya ücretli yeni bir deneme istemeye siz karar verirsiniz. Siz istemedikçe kalite için yeniden deneme veya onarım yapılmaz.",
-		"plan": "{calls} PixelLab çağrısı · {cells} kare · {route}. Planlanan her parti bir kez çalışır. Başarısız kontroller incelemenizi bekler.",
-		"planCanvas": "{calls} PixelLab çağrısı · {cells} kare · {route} · Uzun silahların kesilmemesi için {cell} px tuval. Planlanan her parti bir kez çalışır. Başarısız kontroller incelemenizi bekler.",
+		"checksNote": "Otomatik kontroller sorun bulsa bile eşyayı saklayabilirsiniz. Ücretli yeniden denemeler ve onarımlar için onayınız gerekir.",
+		"plan": "{calls} PixelLab çağrısı · {cells} kare · {route}.",
+		"planCanvas": "{calls} PixelLab çağrısı · {cells} kare · {route} · {cell} px tuval.",
 		"swatches": {
 			"crimson": "kızıl",
 			"ember": "kor",

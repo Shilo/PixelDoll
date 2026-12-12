@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { unzip } from '../../src/lib/store/zip.ts';
 import { layout } from '../../src/studio/experience/geometry.ts';
 import { openInspect, playbackPicker, selectPlaybackClip } from './immersive-helpers.ts';
+import { customPreset } from './character-presets.ts';
 
 const captures = resolve('test-results/experience');
 const requests = new WeakMap<Page, string[]>();
@@ -190,7 +191,7 @@ for (const theme of ['dark', 'light'] as const)
 			).toBeFocused();
 			if (size === 'phone') {
 				const name = (await creator
-					.getByRole('textbox', { name: 'Name', exact: true })
+					.getByRole('textbox', { name: 'Character name (optional)', exact: true })
 					.boundingBox())!;
 				const width = await page.evaluate(() => innerWidth);
 				expect(name.x, 'Name starts on screen').toBeGreaterThanOrEqual(0);
@@ -467,6 +468,7 @@ test('creator validation stays real; Cancel and Escape restore the native opener
 	await creator
 		.getByRole('textbox', { name: 'Exact prompt', exact: true })
 		.fill('A calm freckled elf in plain clothes');
+	await customPreset(creator, 'Body size presets').click();
 	await creator.getByLabel('Body size', { exact: true }).fill('31');
 	await expect(create).toBeDisabled();
 	await creator.getByLabel('Body size', { exact: true }).fill('64');

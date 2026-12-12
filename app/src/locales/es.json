@@ -2864,7 +2864,7 @@
 				"high": "Cenital alta",
 				"side": "Lateral"
 			},
-			"directionsHelp": "Elige qué vistas conservar y animar. V3 crea primero las ocho vistas originales. Cada botón de reflejo invierte la vista del lado opuesto. Si el botón está en azul, la vista es reflejada y se intercambian las manos (una espada en Mano principal aparece en la izquierda). La opción «8 únicas» conserva cada mano. Desactiva el reflejo para usar la imagen original de esa vista. Para una sola dirección, elige «Lateral: 2» y desactiva O.",
+			"directionsHelp": "Elige qué vistas conservar y animar. V3 dibuja primero las ocho. Elige «Personalizado» para cambiar direcciones individuales. El botón de reflejo junto a una dirección invierte la vista del otro lado e intercambia las manos. Desactiva el reflejo para usar la imagen original. Con «8 únicas», cada mano conserva lo que lleva. Para una sola dirección, elige «Lateral: 2», luego «Personalizado» y desactiva O.",
 			"directionPresets": "Preajustes de dirección",
 			"facingAngle": {
 				"help": "El modelo de IA de Avanzado sigue dibujando el personaje. El giro leve usa PixMiniMax para acercarse a 22,5°. El ángulo exacto puede variar.",
@@ -3278,7 +3278,7 @@
 		"copyDemo": "Copiar el cuerpo de la demo",
 		"feature": "Generación de equipamiento",
 		"poseIssues": "Algunas articulaciones medidas se ven raras. El objeto las seguirá, así que revisa estos fotogramas cuando esté hecho:",
-		"standingFirst": "Crea primero el diseño para la pose de pie. Cuando te guste el resultado, genera los fotogramas del objeto para cada animación desde sus detalles.",
+		"standingFirst": "En Detalles, genera este objeto por separado para cada animación.",
 		"where": "¿Dónde va?",
 		"notShown": "Todavía no se muestra en el Armario. Crear un objeto la muestra.",
 		"rightHand": "Se sostiene en la mano derecha del personaje.",
@@ -3293,9 +3293,9 @@
 		"ideas": "Ideas",
 		"colorHint": "Pista de color",
 		"anyColor": "Cualquiera",
-		"checksNote": "Las comprobaciones de coherencia son automáticas. Si detectan problemas, tú decides si conservas el objeto o solicitas un reintento de pago. No habrá reintentos ni reparaciones por motivos de calidad sin que los solicites.",
-		"plan": "{calls} llamadas a PixelLab · {cells} fotogramas · {route}. Cada lote planificado se ejecuta una vez. Si alguna comprobación falla, el proceso queda pendiente de tu revisión.",
-		"planCanvas": "{calls} llamadas a PixelLab · {cells} fotogramas · {route} · lienzo de {cell} px para que las armas largas no queden recortadas. Cada lote planificado se ejecuta una vez. Si alguna comprobación falla, el proceso queda pendiente de tu revisión.",
+		"checksNote": "Si las comprobaciones automáticas detectan problemas, puedes conservar el objeto. Los reintentos y las reparaciones de pago requieren tu aprobación.",
+		"plan": "{calls} llamadas a PixelLab · {cells} fotogramas · {route}.",
+		"planCanvas": "{calls} llamadas a PixelLab · {cells} fotogramas · {route} · lienzo de {cell} px.",
 		"swatches": {
 			"crimson": "carmesí",
 			"ember": "brasa",

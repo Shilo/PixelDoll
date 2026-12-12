@@ -9,6 +9,7 @@ import {
 	characterReferenceIssue,
 	facingOf,
 	MODEL_IDS,
+	sideFacingAngleOf,
 	type CharacterDraft,
 	type CharacterModel
 } from './characterConfig.ts';
@@ -95,10 +96,14 @@ export function priceText(price: OptionPrice): string {
  * says choosing it fits the draft to the model (the cost estimate does).
  */
 export function characterPrices(
-	d: Pick<CharacterDraft, 'body' | 'selected' | 'mirrors' | 'reference' | 'auto' | 'frame'>,
+	d: Pick<
+		CharacterDraft,
+		'body' | 'selected' | 'mirrors' | 'reference' | 'auto' | 'frame' | 'view' | 'sideFacingAngle'
+	>,
 	clamp = false
 ): Record<CharacterModel, OptionPrice> {
 	const directions = facingOf(d);
+	const sideFacingAngle = sideFacingAngleOf(d);
 	const frame = d.auto && Number.isFinite(d.body) ? autoFrame(d.body!) : d.frame;
 	return Object.fromEntries(
 		MODEL_IDS.map((id): [CharacterModel, OptionPrice] => {
@@ -112,6 +117,7 @@ export function characterPrices(
 			// V3 alone turns a reference into views; the other models draw their own.
 			const { gens, maxGens } = estimate({
 				directions,
+				sideFacingAngle,
 				size: d.body,
 				...(id === 'v3' ? { reference: d.reference } : { model: id })
 			});

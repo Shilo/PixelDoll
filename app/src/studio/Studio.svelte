@@ -350,8 +350,9 @@
 			}
 			return;
 		}
-		if (studio && !viewEntry.studio && viewEntry.sheet) {
-			// A sheet on Characters can lead to Customize after an import or creation. Its entry becomes Customize.
+		if (studio && !viewEntry.studio && viewEntry.sheet && !viewEntry.creation) {
+			// Only a sheet directly on Characters can become Customize. An import over New
+			// character must pop both levels below before Studio pushes its own entry.
 			viewEntry = { studio: true, sheet: false };
 			history.replaceState(historyView(), '');
 		}

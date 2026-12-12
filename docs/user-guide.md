@@ -107,20 +107,28 @@ saved queue submissions can be reconstructed, but earlier attempts and backgroun
 
 In **Characters**, choose **Add character → Create…**. The figure on the stage is a size guide until your drawing is ready.
 Its outline uses the selected Body pixel grid. It faces south for Top-down, southeast for Diagonal 4 and east for
-Side-scroller 2. Compare the edges at 48 and 128 px. The feet stay in place so you can see the difference in detail.
+Side-scroller 2. Camera changes the perspective while Directions determines which way the figure faces.
+Compare the edges at 32 and 128 px. The feet stay in place so you can see the difference in detail.
 Selecting the measurements under it returns to **Directions** when there is room for that shortcut. On a phone, use the section
 buttons at the top of the sheet. The same choices are available by scrolling.
 
+Already have artwork? Use **Import character** in the top bar to choose a file or a PixelLab character.
+The same position offers **Import items** in New item and New try on, **Import moves** in New move and
+**Import states** in New state. On phones, look for the arrow pointing into a tray. Cancel to return to your draft.
+
 1. Choose the directions your game needs. **Top-down 8** is the default. **Top-down 4**, **Diagonal 4**, **Side-scroller 2**
    and **Unique 8** set the camera and views together. Mirroring swaps hands and other asymmetric details. Choose
-   **Unique 8** for eight independent drawings.
-2. In **Describe**, enter **Details** or pick an idea. Add a **Name** for your library and exports. The name stays out of
-   the prompt. You can drop an image on **Reference** or choose **Add image**. V3 starts from a front-facing sprite sized
+   **Unique 8** for eight independent drawings. Choose **Custom** to adjust individual directions and mirrors below
+   the presets. Turning off a source makes its mirrored partner independent.
+2. In **Describe**, enter **Details** or pick an idea. The empty **Character name** field previews the library name
+   from your description. Type your own to override it. Clear the field to follow the prompt again. Your name stays
+   out of the prompt. Drop an image on **Reference** or choose **Add image**. V3 starts from a front-facing sprite sized
    for the Frame. Pro draws from a sketch or design. Pro Flash uses artwork as a style guide sized for the Body.
    Oversized images are downscaled proportionally with a notice. A reference lets you use just the default body line.
    An empty prompt still needs text.
 3. Check **Game view** before spending credits. Check **Camera** or **Facing angle** where offered. Choose a **Body size**
-   preset (48, 64, 96 or 128 px) or type a size in 4 px increments from 32 to 256 px (up to 168 px with Pro).
+   preset (32, 48, 64, 96 or 128 px) or select **Custom** to enter a size in 4 px increments.
+   The default is 64 px. Sizes start at 32 px and go up to 128 with Standard, 168 with Pro, or 256 with V3 and Pro Flash.
    This sets the source canvas. The drawing can occupy less space. A different size later requires a paid copy.
 4. **Body** lets you set **Base clothing**, Kind, Build, Proportions and Skin. **Not set** adds no extra hint.
 5. Open **Advanced** for model prices and supported Outline and Detail hints. V3 favors consistent character views,
@@ -129,9 +137,8 @@ buttons at the top of the sheet. The same choices are available by scrolling.
    enter a non-negative whole number. Reusing it can give similar results. Moves pick their own seeds.
    **Frame → Auto** adds padding. You can enter a larger frame up to 256 px. Padding and export preserve the pixel scale.
    Frames above 80 px can cost more to dress.
-6. Also in **Advanced**, use **Facing directions** to toggle views and the attached mirror buttons to derive a view from its
-   horizontal partner. Select the opposite mirror to reverse the source. Removing a source makes its partner independent.
-   **Exact prompt** lets you edit the text sent to PixelLab. Complete lines such as `Kind: Elf` update the matching control.
+6. In **Advanced**, **Exact prompt** lets you edit the text sent to PixelLab. The name preview follows the description.
+   Complete lines such as `Kind: Elf` update the matching control.
 7. Review the directions, camera, size and estimate beside **Create character**. The first draw produces your **Standing**
    state. Add Idle, Walk and other moves afterward.
 
@@ -277,6 +284,7 @@ one item of each can be worn together.
    When space and pose information allow, a subtle mark on the character shows the target area. Use the facing buttons to check other views.
    On a small stage, tap the direction letter to cycle through them.
 2. In **Describe**, describe the item, for example "leather hat", or tap an idea.
+   **Item name** shows the suggested name until you type your own.
 3. To guide the design with artwork, optionally drop one image on **Reference** or choose **Add image**. Use an image of
    the item by itself. Uploads bigger than the shown canvas are downscaled proportionally with a notice.
    A reference can change the estimate if it requires an extra batch.
@@ -305,7 +313,7 @@ The creator takes over the stage and sidebar, just like **New item**. Use **Back
 Reopen **New try on** for the same character to resume your draft before you reload or close the tab.
 
 1. Pick a **Slot**. In **Describe**, enter the item details and optionally attach a reference image.
-   Your description supplies the name unless you enter one under **Advanced**.
+   **Item name** follows the description unless you type your own. A batch numbers its individual looks.
 2. Scroll to **Looks** or select its section link. Use the slider to choose how many previews to make.
    A 64 × 64 character starts with 16 looks for about 10 gens without a reference.
 3. Review your selections at the bottom and check the estimate on **Create looks**. This buys the previews.
@@ -434,7 +442,8 @@ Visual warnings don't stop you from saving or replacing a move. Missing frames o
 
 Choose **States → New state**, or use **Create state from…** in a Move's menu to start with that Move.
 Pick a source and, for a Move, choose a frame by thumbnail or use the stage arrows on wide screens. Check the facings
-and select **Keep or edit**. Enter a unique **State name**.
+and select **Keep or edit**. The optional **State name** previews an available name based on the source,
+pose idea or edit instructions. Enter a different unique name to override it.
 
 - **Keep this pose** saves the selected body frame locally with **Create state**. This is free. Studio switches to
   **States** and previews the saved pose. Equipment isn't copied or borrowed from Standing.

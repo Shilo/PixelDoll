@@ -2864,7 +2864,7 @@
 				"high": "High top-down",
 				"side": "Side"
 			},
-			"directionsHelp": "Choose the views to keep and animate. V3 first creates all eight original views. Attached mirror buttons mirror a horizontal partner; a blue mirror button marks a derived view, so hands swap there (a Main hand sword appears in the left hand). Characters made with Unique 8 keep each hand. Turning it off uses that view’s original artwork. For one facing, choose Side-scroller 2 and turn W off.",
+			"directionsHelp": "Choose the views to keep and animate. V3 draws all eight first. Select Custom to change individual directions. The mirror button beside a direction flips the view on the other side, swapping hands. Turn mirroring off to use the original artwork. Unique 8 keeps both hands consistent. For one facing, choose Side-scroller 2, select Custom, then turn off W.",
 			"directionPresets": "Direction presets",
 			"facingAngle": {
 				"help": "The AI model in Advanced still draws the character. Slight turn uses PixMiniMax to aim for 22.5°. The exact angle can vary.",
@@ -3278,7 +3278,7 @@
 		"copyDemo": "Copy the demo body",
 		"feature": "Equipment generation",
 		"poseIssues": "Some measured joints look unusual. The item will follow them, so check these frames after it is made:",
-		"standingFirst": "Make the standing design first. Generate this item for individual moves from its details after you like the result.",
+		"standingFirst": "Generate this item for each move separately in Details.",
 		"where": "Where does it go?",
 		"notShown": "Not shown in Wardrobe yet. Making an item shows it.",
 		"rightHand": "Held in the character’s right hand.",
@@ -3293,9 +3293,9 @@
 		"ideas": "Ideas",
 		"colorHint": "Color hint",
 		"anyColor": "Any",
-		"checksNote": "Consistency checks run automatically. If issues are detected, you choose whether to keep the item or request a paid retry. No quality retries or repairs run without your request.",
-		"plan": "{calls} PixelLab calls · {cells} frames · {route}. Each planned batch runs once. Failed checks wait for your review.",
-		"planCanvas": "{calls} PixelLab calls · {cells} frames · {route} · {cell} px canvas so long weapons are never cut off. Each planned batch runs once. Failed checks wait for your review.",
+		"checksNote": "If automatic checks flag issues, you can keep the item. Paid retries and repairs require your approval.",
+		"plan": "{calls} PixelLab calls · {cells} frames · {route}.",
+		"planCanvas": "{calls} PixelLab calls · {cells} frames · {route} · {cell} px canvas.",
 		"swatches": {
 			"crimson": "crimson",
 			"ember": "ember",

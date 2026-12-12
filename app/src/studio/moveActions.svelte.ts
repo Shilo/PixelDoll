@@ -33,7 +33,6 @@ import { LocalizedError, message } from '../lib/message.ts';
 import { moveLabel } from './model.ts';
 import { clipNameId, sameClipName, withClipWriteLock } from './clipName.ts';
 import { stateAttempts } from './stateRecovery.ts';
-export { clipNameId as stateCaptureId } from './clipName.ts';
 import {
 	blockedByWork,
 	deletionBlocked,
@@ -107,6 +106,27 @@ export function stateCaptureNameIssue(
 	)
 		return 'stateCapture.takenName';
 	return undefined;
+}
+
+/** Test the actual saved id, including any prefix for a built-in move, before offering a name. */
+export function suggestedStateName(
+	manifest: Manifest | undefined,
+	source: string,
+	reserved: readonly string[],
+	idea = ''
+) {
+	const stem = (text: string) => clipNameId(text).slice(0, 48).replace(/-$/, '');
+	const sourceName =
+		source === DEFAULT_MOVE ? 'standing' : moveLabel(source, manifest?.rig.animations);
+	const root = stem(idea) || (stem(sourceName) || 'state') + '-pose';
+	let candidate = root;
+	for (
+		let suffix = 2;
+		manifest && stateCaptureNameIssue(manifest, stateId(candidate), reserved);
+		suffix++
+	)
+		candidate = root + '-' + suffix;
+	return moveLabel(candidate);
 }
 
 /** Whether a Move with this State's id or typed name is queued or running. */

@@ -43,9 +43,8 @@ export const formDrafts: {
 	state?: {
 		projectId: string;
 		source: import('./stateGenerationSource.ts').StateSourceFrame;
+		/** Only the override. The suggestion follows the current source and available names. */
 		name: string;
-		/** A typed name sticks; an untouched suggestion follows the chosen source. */
-		named: boolean;
 		editing: boolean;
 		description: string;
 		/** The Riding pose idea is pressed, so the State is named and reviewed as a riding stance. */

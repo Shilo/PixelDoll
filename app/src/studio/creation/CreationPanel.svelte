@@ -3,7 +3,7 @@
 	// their content and its footer, or a gate in place of the sections with an optional footer.
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
-	import { experience } from '../experience/state.svelte.ts';
+	import { experience, type CreationImport } from '../experience/state.svelte.ts';
 	import SectionIndex from './SectionIndex.svelte';
 	import { currentSection, scrolledToEnd, type CreationSection } from './creationPanel.ts';
 	import {
@@ -18,6 +18,7 @@
 	import { ChevronDown } from '../icons.ts';
 	let {
 		oninspect,
+		importShortcut,
 		sections,
 		section,
 		footer,
@@ -26,6 +27,7 @@
 		compact = false
 	}: {
 		oninspect?: () => void;
+		importShortcut?: CreationImport;
 		sections: readonly CreationSection[];
 		section: Snippet<[string]>;
 		footer?: Snippet;
@@ -106,8 +108,8 @@
 		if (typing) revealField();
 	});
 
-	/** Scrolls a section to the top of the page and moves focus to `target` (else its heading, or a disclosure's row, which
-	 *  opens), so the next Tab lands in the section. */
+	/** Jump to a field, an opening disclosure or the section heading. A leading choice group
+	 *  has no visible heading, so go straight to its tab stop without opening a keyboard. */
 	export async function jump(id: string, target?: HTMLElement | null) {
 		const sectionNode = document.getElementById(`creation-${id}`);
 		const entry = sections.find((candidate) => candidate.id === id);
@@ -121,7 +123,15 @@
 			if (page !== scroller || request !== jumpRequest) return;
 		}
 		const row = entry.disclosure ? document.getElementById(`creation-${id}-row`) : undefined;
-		(target ?? row ?? heading(id))?.focus({ preventScroll: true });
+		// When a prompt label replaces the heading, focus that visible label without
+		// opening a keyboard. This also works when the whole form fits on screen.
+		target ??= sectionNode.querySelector<HTMLElement>('[data-reveal-focus]');
+		if (!target && entry === sections[0]) {
+			target = sectionNode.querySelector<HTMLElement>(
+				'[role=radiogroup] [role=radio][tabindex="0"]'
+			);
+		}
+		(target ?? row ?? heading(id))?.focus({ preventScroll: true, focusVisible: true });
 		// Focusing a field on a short panel can hide the index and resize the page before the jump.
 		await tick();
 		if (page !== scroller || request !== jumpRequest) return;
@@ -147,12 +157,14 @@
 		spy();
 		if (!screen) return;
 		screen.inspect = oninspect;
+		screen.importShortcut = importShortcut;
 		const trigger = takeScreenOpener() ?? openingTrigger();
 		void tick().then(() =>
 			document.getElementById('creation-title')?.focus({ preventScroll: true })
 		);
 		return () => {
 			screen.inspect = undefined;
+			screen.importShortcut = undefined;
 			const opener = result ?? trigger;
 			holdScreenOpener(opener);
 			void tick().then(() => {
@@ -190,7 +202,7 @@
 	{#if !focus && !typing}<SectionIndex {sections} {current} onjump={(id) => void jump(id)} />{/if}
 	<div
 		class={['creation-page', 'bu-edge-fade', { compact }]}
-		style:--bu-fade-end={fadeEnd && !typing ? '16px' : '0px'}
+		style:--bu-fade-end={fadeEnd && !typing ? '8px' : '0px'}
 		bind:this={page}
 		onscroll={spy}
 		onpointerdowncapture={holdIndex}
@@ -237,7 +249,10 @@
 					</div>
 				{:else}
 					{@const showHeading = index > 0 && !entry.hideHeading}
-					<header class={['creation-section-head', showHeading && 'bu-section-head']}>
+					<header
+						class={['creation-section-head', showHeading && 'bu-section-head']}
+						data-current={(showHeading && current === entry.id) || undefined}
+					>
 						<h2
 							id="creation-{entry.id}-title"
 							class={showHeading ? 'bu-section-title' : 'bu-sr'}
@@ -265,7 +280,7 @@
 		overflow: auto;
 		overscroll-behavior: contain;
 		scroll-padding-block: 6px calc(var(--bu-fade-end, 0px) + 6px);
-		padding: 0 6px 6px 5px;
+		padding: 0 6px 4px 5px;
 		scrollbar-width: thin;
 	}
 	.creation-gate {
@@ -277,12 +292,14 @@
 	.creation-gate:not(:last-child) {
 		padding-bottom: 8px;
 	}
-	/* Put the focus inset inside the jump target so it survives a scroll to the section's top. */
-	.creation-section {
+	/* The first row starts at the underline. Only an exposed button needs an inset
+	   there; strips and suggestions already include room for focus. */
+	.creation-section:first-child:has(:global(.field:first-child > .help-title:first-child)) {
 		padding-top: 4px;
 	}
 	.creation-section + .creation-section {
-		margin-top: 8px;
+		margin-top: 4px;
+		padding-top: 4px;
 	}
 	.creation-section[hidden] {
 		display: none;

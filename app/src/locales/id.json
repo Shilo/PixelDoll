@@ -2790,7 +2790,7 @@
 				"high": "Tampak atas tinggi",
 				"side": "Samping"
 			},
-			"directionsHelp": "Pilih tampilan yang ingin dipertahankan dan dianimasikan. V3 terlebih dahulu membuat kedelapan tampilan asli. Tombol cermin di sebelah arah membalik tampilan pasangannya secara horizontal. Tombol biru menandai tampilan hasil cerminan, sehingga tangan bertukar sisi di sana (pedang di Tangan utama terlihat di tangan kiri). Karakter dengan 8 arah unik mempertahankan masing-masing tangan. Nonaktifkan cerminan untuk memakai gambar asli arah itu. Untuk satu arah hadap, pilih Gulir samping 2 arah lalu nonaktifkan B.",
+			"directionsHelp": "Pilih tampilan yang ingin dipertahankan dan dianimasikan. V3 menggambar kedelapan tampilan terlebih dahulu. Pilih Kustom untuk mengubah arah satu per satu. Tombol cermin di sebelah arah membalik tampilan dari sisi lain sehingga posisi tangan bertukar. Nonaktifkan pencerminan untuk memakai gambar asli. Dengan 8 arah unik, benda tetap di tangan yang sama. Untuk satu arah hadap, pilih Gulir samping 2 arah, lalu Kustom, dan nonaktifkan B.",
 			"directionPresets": "Prasetel arah",
 			"facingAngle": {
 				"help": "Model AI di pengaturan Lanjutan tetap menggambar karakter. Putar sedikit memakai PixMiniMax dengan target 22,5°. Sudutnya bisa berbeda.",
@@ -3192,7 +3192,7 @@
 		"copyDemo": "Salin tubuh demo",
 		"feature": "Pembuatan perlengkapan",
 		"poseIssues": "Beberapa sendi yang diukur terlihat tidak biasa. Item akan mengikutinya, jadi periksa frame ini setelah item dibuat:",
-		"standingFirst": "Buat dulu desain pose berdiri. Setelah hasilnya sesuai, buat item ini untuk tiap animasi dari detailnya.",
+		"standingFirst": "Di Detail, buat item ini secara terpisah untuk setiap animasi.",
 		"where": "Dipasang di mana?",
 		"notShown": "Belum ditampilkan di Lemari. Membuat item akan menampilkan kategori ini.",
 		"rightHand": "Dipegang dengan tangan kanan karakter.",
@@ -3207,9 +3207,9 @@
 		"ideas": "Ide",
 		"colorHint": "Petunjuk warna",
 		"anyColor": "Bebas",
-		"checksNote": "Pemeriksaan konsistensi berjalan otomatis. Jika ada masalah, Anda memilih untuk menyimpan item atau meminta percobaan ulang berbayar. Tidak ada percobaan ulang atau perbaikan kualitas tanpa permintaan Anda.",
-		"plan": "{calls} panggilan PixelLab · {cells} frame · {route}. Setiap batch terencana dijalankan sekali. Jika pemeriksaan gagal, proses menunggu tinjauan Anda.",
-		"planCanvas": "{calls} panggilan PixelLab · {cells} frame · {route} · kanvas {cell} px agar senjata panjang tidak terpotong. Setiap batch terencana dijalankan sekali. Jika pemeriksaan gagal, proses menunggu tinjauan Anda.",
+		"checksNote": "Jika pemeriksaan otomatis menemukan masalah, Anda tetap bisa menyimpan item. Percobaan ulang dan perbaikan berbayar memerlukan persetujuan Anda.",
+		"plan": "{calls} panggilan PixelLab · {cells} frame · {route}.",
+		"planCanvas": "{calls} panggilan PixelLab · {cells} frame · {route} · kanvas {cell} px.",
 		"swatches": {
 			"crimson": "merah kirmizi",
 			"ember": "jingga bara",

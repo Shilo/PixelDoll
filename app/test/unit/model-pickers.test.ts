@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
-import { newCharacterDraft } from '../../src/studio/characterConfig.ts';
+import { newCharacterDraft, setPreset } from '../../src/studio/characterConfig.ts';
 import { creationDefaults } from '../../src/studio/creationSettings.ts';
 import {
 	characterPrices,
@@ -75,6 +75,17 @@ test('Lowest cost marks only a clearly cheaper choice for the same job, never a 
 	// A choice this draft does not fit, or the job cannot take, is left out; one choice has nothing to beat.
 	expect(lowestCost({ a: { kind: 'unfit' }, b: priced(5), c: priced(9) }, ids)).toEqual(['b']);
 	expect(lowestCost<'a' | 'b'>({ a: priced(1), b: priced(5) }, ['b'])).toEqual([]);
+});
+
+test('character model prices count only independently turned side views', () => {
+	const draft = newCharacterDraft();
+	setPreset(draft, 'side');
+	draft.sideFacingAngle = 22.5;
+	expect(characterPrices(draft).v3).toEqual({ kind: 'priced', min: 3, max: 3 });
+	draft.mirrors = {};
+	expect(characterPrices(draft).v3).toEqual({ kind: 'priced', min: 4, max: 4 });
+	draft.view = 'low top-down';
+	expect(characterPrices(draft).v3).toEqual({ kind: 'priced', min: 2, max: 2 });
 });
 
 test('a character model the draft size does not fit is never priced as the cheapest', () => {

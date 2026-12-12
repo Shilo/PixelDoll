@@ -28,26 +28,20 @@
 	const hiddenSlots = $derived(categories.filter((c) => !shown.some((s) => s.key === c.key)));
 </script>
 
-<ChoiceStrip
-	{id}
-	{selected}
-	count={categories.length + Number(!!hiddenSlots.length)}
-	label={t('newItem.where')}
->
-	{#each visibleSlots as category (category.key)}{@render slotTile(category.key)}{/each}
-	{#if hiddenSlots.length}
-		<p class="slot-group faint small" aria-hidden="true">{t('wardrobe.notShown')}</p>
-		{#each hiddenSlots as category (category.key)}{@render slotTile(category.key)}{/each}
-	{/if}
+<span id="{id}-hidden" hidden>{t('wardrobe.notShown')}</span>
+<ChoiceStrip {id} {selected} count={categories.length} label={t('newItem.where')}>
+	{#each visibleSlots as category (category.key)}{@render slotTile(category.key, false)}{/each}
+	{#each hiddenSlots as category (category.key)}{@render slotTile(category.key, true)}{/each}
 </ChoiceStrip>
 
-{#snippet slotTile(key: string)}
+{#snippet slotTile(key: string, hidden: boolean)}
 	{@const checked = key === selected}
 	<button
 		class="bu-tile slot-tile"
 		type="button"
 		role="radio"
 		aria-checked={checked}
+		aria-describedby={hidden ? `${id}-hidden` : undefined}
 		tabindex={checked ? 0 : -1}
 		aria-disabled={disabled}
 		data-trail="newItem.slot"
@@ -63,10 +57,5 @@
 <style>
 	.slot-tile {
 		min-height: 80px;
-	}
-	.slot-group {
-		align-self: center;
-		text-align: center;
-		margin: 4px 0 0;
 	}
 </style>

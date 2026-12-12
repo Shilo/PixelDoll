@@ -45,6 +45,7 @@
 		ChevronDown,
 		ChevronLeft,
 		Download,
+		Import,
 		Share2,
 		KeyRound,
 		Redo2,
@@ -104,6 +105,7 @@
 		character: 'create.sheet.title'
 	} as const satisfies Record<CreationFlow, WhisperKey>;
 	const creationFlow = $derived(experience.creation?.flow ?? 'state');
+	const creationImport = $derived(experience.creation?.importShortcut?.());
 	// Back names the destination in the context where the flow opened.
 	const creationReturn = $derived(
 		creationFlow === 'looks'
@@ -228,6 +230,7 @@
 	}
 	/** Keep Export reachable while there is room by moving presentation shortcuts first. */
 	const OVERFLOW = ['undo', 'redo', 'share', 'fullscreen', 'audio', 'export'] as const;
+	const CREATION_OVERFLOW = ['fullscreen', 'audio'] as const;
 	/** The narrowest a truncated character name may get before the next action moves into More. */
 	const MIN_NAME = 96;
 	let fitFrame = 0;
@@ -238,16 +241,18 @@
 		const header = fitHeader,
 			root = header?.closest<HTMLElement>('.experience');
 		if (!header || !root) return;
-		const name = header.querySelector<HTMLElement>('.name-text');
+		const name = header.querySelector<HTMLElement>('.name-text, .creation-caption');
+		const title = header.querySelector<HTMLElement>('.creation-title');
 		const views = header.querySelector<HTMLElement>('.view-modes');
 		views?.style.removeProperty('--view-shift');
 		const crowded = () =>
 			header.scrollWidth > header.clientWidth + 1 ||
+			(!!title && title.scrollWidth > title.clientWidth + 1) ||
 			(!!name && name.clientWidth < Math.min(name.scrollWidth, MIN_NAME));
 		const moved: string[] = [];
 		delete root.dataset.overflow;
-		if (experience.screen === 'studio')
-			for (const action of OVERFLOW) {
+		if (experience.screen === 'studio' || experience.screen === 'creation')
+			for (const action of experience.screen === 'creation' ? CREATION_OVERFLOW : OVERFLOW) {
 				if (!crowded()) break;
 				if (action === 'audio' && !header.querySelector('.header-audio')?.checkVisibility())
 					continue;
@@ -300,6 +305,8 @@
 			m,
 			panelSide,
 			experience.screen,
+			creationImport?.label,
+			creationFlow,
 			t('toolbar.export'),
 			t('toolbar.viewSide')
 		];
@@ -422,6 +429,32 @@
 			<NewCharacterButton />
 		{:else if experience.screen === 'creation'}
 			<AudioSettingsButton />
+			{#if creationImport}
+				{@const action = creationImport}
+				{#snippet importButton(menuId?: string)}
+					<button
+						class="bu-action creation-import"
+						type="button"
+						data-trail="creation.import"
+						data-variant="outline"
+						aria-label={action.label}
+						title={action.label}
+						aria-haspopup={menuId ? 'menu' : 'dialog'}
+						popovertarget={menuId}
+						disabled={action.disabled || !!ui.waitingForTab}
+						onclick={action.open}
+					>
+						<Import size={16} aria-hidden="true" />
+						<span>{openerLabel(action.label)}</span>
+						<SurfaceChevron />
+					</button>
+				{/snippet}
+				{#if action.open}
+					{@render importButton()}
+				{:else}
+					<NewCharacterButton importTrigger={importButton} />
+				{/if}
+			{/if}
 		{:else}
 			<!-- Undo shows once there is something to undo, and Redo after it once there is something to redo. Each takes room
 			     only while usable (the owner's choice: no idle space, at the cost of Undo shifting when Redo appears). -->
@@ -649,6 +682,16 @@
 	}
 	.slot-gone {
 		display: none;
+	}
+	:global(.phone-layout) .experience-header .creation-import {
+		padding-inline: 0;
+	}
+	:global(.phone-layout) .creation-import :is(span, :global(svg[data-surface-chevron])) {
+		display: none;
+	}
+	:global(.phone-layout) .creation-import > :global(svg:first-child) {
+		width: 20px;
+		height: 20px;
 	}
 	/* A creation screen's identity: the flow's title in the display face, and whom it is for. */
 	.creation-identity {

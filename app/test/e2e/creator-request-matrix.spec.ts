@@ -1,4 +1,5 @@
 import { creationPanel, openStudio, openAccount } from './immersive-helpers.ts';
+import { customPreset } from './character-presets.ts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { BASE_BODY, UNDERWEAR_BODY } from '../../src/studio/model.ts';
 
@@ -74,7 +75,9 @@ async function setup(page: Page) {
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const sheet = creationPanel(page, 'New character');
-	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Local library name only');
+	await sheet
+		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+		.fill('Local library name only');
 	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
 	await openAdvanced(sheet); // Seed is under Advanced
 	await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill('343');
@@ -112,7 +115,7 @@ async function setup(page: Page) {
 	return { sheet, submit, posted };
 }
 
-/** Opens New character's Advanced section (seed, frame, facings, exact prompt, API calls) when it is closed. */
+/** Opens New character's Advanced section (seed, frame, exact prompt, API calls) when it is closed. */
 async function openAdvanced(sheet: Locator) {
 	const row = sheet.getByRole('button', { name: /^Advanced/, expanded: false });
 	if (await row.count()) await row.click();
@@ -209,6 +212,8 @@ test('every body preset, custom size, and manual/auto frame has the correct sour
 	await openAdvanced(sheet); // Frame size is under Advanced
 	const body = sheet.getByRole('spinbutton', { name: 'Body size', exact: true }),
 		frame = sheet.getByRole('spinbutton', { name: 'Frame size', exact: true });
+	const custom = customPreset(sheet, 'Body size presets');
+	await custom.click();
 	await body.fill('73');
 	await expect(body).toHaveValue('73'); // Invalid custom input is explained rather than silently rounded.
 	await expect(body).toHaveAttribute('step', '4');
@@ -217,6 +222,7 @@ test('every body preset, custom size, and manual/auto frame has the correct sour
 	await expect(sheet.locator('.creation-note')).toContainText('4');
 	expect(posted).toEqual([]);
 	for (const [size, expectedFrame] of [
+		[32, 48],
 		[48, 64],
 		[64, 80],
 		[96, 128],
@@ -227,14 +233,14 @@ test('every body preset, custom size, and manual/auto frame has the correct sour
 		expect((await submit()).image_size).toEqual({ width: size, height: size });
 	}
 	// 76 is divisible by four but not eight, protecting the least-restrictive supported increment.
+	await custom.click();
 	for (const [size, expectedFrame] of [
-		[32, 48],
 		[76, 96],
 		[256, 256]
 	]) {
 		await body.fill(String(size));
 		// A typed size checks Custom instead of a preset.
-		await expect(sheet.getByRole('radio', { name: 'Custom', exact: true })).toBeChecked();
+		await expect(custom).toBeChecked();
 		await expect(frame).toHaveValue(String(expectedFrame));
 		expect((await submit()).image_size).toEqual({ width: size, height: size });
 	}
@@ -254,7 +260,6 @@ test('five direction presets keep eight-view V3 creation without planning animat
 	page
 }) => {
 	const { sheet, submit } = await setup(page);
-	await openAdvanced(sheet); // The facing compass is under Advanced
 	for (const [label, view, selected, mirrors] of [
 		['Top-down 8', 'low top-down', 8, 3],
 		['Top-down 4', 'low top-down', 4, 1],
@@ -263,19 +268,21 @@ test('five direction presets keep eight-view V3 creation without planning animat
 		['Unique 8', 'low top-down', 8, 0]
 	] as const) {
 		await sheet.getByRole('radio', { name: label, exact: true }).click();
-		await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(selected);
-		await expect(sheet.locator('.mirror[aria-pressed=true]')).toHaveCount(mirrors);
 		await plannedCreation(page, sheet);
 		expect((await submit()).view).toBe(view);
+		await customPreset(sheet, 'Direction presets').click();
+		await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(selected);
+		await expect(sheet.locator('.mirror[aria-pressed=true]')).toHaveCount(mirrors);
 	}
 });
 
 // All 12,082 mirror/direction transitions are covered by the unit matrix; one mirror per side proves the controls are wired.
 test('attached mirror controls on either side keep a valid creation plan', async ({ page }) => {
 	const { sheet, submit } = await setup(page);
-	await openAdvanced(sheet);
+	const custom = customPreset(sheet, 'Direction presets');
 	for (const button of ['W', 'E'] as const) {
 		await sheet.getByRole('radio', { name: 'Top-down 8', exact: true }).click();
+		await custom.click();
 		await sheet.getByRole('button', { name: `Mirror ${button}`, exact: true }).click();
 		await expect(
 			sheet.getByRole('button', { name: `Mirror ${button}`, exact: true })
@@ -287,9 +294,10 @@ test('attached mirror controls on either side keep a valid creation plan', async
 
 test('a direction can be removed and a one-facing custom plan remains valid', async ({ page }) => {
 	const { sheet, submit } = await setup(page);
-	await openAdvanced(sheet);
+	const custom = customPreset(sheet, 'Direction presets');
 	for (const abbreviation of ['S', 'NW']) {
 		await sheet.getByRole('radio', { name: 'Unique 8', exact: true }).click();
+		await custom.click();
 		await sheet.getByRole('button', { name: `${abbreviation} direction`, exact: true }).click();
 		await expect(
 			sheet.getByRole('button', { name: `${abbreviation} direction`, exact: true })
@@ -299,6 +307,7 @@ test('a direction can be removed and a one-facing custom plan remains valid', as
 		await submit();
 	}
 	await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
+	await custom.click();
 	await sheet.getByRole('button', { name: 'W direction', exact: true }).click();
 	await plannedCreation(page, sheet);
 	await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(1);

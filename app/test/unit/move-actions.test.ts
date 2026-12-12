@@ -5,7 +5,8 @@ import {
 	moveDeletionBlocked,
 	removeMove,
 	stateCaptureNameIssue,
-	stateId
+	stateId,
+	suggestedStateName
 } from '../../src/studio/moveActions.svelte.ts';
 import { moveLabel } from '../../src/studio/model.ts';
 import { errorText, LocalizedError } from '../../src/lib/message.ts';
@@ -148,6 +149,20 @@ test('a State may use a built-in move name the character lacks, never an existin
 	expect(issue('Walk')).toBe(taken);
 	manifest.rig.animations.push({ ...manifest.rig.animations[0], id: 'wave', name: 'Hello' });
 	expect([issue('Hello'), issue('Wave')]).toEqual([taken, taken]);
+});
+
+test('State suggestions use the source or pose and skip saved and pending names after normalization', () => {
+	const { manifest } = record;
+	const [source, walk] = manifest.rig.animations;
+	source.name = 'Camp rest';
+	walk.name = 'Riding';
+	const suggest = (idea?: string) =>
+		suggestedStateName(manifest, source.id, ['camp-rest-pose', 'riding-2', 'state_idle'], idea);
+	expect(suggest()).toBe('Camp rest pose 2');
+	expect(suggest('riding')).toBe('Riding 3');
+	expect(suggest('Idle')).toBe('Idle 2');
+	expect(suggest('Arms crossed')).toBe('Arms crossed');
+	expect(suggestedStateName(manifest, 'default', [])).toBe('Standing pose');
 });
 
 test('move deletion protects the final move, demo, dependent standing designs, and paid drafts', async () => {

@@ -525,7 +525,7 @@ test('updates in an already-used tab require an explicit click, preserve its rel
 		await other.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const prompt = other
 			.getByRole('region', { name: 'New character', exact: true })
-			.getByRole('textbox', { name: 'Name', exact: true });
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await prompt.fill('Do not discard this unfinished form');
 		await page.evaluate(() => {
 			document.documentElement.dataset.pwaDocument = 'A';
@@ -1551,7 +1551,7 @@ test('Update now preserves the draft when verification fails and opens the verif
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const draft = page
 			.getByRole('region', { name: 'New character', exact: true })
-			.getByRole('textbox', { name: 'Name', exact: true });
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await draft.fill('Keep this draft in the old tab');
 		server.deploy(b);
 		await (await discover(page, b)).click();
@@ -1605,7 +1605,7 @@ test('slow or blocked updates stay in Studio and offer a direct link to the veri
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const draft = page
 			.getByRole('region', { name: 'New character', exact: true })
-			.getByRole('textbox', { name: 'Name', exact: true });
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await draft.fill('Keep editing here');
 		server.deploy(b);
 		await (await discover(page, b)).click();

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// New move, a creation screen: Motion (an authored or template action, or a described one: pixminimax motion re-rendered
 	// through raw skeleton-v3), Start from (the frame it starts on), Timing (Loop, Frames) and Advanced (model, more
-	// templates, start and end frames, Import moves). Redraw opens the same screen on a saved move. The stage stands on the
+	// templates, start and end frames). Redraw opens the same screen on a saved move. The stage stands on the
 	// start frame through the presentation override, which the source bar and Start from share. The input stays in
 	// formDrafts.move when the screen is left (Back, Escape, browser Back, Connect) and comes back when it opens again for
 	// the same character and move. Generating returns to Moves, where the move shows its progress.
@@ -137,7 +137,7 @@
 	} from '../displayDirection.ts';
 	import { displayDirectionList, formatList } from '../displayDirectionProblem.ts';
 	import { ANGLES } from '../characterConfig.ts';
-	import { ArrowUp, ChevronRight, Circle, CircleAlert, Import } from '../icons.ts';
+	import { ArrowUp, ChevronRight, Circle, CircleAlert } from '../icons.ts';
 	import { opaqueBox } from '../../lib/rig/normalize.ts';
 	import { app } from '../../lib/app.svelte.ts';
 	import { GENERATION_RECOMMENDATION, tierDecision } from '../../lib/pixellab/plans.ts';
@@ -1658,6 +1658,14 @@
 {:else}
 	<CreationPanel
 		oninspect={() => void jumpTo('start', checkedSource)}
+		importShortcut={() =>
+			replacing
+				? undefined
+				: {
+						label: t('moveImport.importMoves'),
+						disabled: submitting || fitBusy,
+						open: () => openImport('moves')
+					}}
 		bind:this={panel}
 		{sections}
 		{section}
@@ -1703,7 +1711,7 @@
 					onpick={pickSuggestion}
 				/>
 			{/if}
-			<label class="label" for="move-description"
+			<label class="label bu-focus" tabindex="-1" data-reveal-focus for="move-description"
 				>{replacing ? t('moveSheet.describeReplacement') : t('moveSheet.describeMotion')}</label
 			>
 			<PromptField
@@ -2310,17 +2318,6 @@
 				]
 			: []}
 	/>
-	{#if !replacing}
-		<!-- Bringing moves in from a ZIP is a different task from making one: a quiet way there, at the end. -->
-		<button
-			class="bu-action import-link"
-			data-variant="quiet"
-			type="button"
-			aria-haspopup="dialog"
-			data-trail="move.import"
-			onclick={() => openImport('moves')}><Import size={16} />{t('moveImport.importMoves')}</button
-		>
-	{/if}
 {/snippet}
 
 {#snippet receipt()}
@@ -2597,12 +2594,6 @@
 	}
 	.frame-value {
 		font-variant-numeric: tabular-nums;
-	}
-	.import-link {
-		justify-self: start;
-		gap: 6px;
-		min-height: 44px;
-		padding-inline: 4px;
 	}
 	@media (max-width: 459px) {
 		.frame-tabs.many-directions {

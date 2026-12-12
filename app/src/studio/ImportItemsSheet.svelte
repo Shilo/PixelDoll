@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Import items from a ZIP: opened by a ZIP dropped on the Wardrobe, a category's Import items, or New item's Import items
-	// link, which Back returns to. Make new opens New item filled in from an item of another body.
+	// Import items from a ZIP dropped on the Wardrobe, a category's menu or either item creation screen.
+	// Make new opens New item filled in from an item of another body.
 	import { t } from 'whisper-i18n/svelte';
 	import ImportItemsPane from './ImportItemsPane.svelte';
 	import ImportFoot from './ImportFoot.svelte';
@@ -18,8 +18,7 @@
 	$effect(() => () => {
 		importer.gone = true;
 	});
-	// Read once: over New item, Back returns to it.
-	const overCreation = experience.screen === 'creation';
+	const origin = experience.creation?.flow;
 	/** An item of another body, made new here: New item, filled in from it (a name in use as "Name 2"), in its own
 	 *  category when this character has one, else the category the import was opened from. */
 	function makeFrom(entry: SharedItem) {
@@ -40,8 +39,8 @@
 	className="import-items-sheet importing"
 	locked={importer.busy && !!importer.review}
 	onclose={() => (ui.sheet = null)}
-	back={overCreation ? () => (ui.sheet = null) : undefined}
-	backTo={t('newItem.title')}
+	back={origin ? () => (ui.sheet = null) : undefined}
+	backTo={t(origin === 'looks' ? 'itemDrafts.newPreviews' : 'newItem.title')}
 	footer={importer.ready ? importFoot : undefined}
 >
 	<ImportItemsPane {importer} onmake={makeFrom} />

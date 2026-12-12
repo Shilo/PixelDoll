@@ -318,7 +318,10 @@ test.describe('first Studio render in French', () => {
 			})
 			.click();
 		const draft = page.getByRole('region', { name: french.create.sheet.title, exact: true });
-		const name = draft.getByRole('textbox', { name: french.common.name, exact: true });
+		const name = draft.getByRole('textbox', {
+			name: `${french.import.characterName} ${french.common.optional}`,
+			exact: true
+		});
 		await name.fill('Draft hero');
 		await expect(name).toHaveValue('Draft hero');
 		// New character is a screen: its localized Back leaves it, keeping the draft without asking.
@@ -362,7 +365,7 @@ test.describe('first Studio render in French', () => {
 		// The draft left in French survives the language switch.
 		await expect(
 			creationPanel(page, 'New character').getByRole('textbox', {
-				name: 'Name',
+				name: 'Character name (optional)',
 				exact: true
 			})
 		).toHaveValue('Draft hero');
@@ -1253,11 +1256,10 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 		{ name: 'rotations/south.png', data: await encodePngBytes(image) }
 	]);
 	await openStudio(page, '/');
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	await page.getByRole('button', { name: 'Add character', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true }),
 		drop = dialog.getByRole('region', { name: 'Character ZIP drop area', exact: true });
@@ -1312,6 +1314,15 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await expect(page.locator('.project-btn')).toContainText('Drop preview');
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
+	// Neither the import dialog nor its underlying creator should block Forward to the imported character.
+	await expect
+		.poll(() => page.evaluate(() => history.state.viewEntry))
+		.toEqual({ studio: true, sheet: false });
+	await page.goBack();
+	await expect(page.getByRole('complementary', { name: 'Your characters' })).toBeVisible();
+	await page.goForward();
+	await expect(page.getByRole('tablist', { name: 'Customization panels' })).toBeVisible();
+	await expect(page.locator('.project-btn')).toContainText('Drop preview');
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = creationPanel(page, 'New move');
@@ -4041,12 +4052,13 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		return () => target.dispatchEvent('drop', { dataTransfer: transfer });
 	};
 	const sameBody = 'Made for this character. Its frames fit as they are.';
-	// New move's Advanced opens Import moves over it and goes back there, then browses for the ZIP.
+	// The toolbar opens Import moves over New move and gets focus back before browsing for the ZIP.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const newMove = creationPanel(page, 'New move');
-	await newMove.getByRole('button', { name: /^Advanced/ }).click();
-	const importMoves = newMove.getByRole('button', { name: 'Import moves', exact: true });
-	await expect(importMoves.locator('svg')).toBeVisible();
+	await expect(newMove).toBeVisible();
+	const toolbar = page.locator('.experience-header');
+	const importMoves = toolbar.getByRole('button', { name: 'Import moves', exact: true });
+	await expect(importMoves.locator('svg:not([data-surface-chevron])')).toBeVisible();
 	await importMoves.click();
 	const sheet = page.getByRole('dialog', { name: 'Import moves', exact: true });
 	await expect(sheet.getByRole('heading', { name: 'Import moves', exact: true })).toBeFocused();
@@ -4085,7 +4097,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		stateSheet.getByRole('button', { name: 'Back to New state', exact: true })
 	).toHaveCount(0);
 	await stateSheet.getByRole('button', { name: 'Close', exact: true }).click();
-	// New state opened from a move: Import states is a quiet link at the end of Pose, and its sheet goes back there.
+	// Import states returns to New state even when it was opened from a move.
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
@@ -4095,7 +4107,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		.click();
 	await capture.click();
 	const newState = creationPanel(page);
-	const importStates = newState.getByRole('button', { name: 'Import states', exact: true });
+	const importStates = toolbar.getByRole('button', { name: 'Import states', exact: true });
 	await page.setViewportSize({ width: 320, height: 568 });
 	await importStates.click();
 	await expect(stateSheet.getByRole('heading', { name: 'Import states' })).toBeFocused();
@@ -4138,9 +4150,11 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	const itemSheet = creationPanel(page, 'New item');
 	const prompt = itemSheet.getByRole('textbox', { name: 'What is it?', exact: true });
 	await prompt.fill('a straw hat');
-	await itemSheet.getByRole('button', { name: /^Advanced/ }).click();
-	const importItems = itemSheet.getByRole('button', { name: 'Import items', exact: true });
-	await expect(importItems.locator('svg')).toBeVisible();
+	await expect(
+		itemSheet.getByRole('textbox', { name: 'Item name (optional)', exact: true })
+	).toHaveAttribute('placeholder', 'Straw hat');
+	const importItems = toolbar.getByRole('button', { name: 'Import items', exact: true });
+	await expect(importItems.locator('svg:not([data-surface-chevron])')).toBeVisible();
 	await importItems.click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
 	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
@@ -4856,7 +4870,12 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 		.filter({ has: page.getByRole('button', { name: 'Next frame', exact: true }) });
 	const nextFrame = sourceBar.getByRole('button', { name: 'Next frame', exact: true });
 	await expect(createState.getByRole('radio', { name: 'Idle', exact: true })).toBeChecked();
-	await expect(createState.getByLabel('State name', { exact: true })).toHaveValue('Idle pose');
+	const stateName = createState.getByRole('textbox', {
+		name: 'State name (optional)',
+		exact: true
+	});
+	await expect(stateName).toHaveValue('');
+	await expect(stateName).toHaveAttribute('placeholder', 'Idle pose');
 	await expect(nextFrame).toBeDisabled();
 	await expect(sourceBar.getByText('Frame 4 of 4', { exact: true })).toBeVisible();
 	await expect(createState.getByRole('radio', { name: 'Frame 4 of 4', exact: true })).toBeChecked();
@@ -4882,9 +4901,9 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(createButton).toHaveAccessibleDescription(
 		/Free\. Nothing is sent to PixelLab\..*Idle, frame 3.*Equipment isn’t copied\./
 	);
-	await createState.getByLabel('State name', { exact: true }).fill('Standing');
+	await stateName.fill('Standing');
 	await expect(createButton).toBeDisabled();
-	await createState.getByLabel('State name', { exact: true }).fill('Rest pose');
+	await stateName.fill('Rest pose');
 	try {
 		await createButton.click();
 		await expect(createState.getByRole('button', { name: 'Saving state…' })).toBeDisabled();
@@ -4938,7 +4957,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	const idleSource = sources.getByRole('radio', { name: 'Idle', exact: true });
 	await expect(idleSource).toBeFocused();
 	await expect(idleSource).toBeChecked();
-	await expect(createState.getByLabel('State name', { exact: true })).toHaveValue('Idle pose');
+	await expect(stateName).toHaveAttribute('placeholder', 'Idle pose');
 	await expect(sourceBar.getByText('Frame 4 of 4', { exact: true })).toBeVisible();
 	// An index link scrolls to its section and moves focus to its heading.
 	await createState
@@ -4956,7 +4975,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await addState.click();
 	await expect(idleSource).toBeChecked();
 	await expect(createState.getByRole('radio', { name: 'Frame 3 of 4', exact: true })).toBeChecked();
-	await expect(createState.getByLabel('State name', { exact: true })).toHaveValue('Idle pose');
+	await expect(stateName).toHaveAttribute('placeholder', 'Idle pose');
 	await page.keyboard.press('Escape');
 	await expect(addState).toBeFocused();
 	await equipmentMode(page, 'Moves');
@@ -5043,18 +5062,17 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	// The Riding pose idea fills editable instructions and names the State for mounted riding.
 	const ideas = newState.getByRole('group', { name: 'Pose ideas' });
 	const ridingIdea = ideas.getByRole('button', { name: 'Riding', exact: true });
-	const stateName = newState.getByRole('textbox', { name: 'State name' });
 	await ridingIdea.click();
 	await expect(instructions).toHaveValue(/^Hold a still riding pose\. Preserve the direction/);
-	await expect(stateName).toHaveValue('Riding');
+	await expect(stateName).toHaveAttribute('placeholder', 'Riding');
 	// Riding stays pressed through edits; pressing it again releases it and its suggested name.
 	await instructions.press('End');
 	await instructions.pressSequentially(' Hold a lance.');
 	await expect(ridingIdea).toHaveAttribute('aria-pressed', 'true');
-	await expect(stateName).toHaveValue('Riding');
+	await expect(stateName).toHaveAttribute('placeholder', 'Riding');
 	await ridingIdea.click();
 	await expect(instructions).toHaveValue(/Hold a lance\.$/);
-	await expect(stateName).toHaveValue('Idle pose');
+	await expect(stateName).toHaveAttribute('placeholder', 'Hold a still riding pose');
 	// The kept text is the user's own now, so the ideas step aside until the box is cleared.
 	await expect(ideas).toHaveCount(0);
 	await instructions.clear();
@@ -5062,10 +5080,10 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	const armsCrossed = ideas.getByRole('button', { name: 'Arms crossed', exact: true });
 	await armsCrossed.click();
 	await expect(armsCrossed).toHaveAttribute('aria-pressed', 'true');
-	await expect(stateName).toHaveValue('Arms crossed');
+	await expect(stateName).toHaveAttribute('placeholder', 'Arms crossed');
 	await instructions.press('End');
 	await instructions.pressSequentially(' Smile.');
-	await expect(stateName).toHaveValue('Idle pose');
+	await expect(stateName).toHaveAttribute('placeholder', 'Fold both arms across the chest');
 	await stateName.fill('Ready stance');
 	await instructions.fill('Raise both hands');
 	// Enhance grounds the instructions in the chosen source frame, then Undo restores them.
@@ -5150,7 +5168,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await newState.getByRole('button', { name: 'Remove reference', exact: true }).click();
 	await expect(generateState).toBeEnabled();
 	// Plain Enter in the name field does not approve a paid request.
-	await newState.getByRole('textbox', { name: 'State name' }).press('Enter');
+	await stateName.press('Enter');
 	await expect(newState.getByText('This state will be saved in PixelDoll only.')).toBeVisible();
 	expect(statePosts()).toHaveLength(0);
 	await generateState.click();
@@ -5483,11 +5501,10 @@ test('a managed State reloads its child without another submission', async ({
 	const panel = dialog;
 	await panel.getByRole('radio', { name: 'Edit this pose', exact: true }).click();
 	// A built-in move's name the character lacks is accepted and kept as the label, under an id the Idle move never uses.
-	await panel.getByRole('textbox', { name: 'State name' }).fill('Idle');
-	await expect(panel.getByRole('textbox', { name: 'State name' })).toHaveAttribute(
-		'aria-invalid',
-		'false'
-	);
+	await panel.getByRole('textbox', { name: 'State name (optional)', exact: true }).fill('Idle');
+	await expect(
+		panel.getByRole('textbox', { name: 'State name (optional)', exact: true })
+	).toHaveAttribute('aria-invalid', 'false');
 	await panel.getByRole('textbox', { name: 'Instructions' }).fill('Hold a potion');
 	const generate = panel.getByRole('button', { name: 'Generate state', exact: true });
 	await expect(generate).toBeEnabled();
@@ -5655,7 +5672,7 @@ test('a paid State review keeps its usable facings and names missing, undownload
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
 	const dialog = creationPanel(page);
 	await dialog.getByRole('radio', { name: 'Edit this pose', exact: true }).click();
-	await dialog.getByRole('textbox', { name: 'State name' }).fill('Potion');
+	await dialog.getByRole('textbox', { name: 'State name (optional)', exact: true }).fill('Potion');
 	await dialog.getByRole('textbox', { name: 'Instructions' }).fill('Hold a potion');
 	const generate = dialog.getByRole('button', { name: 'Generate state', exact: true });
 	await expect(generate).toBeEnabled();
@@ -5915,7 +5932,9 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	const dialog = creationPanel(page);
 	const panel = dialog;
 	await panel.getByRole('radio', { name: 'Edit this pose', exact: true }).click();
-	await panel.getByRole('textbox', { name: 'State name' }).fill('Torch ready');
+	await panel
+		.getByRole('textbox', { name: 'State name (optional)', exact: true })
+		.fill('Torch ready');
 	await panel.getByRole('textbox', { name: 'Instructions' }).fill('Hold a torch');
 	// The open list quotes every model; the closed field keeps only the chosen name, and the footer shows the same price.
 	const model = modelPicker(panel);

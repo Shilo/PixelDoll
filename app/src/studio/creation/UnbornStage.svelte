@@ -8,12 +8,10 @@
 	import type { UnbornSubject } from '../experience/state.svelte.ts';
 	import { displayDirection } from '../displayDirection.ts';
 	import { formatList } from '../displayDirectionProblem.ts';
-	import { bodyScale, facingMark, paintedScale, unbornPlacement } from './unborn.ts';
+	import { bodyScale, facingMark, guideFrame, paintedScale, unbornPlacement } from './unborn.ts';
 	import { paintedPixels } from '../experience/bounds.ts';
 	import { drawSizeGuide, guideFacing } from './sizeGuide.ts';
 	import { ui } from '../state.svelte.ts';
-	import { canvasLift } from '../../lib/rig/reframe.ts';
-	import { FLOOR } from '../../lib/rig/normalize.ts';
 	let {
 		place,
 		subject,
@@ -58,13 +56,15 @@
 	let guide = $state<HTMLCanvasElement>();
 	$effect(() => {
 		void ui.theme;
+		// The canvas can still be detached on its first draw. The theme lives on the document.
 		if (guide)
 			drawSizeGuide(
 				guide,
 				subject.body,
+				subject.view,
 				direction,
 				subject.side?.angle ?? 0,
-				getComputedStyle(guide).color
+				getComputedStyle(document.documentElement).getPropertyValue('--bu-text')
 			);
 	});
 	const label = $derived(
@@ -83,22 +83,15 @@
 	);
 	const ringWidth = $derived(2 * (fit.rx + 12)),
 		ringHeight = $derived(2 * (fit.ry + 12));
-	const frameBox = $derived.by(() => {
-		if (!subject.frameGuide || subject.frame < subject.body || made || subject.reference) return;
-		const size = subject.frame * fit.scale;
-		const left = (fit.width - size) / 2;
-		const below =
-			Math.min(FLOOR, subject.frame - subject.body) + canvasLift(subject.body, subject.frame);
-		const top = fit.height + below * fit.scale - size;
-		if (
-			fit.top + top < place.headerBottom + 8 ||
-			fit.top + top + size > place.stage.b ||
-			fit.left + left < place.stage.l + place.edge ||
-			fit.left + left + size > place.stage.r - place.edge
-		)
-			return;
-		return { left, top, size };
-	});
+	const frameBox = $derived(
+		subject.frameGuide && !made && !subject.reference
+			? guideFrame(place, fit, subject.body, subject.frame)
+			: undefined
+	);
+	// Keep the label above the ruler with a smaller gap on short stages. The frame takes priority.
+	const labelHeight = 20;
+	const guideTop = $derived(frameBox?.top ?? 0);
+	const labelGap = $derived(Math.min(12, fit.top + guideTop - place.stage.t - labelHeight - 4));
 	// The nameplate stands where Characters shows the selected name, under the ring; sheets have none (the Name field and
 	// the receipt carry it there).
 	const plate = $derived(!place.sheet && !place.panelOnly);
@@ -154,8 +147,12 @@
 	{:else if subject.reference}
 		<img class="unborn-art" src={subject.reference.url} alt="" />
 	{:else}
-		{#if fit.top + (frameBox?.top ?? 0) >= place.headerBottom + 36}
-			<span class="guide-label label" style:bottom="calc(100% + {12 - (frameBox?.top ?? 0)}px)"
+		{#if labelGap >= 4}
+			<span
+				class="guide-label label"
+				style:bottom="calc(100% + {labelGap - guideTop}px)"
+				style:line-height="{labelHeight}px"
+				style:max-width="{place.stage.r - place.stage.l - 2 * place.edge}px"
 				>{t('creation.sizeGuide')} · {displayDirection(direction)}</span
 			>
 		{/if}
@@ -168,13 +165,13 @@
 			class="unborn-name selected-name-text"
 			class:bu-muted={!subject.name}
 			aria-hidden="true"
-			style:top="{place.feet.y + fit.ry + 14}px"
+			style:top="{fit.plateTop}px"
 		>
 			{subject.name || t('create.sheet.title')}
 		</p>
 	{/if}
 	{#if oninspect && !place.short}
-		<div class="unborn-info" style:top="{place.feet.y + fit.ry + (subject.name ? 50 : 16)}px">
+		<div class="unborn-info" style:top="{fit.plateTop + (subject.name ? 36 : 2)}px">
 			<button
 				class="bu-action"
 				data-variant="value"
@@ -219,14 +216,15 @@
 		object-position: bottom;
 	}
 	.guide {
-		color: var(--bu-text);
 		opacity: 0.68;
-		image-rendering: pixelated;
 	}
 	.guide-label {
 		position: absolute;
 		left: 50%;
 		transform: translateX(-50%);
+		width: max-content;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.unborn-ring {

@@ -530,7 +530,9 @@ test('phone generation reaches an already-open desktop without losing the deskto
 		await phone.getByRole('button', { name: 'Add character', exact: true }).click();
 		await phone.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const sheet = phone.getByRole('region', { name: 'New character', exact: true });
-		await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Generated on the phone');
+		await sheet
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+			.fill('Generated on the phone');
 		await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
 		await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
 		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();

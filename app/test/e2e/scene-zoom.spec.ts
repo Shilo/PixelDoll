@@ -1325,7 +1325,7 @@ test('wheel, keys, middle click and native controls only change zoom where the s
 	await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const panel = page.getByRole('region', { name: 'New character', exact: true });
-	const name = panel.getByRole('textbox', { name: 'Name', exact: true });
+	const name = panel.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 	await name.click();
 	await page.keyboard.type('+-0');
 	await expect(name).toHaveValue('+-0');

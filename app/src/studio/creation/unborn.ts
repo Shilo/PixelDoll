@@ -3,6 +3,8 @@ import type { Layout } from '../experience/geometry.ts';
 import { ANGLES } from '../characterConfig.ts';
 import { guideHeight } from './sizeGuide.ts';
 import type { DirectionName } from '../../lib/rig/rig.ts';
+import { canvasLift } from '../../lib/rig/reframe.ts';
+import { FLOOR } from '../../lib/rig/normalize.ts';
 
 export interface UnbornPlacement {
 	/** CSS px per art px: the painted body stands as tall as Characters draws every finished character's. */
@@ -15,6 +17,8 @@ export interface UnbornPlacement {
 	/** The floor ring of facing marks around the feet. */
 	rx: number;
 	ry: number;
+	/** First label or control below the ring, or the top of the sheet. */
+	plateTop: number;
 }
 
 /**
@@ -39,6 +43,7 @@ export function unbornPlacement(
 	// Just wider than the silhouette's arms, so the facing marks clear the body.
 	const rx = Math.round(Math.min(stageWidth * 0.3, Math.max(48, Math.min(width, height) * 0.45)));
 	const floor = g.sheetHeight ? Math.max(8, g.sheetTop - g.feet.y - 12) : Infinity;
+	const ry = Math.min(Math.round(Math.max(14, rx * 0.2)), floor);
 	return {
 		scale,
 		left: g.feet.x - width / 2,
@@ -46,8 +51,26 @@ export function unbornPlacement(
 		width,
 		height,
 		rx,
-		ry: Math.min(Math.round(Math.max(14, rx * 0.2)), floor)
+		ry,
+		plateTop: g.sheet ? g.sheetTop : g.feet.y + ry + 14
 	};
+}
+
+/** The measured frame must fit at the body's exact scale, clear of the header, panel and nameplate. */
+export function guideFrame(g: Layout, fit: UnbornPlacement, body: number, frame: number) {
+	if (frame < body) return;
+	const size = frame * fit.scale;
+	const left = (fit.width - size) / 2;
+	const below = Math.min(FLOOR, frame - body) + canvasLift(body, frame);
+	const top = fit.height + below * fit.scale - size;
+	if (
+		fit.top + top < g.stage.t + 4 ||
+		fit.top + top + size > fit.plateTop - 4 ||
+		fit.left + left < g.stage.l + g.edge ||
+		fit.left + left + size > g.stage.r - g.edge
+	)
+		return;
+	return { left, top, size };
 }
 
 /** A facing's place on the floor ring, from the feet: east to the right, south toward the viewer. */

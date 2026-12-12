@@ -134,7 +134,7 @@
 		grid-template-columns: minmax(0, 1fr);
 		flex: none;
 		gap: 4px;
-		padding: 8px 6px var(--panel-bottom) 5px;
+		padding: 4px 5px var(--panel-bottom);
 	}
 	.creation-purchase {
 		display: flex;
@@ -204,7 +204,11 @@
 		column-gap: 4px;
 		font-size: var(--fs-sm);
 	}
-	.compact {
-		padding-top: 2px;
+	/* Bronze centers a 44px hit area on each shortcut. Don't let it intercept
+	   taps on the last visible row of the scrolling form. */
+	@media (pointer: coarse) {
+		.creation-foot:has(.creation-recap > button) {
+			padding-top: max(4px, (var(--bu-control) - 1lh) / 2);
+		}
 	}
 </style>

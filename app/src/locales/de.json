@@ -2864,7 +2864,7 @@
 				"high": "Steile Draufsicht",
 				"side": "Seitenansicht"
 			},
-			"directionsHelp": "Wähle die Ansichten, die du behalten und animieren möchtest. V3 erstellt zunächst alle acht Originalansichten. Die zugehörigen Spiegelschaltflächen spiegeln die waagerecht gegenüberliegende Ansicht. Eine blaue Schaltfläche markiert eine abgeleitete Ansicht: Dort tauschen die Hände die Seiten (ein Schwert in der Haupthand erscheint links). Mit „8 eigene Ansichten“ erstellte Figuren behalten ihre Handzuordnung. Wenn du die Spiegelung ausschaltest, wird die Originalgrafik der Ansicht verwendet. Für nur eine Blickrichtung wähle „Seitenansicht · 2“ und schalte W aus.",
+			"directionsHelp": "Wähle die Ansichten, die du behalten und animieren möchtest. V3 zeichnet zuerst alle acht. Mit „Benutzerdefiniert“ kannst du einzelne Richtungen ändern. Die Spiegeltaste neben einer Richtung spiegelt die Ansicht auf der anderen Seite. Dabei wechseln die Hände die Seiten. Schalte die Spiegelung aus, um das Original zu verwenden. Mit „8 eigene Ansichten“ bleibt die Handzuordnung erhalten. Für nur eine Blickrichtung wähle „Seitenansicht · 2“, dann „Benutzerdefiniert“ und schalte W aus.",
 			"directionPresets": "Vorgaben für Blickrichtungen",
 			"facingAngle": {
 				"help": "Das KI-Modell unter Erweitert zeichnet weiterhin die Figur. Für die leichte Drehung zielt PixMiniMax auf 22,5°. Der genaue Winkel kann abweichen.",
@@ -3278,7 +3278,7 @@
 		"copyDemo": "Demo-Grundkörper kopieren",
 		"feature": "Ausrüstung generieren",
 		"poseIssues": "Einige gemessene Gelenke wirken ungewöhnlich. Der Gegenstand folgt ihnen, prüfe diese Frames also nach dem Erstellen:",
-		"standingFirst": "Erstelle zuerst das Design der Standpose. Wenn dir das Ergebnis gefällt, generiere den Gegenstand in seinen Details für einzelne Animationen.",
+		"standingFirst": "Erstelle den Gegenstand unter „Details“ für jede Animation einzeln.",
 		"where": "Wohin gehört er?",
 		"notShown": "Noch nicht in der Garderobe sichtbar. Wenn du einen Gegenstand dafür erstellst, wird die Kategorie eingeblendet.",
 		"rightHand": "Wird in der rechten Hand der Figur gehalten.",
@@ -3293,9 +3293,9 @@
 		"ideas": "Ideen",
 		"colorHint": "Farbvorgabe",
 		"anyColor": "Beliebig",
-		"checksNote": "Die Konsistenz wird automatisch geprüft. Wenn Probleme auffallen, entscheidest du, ob du den Gegenstand behältst oder einen kostenpflichtigen Neuversuch anforderst. Ohne deine Anfrage laufen keine Qualitätsversuche oder Reparaturen.",
-		"plan": "{calls} PixelLab-Aufrufe · {cells} Frames · {route}. Jeder geplante Stapel läuft einmal. Fehlgeschlagene Prüfungen warten auf deine Begutachtung.",
-		"planCanvas": "{calls} PixelLab-Aufrufe · {cells} Frames · {route} · {cell} px Zeichenfläche, damit lange Waffen nicht abgeschnitten werden. Jeder geplante Stapel läuft einmal. Fehlgeschlagene Prüfungen warten auf deine Begutachtung.",
+		"checksNote": "Wenn die automatische Prüfung Probleme meldet, kannst du den Gegenstand behalten. Kostenpflichtige Neuversuche und Reparaturen musst du bestätigen.",
+		"plan": "{calls} PixelLab-Aufrufe · {cells} Frames · {route}.",
+		"planCanvas": "{calls} PixelLab-Aufrufe · {cells} Frames · {route} · Zeichenfläche mit {cell} px.",
 		"swatches": {
 			"crimson": "Karminrot",
 			"ember": "Glutrot",

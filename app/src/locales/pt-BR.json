@@ -2872,7 +2872,7 @@
 				"high": "Vista de cima alta",
 				"side": "Lateral"
 			},
-			"directionsHelp": "Escolha as vistas que você quer manter e animar. O V3 cria primeiro as oito vistas originais. Os botões de espelhar invertem a vista correspondente do outro lado. Um botão azul indica uma vista derivada, na qual as mãos trocam de lado (uma espada da Mão principal aparece na mão esquerda). Personagens com 8 direções únicas mantêm cada mão. Desative o espelhamento para usar a arte original dessa vista. Para ficar com uma única direção, escolha Rolagem lateral · 2 direções e desative O (oeste).",
+			"directionsHelp": "Escolha as vistas que você quer manter e animar. O V3 desenha primeiro as oito vistas. Escolha Personalizado para mudar cada direção. O botão de espelhar ao lado de uma direção inverte a vista do lado oposto e troca as mãos de lado. Desative o espelhamento para usar a arte original. Com 8 direções únicas, os objetos ficam na mesma mão. Para ficar com uma só direção, escolha Rolagem lateral · 2 direções, depois Personalizado e desative O (oeste).",
 			"directionPresets": "Conjuntos predefinidos de direções",
 			"facingAngle": {
 				"help": "O modelo de IA em Avançado continua desenhando o personagem. O giro leve usa PixMiniMax para tentar chegar a 22,5°. O ângulo exato pode variar.",
@@ -3286,7 +3286,7 @@
 		"copyDemo": "Copiar o corpo da demo",
 		"feature": "Geração de equipamento",
 		"poseIssues": "Algumas articulações medidas parecem estranhas. O item vai segui-las, então confira estes quadros depois de criá-lo:",
-		"standingFirst": "Crie primeiro a arte da pose em pé. Depois de aprovar o resultado, gere este item para animações individuais nos detalhes do item.",
+		"standingFirst": "Em Detalhes, gere este item separadamente para cada animação.",
 		"where": "Onde fica o item?",
 		"notShown": "Ainda não aparece no guarda-roupa. Criar um item torna esse espaço visível.",
 		"rightHand": "O personagem segura o item na mão direita.",
@@ -3301,9 +3301,9 @@
 		"ideas": "Ideias",
 		"colorHint": "Sugestão de cor",
 		"anyColor": "Qualquer cor",
-		"checksNote": "As verificações de consistência são automáticas. Se houver problemas, você escolhe se quer manter o item ou solicitar uma nova tentativa paga. Nenhuma tentativa ou reparo de qualidade acontece sem sua solicitação.",
-		"plan": "{calls} chamadas ao PixelLab · {cells} quadros · {route}. Cada lote planejado roda uma vez. Se houver falhas nas verificações, o resultado aguarda sua revisão.",
-		"planCanvas": "{calls} chamadas ao PixelLab · {cells} quadros · {route} · área de desenho de {cell} px para nunca cortar armas longas. Cada lote planejado roda uma vez. Se houver falhas nas verificações, o resultado aguarda sua revisão.",
+		"checksNote": "Se as verificações automáticas apontarem problemas, você pode manter o item. Novas tentativas e reparos pagos exigem sua aprovação.",
+		"plan": "{calls} chamadas ao PixelLab · {cells} quadros · {route}.",
+		"planCanvas": "{calls} chamadas ao PixelLab · {cells} quadros · {route} · área de desenho de {cell} px.",
 		"swatches": {
 			"crimson": "carmesim",
 			"ember": "brasa",

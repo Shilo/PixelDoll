@@ -1,5 +1,5 @@
 <script lang="ts">
-	// New item, a creation screen: Slot, Describe, Color and Advanced (fit method, model, name, Import items). The stage
+	// New item, a creation screen: Slot, Describe, Color and Advanced (fit method, model). The stage
 	// stands on the standing pose (items are drawn standing first) through the presentation override, with corner brackets
 	// on the chosen slot. The input stays in formDrafts.item when the screen is left (Back, Escape, browser Back, Connect) and
 	// comes back when it opens again from the same place for the same character. Making it returns to the Wardrobe, where
@@ -8,8 +8,9 @@
 	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import { intl } from 'whisper-i18n';
 	import CreationPanel from './CreationPanel.svelte';
+	import CreationName from './CreationName.svelte';
 	import PaidAction from './PaidAction.svelte';
-	import { setupItemStage } from './itemStage.svelte.ts';
+	import { itemImportShortcut, setupItemStage } from './itemStage.svelte.ts';
 	import type { CreationSection } from './creationPanel.ts';
 	import PromptField from '../PromptField.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
@@ -56,7 +57,6 @@
 		generationPurchase,
 		copyDemo,
 		busySlots,
-		openImport,
 		openProject,
 		openNewItem,
 		openNewCharacter,
@@ -67,7 +67,7 @@
 	import { SWATCHES } from '../../lib/dress/dress.ts';
 	import { reviewItemStanding, type RigCtx } from '../../lib/items/run.ts';
 	import { padOf, type Method } from '../../lib/items/items.ts';
-	import { Import, Info, Sparkles } from '../icons.ts';
+	import { Info, Sparkles } from '../icons.ts';
 	import { displayDirectionInSentence } from '../displayDirection.ts';
 	import { displaySwatch } from '../displaySwatch.ts';
 	import { displayError, displayMessage, errorMessage } from '../../lib/i18n.ts';
@@ -101,7 +101,7 @@
 	const slot = $derived(group);
 	let prompt = $state(saved?.prompt ?? opened.prompt);
 	let color = $state(saved?.color ?? '');
-	let name = $state(saved?.name ?? opened.name);
+	let name = $state(saved?.name ?? (opened.supersedes ? '' : opened.name));
 	let methodChoice = $state<Method | undefined>(saved?.method);
 	const savedModel = openingCreationSettings('items').model;
 	let modelChoice = $state(saved?.model);
@@ -125,7 +125,8 @@
 		void (async () => {
 			try {
 				const png = await encodePng(referenceFrom);
-				const file = new File([png], `${untrack(() => name) || 'reference'}.png`, {
+				const filename = supersedes?.name || untrack(() => name) || 'reference';
+				const file = new File([png], `${filename}.png`, {
 					type: 'image/png'
 				});
 				reference = await readReference(
@@ -171,11 +172,10 @@
 		promptSuggestions(`item.${profile === 'body' ? 'accessory' : profile}`)
 	);
 	const fullPrompt = $derived(`${prompt.trim()}${color ? `, ${color} colored` : ''}`);
-	const suggestedName = $derived(name.trim() || itemNameFrom(prompt));
-	const itemName = $derived(suggestedName || 'New item');
+	const suggestedName = $derived(itemNameFrom(prompt) || t('newItem.title'));
 	const replacing = $derived(supersedes && slot === supersedeSlot ? supersedes : undefined);
 	const input = $derived({
-		name: itemName,
+		name: replacing?.name ?? (name.trim() || suggestedName),
 		slot,
 		prompt: fullPrompt,
 		...(replacing ? { supersedes: replacing.id } : {}),
@@ -486,7 +486,7 @@
 						: 'newItem.direct'
 				)
 			}),
-			changed: !!methodChoice || !!modelChoice || !!name.trim(),
+			changed: !!methodChoice || !!modelChoice,
 			disclosure: { open: advanced, ontoggle: (open) => (advanced = open) }
 		}
 	]);
@@ -502,6 +502,7 @@
 {:else}
 	<CreationPanel
 		oninspect={() => void panel?.jump('slot', checkedSlot())}
+		importShortcut={() => itemImportShortcut(group, busy)}
 		bind:this={panel}
 		{sections}
 		{section}
@@ -542,7 +543,13 @@
 				{t('newItem.replaces', { name: replacing.name })}
 			</p>{/if}
 		<div class="field">
-			<label class="label" for="{formId}-prompt">{t('newItem.what')}</label>
+			<label
+				class="label bu-focus"
+				tabindex="-1"
+				data-reveal-focus
+				for="{formId}-prompt"
+				title={t('newItem.shortcut')}>{t('newItem.what')}</label
+			>
 			<PromptField
 				id="{formId}-prompt"
 				value={prompt}
@@ -572,7 +579,15 @@
 				onpick={(idea) => (prompt = idea.prompt)}
 			/>
 		</div>
-		<p class="faint small" id="{formId}-submit-hint">{t('newItem.shortcut')}</p>
+		<p class="bu-sr" id="{formId}-submit-hint">{t('newItem.shortcut')}</p>
+		{#if !replacing}
+			<CreationName
+				label={t('itemDrafts.itemName')}
+				bind:value={name}
+				placeholder={suggestedName}
+				disabled={busy}
+			/>
+		{/if}
 		<ReferenceField
 			bind:value={reference}
 			bind:loading={referenceLoading}
@@ -687,13 +702,6 @@
 				<p class="faint small">{t('modelPicker.itemStanding.choose')}</p>
 			{/if}
 		</div>
-		<label class="field"
-			><span class="label small">{t('common.name')}</span><input
-				class="bu-input input"
-				bind:value={name}
-				placeholder={suggestedName || t('newItem.title')}
-			/></label
-		>
 		{#if plan}<p class="faint small">
 				{plan.cell
 					? t('newItem.planCanvas', {
@@ -718,17 +726,6 @@
 				}
 			]}
 		/>
-		<!-- Bringing items in from a ZIP or another character is a different task from making one: a quiet way there. -->
-		<button
-			class="bu-action import-link"
-			data-variant="quiet"
-			type="button"
-			aria-haspopup="dialog"
-			data-trail="newItem.import"
-			disabled={busy}
-			onclick={() => openImport('items', undefined, group)}
-			><Import size={16} />{t('itemImport.title')}</button
-		>
 	{/if}
 {/snippet}
 
@@ -789,11 +786,5 @@
 	}
 	.copy-hidden {
 		visibility: hidden;
-	}
-	.import-link {
-		justify-self: start;
-		gap: 6px;
-		min-height: 44px;
-		padding-inline: 4px;
 	}
 </style>

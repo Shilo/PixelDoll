@@ -7,8 +7,8 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { formatNumber, getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
-	import ChoiceStrip from './ChoiceStrip.svelte';
 	import CreationPanel from './CreationPanel.svelte';
+	import CreationName from './CreationName.svelte';
 	import PaidAction from './PaidAction.svelte';
 	import type { CreationSection } from './creationPanel.ts';
 	import { characterRecap, type RecapTarget } from './characterRecap.ts';
@@ -92,7 +92,7 @@
 		type CharacterModel,
 		type Trait
 	} from '../characterConfig.ts';
-	import { bodyQualityNote as plain } from '../model.ts';
+	import { bodyQualityNote as plain, nameFrom } from '../model.ts';
 	import { creatingCharacter, customize, experience } from '../experience/state.svelte.ts';
 	import {
 		createPresentation,
@@ -109,7 +109,7 @@
 		toast,
 		withKey
 	} from '../state.svelte.ts';
-	import { Check, Info, TriangleAlert } from '../icons.ts';
+	import { Check, Compass, Info, TriangleAlert } from '../icons.ts';
 	import {
 		displayDirection,
 		displayDirectionInSentence,
@@ -233,6 +233,9 @@
 	const frame = $derived(d.auto && Number.isFinite(d.body) ? autoFrame(d.body!) : d.frame);
 	const bodyErrorValue = $derived(bodyErrors(d.body, d.model)[0]);
 	const bodyError = $derived(bodyErrorValue ? displayError(bodyErrorValue) : '');
+	const sizePreset = $derived(
+		BODY_SIZES.find((size) => size === d.bodyPreset && size === d.body && !bodyError) ?? null
+	);
 	// A model this draft's size or picture breaks says what to change; it stays selectable so the draft can follow it.
 	const unfitModels = $derived(
 		Object.fromEntries(
@@ -255,6 +258,8 @@
 		)
 	);
 	const preset = $derived(presetOf(d));
+	// Matching a preset while editing must not dismiss the compass.
+	let customDirections = $state(!presetOf(parked ?? defaults));
 	const sideFacing = $derived(
 		sideFacingAvailable(d.view, d.selected)
 			? d.selected.find((dir) => isHorizontalFacing(dir) && !d.mirrors[dir])
@@ -277,9 +282,7 @@
 		return { kind: 'character', input };
 	});
 	const detailsSpec = $derived<EnhanceSpec>({ ...promptSpec, description: d.prompt });
-	const enhanceBlocked = $derived(
-		referenceLoading || !validBodySize(d.body) || d.prompt.length > 2000
-	);
+	const enhanceBlocked = $derived(referenceLoading || !!bodyError || d.prompt.length > 2000);
 	const enhanceScope = `enhance:${crypto.randomUUID()}`;
 	function edited() {
 		note = '';
@@ -309,6 +312,9 @@
 	const accepted = $derived(warnings.map((issue) => (issue as PreflightWarning).id));
 	const errors = $derived(issues.filter((issue) => !(issue instanceof PreflightWarning)));
 	const reference = $derived(d.reference);
+	const suggestedName = $derived(
+		d.details.trim() ? nameFrom(d.details) : t('creationSettings.character')
+	);
 	const formSpec = $derived<CreateSpec>({
 		description: d.prompt,
 		...(reference
@@ -320,8 +326,8 @@
 					}
 				}
 			: {}),
-		name: d.name.trim() || t('creationSettings.character'),
-		...(!d.name.trim() && { unnamed: true }),
+		name: d.name.trim() || suggestedName,
+		...(!d.name.trim() && !d.details.trim() && { unnamed: true }),
 		seed: d.seed ? Number(d.seed) : 0,
 		size: d.body || 0,
 		frame,
@@ -382,11 +388,7 @@
 				section: 'describe',
 				field: () => document.querySelector(`#${CSS.escape(formId)}-reference button`)
 			};
-		return {
-			text,
-			section: 'advanced',
-			field: () => document.querySelector(`#${CSS.escape(formId)}-facings button`)
-		};
+		return { text, section: 'describe', field: firstFacing };
 	});
 	/** Brings a control into view and focus, opening Advanced first when it is there, so it exists to be found. */
 	async function show(section: string, field: () => HTMLElement | null) {
@@ -397,12 +399,13 @@
 		void panel?.jump(section, field());
 	}
 	const showBlocker = () => blocker && show(blocker.section, blocker.field);
-	/** A recap value leads to its checked choice, or to the facings in Advanced. */
+	function firstFacing() {
+		return document.querySelector<HTMLElement>(`#${CSS.escape(formId)}-facings button`);
+	}
+	/** A recap value leads to its checked choice, or to the custom facings. */
 	const showChoice = (target: RecapTarget) =>
 		target === 'facings'
-			? show('advanced', () =>
-					document.querySelector<HTMLElement>(`#${CSS.escape(formId)}-facings button`)
-				)
+			? show('describe', firstFacing)
 			: show(target === 'directions' ? 'describe' : 'game', () => checked(target));
 	/** A choice group's checked control, else its first: where a recap value or a blocker moves focus. */
 	function checked(group: string) {
@@ -446,6 +449,7 @@
 	// What the stage stands: the attempt being made, else the draft.
 	$effect(() => {
 		const spec = creating?.spec;
+		const subject = spec ?? formSpec;
 		const body = spec ? spec.size : d.body && validBodySize(d.body, d.model) ? d.body : 64;
 		const view = spec ? spec.view : d.view;
 		const facings = spec
@@ -456,6 +460,7 @@
 		const art = spec ? spec.reference : d.reference;
 		experience.unborn = {
 			body,
+			view: view ?? 'low top-down',
 			frame: (spec ? spec.frame : frame) || autoFrame(body),
 			frameGuide: !spec,
 			facings,
@@ -486,7 +491,7 @@
 					}
 				: {}),
 			...(made ? { made } : {}),
-			name: spec ? (spec.unnamed ? '' : spec.name) : d.name.trim()
+			name: subject.unnamed ? '' : subject.name
 		};
 	});
 	// Once Ready, the stage shows the made character standing (south, else its first facing) in place of the mannequin.
@@ -524,7 +529,7 @@
 			directions: d.selected.length,
 			unique: preset === 'unique',
 			camera: t(camera.label),
-			size: d.body,
+			size: bodyError ? undefined : d.body,
 			edited: !preset
 		})
 	);
@@ -586,8 +591,7 @@
 				d.auto !== defaults.auto ||
 				!!d.seed ||
 				!!d.outline ||
-				!!d.detail ||
-				!preset,
+				!!d.detail,
 			disclosure: { open: advancedOpen, ontoggle: (open) => (advancedOpen = open) }
 		}
 	]);
@@ -746,6 +750,10 @@
 	<CreationPanel
 		bind:this={panel}
 		oninspect={() => void showChoice('directions')}
+		importShortcut={() => ({
+			label: t('import.importCharacter'),
+			disabled: enhancing || referenceLoading
+		})}
 		{sections}
 		{section}
 		footer={receipt}
@@ -758,23 +766,24 @@
 	{#if sectionId === 'describe'}
 		<div class="field" hidden={focusing}>
 			<Help title={t('common.directions')} text={t('create.form.directionsHelp')} />
-			<ChoiceStrip
+			<div
 				id="{formId}-directions"
-				count={PRESETS.length}
-				label={t('create.form.directionPresets')}
-				selected={preset ?? ''}
+				class="tiles preset-tiles"
+				role="radiogroup"
+				aria-label={t('create.form.directionPresets')}
 			>
-				{#each PRESETS as option, index (option.id)}
-					{@const on = preset === option.id}
+				{#each PRESETS as option (option.id)}
+					{@const on = !customDirections && preset === option.id}
 					<button
 						class="bu-tile choice-tile direction-tile"
 						type="button"
 						role="radio"
 						aria-checked={on}
-						tabindex={on || (!preset && !index) ? 0 : -1}
+						tabindex={on ? 0 : -1}
 						data-trail="newCharacter.directions"
 						onclick={() => {
 							setPreset(d, option.id);
+							customDirections = false;
 							promoted = undefined;
 						}}
 						><span class="bu-tile-art" aria-hidden="true"
@@ -795,7 +804,32 @@
 						><span class="bu-tile-label">{t(PRESET_TEXT[option.id])}</span></button
 					>
 				{/each}
-			</ChoiceStrip>
+				<button
+					class="bu-tile choice-tile direction-tile"
+					type="button"
+					role="radio"
+					aria-checked={customDirections}
+					tabindex={customDirections ? 0 : -1}
+					data-trail="newCharacter.customDirections"
+					onclick={() => (customDirections = true)}
+					><span class="bu-tile-art" aria-hidden="true"><Compass size={22} /></span>
+					<span class="bu-tile-label">{t('creationSettings.custom')}</span></button
+				>
+			</div>
+			{#if customDirections}
+				<div class="field" id="{formId}-facings">
+					<span class="label">{t('create.form.facingDirections')}</span>
+					<DirectionCompass
+						label={t('create.form.facingDirections')}
+						selected={d.selected}
+						mirrors={d.mirrors}
+						shortLabels
+						ontoggle={(dir) => (promoted = toggleDirection(d, dir))}
+						onmirror={(dir) => toggleMirror(d, dir)}
+					/>
+					<span class="bu-sr" aria-live="polite">{announcement}</span>
+				</div>
+			{/if}
 		</div>
 		<TierNotice
 			{minimumTier}
@@ -862,6 +896,13 @@
 		<p class="bu-sr" id="{formId}-submit-hint">{t('creation.characterShortcut')}</p>
 		<!-- Typing on a short panel keeps only the description in view (focusing); these stay mounted. -->
 		<div class="describe-more" hidden={focusing}>
+			<CreationName
+				label={t('import.characterName')}
+				title={t('create.sheet.nameTitle')}
+				bind:value={d.name}
+				placeholder={suggestedName}
+				maxlength={80}
+			/>
 			<div data-create-reference id="{formId}-reference">
 				<ReferenceField
 					bind:value={d.reference}
@@ -874,16 +915,6 @@
 					disabled={enhancing}
 				/>
 			</div>
-			<label class="field"
-				><span class="label">{t('common.name')}</span><input
-					class="bu-input input"
-					aria-label={t('common.name')}
-					title={t('create.sheet.nameTitle')}
-					bind:value={d.name}
-					placeholder={t('common.name')}
-					maxlength="80"
-				/></label
-			>
 		</div>
 	{:else if sectionId === 'game'}
 		{#if sideFacing}
@@ -972,13 +1003,13 @@
 			/>
 			<div
 				id="{formId}-sizes"
-				class="tiles size-tiles"
+				class="tiles preset-tiles size-tiles"
 				role="radiogroup"
 				aria-label={t('create.form.bodyPresets')}
 			>
 				{#each BODY_SIZES as size (size)}
-					{@const on = d.bodyPreset === size}
-					{@const off = size < model.body.min || size > model.body.max}
+					{@const on = sizePreset === size}
+					{@const off = !validBodySize(size, d.model)}
 					<button
 						class="bu-tile choice-tile"
 						type="button"
@@ -1001,33 +1032,39 @@
 					class="bu-tile choice-tile"
 					type="button"
 					role="radio"
-					aria-checked={d.bodyPreset === null}
-					tabindex={d.bodyPreset === null ? 0 : -1}
+					aria-checked={sizePreset === null}
+					tabindex={sizePreset === null ? 0 : -1}
 					data-trail="newCharacter.customSize"
-					onclick={() => {
+					onclick={async (event) => {
 						d.bodyPreset = null;
+						// Arrow navigation clicks the radio, then Tab moves into the field.
+						if (!event.detail) return;
+						await tick();
 						bodyInput?.focus();
 						bodyInput?.select();
 					}}><span class="bu-tile-label">{t('creationSettings.custom')}</span></button
 				>
 			</div>
-			<!-- Any size the model accepts; typing one makes it Custom. -->
-			<div class="pixel-input">
-				<input
-					bind:this={bodyInput}
-					class="bu-input input"
-					aria-label={t('create.form.bodySize')}
-					type="number"
-					min={model.body.min}
-					max={model.body.max}
-					step={BODY_STEP}
-					aria-invalid={!!bodyError}
-					aria-describedby={bodyError ? `${formId}-body-error` : undefined}
-					bind:value={d.body}
-					oninput={() => (d.bodyPreset = null)}
-				/><span aria-hidden="true">px</span>
-			</div>
-			{#if bodyError}<p class="field-error" id="{formId}-body-error">{bodyError}</p>{/if}
+			{#if sizePreset === null}
+				<div class="pixel-input">
+					<input
+						bind:this={bodyInput}
+						class="bu-input input"
+						aria-label={t('create.form.bodySize')}
+						type="number"
+						inputmode="numeric"
+						min={model.body.min}
+						max={model.body.max}
+						step={BODY_STEP}
+						required
+						aria-invalid={!!bodyError}
+						aria-describedby={bodyError ? `${formId}-body-error` : undefined}
+						bind:value={d.body}
+						oninput={() => (d.bodyPreset = null)}
+					/><span aria-hidden="true">px</span>
+				</div>
+				{#if bodyError}<p class="field-error" id="{formId}-body-error">{bodyError}</p>{/if}
+			{/if}
 		</div>
 		<p class="bu-notice" data-size="compact" data-tone="neutral">
 			<Info size={16} /><span>{t('creation.lockNotice')}</span>
@@ -1172,18 +1209,6 @@
 				placeholder={t('create.form.random')}
 			/>
 		</div>
-		<div class="field" id="{formId}-facings">
-			<Help title={t('create.form.facingDirections')} text={t('create.form.directionsHelp')} />
-			<DirectionCompass
-				label={t('create.form.facingDirections')}
-				selected={d.selected}
-				mirrors={d.mirrors}
-				shortLabels
-				ontoggle={(dir) => (promoted = toggleDirection(d, dir))}
-				onmirror={(dir) => toggleMirror(d, dir)}
-			/>
-			<span class="bu-sr" aria-live="polite">{announcement}</span>
-		</div>
 		<div class="field">
 			<div class="field-head">
 				<label class="label" for="{formId}-prompt">{t('create.form.exactPrompt')}</label>
@@ -1253,7 +1278,7 @@
 		note={receiptNote}
 		blocker={blocker?.text}
 		label={accepted.length ? t('create.sheet.createAnyway') : t('create.sheet.create')}
-		estimate="~{gensRange}"
+		estimate={bodyError || !d.selected.length ? undefined : `~${gensRange}`}
 		estimateLabel={t('create.sheet.estimated', { gens: gensRange })}
 		{scope}
 		busy={enhancing || referenceLoading}
@@ -1485,13 +1510,8 @@
 	}
 	.describe-more {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
-	}
-	@container (min-width: 400px) {
-		.describe-more {
-			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-			align-items: start;
-		}
 	}
 	.field[hidden],
 	.describe-more[hidden] {
@@ -1513,21 +1533,30 @@
 		padding: 4px;
 		margin: -4px;
 	}
+	.preset-tiles {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	@container (min-width: 520px) {
+		.preset-tiles {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
+	}
 	.direction-tile .diagram {
 		max-width: 100%;
+		height: 28px;
 	}
 	.direction-tile .bu-tile-art {
+		min-height: 28px;
 		min-width: 0;
 		width: 100%;
 	}
-	.direction-tile {
-		padding-inline: 2px;
-	}
-	.size-tiles {
-		grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-	}
 	.choice-tile {
 		min-height: 80px;
+	}
+	.direction-tile {
+		min-height: 56px;
+		padding: 4px 2px;
+		gap: 2px;
 	}
 	.size-tiles .choice-tile {
 		min-height: 52px;

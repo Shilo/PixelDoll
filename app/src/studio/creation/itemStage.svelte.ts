@@ -1,9 +1,20 @@
 import { untrack } from 'svelte';
+import { t } from 'whisper-i18n/svelte';
 import { displayMessage } from '../../lib/i18n.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { slotLabelMessage } from '../slots.ts';
-import { isDemo, store, ui } from '../state.svelte.ts';
+import { isDemo, openImport, store, ui } from '../state.svelte.ts';
+
+/** Both item forms import equipment, with the selected slot as the fallback for Make new. */
+export function itemImportShortcut(slot: string, disabled: boolean) {
+	if (!slot || isDemo()) return;
+	return {
+		label: t('itemImport.title'),
+		disabled,
+		open: () => openImport('items', undefined, slot)
+	};
+}
 
 /** New item and New looks share the standing pose. Facing changes here leave Studio playback alone. */
 export function setupItemStage(selectedSlot: () => string) {

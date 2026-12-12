@@ -318,7 +318,9 @@ test('demo offers are opt-in and both visibility choices survive reload', async 
 		.locator('.experience-header')
 		.getByRole('button', { name: 'More options', exact: true });
 	const creatorMenu = page.locator('#experience-options');
-	await creator.getByRole('textbox', { name: 'Name', exact: true }).fill('Unfinished character');
+	await creator
+		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+		.fill('Unfinished character');
 	await creatorMore.click();
 	const creatorSettings = creatorMenu.getByRole('button', { name: /^Wardrobe visibility/ });
 	if ((await creatorSettings.getAttribute('aria-expanded')) === 'false')
@@ -336,9 +338,9 @@ test('demo offers are opt-in and both visibility choices survive reload', async 
 	await expect(hideDemo).toBeDisabled();
 	await page.keyboard.press('Escape');
 	await expect(creatorMore).toBeFocused();
-	await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
-		'Unfinished character'
-	);
+	await expect(
+		creator.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+	).toHaveValue('Unfinished character');
 	// Leaving keeps the typed draft for the next visit, without asking.
 	await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
 	await expect(creator).toBeHidden();
@@ -888,10 +890,9 @@ test('a shared item’s ⋮ explains how it fits and makes one for this characte
 	await expect(sheet.getByRole('textbox', { name: 'What is it?', exact: true })).toHaveValue(
 		'a giant helmet'
 	);
-	await sheet.getByRole('button', { name: /^Advanced/ }).click();
-	await expect(sheet.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
-		'Giant helmet'
-	);
+	await expect(
+		sheet.getByRole('textbox', { name: 'Item name (optional)', exact: true })
+	).toHaveValue('Giant helmet');
 	const make = sheet.getByRole('button', { name: 'Make item', exact: true });
 	await expect(make).toContainText(/~\d+ gens$/);
 	await expect(make).toBeEnabled();

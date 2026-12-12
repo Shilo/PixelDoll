@@ -6,6 +6,7 @@ import {
 	noDisabledHover,
 	creationPanel
 } from './immersive-helpers.ts';
+import { customPreset } from './character-presets.ts';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { CharacterApi } from '../fixtures/character-api.ts';
 import { readFile } from 'node:fs/promises';
@@ -53,7 +54,7 @@ async function open(page: Page, navigate = true) {
 }
 /** Leaves New character by its Back control: to Characters, or to the character it was opened from. */
 const back = (page: Page) => page.getByRole('button', { name: /^Back to / }).click();
-/** Opens New character's Advanced section (model, frame, seed, facings, exact prompt) unless it is open. */
+/** Opens New character's Advanced section (model, frame, seed, exact prompt) unless it is open. */
 async function advanced(panel: Locator) {
 	const row = panel.getByRole('button', { name: /^Advanced/ });
 	if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
@@ -110,7 +111,7 @@ test('four overlapping creations keep independent rows and only the uninterrupte
 		await fulfill(route, await api.handle(method, request.url(), body));
 	});
 	const sheet = await open(page);
-	const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
+	const name = sheet.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
 	const create = sheet.getByRole('button', { name: 'Create character', exact: true });
 	const ready = sheet.getByRole('button', { name: 'Open character', exact: true });
@@ -331,7 +332,9 @@ test.describe('creation safety', () => {
 		});
 		const sheet = await open(page);
 		const configure = async (name: string) => {
-			await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+			await sheet
+				.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+				.fill(name);
 			await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
 			await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
 			await advanced(sheet); // Seed is under Advanced
@@ -670,6 +673,16 @@ test('New character leaves by Escape and browser Back, keeps its draft, and a re
 	await expect(panel).toHaveCount(0);
 	await open(page, false);
 	await expect(details).toHaveValue('A kept knight');
+	await page
+		.locator('.experience-header')
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
+	const menu = page.getByRole('menu', { name: 'Import character', exact: true });
+	await expect(menu.getByRole('menuitem')).toHaveText(['From file…', 'From PixelLab…']);
+	await menu.getByRole('menuitem', { name: 'From file…', exact: true }).click();
+	const importer = page.getByRole('dialog', { name: 'Import from file', exact: true });
+	await importer.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(details).toHaveValue('A kept knight');
 	await page.goBack();
 	await expect(panel).toHaveCount(0);
 	await expect(library).toBeVisible();
@@ -700,7 +713,10 @@ test('visible size fields, auto frame, preset deselection and stage positions st
 		await route.abort();
 	});
 	const sheet = await open(page),
-		body = sheet.getByRole('spinbutton', { name: 'Body size', exact: true });
+		body = sheet
+			.locator('#creation-game')
+			.getByRole('spinbutton', { name: 'Body size', exact: true });
+	const custom = customPreset(sheet, 'Body size presets');
 	await advanced(sheet);
 	const frame = sheet.getByRole('spinbutton', { name: 'Frame size', exact: true });
 	// The stage stands the character being made on a fixed feet line, whatever its size.
@@ -711,13 +727,16 @@ test('visible size fields, auto frame, preset deselection and stage positions st
 	};
 	const ground = await feet();
 	for (const [size, expected] of [
+		[32, 48],
 		[48, 64],
 		[64, 80],
 		[96, 128],
 		[128, 160]
 	]) {
-		await sheet.getByRole('radio', { name: String(size), exact: true }).click();
-		await expect(body).toHaveValue(String(size));
+		const preset = sheet.getByRole('radio', { name: String(size), exact: true });
+		await preset.click();
+		await expect(preset).toBeChecked();
+		await expect(body).toHaveCount(0);
 		await expect(subject.locator('canvas')).toHaveJSProperty('width', size);
 		await expect(frame).toHaveValue(String(expected));
 		await expect(subject).toHaveAccessibleName(
@@ -725,11 +744,11 @@ test('visible size fields, auto frame, preset deselection and stage positions st
 		);
 		expect(await feet()).toBeCloseTo(ground, 0);
 	}
+	await custom.click();
+	await expect(body).toBeFocused();
+	await expect(body).toHaveValue('128');
 	await body.fill('64');
-	await expect(sheet.getByRole('radio', { name: 'Custom', exact: true })).toHaveAttribute(
-		'aria-checked',
-		'true'
-	);
+	await expect(custom).toBeChecked();
 	await expect(frame).toHaveValue('80');
 	await frame.fill('112');
 	await expect(sheet.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute(
@@ -893,7 +912,10 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 	page
 }) => {
 	const sheet = await open(page);
-	await advanced(sheet);
+	const custom = customPreset(sheet, 'Direction presets');
+	const compass = sheet
+		.locator('#creation-describe')
+		.getByRole('group', { name: 'Facing directions', exact: true });
 	for (const [preset, unique, selected] of [
 		['Top-down 8', 5, 8],
 		['Top-down 4', 3, 4],
@@ -906,8 +928,11 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 			'aria-checked',
 			'true'
 		);
-		await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(selected);
-		await expect(sheet.locator('.mirror[aria-pressed=true]')).toHaveCount(selected - unique);
+		await expect(compass).toHaveCount(0);
+		await custom.click();
+		await expect(compass).toBeVisible();
+		await expect(compass.locator('.direction[aria-pressed=true]')).toHaveCount(selected);
+		await expect(compass.locator('.mirror[aria-pressed=true]')).toHaveCount(selected - unique);
 		// The stage's floor marks follow: filled for drawn facings, hollow for mirrored ones.
 		await expect(page.locator('.unborn-ring .drawn')).toHaveCount(unique);
 		await expect(page.locator('.unborn-ring .mirrored')).toHaveCount(selected - unique);
@@ -941,16 +966,12 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 	}
 	await sheet.getByRole('radio', { name: 'Top-down 8', exact: true }).click();
 	// Hand-edited facings (seven of them) match no preset, and the receipt says so.
-	const north = sheet.getByRole('button', { name: 'N direction', exact: true });
+	await custom.click();
+	const north = compass.getByRole('button', { name: 'N direction', exact: true });
 	await north.click();
-	await expect(
-		sheet
-			.getByRole('radiogroup', { name: 'Direction presets' })
-			.getByRole('radio', { checked: true })
-	).toHaveCount(0);
+	await expect(custom).toBeChecked();
 	await expect(sheet.getByRole('button', { name: 'Facings edited', exact: true })).toBeVisible();
-	// Each recap value leads to its own control: the checked camera and size (not the first of each group), and the
-	// facings in Advanced, opened for it.
+	// Recap values focus the selected camera and size and the compass in Describe.
 	await sheet.getByRole('radio', { name: 'High top-down', exact: true }).click();
 	await sheet.getByRole('radio', { name: '96', exact: true }).click();
 	const recap = sheet.locator('.creation-recap');
@@ -962,7 +983,10 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 	await expect(sheet.locator('[id$="-facings"] button').first()).toBeFocused();
 	await sheet.getByRole('radio', { name: 'Low top-down', exact: true }).click();
 	await north.click();
-	await expect(sheet.getByRole('radio', { name: 'Top-down 8', exact: true })).toBeChecked();
+	// Restoring the preset's directions keeps the compass open until another preset is selected.
+	await expect(custom).toBeChecked();
+	await expect(compass.locator('.direction[aria-pressed=true]')).toHaveCount(8);
+	await expect(recap.getByRole('button', { name: 'Facings edited', exact: true })).toHaveCount(0);
 	for (const [east, west] of [
 		['NE', 'NW'],
 		['E', 'W'],
@@ -1334,6 +1358,7 @@ test.describe('touch tablet', () => {
 	}) => {
 		const sheet = await open(page);
 		await advanced(sheet);
+		await customPreset(sheet, 'Direction presets').click();
 		const small = await sheet
 			.locator('button[role=radio], .mirror, .direction')
 			.evaluateAll((elements) =>
@@ -1430,7 +1455,7 @@ for (const viewport of [
 		await expect(game).toBeVisible();
 		expect(await fitsAcross()).toBe(true);
 		// Only the description collapses a short panel: Name, focused, stays on screen.
-		const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
+		const name = sheet.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await name.focus();
 		await expect(name).toBeFocused();
 		await expect(name).toBeInViewport();
@@ -1538,9 +1563,11 @@ for (const viewport of [
 			.getByRole('spinbutton', { name: 'Frame size', exact: true })
 			.boundingBox();
 		expect(autoHeight!.height).toBeCloseTo(frameHeight!.height, 0);
+		await customPreset(sheet, 'Direction presets').click();
 		const arrowWidths = await sheet
 			.locator('.direction')
 			.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().width));
+		expect(arrowWidths).toHaveLength(8);
 		expect(arrowWidths.every((width) => width >= 44)).toBe(true);
 		await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill('123');
 		const camera = sheet.getByRole('button', { name: 'Camera', exact: true });
@@ -1637,14 +1664,19 @@ function offlineCreation(config: CreationCase) {
 		await sheet
 			.getByRole('textbox', { name: 'Details', exact: true })
 			.fill('A friendly humanoid with freckles');
-		await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Offline creator test');
+		await sheet
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+			.fill('Offline creator test');
 		await sheet.getByRole('radio', { name: config.preset, exact: true }).click();
 		await sheet.getByRole('radio', { name: String(config.size), exact: true }).click();
 		await advanced(sheet);
 		await sheet
 			.getByRole('spinbutton', { name: 'Frame size', exact: true })
 			.fill(String(config.frame));
-		if (config.reverse) await sheet.getByRole('button', { name: 'Mirror E', exact: true }).click();
+		if (config.reverse) {
+			await customPreset(sheet, 'Direction presets').click();
+			await sheet.getByRole('button', { name: 'Mirror E', exact: true }).click();
+		}
 		const exact = await sheet
 			.getByRole('textbox', { name: 'Exact prompt', exact: true })
 			.inputValue();
@@ -1863,12 +1895,20 @@ test('Standard saves artwork from a south sprite without V3 registration', async
 		await fulfill(route, await api.handle(request.method(), request.url(), request.postDataJSON()));
 	});
 	const sheet = await open(page);
-	await sheet
-		.getByRole('textbox', { name: 'Details', exact: true })
-		.fill('A front-facing explorer');
+	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const name = sheet.getByRole('textbox', { name: 'Character name (optional)', exact: true });
+	await expect(name).toHaveAttribute('placeholder', 'Character');
+	await details.fill('A traveling knight');
+	await expect(name).toHaveAttribute('placeholder', 'Knight');
+	await name.fill('Rowan');
+	await details.fill('A front-facing explorer');
+	await expect(name).toHaveValue('Rowan');
+	await name.clear();
+	await expect(name).toHaveValue('');
+	await expect(name).toHaveAttribute('placeholder', 'Explorer');
 	await advanced(sheet);
 	await modelPicker(sheet).selectOption('standard');
-	await sheet.getByRole('spinbutton', { name: 'Body size', exact: true }).fill('48');
+	await sheet.getByRole('radio', { name: '48', exact: true }).click();
 	const sprite = makeImg(24, 32);
 	for (let row = 8; row < 28; row++)
 		for (let column = 8; column < 16; column++)
@@ -1902,7 +1942,7 @@ test('Standard saves artwork from a south sprite without V3 registration', async
 				};
 			})
 	);
-	expect(identities).toEqual([{ name: 'Character', exportId: 'character' }]);
+	expect(identities).toEqual([{ name: 'Explorer', exportId: 'explorer' }]);
 	const draw = api.calls.find(
 		({ path }) => path === '/v2/create-character-with-8-directions'
 	)?.body;
@@ -1993,6 +2033,7 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await expect(attachment).toContainText('80 × 48 px');
 	const remove = sheet.getByRole('button', { name: 'Remove reference', exact: true });
 	await model.selectOption('standard');
+	await customPreset(sheet, 'Body size presets').click();
 	const body = sheet.getByRole('spinbutton', { name: 'Body size', exact: true });
 	await expect(create).toHaveAttribute('aria-disabled', 'true');
 	await body.fill('96');
@@ -2065,7 +2106,9 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await nothingWorn.click();
 	await expect(nothingWorn).toBeChecked();
 	await expect(underwear).not.toBeChecked();
-	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Discard me');
+	await sheet
+		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+		.fill('Discard me');
 	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
 	await details.fill('Discard these details');
 	const enhance = promptField(sheet, 'Details').getByRole('button', {
@@ -2102,7 +2145,9 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await back(page);
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	await open(page, false);
-	await expect(sheet.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Discard me');
+	await expect(
+		sheet.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+	).toHaveValue('Discard me');
 	await expect(details).toHaveValue('Discard these details');
 	await expect(body).toHaveValue('172');
 	await expect(nothingWorn).toBeChecked();

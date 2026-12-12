@@ -6,17 +6,21 @@ import { readMountPreferences } from './mountStorage.ts';
 import { livePreferences } from './liveSettings.ts';
 import { layout, type Screen } from './geometry.ts';
 import { holdScreenOpener } from './focus.ts';
-import type { DirectionName } from '../../lib/rig/rig.ts';
+import type { DirectionName, Rig } from '../../lib/rig/rig.ts';
 import type { Img } from '../../lib/image/png.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
 /** The creation flows shown as a creation screen: New state, New item, New looks and New move in the Studio's shell, New character in
  *  Characters'. */
 export type CreationFlow = 'state' | 'item' | 'looks' | 'move' | 'character';
+/** The editable panel supplies the current import action. Character imports choose a source first. */
+export type CreationImport = () =>
+	{ disabled: boolean; label: string; open?: () => void } | undefined;
 /** What New character stands on its stage while it is made: the body's size and facings, or the reference image. */
 export interface UnbornSubject {
 	/** Body size in px (the source canvas the model draws into). */
 	body: number;
+	view: NonNullable<Rig['view']>;
 	frame: number;
 	frameGuide: boolean;
 	/** The kept facings; a mirrored one is drawn from its partner. */
@@ -54,6 +58,7 @@ export const experience = $state({
 		redraw?: string;
 		/** Focus the panel choice shown on the stage, when the editable panel is mounted. */
 		inspect?: () => void;
+		importShortcut?: CreationImport;
 		selectFrame?: (index: number) => void;
 		customStart?: string;
 	} | null,
