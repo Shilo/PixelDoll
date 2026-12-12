@@ -1,0 +1,33 @@
+{
+	"headline": "Más control sobre cada pose",
+	"intro": "Esta versión te da una forma más tranquila de crear personajes, para que los objetos que elijas sigan viéndose bien al ponerlos en movimiento.",
+	"highlights": [
+		{
+			"title": "Guardar objetos sostenidos en la espalda",
+			"text": "Guarda un objeto sostenido sin perder su ranura, con un aspecto enfundado generado para cada animación. Guardar persiste entre vistas y recargas, se alterna con R y permanece oculto durante los ataques."
+		},
+		{
+			"title": "Los ataques se funden con tu caminata",
+			"text": "Los ataques hechos desde fotogramas de caminata ahora se superponen a las piernas al caminar en Reproducir y en las exportaciones, para que tu personaje mantenga un paso natural."
+		},
+		{
+			"title": "Probar atuendos en vistas en vivo",
+			"text": "Vista cenital y Vista lateral ahora llevan el atuendo seleccionado en Probar mientras tu personaje camina, monta y ataca, y se mantiene al cambiar de vista."
+		},
+		{
+			"title": "Abrir ilustraciones desde los menús",
+			"text": "Los menús Objeto, personaje, animación y Estado ahora incluyen Abrir en el editor de imágenes, que abre el fotograma que ves o el primer fotograma editable, con un motivo claro cuando no puede."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Los pantalones, las túnicas y las armaduras ya no cortan los objetos sostenidos dibujados sobre el cuerpo."
+		},
+		{
+			"text": "Las teclas Saltar y de movimiento ahora funcionan tras hacer clic en la mayoría de los controles, no solo en el escenario."
+		},
+		{
+			"text": "Probar ahora mantiene una orientación reflejada en lugar de girar a tu personaje."
+		}
+	]
+}

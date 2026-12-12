@@ -1,0 +1,33 @@
+{
+	"headline": "Mais controle sobre cada pose",
+	"intro": "Esta versão oferece uma forma mais tranquila de montar personagens, para que os itens escolhidos continuem com a aparência certa quando você os coloca em movimento.",
+	"highlights": [
+		{
+			"title": "Guardar itens segurados nas costas",
+			"text": "Guarde um item segurado sem perder o espaço dele, com uma aparência embainhada gerada para cada animação. Guardar persiste entre visualizações e recarregamentos, alterna com R e fica oculto durante ataques."
+		},
+		{
+			"title": "Ataques se misturam à caminhada",
+			"text": "Ataques feitos a partir de fotogramas de caminhada agora se sobrepõem às pernas da caminhada em Reproduzir e nas exportações, para que seu personagem mantenha uma passada natural."
+		},
+		{
+			"title": "Experimentar trajes em visualizações ao vivo",
+			"text": "Vista de cima e Rolagem lateral agora exibem o traje selecionado em Experimentar enquanto seu personagem caminha, cavalga e ataca, e trocar de visualização mantém o traje."
+		},
+		{
+			"title": "Abrir artes nos menus",
+			"text": "Os menus de Item, personagem, animação e Estado agora incluem Abrir no editor de imagens, que abre o fotograma que você vê ou o primeiro fotograma editável, com um motivo claro quando não for possível."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Calças, vestes e armaduras não cortam mais itens segurados desenhados sobre o corpo."
+		},
+		{
+			"text": "As teclas de Salto e movimento agora funcionam depois de clicar na maioria dos controles, não só no palco."
+		},
+		{
+			"text": "Experimentar agora mantém a direção espelhada em vez de virar seu personagem."
+		}
+	]
+}

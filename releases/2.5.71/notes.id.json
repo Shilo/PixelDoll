@@ -1,0 +1,33 @@
+{
+	"headline": "Lebih banyak kendali atas setiap pose",
+	"intro": "Rilis ini memberi Anda cara yang lebih tenang untuk menyusun karakter, sehingga item yang Anda pilih tetap terlihat pas saat Anda menggerakkannya.",
+	"highlights": [
+		{
+			"title": "Simpan item yang dipegang di punggung",
+			"text": "Singkirkan item yang dipegang sambil mempertahankan slotnya, dengan tampilan tersarung otomatis untuk setiap animasi. Simpan tetap berlaku saat berpindah tampilan dan memuat ulang, beralih dengan R, dan tetap tersembunyi selama serangan."
+		},
+		{
+			"title": "Serangan menyatu dengan langkah Anda",
+			"text": "Serangan dari frame berjalan kini dilapiskan di atas kaki saat berjalan di Putar dan ekspor, sehingga karakter Anda tetap melangkah secara alami."
+		},
+		{
+			"title": "Coba pakai setelan di tampilan langsung",
+			"text": "Tampak atas dan Gulir samping kini mengenakan setelan Coba pakai yang dipilih saat karakter Anda berjalan, berkendara, dan menyerang, dan setelan itu tetap dipakai saat Anda berpindah tampilan."
+		},
+		{
+			"title": "Buka gambar dari menu",
+			"text": "Menu Item, karakter, animasi, dan Status kini menyertakan Buka di editor gambar, yang membuka frame yang Anda lihat atau frame pertama yang dapat diedit, dengan alasan yang jelas saat tidak bisa."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Celana, jubah, dan armor tidak lagi memotong item yang dipegang yang digambar melintasi tubuh."
+		},
+		{
+			"text": "Tombol Melompat dan tombol gerakan kini berfungsi setelah mengeklik sebagian besar kontrol, bukan hanya panggung."
+		},
+		{
+			"text": "Coba pakai kini mempertahankan arah hadap yang dicerminkan, bukan memutar karakter Anda."
+		}
+	]
+}

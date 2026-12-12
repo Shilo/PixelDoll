@@ -1,0 +1,33 @@
+{
+	"headline": "More control over every pose",
+	"intro": "This release gives you a calmer way to build characters, so the items you choose keep looking right when you put them in motion.",
+	"highlights": [
+		{
+			"title": "Stow held items on the back",
+			"text": "Put a held item away while keeping its slot, with a generated sheathed look for every move. Stow persists across views and reloads, toggles with R, and stays hidden during attacks."
+		},
+		{
+			"title": "Attacks blend into your walk",
+			"text": "Attacks made from walk frames now layer over the walking legs in Play and exports, so your character keeps a natural stride."
+		},
+		{
+			"title": "Try on outfits in live views",
+			"text": "Top-down and Side-scroller now wear the selected Try on outfit as your character walks, rides and attacks, and switching views keeps it."
+		},
+		{
+			"title": "Open artwork from menus",
+			"text": "Item, character, move and State menus now include Open in image editor, which opens the frame you see or the first editable frame, with a clear reason when it cannot."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Trousers, robes and armor no longer cut held items drawn across the body."
+		},
+		{
+			"text": "Jump and movement keys now work after clicking most controls, not just the stage."
+		},
+		{
+			"text": "Try on now keeps a mirrored facing instead of turning your character."
+		}
+	]
+}

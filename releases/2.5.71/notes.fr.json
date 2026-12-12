@@ -1,0 +1,33 @@
+{
+	"headline": "Plus de maîtrise sur chaque pose",
+	"intro": "Cette version vous offre une façon plus sereine de créer des personnages, pour que les objets choisis restent corrects lorsque vous les mettez en mouvement.",
+	"highlights": [
+		{
+			"title": "Ranger les objets tenus dans le dos",
+			"text": "Ranger un objet tenu tout en conservant son emplacement, avec une apparence rangée générée pour chaque animation. Ranger persiste entre les vues et les rechargements, bascule avec R et reste masqué pendant les attaques."
+		},
+		{
+			"title": "Les attaques se fondent dans votre marche",
+			"text": "Les attaques réalisées depuis des images de marche se superposent désormais aux jambes en marche dans Lecture et les exports, pour que votre personnage garde une démarche naturelle."
+		},
+		{
+			"title": "Essayer des tenues dans les vues en direct",
+			"text": "Vue de dessus et Défilement horizontal affichent désormais la tenue sélectionnée dans Essayer pendant que votre personnage marche, monte et attaque, et changer de vue la conserve."
+		},
+		{
+			"title": "Ouvrir les visuels depuis les menus",
+			"text": "Les menus Objet, personnage, animation et État incluent désormais Ouvrir dans l'éditeur d'images, qui ouvre l'image affichée ou la première image modifiable, avec une raison claire lorsque ce n'est pas possible."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Les pantalons, robes et armures ne coupent plus les objets tenus dessinés en travers du corps."
+		},
+		{
+			"text": "Les touches Saut et de déplacement fonctionnent désormais après avoir cliqué sur la plupart des contrôles, pas seulement sur la scène."
+		},
+		{
+			"text": "Essayer conserve désormais une orientation en miroir au lieu de retourner votre personnage."
+		}
+	]
+}
