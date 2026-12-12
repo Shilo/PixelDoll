@@ -1,6 +1,3 @@
-// Where New item's slot sits on the body, for the corner brackets on the stage: a box around the joints the rig stored for
-// that cell (measured, else requested; a mirrored facing flips its drawn one). A character without those joints gets no box,
-// never a guessed one.
 import type { DirectionName, Keypoint } from '../../lib/rig/rig.ts';
 import type { Manifest, SlotProfile } from '../../lib/store/manifest.ts';
 import { keypointsAt } from '../../lib/equipment/refit.ts';
@@ -174,6 +171,86 @@ export function regionBox(
 	return clipped.x1 > clipped.x0 && clipped.y1 > clipped.y0 ? clipped : undefined;
 }
 
+// The bundled standing artwork predates pose measurements. These landmarks were read from
+// the painted cells. A new drawing has a different hash and cannot inherit the old targets.
+// Display only: never put these points in the rig or use them to fit equipment.
+const standingLandmarks = new Map<string, Keypoint[]>();
+function annotate(hash: string, points: [number, number][]) {
+	const labels = [
+		'NOSE',
+		'NECK',
+		'RIGHT SHOULDER',
+		'LEFT SHOULDER',
+		'RIGHT ELBOW',
+		'LEFT ELBOW',
+		'RIGHT ARM',
+		'LEFT ARM',
+		'RIGHT HIP',
+		'LEFT HIP',
+		'RIGHT KNEE',
+		'LEFT KNEE',
+		'RIGHT LEG',
+		'LEFT LEG'
+	];
+	standingLandmarks.set(
+		hash,
+		points.map(([x, y], i) => ({ label: labels[i], x: x / 64, y: y / 64 }))
+	);
+}
+annotate('sha256:e10775fd6f71b2469ad5ab738f9b724277dbae203263bc89ceefc15e8f82e8fc', [
+	[32, 25],
+	[32, 31],
+	[26, 33],
+	[38, 33],
+	[24, 41],
+	[41, 41],
+	[25, 48],
+	[41, 48],
+	[29, 44],
+	[36, 44],
+	[29, 52],
+	[36, 52],
+	[29, 62],
+	[36, 62]
+]);
+annotate('sha256:58927ceacf09340cf2e71e90db99044afae58264e4d43d0b9943723c95a51fbb', [
+	[32, 24],
+	[32, 30],
+	[38, 32],
+	[26, 32],
+	[40, 40],
+	[24, 40],
+	[40, 46],
+	[24, 48],
+	[36, 44],
+	[29, 44],
+	[36, 52],
+	[29, 52],
+	[36, 62],
+	[29, 59]
+]);
+const east: [number, number][] = [
+	[32, 26],
+	[32, 32],
+	[31, 34],
+	[34, 34],
+	[32, 42],
+	[35, 41],
+	[35, 49],
+	[35, 46],
+	[31, 45],
+	[33, 45],
+	[32, 53],
+	[32, 52],
+	[31, 63],
+	[32, 61]
+];
+annotate('sha256:bc9e44aa99ff85869c04733ba1687233beaf2089b459060f1430a0b7e8c23220', east);
+annotate(
+	'sha256:8aa1fdb19f64f28da48457c91a447f0b080b12680aed4a7050b6a1c8a776c3b7',
+	east.map(([x, y]) => [64 - x, y])
+);
+
 /** The slot's box on one cell of a clip as drawn in `direction`, or undefined when the rig stored no joints for it. */
 export function slotBracket(
 	manifest: Manifest,
@@ -183,7 +260,12 @@ export function slotBracket(
 	cell: number
 ): SlotBox | undefined {
 	const region = slotRegion(manifest, slot);
-	return (
-		region && regionBox(region, keypointsAt(manifest, clip, direction, cell), manifest.rig.cell)
-	);
+	if (!region) return;
+	const { rig } = manifest;
+	const measured = keypointsAt(manifest, clip, direction, cell);
+	if (measured?.length) return regionBox(region, measured, rig.cell);
+	if (rig.cell.w !== 64 || rig.cell.h !== 64) return;
+	const body = manifest.items.find((item) => item.id === rig.baseItem);
+	const hash = body?.layers[0]?.cells?.[clip]?.[direction]?.[cell];
+	return hash ? regionBox(region, standingLandmarks.get(hash), rig.cell) : undefined;
 }

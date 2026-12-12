@@ -85,7 +85,8 @@
 	import { panelSwipe } from './panelSwipe.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
-	import { heroScale, placeWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
+	import { formDrafts } from '../formDrafts.ts';
+	import { creationSheet, heroScale, placeWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
 	import {
 		ArrowLeft,
 		Backpack,
@@ -343,9 +344,21 @@
 	] as const);
 	// Stow joins the playback bar while a held item is equipped, so the bar goes compact sooner rather than wrap.
 	const playbackExtra = $derived(stowable ? PLAYBACK_BUTTON : 0);
-	const g = $derived(
-		experienceLayout(viewportWidth, viewportHeight, undefined, undefined, playbackExtra)
+	const emptySlot = $derived(creating ? experience.slotMark?.slot : activeEmptyItemSlot());
+	const newLooks = $derived(
+		!creating && panelShown && !!emptySlot && !!formDrafts.newLooks?.get(doc.id)?.open
 	);
+	const g = $derived.by(() => {
+		const layout = experienceLayout(
+			viewportWidth,
+			viewportHeight,
+			undefined,
+			undefined,
+			playbackExtra
+		);
+		// New looks keeps Wardrobe's tabs and draft, and borrows the taller creation sheet.
+		return newLooks && layout.sheet ? creationSheet(layout) : layout;
+	});
 	let panelProgress = $state<number | null>(null);
 	let panelFit = $state.raw<{ open: typeof g; closed: typeof g }>();
 	const closedLayout = $derived(
@@ -1365,7 +1378,8 @@
 				place={stageLayout}
 				fitting={liveTryOn || creating ? undefined : fitting}
 				tryOn={creating ? undefined : liveTryOn}
-				emptySlot={experience.slotMark?.slot ?? (creating ? undefined : activeEmptyItemSlot())}
+				{emptySlot}
+				{newLooks}
 				{sourceDirections}
 				{inputLayout}
 				{panelFit}
@@ -1382,12 +1396,18 @@
 				<ZoomControls zoom={previewZoom} onchange={changeZoom} />
 			</div>
 		{/if}
-		{#if sourceBar && m && experience.frozen}
+		{#if creating && experience.creation?.customStart && !g.panelOnly}
+			<div class="workspace-banner bu-floating override-label">
+				{experience.creation.customStart}
+			</div>
+		{/if}
+		{#if sourceBar && m && experience.frozen && (experience.creation?.flow !== 'item' || sourceDirections.length > 1)}
 			<!-- The playback bar's slot, reporting its height, so the hero stands where Preview put it. -->
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<SourceBar
 					oninspect={experience.creation?.inspect}
-					slotLabel={experience.slotMark?.label}
+					item={experience.creation?.flow === 'item'}
+					onframe={experience.creation?.selectFrame}
 					manifest={m}
 					bind:frozen={experience.frozen}
 					directions={sourceDirections}
@@ -1401,6 +1421,28 @@
 					)}
 				/>
 			</div>
+		{:else if creating && !g.panelOnly && experience.frozen && sourceDirections.length > 1}
+			<div class="source-cycle bu-floating">
+				<FacingButtons
+					directions={sourceDirections}
+					selected={experience.frozen.direction}
+					cycle
+					onface={(direction) => {
+						if (experience.frozen) experience.frozen.direction = direction;
+					}}
+				/>
+			</div>
+		{:else if experience.mode === 'preview' && m && newLooks && g.sheet}
+			{#if !g.panelOnly && m.rig.directions.length > 1}
+				<div class="source-cycle bu-floating">
+					<FacingButtons
+						directions={m.rig.directions.map((d) => d.id)}
+						selected={ui.dir}
+						cycle
+						onface={(direction) => (ui.dir = direction)}
+					/>
+				</div>
+			{/if}
 		{:else if experience.mode === 'preview' && m && !creating}
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<div
@@ -1722,6 +1764,21 @@
 		flex-wrap: wrap;
 		flex-shrink: 0;
 		column-gap: 4px;
+	}
+	.source-cycle {
+		position: absolute;
+		top: calc(var(--stage-top) + 4px);
+		right: calc(var(--stage-right) + var(--edge));
+		z-index: 2;
+	}
+	.source-cycle :global(button) {
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.workspace-banner.override-label {
+		right: auto;
+		left: calc(var(--stage-left) + var(--edge));
+		max-width: calc(100% - var(--stage-left) - var(--stage-right) - 100px);
 	}
 	.workspace-banner {
 		position: absolute;

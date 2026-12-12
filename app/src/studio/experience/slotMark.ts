@@ -8,12 +8,8 @@ export function drawSlotBracket(
 		t: number;
 		r: number;
 		b: number;
-		labelTop: number;
-		labelCenter: number;
-		headerBottom: number;
 	},
-	label: string,
-	colors: { accent: string; onAccent: string; font: string }
+	colors: { accent: string; onAccent: string }
 ) {
 	const pad = 6;
 	const l = Math.round(box.l - pad),
@@ -40,9 +36,21 @@ export function drawSlotBracket(
 	g.strokeStyle = colors.accent;
 	g.lineWidth = 3;
 	g.stroke();
+
+	g.restore();
+}
+
+export function drawSlotLabel(
+	g: CanvasRenderingContext2D,
+	box: { labelTop: number; labelCenter: number; headerBottom: number; room: number },
+	label: string,
+	colors: { accent: string; onAccent: string; font: string }
+) {
+	const pad = 6;
+	g.save();
 	// The slot is also named in the sidebar. Never put its tag over the header.
 	const clearance = Math.round(box.labelTop) - pad - box.headerBottom;
-	if (clearance < 24) {
+	if (clearance < 24 || box.room < 44) {
 		g.restore();
 		return;
 	}
@@ -53,7 +61,10 @@ export function drawSlotBracket(
 	if (measurer) measurer.font = font;
 	g.font = font;
 	g.textBaseline = 'middle';
-	const width = Math.ceil(measurer?.measureText(label).width ?? label.length * 8) + 20,
+	const width = Math.min(
+			box.room,
+			Math.ceil(measurer?.measureText(label).width ?? label.length * 8) + 20
+		),
 		height = compact ? 20 : 26,
 		x = Math.round(box.labelCenter - width / 2),
 		y = Math.round(box.labelTop) - pad - height - (compact ? 3 : 8);
@@ -65,6 +76,6 @@ export function drawSlotBracket(
 	g.stroke();
 	g.fill();
 	g.fillStyle = colors.onAccent;
-	g.fillText(label, x + 10, y + height / 2 + 0.5);
+	g.fillText(label, x + 10, y + height / 2 + 0.5, width - 20);
 	g.restore();
 }

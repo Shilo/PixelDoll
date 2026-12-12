@@ -718,9 +718,10 @@ test('visible size fields, auto frame, preset deselection and stage positions st
 	]) {
 		await sheet.getByRole('radio', { name: String(size), exact: true }).click();
 		await expect(body).toHaveValue(String(size));
+		await expect(subject.locator('canvas')).toHaveJSProperty('width', size);
 		await expect(frame).toHaveValue(String(expected));
 		await expect(subject).toHaveAccessibleName(
-			`Size guide: ${size} pixel body canvas inside a ${expected} pixel frame`
+			`Size guide: ${size} pixel body canvas inside a ${expected} pixel frame, South`
 		);
 		expect(await feet()).toBeCloseTo(ground, 0);
 	}
@@ -911,6 +912,8 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 		await expect(page.locator('.unborn-ring .drawn')).toHaveCount(unique);
 		await expect(page.locator('.unborn-ring .mirrored')).toHaveCount(selected - unique);
 		const angle = sheet.getByRole('radiogroup', { name: 'Facing angle' });
+		if (preset === 'Diagonal 4')
+			await expect(page.locator('.unborn')).toHaveAccessibleName(/South-east/);
 		if (preset !== 'Side-scroller 2') {
 			await expect(angle).toHaveCount(0);
 			continue;

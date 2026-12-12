@@ -10,12 +10,11 @@
 	import CreationPanel from './CreationPanel.svelte';
 	import PaidAction from './PaidAction.svelte';
 	import type { CreationSection } from './creationPanel.ts';
-	import GroupIcon from '../GroupIcon.svelte';
 	import PromptField from '../PromptField.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
 	import ReferenceField from '../ReferenceField.svelte';
 	import TierNotice from '../TierNotice.svelte';
-	import ChoiceStrip from './ChoiceStrip.svelte';
+	import ItemSlotChoices from './ItemSlotChoices.svelte';
 	import PoseIssues from '../PoseIssues.svelte';
 	import ModelPicker from '../ModelPicker.svelte';
 	import SurfaceChevron from '../SurfaceChevron.svelte';
@@ -342,8 +341,6 @@
 				)
 			: ''
 	);
-	const visibleSlots = $derived(all.filter((c) => shown.some((s) => s.key === c.key)));
-	const hiddenSlots = $derived(all.filter((c) => !shown.some((s) => s.key === c.key)));
 
 	// What blocks the action, and the control pressing it moves focus to.
 	const blocker = $derived.by((): { text: string; field: () => HTMLElement | null } | undefined => {
@@ -449,7 +446,15 @@
 				void make(i, consent);
 			},
 			plan.minimumTier,
-			generationPurchase(i.name, gens)
+			{
+				...generationPurchase(i.name, gens),
+				scope: [
+					slotName(slot),
+					t('costSheet.standingOnly'),
+					...(model === 'automatic' ? [] : [choiceLabel('itemStanding', model)])
+				].join(' · '),
+				includesReference: !!reference
+			}
 		);
 	}
 	/** The demo's editable copy opens, and New item starts again for it. */
@@ -600,19 +605,16 @@
 		<!-- What happens after paying stays in view, not behind Advanced. -->
 		<p class="faint small">{t('newItem.checksNote')}</p>
 	{:else if sectionId === 'slot'}
-		<ChoiceStrip
+		<ItemSlotChoices
 			id="{formId}-slots"
+			manifest={m}
+			categories={all}
+			{shown}
 			selected={group}
-			count={all.length + Number(!!hiddenSlots.length)}
-			label={t('newItem.where')}
-		>
-			{#each visibleSlots as category (category.key)}{@render slotTile(category.key)}{/each}
-			{#if hiddenSlots.length}
-				<p class="slot-group faint small" aria-hidden="true">{t('wardrobe.notShown')}</p>
-				{#each hiddenSlots as category (category.key)}{@render slotTile(category.key)}{/each}
-			{/if}
-		</ChoiceStrip>
-		{#if hiddenSlots.some((c) => c.key === group)}<p class="faint small">
+			disabled={busy}
+			onselect={(key) => (group = key)}
+		/>
+		{#if !shown.some((c) => c.key === group)}<p class="faint small">
 				{t('newItem.notShown')}
 			</p>{/if}
 		{#if clothesNote}<p class="faint small">{displayMessage(clothesNote)}</p>{/if}
@@ -738,25 +740,6 @@
 	{/if}
 {/snippet}
 
-{#snippet slotTile(key: string)}
-	{@const checked = key === group}
-	<button
-		class="bu-tile slot-tile"
-		type="button"
-		role="radio"
-		aria-checked={checked}
-		tabindex={checked ? 0 : -1}
-		aria-disabled={busy}
-		data-trail="newItem.slot"
-		onclick={() => {
-			if (!busy) group = key;
-		}}
-		><span class="bu-tile-art"><GroupIcon group={key} surface="thumbnail" /></span><span
-			class="bu-tile-label">{slotName(key)}</span
-		></button
-	>
-{/snippet}
-
 {#snippet receipt()}
 	<PaidAction
 		recap={[
@@ -771,6 +754,7 @@
 		blocker={blocker?.text}
 		label={t('newItem.makeLabel')}
 		scope={[
+			...(compact && blocker ? [slotName(slot)] : []),
 			t('costSheet.standingOnly'),
 			...(model === 'automatic' ? [] : [choiceLabel('itemStanding', model)])
 		]}
@@ -814,14 +798,6 @@
 <style>
 	.field p {
 		margin: 0;
-	}
-	.slot-tile {
-		min-height: 80px;
-	}
-	.slot-group {
-		align-self: center;
-		text-align: center;
-		margin: 4px 0 0;
 	}
 	.copy-demo {
 		display: inline-grid;

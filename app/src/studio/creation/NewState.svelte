@@ -136,6 +136,7 @@
 	const startDirection = untrack(() => ui.dir);
 	// The stage, the source bar and the Pose section show and change this one source frame.
 	experience.frozen = { clip: start.clip, frame: start.frame, direction: startDirection };
+	if (experience.creation) experience.creation.selectFrame = chooseFrame;
 	const frozen = $derived(
 		experience.frozen ?? { clip: start.clip, frame: start.frame, direction: startDirection }
 	);
@@ -829,6 +830,7 @@
 		label={actionLabel}
 		estimate={quote ? stateCostText(quote.cost) : undefined}
 		scope={[
+			...(compact && !editing ? [t('creation.free')] : []),
 			...(editing && model !== 'pro' ? [choiceLabel('state', model)] : []),
 			t('stateCapture.noEquipment')
 		]}
@@ -852,11 +854,9 @@
 {#snippet note()}
 	{#if !editing}
 		<span>{t('stateCapture.noCredits')}</span>
-	{:else if quote}
-		<strong>{stateCostText(quote.cost)}</strong>
 	{:else if pricing}
 		<span>{t('stateGeneration.quoting')}</span>
-	{:else}
+	{:else if !quote}
 		<span>{t('stateGeneration.costFirst')}</span>
 	{/if}
 {/snippet}

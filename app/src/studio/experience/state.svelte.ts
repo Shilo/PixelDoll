@@ -54,6 +54,8 @@ export const experience = $state({
 		redraw?: string;
 		/** Focus the panel choice shown on the stage, when the editable panel is mounted. */
 		inspect?: () => void;
+		selectFrame?: (index: number) => void;
+		customStart?: string;
 	} | null,
 	/** New character's subject, drawn on Characters' stage while the screen is open. */
 	unborn: null as UnbornSubject | null,

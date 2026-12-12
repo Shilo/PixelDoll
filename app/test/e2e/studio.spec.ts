@@ -4217,7 +4217,7 @@ test('studio demo: Create without a key opens Connect, Escape restores focus and
 	await expect(
 		page.getByRole('button', { name: 'Connect', exact: true })
 	).toHaveAccessibleDescription(
-		/^Connecting starts generation for Elf archer\. Estimated .+ gens$/
+		/^Connecting starts generation for Elf archer\. 8 directions · Low top-down · 64 px Estimated .+ gens$/
 	);
 	step('Create without a key opens Connect (P0 sheet chaining)');
 	await page.keyboard.press('Escape');
@@ -5365,6 +5365,7 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const item = creationPanel(page, 'New item');
+	await expect(page.locator('#world-stage')).toHaveAttribute('data-slot-mark', /south/);
 	await expect(modelPicker(item)).toBeHidden();
 	await item.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
@@ -5377,6 +5378,8 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 	await expect(make).toBeDisabled();
 	await expect(connect).toHaveCount(0);
 	await page.setViewportSize({ width: 390, height: 844 });
+	await page.getByRole('button', { name: 'Facing: South', exact: true }).click();
+	await expect(page.locator('#world-stage')).toHaveAttribute('data-slot-mark', /east/);
 	const choose = page.waitForEvent('filechooser');
 	const drop = item.getByRole('button', { name: 'Add image', exact: true });
 	await drop.click();
@@ -11146,12 +11149,17 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await expect(closeLooks).toHaveAttribute('aria-expanded', 'true');
 		expect((await tryOnPanel.boundingBox())!.height).toBeGreaterThan(equippedHeight);
 		await expect(shopTip).toBeHidden();
-		await form.getByRole('button', { name: /^Where does it go\?: / }).click();
-		await page
-			.getByRole('menu', { name: 'Where does it go?' })
-			.getByRole('menuitemradio', { name: 'Legs', exact: true })
-			.click();
+		const slots = form.getByRole('radiogroup', { name: 'Where does it go?', exact: true });
+		const legs = slots.getByRole('radio', { name: 'Legs', exact: true });
+		await legs.click();
+		await expect(legs).toBeChecked();
+		await expect(legs.locator('[data-icon]')).toBeVisible();
+		await expect(railOverview).toBeHidden();
+		const looksLink = form.getByRole('link', { name: 'Looks', exact: true });
+		await looksLink.click();
 		const quantity = form.getByRole('slider', { name: 'How many looks?', exact: true });
+		await expect(quantity).toBeInViewport();
+		await expect(looksLink).toHaveAttribute('aria-current', 'location');
 		await expect(quantity).toHaveAttribute('aria-valuetext', rememberedCount);
 		await expect(
 			form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
@@ -11170,7 +11178,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 				buffer: Buffer.from(await encodePngBytes(trousers))
 			});
 			await expect(form.getByText('PixelLab will receive your reference image.')).toBeVisible();
-			await form.getByText('Advanced', { exact: true }).click();
+			await form.getByRole('link', { name: 'Advanced', exact: true }).click();
 			const model = form.getByRole('button', { name: /^AI model:/ });
 			const models = page.getByRole('menu', { name: 'AI model', exact: true });
 			await model.click();
@@ -11195,7 +11203,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			await quantity.press('ArrowRight');
 			await quantity.press('ArrowRight');
 			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
-			await form.getByText('Advanced', { exact: true }).click();
+			await form.getByRole('button', { name: /^Advanced/, expanded: true }).click();
 		}
 		const prompt = form.getByRole('textbox', { name: 'What is this?', exact: true });
 		await prompt.fill(batchName);
@@ -11206,7 +11214,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			await expect(form).toBeVisible();
 			await expect(prompt).toHaveValue(batchName);
 			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
-			await expect(form.getByRole('button', { name: /^Where does it go.*Legs/ })).toBeVisible();
+			await expect(legs).toBeChecked();
+			await expect(form.getByRole('button', { name: /^Create looks/ })).toHaveAccessibleDescription(
+				/6 looks/
+			);
 			await expect(
 				form.getByRole('button', { name: 'Remove reference', exact: true })
 			).toBeVisible();
@@ -12035,8 +12046,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(createDrafts).toBeDisabled();
 	const noticeBox = (await tierNotice.boundingBox())!;
 	const actionBox = (await createDrafts.boundingBox())!;
-	expect(noticeBox.x + noticeBox.width).toBeLessThan(actionBox.x);
-	expect(noticeBox.y + noticeBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
+	// The shared receipt places the blocker directly above its full-width action.
+	expect(noticeBox.x).toBeCloseTo(actionBox.x, 0);
+	expect(noticeBox.y + noticeBox.height).toBeLessThan(actionBox.y);
+	await expect(createDrafts).toHaveAccessibleDescription(/PixelLab Tier 2 required/);
 	for (const tier of ['Tier 2', 'Tier 3']) {
 		plan = tier;
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
@@ -12232,12 +12245,11 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: name });
 	await page.locator('[data-trail="shop.newDrafts"]').click();
 	const form = page.getByRole('form', { name: 'New looks', exact: true });
-	await form.getByRole('button', { name: /^Where does it go\?: / }).click();
-	await page
-		.getByRole('menu', { name: 'Where does it go?' })
-		.getByRole('menuitemradio', { name: 'Legs', exact: true })
+	await form
+		.getByRole('radiogroup', { name: 'Where does it go?', exact: true })
+		.getByRole('radio', { name: 'Legs', exact: true })
 		.click();
-	await form.getByText('Advanced', { exact: true }).click();
+	await form.getByRole('link', { name: 'Advanced', exact: true }).click();
 	await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(name);
 	await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill('blue jeans');
 	await form.getByRole('slider', { name: 'How many looks?', exact: true }).press('Home');

@@ -238,6 +238,7 @@
 			}
 		: { clip: DEFAULT_MOVE, frame: 0, direction: startDirection };
 	experience.frozen = opening;
+	if (experience.creation) experience.creation.selectFrame = selectFrame;
 	const frozen = $derived(experience.frozen ?? opening);
 	const sourceId = $derived(chosen ? frozen.clip : undefined);
 	const sourceCell = $derived(chosen ? clipOf(frozen.clip)?.frames[frozen.frame]?.cell : undefined);
@@ -460,15 +461,6 @@
 			if (stage.frame !== target.frame) stage.frame = target.frame;
 		});
 	});
-	// ...and stepping the source bar to another frame chooses it.
-	$effect(() => {
-		const stage = experience.frozen;
-		if (!stage) return;
-		const { clip, frame } = stage;
-		untrack(() => {
-			if (!chosen && (clip !== shown.clip || frame !== shown.frame)) chosen = true;
-		});
-	});
 	let fitBusy = $state(false);
 	let fitQuote = $state.raw<StateJointFitQuote | null>(null);
 	let fitReview = $state.raw<StateJointFitReview | null>(null);
@@ -490,7 +482,7 @@
 		experience.frozen.frame = frameIndex(key);
 	}
 	function selectFrame(index: number) {
-		if (!experience.frozen) return;
+		if (fitBusy || !experience.frozen) return;
 		chosen = true;
 		experience.frozen.clip = selectedSource;
 		experience.frozen.frame = index;
@@ -764,6 +756,15 @@
 				(model !== 'skeleton-v3' && frameReferences[direction]?.end)
 		)
 	);
+	$effect(() => {
+		const dir = frozen.direction;
+		if (experience.creation) {
+			experience.creation.customStart =
+				targetDirs.includes(dir) && frameReferences[dir]?.start
+					? t('creation.customStart', { direction: directionLabel(dir) })
+					: undefined;
+		}
+	});
 	const advancedNote = $derived(
 		customFrames
 			? t('creation.values', {
@@ -1264,7 +1265,16 @@
 					.finally(() => (submitting = false));
 			},
 			minimumTier,
-			generationPurchase(name, totalGens)
+			{
+				...generationPurchase(name, totalGens),
+				scope: [
+					t('creation.fromSource', { source: startText }),
+					framesText,
+					loopText,
+					...moveScope
+				].join(' · '),
+				includesReference: customFrames
+			}
 		);
 	}
 	function chooseAction(next: string) {
@@ -1345,7 +1355,8 @@
 		frameChoice = undefined;
 	}
 	function inputMotion(value: string) {
-		if (!templatePicked && !replacing && action) chooseAction('');
+		// Typing detaches the opening suggestion. Only choosing a different template resets inputs.
+		if (!templatePicked && !replacing && action) action = '';
 		text = value;
 	}
 	function chooseModel(next: MoveAnimationModel) {
@@ -1602,6 +1613,23 @@
 				: Math.ceil(est.gens)
 			: undefined
 	);
+	const laterFit = $derived(
+		itemFit?.estimate?.gens
+			? t('itemGeneration.wornEstimate', {
+					count: itemFit.estimate.count,
+					n: formatNumber(itemFit.estimate.count),
+					gens: formatNumber(itemFit.estimate.gens)
+				})
+			: itemFit?.error
+	);
+	const moveScope = $derived([
+		...(model === creationDefaults.moves.model && !customFrames ? [] : [advancedNote]),
+		...(replacing && targetDirs.length ? [displayDirectionList(targetDirs)] : []),
+		...(!needsConnection && est && totalGens !== undefined
+			? [t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })]
+			: []),
+		...(!needsConnection && laterFit ? [laterFit] : [])
+	]);
 	const showStartChecks = $derived(!!est && !needsConnection && startChecks.length > 0);
 	const waiting = $derived(
 		submitting ||
@@ -1699,7 +1727,9 @@
 				{/key}
 			{/if}
 			<p class="faint small" class:bu-sr={!!exampleAction} id="move-description-hint">
-				{t('moveSheet.motionOnly')}
+				{suggestionRoute === 'described'
+					? t('moveSheet.suggestionDescribed')
+					: t('moveSheet.motionOnly')}
 			</p>
 			{#if have.size}<p class="faint small">
 					{t('creation.hasMoves', { moves: formatList([...have].map(nice)) })}
@@ -1767,11 +1797,6 @@
 			onframe={selectFrame}
 		/>
 		{@render startWarnings()}
-		{#if compact && !needsConnection && est && (itemFit?.estimate?.gens || itemFit?.error)}<p
-				class="small bu-muted"
-			>
-				{@render equipmentEstimate()}
-			</p>{/if}
 		{#if offersFit}
 			<div class="fit-panel" aria-busy={fitBusy}>
 				{#if fitReview}
@@ -2304,19 +2329,7 @@
 		blocker={blocker?.text}
 		caution={!blocker && preflight[0] ? displayError(preflight[0]) : undefined}
 		label={actionLabel}
-		scope={[
-			...(compact &&
-			!blocker &&
-			preflight.length &&
-			(startFrom?.replacement || selectedSource !== DEFAULT_MOVE)
-				? [t('creation.fromSource', { source: startText })]
-				: []),
-			...(model === creationDefaults.moves.model && !customFrames ? [] : [advancedNote]),
-			...(replacing && targetDirs.length ? [displayDirectionList(targetDirs)] : []),
-			...(compact && !needsConnection && est && totalGens !== undefined
-				? [t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })]
-				: [])
-		]}
+		scope={moveScope}
 		estimate={needsConnection
 			? t('toolbar.connectPixelLab2')
 			: totalGens === undefined
@@ -2339,9 +2352,6 @@
 {#snippet note()}
 	{#if needsConnection}<span>{t('stateGeneration.costFirst')}</span>
 	{:else if est && totalGens !== undefined}
-		{#if !compact}<span
-				>{t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })}</span
-			>{/if}
 		{#if showStartChecks}<span
 				>{t('moveSheet.startingJointChecks', {
 					gens: formatNumber(startChecks.length * EST)
@@ -2352,20 +2362,9 @@
 					gens: formatNumber(STANDING_REGISTRATION_GENS)
 				})}</span
 			>{/if}
-
-		{#if !compact}{@render equipmentEstimate()}{/if}
 	{:else}<span>{t('stateGeneration.quoting')}</span>{/if}
 	{#if busy}<span>{t('moveSheet.waitsForCurrent')}</span>{/if}
 {/snippet}
-
-{#snippet equipmentEstimate()}
-	{#if itemFit?.estimate?.gens}<span
-			>{t('itemGeneration.wornEstimate', {
-				count: itemFit.estimate.count,
-				n: formatNumber(itemFit.estimate.count),
-				gens: formatNumber(itemFit.estimate.gens)
-			})}</span
-		>{:else if itemFit?.error}<span>{itemFit.error}</span>{/if}{/snippet}
 
 <!-- Warnings about the start pose, such as no room below it, sit with Start from; Generate still names them ("anyway"). -->
 {#snippet startWarnings()}

@@ -41,7 +41,9 @@
 	} from './geometry.ts';
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
-	import { drawSlotBracket } from './slotMark.ts';
+	import { slotLabelMessage } from '../slots.ts';
+	import { displayMessage } from '../../lib/i18n.ts';
+	import { drawSlotBracket, drawSlotLabel } from './slotMark.ts';
 	import { slotBracket } from '../creation/slotBracket.ts';
 	import { ArrowBigUp } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
@@ -130,6 +132,7 @@
 		fitting,
 		tryOn,
 		emptySlot,
+		newLooks,
 		sourceDirections,
 		place,
 		inputLayout,
@@ -155,6 +158,7 @@
 		/** A Try on look worn in the live views: it plays every move like worn gear (joint follow included). */
 		tryOn?: { slot: string; item: string; project: Project };
 		emptySlot?: string;
+		newLooks: boolean;
 		sourceDirections: DirectionName[];
 		place: Layout;
 		inputLayout: Layout;
@@ -166,6 +170,14 @@
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
 	// Moves and states start from the body alone. An item preview clears the slot it will fill.
+	const slotTarget = $derived.by(() => {
+		if (experience.creation) return experience.slotMark;
+		if (emptySlot && newLooks)
+			return {
+				slot: emptySlot,
+				label: displayMessage(slotLabelMessage(view.project?.manifest, emptySlot))
+			};
+	});
 	const previewItems = $derived(
 		experience.creation?.flow === 'state' || experience.creation?.flow === 'move'
 			? {}
@@ -230,6 +242,24 @@
 	// playback state, which it never writes.
 	const shownClip = $derived(experience.frozen?.clip ?? ui.anim);
 	const shownDirection = $derived(experience.frozen?.direction ?? ui.dir);
+	const creationPose = $derived.by(() => {
+		const moves = view.project?.manifest.rig.animations ?? [];
+		const source = experience.frozen;
+		const count =
+			source && !source.original
+				? moves.find((c) => c.id === source.clip)?.frames.length
+				: undefined;
+		return [
+			slotTarget?.label ?? t('creation.pose'),
+			source?.original ? t('moveSheet.startFrom.savedSource') : displayMove(shownClip, moves),
+			displayDirection(shownDirection),
+			source && count && count > 1
+				? t('stage.framePosition', { frame: source.frame + 1, total: count })
+				: undefined
+		]
+			.filter(Boolean)
+			.join(' · ');
+	});
 	const shownCell = $derived.by(() => {
 		const frozen = experience.frozen;
 		if (!frozen) return view.cell;
@@ -2196,9 +2226,9 @@
 					for (const other of others)
 						if (other.actor) drawActor(other.actor, other.x, other.y, scale);
 					const mountIndex = actor ? drawActor(actor, x, y - lift, scale) : null;
-					// New item marks its slot on every unmounted figure, from the joints the rig stored for the cell shown.
+					// Both item creators use the same slot target. Name it once, even on art without landmarks.
 					const marked: DirectionName[] = [];
-					const mark = !live && experience.slotMark;
+					const mark = !live && slotTarget;
 					if (mark && view.project && p.clip) {
 						const { manifest } = view.project;
 						const figures = [
@@ -2214,22 +2244,35 @@
 						for (const figure of figures) {
 							const box =
 								!figure.riding && slotBracket(manifest, mark.slot, p.clip, figure.direction, cell);
+							const ox = figure.x + (figure.frame.x - manifest.rig.pivot.x) * scale;
+							const oy = figure.y + (figure.frame.y - manifest.rig.pivot.y) * scale;
+							if (figure.direction === stageDirection && !figure.riding) {
+								const labelCenter = box ? ox + box.labelCenter * scale : at(stageDirection);
+								drawSlotLabel(
+									g,
+									{
+										labelCenter,
+										labelTop: box ? oy + box.labelTop * scale : point.y - standing,
+										headerBottom: place.headerBottom,
+										room: Math.min(
+											180,
+											2 * (Math.min(labelCenter - place.stage.l, place.stage.r - labelCenter) - 6)
+										)
+									},
+									mark.label,
+									{ accent, onAccent, font }
+								);
+							}
 							if (!box) continue;
-							const left = figure.x + (figure.frame.x - manifest.rig.pivot.x + box.x0) * scale,
-								top = figure.y + (figure.frame.y - manifest.rig.pivot.y + box.y0) * scale;
 							drawSlotBracket(
 								g,
 								{
-									l: left,
-									t: top,
-									r: left + (box.x1 - box.x0) * scale,
-									b: top + (box.y1 - box.y0) * scale,
-									labelTop: top + (box.labelTop - box.y0) * scale,
-									labelCenter: left + (box.labelCenter - box.x0) * scale,
-									headerBottom: place.headerBottom
+									l: ox + box.x0 * scale,
+									t: oy + box.y0 * scale,
+									r: ox + box.x1 * scale,
+									b: oy + box.y1 * scale
 								},
-								mark.label,
-								{ accent, onAccent, font }
+								{ accent, onAccent }
 							);
 							marked.push(figure.direction);
 						}
@@ -2345,7 +2388,7 @@
 	role="application"
 	tabindex="0"
 	aria-label={experience.screen === 'creation'
-		? t('creation.pose')
+		? creationPose
 		: experience.mode === 'preview'
 			? t(
 					fitting && 'project' in fitting

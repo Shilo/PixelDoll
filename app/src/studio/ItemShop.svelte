@@ -5,7 +5,7 @@
 	import { formDrafts, type NewLooksDraft } from './formDrafts.ts';
 	import ItemDrafts from './ItemDrafts.svelte';
 	import { itemVariationEligible } from './itemVariations.svelte.ts';
-	import SlotPicker from './SlotPicker.svelte';
+	import ItemSlotChoices from './creation/ItemSlotChoices.svelte';
 	import { categories, shownCategories } from './slots.ts';
 	import { busySlots, doc, isDemo, store } from './state.svelte.ts';
 
@@ -57,7 +57,7 @@
 	);
 </script>
 
-<div class="shop" hidden={!visible} inert={!visible}>
+<div class={['shop', { creating: form.open && !edit.active }]} hidden={!visible} inert={!visible}>
 	{#if isDemo()}
 		<p>{t('itemDrafts.shopDemo')}</p>
 		<DemoCopyRow id={doc.id} close={() => {}} menuItem={false} />
@@ -73,14 +73,15 @@
 			slot={active?.key ?? ''}
 			label={active?.label ?? ''}
 		>
-			{#snippet categoryPicker()}
+			{#snippet categoryPicker(id: string)}
 				{#if active}
-					<SlotPicker
+					<ItemSlotChoices
+						{id}
 						{manifest}
 						categories={slots}
 						{shown}
-						value={active.key}
-						label={t('newItem.where')}
+						selected={active.key}
+						disabled={form.creating}
 						onselect={(key) => (form.category = key)}
 					/>
 				{/if}
@@ -92,6 +93,12 @@
 <style>
 	.shop {
 		--wardrobe-art-size: 78px;
+	}
+	.shop.creating {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		flex: 1;
 	}
 	@media (max-height: 650px) and (orientation: portrait) {
 		.shop {

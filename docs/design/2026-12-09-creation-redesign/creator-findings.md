@@ -4,6 +4,30 @@
 
 [Interactive study](mockups/object-first.html) · [Implementation and validation](object-first.md) · [Earlier game research](research-round-2-game-creators.md)
 
+## Live creator review
+
+December 12, 2026. Compare the [original study](mockups/object-first.html) with the [local before and after captures](../screenshots/creator-parity/index.html). The gallery uses browser captures of the running app. The before version is `fcf2a9fcf`. The older comparisons below describe earlier revisions.
+
+**Correction to the earlier item comparison.** The prototype had hand-placed brackets. The earlier refinement screenshots used temporary joints on a demo copy. That showed what a rigged character could do, but it failed to establish that the effect worked when someone copied the demo. The bundled Standing artwork lacks those joints. Both sides of the new comparison use an ordinary editable demo copy without added pose data.
+
+| Screen | What made it into the live app | Why |
+| --- | --- | --- |
+| Character | One original translucent silhouette, drawn on the chosen body grid. Compare South, Southeast and East. The direction diagrams use filled and hollow dots. | The shaded demo figure looked like a promise of the resulting art. Tiny people competed with the direction marks. A fixed foot line makes changes in pixel density easier to compare. The silhouette shows orientation and scale. It predicts neither body shape nor style. |
+| Item | A slot name above the active figure and corner marks on known regions in each view. The desktop strip keeps facing controls. A small stage has a single cycling button. | Changing the target should be visible even when the slot is empty. A second slot picker below the character would duplicate the sidebar. |
+| Move | The real start stays still. A larger, labeled example plays separately for supported motions. Typing over the initial suggestion preserves custom inputs. The summary includes source, timing and relevant extra costs. | A sample helps explain a verb. Playing it on the user's character could imply a result that hasn't been generated. |
+| State | Source frames show the current position. Keep or edit comes before naming. The free capture and paid change have distinct summaries. | Selecting an existing pose and requesting new artwork have different consequences. Frame controls share one selection handler. |
+| Try on → New looks | The same panel, slot controls, stage targeting and pinned action as New item. Looks replaces Color in the index. Quantity, model restrictions, references and saved drafts stay specific to Try on. | A set of previews and a finished standing item are different purchases. Finishing a favorite still has its own price and confirmation. Staying in Wardrobe preserves the way back to the suitcase. |
+
+The stage uses saved joints where available. For the bundled Standing cells it can also use measured artwork landmarks matched to the actual image. Those coordinates are display-only. Replacing the demo art will require new measurements unless it includes usable joints. An unknown body without landmarks gets the slot name when space allows. Guessing the hand would be misleading. The read-only demo still asks for an editable copy.
+
+Each index jumps within one finite page. People can scroll through every section, jump directly, or accept defaults. A pinned summary and the connection step carry the scope of purchases that can start immediately. The mobile layout trades simultaneous views for a reachable facing control. On the shortest Try on panels the index scrolls with the fields. Discovery with first-time users, physical touch ergonomics and screen reader use still need human testing.
+
+### What we verified
+
+- On the running app at 1280 × 800 the guide canvas matched each 48, 64, 96 and 128 px Body choice. The bottom stayed at the same screen coordinate. Direction presets changed the displayed contour. Head, Body and Main hand targeted the demo copy without injected joints.
+- At 390 × 780 we checked the light theme, the facing button, state frame selection, the free and paid paths and New looks. At 320 × 568 the New looks picker, slot, count and action fit together. A selected link keeps its highlight when short sections share the last scroll position. Manual scrolling resumes the automatic highlight. Escape returned focus to New looks.
+- Static checks and unit tests passed. The full browser run passed 549 of 554 cases on the first run. The six-case follow-up passed with one worker after correcting the state price assertion, Connect spacing, the facing on a single-source redraw and the section highlight. Cloud sync and Fix frames passed on retry without changes. No paid generation was run.
+
 ## What the games do
 
 | Example | What the player sees | Lesson for PixelDoll |

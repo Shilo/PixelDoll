@@ -4851,7 +4851,9 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(createState).toHaveCount(0);
 	await captureTool.click();
 	// The source bar under the stage and the Pose section show and step the same source frame.
-	const sourceBar = page.getByRole('toolbar', { name: 'Source', exact: true });
+	const sourceBar = page
+		.getByRole('group', { name: 'Source', exact: true })
+		.filter({ has: page.getByRole('button', { name: 'Next frame', exact: true }) });
 	const nextFrame = sourceBar.getByRole('button', { name: 'Next frame', exact: true });
 	await expect(createState.getByRole('radio', { name: 'Idle', exact: true })).toBeChecked();
 	await expect(createState.getByLabel('State name', { exact: true })).toHaveValue('Idle pose');
@@ -4935,9 +4937,11 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	// An index link scrolls to its section and moves focus to its heading.
 	await createState
 		.getByRole('navigation', { name: 'Sections', exact: true })
-		.getByRole('link', { name: 'Change', exact: true })
+		.getByRole('link', { name: 'Keep or edit', exact: true })
 		.click();
-	await expect(createState.getByRole('heading', { name: 'Change', exact: true })).toBeFocused();
+	await expect(
+		createState.getByRole('heading', { name: 'Keep or edit', exact: true })
+	).toBeFocused();
 	// Leaving keeps the input for this session: it is there again when New state reopens, not Standing.
 	await sourceBar.getByRole('button', { name: 'Previous frame', exact: true }).click();
 	await page.getByRole('button', { name: /^Back to /, exact: false }).click();
@@ -4966,7 +4970,9 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	const pickStart = (name: string) => startFrom(name).click();
 	const startFrame = (frame: number) =>
 		moveSheet.getByRole('radio', { name: `Frame ${frame} of 4`, exact: true });
-	const startBar = page.getByRole('toolbar', { name: 'Start from', exact: true });
+	const startBar = page
+		.getByRole('group', { name: 'Start from', exact: true })
+		.filter({ has: page.getByRole('button', { name: 'Next frame', exact: true }) });
 	const previousStartFrame = startBar.getByRole('button', { name: 'Previous frame', exact: true });
 	await expect(startFrom('Standing')).toBeChecked();
 	await pickStart('Idle');
@@ -5922,7 +5928,9 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	await expect(model).toContainText('Pro Flash');
 	const generate = panel.getByRole('button', { name: 'Generate state', exact: true });
 	await expect(generate).toBeEnabled();
-	await expect(panel.locator('.creation-note strong')).toHaveText(price);
+	const estimate = generate.locator('.creation-estimate');
+	await expect(estimate).toBeVisible();
+	await expect(estimate).toHaveText(`· ${price}`);
 	await generate.click();
 	await polled;
 	expect(flashPosts()).toHaveLength(1);

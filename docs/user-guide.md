@@ -104,6 +104,8 @@ saved queue submissions can be reconstructed, but earlier attempts and backgroun
 ## Create a character
 
 In **Characters**, choose **Add character → Create…**. The figure on the stage is a size guide until your drawing is ready.
+Its outline uses the selected Body pixel grid. It faces south for Top-down, southeast for Diagonal 4 and east for
+Side-scroller 2. Compare the edges at 48 and 128 px. The feet stay in place so you can see the difference in detail.
 Selecting the measurements under it returns to **Directions** when there is room for that shortcut. On a phone, use the section
 buttons at the top of the sheet. The same choices are available by scrolling.
 
@@ -269,8 +271,9 @@ one item of each can be worn together.
   hand…** (or **…the Main hand…**) in the item's ⋮ menu: it opens New item with the same description for the other hand, at
   the usual price. It is drawn again, so small details can differ.
 
-1. Choose a **Slot**. Scroll the row for more choices. Check the indicated hand for held items. When the body has joint
-   data, brackets mark the target on the character. On a wide screen, the slot name on the stage returns to the selected tile.
+1. Choose a **Slot**. Scroll the row for more choices. Check the indicated hand for held items. Brackets mark the target
+   when the body has the necessary joints or known demo artwork. Use the facing buttons to check other views.
+   On a small stage, tap the direction letter to cycle through them.
 2. In **Describe**, describe the item, for example "leather hat", or tap an idea.
 3. To guide the design with artwork, optionally drop one image on **Reference** or choose **Add image**. Use an image of
    the item by itself. Uploads bigger than the shown canvas are downscaled proportionally with a notice.
@@ -295,8 +298,9 @@ and asks for standing views. Missing item frames stay hidden in preview and empt
 
 ### Try on looks
 
-In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. Pick a category and describe
-the item. You can attach a reference image to guide the design. The slider shows how many looks you’ll get and what
+In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. Pick a **Slot**. When the
+character has placement information, brackets show the area on the body. In **Describe**, enter the item details
+and optionally attach a reference image. Scroll or select **Looks**. The slider shows how many looks you’ll get and what
 they’ll cost. A 64 × 64 character starts with 16 looks for about 10 gens without a reference. Your description
 supplies the name unless you enter one under **Advanced**.
 
@@ -390,8 +394,8 @@ on edited frames, so the item shows **Edited by you**. This runs locally and mak
 ## Add a move
 
 Open **Moves → New move…**. Pick a motion above the description or type your own, such as "jumping in place".
-Check the frame count and whether it loops in **Timing**. The stage shows the starting pose. The animation becomes
-available for review after generation.
+When **Motion example** appears, press Play to see a sample. The stage shows the starting pose. Check the frame count
+and whether it loops in **Timing**. Your animation becomes available for review after generation.
 
 **Start from** normally uses Standing. Pick a State to use its still, or a Move to use its last saved playback frame.
 Select a thumbnail to change frames. On a wide screen, select the source on the stage to return to the picker. The selected frame
@@ -423,7 +427,7 @@ Visual warnings don't stop you from saving or replacing a move. Missing frames o
 
 Choose **States → New state**, or use **Create state from…** in a Move's menu to start with that Move.
 Pick a source and, for a Move, choose a frame by thumbnail or use the stage arrows on wide screens. Check the facings
-and enter a unique **State name**.
+and select **Keep or edit**. Enter a unique **State name**.
 
 - **Keep this pose** saves the selected body frame locally with **Create state**. This is free. Studio switches to
   **States** and previews the saved pose. Equipment isn't copied or borrowed from Standing.

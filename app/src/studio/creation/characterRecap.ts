@@ -11,6 +11,7 @@ export type RecapTarget = 'directions' | 'camera' | 'sizes' | 'facings';
  */
 export function characterRecap(choice: {
 	directions: number;
+	unique?: boolean;
 	camera: string;
 	size: number | null | undefined;
 	edited: boolean;
@@ -18,7 +19,12 @@ export function characterRecap(choice: {
 	return {
 		lead: t('creation.hardToChange'),
 		values: [
-			{ text: t('export.count.directions', { count: choice.directions }), target: 'directions' },
+			{
+				text: choice.unique
+					? t('create.form.presets.unique')
+					: t('export.count.directions', { count: choice.directions }),
+				target: 'directions'
+			},
 			{ text: choice.camera, target: 'camera' },
 			...(choice.size && Number.isFinite(choice.size)
 				? [

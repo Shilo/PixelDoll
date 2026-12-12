@@ -251,7 +251,7 @@ function charactersCreation(w: number, h: number, panelSide: PanelSide): Layout 
  * CREATION_ROOM px below the header, or room for less than the shortest usable sheet, the panel takes all of it and the
  * stage is hidden.
  */
-function creationSheet(g: Layout): Layout {
+export function creationSheet(g: Layout): Layout {
 	const room = g.h - g.headerBottom;
 	const taller = Math.min(
 		room,
@@ -266,7 +266,7 @@ function creationSheet(g: Layout): Layout {
 		panelOnly,
 		sheetHeight,
 		sheetTop,
-		stage: { ...g.stage, t: g.headerBottom, b: sheetTop },
+		stage: { ...g.stage, t: g.screen === 'studio' ? g.stage.t : g.headerBottom, b: sheetTop },
 		playbackTop: feetY + 14,
 		playbackHeight: 0,
 		feet: { x: g.feet.x, y: feetY },

@@ -115,10 +115,12 @@
 		min-width: 0;
 	}
 	.strip svg {
-		width: 25%;
+		width: 21%;
 		max-height: 60px;
 	}
 	.strip svg:first-child {
+		width: 37%;
+		max-height: 68px;
 		color: var(--bu-text);
 	}
 	.strip svg:not(:first-child) {

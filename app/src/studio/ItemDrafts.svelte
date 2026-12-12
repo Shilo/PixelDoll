@@ -13,13 +13,16 @@
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
-	import { panelIsOpen } from './experience/state.svelte.ts';
+	import { experience, panelIsOpen } from './experience/state.svelte.ts';
+	import CreationPanel from './creation/CreationPanel.svelte';
+	import type { CreationSection } from './creation/creationPanel.ts';
+	import PaidAction from './creation/PaidAction.svelte';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import type { NewLooksDraft } from './formDrafts.ts';
 	import { generationWorkStatus } from './generationStatus.ts';
 	import GroupIcon from './GroupIcon.svelte';
 	import Help from './Help.svelte';
-	import { ArrowLeft, Ban, ChevronRight, Briefcase, Plus } from './icons.ts';
+	import { ArrowLeft, Ban, Briefcase, Plus } from './icons.ts';
 	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
 	import ItemTileProgress from './ItemTileProgress.svelte';
 	import {
@@ -55,7 +58,7 @@
 	} from './itemVariations.svelte.ts';
 	import { itemNameFrom } from './model.ts';
 	import ModelPicker from './ModelPicker.svelte';
-	import { MODEL_NAMES, standingModelPrice } from './modelPickers.ts';
+	import { choiceLabel, MODEL_NAMES, standingModelPrice } from './modelPickers.ts';
 	import { openingCreationSettings } from './creationSettings.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -64,7 +67,7 @@
 	import ReferenceField from './ReferenceField.svelte';
 	import ShopTileMenu from './ShopTileMenu.svelte';
 	import Sprite from './Sprite.svelte';
-	import { slotLabel } from './slots.ts';
+	import { slotLabel, slotLabelMessage } from './slots.ts';
 	import { gens, store, toast, ui, view } from './state.svelte.ts';
 	import Thumb from './Thumb.svelte';
 	import TileMarks, { sortMarks, type Mark } from './TileMarks.svelte';
@@ -86,7 +89,7 @@
 		slot: string;
 		label: string;
 		form: NewLooksDraft;
-		categoryPicker: Snippet;
+		categoryPicker: Snippet<[string]>;
 		visible: boolean;
 		edit: TileSelection;
 		onedit: (opener: HTMLElement | null) => void;
@@ -351,8 +354,50 @@
 	const promptId = createId + '-prompt';
 	const countId = createId + '-count';
 	const costId = createId + '-cost';
-	const tierId = createId + '-tier';
-	const referenceId = createId + '-reference';
+	const slotsId = createId + '-slots';
+	let panel = $state<CreationPanel>();
+	let panelHeight = $state(0);
+	const compact = $derived(panelHeight < 420);
+	const slotName = $derived(displayMessage(slotLabelMessage(store.project?.manifest, slot)));
+	const sections = $derived<CreationSection[]>([
+		{ id: 'slot', label: t('creation.slot'), value: slotName },
+		{ id: 'describe', label: t('creation.describe') },
+		{
+			id: 'looks',
+			label: t('itemDrafts.previews'),
+			value: automaticQuote && draftCount(automaticQuote.count),
+			changed: !!automaticQuote && automaticQuote.count !== defaultCount
+		},
+		{
+			id: 'advanced',
+			label: t('common.advanced'),
+			value: choiceLabel('itemStanding', model),
+			changed: !!form.model || !!form.name.trim(),
+			disclosure: { open: form.advanced, ontoggle: (open) => (form.advanced = open) }
+		}
+	]);
+	const blocker = $derived.by(() => {
+		if (tierBlocked && quote)
+			return {
+				text: t('tierNotice.requiredTitle', { tier: quote.tier }),
+				section: 'looks',
+				field: countId
+			};
+		if (!quote)
+			return automaticSingle && model === 'pro-flash'
+				? { text: t('modelPicker.itemStanding.choose'), section: 'advanced' }
+				: { text: t('itemRoute.errors.variantSource'), section: 'slot' };
+		if (referenceIssue)
+			return { text: referenceIssue, section: 'describe', field: createId + '-reference' };
+		if (!input.prompt)
+			return { text: t('creation.blockers.describeItem'), section: 'describe', field: promptId };
+	});
+	const preparing = $derived(form.creating || enhancing || form.referenceLoading);
+	$effect(() => {
+		if (!visible || !form.open || edit.active || !slot || experience.screen !== 'studio') return;
+		previewEmptyItemSlot(slot);
+		return clearItemVariationPreview;
+	});
 	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
 	function draftCount(count: number) {
@@ -473,6 +518,8 @@
 	async function openCreate(opener: HTMLButtonElement) {
 		if (!headerState().canCreate) return;
 		createOpener = opener;
+		// The slot guide temporarily replaces the comparison. Keep its selection and colors for Back.
+		clearItemVariationPreview();
 		form.defaultModel = openingCreationSettings('items').model;
 		form.open = true;
 		if (preferredModel !== 'automatic') form.advanced = true;
@@ -482,6 +529,12 @@
 	async function closeCreate() {
 		form.open = false;
 		await tick();
+		if (mounted && batch && !form.open) {
+			if (selectedFit) selectFit(selectedFit.direction);
+			else if (selected && !batch.originalPose)
+				previewItemVariation(batch.id, selected.id, selectedPose, previewColors);
+			else if (!selected && empty) previewEmptyItemSlot(batch.slot);
+		}
 		const opener = [createOpener, createButton].find(
 			(button) => button?.isConnected && !button.disabled
 		);
@@ -509,7 +562,8 @@
 					const fit = retainedFits[0];
 					if (fit?.unchecked) uncheckedFits.set(candidate.id, fit.version);
 					else uncheckedFits.delete(candidate.id);
-					if (fit) selectFit(fit.direction);
+					if (fit && form.open) fitDirection = fit.direction;
+					else if (fit) selectFit(fit.direction);
 				}
 			} else previewItemVariation(batch.id, candidate.id, selectedPose, colors);
 			if (pricing) {
@@ -529,7 +583,7 @@
 		}
 	}
 	$effect(() => {
-		if (!batch?.originalPose || !selected || busy || checkingFit) return;
+		if (form.open || !batch?.originalPose || !selected || busy || checkingFit) return;
 		const current = directionFitVersion(batch.slot);
 		if (current && current !== checkedFitVersion) {
 			const folder = batch;
@@ -666,16 +720,7 @@
 	}
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
-		if (
-			!quote ||
-			!input.prompt ||
-			form.creating ||
-			enhancing ||
-			form.referenceLoading ||
-			tierBlocked ||
-			referenceIssue
-		)
-			return;
+		if (!quote || preparing || blocker) return;
 		const { category, name, prompt, count, reference } = form;
 		const submittedModel = model;
 		form.creating = true;
@@ -1079,38 +1124,84 @@
 			{/if}
 		{/each}
 	</div>
-{:else}
+{:else if experience.screen === 'studio'}
 	<form
 		id={createId}
+		class="looks-form"
+		bind:clientHeight={panelHeight}
 		{@attach shopEscape}
 		onsubmit={create}
 		aria-labelledby={createId + '-title'}
 		aria-describedby={createId + '-description'}
 	>
-		<header class="shop-header">
-			<button
-				class="bu-action icon"
-				data-variant="quiet"
-				type="button"
-				aria-label={t('common.back')}
-				onclick={stepBack}
-			>
-				<ArrowLeft size={18} />
-			</button>
-			<h3 id={createId + '-title'} tabindex="-1">{t('itemDrafts.newPreviews')}</h3>
-		</header>
-		<div class="draft-scroll create">
-			<p id={createId + '-description'} class="muted small">
-				{t('itemDrafts.newLooksDescription')}
-			</p>
-			{@render categoryPicker()}
-			{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
+		<CreationPanel
+			bind:this={panel}
+			{sections}
+			section={createSection}
+			footer={receipt}
+			scrollIndex={panelHeight > 0 && panelHeight < 200}
+			{compact}
+		/>
+	</form>
+{/if}
 
-			{#if automaticQuote}
-				<div class="pose-line">
-					<label for={countId}>{t('itemDrafts.quantity')}</label>
-					<span aria-hidden="true">{formatNumber(automaticQuote.count)}</span>
-				</div>
+{#snippet createSection(id: string)}
+	{#if id === 'slot'}
+		<div class:short-slot={panelHeight < 300}>
+			<header class="shop-header">
+				<button
+					class="bu-action icon"
+					data-variant="quiet"
+					type="button"
+					aria-label={t('common.back')}
+					onclick={stepBack}
+				>
+					<ArrowLeft size={18} />
+				</button>
+				<h3 class:bu-sr={panelHeight < 300} id={createId + '-title'} tabindex="-1">
+					{t('itemDrafts.newPreviews')}
+				</h3>
+			</header>
+			{@render categoryPicker(slotsId)}
+		</div>
+		<p id={createId + '-description'} class="muted small">
+			{t('itemDrafts.newLooksDescription')}
+		</p>
+		{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
+	{:else if id === 'describe'}
+		<div class="field">
+			<label class="label" for={promptId}>{t('itemDrafts.what')}</label>
+			<PromptField
+				id={promptId}
+				value={form.prompt}
+				onvalue={(text) => (form.prompt = text)}
+				spec={enhanceSpec}
+				activity={{ scope: enhanceScope, label: t('create.form.enhancePrompt') }}
+				bind:busy={enhancing}
+				disabled={form.creating}
+				maxOutput={promptLimit}
+				maxlength={promptLimit}
+				rows={2}
+			/>
+		</div>
+		{#if automaticSingle}
+			<div id={createId + '-reference'} tabindex="-1">
+				<ReferenceField
+					bind:value={form.reference}
+					bind:loading={form.referenceLoading}
+					max={{ width: automaticSingle.size.w, height: automaticSingle.size.h }}
+					sideBySide
+					inspectColors
+					hint={t('newItem.referenceHint')}
+					issue={referenceIssue}
+					disabled={form.creating && !form.referenceLoading}
+				/>
+			</div>
+		{/if}
+	{:else if id === 'looks'}
+		{#if automaticQuote}
+			<div class="field">
+				<label class="label" for={countId}>{t('itemDrafts.quantity')}</label>
 				<input
 					id={countId}
 					class="bu-focus draft-count"
@@ -1125,118 +1216,93 @@
 					oninput={(event) =>
 						(form.count = automaticChoices[event.currentTarget.valueAsNumber]?.count)}
 				/>
-				<p id={costId} class="muted small">{quote ? estimate(quote.gens) : ''}</p>
-			{/if}
-			<div class="draft-prompt">
-				<label for={promptId}>{t('itemDrafts.what')}</label>
-				<PromptField
-					id={promptId}
-					value={form.prompt}
-					onvalue={(text) => (form.prompt = text)}
-					spec={enhanceSpec}
-					activity={{ scope: enhanceScope, label: t('create.form.enhancePrompt') }}
-					bind:busy={enhancing}
-					disabled={form.creating}
-					maxOutput={promptLimit}
-					maxlength={promptLimit}
-					rows={2}
-				/>
 			</div>
-			{#if automaticSingle}
-				<ReferenceField
-					bind:value={form.reference}
-					bind:loading={form.referenceLoading}
-					max={{ width: automaticSingle.size.w, height: automaticSingle.size.h }}
-					sideBySide
-					hint={t('newItem.referenceHint')}
-					issue={referenceIssue}
-					disabled={form.creating && !form.referenceLoading}
-				/>
-				{#if form.reference}<p class="muted small" id={referenceId}>
-						{t('itemDrafts.referenceSent')}
-					</p>{/if}
-			{/if}
-			<details class="disclosure" bind:open={form.advanced}>
-				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
-				<div>
-					{#if quote}
-						<p class="pose-line muted small">
-							<span>{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}</span>
-						</p>
-					{/if}
-					<label for={createId + '-model'}>{t('modelPicker.title')}</label>
-					<ModelPicker
-						picker="itemStanding"
-						id={createId + '-model'}
-						value={model}
-						prices={modelPrices}
-						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
-						unavailable={{
-							'pro-flash': flashReason,
-							pro: multipleLooks ? t('modelPicker.itemStanding.proLimit') : undefined
-						}}
-						disabled={form.creating}
-						onpick={(next) => (form.model = next)}
-					/>
-					<label class="draft-name">
-						{t('itemDrafts.itemName')}
-						<input
-							class="bu-input"
-							bind:value={form.name}
-							placeholder={suggestedName}
-							disabled={form.creating}
-						/>
-					</label>
-				</div>
-			</details>
-			<div class="draft-actions">
-				{#if savedModelUnavailable}
-					<p class="muted small" role="status">
-						{t('creationSettings.fallback', {
-							setting: t('modelPicker.title'),
-							value: t('modelPicker.itemStanding.automatic')
-						})}
-					</p>
-				{/if}
-				{#if automaticSingle && !quote && model === 'pro-flash'}
-					<p class="muted small" role="status">
-						{flashReason}
-						{t('modelPicker.itemStanding.choose')}
-					</p>
-				{/if}
-				<p
-					id={tierId}
-					class="draft-tier muted small"
-					class:reserved={!tierBlocked}
-					aria-hidden={!tierBlocked}
-				>
-					{#if quote}{t('tierNotice.requiredTitle', { tier: quote.tier })}{/if}
-				</p>
-				<button
-					class="bu-action"
-					data-variant="primary"
-					type="submit"
-					aria-describedby={[tierBlocked && tierId, form.reference && referenceId]
-						.filter(Boolean)
-						.join(' ') || undefined}
-					disabled={!quote ||
-						!input.prompt ||
-						form.creating ||
-						enhancing ||
-						form.referenceLoading ||
-						tierBlocked ||
-						!!referenceIssue}
-				>
-					{form.creating
-						? t('common.preparing')
-						: quote
-							? t('itemDrafts.generateCost', { estimate: estimate(quote.gens) })
-							: t('itemDrafts.generate')}
-				</button>
-			</div>
+			<span id={costId} class="sr">{quote ? estimate(quote.gens) : ''}</span>
+		{/if}
+	{:else}
+		{#if savedModelUnavailable}
+			<p class="muted small" role="status">
+				{t('creationSettings.fallback', {
+					setting: t('modelPicker.title'),
+					value: t('modelPicker.itemStanding.automatic')
+				})}
+			</p>
+		{/if}
+		{#if automaticSingle && !quote && model === 'pro-flash'}
+			<p class="muted small" role="status">
+				{flashReason}
+				{t('modelPicker.itemStanding.choose')}
+			</p>
+		{/if}
+		<div class="field">
+			<label class="label" for={createId + '-model'}>{t('modelPicker.title')}</label>
+			<ModelPicker
+				picker="itemStanding"
+				placement="top-start"
+				id={createId + '-model'}
+				value={model}
+				prices={modelPrices}
+				planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
+				unavailable={{
+					'pro-flash': flashReason,
+					pro: multipleLooks ? t('modelPicker.itemStanding.proLimit') : undefined
+				}}
+				disabled={form.creating}
+				onpick={(next) => (form.model = next)}
+			/>
 		</div>
-	</form>
-{/if}
+		<label class="field">
+			<span class="label">{t('itemDrafts.itemName')}</span>
+			<input
+				class="bu-input input"
+				bind:value={form.name}
+				placeholder={suggestedName}
+				disabled={form.creating}
+			/>
+		</label>
+	{/if}
+{/snippet}
+
+{#snippet receipt()}
+	<PaidAction
+		recap={[
+			{
+				text: slotName,
+				onclick: () =>
+					void panel?.jump(
+						'slot',
+						document.getElementById(slotsId)?.querySelector<HTMLElement>('[aria-checked=true]')
+					)
+			}
+		]}
+		scope={[
+			...(compact && blocker ? [slotName] : []),
+			...(automaticQuote ? [draftCount(automaticQuote.count)] : []),
+			...(model === 'automatic' ? [] : [choiceLabel('itemStanding', model)])
+		]}
+		{note}
+		blocker={blocker?.text}
+		caution={form.reference ? t('itemDrafts.referenceSent') : undefined}
+		label={form.creating
+			? t('common.preparing')
+			: quote
+				? t('itemDrafts.generateCost', { estimate: estimate(quote.gens) })
+				: t('itemDrafts.generate')}
+		busy={preparing}
+		{compact}
+		onblocked={() => {
+			if (blocker)
+				void panel?.jump(
+					blocker.section,
+					blocker.field ? document.getElementById(blocker.field) : undefined
+				);
+		}}
+	/>
+{/snippet}
+
+{#snippet note()}
+	{#if quote}<span>{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}</span>{/if}
+{/snippet}
 
 {#if trash}
 	<TrashDialog
@@ -1314,11 +1380,15 @@
 		grid-template-columns: repeat(var(--shop-columns), minmax(0, 1fr));
 		gap: var(--shop-gap);
 	}
+	.short-slot {
+		display: grid;
+		grid-template-columns: 44px minmax(0, 1fr);
+		align-items: center;
+	}
 	.shop-header {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		margin-block-end: 6px;
 	}
 	.shop-header h3 {
 		min-width: 0;
@@ -1331,31 +1401,13 @@
 		min-width: 44px;
 		min-height: 44px;
 	}
-	.draft-scroll {
-		display: grid;
-		gap: 8px;
-		min-width: 0;
-		padding-block-end: 4px;
-	}
 	p {
 		margin: 0;
-	}
-	.pose-line {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 8px;
-		flex-wrap: wrap;
 	}
 	.draft-count {
 		min-height: 44px;
 		margin: 0;
 		accent-color: var(--bu-accent);
-	}
-	.draft-prompt {
-		min-width: 0;
-		display: grid;
-		gap: 5px;
 	}
 	.shop-note {
 		margin-block: 4px 12px;
@@ -1492,29 +1544,17 @@
 		}
 	}
 
-	.draft-actions {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) fit-content(65%);
-		align-items: center;
-		gap: 8px;
+	.looks-form {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+		min-width: 0;
+		overflow: auto;
 	}
-	.draft-tier {
-		overflow-wrap: anywhere;
-	}
-	.draft-tier.reserved {
-		visibility: hidden;
-	}
-	.draft-actions button {
+	/* Keep controls reachable when a tiny sheet or enlarged text leaves too little
+	   room for even one control between the index and receipt. */
+	.looks-form :global(.creation-page) {
 		min-height: 44px;
-		max-width: 100%;
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-	.create label {
-		display: grid;
-		gap: 5px;
-	}
-	.create input {
-		width: 100%;
 	}
 </style>

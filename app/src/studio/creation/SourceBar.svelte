@@ -12,7 +12,8 @@
 	import { ChevronLeft, ChevronRight } from '../icons.ts';
 	let {
 		oninspect,
-		slotLabel,
+		item,
+		onframe,
 		manifest,
 		frozen = $bindable(),
 		directions,
@@ -20,7 +21,8 @@
 		label
 	}: {
 		oninspect?: () => void;
-		slotLabel?: string;
+		item: boolean;
+		onframe?: (index: number) => void;
 		manifest: Manifest;
 		frozen: FrozenFrame;
 		directions: DirectionName[];
@@ -30,13 +32,12 @@
 		label: string;
 	} = $props();
 	const subject = $derived(
-		slotLabel ??
-			(frozen.original
-				? t('moveSheet.startFrom.savedSource')
-				: displayMove(frozen.clip, manifest.rig.animations))
+		frozen.original
+			? t('moveSheet.startFrom.savedSource')
+			: displayMove(frozen.clip, manifest.rig.animations)
 	);
 	const frames = $derived(
-		frozen.original
+		!onframe || frozen.original
 			? 1
 			: (manifest.rig.animations.find(({ id }) => id === frozen.clip)?.frames.length ?? 1)
 	);
@@ -45,24 +46,27 @@
 	// Reaching either end disables the pressed arrow, so focus moves to the other one instead of being lost.
 	async function step(delta: number) {
 		const at = Math.max(0, Math.min(frames - 1, frozen.frame + delta));
-		frozen.frame = at;
+		onframe?.(at);
 		await tick();
 		if (at <= 0) next?.focus();
 		else if (at >= frames - 1) previous?.focus();
 	}
 </script>
 
-<div class="playback-bar bu-floating source-bar" role="toolbar" aria-label={label}>
-	{#if oninspect}
-		<button
-			type="button"
-			class="source-name bu-action"
-			data-variant="value"
-			data-trail="creation.inspect"
-			onclick={oninspect}
-			title={subject}><span>{subject}</span></button
-		>
-	{:else}<strong class="source-name">{subject}</strong>{/if}
+<div class="playback-bar bu-floating source-bar" role="group" aria-label={label}>
+	{#if !item}
+		{#if oninspect}
+			<button
+				type="button"
+				class="source-name bu-action"
+				data-variant="value"
+				data-trail="creation.inspect"
+				onclick={oninspect}
+				title={label + ' · ' + subject}
+				aria-label={label + ' · ' + subject}><span>{subject}</span></button
+			>
+		{:else}<strong class="source-name">{subject}</strong>{/if}
+	{/if}
 	{#if frames > 1}
 		<span class="playback-sep" aria-hidden="true"></span>
 		<button
@@ -89,8 +93,9 @@
 			onclick={() => step(1)}><ChevronRight size={20} /></button
 		>
 	{/if}
+	<!-- Even a single saved source needs its facing identified during a redraw. -->
 	{#if directions.length}
-		<span class="playback-sep" aria-hidden="true"></span>
+		{#if !item}<span class="playback-sep" aria-hidden="true"></span>{/if}
 		<FacingButtons
 			{directions}
 			selected={frozen.direction}

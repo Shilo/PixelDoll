@@ -185,6 +185,7 @@
 	);
 	let shop = $state<ReturnType<typeof ItemShop>>();
 	const tryOnHeader = $derived(shop?.headerState());
+	const creatingLooks = $derived(tryingOn && tryOnHeader?.createOpen);
 	let overviewMenu = $state<HTMLElement>();
 	let overviewSource = $state<HTMLElement | null>(null);
 	let slotSource = $state<HTMLElement | null>(null);
@@ -984,7 +985,7 @@
 	}
 	function spy() {
 		spyFrame = 0;
-		if (!list || suppressSpy) return;
+		if (!list || suppressSpy || creatingLooks) return;
 		// A category is current once its section reaches the bottom of the sticky header.
 		const current = sectionInView(
 			list,
@@ -2027,22 +2028,22 @@
 
 {#if m && view.project}
 	<div
-		class="wardrobe"
+		class={['wardrobe', { 'creating-looks': creatingLooks }]}
 		data-favorites-only={favoritesOnly || undefined}
 		style:--wardrobe-art-size="{artSize}px"
 	>
-		<ListSearch
-			bind:value={() => query, setQuery}
-			{favoritesOnly}
-			label={t('search.wardrobe')}
-			total={searchTotal}
-			clearLabel={t('search.clear')}
-			summary={t('search.results', { count: summaryShown, total: summaryTotal })}
-			shown={searchVisibility.visible}
-			{favoriteTotal}
-			onToggleFavorites={(value) => favorites.setOnly(value)}
-			onSearchLayout={searchVisibility.setLayoutVisible}
-		/>
+		{#if !creatingLooks}<ListSearch
+				bind:value={() => query, setQuery}
+				{favoritesOnly}
+				label={t('search.wardrobe')}
+				total={searchTotal}
+				clearLabel={t('search.clear')}
+				summary={t('search.results', { count: summaryShown, total: summaryTotal })}
+				shown={searchVisibility.visible}
+				{favoriteTotal}
+				onToggleFavorites={(value) => favorites.setOnly(value)}
+				onSearchLayout={searchVisibility.setLayoutVisible}
+			/>{/if}
 		{#if edit.active}
 			<TileEditBar
 				selection={edit}
@@ -2070,7 +2071,7 @@
 				bind:this={list}
 				style:--try-on-header-height={overviewHeight + 'px'}
 				onscroll={scrolled}
-				{@attach stickyFade({ inside: 6, outside: 10 })}
+				{@attach creatingLooks ? undefined : stickyFade({ inside: 6, outside: 10 })}
 			>
 				{#if !searching}
 					<section
@@ -3005,6 +3006,39 @@
 	}
 	.try-on-list {
 		scroll-padding-block-start: var(--try-on-header-height);
+	}
+	/* New looks borrows the entire Wardrobe pane. Only CreationPanel scrolls while the
+	   usual list and its rail stay mounted for the return to Try on. */
+	.creating-looks .wardrobe-panes .try-on-list {
+		container: looks-pane / size;
+		padding: 0;
+		overflow: clip;
+	}
+	.creating-looks .slot-rail-column,
+	.creating-looks .try-on-list > :not(.equipped-section),
+	.creating-looks .equipped-slots {
+		display: none;
+	}
+	.creating-looks .equipped-section,
+	.creating-looks .overview-content {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		min-height: 0;
+		flex: 1;
+	}
+	.creating-looks .equipped-section {
+		height: 100%;
+		padding-bottom: 0;
+	}
+	.creating-looks .overview-head {
+		flex: none;
+		padding-inline: 5px;
+	}
+	@container looks-pane (height < 420px) {
+		.creating-looks .overview-head {
+			display: none;
+		}
 	}
 	@media (max-width: 430px) and (max-height: 650px) and (orientation: portrait) {
 		.try-on-list,

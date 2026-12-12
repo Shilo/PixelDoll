@@ -2,7 +2,7 @@
 	// A creation panel's pinned footer, a receipt: the recap of what the action commits (each value jumps to its control),
 	// a note line (the blocker, else the price or what is free and not included) that stays one live region whose text
 	// changes, and the primary button naming the result and its estimate. A blocked button stays pressable and moves focus
-	// to the field that blocks it. Short panels draw a compact receipt: one row (the blocker, else the recap) and the button.
+	// to the field that blocks it. Short panels draw a compact receipt: the blocker or recap, any actionable warning and the button.
 	import type { Snippet } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
 	import { formatList } from '../displayDirectionProblem.ts';
@@ -48,7 +48,8 @@
 		/** The price could not be checked: Try again replaces the button. */
 		retry?: () => void;
 		compact: boolean;
-		onpress: () => void;
+		/** Omit inside a form to use its native submit and validation. */
+		onpress?: () => void;
 		onblocked: () => void;
 	} = $props();
 	const noteId = $props.id();
@@ -63,16 +64,16 @@
 
 <div class="creation-foot" class:compact>
 	{@render alerts?.()}
-	{#if compact && (blocker || caution)}
+	{#if compact && blocker}
 		<!-- The note (visually hidden here) announces it. -->
-		<p class="creation-blocker" aria-hidden={!!blocker} id={blocker ? undefined : cautionId}>
-			{blocker || caution}{@render compactScope()}
+		<p class="creation-blocker" aria-hidden="true">
+			{blocker}{@render compactScope()}
 		</p>
 		<!-- What the action commits stays readable while the blocker takes its row. -->
 		{#if lead}<p class="bu-sr">{lead} {formatList(recap.map(({ text }) => text))}</p>{/if}
 	{:else}
 		<p class="creation-recap">
-			{#if lead}<span class="creation-lead" class:bu-sr={compact}>{lead}</span
+			{#if lead}<span class="creation-lead">{lead}</span
 				>{/if}{#each recap as value, index (value.text)}{#if index}<span aria-hidden="true">
 						·
 					</span>{/if}<button
@@ -84,8 +85,8 @@
 				>{/each}{#if compact}{@render compactScope()}{/if}
 		</p>
 	{/if}
-	{#if caution && (!compact || blocker)}
-		<p class="creation-note" class:bu-sr={compact} id={cautionId}>{caution}</p>
+	{#if caution}
+		<p class="creation-note" class:bu-sr={compact && !!blocker} id={cautionId}>{caution}</p>
 	{/if}
 	<!-- A compact receipt shows the scope on its one row (above); this copy is the button's description. -->
 	{#if scope.length}
@@ -109,7 +110,7 @@
 		<button
 			class="bu-btn creation-action"
 			data-variant="primary"
-			type="button"
+			type={onpress ? 'button' : 'submit'}
 			data-trail="creation.action"
 			aria-disabled={busy || !!blocker}
 			aria-describedby={[
@@ -120,9 +121,10 @@
 			]
 				.filter(Boolean)
 				.join(' ')}
-			onclick={() => {
+			onclick={(event) => {
+				if (blocker || busy) event.preventDefault();
 				if (blocker) onblocked();
-				else if (!busy) onpress();
+				else if (!busy) onpress?.();
 			}}
 			>{label}{#if estimate}<span class="creation-estimate" aria-hidden="true">
 					· {estimate}</span

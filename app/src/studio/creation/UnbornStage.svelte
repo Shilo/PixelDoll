@@ -1,5 +1,5 @@
 <script lang="ts">
-	// New character's subject on Characters' stage, in place of the cast: a size guide of the demo's base body at the
+	// New character's subject on Characters' stage, in place of the cast: an original silhouette at the
 	// chosen body size (or the attached reference image) on Characters' feet line, as tall as Characters stands a finished
 	// character, with its facings on the floor (filled drawn, hollow mirrored) and a display-only nameplate where Characters
 	// shows the selected name. The measurement below the name returns to the direction choices.
@@ -8,9 +8,10 @@
 	import type { UnbornSubject } from '../experience/state.svelte.ts';
 	import { displayDirection } from '../displayDirection.ts';
 	import { formatList } from '../displayDirectionProblem.ts';
-	import { MANNEQUIN, bodyScale, facingMark, paintedScale, unbornPlacement } from './unborn.ts';
+	import { bodyScale, facingMark, paintedScale, unbornPlacement } from './unborn.ts';
 	import { paintedPixels } from '../experience/bounds.ts';
-	import { assetUrl } from '../../lib/assets.ts';
+	import { drawSizeGuide, guideFacing } from './sizeGuide.ts';
+	import { ui } from '../state.svelte.ts';
 	import { canvasLift } from '../../lib/rig/reframe.ts';
 	import { FLOOR } from '../../lib/rig/normalize.ts';
 	let {
@@ -53,38 +54,19 @@
 		madeCanvas.height = made.height;
 		madeCanvas.getContext('2d')!.putImageData(made, 0, 0);
 	});
-	let sheet = $state<HTMLImageElement>();
+	const direction = $derived(subject.side?.direction ?? guideFacing(subject.facings));
+	let guide = $state<HTMLCanvasElement>();
 	$effect(() => {
-		const image = new Image();
-		image.onload = () => (sheet = image);
-		// A bundled asset failing to load is a build or network fault: the stage stays empty, so say why in the console.
-		image.onerror = () => console.error('New character mannequin failed to load:', image.src);
-		image.src = assetUrl(MANNEQUIN.sheet);
+		void ui.theme;
+		if (guide)
+			drawSizeGuide(
+				guide,
+				subject.body,
+				direction,
+				subject.side?.angle ?? 0,
+				getComputedStyle(guide).color
+			);
 	});
-	function drawGuide(canvas: HTMLCanvasElement, row: number, side?: UnbornSubject['side']) {
-		if (!sheet) return;
-		const size = Math.max(1, Math.round(subject.body));
-		const ctx = canvas.getContext('2d')!;
-		canvas.width = canvas.height = size;
-		ctx.imageSmoothingEnabled = false;
-		const { cell, body } = MANNEQUIN;
-		const width = side ? size * (1 + 0.5 * Math.sin((side.angle * Math.PI) / 180)) : size;
-		if (side?.direction === 'west') {
-			ctx.translate(size, 0);
-			ctx.scale(-1, 1);
-		}
-		ctx.drawImage(
-			sheet,
-			body.x,
-			row * cell + body.y,
-			body.size,
-			body.size,
-			(size - width) / 2,
-			0,
-			width,
-			size
-		);
-	}
 	const label = $derived(
 		made
 			? subject.name || t('creationSettings.character')
@@ -94,7 +76,7 @@
 							body: formatNumber(subject.body),
 							frame: formatNumber(subject.frame)
 						}),
-						subject.side && displayDirection(subject.side.direction),
+						!subject.reference && displayDirection(direction),
 						subject.side?.label
 					].filter((part): part is string => !!part)
 				)
@@ -116,28 +98,6 @@
 		)
 			return;
 		return { left, top, size };
-	});
-	// Only show additional views that the demo sheet and the selected preset both support.
-	const views = ['east', 'north'] as const;
-	const spread = $derived(fit.width * 1.04);
-	const showViews = $derived(
-		!place.sheet &&
-			!place.panelOnly &&
-			!subject.side &&
-			views.every((id) => subject.facings.some((f) => f.id === id)) &&
-			Math.min(place.feet.x - place.stage.l, place.stage.r - place.feet.x) >=
-				spread + fit.width * 0.36 + place.edge &&
-			(!frameBox || frameBox.size / 2 + 12 < spread - fit.width * 0.36)
-	);
-	let mainGuide = $state<HTMLCanvasElement>();
-	let otherGuides = $state<Partial<Record<(typeof views)[number], HTMLCanvasElement>>>({});
-	$effect(() => {
-		if (mainGuide)
-			drawGuide(mainGuide, subject.side ? MANNEQUIN.rows.east : MANNEQUIN.rows.south, subject.side);
-		for (const view of views) {
-			const canvas = otherGuides[view];
-			if (canvas) drawGuide(canvas, MANNEQUIN.rows[view]);
-		}
 	});
 	// The nameplate stands where Characters shows the selected name, under the ring; sheets have none (the Name field and
 	// the receipt carry it there).
@@ -196,18 +156,10 @@
 	{:else}
 		{#if fit.top + (frameBox?.top ?? 0) >= place.headerBottom + 36}
 			<span class="guide-label label" style:bottom="calc(100% + {12 - (frameBox?.top ?? 0)}px)"
-				>{t('creation.sizeGuide')}</span
+				>{t('creation.sizeGuide')} · {displayDirection(direction)}</span
 			>
 		{/if}
-		<canvas class="unborn-art guide" bind:this={mainGuide}></canvas>
-		{#if showViews}
-			{#each views as view, i (view)}
-				<div class="other-view" style:left="calc(14% + {i ? spread : -spread}px)">
-					<canvas class="guide" bind:this={otherGuides[view]}></canvas>
-					<span class="label">{displayDirection(view)}</span>
-				</div>
-			{/each}
-		{/if}
+		<canvas class="unborn-art guide" bind:this={guide}></canvas>
 	{/if}
 </div>
 {#if plate}
@@ -267,7 +219,8 @@
 		object-position: bottom;
 	}
 	.guide {
-		filter: grayscale(1) sepia(0.35);
+		color: var(--bu-text);
+		opacity: 0.68;
 		image-rendering: pixelated;
 	}
 	.guide-label {
@@ -275,20 +228,6 @@
 		left: 50%;
 		transform: translateX(-50%);
 		white-space: nowrap;
-	}
-	.other-view {
-		position: absolute;
-		bottom: 0;
-		width: 72%;
-		height: 72%;
-		text-align: center;
-	}
-	.other-view canvas {
-		display: block;
-		width: 100%;
-		height: 100%;
-		margin-bottom: 12px;
-		opacity: 0.8;
 	}
 	.unborn-ring {
 		position: absolute;

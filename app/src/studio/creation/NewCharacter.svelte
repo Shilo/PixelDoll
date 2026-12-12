@@ -434,7 +434,12 @@
 				void startCreate(spec, true);
 			},
 			createMinimumTier(spec),
-			{ name: spec.name, estimate: cost }
+			{
+				name: spec.name,
+				estimate: cost,
+				scope: purchaseScope(spec),
+				includesReference: !!spec.reference
+			}
 		);
 	}
 
@@ -501,9 +506,23 @@
 		t('create.sheet.costTitle')
 	]);
 	const camera = $derived(CAMERAS.find(({ view }) => view === d.view) ?? CAMERAS[0]);
+	function purchaseScope(spec: CreateSpec) {
+		const camera = CAMERAS.find((option) => option.view === spec.view);
+		return characterRecap({
+			directions: spec.directions.length,
+			unique: spec.directions.length === 8 && spec.directions.every((d) => !d.mirrorOf),
+			camera: camera ? t(camera.label) : '',
+			size: spec.size,
+			edited: false
+		})
+			.values.map((value) => value.text)
+			.filter(Boolean)
+			.join(' · ');
+	}
 	const recap = $derived(
 		characterRecap({
 			directions: d.selected.length,
+			unique: preset === 'unique',
 			camera: t(camera.label),
 			size: d.body,
 			edited: !preset
@@ -648,7 +667,11 @@
 				void startCreate(option.paid ? studioRetrySpec(spec) : spec, true, id);
 		};
 		if (option.paid)
-			withKey(go, createMinimumTier(spec), generationPurchase(spec.name, option.gens));
+			withKey(go, createMinimumTier(spec), {
+				...generationPurchase(spec.name, option.gens),
+				scope: purchaseScope(spec),
+				includesReference: !!spec.reference
+			});
 		else go();
 	}
 	function generateAgain() {
@@ -666,7 +689,12 @@
 					void startCreate(spec, true, id);
 			},
 			createMinimumTier(spec),
-			{ name: spec.name, estimate: cost }
+			{
+				name: spec.name,
+				estimate: cost,
+				scope: purchaseScope(spec),
+				includesReference: !!spec.reference
+			}
 		);
 	}
 	let tickFrame = $state(0);
@@ -700,13 +728,13 @@
 			north: 270,
 			'north-east': 315
 		};
-		return (Object.keys(ANGLE) as DirectionName[]).map((dir) => {
+		return selected.map((dir) => {
 			const a = (ANGLE[dir] * Math.PI) / 180;
 			return {
 				dir,
 				x: 32 + 24 * Math.cos(a),
 				y: 22 + 13 * Math.sin(a),
-				kind: !selected.includes(dir) ? 'off' : mirrors[dir] ? 'mirrored' : 'drawn'
+				kind: mirrors[dir] ? 'mirrored' : 'drawn'
 			};
 		});
 	}
@@ -751,13 +779,16 @@
 						}}
 						><span class="bu-tile-art" aria-hidden="true"
 							><svg class="diagram" viewBox="0 0 64 40"
-								><ellipse cx="32" cy="22" rx="24" ry="13" class="orbit" /><path
-									fill="currentColor"
-									d="M29 10h6v6h-6z M28 17h8v2h2v6h-2v-4h-1v9h-2v-5h-2v5h-2v-9h-1v4h-2v-6h2z"
+								><ellipse
+									cx="32"
+									cy="22"
+									rx="24"
+									ry="13"
+									class="orbit"
 								/>{#each presetMarks(option.selected, option.mirrors) as mark (mark.dir)}<circle
 										cx={mark.x}
 										cy={mark.y}
-										r={mark.kind === 'drawn' ? 3.2 : mark.kind === 'mirrored' ? 2.6 : 1.2}
+										r={mark.kind === 'drawn' ? 3.2 : 2.6}
 										class={mark.kind}
 									/>{/each}</svg
 							></span
@@ -1535,10 +1566,6 @@
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 1.4;
-	}
-	.diagram .off {
-		fill: currentColor;
-		opacity: 0.35;
 	}
 	.diagram .sight {
 		stroke: currentColor;

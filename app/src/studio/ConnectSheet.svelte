@@ -481,9 +481,13 @@
 			class="foot-note connect-note"
 			role="region"
 			aria-labelledby={purchaseHint}
-			tabindex={purchase.name.length > 120 ? 0 : undefined}
+			tabindex={purchase.scope || purchase.name.length > 120 ? 0 : undefined}
 		>
-			<span id={purchaseHint}>{t('connectSheet.resumePurchase', { name: purchase.name })}</span>
+			<span id={purchaseHint}
+				>{[t('connectSheet.resumePurchase', { name: purchase.name }), purchase.scope]
+					.filter(Boolean)
+					.join(' ')}</span
+			>
 			{#if purchase.includesReference}
 				<div id={purchaseReference}>{t('itemDrafts.referenceSent')}</div>
 			{/if}

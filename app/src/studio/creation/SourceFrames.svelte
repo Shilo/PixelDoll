@@ -65,7 +65,9 @@
 </div>
 {#if frames > 1}
 	<div class="field">
-		<span class="label" id="{id}-frame-label">{t('creation.frame')}</span>
+		<span class="label" id="{id}-frame-label"
+			>{t('stage.framePosition', { frame: frame + 1, total: frames })}</span
+		>
 		<ChoiceStrip
 			id="{id}-frames"
 			label={t('creation.frame')}

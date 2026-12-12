@@ -1,4 +1,5 @@
-import { formatNumber } from 'whisper-i18n/svelte';
+import { slotLabelMessage } from './slots.ts';
+import { t, formatNumber } from 'whisper-i18n/svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { displayMessage, errorMessage } from '../lib/i18n.ts';
@@ -636,7 +637,8 @@ async function paid(
 	gens: number,
 	tier: number,
 	run: (revision: number) => Promise<void>,
-	includesReference = false
+	includesReference = false,
+	scope?: string
 ) {
 	const approved = app.key && !app.keyRejected ? getKeyRevision() : undefined;
 	let pending: Promise<void> | undefined;
@@ -650,7 +652,7 @@ async function paid(
 			void pending.catch((cause) => toast(errorMessage(cause), { tone: 'danger' }));
 		},
 		tier,
-		{ ...generationPurchase(name, gens), includesReference }
+		{ ...generationPurchase(name, gens), includesReference, scope }
 	);
 	if (!pending) return false;
 	await pending;
@@ -741,7 +743,11 @@ export async function startItemVariations(
 				onPreparing?.(false);
 			}
 		},
-		!!reference
+		!!reference,
+		[
+			displayMessage(slotLabelMessage(store.project?.manifest, input.slot)),
+			t('itemDrafts.count', { count: quote.count, n: formatNumber(quote.count) })
+		].join(' · ')
 	);
 }
 

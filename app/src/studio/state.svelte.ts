@@ -489,7 +489,12 @@ export const ui = $state({
 	toastProblem: null as Problem | null,
 	waitingForTab: false // a spending action waits for the other tab that runs the jobs
 });
-type ConnectionPurchase = { name: string; estimate: Message; includesReference?: boolean };
+type ConnectionPurchase = {
+	name: string;
+	estimate: Message;
+	scope?: string;
+	includesReference?: boolean;
+};
 export function generationPurchase(name: string, gens: number): ConnectionPurchase {
 	return {
 		name,

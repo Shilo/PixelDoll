@@ -12,7 +12,7 @@ test('every body size stands on the feet line at the same painted height, as Cha
 		const fit = unbornPlacement(g, bodyScale(hero, body), { width: body, height: body });
 		expect(fit.top + fit.height).toBeCloseTo(g.feet.y);
 		expect(fit.left + fit.width / 2).toBeCloseTo(g.feet.x);
-		// The mannequin's painted body is the bottom 45 of its 48 rows.
+		// The guide reserves 1/16 of the canvas for headroom.
 		expect(fit.height * (45 / 48)).toBeCloseTo(hero);
 	}
 });
