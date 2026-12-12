@@ -3,13 +3,11 @@ import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { CharacterDraft } from './characterConfig.ts';
 import type { StandingItemModel } from '../lib/items/items.ts';
 export interface NewLooksDraft {
-	open: boolean;
 	category: string;
 	name: string;
 	prompt: string;
 	count?: number;
 	model?: StandingItemModel;
-	defaultModel?: StandingItemModel;
 	reference?: PickedReference;
 	advanced: boolean;
 	creating: boolean;
@@ -18,7 +16,8 @@ export interface NewLooksDraft {
 
 // In-memory form values survive switching Studio tabs or opening Connect. Never persisted or exported.
 export const formDrafts: {
-	newLooks?: Map<string, NewLooksDraft>;
+	/** Try on keeps a draft for each character, including a pending purchase's original form. */
+	newLooks: Map<string, NewLooksDraft>;
 	/** New item's input, kept when its screen is left and restored when it opens again from the same place (the slot,
 	 *  description and item it was opened with) for the same character. */
 	item?: {
@@ -91,4 +90,4 @@ export const formDrafts: {
 		>;
 		loop?: boolean;
 	};
-} = {};
+} = { newLooks: new Map() };

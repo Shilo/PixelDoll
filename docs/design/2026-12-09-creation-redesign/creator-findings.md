@@ -6,7 +6,17 @@
 
 ## Live creator review
 
-December 12, 2026. Compare the [original study](mockups/object-first.html) with the [local before and after captures](../screenshots/creator-parity/index.html). The gallery uses browser captures of the running app. The before version is `fcf2a9fcf`. The older comparisons below describe earlier revisions.
+### Design after `d52791b86`
+
+**New looks** opens the same dedicated stage and sidebar as **New item**, replacing Studio so the form has room alongside the character. **Back to Try on** returns to the suitcases and keeps the character's unfinished draft in memory. **Looks** controls quantity. The existing model and reference restrictions still apply. **Create looks** prices the previews. **Add to Wardrobe** shows any extra cost to finish a favorite.
+
+Keep a short summary of selections in the pinned footer so people can review their choices without scrolling back. Keep the estimate on the paid action. For both item creators, the slot picker identifies the target. Use subtle marks on the figure only where they leave the controls clear. In portrait, give Studio the taller creation panel height where the character and controls still fit.
+
+The [local portrait comparison](../screenshots/creator-portrait/index.html) uses resized Chromium windows. We did not test on physical devices. At 320 × 568, the scrollable part of New looks grew from 107 to 171 px and Studio’s Wardrobe header fit on one row. At 390 × 780, Wardrobe gained 100 px at the expense of a smaller character preview. Zoom and New move show interim builds beside the final layout. The other pairs start at `d52791b86`.
+
+### Historical review at `d52791b86`
+
+December 12, 2026. Compare the [original study](mockups/object-first.html) with the [local before and after captures](../screenshots/creator-parity/index.html) from `fcf2a9fcf` and `d52791b86`. These captures and results cover the earlier inline form. They do not validate the dedicated creator, revised footer, slot marks or portrait layout.
 
 **Correction to the earlier item comparison.** The prototype had hand-placed brackets. The earlier refinement screenshots used temporary joints on a demo copy. That showed what a rigged character could do, but it failed to establish that the effect worked when someone copied the demo. The bundled Standing artwork lacks those joints. Both sides of the new comparison use an ordinary editable demo copy without added pose data.
 
@@ -16,13 +26,13 @@ December 12, 2026. Compare the [original study](mockups/object-first.html) with 
 | Item | A slot name above the active figure and corner marks on known regions in each view. The desktop strip keeps facing controls. A small stage has a single cycling button. | Changing the target should be visible even when the slot is empty. A second slot picker below the character would duplicate the sidebar. |
 | Move | The real start stays still. A larger, labeled example plays separately for supported motions. Typing over the initial suggestion preserves custom inputs. The summary includes source, timing and relevant extra costs. | A sample helps explain a verb. Playing it on the user's character could imply a result that hasn't been generated. |
 | State | Source frames show the current position. Keep or edit comes before naming. The free capture and paid change have distinct summaries. | Selecting an existing pose and requesting new artwork have different consequences. Frame controls share one selection handler. |
-| Try on → New looks | The same panel, slot controls, stage targeting and pinned action as New item. Looks replaces Color in the index. Quantity, model restrictions, references and saved drafts stay specific to Try on. | A set of previews and a finished standing item are different purchases. Finishing a favorite still has its own price and confirmation. Staying in Wardrobe preserves the way back to the suitcase. |
+| Try on → New looks | An inline form in Wardrobe reused New item's slot controls, stage targeting and pinned action. Looks replaced Color in the index. | The form kept the suitcase nearby for comparing previews. Finishing a favorite was a separate decision. |
 
 The stage uses saved joints where available. For the bundled Standing cells it can also use measured artwork landmarks matched to the actual image. Those coordinates are display-only. Replacing the demo art will require new measurements unless it includes usable joints. An unknown body without landmarks gets the slot name when space allows. Guessing the hand would be misleading. The read-only demo still asks for an editable copy.
 
 Each index jumps within one finite page. People can scroll through every section, jump directly, or accept defaults. A pinned summary and the connection step carry the scope of purchases that can start immediately. The mobile layout trades simultaneous views for a reachable facing control. On the shortest Try on panels the index scrolls with the fields. Discovery with first-time users, physical touch ergonomics and screen reader use still need human testing.
 
-### What we verified
+### What we verified at `d52791b86`
 
 - On the running app at 1280 × 800 the guide canvas matched each 48, 64, 96 and 128 px Body choice. The bottom stayed at the same screen coordinate. Direction presets changed the displayed contour. Head, Body and Main hand targeted the demo copy without injected joints.
 - At 390 × 780 we checked the light theme, the facing button, state frame selection, the free and paid paths and New looks. At 320 × 568 the New looks picker, slot, count and action fit together. A selected link keeps its highlight when short sections share the last scroll position. Manual scrolling resumes the automatic highlight. Escape returned focus to New looks.
@@ -43,15 +53,15 @@ These are published examples from specific versions. The screenshots establish l
 
 ## How the current sidebar works
 
-The four creators each have a **finite page with an index**. The [links](../../../app/src/studio/creation/SectionIndex.svelte) look like tabs. Selecting one scrolls to a section and moves keyboard focus. Scrolling updates the current link. A dot means a setting changed. It conveys nothing about whether someone visited a section. The page ends at the last section. It never fetches another batch of settings.
+Each creator has a **finite page with an index**. The [links](../../../app/src/studio/creation/SectionIndex.svelte) look like tabs. Selecting one scrolls to a section and moves keyboard focus. Scrolling updates the current link. A dot means a setting changed. It conveys nothing about whether someone visited a section. The page ends at the last section. It never fetches another batch of settings.
 
 This is [in-page navigation](https://designsystem.digital.gov/components/in-page-navigation/) with [scroll tracking](https://getbootstrap.com/docs/5.3/components/scrollspy/). The [Google Docs outline](https://support.google.com/docs/answer/6367684?hl=en-GB) is a familiar jump-to-heading example. Studio uses [ordinary tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) for different tasks such as Wardrobe and Moves. Both use the same [sidebar scaffold](../../../app/src/studio/experience/StageSidebar.svelte).
 
 [Progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) happens inside that page. Scrolling exposes the **Advanced** summary. Selecting its link opens it. **Edit this pose** reveals paid controls. A short screen can temporarily hide the index while typing. See [CreationPanel](../../../app/src/studio/creation/CreationPanel.svelte) and [the pinned action](../../../app/src/studio/creation/PaidAction.svelte).
 
-**The important limitation** is that scroll and jump links both allow skipping. Someone can type a description and press Create immediately. Keep consequential values visible and editable beside the action. Reserve blockers for missing requirements. On compact screens a warning or blocker can replace the recap, so test that the paid scope remains understandable.
+**The important limitation** is that scroll and jump links both allow skipping. Someone can type a description and press Create immediately. Reserve blockers for missing requirements. On compact screens, check that people can still tell what they are buying and for how much when a warning needs space in the footer.
 
-## Mockup, current build and recommendations
+## Mockup, build at `ce45a93a3` and recommendations
 
 The [object-first mockup](mockups/object-first.html) demonstrates the first choices. Its section names are static labels and its prices are examples. The build at `ce45a93a3` wires the index, stage, validation and estimates to the same draft. It shows additional facings when space permits. Portrait puts the choices in a bottom sheet and omits the stage toolbar.
 

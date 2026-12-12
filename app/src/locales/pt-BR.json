@@ -2983,6 +2983,7 @@
 			"generateAnyway": "Gerar {move} mesmo assim",
 			"generate": "Gerar {move}",
 			"initialEstimate": "Cerca de {minutes} min · Sem itens",
+			"noItemsIncluded": "Sem itens",
 			"review": "Revisar animação",
 			"ready": "Você já pode revisar {move}.",
 			"reviewNote": "Revise {move} antes de gastar com itens.",

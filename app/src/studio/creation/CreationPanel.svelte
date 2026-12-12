@@ -25,7 +25,6 @@
 		footer,
 		gate,
 		focus,
-		scrollIndex = false,
 		compact = false
 	}: {
 		oninspect?: () => void;
@@ -36,8 +35,6 @@
 		gate?: Snippet;
 		/** Only this section and the footer show, for typing on a short panel; the rest stay mounted, hidden. */
 		focus?: string;
-		/** On the shortest Studio sheets, scroll the index and section headers with the fields. */
-		scrollIndex?: boolean;
 		compact?: boolean;
 	} = $props();
 	let current = $state('');
@@ -136,25 +133,32 @@
 		spy();
 	}
 
+	// An accepted purchase can replace the opener with a new entry in the returning list.
+	let result: HTMLElement | null = null;
+	export function returnFocusTo(target: HTMLElement | null) {
+		result = target;
+	}
+
 	// The panel opens with focus on its title, and Back returns it to what opened the screen. A panel that replaces another
 	// on the same screen (New character's form and its run) inherits that opener instead of returning focus.
 	onMount(() => {
 		const screen = experience.creation;
 		spy();
-		// An inline creator (Try on) owns its title and its return target inside Wardrobe.
 		if (!screen) return;
 		screen.inspect = oninspect;
-		const opener = takeScreenOpener() ?? openingTrigger();
+		const trigger = takeScreenOpener() ?? openingTrigger();
 		void tick().then(() =>
 			document.getElementById('creation-title')?.focus({ preventScroll: true })
 		);
 		return () => {
 			screen.inspect = undefined;
+			const opener = result ?? trigger;
 			holdScreenOpener(opener);
 			void tick().then(() => {
 				if (heldScreenOpener() !== opener) return;
 				takeScreenOpener();
 				if (document.getElementById('creation-title')) return;
+				result?.scrollIntoView({ block: 'nearest' });
 				restoreTrigger(redrawn(opener));
 				// The screen it returns to may draw its opener anew, a frame later; the same control stands in for it.
 				requestAnimationFrame(() => {
@@ -178,18 +182,15 @@
 	onblur={() => (indexPointer = null)}
 />
 
-{#snippet indexRow()}
-	{#if !focus && !typing}<SectionIndex {sections} {current} onjump={(id) => void jump(id)} />{/if}
-{/snippet}
-
 {#if gate}
 	<div class="creation-page creation-gate">{@render gate()}</div>
 	{@render footer?.()}
 {:else}
-	{#if !scrollIndex}{@render indexRow()}{/if}
+	{#if !focus && !typing}<SectionIndex {sections} {current} onjump={(id) => void jump(id)} />{/if}
 	<div
-		class={['creation-page bu-edge-fade', { typing, 'scroll-index': scrollIndex }]}
-		style:--bu-fade-end={fadeEnd && !scrollIndex ? '24px' : '0px'}
+		class="creation-page bu-edge-fade"
+		class:typing
+		style:--bu-fade-end={fadeEnd ? '24px' : '0px'}
 		bind:this={page}
 		onscroll={spy}
 		onpointerdowncapture={holdIndex}
@@ -201,7 +202,6 @@
 		}}
 		{@attach stickyFade({ inside: 6, outside: 10 })}
 	>
-		{#if scrollIndex}{@render indexRow()}{/if}
 		{#each sections as entry, index (entry.id)}
 			<section
 				id="creation-{entry.id}"
@@ -273,12 +273,8 @@
 		gap: 12px;
 		padding-bottom: var(--panel-bottom);
 	}
-	.creation-page.typing,
-	.creation-page.scroll-index {
+	.creation-page.typing {
 		scroll-padding-top: 6px;
-	}
-	.scroll-index .creation-section-head {
-		position: static;
 	}
 	.creation-gate:not(:last-child) {
 		padding-bottom: 8px;

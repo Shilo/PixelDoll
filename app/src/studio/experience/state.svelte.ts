@@ -10,9 +10,9 @@ import type { DirectionName } from '../../lib/rig/rig.ts';
 import type { Img } from '../../lib/image/png.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
-/** The creation flows shown as a creation screen: New state, New item and New move in the Studio's shell, New character in
+/** The creation flows shown as a creation screen: New state, New item, New looks and New move in the Studio's shell, New character in
  *  Characters'. */
-export type CreationFlow = 'state' | 'item' | 'move' | 'character';
+export type CreationFlow = 'state' | 'item' | 'looks' | 'move' | 'character';
 /** What New character stands on its stage while it is made: the body's size and facings, or the reference image. */
 export interface UnbornSubject {
 	/** Body size in px (the source canvas the model draws into). */
@@ -63,7 +63,7 @@ export const experience = $state({
 	visibleHeight: 0,
 	/** A creation screen's presentation override: the stage reads it before the Studio's playback state. */
 	frozen: null as FrozenFrame | null,
-	/** New item's slot, marked with corner brackets on every figure of the stage (creation/slotBracket.ts). */
+	/** New item or New looks' slot, marked on every figure of the stage (creation/slotBracket.ts). */
 	slotMark: null as { slot: string; label: string } | null,
 	mode: 'preview' as WorldMode,
 	previewPanelOpen: true,

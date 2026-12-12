@@ -64,6 +64,7 @@ export const screenArea = (): AreaName =>
 const CREATION_AREAS = {
 	state: 'New state',
 	item: 'New item',
+	looks: 'New looks',
 	move: 'New move',
 	character: 'New character'
 } as const satisfies Record<CreationFlow, AreaName>;

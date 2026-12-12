@@ -1375,8 +1375,7 @@ for (const viewport of [
 		const fitsAcross = () =>
 			sheet.locator('.creation-page').evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
 		expect(await fitsAcross()).toBe(true);
-		// The receipt names what is hard to change later on every layout, and its values wrap rather than clip. A compact
-		// receipt that a blocker fills (nothing is described yet) hides it only visually: it is still rendered and read.
+		// Screen readers get the context for the choices even when a blocker takes the shortcuts' place.
 		const foot = sheet.locator('.creation-foot');
 		await expect(foot).toContainText('Hard to change later:');
 		const compact = await foot.evaluate((el) => el.classList.contains('compact'));
@@ -1394,7 +1393,9 @@ for (const viewport of [
 		const displayedPrice = (await price.innerText()).replace(/^·\s*/, '');
 		// Its description says it in words, then what it buys.
 		await expect(create).toHaveAccessibleDescription(
-			new RegExp(`^Estimated ${displayedPrice.replace(/^~/, '')}.*Draws the standing views\\.`)
+			new RegExp(
+				`^Estimated ${displayedPrice.replace(/^~/, '')}.*Hard to change later:.*Standing only`
+			)
 		);
 		expect(
 			await price.evaluate((el) => {
@@ -1434,10 +1435,11 @@ for (const viewport of [
 		await expect(name).toBeFocused();
 		await expect(name).toBeInViewport();
 		await expect(game).toBeVisible();
-		// Every receipt shows what the price buys beside it; a compact one on its single row.
-		const scope = foot.locator(compact ? '.creation-recap' : '.creation-scope');
+		// The scope shares the shortcuts' row. The detailed timing belongs with the model.
+		const scope = foot.locator('.creation-recap .creation-scope');
 		await expect(scope).toBeVisible();
-		await expect(scope).toContainText('Draws the standing views.');
+		await expect(scope).toContainText('Standing only');
+		await expect(foot).not.toContainText('Keeps running if you leave.');
 		if (viewport.width === 320) {
 			const clothing = sheet.getByRole('radiogroup', { name: 'Base clothing' });
 			await clothing.scrollIntoViewIfNeeded();

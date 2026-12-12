@@ -52,7 +52,9 @@ states, and generating gear for a new move. Each tip goes away for good once you
 
 In customization, **Preview** provides animation playback and facing controls. **Top-down** and **Side-scroller** provide continuous movement with a following camera. Focus the world and use WASD/arrows, or drag the world on touch screens. Equipment and outfits remain available in every view. **Inspect** opens the precise frame/direction viewer. Use its previous/next arrows or comma/period keys to pause and step one frame; the counter shows your position. Click the character name to switch characters or manage imports and setup.
 
-Desktop customization controls sit together on the right. On phones, expand or collapse the bottom equipment area. **Wardrobe**, **Colors**, **Outfits**, **States** and **Moves** reuse the same saved character. Pick a State or Move from the same footer menu in Preview. **More** lists additional equipment categories. **More options → Light mode / Dark mode** changes the environment and UI, never the character's source colors.
+Desktop customization controls sit on the right by default. On a phone in portrait, the bottom panel expands to show more choices when space allows. Collapse it for a larger view of your character.
+
+**Wardrobe**, **Colors**, **Outfits**, **States** and **Moves** reuse the same saved character. Pick a State or Move from the same footer menu in Preview. **More** lists additional equipment categories. **More options → Light mode / Dark mode** changes the environment and UI, never the character's source colors.
 
 ## Connect your PixelLab key
 
@@ -271,14 +273,14 @@ one item of each can be worn together.
   hand…** (or **…the Main hand…**) in the item's ⋮ menu: it opens New item with the same description for the other hand, at
   the usual price. It is drawn again, so small details can differ.
 
-1. Choose a **Slot**. Scroll the row for more choices. Check the indicated hand for held items. Brackets mark the target
-   when the body has the necessary joints or known demo artwork. Use the facing buttons to check other views.
+1. Choose a **Slot**. Scroll the row for more choices. For held items, check the hand in the slot picker.
+   When space and pose information allow, a subtle mark on the character shows the target area. Use the facing buttons to check other views.
    On a small stage, tap the direction letter to cycle through them.
 2. In **Describe**, describe the item, for example "leather hat", or tap an idea.
 3. To guide the design with artwork, optionally drop one image on **Reference** or choose **Add image**. Use an image of
    the item by itself. Uploads bigger than the shown canvas are downscaled proportionally with a notice.
    A reference can change the estimate if it requires an extra batch.
-4. Add an optional **Color hint**, then check the price on **Make item**. The brackets show placement. You can check the actual fit after generation.
+4. Add an optional **Color hint**. Review your selections and the estimate on **Make item**. Check the actual fit after generation.
 
 References accept PNG, JPEG or WebP up to 8 MB and the dimensions shown in the form. PixelDoll sends the image to PixelLab
 when you generate. Removing an attachment from the form does not erase a previously submitted request.
@@ -298,11 +300,16 @@ and asks for standing views. Missing item frames stay hidden in preview and empt
 
 ### Try on looks
 
-In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. Pick a **Slot**. When the
-character has placement information, brackets show the area on the body. In **Describe**, enter the item details
-and optionally attach a reference image. Scroll or select **Looks**. The slider shows how many looks you’ll get and what
-they’ll cost. A 64 × 64 character starts with 16 looks for about 10 gens without a reference. Your description
-supplies the name unless you enter one under **Advanced**.
+In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. The creator takes over
+the stage and sidebar, just like **New item**. Use **Back to Try on** to return to Wardrobe. Reopen **New looks**
+for the same character to resume your draft before you reload or close the tab.
+
+1. Pick a **Slot**. In **Describe**, enter the item details and optionally attach a reference image.
+   Your description supplies the name unless you enter one under **Advanced**.
+2. Scroll to **Looks** or select its section link. Use the slider to choose how many previews to make.
+   A 64 × 64 character starts with 16 looks for about 10 gens without a reference.
+3. Review your selections at the bottom and check the estimate on **Create looks**. This buys the previews.
+   Finishing a favorite can cost extra.
 
 The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
 or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.

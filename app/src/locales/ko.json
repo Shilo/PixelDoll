@@ -2900,6 +2900,7 @@
 			"generateAnyway": "그래도 {move} 생성",
 			"generate": "{move} 생성",
 			"initialEstimate": "약 {minutes}분 · 아이템 제외",
+			"noItemsIncluded": "아이템 제외",
 			"review": "동작 검토",
 			"ready": "검토할 동작: {move}",
 			"reviewNote": "아이템 생성 비용을 쓰기 전에 동작을 검토하세요: {move}",

@@ -9,6 +9,7 @@
 	import { intl } from 'whisper-i18n';
 	import CreationPanel from './CreationPanel.svelte';
 	import PaidAction from './PaidAction.svelte';
+	import { setupItemStage } from './itemStage.svelte.ts';
 	import type { CreationSection } from './creationPanel.ts';
 	import PromptField from '../PromptField.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
@@ -66,8 +67,7 @@
 	import { SWATCHES } from '../../lib/dress/dress.ts';
 	import { reviewItemStanding, type RigCtx } from '../../lib/items/run.ts';
 	import { padOf, type Method } from '../../lib/items/items.ts';
-	import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
-	import { Import, Info, Sparkles, TriangleAlert } from '../icons.ts';
+	import { Import, Info, Sparkles } from '../icons.ts';
 	import { displayDirectionInSentence } from '../displayDirection.ts';
 	import { displaySwatch } from '../displaySwatch.ts';
 	import { displayError, displayMessage, errorMessage } from '../../lib/i18n.ts';
@@ -163,17 +163,8 @@
 		};
 	});
 
-	// The stage stands on the standing pose, where the item is drawn first, and brackets mark the slot on it.
-	const standing = untrack(() =>
-		m?.rig.animations.some(({ id }) => id === DEFAULT_MOVE)
-			? DEFAULT_MOVE
-			: m?.rig.animations[0]?.id
-	);
-	if (standing) experience.frozen = { clip: standing, frame: 0, direction: untrack(() => ui.dir) };
+	setupItemStage(() => slot);
 	const slotName = (key: string) => displayMessage(slotLabelMessage(m, key));
-	$effect(() => {
-		experience.slotMark = isDemo() ? null : { slot, label: slotName(slot) };
-	});
 
 	const profile = $derived(profileOf(m, group));
 	const suggestions = $derived(
@@ -716,6 +707,7 @@
 							cells: formatNumber(plan.cells, { useGrouping: false }),
 							route: t(plan.method === 'skel' ? 'newItem.skeleton' : 'newItem.direct')
 						})}
+				{t('newItem.footNote', { minutes: formatNumber(plan.minutes) })}
 			</p>{/if}
 		<ApiPeek
 			targets={[
@@ -774,9 +766,7 @@
 {/snippet}
 
 {#snippet note()}
-	{#if plan && gens !== undefined}<span
-			>{t('newItem.footNote', { minutes: formatNumber(plan.minutes) })}</span
-		>{:else}<span>{t('stateGeneration.quoting')}</span>{/if}
+	{#if gens === undefined}<span>{t('stateGeneration.quoting')}</span>{/if}
 	{#if joints?.quote?.generations}<span id="{formId}-joint-cost"
 			>{t('newItem.jointChecks', { gens: formatNumber(joints.quote.generations) })}</span
 		>{/if}
@@ -785,14 +775,6 @@
 {#snippet alerts()}
 	<TierNotice id="{formId}-tier" {minimumTier} feature={t('newItem.feature')} />
 	<PoseIssues issues={plan?.poseIssues ?? []} />
-	{#if blocker && (planned.error || joints?.error || jointsStopped)}<p
-			class="bu-notice"
-			data-size="compact"
-			data-tone="warning"
-			role="alert"
-		>
-			<TriangleAlert size={16} /><span>{blocker.text}</span>
-		</p>{/if}
 {/snippet}
 
 <style>

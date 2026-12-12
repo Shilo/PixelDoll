@@ -2900,6 +2900,7 @@
 			"generateAnyway": "Tetap buat {move}",
 			"generate": "Buat {move}",
 			"initialEstimate": "Sekitar {minutes} mnt · Tanpa item",
+			"noItemsIncluded": "Tanpa item",
 			"review": "Tinjau animasi",
 			"ready": "{move} siap ditinjau.",
 			"reviewNote": "Tinjau {move} sebelum mengeluarkan biaya untuk item.",

@@ -1498,6 +1498,12 @@
 		display: none;
 	}
 }
+@media (max-height: 620px) and (orientation: portrait) {
+	/* Let the first row of tiles and its focus ring fit below the sticky category header. */
+	.sheet-layout .equipment-rail:has(.wardrobe) {
+		padding-bottom: max(4px, env(safe-area-inset-bottom));
+	}
+}
 
 /* ---------- Inspect, menus, notes ---------- */
 .inspection-stage {

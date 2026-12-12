@@ -99,18 +99,20 @@
 	const CREATION_TITLES = {
 		state: 'moves.addState',
 		item: 'newItem.title',
+		looks: 'itemDrafts.newPreviews',
 		move: 'moves.add',
 		character: 'create.sheet.title'
 	} as const satisfies Record<CreationFlow, WhisperKey>;
 	const creationFlow = $derived(experience.creation?.flow ?? 'state');
-	// Back names where it returns: the move's View and edit window it was opened from, Characters for New character
-	// opened there, else the character's Studio.
+	// Back names the destination in the context where the flow opened.
 	const creationReturn = $derived(
-		experience.creation?.returnTo === 'clip'
-			? displayMove(ui.clip, m?.rig.animations ?? [])
-			: creationFlow === 'character' && experience.creation?.returnTo !== 'studio'
-				? t('common.characters')
-				: characterName()
+		creationFlow === 'looks'
+			? t('experience.tabShop')
+			: experience.creation?.returnTo === 'clip'
+				? displayMove(ui.clip, m?.rig.animations ?? [])
+				: creationFlow === 'character' && experience.creation?.returnTo !== 'studio'
+					? t('common.characters')
+					: characterName()
 	);
 	const name = $derived(characterName());
 	const prompt = $derived(m?.items.find((it) => it.id === m.rig.baseItem)?.prompt ?? '');

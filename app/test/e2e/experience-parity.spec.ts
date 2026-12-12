@@ -173,6 +173,30 @@ test('closing a popover with a clipped trigger restores focus to a visible contr
 });
 
 const world = (page: Page) => page.locator('.world-stage');
+const paintedStage = (page: Page) =>
+	page.locator('.world-actors').evaluate(async (canvas: HTMLCanvasElement) => {
+		// The stage resizes its canvas in its own animation frame, which runs before this one. Without the wait, a
+		// one-facing rig (nothing else waits for a paint) could read the previous viewport's frame under load.
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		const c = canvas.getContext('2d')!,
+			data = c.getImageData(0, 0, canvas.width, canvas.height).data,
+			scale = canvas.width / innerWidth;
+		let left = Infinity,
+			right = -Infinity,
+			top = Infinity,
+			bottom = -Infinity;
+		for (let y = 0; y < canvas.height; y++)
+			for (let x = 0; x < canvas.width; x++)
+				if (data[(y * canvas.width + x) * 4 + 3]) {
+					top = Math.min(top, y / scale);
+					left = Math.min(left, x / scale);
+					right = Math.max(right, (x + 1) / scale);
+					// The faint reflection aside, the lowest solid pixel: the ring, or the feet without one.
+					if (data[(y * canvas.width + x) * 4 + 3] > 128)
+						bottom = Math.max(bottom, (y + 1) / scale);
+				}
+		return { left, right, top, bottom };
+	});
 const selection = (page: Page) => page.getByRole('application', { name: /^Character selection\./ });
 const modes = (page: Page) => page.getByRole('group', { name: 'Character view', exact: true });
 
@@ -5124,7 +5148,17 @@ test.describe('customization panel on compact touch screens', () => {
 			await reopen();
 			await expect(rail).toBeVisible();
 			await settle();
-			const play = (await stage.boundingBox())!;
+			await expect.poll(() => stage.boundingBox()).toEqual(before);
+			const play = before;
+			const cluster = (await page.locator('.game-touch').boundingBox())!;
+			expect(cluster.y).toBeGreaterThan(play.y);
+			expect(cluster.y + cluster.height).toBeLessThan(play.y + play.height);
+			// The actor and its gear must fit beside the buttons before the joystick starts moving.
+			const actor = await paintedStage(page);
+			expect(actor.right).toBeGreaterThan(actor.left);
+			expect(actor.right).toBeLessThan(cluster.x);
+			expect(actor.top).toBeGreaterThan(play.y);
+			expect(actor.bottom).toBeLessThan(play.y + play.height);
 			const start = { x: play.x + play.width / 3, y: play.y + play.height / 2 };
 			await touch.send('Input.dispatchTouchEvent', {
 				type: 'touchStart',
@@ -6134,29 +6168,8 @@ test.describe('Preview facing lineup', () => {
 				}
 				// Nothing is drawn past the stage: the row never reaches under the panel or off screen.
 				const g = layout(width, height, 'studio');
-				const painted = await page
-					.locator('.world-actors')
-					.evaluate(async (canvas: HTMLCanvasElement) => {
-						// The stage resizes its canvas in its own animation frame, which runs before this one. Without the wait, a
-						// one-facing rig (nothing else waits for a paint) could read the previous viewport's frame under load.
-						await new Promise((resolve) => requestAnimationFrame(resolve));
-						const c = canvas.getContext('2d')!,
-							data = c.getImageData(0, 0, canvas.width, canvas.height).data,
-							scale = canvas.width / innerWidth;
-						let left = Infinity,
-							right = -Infinity,
-							bottom = -Infinity;
-						for (let y = 0; y < canvas.height; y++)
-							for (let x = 0; x < canvas.width; x++)
-								if (data[(y * canvas.width + x) * 4 + 3]) {
-									left = Math.min(left, x / scale);
-									right = Math.max(right, (x + 1) / scale);
-									// The faint reflection aside, the lowest solid pixel: the ring, or the feet without one.
-									if (data[(y * canvas.width + x) * 4 + 3] > 128)
-										bottom = Math.max(bottom, (y + 1) / scale);
-								}
-						return { left, right, bottom };
-					});
+				const painted = await paintedStage(page);
+				expect(painted.top, `${name} at ${width}×${height}`).toBeGreaterThanOrEqual(g.stage.t);
 				expect(painted.left, `${name} at ${width}×${height}`).toBeGreaterThanOrEqual(g.stage.l);
 				expect(painted.right, `${name} at ${width}×${height}`).toBeLessThanOrEqual(g.stage.r);
 				// The floor ring keeps clear space above the playback bar.

@@ -1,28 +1,20 @@
 <script lang="ts">
-	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { defaultItemVariantCount } from '../lib/items/variations.ts';
 	import { message } from '../lib/message.ts';
-	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
 	import { live, queue } from '../lib/pixellab/queue.ts';
-	import type { DirectionName } from '../lib/rig/rig.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
-	import { displayMove } from './displayMove.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
-	import { experience, panelIsOpen } from './experience/state.svelte.ts';
-	import CreationPanel from './creation/CreationPanel.svelte';
-	import type { CreationSection } from './creation/creationPanel.ts';
-	import PaidAction from './creation/PaidAction.svelte';
+	import { experience, openCreation, panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
-	import type { NewLooksDraft } from './formDrafts.ts';
 	import { generationWorkStatus } from './generationStatus.ts';
 	import GroupIcon from './GroupIcon.svelte';
 	import Help from './Help.svelte';
-	import { ArrowLeft, Ban, Briefcase, Plus } from './icons.ts';
+	import { Ban, Briefcase, Plus } from './icons.ts';
 	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
 	import ItemTileProgress from './ItemTileProgress.svelte';
 	import {
@@ -35,11 +27,10 @@
 		itemVariationComparisonExit,
 		itemVariationReviewPoses,
 		itemVariationBatches,
-		itemVariationEligible,
-		itemVariationFlashReason,
-		itemVariationHandUnguided,
+		draftCount,
+		lookPose,
+		itemVariationSlots,
 		itemVariationFinishQuote,
-		itemVariationQuote,
 		itemVariationPreview,
 		itemVariationSaving,
 		openItemVariationFinish,
@@ -49,26 +40,17 @@
 		previewDirectionFit,
 		previewEmptyItemSlot,
 		saveDirectionFit,
-		startItemVariations,
 		trashItemVariation,
 		trashItemVariationBatch,
 		tryOnFacing,
-		type DirectionLookFit,
-		type ItemVariationInput
+		type DirectionLookFit
 	} from './itemVariations.svelte.ts';
-	import { itemNameFrom } from './model.ts';
-	import ModelPicker from './ModelPicker.svelte';
-	import { choiceLabel, MODEL_NAMES, standingModelPrice } from './modelPickers.ts';
-	import { openingCreationSettings } from './creationSettings.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
-	import type { EnhanceSpec } from './promptEnhance.ts';
-	import PromptField from './PromptField.svelte';
-	import ReferenceField from './ReferenceField.svelte';
 	import ShopTileMenu from './ShopTileMenu.svelte';
 	import Sprite from './Sprite.svelte';
-	import { slotLabel, slotLabelMessage } from './slots.ts';
-	import { gens, store, toast, ui, view } from './state.svelte.ts';
+	import { slotLabel } from './slots.ts';
+	import { doc, gens, store, toast, ui, view } from './state.svelte.ts';
 	import Thumb from './Thumb.svelte';
 	import TileMarks, { sortMarks, type Mark } from './TileMarks.svelte';
 	import TileSelectionMark from './TileSelectionMark.svelte';
@@ -76,21 +58,11 @@
 	import TrashDialog from './TrashDialog.svelte';
 
 	let {
-		slot,
-		label,
-		form = $bindable(),
-		categoryPicker,
-		visible,
 		edit,
 		onedit,
 		onkeep,
 		keeping
 	}: {
-		slot: string;
-		label: string;
-		form: NewLooksDraft;
-		categoryPicker: Snippet<[string]>;
-		visible: boolean;
 		edit: TileSelection;
 		onedit: (opener: HTMLElement | null) => void;
 		onkeep: (ids: readonly string[]) => Promise<void>;
@@ -106,7 +78,6 @@
 	const folderMenuId = (id: string) => folderId(id) + '-menu';
 	const reviewLabel = (name: string, gens: number) =>
 		t('itemDrafts.reviewFinish', { name, estimate: estimate(gens) });
-	const createId = uid + '-create';
 	const batches = $derived(itemVariationBatches());
 	const editableLook = (candidate: Candidate) =>
 		candidate.discardable && !itemVariationSaving(candidate.id);
@@ -119,8 +90,7 @@
 		const timer = setInterval(() => (now = Date.now()), 15_000);
 		return () => clearInterval(timer);
 	});
-	const canCreate = $derived(itemVariationEligible(slot));
-	const handUnguided = $derived(canCreate && itemVariationHandUnguided(slot));
+	const canCreate = $derived(itemVariationSlots().length > 0);
 	const showCreateTile = $derived(canCreate && batches.length === 0);
 	const shuffleChoices = $derived(
 		batches.flatMap((item) =>
@@ -135,7 +105,6 @@
 		Math.max(1, Math.min(4, Math.floor((gridWidth + tileGap) / (minFolderWidth + tileGap))))
 	);
 	let createButton = $state<HTMLButtonElement>();
-	let createOpener: HTMLButtonElement | undefined;
 	let activeId = $state('');
 	let handledComparisonExit = itemVariationComparisonExit();
 	$effect(() => {
@@ -212,11 +181,9 @@
 	);
 	let busy = $state(false);
 	export function headerState() {
-		const canAct = !edit.active && !form.open && !busy;
+		const canAct = !edit.active && !busy;
 		return {
-			canCreate: !edit.active && canCreate && !form.open && !form.creating,
-			createOpen: form.open && !edit.active,
-			createId,
+			canCreate: !edit.active && canCreate,
 			hasEmptyTile: showCreateTile,
 			canShuffle: canAct && nextLooks.length > 0,
 			canShuffleWithColors:
@@ -249,7 +216,7 @@
 		const id = shuffledId;
 		shuffledId = '';
 		// On short screens scrolling to the tile while the menu is open would hide its anchor.
-		if (scroll && id && visible && !edit.active && id === selectedId)
+		if (scroll && id && mounted && !edit.active && id === selectedId)
 			document.getElementById(uid + '-tile-' + id)?.scrollIntoView({ block: 'start' });
 	}
 	export function takeOffLook() {
@@ -258,151 +225,7 @@
 	let announcement = $state('');
 	let mounted = true;
 	let request = 0;
-	let enhancing = $state(false);
-	const preferredModel = $derived(form.model ?? form.defaultModel ?? 'automatic');
-	const automaticSingle = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference) : null
-	);
-	const automaticChoices = $derived.by(() => {
-		if (!automaticSingle) return [];
-		return automaticSingle.counts.flatMap(
-			(count) =>
-				(count === 1 ? automaticSingle : itemVariationQuote(slot, count, !!form.reference)) ?? []
-		);
-	});
-	const flashQuote = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro-flash') : null
-	);
-	const proQuote = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro') : null
-	);
-	const defaultCount = $derived(
-		defaultItemVariantCount(automaticChoices, accountTier(app.balance), proQuote?.gens)
-	);
-	const automaticQuote = $derived(
-		automaticChoices.find((choice) => choice.count === form.count) ??
-			automaticChoices.find((choice) => choice.count === defaultCount)
-	);
-	const multipleLooks = $derived((automaticQuote?.count ?? 1) > 1);
-	const savedModelUnavailable = $derived(
-		!form.model &&
-			preferredModel !== 'automatic' &&
-			(multipleLooks || (preferredModel === 'pro-flash' && !flashQuote))
-	);
-	const model = $derived(multipleLooks || savedModelUnavailable ? 'automatic' : preferredModel);
-	const flashReason = $derived(
-		multipleLooks
-			? t('modelPicker.itemStanding.proLimit')
-			: !flashQuote
-				? t(
-						itemVariationFlashReason(slot, !!form.reference) ??
-							'modelPicker.itemStanding.unavailable'
-					)
-				: undefined
-	);
-	const quote = $derived(
-		model === 'automatic' ? automaticQuote : model === 'pro-flash' ? flashQuote : proQuote
-	);
-	const choiceIndex = $derived(automaticQuote ? automaticChoices.indexOf(automaticQuote) : -1);
-	const modelPrices = $derived({
-		automatic: standingModelPrice(automaticQuote?.gens),
-		'pro-flash': standingModelPrice(multipleLooks ? undefined : flashQuote?.gens),
-		pro: standingModelPrice(multipleLooks ? undefined : proQuote?.gens)
-	});
-	const automaticModel = $derived(
-		!automaticQuote
-			? undefined
-			: automaticQuote.endpoint === '/edit-image-pro-flash'
-				? MODEL_NAMES.proFlash
-				: automaticQuote.endpoint === '/inpaint-v3'
-					? `${MODEL_NAMES.inpaintV3} (${draftCount(automaticQuote.count)})`
-					: MODEL_NAMES.pro
-	);
-	const referenceIssue = $derived(
-		form.reference &&
-			automaticSingle &&
-			(form.reference.width > automaticSingle.size.w ||
-				form.reference.height > automaticSingle.size.h)
-			? t('itemRoute.errors.referenceNoFit')
-			: ''
-	);
-	const tierBlocked = $derived(
-		!!quote &&
-			tierDecision(app.key && !app.keyRejected ? app.balance : null, { required: quote.tier })
-				.kind === 'required'
-	);
-	const suggestedName = $derived(itemNameFrom(form.prompt) || label);
-	const input: ItemVariationInput = $derived({
-		slot,
-		name: form.name.trim() || suggestedName,
-		prompt: form.prompt.trim(),
-		model,
-		count: quote?.count ?? 1,
-		reference: form.reference && {
-			base64: form.reference.base64,
-			width: form.reference.width,
-			height: form.reference.height
-		}
-	});
-	const cell = $derived(store.project?.manifest.rig.cell);
-	const enhanceSpec = $derived<EnhanceSpec | null>(
-		cell
-			? { kind: 'item', width: cell.w, height: cell.h, view: store.project?.manifest.rig.view }
-			: null
-	);
-	const promptLimit = 600;
-	const promptId = createId + '-prompt';
-	const countId = createId + '-count';
-	const costId = createId + '-cost';
-	const slotsId = createId + '-slots';
-	let panel = $state<CreationPanel>();
-	let panelHeight = $state(0);
-	const compact = $derived(panelHeight < 420);
-	const slotName = $derived(displayMessage(slotLabelMessage(store.project?.manifest, slot)));
-	const sections = $derived<CreationSection[]>([
-		{ id: 'slot', label: t('creation.slot'), value: slotName },
-		{ id: 'describe', label: t('creation.describe') },
-		{
-			id: 'looks',
-			label: t('itemDrafts.previews'),
-			value: automaticQuote && draftCount(automaticQuote.count),
-			changed: !!automaticQuote && automaticQuote.count !== defaultCount
-		},
-		{
-			id: 'advanced',
-			label: t('common.advanced'),
-			value: choiceLabel('itemStanding', model),
-			changed: !!form.model || !!form.name.trim(),
-			disclosure: { open: form.advanced, ontoggle: (open) => (form.advanced = open) }
-		}
-	]);
-	const blocker = $derived.by(() => {
-		if (tierBlocked && quote)
-			return {
-				text: t('tierNotice.requiredTitle', { tier: quote.tier }),
-				section: 'looks',
-				field: countId
-			};
-		if (!quote)
-			return automaticSingle && model === 'pro-flash'
-				? { text: t('modelPicker.itemStanding.choose'), section: 'advanced' }
-				: { text: t('itemRoute.errors.variantSource'), section: 'slot' };
-		if (referenceIssue)
-			return { text: referenceIssue, section: 'describe', field: createId + '-reference' };
-		if (!input.prompt)
-			return { text: t('creation.blockers.describeItem'), section: 'describe', field: promptId };
-	});
-	const preparing = $derived(form.creating || enhancing || form.referenceLoading);
-	$effect(() => {
-		if (!visible || !form.open || edit.active || !slot || experience.screen !== 'studio') return;
-		previewEmptyItemSlot(slot);
-		return clearItemVariationPreview;
-	});
-	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
-	function draftCount(count: number) {
-		return t('itemDrafts.count', { count, n: formatNumber(count) });
-	}
 	const status = (value: Batch['status'] | Candidate['phase']) => {
 		switch (value) {
 			case 'generating':
@@ -429,15 +252,6 @@
 			}
 		]);
 	}
-	/** `shown` names the facing Try on draws, which may mirror the look's own. */
-	function pose(key: string, shown = false) {
-		const [move, direction, frame] = key.split('/') as [string, DirectionName, string];
-		return t('moveSheet.frameLabel', {
-			move: displayMove(move, store.project?.manifest.rig.animations),
-			direction: displayDirection(shown ? tryOnFacing(direction) : direction),
-			number: formatNumber(Number(frame) + 1)
-		});
-	}
 	function currentOutfit(remove = false, compare = false) {
 		request++;
 		if (compare && selectedFit) ui.dir = tryOnFacing(selectedFit.direction);
@@ -459,7 +273,8 @@
 		activeId = '';
 		if (!restoreFocus) return;
 		await tick();
-		if (!form.open) (document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
+		if (experience.screen === 'studio')
+			(document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
 	}
 	onDestroy(() => {
 		request++;
@@ -508,38 +323,8 @@
 		}
 		await land();
 	}
-	export function toggleCreate(opener: HTMLButtonElement) {
-		if (form.open) {
-			createOpener = opener;
-			return closeCreate();
-		}
-		return openCreate(opener);
-	}
-	async function openCreate(opener: HTMLButtonElement) {
-		if (!headerState().canCreate) return;
-		createOpener = opener;
-		// The slot guide temporarily replaces the comparison. Keep its selection and colors for Back.
-		clearItemVariationPreview();
-		form.defaultModel = openingCreationSettings('items').model;
-		form.open = true;
-		if (preferredModel !== 'automatic') form.advanced = true;
-		await tick();
-		document.getElementById(createId + '-title')?.focus();
-	}
-	async function closeCreate() {
-		form.open = false;
-		await tick();
-		if (mounted && batch && !form.open) {
-			if (selectedFit) selectFit(selectedFit.direction);
-			else if (selected && !batch.originalPose)
-				previewItemVariation(batch.id, selected.id, selectedPose, previewColors);
-			else if (!selected && empty) previewEmptyItemSlot(batch.slot);
-		}
-		const opener = [createOpener, createButton].find(
-			(button) => button?.isConnected && !button.disabled
-		);
-		(opener ?? selectedTab())?.focus();
-		createOpener = undefined;
+	export function openCreate() {
+		if (headerState().canCreate) openCreation('looks', doc.id);
 	}
 	async function choose(batch: Batch, candidate: Candidate, colors?: typeof previewColors) {
 		const chosenRequest = ++request;
@@ -562,8 +347,7 @@
 					const fit = retainedFits[0];
 					if (fit?.unchecked) uncheckedFits.set(candidate.id, fit.version);
 					else uncheckedFits.delete(candidate.id);
-					if (fit && form.open) fitDirection = fit.direction;
-					else if (fit) selectFit(fit.direction);
+					if (fit) selectFit(fit.direction);
 				}
 			} else previewItemVariation(batch.id, candidate.id, selectedPose, colors);
 			if (pricing) {
@@ -583,7 +367,7 @@
 		}
 	}
 	$effect(() => {
-		if (form.open || !batch?.originalPose || !selected || busy || checkingFit) return;
+		if (!batch?.originalPose || !selected || busy || checkingFit) return;
 		const current = directionFitVersion(batch.slot);
 		if (current && current !== checkedFitVersion) {
 			const folder = batch;
@@ -626,7 +410,7 @@
 				if (
 					mounted &&
 					panelIsOpen() &&
-					!form.open &&
+					experience.screen === 'studio' &&
 					!ui.sheet &&
 					request === selection &&
 					activeId === batch.id
@@ -649,7 +433,8 @@
 				await onkeep(ready.map(({ id }) => id));
 				await tick();
 				if (
-					visible &&
+					mounted &&
+					experience.screen === 'studio' &&
 					panelIsOpen() &&
 					!row?.isConnected &&
 					document.activeElement === document.body
@@ -659,13 +444,9 @@
 		};
 	}
 
-	function stepBack() {
-		if (form.open) void closeCreate();
-		else void closeCase();
-	}
 	export function handleEscape(event: KeyboardEvent) {
 		if (
-			(!activeId && !form.open) ||
+			!activeId ||
 			event.key !== 'Escape' ||
 			event.repeat ||
 			event.defaultPrevented ||
@@ -676,7 +457,7 @@
 		)
 			return;
 		event.preventDefault();
-		stepBack();
+		void closeCase();
 	}
 	function shopEscape(node: HTMLElement) {
 		node.addEventListener('keydown', handleEscape);
@@ -687,7 +468,8 @@
 		if (batches.some((entry) => entry.id === batchId)) {
 			currentOutfit();
 			await tick();
-			if (!form.open) document.getElementById(folderId(batchId))?.focus({ preventScroll: true });
+			if (experience.screen === 'studio')
+				document.getElementById(folderId(batchId))?.focus({ preventScroll: true });
 			return;
 		}
 		await closeCase();
@@ -718,55 +500,6 @@
 			busy = false;
 		}
 	}
-	async function create(event: SubmitEvent) {
-		event.preventDefault();
-		if (!quote || preparing || blocker) return;
-		const { category, name, prompt, count, reference } = form;
-		const submittedModel = model;
-		form.creating = true;
-		try {
-			await startItemVariations(
-				input,
-				quote,
-				(id) => {
-					// Connect or a tab handoff can admit the approved request after the form was edited.
-					if (
-						form.category === category &&
-						form.name === name &&
-						form.prompt === prompt &&
-						form.count === count &&
-						form.reference === reference &&
-						model === submittedModel &&
-						!form.referenceLoading
-					)
-						void created(id);
-				},
-				(preparing) => {
-					form.creating = preparing;
-				}
-			);
-		} catch (error) {
-			toast(errorMessage(error), { tone: 'danger', error });
-		} finally {
-			form.creating = false;
-		}
-	}
-	async function created(id: string) {
-		form.name = '';
-		form.prompt = '';
-		form.reference = undefined;
-		form.count = undefined;
-		form.model = undefined;
-		form.defaultModel = undefined;
-		form.advanced = false;
-		if (!mounted) {
-			form.open = false;
-			return;
-		}
-		if (!form.open) return;
-		await closeCreate();
-		document.getElementById(folderId(id))?.focus();
-	}
 </script>
 
 {#snippet folderPanel(batch: Batch)}
@@ -794,7 +527,7 @@
 							selected && previewItemVariation(batch.id, selected.id, selectedPose, previewColors)}
 					>
 						{#each reviewPoses as key (key)}
-							<option value={key}>{pose(key, true)}</option>
+							<option value={key}>{lookPose(key, true)}</option>
 						{/each}
 					</select>
 				{/if}
@@ -964,346 +697,159 @@
 	</section>
 {/snippet}
 
-{#if !form.open || edit.active}
-	{#if !batches.length && !slot}
-		<p class="shop-note">{t('itemRoute.errors.variantSource')}</p>
-	{/if}
-	<div
-		class="slot-tiles shop-tiles"
-		data-rows
-		bind:clientWidth={gridWidth}
-		style:--shop-columns={columns}
-		style:--shop-gap="{tileGap}px"
-		{@attach shopEscape}
-	>
-		{#if showCreateTile}
-			<button
-				bind:this={createButton}
-				class="bu-tile item-tile"
-				type="button"
-				data-variant="add"
-				data-trail="shop.newDrafts"
-				data-tip-anchor="add-drafts"
-				disabled={form.creating}
-				onclick={(event) => void openCreate(event.currentTarget)}
-			>
-				<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
-				<span class="tile-caption"
-					><span class="bu-tile-label">{t('itemDrafts.newPreviews')}</span></span
-				>
-			</button>
-		{/if}
-		{#each entries as entry (entry.kind + ':' + entry.item.id)}
-			{#if entry.kind === 'panel'}
-				{@render folderPanel(entry.item)}
-			{:else}
-				{@const item = entry.item}
-				{@const selectedCount = edit.active
-					? item.candidates.filter(
-							(candidate) => editableLook(candidate) && edit.ids.has(candidate.id)
-						).length
-					: 0}
-				{@const statusId = folderId(item.id) + '-status'}
-				{@const selectionStatus = folderId(item.id) + '-selection'}
-				{@const working = item.status === 'generating'}
-				{@const job = working ? $queue.jobs.find((job) => job.id === item.receiptId) : undefined}
-				{@const stopped =
-					item.status === 'stopped' || (!!job && job.state !== 'done' && !live(job))}
-				{@const progress =
-					job?.state === 'done'
-						? 100
-						: job?.state === 'running'
-							? Math.round(100 * Math.min(0.95, job.jobs[0]?.progress ?? 0.1))
-							: 0}
-				{@const count = formatNumber(working ? item.count : item.candidates.length)}
-				{@const caption = stopped
-					? status('stopped')
-					: working
-						? displayMessage(
-								generationWorkStatus(
-									job ? [job] : [],
-									1,
-									now,
-									!!app.key,
-									$queue.paused,
-									message('generation.status.preparing')
-								).text
-							)
-						: undefined}
-				{@const covers = item.candidates
-					.flatMap((candidate) =>
-						candidate.image ? [{ id: candidate.id, image: candidate.image }] : []
-					)
-					.slice(0, 4)}
-				{#snippet caseCaption()}
-					<span
-						class={[
-							'tile-caption',
-							{
-								'generation-caption': !!caption,
-								'case-caption': !stopped,
-								'pending-caption': working,
-								'with-diacritics': /\p{M}/u.test((item.name + (caption ?? '')).normalize('NFD'))
-							}
-						]}
-						data-count={count}
-						title={slotLabel(store.project?.manifest, item.slot)}
-					>
-						{#if caption}
-							<span class="generation-time bu-muted small" id={stopped ? statusId : undefined}>
-								{caption}
-							</span>
-						{/if}
-						<span class="bu-tile-label tile-name">{item.name}</span>
-						{#if !stopped}
-							<span class="case-count bu-muted" aria-hidden="true">{count}</span>
-							<span class="sr" id={statusId}>
-								{draftCount(working ? item.count : item.candidates.length)}
-							</span>
-						{/if}
-					</span>
-				{/snippet}
-				<ItemTileFrame
-					id={uid + '-tile-' + item.id}
-					tile={item.id}
-					onmenu={(node) => {
-						if (!edit.active) openFolderMenu(item, node);
-					}}
-				>
-					<button
-						id={folderId(item.id)}
-						class="bu-tile item-tile"
-						type="button"
-						data-item-draft-case
-						data-selected={activeId === item.id || undefined}
-						aria-label={item.name}
-						aria-describedby={selectedCount ? `${statusId} ${selectionStatus}` : statusId}
-						aria-expanded={activeId === item.id}
-						aria-disabled={working || undefined}
-						title={working ? caption : undefined}
-						aria-controls={activeId === item.id ? panelId(item.id) : undefined}
-						onclick={() => void toggleCase(item)}
-					>
-						<span class="bu-tile-art case-art" aria-hidden="true" data-covers={covers.length}>
-							{#each covers as cover (cover.id)}
-								<Sprite
-									img={croppedThumbnail(cover.image) ?? cover.image}
-									k={1}
-									fitToBox
-									label=""
-								/>
-							{:else}
-								{#if !working || stopped}<Briefcase size={25} />{/if}
-							{/each}
-						</span>
-						{#if !working}{@render caseCaption()}{/if}
-						{#if selectedCount}
-							<span class="color-tile-dot" aria-hidden="true"></span>
-							<span class="sr" id={selectionStatus}
-								>{t('bulkEdit.selected', { n: formatNumber(selectedCount) })}</span
-							>
-						{/if}
-					</button>
-					{#if working}
-						{@render caseCaption()}
-						{#if !stopped && caption}<ItemTileProgress
-								name={item.name}
-								pct={progress}
-								status={caption}
-							/>{/if}
-					{/if}
-					{#if !edit.active && activeId !== item.id}
-						<ShopTileMenu
-							name={item.name}
-							{onedit}
-							keepAll={folderKeep(item)}
-							ontrash={() => (trash = { name: item.name, batchId: item.id })}
-						/>
-					{/if}
-				</ItemTileFrame>
-			{/if}
-		{/each}
-	</div>
-{:else if experience.screen === 'studio'}
-	<form
-		id={createId}
-		class="looks-form"
-		bind:clientHeight={panelHeight}
-		{@attach shopEscape}
-		onsubmit={create}
-		aria-labelledby={createId + '-title'}
-		aria-describedby={createId + '-description'}
-	>
-		<CreationPanel
-			bind:this={panel}
-			{sections}
-			section={createSection}
-			footer={receipt}
-			scrollIndex={panelHeight > 0 && panelHeight < 200}
-			{compact}
-		/>
-	</form>
+{#if !batches.length && !canCreate}
+	<p class="shop-note">{t('itemRoute.errors.variantSource')}</p>
 {/if}
-
-{#snippet createSection(id: string)}
-	{#if id === 'slot'}
-		<div class:short-slot={panelHeight < 300}>
-			<header class="shop-header">
-				<button
-					class="bu-action icon"
-					data-variant="quiet"
-					type="button"
-					aria-label={t('common.back')}
-					onclick={stepBack}
-				>
-					<ArrowLeft size={18} />
-				</button>
-				<h3 class:bu-sr={panelHeight < 300} id={createId + '-title'} tabindex="-1">
-					{t('itemDrafts.newPreviews')}
-				</h3>
-			</header>
-			{@render categoryPicker(slotsId)}
-		</div>
-		<p id={createId + '-description'} class="muted small">
-			{t('itemDrafts.newLooksDescription')}
-		</p>
-		{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
-	{:else if id === 'describe'}
-		<div class="field">
-			<label class="label" for={promptId}>{t('itemDrafts.what')}</label>
-			<PromptField
-				id={promptId}
-				value={form.prompt}
-				onvalue={(text) => (form.prompt = text)}
-				spec={enhanceSpec}
-				activity={{ scope: enhanceScope, label: t('create.form.enhancePrompt') }}
-				bind:busy={enhancing}
-				disabled={form.creating}
-				maxOutput={promptLimit}
-				maxlength={promptLimit}
-				rows={2}
-			/>
-		</div>
-		{#if automaticSingle}
-			<div id={createId + '-reference'} tabindex="-1">
-				<ReferenceField
-					bind:value={form.reference}
-					bind:loading={form.referenceLoading}
-					max={{ width: automaticSingle.size.w, height: automaticSingle.size.h }}
-					sideBySide
-					inspectColors
-					hint={t('newItem.referenceHint')}
-					issue={referenceIssue}
-					disabled={form.creating && !form.referenceLoading}
-				/>
-			</div>
-		{/if}
-	{:else if id === 'looks'}
-		{#if automaticQuote}
-			<div class="field">
-				<label class="label" for={countId}>{t('itemDrafts.quantity')}</label>
-				<input
-					id={countId}
-					class="bu-focus draft-count"
-					type="range"
-					min={0}
-					max={automaticChoices.length - 1}
-					step={1}
-					value={choiceIndex}
-					aria-valuetext={formatNumber(automaticQuote.count)}
-					aria-describedby={costId}
-					disabled={form.creating || automaticChoices.length < 2}
-					oninput={(event) =>
-						(form.count = automaticChoices[event.currentTarget.valueAsNumber]?.count)}
-				/>
-			</div>
-			<span id={costId} class="sr">{quote ? estimate(quote.gens) : ''}</span>
-		{/if}
-	{:else}
-		{#if savedModelUnavailable}
-			<p class="muted small" role="status">
-				{t('creationSettings.fallback', {
-					setting: t('modelPicker.title'),
-					value: t('modelPicker.itemStanding.automatic')
-				})}
-			</p>
-		{/if}
-		{#if automaticSingle && !quote && model === 'pro-flash'}
-			<p class="muted small" role="status">
-				{flashReason}
-				{t('modelPicker.itemStanding.choose')}
-			</p>
-		{/if}
-		<div class="field">
-			<label class="label" for={createId + '-model'}>{t('modelPicker.title')}</label>
-			<ModelPicker
-				picker="itemStanding"
-				placement="top-start"
-				id={createId + '-model'}
-				value={model}
-				prices={modelPrices}
-				planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
-				unavailable={{
-					'pro-flash': flashReason,
-					pro: multipleLooks ? t('modelPicker.itemStanding.proLimit') : undefined
-				}}
-				disabled={form.creating}
-				onpick={(next) => (form.model = next)}
-			/>
-		</div>
-		<label class="field">
-			<span class="label">{t('itemDrafts.itemName')}</span>
-			<input
-				class="bu-input input"
-				bind:value={form.name}
-				placeholder={suggestedName}
-				disabled={form.creating}
-			/>
-		</label>
+<div
+	class="slot-tiles shop-tiles"
+	data-rows
+	bind:clientWidth={gridWidth}
+	style:--shop-columns={columns}
+	style:--shop-gap="{tileGap}px"
+	{@attach shopEscape}
+>
+	{#if showCreateTile}
+		<button
+			bind:this={createButton}
+			class="bu-tile item-tile"
+			type="button"
+			data-variant="add"
+			data-trail="shop.newDrafts"
+			data-tip-anchor="add-drafts"
+			disabled={edit.active}
+			onclick={openCreate}
+		>
+			<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
+			<span class="tile-caption"
+				><span class="bu-tile-label">{t('itemDrafts.newPreviews')}</span></span
+			>
+		</button>
 	{/if}
-{/snippet}
-
-{#snippet receipt()}
-	<PaidAction
-		recap={[
-			{
-				text: slotName,
-				onclick: () =>
-					void panel?.jump(
-						'slot',
-						document.getElementById(slotsId)?.querySelector<HTMLElement>('[aria-checked=true]')
-					)
-			}
-		]}
-		scope={[
-			...(compact && blocker ? [slotName] : []),
-			...(automaticQuote ? [draftCount(automaticQuote.count)] : []),
-			...(model === 'automatic' ? [] : [choiceLabel('itemStanding', model)])
-		]}
-		{note}
-		blocker={blocker?.text}
-		caution={form.reference ? t('itemDrafts.referenceSent') : undefined}
-		label={form.creating
-			? t('common.preparing')
-			: quote
-				? t('itemDrafts.generateCost', { estimate: estimate(quote.gens) })
-				: t('itemDrafts.generate')}
-		busy={preparing}
-		{compact}
-		onblocked={() => {
-			if (blocker)
-				void panel?.jump(
-					blocker.section,
-					blocker.field ? document.getElementById(blocker.field) : undefined
-				);
-		}}
-	/>
-{/snippet}
-
-{#snippet note()}
-	{#if quote}<span>{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}</span>{/if}
-{/snippet}
-
+	{#each entries as entry (entry.kind + ':' + entry.item.id)}
+		{#if entry.kind === 'panel'}
+			{@render folderPanel(entry.item)}
+		{:else}
+			{@const item = entry.item}
+			{@const selectedCount = edit.active
+				? item.candidates.filter(
+						(candidate) => editableLook(candidate) && edit.ids.has(candidate.id)
+					).length
+				: 0}
+			{@const statusId = folderId(item.id) + '-status'}
+			{@const selectionStatus = folderId(item.id) + '-selection'}
+			{@const working = item.status === 'generating'}
+			{@const job = working ? $queue.jobs.find((job) => job.id === item.receiptId) : undefined}
+			{@const stopped = item.status === 'stopped' || (!!job && job.state !== 'done' && !live(job))}
+			{@const progress =
+				job?.state === 'done'
+					? 100
+					: job?.state === 'running'
+						? Math.round(100 * Math.min(0.95, job.jobs[0]?.progress ?? 0.1))
+						: 0}
+			{@const count = formatNumber(working ? item.count : item.candidates.length)}
+			{@const caption = stopped
+				? status('stopped')
+				: working
+					? displayMessage(
+							generationWorkStatus(
+								job ? [job] : [],
+								1,
+								now,
+								!!app.key,
+								$queue.paused,
+								message('generation.status.preparing')
+							).text
+						)
+					: undefined}
+			{@const covers = item.candidates
+				.flatMap((candidate) =>
+					candidate.image ? [{ id: candidate.id, image: candidate.image }] : []
+				)
+				.slice(0, 4)}
+			{#snippet caseCaption()}
+				<span
+					class={[
+						'tile-caption',
+						{
+							'generation-caption': !!caption,
+							'case-caption': !stopped,
+							'pending-caption': working,
+							'with-diacritics': /\p{M}/u.test((item.name + (caption ?? '')).normalize('NFD'))
+						}
+					]}
+					data-count={count}
+					title={slotLabel(store.project?.manifest, item.slot)}
+				>
+					{#if caption}
+						<span class="generation-time bu-muted small" id={stopped ? statusId : undefined}>
+							{caption}
+						</span>
+					{/if}
+					<span class="bu-tile-label tile-name">{item.name}</span>
+					{#if !stopped}
+						<span class="case-count bu-muted" aria-hidden="true">{count}</span>
+						<span class="sr" id={statusId}>
+							{draftCount(working ? item.count : item.candidates.length)}
+						</span>
+					{/if}
+				</span>
+			{/snippet}
+			<ItemTileFrame
+				id={uid + '-tile-' + item.id}
+				tile={item.id}
+				onmenu={(node) => {
+					if (!edit.active) openFolderMenu(item, node);
+				}}
+			>
+				<button
+					id={folderId(item.id)}
+					class="bu-tile item-tile"
+					type="button"
+					data-item-draft-case={item.id}
+					data-selected={activeId === item.id || undefined}
+					aria-label={item.name}
+					aria-describedby={selectedCount ? `${statusId} ${selectionStatus}` : statusId}
+					aria-expanded={activeId === item.id}
+					aria-disabled={working || undefined}
+					title={working ? caption : undefined}
+					aria-controls={activeId === item.id ? panelId(item.id) : undefined}
+					onclick={() => void toggleCase(item)}
+				>
+					<span class="bu-tile-art case-art" aria-hidden="true" data-covers={covers.length}>
+						{#each covers as cover (cover.id)}
+							<Sprite img={croppedThumbnail(cover.image) ?? cover.image} k={1} fitToBox label="" />
+						{:else}
+							{#if !working || stopped}<Briefcase size={25} />{/if}
+						{/each}
+					</span>
+					{#if !working}{@render caseCaption()}{/if}
+					{#if selectedCount}
+						<span class="color-tile-dot" aria-hidden="true"></span>
+						<span class="sr" id={selectionStatus}
+							>{t('bulkEdit.selected', { n: formatNumber(selectedCount) })}</span
+						>
+					{/if}
+				</button>
+				{#if working}
+					{@render caseCaption()}
+					{#if !stopped && caption}<ItemTileProgress
+							name={item.name}
+							pct={progress}
+							status={caption}
+						/>{/if}
+				{/if}
+				{#if !edit.active && activeId !== item.id}
+					<ShopTileMenu
+						name={item.name}
+						{onedit}
+						keepAll={folderKeep(item)}
+						ontrash={() => (trash = { name: item.name, batchId: item.id })}
+					/>
+				{/if}
+			</ItemTileFrame>
+		{/if}
+	{/each}
+</div>
 {#if trash}
 	<TrashDialog
 		name={trash.name}
@@ -1380,34 +926,8 @@
 		grid-template-columns: repeat(var(--shop-columns), minmax(0, 1fr));
 		gap: var(--shop-gap);
 	}
-	.short-slot {
-		display: grid;
-		grid-template-columns: 44px minmax(0, 1fr);
-		align-items: center;
-	}
-	.shop-header {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.shop-header h3 {
-		min-width: 0;
-		margin: 0;
-		font-size: 1rem;
-		overflow-wrap: anywhere;
-	}
-	.shop-header button {
-		flex: none;
-		min-width: 44px;
-		min-height: 44px;
-	}
 	p {
 		margin: 0;
-	}
-	.draft-count {
-		min-height: 44px;
-		margin: 0;
-		accent-color: var(--bu-accent);
 	}
 	.shop-note {
 		margin-block: 4px 12px;
@@ -1542,19 +1062,5 @@
 		.draft-case .slot-tiles {
 			grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
 		}
-	}
-
-	.looks-form {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		min-height: 0;
-		min-width: 0;
-		overflow: auto;
-	}
-	/* Keep controls reachable when a tiny sheet or enlarged text leaves too little
-	   room for even one control between the index and receipt. */
-	.looks-form :global(.creation-page) {
-		min-height: 44px;
 	}
 </style>

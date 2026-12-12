@@ -1,81 +1,89 @@
-let measurer: CanvasRenderingContext2D | null | undefined;
-/** New item's slot on a figure: brackets around its box and a tag above the figure, in the theme's
- *  accent (the lineup ring's color). `box` is in the canvas's CSS px. */
-export function drawSlotBracket(
-	g: CanvasRenderingContext2D,
-	box: {
-		l: number;
-		t: number;
-		r: number;
-		b: number;
-	},
-	colors: { accent: string; onAccent: string }
-) {
-	const pad = 6;
-	const l = Math.round(box.l - pad),
-		t = Math.round(box.t - pad),
-		r = Math.round(box.r + pad),
-		b = Math.round(box.b + pad);
-	const arm = Math.max(4, Math.min(21, (r - l) / 3, (b - t) / 3));
-	g.save();
-	g.strokeStyle = colors.onAccent;
-	g.lineWidth = 6;
-	g.lineCap = 'square';
-	g.beginPath();
-	for (const [x, y, dx, dy] of [
-		[l, t, 1, 1],
-		[r, t, -1, 1],
-		[l, b, 1, -1],
-		[r, b, -1, -1]
-	] as const) {
-		g.moveTo(x + dx * arm, y);
-		g.lineTo(x, y);
-		g.lineTo(x, y + dy * arm);
-	}
-	g.stroke();
-	g.strokeStyle = colors.accent;
-	g.lineWidth = 3;
-	g.stroke();
+import type { Box } from './geometry.ts';
+import { zoomBox, zoomPoint, type SceneCamera, type ScenePoint } from './zoom.ts';
 
-	g.restore();
+/** The stage and obstacles are in screen CSS pixels. The camera places the art in that space. */
+interface SlotArea {
+	stage: Box;
+	obstacles: Box[];
+	camera: Pick<SceneCamera, 'anchor' | 'value' | 'offset'>;
 }
 
-export function drawSlotLabel(
+function fits({ stage, obstacles }: SlotArea, { l, t, r, b }: Box) {
+	// Leave room for the focus outline of any neighboring control.
+	const gap = 4;
+	return (
+		l >= stage.l + gap &&
+		r <= stage.r - gap &&
+		t >= stage.t + gap &&
+		b <= stage.b - gap &&
+		obstacles.every((c) => r + gap <= c.l || l - gap >= c.r || b + gap <= c.t || t - gap >= c.b)
+	);
+}
+
+/** The sidebar already names the slot. Show its full, unscaled label only when it fits above the art. */
+export function slotLabelPosition(
+	area: SlotArea,
+	target: ScenePoint,
+	standing: number,
+	{ width, height }: { width: number; height: number }
+): ScenePoint | undefined {
+	const { anchor, value, offset } = area.camera;
+	// A caption that rivals a tiny figure dominates the selection, even on an otherwise empty stage.
+	if (height * 3 > standing * value || width > Math.min(180, standing * value)) return;
+	const head = zoomPoint(target, anchor, value, offset);
+	const x = Math.round(head.x - width / 2);
+	const y = Math.floor(head.y - height - 12);
+	if (fits(area, { l: x, t: y, r: x + width, b: y + height })) return { x, y };
+}
+
+export function drawSlotBracket(
 	g: CanvasRenderingContext2D,
-	box: { labelTop: number; labelCenter: number; headerBottom: number; room: number },
-	label: string,
-	colors: { accent: string; onAccent: string; font: string }
+	area: SlotArea,
+	target: Box,
+	dpr: number,
+	colors: { accent: string; onAccent: string }
 ) {
-	const pad = 6;
+	const { anchor, value, offset } = area.camera;
+	const box = zoomBox(target, anchor, value, offset);
+	const size = Math.min(box.r - box.l, box.b - box.t);
+	const pad = Math.max(2, (12 - size) / 2, Math.min(6, size / 10));
+	const arm = Math.round(Math.min(14, (size + 2 * pad) / 4) * dpr) / dpr;
+	// Snap the stroke edges to device pixels. Keep one device pixel of contrast against artwork.
+	const stroke = Math.max(1, Math.round(Math.min(2, Math.max(1.25, size / 28)) * dpr)) / dpr;
+	const snap = (v: number) => Math.round((v - stroke / 2) * dpr) / dpr + stroke / 2;
+	const rim = stroke / 2 + 1 / dpr;
 	g.save();
-	// The slot is also named in the sidebar. Never put its tag over the header.
-	const clearance = Math.round(box.labelTop) - pad - box.headerBottom;
-	if (clearance < 24 || box.room < 44) {
-		g.restore();
-		return;
-	}
-	const compact = clearance < 36;
-	const font = `600 ${compact ? 12 : 14}px ${colors.font}`;
-	// The stage draws into a recording (paint.ts), which cannot measure text.
-	measurer ??= document.createElement('canvas').getContext('2d');
-	if (measurer) measurer.font = font;
-	g.font = font;
-	g.textBaseline = 'middle';
-	const width = Math.min(
-			box.room,
-			Math.ceil(measurer?.measureText(label).width ?? label.length * 8) + 20
-		),
-		height = compact ? 20 : 26,
-		x = Math.round(box.labelCenter - width / 2),
-		y = Math.round(box.labelTop) - pad - height - (compact ? 3 : 8);
-	g.fillStyle = colors.accent;
 	g.beginPath();
-	g.roundRect(x, y, width, height, height / 2);
+	for (const [x, dx] of [
+		[snap(box.l - pad), 1],
+		[snap(box.r + pad), -1]
+	] as const) {
+		for (const [y, dy] of [
+			[snap(box.t - pad), 1],
+			[snap(box.b + pad), -1]
+		] as const) {
+			const endX = x + dx * arm;
+			const endY = y + dy * arm;
+			// A zoomed target may be partially offstage. Keep only complete, unobstructed corners.
+			if (
+				!fits(area, {
+					l: Math.min(x, endX) - rim,
+					t: Math.min(y, endY) - rim,
+					r: Math.max(x, endX) + rim,
+					b: Math.max(y, endY) + rim
+				})
+			)
+				continue;
+			g.moveTo(endX, y);
+			g.lineTo(x, y);
+			g.lineTo(x, endY);
+		}
+	}
 	g.strokeStyle = colors.onAccent;
-	g.lineWidth = 3;
+	g.lineWidth = 2 * rim;
 	g.stroke();
-	g.fill();
-	g.fillStyle = colors.onAccent;
-	g.fillText(label, x + 10, y + height / 2 + 0.5, width - 20);
+	g.strokeStyle = colors.accent;
+	g.lineWidth = stroke;
+	g.stroke();
 	g.restore();
 }

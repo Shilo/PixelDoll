@@ -85,8 +85,7 @@
 	import { panelSwipe } from './panelSwipe.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
-	import { formDrafts } from '../formDrafts.ts';
-	import { creationSheet, heroScale, placeWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
+	import { heroScale, placeWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
 	import {
 		ArrowLeft,
 		Backpack,
@@ -118,7 +117,7 @@
 		creationFlows
 	}: {
 		restoringCharacter: boolean;
-		/** Loads each creation flow's panel (New state, New item, New move, New character), out of the startup bundle. */
+		/** Loads each creation flow's panel out of the startup bundle. */
 		creationFlows: Record<
 			CreationFlow,
 			() => Promise<{ default: import('svelte').Component<{ compact: boolean }> }>
@@ -345,20 +344,12 @@
 	// Stow joins the playback bar while a held item is equipped, so the bar goes compact sooner rather than wrap.
 	const playbackExtra = $derived(stowable ? PLAYBACK_BUTTON : 0);
 	const emptySlot = $derived(creating ? experience.slotMark?.slot : activeEmptyItemSlot());
-	const newLooks = $derived(
-		!creating && panelShown && !!emptySlot && !!formDrafts.newLooks?.get(doc.id)?.open
+	const itemCreation = $derived(
+		experience.creation?.flow === 'item' || experience.creation?.flow === 'looks'
 	);
-	const g = $derived.by(() => {
-		const layout = experienceLayout(
-			viewportWidth,
-			viewportHeight,
-			undefined,
-			undefined,
-			playbackExtra
-		);
-		// New looks keeps Wardrobe's tabs and draft, and borrows the taller creation sheet.
-		return newLooks && layout.sheet ? creationSheet(layout) : layout;
-	});
+	const g = $derived(
+		experienceLayout(viewportWidth, viewportHeight, undefined, undefined, playbackExtra)
+	);
 	let panelProgress = $state<number | null>(null);
 	let panelFit = $state.raw<{ open: typeof g; closed: typeof g }>();
 	const closedLayout = $derived(
@@ -1076,14 +1067,15 @@
 			e.altKey
 		)
 			return;
-		if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) {
+		const target = e.target as HTMLElement;
+		const creationEscape = creating && e.key === 'Escape' && !e.isComposing;
+		const sliderEscape = creationEscape && target.matches('.creation-rail input[type=range]');
+		if (!sliderEscape && target.closest('input,textarea,select,[contenteditable]')) {
 			// A creation screen can open with the caret in its description, so Escape there steps out of the field
 			// first (the next Escape leaves) instead of doing nothing; mid-typing it never leaves at once.
 			if (
-				creating &&
-				e.key === 'Escape' &&
-				!e.isComposing &&
-				(e.target as HTMLElement).matches(
+				creationEscape &&
+				target.matches(
 					'.creation-rail :is(textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file]))'
 				)
 			) {
@@ -1379,7 +1371,6 @@
 				fitting={liveTryOn || creating ? undefined : fitting}
 				tryOn={creating ? undefined : liveTryOn}
 				{emptySlot}
-				{newLooks}
 				{sourceDirections}
 				{inputLayout}
 				{panelFit}
@@ -1401,19 +1392,19 @@
 				{experience.creation.customStart}
 			</div>
 		{/if}
-		{#if sourceBar && m && experience.frozen && (experience.creation?.flow !== 'item' || sourceDirections.length > 1)}
+		{#if sourceBar && m && experience.frozen && (!itemCreation || sourceDirections.length > 1)}
 			<!-- The playback bar's slot, reporting its height, so the hero stands where Preview put it. -->
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<SourceBar
 					oninspect={experience.creation?.inspect}
-					item={experience.creation?.flow === 'item'}
+					item={itemCreation}
 					onframe={experience.creation?.selectFrame}
 					manifest={m}
 					bind:frozen={experience.frozen}
 					directions={sourceDirections}
 					cycle={g.cycleFacing}
 					label={t(
-						experience.creation?.flow === 'item'
+						itemCreation
 							? 'creation.pose'
 							: experience.creation?.flow === 'move'
 								? 'moveSheet.startFrom.label'
@@ -1432,17 +1423,6 @@
 					}}
 				/>
 			</div>
-		{:else if experience.mode === 'preview' && m && newLooks && g.sheet}
-			{#if !g.panelOnly && m.rig.directions.length > 1}
-				<div class="source-cycle bu-floating">
-					<FacingButtons
-						directions={m.rig.directions.map((d) => d.id)}
-						selected={ui.dir}
-						cycle
-						onface={(direction) => (ui.dir = direction)}
-					/>
-				</div>
-			{/if}
 		{:else if experience.mode === 'preview' && m && !creating}
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<div
@@ -1770,6 +1750,10 @@
 		top: calc(var(--stage-top) + 4px);
 		right: calc(var(--stage-right) + var(--edge));
 		z-index: 2;
+	}
+	/* Leave the zoom bar its 50px row and 8px on either side, as in WorldStage's compact clearance. */
+	.scene-zoom-controls ~ .source-cycle {
+		top: calc(var(--stage-top) + 66px);
 	}
 	.source-cycle :global(button) {
 		min-width: 44px;

@@ -1,7 +1,13 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { openPlaybackPicker, playbackPicker, skipTips } from './immersive-helpers.ts';
+import {
+	newItem,
+	openPlaybackPicker,
+	openStudio,
+	playbackPicker,
+	skipTips
+} from './immersive-helpers.ts';
 
 // The zoom camera is easiest to seed and inspect against the dev server, as the other immersive specs do.
 // The production preview strips the state module this spec imports to build several library characters.
@@ -1418,6 +1424,30 @@ test('wheel, keys, middle click and native controls only change zoom where the s
 	await page.mouse.wheel(0, 240);
 	await expect.poll(() => rail.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
 	await expectAtFit(preview, 'wheel over a rail scrolls it instead of zooming');
+});
+
+test('New item keeps facing and zoom reachable on a phone', async ({ page }) => {
+	await openStudio(page, '/');
+	await newItem(page);
+	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
+	const stage = world(page);
+	await expect(stage).toHaveAttribute('data-slot-mark', /south/);
+	await page.setViewportSize({ width: 320, height: 568 });
+	const facing = page.getByRole('button', { name: 'Facing: South', exact: true });
+	await expect(facing).toBeVisible();
+	await settle(page);
+	const zoom = await press(page, stage, '+');
+	const controls = zoomGroup(page);
+	await expect(controls).toBeVisible();
+	const bar = (await controls.boundingBox())!;
+	const button = (await facing.boundingBox())!;
+	expect(button.y).toBeGreaterThan(bar.y + bar.height);
+	await controls.getByRole('button', { name: 'Zoom in', exact: true }).click();
+	await expect.poll(async () => (await readScene(stage)).zoom).toBeGreaterThan(zoom);
+	await facing.click();
+	await expect(stage).toHaveAttribute('data-slot-mark', /^east\b/);
+	await resetZoom(page, stage);
+	await expect(page.getByRole('button', { name: 'Facing: East', exact: true })).toBeVisible();
 });
 
 test('wheel bursts compose synchronously instead of reading a stale frame', async ({ page }) => {

@@ -1,8 +1,6 @@
 <script lang="ts">
-	// A creation panel's pinned footer, a receipt: the recap of what the action commits (each value jumps to its control),
-	// a note line (the blocker, else the price or what is free and not included) that stays one live region whose text
-	// changes, and the primary button naming the result and its estimate. A blocked button stays pressable and moves focus
-	// to the field that blocks it. Short panels draw a compact receipt: the blocker or recap, any actionable warning and the button.
+	// One wrapping row of shortcuts and purchase scope above the priced action. On short panels a blocker
+	// takes the shortcuts' place. Pressing the blocked action moves focus to the field that needs attention.
 	import type { Snippet } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
 	import { formatList } from '../displayDirectionProblem.ts';
@@ -16,6 +14,7 @@
 		label,
 		estimate,
 		estimateLabel = estimate,
+		estimateDetailId,
 		scope = [],
 		busy = false,
 		retry,
@@ -23,12 +22,11 @@
 		onpress,
 		onblocked
 	}: {
-		/** Words before the recap saying what its values are (New character's "Hard to change later:"). Visually hidden on a
-		 *  compact receipt, and still read there when a blocker takes the recap's place. */
+		/** Screen reader introduction to the recap, including when a blocker takes its place. */
 		lead?: string;
 		recap: readonly { text: string; onclick: () => void }[];
-		/** The note when nothing blocks: the price, or that it is free, and what is not included. */
-		note: Snippet;
+		/** Additional charges or status that need attention when nothing blocks. */
+		note?: Snippet;
 		/** Failures to report, above the receipt. */
 		alerts?: Snippet;
 		/** What must change before the action can run. */
@@ -36,10 +34,12 @@
 		/** A consequence the user can accept by pressing the action. */
 		caution?: string;
 		label: string;
-		/** Shown on the button; the note says it for assistive technology, so the button's name stays the result. */
+		/** Shown on the button and included in its accessible description. */
 		estimate?: string;
 		/** The estimate as the button's description reads it ("Estimated ~1 gen"); the shown estimate by default. */
 		estimateLabel?: string;
+		/** Visible breakdown beside the choice that affects the estimate. */
+		estimateDetailId?: string;
 		/** What the price buys (a model other than the default, what is drawn): shown beside the button on every receipt,
 		 *  blocked or compact, and part of the button's description. */
 		scope?: readonly string[];
@@ -54,49 +54,38 @@
 	} = $props();
 	const noteId = $props.id();
 	const estimateId = `${noteId}-estimate`,
-		scopeId = `${noteId}-scope`,
+		recapId = `${noteId}-recap`,
 		cautionId = `${noteId}-caution`;
 </script>
 
-{#snippet compactScope()}
-	{#each scope as part (part)}<span aria-hidden="true">{' · '}{part}</span>{/each}
-{/snippet}
-
-<div class="creation-foot" class:compact>
+<div class={['creation-foot', { compact }]}>
 	{@render alerts?.()}
-	{#if compact && blocker}
-		<!-- The note (visually hidden here) announces it. -->
-		<p class="creation-blocker" aria-hidden="true">
-			{blocker}{@render compactScope()}
-		</p>
-		<!-- What the action commits stays readable while the blocker takes its row. -->
-		{#if lead}<p class="bu-sr">{lead} {formatList(recap.map(({ text }) => text))}</p>{/if}
-	{:else}
-		<p class="creation-recap">
-			{#if lead}<span class="creation-lead">{lead}</span
-				>{/if}{#each recap as value, index (value.text)}{#if index}<span aria-hidden="true">
-						·
-					</span>{/if}<button
+	<p class="creation-recap" id={recapId}>
+		{#if compact && blocker}
+			<!-- The persistent status region announces the blocker. -->
+			<span aria-hidden="true">{blocker}</span>
+			{#if lead}<span class="bu-sr">{lead} {formatList(recap.map(({ text }) => text))}</span>{/if}
+		{:else}
+			{#if lead}<span class="bu-sr">{lead}</span>{/if}
+			{#each recap as value (value.text)}
+				<button
 					class="bu-action"
 					data-variant="value"
 					type="button"
 					data-trail="creation.recap"
 					onclick={value.onclick}>{value.text}</button
-				>{/each}{#if compact}{@render compactScope()}{/if}
-		</p>
-	{/if}
+				>
+			{/each}
+		{/if}
+		{#each scope as part (part)}
+			<span class="creation-scope">{part}</span>
+		{/each}
+	</p>
 	{#if caution}
-		<p class="creation-note" class:bu-sr={compact && !!blocker} id={cautionId}>{caution}</p>
+		<p class={['creation-note', { 'bu-sr': compact && !!blocker }]} id={cautionId}>{caution}</p>
 	{/if}
-	<!-- A compact receipt shows the scope on its one row (above); this copy is the button's description. -->
-	{#if scope.length}
-		<p class="creation-scope" class:bu-sr={compact} id={scopeId}>
-			{#each scope as part, index (part)}{#if index}<span aria-hidden="true">{' · '}</span
-					>{/if}<span>{part}</span>{/each}
-		</p>
-	{/if}
-	<p class="creation-note" class:bu-sr={compact} id={noteId} role="status">
-		{#if blocker}{blocker}{:else}{@render note()}{/if}
+	<p class={['creation-note', { 'bu-sr': compact && !!blocker }]} id={noteId} role="status">
+		{#if blocker}{blocker}{:else}{@render note?.()}{/if}
 	</p>
 	{#if retry}
 		<button
@@ -115,9 +104,10 @@
 			aria-disabled={busy || !!blocker}
 			aria-describedby={[
 				estimate && estimateId,
-				scope.length && scopeId,
+				recapId,
 				caution && cautionId,
-				noteId
+				noteId,
+				estimateDetailId
 			]
 				.filter(Boolean)
 				.join(' ')}
@@ -150,23 +140,22 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0 4px;
+		gap: 0 8px;
 		min-width: 0;
-		font-size: 14px;
-	}
-	.creation-lead {
-		color: var(--bu-muted);
 	}
 	.creation-recap > button {
 		overflow-wrap: anywhere;
 		text-align: start;
 	}
 	.creation-note,
-	.creation-blocker,
-	.creation-scope {
+	.creation-recap {
 		color: var(--bu-muted);
 		font-size: 14px;
 		overflow-wrap: anywhere;
+	}
+	/* Keep the live region mounted without reserving a grid row between updates. */
+	.creation-note:empty {
+		position: absolute;
 	}
 	.creation-note > :global(:is(span, strong)) {
 		display: block;
@@ -174,7 +163,12 @@
 	.creation-action {
 		width: 100%;
 		min-height: 44px;
+		gap: 0.25em;
 		white-space: normal;
+	}
+	.compact .creation-recap:has(> button) {
+		column-gap: 4px;
+		font-size: var(--fs-sm);
 	}
 	.compact {
 		gap: 4px;

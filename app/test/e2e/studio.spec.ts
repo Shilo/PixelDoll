@@ -11096,7 +11096,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	});
 	const tryOnMenu = page.getByRole('menu', { name: 'Actions for Try on', exact: true });
 	const newLooks = tryOnHeader.getByRole('button', { name: 'New looks', exact: true });
-	const closeLooks = tryOnHeader.getByRole('button', { name: 'Close', exact: true });
+	const backToTryOn = page.getByRole('button', { name: 'Back to Try on', exact: true });
+	const looksTitle = page.getByRole('heading', { name: 'New looks', exact: true });
 	const newLooksTile = page.locator('[data-trail="shop.newDrafts"]');
 	const randomLook = tryOnMenu.getByRole('menuitem', { name: 'Try a random look', exact: true });
 	const randomLookAndColors = tryOnMenu.getByRole('menuitem', {
@@ -11119,7 +11120,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await page.keyboard.press('Escape');
 	};
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
-	const form = page.getByRole('form', { name: 'New looks', exact: true });
+	const form = creationPanel(page, 'New looks');
 	const tierNotice = form.getByText('PixelLab Tier 2 required', { exact: true });
 	const shopTip = page.locator('[data-tip]').getByRole('heading', { name: 'Try a few looks' });
 	await expect(shopTip).toBeVisible();
@@ -11146,13 +11147,23 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await page.keyboard.press('Escape');
 	async function requestPreviews(rememberedCount: string) {
 		if (!(await form.isVisible())) await newLooksTile.click();
-		await expect(closeLooks).toHaveAttribute('aria-expanded', 'true');
-		expect((await tryOnPanel.boundingBox())!.height).toBeGreaterThan(equippedHeight);
+		await expect(form).toBeVisible();
+		await expect(backToTryOn).toBeVisible();
+		await expect(page.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeHidden();
+		await expect(tryOnPanel).toBeHidden();
+		await expect(playback).toBeHidden();
 		await expect(shopTip).toBeHidden();
 		const slots = form.getByRole('radiogroup', { name: 'Where does it go?', exact: true });
+		if (rememberedCount === '16') {
+			await slots.getByRole('radio', { name: 'Head', exact: true }).click();
+			await expect(page.locator('.world-stage')).toHaveAccessibleName(/^Head · /);
+			await expect.poll(() => tryOnStageShowsColor(page, equipmentColor)).toBe(false);
+		}
 		const legs = slots.getByRole('radio', { name: 'Legs', exact: true });
 		await legs.click();
 		await expect(legs).toBeChecked();
+		await expect(page.locator('.world-stage')).toHaveAccessibleName(/^Legs · /);
+		await expect.poll(() => tryOnStageShowsColor(page, equipmentColor)).toBe(true);
 		await expect(legs.locator('[data-icon]')).toBeVisible();
 		await expect(railOverview).toBeHidden();
 		const looksLink = form.getByRole('link', { name: 'Looks', exact: true });
@@ -11161,9 +11172,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await expect(quantity).toBeInViewport();
 		await expect(looksLink).toHaveAttribute('aria-current', 'location');
 		await expect(quantity).toHaveAttribute('aria-valuetext', rememberedCount);
-		await expect(
-			form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
-		).toBeVisible();
+		const createLooks = form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true });
+		await expect(createLooks).toBeInViewport();
 		if (rememberedCount === '16') {
 			await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).toBeHidden();
 			await quantity.press('End');
@@ -11208,13 +11218,22 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const prompt = form.getByRole('textbox', { name: 'What is this?', exact: true });
 		await prompt.fill(batchName);
 		if (rememberedCount === '16') {
-			await page.getByRole('tab', { name: 'Colors', exact: true }).click();
-			await expect(form).toBeHidden();
-			await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
-			await expect(form).toBeVisible();
-			await expect(prompt).toHaveValue(batchName);
-			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
-			await expect(legs).toBeChecked();
+			await prompt.press('Escape');
+			await expect(looksTitle).toBeFocused();
+			for (const exit of ['Back', 'Escape']) {
+				if (exit === 'Back') await backToTryOn.click();
+				else await quantity.press('Escape');
+				await expect(form).toBeHidden();
+				await expect(shop).toHaveAttribute('aria-selected', 'true');
+				await expect(newLooksTile).toBeFocused();
+				await expect(playback).toBeVisible();
+				await newLooksTile.press('Enter');
+				await expect(form).toBeVisible();
+				await expect(looksTitle).toBeFocused();
+				await expect(prompt).toHaveValue(batchName);
+				await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+				await expect(legs).toBeChecked();
+			}
 			await expect(form.getByRole('button', { name: /^Create looks/ })).toHaveAccessibleDescription(
 				/6 looks/
 			);
@@ -11223,11 +11242,15 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			).toBeVisible();
 		}
 		expect(posts).toEqual([]);
-		await form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true }).click();
+		await expect(createLooks).toBeInViewport();
+		if (rememberedCount === '16') await prompt.press('Control+Enter');
+		else await createLooks.click();
 	}
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	await requestPreviews('16');
 	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
+	await expect(connect).toContainText('Legs · 6 looks');
+	await expect(connect.getByRole('button', { name: /^Connect/ })).toContainText('~10 gens');
 	await expect(connect).toContainText('PixelLab will receive your reference image.');
 	await expect(connect.getByRole('button', { name: /^Connect/ })).toHaveAccessibleDescription(
 		/PixelLab will receive your reference image/
@@ -11240,6 +11263,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
 	const progress = page.getByRole('progressbar', { name: `${batchName} progress` });
 	await expect(progress).toHaveAttribute('aria-valuenow', '42');
+	await expect(form).toBeHidden();
+	await expect(shop).toHaveAttribute('aria-selected', 'true');
+	await expect(batch).toBeFocused();
 	await expect(batch).toHaveAccessibleDescription('6 looks');
 	await expect(batch).toHaveAttribute('aria-disabled', 'true');
 	const tile = batch.locator('..');
@@ -11384,7 +11410,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await shop.hover();
 	await newLooks.click();
 	await expect(form).toBeVisible();
-	await expect(closeLooks).toHaveAttribute('aria-controls', (await form.getAttribute('id'))!);
+	await expect(looksTitle).toBeFocused();
 	await page.mouse.move(0, 0);
 	await page.keyboard.press('Escape');
 	await expect(form).toBeHidden();
@@ -11392,20 +11418,23 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await newLooks.press('Enter');
 	await expect(form).toBeVisible();
 	await expect(newLooks).toHaveCount(0);
-	await openLookMenu();
-	await expect(randomLook).toBeDisabled();
-	await expect(takeOffLook).toBeDisabled();
-	await page.keyboard.press('Escape');
+	await expect(tryOnMore).toBeHidden();
 	await expect(tryOnMenu).toBeHidden();
-	await expect(form).toBeVisible();
-	await expect(tryOnMore).toBeFocused();
-	await closeLooks.press('Enter');
+	await page.goBack();
 	await expect(form).toBeHidden();
-	await expect(newLooks).toHaveAttribute('aria-expanded', 'false');
+	await expect(shop).toHaveAttribute('aria-selected', 'true');
 	await expect(newLooks).toBeFocused();
+	await first.click();
+	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(true);
+	await shop.hover();
 	await newLooks.click();
-	await form.getByRole('button', { name: 'Back', exact: true }).click();
+	await expect(form).toBeVisible();
+	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(false);
+	await backToTryOn.press('Enter');
 	await expect(newLooks).toBeFocused();
+	await expect(first).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(true);
+	await chooseLookAction(takeOffLook);
 	expect(posts).toEqual(['/v2/inpaint-v3']);
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const trash = settings.getByRole('region', { name: 'Trash', exact: true });
@@ -12244,7 +12273,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		.and(page.locator('[data-item-draft-panel]'));
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: name });
 	await page.locator('[data-trail="shop.newDrafts"]').click();
-	const form = page.getByRole('form', { name: 'New looks', exact: true });
+	const form = creationPanel(page, 'New looks');
 	await form
 		.getByRole('radiogroup', { name: 'Where does it go?', exact: true })
 		.getByRole('radio', { name: 'Legs', exact: true })

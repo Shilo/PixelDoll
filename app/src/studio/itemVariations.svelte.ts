@@ -1,4 +1,6 @@
-import { slotLabelMessage } from './slots.ts';
+import { categories, slotLabelMessage } from './slots.ts';
+import { displayDirection } from './displayDirection.ts';
+import { displayMove } from './displayMove.ts';
 import { t, formatNumber } from 'whisper-i18n/svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
@@ -243,7 +245,7 @@ function currentContext(): RigCtx | null {
 	const rec = store.exportRecord;
 	return project && rec && rec.id === doc.id && !isDemo() ? { rec, project } : null;
 }
-function poseFrom(key: CellKey) {
+function poseFrom(key: string) {
 	const [clip, direction, cell] = key.split('/');
 	return { clip, direction: direction as DirectionName, cell: Number(cell) };
 }
@@ -291,6 +293,25 @@ function uncheckedFitPose(project: Project, key: CellKey) {
 export function itemVariationEligible(slot: string) {
 	const ctx = currentContext();
 	return !!slot && !!ctx && !!quoteItemVariants(ctx, slot);
+}
+
+export function itemVariationSlots() {
+	const manifest = store.project?.manifest;
+	return manifest ? categories(manifest).filter((slot) => itemVariationEligible(slot.key)) : [];
+}
+
+export function draftCount(count: number) {
+	return t('itemDrafts.count', { count, n: formatNumber(count) });
+}
+
+/** Try on may mirror the look's original facing. */
+export function lookPose(key: string, shown = false) {
+	const { clip, direction, cell } = poseFrom(key);
+	return t('moveSheet.frameLabel', {
+		move: displayMove(clip, store.project?.manifest.rig.animations),
+		direction: displayDirection(shown ? tryOnFacing(direction) : direction),
+		number: formatNumber(cell + 1)
+	});
 }
 
 export function itemVariationHandUnguided(slot: string) {
@@ -746,7 +767,7 @@ export async function startItemVariations(
 		!!reference,
 		[
 			displayMessage(slotLabelMessage(store.project?.manifest, input.slot)),
-			t('itemDrafts.count', { count: quote.count, n: formatNumber(quote.count) })
+			draftCount(quote.count)
 		].join(' · ')
 	);
 }

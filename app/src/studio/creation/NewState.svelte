@@ -663,13 +663,14 @@
 					><span class="bu-tile-art"
 						>{#if edit}<WandSparkles size={24} />{:else}<Copy size={24} />{/if}</span
 					><span class="bu-tile-label">{label}</span><span
-						class="change-note"
+						class="bu-tile-note"
 						id="{formId}-change-{edit ? 'paid' : 'free'}"
 						>{t(edit ? 'creation.paid' : 'creation.free')}</span
 					></button
 				>
 			{/each}
 		</div>
+		{#if !editing}<p class="muted small">{t('stateCapture.noCredits')}</p>{/if}
 		<div class="field">
 			<label class="label" for="{formId}-name">{t('stateCapture.name')}</label>
 			<input
@@ -828,9 +829,9 @@
 		{alerts}
 		blocker={blocker?.text}
 		label={actionLabel}
-		estimate={quote ? stateCostText(quote.cost) : undefined}
+		estimate={!editing ? t('creation.free') : quote ? stateCostText(quote.cost) : undefined}
+		estimateLabel={!editing ? t('stateCapture.noCredits') : undefined}
 		scope={[
-			...(compact && !editing ? [t('creation.free')] : []),
 			...(editing && model !== 'pro' ? [choiceLabel('state', model)] : []),
 			t('stateCapture.noEquipment')
 		]}
@@ -852,11 +853,9 @@
 {/snippet}
 
 {#snippet note()}
-	{#if !editing}
-		<span>{t('stateCapture.noCredits')}</span>
-	{:else if pricing}
+	{#if editing && pricing}
 		<span>{t('stateGeneration.quoting')}</span>
-	{:else if !quote}
+	{:else if editing && !connected}
 		<span>{t('stateGeneration.costFirst')}</span>
 	{/if}
 {/snippet}
@@ -904,13 +903,10 @@
 		grid-row: span 2;
 		align-self: center;
 	}
-	.change-tile .bu-tile-label {
+	.change-tile .bu-tile-label,
+	.change-tile .bu-tile-note {
 		white-space: normal;
 		overflow-wrap: anywhere;
-	}
-	.change-note {
-		color: var(--bu-muted);
-		font-size: 12px;
 	}
 	.source-changed {
 		display: grid;

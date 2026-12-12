@@ -36,14 +36,13 @@
 		liveNoteRoom,
 		liveNotesBeside,
 		liveRoom,
+		liveTouchRight,
 		placeWorld,
 		ringRadius
 	} from './geometry.ts';
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
-	import { slotLabelMessage } from '../slots.ts';
-	import { displayMessage } from '../../lib/i18n.ts';
-	import { drawSlotBracket, drawSlotLabel } from './slotMark.ts';
+	import { drawSlotBracket, slotLabelPosition } from './slotMark.ts';
 	import { slotBracket } from '../creation/slotBracket.ts';
 	import { ArrowBigUp } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
@@ -132,7 +131,6 @@
 		fitting,
 		tryOn,
 		emptySlot,
-		newLooks,
 		sourceDirections,
 		place,
 		inputLayout,
@@ -158,7 +156,6 @@
 		/** A Try on look worn in the live views: it plays every move like worn gear (joint follow included). */
 		tryOn?: { slot: string; item: string; project: Project };
 		emptySlot?: string;
-		newLooks: boolean;
 		sourceDirections: DirectionName[];
 		place: Layout;
 		inputLayout: Layout;
@@ -170,14 +167,7 @@
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
 	// Moves and states start from the body alone. An item preview clears the slot it will fill.
-	const slotTarget = $derived.by(() => {
-		if (experience.creation) return experience.slotMark;
-		if (emptySlot && newLooks)
-			return {
-				slot: emptySlot,
-				label: displayMessage(slotLabelMessage(view.project?.manifest, emptySlot))
-			};
-	});
+	const slotTarget = $derived(experience.slotMark);
 	const previewItems = $derived(
 		experience.creation?.flow === 'state' || experience.creation?.flow === 'move'
 			? {}
@@ -205,6 +195,33 @@
 		canvas: HTMLCanvasElement,
 		floor: HTMLCanvasElement,
 		sky: HTMLCanvasElement;
+	let slotLabel = $state<HTMLSpanElement>();
+	let slotTranslation = $state<string>();
+
+	// The facing and zoom controls float over only part of the stage. Measure their actual
+	// footprint relative to the canvas, including when a phone keyboard offsets the scene.
+	function slotArea() {
+		const stage = { ...place.stage };
+		if (place.playbackHeight) stage.b = Math.min(stage.b, place.playbackTop);
+		const origin = canvas.getBoundingClientRect();
+		const controls = host
+			.closest('.experience')!
+			.querySelectorAll(
+				':scope > .source-cycle, :scope > .scene-zoom-controls .scene-zoom, :scope > .workspace-banner'
+			);
+		return {
+			stage,
+			obstacles: Array.from(controls, (control) => {
+				const rect = control.getBoundingClientRect();
+				return {
+					l: rect.left - origin.left,
+					r: rect.right - origin.left,
+					t: rect.top - origin.top,
+					b: rect.bottom - origin.top
+				};
+			})
+		};
+	}
 	let loadingNote = $state(''),
 		rendererWarning = $state<WhisperKey | null>(null);
 	let pad: Joystick | null = null,
@@ -278,6 +295,20 @@
 		!liveNotesBeside(stageRoom, touchInput, stowable, clusterScale)
 	);
 	const touchControlsHeight = $derived(actionBox(scaledActions(clusterScale)).height);
+	const touchRight = $derived(
+		touchInput ? liveTouchRight(place, clusterScale, panelProgress ?? 1) : null
+	);
+	// A hint above the mouse bar or beside the touch buttons would cover the character's feet on a short stage.
+	const topHint = $derived(liveView && place.phone && place.w < place.h && place.sheetHeight > 0);
+	const noteWidth = $derived(
+		topHint
+			? touchRight === null
+				? stageRoom
+				: touchRight - place.edge
+			: notesAboveControls
+				? stageRoom
+				: noteRoom
+	);
 	// Mouse travel: a left press sets a floor destination; while right is held the cursor only aims.
 	let destination: Vector | null = null,
 		mouse = { left: false, right: false },
@@ -1343,11 +1374,9 @@
 			companions.set(direction, entry);
 			return entry;
 		};
-		// The theme's accent for the lineup ring and slot brackets, and the page font for their tag, read when the page's
-		// applied theme changes.
+		// The theme's accent for the lineup ring and slot brackets.
 		let accent = '',
 			onAccent = '',
-			font = '',
 			accentTheme = '';
 		// The mount's own clock: its gait runs on its own timeline while the rider plays the selected move.
 		let mountElapsed = 0;
@@ -1454,6 +1483,10 @@
 				dpr = devicePixelRatio || 1;
 			const width = innerWidth,
 				height = innerHeight;
+			const mark = !place.panelOnly && experience.mode === 'preview' && slotTarget;
+			const slotRoom = mark && slotArea();
+			const labelSize = mark && slotLabel?.getBoundingClientRect();
+			let labelTranslation: string | undefined;
 			if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
 				canvas.width = Math.round(width * dpr);
 				canvas.height = Math.round(height * dpr);
@@ -1465,7 +1498,6 @@
 				const style = getComputedStyle(host);
 				accent = style.getPropertyValue('--bu-accent').trim();
 				onAccent = style.getPropertyValue('--bu-on-accent').trim();
-				font = style.fontFamily;
 			}
 			g.setTransform(dpr, 0, 0, dpr, 0, 0);
 			g.clearRect(0, 0, width, height);
@@ -1516,11 +1548,18 @@
 						? // Never larger than Preview's own fit of the body, unless Preview has no room at all (a squat window).
 							Math.min(
 								actorScale(fitFrame, room, dpr) || Infinity,
-								actorScale(liveFrame(fitFrame, liveReach), liveRoom(place), dpr)
+								actorScale(
+									liveFrame(touchRight === null ? fitFrame : envelope!, liveReach),
+									liveRoom(place, touchRight),
+									dpr
+								)
 							)
 						: actorScale(fitFrame, room, dpr)
 					: 0);
 			const shared = sharedZoom('studio', fit);
+			// Shift only as far as the widest outfit needs. Keep that same ground point through turns and zooms.
+			if (envelope && touchRight !== null)
+				anchor.x = Math.min(anchor.x, Math.floor(touchRight - (envelope.w - envelope.x) * fit));
 			// The gear's height above the feet, without the jump allowance (art px).
 			const gearAbove = envelope ? Math.max(envelope.y, fitFrame!.y) : 0;
 			if (liveReach)
@@ -2228,9 +2267,11 @@
 					const mountIndex = actor ? drawActor(actor, x, y - lift, scale) : null;
 					// Both item creators use the same slot target. Name it once, even on art without landmarks.
 					const marked: DirectionName[] = [];
-					const mark = !live && slotTarget;
-					if (mark && view.project && p.clip) {
+					if (mark && slotRoom && view.project && p.clip) {
 						const { manifest } = view.project;
+						// Only the artwork zooms. Project the targets into the same CSS pixels as the controls.
+						g.setTransform(dpr, 0, 0, dpr, 0, 0);
+						const area = { ...slotRoom, camera: zoom };
 						const figures = [
 							{ direction: stageDirection, x, y: y - lift, frame, riding: !!mounted?.view },
 							...others.map((other) => ({
@@ -2246,32 +2287,37 @@
 								!figure.riding && slotBracket(manifest, mark.slot, p.clip, figure.direction, cell);
 							const ox = figure.x + (figure.frame.x - manifest.rig.pivot.x) * scale;
 							const oy = figure.y + (figure.frame.y - manifest.rig.pivot.y) * scale;
-							if (figure.direction === stageDirection && !figure.riding) {
-								const labelCenter = box ? ox + box.labelCenter * scale : at(stageDirection);
-								drawSlotLabel(
-									g,
+							if (figure.direction === stageDirection && !figure.riding && labelSize) {
+								const top =
+									point.y - Math.max(standing, (shownReach.get(stageDirection)?.y ?? 0) * scale);
+								const position = slotLabelPosition(
 									{
-										labelCenter,
-										labelTop: box ? oy + box.labelTop * scale : point.y - standing,
-										headerBottom: place.headerBottom,
-										room: Math.min(
-											180,
-											2 * (Math.min(labelCenter - place.stage.l, place.stage.r - labelCenter) - 6)
-										)
+										...area,
+										obstacles: [
+											...area.obstacles,
+											...picks.filter((pick) => pick.direction !== stageDirection)
+										]
 									},
-									mark.label,
-									{ accent, onAccent, font }
+									{
+										x: box ? ox + box.labelCenter * scale : at(stageDirection),
+										y: box ? Math.min(top, oy + box.labelTop * scale) : top
+									},
+									standing,
+									labelSize
 								);
+								if (position) labelTranslation = `${position.x}px ${position.y}px`;
 							}
 							if (!box) continue;
 							drawSlotBracket(
 								g,
+								area,
 								{
 									l: ox + box.x0 * scale,
 									t: oy + box.y0 * scale,
 									r: ox + box.x1 * scale,
 									b: oy + box.y1 * scale
 								},
+								dpr,
 								{ accent, onAccent }
 							);
 							marked.push(figure.direction);
@@ -2317,6 +2363,7 @@
 				notesFor = `${doc.id} ${experience.mode}`;
 			}
 			if (!picks.length) updateHover();
+			slotTranslation = labelTranslation;
 			paint.commit();
 			raf = requestAnimationFrame(animate);
 		};
@@ -2421,21 +2468,28 @@
 	<canvas class="world-sky" bind:this={sky} aria-hidden="true"></canvas>
 	<canvas class="world-ground" bind:this={floor} aria-hidden="true"></canvas>
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
+	{#if slotTarget && !place.panelOnly && experience.mode === 'preview'}
+		<span
+			bind:this={slotLabel}
+			class="slot-label bu-floating bu-small"
+			aria-hidden="true"
+			style:translate={slotTranslation}
+			style:visibility={slotTranslation ? 'visible' : 'hidden'}>{slotTarget.label}</span
+		>
+	{/if}
 	{#if doc.loading}<StageLoading />{/if}
 </div>
-<!-- One bottom-anchored stack of toasts (StageToasts). Live views keep it clear of the live controls; Preview keeps it above
+<!-- One stack of toasts (StageToasts). Live views keep it clear of the live controls; Preview keeps it above
      the playback bar, whose top is --playback-top. -->
 <div
-	class={['world-notes', { 'live-world-notes': liveView }]}
+	class={['world-notes', { 'live-world-notes': liveView, 'top-hint': topHint }]}
 	style:bottom={!liveView && experience.playbackHeight
 		? 'max(calc(var(--stage-bottom) + 16px), calc(100% - var(--playback-top) + 8px))'
 		: undefined}
 	style:--live-notes-clearance={liveView && notesAboveControls
 		? `${touchInput ? touchControlsHeight + 20 : 68}px`
 		: undefined}
-	style:max-width={liveView
-		? `${Math.min(420, notesAboveControls ? stageRoom : noteRoom)}px`
-		: undefined}
+	style:max-width={liveView ? `${Math.min(420, noteWidth)}px` : undefined}
 >
 	<!-- Each character and view starts afresh: its messages show again. -->
 	{#key session}<StageToasts {messages} />{/key}
@@ -2479,11 +2533,24 @@
 {/if}
 
 <style>
+	.slot-label {
+		position: fixed;
+		inset: 0 auto auto 0;
+		z-index: 2;
+		width: max-content;
+		white-space: nowrap;
+		padding: 2px var(--bu-space-2);
+		pointer-events: none;
+	}
 	/* The stage ends at the panel's top edge. Growing this overlay upward leaves both boxes in place. */
 	.world-notes.live-world-notes {
 		position: absolute;
 		left: var(--edge);
 		bottom: clamp(8px, calc(100% - 64px), var(--live-notes-clearance, 16px));
+	}
+	.world-notes.top-hint {
+		top: 8px;
+		bottom: auto;
 	}
 	/* A held right button aims at the cursor. */
 	:global(.world-stage.live.aiming) .world-input {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { actorScale } from '../../src/studio/experience/bounds.ts';
+import { actionBox, actionScale } from '../../src/studio/experience/actionArc.ts';
 import {
 	EYE,
 	heroRoom,
@@ -10,9 +11,11 @@ import {
 	liveNoteRoom,
 	liveNotesBeside,
 	liveRoom,
+	liveTouchRight,
 	PLAYBACK_BUTTON,
 	placeWorld,
 	ringRise,
+	slideStage,
 	TOUCH_CLUSTER_WIDTH
 } from '../../src/studio/experience/geometry.ts';
 import { worldArt } from '../../src/studio/experience/config.ts';
@@ -94,7 +97,7 @@ const SIZES = [
 
 describe('scene geometry', () => {
 	for (const height of [54, 100, 146, 192])
-		test(`reserves a measured ${height}px playback bar without moving its bottom edge`, () => {
+		test(`reserves a measured ${height}px playback bar above the panel`, () => {
 			for (const [width, viewportHeight] of [
 				[500, 700],
 				[1000, 700],
@@ -103,6 +106,14 @@ describe('scene geometry', () => {
 				const before = layout(width, viewportHeight, 'studio');
 				const after = layout(width, viewportHeight, 'studio', height);
 				expect(after.playbackHeight).toBe(height);
+				if (after.sheet) {
+					// A portrait sheet yields to extra rows so the same 2x character stays in view.
+					expect(after.sheetHeight).toBe(before.sheetHeight - (height - before.playbackHeight));
+					expect(after.playbackTop + height).toBe(after.sheetTop - 10);
+					expect(after.feet).toEqual(before.feet);
+					expect(heroRoom(after).above).toBeGreaterThanOrEqual(128);
+					continue;
+				}
 				expect(after.playbackTop + after.playbackHeight).toBe(
 					before.playbackTop + before.playbackHeight
 				);
@@ -380,16 +391,26 @@ describe('creation screen', () => {
 			}
 	});
 
-	test('opens the sheet taller than the Studio’s, with the feet just above it and no view tabs', () => {
+	test('shares the portrait sheet target with Studio, which reserves room for tabs and playback', () => {
 		for (const [w, h, studioSheet, creationSheet] of [
-			[390, 844, 380, 523],
-			[768, 1024, 461, 635],
-			[320, 568, 211, 316],
+			[768, 1024, 635, 635],
+			[430, 932, 578, 578],
+			[390, 844, 515, 523],
+			[390, 780, 451, 484],
+			[320, 568, 239, 316],
 			[390, 500, 200, 248]
 		]) {
 			const studio = layout(w, h, 'studio');
 			const creation = layout(w, h, 'creation');
 			expect(studio.sheetHeight).toBe(studioSheet);
+			expect(layout(w, h, 'studio', 0, true, 'left', false).sheetHeight).toBe(studioSheet);
+			expect(studio.stage.t).toBe(studio.headerBottom + 40);
+			expect(studio.stage.b).toBe(studio.sheetTop);
+			expect(studio.feet.y).toBe(studio.playbackTop - 14);
+			expect(studio.playbackTop + studio.playbackHeight).toBe(studio.sheetTop - 10);
+			const scale = actorScale({ w: 64, h: 64, x: 32, y: 64 }, heroRoom(studio));
+			expect(scale).toBeGreaterThanOrEqual(h >= 568 ? 2 : 1);
+			expect(studio.feet.y - 64 * scale).toBeGreaterThanOrEqual(studio.stage.t + 16);
 			expect(creation.sheetHeight).toBe(creationSheet);
 			expect(creation.sheetTop).toBe(h - creationSheet);
 			expect(creation.panelOnly).toBe(false);
@@ -562,6 +583,31 @@ describe('live view framing', () => {
 	// A 45 px body with a tall hat (to 70 px), the jump's apex (35%) and 2 px below the feet.
 	const reach = { above: 70 + 45 * 0.35, body: 45, below: 2 };
 	const frame = { x: 16, w: 32 };
+
+	test('an open portrait sheet keeps the whole outfit beside full-size touch controls and releases the space on close', () => {
+		const outfit = { x: 34, w: 65 };
+		for (const [w, h] of [
+			[320, 568],
+			[390, 780],
+			[430, 932],
+			[768, 1024]
+		]) {
+			const open = layout(w, h, 'studio');
+			const closed = layout(w, h, 'studio', 0, false);
+			const cluster = actionScale(open.stage.b - open.stage.t);
+			expect(cluster).toBe(1);
+			const right = liveTouchRight(open, cluster)!;
+			expect(right).toBeLessThan(w - open.edge - actionBox().width);
+			const scale = actorScale(liveFrame(outfit, reach), liveRoom(open, right), 2);
+			expect(scale).toBeGreaterThanOrEqual(1.5);
+			expect(outfit.w * scale).toBeLessThanOrEqual(right - open.edge);
+			const midway = slideStage(open, closed, 0.5);
+			expect(liveTouchRight(midway, cluster, 0.5)).toBeGreaterThan(right);
+			expect(liveTouchRight(closed, cluster)).toBeNull();
+			expect(heroRoom(slideStage(open, closed, 0))).toEqual(heroRoom(closed));
+		}
+		expect(liveTouchRight(layout(844, 390, 'studio'), 1)).toBeNull();
+	});
 
 	test('the default fit stands the body at the stage middle with the whole reach inside, below Preview', () => {
 		for (const [w, h] of sizes) {

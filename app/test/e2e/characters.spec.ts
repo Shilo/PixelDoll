@@ -4873,9 +4873,15 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(page.locator('#world-stage')).not.toHaveClass(/\blive\b/);
 	await expect(sourceBar.getByText('Frame 3 of 4', { exact: true })).toBeVisible();
 	await expect(
-		createState.getByText('Free. Nothing is sent to PixelLab.', { exact: true })
+		createState
+			.locator('#creation-change')
+			.getByText('Free. Nothing is sent to PixelLab.', { exact: true })
 	).toBeVisible();
 	const createButton = createState.getByRole('button', { name: 'Create state', exact: true });
+	await expect(createButton.locator('.creation-estimate')).toHaveText('· Free');
+	await expect(createButton).toHaveAccessibleDescription(
+		/Free\. Nothing is sent to PixelLab\..*Idle, frame 3.*Equipment isn’t copied\./
+	);
 	await createState.getByLabel('State name', { exact: true }).fill('Standing');
 	await expect(createButton).toBeDisabled();
 	await createState.getByLabel('State name', { exact: true }).fill('Rest pose');

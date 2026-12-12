@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { regionBox, slotRegion } from '../../src/studio/creation/slotBracket.ts';
+import { layout } from '../../src/studio/experience/geometry.ts';
+import { slotLabelPosition } from '../../src/studio/experience/slotMark.ts';
 import type { Keypoint } from '../../src/lib/rig/rig.ts';
 
 const cell = { w: 64, h: 64 };
@@ -31,6 +33,30 @@ const standing: Keypoint[] = Object.entries(points).map(([label, [x, y]]) => ({
 }));
 
 describe('slot brackets from rig keypoints', () => {
+	test('the full-size label stays clear of phone tabs and floating controls after zoom', () => {
+		const { stage } = layout(390, 844, 'studio');
+		const head = { x: 195, y: 156 };
+		const camera = { anchor: { x: 195, y: 200 }, value: 1, offset: { x: 0, y: 0 } };
+		const area = {
+			stage,
+			camera,
+			obstacles: [{ l: 324, t: stage.t + 4, r: 374, b: stage.t + 54 }]
+		};
+		const label = (width = 48) => slotLabelPosition(area, head, 120, { width, height: 26 });
+		expect(label()).toEqual({ x: 171, y: 118 });
+		camera.value = 0.5;
+		expect(label()).toBeUndefined();
+		// The projected head still clears the tabs, but the text would sit inside their row.
+		camera.value = 2;
+		expect(label()).toBeUndefined();
+		camera.offset.y = 44;
+		expect(label()).toEqual({ x: 171, y: 118 });
+		camera.offset.x = 110;
+		expect(label()).toBeUndefined();
+		camera.offset.x = 0;
+		expect(label(400)).toBeUndefined();
+	});
+
 	test('the head box sits over the face and above the neck', () => {
 		const box = regionBox('head', standing, cell)!;
 		expect(box.y1).toBeLessThanOrEqual(points.NECK[1]);

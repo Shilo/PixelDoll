@@ -2900,6 +2900,7 @@
 			"generateAnyway": "仍然生成{move}",
 			"generate": "生成{move}",
 			"initialEstimate": "约 {minutes} 分钟 · 不含装备",
+			"noItemsIncluded": "不含装备",
 			"review": "检查动作",
 			"ready": "可以检查{move}了。",
 			"reviewNote": "花费生成次数制作装备前，请先检查{move}。",

@@ -2900,6 +2900,7 @@
 			"generateAnyway": "このまま{move}を生成",
 			"generate": "{move}を生成",
 			"initialEstimate": "約{minutes}分・アイテムなし",
+			"noItemsIncluded": "アイテムなし",
 			"review": "モーションを確認",
 			"ready": "{move}を確認できます。",
 			"reviewNote": "アイテムに費用をかける前に、{move}を確認してください。",

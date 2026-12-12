@@ -2975,6 +2975,7 @@
 			"generateAnyway": "Yine de {move} oluştur",
 			"generate": "{move} oluştur",
 			"initialEstimate": "Yaklaşık {minutes} dk · Eşya yok",
+			"noItemsIncluded": "Eşyalar dahil değil",
 			"review": "Animasyonu incele",
 			"ready": "İncelemeye hazır: {move}.",
 			"reviewNote": "Eşyalar için harcama yapmadan önce animasyonu inceleyin: {move}.",

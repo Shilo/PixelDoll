@@ -101,6 +101,7 @@
 		// The creation screens' panels (Experience.svelte), not sheets.
 		newState: () => import('./creation/NewState.svelte'),
 		newItem: () => import('./creation/NewItem.svelte'),
+		newLooks: () => import('./creation/NewLooks.svelte'),
 		newMove: () => import('./creation/NewMove.svelte'),
 		newCharacter: () => import('./creation/NewCharacter.svelte'),
 		stateReview: () => import('./StateReviewSheet.svelte'),
@@ -642,6 +643,7 @@
 		creationFlows={{
 			state: parts.newState,
 			item: parts.newItem,
+			looks: parts.newLooks,
 			move: parts.newMove,
 			character: parts.newCharacter
 		}}

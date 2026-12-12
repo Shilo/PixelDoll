@@ -503,7 +503,7 @@
 	// What the price buys, said beside it on every receipt: a model other than the default, and the drawing.
 	const scope = $derived([
 		...(modelId === 'v3' ? [] : [modelName(pickerOption('character', modelId)!)]),
-		t('create.sheet.costTitle')
+		t('costSheet.standingOnly')
 	]);
 	const camera = $derived(CAMERAS.find(({ view }) => view === d.view) ?? CAMERAS[0]);
 	function purchaseScope(spec: CreateSpec) {
@@ -1086,6 +1086,10 @@
 			{#if modelId === (d.model ?? 'v3')}<p class="faint small">
 					{t('create.form.modelBodySize', { min: model.body.min, max: model.body.max })}
 				</p>{/if}
+			<p class="faint small">
+				{t('create.sheet.costTitle')}
+				{t('creation.characterTime', { minutes: formatNumber(est.minutes) })}
+			</p>
 		</div>
 		{#if model.styleHints}
 			<label class="field"
@@ -1247,7 +1251,6 @@
 			onclick: () => void showChoice(target)
 		}))}
 		note={receiptNote}
-		{alerts}
 		blocker={blocker?.text}
 		label={accepted.length ? t('create.sheet.createAnyway') : t('create.sheet.create')}
 		estimate="~{gensRange}"
@@ -1262,17 +1265,6 @@
 
 {#snippet receiptNote()}
 	{#each warnings as warning, index (index)}<span>{displayError(warning)}</span>{/each}
-	<span>{t('creation.characterTime', { minutes: formatNumber(est.minutes) })}</span>
-{/snippet}
-
-{#snippet alerts()}
-	{#if compact}{#each warnings as warning, index (index)}<p
-				class="bu-notice"
-				data-size="compact"
-				data-tone="warning"
-			>
-				<TriangleAlert size={16} /><span>{displayError(warning)}</span>
-			</p>{/each}{/if}
 {/snippet}
 
 {#snippet progress()}

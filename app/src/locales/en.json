@@ -2975,6 +2975,7 @@
 			"generateAnyway": "Generate {move} anyway",
 			"generate": "Generate {move}",
 			"initialEstimate": "About {minutes} min · No items included",
+			"noItemsIncluded": "No items included",
 			"review": "Review move",
 			"ready": "{move} is ready to review.",
 			"reviewNote": "Review {move} before spending on items.",

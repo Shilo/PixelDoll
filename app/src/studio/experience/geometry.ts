@@ -97,6 +97,8 @@ const COMPACT_STAGE = 430,
 export const PLAYBACK_BUTTON = 46;
 /** The shortest bottom sheet that still shows a category header and a row of tiles. */
 const MIN_SHEET = 200;
+/** Studio and creation aim for the same panel height in portrait, within each stage's space budget. */
+const sheetTarget = (height: number) => Math.round(0.62 * height);
 /** Stage height the playback bar needs under the header: the feet 16 px below the stage top, 14 px above the bar,
  * the bar and its 10 px gap above a sheet. */
 const STAGE_FLOOR = 16 + 14 + PLAYBACK_HEIGHT + 10;
@@ -104,6 +106,7 @@ const STAGE_FLOOR = 16 + 14 + PLAYBACK_HEIGHT + 10;
 const MIN_STAGE = 200;
 /** Room above the feet a phone keeps for the hero: a whole 64 px frame at 2 whole pixels per pixel. */
 const PHONE_HERO = 128;
+const COMPACT_FILL = 0.9;
 /** Below this much height under the header, a creation panel takes all of it and the stage is hidden. */
 const CREATION_ROOM = 300;
 /** Room a creation sheet leaves under the feet for the floor ring and the gap above the sheet. */
@@ -140,8 +143,7 @@ export function layout(
 	// Desktop panels grow to a third of the window (up to 480 px) so the Wardrobe fits 3 items per row at 1280 and 4 from
 	// 1440 (ui-lab-9); the hero's scale is set by the height, so it only shifts left.
 	const rail = w < 1100 ? (w < 900 ? 300 : 320) : Math.min(480, Math.max(340, w * 0.33));
-	// A creation screen keeps the Studio's panel box and stage, so entering it moves nothing on a side panel. Its panel
-	// cannot close; on a sheet layout it opens taller (creationSheet).
+	// A creation screen keeps the Studio's panel box and stage on a side panel. Its panel cannot close.
 	const creation = screen === 'creation';
 	const studio = screen === 'studio' || creation;
 	const panelOpen = panelShown || creation;
@@ -150,11 +152,20 @@ export function layout(
 	let sheet = singlePane || phone || (!short && (w <= 760 || (w < h && w <= 1024)));
 	// Phone widths and sheets float the view tabs in a row under the bar.
 	const tabs = studio && (sheet || phone) ? VIEW_TABS : 0;
-	// Compact heights (320×568) give the stage enough room for a 2x hero above the playback bar before the sheet grows.
+	// All three Studio views reserve Preview's first row, including on a touch stage with the full action cluster.
+	// Wrapped rows take space from the panel first, down to MIN_SHEET, then from the character.
+	const portrait = screen === 'studio' && sheet && w < h;
+	const target = portrait ? sheetTarget(h) : Math.max(240, h * 0.45);
+	const extraPlayback = playbackHeight - PLAYBACK_HEIGHT;
 	const heroFloor =
-		headerBottom + tabs + 16 + PHONE_HERO / 0.75 + 14 + (showPlayback ? PLAYBACK_HEIGHT : 0) + 10;
+		headerBottom +
+		tabs +
+		STAGE_FLOOR +
+		(portrait
+			? Math.ceil(PHONE_HERO / COMPACT_FILL) + Math.max(0, extraPlayback)
+			: PHONE_HERO / 0.75 - (showPlayback ? 0 : PLAYBACK_HEIGHT));
 	let sheetHeight = sheet
-		? Math.round(Math.min(h - 250, Math.max(240, h * 0.45), Math.max(200, h - heroFloor)))
+		? Math.round(Math.min(h - 250, target, Math.max(MIN_SHEET, h - heroFloor)))
 		: 0;
 	if (sheet && sheetHeight < MIN_SHEET) {
 		// Too short for a usable sheet (a phone in landscape, a squat window): the panel moves beside the stage when a
@@ -165,7 +176,7 @@ export function layout(
 		} else sheetHeight = h - headerBottom - tabs - STAGE_FLOOR >= MIN_SHEET ? MIN_SHEET : 0;
 	}
 	if (studio && sheet && sheetHeight) {
-		const available = h - headerBottom - tabs - STAGE_FLOOR - (playbackHeight - PLAYBACK_HEIGHT);
+		const available = h - headerBottom - tabs - STAGE_FLOOR - extraPlayback;
 		sheetHeight = available >= MIN_SHEET ? Math.min(sheetHeight, available) : 0;
 	}
 	const panelOnly = studio && panelOpen && sheet && !sheetHeight;
@@ -216,7 +227,7 @@ export function layout(
 		cycleFacing,
 		listTop,
 		feet: { x: Math.round((stage.l + stage.r) / 2), y: feetY },
-		fill: tight ? 0.9 : studio ? 0.75 : 0.6,
+		fill: tight || (portrait && sheetHeight > 0) ? COMPACT_FILL : studio ? 0.75 : 0.6,
 		column,
 		// Spanning the width beside a short rail, a toast on Customize starts under the panel tabs so it never covers
 		// them. Characters keeps it high: lower, it would hide the selected character, the screen's hero.
@@ -246,17 +257,13 @@ function charactersCreation(w: number, h: number, panelSide: PanelSide): Layout 
 }
 
 /**
- * A creation screen on a sheet layout: the Studio's sheet opened taller (at least the Studio's, else 62% of the window
- * while 200 px of stage remain), with no view tabs and no stage bar, and the feet just above the sheet. With under
- * CREATION_ROOM px below the header, or room for less than the shortest usable sheet, the panel takes all of it and the
- * stage is hidden.
+ * A creation screen can use the full target while 200 px of stage remain. There are no view tabs or stage bar,
+ * and the feet sit just above the sheet. With under CREATION_ROOM px below the header or less than MIN_SHEET
+ * for the panel, the panel fills the room and the stage is hidden.
  */
-export function creationSheet(g: Layout): Layout {
+function creationSheet(g: Layout): Layout {
 	const room = g.h - g.headerBottom;
-	const taller = Math.min(
-		room,
-		Math.max(g.sheetHeight, Math.min(Math.round(0.62 * g.h), room - 200))
-	);
+	const taller = Math.min(room, Math.max(g.sheetHeight, Math.min(sheetTarget(g.h), room - 200)));
 	const panelOnly = room < CREATION_ROOM || taller < MIN_SHEET;
 	const sheetHeight = panelOnly ? 0 : taller;
 	const sheetTop = g.h - sheetHeight;
@@ -266,7 +273,7 @@ export function creationSheet(g: Layout): Layout {
 		panelOnly,
 		sheetHeight,
 		sheetTop,
-		stage: { ...g.stage, t: g.screen === 'studio' ? g.stage.t : g.headerBottom, b: sheetTop },
+		stage: { ...g.stage, t: g.headerBottom, b: sheetTop },
 		playbackTop: feetY + 14,
 		playbackHeight: 0,
 		feet: { x: g.feet.x, y: feetY },
@@ -296,6 +303,7 @@ export function slideStage(open: Layout, closed: Layout, progress: number): Layo
 			b: between(closed.stage.b, open.stage.b)
 		},
 		sheetHeight: between(closed.sheetHeight, open.sheetHeight),
+		fill: between(closed.fill, open.fill),
 		sheetTop: between(closed.sheetTop, open.sheetTop),
 		playbackTop: between(closed.playbackTop, open.playbackTop),
 		feet: {
@@ -326,9 +334,14 @@ export function liveFrame(frame: { x: number; w: number }, reach: LiveReach) {
 		h: Math.max(0, reach.above - reach.body / 2) + reach.body / 2 + reach.below
 	};
 }
-export function liveRoom(g: Layout): { above: number; side: number; below: number } {
+export function liveRoom(
+	g: Layout,
+	touchRight: number | null = null
+): { above: number; side: number; below: number } {
 	const half = Math.max(0, g.stage.b - g.stage.t - 32) / 2;
-	return { above: half, below: half, side: heroRoom(g).side };
+	const side =
+		touchRight === null ? heroRoom(g).side : Math.max(1, (touchRight - g.stage.l - g.edge) / 2);
+	return { above: half, below: half, side };
 }
 
 /**
@@ -352,6 +365,13 @@ const LIVE_NOTE_MIN = 80;
 /** The touch cluster's full-size width, which the notes leave room for with 30 px of air: its box (actionArc.ts actionBox, with Stow's slot, shown or not, held by
  *  live-actions.test). A plain number, as e2e specs import this module outside Vite. */
 export const TOUCH_CLUSTER_WIDTH = 168;
+
+/** The touch controls rise beside the actor as the sheet opens. Reserve their full width plus a margin for
+ * camera travel at the open position, returning that space as the controls slide back down. */
+export function liveTouchRight(g: Layout, clusterScale: number, progress = 1): number | null {
+	if (!g.sheetHeight || g.w >= g.h) return null;
+	return g.stage.r - g.edge - (Math.ceil(TOUCH_CLUSTER_WIDTH * clusterScale) + GAP) * progress;
+}
 /**
  * Room the live views' notes get beside the action controls at the stage's lower right: the touch cluster at
  * `clusterScale` (actionArc.ts actionScale), the same with or without Stow, or the mouse bar (Stow adds one more button).

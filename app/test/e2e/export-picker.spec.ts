@@ -1,4 +1,5 @@
 import {
+	creationPanel,
 	enterStudio,
 	equipmentMode,
 	noDisabledHover,
@@ -518,8 +519,11 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	const looksHeader = copy.locator('[data-try-on-header]');
 	await tryOnTab.hover();
 	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
-	await expect(copy.getByRole('form', { name: 'New looks', exact: true })).toBeVisible();
-	await looksHeader.getByRole('button', { name: 'Close', exact: true }).click();
+	const looksForm = creationPanel(copy, 'New looks');
+	await expect(looksForm).toBeVisible();
+	await expect(tryOnTab).toBeHidden();
+	await copy.getByRole('button', { name: 'Back to Try on', exact: true }).click();
+	await expect(tryOnTab).toHaveAttribute('aria-selected', 'true');
 	expect(await readSettings()).toEqual(originalSettings);
 	expect(requests).toEqual([]);
 	// Exercise the packaged canvas on a body frame before giving this copy a test key.
@@ -651,7 +655,6 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	expect(copyRequests).toEqual(['GET /v2/balance']);
 	await tryOnTab.hover();
 	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
-	const looksForm = copy.getByRole('form', { name: 'New looks', exact: true });
 	await looksForm.getByRole('slider', { name: 'How many looks?' }).press('Home');
 	await looksForm.getByRole('textbox', { name: 'What is this?' }).fill('Leather vest');
 	await looksForm.getByRole('button', { name: /^Create looks ·/ }).click();
@@ -665,6 +668,8 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			})
 		)
 		.toEqual(['failed']);
+	await expect(looksForm).toBeHidden();
+	await expect(tryOnTab).toHaveAttribute('aria-selected', 'true');
 	const job = await copy.evaluate(async () => {
 		const queuePath = '/src/lib/pixellab/queue.ts';
 		const { queue } = await import(queuePath);

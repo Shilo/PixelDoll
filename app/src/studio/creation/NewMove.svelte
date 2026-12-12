@@ -1626,11 +1626,15 @@
 		...(model === creationDefaults.moves.model && !customFrames ? [] : [advancedNote]),
 		...(replacing && targetDirs.length ? [displayDirectionList(targetDirs)] : []),
 		...(!needsConnection && est && totalGens !== undefined
-			? [t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })]
+			? [t('moveSheet.checkpoint.noItemsIncluded')]
 			: []),
 		...(!needsConnection && laterFit ? [laterFit] : [])
 	]);
-	const showStartChecks = $derived(!!est && !needsConnection && startChecks.length > 0);
+	const startChecksId = $derived(
+		!blocker && est && !needsConnection && startChecks.length > 0
+			? `${formId}-start-checks`
+			: undefined
+	);
 	const waiting = $derived(
 		submitting ||
 			fitBusy ||
@@ -1761,6 +1765,11 @@
 			</div>
 		{/if}
 	{:else if sectionId === 'start'}
+		{#if startChecksId}
+			<span class="muted small" id={startChecksId} role="status">
+				{t('moveSheet.startingJointChecks', { gens: formatNumber(startChecks.length * EST) })}
+			</span>
+		{/if}
 		<SourceFrames
 			id={formId}
 			label={t('stateCapture.source')}
@@ -2330,6 +2339,7 @@
 		caution={!blocker && preflight[0] ? displayError(preflight[0]) : undefined}
 		label={actionLabel}
 		scope={moveScope}
+		estimateDetailId={startChecksId}
 		estimate={needsConnection
 			? t('toolbar.connectPixelLab2')
 			: totalGens === undefined
@@ -2351,18 +2361,12 @@
 
 {#snippet note()}
 	{#if needsConnection}<span>{t('stateGeneration.costFirst')}</span>
-	{:else if est && totalGens !== undefined}
-		{#if showStartChecks}<span
-				>{t('moveSheet.startingJointChecks', {
-					gens: formatNumber(startChecks.length * EST)
-				})}</span
-			>{/if}
-		{#if selectedRegistration}<span
-				>{t('moveSheet.registrationCost', {
-					gens: formatNumber(STANDING_REGISTRATION_GENS)
-				})}</span
-			>{/if}
-	{:else}<span>{t('stateGeneration.quoting')}</span>{/if}
+	{:else if totalGens === undefined}<span>{t('stateGeneration.quoting')}</span>
+	{:else if selectedRegistration}<span
+			>{t('moveSheet.registrationCost', {
+				gens: formatNumber(STANDING_REGISTRATION_GENS)
+			})}</span
+		>{/if}
 	{#if busy}<span>{t('moveSheet.waitsForCurrent')}</span>{/if}
 {/snippet}
 

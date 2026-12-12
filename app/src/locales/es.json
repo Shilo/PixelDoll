@@ -2975,6 +2975,7 @@
 			"generateAnyway": "Generar {move} de todos modos",
 			"generate": "Generar {move}",
 			"initialEstimate": "Unos {minutes} min · Sin objetos",
+			"noItemsIncluded": "Sin objetos",
 			"review": "Revisar animación",
 			"ready": "Puedes revisar {move}.",
 			"reviewNote": "Revisa {move} antes de gastar en objetos.",

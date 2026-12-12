@@ -2975,6 +2975,7 @@
 			"generateAnyway": "Générer {move} quand même",
 			"generate": "Générer {move}",
 			"initialEstimate": "Environ {minutes} min · Sans objets",
+			"noItemsIncluded": "Sans objets",
 			"review": "Vérifier l’animation",
 			"ready": "Vous pouvez vérifier {move}.",
 			"reviewNote": "Vérifiez {move} avant de dépenser pour des objets.",
