@@ -68,11 +68,13 @@ export const formDrafts: {
 		recoveryAlternates?: string[];
 	};
 	/** New move's input, kept when its screen is left and restored when it opens again for the same character and the same
-	 *  saved move to redraw (none for a new move). */
+	 *  saved move to redraw or copy (none for a new move). */
 	move?: {
 		projectId: string;
 		/** The saved move the form was opened to redraw, else ''. */
 		redraw: string;
+		copyOf?: string;
+		copyName?: string;
 		advancedOpen?: boolean;
 		savedCustomFrames?: number;
 		frameChoice?: number | null;

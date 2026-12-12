@@ -346,7 +346,11 @@
 						? t('moveSheet.redraw', {
 								move: displayMove(experience.creation.redraw, m?.rig.animations ?? [])
 							})
-						: t(CREATION_TITLES[creationFlow])}
+						: creationFlow === 'move' && ui.copyMove
+							? t('moveSheet.copyMotion')
+							: creationFlow === 'state' && ui.stateCaptureCopy
+								? t('stateCapture.copyPose')
+								: t(CREATION_TITLES[creationFlow])}
 				</h1>
 				<!-- A new character has no one to be for yet. -->
 				{#if creationFlow !== 'character'}<span class="creation-caption"

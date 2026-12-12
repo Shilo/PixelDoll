@@ -52,7 +52,7 @@
 	import type { DirectionName } from '../../lib/store/manifest.ts';
 	import { captureSubmitCredential } from '../../lib/pixellab/queue.ts';
 	import { standingRegistrationPlan, standingRegistrationSeed } from '../moveRegistration.ts';
-	import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
+	import { DEFAULT_MOVE, type RigAnimation } from '../../lib/rig/rig.ts';
 	import { cellImg } from '../../lib/compose/compose.ts';
 	import { flipH } from '../../lib/rig/mirror.ts';
 	import { lastPlaybackCell, playbackClips } from '../../lib/runtime/timeline.js';
@@ -68,6 +68,7 @@
 		savedReplacementSource
 	} from '../moveSource.ts';
 	import { clipNameId, sameClipName } from '../clipName.ts';
+	import { stateCaptureNameIssue } from '../moveActions.svelte.ts';
 	import { stateAttempts } from '../stateRecovery.ts';
 	import {
 		isGeneratedState,
@@ -128,7 +129,7 @@
 		withStateHandoff,
 		generationPurchase
 	} from '../state.svelte.ts';
-	import { displayMoveJob, plainReasonMessage } from '../model.ts';
+	import { displayMoveJob, moveLabel, plainReasonMessage } from '../model.ts';
 	import { displayMove } from '../displayMove.ts';
 	import { affectedMoveDirections, moveCandidateMatches } from '../replaceMove.ts';
 	import {
@@ -205,8 +206,11 @@
 	const suggestions = $derived(
 		promptSuggestions('move').filter(({ action }) => !action || options.includes(action))
 	);
+	const copyOf = untrack(() => ui.copyMove) || undefined;
 	const draft =
-		formDrafts.move?.projectId === projectId && formDrafts.move.redraw === redrawTarget
+		formDrafts.move?.projectId === projectId &&
+		formDrafts.move.redraw === redrawTarget &&
+		formDrafts.move.copyOf === copyOf
 			? formDrafts.move
 			: undefined;
 
@@ -314,11 +318,39 @@
 	let frameChoice = $state<number | null | undefined>(
 		draft?.frameChoice === undefined ? draft?.animation?.frameCount : draft.frameChoice
 	);
+	const copySource = $derived(m?.rig.animations.find(({ id }) => id === copyOf));
+	const initialCopy = untrack(() => copySource);
+	const reservedNames = $derived([
+		...pendingIds,
+		...Object.keys(store.moveReviews),
+		...stateAttempts(rec).map(({ id }) => id)
+	]);
+	function suggestedCopyName(source: string) {
+		const root =
+			(clipNameId(moveLabel(source, m?.rig.animations)) || source).slice(0, 48) + '-copy';
+		let id = root;
+		for (let suffix = 2; m && stateCaptureNameIssue(m, id, reservedNames); suffix++)
+			id = root + '-' + suffix;
+		return moveLabel(id);
+	}
+	const initialCopyName =
+		draft?.copyName ?? (copyOf ? untrack(() => suggestedCopyName(copyOf)) : '');
+	let copyName = $state(initialCopyName);
+	const copyId = $derived(clipNameId(copyName));
+	const copyNameIssue = $derived(copyOf && m && stateCaptureNameIssue(m, copyId, reservedNames));
 	let action = $state(
-		draft?.action ?? untrack(() => suggestions.find((entry) => entry.action)?.action) ?? ''
+		draft?.action ??
+			(copyOf ? '' : (untrack(() => suggestions.find((entry) => entry.action)?.action) ?? ''))
 	);
 	let replaceSelected = $state(draft?.replace ?? false);
-	let text = $state(draft?.text ?? untrack(() => templateText(action)));
+	let text = $state(
+		draft?.text ??
+			(initialCopy
+				? savedMotionPrompt(initialCopy) ||
+					initialCopy.source?.action_description ||
+					moveTemplatePrompt(initialCopy.id, initialCopy.moveLoop ?? initialCopy.loop)
+				: untrack(() => templateText(action)))
+	);
 	// A template opened on its customized prompt counts as picked, as if its pill had been pressed.
 	let templatePicked = $state(
 		draft?.templatePicked ??
@@ -344,7 +376,9 @@
 			? [...suggestions, { id: action, title: displayMove(action), prompt: text.trim(), action }]
 			: suggestions
 	);
-	let loopChoice = $state<boolean | undefined>(draft?.loop);
+	let loopChoice = $state<boolean | undefined>(
+		draft?.loop ?? initialCopy?.moveLoop ?? initialCopy?.loop
+	);
 	let frameReferences = $state<MoveFrameReferences<PickedReference>>(draft?.frameReferences ?? {});
 	let referenceDirection = $state<DirectionName>();
 	let frameTabWidths = $state<Partial<Record<DirectionName, number>>>({});
@@ -354,7 +388,7 @@
 	let confirm = $state.raw<{ kind: 'start' | 'loop'; accept: () => void }>();
 	let loopChange = 0;
 	let customStartAcknowledged = false;
-	const replacing = $derived(replaceSelected && have.has(action));
+	const replacing = $derived(!copyOf && replaceSelected && have.has(action));
 	const savedMove = $derived(m?.rig.animations.find((a) => a.id === action));
 	const looping = $derived(
 		loopChoice ??
@@ -382,11 +416,20 @@
 		return `move-${n}`;
 	};
 	const id = $derived(
-		((replaceSelected || templatePicked || text.trim() === moveTemplatePrompt(action, looping)) &&
-			action) ||
-			(text.trim() &&
-				(clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(0, 24) ||
-					freeMoveId()))
+		copyOf
+			? text.trim()
+				? copyId
+				: ''
+			: ((replaceSelected ||
+					templatePicked ||
+					text.trim() === moveTemplatePrompt(action, looping)) &&
+					action) ||
+					(text.trim() &&
+						(clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(
+							0,
+							24
+						) ||
+							freeMoveId()))
 	);
 	const availableDirs = $derived(
 		m?.rig.directions.filter((d) => !d.mirrorOf).map((d) => d.id) ?? []
@@ -410,7 +453,7 @@
 	);
 	const explicitFrame = $derived(sourceSelection && selectedSource !== DEFAULT_MOVE);
 	const savedSource = $derived(
-		m && replacing ? savedReplacementSource(m, action, targetDirs) : undefined
+		m && (copyOf || replacing) ? savedReplacementSource(m, copyOf || action, targetDirs) : undefined
 	);
 	const startFrom = $derived(
 		m
@@ -854,6 +897,8 @@
 	});
 	function motionIssueFor(option: MoveAnimationModel, motion: ReturnType<typeof motionFor>) {
 		const manifest = m;
+		if (copyOf && !copySource) return t('moveSheet.changedDuringEdit');
+		if (copyNameIssue) return t(copyNameIssue);
 		if (action && replaceSelected !== have.has(action)) return t('moveSheet.changedDuringEdit');
 		if (Object.hasOwn(store.moveReviews, id) && !regeneration)
 			return t('moveSheet.checkpoint.ready', { move: nice(id) });
@@ -1079,6 +1124,8 @@
 		formDrafts.move = keptDraft = {
 			projectId,
 			redraw: redrawTarget,
+			copyOf,
+			copyName: copyOf ? copyName : undefined,
 			advancedOpen,
 			savedCustomFrames,
 			frameChoice,
@@ -1113,8 +1160,9 @@
 			doc.id === projectId &&
 			experience.screen === 'studio' &&
 			!ui.sheet
-		)
-			openNewMove(redrawTarget, opened?.returnTo === 'clip' ? 'clip' : null);
+		) {
+			openNewMove(redrawTarget, opened?.returnTo === 'clip' ? 'clip' : null, copyOf);
+		}
 		toast(reason, { tone: 'warning', report: false });
 	}
 
@@ -1191,6 +1239,15 @@
 			}
 			const latest = await db.get<StoredProject>('projects', projectId);
 			if (doc.id !== projectId || !validate()) return;
+			if (copyOf && latest) {
+				if (!latest.manifest.rig.animations.some(({ id }) => id === copyOf))
+					return reopen(message('moveSheet.changedDuringEdit'));
+				const issue = stateCaptureNameIssue(latest.manifest, spec.id, [
+					...Object.keys(latest.moveReviews ?? {}),
+					...stateAttempts(latest).map(({ id }) => id)
+				]);
+				if (issue) return reopen(message(issue));
+			}
 			if (
 				!latest ||
 				!moveStartMatches(latest, spec, approvedDirs) ||
@@ -1275,18 +1332,16 @@
 			}
 		);
 	}
+	function savedMotionPrompt(clip: RigAnimation) {
+		return Object.values(clip.sources ?? {})
+			.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
+			.find((prompt) => prompt && prompt !== clip.id);
+	}
 	function chooseAction(next: string) {
 		templatePicked = !!next;
 		const replace = have.has(next);
-		const nextText = replace
-			? m?.rig.animations.find((clip) => clip.id === next)?.sources
-			: undefined;
-		const savedPrompt =
-			nextText &&
-			Object.values(nextText)
-				.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
-				.find((prompt) => prompt && prompt !== next);
 		const clip = m?.rig.animations.find((entry) => entry.id === next);
+		const savedPrompt = replace && clip ? savedMotionPrompt(clip) : undefined;
 		const prompt = savedPrompt || moveTemplatePrompt(next, clip?.moveLoop ?? clip?.loop);
 		if (action === next && replaceSelected === replace) {
 			// The same move keeps its Loop choice, so its text follows it.
@@ -1542,7 +1597,7 @@
 			id: 'motion',
 			label: t('creation.motion'),
 			value: id ? nice(id) : undefined,
-			changed: action !== initial.action || text !== initial.text
+			changed: copyName !== initialCopyName || action !== initial.action || text !== initial.text
 		},
 		{
 			id: 'start',
@@ -1571,6 +1626,8 @@
 	// What blocks the action, and the control pressing it moves focus to.
 	const blocker = $derived.by((): { text: string; field: () => HTMLElement | null } | undefined => {
 		if (!ok) return;
+		if (copyNameIssue)
+			return { text: t(copyNameIssue), field: () => document.getElementById('move-copy-name') };
 		const reserved = reservedMove(id, replacing);
 		if (reserved) return { text: displayError(reserved), field: description };
 		if (startIssue) return { text: startIssue, field: checkedSource };
@@ -1696,6 +1753,19 @@
 				else if (!waiting) go();
 			}}
 		>
+			{#if copyOf}
+				<label class="field">
+					<span class="label">{t('common.name')}</span>
+					<input
+						id="move-copy-name"
+						class="bu-input input"
+						bind:value={copyName}
+						maxlength="64"
+						aria-invalid={!!copyNameIssue}
+					/>
+				</label>
+				<p class="faint small">{t('moveSheet.copyMotionHint', { move: nice(copyOf) })}</p>
+			{/if}
 			<!-- A redraw keeps its saved move, so it offers no templates. -->
 			{#if !replacing}
 				<PromptSuggestions

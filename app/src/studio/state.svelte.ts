@@ -410,6 +410,8 @@ export const ui = $state({
 	itemGenerationChosen: [] as string[],
 	itemGenerationRefit: false,
 	stateCaptureMove: '',
+	stateCaptureCopy: false,
+	copyMove: '',
 	stateReview: '', // token of the State attempt the review sheet shows
 	appearance: null as {
 		target: import('./appearanceSource.ts').AppearanceTarget;
@@ -5313,13 +5315,15 @@ export function openImport(kind: ImportKind, files?: File[], group = ui.group) {
 }
 /** Opens New move for the open character, or the form that redraws its saved move `redraw`. From the move's View and edit
  *  window (`returnTo`), Back returns there. Every sheet closes for it. */
-export function openNewMove(redraw = '', returnTo: 'clip' | null = null) {
+export function openNewMove(redraw = '', returnTo: 'clip' | null = null, copyMove = '') {
+	ui.copyMove = copyMove;
 	ui.sheet = null;
 	openCreation('move', doc.id, returnTo, redraw);
 }
 /** Opens New state for the open character, starting from `move` (else its last choice, else Standing). From the move's View
  *  and edit window (`returnTo`), Back returns there. */
-export function openNewState(move = '', returnTo: 'clip' | null = null) {
+export function openNewState(move = '', returnTo: 'clip' | null = null, copy = false) {
+	ui.stateCaptureCopy = copy;
 	ui.stateCaptureMove = move;
 	ui.sheet = null;
 	openCreation('state', doc.id, returnTo);

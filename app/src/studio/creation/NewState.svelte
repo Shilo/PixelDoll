@@ -1,3 +1,11 @@
+<script module lang="ts">
+	import { formDrafts } from '../formDrafts.ts';
+	// A copy has a fixed source. Keep the ordinary New state draft intact.
+	type StateDraft = NonNullable<typeof formDrafts.state> & { pinned?: string; copyStem?: string };
+	let copyDraft: StateDraft | undefined;
+	const REDRAW_POSE = 'Redraw this pose, keeping the body, pose, framing and pixel art style.';
+</script>
+
 <script lang="ts">
 	// New state, a creation screen: Pose (source move or state, frame) and Change (name, keep the pose free, or edit it
 	// with PixelLab). The stage shows the chosen frame through the presentation override (experience.frozen), which the
@@ -41,7 +49,7 @@
 	} from '../moveActions.svelte.ts';
 	import ReferenceField from '../ReferenceField.svelte';
 	import { bodyClipThumbnail } from '../moveThumbnails.ts';
-	import { formDrafts } from '../formDrafts.ts';
+	import { clipNameId } from '../clipName.ts';
 	import {
 		activeStoredProject,
 		doc,
@@ -80,7 +88,18 @@
 	const projectId = doc.id;
 	const screen = untrack(() => experience.creation);
 	const referenceMax = { width: 512, height: 512 };
-	const saved = formDrafts.state?.projectId === projectId ? formDrafts.state : undefined;
+	const copy = untrack(() => ui.stateCaptureCopy);
+	const savedCopy =
+		copy &&
+		copyDraft?.projectId === projectId &&
+		copyDraft.source.clip === untrack(() => ui.stateCaptureMove)
+			? copyDraft
+			: undefined;
+	const saved = copy
+		? savedCopy
+		: formDrafts.state?.projectId === projectId
+			? formDrafts.state
+			: undefined;
 
 	const project = $derived(doc.id === projectId ? store.project : null);
 	const manifest = $derived(project?.manifest);
@@ -105,6 +124,7 @@
 		...stateAttempts({ stateGenerations: store.stateAttempts }).map(({ id }) => id)
 	]);
 	function initialSource(): StateSourceFrame {
+		if (copy) return savedCopy?.source ?? { clip: ui.stateCaptureMove, frame: 0 };
 		const sources = stateSourceClips(store.project?.manifest);
 		const has = (id: string) => sources.some((clip) => clip.id === id);
 		// A move's own New state starts from that move, over the saved input's source.
@@ -129,8 +149,19 @@
 	);
 	const clip = $derived(frozen.clip);
 	const frame = $derived(frozen.frame);
+	// Renaming the source in another tab must not rename the pending copy.
+	const copyStem =
+		savedCopy?.copyStem ??
+		(copy
+			? untrack(
+					() =>
+						(clipNameId(moveLabel(start.clip, manifest?.rig.animations))
+							.slice(0, 43)
+							.replace(/-$/, '') || 'state') + '-copy'
+				)
+			: undefined);
 	let customName = $state(saved?.name ?? '');
-	let editing = $state(saved?.editing ?? false);
+	let editing = $state(copy || !!saved?.editing);
 	let description = $state(saved?.description ?? '');
 	// The Riding idea stays pressed through edits, like a move template, until it is pressed again, another pose is
 	// picked or the instructions are cleared. The instructions stay editable and are sent as shown.
@@ -157,9 +188,9 @@
 	let referenceLoading = $state(false);
 
 	// Kept for this session: Back, Connect and every other way out leave the input as it is.
-	let draft: typeof formDrafts.state;
+	let draft: StateDraft;
 	$effect(() => {
-		formDrafts.state = draft = {
+		draft = {
 			projectId,
 			source: { clip, frame },
 			name: customName,
@@ -170,11 +201,20 @@
 			modelEdited,
 			reference
 		};
+		if (copy) {
+			draft.pinned = pinned ?? undefined;
+			draft.copyStem = copyStem;
+			copyDraft = draft;
+		} else formDrafts.state = draft;
 	});
 
 	// The free copy compares against the version seen when this source was chosen.
 	let pinned = $state(
-		untrack(() => store.project && stateCaptureSource(store.project.manifest, start.clip)?.version)
+		savedCopy
+			? savedCopy.pinned
+			: untrack(
+					() => store.project && stateCaptureSource(store.project.manifest, start.clip)?.version
+				)
 	);
 	let stale = $state(false);
 	let busy = $state<'common.loading' | 'stateGeneration.generating' | 'stateCapture.saving' | null>(
@@ -206,6 +246,7 @@
 	const flashReference = $derived(model === 'pro-flash' && !!reference);
 	// Mounted riding needs the same id in every language. Other ideas name the pose while their prompt is active.
 	const poseName = $derived.by(() => {
+		if (copy) return copyStem;
 		if (!editing || flashReference) return;
 		if (ridingIdea) return RIDING_STATE;
 		const idea = promptSuggestions('state.pose').find(
@@ -242,7 +283,10 @@
 			?.binding;
 	});
 	const sourceReady = $derived(!!views && !changed);
-	const editReady = $derived(!!(description.trim() || (model !== 'pixen' && reference)));
+	const instructions = $derived(
+		copy && !description.trim() && !reference ? REDRAW_POSE : description
+	);
+	const editReady = $derived(!!(instructions.trim() || (model !== 'pixen' && reference)));
 	const quote = $derived(
 		quoted &&
 			editing &&
@@ -266,7 +310,8 @@
 	// What blocks the action, and the control pressing it moves focus to.
 	const blocker = $derived.by((): { text: string; field: () => HTMLElement | null } | undefined => {
 		const byId = (suffix: string) => () => document.getElementById(`${formId}-${suffix}`);
-		if (changed) return { text: t('creation.blockers.reloadSource'), field: byId('reload') };
+		if (changed && (!copy || capture))
+			return { text: t('creation.blockers.reloadSource'), field: byId('reload') };
 		if (!views) return { text: t('creation.blockers.frame'), field: checkedFrame };
 		if (nameIssue) return { text: t('creation.blockers.name'), field: byId('name') };
 		if (captureBlock) return { text: displayError(captureBlock), field: () => null };
@@ -310,6 +355,7 @@
 			quoted = null;
 			const latest = stateCaptureSource(current, clip);
 			if (!latest) {
+				if (copy) return;
 				const fallback = stateSourceClips(current);
 				const next = fallback.find(({ id }) => id === DEFAULT_MOVE) ?? fallback[0];
 				if (next) chooseClip(next.id, true);
@@ -344,6 +390,7 @@
 	}
 	// The input is used up: the next New state starts fresh.
 	function finish() {
+		if (copyDraft === draft) copyDraft = undefined;
 		if (formDrafts.state === draft) delete formDrafts.state;
 		if (experience.creation === screen) closeCreation();
 	}
@@ -407,7 +454,7 @@
 		priceFailure = '';
 		priceCause = undefined;
 		try {
-			const input = stateModelInput(draft.model, draft.description, draft.reference);
+			const input = stateModelInput(draft.model, instructions, draft.reference);
 			const prepared = await prepareState(
 				projectId,
 				draft.source,
@@ -460,7 +507,7 @@
 		void quoteStateModels(
 			projectId,
 			{ clip, frame },
-			description,
+			instructions,
 			reference,
 			stateModels,
 			draft.riding
@@ -585,7 +632,7 @@
 <CreationPanel
 	oninspect={() => void panel?.jump('pose', checkedFrame())}
 	importShortcut={() =>
-		isDemo()
+		copy || isDemo()
 			? undefined
 			: {
 					label: t('moveImport.importStates'),
@@ -601,23 +648,28 @@
 
 {#snippet section(sectionId: string)}
 	{#if sectionId === 'pose'}
-		<SourceFrames
-			id={formId}
-			label={t('stateCapture.source')}
-			tiles={sourceTiles.map((option) => ({
-				key: option.key,
-				label: clipName(option.key),
-				art: project && bodyClipThumbnail(project, option.key, frozen.direction)
-			}))}
-			selected={clip}
-			frames={total}
-			{frame}
-			{frameImage}
-			disabled={!!busy}
-			onsource={chooseClip}
-			onframe={chooseFrame}
-		/>
-		{#if changed}
+		{#if copy}
+			<div class="field">
+				<span class="label">{t('stateCapture.source')}</span><span>{clipName(clip)}</span>
+			</div>
+		{:else}<SourceFrames
+				id={formId}
+				label={t('stateCapture.source')}
+				tiles={sourceTiles.map((option) => ({
+					key: option.key,
+					label: clipName(option.key),
+					art: project && bodyClipThumbnail(project, option.key, frozen.direction)
+				}))}
+				selected={clip}
+				frames={total}
+				{frame}
+				{frameImage}
+				disabled={!!busy}
+				onsource={chooseClip}
+				onframe={chooseFrame}
+			/>
+		{/if}
+		{#if changed && (!copy || capture)}
 			<div class="bu-notice source-changed" data-size="compact" data-tone="warning" role="status">
 				<p>{t('stateCapture.concurrentEdit')}</p>
 				<button
@@ -635,35 +687,36 @@
 			</p>
 		{/if}
 	{:else}
-		<div class="change-tiles" role="radiogroup" aria-label={t('creation.change')}>
-			{#each [false, true] as edit (edit)}
-				{@const label = t(edit ? 'stateCapture.changePose' : 'creation.keepPose')}
-				<button
-					class="bu-tile change-tile"
-					type="button"
-					role="radio"
-					aria-checked={editing === edit}
-					tabindex={editing === edit ? 0 : -1}
-					aria-disabled={!!busy}
-					aria-label={label}
-					aria-describedby="{formId}-change-{edit ? 'paid' : 'free'}"
-					data-trail="newState.change"
-					onclick={() => {
-						if (!busy) editing = edit;
-					}}
-					><span class="bu-tile-art"
-						>{#if edit}<WandSparkles size={24} />{:else}<Copy size={24} />{/if}</span
-					><span class="bu-tile-label">{label}</span><span
-						class="bu-tile-note"
-						id="{formId}-change-{edit ? 'paid' : 'free'}"
-						>{t(edit ? 'creation.paid' : 'creation.free')}</span
-					></button
-				>
-			{/each}
-		</div>
+		{#if !copy}<div class="change-tiles" role="radiogroup" aria-label={t('creation.change')}>
+				{#each [false, true] as edit (edit)}
+					{@const label = t(edit ? 'stateCapture.changePose' : 'creation.keepPose')}
+					<button
+						class="bu-tile change-tile"
+						type="button"
+						role="radio"
+						aria-checked={editing === edit}
+						tabindex={editing === edit ? 0 : -1}
+						aria-disabled={!!busy}
+						aria-label={label}
+						aria-describedby="{formId}-change-{edit ? 'paid' : 'free'}"
+						data-trail="newState.change"
+						onclick={() => {
+							if (!busy) editing = edit;
+						}}
+						><span class="bu-tile-art"
+							>{#if edit}<WandSparkles size={24} />{:else}<Copy size={24} />{/if}</span
+						><span class="bu-tile-label">{label}</span><span
+							class="bu-tile-note"
+							id="{formId}-change-{edit ? 'paid' : 'free'}"
+							>{t(edit ? 'creation.paid' : 'creation.free')}</span
+						></button
+					>
+				{/each}
+			</div>
+		{/if}
 		{#if !editing}<p class="muted small">{t('stateCapture.noCredits')}</p>{/if}
 		{#if editing}
-			<p class="muted small">{t('stateCapture.changeHint')}</p>
+			<p class="muted small">{t(copy ? 'stateCapture.copyPoseHint' : 'stateCapture.changeHint')}</p>
 			{#if !flashReference}
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
@@ -747,6 +800,9 @@
 						id={`${formId}-model`}
 						value={model}
 						prices={modelPrices}
+						unavailable={copy && reference
+							? { pixen: t('stateGeneration.pixenReference') }
+							: undefined}
 						onopen={() => (listOpen = true)}
 						onclose={() => (listOpen = false)}
 						onpick={(next) => {
