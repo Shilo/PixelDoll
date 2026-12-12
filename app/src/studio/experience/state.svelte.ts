@@ -33,6 +33,8 @@ export interface UnbornSubject {
  *  ui.playing), which it never writes. */
 export interface FrozenFrame {
 	clip: string;
+	/** A redraw can start from saved body views that are not cells in any clip. */
+	original?: ReadonlyMap<DirectionName, Img>;
 	/** Index into the clip's frames. */
 	frame: number;
 	direction: DirectionName;
@@ -50,6 +52,8 @@ export const experience = $state({
 		returnTo: 'clip' | 'studio' | null;
 		mode: WorldMode;
 		redraw?: string;
+		/** Focus the panel choice shown on the stage, when the editable panel is mounted. */
+		inspect?: () => void;
 	} | null,
 	/** New character's subject, drawn on Characters' stage while the screen is open. */
 	unborn: null as UnbornSubject | null,

@@ -7,6 +7,7 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { formatNumber, getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
+	import ChoiceStrip from './ChoiceStrip.svelte';
 	import CreationPanel from './CreationPanel.svelte';
 	import PaidAction from './PaidAction.svelte';
 	import type { CreationSection } from './creationPanel.ts';
@@ -130,7 +131,7 @@
 	if (parked) formDrafts.character = undefined;
 	let d = $state<CharacterDraft>(parked ?? structuredClone(defaults));
 	const creating = $derived(creates.find((run) => run.id === createPresentation.id));
-	let sectionInView = $state('');
+
 	let closed = false;
 	let submitted = false;
 	onDestroy(() => {
@@ -402,7 +403,7 @@
 			? show('advanced', () =>
 					document.querySelector<HTMLElement>(`#${CSS.escape(formId)}-facings button`)
 				)
-			: show('game', () => checked(target));
+			: show(target === 'directions' ? 'describe' : 'game', () => checked(target));
 	/** A choice group's checked control, else its first: where a recap value or a blocker moves focus. */
 	function checked(group: string) {
 		const scope = `#${CSS.escape(formId)}-${group}`;
@@ -451,7 +452,7 @@
 		experience.unborn = {
 			body,
 			frame: (spec ? spec.frame : frame) || autoFrame(body),
-			frameGuide: !spec && (sectionInView === 'game' || sectionInView === 'advanced'),
+			frameGuide: !spec,
 			facings,
 			...(view === 'side' &&
 			sideFacingAvailable(
@@ -544,15 +545,12 @@
 		)
 	);
 	const sections = $derived<CreationSection[]>([
-		{ id: 'describe', label: t('creation.describe') },
+		{ id: 'describe', label: t('creation.describe'), changed: presetOf(d) !== presetOf(defaults) },
 		{
 			id: 'game',
 			label: t('creation.gameView'),
 			changed:
-				d.view !== defaults.view ||
-				d.body !== defaults.body ||
-				presetOf(d) !== presetOf(defaults) ||
-				(d.sideFacingAngle ?? 0) !== 0
+				d.view !== defaults.view || d.body !== defaults.body || (d.sideFacingAngle ?? 0) !== 0
 		},
 		{
 			id: 'body',
@@ -719,7 +717,7 @@
 {:else}
 	<CreationPanel
 		bind:this={panel}
-		bind:current={sectionInView}
+		oninspect={() => void showChoice('directions')}
 		{sections}
 		{section}
 		footer={receipt}
@@ -730,6 +728,47 @@
 
 {#snippet section(sectionId: string)}
 	{#if sectionId === 'describe'}
+		<div class="field" hidden={focusing}>
+			<Help title={t('common.directions')} text={t('create.form.directionsHelp')} />
+			<ChoiceStrip
+				id="{formId}-directions"
+				count={PRESETS.length}
+				label={t('create.form.directionPresets')}
+				selected={preset ?? ''}
+			>
+				{#each PRESETS as option, index (option.id)}
+					{@const on = preset === option.id}
+					<button
+						class="bu-tile choice-tile direction-tile"
+						type="button"
+						role="radio"
+						aria-checked={on}
+						tabindex={on || (!preset && !index) ? 0 : -1}
+						data-trail="newCharacter.directions"
+						onclick={() => {
+							setPreset(d, option.id);
+							promoted = undefined;
+						}}
+						><span class="bu-tile-art" aria-hidden="true"
+							><svg class="diagram" viewBox="0 0 64 40"
+								><ellipse
+									cx="32"
+									cy="22"
+									rx="24"
+									ry="13"
+									class="orbit"
+								/>{#each presetMarks(option.selected, option.mirrors) as mark (mark.dir)}<circle
+										cx={mark.x}
+										cy={mark.y}
+										r={mark.kind === 'drawn' ? 3.2 : mark.kind === 'mirrored' ? 2.6 : 1.2}
+										class={mark.kind}
+									/>{/each}</svg
+							></span
+						><span class="bu-tile-label">{t(PRESET_TEXT[option.id])}</span></button
+					>
+				{/each}
+			</ChoiceStrip>
+		</div>
 		<TierNotice
 			{minimumTier}
 			recommendedTier={GENERATION_RECOMMENDATION.tier}
@@ -799,7 +838,7 @@
 				<ReferenceField
 					bind:value={d.reference}
 					bind:loading={referenceLoading}
-					sideBySide
+					sideBySide="compact"
 					label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
 					hint={t(characterReference[modelId].hint)}
 					max={{ width: referenceMax, height: referenceMax }}
@@ -819,47 +858,6 @@
 			>
 		</div>
 	{:else if sectionId === 'game'}
-		<div class="field">
-			<Help title={t('common.directions')} text={t('create.form.directionsHelp')} />
-			<div
-				id="{formId}-directions"
-				class="tiles direction-tiles"
-				role="radiogroup"
-				aria-label={t('create.form.directionPresets')}
-			>
-				{#each PRESETS as option, index (option.id)}
-					{@const on = preset === option.id}
-					<button
-						class="bu-tile choice-tile"
-						type="button"
-						role="radio"
-						aria-checked={on}
-						tabindex={on || (!preset && !index) ? 0 : -1}
-						data-trail="newCharacter.directions"
-						onclick={() => {
-							setPreset(d, option.id);
-							promoted = undefined;
-						}}
-						><span class="bu-tile-art" aria-hidden="true"
-							><svg class="diagram" viewBox="0 0 64 40"
-								><ellipse
-									cx="32"
-									cy="22"
-									rx="24"
-									ry="13"
-									class="orbit"
-								/>{#each presetMarks(option.selected, option.mirrors) as mark (mark.dir)}<circle
-										cx={mark.x}
-										cy={mark.y}
-										r={mark.kind === 'drawn' ? 3.2 : mark.kind === 'mirrored' ? 2.6 : 1.2}
-										class={mark.kind}
-									/>{/each}</svg
-							></span
-						><span class="bu-tile-label">{t(PRESET_TEXT[option.id])}</span></button
-					>
-				{/each}
-			</div>
-		</div>
 		{#if sideFacing}
 			{@const group = `${formId}-facing-angle`}
 			<div class="field">
@@ -1475,6 +1473,7 @@
 			align-items: start;
 		}
 	}
+	.field[hidden],
 	.describe-more[hidden] {
 		display: none;
 	}
@@ -1494,7 +1493,16 @@
 		padding: 4px;
 		margin: -4px;
 	}
-	.direction-tiles,
+	.direction-tile .diagram {
+		max-width: 100%;
+	}
+	.direction-tile .bu-tile-art {
+		min-width: 0;
+		width: 100%;
+	}
+	.direction-tile {
+		padding-inline: 2px;
+	}
 	.size-tiles {
 		grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
 	}

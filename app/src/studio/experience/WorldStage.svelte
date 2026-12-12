@@ -49,6 +49,7 @@
 	import type { DirectionName, Item, Project } from '../../lib/store/manifest.ts';
 	import {
 		bakedFrame,
+		rigFrame,
 		composeCell,
 		settleHands,
 		unionFrame,
@@ -164,9 +165,9 @@
 		onmode: (mode: WorldMode) => void;
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
-	// A state records only the body. An item preview clears the slot it will fill.
+	// Moves and states start from the body alone. An item preview clears the slot it will fill.
 	const previewItems = $derived(
-		experience.creation?.flow === 'state'
+		experience.creation?.flow === 'state' || experience.creation?.flow === 'move'
 			? {}
 			: emptySlot
 				? { ...view.items, [emptySlot]: null }
@@ -489,6 +490,7 @@
 	// Facings that can stand beside the selected one: they play the same move the same way (all animated, or all
 	// still), so the lineup never shows a stand-in. A selected facing that itself falls back stands alone.
 	const lineupDirections = $derived.by(() => {
+		if (experience.frozen?.original) return sourceDirections;
 		const a = availability;
 		if (!a) return [];
 		const selected = resolvePreview(a, { clip: shownClip, direction: shownDirection });
@@ -1241,12 +1243,31 @@
 			disposed = false;
 		const restored = () => paint.invalidate();
 		canvas.addEventListener('contextrestored', restored);
+		// Saved start images are rig cells, with no baked equipment padding.
+		const originalFrame = (
+			a: NonNullable<typeof availability>,
+			direction: DirectionName
+		): ReturnType<typeof renderPresentation> | undefined => {
+			const views = experience.frozen?.original;
+			if (!views) return;
+			return {
+				image: views.get(direction) ?? null,
+				frame: rigFrame(a.project.manifest.rig),
+				hiddenItems: [],
+				stowHidden: [],
+				loadingItems: [],
+				loading: null,
+				issue: null,
+				issueKey: null
+			};
+		};
 		// One cached canvas per companion facing; recomposed only when its frame, outfit or project changes.
 		const companions = new Map<
 			DirectionName,
 			{
 				key: string;
 				availability: unknown;
+				original?: ReadonlyMap<DirectionName, Img>;
 				canvas: HTMLCanvasElement | null;
 				result: ReturnType<typeof renderPresentation>;
 				presentation: Presentation;
@@ -1261,8 +1282,15 @@
 				cell = p.kind === 'animation' ? playing : p.cell,
 				key = JSON.stringify([p.kind, p.clip, cell, previewItems, doc.rev, stowShown]);
 			const cached = companions.get(direction);
-			if (cached?.key === key && cached.availability === a) return cached;
-			const result = renderPresentation(a, previewItems, p, cell, undefined, undefined, stowShown),
+			if (
+				cached?.key === key &&
+				cached.availability === a &&
+				cached.original === experience.frozen?.original
+			)
+				return cached;
+			const result =
+					originalFrame(a, direction) ??
+					renderPresentation(a, previewItems, p, cell, undefined, undefined, stowShown),
 				image = result.image;
 			let canvas = cached?.canvas ?? null;
 			if (image) {
@@ -1277,6 +1305,7 @@
 			const entry = {
 				key,
 				availability: a,
+				original: experience.frozen?.original,
 				canvas: image ? canvas : null,
 				result,
 				presentation: p
@@ -1343,6 +1372,7 @@
 			}
 			return { mounted, source: legs ? mountCanvas(legs.image) : source, legs };
 		};
+		let paintedOriginal: ReadonlyMap<DirectionName, Img> | undefined;
 		let paintedFitting: typeof fitting;
 		let paintedProject: Project | undefined;
 		const drawActor = (
@@ -1806,6 +1836,7 @@
 					p.kind,
 					p.clip,
 					p.direction,
+					experience.frozen?.original && shownDirection,
 					cell,
 					shownItems,
 					doc.rev,
@@ -1813,10 +1844,18 @@
 					fitting?.direction,
 					lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
 				]);
-				if (lastProject !== a || nextKey !== renderKey || fitting !== paintedFitting) {
+				if (
+					lastProject !== a ||
+					nextKey !== renderKey ||
+					fitting !== paintedFitting ||
+					experience.frozen?.original !== paintedOriginal
+				) {
+					paintedOriginal = experience.frozen?.original;
 					paintedFitting = fitting;
 					paintedProject = undefined;
-					imageCache = renderPresentation(a, shownItems, p, cell, undefined, lower, stowShown);
+					imageCache =
+						originalFrame(a, shownDirection) ??
+						renderPresentation(a, shownItems, p, cell, undefined, lower, stowShown);
 					if (fittingPose) {
 						const { project, candidate } = withCandidate(a.project, fittingPose);
 						const items = candidate
@@ -1911,7 +1950,7 @@
 				}
 				// Live play names hidden items in its own toast instead.
 				const notes =
-					p.notice && !(live && p.notice.kind === 'hidden-items')
+					!paintedOriginal && p.notice && !(live && p.notice.kind === 'hidden-items')
 						? [displayPresentationNotice(p.notice, view.project?.manifest.rig.animations)]
 						: [];
 				host.dataset.walkCell = live && loco?.moving && play.clock ? String(play.clock.cell) : '';

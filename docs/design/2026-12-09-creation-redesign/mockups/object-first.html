@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PixelDoll · Object-first studies</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;color:var(--foreground,#eee);font:14px var(--font-sans,system-ui);color-scheme:dark}
+nav {display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px;align-items:center}
+button {font:inherit;cursor:pointer;color:inherit;background:transparent;border:none;padding:8px}
+nav button {border-bottom:2px solid transparent;color:var(--muted-foreground,#888)}
+nav [aria-pressed=true] {color:var(--foreground,#bbb);border-color:currentColor}
+main {--gold:#c9a66b;color:#f2eee6;display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,33%,480px);grid-template-rows:44px 1fr;gap:8px 16px;position:relative;isolation:isolate;background:#17191e;border-radius:var(--radius,12px);padding:16px;height:570px;overflow:hidden;font:14px 'Segoe UI',sans-serif}
+.world {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+main:before {content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent 30%,#17191eec 70%)}
+header {grid-column:1/-1;font:21px Georgia;align-self:center}
+article {display:grid;grid-template-rows:1fr auto;justify-items:center;min-height:0}
+.hero {align-self:end;position:relative;width:min(100%,350px);aspect-ratio:1}
+.hero canvas {position:absolute;inset:0;width:100%;image-rendering:pixelated}
+.hero.guide {outline:1px dashed #b8b5ad}
+.hero:after {position:absolute;left:29%;bottom:-4%;width:42%;height:9%;border-radius:50%;border:1px solid var(--gold);content:'';z-index:-1}
+aside {display:flex;flex-direction:column;min-height:0;gap:14px}
+.index {display:flex;justify-content:space-between;color:#ccc;gap:5px;font-size:13px}
+.index span {padding:10px 0}
+.index span:first-child {color:var(--gold);border-bottom:2px solid}
+.choices {display:flex;gap:4px;overflow:auto;flex:none}
+.choices button {min-width:0;overflow-wrap:anywhere}
+.choices canvas {max-width:100%}
+.index {overflow:auto;flex:none}
+.index span {white-space:nowrap}
+.live .hero {width:200px;align-self:center}
+.phone.live .hero {width:102px}
+.live .world {object-position:bottom}
+.live article {background:linear-gradient(0deg,#0005,transparent)}
+.subject-pin {position:absolute;inset:17% 37% 58%;border:1px dashed var(--gold)}
+[hidden] {display:none}
+.choices.mini button {min-width:28px;font-size:12px}
+.choices.mini canvas {width:30px}
+.choices button, .input {border:1px solid #ffffff40;background:#202329cc;flex:1;border-radius:8px}
+.choices button {padding:8px 1px;font-size:12px}
+.choices [aria-pressed=true] {color:var(--gold);border-color:currentColor;background:#c9a66b1c}
+.choices canvas {display:block;width:48px;margin:0 auto 5px;image-rendering:pixelated}
+.input {padding:12px;height:72px;flex:none}
+section {overflow:auto;display:flex;flex-direction:column;gap:12px;flex:1}
+small {color:#c7c4bd;font-size:13px;line-height:1.5}
+footer {display:grid;gap:10px}
+footer b {padding:13px;text-align:center;border-radius:8px;background:var(--gold);color:#111317}
+article button {border-radius:10px;background:#202329ed;padding:12px 16px;margin-top:24px;color:var(--gold)}
+p {color:var(--muted-foreground,#888);font-size:13px;margin:8px 0}
+main.phone {height:710px;width:min(390px,100%);margin:auto;grid-template-columns:100%;grid-template-rows:32px 205px 1fr;gap:10px}
+.phone .hero {width:142px}
+.phone article button {margin-top:12px}
+.phone aside {background:#202329;margin:0 -16px -16px;padding:12px 16px 16px;border-radius:16px 16px 0 0}
+.phone:before {background:linear-gradient(transparent,#17191e 65%)}
+</style>
+<nav aria-label="Study"></nav>
+<main>
+<img class="world" alt="" src="../../../../app/public/worlds/obsidian-stage.png">
+<header></header><article><div class="hero"><canvas></canvas><span class="subject-pin" hidden></span></div><button id="subject"></button></article>
+<aside><div class="index"></div><section></section><footer></footer></aside>
+</main>
+<p>Choose a view, then try the first row. Study only. Prices are illustrative and no action spends credits.</p>
+<div hidden>
+<img alt="" src="../../../../app/public/fixtures/s2/layers/body/base/main/walk.png">
+<img alt="" src="../../../../app/public/fixtures/s2/layers/torso_inner/vest_leather/main/walk.png">
+<img alt="" src="../../../../app/public/fixtures/s2/layers/hair/hair_brown/main/walk.png">
+<img alt="" src="../../../../app/public/fixtures/s2/layers/head/helmet_steel/main/walk.png">
+<img alt="" src="../../../../app/public/fixtures/s2/layers/back/cape_red/main/walk.png">
+</div>
+<script>
+const $=q=>document.querySelector(q), layers=[...document.querySelectorAll('[hidden] img')];
+const views=['Character','Item','Move','State','Characters','Preview','Top-down','Side-scroller'];
+const modes=[
+ ['Describe|Game view|Body|Advanced','Directions','8-way|4-way|Diagonal|Side|Unique 8','Details','A freckled elf with a kind face','Reference (optional) · Name','Create character · ~2 gens'],
+ ['Slot|Describe|Color|Advanced','Slot','Head|Hair|Body|Back','What is it?','Dark green hood','Standing first. Add moves after review.','Make item · ~10 gens'],
+ ['Motion|Start from|Timing|Advanced','Motion','Idle|Run|Jump|Cast','Describe the motion','breathing idle','Start from','Generate Idle · ~12 gens'],
+ ['Pose|Change','Source','Standing|Walk','Frame','','State name','Create state'],
+ ['','Your characters','Adventurer|Scout','Adventurer','64 × 64 px · 4 directions','2 moves · 6 items','Customize Adventurer'],
+ ['Wardrobe|Colors|Outfits|Moves|States','Equipped','Helmet|Hair|Vest|Cape','Head','Steel helmet','Hair','']
+];
+let view=0, pick=0, frame=3, start=0, edit=false, worn=[true,true,true,true], phone=innerWidth<620;
+function sprite(el,ids,f=0,side=false) {
+ el.width=el.height=64;const g=el.getContext('2d');
+ for(const i of ids) if(layers[i].naturalWidth) g.drawImage(layers[i],64*f,side?64:0,64,64,0,0,64,64);
+ if(view===0){g.globalCompositeOperation='source-in';g.fillStyle='#b8b5ad';g.fillRect(0,0,64,64)}
+}
+function render(){
+ const [idx,label,list,title,example,hint,action]=modes[Math.min(5,view)],opts=list.split('|'), name=opts[pick];
+ const on=b=>' aria-pressed="'+b+'"';
+ $('nav').innerHTML=views.map((v,i)=>'<button'+on(i===view)+'>'+v+'</button>').join('')+'<button'+on(phone)+'>Phone</button>';
+ $('main').classList.toggle('phone',phone);
+ $('header').textContent=view<4?'New '+views[view].toLowerCase():view===4?'PixelDoll':'Adventurer · '+views[view];
+ $('.hero').classList.toggle('guide',view===0);
+ $('main').classList.toggle('live',view>=6);
+ $('.subject-pin').hidden=view!==1;
+ $('.subject-pin').style.inset=['16% 35% 56%','18% 36% 57%','39% 33% 36%','32% 30% 23%'][pick];
+ let ids=[0,4,1,2,3];
+ if(view===0||view===2||view===3) ids=[0];
+ if(view===1) ids=ids.filter(i=>i!==[3,2,1,4][pick]);
+ if(view===4&&pick) ids=[0,1,2];
+ if(view>=5) ids=ids.filter(i=>!i||worn[[3,2,1,4].indexOf(i)]);
+ sprite($('.hero canvas'),ids,view===3&&pick?frame:view===2&&start?7:view>=6?3:0,view===7||view===0&&pick===3);
+ $('#subject').textContent=[name+' · 64 px',name,start?'Walk · 8 / 8':'Standing',pick?'Walk · '+(frame+1)+' / 8':'Standing',name,'Standing · S E N W','Move · W A S D','Walk · ← →   Jump · Space'][view];
+ $('.index').innerHTML=idx?idx.split('|').map(x=>'<span>'+x+'</span>').join(''):'';
+ $('section').innerHTML='<strong>'+label+'</strong><div class="choices">'+opts.map((x,i)=>'<button'+on(view>=5?worn[i]:i===pick)+'><canvas></canvas>'+x+'</button>').join('')+'</div>'+(view===3 ?
+ (pick?'<strong>Frame</strong><div class="choices mini">'+Array.from({length:8},(_,i)=>'<button data-frame="'+i+'"'+on(frame===i)+'><canvas></canvas>'+(i+1)+'</button>').join('')+'</div>':'')+
+ '<div class="choices"><button data-edit="0"'+on(!edit)+'>Keep this pose</button><button data-edit="1"'+on(edit)+'>Edit this pose</button></div><small>'+(edit?'Describe the change':'State name')+'</small><div class="input">'+(edit?'Arms crossed':pick?'Walk pose':'Standing pose')+'</div>':
+ '<strong>'+(view===4?name:view>=5?'Outfit':title)+'</strong><div class="input">'+(view===1?['Dark green hood','Braided ponytail','Embroidered vest','Traveling cloak'][pick]:view===2?['breathing idle','running','jumping','casting a spell'][pick]:view>=5?opts.filter((_,i)=>worn[i]).join(' · ')||'Base body':example)+'</div><small>'+(view>=5?['Inspect the outfit in each facing.','Test movement from above.','Check the silhouette in profile.'][view-5]:hint)+'</small>'+(view===2?'<div class="choices"><button data-start="0"'+on(!start)+'>Standing</button><button data-start="1"'+on(start)+'>Walk</button></div>':''));
+ document.querySelectorAll('.choices canvas').forEach((c,i)=>{
+ if(c.parentElement.hasAttribute('data-frame')){sprite(c,[0],+c.parentElement.dataset.frame);return}
+ if(view===0){c.width=c.height=54;const g=c.getContext('2d');for(let n=0;n<8;n++){g.beginPath();g.fillStyle=([255,85,170,17,255][i]&(1<<n))?'#c9a66b':'#666';g.arc(27+22*Math.cos(n*Math.PI/4),27+15*Math.sin(n*Math.PI/4),3,0,7);g.fill()}}
+ else if(view===2)c.remove();
+ else sprite(c,view===3?[0]:view===4?i?[0,1,2]:[0,1,2,3,4]:[[3],[2],[1],[4]][i],view===3&&i?frame:0);
+ });
+ $('footer').innerHTML=action?'<small>'+[name+' · '+(pick===3?'Side':'Low top-down')+' · 64 px',name+' · Any color',(start?'From Walk, frame 8':'From Standing')+' · 8 frames · '+(pick>1?'Plays once':'Loops'), (pick?'Walk, frame '+(frame+1):'Standing')+(edit?' · Paid · Body only':' · Free · Body only'),''][view]+'</small><b>'+(view===3&&edit?'Generate state · ~5 gens':action).replace('Idle',name).replace('Adventurer',name)+'</b>':'';
+}
+$('nav').onclick=e=>{const i=[...$('nav').children].indexOf(e.target);if(i<0)return;if(i===8)phone=!phone;else{view=i;pick=view===3?1:0}render()};
+$('section').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+if('frame' in b.dataset)frame=+b.dataset.frame;
+else if('edit' in b.dataset)edit=!!+b.dataset.edit;
+else if('start' in b.dataset)start=+b.dataset.start;
+else {pick=[...b.parentElement.children].indexOf(b);if(view>=5)worn[pick]=!worn[pick]}
+const previous=[...$('section').querySelectorAll('button')].indexOf(b),top=$('section').scrollTop;
+render();$('section').scrollTop=top;$('section').querySelectorAll('button')[previous]?.focus({preventScroll:true});};
+
+$('#subject').onclick=()=>($(view===2?'[data-start][aria-pressed=true]':'.choices button[aria-pressed=true]')??$('.choices button')).focus();
+layers.forEach(i=>i.onload=render);render();
+</script></html>

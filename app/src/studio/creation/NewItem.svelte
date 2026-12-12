@@ -1,5 +1,5 @@
 <script lang="ts">
-	// New item, a creation screen: Describe, Slot, Color and Advanced (fit method, model, name, Import items). The stage
+	// New item, a creation screen: Slot, Describe, Color and Advanced (fit method, model, name, Import items). The stage
 	// stands on the standing pose (items are drawn standing first) through the presentation override, with corner brackets
 	// on the chosen slot. The input stays in formDrafts.item when the screen is left (Back, Escape, browser Back, Connect) and
 	// comes back when it opens again from the same place for the same character. Making it returns to the Wardrobe, where
@@ -15,6 +15,7 @@
 	import PromptSuggestions from '../PromptSuggestions.svelte';
 	import ReferenceField from '../ReferenceField.svelte';
 	import TierNotice from '../TierNotice.svelte';
+	import ChoiceStrip from './ChoiceStrip.svelte';
 	import PoseIssues from '../PoseIssues.svelte';
 	import ModelPicker from '../ModelPicker.svelte';
 	import SurfaceChevron from '../SurfaceChevron.svelte';
@@ -465,13 +466,13 @@
 	}
 
 	const sections = $derived<CreationSection[]>([
-		{ id: 'describe', label: t('creation.describe') },
 		{
 			id: 'slot',
 			label: t('creation.slot'),
 			value: slotName(slot),
 			changed: group !== opened.group
 		},
+		{ id: 'describe', label: t('creation.describe') },
 		{
 			id: 'color',
 			label: t('creation.color'),
@@ -503,7 +504,14 @@
 {#if isDemo()}
 	<CreationPanel sections={[]} {section} gate={demoGate} />
 {:else}
-	<CreationPanel bind:this={panel} {sections} {section} footer={receipt} {compact} />
+	<CreationPanel
+		oninspect={() => void panel?.jump('slot', checkedSlot())}
+		bind:this={panel}
+		{sections}
+		{section}
+		footer={receipt}
+		{compact}
+	/>
 {/if}
 
 {#snippet demoGate()}
@@ -537,7 +545,6 @@
 		{#if replacing}<p class="small bu-muted">
 				{t('newItem.replaces', { name: replacing.name })}
 			</p>{/if}
-		<p class="muted small">{t('newItem.standingFirst')}</p>
 		<div class="field">
 			<label class="label" for="{formId}-prompt">{t('newItem.what')}</label>
 			<PromptField
@@ -548,7 +555,7 @@
 				activity={{ scope: enhanceScope, label: 'Enhance item prompt' }}
 				maxOutput={ITEM_PROMPT_MAX}
 				enhanceDisabled={busy}
-				rows={3}
+				rows={2}
 				onkeydown={(event) => {
 					if (!isSubmitShortcut(event)) return;
 					event.preventDefault();
@@ -589,22 +596,22 @@
 			</p>{/if}
 		<!-- Always present and only filled while the hint shows: announced once, not on every keystroke. -->
 		<span class="sr" aria-live="polite">{offHandHint ? t('newItem.offHandHint') : ''}</span>
+		<p class="muted small">{t('newItem.standingFirst')}</p>
 		<!-- What happens after paying stays in view, not behind Advanced. -->
 		<p class="faint small">{t('newItem.checksNote')}</p>
 	{:else if sectionId === 'slot'}
-		<div
+		<ChoiceStrip
 			id="{formId}-slots"
-			class="slot-tiles"
-			role="radiogroup"
-			aria-label={t('newItem.where')}
-			tabindex="-1"
+			selected={group}
+			count={all.length + Number(!!hiddenSlots.length)}
+			label={t('newItem.where')}
 		>
 			{#each visibleSlots as category (category.key)}{@render slotTile(category.key)}{/each}
 			{#if hiddenSlots.length}
 				<p class="slot-group faint small" aria-hidden="true">{t('wardrobe.notShown')}</p>
 				{#each hiddenSlots as category (category.key)}{@render slotTile(category.key)}{/each}
 			{/if}
-		</div>
+		</ChoiceStrip>
 		{#if hiddenSlots.some((c) => c.key === group)}<p class="faint small">
 				{t('newItem.notShown')}
 			</p>{/if}
@@ -805,19 +812,12 @@
 	.field p {
 		margin: 0;
 	}
-	/* Tiles at least 80 px wide, as many as fit; the Not shown label takes a whole row. */
-	.slot-tiles {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-		gap: 8px;
-		padding: 4px;
-		margin: -4px;
-	}
 	.slot-tile {
 		min-height: 80px;
 	}
 	.slot-group {
-		grid-column: 1 / -1;
+		align-self: center;
+		text-align: center;
 		margin: 4px 0 0;
 	}
 	.copy-demo {

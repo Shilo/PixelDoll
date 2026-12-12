@@ -478,8 +478,7 @@
 }
 
 /* ---------- side rail, or the phone's bottom sheet ---------- */
-.cast-library,
-.equipment-rail {
+.stage-sidebar {
 	position: absolute;
 	z-index: 4;
 	right: var(--edge);
@@ -490,15 +489,12 @@
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
-	gap: 12px;
-}
-.equipment-rail {
 	gap: 8px;
 }
-.equipment-rail[hidden] {
+.stage-sidebar[hidden] {
 	display: none;
 }
-.panel-left :is(.cast-library, .equipment-rail) {
+.panel-left .stage-sidebar {
 	left: var(--edge);
 	right: auto;
 }
@@ -509,7 +505,7 @@
 .panel-left :is(.wardrobe-panes, .color-panes) .section-list {
 	padding: 0 5px var(--panel-bottom) 6px;
 }
-:is(.sheet-layout, .panel-only) .equipment-rail {
+:is(.sheet-layout, .panel-only) .stage-sidebar {
 	/* The sheet already pads its bottom edge; the lists keep only room for a focus ring. */
 	--panel-bottom: 6px;
 	left: 0;
@@ -546,7 +542,7 @@
 	background: var(--bu-muted);
 	opacity: 0.5;
 }
-.panel-only .equipment-rail {
+.panel-only .stage-sidebar {
 	top: var(--stage-top);
 	height: auto;
 }
@@ -1475,15 +1471,21 @@
 	flex: none;
 }
 /* The Characters panel ends in its Customize button, not a scrolling list, so it keeps the edge margin. */
+.stage-sidebar.library {
+	padding-bottom: max(var(--edge), env(safe-area-inset-bottom));
+}
+.sheet-layout .stage-sidebar.library {
+	top: var(--list-top);
+	height: auto;
+}
 .cast-library {
-	bottom: max(var(--edge), env(safe-area-inset-bottom));
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	gap: 12px;
 }
 .sheet-layout .cast-library {
-	left: var(--edge);
-	right: var(--edge);
-	width: auto;
-	top: var(--list-top);
-	bottom: max(var(--edge), env(safe-area-inset-bottom));
 	gap: 8px;
 }
 .sheet-layout .customize-action {

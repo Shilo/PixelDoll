@@ -36,7 +36,7 @@
 		value?: PickedReference;
 		loading?: boolean;
 		max: ReferenceSize;
-		sideBySide?: boolean;
+		sideBySide?: boolean | 'compact';
 		inspectColors?: boolean;
 		label?: string;
 		hint: string;
@@ -140,7 +140,15 @@
 <svelte:window ondragover={preventMissedFileDrop} ondrop={preventMissedFileDrop} />
 
 <div
-	class={['reference', { 'side-by-side': sideBySide, attached: !!value, 'move-frame': exactFrame }]}
+	class={[
+		'reference',
+		{
+			'side-by-side': !!sideBySide,
+			compact: sideBySide === 'compact',
+			attached: !!value,
+			'move-frame': exactFrame
+		}
+	]}
 >
 	<span class="label reference-label"
 		>{label ?? t('referenceField.label')}{#if !exactFrame}{' '}<span class="faint"
@@ -343,7 +351,10 @@
 		block-size: var(--item-reference-cap);
 		max-block-size: var(--item-reference-cap);
 	}
-	.side-by-side:not(.attached) .reference-row {
+	.side-by-side.compact .reference-row {
+		--item-reference-cap: 48px;
+	}
+	.side-by-side:not(.attached):not(.compact) .reference-row {
 		block-size: auto;
 		min-block-size: 44px;
 	}
@@ -435,6 +446,9 @@
 		max-height: calc(var(--item-reference-cap) - 6px);
 		max-width: calc(100% - min(50%, 8rem) - 10px);
 	}
+	.side-by-side.compact .drop .reference-thumbnail {
+		max-width: 44px;
+	}
 	.reference-copy {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -451,7 +465,7 @@
 		grid-template-columns: minmax(0, auto) max-content;
 		gap: 8px;
 	}
-	.side-by-side .reference-file {
+	.side-by-side:not(.compact) .reference-file {
 		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 	}

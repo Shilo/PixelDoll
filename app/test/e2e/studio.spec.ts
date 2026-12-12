@@ -10275,7 +10275,13 @@ test('targeted move replacement names mirrored effects without offering a separa
 							...clip,
 							sources: {
 								...clip.sources,
-								east: { ...clip.sources?.east, referenceKeypoints: rest.keypoints }
+								east: {
+									...clip.sources?.east,
+									reference: p.manifest.items.find(
+										(item: { id: string }) => item.id === p.manifest.rig.baseItem
+									).layers[0].cells.walk.east[3],
+									referenceKeypoints: rest.keypoints
+								}
 							}
 						}
 					: clip
@@ -10309,8 +10315,19 @@ test('targeted move replacement names mirrored effects without offering a separa
 	await expect(start.getByRole('radio', { checked: true })).toHaveAccessibleName(
 		'Original starting frame'
 	);
+	const bar = page.locator('.source-bar');
+	await expect(bar).toContainText('Original starting frame');
+	await bar.getByRole('button', { name: 'Face east' }).click();
+	const stagePixels = () =>
+		page
+			.locator('.world-actors')
+			.first()
+			.evaluate((node: HTMLCanvasElement) => node.toDataURL());
+	const original = await stagePixels();
 	await start.getByRole('radio', { name: 'Standing', exact: true }).click();
 	await expect(start.getByRole('radio', { checked: true })).toHaveAccessibleName('Standing');
+	await expect(bar).toContainText('Standing');
+	await expect.poll(async () => (await stagePixels()) !== original).toBe(true);
 	const directions = page.getByRole('group', { name: 'Directions to redraw' });
 	await expect(directions.getByRole('button', { name: /West direction/ })).toHaveCount(0);
 	await expect(directions).toHaveAccessibleDescription(/Mirrored views also change: West/);

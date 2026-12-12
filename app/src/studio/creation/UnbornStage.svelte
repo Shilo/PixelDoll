@@ -2,7 +2,7 @@
 	// New character's subject on Characters' stage, in place of the cast: a quiet silhouette of the demo's base body at the
 	// chosen body size (or the attached reference image) on Characters' feet line, as tall as Characters stands a finished
 	// character, with its facings on the floor (filled drawn, hollow mirrored) and a display-only nameplate where Characters
-	// shows the selected name. It is not interactive: the panel holds every choice.
+	// shows the selected name. The measurement below the name returns to the direction choices.
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { ui } from '../state.svelte.ts';
 	import type { Layout } from '../experience/geometry.ts';
@@ -14,7 +14,12 @@
 	import { assetUrl } from '../../lib/assets.ts';
 	import { canvasLift } from '../../lib/rig/reframe.ts';
 	import { FLOOR } from '../../lib/rig/normalize.ts';
-	let { place, subject, hero }: { place: Layout; subject: UnbornSubject; hero: number } = $props();
+	let {
+		place,
+		subject,
+		hero,
+		oninspect
+	}: { oninspect?: () => void; place: Layout; subject: UnbornSubject; hero: number } = $props();
 	// The made character's standing frame, cropped to its painted pixels so its feet stand on the line.
 	const made = $derived.by(() => {
 		const image = subject.made,
@@ -185,17 +190,47 @@
 	{/if}
 </div>
 {#if plate}
-	<p
-		class="unborn-name selected-name-text"
-		class:bu-muted={!subject.name}
-		aria-hidden="true"
-		style:top="{place.feet.y + fit.ry + 14}px"
-	>
-		{subject.name || t('create.sheet.title')}
-	</p>
+	{#if subject.name || !oninspect || place.short}
+		<p
+			class="unborn-name selected-name-text"
+			class:bu-muted={!subject.name}
+			aria-hidden="true"
+			style:top="{place.feet.y + fit.ry + 14}px"
+		>
+			{subject.name || t('create.sheet.title')}
+		</p>
+	{/if}
+	{#if oninspect && !place.short}
+		<div class="unborn-info" style:top="{place.feet.y + fit.ry + (subject.name ? 50 : 16)}px">
+			<button
+				class="bu-action"
+				data-variant="value"
+				type="button"
+				data-trail="creation.inspect"
+				onclick={oninspect}
+			>
+				{t('export.count.directions', { count: subject.facings.length })} · {t(
+					'sizePreview.bodyMeasure',
+					{ size: formatNumber(subject.body) }
+				)}
+			</button>
+		</div>
+	{/if}
 {/if}
 
 <style>
+	.unborn-info {
+		position: absolute;
+		left: var(--stage-left);
+		right: var(--stage-right);
+		z-index: 2;
+		display: flex;
+		justify-content: center;
+	}
+	.unborn-info button {
+		min-height: 40px;
+	}
+
 	.unborn {
 		position: absolute;
 		z-index: 1;

@@ -28,6 +28,7 @@
 		endItemVariationComparison,
 		refreshItemVariations
 	} from '../itemVariations.svelte.ts';
+	import StageSidebar from './StageSidebar.svelte';
 	import WorldStage from './WorldStage.svelte';
 	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import PopoverArrow from '../PopoverArrow.svelte';
@@ -188,6 +189,7 @@
 		const project = store.project;
 		const source = experience.frozen;
 		if (!project || !source) return [];
+		if (source.original) return [...source.original.keys()];
 		const { rig, items } = project.manifest;
 		const layer = items.find(({ id }) => id === rig.baseItem)?.layers[0];
 		const cell = rig.animations.find(({ id }) => id === source.clip)?.frames[source.frame]?.cell;
@@ -1236,20 +1238,21 @@
 				<ZoomControls zoom={selectionZoom} onchange={changeZoom} />
 			</div>
 		{/if}
-		<aside class="cast-library" aria-label={t('experience.yourCharacters')}>
-			{#if searchVisibility.visible}<div class="cast-search">
-					<ListSearch
-						flush
-						bind:value={search}
-						label={t('experience.searchCharacters')}
-						total={searchTotal}
-						clearLabel={t('search.clear')}
-						summary={t('search.results', {
-							count: list.length + pending.length,
-							total: searchTotal
-						})}
-					/>
-				</div>{/if}
+		<StageSidebar kind="characters" label={t('experience.yourCharacters')}>
+			{#snippet header()}{#if searchVisibility.visible}<div class="cast-search">
+						<ListSearch
+							flush
+							bind:value={search}
+							label={t('experience.searchCharacters')}
+							total={searchTotal}
+							clearLabel={t('search.clear')}
+							summary={t('search.results', {
+								count: list.length + pending.length,
+								total: searchTotal
+							})}
+						/>
+					</div>{/if}
+			{/snippet}
 			<div class="character-rows" data-rows bind:this={rows}>
 				{#each pending as run (run.id)}
 					{@const spec = run.spec}
@@ -1322,7 +1325,7 @@
 										>
 									</small>
 									<small class="character-counts"
-										>{#each facts.counts as fact, index}<span class="character-fact"
+										>{#each facts.counts as fact, index (fact.key)}<span class="character-fact"
 												>{index ? ' · ' : ''}{displayMessage(fact)}</span
 											>{/each}</small
 									>
@@ -1332,35 +1335,30 @@
 					</CharacterActions>
 				{/each}
 			</div>
-			<button
-				class="bu-action customize-action"
-				data-trail="characters.customize"
-				data-variant="primary"
-				onclick={customize}
-				aria-label={t('experience.customizeName', { name })}
-				title={t('experience.customizeName', { name })}
-				aria-busy={doc.loading || !!openingProjectId() || !!wheelTarget}
-				disabled={!m || !list.length}
-				><span>{t('experience.customizeName', { name })}</span><ChevronRight size={16} /></button
-			>
-		</aside>
+			{#snippet footer()}
+				<button
+					class="bu-action customize-action"
+					data-trail="characters.customize"
+					data-variant="primary"
+					onclick={customize}
+					aria-label={t('experience.customizeName', { name })}
+					title={t('experience.customizeName', { name })}
+					aria-busy={doc.loading || !!openingProjectId() || !!wheelTarget}
+					disabled={!m || !list.length}
+					><span>{t('experience.customizeName', { name })}</span><ChevronRight size={16} /></button
+				>
+			{/snippet}</StageSidebar
+		>
 	{:else if characterCreation}
-		<!-- Characters' world with the character being made on it. Nothing here is interactive while creating. -->
+		<!-- Characters' world with the character being made on it. The measurement under the guide returns to its controls. -->
 		<div class="selection-world creation-world" inert={g.panelOnly}>
 			{#if experience.unborn}<UnbornStage
 					place={g}
+					oninspect={experience.creation?.inspect}
 					subject={experience.unborn}
 					hero={heroHeight}
 				/>{/if}
 		</div>
-		<section class="equipment-rail creation-rail" aria-labelledby="creation-title">
-			<Lazy
-				load={creationFlows.character}
-				sheet={false}
-				onLoadError={leaveCreation}
-				compact={compactCreation}
-			/>
-		</section>
 	{:else}
 		<div class="experience-stage" inert={g.panelOnly}>
 			<WorldStage
@@ -1388,8 +1386,10 @@
 			<!-- The playback bar's slot, reporting its height, so the hero stands where Preview put it. -->
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<SourceBar
+					oninspect={experience.creation?.inspect}
+					slotLabel={experience.slotMark?.label}
 					manifest={m}
-					frozen={experience.frozen}
+					bind:frozen={experience.frozen}
 					directions={sourceDirections}
 					cycle={g.cycleFacing}
 					label={t(
@@ -1595,68 +1595,69 @@
 				</div>
 			</div>
 		{/if}
-		<aside
-			id="customization-rail"
-			class="equipment-rail"
-			aria-label={t('experience.customization')}
+		<StageSidebar
+			kind="studio"
+			label={t('experience.customization')}
 			hidden={!panelShown || creating}
 			inert={!panelOpen || creating}
-			bind:this={rail}
+			bind:element={rail}
 		>
-			{#if g.sheet}<span
-					class="sheet-handle"
-					aria-hidden="true"
+			{#snippet header()}
+				{#if g.sheet}<span
+						class="sheet-handle"
+						aria-hidden="true"
+						{@attach (node) => panelSwipe(node, panelSwipeOptions)}
+					></span>{/if}
+				<div
+					class="equipment-modes panel-index"
+					role="tablist"
+					aria-label={t('experience.customizationPanels')}
 					{@attach (node) => panelSwipe(node, panelSwipeOptions)}
-				></span>{/if}
-			<div
-				class="equipment-modes panel-index"
-				role="tablist"
-				aria-label={t('experience.customizationPanels')}
-				{@attach (node) => panelSwipe(node, panelSwipeOptions)}
-			>
-				<!-- Moves stays in place in the live views, aria-disabled: there movement picks idle or walk. It stays in the Tab
+				>
+					<!-- Moves stays in place in the live views, aria-disabled: there movement picks idle or walk. It stays in the Tab
 				     order so keyboard and screen reader users reach its reason (arrows step past it, Studio.svelte). -->
-				{#each tabs as [id, label] (id)}{@const off =
-						(id === 'moves' || id === 'states') && experience.mode !== 'preview'}{@const work =
-						!off && id in tabWork ? tabWork[id as keyof typeof tabWork] : undefined}<button
-						class="bu-action"
-						data-variant="tab"
-						role="tab"
-						id="customization-tab-{id}"
-						data-trail="panel.tab"
-						aria-selected={ui.tab === id}
-						aria-controls="customization-panel"
-						aria-disabled={off || undefined}
-						aria-describedby={[off && 'moves-tab-note', work && `tab-work-${work}`]
-							.filter(Boolean)
-							.join(' ') || undefined}
-						data-activity={work}
-						title={off ? displayMessage(movesOff) : undefined}
-						tabindex={ui.tab === id || off ? 0 : -1}
-						onclick={() => {
-							if (off) toast(movesOff);
-							else panel(id);
-						}}><span class="bu-tab-label">{t(label)}</span></button
-					>{/each}
-			</div>
-			<span class="sr" id="moves-tab-note">{displayMessage(movesOff)}</span>
-			<span hidden id="tab-work-busy">{t('experience.tabWorkRunning')}</span>
-			<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
+					{#each tabs as [id, label] (id)}{@const off =
+							(id === 'moves' || id === 'states') && experience.mode !== 'preview'}{@const work =
+							!off && id in tabWork ? tabWork[id as keyof typeof tabWork] : undefined}<button
+							class="bu-action"
+							data-variant="tab"
+							role="tab"
+							id="customization-tab-{id}"
+							data-trail="panel.tab"
+							aria-selected={ui.tab === id}
+							aria-controls="customization-panel"
+							aria-disabled={off || undefined}
+							aria-describedby={[off && 'moves-tab-note', work && `tab-work-${work}`]
+								.filter(Boolean)
+								.join(' ') || undefined}
+							data-activity={work}
+							title={off ? displayMessage(movesOff) : undefined}
+							tabindex={ui.tab === id || off ? 0 : -1}
+							onclick={() => {
+								if (off) toast(movesOff);
+								else panel(id);
+							}}><span class="bu-tab-label">{t(label)}</span></button
+						>{/each}
+				</div>
+				<span class="sr" id="moves-tab-note">{displayMessage(movesOff)}</span>
+				<span hidden id="tab-work-busy">{t('experience.tabWorkRunning')}</span>
+				<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
+			{/snippet}
 			<PhonePanel {wardrobeScroll} {mockupAvailable} {hideEquippedForTryOn} />
-		</aside>
-		{#if creating && experience.creation}
-			<!-- The Studio's panel box with a creation flow in it. It cannot close: no toggle, handle or swipe. The Studio's
+		</StageSidebar>
+	{/if}
+	{#if creating && experience.creation && !restoringCharacter}
+		<!-- The Studio's panel box with a creation flow in it. It cannot close: no toggle, handle or swipe. The Studio's
 			     panel stays mounted (hidden) under it, so its tab and scroll are as they were on return. Opening a flow again
 			     (an import's Make new) starts it afresh. -->
-			<section class="equipment-rail creation-rail" aria-labelledby="creation-title">
-				{#key experience.creation}<Lazy
-						load={creationFlows[experience.creation.flow]}
-						sheet={false}
-						onLoadError={leaveCreation}
-						compact={compactCreation}
-					/>{/key}
-			</section>
-		{/if}
+		<StageSidebar kind="creation">
+			{#key experience.creation}<Lazy
+					load={creationFlows[experience.creation.flow]}
+					sheet={false}
+					onLoadError={leaveCreation}
+					compact={compactCreation}
+				/>{/key}
+		</StageSidebar>
 	{/if}
 	{#if doc.error && experience.screen === 'characters'}
 		<p class="experience-error" role="alert">{displayNestedMessage(doc.error)}</p>

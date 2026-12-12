@@ -410,11 +410,12 @@
 			: { clip: selectedSource, cell: selectedCell }
 	);
 	const explicitFrame = $derived(sourceSelection && selectedSource !== DEFAULT_MOVE);
+	const savedSource = $derived(
+		m && replacing ? savedReplacementSource(m, action, targetDirs) : undefined
+	);
 	const startFrom = $derived(
 		m
-			? ((sourceId === undefined && replacing
-					? savedReplacementSource(m, action, targetDirs)
-					: undefined) ??
+			? ((sourceId === undefined ? savedSource : undefined) ??
 					(explicitFrame && sourceSelection
 						? resolveMoveSource(
 								m,
@@ -426,12 +427,23 @@
 						: undefined))
 			: undefined
 	);
-	// The original starting frame of a redraw is its saved source views, which no clip frame shows: the stage stands on
-	// Standing meanwhile.
 	const ORIGINAL = ':original';
-	const originalStart = $derived(
-		!!m && replacing && !!savedReplacementSource(m, action, targetDirs)
-	);
+	// A saved source can outlive the clip it came from. Use only its actual views,
+	// including the implicit rest views that the request itself uses.
+	const originalViews = $derived.by(() => {
+		if (!savedSource) return;
+		const views = new Map<DirectionName, Img>();
+		for (const dir of targetDirs) {
+			const hash = savedSource.views[dir]?.image;
+			const image = hash && store.project?.images.get(hash);
+			if (image) views.set(dir, image);
+		}
+		return views;
+	});
+	$effect(() => {
+		if (experience.frozen)
+			experience.frozen.original = startFrom?.replacement ? originalViews : undefined;
+	});
 	const shown = $derived.by((): Pick<FrozenFrame, 'clip' | 'frame'> => {
 		if (startFrom?.replacement) return { clip: DEFAULT_MOVE, frame: 0 };
 		return { clip: selectedSource, frame: frameIndex(selectedSource, startCell) };
@@ -1602,7 +1614,14 @@
 {:else if !ok}
 	<CreationPanel sections={[]} {section} gate={readingGate} />
 {:else}
-	<CreationPanel bind:this={panel} {sections} {section} footer={receipt} {compact} />
+	<CreationPanel
+		oninspect={() => void jumpTo('start', checkedSource)}
+		bind:this={panel}
+		{sections}
+		{section}
+		footer={receipt}
+		{compact}
+	/>
 {/if}
 
 {#snippet demoGate()}
@@ -1630,11 +1649,24 @@
 				else if (!waiting) go();
 			}}
 		>
+			<!-- A redraw keeps its saved move, so it offers no templates. -->
+			{#if !replacing}
+				<PromptSuggestions
+					label={t('moveSheet.templates')}
+					value={text}
+					active={action}
+					described={suggestionRoute === 'described'}
+					hint={suggestionHint}
+					suggestions={shownSuggestions}
+					onpick={pickSuggestion}
+				/>
+			{/if}
 			<label class="label" for="move-description"
 				>{replacing ? t('moveSheet.describeReplacement') : t('moveSheet.describeMotion')}</label
 			>
 			<PromptField
 				id="move-description"
+				rows={2}
 				value={text}
 				onvalue={inputMotion}
 				onreplace={(motion) => {
@@ -1650,18 +1682,6 @@
 				keyshortcuts="Control+Enter Meta+Enter"
 				maxlength={900}
 			/>
-			<!-- A redraw keeps its saved move, so it offers no templates. -->
-			{#if !replacing}
-				<PromptSuggestions
-					label={t('moveSheet.templates')}
-					value={text}
-					active={action}
-					described={suggestionRoute === 'described'}
-					hint={suggestionHint}
-					suggestions={shownSuggestions}
-					onpick={pickSuggestion}
-				/>
-			{/if}
 			<p class="faint small" id="move-description-hint">
 				{t('moveSheet.motionOnly')}
 			</p>
@@ -1699,8 +1719,15 @@
 			id={formId}
 			label={t('stateCapture.source')}
 			tiles={[
-				...(originalStart
-					? [{ key: ORIGINAL, label: t('moveSheet.startFrom.savedSource'), art: null }]
+				...(originalViews
+					? [
+							{
+								key: ORIGINAL,
+								label: t('moveSheet.startFrom.savedSource'),
+								art:
+									originalViews.get(frozen.direction) ?? originalViews.values().next().value ?? null
+							}
+						]
 					: []),
 				...startClips.map(({ key }) => ({
 					key,
@@ -1724,6 +1751,11 @@
 			onframe={selectFrame}
 		/>
 		{@render startWarnings()}
+		{#if compact && !needsConnection && est && (itemFit?.estimate?.gens || itemFit?.error)}<p
+				class="small bu-muted"
+			>
+				{@render equipmentEstimate()}
+			</p>{/if}
 		{#if offersFit}
 			<div class="fit-panel" aria-busy={fitBusy}>
 				{#if fitReview}
@@ -2256,7 +2288,19 @@
 		blocker={blocker?.text}
 		caution={!blocker && preflight[0] ? displayError(preflight[0]) : undefined}
 		label={actionLabel}
-		scope={model === creationDefaults.moves.model ? [] : [choiceLabel('move', model)]}
+		scope={[
+			...(compact &&
+			!blocker &&
+			preflight.length &&
+			(startFrom?.replacement || selectedSource !== DEFAULT_MOVE)
+				? [t('creation.fromSource', { source: startText })]
+				: []),
+			...(model === creationDefaults.moves.model && !customFrames ? [] : [advancedNote]),
+			...(replacing && targetDirs.length ? [displayDirectionList(targetDirs)] : []),
+			...(compact && !needsConnection && est && totalGens !== undefined
+				? [t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })]
+				: [])
+		]}
 		estimate={needsConnection
 			? t('toolbar.connectPixelLab2')
 			: totalGens === undefined
@@ -2279,7 +2323,9 @@
 {#snippet note()}
 	{#if needsConnection}<span>{t('stateGeneration.costFirst')}</span>
 	{:else if est && totalGens !== undefined}
-		<span>{t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })}</span>
+		{#if !compact}<span
+				>{t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })}</span
+			>{/if}
 		{#if showStartChecks}<span
 				>{t('moveSheet.startingJointChecks', {
 					gens: formatNumber(startChecks.length * EST)
@@ -2290,16 +2336,20 @@
 					gens: formatNumber(STANDING_REGISTRATION_GENS)
 				})}</span
 			>{/if}
-		{#if itemFit?.estimate?.gens}<span
-				>{t('itemGeneration.wornEstimate', {
-					count: itemFit.estimate.count,
-					n: formatNumber(itemFit.estimate.count),
-					gens: formatNumber(itemFit.estimate.gens)
-				})}</span
-			>{:else if itemFit?.error}<span>{itemFit.error}</span>{/if}
+
+		{#if !compact}{@render equipmentEstimate()}{/if}
 	{:else}<span>{t('stateGeneration.quoting')}</span>{/if}
 	{#if busy}<span>{t('moveSheet.waitsForCurrent')}</span>{/if}
 {/snippet}
+
+{#snippet equipmentEstimate()}
+	{#if itemFit?.estimate?.gens}<span
+			>{t('itemGeneration.wornEstimate', {
+				count: itemFit.estimate.count,
+				n: formatNumber(itemFit.estimate.count),
+				gens: formatNumber(itemFit.estimate.gens)
+			})}</span
+		>{:else if itemFit?.error}<span>{itemFit.error}</span>{/if}{/snippet}
 
 <!-- Warnings about the start pose, such as no room below it, sit with Start from; Generate still names them ("anyway"). -->
 {#snippet startWarnings()}

@@ -11,12 +11,16 @@
 	import { displayMove } from '../displayMove.ts';
 	import { ChevronLeft, ChevronRight } from '../icons.ts';
 	let {
+		oninspect,
+		slotLabel,
 		manifest,
-		frozen,
+		frozen = $bindable(),
 		directions,
 		cycle,
 		label
 	}: {
+		oninspect?: () => void;
+		slotLabel?: string;
 		manifest: Manifest;
 		frozen: FrozenFrame;
 		directions: DirectionName[];
@@ -25,8 +29,16 @@
 		/** The bar's name: what the frozen frame is to the flow (New state's Source, New item's Pose). */
 		label: string;
 	} = $props();
+	const subject = $derived(
+		slotLabel ??
+			(frozen.original
+				? t('moveSheet.startFrom.savedSource')
+				: displayMove(frozen.clip, manifest.rig.animations))
+	);
 	const frames = $derived(
-		manifest.rig.animations.find(({ id }) => id === frozen.clip)?.frames.length ?? 1
+		frozen.original
+			? 1
+			: (manifest.rig.animations.find(({ id }) => id === frozen.clip)?.frames.length ?? 1)
 	);
 	let previous = $state<HTMLButtonElement>();
 	let next = $state<HTMLButtonElement>();
@@ -41,7 +53,16 @@
 </script>
 
 <div class="playback-bar bu-floating source-bar" role="toolbar" aria-label={label}>
-	<strong class="source-name">{displayMove(frozen.clip, manifest.rig.animations)}</strong>
+	{#if oninspect}
+		<button
+			type="button"
+			class="source-name bu-action"
+			data-variant="value"
+			data-trail="creation.inspect"
+			onclick={oninspect}
+			title={subject}><span>{subject}</span></button
+		>
+	{:else}<strong class="source-name">{subject}</strong>{/if}
 	{#if frames > 1}
 		<span class="playback-sep" aria-hidden="true"></span>
 		<button
@@ -82,7 +103,13 @@
 <style>
 	.source-name {
 		min-width: 0;
-		max-width: 160px;
+		max-width: 220px;
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+	}
+	.source-name span,
+	strong.source-name {
 		padding-inline: 8px;
 		overflow: hidden;
 		text-overflow: ellipsis;

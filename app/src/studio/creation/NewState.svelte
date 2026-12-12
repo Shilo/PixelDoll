@@ -598,33 +598,17 @@
 	}
 </script>
 
-<CreationPanel bind:this={panel} {sections} {section} footer={receipt} {compact} />
+<CreationPanel
+	oninspect={() => void panel?.jump('pose', checkedFrame())}
+	bind:this={panel}
+	{sections}
+	{section}
+	footer={receipt}
+	{compact}
+/>
 
 {#snippet section(sectionId: string)}
 	{#if sectionId === 'pose'}
-		<div class="field">
-			<label class="label" for="{formId}-name">{t('stateCapture.name')}</label>
-			<input
-				id="{formId}-name"
-				class="bu-input input"
-				type="text"
-				bind:value={name}
-				disabled={!!busy}
-				maxlength="64"
-				aria-invalid={!!nameIssue}
-				oninput={() => {
-					named = true;
-					failure = '';
-				}}
-			/>
-			{#if nameIssue}
-				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
-					{t(nameIssue)}
-				</p>
-			{:else if name.trim() !== moveLabel(id)}
-				<p class="muted small">{t('stateCapture.savedAs', { name: moveLabel(id) })}</p>
-			{/if}
-		</div>
 		<SourceFrames
 			id={formId}
 			label={t('stateCapture.source')}
@@ -658,6 +642,29 @@
 				{t('stateCapture.unavailable')}
 			</p>
 		{/if}
+		<div class="field">
+			<label class="label" for="{formId}-name">{t('stateCapture.name')}</label>
+			<input
+				id="{formId}-name"
+				class="bu-input input"
+				type="text"
+				bind:value={name}
+				disabled={!!busy}
+				maxlength="64"
+				aria-invalid={!!nameIssue}
+				oninput={() => {
+					named = true;
+					failure = '';
+				}}
+			/>
+			{#if nameIssue}
+				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+					{t(nameIssue)}
+				</p>
+			{:else if name.trim() !== moveLabel(id)}
+				<p class="muted small">{t('stateCapture.savedAs', { name: moveLabel(id) })}</p>
+			{/if}
+		</div>
 		{#if !isDemo()}
 			<!-- Bringing states in from a ZIP is a different task from making one: a quiet way there, at the end. -->
 			<button

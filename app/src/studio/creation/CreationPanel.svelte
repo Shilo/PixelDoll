@@ -5,6 +5,7 @@
 	// gate in place of the sections (no index; a footer only if the gate has one, such as a running attempt's).
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
+	import { experience } from '../experience/state.svelte.ts';
 	import SectionIndex from './SectionIndex.svelte';
 	import { currentSection, scrolledToEnd, type CreationSection } from './creationPanel.ts';
 	import {
@@ -18,14 +19,15 @@
 	} from '../experience/focus.ts';
 	import { ChevronDown } from '../icons.ts';
 	let {
+		oninspect,
 		sections,
 		section,
 		footer,
 		gate,
 		focus,
-		compact = false,
-		current = $bindable('')
+		compact = false
 	}: {
+		oninspect?: () => void;
 		sections: readonly CreationSection[];
 		section: Snippet<[string]>;
 		footer?: Snippet;
@@ -34,9 +36,8 @@
 		/** Only this section and the footer show, for typing on a short panel; the rest stay mounted, hidden. */
 		focus?: string;
 		compact?: boolean;
-		/** The section currently visible in the panel. */
-		current?: string;
 	} = $props();
+	let current = $state('');
 	let page = $state<HTMLElement>();
 	let focusedField = $state<HTMLTextAreaElement>();
 	let indexPointer = $state<number | null>(null);
@@ -132,12 +133,15 @@
 	// The panel opens with focus on its title, and Back returns it to what opened the screen. A panel that replaces another
 	// on the same screen (New character's form and its run) inherits that opener instead of returning focus.
 	onMount(() => {
+		const screen = experience.creation;
+		if (screen) screen.inspect = oninspect;
 		const opener = takeScreenOpener() ?? openingTrigger();
 		void tick().then(() =>
 			document.getElementById('creation-title')?.focus({ preventScroll: true })
 		);
 		spy();
 		return () => {
+			if (screen) screen.inspect = undefined;
 			holdScreenOpener(opener);
 			void tick().then(() => {
 				if (heldScreenOpener() !== opener) return;
@@ -263,7 +267,7 @@
 		padding-bottom: 8px;
 	}
 	.creation-section + .creation-section {
-		margin-top: 28px;
+		margin-top: 16px;
 	}
 	.creation-section[hidden] {
 		display: none;

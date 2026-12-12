@@ -1,8 +1,10 @@
 # Creation redesign
 
+**Object-first revision** · [Review, research and implementation](object-first.md) · [Interactive mockups](mockups/object-first.html). The earlier rounds below document the starting point at `4c08d4e21`.
+
 Two rounds of research, mockups and critique for New character, New item, New move and New state. **The owner approved round 2's direction on 2026-12-10, and it was built on 2026-12-10 and 2026-12-11** (build order steps 1 to 6 below): New state, New item, New move and New character are creation screens in the shared shell, New character on the Characters host, and Characters honors the saved panel side. What shipped and its known gaps: [Build result](#build-result).
 
-- **Round 2 (2026-12-10), current proposal: one shell, one panel.** This section.
+- **Round 2 (2026-12-10), original proposal: one shell, one panel.** This section.
 - Round 1 (2026-12-09), "the creation stage": kept below from [Round 1 record](#round-1-record) on, for comparison.
 
 ## See the mockups
