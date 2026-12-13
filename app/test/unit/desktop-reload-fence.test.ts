@@ -90,9 +90,9 @@ test('a release reaches the shell before the next acquire sent with it', async (
 	const release = await first;
 	const released = release();
 	const second = holdReloadFence('7');
-	await Promise.resolve();
-	await Promise.resolve();
 	// The acquire waits until the shell has answered the release.
+	await vi.waitFor(() => expect(sent).toEqual([true, false]));
+	await new Promise((settle) => setTimeout(settle, 10));
 	expect(sent).toEqual([true, false]);
 	answer();
 	await released;

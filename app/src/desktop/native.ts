@@ -146,6 +146,8 @@ let reloadFenceQueue: Promise<unknown> = Promise.resolve();
 const setReloadFence = (rendererGeneration: string, pending: boolean) => {
 	// A reply that never comes must neither hold back later fence commands nor keep its holder counted, so each command
 	// gets a bound from when it is sent; the shell lets a fence it was never told to lift expire.
+	// A command the shell itself runs more than 10 s late could still land after the next one; that needs a stalled
+	// shell, so it is accepted rather than numbering every command.
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const sent = reloadFenceQueue.then(() =>
 		Promise.race([
