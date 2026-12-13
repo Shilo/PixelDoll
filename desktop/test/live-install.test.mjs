@@ -669,22 +669,43 @@ test('the production Windows package installs, serves MCP from the live site, su
 			Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 			$element = [Windows.Automation.AutomationElement]; $scope = [Windows.Automation.TreeScope]
 			$all = [Windows.Automation.Condition]::TrueCondition
+			Add-Type -Namespace PixelDollLive -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr SendMessage(System.IntPtr window, int message, System.IntPtr w, System.IntPtr l);
+[DllImport("user32.dll")] public static extern bool IsWindowEnabled(System.IntPtr window);
+[DllImport("user32.dll")] public static extern System.IntPtr GetDlgItem(System.IntPtr dialog, int id);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int length);
+'@
+			function Describe($root) {
+				@($root.FindAll($scope::Descendants, $all) | ForEach-Object {
+					$c = $_.Current; "$($c.ControlType.ProgrammaticName)/$($c.ClassName)/'$($c.Name)'/enabled=$($c.IsEnabled)/id=$($c.AutomationId)"
+				}) -join ' | '
+			}
 			function Wait-For([scriptblock]$find, [int]$seconds, [string]$what) {
 				$end = (Get-Date).AddSeconds($seconds)
 				do { $found = & $find; if ($found) { return $found }; Start-Sleep -Milliseconds 250 } while ((Get-Date) -lt $end)
-				$windows = @($element::RootElement.FindAll($scope::Children, $all) | ForEach-Object {
-					$_.Current.Name + ': ' + (@($_.FindAll($scope::Descendants, $all) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join ' | ')
-				})
-				throw "Timed out waiting for $what. Windows: $($windows -join ' || ')"
+				$seen = if ($window) { Describe $window } else {
+					@($element::RootElement.FindAll($scope::Children, $all) | ForEach-Object { "$($_.Current.ClassName) '$($_.Current.Name)'" }) -join ' | '
+				}
+				throw "Timed out waiting for $what. Seen: $seen"
 			}
-			function Find-Button([string]$name) {
-				@($window.FindAll($scope::Descendants, $all) | Where-Object {
-					$_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
-					($_.Current.Name -replace '&', '') -eq $name -and $_.Current.IsEnabled
-				})[0]
+			# Every NSIS page keeps its default button at control id 1: Uninstall on the confirm page, Close when done.
+			function Default-Button([string]$label) {
+				$button = [PixelDollLive.Native]::GetDlgItem($dialog, 1)
+				if ($button -eq [System.IntPtr]::Zero -or -not [PixelDollLive.Native]::IsWindowEnabled($button)) { return $null }
+				$text = New-Object System.Text.StringBuilder 256
+				[void][PixelDollLive.Native]::GetWindowText($button, $text, $text.Capacity)
+				if (($text.ToString() -replace '&', '').Trim() -eq $label) { return $button }
 			}
-			$window = Wait-For { @($element::RootElement.FindAll($scope::Children, $all) | Where-Object { $_.Current.Name -like '*PixelDoll*' })[0] } 60 'the uninstaller window'
-			Add-Type -Namespace PixelDollLive -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr SendMessage(System.IntPtr window, int message, System.IntPtr w, System.IntPtr l);'
+			function Press-Button([string]$label, [int]$seconds, [string]$what) {
+				$button = Wait-For { Default-Button $label } $seconds $what
+				[void][PixelDollLive.Native]::SendMessage($button, 0x00F5, [System.IntPtr]::Zero, [System.IntPtr]::Zero) # BM_CLICK
+			}
+			$window = $null
+			# Only the uninstaller's own dialog is driven: the app is stopped, and the match must be a Win32 dialog.
+			$window = Wait-For { @($element::RootElement.FindAll($scope::Children, $all) | Where-Object {
+				$_.Current.Name -like '*PixelDoll*' -and $_.Current.ClassName -eq '#32770'
+			})[0] } 60 'the uninstaller window'
+			$dialog = [System.IntPtr]$window.Current.NativeWindowHandle
 			# The box is a Win32 BUTTON the uninstaller adds itself; a label or pane can carry the same name.
 			$named = Wait-For { @($window.FindAll($scope::Descendants, $all) | Where-Object { $_.Current.Name -like 'Delete app data*' }) } 30 'the Delete app data box'
 			$describe = ($named | ForEach-Object {
@@ -709,8 +730,8 @@ test('the production Windows package installs, serves MCP from the live site, su
 			[System.Drawing.Graphics]::FromImage($image).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
 			$image.Save('${screen}', [System.Drawing.Imaging.ImageFormat]::Png)
 			$label = "$($box.Current.Name) [$describe]"
-			(Wait-For { Find-Button 'Uninstall' } 30 'the Uninstall button').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-			(Wait-For { Find-Button 'Close' } 180 'the uninstaller to finish').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+			Press-Button 'Uninstall' 30 'the Uninstall button'
+			Press-Button 'Close' 180 'the uninstaller to finish'
 			$label
 		`, 300_000);
 		await until('the uninstaller to finish', async () =>
