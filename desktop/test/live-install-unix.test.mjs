@@ -220,6 +220,10 @@ test('the production package installs, serves MCP from the live site, survives o
 		} else {
 			const { stdout: name } = await exec('dpkg-deb', ['--field', installer, 'Package']);
 			assert.equal(name.trim(), packageName, 'The uninstall dialog names a different package.');
+			// The updater's root helper and its polkit action, which only root may change.
+			const { stdout: helper } = await exec('stat', ['--format=%U %G %a', '/usr/libexec/pixeldoll/install-update']);
+			assert.equal(helper.trim(), 'root root 755');
+			assert(await exists('/usr/share/polkit-1/actions/app.pixeldoll.desktop.policy'), 'The update helper has no polkit action.');
 			const entry = await readFile(desktopEntry, 'utf8');
 			assert.match(entry, /^MimeType=.*x-scheme-handler\/pixeldoll/m, 'pixeldoll:// links do not open PixelDoll.');
 			assert.match(entry, /^Exec=pixeldoll --uninstall$/m, 'The launcher has no Uninstall action.');
@@ -293,10 +297,11 @@ test('the production package installs, serves MCP from the live site, survives o
 		assert(listed.characters.length && listed.characters.every(({ demo }) => demo), 'A new library holds only the demo.');
 		const [demo] = listed.characters;
 		const inspected = data(await full.call('inspect_character', { detail: 'full', characterId: demo.id }), 'inspect_character');
-		const frame = png(await full.call('render_frames', {
+		const rendered = await full.call('render_frames', {
 			characterId: demo.id, clipId: inspected.moves[0].id, directions: [inspected.directions[0].id], frames: [0], scale: 1
-		}), 'render_frames');
-		await writeFile(join(logs, 'render-online.png'), frame);
+		});
+		png(rendered);
+		await writeFile(join(logs, 'render-online.png'), Buffer.from(rendered.content.find(({ type }) => type === 'image').data, 'base64'));
 		note('mcp online', { fullTools: fullTools.length, compactTools: compactTools.length, studioVersion: overview.version });
 		await full.close();
 	});

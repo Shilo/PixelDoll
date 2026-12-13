@@ -52,18 +52,24 @@ def main(argv):
     if command == "names":
         return [f"{node.getRoleName()} {node.name}" for node in walk(app) if node.name]
     if command == "press":
+        found = []
         for node in walk(app):
             if node.name != name or not showing(node):
                 continue
             try:
                 action = node.queryAction()
             except NotImplementedError:
+                found.append(f"{node.getRoleName()} without actions")
                 continue
-            for index in range(action.nActions):
-                if action.getName(index) in ACTIONABLE:
-                    action.doAction(index)
-                    return {"pressed": name, "role": node.getRoleName()}
-        raise SystemExit(f"No actionable element named {json.dumps(name)}.")
+            actions = [action.getName(index) for index in range(action.nActions)]
+            found.append(f"{node.getRoleName()} {actions}")
+            # WebKitGTK names a button's action "click" and a popup button's (a combo box) something else, so any action
+            # serves when none of the usual names is offered.
+            chosen = next((index for index, label in enumerate(actions) if label in ACTIONABLE), 0 if actions else None)
+            if chosen is not None:
+                action.doAction(chosen)
+                return {"pressed": name, "role": node.getRoleName(), "action": actions[chosen]}
+        raise SystemExit(f"No actionable element named {json.dumps(name)}: {found}.")
     raise SystemExit(f"Unknown command {command}.")
 
 
