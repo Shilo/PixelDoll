@@ -590,7 +590,7 @@ pub(super) fn desktop_native_update(
             async move { resume_if_ready(&app, &app.state::<NativeUpdate>()) },
         );
     }
-    // Installer verification can briefly hold this lock while restarting.
+    // Restarting to update holds this lock through the install, which on Linux waits for an administrator and apt.
     let Ok(mut status) = state.status.try_lock() else {
         return json!({ "kind": "checking" });
     };

@@ -16,6 +16,7 @@ const handoff = process.env.PIXELDOLL_UPDATER_HANDOFF;
 test('signed Mac update replaces the app bundle and keeps the hosted Studio profile', { timeout: 160_000 }, async (t) => {
 	assert.equal(process.platform, 'darwin');
 	assert.equal(process.env.GITHUB_ACTIONS, 'true');
+	assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted', 'Runs only on a GitHub-hosted runner.');
 	assert.equal(process.env.GITHUB_REPOSITORY, 'Shilo/PixelDoll');
 	assert(['restart', 'quit', 'deferred'].includes(handoff));
 	const root = await realpath(process.env.PIXELDOLL_UPDATER_TEST_ROOT);

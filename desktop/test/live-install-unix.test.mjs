@@ -77,6 +77,9 @@ const tryUi = (command, name) => ui(command, name).catch((error) => {
 /** Presses a named control as soon as it appears. */
 const press = (name, timeout = 30_000) => until(`the ${JSON.stringify(name)} control`, () => tryUi('press', name), timeout);
 const visibleWindows = async () => (await ui('windows').catch(() => [])).filter(({ title }) => title);
+/** The titled windows, from a probe that succeeded: proving that no window shows needs a real answer, not a failed one. */
+const readVisibleWindows = async () =>
+	(await until('a window list', () => ui('windows').catch(() => null), 30_000)).filter(({ title }) => title);
 
 async function installedVersion() {
 	if (mac) {
@@ -88,7 +91,7 @@ async function installedVersion() {
 }
 
 /** Installs a package the way a person does. */
-async function install(file) {
+async function install(file, { reinstall = false } = {}) {
 	if (mac) {
 		const mount = join(process.env.RUNNER_TEMP, `pixeldoll-dmg-${Date.now()}`);
 		await mkdir(mount, { recursive: true });
@@ -101,7 +104,7 @@ async function install(file) {
 		}
 		return;
 	}
-	await sudo('apt-get', 'install', '--yes', '--no-install-recommends', file);
+	await sudo('apt-get', 'install', '--yes', ...(reinstall ? ['--reinstall'] : []), '--no-install-recommends', file);
 }
 
 /** The site's IP addresses, so firewall rules can cut PixelDoll off from it alone. */
@@ -332,7 +335,7 @@ test('the production package installs, serves MCP from the live site, survives o
 		const [shell, ...others] = await shells();
 		assert(shell && !others.length, JSON.stringify(await appProcesses()));
 		assert.match(shell.args, /--mcp-hidden/, 'The companion starts Studio without showing its window.');
-		assert.deepEqual(await visibleWindows(), [], 'Studio started by an AI app shows no window.');
+		assert.deepEqual(await readVisibleWindows(), [], 'Studio started by an AI app shows no window.');
 		assert.equal(data(await client.call('pixeldoll_overview'), 'pixeldoll_overview').version, release.version);
 		await client.close();
 	});
@@ -364,7 +367,8 @@ test('the production package installs, serves MCP from the live site, survives o
 		keptCharacter = data(await before.call('copy_demo_character'), 'copy_demo_character').characterId;
 		await before.close();
 		await stopApp();
-		await install(installer);
+		// apt skips a package whose version is already installed unless told to reinstall it.
+		await install(installer, { reinstall: true });
 		assert.equal(await installedVersion(), version);
 		assert(await exists(join(stateDirectory, 'enabled-v1')), 'Reinstalling turned AI access off.');
 		const after = await connect(t, 'Live check after reinstalling');
@@ -428,9 +432,12 @@ test('the production package installs, serves MCP from the live site, survives o
 		const back = await connect(t, 'Live check after installing again');
 		assert.equal(back.initialize.serverInfo.version, version);
 		await back.close();
+		// The first uninstall left its copy in the Trash, so the second one must add another.
+		const trashed = async () => (await readdir(join(home, '.Trash'))).filter((name) => name.startsWith('PixelDoll')).length;
+		const trashedBefore = mac ? await trashed() : 0;
 		await uninstall({ deleteData: true });
 		for (const path of appData) assert.equal(await exists(path), false, `${path} is left after Delete.`);
-		if (mac) assert(await exists(join(home, '.Trash/PixelDoll.app')), 'The app is not in the Trash.');
+		if (mac) assert.equal(await trashed(), trashedBefore + 1, 'The app is not in the Trash.');
 		note('uninstall', { stateLeft: await readdir(stateDirectory).catch(() => []) });
 	});
 });

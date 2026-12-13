@@ -25,8 +25,9 @@ trap 'exit 143' TERM
 head -c 536870913 > "$directory/pixeldoll.deb"
 printf '%s  %s\n' "$1" "$directory/pixeldoll.deb" | sha256sum --check --status || exit 3
 # Each lookup stands alone so set -e sees its status; an empty answer is refused too.
-owner=$(dpkg-query --search /usr/libexec/pixeldoll/install-update) || exit 4
-owner=${owner%%:*}
+search=$(LC_ALL=C dpkg-query --search /usr/libexec/pixeldoll/install-update) || exit 4
+# Diversion lines come first and have spaces before ": "; the owner's line is "<package>[:<arch>]: <path>".
+owner=$(printf '%s\n' "$search" | sed -n '/^[^ ]*: /{s/: .*//;s/:.*//;p;q;}')
 installed=$(dpkg-query --show --showformat='${Version}' "$owner") || exit 4
 package=$(dpkg-deb --field "$directory/pixeldoll.deb" Package) || exit 4
 version=$(dpkg-deb --field "$directory/pixeldoll.deb" Version) || exit 4

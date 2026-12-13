@@ -31,6 +31,7 @@ const sudo = (...args) => execFileSync('sudo', ['-n', ...args], { stdio: 'inheri
 test('signed Debian update installs through pkexec or offers the download', { timeout: 240_000 }, async (t) => {
 	assert.equal(process.platform, 'linux');
 	assert.equal(process.env.GITHUB_ACTIONS, 'true');
+	assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted', 'Runs only on a GitHub-hosted runner.');
 	assert.equal(process.env.GITHUB_REPOSITORY, 'Shilo/PixelDoll');
 	assert(['restart', 'no-pkexec', 'apt-locked', 'denied'].includes(handoff));
 	assert(process.env.DISPLAY && process.env.DBUS_SESSION_BUS_ADDRESS, 'Run under Xvfb and a D-Bus session.');
