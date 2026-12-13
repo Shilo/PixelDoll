@@ -723,7 +723,7 @@ async function activateUpdate(
 					.catch((late) =>
 						console.warn('PixelDoll could not settle a late MCP reload fence.', late)
 					);
-			// The shell's own deadline can expire first; the person sees the same localized notice either way.
+			// Each fence command's own 10 s deadline can expire first; the person sees the same localized notice either way.
 			throw error instanceof Error && error.name === 'TimeoutError' ? fenceTimeout : error;
 		}));
 	try {
