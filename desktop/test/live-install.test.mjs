@@ -2,14 +2,16 @@
 // It uses the real identifier, profile and state directory, a machine WebView2 policy and Windows Firewall rules, so it
 // refuses to run anywhere else. Every call is free: no PixelLab key is ever connected.
 // With PIXELDOLL_DESKTOP_LIVE_PREVIOUS it installs that published package first and updates it with the new one the
-// way the updater does, so the same run shows that an update keeps AI access and the library.
+// way the updater does, so the same run shows that an update keeps AI access and the library. It then runs setup again
+// over the installed copy (closed, then open), uninstalls silently, installs once more and uninstalls through the window
+// with Delete app data ticked.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { basename, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import test from 'node:test';
 import { Cdp, ModernClient, exec, until } from './fixture.mjs';
 
@@ -178,7 +180,7 @@ const lower = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0;
 test('the production Windows package installs, serves MCP from the live site, survives offline and uninstalls', {
 	// Only a run outside GitHub Actions skips. A release waits on this check, and a skip would read to it as a pass.
 	skip: process.env.GITHUB_ACTIONS === 'true' ? false : 'Runs only on a GitHub-hosted Windows runner.',
-	timeout: 1_200_000
+	timeout: 1_800_000
 }, async (t) => {
 	assert(process.platform === 'win32' && hosted, 'This check changes the machine: it needs a GitHub-hosted Windows runner.');
 	assert(installer, 'PIXELDOLL_DESKTOP_LIVE_INSTALLER is not set.');
@@ -544,6 +546,69 @@ test('the production Windows package installs, serves MCP from the live site, su
 		await client.close();
 	});
 
+	let keptCharacter;
+	await step('running setup again over the installed copy reinstalls it in place and keeps everything', async (t) => {
+		const before = await connect(t, 'Live check before reinstalling');
+		keptCharacter = data(await before.call('copy_demo_character'), 'copy_demo_character').characterId;
+		assert(keptCharacter);
+		await before.close();
+		await stopApp();
+		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
+		const started = Date.now();
+		const setup = spawn(installer, ['/S'], { stdio: 'ignore' });
+		const [code] = await once(setup, 'exit');
+		assert.equal(code, 0, 'Reinstalling over the installed copy failed.');
+		for (const file of [gui, companion, uninstaller, startMenu, desktopShortcut])
+			assert(await exists(file), `${file} is missing after reinstalling.`);
+		const entry = await registry(uninstallKey);
+		assert.equal(entry?.DisplayVersion, newVersion);
+		assert.equal(entry?.UninstallString, `"${uninstaller}"`);
+		assert.equal((await registry(installKey))?.[''], installDirectory);
+		assert.equal(await productVersion(gui), newVersion);
+		assert.deepEqual(await appProcesses(), [], 'A silent reinstall starts nothing.');
+		assert(await exists(join(stateDirectory, 'enabled-v1')), 'Reinstalling turned AI access off.');
+		const client = await connect(t, 'Live check after reinstalling');
+		assert.equal(client.initialize.serverInfo.version, newVersion);
+		assert.deepEqual(names(await client.tools()), names(fullTools));
+		const { characters } = data(await client.call('list_characters'), 'list_characters');
+		assert(characters.some(({ id }) => id === keptCharacter), 'Reinstalling lost the library.');
+		note('reinstall', { installMs: Date.now() - started, characters: characters.length });
+		await client.close();
+	});
+
+	await step('running setup while PixelDoll is running refuses and leaves it working', async (t) => {
+		await stopApp();
+		spawn(gui, [], { stdio: 'ignore', detached: true }).unref();
+		const page = await studio();
+		const setup = spawn(installer, ['/S'], { stdio: 'ignore' });
+		const [code] = await once(setup, 'exit');
+		// The installer hook refuses to replace a running PixelDoll rather than closing it with the owner's work open.
+		assert.notEqual(code, 0, 'Setup reported success over a running PixelDoll.');
+		assert.equal(await page.evaluate(mounted), true, 'Studio stopped working when setup refused.');
+		for (const file of [gui, companion, uninstaller, startMenu, desktopShortcut])
+			assert(await exists(file), `${file} is missing after the refused setup.`);
+		assert.equal((await registry(uninstallKey))?.DisplayVersion, newVersion);
+		assert.equal(await productVersion(gui), newVersion);
+		assert(await exists(join(stateDirectory, 'enabled-v1')), 'The refused setup turned AI access off.');
+		note('reinstall while open', { code });
+
+		// The usual case: no window, only an AI app connected, which keeps Studio running hidden.
+		await stopApp();
+		const client = await connect(t, 'Live check during the refused setup');
+		assert.deepEqual(names(await client.tools()), names(fullTools));
+		const hidden = (await appProcesses()).filter((entry) => entry.Name.toLowerCase() === 'pixeldoll.exe');
+		assert.equal(hidden.length, 1);
+		assert.match(hidden[0].CommandLine, /--mcp-hidden/);
+		const again = spawn(installer, ['/S'], { stdio: 'ignore' });
+		const [hiddenCode] = await once(again, 'exit');
+		assert.notEqual(hiddenCode, 0, 'Setup reported success while an AI app was using PixelDoll.');
+		assert.equal(await productVersion(gui), newVersion);
+		assert.deepEqual(names(await client.tools()), names(fullTools), 'The refused setup cut off the connected AI app.');
+		assert.equal(data(await client.call('pixeldoll_overview'), 'pixeldoll_overview').version, release.version);
+		await client.close();
+		note('reinstall while an AI app is connected', { code: hiddenCode });
+	});
+
 	await step('uninstall removes the app and AI access and keeps the library', async () => {
 		await stopApp();
 		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
@@ -567,4 +632,84 @@ test('the production Windows package installs, serves MCP from the live site, su
 			installKey: await registry(installKey) ?? null
 		});
 	}, true);
+
+	await step('installing again keeps the library, and uninstalling with Delete app data removes everything', async (t) => {
+		const roamingAppData = join(process.env.APPDATA ?? '', 'app.pixeldoll.desktop');
+		const runKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+		// Claude Code counts as installed when its command is on a known path, so uninstall has a registration to remove.
+		const claudeConfig = join(process.env.USERPROFILE ?? '', '.claude.json');
+		const claudeCommand = join(process.env.USERPROFILE ?? '', '.local', 'bin', 'claude.cmd');
+		assert.equal(await exists(claudeConfig), false, `${claudeConfig} exists: this is not a clean machine.`);
+		assert.equal(await exists(claudeCommand), false, `${claudeCommand} exists: this is not a clean machine.`);
+		await mkdir(dirname(claudeCommand), { recursive: true });
+		await writeFile(claudeCommand, '@exit /b 0\r\n');
+		t.after(() => rm(claudeCommand, { force: true }));
+
+		const setup = spawn(installer, ['/S'], { stdio: 'ignore' });
+		assert.equal((await once(setup, 'exit'))[0], 0, 'Installing after an uninstall failed.');
+		spawn(gui, [], { stdio: 'ignore', detached: true }).unref();
+		const page = await studio();
+		const added = await page.invoke('desktop_register_client', { clientId: 'claude-code', add: true });
+		assert(added.changed, JSON.stringify(added));
+		assert.equal(await page.invoke('desktop_enabled'), true, 'Adding an app turns AI access on.');
+		const registered = JSON.parse(await readFile(claudeConfig, 'utf8'));
+		assert(registered.mcpServers?.pixeldoll, `Claude Code has no PixelDoll entry: ${JSON.stringify(registered)}`);
+		const client = await connect(t, 'Live check after installing again');
+		const { characters } = data(await client.call('list_characters'), 'list_characters');
+		assert(characters.some(({ id }) => id === keptCharacter), 'The library kept by the silent uninstall is gone.');
+		await client.close();
+		await stopApp();
+		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
+
+		// The owner's path: the uninstaller window, the Delete app data box ticked, Uninstall, then Close.
+		const remove = spawn(uninstaller, [], { stdio: 'ignore' });
+		await once(remove, 'exit');
+		const screen = join(logs, 'uninstall-delete-app-data.png').replaceAll("'", "''");
+		const clicked = await powershell(`
+			Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+			$element = [Windows.Automation.AutomationElement]; $scope = [Windows.Automation.TreeScope]
+			$all = [Windows.Automation.Condition]::TrueCondition
+			function Wait-For([scriptblock]$find, [int]$seconds, [string]$what) {
+				$end = (Get-Date).AddSeconds($seconds)
+				do { $found = & $find; if ($found) { return $found }; Start-Sleep -Milliseconds 250 } while ((Get-Date) -lt $end)
+				$windows = @($element::RootElement.FindAll($scope::Children, $all) | ForEach-Object {
+					$_.Current.Name + ': ' + (@($_.FindAll($scope::Descendants, $all) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join ' | ')
+				})
+				throw "Timed out waiting for $what. Windows: $($windows -join ' || ')"
+			}
+			function Find-Button([string]$name) {
+				@($window.FindAll($scope::Descendants, $all) | Where-Object {
+					$_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+					($_.Current.Name -replace '&', '') -eq $name -and $_.Current.IsEnabled
+				})[0]
+			}
+			$window = Wait-For { @($element::RootElement.FindAll($scope::Children, $all) | Where-Object { $_.Current.Name -like '*PixelDoll*' })[0] } 60 'the uninstaller window'
+			$box = Wait-For { @($window.FindAll($scope::Descendants, $all) | Where-Object { $_.Current.Name -like 'Delete app data*' })[0] } 30 'the Delete app data box'
+			$toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+			$toggle.Toggle()
+			if ($toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw 'The Delete app data box did not turn on.' }
+			$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+			$image = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+			[System.Drawing.Graphics]::FromImage($image).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+			$image.Save('${screen}', [System.Drawing.Imaging.ImageFormat]::Png)
+			$label = $box.Current.Name
+			(Wait-For { Find-Button 'Uninstall' } 30 'the Uninstall button').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+			(Wait-For { Find-Button 'Close' } 180 'the uninstaller to finish').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+			$label
+		`, 300_000);
+		await until('the uninstaller to finish', async () =>
+			!(await exists(installDirectory)) && !(await registry(uninstallKey)), 120_000);
+		for (const path of [installDirectory, startMenu, desktopShortcut, appData, roamingAppData])
+			assert.equal(await exists(path), false, `${path} is left after uninstalling with Delete app data.`);
+		for (const key of [uninstallKey, linkKey, installKey, 'HKCU\\Software\\Shilo'])
+			assert.equal(await registry(key), undefined, `${key} is left after uninstalling with Delete app data.`);
+		assert.equal((await registry(runKey))?.PixelDoll, undefined, 'PixelDoll still starts with Windows.');
+		assert.deepEqual(await appProcesses(), []);
+		const unregistered = JSON.parse(await readFile(claudeConfig, 'utf8'));
+		assert.equal(unregistered.mcpServers?.pixeldoll, undefined, 'Uninstall left PixelDoll in Claude Code.');
+		// Only the MCP recovery backups the checkbox promises to keep may remain.
+		const left = await exists(stateDirectory) ? (await readdir(stateDirectory)).sort() : [];
+		assert.deepEqual(left.filter((name) => name !== 'registration-v1'), [], `Uninstall left ${left.join(', ')}.`);
+		note('uninstall with app data', { checkbox: clicked, stateLeft: left, claudeConfig: unregistered });
+	});
 });
