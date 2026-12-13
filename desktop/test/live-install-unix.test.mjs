@@ -247,11 +247,10 @@ test('the production package installs, serves MCP from the live site, survives o
 	let release;
 	let fullTools;
 	/** Opens Settings > AI apps the way the owner does: the tray menu on macOS, the Settings shortcut on Linux. */
-	// Settings → AI apps through Studio's own More menu, as a person opens it on any platform.
+	// AI apps through Studio's own More menu, as a person opens it on any platform.
 	const openAiApps = async () => {
 		await until('the PixelDoll window', async () => (await visibleWindows()).length, 60_000);
 		await press('More options', 60_000);
-		await press('Settings');
 		await press('AI apps');
 	};
 	await step('first launch loads the live site and the owner turns AI access on', async () => {
