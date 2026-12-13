@@ -79,7 +79,10 @@ const press = (name, timeout = 30_000) => until(`the ${JSON.stringify(name)} con
 const visibleWindows = async () => (await ui('windows').catch(() => [])).filter(({ title }) => title);
 /** Every visible window, titled or not, from a probe that succeeded: proving that no window shows needs a real answer,
  *  not a failed one. */
-const readVisibleWindows = () => until('a window list', () => ui('windows').catch(() => null), 30_000);
+const readVisibleWindows = () => until('a window list', () => ui('windows').catch((error) => {
+	lastUiError = (error.stderr || error.message).trim();
+	return null;
+}), 30_000);
 
 async function installedVersion() {
 	if (mac) {

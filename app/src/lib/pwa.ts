@@ -702,15 +702,24 @@ async function activateUpdate(
 			'pwa.otherVersion'
 		);
 	validate();
-	const releaseReloadFence =
+	const fencing =
 		commitReload && isHostedDesktop()
-			? await bounded(
-					import('../desktop/native.ts').then(({ fenceDesktopPageReload }) =>
-						fenceDesktopPageReload()
-					),
-					new LocalizedError('The update did not respond. Try again.', 'pwa.noResponse')
+			? import('../desktop/native.ts').then(({ fenceDesktopPageReload }) =>
+					fenceDesktopPageReload()
 				)
 			: undefined;
+	const releaseReloadFence =
+		fencing &&
+		(await bounded(
+			fencing,
+			new LocalizedError('The update did not respond. Try again.', 'pwa.noResponse')
+		).catch((error) => {
+			// The fence may still arrive after giving up on it; release it then, so it does not hold AI apps back.
+			void fencing
+				.then((release) => release())
+				.catch((late) => console.warn('PixelDoll could not settle a late MCP reload fence.', late));
+			throw error;
+		}));
 	try {
 		await prepareToReload();
 		validate();

@@ -29,3 +29,22 @@ test('the reload fence lifts only when every holder releases it', async () => {
 		pending: false
 	});
 });
+
+test('a holder whose request fails still lifts the fence another holder left to it', async () => {
+	let fail = false;
+	const invoke = vi.fn(async (_command: string, _args?: { pending?: boolean }) => {
+		if (fail && _args?.pending === true) throw new Error('disconnected');
+	});
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke } }, isSecureContext: true });
+	const { holdReloadFence } = await import('../../src/desktop/native.ts');
+
+	const releaseFirst = await holdReloadFence('7');
+	fail = true;
+	const second = holdReloadFence('7');
+	await releaseFirst();
+	await expect(second).rejects.toThrow('disconnected');
+	expect(invoke).toHaveBeenLastCalledWith('desktop_prepare_reload', {
+		rendererGeneration: '7',
+		pending: false
+	});
+});

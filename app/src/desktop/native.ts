@@ -146,19 +146,23 @@ let reloadFenceHolders = 0;
  *  every holder has released it. */
 export async function holdReloadFence(rendererGeneration: string): Promise<() => Promise<void>> {
 	reloadFenceHolders++;
-	try {
-		await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
-	} catch (error) {
-		reloadFenceHolders--;
-		throw error;
-	}
 	let released = false;
-	return async () => {
+	const release = async () => {
 		if (released) return;
 		released = true;
 		if (--reloadFenceHolders) return;
 		await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
 	};
+	try {
+		await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
+	} catch (error) {
+		// Another holder may have released while this one was asking, leaving the shell's fence to this one.
+		await release().catch((cleanup) =>
+			console.warn('PixelDoll could not clear the MCP reload fence.', cleanup)
+		);
+		throw error;
+	}
+	return release;
 }
 
 export async function fenceDesktopPageReload() {
