@@ -1,5 +1,6 @@
 // Compose the share card from the approved wordmark and the demo's south-facing walk frames.
 import { execFileSync } from 'node:child_process';
+import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const body = 'body/base';
@@ -27,6 +28,8 @@ function outfit(x, frame, layers) {
 	];
 }
 
+// Keep the logo and all three 384 px sprite cells within x=64..1216 and y=32..608.
+// Soften only the textured stage to reduce PNG noise without blurring the sprites.
 execFileSync(
 	'magick',
 	[
@@ -38,6 +41,8 @@ execFileSync(
 		'-crop',
 		'1280x640+0+32',
 		'+repage',
+		'-blur',
+		'0x1.2',
 		'(',
 		'-size',
 		'1280x640',
@@ -63,12 +68,17 @@ execFileSync(
 		'620x',
 		')',
 		'-geometry',
-		'+330+44',
+		'+330+52',
 		'-composite',
 		'-strip',
 		'-depth',
 		'8',
+		'-define',
+		'png:compression-level=9',
 		'PNG24:og.png'
 	],
 	{ cwd: fileURLToPath(new URL('../public/', import.meta.url)) }
 );
+
+if (statSync(new URL('../public/og.png', import.meta.url)).size >= 1_000_000)
+	throw new Error('The shared social preview must be under 1 MB.');
