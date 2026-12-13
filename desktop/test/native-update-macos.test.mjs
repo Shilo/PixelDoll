@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { fixtureEnv as fixtureEnvOf, hostedStudio, until, updateFeed } from './native-update-fixture.mjs';
+import { fixtureEnv as fixtureEnvOf, hostedStudio, refusesUnverifiedUpdates, until, updateFeed } from './native-update-fixture.mjs';
 
 const packages = fileURLToPath(new URL('../target/updater/', import.meta.url));
 // One universal app serves both Mac feed entries; each runner reads the entry for its own architecture.
@@ -35,7 +35,7 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 		assert.deepEqual(execFileSync('lipo', ['-archs', binary], { encoding: 'utf8' }).trim().split(' ').sort(), ['arm64', 'x86_64']);
 	const version = () => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', join(bundle, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
 	assert.equal(version(), '0.0.91');
-	const feed = await updateFeed(t, root, { platform, version: '0.0.92', signature, path: '/update.app.tar.gz', bytes: next });
+	const feed = await updateFeed(t, root, { platform, version: '0.0.93', signature, path: '/update.app.tar.gz', bytes: next });
 	const pages = await hostedStudio(t);
 	const { reports, requests, report } = pages;
 	t.after(async () => {
@@ -50,6 +50,7 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 	const env = { ...process.env, ...fixtureEnv };
 	const original = spawn(shell, { env, stdio: ['ignore', 'ignore', 'inherit'] });
 	t.after(() => { spawnSync('/usr/bin/pkill', ['-f', `^${shell}$`], { stdio: 'ignore' }); });
+	await refusesUnverifiedUpdates(pages, feed, { version: '0.0.92', bytes: next });
 	await until('native staging', () => report(({ status }) => status === 'ready'));
 	await until('the hosted renderer to finish loading saved work', () => report(({ rendererReady }) => rendererReady));
 	assert.equal(version(), '0.0.91');

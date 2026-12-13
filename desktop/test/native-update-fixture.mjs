@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:https';
 import { once } from 'node:events';
@@ -49,6 +50,7 @@ function browserProbe() {
 				const command = await fetch('/__command', { cache: 'no-store' }).then((response) => response.text());
 				if (!command) return;
 				if (command === 'restart') await invoke('desktop_authorize_update_restart');
+				else if (command === 'retry') await invoke('desktop_native_update', { retry: true });
 				else await invoke('desktop_native_update', { retry: false, fixtureHandoff: command });
 			} catch (error) { console.error(error); }
 		}, 200);
@@ -114,9 +116,9 @@ export async function hostedStudio(t) {
 }
 
 /** The signed update feed on https://127.0.0.1:43179 with the rehearsal TLS identity in `root`. Set `feed.unavailable`
- *  to answer 503. */
+ *  to answer 503; `feed.version` and `feed.bytes` change what it offers, and `feed.downloads` counts package requests. */
 export async function updateFeed(t, root, { platform, version, signature, path, bytes }) {
-	const feed = { unavailable: false };
+	const feed = { unavailable: false, version, bytes, downloads: 0 };
 	const server = createServer({
 		cert: await readFile(join(root, 'localhost.pem')),
 		key: await readFile(join(root, 'localhost.key'))
@@ -124,16 +126,36 @@ export async function updateFeed(t, root, { platform, version, signature, path, 
 		if (request.url === '/desktop.json') {
 			if (feed.unavailable) return response.writeHead(503).end();
 			return response.end(JSON.stringify({ schema: 1, platforms: {
-				[platform]: { version, url: `https://127.0.0.1:43179${path}`, signature }
+				[platform]: { version: feed.version, url: `https://127.0.0.1:43179${path}`, signature }
 			} }));
 		}
-		if (request.url === path) return response.end(bytes);
+		if (request.url === path) {
+			feed.downloads++;
+			return response.end(feed.bytes);
+		}
 		response.writeHead(404).end();
 	});
 	server.listen(43179, '127.0.0.1');
 	await once(server, 'listening');
 	t.after(() => { server.closeAllConnections(); server.close(); });
 	return feed;
+}
+
+/** Like the Windows rehearsal: the feed first offers a version its signature does not name, then altered bytes, and the
+ *  shell downloads and refuses each before it stages the real package. Start the feed offering `offered`, a version
+ *  above the signed one, and call this once the shell runs. */
+export async function refusesUnverifiedUpdates(fixture, feed, { version, bytes }) {
+	await until('the version-bound signature rejection', () => fixture.report(({ status }) => status === 'failed'));
+	assert.equal(feed.downloads, 1);
+	const tampered = Buffer.from(bytes);
+	tampered[tampered.length - 1] ^= 1;
+	Object.assign(feed, { version, bytes: tampered });
+	const before = fixture.reports.length;
+	fixture.command = 'retry';
+	await until('the tampered package rejection', () => fixture.reports.slice(before).some(({ status }) => status === 'failed'));
+	assert.equal(feed.downloads, 2);
+	feed.bytes = bytes;
+	fixture.command = 'retry';
 }
 
 export const fixtureEnv = (root) => ({ PIXELDOLL_DESKTOP_TEST_ROOT: root, PIXELDOLL_DESKTOP_TEST_LIVE_URL: 'http://127.0.0.1:4173/' });
