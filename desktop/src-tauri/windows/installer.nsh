@@ -13,6 +13,117 @@
   ${EndIf}
 !macroend
 
+; Sets $0 to 1 when the file is in use by a running process, so it cannot be replaced or removed.
+!macro PixelDollFileInUse file
+  Push $R9
+  StrCpy $0 0
+  ${If} ${FileExists} "${file}"
+    System::Call 'kernel32::CreateFileW(w "${file}", i 0x40000000, i 0, p 0, i 3, i 128, p 0) p.R9'
+    ${If} $R9 P= -1
+      StrCpy $0 1
+    ${Else}
+      System::Call 'kernel32::CloseHandle(p R9)'
+    ${EndIf}
+  ${EndIf}
+  Pop $R9
+!macroend
+
+; Sets $0 to 1 when the shell or its companion is in use.
+!macro PixelDollInUse
+  !insertmacro PixelDollFileInUse "$INSTDIR\pixeldoll-mcp.exe"
+  ${If} $0 = 0
+    !insertmacro PixelDollFileInUse "$INSTDIR\${MAINBINARYNAME}.exe"
+  ${EndIf}
+!macroend
+
+; A person running setup or the uninstaller by hand is asked before a running PixelDoll is closed. Silent and passive
+; runs never close it: they refuse in VerifyBinaryAvailable, so no automated run can end work in progress.
+; Studio is asked to quit the way the tray's Quit does, so it saves first or asks the owner. Requests already sent to
+; PixelLab keep running and PixelDoll checks on them the next time it opens. Only companions, which hold no work, are
+; ended outright. The installer then holds the companions' install lease until the files are written or removed, so an
+; AI app that restarts its server cannot start PixelDoll again in the middle.
+!macro OfferToClosePixelDoll
+  !define /redef PIXELDOLL_CLOSE_ID ${__LINE__}
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+  ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    Push $0
+    Push $1
+    Push $2
+    !insertmacro PixelDollInUse
+    ${If} $0 = 1
+      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(pixelDollCloseToContinue)" IDOK pixeldoll_close_${PIXELDOLL_CLOSE_ID}
+      SetErrorLevel 1
+      Abort "$(pixelDollCloseDeclined)"
+      pixeldoll_close_${PIXELDOLL_CLOSE_ID}:
+      !insertmacro PixelDollFileInUse "$INSTDIR\${MAINBINARYNAME}.exe"
+      ${If} $0 = 1
+        DetailPrint "$(pixelDollWaitingToClose)"
+        Exec '"$INSTDIR\${MAINBINARYNAME}.exe" --quit'
+        ; Up to 2 minutes, so the owner can answer if Studio asks about work that is not saved.
+        StrCpy $1 1200
+        ${Do}
+          Sleep 100
+          !insertmacro PixelDollFileInUse "$INSTDIR\${MAINBINARYNAME}.exe"
+          ${IfThen} $0 = 0 ${|} ${ExitDo} ${|}
+          IntOp $1 $1 - 1
+        ${LoopUntil} $1 = 0
+        ${If} $0 = 1
+          SetErrorLevel 1
+          Abort "$(pixelDollCloseFailed)"
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    ; Every by-hand run over an installed copy takes the lease, also when nothing was running and nobody was asked, so
+    ; no companion can start while the files change. Each companion holds the lease shared until it exits; one that
+    ; starts while setup holds it refuses to run.
+    StrCpy $1 100
+    ${Do}
+      nsis_tauri_utils::KillProcessCurrentUser "pixeldoll-mcp.exe"
+      Pop $2
+      System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0'
+      ${If} $0 P<> -1
+        StrCpy $NativeUpdateLease $0
+        ${ExitDo}
+      ${EndIf}
+      Sleep 100
+      IntOp $1 $1 - 1
+    ${LoopUntil} $1 = 0
+    ${If} $1 = 0
+      SetErrorLevel 1
+      Abort "$(pixelDollCloseFailed)"
+    ${EndIf}
+    ; A companion that started before the lease may have opened PixelDoll again, hidden and with no work of the owner's.
+    !insertmacro PixelDollFileInUse "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${If} $0 = 1
+      nsis_tauri_utils::KillProcessCurrentUser "${MAINBINARYNAME}.exe"
+      Pop $2
+      StrCpy $1 100
+      ${Do}
+        Sleep 100
+        !insertmacro PixelDollInUse
+        ${IfThen} $0 = 0 ${|} ${ExitDo} ${|}
+        IntOp $1 $1 - 1
+      ${LoopUntil} $1 = 0
+      ${If} $0 = 1
+        SetErrorLevel 1
+        Abort "$(pixelDollCloseFailed)"
+      ${EndIf}
+    ${EndIf}
+    Pop $2
+    Pop $1
+    Pop $0
+  ${EndIf}
+!macroend
+
+; Lets AI apps start companions again once setup or the uninstaller no longer needs the files.
+!macro ReleasePixelDollLease
+  ${If} $NativeUpdateLease != ""
+    System::Call 'kernel32::CloseHandle(p $NativeUpdateLease)'
+    StrCpy $NativeUpdateLease ""
+  ${EndIf}
+!macroend
+
 !define PIXELDOLL_RETAINED_APP_DATA 4
 
 !macro ReportRetainedAppData path
@@ -54,6 +165,8 @@
       SetErrorLevel 1
       Abort "$(pixelDollNativeUpdateBusy)"
     ${EndIf}
+  ${Else}
+    !insertmacro OfferToClosePixelDoll
   ${EndIf}
   !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
   !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
@@ -91,6 +204,9 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+    !insertmacro OfferToClosePixelDoll
+  ${EndIf}
   !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
   !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
   ${If} $UpdateMode <> 1

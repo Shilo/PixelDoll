@@ -156,6 +156,8 @@ jobs:
       - name: Install, drive MCP against the live site, go offline, uninstall
         if: matrix.scenario == 'install' || steps.previous.outputs.path != '' || steps.built.outputs.path != ''
         working-directory: desktop
+        # Ends a stuck run in time for the logs, with each step's trail and screenshots, to be uploaded.
+        timeout-minutes: 20
         run: node --test test/live-install.test.mjs
         env:
           PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}

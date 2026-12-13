@@ -549,6 +549,10 @@ LangString pixelDollDeleteAppData 0 "Delete app data (keep MCP recovery backups)
 LangString pixelDollAppDataRemains 0 "PixelDoll was removed, but setup could not delete $0. Close any app using that folder and remove it in File Explorer."
 LangString pixelDollNativeUpdateBusy 0 "Close PixelDoll and any connected AI apps before updating again."
 LangString pixelDollNativeUpdateFailed 0 "PixelDoll could not replace the installed files. Close PixelDoll and any connected AI apps, then run setup again."
+LangString pixelDollCloseToContinue 0 "PixelDoll is running, or an AI app is using it.$\n$\nClick OK to close PixelDoll and continue. PixelDoll saves your work first, or asks you if it cannot. Connected AI apps lose PixelDoll until they reconnect."
+LangString pixelDollWaitingToClose 0 "Waiting for PixelDoll to close. If it asks about work that is not saved, answer it first."
+LangString pixelDollCloseDeclined 0 "PixelDoll is still running. Close it and run this again."
+LangString pixelDollCloseFailed 0 "PixelDoll is still open. Quit it from the system tray, close any connected AI apps, then run this again."
 {{/each}}
 !insertmacro MUI_RESERVEFILE_LANGDLL
 {{#each language_files}}
@@ -850,6 +854,9 @@ Section Install
   !ifmacrodef NSIS_HOOK_POSTINSTALL
     !insertmacro NSIS_HOOK_POSTINSTALL
   !endif
+  ${If} $NativeRestart <> 1
+    !insertmacro ReleasePixelDollLease
+  ${EndIf}
 
   ; Auto close this page for passive mode
   ${If} $PassiveMode = 1
@@ -909,7 +916,6 @@ Section Uninstall
   ; Delete the app directory and its content from disk
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
-  Delete "$INSTDIR\.pixeldoll-update.lock"
 
   ; Delete resources
   {{#each resources}}
@@ -920,6 +926,9 @@ Section Uninstall
   {{#each binaries}}
     Delete "$INSTDIR\\{{this}}"
   {{/each}}
+  ; Companions cannot start while the lease is held, so release it only once both executables are gone.
+  !insertmacro ReleasePixelDollLease
+  Delete "$INSTDIR\.pixeldoll-update.lock"
 
   ; Delete app associations
   {{#each file_associations as |association| ~}}

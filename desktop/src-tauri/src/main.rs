@@ -38,6 +38,8 @@ const MAIN: &str = "main";
 const LIVE_STUDIO: &str = "https://pixeldoll.app/";
 const HIDDEN_ARG: &str = "--mcp-hidden";
 const UNREGISTER_ARG: &str = "--mcp-unregister";
+/// Setup and the uninstaller ask a running PixelDoll to quit as the tray's Quit does: Studio saves first, or asks.
+const QUIT_ARG: &str = "--quit";
 #[cfg(windows)]
 const OFFLINE_URL: &str = "http://tauri.localhost/offline.html";
 #[cfg(not(windows))]
@@ -76,13 +78,27 @@ fn main() {
         return;
     }
     let hidden = std::env::args_os().skip(1).any(|arg| arg == HIDDEN_ARG);
+    // Setup is in the foreground when it asks PixelDoll to quit. Pass that on, so a question about unsaved work
+    // comes up in front of setup instead of behind it.
+    #[cfg(windows)]
+    if std::env::args_os().skip(1).any(|arg| arg == QUIT_ARG) {
+        const ASFW_ANY: u32 = u32::MAX;
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn AllowSetForegroundWindow(process: u32) -> i32;
+        }
+        // SAFETY: the call takes a plain value and has no memory effects.
+        unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    }
 
     let show_on_start = Arc::new(AtomicBool::new(!hidden));
     let show_on_duplicate = Arc::clone(&show_on_start);
     // Single instance comes first so a second launch, including one for a pixeldoll:// link, reaches this app.
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(move |app, args, _| {
-            if !args.iter().skip(1).any(|arg| arg == HIDDEN_ARG) {
+            if args.iter().skip(1).any(|arg| arg == QUIT_ARG) {
+                request_quit(app);
+            } else if !args.iter().skip(1).any(|arg| arg == HIDDEN_ARG) {
                 show_on_duplicate.store(true, Ordering::Relaxed);
                 reopen(app);
             }
@@ -148,6 +164,11 @@ fn main() {
             notify::desktop_notify
         ])
         .setup(move |app| {
+            // The single instance plugin has already handed a quit request to a running PixelDoll. With none running
+            // there is nothing to quit, so this launch must not open one.
+            if std::env::args_os().skip(1).any(|arg| arg == QUIT_ARG) {
+                std::process::exit(0);
+            }
             notify::listen(app.handle());
             match own_profile(app) {
                 Ok(profile) => app.manage(profile),
