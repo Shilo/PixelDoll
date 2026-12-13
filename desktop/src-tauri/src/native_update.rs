@@ -844,7 +844,7 @@ pub(super) async fn desktop_restart_to_update(
             }
             app.exit(0);
         } else if cfg!(unix) && result == Err("update_failed") {
-            // The update could not be installed (on Linux no administrator, a cancelled prompt or a busy package
+            // The update could not be installed (on Linux no administrator, a canceled prompt or a busy package
             // manager; on macOS a bundle it cannot replace). Studio then offers the release download, as for a build
             // without the updater, rather than a restart that would fail again.
             *state.status.lock().unwrap() = Status::Failed;

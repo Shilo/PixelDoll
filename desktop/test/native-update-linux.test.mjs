@@ -18,7 +18,7 @@ import { fixtureEnv, hostedStudio, refusesUnverifiedUpdates, until, updateFeed }
 //   apt-locked Authorized, but another package manager holds the dpkg lock past apt's bounded wait: the same fallback,
 //              after apt waited at the lock.
 //   denied     polkit refuses the action, as when the owner cancels the prompt: the same fallback.
-// A polkit rule proves the authorization path, not how a desktop's own password prompt looks or is cancelled.
+// A polkit rule proves the authorization path, not how a desktop's own password prompt looks or is canceled.
 
 const packages = fileURLToPath(new URL('../target/updater/', import.meta.url));
 const handoff = process.env.PIXELDOLL_UPDATER_HANDOFF;
