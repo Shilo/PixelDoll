@@ -6,6 +6,7 @@ import {
 	IncompatibleDesktopRenderer,
 	invoke,
 	listenDesktop,
+	loadDesktopFeatures,
 	type DesktopRendererBuild
 } from './native.ts';
 import type { CallInput, HostSupport } from './hostQuestions.ts';
@@ -109,7 +110,11 @@ export function startDesktop() {
 		.catch((error) => console.warn('PixelDoll could not listen for notification answers.', error));
 	const openAiApps = async () => {
 		if (closed || !(await invoke<boolean>('desktop_take_ai_apps_request'))) return;
-		const { openSettings } = await import('../studio/settingsNavigation.svelte.ts');
+		// Settings reads the shell's features once as it opens, and this can run before startup has read them.
+		const [{ openSettings }] = await Promise.all([
+			import('../studio/settingsNavigation.svelte.ts'),
+			loadDesktopFeatures()
+		]);
 		if (!closed) openSettings('ai-apps');
 	};
 	let unlistenSettings: (() => void) | undefined;

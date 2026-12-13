@@ -48,6 +48,11 @@ const {
 vi.mock('svelte', () => ({ mount, unmount }));
 vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key }));
 vi.mock('../../src/desktop/native.ts', () => ({ hasDesktopFeature, invoke, isDesktop }));
+vi.mock('../../src/lib/renderer.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/renderer.ts')>()),
+	hasDesktopFeature,
+	isDesktop
+}));
 vi.mock('../../src/desktop/ui/ArtifactSaveDialog.svelte', () => ({ default: {} }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadCharacterZip: download,

@@ -80,7 +80,17 @@ const IDLE: u8 = 0;
 const INSTALLING: u8 = 1;
 const QUIT_AFTER_INSTALL: u8 = 2;
 
-/// Holds a quit while an update installs, and reports whether it did.
+/// Clears NativeUpdate::install however the install ends, a panic included, so a later quit is never held forever.
+struct InstallFlag<'a>(&'a AtomicU8);
+
+impl Drop for InstallFlag<'_> {
+    fn drop(&mut self) {
+        self.0.store(IDLE, Ordering::Release);
+    }
+}
+
+/// Holds a quit while an update installs, and reports whether it did. The owner sees the password prompt or apt's
+/// progress meanwhile, and the quit goes ahead if the install fails.
 fn hold_quit_for_install(app: &AppHandle) -> bool {
     app.try_state::<NativeUpdate>().is_some_and(|state| {
         matches!(
@@ -831,6 +841,7 @@ pub(super) async fn desktop_restart_to_update(
         let Status::Ready(candidate) = &*status else {
             return Err("update_unavailable");
         };
+        let _install_flag = InstallFlag(&state.install);
         let authorization = {
             let mut pending = state.authorization.lock().map_err(|_| "update_busy")?;
             if !pending.as_ref().is_some_and(|pending| {

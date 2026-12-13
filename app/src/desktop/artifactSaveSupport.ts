@@ -1,4 +1,5 @@
-import { hasDesktopFeature, isDesktop } from './native.ts';
+// From renderer.ts, not native.ts, so the web tool catalog that imports this never pulls in the desktop chunk.
+import { hasDesktopFeature, isDesktop } from '../lib/renderer.ts';
 
 interface SaveHost {
 	isSecureContext?: boolean;
