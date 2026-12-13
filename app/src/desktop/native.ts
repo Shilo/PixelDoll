@@ -82,11 +82,19 @@ export function loadDesktopFeatures(): Promise<ReadonlySet<string>> {
 let frozen: { holders: number; elements: HTMLElement[] } | undefined;
 
 // Window keyboard shortcuts (such as Undo) still fire while the page is inert, so the freeze stops keys before Studio's
-// shortcuts see them. Capture listeners added earlier still run; none of them changes saved work. The default action
-// is kept: the inert page has no field for it to change, and on macOS canceling it would also block menu shortcuts
-// such as Cmd+Q.
+// shortcuts see them. Key listeners added earlier in the capture phase still run; none of them changes saved work.
+// Browser keys such as F5 are canceled, since a reload would cut the save short, but Cmd shortcuts keep their default:
+// on macOS that is how menu items such as Quit receive them.
 function swallowKey(event: KeyboardEvent) {
+	if (!event.metaKey) event.preventDefault();
 	event.stopImmediatePropagation();
+}
+
+/** Rejects with the signal's reason once it aborts, to race a wait that must not hang a frozen page. */
+export function untilAborted(signal: AbortSignal): Promise<never> {
+	return new Promise((_, reject) =>
+		signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+	);
 }
 
 /** Makes the page and its open dialogs inert and ignores keyboard shortcuts while PixelDoll saves and hands off to the

@@ -4,6 +4,7 @@ import { listenForDownloads } from './downloadFeedback.ts';
 import {
 	checkDesktopRendererAbi,
 	freezeInput,
+	untilAborted,
 	IncompatibleDesktopRenderer,
 	invoke,
 	listenDesktop,
@@ -156,12 +157,7 @@ export function startDesktop() {
 			};
 			const timeout = AbortSignal.timeout(7_000);
 			try {
-				await Promise.race([
-					prepareForUpdate(allowSettings),
-					new Promise<never>((_, reject) =>
-						timeout.addEventListener('abort', () => reject(timeout.reason), { once: true })
-					)
-				]);
+				await Promise.race([prepareForUpdate(allowSettings), untilAborted(timeout)]);
 			} catch (error) {
 				if (closed || timeout.aborted) return;
 				await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });

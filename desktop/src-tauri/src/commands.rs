@@ -182,14 +182,23 @@ impl Desktop {
             {
                 // A quit already under way, for example one waiting on an update install, takes an uninstall started
                 // meanwhile with it rather than dropping it. Only the page that saved counts: after a reload the new page
-                // never saved.
-                if close
+                // never saved, so the uninstall is called off and the quit goes ahead as it would have.
+                let accepted = close
                     .pending
                     .as_ref()
-                    .is_some_and(|request| request.accepted && request.generation == generation)
-                {
-                    drop(close);
+                    .filter(|request| request.accepted)
+                    .map(|request| request.generation);
+                drop(close);
+                if accepted == Some(generation) {
                     crate::native_update::confirm_uninstall(app);
+                } else if accepted.is_some() {
+                    #[cfg(any(target_os = "linux", target_os = "macos"))]
+                    if crate::uninstall::is_pending(app) {
+                        eprintln!(
+                            "PixelDoll uninstall: called off, since the page that saved for this quit reloaded"
+                        );
+                        crate::uninstall::cancel(app);
+                    }
                 }
                 return;
             }

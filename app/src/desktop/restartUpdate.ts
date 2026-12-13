@@ -8,6 +8,7 @@ import {
 	fenceDesktopPageReload,
 	freezeInput,
 	invoke,
+	untilAborted,
 	type DesktopRendererBuild
 } from './native.ts';
 
@@ -29,7 +30,8 @@ export async function restartDesktopForUpdate(quiet = false) {
 		// Work started during the final save, or while the install waits minutes for an administrator on Linux, would
 		// not be saved before PixelDoll restarts, so nothing in the page takes input until the shell answers.
 		thaw = freezeInput();
-		await prepareForUpdate(allowAbout);
+		// A save that never settles would leave the page frozen, so it gets the same bound as the save before Quit.
+		await Promise.race([prepareForUpdate(allowAbout), untilAborted(AbortSignal.timeout(7_000))]);
 		ui.sheetBusy = locked = true;
 		await invoke('desktop_restart_to_update', { rendererGeneration });
 	} catch (error) {

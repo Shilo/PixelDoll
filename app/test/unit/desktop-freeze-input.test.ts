@@ -29,11 +29,13 @@ test('a freeze stops window shortcuts until every holder thaws', async () => {
 	// Studio's shortcuts, such as Undo, were registered first and listen in the bubble phase.
 	const undo = vi.fn();
 	bubble.add(undo);
-	// The default action is kept: on macOS canceling it would also block menu shortcuts such as Cmd+Q.
+	// Browser keys such as F5 are canceled, so a reload cannot cut the save short; Cmd shortcuts keep their default, which
+	// on macOS is how menu items such as Quit receive them.
 	const preventDefault = vi.fn();
-	const press = () => {
+	const press = (metaKey = false) => {
 		let stopped = false;
 		const event = {
+			metaKey,
 			preventDefault,
 			stopImmediatePropagation: () => (stopped = true)
 		} as unknown as KeyboardEvent;
@@ -48,6 +50,10 @@ test('a freeze stops window shortcuts until every holder thaws', async () => {
 	expect(body.inert).toBe(true);
 	press();
 	expect(undo).not.toHaveBeenCalled();
+	expect(preventDefault).toHaveBeenCalledOnce();
+	press(true);
+	expect(undo).not.toHaveBeenCalled();
+	expect(preventDefault).toHaveBeenCalledOnce();
 
 	thawQuit();
 	thawQuit();
@@ -60,5 +66,4 @@ test('a freeze stops window shortcuts until every holder thaws', async () => {
 	expect(capture.size).toBe(0);
 	press();
 	expect(undo).toHaveBeenCalledOnce();
-	expect(preventDefault).not.toHaveBeenCalled();
 });
