@@ -35,6 +35,8 @@ struct CloseRequest {
     id: u64,
     generation: u64,
     deadline: Instant,
+    /// Studio saved and the quit went ahead. Every accepted quit ends in an exit, which an uninstall started meanwhile
+    /// relies on; a quit path that accepts and then stays open would let that uninstall act on unsaved work.
     accepted: bool,
 }
 
@@ -179,11 +181,12 @@ impl Desktop {
                     .is_some_and(|request| request.accepted || request.generation == generation)
             {
                 // A quit already under way, for example one waiting on an update install, takes an uninstall started
-                // meanwhile with it rather than dropping it.
+                // meanwhile with it rather than dropping it. Only the page that saved counts: after a reload the new page
+                // never saved.
                 if close
                     .pending
                     .as_ref()
-                    .is_some_and(|request| request.accepted)
+                    .is_some_and(|request| request.accepted && request.generation == generation)
                 {
                     drop(close);
                     crate::native_update::confirm_uninstall(app);

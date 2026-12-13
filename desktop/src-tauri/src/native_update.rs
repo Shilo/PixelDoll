@@ -1280,11 +1280,11 @@ mod tests {
         let install = AtomicU8::new(IDLE);
         assert!(claim_install(&install, Handoff::Restart));
         assert!(!claim_install(&install, Handoff::Restart));
-        assert_eq!(quit_waits(&install), WAIT_FOR_INSTALL);
-        assert_eq!(finish_install(&install, false), WAIT_FOR_INSTALL);
+        assert_eq!(quit_waits(&install), cfg!(unix));
+        assert_eq!(finish_install(&install, false), cfg!(unix));
         assert_eq!(
             install.load(Ordering::Acquire),
-            if WAIT_FOR_INSTALL { EXITING } else { IDLE }
+            if cfg!(unix) { EXITING } else { IDLE }
         );
 
         // No quit: a failed install returns to idle and may be retried; a successful one is exiting.
@@ -1299,8 +1299,8 @@ mod tests {
         // A quit that waited on a successful install still reports it, and PixelDoll is exiting.
         let install = AtomicU8::new(IDLE);
         assert!(claim_install(&install, Handoff::Restart));
-        assert_eq!(quit_waits(&install), WAIT_FOR_INSTALL);
-        assert_eq!(finish_install(&install, true), WAIT_FOR_INSTALL);
+        assert_eq!(quit_waits(&install), cfg!(unix));
+        assert_eq!(finish_install(&install, true), cfg!(unix));
         assert_eq!(install.load(Ordering::Acquire), EXITING);
 
         // The relaunch ends the install before committing to it: a quit after that exits at once, and the claim's own

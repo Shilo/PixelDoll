@@ -9,7 +9,7 @@ afterEach(() => {
 
 type Listener = (event: KeyboardEvent) => void;
 
-test('a freeze swallows window shortcuts until every holder thaws', async () => {
+test('a freeze stops window shortcuts until every holder thaws', async () => {
 	const body = { inert: false };
 	// Window listeners by phase, as a keydown reaches them: capture first, then bubble, unless one stops it.
 	const capture = new Set<Listener>(),
@@ -29,10 +29,12 @@ test('a freeze swallows window shortcuts until every holder thaws', async () => 
 	// Studio's shortcuts, such as Undo, were registered first and listen in the bubble phase.
 	const undo = vi.fn();
 	bubble.add(undo);
+	// The default action is kept: on macOS canceling it would also block menu shortcuts such as Cmd+Q.
+	const preventDefault = vi.fn();
 	const press = () => {
 		let stopped = false;
 		const event = {
-			preventDefault: vi.fn(),
+			preventDefault,
 			stopImmediatePropagation: () => (stopped = true)
 		} as unknown as KeyboardEvent;
 		for (const listener of [...capture, ...bubble]) {
@@ -58,4 +60,5 @@ test('a freeze swallows window shortcuts until every holder thaws', async () => 
 	expect(capture.size).toBe(0);
 	press();
 	expect(undo).toHaveBeenCalledOnce();
+	expect(preventDefault).not.toHaveBeenCalled();
 });
