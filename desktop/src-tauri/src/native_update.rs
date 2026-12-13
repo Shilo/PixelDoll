@@ -95,14 +95,17 @@ fn transition(install: &AtomicU8, next: impl Fn(u8) -> Option<u8>) -> u8 {
     current
 }
 
-/// A quit marks PixelDoll as exiting, or waits for a running install.
+/// A quit marks PixelDoll as exiting, or waits for a running install. On Windows the plugin exits by itself once the
+/// installer starts, and a quit there still exits at once, as it did before macOS and Linux shared this path.
 fn quit_step(current: u8) -> Option<u8> {
     match current {
         IDLE => Some(EXITING),
-        INSTALLING => Some(QUIT_AFTER_INSTALL),
+        INSTALLING if WAIT_FOR_INSTALL => Some(QUIT_AFTER_INSTALL),
         _ => None,
     }
 }
+
+const WAIT_FOR_INSTALL: bool = cfg!(unix);
 
 /// An ended install returns to idle, or to exiting for a quit that waited.
 fn finish_step(current: u8) -> Option<u8> {
@@ -117,10 +120,11 @@ fn finish_step(current: u8) -> Option<u8> {
 /// sees the password prompt or apt's progress meanwhile, and the quit goes ahead if the install fails.
 fn hold_quit_for_install(app: &AppHandle) -> bool {
     app.try_state::<NativeUpdate>().is_some_and(|state| {
-        matches!(
-            transition(&state.install, quit_step),
-            INSTALLING | QUIT_AFTER_INSTALL
-        )
+        WAIT_FOR_INSTALL
+            && matches!(
+                transition(&state.install, quit_step),
+                INSTALLING | QUIT_AFTER_INSTALL
+            )
     })
 }
 
@@ -1228,13 +1232,20 @@ mod tests {
         assert!(!claim(&install, IDLE));
         // A second quit is not held.
         assert_eq!(transition(&install, quit_step), EXITING);
-        // Install first: the quit waits and goes ahead once the install ends.
+        // Install first: on macOS and Linux the quit waits and goes ahead once the install ends; on Windows it exits at
+        // once and the install's end changes nothing.
         let install = AtomicU8::new(IDLE);
         assert!(claim(&install, IDLE));
         assert_eq!(transition(&install, quit_step), INSTALLING);
-        assert_eq!(transition(&install, quit_step), QUIT_AFTER_INSTALL);
-        assert_eq!(transition(&install, finish_step), QUIT_AFTER_INSTALL);
-        assert_eq!(install.load(Ordering::Acquire), EXITING);
+        if WAIT_FOR_INSTALL {
+            assert_eq!(transition(&install, quit_step), QUIT_AFTER_INSTALL);
+            assert_eq!(transition(&install, finish_step), QUIT_AFTER_INSTALL);
+            assert_eq!(install.load(Ordering::Acquire), EXITING);
+        } else {
+            assert_eq!(install.load(Ordering::Acquire), INSTALLING);
+            assert_eq!(transition(&install, finish_step), INSTALLING);
+            assert_eq!(install.load(Ordering::Acquire), IDLE);
+        }
         // No quit: the install ends idle, and finishing twice changes nothing.
         let install = AtomicU8::new(INSTALLING);
         assert_eq!(transition(&install, finish_step), INSTALLING);
