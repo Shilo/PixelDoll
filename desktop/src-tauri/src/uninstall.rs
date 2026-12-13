@@ -9,7 +9,9 @@
 use std::{path::PathBuf, sync::Mutex};
 
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{
+    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+};
 
 use crate::i18n::{self, Text};
 
@@ -23,6 +25,20 @@ pub const REMOVE_COMMAND: &str = "sudo apt remove pixel-doll";
 
 pub fn ask(app: &AppHandle) {
     let locale = i18n::current(app);
+    // A copy on a disk image or a translocated copy is not the installed app: uninstalling from it would turn off AI
+    // access and could delete the library the installed copy uses, then fail to move the image's read-only bundle.
+    #[cfg(all(target_os = "macos", not(feature = "test-isolation")))]
+    if crate::commands::mac_install_is_temporary() {
+        let mut dialog = app
+            .dialog()
+            .message(locale.text(Text::MoveToApplications))
+            .title("PixelDoll Desktop")
+            .kind(MessageDialogKind::Warning);
+        if let Some(window) = app.get_webview_window(crate::MAIN) {
+            dialog = dialog.parent(&window);
+        }
+        return dialog.show(|_| {});
+    }
     #[cfg(target_os = "macos")]
     let message = format!(
         "{}\n\n{}",
@@ -38,14 +54,17 @@ pub fn ask(app: &AppHandle) {
             .replace("{command}", REMOVE_COMMAND)
     );
     let app = app.clone();
-    dialog(&app, message, Text::UninstallButton, Text::Cancel, true).show(move |uninstall| {
-        if uninstall {
-            ask_delete(&app);
-        }
-    });
+    dialog(&app, message, Text::UninstallButton, Text::Cancel, true).show_with_result(
+        move |result| {
+            if pressed(&app, &result, Text::UninstallButton) {
+                ask_delete(&app);
+            }
+        },
+    );
 }
 
-// Keeping the library is the default (Return) answer to both questions.
+// Keeping the library is the default (Return) answer to both questions. Only a pressed button counts: closing either
+// dialog calls the whole uninstall off, and nothing is deleted unless Delete itself was pressed.
 fn ask_delete(app: &AppHandle) {
     let locale = i18n::current(app);
     let app = app.clone();
@@ -56,9 +75,12 @@ fn ask_delete(app: &AppHandle) {
         Text::DeleteEllipsis,
         false,
     )
-    .show(move |keep| {
-        if keep {
+    .show_with_result(move |result| {
+        if pressed(&app, &result, Text::KeepLibrary) {
             return start(&app, false);
+        }
+        if !pressed(&app, &result, Text::DeleteEllipsis) {
+            return;
         }
         let locale = i18n::current(&app);
         let confirm = app.clone();
@@ -69,8 +91,20 @@ fn ask_delete(app: &AppHandle) {
             Text::Delete,
             true,
         )
-        .show(move |keep| start(&confirm, !keep));
+        .show_with_result(move |result| {
+            if pressed(&confirm, &result, Text::Delete) {
+                start(&confirm, true);
+            } else if pressed(&confirm, &result, Text::KeepLibrary) {
+                start(&confirm, false);
+            }
+        });
     })
+}
+
+/// Whether the dialog closed through the button labeled `button`. The dialogs report a pressed custom button by its
+/// label and a dismissal otherwise.
+fn pressed(app: &AppHandle, result: &MessageDialogResult, button: Text) -> bool {
+    matches!(result, MessageDialogResult::Custom(label) if label == i18n::current(app).text(button))
 }
 
 fn dialog(
