@@ -708,16 +708,21 @@ async function activateUpdate(
 					fenceDesktopPageReload()
 				)
 			: undefined;
+	const fenceTimeout = new LocalizedError(
+		'The update did not respond. Try again.',
+		'pwa.noResponse'
+	);
 	const releaseReloadFence =
 		fencing &&
-		(await bounded(
-			fencing,
-			new LocalizedError('The update did not respond. Try again.', 'pwa.noResponse')
-		).catch((error) => {
-			// The fence may still arrive after giving up on it; release it then, so it does not hold AI apps back.
-			void fencing
-				.then((release) => release())
-				.catch((late) => console.warn('PixelDoll could not settle a late MCP reload fence.', late));
+		(await bounded(fencing, fenceTimeout).catch((error) => {
+			// A fence that arrives after giving up on it is released then, so it does not hold AI apps back. A request
+			// that failed outright has already released itself.
+			if (error === fenceTimeout)
+				void fencing
+					.then((release) => release())
+					.catch((late) =>
+						console.warn('PixelDoll could not settle a late MCP reload fence.', late)
+					);
 			throw error;
 		}));
 	try {
