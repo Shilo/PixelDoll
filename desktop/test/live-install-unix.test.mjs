@@ -77,9 +77,9 @@ const tryUi = (command, name) => ui(command, name).catch((error) => {
 /** Presses a named control as soon as it appears. */
 const press = (name, timeout = 30_000) => until(`the ${JSON.stringify(name)} control`, () => tryUi('press', name), timeout);
 const visibleWindows = async () => (await ui('windows').catch(() => [])).filter(({ title }) => title);
-/** The titled windows, from a probe that succeeded: proving that no window shows needs a real answer, not a failed one. */
-const readVisibleWindows = async () =>
-	(await until('a window list', () => ui('windows').catch(() => null), 30_000)).filter(({ title }) => title);
+/** Every visible window, titled or not, from a probe that succeeded: proving that no window shows needs a real answer,
+ *  not a failed one. */
+const readVisibleWindows = () => until('a window list', () => ui('windows').catch(() => null), 30_000);
 
 async function installedVersion() {
 	if (mac) {

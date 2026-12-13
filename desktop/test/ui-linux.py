@@ -47,8 +47,14 @@ def main(argv):
     command, name = (argv + [None])[:2]
     app = application()
     if command == "windows":
-        frames = [child for child in walk(app, 0) if child.getRoleName() in ("frame", "dialog", "alert") and showing(child)]
-        return [{"title": frame.name} for frame in frames]
+        # Top-level windows only, and any error reading one fails the command: a test that proves no window shows
+        # must not count an unreadable window as hidden.
+        windows = [app.getChildAtIndex(index) for index in range(app.childCount)]
+        return [
+            {"title": window.name}
+            for window in windows
+            if window.getRoleName() in ("frame", "dialog", "alert") and window.getState().contains(pyatspi.STATE_SHOWING)
+        ]
     if command == "names":
         return [f"{node.getRoleName()} {node.name}" for node in walk(app) if node.name]
     if command == "press":

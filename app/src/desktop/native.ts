@@ -139,13 +139,33 @@ export function selectDesktopRendererAbi(build: DesktopRendererBuild | null | un
 	return oldest <= newest ? newest : undefined;
 }
 
+let reloadFenceHolders = 0;
+
+/** Asks the shell to hold AI app work back while this page reloads or hands off, and returns its release. The shell
+ *  keeps one fence per page, and the quit, update and page reload flows can overlap, so the fence lifts only when
+ *  every holder has released it. */
+export async function holdReloadFence(rendererGeneration: string): Promise<() => Promise<void>> {
+	reloadFenceHolders++;
+	try {
+		await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
+	} catch (error) {
+		reloadFenceHolders--;
+		throw error;
+	}
+	let released = false;
+	return async () => {
+		if (released) return;
+		released = true;
+		if (--reloadFenceHolders) return;
+		await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
+	};
+}
+
 export async function fenceDesktopPageReload() {
 	const build = await invoke<DesktopRendererBuild>('desktop_build');
 	if (typeof build.rendererGeneration !== 'string')
 		throw new IncompatibleDesktopRenderer('PixelDoll could not identify the current Studio page.');
-	const rendererGeneration = build.rendererGeneration;
-	await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
-	return () => invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
+	return holdReloadFence(build.rendererGeneration);
 }
 
 export async function checkDesktopRendererAbi() {

@@ -4,6 +4,7 @@ import { listenForDownloads } from './downloadFeedback.ts';
 import {
 	checkDesktopRendererAbi,
 	freezeInput,
+	holdReloadFence,
 	untilAborted,
 	IncompatibleDesktopRenderer,
 	invoke,
@@ -132,7 +133,7 @@ export function startDesktop() {
 		if (closed || preparingClose || preparedClose) return;
 		preparingClose = true;
 		const { rendererGeneration } = request;
-		let fenced = false;
+		let releaseFence: (() => Promise<void>) | undefined;
 		let locked = false;
 		let unlock: (() => void) | undefined;
 		try {
@@ -146,8 +147,7 @@ export function startDesktop() {
 				await invoke('desktop_close_response', { ...request, ready: false });
 				return;
 			}
-			await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
-			fenced = true;
+			releaseFence = await holdReloadFence(rendererGeneration);
 			if (closed) return;
 			// Freeze local input while checking and flushing the final set of changes.
 			const thaw = freezeInput();
@@ -160,8 +160,7 @@ export function startDesktop() {
 				await Promise.race([prepareForUpdate(allowSettings), untilAborted(timeout)]);
 			} catch (error) {
 				if (closed || timeout.aborted) return;
-				await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
-				fenced = false;
+				await releaseFence();
 				console.warn('PixelDoll could not save before closing.', error);
 				await invoke('desktop_close_response', { ...request, ready: false });
 				return;
@@ -180,7 +179,7 @@ export function startDesktop() {
 			preparingClose = false;
 			if (!preparedClose) {
 				unlock?.();
-				if (fenced) await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
+				await releaseFence?.();
 			}
 		}
 	};
