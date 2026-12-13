@@ -753,6 +753,7 @@ fn claim_deferred_resume(cache: &Path, version: &str, attempted: &AtomicBool) ->
 }
 
 pub(super) fn quit_without_studio(app: &AppHandle) {
+    confirm_uninstall(app);
     if hold_quit_for_install(app) {
         return;
     }
@@ -769,6 +770,7 @@ pub(super) fn quit_without_studio(app: &AppHandle) {
 }
 
 pub(super) fn quit(app: &AppHandle) {
+    confirm_uninstall(app);
     if hold_quit_for_install(app) {
         return;
     }
@@ -841,6 +843,14 @@ pub(super) fn quit(app: &AppHandle) {
 /// administrator password, which must never appear after the owner closed the app, so it installs only on Restart to
 /// update.
 const INSTALL_ON_QUIT: bool = !cfg!(target_os = "linux");
+
+/// Both quit paths run once the quit is confirmed, which lets a pending uninstall act at exit.
+fn confirm_uninstall(app: &AppHandle) {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    crate::uninstall::confirm(app);
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let _ = app;
+}
 
 /// An uninstall quits through the same path; installing a staged update there would only update the app it removes.
 fn uninstalling(app: &AppHandle) -> bool {
@@ -1052,17 +1062,11 @@ fn relaunch(app: &AppHandle, binary: PathBuf) {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
 
-    // An uninstall whose quit was confirmed and waited on this install quits for good. One still asking whether to quit
-    // is called off: the updated PixelDoll opens instead, and nothing is deleted.
-    if uninstalling(app) {
-        if app
-            .try_state::<NativeUpdate>()
-            .is_some_and(|state| state.install.load(Ordering::Acquire) == QUIT_AFTER_INSTALL)
-        {
-            app.exit(0);
-            return;
-        }
-        crate::uninstall::cancel(app);
+    // An uninstall whose quit was confirmed while this update installed quits for good. One still asking whether to
+    // quit is called off: the updated PixelDoll opens instead, and nothing is deleted.
+    if crate::uninstall::confirmed_or_call_off(app) {
+        app.exit(0);
+        return;
     }
     let launch = Command::new("/bin/sh")
         .args(["-c", "for n in 1 2 3 4 5 6 7 8 9 10; do if ! kill -0 \"$1\" 2>/dev/null; then exec \"$2\"; fi; sleep 1; done", "pixeldoll-relaunch"])

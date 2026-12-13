@@ -15,9 +15,27 @@ use tauri_plugin_dialog::{
 
 use crate::i18n::{self, Locale, Text};
 
-/// The owner's choice, from confirmation until PixelDoll exits: whether to also delete the library and settings.
+/// The owner's uninstall, from its dialogs until PixelDoll exits. It acts at exit only once its quit was confirmed, so
+/// an exit for another reason, such as an update relaunching PixelDoll, never deletes anything.
 #[derive(Default)]
-pub struct Pending(Mutex<Option<bool>>);
+pub struct Pending(Mutex<Option<Request>>);
+
+struct Request {
+    /// Whether to also delete the library and settings.
+    delete_data: bool,
+    /// Studio saved, or the owner chose to quit anyway.
+    confirmed: bool,
+}
+
+fn pending(app: &AppHandle) -> Option<std::sync::MutexGuard<'_, Option<Request>>> {
+    app.try_state::<Pending>().map(|pending| {
+        pending
+            .inner()
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    })
+}
 
 /// The command that removes the Debian package. Its name is the package's, fixed in tauri.linux.conf.json.
 #[cfg(target_os = "linux")]
@@ -144,39 +162,53 @@ fn dialog(
 }
 
 fn start(app: &AppHandle, delete_data: bool) {
-    if let Some(pending) = app.try_state::<Pending>() {
-        *pending.0.lock().unwrap_or_else(|error| error.into_inner()) = Some(delete_data);
+    if let Some(mut pending) = pending(app) {
+        *pending = Some(Request {
+            delete_data,
+            confirmed: false,
+        });
     }
     crate::request_quit(app);
 }
 
+/// The quit went ahead: Studio saved, or the owner chose to quit anyway.
+pub fn confirm(app: &AppHandle) {
+    if let Some(request) = pending(app).as_deref_mut().and_then(Option::as_mut) {
+        request.confirmed = true;
+    }
+}
+
+/// For an update that is about to relaunch PixelDoll: whether a confirmed uninstall should make it quit for good
+/// instead. One whose quit is not confirmed yet is called off, so the update and the uninstall never both proceed.
+pub fn confirmed_or_call_off(app: &AppHandle) -> bool {
+    pending(app).is_some_and(|mut pending| {
+        let confirmed = pending.as_ref().is_some_and(|request| request.confirmed);
+        if !confirmed {
+            *pending = None;
+        }
+        confirmed
+    })
+}
+
 /// Whether quitting is part of an uninstall, which must not install a staged update on the way out.
 pub fn is_pending(app: &AppHandle) -> bool {
-    app.try_state::<Pending>().is_some_and(|pending| {
-        pending
-            .0
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .is_some()
-    })
+    pending(app).is_some_and(|pending| pending.is_some())
 }
 
 /// The owner kept PixelDoll open when quitting asked about unsaved work: the uninstall is called off with the quit.
 pub fn cancel(app: &AppHandle) {
-    if let Some(pending) = app.try_state::<Pending>() {
-        *pending.0.lock().unwrap_or_else(|error| error.into_inner()) = None;
+    if let Some(mut pending) = pending(app) {
+        *pending = None;
     }
 }
 
 /// Runs as PixelDoll exits, after Studio saved or the owner chose to quit anyway.
 pub fn finish(app: &AppHandle) {
-    let Some(delete_data) = app.try_state::<Pending>().and_then(|pending| {
-        pending
-            .0
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take()
-    }) else {
+    let Some(delete_data) = pending(app)
+        .and_then(|mut pending| pending.take())
+        .filter(|request| request.confirmed)
+        .map(|request| request.delete_data)
+    else {
         return;
     };
     // Every step runs even if an earlier one fails, as the Windows uninstaller does, and failures are logged.

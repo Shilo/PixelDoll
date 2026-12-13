@@ -4,7 +4,12 @@ import { message } from '../lib/message.ts';
 import { settingsNavigation } from '../studio/settingsNavigation.svelte.ts';
 import { prepareForUpdate, toast, ui, updateBlocked } from '../studio/state.svelte.ts';
 import { updateNotice } from '../studio/updateNotice.svelte.ts';
-import { fenceDesktopPageReload, invoke, type DesktopRendererBuild } from './native.ts';
+import {
+	fenceDesktopPageReload,
+	freezeInput,
+	invoke,
+	type DesktopRendererBuild
+} from './native.ts';
 
 export const desktopRestarting = writable(false);
 
@@ -13,6 +18,7 @@ export async function restartDesktopForUpdate(quiet = false) {
 	desktopRestarting.set(true);
 	let release: (() => Promise<unknown>) | undefined;
 	let locked = false;
+	let thaw: (() => void) | undefined;
 	let rendererGeneration: string | undefined;
 	try {
 		({ rendererGeneration } = await invoke<DesktopRendererBuild>('desktop_build'));
@@ -22,6 +28,9 @@ export async function restartDesktopForUpdate(quiet = false) {
 		if (!release) throw 'update_busy';
 		await prepareForUpdate(allowAbout);
 		ui.sheetBusy = locked = true;
+		// The install can wait minutes for an administrator on Linux, and work started meanwhile would not be saved
+		// before PixelDoll restarts, so nothing in the page takes input until the shell answers.
+		thaw = freezeInput();
 		await invoke('desktop_restart_to_update', { rendererGeneration });
 	} catch (error) {
 		if (quiet) {
@@ -47,6 +56,7 @@ export async function restartDesktopForUpdate(quiet = false) {
 			console.warn('PixelDoll could not release the desktop reload fence.', error);
 		}
 		if (locked) ui.sheetBusy = false;
+		thaw?.();
 		desktopRestarting.set(false);
 	}
 }

@@ -79,6 +79,18 @@ export function loadDesktopFeatures(): Promise<ReadonlySet<string>> {
 	return featuresLoading;
 }
 
+/** Makes the page and its open dialogs inert while PixelDoll saves and hands off to the shell, and returns a function
+ *  that restores them. */
+export function freezeInput(): () => void {
+	const interactive = document.querySelectorAll<HTMLElement>(
+		'body:not([inert]), dialog[open]:not([inert])'
+	);
+	for (const element of interactive) element.inert = true;
+	return () => {
+		for (const element of interactive) element.inert = false;
+	};
+}
+
 export class IncompatibleDesktopRenderer extends Error {}
 
 export function selectDesktopRendererAbi(build: DesktopRendererBuild | null | undefined) {

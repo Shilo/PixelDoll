@@ -3,6 +3,7 @@ import { clientNotify, reportProgress, wantsProgress } from './clientNotify.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
 import {
 	checkDesktopRendererAbi,
+	freezeInput,
 	IncompatibleDesktopRenderer,
 	invoke,
 	listenDesktop,
@@ -148,13 +149,10 @@ export function startDesktop() {
 			fenced = true;
 			if (closed) return;
 			// Freeze local input while checking and flushing the final set of changes.
-			const interactive = document.querySelectorAll<HTMLElement>(
-				'body:not([inert]), dialog[open]:not([inert])'
-			);
-			for (const element of interactive) element.inert = true;
+			const thaw = freezeInput();
 			unlock = () => {
 				if (locked) ui.sheetBusy = false;
-				for (const element of interactive) element.inert = false;
+				thaw();
 			};
 			const timeout = AbortSignal.timeout(7_000);
 			try {

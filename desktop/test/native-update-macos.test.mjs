@@ -92,7 +92,11 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 		feed.unavailable = false;
 		spawn(shell, { env, stdio: ['ignore', 'ignore', 'inherit'] });
 	} else if (handoff === 'quit') {
+		// Quitting installs without relaunching: past the relaunch helper's 10 s wait, nothing has opened the update.
+		await delay(15_000);
 		assert.equal(report(({ version }) => version === '0.0.92'), undefined);
+		const running = execFileSync('/bin/ps', ['-axo', 'command='], { encoding: 'utf8' }).split('\n').map((line) => line.trim());
+		assert(!running.some((command) => command === shell || command.startsWith(`${shell} `)), 'Quit relaunched PixelDoll.');
 		execFileSync('/usr/bin/open', ['-n', '--stderr', join(root, 'launch.stderr'), ...Object.entries(fixtureEnv).flatMap(([key, value]) => ['--env', `${key}=${value}`]), bundle]);
 	}
 	const updated = await until('updated bundle to open hosted Studio', () => report(({ version }) => version === '0.0.92'));
