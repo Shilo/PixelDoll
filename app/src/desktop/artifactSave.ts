@@ -24,7 +24,7 @@ const pickerUnavailable =
 
 export function savePicker(): Saver {
 	if (supportsArtifactSave()) {
-		const host = window as Window & { showSaveFilePicker: SavePicker };
+		const host = window as unknown as { showSaveFilePicker: SavePicker };
 		return hasSavePicker() ? host.showSaveFilePicker.bind(host) : NATIVE_SAVE;
 	}
 	throw new AgentError(pickerUnavailable, 'unsupported');
