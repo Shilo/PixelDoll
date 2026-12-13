@@ -74,8 +74,8 @@ enum Status {
     Ready(Box<Staged>),
 }
 
-// NativeUpdate::install. Quitting while an update installs would leave apt running behind a closed app, or exit before
-// the relaunch, so a quit then waits: the install relaunches PixelDoll on success and the quit goes ahead on failure.
+// NativeUpdate::install. Quitting while an update installs would leave apt running behind a closed app, so a quit then
+// waits and goes ahead once the install ends; a successful install is in place for the next launch.
 // Quit and the install each claim the idle state, so once PixelDoll is exiting no install starts, and no quit slips in
 // between the install's checks and its start.
 const IDLE: u8 = 0;
@@ -123,7 +123,7 @@ fn claim_install(install: &AtomicU8, handoff: Handoff) -> bool {
 }
 
 /// Holds a quit while an update installs, and reports whether it did. The owner sees the password prompt or apt's
-/// progress meanwhile, and the quit goes ahead if the install fails.
+/// progress meanwhile, and the quit goes ahead once the install ends.
 fn hold_quit_for_install(app: &AppHandle) -> bool {
     app.try_state::<NativeUpdate>()
         .is_some_and(|state| quit_waits(&state.install))
@@ -1062,9 +1062,15 @@ fn relaunch(app: &AppHandle, binary: PathBuf) {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
 
-    // An uninstall whose quit was confirmed while this update installed quits for good. One still asking whether to
-    // quit is called off: the updated PixelDoll opens instead, and nothing is deleted.
-    if crate::uninstall::confirmed_or_call_off(app) {
+    // A quit that waited on this install is honored: the update is in place, and the next launch runs it. That covers
+    // an uninstall whose quit was confirmed. One still asking whether to quit is called off: the updated PixelDoll opens
+    // instead, and nothing is deleted.
+    let uninstall = crate::uninstall::confirmed_or_call_off(app);
+    if uninstall
+        || app
+            .try_state::<NativeUpdate>()
+            .is_some_and(|state| state.install.load(Ordering::Acquire) == QUIT_AFTER_INSTALL)
+    {
         app.exit(0);
         return;
     }

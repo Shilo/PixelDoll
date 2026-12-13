@@ -4,7 +4,8 @@
 //! the owner chooses to delete them and confirms it a second time. The Mac app then moves to the Trash. A Debian
 //! package belongs to the system, so the owner removes it with apt; nothing here asks for an administrator.
 //!
-//! Only the tray menu starts this. No MCP tool and no page can: uninstalling is outside any AI app's power.
+//! Only the tray menu and, on Linux, the launcher's Uninstall action (`pixeldoll --uninstall`) start this. No MCP tool
+//! and no page can: uninstalling is outside any AI app's power.
 
 use std::{path::PathBuf, sync::Mutex};
 
