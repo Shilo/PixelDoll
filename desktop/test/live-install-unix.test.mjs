@@ -243,7 +243,8 @@ test('the production package installs, serves MCP from the live site, survives o
 		if (mac) await until('the tray menu', () => ui('menu', 'AI apps').catch(() => false), 60_000);
 		else {
 			await until('the PixelDoll window', async () => (await visibleWindows()).length, 60_000);
-			await exec('xdotool', ['search', '--onlyvisible', '--name', 'PixelDoll', 'windowactivate', '--sync', 'key', 'ctrl+comma']);
+			// Xvfb runs no window manager, so the window gets focus directly rather than through activation.
+			await exec('xdotool', ['search', '--onlyvisible', '--name', 'PixelDoll', 'windowfocus', '--sync', 'key', '--clearmodifiers', 'ctrl+comma']);
 			await press('AI apps');
 		}
 	};
