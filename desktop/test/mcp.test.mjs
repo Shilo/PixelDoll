@@ -362,8 +362,8 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 		{ rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
 		{ rendererAbiMin: 1, rendererAbiMax: 1 }
 	);
-	// The first release lists no feature beyond renderer ABI 1.
-	assert.deepEqual(build.rendererFeatures, []);
+	// 1.0.0 listed none; macOS and Linux webviews need the shell's own Save As and folder grants.
+	assert.deepEqual(build.rendererFeatures, ['native-save-as', 'native-project-folder']);
 	await assert.rejects(studio.invoke('desktop_set_locale', { locale: 'invalid' }), /invalid/);
 	await studio.invoke('desktop_set_locale', { locale: 'en' });
 	assert.equal(await studio.invoke('desktop_enabled'), false);
