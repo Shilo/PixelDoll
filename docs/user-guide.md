@@ -5,27 +5,15 @@ them at runtime. The pictures are drawn by [PixelLab](https://pixellab.ai) using
 
 ## Install PixelDoll Desktop
 
-Download your platform's installer from [PixelDoll on GitHub](https://github.com/Shilo/PixelDoll/releases). Verify the file against `SHA256SUMS` from the same release before you open it. On Windows, run `Get-FileHash -Algorithm SHA256` with the installer path in PowerShell. On macOS, run `shasum -a 256` with the disk image path in Terminal.
+PixelDoll Desktop is available for Windows. On a Mac or Linux computer, use PixelDoll in your browser or install it as an app from the browser.
 
-- **Windows.** Open the unsigned setup `.exe`. If SmartScreen shows **Windows protected your PC**, select **More info**, then **Run anyway** if Windows offers it. If Smart App Control or your organization's policy blocks the installer, use PixelDoll in your browser. [Microsoft SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- **macOS.** Open the `.dmg`, copy **PixelDoll** into **Applications**, and try opening it there. The Mac app uses an ad hoc signature without Apple notarization. If macOS can't verify the developer, go to **System Settings → Privacy & Security** and use **Open Anyway** under Security. If the panel first offers **Open**, select it and then confirm **Open Anyway**. [Apple's first-open instructions](https://support.apple.com/en-us/102445)
-- **Linux.** On a supported Ubuntu version, install the downloaded `.deb` with your package manager so it can install the dependencies, then open **PixelDoll** from the application launcher.
+Download the Windows setup `.exe` from [PixelDoll on GitHub](https://github.com/Shilo/PixelDoll/releases). Verify the file against `SHA256SUMS` from the same release before you open it: run `Get-FileHash -Algorithm SHA256` with the installer path in PowerShell.
 
-On macOS and Linux, use Studio's Export or Library backup for ZIPs, or grant a Backup folder for AI-requested library backups. AI-requested Save As and Project folder linking are unavailable in these desktop builds. To link a folder, restore your desktop backup in a supported browser and link it there.
-
-### If macOS says the app is damaged
-
-This message can also mean the file was corrupted or changed. Download a fresh copy and check the disk image's SHA-256. If it matches, copy the app into Applications again and verify the installed bundle with `codesign --verify --deep --strict "/Applications/PixelDoll.app"`. Stop if either check fails or if macOS identifies malware. [Apple's warning guide](https://support.apple.com/en-us/102445)
-
-For a verified copy blocked by its download flag, the following Terminal command removes that flag from this PixelDoll bundle only. Open the app again afterward. If your Mac is managed or the app still fails to open, use PixelDoll in your browser or ask your administrator.
-
-```sh
-xattr -dr com.apple.quarantine "/Applications/PixelDoll.app"
-```
+Open the unsigned setup `.exe`. If SmartScreen shows **Windows protected your PC**, select **More info**, then **Run anyway** if Windows offers it. If Smart App Control or your organization's policy blocks the installer, use PixelDoll in your browser. [Microsoft SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
 
 ## Use PixelDoll Desktop with AI apps
 
-After [installing PixelDoll](#install-pixeldoll-desktop) on Windows, macOS or Linux, open it from your app launcher.
+After [installing PixelDoll](#install-pixeldoll-desktop), open it from the Start menu.
 
 1. Open **Settings > AI apps**. Choose **Add** for the app you want. For manual setup, choose **Set up**, follow the instructions, and turn on **Allow AI apps to access PixelDoll**.
 2. Reload the client's MCP configuration or start a fresh session. Ask, “Use PixelDoll to list my characters and show me a preview of the demo.” The desktop connection is designed to open PixelDoll on demand, including when its window is closed. [Client setup and troubleshooting](agent-integration.md)
@@ -35,7 +23,7 @@ Desktop PixelDoll has its own local library. To bring over characters from the w
 
 To let connected AI apps spend without asking each time, turn on **Auto-approve future requests** in **Settings > AI apps** or when approving a request. The default is 100 gens per day. Enter 0 for no daily limit.
 
-Windows and supported Mac builds can stage signed native updates in the background and apply them on a safe quit or launch. Choose **Restart to update** to apply one sooner. Website updates reload Studio in the same window. On Linux, or if the built-in updater is unavailable, download the new installer from About. Quit PixelDoll and close connected AI apps before installing. On Windows, choose **Update in place and keep MCP connections** when offered.
+PixelDoll Desktop stages signed native updates in the background and applies them on a safe quit or launch. Choose **Restart to update** to apply one sooner. Website updates reload Studio in the same window. If the built-in updater is unavailable, download the new installer from About. Quit PixelDoll and close connected AI apps before installing. On Windows, choose **Update in place and keep MCP connections** when offered.
 
 For phone access, first try a PixelDoll tool on the desktop host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
 
