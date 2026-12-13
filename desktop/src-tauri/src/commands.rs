@@ -178,6 +178,16 @@ impl Desktop {
                     .as_ref()
                     .is_some_and(|request| request.accepted || request.generation == generation)
             {
+                // A quit already under way, for example one waiting on an update install, takes an uninstall started
+                // meanwhile with it rather than dropping it.
+                if close
+                    .pending
+                    .as_ref()
+                    .is_some_and(|request| request.accepted)
+                {
+                    drop(close);
+                    crate::native_update::confirm_uninstall(app);
+                }
                 return;
             }
             // A page that never listens, such as one that failed to load, has no work to save and would never answer.

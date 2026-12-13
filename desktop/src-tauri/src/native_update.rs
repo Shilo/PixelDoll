@@ -845,7 +845,7 @@ pub(super) fn quit(app: &AppHandle) {
 const INSTALL_ON_QUIT: bool = !cfg!(target_os = "linux");
 
 /// Both quit paths run once the quit is confirmed, which lets a pending uninstall act at exit.
-fn confirm_uninstall(app: &AppHandle) {
+pub(crate) fn confirm_uninstall(app: &AppHandle) {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     crate::uninstall::confirm(app);
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -1175,7 +1175,9 @@ fn updated(binary: &Path, version: &str) -> bool {
     use std::process::Command;
 
     let query = |args: &[&std::ffi::OsStr]| {
+        // dpkg translates its diversion lines, so they are read in the C locale.
         Command::new("/usr/bin/dpkg-query")
+            .env("LC_ALL", "C")
             .args(args)
             .output()
             .ok()
@@ -1204,15 +1206,15 @@ fn updated(binary: &Path, version: &str) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// Reads `dpkg-query --search`: "<package>[:<architecture>]: <path>", after any "diversion by ..." lines.
+/// Reads `dpkg-query --search`: "<package>[:<architecture>]: <path>", after any diversion lines ("diversion by ..."
+/// or "local diversion ..."). Package names have no spaces, which tells the owner's line apart.
 #[cfg(any(target_os = "linux", test))]
 fn package_owner(search: &str) -> Option<&str> {
     search
         .lines()
-        .find(|line| !line.starts_with("diversion by "))
-        .and_then(|line| line.split_once(": "))
+        .filter_map(|line| line.split_once(": "))
         .map(|(owner, _)| owner)
-        .filter(|owner| !owner.is_empty())
+        .find(|owner| !owner.is_empty() && !owner.contains(' '))
 }
 
 /// Reads dpkg-query's `${db:Status-Abbrev}|${Version}` and returns the version when the package is installed and
@@ -1324,6 +1326,12 @@ mod tests {
         assert_eq!(
             package_owner(
                 "diversion by other from: /usr/bin/pixeldoll\ndiversion by other to: /usr/bin/pixeldoll.real\npixel-doll: /usr/bin/pixeldoll\n"
+            ),
+            Some("pixel-doll")
+        );
+        assert_eq!(
+            package_owner(
+                "local diversion from: /usr/bin/pixeldoll\nlocal diversion to: /usr/bin/pixeldoll.real\npixel-doll: /usr/bin/pixeldoll\n"
             ),
             Some("pixel-doll")
         );

@@ -164,9 +164,11 @@ fn dialog(
 
 fn start(app: &AppHandle, delete_data: bool) {
     if let Some(mut pending) = pending(app) {
+        // Starting again while a confirmed quit is under way keeps that confirmation: the quit still goes ahead.
+        let confirmed = pending.as_ref().is_some_and(|request| request.confirmed);
         *pending = Some(Request {
             delete_data,
-            confirmed: false,
+            confirmed,
         });
     }
     crate::request_quit(app);
