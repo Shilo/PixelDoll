@@ -10,23 +10,28 @@ import { fixtureEnv, hostedStudio, until, updateFeed } from './native-update-fix
 
 // The signed Debian update on a disposable GitHub-hosted Ubuntu runner, run under Xvfb and a D-Bus session. Cases
 // (PIXELDOLL_UPDATER_HANDOFF):
-//   restart    A polkit rule authorizes the runner user for apt-get only, as a desktop's password prompt would. The
-//              update installs through pkexec and apt, PixelDoll relaunches as the new version and keeps its profile.
+//   restart    A polkit rule answers the package's install-update action for the runner user, as a desktop's password
+//              prompt would. The helper refuses a package whose SHA-256 differs; the update installs through pkexec and
+//              apt, PixelDoll relaunches as the new version and keeps its profile.
 //   no-pkexec  pkexec is missing: nothing is installed, nothing prompts for sudo, and Studio is offered the download.
-//   apt-locked Another package manager holds the dpkg lock past apt's bounded wait: the same fallback.
+//   apt-locked Authorized, but another package manager holds the dpkg lock past apt's bounded wait: the same fallback,
+//              after apt waited at the lock.
+//   denied     polkit refuses the action, as when the owner cancels the prompt: the same fallback.
 // A polkit rule proves the authorization path, not how a desktop's own password prompt looks or is cancelled.
 
 const packages = fileURLToPath(new URL('../target/updater/', import.meta.url));
 const handoff = process.env.PIXELDOLL_UPDATER_HANDOFF;
 const shell = '/usr/bin/pixeldoll';
 const companion = '/usr/bin/pixeldoll-mcp';
+const helper = '/usr/libexec/pixeldoll/install-update';
+const policy = '/usr/share/polkit-1/actions/app.pixeldoll.desktop.policy';
 const sudo = (...args) => execFileSync('sudo', ['-n', ...args], { stdio: 'inherit' });
 
 test('signed Debian update installs through pkexec or offers the download', { timeout: 240_000 }, async (t) => {
 	assert.equal(process.platform, 'linux');
 	assert.equal(process.env.GITHUB_ACTIONS, 'true');
 	assert.equal(process.env.GITHUB_REPOSITORY, 'Shilo/PixelDoll');
-	assert(['restart', 'no-pkexec', 'apt-locked'].includes(handoff));
+	assert(['restart', 'no-pkexec', 'apt-locked', 'denied'].includes(handoff));
 	assert(process.env.DISPLAY && process.env.DBUS_SESSION_BUS_ADDRESS, 'Run under Xvfb and a D-Bus session.');
 	const root = await realpath(process.env.PIXELDOLL_UPDATER_TEST_ROOT);
 	assert.match(root, /^\/tmp\/pd-linux-updater\./);
@@ -37,6 +42,9 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 	const installed = () => execFileSync('dpkg-query', ['--show', '--showformat=${Version}', name], { encoding: 'utf8' }).trim();
 	sudo('apt-get', 'install', '--yes', '--no-install-recommends', debian('0.0.91'));
 	assert.equal(installed(), '0.0.91');
+	// Only root may change what pkexec runs as root.
+	assert.equal(execFileSync('stat', ['--format=%U %G %a', helper], { encoding: 'utf8' }).trim(), 'root root 755');
+	assert.match(await readFile(policy, 'utf8'), /<annotate key="org\.freedesktop\.policykit\.exec\.path">\/usr\/libexec\/pixeldoll\/install-update</);
 
 	if (handoff === 'no-pkexec') {
 		sudo('mv', '/usr/bin/pkexec', '/usr/bin/pkexec.pixeldoll-test');
@@ -67,6 +75,11 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 	await until('the hosted renderer to finish loading saved work', () => report(({ rendererReady }) => rendererReady));
 
 	if (handoff === 'restart') {
+		// A package that is not the verified one is refused before apt sees it.
+		const refused = spawnSync('sudo', ['-n', helper, debian('0.0.92'), '0'.repeat(64)], { stdio: 'inherit' });
+		assert.equal(refused.status, 3);
+		assert.equal(installed(), '0.0.91');
+
 		// A running companion holds the install lease: restarting to update asks to close the AI app first.
 		const held = spawn(companion, { env, stdio: ['pipe', 'pipe', 'inherit'] });
 		t.after(() => held.kill());
@@ -98,8 +111,11 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 	}
 
 	pages.command = 'restart';
+	const asked = Date.now();
 	// Studio saves, the shell asks for an administrator and fails without prompting anywhere else, and Studio stays.
 	await until('the update to fall back to the download', () => report(({ status }) => status === 'failed'), 120_000);
+	// apt waits 60 s for the lock (DPkg::Lock::Timeout) before it gives up; an earlier failure never reached the lock.
+	if (handoff === 'apt-locked') assert(Date.now() - asked >= 55_000, `The update failed after ${Date.now() - asked} ms, before apt waited at the lock.`);
 	assert.equal(original.exitCode, null, 'A failed install leaves PixelDoll running.');
 	assert.equal(installed(), '0.0.91');
 	assert.equal(report(({ version }) => version === '0.0.92'), undefined);

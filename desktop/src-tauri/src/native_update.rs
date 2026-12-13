@@ -822,9 +822,10 @@ pub(super) async fn desktop_restart_to_update(
                 defer(&state.cache, &authorization.version);
             }
             app.exit(0);
-        } else if !INSTALL_ON_QUIT && result == Err("update_failed") {
-            // The package could not be installed (no administrator, a cancelled prompt, a busy package manager). Studio
-            // then offers the release download, as for a build without the updater.
+        } else if cfg!(unix) && result == Err("update_failed") {
+            // The update could not be installed (on Linux no administrator, a cancelled prompt or a busy package
+            // manager; on macOS a bundle it cannot replace). Studio then offers the release download, as for a build
+            // without the updater, rather than a restart that would fail again.
             *state.status.lock().unwrap() = Status::Failed;
             notify_status(&app);
         }
@@ -876,8 +877,15 @@ fn writable_mac_bundle(app: &AppHandle) -> UpdateResult<PathBuf> {
         .and_then(Path::parent)
         .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
         .ok_or("native updates require an installed .app bundle")?;
-    // Prefer the manual download path for disk images, translocated apps and protected installs.
+    // Prefer the manual download path for disk images, translocated apps and protected installs. The plugin swaps the
+    // bundle with its folder, and on a permission error asks for an administrator instead, so both must be writable.
     let _probe = tempfile::tempdir_in(bundle.parent().ok_or("missing application directory")?)?;
+    let path = std::ffi::CString::new(bundle.as_os_str().as_encoded_bytes())
+        .map_err(|_| "the app bundle path is not valid")?;
+    // SAFETY: path is NUL-terminated and access only reads it.
+    if unsafe { libc::access(path.as_ptr(), libc::W_OK) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
     Ok(binary)
 }
 
@@ -915,10 +923,12 @@ fn relaunch(app: &AppHandle, binary: PathBuf) {
 #[cfg(target_os = "linux")]
 const PKEXEC: &str = "/usr/bin/pkexec";
 #[cfg(target_os = "linux")]
-const APT_GET: &str = "/usr/bin/apt-get";
+/// Installed by the package with its own polkit action (linux/install-update, linux/app.pixeldoll.desktop.policy).
+const INSTALL_UPDATE: &str = "/usr/libexec/pixeldoll/install-update";
 
 #[cfg(target_os = "linux")]
 fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResult<()> {
+    use sha2::Digest;
     use std::process::{Command, Stdio};
 
     // After the package replaces the file, Linux reports the running binary as "<path> (deleted)".
@@ -930,29 +940,26 @@ fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResu
             .map(str::to_owned)
             .unwrap_or_else(|| binary.to_string_lossy().into_owned()),
     );
-    // A private copy of the verified bytes for root to read. apt installs a local package as root without its download
-    // sandbox user, which could not read a private directory.
+    // The verified bytes in a private folder. The package's install-update helper copies them somewhere only root can
+    // write and installs that copy only if it still has this SHA-256, so the session cannot swap the file while the
+    // password prompt is open.
     let directory = tempfile::Builder::new()
         .prefix("pixeldoll-update-")
         .tempdir()?;
     let package = directory.path().join("pixeldoll.deb");
     fs::write(&package, &candidate.bytes)?;
+    let digest = sha2::Sha256::digest(&candidate.bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
     // The desktop's own authentication agent asks for the password. Without one pkexec fails instead of prompting in a
     // terminal nobody sees, and nothing falls back to sudo. apt resolves the package's dependencies, waits a bounded time
     // for another package manager to finish, and leaves the installed version in place on any failure.
     let status = Command::new(PKEXEC)
         .arg("--disable-internal-agent")
-        .arg(APT_GET)
-        .args([
-            "-o",
-            "DPkg::Lock::Timeout=60",
-            "-o",
-            "APT::Sandbox::User=root",
-            "install",
-            "--yes",
-            "--no-install-recommends",
-        ])
+        .arg(INSTALL_UPDATE)
         .arg(&package)
+        .arg(&digest)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .status()
@@ -963,6 +970,7 @@ fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResu
         Some(0) => {}
         Some(126) => return Err("the administrator prompt was dismissed or refused".into()),
         Some(127) => return Err("no administrator prompt is available on this desktop".into()),
+        Some(3) => return Err("the update changed after it was verified".into()),
         _ => {
             return Err(
                 format!("the package manager could not install the update ({status})").into(),
