@@ -43,17 +43,29 @@ pub enum Text {
     ProfileInUse,
     ProfileUnavailable,
     LinkEnded,
+    // Uninstall lives in the macOS tray and the Linux launcher; Windows has its own uninstaller.
     UninstallMenu,
+    #[cfg_attr(windows, allow(dead_code))]
     UninstallConfirm,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     UninstallTrashMac,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     UninstallFinishLinux,
+    #[cfg_attr(windows, allow(dead_code))]
     UninstallButton,
+    #[cfg_attr(windows, allow(dead_code))]
     Cancel,
+    #[cfg_attr(windows, allow(dead_code))]
     DeleteDataQuestion,
+    #[cfg_attr(windows, allow(dead_code))]
     KeepLibrary,
+    #[cfg_attr(windows, allow(dead_code))]
     DeleteEllipsis,
+    #[cfg_attr(windows, allow(dead_code))]
     DeleteDataConfirm,
+    #[cfg_attr(windows, allow(dead_code))]
     Delete,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     MoveToApplications,
 }
 
