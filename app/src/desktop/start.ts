@@ -109,12 +109,13 @@ export function startDesktop() {
 		.then(({ listenForNotificationAnswers }) => listenForNotificationAnswers())
 		.catch((error) => console.warn('PixelDoll could not listen for notification answers.', error));
 	const openAiApps = async () => {
-		if (closed || !(await invoke<boolean>('desktop_take_ai_apps_request'))) return;
-		// Settings reads the shell's features once as it opens, and this can run before startup has read them.
+		// Settings reads the shell's features once as it opens, and this can run before startup has read them. They load
+		// before the request is taken, so the request is never used up without Settings opening.
 		const [{ openSettings }] = await Promise.all([
 			import('../studio/settingsNavigation.svelte.ts'),
 			loadDesktopFeatures()
 		]);
+		if (closed || !(await invoke<boolean>('desktop_take_ai_apps_request'))) return;
 		if (!closed) openSettings('ai-apps');
 	};
 	let unlistenSettings: (() => void) | undefined;
