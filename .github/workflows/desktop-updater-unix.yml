@@ -1,0 +1,208 @@
+name: Signed desktop update qualification (macOS and Linux)
+
+# The macOS and Linux counterpart of desktop-updater-qualification.yml, kept in its own file so a failure here can never
+# fail the Windows release's call of that workflow. Builds two isolated packages per platform signed by a key generated
+# and destroyed in the run, then proves the real updater path on clean runners: feed check, download, signature, install
+# and relaunch. It names no environment, so it cannot reach the release key.
+#   macOS: one universal app, updated on Apple silicon and Intel (restart, quit, deferred).
+#   Linux: the Debian package, updated through pkexec and apt (restart), and its download fallback when pkexec is
+#          missing or another package manager holds the lock.
+on:
+  push:
+    branches: [qualification/desktop-unix]
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-updater-unix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos-build:
+    if: github.repository == 'Shilo/PixelDoll'
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            desktop/src-tauri -> ../target/shell-updater
+            desktop/mcp -> ../target/mcp-isolated
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - run: npm run build:pages --prefix app
+      - name: Build and sign two isolated universal Mac apps with a disposable key
+        run: node desktop/scripts/build-signed-updater.mjs rehearsal
+      - uses: actions/upload-artifact@v7
+        with:
+          name: isolated-signed-macos-packages
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-qualification-pages
+          path: app/dist
+          if-no-files-found: error
+          retention-days: 3
+
+  macos-upgrade:
+    needs: macos-build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+        handoff: [restart, quit, deferred]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - uses: actions/download-artifact@v8
+        with:
+          name: isolated-signed-macos-packages
+          path: desktop/target/updater
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-qualification-pages
+          path: app/dist
+      - run: npm ci --prefix app
+      - name: Exercise the signed Mac app update
+        env:
+          PIXELDOLL_UPDATER_HANDOFF: ${{ matrix.handoff }}
+        run: |
+          export PIXELDOLL_UPDATER_TEST_ROOT="$(mktemp -d /tmp/pd-mac-updater.XXXXXXXX)"
+          openssl="$(brew --prefix openssl@3)/bin/openssl"
+          cd "$PIXELDOLL_UPDATER_TEST_ROOT"
+          "$openssl" req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=PixelDoll Updater Rehearsal CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign' -keyout fixture-ca.key -out updater-test-ca.pem
+          "$openssl" x509 -in updater-test-ca.pem -noout -ext basicConstraints | grep 'CA:TRUE'
+          "$openssl" req -new -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout localhost.key -out localhost.csr
+          printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'subjectAltName=IP:127.0.0.1' 'extendedKeyUsage=serverAuth' > localhost.ext
+          "$openssl" x509 -req -in localhost.csr -CA updater-test-ca.pem -CAkey fixture-ca.key -CAcreateserial -days 1 -sha256 -extfile localhost.ext -out localhost.pem
+          cd "$GITHUB_WORKSPACE"
+          node --test desktop/test/native-update-macos.test.mjs
+
+  linux-build:
+    if: github.repository == 'Shilo/PixelDoll'
+    # The oldest supported Ubuntu sets the glibc and WebKitGTK floor of the package.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - name: Install Tauri build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            desktop/src-tauri -> ../target/shell-updater
+            desktop/mcp -> ../target/mcp-isolated
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - run: npm run build:pages --prefix app
+      - name: Build and sign two isolated Debian packages with a disposable key
+        run: node desktop/scripts/build-signed-updater.mjs rehearsal
+      - uses: actions/upload-artifact@v7
+        with:
+          name: isolated-signed-linux-packages
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-qualification-pages
+          path: app/dist
+          if-no-files-found: error
+          retention-days: 3
+
+  linux-upgrade:
+    needs: linux-build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04]
+        handoff: [restart, no-pkexec, apt-locked]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - uses: actions/download-artifact@v8
+        with:
+          name: isolated-signed-linux-packages
+          path: desktop/target/updater
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-qualification-pages
+          path: app/dist
+      - run: npm ci --prefix app
+      - name: Install a display, a session bus and polkit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 policykit-1
+          sudo systemctl start polkit
+      - name: Authorize the runner user for apt-get through pkexec, as a desktop password prompt would
+        if: matrix.handoff == 'restart'
+        run: |
+          if [ "$(lsb_release -rs)" != "22.04" ]; then
+            printf '%s\n' 'polkit.addRule(function (action, subject) {' \
+              '  if (action.id == "org.freedesktop.policykit.exec" && subject.user == "runner" &&' \
+              '      action.lookup("program") == "/usr/bin/apt-get") return polkit.Result.YES;' \
+              '});' | sudo tee /etc/polkit-1/rules.d/49-pixeldoll-updater-test.rules
+          else
+            # polkit 0.105 (Ubuntu 22.04) reads local authority files instead of JavaScript rules.
+            sudo mkdir -p /etc/polkit-1/localauthority/50-local.d
+            printf '%s\n' '[PixelDoll updater test]' 'Identity=unix-user:runner' \
+              'Action=org.freedesktop.policykit.exec' 'ResultAny=yes' 'ResultInactive=yes' 'ResultActive=yes' \
+              | sudo tee /etc/polkit-1/localauthority/50-local.d/49-pixeldoll-updater-test.pkla
+          fi
+          sudo systemctl restart polkit
+      - name: Exercise the signed Debian update
+        env:
+          PIXELDOLL_UPDATER_HANDOFF: ${{ matrix.handoff }}
+        run: |
+          export PIXELDOLL_UPDATER_TEST_ROOT="$(mktemp -d /tmp/pd-linux-updater.XXXXXXXX)"
+          cd "$PIXELDOLL_UPDATER_TEST_ROOT"
+          openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=PixelDoll Updater Rehearsal CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign' -keyout fixture-ca.key -out updater-test-ca.pem
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout localhost.key -out localhost.csr
+          printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'subjectAltName=IP:127.0.0.1' 'extendedKeyUsage=serverAuth' > localhost.ext
+          openssl x509 -req -in localhost.csr -CA updater-test-ca.pem -CAkey fixture-ca.key -CAcreateserial -days 1 -sha256 -extfile localhost.ext -out localhost.pem
+          cd "$GITHUB_WORKSPACE"
+          xvfb-run -a dbus-run-session -- node --test desktop/test/native-update-linux.test.mjs

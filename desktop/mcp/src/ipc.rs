@@ -12,7 +12,7 @@ use tokio::{
 use crate::{
     BridgeError,
     broker::{Call, Profile},
-    is_enabled, sibling,
+    is_enabled, launch_error, sibling,
 };
 
 #[cfg(unix)]
@@ -298,7 +298,7 @@ impl Session {
         if !is_enabled()? {
             return Err(BridgeError::Disabled);
         }
-        let gui = sibling("pixeldoll").map_err(|_| BridgeError::Launch)?;
+        let gui = sibling("pixeldoll").map_err(launch_error)?;
         for renew in [true, false] {
             let token = self.lease_token(&gui).await?;
             let request = encode(
@@ -427,7 +427,7 @@ async fn list_tools(
     if !is_enabled()? {
         return Err(BridgeError::Disabled);
     }
-    let gui = sibling("pixeldoll").map_err(|_| BridgeError::Launch)?;
+    let gui = sibling("pixeldoll").map_err(launch_error)?;
     let mut stream = connect(&gui).await?;
     let request = encode(&Request::ListTools { client, profile }, REQUEST_LIMIT)?;
     write_frame(&mut stream, &request).await?;

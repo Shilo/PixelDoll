@@ -26,7 +26,7 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
         .open(lock)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
     ipc::platform::install_lease(exclusive)
 }
@@ -90,6 +90,10 @@ pub enum BridgeError {
     Failed,
     #[error("PixelDoll could not open its private connection.")]
     Transport,
+    #[error(
+        "PixelDoll was updated while it was running. Quit PixelDoll, open it again, then restart this AI app's PixelDoll connection."
+    )]
+    Replaced,
     #[error("The PixelDoll MCP protocol could not start.")]
     Protocol,
 }
@@ -98,7 +102,7 @@ impl BridgeError {
     /// The agent error code Studio's tool errors use, so an agent reads one `{ error, code }` shape from both.
     pub fn code(&self) -> &'static str {
         match self {
-            Self::Disabled => "needs_user",
+            Self::Disabled | Self::Replaced => "needs_user",
             Self::Incompatible => "unsupported",
             Self::StartupTimeout => "not_ready",
             Self::Reloading | Self::Busy => "busy",
@@ -122,7 +126,36 @@ pub fn log_error(error: &BridgeError) {
 }
 
 fn sibling(name: &str) -> io::Result<PathBuf> {
-    let mut path = std::env::current_exe()?.canonicalize()?;
+    let current = std::env::current_exe()?;
+    if replaced(&current) {
+        return Err(io::Error::other(REPLACED));
+    }
+    let mut path = current.canonicalize()?;
     path.set_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     Ok(path)
+}
+
+/// The message of an io::Error raised because a package manager replaced a running executable.
+const REPLACED: &str = "replaced while running";
+
+/// Linux names an executable that was deleted or replaced on disk after it started "<path> (deleted)". An upgrade of
+/// the Debian package does that to every running PixelDoll process: the old processes keep running, but their paths no
+/// longer match the installed files, so they cannot authenticate each other.
+fn replaced(path: &std::path::Path) -> bool {
+    cfg!(target_os = "linux") && path.to_string_lossy().ends_with(" (deleted)")
+}
+
+fn is_replaced(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.to_string() == REPLACED)
+}
+
+/// The bridge error for a failed launch: a replaced executable is reported as such, so the owner knows to restart.
+fn launch_error(error: io::Error) -> BridgeError {
+    if is_replaced(&error) {
+        BridgeError::Replaced
+    } else {
+        BridgeError::Launch
+    }
 }

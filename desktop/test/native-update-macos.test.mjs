@@ -2,77 +2,16 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, readdir, realpath } from 'node:fs/promises';
-import { createServer } from 'node:https';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { preview } from '../../app/node_modules/vite/dist/node/index.js';
+import { fixtureEnv as fixtureEnvOf, hostedStudio, until, updateFeed } from './native-update-fixture.mjs';
 
-const app = fileURLToPath(new URL('../../app/', import.meta.url));
 const packages = fileURLToPath(new URL('../target/updater/', import.meta.url));
+// One universal app serves both Mac feed entries; each runner reads the entry for its own architecture.
 const platform = process.arch === 'arm64' ? 'macos-aarch64' : 'macos-x86_64';
-const architecture = platform.slice('macos-'.length);
 const handoff = process.env.PIXELDOLL_UPDATER_HANDOFF;
-
-async function until(label, check, timeout = 40_000) {
-	const deadline = Date.now() + timeout;
-	do {
-		const value = await check();
-		if (value) return value;
-		await delay(200);
-	} while (Date.now() < deadline);
-	throw new Error(`Timed out waiting for ${label}.`);
-}
-
-function browserProbe() {
-	const tauri = window.__TAURI__;
-	const report = (entry) => fetch('/__report', { method: 'POST', body: JSON.stringify(entry) });
-	window.__TAURI__ = { ...tauri, core: {
-		...tauri.core,
-		invoke: async (command, args) => {
-			if (command === 'desktop_native_update' && args?.rendererReady) await report({ rendererReady: true });
-			if (command === 'desktop_restart_to_update' && args?.declined) await report({ declined: true });
-			return tauri.core.invoke(command, args);
-		}
-	} };
-	const ready = async () => {
-		const invoke = window.__TAURI__?.core?.invoke;
-		if (!invoke) return;
-		const build = await invoke('desktop_build');
-		if (!build.nativeUpdater) throw new Error('The signed Mac updater is unavailable.');
-		const key = 'pixeldoll.native-update-qualification';
-		if (build.version === '0.0.91') localStorage.setItem(key, 'kept');
-		await fetch('/__report', {
-			method: 'POST', body: JSON.stringify({ version: build.version, profile: localStorage.getItem(key) })
-		});
-		setInterval(async () => {
-			try {
-				const command = await fetch('/__command', { cache: 'no-store' }).then((response) => response.text());
-				if (!command) return;
-				if (command === 'restart') await invoke('desktop_authorize_update_restart');
-				else await invoke('desktop_native_update', { retry: false, fixtureHandoff: command });
-			} catch (error) { console.error(error); }
-		}, 200);
-		let lastStatus;
-		let companionNotice = false;
-		const watch = setInterval(async () => {
-			const notice = document.body.textContent.includes('Close connected AI apps and try again.');
-			if (notice !== companionNotice) {
-				companionNotice = notice;
-				await fetch('/__report', { method: 'POST', body: JSON.stringify({ companionNotice }) });
-			}
-			const status = (await invoke('desktop_native_update', { retry: false })).kind;
-			if (status === lastStatus) return;
-			lastStatus = status;
-			await fetch('/__report', { method: 'POST', body: JSON.stringify({ status }) });
-			if (status === 'current' && build.version === '0.0.92') clearInterval(watch);
-		}, 200);
-	};
-	addEventListener('load', () => void ready().catch((error) => {
-		void fetch('/__report', { method: 'POST', body: JSON.stringify({ error: String(error) }) });
-	}));
-}
 
 test('signed Mac update replaces the app bundle and keeps the hosted Studio profile', { timeout: 160_000 }, async (t) => {
 	assert.equal(process.platform, 'darwin');
@@ -81,7 +20,7 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 	assert(['restart', 'quit', 'deferred'].includes(handoff));
 	const root = await realpath(process.env.PIXELDOLL_UPDATER_TEST_ROOT);
 	assert.match(root, /^\/private\/tmp\/pd-mac-updater\./);
-	const archive = (version) => join(packages, `PixelDoll_${version}_${architecture}.app.tar.gz`);
+	const archive = (version) => join(packages, `PixelDoll_${version}_universal.app.tar.gz`);
 	const next = await readFile(archive('0.0.92'));
 	const signature = (await readFile(archive('0.0.92') + '.sig', 'utf8')).trim();
 	execFileSync('tar', ['-xzf', archive('0.0.91'), '-C', root]);
@@ -91,27 +30,14 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 	const shell = join(bundle, 'Contents/MacOS/pixeldoll');
 	const companion = join(bundle, 'Contents/MacOS/pixeldoll-mcp');
 	const oldCompanion = await readFile(companion);
+	// Both binaries run natively on Apple silicon and Intel.
+	for (const binary of [shell, companion])
+		assert.deepEqual(execFileSync('lipo', ['-archs', binary], { encoding: 'utf8' }).trim().split(' ').sort(), ['arm64', 'x86_64']);
 	const version = () => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', join(bundle, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
 	assert.equal(version(), '0.0.91');
-	let unavailable = false;
-	const feed = createServer({
-		cert: await readFile(join(root, 'localhost.pem')),
-		key: await readFile(join(root, 'localhost.key'))
-	}, (request, response) => {
-		if (request.url === '/desktop.json') {
-			if (unavailable) return response.writeHead(503).end();
-			return response.end(JSON.stringify({ schema: 1, platforms: {
-				[platform]: { version: '0.0.92', url: 'https://127.0.0.1:43179/update.app.tar.gz', signature }
-			} }));
-		}
-		if (request.url === '/update.app.tar.gz') return response.end(next);
-		response.writeHead(404).end();
-	});
-	feed.listen(43179, '127.0.0.1');
-	await once(feed, 'listening');
-	t.after(() => { feed.closeAllConnections(); feed.close(); });
-	const reports = [];
-	const requests = [];
+	const feed = await updateFeed(t, root, { platform, version: '0.0.92', signature, path: '/update.app.tar.gz', bytes: next });
+	const pages = await hostedStudio(t);
+	const { reports, requests, report } = pages;
 	t.after(async () => {
 		t.diagnostic(JSON.stringify({ reports, requests }));
 		const processes = spawnSync('/bin/ps', ['-ax', '-o', 'pid=,command='], { encoding: 'utf8' });
@@ -120,43 +46,10 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 		const log = await readFile(join(root, 'launch.stderr'), 'utf8').catch(() => undefined);
 		if (log) t.diagnostic(log);
 	});
-	let command = '';
-	const html = (await readFile(join(app, 'dist/index.html'), 'utf8'))
-		.replace('</head>', '<script src="/__probe.js"></script></head>');
-	const pages = await preview({ root: app, configFile: false, preview: { host: '127.0.0.1', port: 4173, strictPort: true }, plugins: [{
-		name: 'mac-updater-fixture',
-		configurePreviewServer(server) {
-			server.middlewares.use((request, response, next) => {
-				const path = request.url?.split('?')[0];
-				if (path === '/' || path === '/index.html') {
-					requests.push(request.url);
-					return response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(html);
-				}
-				// This fixture injects a probe into the document, so the Pages worker's index hash does not match.
-				if (path === '/sw.js') return response.writeHead(404).end();
-				if (path === '/__probe.js') return response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(`(${browserProbe.toString()})();`);
-				if (path === '/__command') {
-					response.end(command);
-					command = '';
-					return;
-				}
-				if (path !== '/__report') return next();
-				let body = '';
-				request.on('data', (chunk) => { body += chunk; });
-				request.on('end', () => { reports.push(JSON.parse(body)); response.writeHead(204).end(); });
-			});
-		}
-	}] });
-	t.after(async () => { pages.httpServer.closeAllConnections(); await pages.close(); });
-	const fixtureEnv = { PIXELDOLL_DESKTOP_TEST_ROOT: root, PIXELDOLL_DESKTOP_TEST_LIVE_URL: 'http://127.0.0.1:4173/' };
+	const fixtureEnv = fixtureEnvOf(root);
 	const env = { ...process.env, ...fixtureEnv };
 	const original = spawn(shell, { env, stdio: ['ignore', 'ignore', 'inherit'] });
 	t.after(() => { spawnSync('/usr/bin/pkill', ['-f', `^${shell}$`], { stdio: 'ignore' }); });
-	const report = (match) => {
-		const failure = reports.find(({ error }) => error);
-		if (failure) throw new Error(failure.error);
-		return reports.find(match);
-	};
 	await until('native staging', () => report(({ status }) => status === 'ready'));
 	await until('the hosted renderer to finish loading saved work', () => report(({ rendererReady }) => rendererReady));
 	assert.equal(version(), '0.0.91');
@@ -172,7 +65,7 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 			initialized,
 			delay(10_000, undefined, { ref: false }).then(() => assert.fail('The fixture companion did not initialize.'))
 		]);
-		command = 'restart';
+		pages.command = 'restart';
 		await until('an installed companion to block restart', () => report(({ companionNotice }) => companionNotice === true));
 		assert.equal(original.exitCode, null);
 		assert.equal(version(), '0.0.91');
@@ -184,8 +77,8 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 	// Simulate an already-approved browser download without changing runner security settings.
 	execFileSync('xattr', ['-w', 'com.apple.quarantine', '0081;00000000;PixelDollFixture;', bundle]);
 	assert.match(execFileSync('xattr', ['-p', 'com.apple.quarantine', bundle], { encoding: 'utf8' }), /PixelDollFixture/);
-	unavailable = handoff === 'deferred';
-	command = handoff === 'restart' ? 'restart' : 'quit';
+	feed.unavailable = handoff === 'deferred';
+	pages.command = handoff === 'restart' ? 'restart' : 'quit';
 	await until('old process to exit', () => original.exitCode !== null);
 	assert.equal(original.exitCode, 0);
 	if (handoff !== 'deferred') {
@@ -195,7 +88,7 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 	if (handoff === 'deferred') {
 		assert.equal(await readFile(join(root, 'native-update.deferred'), 'utf8'), '0.0.92');
 		assert.equal(version(), '0.0.91');
-		unavailable = false;
+		feed.unavailable = false;
 		spawn(shell, { env, stdio: ['ignore', 'ignore', 'inherit'] });
 	} else if (handoff === 'quit') {
 		assert.equal(report(({ version }) => version === '0.0.92'), undefined);

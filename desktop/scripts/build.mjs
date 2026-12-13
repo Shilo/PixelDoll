@@ -54,24 +54,26 @@ if (isolated) {
 }
 
 const output = join(desktop, 'target', isolated ? 'mcp-isolated' : 'mcp');
-run('cargo', [
+// A universal Mac app needs a universal companion: Tauri bundles the sidecar named for the target it builds.
+const universal = target === 'universal-apple-darwin';
+const companionTargets = universal ? ['aarch64-apple-darwin', 'x86_64-apple-darwin'] : [target];
+for (const companionTarget of companionTargets) run('cargo', [
 	'build',
 	'--release',
 	'--locked',
 	'--manifest-path',
 	'mcp/Cargo.toml',
 	'--target',
-	target,
+	companionTarget,
 	'--target-dir',
 	output,
 	...(isolated ? ['--features', 'test-isolation'] : [])
 ], desktop, companionEnv);
 const bin = join(desktop, isolated ? 'bin-isolated' : 'bin');
 mkdirSync(bin, { recursive: true });
-copyFileSync(
-	join(output, target, 'release', `pixeldoll-mcp${suffix}`),
-	join(bin, `pixeldoll-mcp-${target}${suffix}`)
-);
+const companions = companionTargets.map((companionTarget) => join(output, companionTarget, 'release', `pixeldoll-mcp${suffix}`));
+if (universal) run('lipo', ['-create', '-output', join(bin, `pixeldoll-mcp-${target}`), ...companions]);
+else copyFileSync(companions[0], join(bin, `pixeldoll-mcp-${target}${suffix}`));
 
 const cli = join(desktop, 'node_modules/@tauri-apps/cli');
 const { bin: tauriBin } = JSON.parse(readFileSync(join(cli, 'package.json'), 'utf8'));

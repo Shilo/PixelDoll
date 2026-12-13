@@ -16,9 +16,11 @@ const cli = join(desktop, 'node_modules/@tauri-apps/cli/tauri.js');
 const node = (script, args, options) =>
 	execFileSync(process.execPath, [join(desktop, script), ...args], { cwd: desktop, ...options });
 const mac = process.platform === 'darwin';
-const architecture = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
-const target = mac ? `${architecture}-apple-darwin` : 'x86_64-pc-windows-msvc';
-const platform = mac ? `macos-${architecture}` : 'windows-x86_64';
+const linux = process.platform === 'linux';
+// One universal Mac app serves both Mac feed entries. The Debian package is the Linux format that updates itself.
+const target = mac ? 'universal-apple-darwin' : linux ? 'x86_64-unknown-linux-gnu' : 'x86_64-pc-windows-msvc';
+const platforms = mac ? ['macos-aarch64', 'macos-x86_64'] : linux ? ['linux-x86_64'] : ['windows-x86_64'];
+const platform = platforms[0];
 const mode = process.argv[2];
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const output = resolve(process.env.PIXELDOLL_UPDATER_OUTPUT ?? join(desktop, 'target/updater'));
@@ -29,8 +31,8 @@ const CANDIDATE = 'candidate.json';
 
 if (!['package', 'sign', 'rehearsal'].includes(mode))
 	throw new Error('Expected a mode: package, sign or rehearsal.');
-if (mode !== 'sign' && !(mac && ['arm64', 'x64'].includes(process.arch) || process.platform === 'win32' && process.arch === 'x64'))
-	throw new Error('Expected a native macOS or Windows x64 build.');
+if (mode !== 'sign' && !(mac && ['arm64', 'x64'].includes(process.arch) || ['win32', 'linux'].includes(process.platform) && process.arch === 'x64'))
+	throw new Error('Expected a native macOS, Windows x64 or Linux x64 build.');
 
 function build(version, publicKey, rehearsal = false) {
 	if (!stableVersion.test(version) || !publicKey?.trim())
@@ -38,7 +40,7 @@ function build(version, publicKey, rehearsal = false) {
 	const config = JSON.stringify({
 		version,
 		...(rehearsal && { productName: 'PixelDoll Updater Rehearsal' }),
-		bundle: { active: true, ...(mac ? { macOS: { signingIdentity: '-' } } : { windows: { allowDowngrades: false } }) },
+		bundle: { active: true, ...(mac ? { macOS: { signingIdentity: '-' } } : linux ? {} : { windows: { allowDowngrades: false } }) },
 		plugins: { updater: { pubkey: publicKey, requireSignedVersion: true } }
 	});
 	const env = {
@@ -52,15 +54,15 @@ function build(version, publicKey, rehearsal = false) {
 	delete env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
 	node('scripts/build.mjs', [
 		...(rehearsal ? ['--isolated'] : []),
-		'--target', target, '--bundles', mac ? (rehearsal ? 'app' : 'app,dmg') : 'nsis', '--config', config
+		'--target', target, '--bundles', mac ? (rehearsal ? 'app' : 'app,dmg') : linux ? 'deb' : 'nsis', '--config', config
 	], { env, stdio: 'inherit' });
 
 	const bundle = join(env.CARGO_TARGET_DIR, target, 'release/bundle');
-	const directory = join(bundle, mac ? 'macos' : 'nsis');
-	const suffix = mac ? '.app' : `_${version}_x64-setup.exe`;
+	const directory = join(bundle, mac ? 'macos' : linux ? 'deb' : 'nsis');
+	const suffix = mac ? '.app' : linux ? `_${version}_amd64.deb` : `_${version}_x64-setup.exe`;
 	const files = readdirSync(directory).filter((file) => file.endsWith(suffix));
 	if (files.length !== 1) throw new Error(`Expected one native updater bundle for ${version}.`);
-	const installer = mac ? `PixelDoll_${version}_${architecture}.app.tar.gz` : `PixelDoll${suffix}`;
+	const installer = mac ? `PixelDoll_${version}_universal.app.tar.gz` : `PixelDoll${suffix}`;
 	const updatePath = join(output, installer);
 	if (mac) {
 		execFileSync('tar', ['-czf', updatePath, '-C', directory, files[0]], {
@@ -72,7 +74,7 @@ function build(version, publicKey, rehearsal = false) {
 		const dmgDirectory = join(bundle, 'dmg');
 		const dmg = readdirSync(dmgDirectory).find((file) => file.endsWith('.dmg'));
 		if (!dmg) throw new Error(`Expected a disk image for ${version}.`);
-		const name = `PixelDoll_${version}_${architecture}.dmg`;
+		const name = `PixelDoll_${version}_universal.dmg`;
 		copyFileSync(join(dmgDirectory, dmg), join(output, name));
 		assets.push(name);
 	}
@@ -130,7 +132,7 @@ if (mode === 'rehearsal') {
 	const { installer, assets } = build(version, committedKey());
 	writeFileSync(join(output, 'SHA256SUMS'), sums(assets));
 	writeFileSync(join(output, CANDIDATE), JSON.stringify({
-		schema: 1, platform, version, sha, installer, assets,
+		schema: 1, platform, platforms, version, sha, installer, assets,
 		sha256: Object.fromEntries(assets.map((asset) => [asset, sha256(join(output, asset))]))
 	}, null, '\t') + '\n');
 	console.log(`Packaged PixelDoll Desktop ${version} (${platform}) from ${sha}`);

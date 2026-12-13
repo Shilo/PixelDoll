@@ -48,6 +48,9 @@ fn platform_target() -> Option<&'static str> {
         ("macos", "aarch64") => Some("macos-aarch64"),
         ("macos", "x86_64") => Some("macos-x86_64"),
         ("windows", "x86_64") => Some("windows-x86_64"),
+        // The Debian package is the only Linux format that updates itself. Its feed entry is the one the site's download
+        // check reads, so both name it after the OS and architecture alone.
+        ("linux", "x86_64") => Some("linux-x86_64"),
         _ => None,
     }
 }
@@ -110,7 +113,9 @@ impl<R: Runtime> Plugin<R> for NativeUpdaterPlugin<R> {
 pub(super) fn start(app: &AppHandle) {
     let supported = (cfg!(all(windows, target_arch = "x86_64"))
         && bundle_type() == Some(BundleType::Nsis))
-        || (cfg!(target_os = "macos") && bundle_type() == Some(BundleType::App));
+        || (cfg!(target_os = "macos") && bundle_type() == Some(BundleType::App))
+        || (cfg!(all(target_os = "linux", target_arch = "x86_64"))
+            && bundle_type() == Some(BundleType::Deb));
     if cfg!(debug_assertions)
         || !supported
         || platform_target().is_none()
@@ -257,6 +262,8 @@ fn allowed_url(url: &Url) -> bool {
 fn allowed_installer(url: &Url) -> bool {
     let suffix = if cfg!(target_os = "macos") {
         ".app.tar.gz"
+    } else if cfg!(target_os = "linux") {
+        "_amd64.deb"
     } else {
         "-setup.exe"
     };
@@ -264,6 +271,8 @@ fn allowed_installer(url: &Url) -> bool {
     let valid_path = url.path()
         == if cfg!(target_os = "macos") {
             "/update.app.tar.gz"
+        } else if cfg!(target_os = "linux") {
+            "/update.deb"
         } else {
             "/setup.exe"
         };
@@ -655,6 +664,10 @@ fn claim_deferred_resume(cache: &Path, version: &str, attempted: &AtomicBool) ->
 }
 
 pub(super) fn quit_without_studio(app: &AppHandle) {
+    if !INSTALL_ON_QUIT {
+        app.exit(0);
+        return;
+    }
     if let Some(state) = app.try_state::<NativeUpdate>()
         && let Some(version) = staged_version(&state)
     {
@@ -664,6 +677,10 @@ pub(super) fn quit_without_studio(app: &AppHandle) {
 }
 
 pub(super) fn quit(app: &AppHandle) {
+    if !INSTALL_ON_QUIT {
+        app.exit(0);
+        return;
+    }
     let Some(state) = app.try_state::<NativeUpdate>() else {
         app.exit(0);
         return;
@@ -724,6 +741,11 @@ pub(super) fn quit(app: &AppHandle) {
         }
     });
 }
+
+/// Whether a staged update installs when PixelDoll quits or on the next launch. On Linux installing asks for an
+/// administrator password, which must never appear after the owner closed the app, so it installs only on Restart to
+/// update.
+const INSTALL_ON_QUIT: bool = !cfg!(target_os = "linux");
 
 fn defer(cache: &Path, version: &str) {
     if let Err(error) = fs::write(cache.with_extension("deferred"), version) {
@@ -793,12 +815,18 @@ pub(super) async fn desktop_restart_to_update(
                     })
                 })
             });
+        drop(status);
         if authorization.handoff == Handoff::Quit {
             if let Err(error) = result {
                 eprintln!("PixelDoll update deferred at quit: {error}");
                 defer(&state.cache, &authorization.version);
             }
             app.exit(0);
+        } else if !INSTALL_ON_QUIT && result == Err("update_failed") {
+            // The package could not be installed (no administrator, a cancelled prompt, a busy package manager). Studio
+            // then offers the release download, as for a build without the updater.
+            *state.status.lock().unwrap() = Status::Failed;
+            notify_status(&app);
         }
         result
     })
@@ -806,7 +834,7 @@ pub(super) async fn desktop_restart_to_update(
     .map_err(|_| "update_failed")?
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn exclusive_install_lease() -> Result<File, &'static str> {
     pixeldoll_mcp::install_lease(true).map_err(|error| {
         if error.kind() == io::ErrorKind::WouldBlock
@@ -820,7 +848,7 @@ fn exclusive_install_lease() -> Result<File, &'static str> {
     })
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn exclusive_install_lease() -> Result<File, &'static str> {
     Err("update_unavailable")
 }
@@ -855,31 +883,97 @@ fn writable_mac_bundle(app: &AppHandle) -> UpdateResult<PathBuf> {
 
 #[cfg(target_os = "macos")]
 fn install(app: &AppHandle, candidate: &Staged, handoff: Handoff) -> UpdateResult<()> {
-    use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
-
     let binary = writable_mac_bundle(app)?;
     candidate.update.install(&candidate.bytes)?;
     if handoff != Handoff::Quit {
-        // Launch the new binary only after the old process releases the profile and broker locks.
-        let launch = Command::new("/bin/sh")
-            .args(["-c", "for n in 1 2 3 4 5 6 7 8 9 10; do if ! kill -0 \"$1\" 2>/dev/null; then exec \"$2\"; fi; sleep 1; done", "pixeldoll-relaunch"])
-            .arg(std::process::id().to_string())
-            .arg(binary)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0)
-            .spawn();
-        if let Err(error) = launch {
-            eprintln!("PixelDoll was updated but could not relaunch: {error}");
-        }
-        app.exit(0);
+        relaunch(app, binary);
     }
     Ok(())
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+/// Exits, and launches the updated binary once this process has released the profile and broker locks.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn relaunch(app: &AppHandle, binary: PathBuf) {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    let launch = Command::new("/bin/sh")
+        .args(["-c", "for n in 1 2 3 4 5 6 7 8 9 10; do if ! kill -0 \"$1\" 2>/dev/null; then exec \"$2\"; fi; sleep 1; done", "pixeldoll-relaunch"])
+        .arg(std::process::id().to_string())
+        .arg(binary)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
+    if let Err(error) = launch {
+        eprintln!("PixelDoll was updated but could not relaunch: {error}");
+    }
+    app.exit(0);
+}
+
+#[cfg(target_os = "linux")]
+const PKEXEC: &str = "/usr/bin/pkexec";
+#[cfg(target_os = "linux")]
+const APT_GET: &str = "/usr/bin/apt-get";
+
+#[cfg(target_os = "linux")]
+fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResult<()> {
+    use std::process::{Command, Stdio};
+
+    // After the package replaces the file, Linux reports the running binary as "<path> (deleted)".
+    let binary = tauri::process::current_binary(&app.env())?;
+    let binary = PathBuf::from(
+        binary
+            .to_string_lossy()
+            .strip_suffix(" (deleted)")
+            .map(str::to_owned)
+            .unwrap_or_else(|| binary.to_string_lossy().into_owned()),
+    );
+    // A private copy of the verified bytes for root to read. apt installs a local package as root without its download
+    // sandbox user, which could not read a private directory.
+    let directory = tempfile::Builder::new()
+        .prefix("pixeldoll-update-")
+        .tempdir()?;
+    let package = directory.path().join("pixeldoll.deb");
+    fs::write(&package, &candidate.bytes)?;
+    // The desktop's own authentication agent asks for the password. Without one pkexec fails instead of prompting in a
+    // terminal nobody sees, and nothing falls back to sudo. apt resolves the package's dependencies, waits a bounded time
+    // for another package manager to finish, and leaves the installed version in place on any failure.
+    let status = Command::new(PKEXEC)
+        .arg("--disable-internal-agent")
+        .arg(APT_GET)
+        .args([
+            "-o",
+            "DPkg::Lock::Timeout=60",
+            "-o",
+            "APT::Sandbox::User=root",
+            "install",
+            "--yes",
+            "--no-install-recommends",
+        ])
+        .arg(&package)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()
+        .map_err(|error| {
+            format!("could not ask for an administrator to install the update: {error}")
+        })?;
+    match status.code() {
+        Some(0) => {}
+        Some(126) => return Err("the administrator prompt was dismissed or refused".into()),
+        Some(127) => return Err("no administrator prompt is available on this desktop".into()),
+        _ => {
+            return Err(
+                format!("the package manager could not install the update ({status})").into(),
+            );
+        }
+    }
+    relaunch(app, binary);
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn install(_app: &AppHandle, _candidate: &Staged, _handoff: Handoff) -> UpdateResult<()> {
     Err("native update unavailable".into())
 }
@@ -908,10 +1002,27 @@ mod tests {
         assert!(claim_deferred_resume(&cache, "0.0.92", &next_launch).unwrap());
     }
 
-    #[cfg(target_os = "linux")]
+    /// The feed keys the release writes (desktop/scripts/desktop-release.mjs PLATFORMS) are the ones each shell reads.
     #[test]
-    fn linux_has_no_signed_updater_target() {
-        assert_eq!(platform_target(), None);
-        assert!(native_manifest(br#"{"schema":1,"platforms":{"windows-x86_64":{}}}"#).is_err());
+    fn each_platform_reads_its_own_feed_entry() {
+        let expected = match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("windows", "x86_64") => Some("windows-x86_64"),
+            ("macos", "aarch64") => Some("macos-aarch64"),
+            ("macos", "x86_64") => Some("macos-x86_64"),
+            ("linux", "x86_64") => Some("linux-x86_64"),
+            _ => None,
+        };
+        assert_eq!(platform_target(), expected);
+        let Some(target) = expected else { return };
+        // Each platform carries its own version: a platform held back from a release keeps offering its older build,
+        // and every other platform still reads only its own entry.
+        let feed = br#"{"schema":1,"platforms":{
+            "windows-x86_64":{"version":"1.0.9"},"macos-aarch64":{"version":"1.0.8"},
+            "macos-x86_64":{"version":"1.0.7"},"linux-x86_64":{"version":"1.0.6"}}}"#;
+        let entry = native_manifest(feed).unwrap();
+        let own =
+            serde_json::from_slice::<serde_json::Value>(feed).unwrap()["platforms"][target].clone();
+        assert_eq!(entry, own);
+        assert!(native_manifest(br#"{"schema":1,"platforms":{"other-platform":{}}}"#).is_err());
     }
 }

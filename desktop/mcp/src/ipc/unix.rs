@@ -83,7 +83,13 @@ pub async fn connect(gui: &Path) -> Result<Option<Client>, BridgeError> {
     }
     match UnixStream::connect(directory.join("bridge.sock")).await {
         Ok(stream) => {
-            authenticate(&stream, gui).map_err(|_| BridgeError::Unauthorized)?;
+            authenticate(&stream, gui).map_err(|error| {
+                if crate::is_replaced(&error) {
+                    BridgeError::Replaced
+                } else {
+                    BridgeError::Unauthorized
+                }
+            })?;
             Ok(Some(stream))
         }
         Err(error)
@@ -112,7 +118,7 @@ fn runtime_directory() -> Result<PathBuf, BridgeError> {
     )))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn install_lease(exclusive: bool) -> io::Result<File> {
     let directory = runtime_directory().map_err(io::Error::other)?;
     create_private_directory(&directory)?;
@@ -174,7 +180,15 @@ fn authenticate(stream: &UnixStream, expected: &Path) -> io::Result<()> {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         let pid = credentials.pid().ok_or(io::ErrorKind::PermissionDenied)?;
-        if process_image(pid)?.canonicalize()? != expected.canonicalize()? {
+        let image = process_image(pid)?;
+        // The installed PixelDoll after an upgrade replaced its file. Never trust it; report it so the owner restarts it.
+        if crate::replaced(&image)
+            && image.to_string_lossy().strip_suffix(" (deleted)")
+                == Some(&*expected.to_string_lossy())
+        {
+            return Err(io::Error::other(crate::REPLACED));
+        }
+        if image.canonicalize()? != expected.canonicalize()? {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
     }
