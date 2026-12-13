@@ -144,14 +144,21 @@ let reloadFenceHolders = 0;
 // either order. Sending them one at a time keeps the shell's fence matching the holder count.
 let reloadFenceQueue: Promise<unknown> = Promise.resolve();
 const setReloadFence = (rendererGeneration: string, pending: boolean) => {
+	// A reply that never comes must neither hold back later fence commands nor keep its holder counted, so each command
+	// gets a bound from when it is sent; the shell lets a fence it was never told to lift expire.
+	let timer: ReturnType<typeof setTimeout> | undefined;
 	const sent = reloadFenceQueue.then(() =>
-		invoke('desktop_prepare_reload', { rendererGeneration, pending })
+		Promise.race([
+			invoke('desktop_prepare_reload', { rendererGeneration, pending }),
+			new Promise<never>((_, reject) => {
+				timer = setTimeout(
+					() => reject(new DOMException('PixelDoll did not answer.', 'TimeoutError')),
+					10_000
+				);
+			})
+		]).finally(() => clearTimeout(timer))
 	);
-	// A reply that never comes must not hold back every later fence command; the shell lets a stale fence expire.
-	reloadFenceQueue = Promise.race([
-		sent,
-		new Promise((settle) => setTimeout(settle, 10_000))
-	]).catch(() => undefined);
+	reloadFenceQueue = sent.catch(() => undefined);
 	return sent;
 };
 

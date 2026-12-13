@@ -19,6 +19,7 @@ export async function restartDesktopForUpdate(quiet = false) {
 	desktopRestarting.set(true);
 	let release: (() => Promise<unknown>) | undefined;
 	let locked = false;
+	let handedOff = false;
 	let thaw: (() => void) | undefined;
 	let rendererGeneration: string | undefined;
 	try {
@@ -34,6 +35,7 @@ export async function restartDesktopForUpdate(quiet = false) {
 		await Promise.race([prepareForUpdate(allowAbout), untilAborted(AbortSignal.timeout(7_000))]);
 		ui.sheetBusy = locked = true;
 		await invoke('desktop_restart_to_update', { rendererGeneration });
+		handedOff = true;
 	} catch (error) {
 		if (quiet) {
 			if (rendererGeneration)
@@ -53,9 +55,12 @@ export async function restartDesktopForUpdate(quiet = false) {
 						: errorMessage(error);
 		toast(notice, { tone: 'warning' });
 	} finally {
-		// Input comes back first, so a release that never settles cannot leave Studio frozen.
-		if (locked) ui.sheetBusy = false;
-		thaw?.();
+		// PixelDoll is exiting once the shell took the update, so the page stays frozen after the final save. Otherwise
+		// input comes back before the release is awaited.
+		if (!handedOff) {
+			if (locked) ui.sheetBusy = false;
+			thaw?.();
+		}
 		try {
 			await release?.();
 		} catch (error) {

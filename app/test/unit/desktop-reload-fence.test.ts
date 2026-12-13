@@ -50,7 +50,7 @@ test('a holder whose request fails still lifts the fence another holder left to 
 	});
 });
 
-test('a fence reply that never comes does not hold back later fence commands', async () => {
+test('a fence reply that never comes neither holds back later commands nor keeps its holder', async () => {
 	vi.useFakeTimers();
 	let hang = true;
 	const invoke = vi.fn((_command: string, _args?: { pending?: boolean }) =>
@@ -59,15 +59,18 @@ test('a fence reply that never comes does not hold back later fence commands', a
 	vi.stubGlobal('window', { __TAURI__: { core: { invoke } }, isSecureContext: true });
 	const { holdReloadFence } = await import('../../src/desktop/native.ts');
 
-	void holdReloadFence('7');
+	const first = holdReloadFence('7');
+	const lost = expect(first).rejects.toThrow('PixelDoll did not answer.');
 	await vi.advanceTimersByTimeAsync(0);
 	hang = false;
-	const second = holdReloadFence('8');
+	const second = holdReloadFence('7');
 	await vi.advanceTimersByTimeAsync(10_000);
-	await expect(second).resolves.toBeTypeOf('function');
+	await lost;
+	const release = await second;
+	await release();
 	expect(invoke).toHaveBeenLastCalledWith('desktop_prepare_reload', {
-		rendererGeneration: '8',
-		pending: true
+		rendererGeneration: '7',
+		pending: false
 	});
 });
 
