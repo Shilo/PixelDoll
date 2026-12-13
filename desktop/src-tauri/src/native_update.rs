@@ -1177,11 +1177,10 @@ fn updated(binary: &Path, version: &str) -> bool {
             .filter(|output| output.status.success())
             .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
     };
-    // "<package>[:<architecture>]: <path>"
-    let Some(owner) = query(&["--search".as_ref(), binary.as_os_str()]) else {
+    let Some(search) = query(&["--search".as_ref(), binary.as_os_str()]) else {
         return false;
     };
-    let Some((owner, _)) = owner.split_once(": ") else {
+    let Some(owner) = package_owner(&search) else {
         return false;
     };
     let Some(answer) = query(&[
@@ -1198,6 +1197,17 @@ fn updated(binary: &Path, version: &str) -> bool {
         .args(["--compare-versions", installed, "eq", version])
         .status()
         .is_ok_and(|status| status.success())
+}
+
+/// Reads `dpkg-query --search`: "<package>[:<architecture>]: <path>", after any "diversion by ..." lines.
+#[cfg(any(target_os = "linux", test))]
+fn package_owner(search: &str) -> Option<&str> {
+    search
+        .lines()
+        .find(|line| !line.starts_with("diversion by "))
+        .and_then(|line| line.split_once(": "))
+        .map(|(owner, _)| owner)
+        .filter(|owner| !owner.is_empty())
 }
 
 /// Reads dpkg-query's `${db:Status-Abbrev}|${Version}` and returns the version when the package is installed and
@@ -1272,6 +1282,14 @@ mod tests {
         assert!(!finish_install(&install, true));
         assert_eq!(install.load(Ordering::Acquire), EXITING);
         assert!(!claim_install(&install, Handoff::Restart));
+
+        // A quit that waited on a successful install still reports it, and PixelDoll is exiting.
+        let install = AtomicU8::new(IDLE);
+        assert!(claim_install(&install, Handoff::Restart));
+        if quit_waits(&install) {
+            assert!(finish_install(&install, true));
+            assert_eq!(install.load(Ordering::Acquire), EXITING);
+        }
     }
 
     #[test]
@@ -1282,6 +1300,21 @@ mod tests {
         assert_eq!(fully_installed("iF |0.0.92"), None);
         assert_eq!(fully_installed("ii |"), None);
         assert_eq!(fully_installed(""), None);
+        assert_eq!(
+            package_owner("pixel-doll: /usr/bin/pixeldoll\n"),
+            Some("pixel-doll")
+        );
+        assert_eq!(
+            package_owner("pixel-doll:amd64: /usr/bin/pixeldoll\n"),
+            Some("pixel-doll:amd64")
+        );
+        assert_eq!(
+            package_owner(
+                "diversion by other from: /usr/bin/pixeldoll\ndiversion by other to: /usr/bin/pixeldoll.real\npixel-doll: /usr/bin/pixeldoll\n"
+            ),
+            Some("pixel-doll")
+        );
+        assert_eq!(package_owner(""), None);
     }
 
     #[test]
