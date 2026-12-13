@@ -38,8 +38,9 @@ export async function restartDesktopForUpdate(quiet = false) {
 		handedOff = true;
 	} catch (error) {
 		if (quiet) {
+			// Not awaited: a reply that never comes must not keep Studio frozen.
 			if (rendererGeneration)
-				await invoke('desktop_restart_to_update', { rendererGeneration, declined: true }).catch(
+				void invoke('desktop_restart_to_update', { rendererGeneration, declined: true }).catch(
 					(error) => console.warn('PixelDoll could not defer the desktop update.', error)
 				);
 			return;
