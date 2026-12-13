@@ -90,11 +90,13 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 
 	if (handoff === 'restart') {
 		// A package that is not the verified one is refused before apt sees it.
-		const refused = spawnSync('sudo', ['-n', helper, debian('0.0.92'), '0'.repeat(64)], { stdio: 'inherit' });
-		assert.equal(refused.status, 3);
+		const helperWith = (input, digest) => spawnSync('sudo', ['-n', helper, digest], { input, stdio: ['pipe', 'inherit', 'inherit'] }).status;
+		assert.equal(helperWith(next, '0'.repeat(64)), 3);
 		// Nor is any package that is not a newer version of the one that installed the helper.
-		const current = createHash('sha256').update(await readFile(debian('0.0.91'))).digest('hex');
-		assert.equal(spawnSync('sudo', ['-n', helper, debian('0.0.91'), current], { stdio: 'inherit' }).status, 4);
+		const older = await readFile(debian('0.0.91'));
+		assert.equal(helperWith(older, createHash('sha256').update(older).digest('hex')), 4);
+		// The package arrives on standard input only: the old form naming a path is refused before anything is read.
+		assert.equal(spawnSync('sudo', ['-n', helper, debian('0.0.92'), createHash('sha256').update(next).digest('hex')], { stdio: 'inherit' }).status, 2);
 		assert.equal(installed(), '0.0.91');
 
 		// A running companion holds the install lease: restarting to update asks to close the AI app first.
@@ -140,10 +142,12 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 	// Each case fails for its own reason, not an earlier one that would hide it.
 	const cause = {
 		'no-pkexec': /could not ask for an administrator/,
-		'apt-locked': /the package manager could not install the update/,
+		'apt-locked': /the package manager could not install the update \(exit status: 100\)/,
 		denied: /no administrator was authorized/
 	}[handoff];
 	assert.match(shellErrors, new RegExp(`PixelDoll native update launch: .*${cause.source}`));
+	// apt itself names the lock it gave up on, so the failure is the lock and not some other apt error.
+	if (handoff === 'apt-locked') assert.match(shellErrors, /Could not get lock \/var\/lib\/dpkg\/lock-frontend/);
 	assert.equal(installed(), '0.0.91');
 	assert.equal(report(({ version }) => version === '0.0.92'), undefined);
 	t.diagnostic(`${handoff}: nothing was installed and Studio offers the release download.`);

@@ -1,31 +1,29 @@
 #!/bin/sh
 # Installs a PixelDoll update as root, through pkexec and the app.pixeldoll.desktop.install-update polkit action.
-# Usage: install-update <package> <sha256>
-# PixelDoll verified the package against its release key before asking. The package sits in the user's session while
-# the password prompt is open, so it is copied into a folder only root can write and installed only if that copy still
-# has the verified SHA-256, and only if it is a newer version of the package that installed this helper, so the prompt
+# Usage: install-update <sha256> < package
+# PixelDoll verified the package against its release key before asking and sends it on standard input, so root never
+# opens a path the session chose. It is written into a folder only root can write and installed only if that copy has
+# the verified SHA-256, and only if it is a newer version of the package that installed this helper, so the prompt
 # cannot be reused for any other package. apt reads it there as its sandbox user, removes nothing else, and leaves the
 # installed version on any failure.
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 DEBIAN_FRONTEND=noninteractive
 export PATH DEBIAN_FRONTEND
-[ "$#" -eq 2 ] || exit 2
-case "$2" in
+[ "$#" -eq 1 ] || exit 2
+case "$1" in
 '' | *[!0-9a-f]*) exit 2 ;;
 esac
-[ "${#2}" -eq 64 ] || exit 2
-# Only a regular file, read no further than any real package could be, so a device, a pipe or a link to a file only
-# root can read is refused rather than copied.
-[ -f "$1" ] && [ ! -L "$1" ] || exit 2
+[ "${#1}" -eq 64 ] || exit 2
 directory=$(mktemp -d /var/cache/pixeldoll-update.XXXXXXXX)
 trap 'rm -rf "$directory"' EXIT
 # dash skips the EXIT trap when a signal ends the shell, as at logout, so each one exits through it.
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-head -c 536870913 -- "$1" > "$directory/pixeldoll.deb"
-printf '%s  %s\n' "$2" "$directory/pixeldoll.deb" | sha256sum --check --status || exit 3
+# Read no further than any real package could be; a longer input fails the hash.
+head -c 536870913 > "$directory/pixeldoll.deb"
+printf '%s  %s\n' "$1" "$directory/pixeldoll.deb" | sha256sum --check --status || exit 3
 # Each lookup stands alone so set -e sees its status; an empty answer is refused too.
 owner=$(dpkg-query --search /usr/libexec/pixeldoll/install-update) || exit 4
 owner=${owner%%:*}
