@@ -247,14 +247,12 @@ test('the production package installs, serves MCP from the live site, survives o
 	let release;
 	let fullTools;
 	/** Opens Settings > AI apps the way the owner does: the tray menu on macOS, the Settings shortcut on Linux. */
+	// Settings → AI apps through Studio's own More menu, as a person opens it on any platform.
 	const openAiApps = async () => {
-		if (mac) await until('the tray menu', () => tryUi('menu', 'AI apps'), 60_000);
-		else {
-			await until('the PixelDoll window', async () => (await visibleWindows()).length, 60_000);
-			// Xvfb runs no window manager, so the window gets focus directly rather than through activation.
-			await exec('xdotool', ['search', '--onlyvisible', '--name', 'PixelDoll', 'windowfocus', '--sync', 'key', '--clearmodifiers', 'ctrl+comma']);
-			await press('AI apps');
-		}
+		await until('the PixelDoll window', async () => (await visibleWindows()).length, 60_000);
+		await press('More options', 60_000);
+		await press('Settings');
+		await press('AI apps');
 	};
 	await step('first launch loads the live site and the owner turns AI access on', async () => {
 		release = await (await fetch(new URL('release.json', SITE), { cache: 'no-store' })).json();

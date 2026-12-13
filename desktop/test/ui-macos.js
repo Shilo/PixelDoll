@@ -37,10 +37,17 @@ function run(argv) {
 		const bars = app.menuBars();
 		if (bars.length < 2)
 			throw new Error(`PixelDoll shows no menu bar extra (${bars.length} menu bars).`);
-		const extra = bars[1].menuBarItems[0];
+		const extras = bars[1].menuBarItems();
+		if (!extras.length) throw new Error('PixelDoll\'s menu bar extra has no item.');
+		const extra = extras[0];
 		extra.click();
-		delay(0.5);
-		const items = extra.menus[0].menuItems();
+		let menus = [];
+		for (let tries = 0; tries < 20 && !menus.length; tries++) {
+			delay(0.25);
+			menus = extra.menus();
+		}
+		if (!menus.length) throw new Error('Clicking PixelDoll\'s menu bar extra opened no menu.');
+		const items = menus[0].menuItems();
 		const item = items.find((entry) => label(entry) === name);
 		if (!item) {
 			events.keyCode(53);

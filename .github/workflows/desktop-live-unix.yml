@@ -191,7 +191,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            xvfb dbus-x11 at-spi2-core libatk-adaptor python3-pyatspi xdotool imagemagick
+            xvfb dbus-x11 at-spi2-core libatk-adaptor python3-pyatspi imagemagick
       - uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.linux-artifact || 'desktop-live-linux' }}
