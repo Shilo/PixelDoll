@@ -70,6 +70,24 @@ jobs:
           path: desktop/target/updater
           if-no-files-found: error
           retention-days: 7
+      # Nothing is published for macOS yet, so the same commit is built as 0.9.0 to update from, as desktop-live.yml did
+      # for Windows before its first release. Replace with the published package once one exists.
+      - name: Build this commit as 0.9.0 to update from
+        env:
+          PIXELDOLL_DESKTOP_VERSION: 0.9.0
+          CARGO_TARGET_DIR: ${{ github.workspace }}/desktop/target/shell-live
+        run: |
+          npm --prefix desktop run build -- --target universal-apple-darwin --bundles app,dmg \
+            --config '{"bundle":{"active":true,"macOS":{"signingIdentity":"-"}}}'
+          mkdir -p "$RUNNER_TEMP/previous"
+          find desktop/target/shell-live -name 'PixelDoll_0.9.0_universal.dmg' -path '*/bundle/dmg/*' -exec cp {} "$RUNNER_TEMP/previous/" \;
+          test -f "$RUNNER_TEMP/previous/PixelDoll_0.9.0_universal.dmg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-live-macos-previous
+          path: ${{ runner.temp }}/previous
+          if-no-files-found: error
+          retention-days: 7
 
   package-linux:
     name: Package the Debian package
@@ -110,6 +128,22 @@ jobs:
           path: desktop/target/updater
           if-no-files-found: error
           retention-days: 7
+      # Nothing is published for Linux yet: the same commit as 0.9.0, as for macOS above.
+      - name: Build this commit as 0.9.0 to update from
+        env:
+          PIXELDOLL_DESKTOP_VERSION: 0.9.0
+          CARGO_TARGET_DIR: ${{ github.workspace }}/desktop/target/shell-live
+        run: |
+          npm --prefix desktop run build -- --target x86_64-unknown-linux-gnu --bundles deb --config '{"bundle":{"active":true}}'
+          mkdir -p "$RUNNER_TEMP/previous"
+          find desktop/target/shell-live -name 'PixelDoll_0.9.0_amd64.deb' -path '*/bundle/deb/*' -exec cp {} "$RUNNER_TEMP/previous/" \;
+          test -f "$RUNNER_TEMP/previous/PixelDoll_0.9.0_amd64.deb"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-live-linux-previous
+          path: ${{ runner.temp }}/previous
+          if-no-files-found: error
+          retention-days: 7
 
   macos:
     name: macOS (${{ matrix.runner }}) against the live site
@@ -140,6 +174,12 @@ jobs:
         with:
           name: ${{ inputs.macos-artifact || 'desktop-live-macos' }}
           path: ${{ runner.temp }}/desktop-live-package
+      # Only a package built here comes with a lower version to update from.
+      - uses: actions/download-artifact@v8
+        if: inputs.macos-artifact == ''
+        with:
+          name: desktop-live-macos-previous
+          path: ${{ runner.temp }}/desktop-live-previous
       - name: Find the package
         id: package
         run: |
@@ -147,12 +187,15 @@ jobs:
           images=("$RUNNER_TEMP"/desktop-live-package/PixelDoll_*_universal.dmg)
           test "${#images[@]}" -eq 1
           echo "path=${images[0]}" >> "$GITHUB_OUTPUT"
+          previous=("$RUNNER_TEMP"/desktop-live-previous/PixelDoll_*_universal.dmg)
+          echo "previous=${previous[0]:-}" >> "$GITHUB_OUTPUT"
       - name: Install, drive MCP against the live site, go offline, uninstall
         working-directory: desktop
         timeout-minutes: 40
         run: node --test test/live-install-unix.test.mjs
         env:
           PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}
+          PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.package.outputs.previous }}
           PIXELDOLL_DESKTOP_LIVE_LOGS: ${{ runner.temp }}/desktop-live
       - uses: actions/upload-artifact@v7
         if: always()
@@ -196,6 +239,12 @@ jobs:
         with:
           name: ${{ inputs.linux-artifact || 'desktop-live-linux' }}
           path: ${{ runner.temp }}/desktop-live-package
+      # Only a package built here comes with a lower version to update from.
+      - uses: actions/download-artifact@v8
+        if: inputs.linux-artifact == ''
+        with:
+          name: desktop-live-linux-previous
+          path: ${{ runner.temp }}/desktop-live-previous
       - name: Find the package
         id: package
         run: |
@@ -203,12 +252,15 @@ jobs:
           packages=("$RUNNER_TEMP"/desktop-live-package/PixelDoll_*_amd64.deb)
           test "${#packages[@]}" -eq 1
           echo "path=${packages[0]}" >> "$GITHUB_OUTPUT"
+          previous=("$RUNNER_TEMP"/desktop-live-previous/PixelDoll_*_amd64.deb)
+          echo "previous=${previous[0]:-}" >> "$GITHUB_OUTPUT"
       - name: Install, drive MCP against the live site, go offline, uninstall
         working-directory: desktop
         timeout-minutes: 40
         run: xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- node --test test/live-install-unix.test.mjs
         env:
           PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}
+          PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.package.outputs.previous }}
           PIXELDOLL_DESKTOP_LIVE_LOGS: ${{ runner.temp }}/desktop-live
       - uses: actions/upload-artifact@v7
         if: always()

@@ -67,8 +67,10 @@ def main(argv):
             # serves when none of the usual names is offered.
             chosen = next((index for index, label in enumerate(actions) if label in ACTIONABLE), 0 if actions else None)
             if chosen is not None:
+                # Read before acting: the pressed control may be replaced at once.
+                role = node.getRoleName()
                 action.doAction(chosen)
-                return {"pressed": name, "role": node.getRoleName(), "action": actions[chosen]}
+                return {"pressed": name, "role": role, "action": actions[chosen]}
         raise SystemExit(f"No actionable element named {json.dumps(name)}: {found}.")
     raise SystemExit(f"Unknown command {command}.")
 

@@ -28,10 +28,13 @@ function run(argv) {
 	if (command === 'press') {
 		const target = elements().find((element) => label(element) === name);
 		if (!target) throw new Error(`No element named ${JSON.stringify(name)}.`);
+		// Read before pressing: a pressed control may be replaced at once (Add becomes Added), and a failed read after a
+		// successful press would make the caller press again.
+		const role = target.role();
 		const press = target.actions().find((action) => action.name() === 'AXPress');
 		if (press) press.perform();
 		else target.click();
-		return JSON.stringify({ pressed: name, role: target.role() });
+		return JSON.stringify({ pressed: name, role });
 	}
 	if (command === 'menu') {
 		const bars = app.menuBars();
