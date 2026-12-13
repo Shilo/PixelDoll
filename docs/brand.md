@@ -61,3 +61,15 @@ The script recolors the transparent logos and renders each raster size from SVG.
 - [Tauri](../desktop/src-tauri/icons/) uses a 512 px RGBA PNG, a Windows ICO with 16, 20, 24, 32, 40, 48, 64, 96, 128 and 256 px frames, and an ICNS through 1024 px. The Windows tray shares the app icon. The 16, 20 and 24 px frames use the small drawing.
 
 Check at actual size on white and charcoal, then squint at 16 and 32 px. Look for the projecting bill, the ivory gap, two distinct eyes and separated feet. Verify both Studio themes independently of the browser theme.
+
+### Windows setup
+
+The [Windows bundle settings](../desktop/src-tauri/tauri.windows.conf.json) explicitly select the application ICO for setup and uninstall. Welcome and Finish use a separate [164 × 314 sidebar](../desktop/src-tauri/windows/sidebar.bmp). The stacked logo sits above the same knight as the share card. From `app/`, use this PowerShell command with ImageMagick 7 to rebuild the uncompressed 24-bit bitmap. Replace the four walk sheets in drawing order to change the character. The crop selects frame 0, and nearest-neighbor sampling doubles each pixel.
+
+```powershell
+magick public/worlds/obsidian-stage.png -resize x360 -gravity center -crop 164x314+0-12 +repage -gravity northwest `
+  "(" -size 164x314 xc:none -fill '#090607d0' -draw 'ellipse 82,267 41,6 0,360' -blur 0x3 ")" -composite `
+  "(" -background none public/fixtures/s2/layers/back/cape_red/main/walk.png public/fixtures/s2/layers/body/base/main/walk.png public/fixtures/s2/layers/torso_inner/vest_leather/main/walk.png public/fixtures/s2/layers/head/helmet_steel/main/walk.png -flatten -crop 64x64+0+0 +repage -sample 128x128 ")" -geometry +18+141 -composite `
+  "(" -background none public/brand/stacked.svg -resize 126x ")" -geometry +19+34 -composite `
+  -alpha off -depth 8 -strip -compress none BMP3:../desktop/src-tauri/windows/sidebar.bmp
+```
