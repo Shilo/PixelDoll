@@ -734,6 +734,28 @@ describe('automatic startup updates revalidate asynchronous work', () => {
 		}
 	});
 
+	it('reports a Desktop shell that never answers the reload fence in the localized update notice', async () => {
+		const app = await readyStartup(undefined, { desktop: true });
+		try {
+			const tauri = (window as unknown as { __TAURI__: { core: { invoke: unknown } } }).__TAURI__;
+			// Only the acquire goes unanswered, so the shell's 10 s deadline expires before the page's own 15 s one.
+			let fenced = false;
+			tauri.core.invoke = async (command: string, args?: { pending?: boolean }) => {
+				if (command !== 'desktop_prepare_reload') return { rendererGeneration: '1' };
+				if (!args?.pending) return undefined;
+				fenced = true;
+				return never();
+			};
+			const result = app.client.applyUpdate(async () => {}, app.automatic).catch((error) => error);
+			await vi.waitFor(() => expect(fenced).toBe(true));
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect((await result).translation).toEqual({ key: 'pwa.noResponse' });
+			expect(app.replace).not.toHaveBeenCalled();
+		} finally {
+			app.stop();
+		}
+	});
+
 	it.each(['stalls', 'fails'])(
 		'updates the website when optional Desktop warming %s',
 		async (warm) => {

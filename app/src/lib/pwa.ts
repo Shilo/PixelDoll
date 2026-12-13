@@ -723,7 +723,8 @@ async function activateUpdate(
 					.catch((late) =>
 						console.warn('PixelDoll could not settle a late MCP reload fence.', late)
 					);
-			throw error;
+			// The shell's own deadline can expire first; the person sees the same localized notice either way.
+			throw error instanceof Error && error.name === 'TimeoutError' ? fenceTimeout : error;
 		}));
 	try {
 		await prepareToReload();
