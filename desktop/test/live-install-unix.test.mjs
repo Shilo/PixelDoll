@@ -336,6 +336,9 @@ test('the production package installs, serves MCP from the live site, survives o
 		assert(shell && !others.length, JSON.stringify(await appProcesses()));
 		assert.match(shell.args, /--mcp-hidden/, 'The companion starts Studio without showing its window.');
 		assert.deepEqual(await readVisibleWindows(), [], 'Studio started by an AI app shows no window.');
+		// A window shown a moment late counts too.
+		await delay(2_000);
+		assert.deepEqual(await readVisibleWindows(), [], 'Studio started by an AI app showed a window after starting.');
 		assert.equal(data(await client.call('pixeldoll_overview'), 'pixeldoll_overview').version, release.version);
 		await client.close();
 	});
