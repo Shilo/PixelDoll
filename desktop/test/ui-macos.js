@@ -43,22 +43,24 @@ function run(argv) {
 		const extras = bars[1].menuBarItems();
 		if (!extras.length) throw new Error('PixelDoll\'s menu bar extra has no item.');
 		const extra = extras[0];
-		// A synthetic click does not always open a status item's menu; its own accessibility actions usually do.
-		const actions = extra.actions().map((action) => action.name());
-		const openers = [
-			...['AXPress', 'AXShowMenu'].filter((action) => actions.includes(action)).map((action) => () => extra.actions[action].perform()),
-			() => extra.click()
-		];
-		let menus = [];
-		for (const open of openers) {
-			open();
-			for (let tries = 0; tries < 12 && !menus.length; tries++) {
-				delay(0.25);
-				menus = extra.menus();
-			}
-			if (menus.length) break;
+		// The tray opens Studio on a left click and its menu on a right click, which System Events cannot send, so a
+		// real right click is posted at the icon's center.
+		const [x, y] = extra.position();
+		const [width, height] = extra.size();
+		ObjC.import('CoreGraphics');
+		const point = $.CGPointMake(x + width / 2, y + height / 2);
+		for (const type of [$.kCGEventRightMouseDown, $.kCGEventRightMouseUp]) {
+			$.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, type, point, $.kCGMouseButtonRight));
+			delay(0.05);
 		}
-		if (!menus.length) throw new Error(`PixelDoll's menu bar extra opened no menu (actions ${JSON.stringify(actions)}).`);
+		let menus = [];
+		for (let tries = 0; tries < 20 && !menus.length; tries++) {
+			delay(0.25);
+			menus = extra.menus();
+			// A menu popped up for a status item may hang from the process rather than the item.
+			if (!menus.length) try { menus = app.menus(); } catch {}
+		}
+		if (!menus.length) throw new Error('Right-clicking PixelDoll\'s menu bar extra opened no menu.');
 		const items = menus[0].menuItems();
 		const item = items.find((entry) => label(entry) === name);
 		if (!item) {
