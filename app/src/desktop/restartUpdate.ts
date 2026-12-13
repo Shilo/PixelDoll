@@ -47,7 +47,8 @@ export async function restartDesktopForUpdate(quiet = false) {
 				? message('desktop.desktopUpdateCompanionRunning')
 				: error === 'update_busy'
 					? message('desktop.aiAccessWorkPending')
-					: typeof error === 'string' && error.startsWith('update_')
+					: (typeof error === 'string' && error.startsWith('update_')) ||
+						  (error instanceof DOMException && error.name === 'TimeoutError')
 						? message('desktop.desktopRestartFailed')
 						: errorMessage(error);
 		toast(notice, { tone: 'warning' });

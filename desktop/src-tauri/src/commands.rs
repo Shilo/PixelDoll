@@ -192,12 +192,14 @@ impl Desktop {
                 if accepted == Some(generation) {
                     crate::native_update::confirm_uninstall(app);
                 } else if accepted.is_some() {
+                    // An uninstall confirmed before the reload still goes ahead with the quit.
                     #[cfg(any(target_os = "linux", target_os = "macos"))]
-                    if crate::uninstall::is_pending(app) {
+                    if crate::uninstall::is_pending(app)
+                        && !crate::uninstall::confirmed_or_call_off(app)
+                    {
                         eprintln!(
                             "PixelDoll uninstall: called off, since the page that saved for this quit reloaded"
                         );
-                        crate::uninstall::cancel(app);
                     }
                 }
                 return;
