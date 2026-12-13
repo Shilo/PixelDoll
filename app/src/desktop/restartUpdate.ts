@@ -53,13 +53,14 @@ export async function restartDesktopForUpdate(quiet = false) {
 						: errorMessage(error);
 		toast(notice, { tone: 'warning' });
 	} finally {
+		// Input comes back first, so a release that never settles cannot leave Studio frozen.
+		if (locked) ui.sheetBusy = false;
+		thaw?.();
 		try {
 			await release?.();
 		} catch (error) {
 			console.warn('PixelDoll could not release the desktop reload fence.', error);
 		}
-		if (locked) ui.sheetBusy = false;
-		thaw?.();
 		desktopRestarting.set(false);
 	}
 }

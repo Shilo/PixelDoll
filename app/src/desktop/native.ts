@@ -147,7 +147,11 @@ const setReloadFence = (rendererGeneration: string, pending: boolean) => {
 	const sent = reloadFenceQueue.then(() =>
 		invoke('desktop_prepare_reload', { rendererGeneration, pending })
 	);
-	reloadFenceQueue = sent.catch(() => undefined);
+	// A reply that never comes must not hold back every later fence command; the shell lets a stale fence expire.
+	reloadFenceQueue = Promise.race([
+		sent,
+		new Promise((settle) => setTimeout(settle, 10_000))
+	]).catch(() => undefined);
 	return sent;
 };
 
