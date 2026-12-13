@@ -931,25 +931,37 @@ fn tray_shown(app: &AppHandle) -> bool {
 
 #[cfg(target_os = "linux")]
 fn status_notifier_host() -> bool {
-    use webkit2gtk::{gio, glib::prelude::ToVariant};
+    use webkit2gtk::{
+        gio,
+        glib::{Variant, prelude::ToVariant},
+    };
 
     let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
         return false;
     };
+    // A watcher can outlive the panel that hosts the icons, so ask it whether a host is registered right now. With no
+    // watcher at all the call fails, which also means no tray.
     bus.call_sync(
-        Some("org.freedesktop.DBus"),
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "NameHasOwner",
-        Some(&("org.kde.StatusNotifierWatcher",).to_variant()),
+        Some("org.kde.StatusNotifierWatcher"),
+        "/StatusNotifierWatcher",
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        Some(
+            &(
+                "org.kde.StatusNotifierWatcher",
+                "IsStatusNotifierHostRegistered",
+            )
+                .to_variant(),
+        ),
         None,
-        gio::DBusCallFlags::NONE,
+        gio::DBusCallFlags::NO_AUTO_START,
         1000,
         gio::Cancellable::NONE,
     )
     .ok()
-    .and_then(|reply| reply.get::<(bool,)>())
-    .is_some_and(|(owned,)| owned)
+    .and_then(|reply| reply.get::<(Variant,)>())
+    .and_then(|(value,)| value.get::<bool>())
+    .unwrap_or(false)
 }
 
 #[cfg(not(target_os = "linux"))]
