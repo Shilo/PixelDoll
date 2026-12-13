@@ -13,7 +13,7 @@ use tauri_plugin_dialog::{
     DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
 
-use crate::i18n::{self, Text};
+use crate::i18n::{self, Locale, Text};
 
 /// The owner's choice, from confirmation until PixelDoll exits: whether to also delete the library and settings.
 #[derive(Default)]
@@ -24,6 +24,12 @@ pub struct Pending(Mutex<Option<bool>>);
 pub const REMOVE_COMMAND: &str = "sudo apt remove pixel-doll";
 
 pub fn ask(app: &AppHandle) {
+    // The tray and the launcher action can ask while Studio is hidden; its dialogs belong over a visible window.
+    if let Some(window) = app.get_webview_window(crate::MAIN)
+        && let Err(error) = crate::show(&window)
+    {
+        eprintln!("PixelDoll could not show Studio for uninstall: {error}");
+    }
     let locale = i18n::current(app);
     // A copy on a disk image or a translocated copy is not the installed app: uninstalling from it would turn off AI
     // access and could delete the library the installed copy uses, then fail to move the image's read-only bundle.
@@ -54,67 +60,73 @@ pub fn ask(app: &AppHandle) {
             .replace("{command}", REMOVE_COMMAND)
     );
     let app = app.clone();
-    dialog(&app, message, Text::UninstallButton, Text::Cancel, true).show_with_result(
-        move |result| {
-            if pressed(&app, &result, Text::UninstallButton) {
-                ask_delete(&app);
-            }
-        },
+    let buttons = MessageDialogButtons::OkCancelCustom(
+        locale.text(Text::UninstallButton).into(),
+        locale.text(Text::Cancel).into(),
     );
+    dialog(&app, message, buttons, true).show_with_result(move |result| {
+        if pressed(locale, &result, Text::UninstallButton) {
+            ask_delete(&app);
+        }
+    });
 }
 
-// Keeping the library is the default (Return) answer to both questions. Only a pressed button counts: closing either
-// dialog calls the whole uninstall off, and nothing is deleted unless Delete itself was pressed.
+// The dialog plugin reports closing a dialog (Escape, the close button) as its last button, so each question about
+// data ends in Cancel, which calls the whole uninstall off; Delete is never the last button. Keeping the library is
+// first, the default (Return) answer to both questions, and nothing is deleted unless Delete itself was pressed.
 fn ask_delete(app: &AppHandle) {
     let locale = i18n::current(app);
     let app = app.clone();
     dialog(
         &app,
         locale.text(Text::DeleteDataQuestion).to_owned(),
-        Text::KeepLibrary,
-        Text::DeleteEllipsis,
+        data_buttons(locale, Text::DeleteEllipsis),
         false,
     )
     .show_with_result(move |result| {
-        if pressed(&app, &result, Text::KeepLibrary) {
+        if pressed(locale, &result, Text::KeepLibrary) {
             return start(&app, false);
         }
-        if !pressed(&app, &result, Text::DeleteEllipsis) {
+        if !pressed(locale, &result, Text::DeleteEllipsis) {
             return;
         }
-        let locale = i18n::current(&app);
         let confirm = app.clone();
         dialog(
             &app,
             locale.text(Text::DeleteDataConfirm).to_owned(),
-            Text::KeepLibrary,
-            Text::Delete,
+            data_buttons(locale, Text::Delete),
             true,
         )
         .show_with_result(move |result| {
-            if pressed(&confirm, &result, Text::Delete) {
+            if pressed(locale, &result, Text::Delete) {
                 start(&confirm, true);
-            } else if pressed(&confirm, &result, Text::KeepLibrary) {
+            } else if pressed(locale, &result, Text::KeepLibrary) {
                 start(&confirm, false);
             }
         });
     })
 }
 
-/// Whether the dialog closed through the button labeled `button`. The dialogs report a pressed custom button by its
-/// label and a dismissal otherwise.
-fn pressed(app: &AppHandle, result: &MessageDialogResult, button: Text) -> bool {
-    matches!(result, MessageDialogResult::Custom(label) if label == i18n::current(app).text(button))
+/// Keep library, `delete`, then Cancel.
+fn data_buttons(locale: Locale, delete: Text) -> MessageDialogButtons {
+    MessageDialogButtons::YesNoCancelCustom(
+        locale.text(Text::KeepLibrary).into(),
+        locale.text(delete).into(),
+        locale.text(Text::Cancel).into(),
+    )
+}
+
+/// Whether the dialog closed through the button labeled `button` in the dialog's `locale`.
+fn pressed(locale: Locale, result: &MessageDialogResult, button: Text) -> bool {
+    matches!(result, MessageDialogResult::Custom(label) if label == locale.text(button))
 }
 
 fn dialog(
     app: &AppHandle,
     message: String,
-    ok: Text,
-    cancel: Text,
+    buttons: MessageDialogButtons,
     warning: bool,
 ) -> tauri_plugin_dialog::MessageDialogBuilder<tauri::Wry> {
-    let locale = i18n::current(app);
     let mut dialog = app
         .dialog()
         .message(message)
@@ -124,10 +136,7 @@ fn dialog(
         } else {
             MessageDialogKind::Info
         })
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            locale.text(ok).into(),
-            locale.text(cancel).into(),
-        ));
+        .buttons(buttons);
     if let Some(window) = app.get_webview_window(crate::MAIN) {
         dialog = dialog.parent(&window);
     }
@@ -201,13 +210,14 @@ pub fn finish(app: &AppHandle) {
 }
 
 /// The folders Delete app data removes, as the Windows uninstaller removes %APPDATA% and %LOCALAPPDATA%\<identifier>
-/// (the library, settings and the webview profile). AI app setup recovery backups live in the MCP state folder and are
-/// kept, as on Windows.
+/// (the library, settings and the webview profile). On Linux settings live apart, in ~/.config/<identifier>. AI app
+/// setup recovery backups live in the MCP state folder and are kept, as on Windows.
 fn app_data(app: &AppHandle) -> Vec<PathBuf> {
     let paths = app.path();
     let mut directories: Vec<PathBuf> = [
         paths.app_data_dir(),
         paths.app_local_data_dir(),
+        paths.app_config_dir(),
         paths.app_cache_dir(),
     ]
     .into_iter()
@@ -239,4 +249,48 @@ fn move_bundle_to_trash() -> Result<(), String> {
     NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&url, None)
         .map_err(|error| error.localizedDescription().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOCALES: [Locale; 10] = [
+        Locale::En,
+        Locale::De,
+        Locale::Es,
+        Locale::Fr,
+        Locale::Id,
+        Locale::Ja,
+        Locale::Ko,
+        Locale::PtBr,
+        Locale::Tr,
+        Locale::ZhHans,
+    ];
+
+    #[test]
+    fn closing_a_data_question_never_deletes_or_continues() {
+        for locale in LOCALES {
+            for delete in [Text::DeleteEllipsis, Text::Delete] {
+                let MessageDialogButtons::YesNoCancelCustom(_, _, last) =
+                    data_buttons(locale, delete)
+                else {
+                    panic!("data questions offer three buttons");
+                };
+                // The dialog plugin reports Escape or the close button as the last button, or as Cancel.
+                for dismissed in [
+                    MessageDialogResult::Custom(last),
+                    MessageDialogResult::Cancel,
+                ] {
+                    assert!(!pressed(locale, &dismissed, delete), "{locale:?}");
+                    assert!(
+                        !pressed(locale, &dismissed, Text::KeepLibrary),
+                        "{locale:?}"
+                    );
+                }
+                let chosen = MessageDialogResult::Custom(locale.text(delete).into());
+                assert!(pressed(locale, &chosen, delete), "{locale:?}");
+            }
+        }
+    }
 }
