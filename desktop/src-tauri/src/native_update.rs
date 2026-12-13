@@ -1064,13 +1064,12 @@ fn relaunch(app: &AppHandle, binary: PathBuf) {
 
     // A quit that waited on this install is honored: the update is in place, and the next launch runs it. That covers
     // an uninstall whose quit was confirmed. One still asking whether to quit is called off: the updated PixelDoll opens
-    // instead, and nothing is deleted.
-    let uninstall = crate::uninstall::confirmed_or_call_off(app);
-    if uninstall
-        || app
-            .try_state::<NativeUpdate>()
-            .is_some_and(|state| state.install.load(Ordering::Acquire) == QUIT_AFTER_INSTALL)
-    {
+    // instead, and nothing is deleted. Ending the install here, before the relaunch is committed, makes a later quit
+    // exit straight away rather than wait on an install that is already done.
+    let quit_waited = app
+        .try_state::<NativeUpdate>()
+        .is_some_and(|state| finish_install(&state.install, true));
+    if crate::uninstall::confirmed_or_call_off(app) || quit_waited {
         app.exit(0);
         return;
     }
@@ -1292,10 +1291,18 @@ mod tests {
         // A quit that waited on a successful install still reports it, and PixelDoll is exiting.
         let install = AtomicU8::new(IDLE);
         assert!(claim_install(&install, Handoff::Restart));
-        if quit_waits(&install) {
-            assert!(finish_install(&install, true));
-            assert_eq!(install.load(Ordering::Acquire), EXITING);
-        }
+        assert_eq!(quit_waits(&install), WAIT_FOR_INSTALL);
+        assert_eq!(finish_install(&install, true), WAIT_FOR_INSTALL);
+        assert_eq!(install.load(Ordering::Acquire), EXITING);
+
+        // The relaunch ends the install before committing to it: a quit after that exits at once, and the claim's own
+        // finish finds nothing left to report.
+        let install = AtomicU8::new(IDLE);
+        assert!(claim_install(&install, Handoff::Restart));
+        assert!(!finish_install(&install, true));
+        assert!(!quit_waits(&install));
+        assert!(!finish_install(&install, true));
+        assert_eq!(install.load(Ordering::Acquire), EXITING);
     }
 
     #[test]

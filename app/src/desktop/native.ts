@@ -79,15 +79,36 @@ export function loadDesktopFeatures(): Promise<ReadonlySet<string>> {
 	return featuresLoading;
 }
 
-/** Makes the page and its open dialogs inert while PixelDoll saves and hands off to the shell, and returns a function
- *  that restores them. */
+let frozen: { holders: number; elements: HTMLElement[] } | undefined;
+
+// Window keyboard shortcuts (such as Undo) still fire while the page is inert, so the freeze swallows keys before any
+// other listener sees them.
+function swallowKey(event: KeyboardEvent) {
+	event.preventDefault();
+	event.stopImmediatePropagation();
+}
+
+/** Makes the page and its open dialogs inert and ignores keyboard shortcuts while PixelDoll saves and hands off to the
+ *  shell, and returns a function that restores them. The quit and update flows can overlap, so the page thaws only
+ *  when every holder has thawed. */
 export function freezeInput(): () => void {
-	const interactive = document.querySelectorAll<HTMLElement>(
-		'body:not([inert]), dialog[open]:not([inert])'
-	);
-	for (const element of interactive) element.inert = true;
+	if (frozen) frozen.holders++;
+	else {
+		const elements = [
+			...document.querySelectorAll<HTMLElement>('body:not([inert]), dialog[open]:not([inert])')
+		];
+		for (const element of elements) element.inert = true;
+		window.addEventListener('keydown', swallowKey, true);
+		frozen = { holders: 1, elements };
+	}
+	let thawed = false;
 	return () => {
-		for (const element of interactive) element.inert = false;
+		if (thawed || !frozen) return;
+		thawed = true;
+		if (--frozen.holders) return;
+		for (const element of frozen.elements) element.inert = false;
+		window.removeEventListener('keydown', swallowKey, true);
+		frozen = undefined;
 	};
 }
 
