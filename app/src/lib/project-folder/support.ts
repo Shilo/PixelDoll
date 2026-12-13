@@ -2,11 +2,7 @@
 // File System Access API); Brave can once its flag is on, so it gets an optional hint instead of silence. A Desktop shell
 // that advertises native-project-folder grants folders itself, so macOS and Linux, whose webviews lack the API, can link
 // one too.
-import {
-	hasDesktopFeature,
-	loadDesktopFeatures,
-	type DesktopFeature
-} from '../../desktop/native.ts';
+import { hasDesktopFeature, isDesktop, type DesktopFeature } from '../renderer.ts';
 
 export type FolderSupport = 'supported' | 'brave-disabled' | 'unsupported';
 
@@ -60,8 +56,12 @@ export function supportsProjectFolders(env: Env = globalThis as Env): boolean {
 export async function folderSupport(env: Env = globalThis as Env): Promise<FolderSupport> {
 	const supported = folderPickerSupport(env);
 	if (supported === true) return 'supported';
-	if (nativeFolders((await loadDesktopFeatures()).has(NATIVE_PROJECT_FOLDER), env))
-		return 'supported';
+	if (isDesktop()) {
+		// Loaded on demand so the web build never pulls the desktop chunk in.
+		const { loadDesktopFeatures } = await import('../../desktop/native.ts');
+		if (nativeFolders((await loadDesktopFeatures()).has(NATIVE_PROJECT_FOLDER), env))
+			return 'supported';
+	}
 	if (supported === undefined) return 'unsupported';
 	try {
 		const brave = env.navigator?.brave;

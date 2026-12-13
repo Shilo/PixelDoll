@@ -6,6 +6,29 @@ export function isDesktop() {
 	);
 }
 
+/** Native abilities a shell may advertise in `rendererFeatures` (desktop/mcp/src/lib.rs RENDERER_FEATURES). Kept here,
+ *  not in desktop/native.ts, so web chunks can ask without pulling in a desktop chunk. */
+export type DesktopFeature = 'native-save-as' | 'native-project-folder';
+
+let desktopFeatures: ReadonlySet<string> | undefined;
+
+/** Records the features a shell's build listed and returns them. */
+export function rememberDesktopFeatures(listed: unknown): ReadonlySet<string> {
+	desktopFeatures = new Set(
+		Array.isArray(listed) ? listed.filter((name) => typeof name === 'string') : []
+	);
+	return desktopFeatures;
+}
+
+/** Whether this shell advertised `feature`. False until the shell's build was read, which Desktop startup does before
+ *  it registers any tool; outside Desktop always false. */
+export function hasDesktopFeature(feature: DesktopFeature): boolean {
+	return isDesktop() && !!desktopFeatures?.has(feature);
+}
+
+/** The features already read, if any. */
+export const knownDesktopFeatures = () => desktopFeatures;
+
 /** The packaged test renderer has no service worker. The hosted desktop uses the same PWA as the browser. */
 export const studioPwaAvailable = import.meta.env?.MODE !== 'desktop';
 export const isHostedDesktop = () => studioPwaAvailable && isDesktop();
