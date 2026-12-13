@@ -141,6 +141,17 @@ fn start(app: &AppHandle, delete_data: bool) {
     crate::request_quit(app);
 }
 
+/// Whether quitting is part of an uninstall, which must not install a staged update on the way out.
+pub fn is_pending(app: &AppHandle) -> bool {
+    app.try_state::<Pending>().is_some_and(|pending| {
+        pending
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
+    })
+}
+
 /// The owner kept PixelDoll open when quitting asked about unsaved work: the uninstall is called off with the quit.
 pub fn cancel(app: &AppHandle) {
     if let Some(pending) = app.try_state::<Pending>() {
@@ -202,10 +213,13 @@ fn app_data(app: &AppHandle) -> Vec<PathBuf> {
     .into_iter()
     .flatten()
     .collect();
-    // WebKit keeps a Mac app's website data under ~/Library/WebKit/<identifier>.
+    // WebKit keeps a Mac app's website data under ~/Library/WebKit/<identifier> and its cookies under
+    // ~/Library/HTTPStorages/<identifier>.
     #[cfg(target_os = "macos")]
     if let Ok(home) = paths.home_dir() {
-        directories.push(home.join("Library/WebKit").join(&app.config().identifier));
+        for folder in ["Library/WebKit", "Library/HTTPStorages"] {
+            directories.push(home.join(folder).join(&app.config().identifier));
+        }
     }
     directories.sort();
     directories.dedup();

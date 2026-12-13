@@ -39,7 +39,7 @@ const stateDirectory = mac ? join(home, 'Library/Application Support/PixelDoll M
 const library = mac ? join(home, 'Library/Application Support', identifier) : join(home, '.local/share', identifier);
 /** Everything Delete app data removes. */
 const appData = mac
-	? [library, join(home, 'Library/WebKit', identifier), join(home, 'Library/Caches', identifier)]
+	? [library, join(home, 'Library/WebKit', identifier), join(home, 'Library/HTTPStorages', identifier), join(home, 'Library/Caches', identifier)]
 	: [library, join(home, '.config', identifier), join(home, '.cache', identifier)];
 const desktopEntry = '/usr/share/applications/PixelDoll.desktop';
 /** The name the uninstall dialog's REMOVE_COMMAND (src-tauri/src/uninstall.rs) tells people to remove. */
