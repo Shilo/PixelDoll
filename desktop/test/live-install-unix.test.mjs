@@ -68,8 +68,14 @@ async function ui(command, name) {
 		: await exec('python3', ['-I', join(here, 'ui-linux.py'), ...args]);
 	return JSON.parse(stdout);
 }
+/** Why the last UI command failed, for the failure report. */
+let lastUiError;
+const tryUi = (command, name) => ui(command, name).catch((error) => {
+	lastUiError = (error.stderr || error.message).trim();
+	return false;
+});
 /** Presses a named control as soon as it appears. */
-const press = (name, timeout = 30_000) => until(`the ${JSON.stringify(name)} control`, () => ui('press', name).catch(() => false), timeout);
+const press = (name, timeout = 30_000) => until(`the ${JSON.stringify(name)} control`, () => tryUi('press', name), timeout);
 const visibleWindows = async () => (await ui('windows').catch(() => [])).filter(({ title }) => title);
 
 async function installedVersion() {
@@ -166,6 +172,8 @@ test('the production package installs, serves MCP from the live site, survives o
 			await body(t);
 		} catch (error) {
 			broken ??= name;
+			note(name, { lastUiError });
+			await uiReport(name);
 			await screenshot(`failed-${name.replace(/[^a-z0-9]+/gi, '-')}.png`);
 			throw error;
 		}
@@ -240,7 +248,7 @@ test('the production package installs, serves MCP from the live site, survives o
 	let fullTools;
 	/** Opens Settings > AI apps the way the owner does: the tray menu on macOS, the Settings shortcut on Linux. */
 	const openAiApps = async () => {
-		if (mac) await until('the tray menu', () => ui('menu', 'AI apps').catch(() => false), 60_000);
+		if (mac) await until('the tray menu', () => tryUi('menu', 'AI apps'), 60_000);
 		else {
 			await until('the PixelDoll window', async () => (await visibleWindows()).length, 60_000);
 			// Xvfb runs no window manager, so the window gets focus directly rather than through activation.
@@ -396,7 +404,7 @@ test('the production package installs, serves MCP from the live site, survives o
 			await press('Add Claude Code', 60_000);
 			await until('Claude Code to have PixelDoll', async () =>
 				JSON.parse(await readFile(claudeConfig, 'utf8').catch(() => '{}')).mcpServers?.pixeldoll, 30_000);
-			if (mac) await until('the tray menu', () => ui('menu', 'Uninstall PixelDoll…').catch(() => false), 30_000);
+			if (mac) await until('the tray menu', () => tryUi('menu', 'Uninstall PixelDoll…'), 30_000);
 			else spawn(gui, ['--uninstall'], { stdio: 'ignore', detached: true }).unref();
 			await press('Uninstall');
 			if (deleteData) {

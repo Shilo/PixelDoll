@@ -34,13 +34,17 @@ function run(argv) {
 		return JSON.stringify({ pressed: name, role: target.role() });
 	}
 	if (command === 'menu') {
-		const extra = app.menuBars[1].menuBarItems[0];
+		const bars = app.menuBars();
+		if (bars.length < 2)
+			throw new Error(`PixelDoll shows no menu bar extra (${bars.length} menu bars).`);
+		const extra = bars[1].menuBarItems[0];
 		extra.click();
 		delay(0.5);
-		const item = extra.menus[0].menuItems().find((entry) => label(entry) === name);
+		const items = extra.menus[0].menuItems();
+		const item = items.find((entry) => label(entry) === name);
 		if (!item) {
 			events.keyCode(53);
-			throw new Error(`The PixelDoll menu has no ${JSON.stringify(name)}.`);
+			throw new Error(`The PixelDoll menu has no ${JSON.stringify(name)}: ${JSON.stringify(items.map(label))}.`);
 		}
 		item.click();
 		return JSON.stringify({ chose: name });
