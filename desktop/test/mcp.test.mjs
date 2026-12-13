@@ -404,12 +404,29 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 	await waitForDesktopCache(next.previousBuild, next.previousDesktopPaths);
 	await studio.send('Page.reload');
 	await until('hosted worker control', () => studio.evaluate('Boolean(navigator.serviceWorker.controller)'));
+	// A controller can exist before the online document has loaded its startup resources.
+	// Finish that navigation before dropping the server and issuing the offline reload.
+	await until('controlled Studio before disconnect', () => studio.evaluate(
+		`document.readyState === 'complete' && ${studioMounted}`
+	));
 	online = false;
 	await studio.evaluate('window.fixtureBeforeReload = true');
 	await studio.send('Page.reload');
-	await until('offline hosted Studio', () => studio.evaluate(
-		`!window.fixtureBeforeReload && location.href === ${JSON.stringify(url)} && ${studioMounted}`
-	));
+	try {
+		await until('offline hosted Studio', () => studio.evaluate(
+			`!window.fixtureBeforeReload && location.href === ${JSON.stringify(url)} && ${studioMounted}`
+		));
+	} catch (error) {
+		t.diagnostic(JSON.stringify(await studio.evaluate(`({
+			path: location.pathname, ready: document.readyState, previous: !!window.fixtureBeforeReload,
+			controlled: !!navigator.serviceWorker?.controller, children: document.querySelector('#app')?.childElementCount,
+			startup: document.querySelector('#startup-message')?.innerText,
+			verificationError: document.body?.innerText.includes('could not verify its app files'),
+			failed: performance.getEntriesByType('resource').filter(e => e.responseStatus >= 400)
+				.map(e => [new URL(e.name).pathname, e.responseStatus])
+		})`)));
+		throw error;
+	}
 	assert.equal(await studio.evaluate('Boolean(navigator.serviceWorker.controller)'), true);
 	t.diagnostic('Hosted Studio reloaded from the offline cache.');
 
