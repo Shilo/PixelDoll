@@ -21,6 +21,7 @@ const {
 	downloadMove,
 	downloadOutfit,
 	exportSource,
+	hasDesktopFeature,
 	isDesktop,
 	listed,
 	missingCoverage,
@@ -36,6 +37,7 @@ const {
 	downloadMove: vi.fn(),
 	downloadOutfit: vi.fn(),
 	exportSource: vi.fn(),
+	hasDesktopFeature: vi.fn(),
 	isDesktop: vi.fn(),
 	listed: vi.fn(),
 	missingCoverage: vi.fn(),
@@ -45,7 +47,7 @@ const {
 }));
 vi.mock('svelte', () => ({ mount, unmount }));
 vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key }));
-vi.mock('../../src/desktop/native.ts', () => ({ invoke, isDesktop }));
+vi.mock('../../src/desktop/native.ts', () => ({ hasDesktopFeature, invoke, isDesktop }));
 vi.mock('../../src/desktop/ui/ArtifactSaveDialog.svelte', () => ({ default: {} }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadCharacterZip: download,
@@ -98,6 +100,7 @@ beforeEach(() => {
 	vi.stubGlobal('window', { isSecureContext: true, showSaveFilePicker: picker });
 	vi.stubGlobal('document', { body: {} });
 	isDesktop.mockReturnValue(true);
+	hasDesktopFeature.mockReturnValue(false);
 	invoke.mockResolvedValue(undefined);
 	mount.mockImplementation((_component, { props }) => {
 		prompt = props;
@@ -432,6 +435,61 @@ test('unsupported environments fail before building an export', async () => {
 	vi.stubGlobal('window', { isSecureContext: true });
 	await expect(exportZip()).rejects.toMatchObject({ code: 'unsupported' });
 	expect(download).not.toHaveBeenCalled();
+});
+
+test('a shell advertising native Save As saves through its dialog only where the webview has no picker', async () => {
+	hasDesktopFeature.mockImplementation((feature) => feature === 'native-save-as');
+	// Windows: the webview picker stays the route even when the shell could save natively.
+	const windows = exportZip();
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	chooseFile();
+	expect((await windows).data).toMatchObject({ filename: 'user-selected' });
+	expect(invoke).not.toHaveBeenCalledWith(
+		'desktop_save_artifact',
+		expect.anything(),
+		expect.anything()
+	);
+
+	// macOS and Linux: no picker, so the confirmed click hands the bytes to the shell's dialog.
+	vi.stubGlobal('window', { isSecureContext: true });
+	prompt = undefined;
+	invoke.mockImplementation(async (command) =>
+		command === 'desktop_save_artifact' ? { name: 'Hero.zip', sizeBytes: 4 } : undefined
+	);
+	const native = exportZip();
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	expect(invoke).not.toHaveBeenCalledWith(
+		'desktop_save_artifact',
+		expect.anything(),
+		expect.anything()
+	);
+	chooseFile();
+	expect((await native).data).toMatchObject({
+		result: 'saved',
+		filename: 'Hero.zip',
+		sizeBytes: 4,
+		delivery: 'verified'
+	});
+	expect(invoke).toHaveBeenCalledWith('desktop_save_artifact', archive.bytes, {
+		headers: { 'x-pixeldoll-filename': 'export.zip' }
+	});
+	expect(picker).toHaveBeenCalledOnce();
+
+	// Closing the shell's dialog is a cancel, and a name without the file type is a failure, not a save.
+	for (const [reply, code] of [
+		[() => Promise.resolve(null), 'canceled'],
+		[() => Promise.reject('save_wrong_type'), 'failed'],
+		[() => Promise.reject('save_busy'), 'busy']
+	] as const) {
+		prompt = undefined;
+		invoke.mockImplementation((command) =>
+			command === 'desktop_save_artifact' ? reply() : Promise.resolve(undefined)
+		);
+		const result = exportZip();
+		await vi.waitFor(() => expect(prompt).toBeDefined());
+		chooseFile();
+		await expect(result).rejects.toMatchObject({ code });
+	}
 });
 
 test('share encodes real PNG and GIF bytes from the studio fixture', async () => {

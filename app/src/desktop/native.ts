@@ -56,6 +56,41 @@ export interface DesktopRendererBuild {
 	rendererFeatures?: string[];
 }
 
+/** Native abilities a shell may advertise in `rendererFeatures` (desktop/mcp/src/lib.rs RENDERER_FEATURES). */
+export type DesktopFeature = 'native-save-as' | 'native-project-folder';
+
+let features: ReadonlySet<string> | undefined;
+let featuresLoading: Promise<ReadonlySet<string>> | undefined;
+
+function rememberFeatures(build: DesktopRendererBuild | null | undefined) {
+	const listed = build?.rendererFeatures;
+	features = new Set(
+		Array.isArray(listed) ? listed.filter((name) => typeof name === 'string') : []
+	);
+	return features;
+}
+
+/** Whether this shell advertised `feature`. False until the shell's build was read, which Desktop startup does before
+ *  it registers any tool; outside Desktop always false. */
+export function hasDesktopFeature(feature: DesktopFeature): boolean {
+	return isDesktop() && !!features?.has(feature);
+}
+
+/** The shell's features, read once. Empty outside Desktop, and empty (not cached) when the shell cannot be asked. */
+export function loadDesktopFeatures(): Promise<ReadonlySet<string>> {
+	if (!isDesktop()) return Promise.resolve(new Set());
+	if (features) return Promise.resolve(features);
+	featuresLoading ??= invoke<DesktopRendererBuild>('desktop_build').then(
+		rememberFeatures,
+		(error) => {
+			featuresLoading = undefined;
+			console.warn('PixelDoll could not read the desktop features.', error);
+			return new Set<string>();
+		}
+	);
+	return featuresLoading;
+}
+
 export class IncompatibleDesktopRenderer extends Error {}
 
 export function selectDesktopRendererAbi(build: DesktopRendererBuild | null | undefined) {
@@ -85,6 +120,7 @@ export async function fenceDesktopPageReload() {
 
 export async function checkDesktopRendererAbi() {
 	const build = await invoke<DesktopRendererBuild>('desktop_build');
+	rememberFeatures(build);
 	if (build.brokerAvailable === false) throw 'disconnected';
 	const abi = selectDesktopRendererAbi(build);
 	if (abi === undefined || typeof build.rendererGeneration !== 'string')
