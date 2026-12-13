@@ -90,7 +90,7 @@ jobs:
       matrix:
         scenario: [install, update]
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       PIXELDOLL_DESKTOP_LIVE_ARTIFACT: ${{ inputs.artifact }}
       PIXELDOLL_DESKTOP_LIVE_SHA256: ${{ inputs.sha256 }}
@@ -128,14 +128,38 @@ jobs:
         env:
           PACKAGE: ${{ steps.package.outputs.path }}
           PREVIOUS_URL: ${{ inputs.previous }}
-      # Without a lower published version there is no update to check, so the update runner stops here.
+      # Before the first release nothing is published, so the same commit is built as 0.9.0 to update from. It stays on
+      # this runner. Remove these steps once a version is published.
+      - uses: Swatinem/rust-cache@v2
+        if: steps.previous.outputs.unpublished == 'true'
+        with:
+          workspaces: |
+            desktop/src-tauri -> ../target/shell-live
+            desktop/mcp -> ../target/mcp
+      - run: npm ci
+        if: steps.previous.outputs.unpublished == 'true'
+        working-directory: app
+      - name: Build this commit as 0.9.0 to update from
+        id: built
+        if: steps.previous.outputs.unpublished == 'true'
+        shell: pwsh
+        working-directory: desktop
+        env:
+          PIXELDOLL_DESKTOP_VERSION: 0.9.0
+        run: |
+          $env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'target/shell-live'
+          npm run build -- --target x86_64-pc-windows-msvc --bundles nsis
+          $directory = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'desktop-live-previous')
+          Copy-Item 'target/shell-live/x86_64-pc-windows-msvc/release/bundle/nsis/PixelDoll_0.9.0_x64-setup.exe' $directory
+          "path=$(Join-Path $directory 'PixelDoll_0.9.0_x64-setup.exe')" >> $env:GITHUB_OUTPUT
+      # A published version that is not lower than the package leaves no update to check, so the update runner stops here.
       - name: Install, drive MCP against the live site, go offline, uninstall
-        if: matrix.scenario == 'install' || steps.previous.outputs.path != ''
+        if: matrix.scenario == 'install' || steps.previous.outputs.path != '' || steps.built.outputs.path != ''
         working-directory: desktop
         run: node --test test/live-install.test.mjs
         env:
           PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}
-          PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.previous.outputs.path }}
+          PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.previous.outputs.path || steps.built.outputs.path }}
           PIXELDOLL_DESKTOP_LIVE_LOGS: ${{ runner.temp }}/desktop-live
       - uses: actions/upload-artifact@v7
         if: always()
