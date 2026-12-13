@@ -261,6 +261,8 @@ impl Desktop {
             let state = app.state::<Desktop>();
             state.close.lock().unwrap().prompting = false;
             if !quit {
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                crate::uninstall::cancel(&app);
                 return;
             }
             if state.renderer_generation() == generation {
@@ -383,10 +385,12 @@ pub(crate) fn test_root() -> std::io::Result<PathBuf> {
             std::io::Error::other("Set PIXELDOLL_DESKTOP_TEST_ROOT to a fixture directory")
         })?;
     let canonical_root = root.canonicalize()?;
-    if !std::env::current_exe()?
-        .canonicalize()?
-        .starts_with(&canonical_root)
-    {
+    let executable = std::env::current_exe()?.canonicalize()?;
+    // The Debian updater rehearsal installs its package, which always puts the binary in /usr/bin. Its state still lives
+    // under the fixture root.
+    let packaged =
+        cfg!(target_os = "linux") && executable.parent() == Some(std::path::Path::new("/usr/bin"));
+    if !packaged && !executable.starts_with(&canonical_root) {
         return Err(std::io::Error::other(
             "Stage both isolated executables under the fixture root",
         ));
@@ -412,7 +416,38 @@ pub fn test_profile() -> std::io::Result<PathBuf> {
     Ok(profile)
 }
 
+/// Whether this Mac copy runs from a place that does not last: a disk image, or a copy macOS translocated because it was
+/// opened from Downloads. AI apps would be set up with a companion path that disappears, so they are not set up, and the
+/// owner is asked to move PixelDoll to Applications.
+#[cfg(all(target_os = "macos", not(feature = "test-isolation")))]
+pub fn mac_install_is_temporary() -> bool {
+    let Ok(executable) = std::env::current_exe() else {
+        return false;
+    };
+    if executable
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
+    {
+        return true;
+    }
+    let Ok(path) = std::ffi::CString::new(executable.as_os_str().as_encoded_bytes()) else {
+        return false;
+    };
+    let mut volume = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: path is NUL-terminated and statfs writes only into the caller-owned buffer.
+    unsafe { libc::statfs(path.as_ptr(), volume.as_mut_ptr()) == 0 }
+    // SAFETY: statfs succeeded, so it initialized the buffer.
+    &&unsafe { volume.assume_init() }.f_flags & libc::MNT_RDONLY as u32 != 0
+}
+
 fn registration() -> Result<Registration, Box<dyn std::error::Error>> {
+    #[cfg(all(target_os = "macos", not(feature = "test-isolation")))]
+    if mac_install_is_temporary() {
+        return Err(
+            "PixelDoll runs from a disk image or a temporary copy. Move it to Applications first."
+                .into(),
+        );
+    }
     let executable = std::env::current_exe()?;
     #[cfg(unix)]
     let executable = executable.canonicalize()?;

@@ -11,6 +11,8 @@ mod notify;
 mod oauth_link;
 mod project_folder;
 mod spending;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod uninstall;
 
 use std::{
     collections::HashMap,
@@ -40,6 +42,9 @@ const HIDDEN_ARG: &str = "--mcp-hidden";
 const UNREGISTER_ARG: &str = "--mcp-unregister";
 /// Setup and the uninstaller ask a running PixelDoll to quit as the tray's Quit does: Studio saves first, or asks.
 const QUIT_ARG: &str = "--quit";
+/// The Linux launcher's Uninstall action asks PixelDoll to uninstall itself, as the tray's Uninstall does. GNOME without
+/// the AppIndicator extension shows no tray.
+const UNINSTALL_ARG: &str = "--uninstall";
 #[cfg(windows)]
 const OFFLINE_URL: &str = "http://tauri.localhost/offline.html";
 #[cfg(not(windows))]
@@ -47,6 +52,13 @@ const OFFLINE_URL: &str = "tauri://localhost/offline.html";
 
 #[derive(Default)]
 struct AiAppsRequest(AtomicBool);
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+type UninstallPending = uninstall::Pending;
+/// Windows uninstalls with its own uninstaller.
+#[cfg(windows)]
+#[derive(Default)]
+struct UninstallPending;
 
 struct AiAccessTray(MenuItem<tauri::Wry>);
 
@@ -98,6 +110,11 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(move |app, args, _| {
             if args.iter().skip(1).any(|arg| arg == QUIT_ARG) {
                 request_quit(app);
+            } else if cfg!(any(target_os = "linux", target_os = "macos"))
+                && args.iter().skip(1).any(|arg| arg == UNINSTALL_ARG)
+            {
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                uninstall::ask(app);
             } else if !args.iter().skip(1).any(|arg| arg == HIDDEN_ARG) {
                 show_on_duplicate.store(true, Ordering::Relaxed);
                 reopen(app);
@@ -112,6 +129,7 @@ fn main() {
         .manage(oauth_link::PendingCallback::default())
         .manage(project_folder::ProjectFolders::default())
         .manage(notify::Questions::default())
+        .manage(UninstallPending::default())
         .invoke_handler(tauri::generate_handler![
             commands::desktop_build,
             commands::desktop_next,
@@ -196,6 +214,14 @@ fn main() {
             agent_export::initialize_fixture_grant(app.handle())?;
             #[cfg(feature = "test-isolation")]
             agent_import::initialize_fixture_grant(app.handle())?;
+            #[cfg(all(target_os = "macos", not(feature = "test-isolation")))]
+            if commands::mac_install_is_temporary() {
+                app.dialog()
+                    .message(i18n::current(app.handle()).text(Text::MoveToApplications))
+                    .title("PixelDoll Desktop")
+                    .kind(MessageDialogKind::Warning)
+                    .show(|_| {});
+            }
             let live = live_studio_url()?;
             let desktop = commands::Desktop::start(app.handle())?;
             let broker_available = desktop.broker_available();
@@ -214,6 +240,10 @@ fn main() {
                 Ok(Some(urls)) => oauth_link::receive(app.handle(), &urls),
                 Ok(None) => {}
                 Err(error) => eprintln!("PixelDoll launch link: {error}"),
+            }
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            if std::env::args_os().skip(1).any(|arg| arg == UNINSTALL_ARG) {
+                uninstall::ask(app.handle());
             }
             let show_studio = show_on_start.load(Ordering::Relaxed);
             if show_studio {
@@ -254,7 +284,7 @@ fn main() {
             {
                 api.prevent_close();
                 let app = window.app_handle();
-                if ai_access_enabled() == Some(true) && app.tray_by_id("pixeldoll").is_some() {
+                if ai_access_enabled() == Some(true) && tray_shown(app) {
                     match window.hide() {
                         Ok(()) => return,
                         Err(error) => eprintln!("PixelDoll window: {error}"),
@@ -267,6 +297,10 @@ fn main() {
         .expect("Start PixelDoll desktop");
 
     app.run(|_app, _event| {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if let tauri::RunEvent::Exit = _event {
+            uninstall::finish(_app);
+        }
         #[cfg(target_os = "macos")]
         match _event {
             tauri::RunEvent::Reopen { .. } => reopen(_app),
@@ -824,10 +858,29 @@ fn create_tray(app: &App) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let quit_item = MenuItem::with_id(app, "quit", locale.text(Text::Quit), true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&reopen_item, &ai_apps, &ai_off, &quit_item])?;
+    // Windows uninstalls from Settings > Apps; macOS and Linux have no uninstaller of their own.
+    let uninstall_item = if cfg!(windows) {
+        None
+    } else {
+        Some(MenuItem::with_id(
+            app,
+            "uninstall",
+            locale.text(Text::UninstallMenu),
+            true,
+            None::<&str>,
+        )?)
+    };
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
+        vec![&reopen_item, &ai_apps, &ai_off];
+    if let Some(item) = &uninstall_item {
+        items.push(item);
+    }
+    items.push(&quit_item);
+    let menu = Menu::with_items(app, &items)?;
     app.state::<i18n::Language>().attach_tray(i18n::TrayText {
         ai_apps: ai_apps.clone(),
         ai_off: ai_off.clone(),
+        uninstall: uninstall_item.clone(),
         quit: quit_item.clone(),
     });
     let mut tray = TrayIconBuilder::with_id("pixeldoll");
@@ -839,6 +892,8 @@ fn create_tray(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(cfg!(target_os = "linux"))
         .on_menu_event(|app, event| match event.id().as_ref() {
             "quit" => request_quit(app),
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            "uninstall" => uninstall::ask(app),
             "reopen" => reopen(app),
             "ai-apps" => {
                 if let Err(error) = open_ai_apps(app) {
@@ -865,6 +920,40 @@ fn create_tray(app: &App) -> tauri::Result<()> {
         .build(app)?;
     app.manage(AiAccessTray(ai_off));
     Ok(())
+}
+
+/// Whether closing the window can leave PixelDoll in a tray the owner can see. A desktop without a status notifier host,
+/// such as GNOME without the AppIndicator extension, shows no tray, so closing the window quits instead of hiding it.
+fn tray_shown(app: &AppHandle) -> bool {
+    app.tray_by_id("pixeldoll").is_some() && status_notifier_host()
+}
+
+#[cfg(target_os = "linux")]
+fn status_notifier_host() -> bool {
+    use webkit2gtk::{gio, glib::prelude::ToVariant};
+
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return false;
+    };
+    bus.call_sync(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "NameHasOwner",
+        Some(&("org.kde.StatusNotifierWatcher",).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        1000,
+        gio::Cancellable::NONE,
+    )
+    .ok()
+    .and_then(|reply| reply.get::<(bool,)>())
+    .is_some_and(|(owned,)| owned)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn status_notifier_host() -> bool {
+    true
 }
 
 fn reopen(app: &AppHandle) {
