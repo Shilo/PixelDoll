@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -61,6 +61,7 @@ struct NativeUpdate {
     renderer_ready: AtomicBool,
     resume_attempted: AtomicBool,
     quitting: AtomicBool,
+    install: AtomicU8,
     updater: std::sync::Arc<Updater>,
     client: Client,
     cache: PathBuf,
@@ -71,6 +72,27 @@ enum Status {
     Current,
     Failed,
     Ready(Box<Staged>),
+}
+
+// NativeUpdate::install. Quitting while an update installs would leave apt running behind a closed app, or exit before
+// the relaunch, so a quit then waits: the install relaunches PixelDoll on success and the quit goes ahead on failure.
+const IDLE: u8 = 0;
+const INSTALLING: u8 = 1;
+const QUIT_AFTER_INSTALL: u8 = 2;
+
+/// Holds a quit while an update installs, and reports whether it did.
+fn hold_quit_for_install(app: &AppHandle) -> bool {
+    app.try_state::<NativeUpdate>().is_some_and(|state| {
+        matches!(
+            state.install.compare_exchange(
+                INSTALLING,
+                QUIT_AFTER_INSTALL,
+                Ordering::AcqRel,
+                Ordering::Acquire
+            ),
+            Ok(_) | Err(QUIT_AFTER_INSTALL)
+        )
+    })
 }
 
 struct Staged {
@@ -241,6 +263,7 @@ fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
         renderer_ready: AtomicBool::new(false),
         resume_attempted: AtomicBool::new(false),
         quitting: AtomicBool::new(false),
+        install: AtomicU8::new(IDLE),
     })
 }
 
@@ -664,6 +687,9 @@ fn claim_deferred_resume(cache: &Path, version: &str, attempted: &AtomicBool) ->
 }
 
 pub(super) fn quit_without_studio(app: &AppHandle) {
+    if hold_quit_for_install(app) {
+        return;
+    }
     if !INSTALL_ON_QUIT || uninstalling(app) {
         app.exit(0);
         return;
@@ -677,6 +703,9 @@ pub(super) fn quit_without_studio(app: &AppHandle) {
 }
 
 pub(super) fn quit(app: &AppHandle) {
+    if hold_quit_for_install(app) {
+        return;
+    }
     if !INSTALL_ON_QUIT || uninstalling(app) {
         app.exit(0);
         return;
@@ -819,6 +848,7 @@ pub(super) async fn desktop_restart_to_update(
             .ok_or("update_busy")
             .and_then(|desktop| {
                 let launch = || {
+                    state.install.store(INSTALLING, Ordering::Release);
                     install(&app, candidate, authorization.handoff).map_err(|error| {
                         eprintln!("PixelDoll native update launch: {error}");
                         "update_failed"
@@ -837,6 +867,7 @@ pub(super) async fn desktop_restart_to_update(
                 })
             });
         drop(status);
+        let quit_requested = state.install.swap(IDLE, Ordering::AcqRel) == QUIT_AFTER_INSTALL;
         if authorization.handoff == Handoff::Quit {
             if let Err(error) = result {
                 eprintln!("PixelDoll update deferred at quit: {error}");
@@ -849,6 +880,9 @@ pub(super) async fn desktop_restart_to_update(
             // without the updater, rather than a restart that would fail again.
             *state.status.lock().unwrap() = Status::Failed;
             notify_status(&app);
+        }
+        if quit_requested && result.is_err() {
+            quit_without_studio(&app);
         }
         result
     })
@@ -907,6 +941,23 @@ fn writable_mac_bundle(app: &AppHandle) -> UpdateResult<PathBuf> {
     if unsafe { libc::access(path.as_ptr(), libc::W_OK) } != 0 {
         return Err(std::io::Error::last_os_error().into());
     }
+    // Only APFS swaps the old and new bundles in one step. Elsewhere the plugin falls back to two renames, and a crash
+    // between them would leave no app at all, so those installs update through the download instead.
+    let mut volume = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: path is NUL-terminated and statfs writes only into the caller-owned buffer.
+    if unsafe { libc::statfs(path.as_ptr(), volume.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    // SAFETY: statfs succeeded, so it initialized the buffer, and f_fstypename is NUL-terminated.
+    let volume = unsafe { volume.assume_init() };
+    let kind = unsafe { std::ffi::CStr::from_ptr(volume.f_fstypename.as_ptr()) };
+    if kind.to_bytes() != b"apfs" {
+        return Err(format!(
+            "native updates require APFS, not {}",
+            kind.to_string_lossy()
+        )
+        .into());
+    }
     Ok(binary)
 }
 
@@ -926,6 +977,11 @@ fn relaunch(app: &AppHandle, binary: PathBuf) {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
 
+    // An uninstall asked for while the update installed quits for good.
+    if uninstalling(app) {
+        app.exit(0);
+        return;
+    }
     let launch = Command::new("/bin/sh")
         .args(["-c", "for n in 1 2 3 4 5 6 7 8 9 10; do if ! kill -0 \"$1\" 2>/dev/null; then exec \"$2\"; fi; sleep 1; done", "pixeldoll-relaunch"])
         .arg(std::process::id().to_string())
@@ -998,6 +1054,15 @@ fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResu
         Some(3) => return Err("the update changed after it was verified".into()),
         Some(4) => {
             return Err("the update is not a newer version of this PixelDoll package".into());
+        }
+        // dpkg may stop after it unpacked the new files. The old process would then run against replaced files, so
+        // the new binary takes over instead.
+        _ if std::env::current_exe()
+            .is_ok_and(|exe| exe.to_string_lossy().ends_with(" (deleted)")) =>
+        {
+            eprintln!(
+                "PixelDoll update: the package manager failed after replacing PixelDoll ({status})"
+            );
         }
         _ => {
             return Err(

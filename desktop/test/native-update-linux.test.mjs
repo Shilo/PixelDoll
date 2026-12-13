@@ -70,7 +70,9 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 		if (fixtureProcesses?.length) t.diagnostic(fixtureProcesses.join('\n'));
 	});
 	const env = { ...process.env, ...fixtureEnv(root) };
-	const original = spawn(shell, { env, stdio: ['ignore', 'ignore', 'inherit'] });
+	const original = spawn(shell, { env, stdio: ['ignore', 'ignore', 'pipe'] });
+	let shellErrors = '';
+	original.stderr.setEncoding('utf8').on('data', (text) => { shellErrors += text; process.stderr.write(text); });
 	t.after(() => { spawnSync('pkill', ['-x', 'pixeldoll'], { stdio: 'ignore' }); });
 	await refusesUnverifiedUpdates(pages, feed, { version: '0.0.92', bytes: next });
 	await until('native staging', () => report(({ status }) => status === 'ready'));
@@ -123,6 +125,13 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 	// apt waits 60 s for the lock (DPkg::Lock::Timeout) before it gives up; an earlier failure never reached the lock.
 	if (handoff === 'apt-locked') assert(Date.now() - asked >= 55_000, `The update failed after ${Date.now() - asked} ms, before apt waited at the lock.`);
 	assert.equal(original.exitCode, null, 'A failed install leaves PixelDoll running.');
+	// Each case fails for its own reason, not an earlier one that would hide it.
+	const cause = {
+		'no-pkexec': /could not ask for an administrator/,
+		'apt-locked': /the package manager could not install the update/,
+		denied: /no administrator was authorized/
+	}[handoff];
+	assert.match(shellErrors, new RegExp(`PixelDoll native update launch: .*${cause.source}`));
 	assert.equal(installed(), '0.0.91');
 	assert.equal(report(({ version }) => version === '0.0.92'), undefined);
 	t.diagnostic(`${handoff}: nothing was installed and Studio offers the release download.`);
