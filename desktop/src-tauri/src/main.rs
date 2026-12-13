@@ -166,6 +166,7 @@ fn main() {
             agent_export::desktop_remove_backup_folder,
             agent_export::desktop_write_backup_zip,
             agent_export::desktop_recover_backup_zip,
+            agent_export::desktop_save_artifact,
             agent_import::desktop_import_folder_status,
             agent_import::desktop_choose_import_folder,
             agent_import::desktop_remove_import_folder,

@@ -35,12 +35,15 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
 /// features, so a shell never stops working because the site changed. The number stays only as an emergency brake.
 pub const RENDERER_ABI: u32 = 1;
 
-/// What this shell can do beyond renderer ABI 1, as the page reads it from `desktop_build`. Empty in the first release:
-/// everything it does is ABI 1. A later shell adds a name here for each new native ability, and the site offers what
-/// depends on it only to shells that list it. A tool whose policy `requires` a feature missing here is refused, so a
-/// restriction a newer site adds fails closed on this shell.
+/// What this shell can do beyond renderer ABI 1, as the page reads it from `desktop_build`. A shell adds a name here for
+/// each new native ability, and the site offers what depends on it only to shells that list it. A tool whose policy
+/// `requires` a feature missing here is refused, so a restriction a newer site adds fails closed on this shell.
+/// - `native-save-as`: `desktop_save_artifact` saves a ZIP, PNG or GIF through the OS save dialog, for webviews
+///   without the File System Access API (macOS and Linux).
+/// - `native-project-folder`: project folders link through the shell's own grants (`desktop_choose_project_folder`
+///   and the `desktop_project_folder_*` commands) where the webview has no folder picker.
 #[cfg(not(test))]
-pub const RENDERER_FEATURES: &[&str] = &[];
+pub const RENDERER_FEATURES: &[&str] = &["native-save-as", "native-project-folder"];
 /// The unit tests need one feature this shell has.
 #[cfg(test)]
 pub const RENDERER_FEATURES: &[&str] = &["a-feature-of-this-shell"];
