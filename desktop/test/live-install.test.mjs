@@ -744,9 +744,11 @@ test('the production Windows package installs, serves MCP from the live site, su
 		assert.deepEqual(await appProcesses(), []);
 		const unregistered = JSON.parse(await readFile(claudeConfig, 'utf8'));
 		assert.equal(unregistered.mcpServers?.pixeldoll, undefined, 'Uninstall left PixelDoll in Claude Code.');
-		// Only the MCP recovery backups the checkbox promises to keep may remain.
+		// Only the AI app setup recovery copies the checkbox promises to keep may remain: PixelDoll MCP\registration
+		// (commands.rs registration()).
 		const left = await exists(stateDirectory) ? (await readdir(stateDirectory)).sort() : [];
-		assert.deepEqual(left.filter((name) => name !== 'registration-v1'), [], `Uninstall left ${left.join(', ')}.`);
-		note('uninstall with app data', { checkbox: clicked, stateLeft: left, claudeConfig: unregistered });
+		assert(left.length === 0 || (left.length === 1 && left[0] === 'registration'), `Uninstall left ${left.join(', ')}.`);
+		const kept = left.length ? (await readdir(join(stateDirectory, 'registration'), { recursive: true })).sort() : [];
+		note('uninstall with app data', { checkbox: clicked, stateLeft: left, recoveryKept: kept, claudeConfig: unregistered });
 	});
 });
