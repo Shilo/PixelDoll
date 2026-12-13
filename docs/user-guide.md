@@ -474,6 +474,20 @@ usage. Your browser may warn you before leaving while jobs are in progress. This
 Unreadable ZIPs cannot be opened. Backups are limited to 64 MB, 5,000 files, and additional artwork and record limits;
 for larger libraries, export individual character ZIPs. Uncommitted edits outside the current character are not included.
 
+### Keep library backups in a synced folder
+
+1. Choose **Back up library** and save or move the downloaded ZIP into a folder shared by
+   [Syncthing](https://syncthing.net/) or another file sync tool. Give each backup a distinct date or time in its filename
+   so it stays separate from older copies.
+2. On the other device, wait for the ZIP to finish syncing. In PixelDoll, choose **Settings → Library → Restore from backup**
+   and review what will be added before confirming.
+
+Share the ZIPs only with devices you trust. Keep another copy outside the synced folder because deletions can spread to
+every device, including [receive-only Syncthing folders](https://docs.syncthing.net/users/foldertypes.html#receive-only-folder).
+
+Use **[Project folder](#publish-to-a-project-folder)** to keep exported game assets up to date in a local folder, including
+one managed by a file sync tool. For automatic syncing of the editable PixelDoll library, use [Cloud Sync](#cloud-sync).
+
 ## Cloud Sync
 
 Cloud Sync keeps a copy of your saved characters in Google Drive, Dropbox, or a private GitHub team library. It is
