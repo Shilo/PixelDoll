@@ -684,15 +684,31 @@ test('the production Windows package installs, serves MCP from the live site, su
 				})[0]
 			}
 			$window = Wait-For { @($element::RootElement.FindAll($scope::Children, $all) | Where-Object { $_.Current.Name -like '*PixelDoll*' })[0] } 60 'the uninstaller window'
-			$box = Wait-For { @($window.FindAll($scope::Descendants, $all) | Where-Object { $_.Current.Name -like 'Delete app data*' })[0] } 30 'the Delete app data box'
-			$toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
-			$toggle.Toggle()
-			if ($toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw 'The Delete app data box did not turn on.' }
+			Add-Type -Namespace PixelDollLive -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr SendMessage(System.IntPtr window, int message, System.IntPtr w, System.IntPtr l);'
+			# The box is a Win32 BUTTON the uninstaller adds itself; a label or pane can carry the same name.
+			$named = Wait-For { @($window.FindAll($scope::Descendants, $all) | Where-Object { $_.Current.Name -like 'Delete app data*' }) } 30 'the Delete app data box'
+			$describe = ($named | ForEach-Object {
+				"$($_.Current.ControlType.ProgrammaticName) class=$($_.Current.ClassName) hwnd=$($_.Current.NativeWindowHandle) patterns=$(($_.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }) -join ',')"
+			}) -join '; '
+			$box = @($named | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::CheckBox -or $_.GetSupportedPatterns() -contains [Windows.Automation.TogglePattern]::Pattern })[0]
+			if (-not $box) { $box = @($named | Where-Object { $_.Current.ClassName -eq 'Button' -and $_.Current.NativeWindowHandle })[0] }
+			if (-not $box) { throw "No usable Delete app data box: $describe" }
+			$handle = [System.IntPtr]$box.Current.NativeWindowHandle
+			if ($box.GetSupportedPatterns() -contains [Windows.Automation.TogglePattern]::Pattern) {
+				$box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+			} else {
+				[void][PixelDollLive.Native]::SendMessage($handle, 0x00F5, [System.IntPtr]::Zero, [System.IntPtr]::Zero) # BM_CLICK
+			}
+			# BM_GETCHECK is what the uninstaller itself reads when it leaves the page.
+			$checked = if ($handle -ne [System.IntPtr]::Zero) { [PixelDollLive.Native]::SendMessage($handle, 0x00F0, [System.IntPtr]::Zero, [System.IntPtr]::Zero).ToInt32() } else { -1 }
+			if ($checked -ne 1 -and -not ($checked -eq -1 -and $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::On)) {
+				throw "The Delete app data box did not turn on (state $checked): $describe"
+			}
 			$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 			$image = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
 			[System.Drawing.Graphics]::FromImage($image).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
 			$image.Save('${screen}', [System.Drawing.Imaging.ImageFormat]::Png)
-			$label = $box.Current.Name
+			$label = "$($box.Current.Name) [$describe]"
 			(Wait-For { Find-Button 'Uninstall' } 30 'the Uninstall button').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 			(Wait-For { Find-Button 'Close' } 180 'the uninstaller to finish').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 			$label
