@@ -81,10 +81,11 @@ export function loadDesktopFeatures(): Promise<ReadonlySet<string>> {
 
 let frozen: { holders: number; elements: HTMLElement[] } | undefined;
 
-// Window keyboard shortcuts (such as Undo) still fire while the page is inert, so the freeze swallows keys before any
-// other listener sees them.
+// Window keyboard shortcuts (such as Undo) still fire while the page is inert, so the freeze stops keys before Studio's
+// shortcuts see them. Capture listeners added earlier still run; none of them changes saved work. The default action
+// is kept: the inert page has no field for it to change, and on macOS canceling it would also block menu shortcuts
+// such as Cmd+Q.
 function swallowKey(event: KeyboardEvent) {
-	event.preventDefault();
 	event.stopImmediatePropagation();
 }
 
