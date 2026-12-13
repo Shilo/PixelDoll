@@ -3,10 +3,13 @@
 # Usage: install-update <package> <sha256>
 # PixelDoll verified the package against its release key before asking. The package sits in the user's session while
 # the password prompt is open, so it is copied into a folder only root can write and installed only if that copy still
-# has the verified SHA-256. apt reads it there as its sandbox user and leaves the installed version on any failure.
+# has the verified SHA-256, and only if it is a newer version of the package that installed this helper, so the prompt
+# cannot be reused for any other package. apt reads it there as its sandbox user, removes nothing else, and leaves the
+# installed version on any failure.
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-export PATH
+DEBIAN_FRONTEND=noninteractive
+export PATH DEBIAN_FRONTEND
 [ "$#" -eq 2 ] || exit 2
 case "$2" in
 '' | *[!0-9a-f]*) exit 2 ;;
@@ -16,6 +19,10 @@ directory=$(mktemp -d /var/cache/pixeldoll-update.XXXXXXXX)
 trap 'rm -rf "$directory"' EXIT
 cp -- "$1" "$directory/pixeldoll.deb"
 printf '%s  %s\n' "$2" "$directory/pixeldoll.deb" | sha256sum --check --status || exit 3
+owner=$(dpkg-query --search /usr/libexec/pixeldoll/install-update | cut -d: -f1)
+[ "$(dpkg-deb --field "$directory/pixeldoll.deb" Package)" = "$owner" ] || exit 4
+dpkg --compare-versions "$(dpkg-deb --field "$directory/pixeldoll.deb" Version)" gt \
+	"$(dpkg-query --show --showformat='${Version}' "$owner")" || exit 4
 chmod 755 "$directory"
 chmod 644 "$directory/pixeldoll.deb"
-apt-get -o DPkg::Lock::Timeout=60 install --yes --no-install-recommends "$directory/pixeldoll.deb"
+apt-get -o DPkg::Lock::Timeout=60 install --yes --no-install-recommends --no-remove "$directory/pixeldoll.deb"

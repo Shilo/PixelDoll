@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { fixtureEnv, hostedStudio, until, updateFeed } from './native-update-fixture.mjs';
+import { fixtureEnv, hostedStudio, refusesUnverifiedUpdates, until, updateFeed } from './native-update-fixture.mjs';
 
 // The signed Debian update on a disposable GitHub-hosted Ubuntu runner, run under Xvfb and a D-Bus session. Cases
 // (PIXELDOLL_UPDATER_HANDOFF):
@@ -59,7 +60,7 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 		await once(holder.stdout, 'data');
 	}
 
-	const feed = await updateFeed(t, root, { platform: 'linux-x86_64', version: '0.0.92', signature, path: '/update.deb', bytes: next });
+	const feed = await updateFeed(t, root, { platform: 'linux-x86_64', version: '0.0.93', signature, path: '/update.deb', bytes: next });
 	const pages = await hostedStudio(t);
 	const { reports, requests, report } = pages;
 	t.after(async () => {
@@ -71,6 +72,7 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 	const env = { ...process.env, ...fixtureEnv(root) };
 	const original = spawn(shell, { env, stdio: ['ignore', 'ignore', 'inherit'] });
 	t.after(() => { spawnSync('pkill', ['-x', 'pixeldoll'], { stdio: 'ignore' }); });
+	await refusesUnverifiedUpdates(pages, feed, { version: '0.0.92', bytes: next });
 	await until('native staging', () => report(({ status }) => status === 'ready'));
 	await until('the hosted renderer to finish loading saved work', () => report(({ rendererReady }) => rendererReady));
 
@@ -78,6 +80,9 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 		// A package that is not the verified one is refused before apt sees it.
 		const refused = spawnSync('sudo', ['-n', helper, debian('0.0.92'), '0'.repeat(64)], { stdio: 'inherit' });
 		assert.equal(refused.status, 3);
+		// Nor is any package that is not a newer version of the one that installed the helper.
+		const current = createHash('sha256').update(await readFile(debian('0.0.91'))).digest('hex');
+		assert.equal(spawnSync('sudo', ['-n', helper, debian('0.0.91'), current], { stdio: 'inherit' }).status, 4);
 		assert.equal(installed(), '0.0.91');
 
 		// A running companion holds the install lease: restarting to update asks to close the AI app first.
@@ -110,10 +115,11 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 		return;
 	}
 
+	const before = reports.length;
 	pages.command = 'restart';
 	const asked = Date.now();
 	// Studio saves, the shell asks for an administrator and fails without prompting anywhere else, and Studio stays.
-	await until('the update to fall back to the download', () => report(({ status }) => status === 'failed'), 120_000);
+	await until('the update to fall back to the download', () => reports.slice(before).some(({ status }) => status === 'failed'), 120_000);
 	// apt waits 60 s for the lock (DPkg::Lock::Timeout) before it gives up; an earlier failure never reached the lock.
 	if (handoff === 'apt-locked') assert(Date.now() - asked >= 55_000, `The update failed after ${Date.now() - asked} ms, before apt waited at the lock.`);
 	assert.equal(original.exitCode, null, 'A failed install leaves PixelDoll running.');

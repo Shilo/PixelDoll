@@ -664,7 +664,7 @@ fn claim_deferred_resume(cache: &Path, version: &str, attempted: &AtomicBool) ->
 }
 
 pub(super) fn quit_without_studio(app: &AppHandle) {
-    if !INSTALL_ON_QUIT {
+    if !INSTALL_ON_QUIT || uninstalling(app) {
         app.exit(0);
         return;
     }
@@ -677,7 +677,7 @@ pub(super) fn quit_without_studio(app: &AppHandle) {
 }
 
 pub(super) fn quit(app: &AppHandle) {
-    if !INSTALL_ON_QUIT {
+    if !INSTALL_ON_QUIT || uninstalling(app) {
         app.exit(0);
         return;
     }
@@ -747,6 +747,17 @@ pub(super) fn quit(app: &AppHandle) {
 /// update.
 const INSTALL_ON_QUIT: bool = !cfg!(target_os = "linux");
 
+/// An uninstall quits through the same path; installing a staged update there would only update the app it removes.
+fn uninstalling(app: &AppHandle) -> bool {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return crate::uninstall::is_pending(app);
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = app;
+        false
+    }
+}
+
 fn defer(cache: &Path, version: &str) {
     if let Err(error) = fs::write(cache.with_extension("deferred"), version) {
         eprintln!("PixelDoll deferred update: {error}");
@@ -807,12 +818,22 @@ pub(super) async fn desktop_restart_to_update(
             .try_state::<crate::commands::Desktop>()
             .ok_or("update_busy")
             .and_then(|desktop| {
-                desktop.with_idle_restart(generation, || {
-                    let _lease = exclusive_install_lease()?;
+                let launch = || {
                     install(&app, candidate, authorization.handoff).map_err(|error| {
                         eprintln!("PixelDoll native update launch: {error}");
                         "update_failed"
                     })
+                };
+                // On Linux installing waits for a password and then for apt, possibly for minutes. The install lease,
+                // taken while Studio is idle, already keeps companions out, so the broker and registration are
+                // released before the prompt rather than blocking page loads and AI app setup behind it.
+                if cfg!(target_os = "linux") {
+                    let _lease = desktop.with_idle_restart(generation, exclusive_install_lease)?;
+                    return launch();
+                }
+                desktop.with_idle_restart(generation, || {
+                    let _lease = exclusive_install_lease()?;
+                    launch()
                 })
             });
         drop(status);
@@ -969,8 +990,15 @@ fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResu
     match status.code() {
         Some(0) => {}
         Some(126) => return Err("the administrator prompt was dismissed or refused".into()),
-        Some(127) => return Err("no administrator prompt is available on this desktop".into()),
+        Some(127) => {
+            return Err(
+                "no administrator was authorized, or this desktop has no prompt to ask".into(),
+            );
+        }
         Some(3) => return Err("the update changed after it was verified".into()),
+        Some(4) => {
+            return Err("the update is not a newer version of this PixelDoll package".into());
+        }
         _ => {
             return Err(
                 format!("the package manager could not install the update ({status})").into(),
@@ -1010,7 +1038,7 @@ mod tests {
         assert!(claim_deferred_resume(&cache, "0.0.92", &next_launch).unwrap());
     }
 
-    /// The feed keys the release writes (desktop/scripts/desktop-release.mjs PLATFORMS) are the ones each shell reads.
+    /// The feed keys the release writes (desktop/scripts/build-signed-updater.mjs platforms) are the ones each shell reads.
     #[test]
     fn each_platform_reads_its_own_feed_entry() {
         let expected = match (std::env::consts::OS, std::env::consts::ARCH) {
