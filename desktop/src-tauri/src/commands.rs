@@ -435,9 +435,12 @@ pub fn mac_install_is_temporary() -> bool {
     };
     let mut volume = std::mem::MaybeUninit::<libc::statfs>::uninit();
     // SAFETY: path is NUL-terminated and statfs writes only into the caller-owned buffer.
-    unsafe { libc::statfs(path.as_ptr(), volume.as_mut_ptr()) == 0 }
+    if unsafe { libc::statfs(path.as_ptr(), volume.as_mut_ptr()) } != 0 {
+        return false;
+    }
     // SAFETY: statfs succeeded, so it initialized the buffer.
-    &&unsafe { volume.assume_init() }.f_flags & libc::MNT_RDONLY as u32 != 0
+    let flags = unsafe { volume.assume_init() }.f_flags;
+    flags & libc::MNT_RDONLY as u32 != 0
 }
 
 fn registration() -> Result<Registration, Box<dyn std::error::Error>> {
