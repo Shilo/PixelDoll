@@ -43,13 +43,22 @@ function run(argv) {
 		const extras = bars[1].menuBarItems();
 		if (!extras.length) throw new Error('PixelDoll\'s menu bar extra has no item.');
 		const extra = extras[0];
-		extra.click();
+		// A synthetic click does not always open a status item's menu; its own accessibility actions usually do.
+		const actions = extra.actions().map((action) => action.name());
+		const openers = [
+			...['AXPress', 'AXShowMenu'].filter((action) => actions.includes(action)).map((action) => () => extra.actions[action].perform()),
+			() => extra.click()
+		];
 		let menus = [];
-		for (let tries = 0; tries < 20 && !menus.length; tries++) {
-			delay(0.25);
-			menus = extra.menus();
+		for (const open of openers) {
+			open();
+			for (let tries = 0; tries < 12 && !menus.length; tries++) {
+				delay(0.25);
+				menus = extra.menus();
+			}
+			if (menus.length) break;
 		}
-		if (!menus.length) throw new Error('Clicking PixelDoll\'s menu bar extra opened no menu.');
+		if (!menus.length) throw new Error(`PixelDoll's menu bar extra opened no menu (actions ${JSON.stringify(actions)}).`);
 		const items = menus[0].menuItems();
 		const item = items.find((entry) => label(entry) === name);
 		if (!item) {

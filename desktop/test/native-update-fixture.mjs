@@ -45,16 +45,20 @@ function browserProbe() {
 		await fetch('/__report', {
 			method: 'POST', body: JSON.stringify({ version: build.version, profile: localStorage.getItem(key) })
 		});
+		let lastStatus;
 		setInterval(async () => {
 			try {
 				const command = await fetch('/__command', { cache: 'no-store' }).then((response) => response.text());
 				if (!command) return;
 				if (command === 'restart') await invoke('desktop_authorize_update_restart');
-				else if (command === 'retry') await invoke('desktop_native_update', { retry: true });
+				else if (command === 'retry') {
+					// A retry can fail again before the next poll sees it check, so its outcome is reported even unchanged.
+					await invoke('desktop_native_update', { retry: true });
+					lastStatus = undefined;
+				}
 				else await invoke('desktop_native_update', { retry: false, fixtureHandoff: command });
 			} catch (error) { console.error(error); }
 		}, 200);
-		let lastStatus;
 		let companionNotice = false;
 		const watch = setInterval(async () => {
 			const notice = document.body.textContent.includes('Close connected AI apps and try again.');
