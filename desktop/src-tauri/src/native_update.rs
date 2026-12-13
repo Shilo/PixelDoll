@@ -925,6 +925,10 @@ pub(super) async fn desktop_restart_to_update(
             .ok_or("update_busy")
             .and_then(|desktop| {
                 let mut launch = || {
+                    // An uninstall chosen while the quit checked the feed removes the app, so it is not updated first.
+                    if authorization.handoff == Handoff::Quit && uninstalling(&app) {
+                        return Err("update_busy");
+                    }
                     if !claim_install(&state.install, authorization.handoff) {
                         return Err("update_busy");
                     }
@@ -954,7 +958,9 @@ pub(super) async fn desktop_restart_to_update(
             });
         drop(status);
         if authorization.handoff == Handoff::Quit {
-            if let Err(error) = result {
+            if let Err(error) = result
+                && !uninstalling(&app)
+            {
                 eprintln!("PixelDoll update deferred at quit: {error}");
                 defer(&state.cache, &authorization.version);
             }

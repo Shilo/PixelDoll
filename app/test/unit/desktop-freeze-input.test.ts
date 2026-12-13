@@ -7,34 +7,55 @@ afterEach(() => {
 	vi.resetModules();
 });
 
+type Listener = (event: KeyboardEvent) => void;
+
 test('a freeze swallows window shortcuts until every holder thaws', async () => {
 	const body = { inert: false };
-	const listeners = new Set<(event: KeyboardEvent) => void>();
+	// Window listeners by phase, as a keydown reaches them: capture first, then bubble, unless one stops it.
+	const capture = new Set<Listener>(),
+		bubble = new Set<Listener>();
+	const phase = (options?: boolean | AddEventListenerOptions) =>
+		(typeof options === 'boolean' ? options : options?.capture) ? capture : bubble;
 	vi.stubGlobal('document', { querySelectorAll: () => [body] });
 	vi.stubGlobal('window', {
-		addEventListener: (_: string, listener: (event: KeyboardEvent) => void) =>
-			listeners.add(listener),
-		removeEventListener: (_: string, listener: (event: KeyboardEvent) => void) =>
-			listeners.delete(listener)
+		addEventListener: (type: string, listener: Listener, options?: boolean) => {
+			if (type === 'keydown') phase(options).add(listener);
+		},
+		removeEventListener: (type: string, listener: Listener, options?: boolean) => {
+			if (type === 'keydown') phase(options).delete(listener);
+		}
 	});
 	const { freezeInput } = await import('../../src/desktop/native.ts');
+	// Studio's shortcuts, such as Undo, were registered first and listen in the bubble phase.
+	const undo = vi.fn();
+	bubble.add(undo);
 	const press = () => {
-		const event = { preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() };
-		for (const listener of listeners) listener(event as unknown as KeyboardEvent);
-		return event.stopImmediatePropagation.mock.calls.length > 0;
+		let stopped = false;
+		const event = {
+			preventDefault: vi.fn(),
+			stopImmediatePropagation: () => (stopped = true)
+		} as unknown as KeyboardEvent;
+		for (const listener of [...capture, ...bubble]) {
+			if (stopped) break;
+			listener(event);
+		}
 	};
 
 	const thawQuit = freezeInput();
 	const thawUpdate = freezeInput();
 	expect(body.inert).toBe(true);
-	expect(press()).toBe(true);
+	press();
+	expect(undo).not.toHaveBeenCalled();
 
 	thawQuit();
 	thawQuit();
 	expect(body.inert).toBe(true);
-	expect(press()).toBe(true);
+	press();
+	expect(undo).not.toHaveBeenCalled();
 
 	thawUpdate();
 	expect(body.inert).toBe(false);
-	expect(press()).toBe(false);
+	expect(capture.size).toBe(0);
+	press();
+	expect(undo).toHaveBeenCalledOnce();
 });

@@ -26,11 +26,11 @@ export async function restartDesktopForUpdate(quiet = false) {
 		if (!rendererGeneration || (quiet && updateBlocked(allowAbout))) throw 'update_busy';
 		release = await fenceDesktopPageReload();
 		if (!release) throw 'update_busy';
+		// Work started during the final save, or while the install waits minutes for an administrator on Linux, would
+		// not be saved before PixelDoll restarts, so nothing in the page takes input until the shell answers.
+		thaw = freezeInput();
 		await prepareForUpdate(allowAbout);
 		ui.sheetBusy = locked = true;
-		// The install can wait minutes for an administrator on Linux, and work started meanwhile would not be saved
-		// before PixelDoll restarts, so nothing in the page takes input until the shell answers.
-		thaw = freezeInput();
 		await invoke('desktop_restart_to_update', { rendererGeneration });
 	} catch (error) {
 		if (quiet) {
