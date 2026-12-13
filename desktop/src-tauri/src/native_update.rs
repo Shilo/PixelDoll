@@ -1088,7 +1088,6 @@ const INSTALL_UPDATE: &str = "/usr/libexec/pixeldoll/install-update";
 #[cfg(target_os = "linux")]
 fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResult<()> {
     use sha2::Digest;
-    use std::io::Write;
     use std::process::{Command, Stdio};
 
     // After the package replaces the file, Linux reports the running binary as "<path> (deleted)".
@@ -1119,12 +1118,17 @@ fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResu
         .map_err(|error| {
             format!("could not ask for an administrator to install the update: {error}")
         })?;
-    let mut input = child.stdin.take().ok_or("the update helper has no input")?;
+    let mut input = child.stdin.take().expect("the helper's input is piped");
     let status = std::thread::scope(|scope| {
         scope.spawn(move || {
-            // pkexec ends without reading when the prompt is refused. A write cut short that way installs nothing, and
-            // any other short write fails the helper's hash check, which is reported below.
-            let _ = input.write_all(&candidate.bytes);
+            // pkexec ends without reading when the prompt is refused, which cuts the write short and installs nothing.
+            // Any other failed write also fails the helper's hash check; it is logged so it is not mistaken for a
+            // changed update.
+            if let Err(error) = input.write_all(&candidate.bytes)
+                && error.kind() != io::ErrorKind::BrokenPipe
+            {
+                eprintln!("PixelDoll update: could not hand the update to the installer: {error}");
+            }
         });
         child.wait()
     })?;
