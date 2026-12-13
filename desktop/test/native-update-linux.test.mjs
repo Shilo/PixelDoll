@@ -146,8 +146,9 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 		denied: /no administrator was authorized/
 	}[handoff];
 	assert.match(shellErrors, new RegExp(`PixelDoll native update launch: .*${cause.source}`));
-	// apt itself names the lock it gave up on, so the failure is the lock and not some other apt error.
-	if (handoff === 'apt-locked') assert.match(shellErrors, /Could not get lock \/var\/lib\/dpkg\/lock-frontend/);
+	// apt's final error names the lock it gave up on, so the failure is the lock and not some other apt error. Its
+	// "Waiting for cache lock" progress line names the lock too, so only the error line counts.
+	if (handoff === 'apt-locked') assert.match(shellErrors, /(^|\r)E: Could not get lock \/var\/lib\/dpkg\/lock-frontend/m);
 	assert.equal(installed(), '0.0.91');
 	assert.equal(report(({ version }) => version === '0.0.92'), undefined);
 	t.diagnostic(`${handoff}: nothing was installed and Studio offers the release download.`);
