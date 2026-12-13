@@ -289,6 +289,7 @@ describe('PWA release construction', () => {
 			writeFileSync(join(directory, 'assets/lazy-abc.js'), 'export default 42');
 			writeFileSync(join(directory, chunk), 'export default "audio"');
 			writeFileSync(join(directory, studioMusic), 'FLAC bytes');
+			writeFileSync(join(directory, 'og.png'), 'social preview only');
 			writeFileSync(
 				join(directory, 'manifest.webmanifest'),
 				JSON.stringify({ icons: [{ src: './icons/pwa/icon-192.png' }] })

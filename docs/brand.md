@@ -25,6 +25,16 @@ For a single asset on an unknown background, download the square icon and use
 `<a href="https://pixeldoll.app/"><img src="/brand/icon.svg" alt="PixelDoll" width="48" height="48"></a>`.
 Use the small drawing at 16 to 24 px. Keep the proportions and leave space around the cap. The inline artwork already spells PixelDoll.
 
+## Recreate the social preview
+
+[og.png](../app/public/og.png) is a 1280 × 640 PNG. The [homepage](../app/index.html) points Discord and other link crawlers to this file. It stays outside the offline app cache. GitHub stores a separate copy, so changing the file in Git does not update the repository preview.
+
+1. Open [generate-social-preview.mjs](../app/scripts/generate-social-preview.mjs). It crops the [Obsidian stage](../app/public/worlds/obsidian-stage.png), draws three soft shadows, composites the sprites and places the approved inline SVG above them.
+2. Change the three `outfit(centerX, frame, layers)` calls. The current centers are 316, 640 and 964 px. The first character wears the base outfit and hair. The knight and mage add a cape, vest and different headgear. Layers draw from back to front. For example, `[body, vest, hair]` restores the first character's vest.
+3. For new characters, point the sprite paths in `outfit` to their exported PNGs. Keep the original demo files intact. Each input uses transparent, aligned 64 × 64 cells with south-facing frames in the top row. Frame numbers start at zero. A single precomposed 64 × 64 sprite works as the only layer at frame 0. For other sizes, adjust the crop and frame stride together. Keep nearest-neighbor sampling and check that feet meet the shadows and hats clear the wordmark.
+4. From `app/`, run `node scripts/generate-social-preview.mjs` with ImageMagick 7 and librsvg. Check the result at thumbnail size and keep the PNG below 1 MB. Commit it with the generator and any new source art. Update the image alt text if the subject changes.
+5. After deployment, verify [the hosted PNG](https://pixeldoll.app/og.png). Upload the same file to [repository settings](https://github.com/Shilo/PixelDoll/settings) under **General → Social preview → Edit**. If a sharing service still shows an older cached image, give the image URL in both social tags a new version query.
+
 ## How the final artwork was made
 
 - **Icon.** The third Dugout cap study became B03 Tall. On a 256-unit square, a curled P frames a solid face with two pill-shaped eyes. The face and short torso share a centerline at x=144. Broad arms and separated feet keep the silhouette readable. The higher crown meets the bill at (197, 38), moved from (185, 27). The rounded bill still slopes 15° to the right and projects 39 horizontal units instead of 50.

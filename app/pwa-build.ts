@@ -186,7 +186,8 @@ export function emitPwa(
 			const path = prefix + name,
 				absolute = join(directory, name);
 			const category = pwaCategory(path);
-			if (category === 'releases' || category === 'metadata') continue;
+			// Social crawlers request the share card directly. Studio never displays it.
+			if (category === 'releases' || category === 'metadata' || path === 'og.png') continue;
 			if (statSync(absolute).isDirectory()) walk(absolute, path + '/');
 			else {
 				const locale = locales.get(path);
