@@ -526,6 +526,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn launcher_uninstall_action_matches_the_tray() {
+        let template = include_str!("../linux/pixeldoll.desktop");
+        let keys = [
+            "Name",
+            "Name[de]",
+            "Name[es]",
+            "Name[fr]",
+            "Name[id]",
+            "Name[ja]",
+            "Name[ko]",
+            "Name[pt_BR]",
+            "Name[tr]",
+            "Name[zh_CN]",
+        ];
+        let action = template
+            .split("[Desktop Action uninstall]")
+            .nth(1)
+            .expect("the launcher has an uninstall action");
+        for (key, text) in keys.iter().zip(Text::UninstallMenu.table()) {
+            assert!(
+                action.lines().any(|line| line == format!("{key}={text}")),
+                "{key} differs from the tray's {text}"
+            );
+        }
+    }
+
+    #[test]
     fn maps_system_tags_to_supported_locales() {
         for (tag, locale) in [
             ("en-US", Some(Locale::En)),
