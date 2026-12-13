@@ -95,40 +95,41 @@ fn transition(install: &AtomicU8, next: impl Fn(u8) -> Option<u8>) -> u8 {
     current
 }
 
-/// A quit marks PixelDoll as exiting, or waits for a running install. On Windows the plugin exits by itself once the
-/// installer starts, and a quit there still exits at once, as it did before macOS and Linux shared this path.
-fn quit_step(current: u8) -> Option<u8> {
-    match current {
+/// On macOS and Linux a quit waits for a running install. On Windows the plugin exits by itself once the installer
+/// starts, and a quit there still exits at once, as it did before macOS and Linux shared this path.
+const WAIT_FOR_INSTALL: bool = cfg!(unix);
+
+/// A quit marks PixelDoll as exiting and reports false, or waits for a running install and reports true.
+fn quit_waits(install: &AtomicU8) -> bool {
+    let found = transition(install, |current| match current {
         IDLE => Some(EXITING),
         INSTALLING if WAIT_FOR_INSTALL => Some(QUIT_AFTER_INSTALL),
         _ => None,
-    }
+    });
+    WAIT_FOR_INSTALL && matches!(found, INSTALLING | QUIT_AFTER_INSTALL)
 }
 
-const WAIT_FOR_INSTALL: bool = cfg!(unix);
-
-/// An ended install returns to idle, or to exiting for a quit that waited.
-fn finish_step(current: u8) -> Option<u8> {
-    match current {
-        INSTALLING => Some(IDLE),
-        QUIT_AFTER_INSTALL => Some(EXITING),
-        _ => None,
-    }
+/// An install claims the idle state, and none starts once PixelDoll is exiting. A quit's own update installs while
+/// PixelDoll is exiting, as if a quit waited on it, so it exits however it ends.
+fn claim_install(install: &AtomicU8, handoff: Handoff) -> bool {
+    let (from, to) = if handoff == Handoff::Quit {
+        (EXITING, QUIT_AFTER_INSTALL)
+    } else {
+        (IDLE, INSTALLING)
+    };
+    install
+        .compare_exchange(from, to, Ordering::AcqRel, Ordering::Acquire)
+        .is_ok()
 }
 
-/// Holds a quit while an update installs, and reports whether it did. Otherwise marks PixelDoll as exiting. The owner
-/// sees the password prompt or apt's progress meanwhile, and the quit goes ahead if the install fails.
+/// Holds a quit while an update installs, and reports whether it did. The owner sees the password prompt or apt's
+/// progress meanwhile, and the quit goes ahead if the install fails.
 fn hold_quit_for_install(app: &AppHandle) -> bool {
-    app.try_state::<NativeUpdate>().is_some_and(|state| {
-        WAIT_FOR_INSTALL
-            && matches!(
-                transition(&state.install, quit_step),
-                INSTALLING | QUIT_AFTER_INSTALL
-            )
-    })
+    app.try_state::<NativeUpdate>()
+        .is_some_and(|state| quit_waits(&state.install))
 }
 
-/// Ends an install's claim however the install ends, a panic included, and exits for a quit that waited on it.
+/// A claimed install. It ends however the install ends, a panic included, and exits for a quit that waited on it.
 struct InstallClaim<'a> {
     install: &'a AtomicU8,
     app: &'a AppHandle,
@@ -136,16 +137,25 @@ struct InstallClaim<'a> {
 }
 
 impl InstallClaim<'_> {
-    /// Returns to idle, or to exiting when a quit waited, and reports whether one did.
-    fn finish(&mut self) -> bool {
+    fn finish(&mut self, exiting: bool) -> bool {
         self.finished = true;
-        transition(self.install, finish_step) == QUIT_AFTER_INSTALL
+        finish_install(self.install, exiting)
     }
+}
+
+/// Returns to idle, or to exiting after a successful install, which exits, or when a quit waited. Reports whether a
+/// quit waited.
+fn finish_install(install: &AtomicU8, exiting: bool) -> bool {
+    transition(install, |current| match current {
+        INSTALLING if !exiting => Some(IDLE),
+        INSTALLING | QUIT_AFTER_INSTALL => Some(EXITING),
+        _ => None,
+    }) == QUIT_AFTER_INSTALL
 }
 
 impl Drop for InstallClaim<'_> {
     fn drop(&mut self) {
-        if !self.finished && self.finish() {
+        if !self.finished && self.finish(false) {
             self.app.exit(0);
         }
     }
@@ -887,11 +897,6 @@ pub(super) async fn desktop_restart_to_update(
         let Status::Ready(candidate) = &*status else {
             return Err("update_unavailable");
         };
-        let mut claim = InstallClaim {
-            install: &state.install,
-            app: &app,
-            finished: false,
-        };
         let authorization = {
             let mut pending = state.authorization.lock().map_err(|_| "update_busy")?;
             if !pending.as_ref().is_some_and(|pending| {
@@ -904,35 +909,26 @@ pub(super) async fn desktop_restart_to_update(
             }
             pending.take().ok_or("update_confirmation_required")?
         };
+        let mut quit_requested = false;
         let result = app
             .try_state::<crate::commands::Desktop>()
             .ok_or("update_busy")
             .and_then(|desktop| {
-                let launch = || {
-                    // A quit's own update installs while PixelDoll is already exiting, and exits however it ends.
-                    let claimed = if authorization.handoff == Handoff::Quit {
-                        state.install.compare_exchange(
-                            EXITING,
-                            QUIT_AFTER_INSTALL,
-                            Ordering::AcqRel,
-                            Ordering::Acquire,
-                        )
-                    } else {
-                        state.install.compare_exchange(
-                            IDLE,
-                            INSTALLING,
-                            Ordering::AcqRel,
-                            Ordering::Acquire,
-                        )
-                    }
-                    .is_ok();
-                    if !claimed {
+                let mut launch = || {
+                    if !claim_install(&state.install, authorization.handoff) {
                         return Err("update_busy");
                     }
-                    install(&app, candidate, authorization.handoff).map_err(|error| {
+                    let mut claim = InstallClaim {
+                        install: &state.install,
+                        app: &app,
+                        finished: false,
+                    };
+                    let result = install(&app, candidate, authorization.handoff).map_err(|error| {
                         eprintln!("PixelDoll native update launch: {error}");
                         "update_failed"
-                    })
+                    });
+                    quit_requested = claim.finish(result.is_ok());
+                    result
                 };
                 // On Linux installing waits for a password and then for apt, possibly for minutes. The install lease,
                 // taken while Studio is idle, already keeps companions out, so the broker and registration are
@@ -947,7 +943,6 @@ pub(super) async fn desktop_restart_to_update(
                 })
             });
         drop(status);
-        let quit_requested = claim.finish();
         if authorization.handoff == Handoff::Quit {
             if let Err(error) = result {
                 eprintln!("PixelDoll update deferred at quit: {error}");
@@ -1057,10 +1052,17 @@ fn relaunch(app: &AppHandle, binary: PathBuf) {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
 
-    // An uninstall asked for while the update installed quits for good.
+    // An uninstall whose quit was confirmed and waited on this install quits for good. One still asking whether to quit
+    // is called off: the updated PixelDoll opens instead, and nothing is deleted.
     if uninstalling(app) {
-        app.exit(0);
-        return;
+        if app
+            .try_state::<NativeUpdate>()
+            .is_some_and(|state| state.install.load(Ordering::Acquire) == QUIT_AFTER_INSTALL)
+        {
+            app.exit(0);
+            return;
+        }
+        crate::uninstall::cancel(app);
     }
     let launch = Command::new("/bin/sh")
         .args(["-c", "for n in 1 2 3 4 5 6 7 8 9 10; do if ! kill -0 \"$1\" 2>/dev/null; then exec \"$2\"; fi; sleep 1; done", "pixeldoll-relaunch"])
@@ -1141,7 +1143,7 @@ fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResu
         // apt can still fail after dpkg configured the new version, for example in another package's trigger. The
         // update is then complete and the new binary takes over. Anything short of that keeps this process running
         // and offers the download, which repairs a half-installed package.
-        _ if updated(&binary, &app.package_info().version.to_string()) => {
+        _ if updated(&binary, &candidate.update.version.to_string()) => {
             eprintln!("PixelDoll update: installed, though the package manager reported {status}");
         }
         _ => {
@@ -1154,9 +1156,9 @@ fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResu
     Ok(())
 }
 
-/// Whether the package that owns `binary` is fully installed at a version other than `running`.
+/// Whether the package that owns `binary` is fully installed at `version`, as dpkg compares versions.
 #[cfg(target_os = "linux")]
-fn updated(binary: &Path, running: &str) -> bool {
+fn updated(binary: &Path, version: &str) -> bool {
     use std::process::Command;
 
     let query = |args: &[&std::ffi::OsStr]| {
@@ -1167,26 +1169,36 @@ fn updated(binary: &Path, running: &str) -> bool {
             .filter(|output| output.status.success())
             .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
     };
+    // "<package>[:<architecture>]: <path>"
     let Some(owner) = query(&["--search".as_ref(), binary.as_os_str()]) else {
         return false;
     };
-    let Some(owner) = owner.split(':').next().filter(|owner| !owner.is_empty()) else {
+    let Some((owner, _)) = owner.split_once(": ") else {
         return false;
     };
-    query(&[
+    let Some(answer) = query(&[
         "--show".as_ref(),
         "--showformat=${db:Status-Abbrev}|${Version}".as_ref(),
-        owner.trim().as_ref(),
-    ])
-    .is_some_and(|answer| fully_installed_other(&answer, running))
+        owner.as_ref(),
+    ]) else {
+        return false;
+    };
+    let Some(installed) = fully_installed(&answer) else {
+        return false;
+    };
+    Command::new("/usr/bin/dpkg")
+        .args(["--compare-versions", installed, "eq", version])
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
-/// Reads dpkg-query's `${db:Status-Abbrev}|${Version}`: "ii" is installed and configured without errors.
+/// Reads dpkg-query's `${db:Status-Abbrev}|${Version}` and returns the version when the package is installed and
+/// configured without errors ("ii").
 #[cfg(any(target_os = "linux", test))]
-fn fully_installed_other(answer: &str, running: &str) -> bool {
-    answer.split_once('|').is_some_and(|(status, version)| {
-        status.trim() == "ii" && !version.trim().is_empty() && version.trim() != running
-    })
+fn fully_installed(answer: &str) -> Option<&str> {
+    let (status, version) = answer.split_once('|')?;
+    let version = version.trim();
+    (status.trim() == "ii" && !version.is_empty()).then_some(version)
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -1221,47 +1233,47 @@ mod tests {
     /// The feed keys the release writes (desktop/scripts/build-signed-updater.mjs platforms) are the ones each shell reads.
     #[test]
     fn quit_and_install_never_both_proceed() {
-        let claim = |install: &AtomicU8, from| {
-            install
-                .compare_exchange(from, INSTALLING, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-        };
-        // Quit first: PixelDoll exits and no restart install starts.
+        // Quit first: PixelDoll exits and no restart install starts, but the quit's own update still installs.
         let install = AtomicU8::new(IDLE);
-        assert_eq!(transition(&install, quit_step), IDLE);
-        assert!(!claim(&install, IDLE));
-        // A second quit is not held.
-        assert_eq!(transition(&install, quit_step), EXITING);
-        // Install first: on macOS and Linux the quit waits and goes ahead once the install ends; on Windows it exits at
-        // once and the install's end changes nothing.
+        assert!(!quit_waits(&install));
+        assert!(!claim_install(&install, Handoff::Restart));
+        assert!(!claim_install(&install, Handoff::Resume));
+        assert!(!quit_waits(&install));
+        assert!(claim_install(&install, Handoff::Quit));
+        // A quit's own update exits however it ends.
+        assert!(finish_install(&install, false));
+        assert_eq!(install.load(Ordering::Acquire), EXITING);
+
+        // Install first: on macOS and Linux a quit waits and goes ahead once the install fails; on Windows it exits at
+        // once, as before.
         let install = AtomicU8::new(IDLE);
-        assert!(claim(&install, IDLE));
-        assert_eq!(transition(&install, quit_step), INSTALLING);
-        if WAIT_FOR_INSTALL {
-            assert_eq!(transition(&install, quit_step), QUIT_AFTER_INSTALL);
-            assert_eq!(transition(&install, finish_step), QUIT_AFTER_INSTALL);
-            assert_eq!(install.load(Ordering::Acquire), EXITING);
-        } else {
-            assert_eq!(install.load(Ordering::Acquire), INSTALLING);
-            assert_eq!(transition(&install, finish_step), INSTALLING);
-            assert_eq!(install.load(Ordering::Acquire), IDLE);
-        }
-        // No quit: the install ends idle, and finishing twice changes nothing.
-        let install = AtomicU8::new(INSTALLING);
-        assert_eq!(transition(&install, finish_step), INSTALLING);
-        assert_eq!(transition(&install, finish_step), IDLE);
-        assert_eq!(install.load(Ordering::Acquire), IDLE);
+        assert!(claim_install(&install, Handoff::Restart));
+        assert!(!claim_install(&install, Handoff::Restart));
+        assert_eq!(quit_waits(&install), WAIT_FOR_INSTALL);
+        assert_eq!(finish_install(&install, false), WAIT_FOR_INSTALL);
+        assert_eq!(
+            install.load(Ordering::Acquire),
+            if WAIT_FOR_INSTALL { EXITING } else { IDLE }
+        );
+
+        // No quit: a failed install returns to idle and may be retried; a successful one is exiting.
+        let install = AtomicU8::new(IDLE);
+        assert!(claim_install(&install, Handoff::Restart));
+        assert!(!finish_install(&install, false));
+        assert!(claim_install(&install, Handoff::Restart));
+        assert!(!finish_install(&install, true));
+        assert_eq!(install.load(Ordering::Acquire), EXITING);
+        assert!(!claim_install(&install, Handoff::Restart));
     }
 
     #[test]
-    fn relaunches_only_into_a_fully_installed_newer_package() {
-        assert!(fully_installed_other("ii |0.0.92", "0.0.91"));
-        // Unpacked or half-configured after a failed apt run, or still the running version.
-        assert!(!fully_installed_other("iU |0.0.92", "0.0.91"));
-        assert!(!fully_installed_other("iF |0.0.92", "0.0.91"));
-        assert!(!fully_installed_other("ii |0.0.91", "0.0.91"));
-        assert!(!fully_installed_other("ii |", "0.0.91"));
-        assert!(!fully_installed_other("", "0.0.91"));
+    fn relaunches_only_into_a_fully_installed_package() {
+        assert_eq!(fully_installed("ii |0.0.92"), Some("0.0.92"));
+        // Unpacked or half-configured after a failed apt run.
+        assert_eq!(fully_installed("iU |0.0.92"), None);
+        assert_eq!(fully_installed("iF |0.0.92"), None);
+        assert_eq!(fully_installed("ii |"), None);
+        assert_eq!(fully_installed(""), None);
     }
 
     #[test]
