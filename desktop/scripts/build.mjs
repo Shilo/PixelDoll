@@ -72,8 +72,10 @@ for (const companionTarget of companionTargets) run('cargo', [
 const bin = join(desktop, isolated ? 'bin-isolated' : 'bin');
 mkdirSync(bin, { recursive: true });
 const companions = companionTargets.map((companionTarget) => join(output, companionTarget, 'release', `pixeldoll-mcp${suffix}`));
+// Tauri compiles a universal shell once per architecture, and each of those builds checks for its own sidecar.
+companionTargets.forEach((companionTarget, index) =>
+	copyFileSync(companions[index], join(bin, `pixeldoll-mcp-${companionTarget}${suffix}`)));
 if (universal) run('lipo', ['-create', '-output', join(bin, `pixeldoll-mcp-${target}`), ...companions]);
-else copyFileSync(companions[0], join(bin, `pixeldoll-mcp-${target}${suffix}`));
 
 const cli = join(desktop, 'node_modules/@tauri-apps/cli');
 const { bin: tauriBin } = JSON.parse(readFileSync(join(cli, 'package.json'), 'utf8'));
