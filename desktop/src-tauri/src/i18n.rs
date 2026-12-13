@@ -67,6 +67,8 @@ pub enum Text {
     Delete,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     MoveToApplications,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    UninstallTemporaryMac,
 }
 
 impl Text {
@@ -341,6 +343,18 @@ impl Text {
                 "Yapay zekâ uygulamalarını bağlamak ve güncellemeleri almak için PixelDoll'dan çıkın, Uygulamalar klasörünüze taşıyın ve oradan açın.",
                 "要连接 AI 应用并获取更新，请退出 PixelDoll，将它移到“应用程序”文件夹，然后从那里打开。",
             ],
+            Text::UninstallTemporaryMac => [
+                "This copy of PixelDoll runs from a disk image or a temporary location, so it cannot uninstall PixelDoll. Quit it, open PixelDoll from your Applications folder, and choose Uninstall PixelDoll… there.",
+                "Diese Kopie von PixelDoll läuft von einem Disk-Image oder einem temporären Ort und kann PixelDoll daher nicht deinstallieren. Beende sie, öffne PixelDoll aus deinem Ordner „Programme“ und wähle dort „PixelDoll deinstallieren…“.",
+                "Esta copia de PixelDoll se ejecuta desde una imagen de disco o una ubicación temporal, así que no puede desinstalar PixelDoll. Ciérrala, abre PixelDoll desde tu carpeta Aplicaciones y elige allí «Desinstalar PixelDoll…».",
+                "Cette copie de PixelDoll s’exécute depuis une image disque ou un emplacement temporaire et ne peut donc pas désinstaller PixelDoll. Quittez-la, ouvrez PixelDoll depuis votre dossier Applications et choisissez-y « Désinstaller PixelDoll… ».",
+                "Salinan PixelDoll ini berjalan dari image disk atau lokasi sementara, jadi tidak dapat mencopot PixelDoll. Keluar dari salinan ini, buka PixelDoll dari folder Aplikasi, lalu pilih Copot PixelDoll… di sana.",
+                "このPixelDollはディスクイメージまたは一時的な場所から実行されているため、PixelDollをアンインストールできません。終了してから、「アプリケーション」フォルダのPixelDollを開き、そこで「PixelDollをアンインストール…」を選んでください。",
+                "이 PixelDoll 사본은 디스크 이미지나 임시 위치에서 실행 중이라 PixelDoll을 제거할 수 없어요. 이 사본을 종료하고 응용 프로그램 폴더에서 PixelDoll을 연 다음 거기에서 'PixelDoll 제거…'를 선택하세요.",
+                "Esta cópia do PixelDoll está sendo executada de uma imagem de disco ou de um local temporário, então não pode desinstalar o PixelDoll. Feche-a, abra o PixelDoll pela pasta Aplicativos e escolha \"Desinstalar o PixelDoll…\" lá.",
+                "PixelDoll'un bu kopyası bir disk görüntüsünden veya geçici bir konumdan çalıştığı için PixelDoll'u kaldıramaz. Bu kopyadan çıkın, PixelDoll'u Uygulamalar klasörünüzden açın ve orada \"PixelDoll'u kaldır…\" seçeneğini seçin.",
+                "此 PixelDoll 副本从磁盘映像或临时位置运行，因此无法卸载 PixelDoll。请退出此副本，从“应用程序”文件夹打开 PixelDoll，然后在那里选择“卸载 PixelDoll…”。",
+            ],
         }
     }
 }
@@ -540,6 +554,11 @@ mod tests {
             "Name[tr]",
             "Name[zh_CN]",
         ];
+        assert_eq!(
+            keys.len(),
+            Text::UninstallMenu.table().len(),
+            "every locale has a launcher name"
+        );
         let action = template
             .split("[Desktop Action uninstall]")
             .nth(1)

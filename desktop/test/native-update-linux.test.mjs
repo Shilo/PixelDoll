@@ -46,15 +46,25 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 	// Only root may change what pkexec runs as root.
 	assert.equal(execFileSync('stat', ['--format=%U %G %a', helper], { encoding: 'utf8' }).trim(), 'root root 755');
 	assert.match(await readFile(policy, 'utf8'), /<annotate key="org\.freedesktop\.policykit\.exec\.path">\/usr\/libexec\/pixeldoll\/install-update</);
+	if (handoff !== 'no-pkexec') {
+		// The workflow's polkit answer applies to the package's own action: refused outright (1) for denied, granted (0)
+		// otherwise. Without that rule polkit would ask for a password and, with no prompt to ask, also fail pkexec, so
+		// denied would prove nothing. polkit picks up the newly installed action within moments.
+		const expected = handoff === 'denied' ? 1 : 0;
+		const check = () => spawnSync('pkcheck', ['--action-id', 'app.pixeldoll.desktop.install-update', '--process', String(process.pid)], { encoding: 'utf8' });
+		const answer = await until('polkit to answer for the update action', () => { const result = check(); return result.status === expected && result; }, 15_000)
+			.catch(() => check());
+		assert.equal(answer.status, expected, `pkcheck: ${answer.stderr}`);
+	}
 
 	if (handoff === 'no-pkexec') {
 		sudo('mv', '/usr/bin/pkexec', '/usr/bin/pkexec.pixeldoll-test');
 		t.after(() => sudo('mv', '/usr/bin/pkexec.pixeldoll-test', '/usr/bin/pkexec'));
 	}
 	if (handoff === 'apt-locked') {
-		// apt takes POSIX record locks (fcntl), so the lock is held the same way, longer than apt's 60 s wait.
+		// apt takes POSIX record locks (fcntl), so the lock is held the same way, until the test ends.
 		const holder = spawn('sudo', ['-n', 'python3', '-c',
-			'import fcntl,sys,time\nf=open("/var/lib/dpkg/lock-frontend","w")\nfcntl.lockf(f,fcntl.LOCK_EX)\nprint("held",flush=True)\ntime.sleep(150)'
+			'import fcntl,sys,time\nf=open("/var/lib/dpkg/lock-frontend","w")\nfcntl.lockf(f,fcntl.LOCK_EX)\nprint("held",flush=True)\ntime.sleep(900)'
 		], { stdio: ['ignore', 'pipe', 'inherit'] });
 		t.after(() => { spawnSync('sudo', ['-n', 'pkill', '-f', 'lock-frontend'], { stdio: 'ignore' }); });
 		await once(holder.stdout, 'data');
@@ -111,6 +121,8 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 		await until('old process to exit', () => original.exitCode !== null, 120_000);
 		assert.equal(original.exitCode, 0);
 		assert.equal(installed(), '0.0.92');
+		// The helper removed its root copy of each package, the refused ones included.
+		assert.equal(execFileSync('find', ['/var/cache', '-maxdepth', '1', '-name', 'pixeldoll-update.*'], { encoding: 'utf8' }), '');
 		const updated = await until('the updated PixelDoll to open hosted Studio', () => report(({ version }) => version === '0.0.92'), 60_000);
 		assert.equal(updated.profile, 'kept');
 		t.diagnostic('restart: the Debian package updated through pkexec and apt, PixelDoll relaunched and kept its profile.');

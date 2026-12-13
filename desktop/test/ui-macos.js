@@ -54,13 +54,14 @@ function run(argv) {
 			delay(0.05);
 		}
 		let menus = [];
+		let processMenus;
 		for (let tries = 0; tries < 20 && !menus.length; tries++) {
 			delay(0.25);
 			menus = extra.menus();
 			// A menu popped up for a status item may hang from the process rather than the item.
-			if (!menus.length) try { menus = app.menus(); } catch {}
+			if (!menus.length) try { menus = app.menus(); } catch (error) { processMenus = error; }
 		}
-		if (!menus.length) throw new Error('Right-clicking PixelDoll\'s menu bar extra opened no menu.');
+		if (!menus.length) throw new Error(`Right-clicking PixelDoll's menu bar extra opened no menu${processMenus ? ` (process menus: ${processMenus})` : ''}.`);
 		const items = menus[0].menuItems();
 		const item = items.find((entry) => label(entry) === name);
 		if (!item) {

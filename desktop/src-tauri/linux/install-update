@@ -15,9 +15,16 @@ case "$2" in
 '' | *[!0-9a-f]*) exit 2 ;;
 esac
 [ "${#2}" -eq 64 ] || exit 2
+# Only a regular file, read no further than any real package could be, so a device, a pipe or a link to a file only
+# root can read is refused rather than copied.
+[ -f "$1" ] && [ ! -L "$1" ] || exit 2
 directory=$(mktemp -d /var/cache/pixeldoll-update.XXXXXXXX)
 trap 'rm -rf "$directory"' EXIT
-cp -- "$1" "$directory/pixeldoll.deb"
+# dash skips the EXIT trap when a signal ends the shell, as at logout, so each one exits through it.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+head -c 536870913 -- "$1" > "$directory/pixeldoll.deb"
 printf '%s  %s\n' "$2" "$directory/pixeldoll.deb" | sha256sum --check --status || exit 3
 # Each lookup stands alone so set -e sees its status; an empty answer is refused too.
 owner=$(dpkg-query --search /usr/libexec/pixeldoll/install-update) || exit 4

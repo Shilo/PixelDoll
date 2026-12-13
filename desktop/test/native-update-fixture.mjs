@@ -120,9 +120,10 @@ export async function hostedStudio(t) {
 }
 
 /** The signed update feed on https://127.0.0.1:43179 with the rehearsal TLS identity in `root`. Set `feed.unavailable`
- *  to answer 503; `feed.version` and `feed.bytes` change what it offers, and `feed.downloads` counts package requests. */
+ *  to answer 503; `feed.version` and `feed.bytes` change what it offers, `feed.downloads` counts package requests and
+ *  `feed.onDownload` runs on each. */
 export async function updateFeed(t, root, { platform, version, signature, path, bytes }) {
-	const feed = { unavailable: false, version, bytes, downloads: 0 };
+	const feed = { unavailable: false, version, bytes, downloads: 0, onDownload: undefined };
 	const server = createServer({
 		cert: await readFile(join(root, 'localhost.pem')),
 		key: await readFile(join(root, 'localhost.key'))
@@ -135,6 +136,7 @@ export async function updateFeed(t, root, { platform, version, signature, path, 
 		}
 		if (request.url === path) {
 			feed.downloads++;
+			feed.onDownload?.();
 			return response.end(feed.bytes);
 		}
 		response.writeHead(404).end();
@@ -154,12 +156,32 @@ export async function refusesUnverifiedUpdates(fixture, feed, { version, bytes }
 	const tampered = Buffer.from(bytes);
 	tampered[tampered.length - 1] ^= 1;
 	Object.assign(feed, { version, bytes: tampered });
-	const before = fixture.reports.length;
-	fixture.command = 'retry';
-	await until('the tampered package rejection', () => fixture.reports.slice(before).some(({ status }) => status === 'failed'));
+	const downloaded = await retry(fixture, feed);
+	await until('the tampered package rejection', () => fixture.reports.slice(downloaded).some(({ status }) => status === 'failed'));
 	assert.equal(feed.downloads, 2);
 	feed.bytes = bytes;
-	fixture.command = 'retry';
+	await retry(fixture, feed);
+}
+
+/** Asks the shell to check again until it downloads the package, and returns how many reports came before that
+ *  download. The shell ignores a retry that meets its status lock held, and the status it then reports is stale. */
+async function retry(fixture, feed) {
+	const downloads = feed.downloads;
+	let downloaded;
+	feed.onDownload = () => { downloaded ??= fixture.reports.length; };
+	try {
+		for (let attempt = 1; ; attempt++) {
+			fixture.command = 'retry';
+			try {
+				await until('the retried download', () => feed.downloads > downloads, 15_000);
+				return downloaded;
+			} catch (error) {
+				if (attempt === 3) throw error;
+			}
+		}
+	} finally {
+		feed.onDownload = undefined;
+	}
 }
 
 export const fixtureEnv = (root) => ({ PIXELDOLL_DESKTOP_TEST_ROOT: root, PIXELDOLL_DESKTOP_TEST_LIVE_URL: 'http://127.0.0.1:4173/' });

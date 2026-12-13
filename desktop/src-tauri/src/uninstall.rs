@@ -37,7 +37,7 @@ pub fn ask(app: &AppHandle) {
     if crate::commands::mac_install_is_temporary() {
         let mut dialog = app
             .dialog()
-            .message(locale.text(Text::MoveToApplications))
+            .message(locale.text(Text::UninstallTemporaryMac))
             .title("PixelDoll Desktop")
             .kind(MessageDialogKind::Warning);
         if let Some(window) = app.get_webview_window(crate::MAIN) {

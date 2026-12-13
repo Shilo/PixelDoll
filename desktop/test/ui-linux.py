@@ -53,6 +53,7 @@ def main(argv):
         return [f"{node.getRoleName()} {node.name}" for node in walk(app) if node.name]
     if command == "press":
         found = []
+        candidates = []
         for node in walk(app):
             if node.name != name or not showing(node):
                 continue
@@ -63,10 +64,17 @@ def main(argv):
                 continue
             actions = [action.getName(index) for index in range(action.nActions)]
             found.append(f"{node.getRoleName()} {actions}")
-            # WebKitGTK names a button's action "click" and a popup button's (a combo box) something else, so any action
-            # serves when none of the usual names is offered.
-            chosen = next((index for index, label in enumerate(actions) if label in ACTIONABLE), 0 if actions else None)
-            if chosen is not None:
+            if actions:
+                candidates.append((node, action, actions))
+        # A control offering one of the usual actions wins over a same-named element that merely has some action.
+        # WebKitGTK names a button's action "click" and a popup button's (a combo box) something else, so any action
+        # serves when no candidate offers a usual one.
+        for usual in (True, False):
+            for node, action, actions in candidates:
+                chosen = next((index for index, label in enumerate(actions) if label in ACTIONABLE), None)
+                if usual and chosen is None:
+                    continue
+                chosen = chosen or 0
                 # Read before acting: the pressed control may be replaced at once.
                 role = node.getRoleName()
                 action.doAction(chosen)
