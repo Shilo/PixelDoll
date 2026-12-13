@@ -1,0 +1,71 @@
+"""Drives PixelDoll's real Linux interface through AT-SPI, as a person's clicks would. Run inside the same X display and
+D-Bus session as PixelDoll:
+    python3 -I desktop/test/ui-linux.py <command> [name]
+Commands (each prints JSON and exits 1 with a message when its target is missing):
+    windows        PixelDoll's showing frames: [{"title": ...}].
+    press <name>   Activates the first element named <name> (button, switch, check box, menu item, link).
+    names          Every named element, for a failure report.
+"""
+
+import json
+import sys
+
+import pyatspi
+
+ACTIONABLE = {"click", "press", "activate", "toggle", "jump"}
+
+
+def application():
+    desktop = pyatspi.Registry.getDesktop(0)
+    for index in range(desktop.childCount):
+        app = desktop.getChildAtIndex(index)
+        if app is not None and (app.name or "").lower() in ("pixeldoll", "pixeldoll desktop"):
+            return app
+    raise SystemExit("PixelDoll is not on the accessibility bus.")
+
+
+def walk(node, depth=0):
+    if node is None or depth > 60:
+        return
+    yield node
+    for index in range(node.childCount):
+        try:
+            child = node.getChildAtIndex(index)
+        except Exception:
+            continue
+        yield from walk(child, depth + 1)
+
+
+def showing(node):
+    try:
+        return node.getState().contains(pyatspi.STATE_SHOWING)
+    except Exception:
+        return False
+
+
+def main(argv):
+    command, name = (argv + [None])[:2]
+    app = application()
+    if command == "windows":
+        frames = [child for child in walk(app, 0) if child.getRoleName() in ("frame", "dialog", "alert") and showing(child)]
+        return [{"title": frame.name} for frame in frames]
+    if command == "names":
+        return [f"{node.getRoleName()} {node.name}" for node in walk(app) if node.name]
+    if command == "press":
+        for node in walk(app):
+            if node.name != name or not showing(node):
+                continue
+            try:
+                action = node.queryAction()
+            except NotImplementedError:
+                continue
+            for index in range(action.nActions):
+                if action.getName(index) in ACTIONABLE:
+                    action.doAction(index)
+                    return {"pressed": name, "role": node.getRoleName()}
+        raise SystemExit(f"No actionable element named {json.dumps(name)}.")
+    raise SystemExit(f"Unknown command {command}.")
+
+
+if __name__ == "__main__":
+    print(json.dumps(main(sys.argv[1:])))

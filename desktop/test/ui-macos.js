@@ -1,0 +1,49 @@
+// Drives PixelDoll's real Mac interface through the Accessibility API, as a person's clicks would. GitHub-hosted macOS
+// runners grant Accessibility and System Events automation to osascript. Run with:
+//   osascript -l JavaScript desktop/test/ui-macos.js <command> [name]
+// Commands (each prints JSON and fails with a message when its target is missing):
+//   windows              The process's visible windows: [{ title }].
+//   press <name>         Presses the first element whose name, title, description or value is <name>, in any window.
+//   menu <item>          Opens PixelDoll's menu bar extra (the tray) and chooses <item>.
+//   names                Every named element in the windows, for a failure report.
+function run(argv) {
+	const [command, name] = argv;
+	const events = Application('System Events');
+	const process = events.processes.whose({ name: 'pixeldoll' });
+	if (!process.length) throw new Error('PixelDoll is not running.');
+	const app = process[0];
+	const label = (element) => {
+		for (const read of ['name', 'title', 'description', 'value']) {
+			try {
+				const value = element[read]();
+				if (typeof value === 'string' && value) return value;
+			} catch {}
+		}
+		return '';
+	};
+	const elements = () => app.windows().flatMap((window) => [window, ...window.entireContents()]);
+	if (command === 'windows') return JSON.stringify(app.windows().map((window) => ({ title: label(window) })));
+	if (command === 'names')
+		return JSON.stringify(elements().map((element) => `${element.role()} ${label(element)}`).filter((line) => !line.endsWith(' ')));
+	if (command === 'press') {
+		const target = elements().find((element) => label(element) === name);
+		if (!target) throw new Error(`No element named ${JSON.stringify(name)}.`);
+		const press = target.actions().find((action) => action.name() === 'AXPress');
+		if (press) press.perform();
+		else target.click();
+		return JSON.stringify({ pressed: name, role: target.role() });
+	}
+	if (command === 'menu') {
+		const extra = app.menuBars[1].menuBarItems[0];
+		extra.click();
+		delay(0.5);
+		const item = extra.menus[0].menuItems().find((entry) => label(entry) === name);
+		if (!item) {
+			events.keyCode(53);
+			throw new Error(`The PixelDoll menu has no ${JSON.stringify(name)}.`);
+		}
+		item.click();
+		return JSON.stringify({ chose: name });
+	}
+	throw new Error(`Unknown command ${command}.`);
+}

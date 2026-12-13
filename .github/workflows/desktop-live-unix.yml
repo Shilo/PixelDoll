@@ -1,0 +1,219 @@
+name: Desktop live qualification (macOS and Linux)
+
+# The macOS and Linux counterpart of desktop-live.yml, in its own file so a failure here can never fail the Windows
+# release's call of that workflow. Installs the production packages on clean runners and drives their MCP servers
+# against https://pixeldoll.app/ (desktop/test/live-install-unix.test.mjs). It needs no secrets, and every call it makes
+# is free. On its own it packages this commit with the committed updater key. A release calls it with the artifacts that
+# hold the packages it is about to publish.
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/desktop-unix]
+  workflow_call:
+    inputs:
+      macos-artifact:
+        description: Artifact of this run that holds one PixelDoll_<version>_universal.dmg. Empty packages it here.
+        type: string
+        default: ""
+      macos-sha256:
+        description: The SHA-256 the disk image must have, in hex. Required with an artifact.
+        type: string
+        default: ""
+      linux-artifact:
+        description: Artifact of this run that holds one PixelDoll_<version>_amd64.deb. Empty packages it here.
+        type: string
+        default: ""
+      linux-sha256:
+        description: The SHA-256 the Debian package must have, in hex. Required with an artifact.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-live-unix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  package-macos:
+    name: Package the universal Mac app
+    if: github.repository == 'Shilo/PixelDoll' && inputs.macos-artifact == ''
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            desktop/src-tauri -> ../target/shell-updater
+            desktop/mcp -> ../target/mcp
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - name: Package with the committed updater key
+        run: node desktop/scripts/build-signed-updater.mjs package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-live-macos
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 7
+
+  package-linux:
+    name: Package the Debian package
+    if: github.repository == 'Shilo/PixelDoll' && inputs.linux-artifact == ''
+    # The oldest supported Ubuntu sets the glibc and WebKitGTK floor of the package.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - name: Install Tauri build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            desktop/src-tauri -> ../target/shell-updater
+            desktop/mcp -> ../target/mcp
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - name: Package with the committed updater key
+        run: node desktop/scripts/build-signed-updater.mjs package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-live-linux
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macOS (${{ matrix.runner }}) against the live site
+    needs: package-macos
+    if: >-
+      !cancelled() && github.repository == 'Shilo/PixelDoll' &&
+      (inputs.macos-artifact != '' || needs.package-macos.result == 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    env:
+      PIXELDOLL_DESKTOP_LIVE_ARTIFACT: ${{ inputs.macos-artifact }}
+      PIXELDOLL_DESKTOP_LIVE_SHA256: ${{ inputs.macos-sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --prefix desktop
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.macos-artifact || 'desktop-live-macos' }}
+          path: ${{ runner.temp }}/desktop-live-package
+      - name: Find the package
+        id: package
+        run: |
+          shopt -s nullglob
+          images=("$RUNNER_TEMP"/desktop-live-package/PixelDoll_*_universal.dmg)
+          test "${#images[@]}" -eq 1
+          echo "path=${images[0]}" >> "$GITHUB_OUTPUT"
+      - name: Install, drive MCP against the live site, go offline, uninstall
+        working-directory: desktop
+        timeout-minutes: 40
+        run: node --test test/live-install-unix.test.mjs
+        env:
+          PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}
+          PIXELDOLL_DESKTOP_LIVE_LOGS: ${{ runner.temp }}/desktop-live
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-live-logs-${{ matrix.runner }}
+          path: ${{ runner.temp }}/desktop-live
+          if-no-files-found: ignore
+          retention-days: 7
+
+  linux:
+    name: Linux (${{ matrix.runner }}) against the live site
+    needs: package-linux
+    if: >-
+      !cancelled() && github.repository == 'Shilo/PixelDoll' &&
+      (inputs.linux-artifact != '' || needs.package-linux.result == 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    env:
+      PIXELDOLL_DESKTOP_LIVE_ARTIFACT: ${{ inputs.linux-artifact }}
+      PIXELDOLL_DESKTOP_LIVE_SHA256: ${{ inputs.linux-sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --prefix desktop
+      - name: Install a display, a session bus, accessibility and input tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb dbus-x11 at-spi2-core libatk-adaptor python3-pyatspi xdotool imagemagick
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.linux-artifact || 'desktop-live-linux' }}
+          path: ${{ runner.temp }}/desktop-live-package
+      - name: Find the package
+        id: package
+        run: |
+          shopt -s nullglob
+          packages=("$RUNNER_TEMP"/desktop-live-package/PixelDoll_*_amd64.deb)
+          test "${#packages[@]}" -eq 1
+          echo "path=${packages[0]}" >> "$GITHUB_OUTPUT"
+      - name: Install, drive MCP against the live site, go offline, uninstall
+        working-directory: desktop
+        timeout-minutes: 40
+        run: xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- node --test test/live-install-unix.test.mjs
+        env:
+          PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}
+          PIXELDOLL_DESKTOP_LIVE_LOGS: ${{ runner.temp }}/desktop-live
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-live-logs-${{ matrix.runner }}
+          path: ${{ runner.temp }}/desktop-live
+          if-no-files-found: ignore
+          retention-days: 7
