@@ -50,6 +50,8 @@ def main(argv):
         # Top-level windows only, and any error reading one fails the command: a test that proves no window shows
         # must not count an unreadable window as hidden.
         windows = [app.getChildAtIndex(index) for index in range(app.childCount)]
+        if None in windows:
+            raise SystemExit(f"Top-level window {windows.index(None)} of {len(windows)} could not be read.")
         return [
             {"title": window.name}
             for window in windows
