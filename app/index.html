@@ -7,12 +7,14 @@
 			content="default-src 'self'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://*.pixellab.ai; connect-src ipc: http://ipc.localhost 'self' https://api.pixellab.ai https://backblaze.pixellab.ai https://supabase.pixellab.ai https://cdn.pixellab.ai https://www.googleapis.com https://api.dropboxapi.com https://content.dropboxapi.com https://api.github.com https://pixeldoll-sync-token.shilo86.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
 		/>
 		<meta name="referrer" content="no-referrer" />
-		<link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-		<link rel="icon" type="image/png" sizes="32x32" href="./icons/pwa/favicon-32.png" />
 		<link rel="icon" type="image/x-icon" href="./icons/pwa/favicon.ico" />
+		<link rel="icon" type="image/png" sizes="16x16" href="./icons/pwa/favicon-16.png" />
+		<link rel="icon" type="image/png" sizes="32x32" href="./icons/pwa/favicon-32.png" />
+		<link rel="icon" type="image/png" sizes="48x48" href="./icons/pwa/favicon-48.png" />
+		<link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg" />
 		<link rel="apple-touch-icon" sizes="180x180" href="./icons/pwa/apple-touch-icon.png" />
 		<link rel="manifest" href="./manifest.webmanifest" />
-		<meta name="theme-color" content="#121214" />
+		<meta name="theme-color" content="#111317" />
 		<meta name="apple-mobile-web-app-title" content="PixelDoll" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -28,7 +30,15 @@
 			content="Dress up your 2D game characters with pixel-perfect paper dolling. Generate swappable, frame-aligned equipment layers and export them to any game engine. Powered by PixelLab. Not an official app."
 		/>
 		<meta property="og:url" content="https://pixeldoll.app/" />
+		<meta property="og:image" content="https://pixeldoll.app/brand/icon.png" />
+		<meta property="og:image:alt" content="PixelDoll" />
 		<script src="%BASE_URL%appearance.js"></script>
+		<style>
+			:root[data-theme='light'] .startup-dark,
+			:root:not([data-theme='light']) .startup-light {
+				display: none;
+			}
+		</style>
 	</head>
 	<body>
 		<div id="app">
@@ -43,7 +53,22 @@
 						sans-serif;
 				"
 			>
-				<h1 style="font-size: 1.4em">PixelDoll</h1>
+				<h1>
+					<img
+						class="startup-dark"
+						src="./brand/stacked.svg"
+						width="168"
+						height="128"
+						alt="PixelDoll"
+					/>
+					<img
+						class="startup-light"
+						src="./brand/stacked-light.svg"
+						width="168"
+						height="128"
+						alt="PixelDoll"
+					/>
+				</h1>
 				<p role="status">Opening your workspace…</p>
 				<p style="font-size: 0.875em"><a href="./privacy.html">Privacy policy</a></p>
 			</main>

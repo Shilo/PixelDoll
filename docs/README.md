@@ -1,5 +1,7 @@
 # PixelDoll docs index
 
+[Brand assets](brand.md) includes the final PixelDoll logos, website examples and icon export instructions.
+
 Start with [architecture.md](architecture.md) (v1.3, current pipeline) and [manifest-spec.md](manifest-spec.md) (export
 format). Project decisions are in [PLAN.md](../PLAN.md). See the [board](https://github.com/users/Shilo/projects/7) for open
 work and [known issues](known-issues.md) for accepted limits.

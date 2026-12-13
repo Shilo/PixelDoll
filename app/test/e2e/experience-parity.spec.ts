@@ -500,7 +500,7 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 	}
 });
 
-test('the PixelDoll mark shares the Customize back icon position', async ({ page }) => {
+test('the PixelDoll mark shares the Customize back icon inset and center', async ({ page }) => {
 	for (const [width, height] of [
 		[1440, 900],
 		[320, 568],
@@ -508,13 +508,19 @@ test('the PixelDoll mark shares the Customize back icon position', async ({ page
 	]) {
 		await page.setViewportSize({ width, height });
 		await landing(page);
-		const mark = page.locator('.app-mark svg');
+		const mark = page.locator('.identity img');
 		for (const theme of ['dark', 'light']) {
-			await page.evaluate(
-				(theme) => document.documentElement.setAttribute('data-theme', theme),
-				theme
+			await page.evaluate((value) => localStorage.setItem('pixeldoll.theme', value), theme);
+			await landing(page);
+			await expect(mark).toHaveAttribute('alt', 'PixelDoll');
+			await expect(mark).toHaveAttribute(
+				'src',
+				theme === 'dark' ? /brand\/inline\.svg/ : /brand\/inline-light\.svg/
 			);
-			await expect(page.locator('.brand-name')).toHaveText('PixelDoll');
+			await expect(mark).toHaveJSProperty('naturalWidth', 620);
+			const box = (await mark.boundingBox())!;
+			expect(box.width).toBeGreaterThanOrEqual(110);
+			expect(box.width / box.height).toBeCloseTo(620 / 176, 1);
 			// The version stays out of the bar and lives in the button's native tooltip with the About destination.
 			const identityTitle = await page.locator('.identity').getAttribute('title');
 			expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+/);
@@ -534,7 +540,7 @@ test('the PixelDoll mark shares the Customize back icon position', async ({ page
 		await expect(back).toBeVisible();
 		const backBox = (await back.boundingBox())!;
 		expect(markBox.x).toBeCloseTo(backBox.x, 0);
-		expect(markBox.y).toBeCloseTo(backBox.y, 0);
+		expect(markBox.y + markBox.height / 2).toBeCloseTo(backBox.y + backBox.height / 2, 0);
 	}
 });
 
@@ -3342,7 +3348,7 @@ test('selection search shows an honest zero-result state and preserves native ed
 }) => {
 	await landing(page);
 	const search = await revealCharacterSearch(page);
-	await expect(page.locator('.brand')).toContainText('PixelDoll');
+	await expect(page.locator('.identity img')).toHaveAttribute('alt', 'PixelDoll');
 	const identityTitle = await page.locator('.identity').getAttribute('title');
 	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+\nAbout$/);
 	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
@@ -4565,15 +4571,11 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				items.slice(1).map((item, i) => Math.round((item.left - items[i].right) * 100) / 100);
 			const header = document.querySelector<HTMLElement>('.experience-header')!;
 			const frame = header.getBoundingClientRect();
-			// The Characters identity is one button around the mark and the label, so its gap lives inside it.
-			const identity = document.querySelector<HTMLElement>('.identity');
-			const startItems = identity
-				? [...identity.children]
-				: [...document.querySelectorAll<HTMLElement>('.header-start > *')];
+			const startItems = [...document.querySelectorAll<HTMLElement>('.header-start > *')];
 			const firstItem = startItems.find(
 				(el) => el.getBoundingClientRect().width > 0 && !el.classList.contains('sr')
 			);
-			const firstIcon = firstItem?.querySelector<SVGElement>('svg');
+			const firstIcon = firstItem?.querySelector('svg, img');
 			const firstGlyph =
 				firstIcon && firstIcon.getBoundingClientRect().width > 0
 					? firstIcon.getBoundingClientRect()
@@ -4582,18 +4584,16 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				.filter((button) => button.getBoundingClientRect().width > 0)
 				.at(-1)!;
 			const lastGlyph = (lastButton.querySelector('svg') ?? lastButton).getBoundingClientRect();
-			const text = document.querySelector<HTMLElement>('.brand-name, .name-line .name-text');
-			const place = (node: HTMLElement | null) => {
-				if (!node) return null;
-				const box = node.getBoundingClientRect();
-				return box.width > 0 ? { left: box.left, top: box.top } : null;
-			};
+			const logo = header.querySelector('.identity img')?.getBoundingClientRect();
+			const name = header.querySelector('.name-line .name-text')?.getBoundingClientRect();
+			// The i stem starts at x=165 in the 620-unit inline artwork.
+			const textLeft = logo ? logo.left + (logo.width * 165) / 620 : name?.left;
 			return {
 				innerWidth,
 				header: { left: frame.left, right: frame.right },
 				firstGlyph: firstGlyph ? firstGlyph.left : null,
 				lastGlyph: lastGlyph.right,
-				text: place(text),
+				textLeft,
 				startGaps: gaps(boxes(startItems)),
 				actionGaps: gaps(boxes([...document.querySelectorAll<HTMLElement>('.header-actions > *')])),
 				globalGap: getComputedStyle(header.querySelector('.global-actions')!).gap
@@ -4607,60 +4607,30 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		expect(metrics.startGaps.every((value) => value === gapStart)).toBe(true);
 		expect(metrics.actionGaps.every((value) => value === gapActions)).toBe(true);
 		expect(metrics.globalGap).toBe(`${gapActions}px`);
-		return { text: metrics.text };
+		return metrics.textLeft;
 	};
-	const sameTextInset = (
-		brand: { text: { left: number; top: number } | null },
-		name: { text: { left: number; top: number } | null }
-	) => {
-		expect(brand.text).not.toBeNull();
-		expect(name.text!.left).toBeCloseTo(brand.text!.left, 1);
+	const sameTextInset = (brand: number | undefined, name: number | undefined) => {
+		expect(brand).toBeDefined();
+		expect(name).toBeCloseTo(brand!, 1);
 	};
-	const textStyle = (selector: string) =>
-		page.evaluate((selector) => {
-			const element = document.querySelector(selector);
-			if (!element) return null;
-			const style = getComputedStyle(element);
-			return [
-				style.fontFamily,
-				style.fontSize,
-				style.fontWeight,
-				style.lineHeight,
-				style.color
-			].join('|');
-		}, selector);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled();
-	// The Characters name starts where the name menu's does and is vertically centered on its own one line.
+	// The complete wordmark replaces the old separate glyph and live text.
 	const charactersText = await check(4, 4);
-	const brandStyle = await textStyle('.brand-name');
-	const identityCenter = await page.locator('.identity').evaluate((el) => {
-		const text = el.querySelector('.brand-name')!.getBoundingClientRect();
-		const button = el.getBoundingClientRect();
-		return Math.abs(text.top + text.height / 2 - (button.top + button.height / 2));
-	});
-	expect(identityCenter).toBeLessThanOrEqual(1);
-	// The identity is a standard quiet button: hover and press paint its surface, never its icon or text, and neither
-	// state moves anything. It opens About.
 	const identity = page.locator('.identity');
 	const identityBoxes = () =>
 		identity.evaluate((el) => {
-			const box = (node: Element) => {
-				const r = node.getBoundingClientRect();
-				return [r.x, r.y, r.width, r.height];
-			};
-			return {
-				button: box(el),
-				mark: box(el.querySelector('.app-mark')!),
-				text: box(el.querySelector('.brand-name')!)
-			};
+			const button = el.getBoundingClientRect();
+			const logo = el.querySelector('img')!.getBoundingClientRect();
+			return { button: button.toJSON(), logo: logo.toJSON() };
 		});
 	const identityColors = () =>
-		identity.evaluate((el) => [
-			getComputedStyle(el.querySelector('.app-mark')!).color,
-			getComputedStyle(el.querySelector('.brand-name')!).color
-		]);
+		identity.evaluate((el) => {
+			const img = el.querySelector('img')!;
+			const style = getComputedStyle(img);
+			return [img.currentSrc, style.filter, style.opacity];
+		});
 	const identityBackground = () => identity.evaluate((el) => getComputedStyle(el).backgroundColor);
 	const identityPress = () => identity.evaluate((el) => getComputedStyle(el).backgroundImage);
 	const hoverFill = await page.evaluate(() => {
@@ -4672,6 +4642,10 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		return fill;
 	});
 	const restingBoxes = await identityBoxes();
+	expect(restingBoxes.logo.y + restingBoxes.logo.height / 2).toBeCloseTo(
+		restingBoxes.button.y + restingBoxes.button.height / 2,
+		1
+	);
 	const restingColors = await identityColors();
 	expect(await identityBackground()).toBe('rgba(0, 0, 0, 0)');
 	await identity.hover();
@@ -4694,12 +4668,13 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await page.mouse.up();
 	expect(await identityPress()).toBe('none');
 	await identity.click();
-	await expect(page.locator('.about-details')).toContainText('PixelDoll');
+	await expect(
+		page.locator('.about-details').getByRole('img', { name: 'PixelDoll' })
+	).toHaveJSProperty('naturalWidth', 620);
 	await page.keyboard.press('Escape');
 	await expect(page.locator('.about-details')).toBeHidden();
 	await customize(page);
-	const nameStyle = await textStyle('.name-line .name-text');
-	expect(brandStyle).toEqual(nameStyle);
+	await expect(page.locator('.name-line .name-text')).toBeVisible();
 	// The name menu is a quiet button too: the same surface states, with its chevron and text unchanged.
 	const nameMenu = page.locator('.name-menu');
 	const nameMenuBoxes = () =>
@@ -4749,7 +4724,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await check(4, 4);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await landing(page);
-	// Phones touch their 44 px targets; the Characters label group keeps its own rhythm.
+	// The phone layout tightens the action row and scales the whole logo together.
 	const phoneText = await check(4, 0);
 	// The demo's (demo) tag takes its own line on a phone; an editable copy keeps both names one line.
 	await page.getByRole('button', { name: 'More actions for Adventurer (demo)' }).click();
@@ -4759,7 +4734,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await expect(page.locator('.name-menu .name-text')).toContainText('Adventurer copy');
 	sameTextInset(phoneText, await check(0, 0));
 	await page.setViewportSize({ width: 360, height: 800 });
-	// From 360 px down both labels drop their inset, so the icon and the text touch on both screens.
+	// On narrow phones the name menu loses its padding and the logo scales down to match.
 	const narrowName = await check(0, 0);
 	await page.locator('.header-back').click();
 	await expect(page.locator('.customize-action')).toBeEnabled();

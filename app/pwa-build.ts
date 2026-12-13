@@ -131,7 +131,7 @@ export function revisionPath(path: string, build: string) {
 export function revisionHtml(html: string, build: string) {
 	return html
 		.replace(
-			/\b(src|href)=(['"])((?:\.\/)?(?:appearance\.js|favicon\.(?:svg|ico)|manifest\.webmanifest|icons\/pwa\/[^'"?#]+))\2/g,
+			/\b(src|href)=(['"])((?:\.\/)?(?:appearance\.js|favicon\.(?:svg|ico)|manifest\.webmanifest|(?:brand|icons\/pwa)\/[^'"?#]+))\2/g,
 			(_, attribute: string, quote: string, path: string) =>
 				`${attribute}=${quote}${revisionPath(path, build)}${quote}`
 		)

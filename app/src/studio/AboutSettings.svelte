@@ -4,7 +4,8 @@
 	import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 	import { onMount } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
-	import { appBuildDetails, appCommitUrl, appName, appVersion } from '../lib/app-build.ts';
+	import { appBuildDetails, appCommitUrl, appVersion } from '../lib/app-build.ts';
+	import PixelDollLogo from './PixelDollLogo.svelte';
 	import { message } from '../lib/message.ts';
 	import { repository } from '../lib/repository.ts';
 	import {
@@ -90,7 +91,7 @@
 <div class="about-details">
 	<div class="about-header">
 		<div class="build-summary">
-			<strong>{appName}</strong>
+			<PixelDollLogo />
 			{#if desktopBuild}
 				<span class="bu-muted"
 					>{t('desktop.desktopVersion', { version: desktopBuild.version })}</span

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
+	import { assetUrl } from '../lib/assets.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 
 	// refresh balance whenever a job settles
@@ -12,7 +13,7 @@
 </script>
 
 <header>
-	<a href="#/"><b>PixelDoll</b></a>
+	<a href="#/"><img src={assetUrl('favicon.svg')} alt="PixelDoll" width="24" height="24" /></a>
 	<nav>
 		<a href="#/m1">M1</a> <a href="#/m3">M3</a> <a href="#/m4">M4</a>
 		<a href="#/m5">M5</a> <a href="#/selftest">tests</a>
