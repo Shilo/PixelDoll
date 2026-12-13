@@ -82,7 +82,9 @@ const visibleWindows = async () => (await ui('windows').catch(() => [])).filter(
 const readVisibleWindows = () => until('a window list', () => ui('windows').catch((error) => {
 	lastUiError = (error.stderr || error.message).trim();
 	return null;
-}), 30_000);
+}), 30_000).catch((error) => {
+	throw new Error(`${error.message} The last probe said: ${lastUiError}`);
+});
 
 async function installedVersion() {
 	if (mac) {

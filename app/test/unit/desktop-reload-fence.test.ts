@@ -70,3 +70,30 @@ test('a fence reply that never comes does not hold back later fence commands', a
 		pending: true
 	});
 });
+
+test('a release reaches the shell before the next acquire sent with it', async () => {
+	const sent: boolean[] = [];
+	let answer = () => {};
+	const invoke = vi.fn((_command: string, args?: { pending?: boolean }) => {
+		sent.push(args?.pending === true);
+		return new Promise<undefined>((resolve) => (answer = () => resolve(undefined)));
+	});
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke } }, isSecureContext: true });
+	const { holdReloadFence } = await import('../../src/desktop/native.ts');
+
+	const first = holdReloadFence('7');
+	await Promise.resolve();
+	answer();
+	const release = await first;
+	const released = release();
+	const second = holdReloadFence('7');
+	await Promise.resolve();
+	await Promise.resolve();
+	// The acquire waits until the shell has answered the release.
+	expect(sent).toEqual([true, false]);
+	answer();
+	await released;
+	await vi.waitFor(() => expect(sent).toEqual([true, false, true]));
+	answer();
+	await second;
+});
