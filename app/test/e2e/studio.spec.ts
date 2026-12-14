@@ -8248,6 +8248,11 @@ test('an accepted item failure shows the reported charge and saved job without a
 			})
 		)
 		.toBe('failed');
+	// The failure toast names its way on: an explicit button opens the item review.
+	const failureToast = page.locator('.bu-toast-region');
+	await expect(failureToast).toContainText('Trouser fixture could not finish.');
+	await failureToast.getByRole('button', { name: 'Review item', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Item review', exact: true })).toBeVisible();
 	await reloadStudio(page);
 	await page.evaluate(async (id) => {
 		const path = '/src/studio/state.svelte.ts',

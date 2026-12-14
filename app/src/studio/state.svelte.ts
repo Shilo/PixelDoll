@@ -6495,7 +6495,8 @@ async function runGenOnce(
 			tone: 'danger',
 			report: false,
 			duration: 8000,
-			action: () => openGenerationReview(g.draft.spec.id)
+			action: () => openGenerationReview(g.draft.spec.id),
+			actionLabel: message('state.reviewItem')
 		});
 	if (g.phase !== 'review') return;
 	// Review is optional (round 10, changes D7): a clean draft saves itself; warned or failed ones wait with their badge.
