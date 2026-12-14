@@ -79,10 +79,12 @@ test('the feed points every platform at its published update payload and keeps o
 	const feed = feedWith({ schema: 1, platforms: { 'other-platform': other } }, {
 		version: '1.0.1', signatures, repository: 'Shilo/PixelDoll'
 	});
-	const at = (name) => ({
+	const asset = (name) => `https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.1/${name}`;
+	const at = (name, download = name) => ({
 		version: '1.0.1',
 		tag: 'desktop-v1.0.1',
-		url: `https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.1/${name}`,
+		url: asset(name),
+		download: asset(download),
 		signature: `sig:${name}`
 	});
 	assert.deepEqual(feed, {
@@ -90,8 +92,8 @@ test('the feed points every platform at its published update payload and keeps o
 		platforms: {
 			'other-platform': other,
 			'windows-x86_64': at('PixelDoll_1.0.1_x64-setup.exe'),
-			'macos-aarch64': at('PixelDoll_1.0.1_universal.app.tar.gz'),
-			'macos-x86_64': at('PixelDoll_1.0.1_universal.app.tar.gz'),
+			'macos-aarch64': at('PixelDoll_1.0.1_universal.app.tar.gz', 'PixelDoll_1.0.1_universal.dmg'),
+			'macos-x86_64': at('PixelDoll_1.0.1_universal.app.tar.gz', 'PixelDoll_1.0.1_universal.dmg'),
 			'linux-x86_64': at('PixelDoll_1.0.1_amd64.deb')
 		}
 	});

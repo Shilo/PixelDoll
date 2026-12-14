@@ -96,12 +96,14 @@ export function feedWith(existing, { version, signatures, repository: repo }) {
 	}
 	const tag = tagOf(version);
 	const entries = {};
-	for (const { feed, installer } of PLATFORMS) {
+	const asset = (name) => `https://github.com/${repo}/releases/download/${tag}/${name}`;
+	// url is the updater payload; download is the file a person installs, which the site's download button offers.
+	for (const { feed, installer, download } of PLATFORMS) {
 		const name = installer(version);
 		const signature = signatures[name];
 		if (!signature) throw new Error(`No updater signature for ${name}.`);
 		for (const key of feed)
-			entries[key] = { version, tag, url: `https://github.com/${repo}/releases/download/${tag}/${name}`, signature };
+			entries[key] = { version, tag, url: asset(name), download: asset(download(version)), signature };
 	}
 	return { schema: 1, platforms: { ...existing?.platforms, ...entries } };
 }
