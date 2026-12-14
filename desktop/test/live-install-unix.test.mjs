@@ -47,6 +47,21 @@ const packageName = 'pixel-doll';
 const here = dirname(fileURLToPath(import.meta.url));
 
 const exists = (path) => access(path).then(() => true, () => false);
+/** Where WebKit keeps the profile's Cache Storage: the shell's data directory on Linux, the app's WebKit folder on macOS. */
+const webkitData = mac ? join(home, 'Library/WebKit', identifier) : join(library, 'webview');
+/** The URLs WebKit has a cache record for. Records hold their request URL as Latin-1 or UTF-16 text. */
+async function cachedUrls(urls) {
+	const entries = await readdir(webkitData, { recursive: true, withFileTypes: true }).catch(() => []);
+	const found = new Set();
+	for (const entry of entries) {
+		const path = join(entry.parentPath, entry.name);
+		if (!entry.isFile() || !path.includes('CacheStorage')) continue;
+		const bytes = await readFile(path).catch(() => undefined);
+		if (bytes) for (const url of urls)
+			if (!found.has(url) && (bytes.includes(url, 0, 'latin1') || bytes.includes(url, 0, 'utf16le'))) found.add(url);
+	}
+	return [...found];
+}
 const versionOf = (file) => /^PixelDoll_(\d+\.\d+\.\d+)_(?:universal\.dmg|amd64\.deb)$/.exec(basename(file))?.[1];
 const lower = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0;
 const sudo = (...args) => exec('sudo', ['-n', ...args], { maxBuffer: 16 << 20 });
@@ -284,9 +299,25 @@ test('the production package installs, serves MCP from the live site, survives o
 		note('first launch', { mountedMs: Date.now() - started, release });
 		await screenshot('ai-apps-access-on.png');
 		await until('the site to deliver its instructions', () => exists(join(stateDirectory, 'instructions.md')), 60_000);
-		// The service worker caches the files offline use needs after the first load. Nothing outside the page can read
-		// that state, so the offline step below is what proves it; give the worker the time it took on Windows.
-		await delay(60_000);
+		// Offline use needs the optional Desktop files, which the worker fetches after the first load. The test cannot
+		// read the page's caches as the Windows test does, but WebKit stores each cached request's URL in its records on
+		// disk, so wait until every Desktop file is there. The offline step below is still what proves they work.
+		const worker = await (await fetch(new URL('sw.js', SITE), { cache: 'no-store' })).text();
+		const inventory = (name) => JSON.parse(new RegExp(`^const ${name} = (.*);$`, 'm').exec(worker)?.[1] ?? 'null');
+		assert.equal(inventory('RELEASE')?.build, release.build, 'The site deployed during the check. Run it again.');
+		const desktopFiles = inventory('DESKTOP_FILES');
+		assert(Array.isArray(desktopFiles) && desktopFiles.length);
+		const urls = desktopFiles.map(({ path }) => new URL(path, SITE).href);
+		const warm = Date.now();
+		let found = [];
+		try {
+			await until('the Desktop files to be cached for offline use', async () =>
+				(found = await cachedUrls(urls)).length === urls.length, 180_000);
+		} catch (error) {
+			note('first launch', { desktopFiles: urls.length, cached: found.length, missing: urls.filter((url) => !found.includes(url)).slice(0, 10) });
+			throw error;
+		}
+		note('first launch', { desktopFiles: urls.length, cacheWarmMs: Date.now() - warm });
 	});
 
 	await step('AI apps get the site\'s instructions, tools and free calls', async (t) => {
