@@ -14,7 +14,7 @@ export const pathspec = [
 
 /** The last commit before the first published desktop version (1.0.0 is the first counted commit after it). It may move
  *  only while no desktop version is published; after that, never change it. */
-export const BASELINE = 'db1061b476f1bbc1dc90ea225ea3410b7ac89088';
+export const BASELINE = '0d2bdd5e274aa32f8a70d02f1b3b894b7fc0922a';
 
 /** The count of shipped commits since BASELINE as major.minor.patch, patch 0-99 and minor 0-9: 1 -> 1.0.0, 101 -> 1.1.0. */
 export const formatDesktopVersion = (count) => {
