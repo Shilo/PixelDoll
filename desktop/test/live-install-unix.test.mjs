@@ -311,8 +311,9 @@ test('the production package installs, serves MCP from the live site, survives o
 		const warm = Date.now();
 		let found = [];
 		try {
+			// Each check reads the cache records, so pace it to leave the disk to the worker's downloads.
 			await until('the Desktop files to be cached for offline use', async () =>
-				(found = await cachedUrls(urls)).length === urls.length, 180_000);
+				(found = await cachedUrls(urls)).length === urls.length || void await delay(1_000), 180_000);
 		} catch (error) {
 			note('first launch', { desktopFiles: urls.length, cached: found.length, missing: urls.filter((url) => !found.includes(url)).slice(0, 10) });
 			throw error;
