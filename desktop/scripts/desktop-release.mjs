@@ -227,7 +227,8 @@ export function packagesFor(directories, { version, sha }) {
 		const installer = platform.installer(version);
 		if (candidate.version !== version) throw new Error(`The ${platform.name} package is ${candidate.version}, not ${version}.`);
 		if (candidate.sha !== sha) throw new Error(`The ${platform.name} package was built from ${candidate.sha}, not ${sha}.`);
-		if (JSON.stringify(candidate.platforms) !== JSON.stringify(platform.feed) || candidate.installer !== installer)
+		if (JSON.stringify(candidate.platforms) !== JSON.stringify(platform.feed) || candidate.installer !== installer ||
+			candidate.download !== platform.download(version))
 			throw new Error(`${directory} does not hold the ${platform.name} package.`);
 		if (!candidate.signature) throw new Error(`The ${platform.name} package is not signed.`);
 		const files = [...new Set([platform.download(version), installer])];
