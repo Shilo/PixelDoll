@@ -31,6 +31,46 @@ export function browserDesktopPlatforms({
 	return [];
 }
 
+export type DesktopOs = 'windows' | 'mac' | 'linux';
+
+/** The desktop system a browser runs on, from the feed keys browserDesktopPlatforms offers it. */
+export const desktopOs = (platforms: string[]): DesktopOs | undefined =>
+	platforms[0]?.startsWith('windows-')
+		? 'windows'
+		: platforms[0]?.startsWith('macos-')
+			? 'mac'
+			: platforms[0]?.startsWith('linux-')
+				? 'linux'
+				: undefined;
+
+export type DesktopRelease = {
+	version: string;
+	/** The release page, which lists every platform's file and the checksums. */
+	url: string;
+	/** The file a person installs on this platform, when the feed names one. */
+	download?: string;
+};
+
+/** The installer each feed key's system opens; anything else, such as another system's file, is not offered. */
+const installers: Record<string, string> = {
+	'windows-x86_64': '.exe',
+	'macos-aarch64': '.dmg',
+	'macos-x86_64': '.dmg',
+	'linux-x86_64': '.deb'
+};
+const fileName = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** The entry's `download`, the installer a person opens, when it is this release's file on GitHub for the entry's own
+ *  system; otherwise none. */
+function downloadOf(platform: string, entry: Record<string, unknown>, tag: string) {
+	const prefix = `${repository}/releases/download/${tag}/`;
+	const value = entry.download;
+	if (typeof value !== 'string' || !value.startsWith(prefix)) return;
+	const file = value.slice(prefix.length);
+	if (fileName.test(file) && installers[platform] && file.endsWith(installers[platform]))
+		return value;
+}
+
 export async function desktopRelease(platforms: string[], signal?: AbortSignal) {
 	if (!platforms.length) return;
 	const timeout = AbortSignal.timeout(10_000);
@@ -45,7 +85,7 @@ export async function desktopRelease(platforms: string[], signal?: AbortSignal) 
 	const manifest: unknown = await response.json();
 	if (!isObject(manifest) || manifest.schema !== 1 || !isObject(manifest.platforms))
 		throw new Error('Invalid desktop release manifest');
-	let best: { version: string; url: string } | undefined;
+	let best: DesktopRelease | undefined;
 	for (const platform of platforms) {
 		if (!Object.hasOwn(manifest.platforms, platform)) continue;
 		const entry = manifest.platforms[platform];
@@ -59,7 +99,11 @@ export async function desktopRelease(platforms: string[], signal?: AbortSignal) 
 		)
 			throw new Error('Invalid desktop release entry');
 		if (!best || compareVersions(entry.version, best.version) > 0)
-			best = { version: entry.version, url: `${repository}/releases/tag/${entry.tag}` };
+			best = {
+				version: entry.version,
+				url: `${repository}/releases/tag/${entry.tag}`,
+				download: downloadOf(platform, entry, entry.tag)
+			};
 	}
 	return best;
 }

@@ -4559,6 +4559,17 @@
 		"desktop": "Claude Code ve Codex gibi yapay zekâ uygulamaları PixelDoll Desktop’a bağlanır. Yükleyin, ardından oradaki Yapay zekâ uygulamaları ayarlarından kurun.",
 		"library": "Desktop’ın kendi kitaplığı vardır. Karakterlerinizi kitaplık yedeğiyle taşıyın.",
 		"install": "PixelDoll Desktop’ı yükle",
+		"downloadWindows": "Windows için indirin",
+		"downloadMac": "Mac için indirin",
+		"downloadLinux": "Linux için indirin (.deb)",
+		"open": "PixelDoll Desktop’ı açın",
+		"checking": "Masaüstü indirmeleri denetleniyor…",
+		"unavailable": "PixelDoll Desktop bu bilgisayar için henüz yok.",
+		"failed": "PixelDoll masaüstü indirmelerini yükleyemedi.",
+		"otherDownloads": "Diğer indirmeler",
+		"installHelp": "Kurulum yardımı",
+		"desktopOnly": "PixelDoll Desktop Windows, Mac ve Linux bilgisayarlarda çalışır.",
+		"version": "Sürüm {version}",
 		"tab": {
 			"one": "Bu sekme, bu tarayıcıdaki yapay zekâya {count} PixelDoll aracı sunuyor. Çalışırken açık tutun.",
 			"other": "Bu sekme, bu tarayıcıdaki yapay zekâya {count} PixelDoll aracı sunuyor. Çalışırken açık tutun."

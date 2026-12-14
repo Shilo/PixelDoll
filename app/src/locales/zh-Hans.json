@@ -4443,6 +4443,17 @@
 		"desktop": "Claude Code、Codex 等 AI 应用通过 PixelDoll Desktop 连接。安装后，在它的“AI 应用”设置中完成连接。",
 		"library": "Desktop 使用独立的角色库。可以用角色库备份把角色转移过去。",
 		"install": "安装 PixelDoll Desktop",
+		"downloadWindows": "下载 Windows 版",
+		"downloadMac": "下载 Mac 版",
+		"downloadLinux": "下载 Linux 版（.deb）",
+		"open": "打开 PixelDoll Desktop",
+		"checking": "正在检查桌面版下载…",
+		"unavailable": "PixelDoll Desktop 暂不支持这台电脑。",
+		"failed": "PixelDoll 无法加载桌面版下载。",
+		"otherDownloads": "其他下载",
+		"installHelp": "安装帮助",
+		"desktopOnly": "PixelDoll Desktop 可在 Windows、Mac 和 Linux 电脑上运行。",
+		"version": "版本 {version}",
 		"tab": {
 			"other": "此标签页向这个浏览器中的 AI 提供 {count} 个 PixelDoll 工具。工作时请保持打开。"
 		},

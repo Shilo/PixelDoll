@@ -4443,6 +4443,17 @@
 		"desktop": "Claude CodeやCodexなどのAIアプリは、PixelDoll Desktopに接続します。インストールしたら、その「AIアプリ」設定で接続してください。",
 		"library": "Desktopには別のライブラリがあります。キャラクターはライブラリのバックアップで移せます。",
 		"install": "PixelDoll Desktopをインストール",
+		"downloadWindows": "Windows版をダウンロード",
+		"downloadMac": "Mac版をダウンロード",
+		"downloadLinux": "Linux版をダウンロード（.deb）",
+		"open": "PixelDoll Desktopを開く",
+		"checking": "デスクトップ版のダウンロードを確認しています…",
+		"unavailable": "このコンピューター向けのPixelDoll Desktopはまだありません。",
+		"failed": "デスクトップ版のダウンロードを読み込めませんでした。",
+		"otherDownloads": "ほかのダウンロード",
+		"installHelp": "インストールのヘルプ",
+		"desktopOnly": "PixelDoll DesktopはWindows、Mac、Linuxのコンピューターで動作します。",
+		"version": "バージョン {version}",
 		"tab": {
 			"other": "このタブは、このブラウザーのAIに{count}個のPixelDollツールを提供しています。作業中は開いたままにしてください。"
 		},

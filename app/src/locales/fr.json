@@ -4559,6 +4559,17 @@
 		"desktop": "Les applications d’IA comme Claude Code et Codex se connectent à PixelDoll Desktop. Installez-le, puis configurez-les dans ses réglages Applications d’IA.",
 		"library": "Desktop a sa propre bibliothèque. Transférez vos personnages avec une sauvegarde de la bibliothèque.",
 		"install": "Installer PixelDoll Desktop",
+		"downloadWindows": "Télécharger pour Windows",
+		"downloadMac": "Télécharger pour Mac",
+		"downloadLinux": "Télécharger pour Linux (.deb)",
+		"open": "Ouvrir PixelDoll Desktop",
+		"checking": "Recherche des téléchargements pour ordinateur…",
+		"unavailable": "PixelDoll Desktop n’est pas encore disponible pour cet ordinateur.",
+		"failed": "PixelDoll n’a pas pu charger les téléchargements pour ordinateur.",
+		"otherDownloads": "Autres téléchargements",
+		"installHelp": "Aide à l’installation",
+		"desktopOnly": "PixelDoll Desktop fonctionne sur les ordinateurs Windows, Mac et Linux.",
+		"version": "Version {version}",
 		"tab": {
 			"one": "Cet onglet propose {count} outil PixelDoll à l’IA de ce navigateur. Gardez-le ouvert pendant que vous travaillez.",
 			"other": "Cet onglet propose {count} outils PixelDoll à l’IA de ce navigateur. Gardez-le ouvert pendant que vous travaillez."

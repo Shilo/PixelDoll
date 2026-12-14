@@ -4443,6 +4443,17 @@
 		"desktop": "Aplikasi AI seperti Claude Code dan Codex terhubung ke PixelDoll Desktop. Instal aplikasinya, lalu atur di pengaturan Aplikasi AI di sana.",
 		"library": "Desktop punya pustaka sendiri. Pindahkan karakter ke sana dengan cadangan pustaka.",
 		"install": "Instal PixelDoll Desktop",
+		"downloadWindows": "Unduh untuk Windows",
+		"downloadMac": "Unduh untuk Mac",
+		"downloadLinux": "Unduh untuk Linux (.deb)",
+		"open": "Buka PixelDoll Desktop",
+		"checking": "Memeriksa unduhan desktop…",
+		"unavailable": "PixelDoll Desktop belum tersedia untuk komputer ini.",
+		"failed": "PixelDoll tidak dapat memuat unduhan desktop.",
+		"otherDownloads": "Unduhan lainnya",
+		"installHelp": "Bantuan instalasi",
+		"desktopOnly": "PixelDoll Desktop berjalan di komputer Windows, Mac, dan Linux.",
+		"version": "Versi {version}",
 		"tab": {
 			"other": "Tab ini menyediakan {count} alat PixelDoll untuk AI di browser ini. Biarkan tetap terbuka selama Anda bekerja."
 		},

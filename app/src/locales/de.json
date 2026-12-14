@@ -4559,6 +4559,17 @@
 		"desktop": "KI-Apps wie Claude Code und Codex verbinden sich mit PixelDoll Desktop. Installiere die App und richte sie dann in ihren Einstellungen unter KI-Apps ein.",
 		"library": "Desktop hat eine eigene Bibliothek. Übertrage Charaktere mit einer Bibliothekssicherung.",
 		"install": "PixelDoll Desktop installieren",
+		"downloadWindows": "Für Windows herunterladen",
+		"downloadMac": "Für Mac herunterladen",
+		"downloadLinux": "Für Linux herunterladen (.deb)",
+		"open": "PixelDoll Desktop öffnen",
+		"checking": "Desktop-Downloads werden geprüft …",
+		"unavailable": "PixelDoll Desktop ist für diesen Computer noch nicht verfügbar.",
+		"failed": "PixelDoll konnte die Desktop-Downloads nicht laden.",
+		"otherDownloads": "Weitere Downloads",
+		"installHelp": "Installationshilfe",
+		"desktopOnly": "PixelDoll Desktop läuft auf Windows-, Mac- und Linux-Computern.",
+		"version": "Version {version}",
 		"tab": {
 			"one": "Dieser Tab stellt der KI in diesem Browser {count} PixelDoll-Tool bereit. Lass ihn beim Arbeiten geöffnet.",
 			"other": "Dieser Tab stellt der KI in diesem Browser {count} PixelDoll-Tools bereit. Lass ihn beim Arbeiten geöffnet."

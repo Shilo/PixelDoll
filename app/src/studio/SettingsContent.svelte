@@ -557,7 +557,8 @@
 		const row = entry && panel.querySelector<HTMLElement>(`[data-setting="${entry}"]`);
 		const target =
 			(row &&
-				(row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
+				(row.querySelector<HTMLElement>('[data-reveal-focus]') ||
+					row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
 					row.querySelector<HTMLElement>(
 						'button:not(:disabled), select:not(:disabled), input:not(:disabled)'
 					) ||

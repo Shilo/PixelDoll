@@ -4443,6 +4443,17 @@
 		"desktop": "Claude Code, Codex 같은 AI 앱은 PixelDoll Desktop에 연결해요. 설치한 다음 그 앱의 AI 앱 설정에서 연결하세요.",
 		"library": "Desktop은 별도의 라이브러리를 사용해요. 라이브러리 백업으로 캐릭터를 옮길 수 있어요.",
 		"install": "PixelDoll Desktop 설치",
+		"downloadWindows": "Windows용 다운로드",
+		"downloadMac": "Mac용 다운로드",
+		"downloadLinux": "Linux용 다운로드(.deb)",
+		"open": "PixelDoll Desktop 열기",
+		"checking": "데스크톱 다운로드를 확인하는 중…",
+		"unavailable": "이 컴퓨터용 PixelDoll Desktop은 아직 없어요.",
+		"failed": "데스크톱 다운로드를 불러오지 못했어요.",
+		"otherDownloads": "다른 다운로드",
+		"installHelp": "설치 도움말",
+		"desktopOnly": "PixelDoll Desktop은 Windows, Mac, Linux 컴퓨터에서 실행돼요.",
+		"version": "버전 {version}",
 		"tab": {
 			"other": "이 탭은 이 브라우저의 AI에 PixelDoll 도구 {count}개를 제공해요. 작업하는 동안 열어 두세요."
 		},
