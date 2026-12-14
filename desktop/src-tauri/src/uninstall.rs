@@ -226,13 +226,17 @@ pub fn finish(app: &AppHandle) {
         failures.push(format!("remove PixelDoll from AI apps: {error}"));
     }
     if delete_data {
-        for directory in app_data(app) {
-            match std::fs::remove_dir_all(&directory) {
+        let directories = app_data(app);
+        for directory in &directories {
+            match std::fs::remove_dir_all(directory) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                     failures.push(format!("delete {}: {error}", directory.display()))
                 }
                 _ => {}
             }
+        }
+        if let Err(error) = delete_after_exit(&directories) {
+            failures.push(format!("delete app data again after exit: {error}"));
         }
     }
     #[cfg(target_os = "macos")]
@@ -269,6 +273,28 @@ fn app_data(app: &AppHandle) -> Vec<PathBuf> {
     directories.sort();
     directories.dedup();
     directories
+}
+
+/// WebKit's helper processes outlive this exit by a moment and can write the profile again, which recreated
+/// ~/Library/WebKit/<identifier> on a Mac. A detached shell deletes the folders once more after PixelDoll is gone,
+/// as the Windows uninstaller only runs after the app has exited.
+fn delete_after_exit(directories: &[PathBuf]) -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(r#"pid=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; sleep 2; rm -rf -- "$@""#)
+        .arg("sh")
+        .arg(std::process::id().to_string())
+        .args(directories)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        // Its own process group, so a signal to PixelDoll's group as it exits does not stop it.
+        .process_group(0)
+        .spawn()
+        .map(drop)
 }
 
 #[cfg(target_os = "macos")]

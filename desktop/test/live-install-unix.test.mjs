@@ -479,7 +479,14 @@ test('the production package installs, serves MCP from the live site, survives o
 		const trashed = async () => (await readdir(join(home, '.Trash'))).filter((name) => name.startsWith('PixelDoll')).length;
 		const trashedBefore = mac ? await trashed() : 0;
 		await uninstall({ deleteData: true });
-		for (const path of appData) assert.equal(await exists(path), false, `${path} is left after Delete.`);
+		// PixelDoll deletes app data as it exits and once more when its WebKit helpers are gone (uninstall.rs).
+		for (const path of appData) {
+			try {
+				await until(`Delete to remove ${path}`, async () => !(await exists(path)), 30_000);
+			} catch {
+				assert.fail(`${path} is left after Delete.`);
+			}
+		}
 		if (mac) assert.equal(await trashed(), trashedBefore + 1, 'The app is not in the Trash.');
 		note('uninstall', { stateLeft: await readdir(stateDirectory).catch(() => []) });
 	});
