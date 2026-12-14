@@ -70,6 +70,7 @@ function build(version, publicKey, rehearsal = false) {
 		});
 	} else copyFileSync(join(directory, files[0]), updatePath);
 	const assets = [installer];
+	let download = installer;
 	if (mac && !rehearsal) {
 		const dmgDirectory = join(bundle, 'dmg');
 		const dmg = readdirSync(dmgDirectory).find((file) => file.endsWith('.dmg'));
@@ -77,8 +78,9 @@ function build(version, publicKey, rehearsal = false) {
 		const name = `PixelDoll_${version}_universal.dmg`;
 		copyFileSync(join(dmgDirectory, dmg), join(output, name));
 		assets.push(name);
+		download = name;
 	}
-	return { installer, assets };
+	return { installer, assets, download };
 }
 
 /** Signs the installer and checks the signature names the key the shell trusts. */
@@ -129,18 +131,18 @@ if (mode === 'rehearsal') {
 	mkdirSync(output, { recursive: true });
 	const version = desktopVersion();
 	const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: desktop, encoding: 'utf8' }).trim();
-	const { installer, assets } = build(version, committedKey());
+	const { installer, assets, download } = build(version, committedKey());
 	writeFileSync(join(output, 'SHA256SUMS'), sums(assets));
 	writeFileSync(join(output, CANDIDATE), JSON.stringify({
-		schema: 1, platform, platforms, version, sha, installer, assets,
+		schema: 1, platform, platforms, version, sha, installer, download, assets,
 		sha256: Object.fromEntries(assets.map((asset) => [asset, sha256(join(output, asset))]))
 	}, null, '\t') + '\n');
 	console.log(`Packaged PixelDoll Desktop ${version} (${platform}) from ${sha}`);
 } else {
 	// sign: the directory holds what `package` wrote, downloaded as an artifact. Trust nothing in it but the bytes.
 	const candidate = JSON.parse(readFileSync(join(output, CANDIDATE), 'utf8'));
-	const { version, installer, assets } = candidate;
-	if (candidate.schema !== 1 || !stableVersion.test(version) || !Array.isArray(assets) || assets[0] !== installer)
+	const { version, installer, download, assets } = candidate;
+	if (candidate.schema !== 1 || !stableVersion.test(version) || !Array.isArray(assets) || assets[0] !== installer || !assets.includes(download))
 		throw new Error('The packaged candidate is not a desktop release.');
 	const expected = process.env.PIXELDOLL_EXPECTED_SHA256;
 	const listed = readFileSync(join(output, 'SHA256SUMS'), 'utf8');
@@ -149,9 +151,9 @@ if (mode === 'rehearsal') {
 		if (digest !== candidate.sha256[asset] || !listed.includes(`${digest}  ${asset}\n`))
 			throw new Error(`${asset} does not match the packaged digest.`);
 	}
-	// The qualified bytes: the release job passes the digest the qualification run tested.
-	if (!expected || expected !== candidate.sha256[installer])
-		throw new Error('The installer is not the one that qualified.');
+	// The qualified bytes: the release job passes the digest of the file the qualification run installed.
+	if (!expected || expected !== candidate.sha256[download])
+		throw new Error('The package is not the one that qualified.');
 	const publicKey = committedKey();
 	const signature = sign(installer, version, publicKey, process.env.TAURI_SIGNING_PRIVATE_KEY,
 		process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? '');
