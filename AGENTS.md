@@ -42,6 +42,7 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 ## Code
 
 - Paper-doll runtime, application facades and all engine exports: read `docs/architecture/javascript-runtime.md` before editing; follow its cross-engine behavior contract, canonical-source synchronization and native parity-check workflow.
+- Problem reports (Report button, issue form, `get_problem_report`) are public: read `docs/architecture/problem-reports.md` before changing what they contain.
 - PixelLab plan policy (tier limits, tool access): edit `PLAN_JOB_LIMITS` in app/src/lib/pixellab/plans.ts; sources in docs/pixellab-plans.md
 - Studio UI: app/src/studio/
 - Localize new or changed user-facing text via [app/src/locales/](app/src/locales/); don’t hardcode it. Translate with the `whisper-translate` skill in app/node_modules/whisper-i18n/skills/.

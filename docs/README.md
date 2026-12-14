@@ -17,6 +17,8 @@ For PixelDoll Desktop, see [installation and first use](user-guide.md#use-pixeld
 
 The [export style guide](architecture/export-style-guide.md) defines the character package layout, optional files and native entry points shared by ZIPs and linked project folders.
 
+[Problem reports](architecture/problem-reports.md) explains the public Report preview: its privacy contract, opt-in private details, link limits, MCP parity and tests.
+
 [Joint follow](architecture/joint-follow.md) explains how items without frames for a move follow their slot's joint in Play mode and every export.
 
 To diagnose and fix what a user reported (a Library backup with or without debugging details, a problem report, pasted errors), hand it to an agent with the [debug-user-report skill](../.agents/skills/debug-user-report/SKILL.md); see [how to use it](handoff/debug-user-report-skill.md#using-the-skill).
