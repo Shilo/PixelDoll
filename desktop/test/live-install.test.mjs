@@ -793,6 +793,18 @@ public static class PixelDollWin32 {
 					await new Promise((resolve) => setTimeout(resolve, 250));
 					continue;
 				}
+				// Setup moves the old companion aside before it writes the new one, so a start can also find no file
+				// (ENOENT). Node reports that as an error event, never an exit: refuse it and try again, like EBUSY above.
+				const started = await new Promise((resolve) => {
+					child.once('spawn', () => resolve());
+					child.once('error', resolve);
+				});
+				if (started) {
+					app.refused++;
+					app.lastRefusal = started.code;
+					await new Promise((resolve) => setTimeout(resolve, 250));
+					continue;
+				}
 				app.child = child;
 				let stderr = '';
 				child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
