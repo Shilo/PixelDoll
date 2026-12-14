@@ -115,6 +115,12 @@ fn main() {
             {
                 #[cfg(any(target_os = "linux", target_os = "macos"))]
                 uninstall::ask(app);
+            } else if args.iter().skip(1).any(|arg| oauth_link::is_link(arg)) {
+                // The deep-link plugin hands the link to oauth_link::receive, which shows Studio unless a sign-in
+                // should finish quietly; reopening here too would show it anyway and start a second navigation.
+                if args.iter().skip(1).any(|arg| oauth_link::shows_studio(arg)) {
+                    show_on_duplicate.store(true, Ordering::Relaxed);
+                }
             } else if !args.iter().skip(1).any(|arg| arg == HIDDEN_ARG) {
                 show_on_duplicate.store(true, Ordering::Relaxed);
                 reopen(app);
