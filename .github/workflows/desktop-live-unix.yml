@@ -40,7 +40,7 @@ jobs:
     name: Package the universal Mac app
     if: github.repository == 'Shilo/PixelDoll' && inputs.macos-artifact == ''
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:
@@ -116,7 +116,7 @@ jobs:
     # Every run, a release's included, so the update step is never skipped.
     if: github.repository == 'Shilo/PixelDoll'
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:

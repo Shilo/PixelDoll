@@ -96,7 +96,7 @@ jobs:
     needs: decide
     if: needs.decide.outputs.action == 'build'
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 75
     outputs:
       sha256: ${{ steps.digest.outputs.sha256 }}
       payload: ${{ steps.digest.outputs.payload }}

@@ -24,7 +24,7 @@ jobs:
   macos-build:
     if: github.repository == 'Shilo/PixelDoll'
     runs-on: macos-15-intel
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:
@@ -178,6 +178,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb dbus-x11 policykit-1
           sudo systemctl start polkit
+          # A slow mirror once took six minutes to fetch WebKit: fetch the old package's dependencies here, so the
+          # test's own install of it finds them cached and its time limit measures only the update.
+          sudo apt-get install -y --download-only --no-install-recommends "$PWD/desktop/target/updater/PixelDoll_0.0.91_amd64.deb"
       # As a desktop's password prompt would: answered for the update helper's own action, or refused.
       - name: Answer the update helper's polkit action for the runner user
         if: matrix.handoff != 'no-pkexec'
