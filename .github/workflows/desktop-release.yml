@@ -60,6 +60,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       sha256: ${{ steps.digest.outputs.sha256 }}
+      payload: ${{ steps.digest.outputs.payload }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,7 +83,7 @@ jobs:
         shell: bash
         # The digest of the file a person downloads, which the live check installs.
         run: |
-          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.download])" >> "$GITHUB_OUTPUT"
+          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.download]+'\\npayload='+c.sha256[c.installer])" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-package-windows
@@ -98,6 +99,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       sha256: ${{ steps.digest.outputs.sha256 }}
+      payload: ${{ steps.digest.outputs.payload }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -121,7 +123,7 @@ jobs:
         shell: bash
         # The digest of the file a person downloads, which the live check installs.
         run: |
-          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.download])" >> "$GITHUB_OUTPUT"
+          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.download]+'\\npayload='+c.sha256[c.installer])" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-package-macos
@@ -138,6 +140,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       sha256: ${{ steps.digest.outputs.sha256 }}
+      payload: ${{ steps.digest.outputs.payload }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -165,7 +168,7 @@ jobs:
         shell: bash
         # The digest of the file a person downloads, which the live check installs.
         run: |
-          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.download])" >> "$GITHUB_OUTPUT"
+          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.download]+'\\npayload='+c.sha256[c.installer])" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-package-linux
@@ -220,9 +223,10 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       PIXELDOLL_DESKTOP_RELEASE_VERSION: ${{ needs.decide.outputs.version }}
       PIXELDOLL_DESKTOP_RELEASE_SHA: ${{ needs.decide.outputs.sha }}
-      PIXELDOLL_QUALIFIED_SHA256: >-
+      PIXELDOLL_PACKAGED_SHA256: >-
         {"PixelDoll_${{ needs.decide.outputs.version }}_x64-setup.exe":"${{ needs.package-windows.outputs.sha256 }}",
         "PixelDoll_${{ needs.decide.outputs.version }}_universal.dmg":"${{ needs.package-macos.outputs.sha256 }}",
+        "PixelDoll_${{ needs.decide.outputs.version }}_universal.app.tar.gz":"${{ needs.package-macos.outputs.payload }}",
         "PixelDoll_${{ needs.decide.outputs.version }}_amd64.deb":"${{ needs.package-linux.outputs.sha256 }}"}
     steps:
       - uses: actions/checkout@v7
@@ -252,6 +256,7 @@ jobs:
         env:
           PIXELDOLL_UPDATER_OUTPUT: ${{ runner.temp }}/desktop-package-windows
           PIXELDOLL_EXPECTED_SHA256: ${{ needs.package-windows.outputs.sha256 }}
+          PIXELDOLL_EXPECTED_PAYLOAD_SHA256: ${{ needs.package-windows.outputs.payload }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Sign the qualified macos package
@@ -259,6 +264,7 @@ jobs:
         env:
           PIXELDOLL_UPDATER_OUTPUT: ${{ runner.temp }}/desktop-package-macos
           PIXELDOLL_EXPECTED_SHA256: ${{ needs.package-macos.outputs.sha256 }}
+          PIXELDOLL_EXPECTED_PAYLOAD_SHA256: ${{ needs.package-macos.outputs.payload }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Sign the qualified linux package
@@ -266,6 +272,7 @@ jobs:
         env:
           PIXELDOLL_UPDATER_OUTPUT: ${{ runner.temp }}/desktop-package-linux
           PIXELDOLL_EXPECTED_SHA256: ${{ needs.package-linux.outputs.sha256 }}
+          PIXELDOLL_EXPECTED_PAYLOAD_SHA256: ${{ needs.package-linux.outputs.payload }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Draft the release

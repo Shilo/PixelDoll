@@ -151,8 +151,9 @@ if (mode === 'rehearsal') {
 		if (digest !== candidate.sha256[asset] || !listed.includes(`${digest}  ${asset}\n`))
 			throw new Error(`${asset} does not match the packaged digest.`);
 	}
-	// The qualified bytes: the release job passes the digest of the file the qualification run installed.
-	if (!expected || expected !== candidate.sha256[download])
+	// The qualified bytes: the release job passes the digests its package job reported for the file the qualification
+	// run installed and for the update payload.
+	if (!expected || expected !== candidate.sha256[download] || process.env.PIXELDOLL_EXPECTED_PAYLOAD_SHA256 !== candidate.sha256[installer])
 		throw new Error('The package is not the one that qualified.');
 	const publicKey = committedKey();
 	const signature = sign(installer, version, publicKey, process.env.TAURI_SIGNING_PRIVATE_KEY,

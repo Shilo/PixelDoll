@@ -96,6 +96,8 @@ test('the feed points every platform at its published update payload and keeps o
 		}
 	});
 	assert.throws(() => feedWith(undefined, { version: '1.0.1', signatures: {}, repository: 'r' }), /No updater signature/);
+	assert.throws(() => feedWith(feed, { version: '1.0.0', signatures, repository: 'r' }), /roll it back/, 'An older rerun never lowers it.');
+	assert.deepEqual(feedWith(feed, { version: '1.0.1', signatures, repository: 'Shilo/PixelDoll' }), feed, 'A rerun of the same release changes nothing.');
 	assert.throws(() => feedWith({ schema: 2 }, { version: '1.0.0', signatures }), /schema/);
 });
 

@@ -44,6 +44,8 @@ export const FEED_KEYS = PLATFORMS.flatMap(({ feed }) => feed);
 export const FEED = 'releases/desktop.json';
 export const LIVE_FEED = 'https://pixeldoll.app/releases/desktop.json';
 export const tagOf = (version) => `desktop-v${version}`;
+/** Every file a release ships but its signatures and checksums. */
+export const shipped = (version) => [...new Set(PLATFORMS.flatMap(({ installer, download }) => [download(version), installer(version)]))];
 /** The files a person downloads, one per platform. */
 export const downloadsOf = (version) => [...new Set(PLATFORMS.map(({ download }) => download(version)))];
 /** The assets a complete desktop release holds: every platform's download, update payload and its updater signature,
@@ -86,6 +88,12 @@ export function decide({ version, feedVersion, liveVersion, release }) {
  *  updater signature. Unknown entries are kept. */
 export function feedWith(existing, { version, signatures, repository: repo }) {
 	if (existing && existing.schema !== 1) throw new Error('Unexpected desktop feed schema.');
+	// A rerun of an older release must never take the feed back.
+	for (const key of FEED_KEYS) {
+		const offered = existing?.platforms?.[key]?.version;
+		if (offered && compareVersions(offered, version) > 0)
+			throw new Error(`The feed already offers ${offered} for ${key}; ${version} would roll it back.`);
+	}
 	const tag = tagOf(version);
 	const entries = {};
 	for (const { feed, installer } of PLATFORMS) {
@@ -104,8 +112,8 @@ export function releaseBody(version) {
 		`PixelDoll Desktop ${version} connects AI apps to your PixelDoll library through MCP. Download the file for your computer:`,
 		'',
 		`- **Windows** (x64): \`${windows}\`. The installer is unsigned. If SmartScreen shows **Windows protected your PC**, choose **More info**, then **Run anyway** if available.`,
-		`- **macOS** 14 or later (Apple silicon and Intel): \`${mac}\`. Open it and drag PixelDoll to Applications. The app is not notarized: the first time, macOS says it cannot check PixelDoll. Choose **Done**, then open **System Settings > Privacy & Security** and choose **Open Anyway**.`,
-		`- **Linux** (x64, Ubuntu 22.04 or later and other Debian-based systems): \`${linux}\`. Install it with \`sudo apt install ./${linux}\`.`,
+		`- **macOS** 14 or later (Apple silicon and Intel): \`${mac}\`. Open it and drag PixelDoll to Applications. The app is not notarized: the first time you open it, macOS says it cannot check PixelDoll. Choose **Done**, then open **System Settings > Privacy & Security**, choose **Open Anyway** and confirm. A Mac managed by an organization may not offer **Open Anyway**.`,
+		`- **Linux** (x64, tested on Ubuntu 22.04 and 24.04; other Debian-based systems need WebKitGTK 4.1): \`${linux}\`. Install it with \`sudo apt install ./${linux}\`.`,
 		'',
 		'Check the file against `SHA256SUMS` from this release before opening it:',
 		'',
@@ -113,7 +121,7 @@ export function releaseBody(version) {
 		`- macOS: \`shasum -a 256 ${mac}\``,
 		'- Linux: `sha256sum --ignore-missing -c SHA256SUMS`',
 		'',
-		'Installed copies update themselves. Quit PixelDoll from the tray or menu bar, or choose **Restart to update**, to apply a downloaded update. On Linux, installing an update asks for an administrator password.',
+		'Installed copies update themselves. Quit PixelDoll from the tray or menu bar, or choose **Restart to update**, to apply a downloaded update. On Linux, installing an update asks for an administrator password; without a password prompt, PixelDoll offers the new package to install with apt.',
 		'',
 		'[Install guide](https://github.com/Shilo/PixelDoll/blob/main/docs/user-guide.md#install-pixeldoll-desktop)'
 	].join('\n');
@@ -297,10 +305,15 @@ async function main(command, directories) {
 	}
 	if (command === 'publish') {
 		if (!release.draft) throw new Error(`${tag} is already published.`);
-		// The files the live checks installed, by name and digest.
-		const qualified = JSON.parse(process.env.PIXELDOLL_QUALIFIED_SHA256 ?? '{}');
-		for (const name of downloadsOf(version))
-			if (!qualified[name] || qualified[name] !== sums.get(name)) throw new Error(`${name} is not the qualified file.`);
+		// Each download and update payload, by name and the digest its package job reported.
+		const packaged = JSON.parse(process.env.PIXELDOLL_PACKAGED_SHA256 ?? '{}');
+		for (const name of shipped(version))
+			if (!packaged[name] || packaged[name] !== sums.get(name)) throw new Error(`${name} is not the packaged file.`);
+		// Publishing makes the tag at target_commitish only when none exists; one made elsewhere since the draft would be
+		// reused silently.
+		const before = await github.request(`/git/ref/tags/${tag}`);
+		if (before && before.object?.sha !== release.target_commitish)
+			throw new Error(`The ${tag} tag points at ${before.object?.sha}, not the packaged ${release.target_commitish}.`);
 		await github.request(`/releases/${release.id}`, { method: 'PATCH', body: { draft: false, make_latest: 'false' } });
 		const ref = await github.request(`/git/ref/tags/${tag}`);
 		if (ref?.object?.sha !== release.target_commitish)
@@ -310,11 +323,15 @@ async function main(command, directories) {
 	}
 	if (command === 'feed') {
 		if (release.draft) throw new Error(`${tag} is still a draft.`);
+		const ref = await github.request(`/git/ref/tags/${tag}`);
+		if (ref?.object?.sha !== release.target_commitish)
+			throw new Error(`${tag} points at ${ref?.object?.sha ?? 'nothing'}, not the packaged ${release.target_commitish}.`);
 		for (let attempt = 1; ; attempt++) {
 			// Merge into the newest feed, so a concurrent change to another entry is kept.
 			git('fetch', 'origin', 'refs/heads/main:refs/remotes/origin/main');
 			git('reset', '--hard', 'origin/main');
-			const feed = feedWith(readFeed(), { version, signatures, repository: github.repo });
+			const current = readFeed();
+			const feed = feedWith(current, { version, signatures, repository: github.repo });
 			writeFileSync(join(repository, FEED), JSON.stringify(feed, null, '\t') + '\n');
 			git('add', '--', FEED);
 			if (!git('status', '--porcelain', '--', FEED)) break; // A rerun after the commit landed.
