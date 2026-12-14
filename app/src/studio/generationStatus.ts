@@ -85,8 +85,8 @@ export function generationProblemKind(
 	return outcome ? recordProblemKind(outcome.record) : problemKind(error);
 }
 
-/** Whether re-buying these stopped calls is the way on that leads: never when one of them may already have charged, was
- *  declined or was refused for the account (paidRetryLeads). */
+/** Whether re-buying these stopped calls is the way on that leads: never when one of them may already have charged or
+ *  was refused for the account (paidRetryLeads). */
 export function rerollLeads(
 	recIds: readonly (string | undefined)[],
 	calls: readonly number[],

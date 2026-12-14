@@ -149,28 +149,21 @@ test('a stopped item call is summarized by its request record, so a credit refus
 });
 
 test('a paid try again leads only where it can help', () => {
-	for (const kind of ['stopped', 'busy', 'empty', 'offline'] as const)
+	// Flipped on purpose (issue 25): in a live test a refused item passed unchanged on its next seed.
+	for (const kind of ['stopped', 'busy', 'empty', 'offline', 'declined'] as const)
 		expect(paidRetryLeads(kind)).toBe(true);
 	// Flipped on purpose (round 3): a credit or token refusal is fixed on the account first, so the paid retry follows it.
 	// Flipped on purpose (soft gates): missing joints may have a free Keep, and a joint check answers the same frames alike.
-	for (const kind of [
-		'unexpected',
-		'method',
-		'declined',
-		'uncertain',
-		'credits',
-		'key',
-		'joints'
-	] as const)
+	for (const kind of ['unexpected', 'method', 'uncertain', 'credits', 'key', 'joints'] as const)
 		expect(paidRetryLeads(kind)).toBe(false);
 });
 
-test('re-rolling stopped calls never leads when one may have charged, was declined or was refused', () => {
+test('re-rolling stopped calls never leads when one may have charged or was refused for the account', () => {
 	const two = ['0', '1'];
 	expect(rerollLeads(two, [0, 1], [record('failed'), record('failed', { id: '1' })])).toBe(true);
 	expect(rerollLeads(two, [0, 1], [record('failed'), record('lost', { id: '1' })])).toBe(false);
 	expect(
 		rerollLeads(two, [0], [record('failed', { jobs: [{ policy: true }] as JobRec['jobs'] })])
-	).toBe(false);
+	).toBe(true);
 	expect(rerollLeads(two, [0], [record('canceled', { errorKind: 'credits' })])).toBe(false);
 });

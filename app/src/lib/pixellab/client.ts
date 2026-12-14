@@ -113,10 +113,23 @@ export function retryAfter(value: string | null, now = Date.now()): number | und
 	return Number.isFinite(delay) && delay >= 0 ? delay : undefined;
 }
 
-// Content-policy refusal: code 5000 at top level or in a job's last_response. Never retried.
+type FailureBody = {
+	code?: unknown;
+	detail?: unknown;
+	error?: unknown;
+	last_response?: { code?: unknown; detail?: unknown; error?: unknown };
+} | null;
+/** PixelLab's own words for a refusal. Code 5000 alone is not one: logged live jobs carried it for "heavy load, try again"
+ *  and "[502] Inference stream ended" failures as well as for "against policy" and "blocked by content policy". */
+export const POLICY_TEXT = /\bpolic(?:y|ies)\b|\b(?:safety|content) filter\b|\bmoderation\b/i;
+// Content-policy refusal: code 5000 at top level or in a job's last_response, with PixelLab's text naming the policy.
 export function isPolicy(body: unknown): boolean {
-	const b = body as { code?: unknown; last_response?: { code?: unknown } } | null;
-	return !!b && typeof b === 'object' && (b.code === 5000 || b.last_response?.code === 5000);
+	const b = body as FailureBody;
+	if (!b || typeof b !== 'object' || (b.code !== 5000 && b.last_response?.code !== 5000))
+		return false;
+	return [b.detail, b.error, b.last_response?.detail, b.last_response?.error].some(
+		(text) => typeof text === 'string' && POLICY_TEXT.test(text)
+	);
 }
 
 export function jobErrorCode(body: unknown): number | undefined {
@@ -133,12 +146,9 @@ export function jobFailureText(body: unknown): string {
 }
 
 export function errorText(body: unknown): string {
-	const b = body as {
-		detail?: unknown;
-		error?: unknown;
-		last_response?: { error?: unknown };
-	} | null;
-	const d = b?.detail ?? b?.error ?? b?.last_response?.error ?? body;
+	const b = body as FailureBody;
+	// A failed job may pair a generic error ("Generation failed") with the reason in its detail.
+	const d = b?.detail ?? b?.error ?? b?.last_response?.detail ?? b?.last_response?.error ?? body;
 	return (typeof d === 'string' ? d : (JSON.stringify(d) ?? '')).slice(0, 400);
 }
 
@@ -223,8 +233,8 @@ export function selfTest() {
 		'classify retry'
 	);
 	console.assert(
-		classify(422, { last_response: { code: 5000 } }) === 'policy' &&
-			classify(200, { code: 5000 }) === 'policy',
+		classify(422, { last_response: { code: 5000, detail: 'against policy' } }) === 'policy' &&
+			classify(200, { code: 5000, error: 'blocked by content policy' }) === 'policy',
 		'classify policy'
 	);
 	console.assert(

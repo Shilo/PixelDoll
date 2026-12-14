@@ -65,7 +65,7 @@
 	const spentUnknown = $derived(unknownCostsOf(g.draft, $queue.jobs));
 	const outcome = $derived(generationCallOutcome(g, $queue.jobs));
 	const providerFailed = $derived(outcome?.record.jobs.some((job) => job.failedAtProvider));
-	const policy = $derived(outcome?.record.jobs.some((job) => job.policy || job.errorCode === 5000));
+	const policy = $derived(outcome?.record.jobs.some((job) => job.policy));
 	const error = $derived(
 		displayNestedMessage(generationErrorMessage(g, $queue.jobs, outcomeFormatters) ?? '')
 	);
@@ -76,7 +76,7 @@
 					message('generation.outcome.noFrames'))
 	);
 	const kind = $derived(policy ? 'declined' : generationProblemKind(g, $queue.jobs, failure));
-	// A bug, a choice to change first, a repeat decline or a possible charge: the paid retry is offered, never promoted.
+	// A bug, a choice to change first or a possible charge: the paid retry is offered, never promoted.
 	const retryLeads = $derived(paidRetryLeads(kind));
 	const unsettledCost = $derived(
 		draftQueueIds(g.draft).some((id) => !$queue.jobs.some((job) => job.id === id && !live(job)))

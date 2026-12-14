@@ -8210,7 +8210,11 @@ test('an accepted item failure shows the reported charge and saved job without a
 					id: 'offline-dress-failure',
 					status: 'failed',
 					usage: { type: 'usd', usd: 0 },
-					last_response: { code: 3006, error: 'Generation failed' }
+					// Code 5000 also marks load failures: only PixelLab's policy wording is a refusal (issue 25).
+					last_response: {
+						code: 5000,
+						error: 'Generation failed due to heavy load. Please try again in a moment.'
+					}
 				}
 			});
 		return route.abort();
@@ -8252,6 +8256,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 	}, id);
 	const review = page.locator('.gen');
 	await expect(review).toContainText('PixelLab accepted the request but could not finish it.');
+	await expect(review).not.toContainText('safety filter');
 	await expect(review).toContainText('PixelLab reported no charge for this attempt.');
 	await expect(review).toContainText('Generate again starts a new paid attempt.');
 	await page
@@ -8263,7 +8268,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 	await savedCall.locator(':scope > summary').click();
 	await expect(
 		savedCall.getByText(
-			'Job offline-dress-failure failed: Generation failed (PixelLab code 3006)',
+			'Job offline-dress-failure failed: Generation failed due to heavy load. Please try again in a moment. (PixelLab code 5000)',
 			{
 				exact: true
 			}

@@ -60,7 +60,7 @@
 	import { PreflightWarning, errorText, message } from '../lib/message.ts';
 	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
-	const policyDecline = /\b5000\b|policy/i;
+	import { POLICY_TEXT } from '../lib/pixellab/client.ts';
 	const opening = createPresentation.id
 		? newCharacterDraft()
 		: characterDraftWithDefaults(openingCreationSettings('characters'));
@@ -406,7 +406,7 @@
 			{/if}
 			{#if creating.error}
 				<ProblemNotice
-					error={policyDecline.test(errorText(creating.error))
+					error={POLICY_TEXT.test(errorText(creating.error))
 						? message('create.sheet.declined')
 						: creating.error}
 					report={{ area: 'New character', error: creating.error }}

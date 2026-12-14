@@ -1,5 +1,6 @@
 import { errorText, type Message } from '../../lib/message.ts';
 import { PaidStepError } from '../../lib/pixellab/paid-results.ts';
+import { POLICY_TEXT } from '../../lib/pixellab/client.ts';
 import { englishMessage } from '../../lib/report/english.ts';
 
 const isMessage = (value: unknown): value is Message =>
@@ -54,8 +55,8 @@ function reasonOf(error: unknown, text: string): string {
 		return 'credits: PixelLab needs more credits. Ask the user to check their balance.';
 	if (/\b(?:unauthorized|invalid (?:api key|token)|authentication|401)\b/i.test(text))
 		return 'connection: Ask the user to reconnect PixelLab in the Studio.';
-	if (/\b(?:content policy|policy violation|moderation|safety filter)\b/i.test(text))
-		return 'policy: PixelLab rejected the content. Review the prompt and inputs.';
+	if (POLICY_TEXT.test(text))
+		return 'policy: PixelLab refused it on policy; the same request can pass on another try. Only with the user’s OK, try the same work again first (a refusal reports no charge in get_activity); if it keeps refusing, change the description.';
 	const local = localClass(error, text);
 	if (local) return local;
 	if (/\b(?:no usable frames|quality checks?|misregistered)\b/i.test(text))
