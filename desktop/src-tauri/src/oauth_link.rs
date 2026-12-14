@@ -79,11 +79,19 @@ pub fn callback_query(url: &Url) -> Option<String> {
     out.query().map(str::to_owned)
 }
 
+/// Any other pixeldoll:// link, such as the site's pixeldoll://open, only asks for Studio. A second launch reaches
+/// single instance on Windows and Linux, but macOS delivers the link here to the running app, so this must show it.
+fn opens_studio(url: &Url) -> bool {
+    url.scheme() == SCHEME && url.host_str() != Some(HOST)
+}
+
 /// Keeps the last well-formed callback for Studio, tells the main webview, and brings the window back.
 pub fn receive(app: &AppHandle, urls: &[Url]) {
     let Some(query) = urls.iter().rev().find_map(callback_query) else {
-        if !urls.is_empty() {
-            eprintln!("PixelDoll ignored a pixeldoll:// link that is not a Cloud Sync sign-in.");
+        if urls.iter().any(opens_studio) {
+            crate::reopen(app);
+        } else if !urls.is_empty() {
+            eprintln!("PixelDoll ignored a malformed pixeldoll://oauth link.");
         }
         return;
     };
@@ -121,6 +129,16 @@ mod tests {
 
     fn query(link: &str) -> Option<String> {
         callback_query(&Url::parse(link).unwrap())
+    }
+
+    #[test]
+    fn other_pixeldoll_links_show_studio_and_sign_in_links_never_do() {
+        let opens = |link: &str| opens_studio(&Url::parse(link).unwrap());
+        assert!(opens("pixeldoll://open"));
+        assert!(opens("pixeldoll://open/anything?x=1"));
+        assert!(!opens(&format!("pixeldoll://oauth?state={STATE}&code=c")));
+        assert!(!opens("pixeldoll://oauth/extra"));
+        assert!(!opens("https://pixeldoll.app/"));
     }
 
     #[test]
