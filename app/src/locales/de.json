@@ -4011,6 +4011,26 @@
 		"actionLabelFor": "Dieses Problem melden: {name}",
 		"title": "Dieses Problem melden",
 		"intro": "Enthält nie deine Bilder, Prompts, Namen, Dateien oder deinen PixelLab-Schlüssel. Du prüfst ihn auf GitHub, bevor du ihn veröffentlichst.",
+		"introDetails": "Lässt deine Bilder, Prompts, Namen, Dateien und deinen PixelLab-Schlüssel weg, außer du fügst sie unten hinzu. Du prüfst die Meldung auf GitHub, bevor du sie veröffentlichst.",
+		"details": {
+			"title": "Private Details hinzufügen",
+			"hint": "Alles, was du ankreuzt, wird auf GitHub öffentlich. Dein PixelLab-Schlüssel wird immer entfernt.",
+			"prompt": "An PixelLab gesendeter Prompt",
+			"settings": "Anfrageeinstellungen",
+			"error": "Vollständiger Fehlertext",
+			"images": {
+				"one": "{count} an PixelLab gesendetes Bild",
+				"other": "{count} an PixelLab gesendete Bilder"
+			},
+			"imagesPreview": "Anzuhängende Bilder",
+			"imageAlt": "Bild {number}",
+			"imagesHint": "Ein Link kann keine Bilder mitnehmen. Speichere sie und zieh sie dann in die GitHub-Meldung.",
+			"saveImages": {
+				"one": "{count} Bild speichern",
+				"other": "{count} Bilder speichern"
+			},
+			"saveFailed": "Die Bilder konnten nicht gespeichert werden. Versuch es noch einmal."
+		},
 		"preview": "Vorschau der Meldung",
 		"copy": "Meldung kopieren",
 		"copied": "Kopiert",

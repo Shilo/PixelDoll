@@ -4011,6 +4011,26 @@
 		"actionLabelFor": "Informar de este problema: {name}",
 		"title": "Informar de este problema",
 		"intro": "Nunca incluye tus imágenes, prompts, nombres, archivos ni tu clave de PixelLab. Lo revisas en GitHub antes de publicarlo.",
+		"introDetails": "Deja fuera tus imágenes, prompts, nombres, archivos y tu clave de PixelLab, salvo que los añadas abajo. Lo revisas en GitHub antes de publicarlo.",
+		"details": {
+			"title": "Añadir datos privados",
+			"hint": "Todo lo que marques será público en GitHub. Tu clave de PixelLab siempre se elimina.",
+			"prompt": "Prompt enviado a PixelLab",
+			"settings": "Ajustes de la solicitud",
+			"error": "Texto completo del error",
+			"images": {
+				"one": "{count} imagen enviada a PixelLab",
+				"other": "{count} imágenes enviadas a PixelLab"
+			},
+			"imagesPreview": "Imágenes para adjuntar",
+			"imageAlt": "Imagen {number}",
+			"imagesHint": "Un enlace no puede llevar imágenes. Guárdalas y luego arrástralas al informe de GitHub.",
+			"saveImages": {
+				"one": "Guardar {count} imagen",
+				"other": "Guardar {count} imágenes"
+			},
+			"saveFailed": "No se pudieron guardar las imágenes. Inténtalo de nuevo."
+		},
 		"preview": "Vista previa del informe",
 		"copy": "Copiar informe",
 		"copied": "Copiado",

@@ -4011,6 +4011,26 @@
 		"actionLabelFor": "Report this problem: {name}",
 		"title": "Report this problem",
 		"intro": "Never includes your images, prompts, names, files or PixelLab key. You review it on GitHub before posting.",
+		"introDetails": "Leaves out your images, prompts, names, files and PixelLab key unless you add them below. You review it on GitHub before posting.",
+		"details": {
+			"title": "Add private details",
+			"hint": "Anything you tick becomes public on GitHub. Your PixelLab key is always removed.",
+			"prompt": "Prompt sent to PixelLab",
+			"settings": "Request settings",
+			"error": "Full error text",
+			"images": {
+				"one": "{count} image sent to PixelLab",
+				"other": "{count} images sent to PixelLab"
+			},
+			"imagesPreview": "Images to attach",
+			"imageAlt": "Image {number}",
+			"imagesHint": "A link cannot carry images. Save them, then drag them into the GitHub issue.",
+			"saveImages": {
+				"one": "Save {count} image",
+				"other": "Save {count} images"
+			},
+			"saveFailed": "Could not save the images. Try again."
+		},
 		"preview": "Report preview",
 		"copy": "Copy report",
 		"copied": "Copied",

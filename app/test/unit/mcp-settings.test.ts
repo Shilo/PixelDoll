@@ -152,7 +152,13 @@ vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
 }));
 vi.mock('../../src/studio/report.svelte.ts', () => ({
 	jobProblem: () => ({}),
-	problemReport: () => ({ title: 't', problem: 'p', environment: 'e', details: 'd' })
+	linkDetailIds: () => ['prompt', 'error'],
+	problemReport: (_problem: unknown, include: string[] = []) => ({
+		title: 't',
+		problem: 'p',
+		environment: 'e',
+		details: include.length ? `d ${include.join(' ')}` : 'd'
+	})
 }));
 vi.mock('../../src/studio/shownProblems.ts', () => ({ recentProblems: () => s.recentProblems }));
 vi.mock('../../src/studio/wardrobeVisibility.svelte.ts', () => ({
@@ -531,7 +537,24 @@ test('get_problem_report needs a failed request', async () => {
 	);
 	s.jobs = [{ id: 'job-1', activityScope: 'paid:a', state: 'failed' }];
 	const { data } = await call('get_problem_report', { activityId: 'paid:a' });
-	expect(data).toMatchObject({ text: expect.stringContaining('p') });
+	expect(data).toMatchObject({
+		text: expect.stringContaining('p'),
+		canInclude: ['prompt', 'error'],
+		note: expect.stringContaining('Only if the user asks')
+	});
+	// Private details only when asked for, and the note then says they become public.
+	const shared = await call('get_problem_report', { activityId: 'paid:a', include: ['prompt'] });
+	expect(shared.data).toMatchObject({
+		text: expect.stringContaining('d prompt'),
+		note: expect.stringContaining('become public')
+	});
+	// A detail the report does not offer, or include without a report, is refused rather than claimed.
+	await expect(
+		call('get_problem_report', { activityId: 'paid:a', include: ['settings'] })
+	).rejects.toThrow('canInclude: prompt, error');
+	await expect(call('get_problem_report', { include: ['prompt'] })).rejects.toThrow(
+		'include needs problemId or activityId'
+	);
 });
 
 const project = {

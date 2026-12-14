@@ -3902,6 +3902,24 @@
 		"actionLabelFor": "报告此问题：{name}",
 		"title": "报告此问题",
 		"intro": "绝不包含你的图像、提示词、名称、文件或 PixelLab 密钥。发布前你会在 GitHub 上查看。",
+		"introDetails": "除非你在下方添加，否则不会包含你的图像、提示词、名称、文件或 PixelLab 密钥。发布前你会在 GitHub 上查看。",
+		"details": {
+			"title": "添加私密详情",
+			"hint": "你勾选的内容会在 GitHub 上公开。你的 PixelLab 密钥始终会被移除。",
+			"prompt": "发送给 PixelLab 的提示词",
+			"settings": "请求设置",
+			"error": "完整错误文本",
+			"images": {
+				"other": "发送给 PixelLab 的图像（{count} 张）"
+			},
+			"imagesPreview": "要附加的图像",
+			"imageAlt": "图像 {number}",
+			"imagesHint": "链接无法携带图像。请先保存，再拖到 GitHub 报告中。",
+			"saveImages": {
+				"other": "保存 {count} 张图像"
+			},
+			"saveFailed": "无法保存图像。请重试。"
+		},
 		"preview": "报告预览",
 		"copy": "复制报告",
 		"copied": "已复制",

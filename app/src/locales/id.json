@@ -3902,6 +3902,24 @@
 		"actionLabelFor": "Laporkan masalah ini: {name}",
 		"title": "Laporkan masalah ini",
 		"intro": "Tidak pernah menyertakan gambar, prompt, nama, file, atau kunci PixelLab Anda. Anda meninjaunya di GitHub sebelum mengirim.",
+		"introDetails": "Tidak menyertakan gambar, prompt, nama, file, atau kunci PixelLab Anda kecuali Anda menambahkannya di bawah. Anda meninjaunya di GitHub sebelum mengirim.",
+		"details": {
+			"title": "Tambahkan detail pribadi",
+			"hint": "Semua yang Anda centang akan menjadi publik di GitHub. Kunci PixelLab Anda selalu dihapus.",
+			"prompt": "Prompt yang dikirim ke PixelLab",
+			"settings": "Pengaturan permintaan",
+			"error": "Teks galat lengkap",
+			"images": {
+				"other": "{count} gambar yang dikirim ke PixelLab"
+			},
+			"imagesPreview": "Gambar untuk dilampirkan",
+			"imageAlt": "Gambar {number}",
+			"imagesHint": "Tautan tidak dapat membawa gambar. Simpan gambarnya, lalu seret ke laporan GitHub.",
+			"saveImages": {
+				"other": "Simpan {count} gambar"
+			},
+			"saveFailed": "Tidak dapat menyimpan gambar. Coba lagi."
+		},
 		"preview": "Pratinjau laporan",
 		"copy": "Salin laporan",
 		"copied": "Disalin",

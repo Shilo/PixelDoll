@@ -666,6 +666,10 @@ with **Include PixelDoll project**.
 - **Report a problem:** **More options > Help > Report a problem** opens the public GitHub issue form in a new tab.
   A GitHub account is required to post. PixelDoll does not send app data or add anything to your clipboard or report.
   Describe what happened and how to reproduce it, but leave out API keys and private information.
+- **Report** beside an error previews a public report with only app, browser and error facts. Under **Add private
+  details** you can tick what would help with that error, such as the prompt, request settings, full error text or images
+  sent to PixelLab; nothing private is added unless you tick it, and your PixelLab key is always removed. Images cannot
+  travel in the link: save them and drag them into the GitHub issue.
 - Failed character creation, moves and setup stay stopped after reload. Open their progress sheet to review the error;
   use the explicit retry/resume action or dismiss it. Reloading does not retry a recorded failure.
 - With PixelDoll open in two tabs, one tab runs the jobs (the other shows "Other tab" beside Activity). Keys are not passed between tabs.

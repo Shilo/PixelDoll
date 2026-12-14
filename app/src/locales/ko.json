@@ -3902,6 +3902,24 @@
 		"actionLabelFor": "이 문제 신고: {name}",
 		"title": "이 문제 신고",
 		"intro": "이미지, 프롬프트, 이름, 파일, PixelLab 키는 절대 포함되지 않아요. 게시하기 전에 GitHub에서 확인해요.",
+		"introDetails": "아래에서 추가하지 않으면 이미지, 프롬프트, 이름, 파일, PixelLab 키는 포함되지 않아요. 게시하기 전에 GitHub에서 확인해요.",
+		"details": {
+			"title": "비공개 정보 추가",
+			"hint": "선택한 내용은 GitHub에 공개돼요. PixelLab 키는 항상 제거돼요.",
+			"prompt": "PixelLab에 보낸 프롬프트",
+			"settings": "요청 설정",
+			"error": "전체 오류 내용",
+			"images": {
+				"other": "PixelLab에 보낸 이미지 {count}개"
+			},
+			"imagesPreview": "첨부할 이미지",
+			"imageAlt": "이미지 {number}",
+			"imagesHint": "링크로는 이미지를 보낼 수 없어요. 저장한 다음 GitHub 신고에 끌어다 놓으세요.",
+			"saveImages": {
+				"other": "이미지 {count}개 저장"
+			},
+			"saveFailed": "이미지를 저장하지 못했어요. 다시 시도하세요."
+		},
 		"preview": "신고 미리보기",
 		"copy": "신고 내용 복사",
 		"copied": "복사했어요",

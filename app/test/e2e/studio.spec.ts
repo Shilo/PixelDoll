@@ -8264,6 +8264,38 @@ test('an accepted item failure shows the reported charge and saved job without a
 	await expect(review).not.toContainText('safety filter');
 	await expect(review).toContainText('PixelLab reported no charge for this attempt.');
 	await expect(review).toContainText('Generate again starts a new paid attempt.');
+	// Its report leaves the request out until the person ticks what to share; the preview and the link then carry it.
+	await review.getByRole('button', { name: /^Report this problem/ }).click();
+	const report = page.getByRole('dialog', { name: 'Report this problem', exact: true });
+	const preview = report.locator('pre');
+	await expect(preview).not.toContainText('tactical pants');
+	await expect(preview).not.toContainText('heavy load');
+	const shared = report.getByRole('group', { name: 'Add private details', exact: true });
+	await expect(shared.getByRole('checkbox')).toHaveCount(4);
+	for (const box of await shared.getByRole('checkbox').all()) await expect(box).not.toBeChecked();
+	await shared.getByRole('checkbox', { name: 'Prompt sent to PixelLab', exact: true }).check();
+	await shared.getByRole('checkbox', { name: 'Full error text', exact: true }).check();
+	await expect(preview).toContainText('Added by the reporter:');
+	await expect(preview).toContainText('tactical pants');
+	await expect(preview).toContainText('Generation failed due to heavy load.');
+	await expect(preview).not.toContainText('synthetic-dress-failure-key');
+	const link = await report.getByRole('link', { name: 'Open on GitHub' }).getAttribute('href');
+	expect(new URL(link!).searchParams.get('details')).toBe(
+		(await preview.textContent())!.split('Technical details\n')[1]
+	);
+	// Images cannot travel in the link: ticking them shows what to attach and saves them as files.
+	const images = shared.getByRole('checkbox', { name: /images? sent to PixelLab$/ });
+	await images.check();
+	await expect(
+		report.getByRole('list', { name: 'Images to attach' }).getByRole('img')
+	).not.toHaveCount(0);
+	const download = page.waitForEvent('download');
+	await report.getByRole('button', { name: /^Save \d+ images?$/ }).click();
+	expect((await download).suggestedFilename()).toMatch(
+		/^pixeldoll-report-images?(-1)?\.(png|zip)$/
+	);
+	await report.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(report).toHaveCount(0);
 	await page
 		.getByRole('dialog', { name: 'Item review', exact: true })
 		.locator('.sheet-head')

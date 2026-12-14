@@ -3902,6 +3902,24 @@
 		"actionLabelFor": "この問題を報告: {name}",
 		"title": "この問題を報告",
 		"intro": "画像、プロンプト、名前、ファイル、PixelLab のキーは一切含まれません。投稿前に GitHub で内容を確認できます。",
+		"introDetails": "下で追加しない限り、画像、プロンプト、名前、ファイル、PixelLab のキーは含まれません。投稿前に GitHub で内容を確認できます。",
+		"details": {
+			"title": "非公開の詳細を追加",
+			"hint": "チェックした内容は GitHub で公開されます。PixelLab のキーは常に削除されます。",
+			"prompt": "PixelLab に送ったプロンプト",
+			"settings": "リクエストの設定",
+			"error": "エラーの全文",
+			"images": {
+				"other": "PixelLab に送った画像（{count}枚）"
+			},
+			"imagesPreview": "添付する画像",
+			"imageAlt": "画像 {number}",
+			"imagesHint": "リンクでは画像を送れません。保存してから GitHub の報告にドラッグしてください。",
+			"saveImages": {
+				"other": "画像を保存（{count}枚）"
+			},
+			"saveFailed": "画像を保存できませんでした。もう一度お試しください。"
+		},
 		"preview": "レポートのプレビュー",
 		"copy": "レポートをコピー",
 		"copied": "コピーしました",

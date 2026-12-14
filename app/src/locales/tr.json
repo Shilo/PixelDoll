@@ -4011,6 +4011,26 @@
 		"actionLabelFor": "Bu sorunu bildir: {name}",
 		"title": "Bu sorunu bildir",
 		"intro": "Görsellerinizi, istemlerinizi, adlarınızı, dosyalarınızı veya PixelLab anahtarınızı asla içermez. Göndermeden önce GitHub’da gözden geçirirsiniz.",
+		"introDetails": "Aşağıda eklemediğiniz sürece görsellerinizi, istemlerinizi, adlarınızı, dosyalarınızı ve PixelLab anahtarınızı içermez. Göndermeden önce GitHub’da gözden geçirirsiniz.",
+		"details": {
+			"title": "Özel ayrıntılar ekleyin",
+			"hint": "İşaretlediğiniz her şey GitHub’da herkese açık olur. PixelLab anahtarınız her zaman kaldırılır.",
+			"prompt": "PixelLab’e gönderilen istem",
+			"settings": "İstek ayarları",
+			"error": "Hatanın tam metni",
+			"images": {
+				"one": "PixelLab’e gönderilen görseller: {count}",
+				"other": "PixelLab’e gönderilen görseller: {count}"
+			},
+			"imagesPreview": "Eklenecek görseller",
+			"imageAlt": "Görsel {number}",
+			"imagesHint": "Bir bağlantı görsel taşıyamaz. Görselleri kaydedin, ardından GitHub bildirimine sürükleyin.",
+			"saveImages": {
+				"one": "Görselleri kaydedin ({count})",
+				"other": "Görselleri kaydedin ({count})"
+			},
+			"saveFailed": "Görseller kaydedilemedi. Tekrar deneyin."
+		},
 		"preview": "Bildirim önizlemesi",
 		"copy": "Bildirimi kopyala",
 		"copied": "Kopyalandı",

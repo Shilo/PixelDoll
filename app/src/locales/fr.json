@@ -4011,6 +4011,26 @@
 		"actionLabelFor": "Signaler ce problème : {name}",
 		"title": "Signaler ce problème",
 		"intro": "N’inclut jamais vos images, prompts, noms, fichiers ni votre clé PixelLab. Vous le relisez sur GitHub avant de le publier.",
+		"introDetails": "Laisse de côté vos images, prompts, noms, fichiers et votre clé PixelLab, sauf si vous les ajoutez ci-dessous. Vous le relisez sur GitHub avant de le publier.",
+		"details": {
+			"title": "Ajouter des détails privés",
+			"hint": "Tout ce que vous cochez devient public sur GitHub. Votre clé PixelLab est toujours retirée.",
+			"prompt": "Prompt envoyé à PixelLab",
+			"settings": "Paramètres de la requête",
+			"error": "Texte complet de l’erreur",
+			"images": {
+				"one": "{count} image envoyée à PixelLab",
+				"other": "{count} images envoyées à PixelLab"
+			},
+			"imagesPreview": "Images à joindre",
+			"imageAlt": "Image {number}",
+			"imagesHint": "Un lien ne peut pas transporter d’images. Enregistrez-les, puis glissez-les dans le signalement GitHub.",
+			"saveImages": {
+				"one": "Enregistrer {count} image",
+				"other": "Enregistrer {count} images"
+			},
+			"saveFailed": "Impossible d’enregistrer les images. Réessayez."
+		},
 		"preview": "Aperçu du signalement",
 		"copy": "Copier le signalement",
 		"copied": "Copié",

@@ -431,7 +431,10 @@
 							phase: g.phase
 						},
 						// A request's failure time is known only when this tab saw it settle; otherwise its trail runs up to Report.
-						...(outcome && { failedAt: jobProblem(outcome.record).failedAt })
+						...(outcome && {
+							failedAt: jobProblem(outcome.record).failedAt,
+							job: outcome.record
+						})
 					}}
 				/>{/if}
 			{#if providerFailed && !g.canceled}

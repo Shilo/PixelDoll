@@ -666,7 +666,5 @@
 			onLoadError={closeUnifiedEditor}
 		/>
 	{/if}
-	{#if reportDialog.report}{#key reportDialog.report}<ReportDialog
-				report={reportDialog.report}
-			/>{/key}{/if}
+	{#if reportDialog.open}{#key reportDialog.open}<ReportDialog {...reportDialog.open} />{/key}{/if}
 </div>
