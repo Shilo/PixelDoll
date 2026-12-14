@@ -135,6 +135,46 @@
   ${EndIf}
 !macroend
 
+; With the lease held, an AI app that starts its server again still maps the companion for a moment before it refuses to
+; run, and a mapped file cannot be overwritten, which failed setup with "Error opening file for writing". A mapped file
+; can still be renamed, so move the old companion aside; the new one cannot start until setup has written it. Each run
+; takes a free name, since a copy an exiting process still maps cannot be deleted until it lets go.
+Var PixelDollCompanionBackup
+!macro MoveCompanionAside
+  Delete "$INSTDIR\pixeldoll-mcp.previous-*.exe"
+  StrCpy $PixelDollCompanionBackup ""
+  Push $1
+  StrCpy $1 1
+  ${Do}
+    ${IfNot} ${FileExists} "$INSTDIR\pixeldoll-mcp.previous-$1.exe"
+      ClearErrors
+      Rename "$INSTDIR\pixeldoll-mcp.exe" "$INSTDIR\pixeldoll-mcp.previous-$1.exe"
+      ${IfNot} ${Errors}
+        StrCpy $PixelDollCompanionBackup "$INSTDIR\pixeldoll-mcp.previous-$1.exe"
+      ${EndIf}
+      ${ExitDo}
+    ${EndIf}
+    IntOp $1 $1 + 1
+  ${LoopUntil} $1 > 9
+  Pop $1
+!macroend
+
+!macro RestoreOrDropCompanion
+  !define /redef PIXELDOLL_RESTORE_ID ${__LINE__}
+  StrCmp $PixelDollCompanionBackup "" pixeldoll_companion_done_${PIXELDOLL_RESTORE_ID}
+  IfFileExists "$INSTDIR\pixeldoll-mcp.exe" 0 +3
+    Delete $PixelDollCompanionBackup
+    Goto pixeldoll_companion_done_${PIXELDOLL_RESTORE_ID}
+  Rename $PixelDollCompanionBackup "$INSTDIR\pixeldoll-mcp.exe"
+  pixeldoll_companion_done_${PIXELDOLL_RESTORE_ID}:
+  StrCpy $PixelDollCompanionBackup ""
+!macroend
+
+; A setup that stops after moving the companion aside puts it back, so AI apps keep the copy they had.
+Function .onInstFailed
+  !insertmacro RestoreOrDropCompanion
+FunctionEnd
+
 !macro NSIS_HOOK_PREINSTALL
   ${If} $NativeRestart = 1
     ; The updater launches NSIS just before exiting Studio. Wait for the executable
@@ -167,26 +207,23 @@
     ${EndIf}
   ${Else}
     !insertmacro OfferToClosePixelDoll
-    ; With the lease held, an AI app that starts its server again still maps the companion for a moment before it
-    ; refuses to run, and a mapped file cannot be overwritten, which failed setup with "Error opening file for
-    ; writing". A mapped file can still be renamed, so move the old companion aside; the new one cannot start until
-    ; setup has written it. Only a by-hand run holds the lease here, so silent runs still refuse a running PixelDoll.
+    ; Only a by-hand run holds the lease here, so silent runs still refuse a running PixelDoll below.
     ${If} $NativeUpdateLease != ""
-      Delete "$INSTDIR\pixeldoll-mcp.previous.exe"
-      Rename "$INSTDIR\pixeldoll-mcp.exe" "$INSTDIR\pixeldoll-mcp.previous.exe"
+      !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
+      !insertmacro MoveCompanionAside
     ${EndIf}
   ${EndIf}
   !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
   !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
 !macroend
 
-; The companion moved aside before setup wrote the new one. A process that still maps it keeps it until a later setup.
+; Setup wrote the new companion: drop the old one. Setup could not (the owner chose Ignore): keep the old one working.
 !macro NSIS_HOOK_POSTINSTALL
-  Delete "$INSTDIR\pixeldoll-mcp.previous.exe"
+  !insertmacro RestoreOrDropCompanion
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  Delete "$INSTDIR\pixeldoll-mcp.previous.exe"
+  Delete "$INSTDIR\pixeldoll-mcp.previous-*.exe"
   RMDir "$INSTDIR"
 !macroend
 
