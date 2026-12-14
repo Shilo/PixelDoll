@@ -4448,7 +4448,6 @@
 		"downloadLinux": "Linux版をダウンロード（.deb）",
 		"open": "PixelDoll Desktopを開く",
 		"checking": "デスクトップ版のダウンロードを確認しています…",
-		"unavailable": "このコンピューター向けのPixelDoll Desktopはまだありません。",
 		"failed": "デスクトップ版のダウンロードを読み込めませんでした。",
 		"otherDownloads": "ほかのダウンロード",
 		"installHelp": "インストールのヘルプ",

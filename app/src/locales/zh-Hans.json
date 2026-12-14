@@ -4448,7 +4448,6 @@
 		"downloadLinux": "下载 Linux 版（.deb）",
 		"open": "打开 PixelDoll Desktop",
 		"checking": "正在检查桌面版下载…",
-		"unavailable": "PixelDoll Desktop 暂不支持这台电脑。",
 		"failed": "PixelDoll 无法加载桌面版下载。",
 		"otherDownloads": "其他下载",
 		"installHelp": "安装帮助",

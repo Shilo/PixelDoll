@@ -4448,7 +4448,6 @@
 		"downloadLinux": "Linux용 다운로드(.deb)",
 		"open": "PixelDoll Desktop 열기",
 		"checking": "데스크톱 다운로드를 확인하는 중…",
-		"unavailable": "이 컴퓨터용 PixelDoll Desktop은 아직 없어요.",
 		"failed": "데스크톱 다운로드를 불러오지 못했어요.",
 		"otherDownloads": "다른 다운로드",
 		"installHelp": "설치 도움말",

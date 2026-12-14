@@ -33,16 +33,13 @@
 	let failed = $state(false);
 	let saving = $state(false);
 	let release = $state<
-		{ state: 'checking' } | { state: 'ready'; found?: DesktopRelease } | { state: 'failed' }
-	>({ state: os ? 'checking' : 'ready' });
+		| { state: 'checking' }
+		| { state: 'ready'; found: DesktopRelease & { download: string } }
+		| { state: 'failed' }
+	>({ state: 'checking' });
 	let controller: AbortController | undefined;
 	let row = $state<HTMLElement>();
-	/** The release to offer: only one that names this system's installer. */
-	const found = $derived(
-		release.state === 'ready' && release.found?.download
-			? { ...release.found, download: release.found.download }
-			: undefined
-	);
+	const found = $derived(release.state === 'ready' ? release.found : undefined);
 	/** One status line stays mounted, so screen readers announce each change of state. */
 	const status = $derived(
 		!os
@@ -51,13 +48,9 @@
 				? t('aiApps.checking')
 				: release.state === 'failed'
 					? t('aiApps.failed')
-					: found
-						? ''
-						: t('aiApps.unavailable')
+					: ''
 	);
 	const supported = !!browserModelContext();
-	/** A desktop release exists, or the feed failed and one may: either way an installed copy may be there to open. */
-	const hasDesktop = $derived(!!os && (release.state === 'failed' || !!found));
 
 	async function loadRelease() {
 		controller?.abort();
@@ -65,7 +58,10 @@
 		release = { state: 'checking' };
 		try {
 			const next = await desktopRelease(browserDesktopPlatforms(navigator), current.signal);
-			if (!current.signal.aborted) release = { state: 'ready', found: next };
+			if (current.signal.aborted) return;
+			// Every desktop system has an installer in each release, so one missing is a failure like any other.
+			if (!next?.download) throw new Error('No desktop download for this system');
+			release = { state: 'ready', found: { ...next, download: next.download } };
 		} catch (error) {
 			if (current.signal.aborted) return;
 			console.warn('PixelDoll could not load the desktop download.', error);
@@ -147,7 +143,7 @@
 				<span class="row-name">{t(downloadLabel[os])}</span>
 			</a>
 		{/if}
-		{#if hasDesktop}
+		{#if os}
 			<a class="bu-action settings-link" data-variant="outline" href={OPEN_LINK}>
 				<AppWindow size={18} aria-hidden="true" />
 				<span class="row-name">{t('aiApps.open')}</span>
@@ -162,7 +158,7 @@
 			{/if}
 			<a href={installHelp} target="_blank" rel="noopener noreferrer">{t('aiApps.installHelp')}</a>
 		</p>
-		{#if hasDesktop}
+		{#if os}
 			<p class="bu-muted small">{t('aiApps.library')}</p>
 		{/if}
 	</div>

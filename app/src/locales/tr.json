@@ -4564,7 +4564,6 @@
 		"downloadLinux": "Linux için indirin (.deb)",
 		"open": "PixelDoll Desktop’ı açın",
 		"checking": "Masaüstü indirmeleri denetleniyor…",
-		"unavailable": "PixelDoll Desktop bu bilgisayar için henüz yok.",
 		"failed": "PixelDoll masaüstü indirmelerini yükleyemedi.",
 		"otherDownloads": "Diğer indirmeler",
 		"installHelp": "Kurulum yardımı",

@@ -4572,7 +4572,6 @@
 		"downloadLinux": "Baixar para Linux (.deb)",
 		"open": "Abrir o PixelDoll Desktop",
 		"checking": "Verificando downloads para computador…",
-		"unavailable": "O PixelDoll Desktop ainda não está disponível para este computador.",
 		"failed": "O PixelDoll não conseguiu carregar os downloads para computador.",
 		"otherDownloads": "Outros downloads",
 		"installHelp": "Ajuda para instalar",

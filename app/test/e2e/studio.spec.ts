@@ -1640,15 +1640,14 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 		await closeSettings();
 	}
 
-	// Before any release, the page says so and offers nothing to open.
+	// A feed without this system's installer fails like any other load, and Open stays for installed copies.
 	await page.evaluate(() => sessionStorage.removeItem('test.userAgent'));
 	feed = 'missing';
 	await reloadStudio(page);
 	await openAiApps();
-	await expect(
-		settings.getByText('PixelDoll Desktop is not available for this computer yet.')
-	).toBeVisible();
-	await expect(open).toHaveCount(0);
+	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+	await expect(open).toBeVisible();
 	await expect(settings.getByRole('link', { name: 'Install help', exact: true })).toBeVisible();
 });
 

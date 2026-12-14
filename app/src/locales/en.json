@@ -4564,7 +4564,6 @@
 		"downloadLinux": "Download for Linux (.deb)",
 		"open": "Open PixelDoll Desktop",
 		"checking": "Checking desktop downloads…",
-		"unavailable": "PixelDoll Desktop is not available for this computer yet.",
 		"failed": "PixelDoll couldn’t load desktop downloads.",
 		"otherDownloads": "Other downloads",
 		"installHelp": "Install help",
