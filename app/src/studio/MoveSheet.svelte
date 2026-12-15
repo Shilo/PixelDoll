@@ -505,10 +505,11 @@
 			: { clip: selectedSource, cell: selectedCell }
 	);
 	const explicitFrame = $derived(!ownStart && sourceSelection && selectedSource !== DEFAULT_MOVE);
+	const savedStartMove = $derived(copyOf || (replacing ? action : draft?.startFromMove));
 	const startFrom = $derived(
 		!ownStart && m
-			? ((sourceId === undefined && (copyOf || replacing)
-					? savedReplacementSource(m, copyOf || action, targetDirs)
+			? ((sourceId === undefined && savedStartMove
+					? savedReplacementSource(m, savedStartMove, targetDirs)
 					: undefined) ??
 					(explicitFrame && sourceSelection
 						? resolveMoveSource(
@@ -1557,6 +1558,7 @@
 			copyOf,
 			copyName: copyOf ? copyName : undefined,
 			copyBack,
+			startFromMove: draft?.startFromMove,
 			advancedOpen,
 			picker,
 			modelChoice,
@@ -1809,21 +1811,24 @@
 			moveTemplatePrompt(clip.id, clip.moveLoop ?? clip.loop)
 		);
 	}
+	// The model and optional wording a saved move was made with.
+	function restoreSaved(id: string) {
+		const clip = m?.rig.animations.find((entry) => entry.id === id);
+		const route = Object.values(clip?.sources ?? {}).find(
+			(source) => source.route !== 'import'
+		)?.route;
+		if (route && route !== 'import') modelChoice = route;
+		templatePrompt =
+			clip?.source?.mode === 'skeleton-v3' || clip?.source?.mode === 'template'
+				? (clip.source.action_description ?? '')
+				: '';
+	}
 	function chooseAction(next: string) {
 		picker = next ? restoredPicker(next) : 'custom';
 		const replace = have.has(next);
 		const clip = m?.rig.animations.find((entry) => entry.id === next);
 		const savedPrompt = replace ? savedMotionPrompt(clip?.sources, next) : undefined;
-		if (replace) {
-			const route = Object.values(clip?.sources ?? {}).find(
-				(source) => source.route !== 'import'
-			)?.route;
-			if (route && route !== 'import') modelChoice = route;
-			templatePrompt =
-				clip?.source?.mode === 'skeleton-v3' || clip?.source?.mode === 'template'
-					? (clip.source.action_description ?? '')
-					: '';
-		}
+		if (replace) restoreSaved(next);
 		const prompt = savedPrompt || moveTemplatePrompt(next, clip?.moveLoop ?? clip?.loop);
 		if (action === next && replaceSelected === replace) {
 			// The same move keeps its Loop choice, so its text follows it.
@@ -1875,10 +1880,17 @@
 		picker = next;
 		action = next === 'custom' || prompt ? '' : next;
 		if (prompt) text = prompt.prompt;
+		// Leaving a redraw drops the model it restored.
+		if (replaceSelected) modelChoice = undefined;
 		replaceSelected = have.has(action);
 		loopChoice = undefined;
 		templatePrompt = '';
 		selectedDirs = [...availableDirs];
+		// A saved move picked here redraws as its own Redraw does, unless it was made another way.
+		if (replaceSelected && restoredPicker(next) === next) {
+			restoreSaved(next);
+			selectedDirs = redrawDirs(next);
+		}
 		if (next === 'custom' || prompt) focusPrompt();
 	}
 	function customize() {

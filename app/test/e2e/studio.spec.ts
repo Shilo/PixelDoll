@@ -30,7 +30,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
 import { projectEntries } from '../../src/lib/store/import.ts';
-import { CURRENT_FORMAT, type Manifest } from '../../src/lib/store/manifest.ts';
+import { CURRENT_FORMAT, type DirectionName, type Manifest } from '../../src/lib/store/manifest.ts';
 import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { over } from '../../src/lib/compose/compose.ts';
@@ -5276,6 +5276,21 @@ test('New move switches actions and compatible models without losing the custom 
 	await expect(description).toHaveCount(0);
 	await picker.selectOption('custom');
 	await expect(description).toHaveValue('softly spring left');
+
+	// Picking a saved move restores the model it was made with, and leaving it keeps the custom draft.
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const { store } = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+		const walk = store.project!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+		for (const source of Object.values(walk.sources!))
+			Object.assign(source!, { route: 'v3', motion: 'template-action:v3:walk' });
+	});
+	await model.selectOption('pixminimax');
+	await picker.selectOption('walk');
+	await expect(model).toHaveAccessibleName(/V3/);
+	await expect(model).not.toHaveAccessibleName(/Skeleton/);
+	await picker.selectOption('custom');
+	await expect(description).toHaveValue('softly spring left');
 });
 
 test('a picked template registers an unlinked character before requesting motion', async ({
@@ -10307,6 +10322,21 @@ test('a Move menu makes a reviewed copy while keeping the original motion', asyn
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
 	await targetedRepairFixture(page, true);
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts',
+			dbPath = '/src/lib/store/db.ts';
+		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
+		const rec = (await db.get('projects', s.doc.id)) as StoredProject;
+		const { animations, rest } = rec.manifest.rig;
+		const { sources } = animations.find(({ id }) => id === 'walk')!;
+		for (const [dir, source] of Object.entries(sources!)) {
+			const view = rest![dir as DirectionName]!;
+			Object.assign(source!, { reference: view.image, referenceKeypoints: view.keypoints });
+		}
+		await db.put('projects', s.doc.id, rec);
+		await s.openProject(s.doc.id);
+	});
 	const posts = await skeletonMoveApi(page, context, {});
 	const frames = () =>
 		page.evaluate(async () => {
@@ -10337,6 +10367,15 @@ test('a Move menu makes a reviewed copy while keeping the original motion', asyn
 	await page.getByRole('button', { name: /Brisk walk copy.*Review/ }).click({ timeout: 45_000 });
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await expect(review.getByRole('button', { name: 'Replace move', exact: true })).toHaveCount(0);
+	// Another attempt at the copy keeps the original's starting artwork.
+	await review.getByRole('button', { name: /^Generate again/ }).click();
+	const again = page.getByRole('dialog', { name: 'New move', exact: true });
+	await again.getByRole('button', { name: /^Advanced/ }).click();
+	await expect(again.getByRole('button', { name: /^Start from: / })).toHaveAccessibleName(
+		'Start from: Original starting frame'
+	);
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: /Brisk walk copy.*Review/ }).click();
 	await review.getByRole('button', { name: 'Save move', exact: true }).click();
 	await expect.poll(async () => !!(await frames())?.['brisk-walk-copy']).toBe(true);
 	expect((await frames())!.walk).toEqual(original);

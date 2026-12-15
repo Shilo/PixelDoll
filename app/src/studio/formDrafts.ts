@@ -54,6 +54,8 @@ export const formDrafts: {
 		copyOf?: string;
 		copyName?: string;
 		copyBack?: boolean;
+		/** The saved move whose starting artwork another attempt at its copy keeps. */
+		startFromMove?: string;
 		advancedOpen?: boolean;
 		picker?: string;
 		modelChoice?: import('./moveAnimationOptions.ts').MoveAnimationModel;

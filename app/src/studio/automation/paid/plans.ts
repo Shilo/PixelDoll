@@ -1189,7 +1189,8 @@ export async function movePlan(
 				)
 			: [];
 	const retryWith = (option: MoveAnimationModel, frames: number | undefined) =>
-		retryArgs(args, { model: option, ...(frames !== undefined && { frames }) });
+		// A preset sets its own frames, so a retry that names them would be refused.
+		retryArgs(args, { model: option, ...(frames !== undefined && !preset && { frames }) });
 	let correction: ModelSelectionInput['correction'];
 	if (chosen.issue) {
 		// Nearest first: the same model at its closest frame count, then a model that keeps the requested frames.
@@ -1277,15 +1278,16 @@ export async function movePlan(
 				]),
 		{ model: 'Estimate Skeleton', role: 'Measures output joints.' }
 	];
+	const builtInAction = preset?.id ?? motionAction;
 	const fit = {
-		job: `${chosen.quote?.frames ?? chosenFrames ?? 'default'} frames in ${dirs.length} ${dirs.length === 1 ? 'direction' : 'directions'} from ${selectedSource ? `${selectedSource.clip} cell ${selectedSource.cell}` : startFrom ? 'the saved Move’s starting pose' : 'Standing'}, ${builtIn ? `built-in ${motionAction} motion` : 'described motion'}`,
+		job: `${chosen.quote?.frames ?? chosenFrames ?? 'default'} frames in ${dirs.length} ${dirs.length === 1 ? 'direction' : 'directions'} from ${selectedSource ? `${selectedSource.clip} cell ${selectedSource.cell}` : startFrom ? 'the saved Move’s starting pose' : 'Standing'}, ${builtInAction ? `built-in ${builtInAction} motion` : 'described motion'}`,
 		source: selectedSource
 			? { clip: selectedSource.clip, cell: selectedSource.cell }
 			: startFrom
 				? 'savedMove'
 				: 'standing',
-		action: motionAction ?? null,
-		motion: builtIn ? 'builtIn' : 'described',
+		action: builtInAction ?? null,
+		motion: builtInAction ? 'builtIn' : 'described',
 		frames: chosen.quote?.frames ?? chosenFrames ?? null,
 		directions: dirs,
 		canvas
@@ -1491,15 +1493,25 @@ function bodyMovePlan({
 }): Plan {
 	const id = spec.id;
 	const version = moveRigVersion(rec);
+	// The credential is salted afresh for every plan, so binding it would change the quote each time it is rechecked.
+	const { templateCredential: _credential, ...quoted } = spec;
+	// A registration bought with the move is one purchase with it, under the same activity.
+	const scoped = (activityScope: string): MoveSpec => ({
+		...spec,
+		activityScope,
+		...(spec.templateRegistration && {
+			templateRegistration: { ...spec.templateRegistration, scope: activityScope }
+		})
+	});
 	return {
 		...priced,
 		kind: 'move',
 		characterId,
 		moveId: id,
 		name: id,
-		binding: { characterId, version, spec: { ...spec, seed: null } },
+		binding: { characterId, version, spec: { ...quoted, seed: null } },
 		admit: requireMoveWorkAvailable,
-		moveSpecs: (activityScope) => [{ ...spec, activityScope }],
+		moveSpecs: (activityScope) => [scoped(activityScope)],
 		async start({ receipt }) {
 			const now = await db.get<StoredProject>('projects', characterId);
 			requireMoveWorkAvailable();
@@ -1513,12 +1525,7 @@ function bodyMovePlan({
 				pendingMoves(characterId).some((move) => move.id === id)
 			)
 				throw changed();
-			await startMove(
-				characterId,
-				{ ...spec, activityScope: receipt.activityId },
-				false,
-				requireMoveWorkAvailable
-			);
+			await startMove(characterId, scoped(receipt.activityId), false, requireMoveWorkAvailable);
 		}
 	};
 }

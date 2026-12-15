@@ -16,6 +16,7 @@ import * as reframe from '../../src/lib/rig/reframe.ts';
 import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { itemRoute } from '../../src/studio/itemRoute.ts';
 import { estimate, moveEstimate } from '../../src/studio/movePricing.ts';
+import * as moveRegistration from '../../src/studio/moveRegistration.ts';
 import * as characterLink from '../../src/studio/pixelLabCharacterLink.ts';
 import * as creationSettings from '../../src/studio/creationSettings.ts';
 import type { CreateSpec, MoveSpec } from '../../src/studio/create.ts';
@@ -725,6 +726,13 @@ test('a preset redraw keeps its source clip and uses saved wording only as an ov
 	});
 	const result = await movePlan({ characterId, redraw: 'walk' }, signal);
 	if (!('plan' in result)) throw new Error('Expected a Skeleton V3 action quote.');
+	// A start plans again and must reach the quote the user approved.
+	expect(await quoteOf(await movePlan({ characterId, redraw: 'walk' }, signal))).toBe(
+		await quoteOf(result)
+	);
+	expect(result.modelSelection).toMatchObject({
+		fit: { motion: 'builtIn', action: expect.stringMatching(/^walk/) }
+	});
 	await result.plan.start(launch('move'));
 	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({
 		id: 'walk',
@@ -734,6 +742,27 @@ test('a preset redraw keeps its source clip and uses saved wording only as an ov
 			templatePrompt: 'Eyes looking down'
 		}
 	});
+});
+
+test('a preset for an unlinked character registers it under the same activity', async () => {
+	fixture.app.key = 'offline-test-key';
+	vi.spyOn(moveRegistration, 'standingRegistrationPlan').mockReturnValue({
+		views: new Map(),
+		looks: 'Green coat',
+		view: 'low top-down',
+		body: 'mannequin',
+		requestInput: 'request',
+		input: 'input'
+	});
+	const result = await movePlan({ characterId, preset: 'sprint', model: 'v3' }, signal);
+	if (!('plan' in result)) throw new Error('Expected a preset quote.');
+	await result.plan.start(launch('move'));
+	for (const spec of [fixture.startMove.mock.calls[0][1], ...result.plan.moveSpecs!(activityId)])
+		expect(spec).toMatchObject({
+			activityScope: activityId,
+			templateCredential: expect.anything(),
+			templateRegistration: { scope: activityId }
+		});
 });
 
 test('move automation stages a body review and retains the priced starting views', async () => {

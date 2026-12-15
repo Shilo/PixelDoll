@@ -241,6 +241,7 @@
 					: skeletonRetry && !spec.startFrom && spec.replace
 						? { clip: DEFAULT_MOVE }
 						: undefined,
+			startFromMove: spec.startFrom?.replacement && !spec.replace ? spec.startFrom.clip : undefined,
 			animation: animation ??
 				spec.animation ?? {
 					model: moveAnimationModel(spec),
