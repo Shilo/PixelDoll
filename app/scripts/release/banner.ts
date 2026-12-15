@@ -13,7 +13,7 @@ const pixenTimeout = 20 * 60_000;
 export class BannerError extends Error {}
 
 /**
- * The exact request text: a fixed frame around Claude's one-sentence scene. Positive wording only: PixelLab's own
+ * The exact request text: a fixed frame around the notes' one-sentence scene. Positive wording only: PixelLab's own
  * research found that naming what to avoid (text, logos) can draw it in.
  */
 export function bannerPrompt(scene: string) {

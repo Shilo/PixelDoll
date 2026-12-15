@@ -2,14 +2,16 @@
 // It uses the real identifier, profile and state directory, a machine WebView2 policy and Windows Firewall rules, so it
 // refuses to run anywhere else. Every call is free: no PixelLab key is ever connected.
 // With PIXELDOLL_DESKTOP_LIVE_PREVIOUS it installs that published package first and updates it with the new one the
-// way the updater does, so the same run shows that an update keeps AI access and the library.
+// way the updater does, so the same run shows that an update keeps AI access and the library. It then runs setup again
+// over the installed copy (closed, then open), uninstalls silently, installs once more and uninstalls through the window
+// with Delete app data ticked.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { basename, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import test from 'node:test';
 import { Cdp, ModernClient, exec, until } from './fixture.mjs';
 
@@ -178,7 +180,7 @@ const lower = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0;
 test('the production Windows package installs, serves MCP from the live site, survives offline and uninstalls', {
 	// Only a run outside GitHub Actions skips. A release waits on this check, and a skip would read to it as a pass.
 	skip: process.env.GITHUB_ACTIONS === 'true' ? false : 'Runs only on a GitHub-hosted Windows runner.',
-	timeout: 1_200_000
+	timeout: 1_800_000
 }, async (t) => {
 	assert(process.platform === 'win32' && hosted, 'This check changes the machine: it needs a GitHub-hosted Windows runner.');
 	assert(installer, 'PIXELDOLL_DESKTOP_LIVE_INSTALLER is not set.');
@@ -351,7 +353,8 @@ test('the production Windows package installs, serves MCP from the live site, su
 		const build = await page.invoke('desktop_build');
 		assert.equal(build.testIsolation, false);
 		// A published package that cannot check for updates would strand everyone who installs it on this version.
-		if (fromRelease) assert.equal(build.nativeUpdater, true, 'The release package has no working updater.');
+		// The package to update from was checked when it was released, or was built here without a key.
+		if (fromRelease && !previous) assert.equal(build.nativeUpdater, true, 'The release package has no working updater.');
 		assert.deepEqual([build.rendererAbiMin, build.rendererAbiMax], [1, 1]);
 		release = await page.evaluate(`fetch('release.json', { cache: 'no-store' }).then((response) => response.json())`);
 		const published = await (await fetch(new URL('release.json', SITE), { cache: 'no-store' })).json();
@@ -543,6 +546,381 @@ test('the production Windows package installs, serves MCP from the live site, su
 		await client.close();
 	});
 
+	let keptCharacter;
+	await step('running setup again over the installed copy reinstalls it in place and keeps everything', async (t) => {
+		const before = await connect(t, 'Live check before reinstalling');
+		keptCharacter = data(await before.call('copy_demo_character'), 'copy_demo_character').characterId;
+		assert(keptCharacter);
+		await before.close();
+		await stopApp();
+		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
+		const started = Date.now();
+		const setup = spawn(installer, ['/S'], { stdio: 'ignore' });
+		const [code] = await once(setup, 'exit');
+		assert.equal(code, 0, 'Reinstalling over the installed copy failed.');
+		for (const file of [gui, companion, uninstaller, startMenu, desktopShortcut])
+			assert(await exists(file), `${file} is missing after reinstalling.`);
+		const entry = await registry(uninstallKey);
+		assert.equal(entry?.DisplayVersion, newVersion);
+		assert.equal(entry?.UninstallString, `"${uninstaller}"`);
+		assert.equal((await registry(installKey))?.[''], installDirectory);
+		assert.equal(await productVersion(gui), newVersion);
+		assert.deepEqual(await appProcesses(), [], 'A silent reinstall starts nothing.');
+		assert(await exists(join(stateDirectory, 'enabled-v1')), 'Reinstalling turned AI access off.');
+		const client = await connect(t, 'Live check after reinstalling');
+		assert.equal(client.initialize.serverInfo.version, newVersion);
+		assert.deepEqual(names(await client.tools()), names(fullTools));
+		const { characters } = data(await client.call('list_characters'), 'list_characters');
+		assert(characters.some(({ id }) => id === keptCharacter), 'Reinstalling lost the library.');
+		note('reinstall', { installMs: Date.now() - started, characters: characters.length });
+		await client.close();
+	});
+
+	await step('running setup while PixelDoll is running refuses and leaves it working', async (t) => {
+		await stopApp();
+		spawn(gui, [], { stdio: 'ignore', detached: true }).unref();
+		const page = await studio();
+		const setup = spawn(installer, ['/S'], { stdio: 'ignore' });
+		const [code] = await once(setup, 'exit');
+		// The installer hook refuses to replace a running PixelDoll rather than closing it with the owner's work open.
+		assert.notEqual(code, 0, 'Setup reported success over a running PixelDoll.');
+		assert.equal(await page.evaluate(mounted), true, 'Studio stopped working when setup refused.');
+		for (const file of [gui, companion, uninstaller, startMenu, desktopShortcut])
+			assert(await exists(file), `${file} is missing after the refused setup.`);
+		assert.equal((await registry(uninstallKey))?.DisplayVersion, newVersion);
+		assert.equal(await productVersion(gui), newVersion);
+		assert(await exists(join(stateDirectory, 'enabled-v1')), 'The refused setup turned AI access off.');
+		note('reinstall while open', { code });
+
+		// The usual case: no window, only an AI app connected, which keeps Studio running hidden.
+		await stopApp();
+		const client = await connect(t, 'Live check during the refused setup');
+		assert.deepEqual(names(await client.tools()), names(fullTools));
+		const hidden = (await appProcesses()).filter((entry) => entry.Name.toLowerCase() === 'pixeldoll.exe');
+		assert.equal(hidden.length, 1);
+		assert.match(hidden[0].CommandLine, /--mcp-hidden/);
+		const again = spawn(installer, ['/S'], { stdio: 'ignore' });
+		const [hiddenCode] = await once(again, 'exit');
+		assert.notEqual(hiddenCode, 0, 'Setup reported success while an AI app was using PixelDoll.');
+		assert.equal(await productVersion(gui), newVersion);
+		assert.deepEqual(names(await client.tools()), names(fullTools), 'The refused setup cut off the connected AI app.');
+		assert.equal(data(await client.call('pixeldoll_overview'), 'pixeldoll_overview').version, release.version);
+		await client.close();
+		note('reinstall while an AI app is connected', { code: hiddenCode });
+	});
+
+	/**
+	 * Win32 helpers that never wait on another process: windows are listed with EnumWindows and read with
+	 * InternalGetWindowText, and buttons are pressed with PostMessage, so a busy or hung window cannot block the driver.
+	 * Dump-Desktop saves a screenshot and lists the visible top-level windows and PixelDoll's processes.
+	 */
+	const win32 = (name) => `
+		Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+		Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class PixelDollWin32 {
+	delegate bool Visit(IntPtr window, IntPtr data);
+	[DllImport("user32.dll")] static extern bool EnumWindows(Visit visit, IntPtr data);
+	[DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Visit visit, IntPtr data);
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int InternalGetWindowText(IntPtr window, StringBuilder text, int size);
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+	[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+	[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+	[DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+	[DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr window);
+	[DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+	[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+	public static List<IntPtr> Windows() { var all = new List<IntPtr>(); EnumWindows((w, d) => { all.Add(w); return true; }, IntPtr.Zero); return all; }
+	public static string Text(IntPtr window) { var text = new StringBuilder(1024); InternalGetWindowText(window, text, text.Capacity); return text.ToString(); }
+	public static string ClassOf(IntPtr window) { var text = new StringBuilder(256); GetClassName(window, text, text.Capacity); return text.ToString(); }
+	public static int OwnerOf(IntPtr window) { uint id; GetWindowThreadProcessId(window, out id); return (int)id; }
+	public static string Inside(IntPtr window) {
+		var parts = new List<string>();
+		EnumChildWindows(window, (w, d) => { if (IsWindowVisible(w)) { var t = Text(w); if (t.Length > 0) parts.Add(t); } return true; }, IntPtr.Zero);
+		return String.Join(" | ", parts);
+	}
+}
+'@
+		function Dump-Desktop {
+			try {
+				$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+				$image = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+				[System.Drawing.Graphics]::FromImage($image).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+				$image.Save('${join(logs, `${name}-stuck.png`).replaceAll("'", "''")}', [System.Drawing.Imaging.ImageFormat]::Png)
+			} catch { }
+			$windows = @([PixelDollWin32]::Windows() | Where-Object { [PixelDollWin32]::IsWindowVisible($_) } | ForEach-Object {
+				$inside = [PixelDollWin32]::Inside($_)
+				"pid=$([PixelDollWin32]::OwnerOf($_)) class=$([PixelDollWin32]::ClassOf($_)) title='$([PixelDollWin32]::Text($_))' hung=$([PixelDollWin32]::IsHungAppWindow($_)) :: $($inside.Substring(0, [Math]::Min(600, $inside.Length)))"
+			})
+			$alive = @(Get-Process | Where-Object { $_.Name -in 'pixeldoll', 'pixeldoll-mcp', '${basename(installer, '.exe').replaceAll("'", "''")}' -or $_.Name -like 'Un_*' -or $_.Name -like 'Au_*' } | ForEach-Object {
+				"$($_.Name) pid=$($_.Id) responding=$($_.Responding) started=$($_.StartTime.ToString('HH:mm:ss'))"
+			})
+			@{ windows = $windows; processes = $alive }
+		}
+	`;
+
+	/**
+	 * Drives setup or the uninstaller the way a person does: the default button (control id 1) on every page, and
+	 * `answer` (OK or Cancel) when it asks to close a running PixelDoll. Neither window belongs to the process that was
+	 * started (the uninstaller re-launches itself from a temporary copy, and setup's window comes from another process
+	 * too), so windows are found by title, never Studio's own. A window disabled by a message box it owns is left alone
+	 * while the box is answered. Every press and every change of the window's text is appended to `<name>-trail.txt` as
+	 * it happens. Resolves with the question asked, the presses, the texts seen, each window's process exit code, and
+	 * `stuck` (a desktop dump) when the windows are still open after 200 s.
+	 */
+	const driveDialogs = (answer, name) => powershell(`${win32(name)}
+		$log = '${join(logs, `${name}-trail.txt`).replaceAll("'", "''")}'
+		Set-Content -LiteralPath $log -Value "start $(Get-Date -Format HH:mm:ss)"
+		$processes = @{}; $asked = $null; $pressed = 0; $seen = $null; $stuck = $null; $texts = @{}
+		$trail = New-Object System.Collections.Generic.List[string]; $statuses = New-Object System.Collections.Generic.List[string]
+		$end = (Get-Date).AddSeconds(200)
+		while ($true) {
+			if ((Get-Date) -ge $end) { $stuck = Dump-Desktop; break }
+			$windows = @([PixelDollWin32]::Windows() | Where-Object {
+				[PixelDollWin32]::IsWindowVisible($_) -and [PixelDollWin32]::ClassOf($_) -eq '#32770' -and
+				[PixelDollWin32]::Text($_) -like '*PixelDoll*' -and [PixelDollWin32]::Text($_) -notlike '*PixelDoll Desktop*'
+			})
+			if ($windows.Count) { $seen = Get-Date } elseif ($seen -and ((Get-Date) - $seen).TotalSeconds -gt 5) { break } elseif (-not $seen -and (Get-Date) -gt $end.AddSeconds(-170)) { $stuck = Dump-Desktop; break }
+			foreach ($handle in $windows) {
+				$owner = [PixelDollWin32]::OwnerOf($handle)
+				if (-not $processes.ContainsKey($owner)) {
+					try { $process = Get-Process -Id $owner; [void]$process.Handle; $processes[$owner] = $process } catch { }
+				}
+				$text = [PixelDollWin32]::Inside($handle)
+				if ($texts["$handle"] -ne $text) {
+					$texts["$handle"] = $text
+					$line = "$(Get-Date -Format HH:mm:ss) seen $([PixelDollWin32]::Text($handle)) :: $($text.Substring(0, [Math]::Min(400, $text.Length)))"
+					$statuses.Add($line); Add-Content -LiteralPath $log -Value $line
+				}
+				if ([PixelDollWin32]::IsHungAppWindow($handle) -or -not [PixelDollWin32]::IsWindowEnabled($handle)) { continue }
+				if ($text -like '*an AI app is using it*') { $asked = $text; $id = ${answer === 'OK' ? 1 : 2} } else { $id = 1 }
+				# A run that stopped after the question leaves only Cancel (id 2) to close it; NSIS may confirm with Yes (id 6).
+				$usable = { param($b) $b -ne [System.IntPtr]::Zero -and [PixelDollWin32]::IsWindowVisible($b) -and [PixelDollWin32]::IsWindowEnabled($b) }
+				if ($text -like '*Are you sure*') { $id = 6 }
+				elseif ($asked -and -not (& $usable ([PixelDollWin32]::GetDlgItem($handle, $id)))) { $id = 2 }
+				$button = [PixelDollWin32]::GetDlgItem($handle, $id)
+				if (& $usable $button) {
+					# WM_COMMAND with BN_CLICKED is what a click sends the dialog; a posted BM_CLICK is lost when setup is not in front.
+					[void][PixelDollWin32]::PostMessage($handle, 0x0111, [System.IntPtr]$id, $button)
+					$pressed++
+					$line = "$([PixelDollWin32]::Text($handle)) | $($text.Substring(0, [Math]::Min(300, $text.Length))) -> id $id"
+					$trail.Add($line); Add-Content -LiteralPath $log -Value "$(Get-Date -Format HH:mm:ss) press $line"
+					if ($trail.Count -gt 60) { $trail.RemoveAt(0) }
+				}
+			}
+			Start-Sleep -Milliseconds 700
+		}
+		$exits = @{}
+		foreach ($process in $processes.Values) {
+			if ($stuck -or -not $process.WaitForExit(15000)) { $exits["$($process.Id)"] = 'running' } else { $exits["$($process.Id)"] = $process.ExitCode }
+		}
+		ConvertTo-Json -Compress -Depth 5 @{ asked = $asked; pressed = $pressed; trail = @($trail); statuses = @($statuses); stuck = $stuck; exits = $exits }
+	`, 300_000).then(JSON.parse, async (error) => {
+		// The driver itself was stopped: keep what it wrote and what the desktop shows before anything is ended.
+		const trail = await readFile(join(logs, `${name}-trail.txt`), 'utf8').catch(() => '');
+		const desktop = await powershell(`${win32(`${name}-killed`)}\nConvertTo-Json -Compress -Depth 4 (Dump-Desktop)`, 60_000).catch((dump) => dump.message);
+		return { stuck: { driver: error.message.split('\n')[0], killed: error.killed, trail, desktop }, exits: {} };
+	});
+
+	/** Runs `body`, failing with a desktop dump if it takes longer than `ms`, so no step can hang the job. */
+	const bounded = async (ms, name, body) => {
+		let timer;
+		const deadline = new Promise((resolve, reject) => {
+			timer = setTimeout(async () => {
+				const desktop = await powershell(`${win32(name)}\nConvertTo-Json -Compress -Depth 4 (Dump-Desktop)`, 60_000).catch((error) => error.message);
+				reject(new Error(`${name} took longer than ${ms / 60_000} minutes. ${desktop}`));
+			}, ms);
+		});
+		try {
+			return await Promise.race([body(), deadline]);
+		} finally {
+			clearTimeout(timer);
+		}
+	};
+
+	/** Ends setup and the uninstaller's temporary copy if a run left them open, so the job can finish. */
+	const endInstallers = () => powershell(`
+		Get-Process | Where-Object {
+			$_.Name -eq '${basename(installer, '.exe').replaceAll("'", "''")}' -or $_.Name -like 'Un_*' -or $_.Name -like 'Au_*' -or $_.Path -eq '${uninstaller.replaceAll("'", "''")}'
+		} | ForEach-Object { & taskkill.exe /T /F /PID $_.Id 2>&1 | Out-Null }
+	`).catch(() => {});
+
+	/**
+	 * Proves from the presses themselves that the run showed the close question and got `answer`, and that a run
+	 * answered OK clicked through no error box on the way.
+	 */
+	const assertAnswered = (result, answer, what) => {
+		const trail = result.trail ?? [];
+		assert(trail.some((entry) => entry.includes('an AI app is using it') && entry.endsWith(`-> id ${answer === 'OK' ? 1 : 2}`)),
+			`${what}: the close question was not answered ${answer}. ${JSON.stringify(trail)}`);
+		if (answer === 'OK')
+			assert.deepEqual(trail.filter((entry) => /abort|retry|ignore|could not|error/i.test(entry)), [], `${what} clicked through an error.`);
+	};
+
+	/** Runs setup in its window, answering `answer` if it asks to close PixelDoll. Resolves with its exit code too. */
+	const interactiveSetup = async (answer) => {
+		const setup = spawn(installer, [], { stdio: 'ignore' });
+		await once(setup, 'spawn');
+		const exited = once(setup, 'exit');
+		const result = await driveDialogs(answer, `setup-${answer.toLowerCase()}`);
+		const [started] = await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 15_000, ['running']))]);
+		const codes = Object.values(result.exits ?? {});
+		if (started === 'running' || result.stuck || !codes.length || codes.includes('running')) {
+			await endInstallers();
+			assert.fail(`Setup (${answer}) did not finish: ${JSON.stringify({ started, ...result })}`);
+		}
+		// The window's process is the one that ran the install; a failure anywhere is a failure.
+		const code = [started, ...codes].find((value) => value !== 0) ?? 0;
+		assertAnswered(result, answer, `Setup (${answer})`);
+		return { code, started, ...result };
+	};
+
+	/** An AI app that starts its PixelDoll server again whenever it stops, as many do, and calls a tool each time. */
+	const reconnectingApp = () => {
+		// It gives up on its own after 8 minutes, so a failed step can never leave it starting servers forever.
+		const app = { starts: 0, served: 0, refused: 0, exits: [], stopped: false, deadline: Date.now() + 8 * 60_000 };
+		const message = (body) => JSON.stringify({ jsonrpc: '2.0', ...body }) + '\n';
+		app.done = (async () => {
+			while (!app.stopped && Date.now() < app.deadline) {
+				app.starts++;
+				let child;
+				try {
+					child = spawn(companion, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+				} catch (error) {
+					// While setup writes the companion, Windows refuses to start it (EBUSY), as it would for a real AI app.
+					app.refused++;
+					app.lastRefusal = error.code;
+					await new Promise((resolve) => setTimeout(resolve, 250));
+					continue;
+				}
+				// Setup moves the old companion aside before it writes the new one, so a start can also find no file
+				// (ENOENT). Node reports that as an error event, never an exit: refuse it and try again, like EBUSY above.
+				const started = await new Promise((resolve) => {
+					child.once('spawn', () => resolve());
+					child.once('error', resolve);
+				});
+				if (started) {
+					app.refused++;
+					app.lastRefusal = started.code;
+					await new Promise((resolve) => setTimeout(resolve, 250));
+					continue;
+				}
+				app.child = child;
+				let stderr = '';
+				child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
+				child.once('exit', (code) => { app.exits.push({ at: new Date().toISOString().slice(11, 19), code, stderr: stderr.trim().slice(-300) }); if (app.exits.length > 8) app.exits.shift(); });
+				child.on('error', () => {});
+				child.stdin.on('error', () => {});
+				let output = '';
+				child.stdout.setEncoding('utf8').on('data', (chunk) => {
+					output += chunk;
+					for (let end; (end = output.indexOf('\n')) >= 0; output = output.slice(end + 1)) {
+						const reply = (() => { try { return JSON.parse(output.slice(0, end)); } catch { return {}; } })();
+						if (reply.id === 1) app.server = reply.result?.serverInfo;
+						if (reply.id >= 2 && reply.result) app.served++;
+					}
+				});
+				child.stdin.write(message({ id: 1, method: 'initialize', params: {
+					protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Reconnecting AI app', version: '1.0.0' }
+				} }));
+				child.stdin.write(message({ method: 'notifications/initialized' }));
+				child.stdin.write(message({ id: 2, method: 'tools/call', params: { name: 'list_characters', arguments: {} } }));
+				const exited = once(child, 'exit');
+				// A connected app keeps calling, so whether it is still served can be seen at any moment.
+				for (let id = 3, next = Date.now() + 2000; !app.stopped && child.exitCode === null && child.signalCode === null; ) {
+					await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 200))]);
+					if (Date.now() >= next && child.exitCode === null) {
+						child.stdin.write(message({ id: id++, method: 'tools/call', params: { name: 'list_characters', arguments: {} } }));
+						next = Date.now() + 2000;
+					}
+				}
+				if (child.exitCode === null && child.signalCode === null) {
+					child.stdin.end();
+					const timer = setTimeout(() => child.kill(), 5000);
+					await exited;
+					clearTimeout(timer);
+				}
+				if (!app.stopped) await new Promise((resolve) => setTimeout(resolve, 250));
+			}
+		})();
+		app.done = app.done.catch((error) => { app.error = error; });
+		app.stop = async () => {
+			app.stopped = true;
+			const timer = new Promise((resolve) => setTimeout(resolve, 15_000, 'timed out'));
+			if ((await Promise.race([app.done, timer])) === 'timed out') {
+				app.stopTimedOut = true;
+				if (app.child?.pid) await exec('taskkill.exe', ['/T', '/F', '/PID', String(app.child.pid)], { windowsHide: true }).catch(() => {});
+			}
+		};
+		return app;
+	};
+
+	await step('running setup by hand while PixelDoll is running asks before closing it', (t) => bounded(8 * 60_000, 'setup-by-hand', async () => {
+		t.after(endInstallers);
+		await stopApp();
+		spawn(gui, [], { stdio: 'ignore', detached: true }).unref();
+		const page = await studio();
+		const [running] = (await appProcesses()).filter((entry) => entry.Name.toLowerCase() === 'pixeldoll.exe');
+
+		const declined = await interactiveSetup('Cancel');
+		assert.match(declined.asked ?? '', /Click OK to close PixelDoll and continue/, 'Setup did not ask before closing PixelDoll.');
+		assert.notEqual(declined.code, 0, 'Setup reported success after the owner kept PixelDoll open.');
+		assert.equal(await page.evaluate(mounted), true, 'Cancel still closed PixelDoll.');
+		assert((await appProcesses()).some(({ ProcessId }) => ProcessId === running.ProcessId), 'Cancel still closed PixelDoll.');
+		assert.equal(await productVersion(gui), newVersion);
+		note('setup by hand, kept open', declined);
+
+		const accepted = await interactiveSetup('OK');
+		assert.match(accepted.asked ?? '', /Click OK to close PixelDoll and continue/);
+		assert.equal(accepted.code, 0, 'Setup failed after closing PixelDoll.');
+		assert(!(await appProcesses()).some(({ ProcessId }) => ProcessId === running.ProcessId), 'Setup did not close PixelDoll.');
+		// Finish with Run PixelDoll ticked, as it is by default, opens PixelDoll again.
+		await until('Finish to open PixelDoll again', async () => (await appProcesses()).some((entry) =>
+			entry.Name.toLowerCase() === 'pixeldoll.exe' && entry.ProcessId !== running.ProcessId), 30_000);
+		for (const file of [gui, companion, uninstaller, startMenu, desktopShortcut])
+			assert(await exists(file), `${file} is missing after setup closed PixelDoll.`);
+		assert.equal((await registry(uninstallKey))?.DisplayVersion, newVersion);
+		assert.equal(await productVersion(gui), newVersion);
+		assert(await exists(join(stateDirectory, 'enabled-v1')), 'Closing PixelDoll for setup turned AI access off.');
+		await stopApp();
+		const client = await connect(t, 'Live check after setup closed PixelDoll');
+		assert.deepEqual(names(await client.tools()), names(fullTools));
+		const { characters } = data(await client.call('list_characters'), 'list_characters');
+		assert(characters.some(({ id }) => id === keptCharacter), 'Setup lost the library after closing PixelDoll.');
+		await client.close();
+		note('setup by hand, closed', accepted);
+
+		// The usual case: no window, an AI app keeps PixelDoll running hidden and starts its server again when it stops.
+		await stopApp();
+		const app = reconnectingApp();
+		t.after(() => app.stop());
+		await until('the AI app to start PixelDoll hidden', async () => app.served > 0 &&
+			(await appProcesses()).some((entry) => entry.Name.toLowerCase() === 'pixeldoll.exe' && /--mcp-hidden/.test(entry.CommandLine ?? '')), 90_000);
+		const before = { starts: app.starts, served: app.served, refused: app.refused, at: Date.now() };
+		const hidden = await interactiveSetup('OK');
+		const after = { starts: app.starts, served: app.served, refused: app.refused };
+		assert.match(hidden.asked ?? '', /Click OK to close PixelDoll and continue/, 'Setup did not ask before closing a hidden PixelDoll.');
+		assert.equal(hidden.code, 0, 'Setup failed while an AI app kept starting PixelDoll again.');
+		// Both executables were written by this setup: never one new and one left over. NSIS keeps the build's write
+		// time on the files it extracts, so the change time (updated by any write) is what shows they were rewritten.
+		for (const file of [gui, companion])
+			assert((await stat(file)).ctimeMs >= before.at - 2000, `${file} was not replaced by setup.`);
+		// The companion has no version resource; the server it runs reports the desktop version once the AI app is back.
+		assert.equal(await productVersion(gui), newVersion);
+		assert(after.starts > before.starts, 'The AI app never tried to start its server again during setup.');
+		await until('the AI app to reach PixelDoll again', async () => app.served > after.served && app.server, 90_000).catch(async (error) => {
+			const processes = await appProcesses().catch(() => []);
+			throw new Error(`${error.message} ${JSON.stringify({ before, after, now: { starts: app.starts, served: app.served, refused: app.refused, lastRefusal: app.lastRefusal, childAlive: app.child?.exitCode === null, exits: app.exits }, processes: processes.map(({ ProcessId, Name, CommandLine }) => ({ ProcessId, Name, CommandLine: CommandLine?.slice(-80) })) })}`);
+		});
+		assert.equal(app.server.version, newVersion, 'The AI app reached a companion from before setup.');
+		await app.stop();
+		assert.equal(app.error, undefined, `The AI app stopped: ${app.error?.stack}`);
+		// No companion from before setup survived it: the AI app reached a server that setup's files started.
+		const survivors = await powershell(`@(Get-Process -Name 'pixeldoll-mcp' -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -lt [DateTime]::FromFileTimeUtc(${(BigInt(before.at) * 10000n + 116444736000000000n).toString()}).ToLocalTime() } | ForEach-Object { $_.Id }) -join ','`);
+		assert.equal(survivors, '', `Companions from before setup are still running: ${survivors}`);
+		note('setup by hand, AI app reconnecting', { ...hidden, before, after, final: { starts: app.starts, served: app.served, refused: app.refused, lastRefusal: app.lastRefusal, server: app.server } });
+	}));
+
 	await step('uninstall removes the app and AI access and keeps the library', async () => {
 		await stopApp();
 		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
@@ -566,4 +944,165 @@ test('the production Windows package installs, serves MCP from the live site, su
 			installKey: await registry(installKey) ?? null
 		});
 	}, true);
+
+	await step('installing again keeps the library, and uninstalling with Delete app data removes everything', async (t) => {
+		t.after(endInstallers);
+		const roamingAppData = join(process.env.APPDATA ?? '', 'app.pixeldoll.desktop');
+		const runKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+		// Claude Code counts as installed when its command is on a known path, so uninstall has a registration to remove.
+		const claudeConfig = join(process.env.USERPROFILE ?? '', '.claude.json');
+		const claudeCommand = join(process.env.USERPROFILE ?? '', '.local', 'bin', 'claude.cmd');
+		assert.equal(await exists(claudeConfig), false, `${claudeConfig} exists: this is not a clean machine.`);
+		assert.equal(await exists(claudeCommand), false, `${claudeCommand} exists: this is not a clean machine.`);
+		await mkdir(dirname(claudeCommand), { recursive: true });
+		await writeFile(claudeCommand, '@exit /b 0\r\n');
+		t.after(() => rm(claudeCommand, { force: true }));
+
+		const setup = spawn(installer, ['/S'], { stdio: 'ignore' });
+		assert.equal((await once(setup, 'exit'))[0], 0, 'Installing after an uninstall failed.');
+		spawn(gui, [], { stdio: 'ignore', detached: true }).unref();
+		const page = await studio();
+		const added = await page.invoke('desktop_register_client', { clientId: 'claude-code', add: true });
+		assert(added.changed, JSON.stringify(added));
+		assert.equal(await page.invoke('desktop_enabled'), true, 'Adding an app turns AI access on.');
+		const registered = JSON.parse(await readFile(claudeConfig, 'utf8'));
+		assert(registered.mcpServers?.pixeldoll, `Claude Code has no PixelDoll entry: ${JSON.stringify(registered)}`);
+		const client = await connect(t, 'Live check after installing again');
+		const { characters } = data(await client.call('list_characters'), 'list_characters');
+		assert(characters.some(({ id }) => id === keptCharacter), 'The library kept by the silent uninstall is gone.');
+		await client.close();
+		const [running] = (await appProcesses()).filter((entry) => entry.Name.toLowerCase() === 'pixeldoll.exe');
+		assert(running, 'Studio must be running so the uninstaller has to ask before closing it.');
+
+		// Cancel when the uninstaller asks to close PixelDoll keeps everything: the app, AI access and the library.
+		const cancelled = spawn(uninstaller, [], { stdio: 'ignore' });
+		await once(cancelled, 'exit');
+		const declined = await driveDialogs('Cancel', 'uninstall-cancel');
+		if (declined.stuck || Object.values(declined.exits ?? {}).includes('running')) {
+			await endInstallers();
+			assert.fail(`The uninstaller (Cancel) did not finish: ${JSON.stringify(declined)}`);
+		}
+		assert.match(declined.asked ?? '', /Click OK to close PixelDoll and continue/, 'The uninstaller did not ask before closing PixelDoll.');
+		assert((await appProcesses()).some(({ ProcessId }) => ProcessId === running.ProcessId), 'Cancel still closed PixelDoll.');
+		for (const file of [gui, companion, uninstaller, startMenu, desktopShortcut])
+			assert(await exists(file), `${file} is missing after the owner kept PixelDoll.`);
+		assert.equal((await registry(uninstallKey))?.DisplayVersion, newVersion);
+		assert(await exists(join(stateDirectory, 'enabled-v1')), 'Cancel turned AI access off.');
+		const stillThere = await connect(t, 'Live check after the owner kept PixelDoll');
+		assert(data(await stillThere.call('list_characters'), 'list_characters').characters.some(({ id }) => id === keptCharacter),
+			'Cancel in the uninstaller lost the library.');
+		await stillThere.close();
+		assert(JSON.parse(await readFile(claudeConfig, 'utf8')).mcpServers?.pixeldoll, 'Cancel removed PixelDoll from Claude Code.');
+		assertAnswered(declined, 'Cancel', 'The uninstaller');
+		note('uninstall kept open', declined);
+
+		// The owner's path with PixelDoll still open: the uninstaller window, the Delete app data box ticked, Uninstall,
+		// OK when it asks to close PixelDoll, then Close.
+		const remove = spawn(uninstaller, [], { stdio: 'ignore' });
+		await once(remove, 'exit');
+		const screen = join(logs, 'uninstall-delete-app-data.png').replaceAll("'", "''");
+		const clicked = await powershell(`
+			Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+			$element = [Windows.Automation.AutomationElement]; $scope = [Windows.Automation.TreeScope]
+			$all = [Windows.Automation.Condition]::TrueCondition
+			Add-Type -Namespace PixelDollLive -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr SendMessage(System.IntPtr window, int message, System.IntPtr w, System.IntPtr l);
+[DllImport("user32.dll")] public static extern bool IsWindowEnabled(System.IntPtr window);
+[DllImport("user32.dll")] public static extern System.IntPtr GetDlgItem(System.IntPtr dialog, int id);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int length);
+'@
+			function Describe($root) {
+				@($root.FindAll($scope::Descendants, $all) | ForEach-Object {
+					$c = $_.Current; "$($c.ControlType.ProgrammaticName)/$($c.ClassName)/'$($c.Name)'/enabled=$($c.IsEnabled)/id=$($c.AutomationId)"
+				}) -join ' | '
+			}
+			function Wait-For([scriptblock]$find, [int]$seconds, [string]$what) {
+				$end = (Get-Date).AddSeconds($seconds)
+				do { $found = & $find; if ($found) { return $found }; Start-Sleep -Milliseconds 250 } while ((Get-Date) -lt $end)
+				$seen = if ($window) { Describe $window } else {
+					@($element::RootElement.FindAll($scope::Children, $all) | ForEach-Object { "$($_.Current.ClassName) '$($_.Current.Name)'" }) -join ' | '
+				}
+				throw "Timed out waiting for $what. Seen: $seen"
+			}
+			# Every NSIS page keeps its default button at control id 1: Uninstall on the confirm page, Close when done.
+			function Default-Button([string]$label) {
+				$button = [PixelDollLive.Native]::GetDlgItem($dialog, 1)
+				if ($button -eq [System.IntPtr]::Zero -or -not [PixelDollLive.Native]::IsWindowEnabled($button)) { return $null }
+				$text = New-Object System.Text.StringBuilder 256
+				[void][PixelDollLive.Native]::GetWindowText($button, $text, $text.Capacity)
+				if (($text.ToString() -replace '&', '').Trim() -eq $label) { return $button }
+			}
+			function Press-Button([string]$label, [int]$seconds, [string]$what) {
+				$button = Wait-For { Default-Button $label } $seconds $what
+				[void][PixelDollLive.Native]::SendMessage($button, 0x00F5, [System.IntPtr]::Zero, [System.IntPtr]::Zero) # BM_CLICK
+			}
+			$window = $null
+			# Only the uninstaller's own dialog is driven: Studio's window is not a Win32 dialog.
+			$window = Wait-For { @($element::RootElement.FindAll($scope::Children, $all) | Where-Object {
+				$_.Current.Name -like '*PixelDoll*' -and $_.Current.ClassName -eq '#32770'
+			})[0] } 60 'the uninstaller window'
+			$dialog = [System.IntPtr]$window.Current.NativeWindowHandle
+			# The box is a Win32 BUTTON the uninstaller adds itself; a label or pane can carry the same name.
+			$named = Wait-For { @($window.FindAll($scope::Descendants, $all) | Where-Object { $_.Current.Name -like 'Delete app data*' }) } 30 'the Delete app data box'
+			$describe = ($named | ForEach-Object {
+				"$($_.Current.ControlType.ProgrammaticName) class=$($_.Current.ClassName) hwnd=$($_.Current.NativeWindowHandle) patterns=$(($_.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }) -join ',')"
+			}) -join '; '
+			$box = @($named | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::CheckBox -or $_.GetSupportedPatterns() -contains [Windows.Automation.TogglePattern]::Pattern })[0]
+			if (-not $box) { $box = @($named | Where-Object { $_.Current.ClassName -eq 'Button' -and $_.Current.NativeWindowHandle })[0] }
+			if (-not $box) { throw "No usable Delete app data box: $describe" }
+			$handle = [System.IntPtr]$box.Current.NativeWindowHandle
+			if ($box.GetSupportedPatterns() -contains [Windows.Automation.TogglePattern]::Pattern) {
+				$box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+			} else {
+				[void][PixelDollLive.Native]::SendMessage($handle, 0x00F5, [System.IntPtr]::Zero, [System.IntPtr]::Zero) # BM_CLICK
+			}
+			# BM_GETCHECK is what the uninstaller itself reads when it leaves the page.
+			$checked = if ($handle -ne [System.IntPtr]::Zero) { [PixelDollLive.Native]::SendMessage($handle, 0x00F0, [System.IntPtr]::Zero, [System.IntPtr]::Zero).ToInt32() } else { -1 }
+			if ($checked -ne 1 -and -not ($checked -eq -1 -and $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::On)) {
+				throw "The Delete app data box did not turn on (state $checked): $describe"
+			}
+			$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+			$image = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+			[System.Drawing.Graphics]::FromImage($image).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+			$image.Save('${screen}', [System.Drawing.Imaging.ImageFormat]::Png)
+			$label = "$($box.Current.Name) [$describe]"
+			Press-Button 'Uninstall' 30 'the Uninstall button'
+			$script:asked = $null
+			# The question to close a running PixelDoll is a message box with the uninstaller's caption; OK is id 1.
+			function Answer-Close {
+				# The box may be listed on its own or, owned by the uninstaller's window, as one of its children.
+				foreach ($box in @(@($element::RootElement.FindAll($scope::Children, $all)) + @($window.FindAll($scope::Children, $all)) | Where-Object {
+					$_.Current.ClassName -eq '#32770' -and $_.Current.Name -like '*PixelDoll*' -and $_.Current.NativeWindowHandle -ne $dialog.ToInt32()
+				})) {
+					$text = @($box.FindAll($scope::Descendants, $all) | ForEach-Object { $_.Current.Name }) -join ' '
+					if ($text -like '*an AI app is using it*') {
+						$script:asked = $text
+						$ok = [PixelDollLive.Native]::GetDlgItem([System.IntPtr]$box.Current.NativeWindowHandle, 1)
+						[void][PixelDollLive.Native]::SendMessage($ok, 0x00F5, [System.IntPtr]::Zero, [System.IntPtr]::Zero) # BM_CLICK
+					}
+				}
+			}
+			$button = Wait-For { [void](Answer-Close); Default-Button 'Close' } 180 'the uninstaller to finish'
+			[void][PixelDollLive.Native]::SendMessage($button, 0x00F5, [System.IntPtr]::Zero, [System.IntPtr]::Zero) # BM_CLICK
+			ConvertTo-Json -Compress @{ checkbox = $label; asked = $script:asked }
+		`, 300_000);
+		await until('the uninstaller to finish', async () =>
+			!(await exists(installDirectory)) && !(await registry(uninstallKey)), 120_000);
+		const { asked } = JSON.parse(clicked);
+		assert.match(asked ?? '', /Click OK to close PixelDoll and continue/, 'The uninstaller did not ask before closing PixelDoll.');
+		for (const path of [installDirectory, startMenu, desktopShortcut, appData, roamingAppData])
+			assert.equal(await exists(path), false, `${path} is left after uninstalling with Delete app data.`);
+		for (const key of [uninstallKey, linkKey, installKey, 'HKCU\\Software\\Shilo'])
+			assert.equal(await registry(key), undefined, `${key} is left after uninstalling with Delete app data.`);
+		assert.equal((await registry(runKey))?.PixelDoll, undefined, 'PixelDoll still starts with Windows.');
+		assert.deepEqual(await appProcesses(), []);
+		const unregistered = JSON.parse(await readFile(claudeConfig, 'utf8'));
+		assert.equal(unregistered.mcpServers?.pixeldoll, undefined, 'Uninstall left PixelDoll in Claude Code.');
+		// Only the AI app setup recovery copies the checkbox promises to keep may remain: PixelDoll MCP\registration
+		// (commands.rs registration()).
+		const left = await exists(stateDirectory) ? (await readdir(stateDirectory)).sort() : [];
+		assert(left.length === 0 || (left.length === 1 && left[0] === 'registration'), `Uninstall left ${left.join(', ')}.`);
+		const kept = left.length ? (await readdir(join(stateDirectory, 'registration'), { recursive: true })).sort() : [];
+		note('uninstall with app data', { checkbox: clicked, stateLeft: left, recoveryKept: kept, claudeConfig: unregistered });
+	});
 });

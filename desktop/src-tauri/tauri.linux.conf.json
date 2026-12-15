@@ -1,5 +1,14 @@
 {
   "bundle": {
-    "targets": ["deb"]
+    "targets": ["deb"],
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/pixeldoll.desktop",
+        "files": {
+          "/usr/libexec/pixeldoll/install-update": "linux/install-update",
+          "/usr/share/polkit-1/actions/app.pixeldoll.desktop.policy": "linux/app.pixeldoll.desktop.policy"
+        }
+      }
+    }
   }
 }

@@ -618,7 +618,8 @@ impl Broker {
         Ok(())
     }
 
-    /// Keep admission and renderer navigation fenced through the native installer handoff.
+    /// Keep admission and renderer navigation fenced through the native installer handoff. The Linux shell holds the
+    /// fence only while it takes the install lease, which then keeps companions out during the password prompt and apt.
     pub fn with_idle_restart<T>(
         &self,
         generation: u64,

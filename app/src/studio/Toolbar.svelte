@@ -1,5 +1,6 @@
 <script lang="ts">
 	import SurfaceChevron from './SurfaceChevron.svelte';
+	import PixelDollLogo from './PixelDollLogo.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { displayMessage } from '../lib/i18n.ts';
@@ -336,10 +337,7 @@
 				title={`v${__APP_VERSION__}\n${t('settings.about')}`}
 				onclick={() => openSettings('about')}
 			>
-				<span class="app-mark" aria-hidden="true"><PersonStanding size={20} /></span>
-				<span class="brand">
-					<span class="name-line"><span class="name-text brand-name">PixelDoll</span></span>
-				</span>
+				<PixelDollLogo />
 			</button>
 		{/if}
 	</div>
@@ -544,45 +542,25 @@
 </div>
 
 <style>
-	/* The identity opens Settings' About page: a standard quiet Bronze button, sized around the mark and one label
-	   instead of the header's padded action. More specific than the header's .bu-action sizing, so the icon and text
-	   keep their positions. */
+	/* Match the back glyph's inset. The i starts 165/620 across the artwork.
+	   Follow the name menu's 52px, 48px and 44px insets as the toolbar tightens. */
 	.experience-header .identity {
-		display: flex;
-		align-items: center;
-		justify-content: flex-start;
-		gap: 4px;
-		min-width: 0;
+		--letter-offset: 40px;
+		width: calc(16px + var(--letter-offset) * 620 / 165);
 		max-width: 100%;
-		min-height: 44px;
-		padding: 0;
-		text-align: left;
+		padding: 0 4px 0 12px;
+	}
+	:global(.phone-layout) .experience-header .identity {
+		--letter-offset: 36px;
+	}
+	@media (max-width: 360px) {
+		:global(.phone-layout) .experience-header .identity {
+			--letter-offset: 32px;
+		}
 	}
 	.identity:focus-visible {
 		outline: 2px solid var(--bu-focus);
 		outline-offset: 2px;
-	}
-	.app-mark {
-		display: grid;
-		flex: 0 0 44px;
-		min-height: 44px;
-		place-items: center;
-	}
-	.brand {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		/* The name menu's inset, so the app name starts where a character's name does. On phones the identity's gap
-		   supplies it instead, as it does beside the back button. */
-		padding: 0 4px;
-	}
-	:global(.phone-layout) .brand {
-		padding-inline: 0;
-	}
-	@media (max-width: 360px) {
-		.experience-header .identity {
-			gap: 0;
-		}
 	}
 	.row > :global(svg:first-child) {
 		flex: none;

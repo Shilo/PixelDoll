@@ -27,7 +27,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     let _install_lease = match pixeldoll_mcp::install_lease(false) {
         Ok(lease) => lease,
         Err(error) => {

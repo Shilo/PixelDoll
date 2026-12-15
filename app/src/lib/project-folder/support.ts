@@ -1,5 +1,8 @@
 // Whether this browser can write into a folder the user picks. Firefox, Safari and every iOS browser cannot (they lack the
-// File System Access API); Brave can once its flag is on, so it gets an optional hint instead of silence.
+// File System Access API); Brave can once its flag is on, so it gets an optional hint instead of silence. A Desktop shell
+// that advertises native-project-folder grants folders itself, so macOS and Linux, whose webviews lack the API, can link
+// one too.
+import { hasDesktopFeature, isDesktop, type DesktopFeature } from '../renderer.ts';
 
 export type FolderSupport = 'supported' | 'brave-disabled' | 'unsupported';
 
@@ -33,13 +36,32 @@ function folderPickerSupport(env: Env): boolean | undefined {
 	}
 }
 
+/** Whether this browser has the folder picker. On its own it says nothing about native Desktop folders. */
 export function supportsFolderPublishing(env: Env = globalThis as Env): boolean {
 	return folderPickerSupport(env) === true;
+}
+
+const NATIVE_PROJECT_FOLDER: DesktopFeature = 'native-project-folder';
+// Native folders still need Web Locks: tabs publishing into one folder take turns through them.
+const nativeFolders = (advertised: boolean, env: Env) => advertised && !!env.navigator?.locks;
+
+/** Whether a project folder can be linked here, through the picker or the Desktop shell. Reads the shell features
+ *  Desktop startup already loaded; folderSupport waits for them. */
+export function supportsProjectFolders(env: Env = globalThis as Env): boolean {
+	return (
+		supportsFolderPublishing(env) || nativeFolders(hasDesktopFeature(NATIVE_PROJECT_FOLDER), env)
+	);
 }
 
 export async function folderSupport(env: Env = globalThis as Env): Promise<FolderSupport> {
 	const supported = folderPickerSupport(env);
 	if (supported === true) return 'supported';
+	if (isDesktop()) {
+		// Loaded on demand so the web build never pulls the desktop chunk in.
+		const { loadDesktopFeatures } = await import('../../desktop/native.ts');
+		if (nativeFolders((await loadDesktopFeatures()).has(NATIVE_PROJECT_FOLDER), env))
+			return 'supported';
+	}
 	if (supported === undefined) return 'unsupported';
 	try {
 		const brave = env.navigator?.brave;

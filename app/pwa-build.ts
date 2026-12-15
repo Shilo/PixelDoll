@@ -133,7 +133,7 @@ export function revisionPath(path: string, build: string) {
 export function revisionHtml(html: string, build: string) {
 	return html
 		.replace(
-			/\b(src|href)=(['"])((?:\.\/)?(?:appearance\.js|favicon\.(?:svg|ico)|manifest\.webmanifest|icons\/pwa\/[^'"?#]+))\2/g,
+			/\b(src|href)=(['"])((?:\.\/)?(?:appearance\.js|favicon\.(?:svg|ico)|manifest\.webmanifest|(?:brand|icons\/pwa)\/[^'"?#]+))\2/g,
 			(_, attribute: string, quote: string, path: string) =>
 				`${attribute}=${quote}${revisionPath(path, build)}${quote}`
 		)
@@ -196,7 +196,8 @@ export function emitPwa(
 			const path = prefix + name,
 				absolute = join(directory, name);
 			const category = pwaCategory(path);
-			if (category === 'releases' || category === 'metadata') continue;
+			// Social crawlers request the share card directly. Studio never displays it.
+			if (category === 'releases' || category === 'metadata' || path === 'og.png') continue;
 			if (statSync(absolute).isDirectory()) walk(absolute, path + '/');
 			else {
 				const locale = locales.get(path);

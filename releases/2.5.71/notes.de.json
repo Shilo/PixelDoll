@@ -1,0 +1,33 @@
+{
+	"headline": "Mehr Kontrolle über jede Pose",
+	"intro": "Dieses Release bietet dir einen entspannteren Weg, Charaktere zu bauen, damit deine gewählten Gegenstände auch in Bewegung richtig aussehen.",
+	"highlights": [
+		{
+			"title": "Gehaltene Gegenstände auf dem Rücken wegstecken",
+			"text": "Lege einen gehaltenen Gegenstand weg und behalte dabei seinen Ausrüstungsplatz, mit einer generierten Darstellung in der Scheide für jede Animation. Wegstecken bleibt beim Wechsel der Ansichten und beim Neuladen erhalten, lässt sich mit R umschalten und bleibt während Angriffen verborgen."
+		},
+		{
+			"title": "Angriffe gehen in deinen Gang über",
+			"text": "Angriffe aus Frames beim Gehen legen sich jetzt in Abspielen und in Exporten über die gehenden Beine, damit dein Charakter einen natürlichen Schritt behält."
+		},
+		{
+			"title": "Outfits in Live-Ansichten anprobieren",
+			"text": "In Draufsicht und Seitenansicht trägt dein Charakter jetzt das bei Anprobe gewählte Outfit, während er geht, reitet und angreift; beim Wechsel der Ansicht bleibt es erhalten."
+		},
+		{
+			"title": "Artwork aus Menüs öffnen",
+			"text": "Die Menüs für Gegenstand, Charakter, Animation und Zustand enthalten jetzt Öffnen im Bildeditor, das den sichtbaren Frame oder den ersten bearbeitbaren Frame öffnet, und einer klaren Begründung, wenn es nicht geht."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Hosen, Roben und Rüstungen durchtrennen keine gehaltenen Gegenstände mehr, die über den Körper gezeichnet sind."
+		},
+		{
+			"text": "Die Tasten für Springen und Bewegung funktionieren jetzt nach dem Klicken auf die meisten Steuerelemente, nicht nur auf die Bühne."
+		},
+		{
+			"text": "Anprobe behält jetzt eine gespiegelte Blickrichtung bei, statt deinen Charakter zu drehen."
+		}
+	]
+}

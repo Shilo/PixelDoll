@@ -8,6 +8,9 @@
       },
       "nsis": {
         "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "windows/sidebar.bmp",
         "template": "windows/installer.nsi",
         "installerHooks": "windows/installer.nsh"
       }

@@ -28,5 +28,5 @@ export async function checkDesktopUpdate(
 	const entry = await desktopRelease([build.platform], signal);
 	if (!entry) return { kind: 'unavailable' };
 	if (compareVersions(entry.version, build.version) <= 0) return { kind: 'current' };
-	return { kind: 'available', ...entry };
+	return { kind: 'available', version: entry.version, url: entry.url };
 }

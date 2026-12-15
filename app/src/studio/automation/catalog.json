@@ -6069,7 +6069,7 @@
 	{
 		"name": "get_problem_report",
 		"title": "Get a problem report",
-		"description": "The public problem report Studio's Report shows: for a failed PixelLab request (activityId) or a problem Studio showed a Report button for (problemId). With neither, lists recent problems and the general Report a problem link. Only the user files it.",
+		"description": "The public problem report Studio's Report shows: for a failed PixelLab request (activityId) or a problem Studio showed a Report button for (problemId). With neither, lists recent problems and the general Report a problem link. include adds private details the report offers (canInclude), only when the user asks: they become public once filed. Only the user files it.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -6084,6 +6084,13 @@
 					"minLength": 1,
 					"maxLength": 200,
 					"description": "From recent."
+				},
+				"include": {
+					"type": "array",
+					"items": { "type": "string", "enum": ["prompt", "settings", "error"] },
+					"uniqueItems": true,
+					"maxItems": 3,
+					"description": "Private details to add, only when the user asks: prompt (sent to PixelLab), settings (the request's), error (full text). The PixelLab key is always removed."
 				}
 			},
 			"additionalProperties": false

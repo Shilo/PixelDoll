@@ -22,7 +22,7 @@ on:
         type: boolean
         default: false
       dry_run:
-        description: Preview the release without writing or calling Claude
+        description: Preview the release without writing or calling DeepSeek
         type: boolean
         default: false
       max:
@@ -74,7 +74,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           gh auth setup-git
       - name: Run release pipeline
-        # One release per run by default: a failure never repeats more than one release's paid Claude calls. A push of
+        # One release per run by default: a failure never repeats more than one release's paid DeepSeek calls. A push of
         # edited release files, or the update input, re-publishes those versions instead (app/scripts/release/main.ts).
         run: npm run release
         env:
@@ -87,6 +87,6 @@ jobs:
           RELEASE_DEPLOYMENTS_REPOSITORY: ${{ vars.RELEASE_DEPLOYMENTS_REPOSITORY }}
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           PIXELLAB_API_KEY: ${{ secrets.PIXELLAB_API_KEY }}
           RELEASES_ENABLED: ${{ vars.RELEASES_ENABLED }}

@@ -1,0 +1,48 @@
+# Signs a throwaway file with the desktop-release secret and checks that the signature names desktop/updater.pub, the key
+# every build trusts. A mismatched secret then fails here, before a release run reaches its signing step. It uses the
+# release environment, so it needs the owner's approval like a release, and it publishes nothing.
+name: Desktop signing key check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: desktop-release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --prefix desktop
+      - name: Sign a throwaway file with the release key
+        run: |
+          echo "PixelDoll signing key check" > "$RUNNER_TEMP/probe"
+          node desktop/node_modules/@tauri-apps/cli/tauri.js signer sign --app-version 0.0.0 "$RUNNER_TEMP/probe"
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # The same key-id comparison as build-signed-updater.mjs sign: the first minisign packet names the key.
+      - name: Check the signature names desktop/updater.pub
+        run: |
+          node -e '
+            const { readFileSync } = require("node:fs");
+            const keyId = (text) => Buffer.from(Buffer.from(text.trim(), "base64").toString().split(/\r?\n/)[1] ?? "", "base64").subarray(2, 10);
+            const trusted = keyId(readFileSync("desktop/updater.pub", "utf8"));
+            const signed = keyId(readFileSync(process.argv[1] + ".sig", "utf8"));
+            if (trusted.length !== 8 || !trusted.equals(signed)) {
+              console.error(`The release key ${signed.toString("hex")} is not the key in desktop/updater.pub (${trusted.toString("hex")}).`);
+              process.exit(1);
+            }
+            console.log(`The release key matches desktop/updater.pub (key id ${trusted.toString("hex")}).`);
+          ' "$RUNNER_TEMP/probe"

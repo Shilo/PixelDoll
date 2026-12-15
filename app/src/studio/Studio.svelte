@@ -79,7 +79,7 @@
 	import { reportDialog } from './report.svelte.ts';
 	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
-	import { studioPwaAvailable } from '../lib/renderer.ts';
+	import { isDesktop, studioPwaAvailable } from '../lib/renderer.ts';
 	import { offerReleaseNews, releaseNews, startReleaseNews } from './releaseNews.svelte.ts';
 	import TipsHost from './tips/TipsHost.svelte';
 	import { cacheImageEditorForOffline, prepareImageEditorImport } from '../lib/pwa.ts';
@@ -600,8 +600,9 @@
 
 <div class="studio-app" onclickcapture={rememberActivation}>
 	{#if studioPwaAvailable && !workspaceCopy}<PwaRuntime />{/if}
-	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. -->
-	{#if !workspaceCopy && 'showDirectoryPicker' in window}<Lazy
+	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. Desktop shells may
+	 grant folders natively, which the component checks itself. -->
+	{#if !workspaceCopy && ('showDirectoryPicker' in window || isDesktop())}<Lazy
 			load={parts.projectFolder}
 			sheet={false}
 			onLoadError={() => {}}
@@ -680,7 +681,5 @@
 			/>
 		{/key}
 	{/if}
-	{#if reportDialog.report}{#key reportDialog.report}<ReportDialog
-				report={reportDialog.report}
-			/>{/key}{/if}
+	{#if reportDialog.open}{#key reportDialog.open}<ReportDialog {...reportDialog.open} />{/key}{/if}
 </div>

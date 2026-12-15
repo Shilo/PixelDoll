@@ -1,4 +1,6 @@
 <script module lang="ts">
+	const REDRAW_POSE = 'Redraw this pose, keeping the body, pose, framing and pixel art style.';
+
 	// Connect closes this sheet; the draft (source, frame, name and edit fields) comes back with it.
 	type Draft = {
 		projectId: string;
@@ -6,6 +8,9 @@
 		name: string;
 		named: boolean;
 		description: string;
+		copy: boolean;
+		pinned?: string;
+		backToClip?: string;
 		/** The Riding pose idea is pressed, so the State is named and reviewed as a riding stance. */
 		riding: boolean;
 		model: StateGenerationModel;
@@ -87,14 +92,15 @@
 	const referenceMax = { width: 512, height: 512 };
 	const restored = connectionDraft?.projectId === projectId ? connectionDraft : undefined;
 	connectionDraft = undefined;
+	const copy = restored?.copy ?? untrack(() => ui.stateCaptureCopy);
+	ui.stateCaptureCopy = false;
 
 	const project = $derived(doc.id === projectId ? store.project : null);
 	const manifest = $derived(project?.manifest);
-	const clipIds = $derived(manifest?.rig.animations.map(({ id }) => id) ?? []);
 	const clips = $derived(stateSourceClips(manifest));
 	const pickerClips = $derived(playbackClips(clips));
 	const body = $derived(manifest?.items.find(({ id }) => id === manifest.rig.baseItem)?.layers[0]);
-	const clipName = (id: string) => displayMove(id, clipIds);
+	const clipName = (id: string) => displayMove(id, manifest?.rig.animations);
 	const lastFrame = (id: string) =>
 		Math.max(0, (manifest?.rig.animations.find((clip) => clip.id === id)?.frames.length ?? 1) - 1);
 
@@ -106,15 +112,17 @@
 	function initialClip() {
 		const sources = stateSourceClips(store.project?.manifest);
 		const has = (id: string) => sources.some((clip) => clip.id === id);
-		if (ui.stateCaptureMove && has(ui.stateCaptureMove)) return ui.stateCaptureMove;
+		if (ui.stateCaptureMove && (copy || has(ui.stateCaptureMove))) return ui.stateCaptureMove;
 		return has(DEFAULT_MOVE) ? DEFAULT_MOVE : (sources[0]?.id ?? DEFAULT_MOVE);
 	}
 	function suggestedName(sourceId: string, chosen = '') {
 		const current = store.project?.manifest;
+		const sourceName =
+			sourceId === DEFAULT_MOVE
+				? 'standing'
+				: moveLabel(sourceId, copy ? current?.rig.animations : undefined);
 		const root =
-			chosen ||
-			(stateCaptureId(sourceId === DEFAULT_MOVE ? 'standing' : moveLabel(sourceId)).slice(0, 48) ||
-				'state') + '-pose';
+			chosen || (stateCaptureId(sourceName).slice(0, 48) || 'state') + (copy ? '-copy' : '-pose');
 		let candidate = root;
 		for (
 			let suffix = 2;
@@ -131,7 +139,7 @@
 	let name = $state(restored?.name ?? suggestedName(startClip));
 	// A typed name sticks; an untouched suggestion follows the chosen source.
 	let named = $state(restored?.named ?? false);
-	let editing = $state(!!restored);
+	let editing = $state(copy || !!restored);
 	let description = $state(restored?.description ?? '');
 	// The Riding idea stays pressed through edits, like a move template, until it is pressed again, another pose is
 	// picked or the instructions are cleared. The instructions stay editable and are sent as shown.
@@ -162,7 +170,11 @@
 
 	// The free copy compares against the version seen when this source was chosen.
 	let pinned = $state(
-		store.project && stateCaptureSource(store.project.manifest, startClip)?.version
+		restored?.copy
+			? restored.pinned
+			: store.project
+				? stateCaptureSource(store.project.manifest, startClip)?.version
+				: undefined
 	);
 	let stale = $state(false);
 	let busy = $state<'common.loading' | 'stateGeneration.generating' | 'stateCapture.saving' | null>(
@@ -220,8 +232,11 @@
 			?.binding;
 	});
 	const sourceReady = $derived(!!views && !changed);
+	const instructions = $derived(
+		copy && !description.trim() && !reference ? REDRAW_POSE : description
+	);
 	const editReady = $derived(
-		!!(description.trim() || (model !== 'pixen' && reference)) && !referenceLoading
+		!!(instructions.trim() || (model !== 'pixen' && reference)) && !referenceLoading
 	);
 	const quote = $derived(
 		quoted &&
@@ -253,6 +268,7 @@
 	// An untyped name follows the pressed idea: Riding keeps the id mounted riding looks for in every language; other
 	// ideas use their title, and the source's default name returns once none applies.
 	function autoName(sourceId: string) {
+		if (copy) return suggestedName(sourceId);
 		if (ridingIdea) return suggestedName(sourceId, RIDING_STATE);
 		const idea = promptSuggestions('state.pose').find(
 			({ action, prompt }) => !action && prompt.trim() === description.trim()
@@ -283,6 +299,7 @@
 			quoted = null;
 			const latest = stateCaptureSource(current, clip);
 			if (!latest) {
+				if (copy) return;
 				const fallback = stateSourceClips(current);
 				const next = fallback.find(({ id }) => id === DEFAULT_MOVE) ?? fallback[0];
 				if (next) chooseClip(next.id, true);
@@ -347,11 +364,14 @@
 
 	function connect() {
 		// Published only when Connect succeeds, so a canceled Connect leaves no draft behind.
-		const saved = {
+		const saved: Draft = {
 			projectId,
 			source: { clip, frame },
 			name,
 			description,
+			copy,
+			pinned,
+			backToClip: ui.returnTo === 'clip' ? ui.clip : undefined,
 			riding: ridingIdea,
 			model,
 			reference,
@@ -361,6 +381,10 @@
 			if (doc.id !== projectId) return;
 			connectionDraft = saved;
 			ui.stateCaptureMove = '';
+			if (saved.backToClip) {
+				ui.clip = saved.backToClip;
+				ui.returnTo = 'clip';
+			}
 			ui.sheet = 'stateCapture';
 		});
 	}
@@ -392,6 +416,7 @@
 			source: { clip, frame },
 			name,
 			description,
+			copy,
 			riding: ridingIdea,
 			model,
 			reference
@@ -403,7 +428,7 @@
 		priceFailure = '';
 		priceCause = undefined;
 		try {
-			const input = stateModelInput(draft.model, draft.description, draft.reference);
+			const input = stateModelInput(draft.model, instructions, draft.reference);
 			const prepared = await prepareState(
 				projectId,
 				draft.source,
@@ -456,7 +481,7 @@
 		void quoteStateModels(
 			projectId,
 			{ clip, frame },
-			description,
+			instructions,
 			reference,
 			stateModels,
 			draft.riding
@@ -549,7 +574,11 @@
 	/>{/snippet}
 
 <Sheet
-	title={importing ? t('moveImport.importStates') : t('moves.addState')}
+	title={importing
+		? t('moveImport.importStates')
+		: copy
+			? t('stateCapture.copyPose')
+			: t('moves.addState')}
 	className={['state-capture-sheet', editing && !importing && 'split', importing && 'importing']
 		.filter(Boolean)
 		.join(' ')}
@@ -560,13 +589,15 @@
 	backDiscards
 	back={importing
 		? () => page(false)
-		: ui.returnTo === 'clip'
+		: ui.returnTo === 'clip' && manifest?.rig.animations.some(({ id }) => id === ui.clip)
 			? () => (ui.sheet = 'clip')
 			: undefined}
 	backTo={importing
 		? t('moves.addState')
 		: displayMove(ui.clip, store.project?.manifest.rig.animations ?? [])}
-	opener={importing || isDemo() ? undefined : drawOrImportOpener(() => page(true), drawOrImport)}
+	opener={importing || copy || isDemo()
+		? undefined
+		: drawOrImportOpener(() => page(true), drawOrImport)}
 	footer={importing ? (importer.ready ? importFoot : undefined) : footer}
 >
 	{#if importing}<ImportMovesPane
@@ -576,15 +607,22 @@
 		/>{/if}
 	<form id={formId} class="state-form" onsubmit={submit} aria-busy={!!busy}>
 		<div class="state-panel state-main">
-			<PlaybackPicker
-				clips={pickerClips}
-				moveRefs={clipIds}
-				selected={clip}
-				field={t('stateCapture.source')}
-				disabled={!!busy}
-				thumbnail={(key) => project && bodyClipThumbnail(project, key, ui.dir)}
-				onselect={chooseClip}
-			/>
+			{#if copy}
+				<div class="field">
+					<span class="label">{t('stateCapture.source')}</span>
+					<span>{clipName(clip)}</span>
+				</div>
+			{:else}
+				<PlaybackPicker
+					clips={pickerClips}
+					moveRefs={manifest?.rig.animations ?? []}
+					selected={clip}
+					field={t('stateCapture.source')}
+					disabled={!!busy}
+					thumbnail={(key) => project && bodyClipThumbnail(project, key, ui.dir)}
+					onselect={chooseClip}
+				/>
+			{/if}
 			<SourcePreview
 				{previews}
 				source={clipName(clip)}
@@ -593,7 +631,7 @@
 				disabled={!!busy}
 				onstep={step}
 			/>
-			{#if changed}
+			{#if changed && (!copy || capture)}
 				<div class="bu-notice source-changed" data-size="compact" data-tone="warning" role="status">
 					<p>{t('stateCapture.concurrentEdit')}</p>
 					<button
@@ -631,21 +669,23 @@
 			{:else if name.trim() !== moveLabel(id)}
 				<p class="muted small">{t('stateCapture.savedAs', { name: moveLabel(id) })}</p>
 			{/if}
-			<label class="bu-check edit-switch">
-				<span class="edit-copy">
-					<span>{t('stateCapture.changePose')}</span>
-					<span id="{formId}-edit-hint" class="faint small">{t('stateCapture.changeHint')}</span>
-				</span>
-				<input
-					class="bu-switch"
-					type="checkbox"
-					role="switch"
-					bind:checked={editing}
-					disabled={!!busy}
-					aria-label={t('stateCapture.changePose')}
-					aria-describedby="{formId}-edit-hint"
-				/>
-			</label>
+			{#if copy}
+				<p class="faint small">{t('stateCapture.copyPoseHint')}</p>
+			{:else}<label class="bu-check edit-switch">
+					<span class="edit-copy">
+						<span>{t('stateCapture.changePose')}</span>
+						<span id="{formId}-edit-hint" class="faint small">{t('stateCapture.changeHint')}</span>
+					</span>
+					<input
+						class="bu-switch"
+						type="checkbox"
+						role="switch"
+						bind:checked={editing}
+						disabled={!!busy}
+						aria-label={t('stateCapture.changePose')}
+						aria-describedby="{formId}-edit-hint"
+					/>
+				</label>{/if}
 		</div>
 		{#if editing}
 			<div class="state-panel state-edit">
@@ -704,6 +744,9 @@
 								id={`${formId}-model`}
 								value={model}
 								prices={modelPrices}
+								unavailable={copy && reference
+									? { pixen: t('stateGeneration.pixenReference') }
+									: undefined}
 								onopen={() => (listOpen = true)}
 								onclose={() => (listOpen = false)}
 								onpick={(next) => {
