@@ -4050,22 +4050,18 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		return () => target.dispatchEvent('drop', { dataTransfer: transfer });
 	};
 	const sameBody = 'Made for this character. Its frames fit as they are.';
-	const fromFile = async (yourArt: Locator) => {
-		await yourArt.click();
-		await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-	};
 	// New move pages to Import and back, then browses for the ZIP there.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const moveSheet = page.getByRole('dialog', { name: 'New move', exact: true });
-	const importMoves = moveSheet.getByRole('button', { name: 'Your art', exact: true });
+	const importMoves = moveSheet.getByRole('button', { name: 'Import', exact: true });
 	await expect(importMoves.locator('svg')).toBeVisible();
-	await expect(importMoves.getByText('Your art', { exact: true })).toBeVisible();
-	await fromFile(importMoves);
+	await expect(importMoves.getByText('Import', { exact: true })).toBeVisible();
+	await importMoves.click();
 	const sheet = page.getByRole('dialog', { name: 'Import moves', exact: true });
 	await expect(sheet.getByRole('heading', { name: 'Import moves', exact: true })).toBeFocused();
 	await sheet.getByRole('button', { name: 'Back to New move', exact: true }).click();
 	await expect(importMoves).toBeFocused();
-	await fromFile(importMoves);
+	await importMoves.click();
 	await sheet.getByLabel('PixelDoll ZIP', { exact: true }).setInputFiles(zipFile);
 	await expect(sheet.getByRole('status')).toHaveText(sameBody);
 	await expect(sheet.getByRole('checkbox', { name: 'Cross punch', exact: true })).toBeChecked();
@@ -4094,12 +4090,12 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await expect(stateSheet.getByRole('status')).toHaveText(sameBody);
 	await stateSheet.getByRole('button', { name: 'Back to New state', exact: true }).click();
 	const newState = page.getByRole('dialog', { name: 'New state', exact: true });
-	const importStates = newState.getByRole('button', { name: 'Your art', exact: true });
+	const importStates = newState.getByRole('button', { name: 'Import', exact: true });
 	await expect(importStates).toBeFocused();
-	await fromFile(importStates);
+	await importStates.click();
 	await expect(stateSheet.getByRole('heading', { name: 'Import states' })).toBeFocused();
 	await stateSheet.getByRole('button', { name: 'Close', exact: true }).click();
-	// A state opened from a move has Back beside Your art. The label follows the available header space.
+	// A state opened from a move has Back beside Import. The label follows the available header space.
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
@@ -4109,15 +4105,15 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		.click();
 	await capture.click();
 	await page.setViewportSize({ width: 320, height: 568 });
-	await expect(importStates.getByText('Your art', { exact: true })).toBeHidden();
+	await expect(importStates.getByText('Import', { exact: true })).toBeHidden();
 	await expect(importStates.locator('svg')).toBeVisible();
-	await fromFile(importStates);
+	await importStates.click();
 	await expect(stateSheet.getByRole('heading', { name: 'Import states' })).toBeFocused();
 	await stateSheet.getByRole('button', { name: 'Back to New state', exact: true }).click();
 	await expect(importStates).toBeFocused();
 	// Keep the expanded case clear of the font-dependent fit boundary at 390 px.
 	await page.setViewportSize({ width: 420, height: 844 });
-	await expect(importStates.getByText('Your art', { exact: true })).toBeVisible();
+	await expect(importStates.getByText('Import', { exact: true })).toBeVisible();
 	const backToWalk = newState.getByRole('button', { name: 'Back to Walk', exact: true });
 	for (const viewport of [
 		{ width: 568, height: 320 },
@@ -4162,9 +4158,9 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	const itemSheet = page.getByRole('dialog', { name: 'New item', exact: true });
 	const prompt = itemSheet.getByRole('textbox', { name: 'What is it?', exact: true });
 	await prompt.fill('a straw hat');
-	const importItems = itemSheet.getByRole('button', { name: 'Your art', exact: true });
+	const importItems = itemSheet.getByRole('button', { name: 'Import', exact: true });
 	await expect(importItems.locator('svg')).toBeVisible();
-	await fromFile(importItems);
+	await importItems.click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
 	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
 	await items.getByRole('button', { name: 'Back to New item', exact: true }).click();
