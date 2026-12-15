@@ -265,7 +265,13 @@ mod tests {
 
     #[test]
     fn agent_typed_folders_must_be_full_local_folders_outside_protected_places() {
-        let temp = tempfile::tempdir().unwrap();
+        // macOS keeps temporary folders under /private/var, itself a protected place.
+        let temp = if cfg!(target_os = "macos") {
+            tempfile::tempdir_in(std::env::var_os("HOME").unwrap())
+        } else {
+            tempfile::tempdir()
+        }
+        .unwrap();
         let home = temp.path().join("home");
         let own = home.join("PixelDoll");
         let chosen = home.join("Exports");

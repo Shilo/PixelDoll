@@ -42,6 +42,7 @@
     "allow-desktop-remove-backup-folder",
     "allow-desktop-write-backup-zip",
     "allow-desktop-recover-backup-zip",
+    "allow-desktop-save-artifact",
     "allow-desktop-import-folder-status",
     "allow-desktop-choose-import-folder",
     "allow-desktop-remove-import-folder",

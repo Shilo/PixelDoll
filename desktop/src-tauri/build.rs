@@ -35,6 +35,7 @@ fn main() {
         "desktop_remove_backup_folder",
         "desktop_write_backup_zip",
         "desktop_recover_backup_zip",
+        "desktop_save_artifact",
         "desktop_import_folder_status",
         "desktop_choose_import_folder",
         "desktop_remove_import_folder",

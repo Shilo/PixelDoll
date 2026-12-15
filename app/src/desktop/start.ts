@@ -3,9 +3,13 @@ import { clientNotify, reportProgress, wantsProgress } from './clientNotify.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
 import {
 	checkDesktopRendererAbi,
+	freezeInput,
+	holdReloadFence,
+	untilAborted,
 	IncompatibleDesktopRenderer,
 	invoke,
 	listenDesktop,
+	loadDesktopFeatures,
 	type DesktopRendererBuild
 } from './native.ts';
 import type { CallInput, HostSupport } from './hostQuestions.ts';
@@ -108,8 +112,13 @@ export function startDesktop() {
 		.then(({ listenForNotificationAnswers }) => listenForNotificationAnswers())
 		.catch((error) => console.warn('PixelDoll could not listen for notification answers.', error));
 	const openAiApps = async () => {
+		// Settings reads the shell's features once as it opens, and this can run before startup has read them. They load
+		// before the request is taken, so the request is never used up without Settings opening.
+		const [{ openSettings }] = await Promise.all([
+			import('../studio/settingsNavigation.svelte.ts'),
+			loadDesktopFeatures()
+		]);
 		if (closed || !(await invoke<boolean>('desktop_take_ai_apps_request'))) return;
-		const { openSettings } = await import('../studio/settingsNavigation.svelte.ts');
 		if (!closed) openSettings('ai-apps');
 	};
 	let unlistenSettings: (() => void) | undefined;
@@ -124,7 +133,7 @@ export function startDesktop() {
 		if (closed || preparingClose || preparedClose) return;
 		preparingClose = true;
 		const { rendererGeneration } = request;
-		let fenced = false;
+		let releaseFence: (() => Promise<void>) | undefined;
 		let locked = false;
 		let unlock: (() => void) | undefined;
 		try {
@@ -138,30 +147,20 @@ export function startDesktop() {
 				await invoke('desktop_close_response', { ...request, ready: false });
 				return;
 			}
-			await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
-			fenced = true;
+			releaseFence = await holdReloadFence(rendererGeneration);
 			if (closed) return;
 			// Freeze local input while checking and flushing the final set of changes.
-			const interactive = document.querySelectorAll<HTMLElement>(
-				'body:not([inert]), dialog[open]:not([inert])'
-			);
-			for (const element of interactive) element.inert = true;
+			const thaw = freezeInput();
 			unlock = () => {
 				if (locked) ui.sheetBusy = false;
-				for (const element of interactive) element.inert = false;
+				thaw();
 			};
 			const timeout = AbortSignal.timeout(7_000);
 			try {
-				await Promise.race([
-					prepareForUpdate(allowSettings),
-					new Promise<never>((_, reject) =>
-						timeout.addEventListener('abort', () => reject(timeout.reason), { once: true })
-					)
-				]);
+				await Promise.race([prepareForUpdate(allowSettings), untilAborted(timeout)]);
 			} catch (error) {
 				if (closed || timeout.aborted) return;
-				await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
-				fenced = false;
+				await releaseFence();
 				console.warn('PixelDoll could not save before closing.', error);
 				await invoke('desktop_close_response', { ...request, ready: false });
 				return;
@@ -180,7 +179,7 @@ export function startDesktop() {
 			preparingClose = false;
 			if (!preparedClose) {
 				unlock?.();
-				if (fenced) await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
+				await releaseFence?.();
 			}
 		}
 	};

@@ -149,14 +149,14 @@ export function problemKind(error: unknown): ProblemKind | undefined {
 }
 
 /** Whether a paid try again is the way on that leads. Not for a bug (Report it), a choice the user must change first, a
- *  decline that would repeat, a request that may already have charged, an account to fix first (credits, token), or missing
- *  joints, where a free Keep may be offered and a joint check repeats the same answer on the same frames. */
+ *  request that may already have charged, an account to fix first (credits, token), or missing joints, where a free Keep may
+ *  be offered and a joint check repeats the same answer on the same frames. A decline leads: in a live test a refused
+ *  hair item passed unchanged on its next seed (issue 25, 2026-12-14). */
 export const paidRetryLeads = (kind: ProblemKind | undefined) =>
 	kind !== 'unexpected' &&
 	kind !== 'joints' &&
 	kind !== 'stated' &&
 	kind !== 'method' &&
-	kind !== 'declined' &&
 	kind !== 'uncertain' &&
 	kind !== 'credits' &&
 	kind !== 'key';
@@ -166,7 +166,7 @@ export function recordProblemKind(
 	record: Pick<JobRec, 'jobs' | 'state' | 'errorKind'> &
 		Partial<Pick<JobRec, 'gens' | 'usd' | 'costUnknown'>>
 ): ProblemKind {
-	if (record.jobs.some((job) => job.policy || job.errorCode === 5000)) return 'declined';
+	if (record.jobs.some((job) => job.policy)) return 'declined';
 	if (record.state === 'lost') return 'uncertain';
 	// PixelLab accepted it and then reported a failure, such as a timeout: its own reason is shown, with what it charged.
 	if (record.state === 'failed' && record.jobs.some((job) => job.failedAtProvider))

@@ -414,6 +414,7 @@ export const ui = $state({
 	itemGenerationChosen: [] as string[],
 	itemGenerationRefit: false,
 	stateCaptureMove: '',
+	stateCaptureCopy: false,
 	stateReview: '', // token of the State attempt the review sheet shows
 	appearance: null as {
 		target: import('./appearanceSource.ts').AppearanceTarget;
@@ -424,6 +425,7 @@ export const ui = $state({
 		back?: 'item' | 'setup';
 	} | null,
 	redrawMove: '',
+	copyMove: '',
 	moveFormOpen: false,
 	get imageEditorIntent() {
 		return imageEditorIntent;
@@ -5317,9 +5319,11 @@ export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.grou
 	if (kind === 'items') openNewItem(itemGroup);
 	else if (kind === 'moves') {
 		ui.redrawMove = '';
+		ui.copyMove = '';
 		ui.sheet = 'move';
 	} else {
 		ui.stateCaptureMove = '';
+		ui.stateCaptureCopy = false;
 		ui.sheet = 'stateCapture';
 	}
 }
@@ -6491,7 +6495,8 @@ async function runGenOnce(
 			tone: 'danger',
 			report: false,
 			duration: 8000,
-			action: () => openGenerationReview(g.draft.spec.id)
+			action: () => openGenerationReview(g.draft.spec.id),
+			actionLabel: message('state.reviewItem')
 		});
 	if (g.phase !== 'review') return;
 	// Review is optional (round 10, changes D7): a clean draft saves itself; warned or failed ones wait with their badge.

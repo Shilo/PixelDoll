@@ -269,6 +269,9 @@ describe('PWA release construction', () => {
 	});
 
 	it('versions mutable public URLs while preserving hashed chunk identity and unrelated HTML', () => {
+		expect(revisionHtml('<img src="./brand/stacked-light.svg">', release.build)).toBe(
+			'<img src="./brand/stacked-light.svg?pd-build=build-b">'
+		);
 		const html =
 			'<script src="./appearance.js"></script><script src="./assets/main-abc.js"></script><link href="./manifest.webmanifest"><link href="https://example.test/favicon.svg"><a href="#x">x</a>';
 		expect(revisionHtml(html, release.build)).toBe(
@@ -286,6 +289,7 @@ describe('PWA release construction', () => {
 			writeFileSync(join(directory, 'assets/lazy-abc.js'), 'export default 42');
 			writeFileSync(join(directory, chunk), 'export default "audio"');
 			writeFileSync(join(directory, studioMusic), 'FLAC bytes');
+			writeFileSync(join(directory, 'og.png'), 'social preview only');
 			writeFileSync(
 				join(directory, 'manifest.webmanifest'),
 				JSON.stringify({ icons: [{ src: './icons/pwa/icon-192.png' }] })

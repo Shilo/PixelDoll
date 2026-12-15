@@ -1,6 +1,24 @@
 {
 	"releases": [
 		{
+			"version": "2.5.71",
+			"date": "2026-12-11",
+			"features": 160,
+			"banner": true,
+			"headline": {
+				"en": "More control over every pose",
+				"de": "Mehr Kontrolle über jede Pose",
+				"es": "Más control sobre cada pose",
+				"fr": "Plus de maîtrise sur chaque pose",
+				"id": "Lebih banyak kendali atas setiap pose",
+				"ja": "あらゆるポーズをより細かく制御",
+				"ko": "모든 포즈를 더 세밀하게 제어",
+				"pt-BR": "Mais controle sobre cada pose",
+				"tr": "Her poza daha fazla kontrol",
+				"zh-Hans": "更好地控制每个姿势"
+			}
+		},
+		{
 			"version": "2.0.71",
 			"date": "2026-12-04",
 			"features": 146,

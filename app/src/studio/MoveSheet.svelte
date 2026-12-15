@@ -12,7 +12,8 @@
 		mannequinClipsToReview,
 		moveActions,
 		savedMoveAction,
-		skeletonPresetMode
+		skeletonPresetMode,
+		type MoveAction
 	} from './moveActions.ts';
 	import type { MoveActionGroup } from '../lib/pixellab/motionCatalog.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
@@ -55,7 +56,7 @@
 	import { captureSubmitCredential, live, queue } from '../lib/pixellab/queue.ts';
 	import { RequestStoppedError } from '../lib/pixellab/paid-results.ts';
 	import { standingRegistrationPlan, standingRegistrationSeed } from './moveRegistration.ts';
-	import { DEFAULT_MOVE, DIRECTIONS } from '../lib/rig/rig.ts';
+	import { DEFAULT_MOVE, DIRECTIONS, type RigAnimation } from '../lib/rig/rig.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import { lastPlaybackCell, playbackClips } from '../lib/runtime/timeline.js';
@@ -71,6 +72,7 @@
 		savedReplacementSource
 	} from './moveSource.ts';
 	import { clipNameId, sameClipName } from './clipName.ts';
+	import { stateCaptureNameIssue } from './moveActions.svelte.ts';
 	import { stateAttempts } from './stateRecovery.ts';
 	import {
 		isGeneratedState,
@@ -154,7 +156,7 @@
 	import ImportFoot from './ImportFoot.svelte';
 	import { MoveImporter } from './moveImporter.svelte.ts';
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
-	import { bodyQualityNote, displayMoveJob, plainReasonMessage } from './model.ts';
+	import { bodyQualityNote, displayMoveJob, moveLabel, plainReasonMessage } from './model.ts';
 	import { displayMove } from './displayMove.ts';
 	import { affectedMoveDirections, moveCandidateMatches } from './replaceMove.ts';
 	import { displayDirection as directionLabel, displayDirectionShort } from './displayDirection.ts';
@@ -244,9 +246,38 @@
 		);
 	});
 	const redrawTarget = untrack(() => ui.redrawMove);
+	const copyTarget = untrack(() => ui.copyMove);
+	ui.copyMove = '';
+	const savedDraft = formDrafts.move?.projectId === doc.id ? formDrafts.move : undefined;
 	const draft =
-		!redrawTarget && formDrafts.move?.projectId === doc.id ? formDrafts.move : undefined;
+		!redrawTarget && !copyTarget && (!savedDraft?.copyOf || savedDraft.reopen)
+			? savedDraft
+			: undefined;
 	if (draft && !draft.regeneration) formDrafts.move = undefined;
+	const copyOf = copyTarget || draft?.copyOf;
+	const copyBack = !!copyOf && (draft?.copyBack ?? untrack(() => ui.returnTo === 'clip'));
+	if (copyBack && copyOf && draft?.reopen) {
+		ui.clip = copyOf;
+		ui.returnTo = 'clip';
+	}
+	const copySource = $derived(m?.rig.animations.find(({ id }) => id === copyOf));
+	const initialCopy = untrack(() => copySource);
+	function suggestedCopyName(source: string) {
+		const root =
+			(clipNameId(moveLabel(source, m?.rig.animations)) || source).slice(0, 48) + '-copy';
+		const reserved = [
+			...pendingIds,
+			...Object.keys(store.moveReviews),
+			...stateAttempts(rec).map(({ id }) => id)
+		];
+		let id = root;
+		for (let suffix = 2; m && stateCaptureNameIssue(m, id, reserved); suffix++)
+			id = `${root}-${suffix}`;
+		return moveLabel(id);
+	}
+	const initialCopyName =
+		draft?.copyName ?? (copyOf ? untrack(() => suggestedCopyName(copyOf)) : '');
+	let copyName = $state(initialCopyName);
 	let sourceId = $state<string | undefined>(draft?.source?.clip);
 	let sourceCell = $state<number | undefined>(draft?.source?.cell);
 	const hasStanding = $derived.by(
@@ -356,7 +387,7 @@
 	let modelChoice = $state<MoveAnimationModel | undefined>(
 		draft?.picker === undefined ? draft?.animation?.model : draft.modelChoice
 	);
-	let picker = $state(draft?.picker ?? (draft?.text ? 'custom' : ''));
+	let picker = $state(draft?.picker ?? (copyOf || draft?.text ? 'custom' : ''));
 	let templatePrompt = $state(draft?.animation?.templatePrompt ?? '');
 	const savedCustomFrames =
 		draft?.savedCustomFrames ??
@@ -367,8 +398,11 @@
 	let action = $state(draft?.action ?? '');
 	let replaceSelected = $state(draft?.replace ?? false);
 	let text = $state(draft?.text ?? '');
+	// Only text the user typed counts as unsaved: a chosen action or a loaded move prompt does not.
 	let textTyped = $state(false);
-	let loopChoice = $state<boolean | undefined>(draft?.loop);
+	let loopChoice = $state<boolean | undefined>(
+		draft?.loop ?? initialCopy?.moveLoop ?? initialCopy?.loop
+	);
 	let frameReferences = $state<MoveFrameReferences<PickedReference>>(draft?.frameReferences ?? {});
 	let referenceDirection = $state<DirectionName>();
 	let frameTabWidths = $state<Partial<Record<DirectionName, number>>>({});
@@ -378,7 +412,7 @@
 	let confirm = $state.raw<{ kind: 'start' | 'loop'; accept: () => void }>();
 	let loopChange = 0;
 	let customStartAcknowledged = false;
-	const replacing = $derived(replaceSelected && have.has(action));
+	const replacing = $derived(!copyOf && replaceSelected && have.has(action));
 	const savedMove = $derived(m?.rig.animations.find((a) => a.id === action));
 	const catalog = $derived(
 		moveActions(
@@ -418,7 +452,18 @@
 			n++;
 		return `move-${n}`;
 	};
+	const copyId = $derived(clipNameId(copyName));
+	const copyNameIssue = $derived(
+		copyOf &&
+			m &&
+			stateCaptureNameIssue(m, copyId, [
+				...pendingIds,
+				...Object.keys(store.moveReviews),
+				...stateAttempts(rec).map(({ id }) => id)
+			])
+	);
 	const id = $derived.by(() => {
+		if (copyOf) return text.trim() ? copyId : '';
 		if (replacing) return action;
 		if (
 			draftRegeneration &&
@@ -462,8 +507,8 @@
 	const explicitFrame = $derived(!ownStart && sourceSelection && selectedSource !== DEFAULT_MOVE);
 	const startFrom = $derived(
 		!ownStart && m
-			? ((sourceId === undefined && replacing
-					? savedReplacementSource(m, action, targetDirs)
+			? ((sourceId === undefined && (copyOf || replacing)
+					? savedReplacementSource(m, copyOf || action, targetDirs)
 					: undefined) ??
 					(explicitFrame && sourceSelection
 						? resolveMoveSource(
@@ -509,10 +554,7 @@
 		const stateId = selectedSource;
 		if (!stateId || fitBusy) return;
 		if (!app.key || app.keyRejected) {
-			rememberMoveForm(projectId);
-			withKey(() => {
-				if (doc.id === projectId) ui.sheet = 'move';
-			});
+			connectForMove(projectId);
 			return;
 		}
 		void fitAction(async () => {
@@ -853,6 +895,8 @@
 	const skeletonRetry = draft?.skeletonRetry;
 	function motionIssueFor(option: MoveAnimationModel, motion: ReturnType<typeof motionFor>) {
 		const manifest = m;
+		if (copyOf && !copySource) return t('moveSheet.changedDuringEdit');
+		if (copyNameIssue) return t(copyNameIssue);
 		if (action && replaceSelected !== have.has(action)) return t('moveSheet.changedDuringEdit');
 		if (Object.hasOwn(store.moveReviews, id) && !regeneration)
 			return t('moveSheet.checkpoint.ready', { move: nice(id) });
@@ -1510,6 +1554,9 @@
 	function rememberMoveForm(projectId: string) {
 		formDrafts.move = {
 			projectId,
+			copyOf,
+			copyName: copyOf ? copyName : undefined,
+			copyBack,
 			advancedOpen,
 			picker,
 			modelChoice,
@@ -1642,6 +1689,18 @@
 			const latest = await db.get<StoredProject>('projects', projectId);
 			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
 				return;
+			if (copyOf && latest) {
+				if (!latest.manifest.rig.animations.some(({ id }) => id === copyOf))
+					throw new LocalizedError(
+						'The original move is unavailable.',
+						'moveSheet.changedDuringEdit'
+					);
+				const issue = stateCaptureNameIssue(latest.manifest, spec.id, [
+					...Object.keys(latest.moveReviews ?? {}),
+					...stateAttempts(latest).map(({ id }) => id)
+				]);
+				if (issue) throw new LocalizedError('The copy name is unavailable.', issue);
+			}
 			if (
 				!latest ||
 				!moveStartMatches(latest, spec, approvedDirs) ||
@@ -1715,8 +1774,13 @@
 			}
 			formDrafts.move = undefined;
 			ui.moveFormOpen = false;
-			void queueMoves(projectId, [spec]);
-			ui.sheet = 'move';
+			if (copyOf) {
+				ui.tab = 'moves';
+				ui.sheet = null;
+			} else ui.sheet = 'move';
+			void queueMoves(projectId, [spec]).catch((error: unknown) =>
+				toast(errorMessage(error), { tone: 'warning', error })
+			);
 		};
 		withKey(
 			() =>
@@ -1727,18 +1791,29 @@
 			generationPurchase(jobName(spec), totalGens)
 		);
 	}
+	function savedMotionPrompt(sources: RigAnimation['sources'], id: string) {
+		return Object.values(sources ?? {})
+			.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
+			.find((prompt) => prompt && prompt !== id);
+	}
+	function describedAction(entry: MoveAction, wording = '') {
+		return wording.trim() ? `${entry.prompt}\n${wording.trim()}` : entry.prompt;
+	}
+	function copiedPrompt(clip: RigAnimation) {
+		const saved = savedMoveAction(catalog, clip);
+		const wording = clip.source?.action_description;
+		return (
+			savedMotionPrompt(clip.sources, clip.id) ||
+			(saved && describedAction(saved, wording)) ||
+			wording ||
+			moveTemplatePrompt(clip.id, clip.moveLoop ?? clip.loop)
+		);
+	}
 	function chooseAction(next: string) {
 		picker = next ? restoredPicker(next) : 'custom';
 		const replace = have.has(next);
-		const nextText = replace
-			? m?.rig.animations.find((clip) => clip.id === next)?.sources
-			: undefined;
-		const savedPrompt =
-			nextText &&
-			Object.values(nextText)
-				.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
-				.find((prompt) => prompt && prompt !== next);
 		const clip = m?.rig.animations.find((entry) => entry.id === next);
+		const savedPrompt = replace ? savedMotionPrompt(clip?.sources, next) : undefined;
 		if (replace) {
 			const route = Object.values(clip?.sources ?? {}).find(
 				(source) => source.route !== 'import'
@@ -1778,6 +1853,11 @@
 		ui.moveFormOpen = true;
 		if (untrack(() => have.has(redrawTarget))) chooseAction(redrawTarget);
 	}
+	// A copy is a custom action that starts from the whole motion of its source.
+	if (copyOf) {
+		ui.moveFormOpen = true;
+		if (!draft && initialCopy) text = untrack(() => copiedPrompt(initialCopy));
+	}
 	// The character's quality checks load after the sheet opens; pick the failed views once they arrive.
 	let redrawChecks = !!redrawTarget;
 	$effect(() => {
@@ -1803,8 +1883,7 @@
 	}
 	function customize() {
 		if (!preset) return;
-		const wording = templatePrompt.trim();
-		const prompt = wording ? `${preset.prompt}\n${wording}` : preset.prompt;
+		const prompt = describedAction(preset, templatePrompt);
 		const loop = looping;
 		if (replacing) {
 			picker = 'custom';
@@ -2265,7 +2344,9 @@
 									? 'moveSheet.checkpoint.generateAnyway'
 									: 'moveSheet.checkpoint.generate',
 						// Names the move once one is chosen or under review; a custom prompt is just "move".
-						{ move: review || replace || action ? nice(move) : t('moveSheet.submit.move') }
+						{
+							move: review || replace || action || copyOf ? nice(move) : t('moveSheet.submit.move')
+						}
 					)}
 					{#if needsConnection}<span class="cost">{t('toolbar.connectPixelLab2')}</span>
 					{:else if est}<span class="cost">
@@ -2644,7 +2725,9 @@
 						? t('moveSheet.redraw', { move: nice(progress ? (moving.spec?.id ?? action) : action) })
 						: progress && moving.spec?.itemsOnly
 							? t('moveSheet.itemsTitle', { move: nice(moving.spec.id) })
-							: t('moves.add')}
+							: copyOf && !progress
+								? t('moveSheet.copyMotion')
+								: t('moves.add')}
 	back={importPage
 		? () => page(false)
 		: skeletonReview
@@ -2659,7 +2742,7 @@
 		: ui.returnTo === 'clip'
 			? displayMove(ui.clip, store.project?.manifest.rig.animations ?? [])
 			: undefined}
-	opener={canImport && !importPage && !redrawTarget
+	opener={canImport && !importPage && !redrawTarget && !copyOf
 		? {
 				label: t('moveImport.import'),
 				icon: Import,
@@ -2676,8 +2759,7 @@
 		!progress &&
 		!skeletonReview &&
 		!repairReview &&
-		textTyped &&
-		!!(text.trim() || templatePrompt.trim())}
+		((textTyped && !!(text.trim() || templatePrompt.trim())) || copyName !== initialCopyName)}
 	footer={importPage
 		? importer.ready
 			? importFoot
@@ -3151,7 +3233,7 @@
 						})}
 					</p>
 				{/if}
-				{#if !redrawTarget && !skeletonRetry}
+				{#if !redrawTarget && !copyOf && !skeletonRetry}
 					<div class="field">
 						<label class="label" for="{advancedId}-action">{t('moveSheet.actionLabel')}</label>
 						<select
@@ -3207,6 +3289,18 @@
 					</div>
 				{/if}
 				{#if !preset && (customMode || replacing)}
+					{#if copyOf}
+						<label class="field">
+							<span class="label">{t('common.name')}</span>
+							<input
+								class="bu-input input"
+								bind:value={copyName}
+								maxlength="64"
+								aria-invalid={!!copyNameIssue}
+							/>
+						</label>
+						<p class="faint small">{t('moveSheet.copyMotionHint', { move: nice(copyOf) })}</p>
+					{/if}
 					<div class="field">
 						<label class="label" for="move-description"
 							>{replacing
