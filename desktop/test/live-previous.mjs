@@ -1,8 +1,8 @@
 // Finds the published Windows package that a new one would update, and downloads it for live-install.test.mjs.
 //   node test/live-previous.mjs <new installer> <output directory> [url]
 // A release names the URL it is about to replace in the feed. Without one, the feed the site serves says what is
-// published. The saved path goes to the step output `path`. It stays empty when no lower version is published: before
-// the first release, or when a run checks the published version itself.
+// published. The saved path goes to the step output `path`. It stays empty when no lower version is published: when a
+// run checks the published version itself, or before the first release, which also sets the output `unpublished`.
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -27,7 +27,7 @@ async function previous() {
 	if (!url) {
 		const feed = await get(FEED);
 		url = feed && JSON.parse(feed.toString()).platforms?.['windows-x86_64']?.url;
-		if (!url) return { reason: 'Nothing is published yet, so there is no update to check.' };
+		if (!url) return { unpublished: true, reason: 'Nothing is published yet.' };
 	}
 	const [, version, name] = PACKAGE.exec(url) ?? [];
 	if (!version) throw new Error(`${url} is not a published PixelDoll installer.`);
@@ -48,6 +48,6 @@ async function previous() {
 	return { path, reason: `Updating from ${version} (${digest}) to ${newVersion}.` };
 }
 
-const { path = '', reason } = await previous();
-if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `path=${path}\n`);
+const { path = '', unpublished = false, reason } = await previous();
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `path=${path}\nunpublished=${unpublished}\n`);
 console.log(reason);

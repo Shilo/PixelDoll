@@ -1,5 +1,7 @@
 # PixelDoll docs index
 
+[Brand assets](brand.md) includes the final PixelDoll logos, website examples and icon export instructions.
+
 Start with [architecture.md](architecture.md) (v1.3, current pipeline) and [manifest-spec.md](manifest-spec.md) (export
 format). Project decisions are in [PLAN.md](../PLAN.md). See the [board](https://github.com/users/Shilo/projects/7) for open
 work and [known issues](known-issues.md) for accepted limits.
@@ -14,6 +16,8 @@ The [shared JavaScript runtime and cross-engine API contract](architecture/javas
 For PixelDoll Desktop, see [installation and first use](user-guide.md#use-pixeldoll-desktop-with-ai-apps), [AI client setup](agent-integration.md), and [desktop and MCP architecture](architecture/desktop-mcp.md), with [what AI apps cannot do yet, and why](architecture/mcp-gaps.md).
 
 The [export style guide](architecture/export-style-guide.md) defines the character package layout, optional files and native entry points shared by ZIPs and linked project folders.
+
+[Problem reports](architecture/problem-reports.md) explains the public Report preview: its privacy contract, opt-in private details, link limits, MCP parity and tests.
 
 [Joint follow](architecture/joint-follow.md) explains how items without frames for a move follow their slot's joint in Play mode and every export.
 

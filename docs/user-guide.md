@@ -5,27 +5,15 @@ them at runtime. The pictures are drawn by [PixelLab](https://pixellab.ai) using
 
 ## Install PixelDoll Desktop
 
-Download your platform's installer from [PixelDoll on GitHub](https://github.com/Shilo/PixelDoll/releases). Verify the file against `SHA256SUMS` from the same release before you open it. On Windows, run `Get-FileHash -Algorithm SHA256` with the installer path in PowerShell. On macOS, run `shasum -a 256` with the disk image path in Terminal.
+PixelDoll Desktop is available for Windows x64, macOS 14 or later (Apple silicon and Intel) and 64-bit Debian-based Linux (tested on Ubuntu 22.04 and 24.04; other distributions need WebKitGTK 4.1). Download the file for your computer from [PixelDoll on GitHub](https://github.com/Shilo/PixelDoll/releases) and verify it against `SHA256SUMS` from the same release before you open it.
 
-- **Windows.** Open the unsigned setup `.exe`. If SmartScreen shows **Windows protected your PC**, select **More info**, then **Run anyway** if Windows offers it. If Smart App Control or your organization's policy blocks the installer, use PixelDoll in your browser. [Microsoft SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- **macOS.** Open the `.dmg`, copy **PixelDoll** into **Applications**, and try opening it there. The Mac app uses an ad hoc signature without Apple notarization. If macOS can't verify the developer, go to **System Settings → Privacy & Security** and use **Open Anyway** under Security. If the panel first offers **Open**, select it and then confirm **Open Anyway**. [Apple's first-open instructions](https://support.apple.com/en-us/102445)
-- **Linux.** On a supported Ubuntu version, install the downloaded `.deb` with your package manager so it can install the dependencies, then open **PixelDoll** from the application launcher.
-
-On macOS and Linux, use Studio's Export or Library backup for ZIPs, or grant a Backup folder for AI-requested library backups. AI-requested Save As and Project folder linking are unavailable in these desktop builds. To link a folder, restore your desktop backup in a supported browser and link it there.
-
-### If macOS says the app is damaged
-
-This message can also mean the file was corrupted or changed. Download a fresh copy and check the disk image's SHA-256. If it matches, copy the app into Applications again and verify the installed bundle with `codesign --verify --deep --strict "/Applications/PixelDoll.app"`. Stop if either check fails or if macOS identifies malware. [Apple's warning guide](https://support.apple.com/en-us/102445)
-
-For a verified copy blocked by its download flag, the following Terminal command removes that flag from this PixelDoll bundle only. Open the app again afterward. If your Mac is managed or the app still fails to open, use PixelDoll in your browser or ask your administrator.
-
-```sh
-xattr -dr com.apple.quarantine "/Applications/PixelDoll.app"
-```
+- **Windows:** download the setup `.exe` and check it with `Get-FileHash -Algorithm SHA256` in PowerShell. Open the unsigned installer. If SmartScreen shows **Windows protected your PC**, select **More info**, then **Run anyway** if Windows offers it. If Smart App Control or your organization's policy blocks the installer, use PixelDoll in your browser. [Microsoft SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+- **macOS:** download the `.dmg` and check it with `shasum -a 256` in Terminal. Open it and drag PixelDoll to **Applications**. PixelDoll is not notarized, so the first time you open it macOS says it cannot check the app. Choose **Done**, open **System Settings > Privacy & Security**, choose **Open Anyway** next to PixelDoll and confirm. A Mac managed by an organization may not offer **Open Anyway**. [Apple's guidance](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
+- **Linux:** download the `.deb`, check it with `sha256sum --ignore-missing -c SHA256SUMS`, and install it with `sudo apt install ./` followed by the file name.
 
 ## Use PixelDoll Desktop with AI apps
 
-After [installing PixelDoll](#install-pixeldoll-desktop) on Windows, macOS or Linux, open it from your app launcher.
+After [installing PixelDoll](#install-pixeldoll-desktop), open it from the Start menu, Applications folder or your app launcher.
 
 1. Open **Settings > AI apps**. Choose **Add** for the app you want. For manual setup, choose **Set up**, follow the instructions, and turn on **Allow AI apps to access PixelDoll**.
 2. Reload the client's MCP configuration or start a fresh session. Ask, “Use PixelDoll to list my characters and show me a preview of the demo.” The desktop connection is designed to open PixelDoll on demand, including when its window is closed. [Client setup and troubleshooting](agent-integration.md)
@@ -35,11 +23,11 @@ Desktop PixelDoll has its own local library. To bring over characters from the w
 
 To let connected AI apps spend without asking each time, turn on **Auto-approve future requests** in **Settings > AI apps** or when approving a request. The default is 100 gens per day. Enter 0 for no daily limit.
 
-Windows and supported Mac builds can stage signed native updates in the background and apply them on a safe quit or launch. Choose **Restart to update** to apply one sooner. Website updates reload Studio in the same window. On Linux, or if the built-in updater is unavailable, download the new installer from About. Quit PixelDoll and close connected AI apps before installing. On Windows, choose **Update in place and keep MCP connections** when offered.
+PixelDoll Desktop stages signed native updates in the background and applies them on a safe quit or launch. Choose **Restart to update** to apply one sooner. On Linux, installing an update asks for an administrator password. If no password prompt can appear, PixelDoll offers the new package from About instead. Website updates reload Studio in the same window. If the built-in updater is unavailable, download the new installer from About. Quit PixelDoll and close connected AI apps before installing. On Windows, choose **Update in place and keep MCP connections** when offered.
 
 For phone access, first try a PixelDoll tool on the desktop host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
 
-To stop access immediately, use **Turn off AI access** in the tray or turn off **Allow AI apps to access PixelDoll** in Settings. Setup stays in each app. To remove an app’s setup, choose **Remove** or delete the entry you added by hand, then restart that app. Closing the Studio window keeps PixelDoll in the tray while access is on. To uninstall on Windows, quit from the tray, end AI client sessions using PixelDoll, and back up the characters you want to keep. Then uninstall **PixelDoll** from Windows **Settings > Apps > Installed apps**. If uninstall warns that AI app setup may remain, remove the `pixeldoll` entry from the affected clients and restart them. **Delete app data** keeps MCP configuration recovery backups. [Desktop verification status](known-issues.md#desktop-app-and-mcp) · [Recovery backup locations](research/2026-11-29-desktop-mcp/installer-qualification.md#what-delete-app-data-retains)
+To stop access immediately, use **Turn off AI access** in the tray or turn off **Allow AI apps to access PixelDoll** in Settings. Setup stays in each app. To remove an app’s setup, choose **Remove** or delete the entry you added by hand, then restart that app. Closing the Studio window keeps PixelDoll in the tray while access is on. To uninstall, back up the characters you want to keep first. On Windows, uninstall **PixelDoll** from **Settings > Apps > Installed apps**. On macOS, choose **Uninstall PixelDoll…** from PixelDoll's menu bar icon; PixelDoll then moves to the Trash. On Linux, choose **Uninstall PixelDoll…** from the tray icon or the launcher, then run `sudo apt remove pixel-doll` to finish. If PixelDoll or an AI app using it is still running, setup and uninstall ask before closing it. PixelDoll saves your work first, or asks you if it cannot, and connected AI apps lose PixelDoll until they reconnect. If uninstall warns that AI app setup may remain, remove the `pixeldoll` entry from the affected clients and restart them. **Delete app data** keeps MCP configuration recovery backups. [Desktop verification status](known-issues.md#desktop-app-and-mcp) · [Recovery backup locations](research/2026-11-29-desktop-mcp/installer-qualification.md#what-delete-app-data-retains)
 
 ## Try the demo
 
@@ -402,6 +390,8 @@ In **States**, choose **Add a state...**. **New** edits your Standing artwork wi
 
 If a local edit finishes some batches before the rest enter the queue, reopen **New** and choose **Check remaining cost** when offered. Use the original PixelLab key. **Generate remaining views** keeps the completed views and sends only views that haven't been queued. PixelDoll won't offer this option when it can't verify which requests were sent.
 
+Choose **⋮ → Make copy with new pose…** on a saved State to use that pose as the source for a new one. Leave the instructions and reference empty to redraw the same pose, or describe a change. Check the estimate, generate, and review the result before saving. For Standing artwork, use the character's **Make copy with new look…** action.
+
 Choose **From Move** to save a frame without spending credits. A Move's **More actions → Create State from...** opens the same tab with that Move selected. The preview rotates through the available facings of the last saved playback frame. Use the arrows to change frames without restarting the rotation, or click the preview to pause or resume. Single-frame Moves show a still preview. Changing the source resets the suggested State name. Name the State and save it. Studio switches to **States** and previews the new pose. Equipment isn't copied or borrowed from Standing. Deleting a State removes its own frames and fits, not finished Moves that used it. Generic runtime exports include both States and Moves; engine formats limited to specific animations may omit additional States.
 
 **Generate move** buys only the character's motion. In **Review move**, play or step through the new frames and check
@@ -410,6 +400,8 @@ item picker opens with nothing selected. Each item has its own estimate, and the
 Click **Animate** with the selected count to request those frames, or **Done** to finish without spending more.
 Items you leave out stay hidden in that move until you make them. A worn item without
 frames for the current move shows a note on the stage with **Make it** and its price.
+
+Choose **⋮ → Make copy with new motion…** on a saved Move to start with its motion prompt and its saved starting frame when available. Give the copy a name, adjust the motion, and review the generation before saving it as a separate Move. To replace directions on the original, open **View and edit… → Frames & quality → Redraw**.
 
 **Queue another move** lets you set up the next move while one is running. Moves run one at a time. Completed reviews
 stay in **Moves**, even after reloading, and don't hold up the queue. If a move fails, the queue waits: **Try again**
@@ -469,6 +461,20 @@ mid-generation, check your PixelLab account before manually retrying: the origin
 usage. Your browser may warn you before leaving while jobs are in progress. This is not a backup restore or merge.
 Unreadable ZIPs cannot be opened. Backups are limited to 64 MB, 5,000 files, and additional artwork and record limits;
 for larger libraries, export individual character ZIPs. Uncommitted edits outside the current character are not included.
+
+### Keep library backups in a synced folder
+
+1. Choose **Back up library** and save or move the downloaded ZIP into a folder shared by
+   [Syncthing](https://syncthing.net/) or another file sync tool. Give each backup a distinct date or time in its filename
+   so it stays separate from older copies.
+2. On the other device, wait for the ZIP to finish syncing. In PixelDoll, choose **Settings → Library → Restore from backup**
+   and review what will be added before confirming.
+
+Share the ZIPs only with devices you trust. Keep another copy outside the synced folder because deletions can spread to
+every device, including [receive-only Syncthing folders](https://docs.syncthing.net/users/foldertypes.html#receive-only-folder).
+
+Use **[Project folder](#publish-to-a-project-folder)** to keep exported game assets up to date in a local folder, including
+one managed by a file sync tool. For automatic syncing of the editable PixelDoll library, use [Cloud Sync](#cloud-sync).
 
 ## Cloud Sync
 
@@ -660,6 +666,10 @@ with **Include PixelDoll project**.
 - **Report a problem:** **More options > Help > Report a problem** opens the public GitHub issue form in a new tab.
   A GitHub account is required to post. PixelDoll does not send app data or add anything to your clipboard or report.
   Describe what happened and how to reproduce it, but leave out API keys and private information.
+- **Report** beside an error previews a public report with only app, browser and error facts. Under **Add private
+  details** you can tick what would help with that error, such as the prompt, request settings, full error text or images
+  sent to PixelLab; nothing private is added unless you tick it, and your PixelLab key is always removed. Images cannot
+  travel in the link: save them and drag them into the GitHub issue.
 - Failed character creation, moves and setup stay stopped after reload. Open their progress sheet to review the error;
   use the explicit retry/resume action or dismiss it. Reloading does not retry a recorded failure.
 - With PixelDoll open in two tabs, one tab runs the jobs (the other shows "Other tab" beside Activity). Keys are not passed between tabs.

@@ -1,12 +1,16 @@
 // A problem report for the public GitHub issue form. It is built only from the allow-listed facts below, never from app
-// state, and every string then passes the sanitizer anyway: GitHub Issues are public, so a report must never carry a key,
-// an image, a prompt, a name, an ID or project data. Kept free of Svelte and the locale catalog so it can be tested alone.
+// state, and every string then passes the sanitizer anyway: GitHub Issues are public, so by default a report never carries a
+// key, an image, a prompt, a name, an ID or project data. The person may add private details they tick in the preview
+// (private.ts); those still lose every secret. Kept free of Svelte and the locale catalog so it can be tested alone.
 import type { Message } from '../message.ts';
+import type { JobRec } from '../pixellab/queue.ts';
 import { repository } from '../repository.ts';
 import { DIRECTIONS } from '../rig/rig.ts';
 import { CREATION_MODEL_LABELS } from '../store/generation.ts';
 import { EXPORT_ENGINES } from '../store/manifest.ts';
+import { keyForms, scrubText } from '../debug/sanitize.ts';
 import { areaName } from './areas.ts';
+import type { PrivateDetail, PrivateDetailId } from './private.ts';
 import { TRAIL_SIZE, type TrailEntry, type TrailEvent } from './trail.ts';
 
 export type ProblemTone = 'error' | 'warning';
@@ -93,6 +97,8 @@ export interface Problem {
 	uptime?: number;
 	/** A stored failure (an Activity row): it may come from an earlier visit, another tab or another character. */
 	record?: boolean;
+	/** The failed PixelLab request as stored. Never reported by itself: only private details the person ticks read it. */
+	job?: JobRec;
 	/** Already frozen at the failure (studio/report.svelte.ts captureProblem). */
 	captured?: boolean;
 }
@@ -122,6 +128,8 @@ export interface ReportContext {
 	base?: string;
 	/** performance.now() when Report was pressed: the trail is counted back from it when the failure time is unknown. */
 	now?: number;
+	/** PixelLab keys this tab has used: removed from private details in every spelling, whatever field they reached. */
+	keys?: readonly (string | null | undefined)[];
 }
 
 /** The issue form fields PixelDoll fills, in the order of .github/ISSUE_TEMPLATE/problem-report.yml. Steps to reproduce
@@ -155,20 +163,23 @@ const tokenRun = (run: string) => {
 		: '[redacted]';
 };
 
-const RULES: [RegExp, string | ((match: string) => string)][] = [
+// The third field marks a rule that also guards private details a person chose to share: those keep their words, IDs and
+// quotes, but never a secret, inline data or hidden characters.
+const RULES: [RegExp, string | ((match: string) => string), secret?: true][] = [
 	// Control and invisible formatting characters, which could hide text from the preview.
-	[/(?![\t\n])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ''],
-	[/\bdata:[^\s"'<>]*/gi, '[data]'],
+	[/(?![\t\n])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '', true],
+	[/\bdata:[^\s"'<>]*/gi, '[data]', true],
 	[/\b[a-z][a-z0-9+.-]*:\/\/\S*/gi, '[url]'],
 	[/\b(?:blob|file|mailto|javascript):\S+/gi, '[url]'],
 	[/\bwww\.\S+/gi, '[url]'],
-	[/\bbearer\s+\S+/gi, '[redacted]'],
+	[/\bbearer\s+\S+/gi, '[redacted]', true],
 	[
 		/\b(api[\s_-]?key|access[\s_-]?token|refresh[\s_-]?token|secret|token|password|passwd|authorization|auth|cookie|session|signature|sig)(["']?\s*[:=]\s*)["']?[^\s"',;]+["']?/gi,
-		'$1$2[redacted]'
+		'$1$2[redacted]',
+		true
 	],
 	[/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]'],
-	[/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?/g, '[token]'],
+	[/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?/g, '[token]', true],
 	[/\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b/gi, '[id]'],
 	[/\b(?:sha(?:1|256|384|512)?[-:])?[0-9a-f]{16,}\b/gi, '[hash]'],
 	[/\b[A-Za-z]:[\\/][^\s"'<>|]*/g, '[path]'],
@@ -185,8 +196,14 @@ const RULES: [RegExp, string | ((match: string) => string)][] = [
 	[/(?<!\.js:\d{1,6}:)\d{7,}/g, '[number]']
 ];
 
+/** Never cuts an emoji or other astral character in half: a lone surrogate makes encodeURIComponent throw. */
 const truncate = (text: string, max: number) =>
-	text.length <= max ? text : `${text.slice(0, Math.max(0, max - 3)).trimEnd()}...`;
+	text.length <= max
+		? text
+		: `${text
+				.slice(0, Math.max(0, max - 3))
+				.replace(/[\uD800-\uDBFF]$/, '')
+				.trimEnd()}...`;
 
 /** Defensive pass over every reported string: removes anything that looks like a secret, a link, an address, an ID, a
  *  hash, a file path or quoted user text, then trims it to `max` characters. */
@@ -201,6 +218,42 @@ export function sanitize(text: string, max = 2000): string {
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
 	return truncate(out, max);
+}
+
+/** Words a person chose to share: only secrets, inline data and hidden characters go, so prompts, IDs and quotes stay. */
+export function scrubShared(
+	text: string,
+	keys: readonly (string | null | undefined)[] = []
+): string {
+	// Hidden characters go before the key match, so one placed inside a key cannot split it past the match.
+	let out = String(text).normalize('NFKC');
+	for (const [pattern, replacement, secret] of RULES)
+		if (secret) out = out.replace(pattern, replacement as (substring: string) => string);
+	return scrubText(out, keyForms(keys))
+		.replace(/[ \t]+$/gm, '')
+		.trim();
+}
+
+const SHARED_LABELS: Record<PrivateDetailId, string> = {
+	prompt: 'Prompt sent to PixelLab',
+	settings: 'Request settings',
+	error: 'Full error text',
+	images: 'Images sent to PixelLab'
+};
+const MAX_SHARED = 1200;
+/** The details a person ticked, each under its label and indented so the report's trail trimming never takes their lines. */
+function sharedText(details: readonly PrivateDetail[], context: ReportContext): string | undefined {
+	const blocks = details.flatMap((detail) => {
+		const label = SHARED_LABELS[detail.id];
+		if (!label) return [];
+		if (detail.id === 'images')
+			return detail.images?.length
+				? [`${label}: ${detail.images.length} (the reporter attaches them to this issue)`]
+				: [];
+		const text = detail.text && truncate(scrubShared(detail.text, context.keys), MAX_SHARED);
+		return text ? [`${label}:\n${text.replace(/^/gm, '  ')}`] : [];
+	});
+	return blocks.length ? ['Added by the reporter:', ...blocks].join('\n') : undefined;
 }
 
 // ---------- allow-listed facts ----------
@@ -698,6 +751,7 @@ function trailEvent(event: TrailEvent, context: ReportContext, times = 1): strin
 }
 
 /** The trail, newest first, each line timed back from the problem. Unknown or malformed entries are left out. */
+const TRAIL_HEADING = 'Recent actions';
 function trailText(
 	problem: Problem,
 	context: ReportContext,
@@ -730,10 +784,15 @@ function trailText(
 	if (!lines.length) return undefined;
 	const before =
 		problem.failedAt === undefined ? 'before Report was pressed' : 'before the problem';
-	return [`Recent actions (newest first, time ${before}):`, ...lines].join('\n');
+	return [`${TRAIL_HEADING} (newest first, time ${before}):`, ...lines].join('\n');
 }
 
-export function buildReport(problem: Problem, context: ReportContext): ProblemReport {
+/** `shared`: the private details the person ticked in the preview; none by default. */
+export function buildReport(
+	problem: Problem,
+	context: ReportContext,
+	shared: readonly PrivateDetail[] = []
+): ProblemReport {
 	const facts = problem.facts ?? {},
 		fromError = errorFacts(problem.error, context.base);
 	const errorChain = [fromError.name, ...(fromError.causes ?? [])].filter(
@@ -826,8 +885,17 @@ export function buildReport(problem: Problem, context: ReportContext): ProblemRe
 			LIMITS.problem
 		),
 		environment: sanitize(environmentLine(context.env), LIMITS.environment),
-		details: sanitize(details, LIMITS.details)
+		details: withShared(sanitize(details, LIMITS.details), sharedText(shared, context))
 	});
+}
+
+/** Shared details go after the automatic facts and before the trail, so a URL that must shrink drops the trail first. */
+function withShared(details: string, shared: string | undefined): string {
+	if (!shared) return details;
+	const trail = details.indexOf('\n\n' + TRAIL_HEADING);
+	return trail < 0
+		? [details, shared].filter(Boolean).join('\n\n')
+		: `${details.slice(0, trail)}\n\n${shared}${details.slice(trail)}`;
 }
 
 const FIELDS = ['problem', 'environment', 'details'] as const;

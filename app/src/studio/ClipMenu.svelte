@@ -9,13 +9,13 @@
 	import DeleteRow from './DeleteRow.svelte';
 	import OpenInEditorRow from './OpenInEditorRow.svelte';
 	import RenameRow from './RenameRow.svelte';
-	import { Download, Eye } from './icons.ts';
+	import { Download, Eye, Sparkles } from './icons.ts';
 	import { displayTabError } from './tabGuidance.svelte.ts';
 	import { doc, isDemo, openRename, store, ui } from './state.svelte.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { clipEditIntent, editorLock } from './unifiedEditorLaunch.svelte.ts';
 	import { downloadMoveZip } from './download.svelte.ts';
-	import { moveDeletionBlocked } from './moveActions.svelte.ts';
+	import { moveDeletionBlocked, stateCaptureSource } from './moveActions.svelte.ts';
 
 	let {
 		id,
@@ -39,6 +39,24 @@
 	} = $props();
 	const trashLocked = $derived(displayTabError(moveDeletionBlocked(id)));
 	const base = $derived(store.project?.manifest.rig.baseItem ?? '');
+	const canCopy = $derived(
+		!isDemo() &&
+			id !== DEFAULT_MOVE &&
+			(kind === 'move' ||
+				Boolean(store.project && stateCaptureSource(store.project.manifest, id)?.drawn.length))
+	);
+	function makeCopy() {
+		close();
+		leave?.();
+		if (kind === 'state') {
+			ui.stateCaptureMove = id;
+			ui.stateCaptureCopy = true;
+			ui.sheet = 'stateCapture';
+		} else {
+			ui.copyMove = id;
+			ui.sheet = 'move';
+		}
+	}
 	// Standing is the reference pose the editor shows read-only.
 	const editLock = $derived(
 		editorLock(doc.id, id === DEFAULT_MOVE) ||
@@ -66,6 +84,14 @@
 	resolve={() => clipEditIntent(base, id, { facing: ui.dir, frame: ui.frame, clip: ui.anim })}
 />
 <hr class="bu-separator" />
+{#if canCopy}
+	<button class="row" role="menuitem" data-trail="clipMenu.makeCopy" onclick={makeCopy}>
+		<Sparkles size={16} aria-hidden="true" />{openerLabel(
+			t(kind === 'state' ? 'stateCapture.copyPose' : 'moveSheet.copyMotion')
+		)}<SurfaceChevron />
+	</button>
+	<hr class="bu-separator" />
+{/if}
 <RenameRow
 	trail="clipMenu.rename"
 	locked={isDemo() ? t('savedActions.demoRenameLocked') : ''}

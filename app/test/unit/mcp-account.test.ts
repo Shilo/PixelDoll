@@ -37,7 +37,10 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	queue: { role: 'leader', snapshot: () => ({ jobs: [], counts: s.counts }) }
 }));
-vi.mock('../../src/lib/renderer.ts', () => ({ isDesktop: () => false }));
+vi.mock('../../src/lib/renderer.ts', () => ({
+	isDesktop: () => false,
+	hasDesktopFeature: () => false
+}));
 vi.mock('../../src/lib/store/workspace-mode.ts', () => ({ workspaceCopy: false }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({

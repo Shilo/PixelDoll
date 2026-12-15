@@ -51,6 +51,9 @@ export const formDrafts: {
 	move?: {
 		projectId: string;
 		reopen?: true;
+		copyOf?: string;
+		copyName?: string;
+		copyBack?: boolean;
 		advancedOpen?: boolean;
 		savedCustomFrames?: number;
 		frameChoice?: number | null;

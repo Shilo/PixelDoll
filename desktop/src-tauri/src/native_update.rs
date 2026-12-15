@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -48,6 +48,9 @@ fn platform_target() -> Option<&'static str> {
         ("macos", "aarch64") => Some("macos-aarch64"),
         ("macos", "x86_64") => Some("macos-x86_64"),
         ("windows", "x86_64") => Some("windows-x86_64"),
+        // The Debian package is the only Linux format that updates itself. Its feed entry is the one the site's download
+        // check reads, so both name it after the OS and architecture alone.
+        ("linux", "x86_64") => Some("linux-x86_64"),
         _ => None,
     }
 }
@@ -58,6 +61,7 @@ struct NativeUpdate {
     renderer_ready: AtomicBool,
     resume_attempted: AtomicBool,
     quitting: AtomicBool,
+    install: AtomicU8,
     updater: std::sync::Arc<Updater>,
     client: Client,
     cache: PathBuf,
@@ -68,6 +72,93 @@ enum Status {
     Current,
     Failed,
     Ready(Box<Staged>),
+}
+
+// NativeUpdate::install. Quitting while an update installs would leave apt running behind a closed app, so a quit then
+// waits and goes ahead once the install ends; a successful install is in place for the next launch.
+// Quit and the install each claim the idle state, so once PixelDoll is exiting no install starts, and no quit slips in
+// between the install's checks and its start.
+const IDLE: u8 = 0;
+const INSTALLING: u8 = 1;
+const QUIT_AFTER_INSTALL: u8 = 2;
+const EXITING: u8 = 3;
+
+/// Moves `install` to the state `next` names for the one it finds, if any, and returns the state it found.
+fn transition(install: &AtomicU8, next: impl Fn(u8) -> Option<u8>) -> u8 {
+    let mut current = install.load(Ordering::Acquire);
+    while let Some(target) = next(current) {
+        match install.compare_exchange_weak(current, target, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => break,
+            Err(actual) => current = actual,
+        }
+    }
+    current
+}
+
+/// On macOS and Linux a quit waits for a running install. On Windows the plugin exits by itself once the installer
+/// starts, and a quit there still exits at once, as it did before macOS and Linux shared this path.
+const WAIT_FOR_INSTALL: bool = cfg!(unix);
+
+/// A quit marks PixelDoll as exiting and reports false, or waits for a running install and reports true.
+fn quit_waits(install: &AtomicU8) -> bool {
+    let found = transition(install, |current| match current {
+        IDLE => Some(EXITING),
+        INSTALLING if WAIT_FOR_INSTALL => Some(QUIT_AFTER_INSTALL),
+        _ => None,
+    });
+    WAIT_FOR_INSTALL && matches!(found, INSTALLING | QUIT_AFTER_INSTALL)
+}
+
+/// An install claims the idle state, and none starts once PixelDoll is exiting. A quit's own update installs while
+/// PixelDoll is exiting, as if a quit waited on it, so it exits however it ends.
+fn claim_install(install: &AtomicU8, handoff: Handoff) -> bool {
+    let (from, to) = if handoff == Handoff::Quit {
+        (EXITING, QUIT_AFTER_INSTALL)
+    } else {
+        (IDLE, INSTALLING)
+    };
+    install
+        .compare_exchange(from, to, Ordering::AcqRel, Ordering::Acquire)
+        .is_ok()
+}
+
+/// Holds a quit while an update installs, and reports whether it did. The owner sees the password prompt or apt's
+/// progress meanwhile, and the quit goes ahead once the install ends.
+fn hold_quit_for_install(app: &AppHandle) -> bool {
+    app.try_state::<NativeUpdate>()
+        .is_some_and(|state| quit_waits(&state.install))
+}
+
+/// A claimed install. It ends however the install ends, a panic included, and exits for a quit that waited on it.
+struct InstallClaim<'a> {
+    install: &'a AtomicU8,
+    app: &'a AppHandle,
+    finished: bool,
+}
+
+impl InstallClaim<'_> {
+    fn finish(&mut self, exiting: bool) -> bool {
+        self.finished = true;
+        finish_install(self.install, exiting)
+    }
+}
+
+/// Returns to idle, or to exiting after a successful install, which exits, or when a quit waited. Reports whether a
+/// quit waited.
+fn finish_install(install: &AtomicU8, exiting: bool) -> bool {
+    transition(install, |current| match current {
+        INSTALLING if !exiting => Some(IDLE),
+        INSTALLING | QUIT_AFTER_INSTALL => Some(EXITING),
+        _ => None,
+    }) == QUIT_AFTER_INSTALL
+}
+
+impl Drop for InstallClaim<'_> {
+    fn drop(&mut self) {
+        if !self.finished && self.finish(false) {
+            self.app.exit(0);
+        }
+    }
 }
 
 struct Staged {
@@ -110,7 +201,9 @@ impl<R: Runtime> Plugin<R> for NativeUpdaterPlugin<R> {
 pub(super) fn start(app: &AppHandle) {
     let supported = (cfg!(all(windows, target_arch = "x86_64"))
         && bundle_type() == Some(BundleType::Nsis))
-        || (cfg!(target_os = "macos") && bundle_type() == Some(BundleType::App));
+        || (cfg!(target_os = "macos") && bundle_type() == Some(BundleType::App))
+        || (cfg!(all(target_os = "linux", target_arch = "x86_64"))
+            && bundle_type() == Some(BundleType::Deb));
     if cfg!(debug_assertions)
         || !supported
         || platform_target().is_none()
@@ -236,6 +329,7 @@ fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
         renderer_ready: AtomicBool::new(false),
         resume_attempted: AtomicBool::new(false),
         quitting: AtomicBool::new(false),
+        install: AtomicU8::new(IDLE),
     })
 }
 
@@ -257,6 +351,8 @@ fn allowed_url(url: &Url) -> bool {
 fn allowed_installer(url: &Url) -> bool {
     let suffix = if cfg!(target_os = "macos") {
         ".app.tar.gz"
+    } else if cfg!(target_os = "linux") {
+        "_amd64.deb"
     } else {
         "-setup.exe"
     };
@@ -264,6 +360,8 @@ fn allowed_installer(url: &Url) -> bool {
     let valid_path = url.path()
         == if cfg!(target_os = "macos") {
             "/update.app.tar.gz"
+        } else if cfg!(target_os = "linux") {
+            "/update.deb"
         } else {
             "/setup.exe"
         };
@@ -492,7 +590,7 @@ pub(super) fn desktop_native_update(
             async move { resume_if_ready(&app, &app.state::<NativeUpdate>()) },
         );
     }
-    // Installer verification can briefly hold this lock while restarting.
+    // Restarting to update holds this lock through the install, which on Linux waits for an administrator and apt.
     let Ok(mut status) = state.status.try_lock() else {
         return json!({ "kind": "checking" });
     };
@@ -655,6 +753,14 @@ fn claim_deferred_resume(cache: &Path, version: &str, attempted: &AtomicBool) ->
 }
 
 pub(super) fn quit_without_studio(app: &AppHandle) {
+    confirm_uninstall(app);
+    if hold_quit_for_install(app) {
+        return;
+    }
+    if !INSTALL_ON_QUIT || uninstalling(app) {
+        app.exit(0);
+        return;
+    }
     if let Some(state) = app.try_state::<NativeUpdate>()
         && let Some(version) = staged_version(&state)
     {
@@ -664,6 +770,14 @@ pub(super) fn quit_without_studio(app: &AppHandle) {
 }
 
 pub(super) fn quit(app: &AppHandle) {
+    confirm_uninstall(app);
+    if hold_quit_for_install(app) {
+        return;
+    }
+    if !INSTALL_ON_QUIT || uninstalling(app) {
+        app.exit(0);
+        return;
+    }
     let Some(state) = app.try_state::<NativeUpdate>() else {
         app.exit(0);
         return;
@@ -725,6 +839,30 @@ pub(super) fn quit(app: &AppHandle) {
     });
 }
 
+/// Whether a staged update installs when PixelDoll quits or on the next launch. On Linux installing asks for an
+/// administrator password, which must never appear after the owner closed the app, so it installs only on Restart to
+/// update.
+const INSTALL_ON_QUIT: bool = !cfg!(target_os = "linux");
+
+/// Both quit paths run once the quit is confirmed, which lets a pending uninstall act at exit.
+pub(crate) fn confirm_uninstall(app: &AppHandle) {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    crate::uninstall::confirm(app);
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let _ = app;
+}
+
+/// An uninstall quits through the same path; installing a staged update there would only update the app it removes.
+fn uninstalling(app: &AppHandle) -> bool {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return crate::uninstall::is_pending(app);
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = app;
+        false
+    }
+}
+
 fn defer(cache: &Path, version: &str) {
     if let Err(error) = fs::write(cache.with_extension("deferred"), version) {
         eprintln!("PixelDoll deferred update: {error}");
@@ -781,23 +919,60 @@ pub(super) async fn desktop_restart_to_update(
             }
             pending.take().ok_or("update_confirmation_required")?
         };
+        let mut quit_requested = false;
         let result = app
             .try_state::<crate::commands::Desktop>()
             .ok_or("update_busy")
             .and_then(|desktop| {
-                desktop.with_idle_restart(generation, || {
-                    let _lease = exclusive_install_lease()?;
-                    install(&app, candidate, authorization.handoff).map_err(|error| {
+                let mut launch = || {
+                    // An uninstall chosen while the quit checked the feed removes the app, so it is not updated first.
+                    if authorization.handoff == Handoff::Quit && uninstalling(&app) {
+                        return Err("update_busy");
+                    }
+                    if !claim_install(&state.install, authorization.handoff) {
+                        return Err("update_busy");
+                    }
+                    let mut claim = InstallClaim {
+                        install: &state.install,
+                        app: &app,
+                        finished: false,
+                    };
+                    let result = install(&app, candidate, authorization.handoff).map_err(|error| {
                         eprintln!("PixelDoll native update launch: {error}");
                         "update_failed"
-                    })
+                    });
+                    quit_requested = claim.finish(result.is_ok());
+                    result
+                };
+                // On Linux installing waits for a password and then for apt, possibly for minutes. The install lease,
+                // taken while Studio is idle, already keeps companions out, so the broker and registration are
+                // released before the prompt rather than blocking page loads and AI app setup behind it.
+                if cfg!(target_os = "linux") {
+                    let _lease = desktop.with_idle_restart(generation, exclusive_install_lease)?;
+                    return launch();
+                }
+                desktop.with_idle_restart(generation, || {
+                    let _lease = exclusive_install_lease()?;
+                    launch()
                 })
             });
+        drop(status);
         if authorization.handoff == Handoff::Quit {
-            if let Err(error) = result {
+            if let Err(error) = result
+                && !uninstalling(&app)
+            {
                 eprintln!("PixelDoll update deferred at quit: {error}");
                 defer(&state.cache, &authorization.version);
             }
+            app.exit(0);
+        } else if cfg!(unix) && result == Err("update_failed") {
+            // The update could not be installed (on Linux no administrator, a canceled prompt or a busy package
+            // manager; on macOS a bundle it cannot replace). Studio then offers the release download, as for a build
+            // without the updater, rather than a restart that would fail again.
+            *state.status.lock().unwrap() = Status::Failed;
+            notify_status(&app);
+        }
+        if quit_requested {
             app.exit(0);
         }
         result
@@ -806,7 +981,7 @@ pub(super) async fn desktop_restart_to_update(
     .map_err(|_| "update_failed")?
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn exclusive_install_lease() -> Result<File, &'static str> {
     pixeldoll_mcp::install_lease(true).map_err(|error| {
         if error.kind() == io::ErrorKind::WouldBlock
@@ -820,7 +995,7 @@ fn exclusive_install_lease() -> Result<File, &'static str> {
     })
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn exclusive_install_lease() -> Result<File, &'static str> {
     Err("update_unavailable")
 }
@@ -848,38 +1023,216 @@ fn writable_mac_bundle(app: &AppHandle) -> UpdateResult<PathBuf> {
         .and_then(Path::parent)
         .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
         .ok_or("native updates require an installed .app bundle")?;
-    // Prefer the manual download path for disk images, translocated apps and protected installs.
+    // Prefer the manual download path for disk images, translocated apps and protected installs. The plugin swaps the
+    // bundle with its folder, and on a permission error asks for an administrator instead, so both must be writable.
     let _probe = tempfile::tempdir_in(bundle.parent().ok_or("missing application directory")?)?;
+    let path = std::ffi::CString::new(bundle.as_os_str().as_encoded_bytes())
+        .map_err(|_| "the app bundle path is not valid")?;
+    // SAFETY: path is NUL-terminated and access only reads it.
+    if unsafe { libc::access(path.as_ptr(), libc::W_OK) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    // Only APFS swaps the old and new bundles in one step. Elsewhere the plugin falls back to two renames, and a crash
+    // between them would leave no app at all, so those installs update through the download instead.
+    let mut volume = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: path is NUL-terminated and statfs writes only into the caller-owned buffer.
+    if unsafe { libc::statfs(path.as_ptr(), volume.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    // SAFETY: statfs succeeded, so it initialized the buffer, and f_fstypename is NUL-terminated.
+    let volume = unsafe { volume.assume_init() };
+    let kind = unsafe { std::ffi::CStr::from_ptr(volume.f_fstypename.as_ptr()) };
+    if kind.to_bytes() != b"apfs" {
+        return Err(format!(
+            "native updates require APFS, not {}",
+            kind.to_string_lossy()
+        )
+        .into());
+    }
     Ok(binary)
 }
 
 #[cfg(target_os = "macos")]
 fn install(app: &AppHandle, candidate: &Staged, handoff: Handoff) -> UpdateResult<()> {
-    use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
-
     let binary = writable_mac_bundle(app)?;
     candidate.update.install(&candidate.bytes)?;
     if handoff != Handoff::Quit {
-        // Launch the new binary only after the old process releases the profile and broker locks.
-        let launch = Command::new("/bin/sh")
-            .args(["-c", "for n in 1 2 3 4 5 6 7 8 9 10; do if ! kill -0 \"$1\" 2>/dev/null; then exec \"$2\"; fi; sleep 1; done", "pixeldoll-relaunch"])
-            .arg(std::process::id().to_string())
-            .arg(binary)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0)
-            .spawn();
-        if let Err(error) = launch {
-            eprintln!("PixelDoll was updated but could not relaunch: {error}");
-        }
-        app.exit(0);
+        relaunch(app, binary);
     }
     Ok(())
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+/// Exits, and launches the updated binary once this process has released the profile and broker locks.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn relaunch(app: &AppHandle, binary: PathBuf) {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    // A quit that waited on this install is honored: the update is in place, and the next launch runs it. That covers
+    // an uninstall whose quit was confirmed. One still asking whether to quit is called off: the updated PixelDoll opens
+    // instead, and nothing is deleted. Ending the install here, before the relaunch is committed, makes a later quit
+    // exit straight away rather than wait on an install that is already done.
+    let quit_waited = app
+        .try_state::<NativeUpdate>()
+        .is_some_and(|state| finish_install(&state.install, true));
+    if crate::uninstall::confirmed_or_call_off(app) || quit_waited {
+        app.exit(0);
+        return;
+    }
+    let launch = Command::new("/bin/sh")
+        .args(["-c", "for n in 1 2 3 4 5 6 7 8 9 10; do if ! kill -0 \"$1\" 2>/dev/null; then exec \"$2\"; fi; sleep 1; done", "pixeldoll-relaunch"])
+        .arg(std::process::id().to_string())
+        .arg(binary)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
+    if let Err(error) = launch {
+        eprintln!("PixelDoll was updated but could not relaunch: {error}");
+    }
+    app.exit(0);
+}
+
+#[cfg(target_os = "linux")]
+const PKEXEC: &str = "/usr/bin/pkexec";
+#[cfg(target_os = "linux")]
+/// Installed by the package with its own polkit action (linux/install-update, linux/app.pixeldoll.desktop.policy).
+const INSTALL_UPDATE: &str = "/usr/libexec/pixeldoll/install-update";
+
+#[cfg(target_os = "linux")]
+fn install(app: &AppHandle, candidate: &Staged, _handoff: Handoff) -> UpdateResult<()> {
+    use sha2::Digest;
+    use std::process::{Command, Stdio};
+
+    // After the package replaces the file, Linux reports the running binary as "<path> (deleted)".
+    let binary = tauri::process::current_binary(&app.env())?;
+    let binary = PathBuf::from(
+        binary
+            .to_string_lossy()
+            .strip_suffix(" (deleted)")
+            .map(str::to_owned)
+            .unwrap_or_else(|| binary.to_string_lossy().into_owned()),
+    );
+    let digest = sha2::Sha256::digest(&candidate.bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    // The desktop's own authentication agent asks for the password. Without one pkexec fails instead of prompting in a
+    // terminal nobody sees, and nothing falls back to sudo. The verified bytes go to the package's install-update helper
+    // on standard input; it installs them only if they still have this SHA-256. apt resolves the package's
+    // dependencies, waits a bounded time for another package manager to finish, and leaves the installed version in
+    // place on any failure before it unpacks.
+    let mut child = Command::new(PKEXEC)
+        .arg("--disable-internal-agent")
+        .arg(INSTALL_UPDATE)
+        .arg(&digest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .map_err(|error| {
+            format!("could not ask for an administrator to install the update: {error}")
+        })?;
+    let mut input = child.stdin.take().expect("the helper's input is piped");
+    let status = std::thread::scope(|scope| {
+        scope.spawn(move || {
+            // pkexec ends without reading when the prompt is refused, which cuts the write short and installs nothing.
+            // Any other failed write also fails the helper's hash check; it is logged so it is not mistaken for a
+            // changed update.
+            if let Err(error) = input.write_all(&candidate.bytes)
+                && error.kind() != io::ErrorKind::BrokenPipe
+            {
+                eprintln!("PixelDoll update: could not hand the update to the installer: {error}");
+            }
+        });
+        child.wait()
+    })?;
+    match status.code() {
+        Some(0) => {}
+        Some(126) => return Err("the administrator prompt was dismissed or refused".into()),
+        Some(127) => {
+            return Err(
+                "no administrator was authorized, or this desktop has no prompt to ask".into(),
+            );
+        }
+        Some(3) => return Err("the update changed after it was verified".into()),
+        Some(4) => {
+            return Err("the update is not a newer version of this PixelDoll package".into());
+        }
+        // apt can still fail after dpkg configured the new version, for example in another package's trigger. The
+        // update is then complete and the new binary takes over. Anything short of that keeps this process running
+        // and offers the download, which repairs a half-installed package.
+        _ if updated(&binary, &candidate.update.version.to_string()) => {
+            eprintln!("PixelDoll update: installed, though the package manager reported {status}");
+        }
+        _ => {
+            return Err(
+                format!("the package manager could not install the update ({status})").into(),
+            );
+        }
+    }
+    relaunch(app, binary);
+    Ok(())
+}
+
+/// Whether the package that owns `binary` is fully installed at `version`, as dpkg compares versions.
+#[cfg(target_os = "linux")]
+fn updated(binary: &Path, version: &str) -> bool {
+    use std::process::Command;
+
+    let query = |args: &[&std::ffi::OsStr]| {
+        // dpkg translates its diversion lines, so they are read in the C locale.
+        Command::new("/usr/bin/dpkg-query")
+            .env("LC_ALL", "C")
+            .args(args)
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let Some(search) = query(&["--search".as_ref(), binary.as_os_str()]) else {
+        return false;
+    };
+    let Some(owner) = package_owner(&search) else {
+        return false;
+    };
+    let Some(answer) = query(&[
+        "--show".as_ref(),
+        "--showformat=${db:Status-Abbrev}|${Version}".as_ref(),
+        owner.as_ref(),
+    ]) else {
+        return false;
+    };
+    let Some(installed) = fully_installed(&answer) else {
+        return false;
+    };
+    Command::new("/usr/bin/dpkg")
+        .args(["--compare-versions", installed, "eq", version])
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Reads `dpkg-query --search`: "<package>[:<architecture>]: <path>", after any diversion lines ("diversion by ..."
+/// or "local diversion ..."). Package names have no spaces, which tells the owner's line apart.
+#[cfg(any(target_os = "linux", test))]
+fn package_owner(search: &str) -> Option<&str> {
+    search
+        .lines()
+        .filter_map(|line| line.split_once(": "))
+        .map(|(owner, _)| owner)
+        .find(|owner| !owner.is_empty() && !owner.contains(' '))
+}
+
+/// Reads dpkg-query's `${db:Status-Abbrev}|${Version}` and returns the version when the package is installed and
+/// configured without errors ("ii").
+#[cfg(any(target_os = "linux", test))]
+fn fully_installed(answer: &str) -> Option<&str> {
+    let (status, version) = answer.split_once('|')?;
+    let version = version.trim();
+    (status.trim() == "ii" && !version.is_empty()).then_some(version)
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn install(_app: &AppHandle, _candidate: &Staged, _handoff: Handoff) -> UpdateResult<()> {
     Err("native update unavailable".into())
 }
@@ -908,10 +1261,109 @@ mod tests {
         assert!(claim_deferred_resume(&cache, "0.0.92", &next_launch).unwrap());
     }
 
-    #[cfg(target_os = "linux")]
+    /// The feed keys the release writes (desktop/scripts/build-signed-updater.mjs platforms) are the ones each shell reads.
     #[test]
-    fn linux_has_no_signed_updater_target() {
-        assert_eq!(platform_target(), None);
-        assert!(native_manifest(br#"{"schema":1,"platforms":{"windows-x86_64":{}}}"#).is_err());
+    fn quit_and_install_never_both_proceed() {
+        // Quit first: PixelDoll exits and no restart install starts, but the quit's own update still installs.
+        let install = AtomicU8::new(IDLE);
+        assert!(!quit_waits(&install));
+        assert!(!claim_install(&install, Handoff::Restart));
+        assert!(!claim_install(&install, Handoff::Resume));
+        assert!(!quit_waits(&install));
+        assert!(claim_install(&install, Handoff::Quit));
+        // A quit's own update exits however it ends.
+        assert!(finish_install(&install, false));
+        assert_eq!(install.load(Ordering::Acquire), EXITING);
+
+        // Install first: on macOS and Linux a quit waits and goes ahead once the install fails; on Windows it exits at
+        // once, as before.
+        let install = AtomicU8::new(IDLE);
+        assert!(claim_install(&install, Handoff::Restart));
+        assert!(!claim_install(&install, Handoff::Restart));
+        assert_eq!(quit_waits(&install), cfg!(unix));
+        assert_eq!(finish_install(&install, false), cfg!(unix));
+        assert_eq!(
+            install.load(Ordering::Acquire),
+            if cfg!(unix) { EXITING } else { IDLE }
+        );
+
+        // No quit: a failed install returns to idle and may be retried; a successful one is exiting.
+        let install = AtomicU8::new(IDLE);
+        assert!(claim_install(&install, Handoff::Restart));
+        assert!(!finish_install(&install, false));
+        assert!(claim_install(&install, Handoff::Restart));
+        assert!(!finish_install(&install, true));
+        assert_eq!(install.load(Ordering::Acquire), EXITING);
+        assert!(!claim_install(&install, Handoff::Restart));
+
+        // A quit that waited on a successful install still reports it, and PixelDoll is exiting.
+        let install = AtomicU8::new(IDLE);
+        assert!(claim_install(&install, Handoff::Restart));
+        assert_eq!(quit_waits(&install), cfg!(unix));
+        assert_eq!(finish_install(&install, true), cfg!(unix));
+        assert_eq!(install.load(Ordering::Acquire), EXITING);
+
+        // The relaunch ends the install before committing to it: a quit after that exits at once, and the claim's own
+        // finish finds nothing left to report.
+        let install = AtomicU8::new(IDLE);
+        assert!(claim_install(&install, Handoff::Restart));
+        assert!(!finish_install(&install, true));
+        assert!(!quit_waits(&install));
+        assert!(!finish_install(&install, true));
+        assert_eq!(install.load(Ordering::Acquire), EXITING);
+    }
+
+    #[test]
+    fn relaunches_only_into_a_fully_installed_package() {
+        assert_eq!(fully_installed("ii |0.0.92"), Some("0.0.92"));
+        // Unpacked or half-configured after a failed apt run.
+        assert_eq!(fully_installed("iU |0.0.92"), None);
+        assert_eq!(fully_installed("iF |0.0.92"), None);
+        assert_eq!(fully_installed("ii |"), None);
+        assert_eq!(fully_installed(""), None);
+        assert_eq!(
+            package_owner("pixel-doll: /usr/bin/pixeldoll\n"),
+            Some("pixel-doll")
+        );
+        assert_eq!(
+            package_owner("pixel-doll:amd64: /usr/bin/pixeldoll\n"),
+            Some("pixel-doll:amd64")
+        );
+        assert_eq!(
+            package_owner(
+                "diversion by other from: /usr/bin/pixeldoll\ndiversion by other to: /usr/bin/pixeldoll.real\npixel-doll: /usr/bin/pixeldoll\n"
+            ),
+            Some("pixel-doll")
+        );
+        assert_eq!(
+            package_owner(
+                "local diversion from: /usr/bin/pixeldoll\nlocal diversion to: /usr/bin/pixeldoll.real\npixel-doll: /usr/bin/pixeldoll\n"
+            ),
+            Some("pixel-doll")
+        );
+        assert_eq!(package_owner(""), None);
+    }
+
+    #[test]
+    fn each_platform_reads_its_own_feed_entry() {
+        let expected = match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("windows", "x86_64") => Some("windows-x86_64"),
+            ("macos", "aarch64") => Some("macos-aarch64"),
+            ("macos", "x86_64") => Some("macos-x86_64"),
+            ("linux", "x86_64") => Some("linux-x86_64"),
+            _ => None,
+        };
+        assert_eq!(platform_target(), expected);
+        let Some(target) = expected else { return };
+        // Each platform carries its own version: a platform held back from a release keeps offering its older build,
+        // and every other platform still reads only its own entry.
+        let feed = br#"{"schema":1,"platforms":{
+            "windows-x86_64":{"version":"1.0.9"},"macos-aarch64":{"version":"1.0.8"},
+            "macos-x86_64":{"version":"1.0.7"},"linux-x86_64":{"version":"1.0.6"}}}"#;
+        let entry = native_manifest(feed).unwrap();
+        let own =
+            serde_json::from_slice::<serde_json::Value>(feed).unwrap()["platforms"][target].clone();
+        assert_eq!(entry, own);
+        assert!(native_manifest(br#"{"schema":1,"platforms":{"other-platform":{}}}"#).is_err());
     }
 }

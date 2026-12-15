@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DELETED, NOT_A_FILE, planPublish } from '../../src/lib/project-folder/plan.ts';
 import {
 	failureReason,
@@ -467,5 +467,57 @@ describe('required kept files after planning', () => {
 			conflicts: [{ path: 'rt/a.js', reason: 'deleted', found: DELETED }]
 		});
 		expect(folder.text('hero/manifest.json')).toBeNull();
+	});
+});
+
+describe('project folders on a Desktop shell', () => {
+	// The webviews of macOS and Linux have no folder picker; Windows's has one.
+	const webkit = { isSecureContext: true, self: 1, top: 1, navigator: { locks: {} } };
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.resetModules();
+	});
+	async function shell(rendererFeatures?: string[]) {
+		const invoke = vi.fn(async () => ({ rendererFeatures }));
+		vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
+		vi.resetModules();
+		return { ...(await import('../../src/lib/project-folder/support.ts')), invoke };
+	}
+
+	it('links natively only when the shell advertises it and Web Locks exist', async () => {
+		const native = await shell(['native-project-folder']);
+		expect(await native.folderSupport(webkit)).toBe('supported');
+		expect(native.supportsProjectFolders(webkit)).toBe(true);
+		// The intake folder and other picker checks still see no browser picker.
+		expect(native.supportsFolderPublishing(webkit)).toBe(false);
+		expect(native.invoke).toHaveBeenCalledExactlyOnceWith('desktop_build', undefined);
+		expect(await native.folderSupport({ ...webkit, navigator: {} })).toBe('unsupported');
+		expect(native.supportsProjectFolders({ ...webkit, navigator: {} })).toBe(false);
+	});
+
+	it('keeps a shell without the feature unsupported where the webview has no picker', async () => {
+		for (const features of [undefined, [], ['native-save-as']]) {
+			const old = await shell(features);
+			expect(await old.folderSupport(webkit)).toBe('unsupported');
+			expect(old.supportsProjectFolders(webkit)).toBe(false);
+		}
+	});
+
+	it('keeps the picker route on Windows and in browsers', async () => {
+		const picker = {
+			...webkit,
+			showDirectoryPicker() {},
+			FileSystemHandle: { prototype: { queryPermission() {}, requestPermission() {} } }
+		};
+		const windows = await shell(['native-project-folder']);
+		expect(await windows.folderSupport(picker)).toBe('supported');
+		// Supported by the picker alone, before the shell is asked.
+		expect(windows.invoke).not.toHaveBeenCalled();
+		const browser = await shell(['native-project-folder']);
+		vi.stubGlobal('window', {});
+		expect(await browser.folderSupport(picker)).toBe('supported');
+		expect(await browser.folderSupport(webkit)).toBe('unsupported');
+		expect(browser.supportsProjectFolders(webkit)).toBe(false);
+		expect(browser.invoke).not.toHaveBeenCalled();
 	});
 });

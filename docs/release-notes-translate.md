@@ -1,6 +1,6 @@
 # Release notes translation instructions
 
-Sent verbatim to Claude by the release workflow (app/scripts/release/) as the system prompt for translating a release's notes, followed by app/src/locales/TRANSLATING.md. Test changes with the dry run in docs/releasing.md.
+Sent verbatim to DeepSeek by the release workflow (app/scripts/release/) as the system prompt for translating a release's notes, followed by app/src/locales/TRANSLATING.md. Test changes with the dry run in docs/releasing.md.
 
 ---
 

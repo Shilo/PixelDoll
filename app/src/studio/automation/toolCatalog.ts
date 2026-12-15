@@ -1,4 +1,7 @@
-import { supportsFolderPublishing } from '../../lib/project-folder/support.ts';
+import {
+	supportsFolderPublishing,
+	supportsProjectFolders
+} from '../../lib/project-folder/support.ts';
 import { githubConfigured, syncConfigured } from '../../lib/sync/config.ts';
 import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 import { supportsArtifactSave } from '../../desktop/artifactSaveSupport.ts';
@@ -321,7 +324,7 @@ function canUseIntakeFolder(nativeImport: boolean) {
 
 function canDiscover(name: string, nativeImport = false) {
 	if (intakeTools.has(name)) return canUseIntakeFolder(nativeImport);
-	if (folderPublishTools.has(name)) return supportsFolderPublishing();
+	if (folderPublishTools.has(name)) return supportsProjectFolders();
 	if (syncTools.has(name)) return syncConfigured();
 	if (githubTools.has(name)) return githubConfigured();
 	return true;

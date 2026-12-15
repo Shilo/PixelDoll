@@ -117,6 +117,47 @@ jobs:
           dpkg-deb --extract "$package" "$extracted"
           test -x "$extracted/usr/bin/pixeldoll"
           test -x "$extracted/usr/bin/pixeldoll-mcp"
+          # The Debian updater's root helper and its polkit action.
+          test -x "$extracted/usr/libexec/pixeldoll/install-update"
+          test -f "$extracted/usr/share/polkit-1/actions/app.pixeldoll.desktop.policy"
+      - name: Test the shell
+        working-directory: desktop
+        run: |
+          export TAURI_CONFIG="$(cat src-tauri/tauri.isolated.conf.json)"
+          export CARGO_TARGET_DIR="$PWD/target/shell-isolated"
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features test-isolation
+
+  macos:
+    # Compiles the production and the isolated Mac app on every desktop change, so code only macOS builds (the
+    # updater's bundle swap, the Trash, the disk image check) cannot break unnoticed between qualification runs.
+    name: macOS desktop build and native tests
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: npm ci
+        working-directory: desktop
+      - run: cargo test --locked --manifest-path desktop/mcp/Cargo.toml
+      - run: cargo test --locked --manifest-path desktop/registration/Cargo.toml
+      - name: Build the production app
+        working-directory: desktop
+        run: npm run build -- --bundles app --config '{"bundle":{"active":true}}'
+      - name: Build the isolated app
+        working-directory: desktop
+        run: npm run build:isolated -- --bundles app --config '{"bundle":{"active":true}}'
       - name: Test the shell
         working-directory: desktop
         run: |
