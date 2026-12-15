@@ -25,7 +25,9 @@ function read(id: string, revision: string) {
 		.then((r) => {
 			if (reading.get(id)?.revision !== revision) return;
 			const outfit = r.current ?? r.project.manifest.presets[0];
-			const name = store.projects.find((ref) => ref.id === id)?.name ?? r.project.manifest.name;
+			// A rename saves before the list refreshes, so only a demo takes its listed name (it says “(demo)”).
+			const listed = store.projects.find((ref) => ref.id === id);
+			const name = (listed?.demo && listed.name) || r.project.manifest.name;
 			loaded.set(id, {
 				revision,
 				mount: {
