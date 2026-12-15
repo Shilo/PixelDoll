@@ -18,6 +18,7 @@
 	import { formatList } from './displayDirectionProblem.ts';
 	import { displayMove } from './displayMove.ts';
 	import FacingStrip from './FacingStrip.svelte';
+	import { cropAll } from './model.ts';
 	import { LoaderCircle, Trash } from './icons.ts';
 	import { doc, isDemo, store, toast, ui, view } from './state.svelte.ts';
 	import { message } from '../lib/message.ts';
@@ -104,7 +105,7 @@
 		const m = project.manifest;
 		const shown = stowView(followView(project)),
 			frame = bakedFrame(shown.manifest);
-		return m.rig.directions
+		const views = m.rig.directions
 			.filter((d) => !d.mirrorOf)
 			.map((direction) => {
 				const standing = standingMove(m, direction.id);
@@ -118,6 +119,9 @@
 							: null
 				};
 			});
+		// The baked frame is padded for every item, so the figure would be tiny: cut all facings to one shared box.
+		const cropped = cropAll(views.flatMap(({ image }) => image ?? []));
+		return views.map((shown) => ({ ...shown, image: shown.image && cropped.shift()! }));
 	});
 	const facing = (dir: DirectionName) => facings.find(({ direction }) => direction.id === dir);
 	const first = $derived(facings.find(({ image }) => image)?.image);

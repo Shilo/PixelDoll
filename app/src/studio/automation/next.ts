@@ -609,7 +609,7 @@ function stowSteps(entry: Data, characterId: string): NextStep[] | undefined {
 		return [
 			{
 				tool: 'pose_equipment',
-				why: 'The look was drawn and charged but not saved. While PixelDoll stays open, this call saves it at no charge. maxGenerations 0 lets it buy nothing: if PixelDoll was closed since, the drawn look is gone and the call is refused with the price of drawing it again. Tell the user before buying it again.',
+				why: 'Read error first: when it says no usable look came back, there is nothing to save. Otherwise the look was drawn and charged but not saved. While PixelDoll stays open, this call saves it at no charge. maxGenerations 0 lets it buy nothing: if PixelDoll was closed since, the drawn look is gone and the call is refused with the price of drawing it again. Tell the user before buying it again.',
 				args: { characterId, itemId, stowed: true, maxGenerations: 0 }
 			}
 		];

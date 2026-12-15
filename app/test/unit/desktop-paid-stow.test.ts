@@ -429,6 +429,25 @@ test('a start Studio stops before sending fails with nothing charged', async () 
 	);
 });
 
+test('an approved first draw buys nothing when Studio saved a look while it waited', async () => {
+	await approve();
+	// Approved and admitted; before it is sent, Studio saves its own look.
+	fixture.authorize.mockImplementation(() => {
+		fixture.store.project = character(look());
+		return () => ({ postInvoked: false, postCount: 0 });
+	});
+	const { activityId } = (await pose()).data as { activityId: string };
+	await vi.waitFor(async () =>
+		expect(await work(activityId)).toEqual([
+			expect.objectContaining({
+				outcome: 'failed',
+				error: expect.stringMatching(/changed since the price was shown\. Nothing was sent/)
+			})
+		])
+	);
+	expect(fixture.run).not.toHaveBeenCalled();
+});
+
 test('an earlier unsaved look does not turn a start stopped before sending into a charged one', async () => {
 	await approve();
 	// A look another run kept is still there, and this start is refused before it sends anything.

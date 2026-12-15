@@ -2,7 +2,7 @@
 // details' Add and Redraw buttons order it. Studio's own offer prices it and Studio's own run draws and saves it
 // (stowOffer.ts, stowLook.svelte.ts); this only binds them to a paid receipt.
 import { stowStale } from '../../../lib/compose/stow.ts';
-import { sha256 } from '../../../lib/image/hash.ts';
+import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import type { JobRec } from '../../../lib/pixellab/queue.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';
 import type { Provenance } from '../../../lib/store/manifest.ts';
@@ -147,6 +147,7 @@ export async function stowPlan(args: Args): Promise<Planned> {
 	const directions = [...offer.views.drawn, ...offer.views.missing];
 	const drawnFrom = stowArtVersion(m, item);
 	const reach = stowReachView(m, offer.reach);
+	const savedLook = stableStringify(item.stow ?? null);
 	return {
 		plan: {
 			kind: 'stow',
@@ -190,6 +191,17 @@ export async function stowPlan(args: Args): Promise<Planned> {
 			},
 			async start({ receipt }) {
 				const before = stowKept(characterId, itemId);
+				// Studio may have drawn, edited or removed a look while this start waited for approval: buying it now would
+				// replace art the quote never mentioned.
+				const now = store.project?.manifest.items.find((entry) => entry.id === itemId);
+				if (
+					doc.id === characterId &&
+					(stowUnsaved(characterId, itemId) || stableStringify(now?.stow ?? null) !== savedLook)
+				)
+					throw new AgentError(
+						'This item’s stowed look changed since the price was shown. Nothing was sent or charged. Read inspect_item, then get a new price.',
+						'busy'
+					);
 				try {
 					// Studio checks the item's art and the approved price again before it sends anything.
 					await runStowedLook(characterId, itemId, generations, drawnFrom, {

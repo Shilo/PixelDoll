@@ -100,7 +100,7 @@ const workflows = {
 		'Redraw the body (such as in underwear, for paper dolling) or a saved item as a new copy; the original stays. The result waits for review: review_appearance_edit, then accept_appearance_edit or delete_result.',
 	stateFit:
 		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items that follow a joint show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.',
-	stow: 'Draw how a held item looks put away on the back (Studio: Sheathed look), in each direction the character is drawn in. Exports and Play then show it while the character is stowed; without one the item hides while stowed. It saves when the requests finish; there is nothing to review.'
+	stow: 'Draw how a held item looks put away on the back (Studio: Sheathed look), in each direction the character is drawn in. Exports and Play then show it while the character is stowed; without one the item hides while stowed. It saves when the request finishes; there is nothing to review.'
 } satisfies Record<Kind, string>;
 
 /** Approximate USD beside a generation count, with its basis. An unknown plan gets no number. `checks` counts the joint
