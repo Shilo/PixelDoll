@@ -5287,9 +5287,14 @@ test('New move switches actions and compatible models without losing the custom 
 	});
 	await model.selectOption('pixminimax');
 	await picker.selectOption('walk');
-	await expect(model).toHaveAccessibleName(/V3/);
-	await expect(model).not.toHaveAccessibleName(/Skeleton/);
-	await picker.selectOption('custom');
+	const redraw = modelPicker(page.getByRole('dialog', { name: 'Redraw Walk', exact: true }));
+	await expect(redraw).toHaveAccessibleName(/V3/);
+	await expect(redraw).not.toHaveAccessibleName(/Skeleton/);
+	await page
+		.getByRole('dialog', { name: 'Redraw Walk', exact: true })
+		.getByRole('combobox', { name: 'Action', exact: true })
+		.selectOption('custom');
+	await expect(model).toHaveAccessibleName(/PixMiniMax/);
 	await expect(description).toHaveValue('softly spring left');
 });
 
@@ -10137,6 +10142,8 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	await expect(sheet.getByRole('button', { name: /^Replace Walk views/ })).toContainText(
 		'Connect PixelLab'
 	);
+	// Walk was made from a ready-made action, so its redraw repeats that until it is turned into a description.
+	await sheet.getByRole('button', { name: 'Use as custom action', exact: true }).click();
 	const model = modelPicker(sheet);
 	if (!(await model.isVisible())) await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(
@@ -10368,9 +10375,8 @@ test('a Move menu makes a reviewed copy while keeping the original motion', asyn
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await expect(review.getByRole('button', { name: 'Replace move', exact: true })).toHaveCount(0);
 	// Another attempt at the copy keeps the original's starting artwork.
-	await review.getByRole('button', { name: /^Generate again/ }).click();
+	await review.getByRole('button', { name: 'Regenerate…', exact: true }).click();
 	const again = page.getByRole('dialog', { name: 'New move', exact: true });
-	await again.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(again.getByRole('button', { name: /^Start from: / })).toHaveAccessibleName(
 		'Start from: Original starting frame'
 	);
@@ -10379,6 +10385,11 @@ test('a Move menu makes a reviewed copy while keeping the original motion', asyn
 	await review.getByRole('button', { name: 'Save move', exact: true }).click();
 	await expect.poll(async () => !!(await frames())?.['brisk-walk-copy']).toBe(true);
 	expect((await frames())!.walk).toEqual(original);
+
+	await page
+		.getByRole('dialog', { name: 'Generate items', exact: true })
+		.getByRole('button', { name: 'Close', exact: true })
+		.click();
 
 	// A preset saves its template and optional wording, so its copy starts from both as one prompt.
 	await page.evaluate(async () => {
@@ -10575,6 +10586,8 @@ test('targeted move replacement names mirrored effects without offering a separa
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await openClipTool(page, /^Redraw/);
+	// Walk was made from a ready-made action, so its redraw repeats that until it is turned into a description.
+	await page.getByRole('button', { name: 'Use as custom action', exact: true }).click();
 	await expect(
 		page
 			.getByRole('dialog', { name: 'Redraw Walk', exact: true })

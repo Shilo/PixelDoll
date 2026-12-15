@@ -505,7 +505,8 @@
 			: { clip: selectedSource, cell: selectedCell }
 	);
 	const explicitFrame = $derived(!ownStart && sourceSelection && selectedSource !== DEFAULT_MOVE);
-	const savedStartMove = $derived(copyOf || (replacing ? action : draft?.startFromMove));
+	let startFromMove = $state(draft?.startFromMove);
+	const savedStartMove = $derived(copyOf || (replacing ? action : startFromMove));
 	const startFrom = $derived(
 		!ownStart && m
 			? ((sourceId === undefined && savedStartMove
@@ -1558,7 +1559,7 @@
 			copyOf,
 			copyName: copyOf ? copyName : undefined,
 			copyBack,
-			startFromMove: draft?.startFromMove,
+			startFromMove,
 			advancedOpen,
 			picker,
 			modelChoice,
@@ -1874,20 +1875,24 @@
 		const clip = m?.rig.animations.find((entry) => entry.id === id);
 		return savedMoveAction(catalog, clip)?.id ?? 'custom';
 	}
+	let modelBeforeRedraw: { model?: MoveAnimationModel } | undefined;
 	function pickAction(next: string) {
 		if (next === picker) return;
 		const prompt = savedPrompts.find((entry) => `prompt:${entry.id}` === next);
 		picker = next;
 		action = next === 'custom' || prompt ? '' : next;
 		if (prompt) text = prompt.prompt;
-		// Leaving a redraw drops the model it restored.
-		if (replaceSelected) modelChoice = undefined;
+		startFromMove = undefined;
+		// Leaving a redraw brings back the model chosen before it.
+		if (modelBeforeRedraw) ({ model: modelChoice } = modelBeforeRedraw);
+		modelBeforeRedraw = undefined;
 		replaceSelected = have.has(action);
 		loopChoice = undefined;
 		templatePrompt = '';
 		selectedDirs = [...availableDirs];
 		// A saved move picked here redraws as its own Redraw does, unless it was made another way.
 		if (replaceSelected && restoredPicker(next) === next) {
+			modelBeforeRedraw = { model: modelChoice };
 			restoreSaved(next);
 			selectedDirs = redrawDirs(next);
 		}
