@@ -2,6 +2,12 @@
 
 Research decision for PixelDoll at `c793c09a5`, 2026-12-11. The prototype uses existing Adventurer artwork. It adds material definitions, defaults, one link, a seam fixture, and a stowed fixture to the research copy. Both reviewers independently caught that the untouched demo export has zero materials. The harness calls Studio’s `deriveMaterials` before exporting.
 
+Status on 2026-12-15: research only, no app or export code changed. The parity prototype was rerun after merging `main` at `e6f129fc3`, and again on a trial merge with PR #26 (upright stowed looks). All 10 comparisons passed both times. The timings below are from 2026-12-11.
+
+![One exported character drawn by the JavaScript runtime with five sets of colors](recolored-export.png)
+
+One exported character, drawn by the shipped JavaScript runtime with the prototype supplying the color ramps. Left to right: original; teal hair; pink hair; teal hair and blue vest; white hair, purple vest and green skin.
+
 ## Decision
 
 | Approach                                                   | Decision                                                     | Where it fits                                                                                                                                                                                                                                                                                                                                                                               |
@@ -76,6 +82,8 @@ Exact lookup and CPU exact swaps matched every displayed pixel on the tested Adv
 | Outfit changes             |                  16.7 / 0.5 ms |                16.7 / 0.1 ms |              0.5 ms |             <0.1 ms |
 | 64 dyes, steady crowd      |                33.4 / prepared |              33.4 / prepared |            prepared |            prepared |
 | Picker, 256 px equivalent  |                  16.7 / 5.2 ms |                16.7 / 0.1 ms |              4.8 ms |             <0.1 ms |
+
+"Change" times only the CPU-side `material.set` call. For the GPU paths that is the cost of submitting a palette row, with no GPU execution time, since timer queries were unavailable. The outfit row times the recolor and leaves out `applyPreset`. The frame column is cadence at the display rate, so it hides work that fits inside a frame.
 
 The single-character browser p99 frame interval was 16.8 ms in these cases. Picker proxy latency p95 was roughly 24 ms for all four paths, with 85 or fewer updates consumed from 149–181 samples in the first run. A second pass reproduced the LUT allocation and the visual result. The 256 px exact update was 4.4 ms p95 on CPU and 0.1 ms for the lookup update. The second pass also measured a preset-only crowd and all crowd modes at 16.7–16.8 ms p95. The first pass took 33.4 ms p95 with other workstation activity. These were software-rendered trials. They cannot establish shipping GPU costs or batch behavior. The second pass reported 11.34 MiB of decoded source pixels, 3.38 MiB of baseline texture payload, and a Chromium heap estimate of 39.6 MB across the samples. Both runs and sampling details are in [measurements.json](measurements.json).
 
