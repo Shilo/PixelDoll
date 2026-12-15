@@ -6,7 +6,7 @@ import { cellHash, defaultMs, playlist, type RigAnimation } from '../rig/rig.ts'
 import type { ImportedCharacter } from '../store/import.ts';
 import type { DirectionName, Sha256 } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
-import { drawnFacings, drawSomething } from './item.ts';
+import { drawnFacings, drawSomething, noLongerFits } from './item.ts';
 
 export interface DrawnClip {
 	id: string;
@@ -36,16 +36,20 @@ export function changedFacings(
 }
 
 /** The character as saved plus one hand-drawn clip, as the move import reads a character ZIP. Facings left out show as
- *  missing frames there, as an imported move missing a direction does. */
+ *  missing frames there, as an imported move missing a direction does. A name already in use gets its own id here, so the
+ *  import keeps both instead of mixing the drawing with the saved clip's timing, joints and equipment. */
 export async function withDrawnClip(
 	rec: StoredProject,
 	images: ReadonlyMap<string, Img>,
-	{ id, name, kind, frames }: DrawnClip
-): Promise<ImportedCharacter> {
+	{ id: wanted, name, kind, frames }: DrawnClip
+): Promise<ImportedCharacter & { clipId: string }> {
 	const manifest = structuredClone(rec.manifest);
 	const { rig } = manifest;
 	const body = manifest.items.find((item) => item.id === rig.baseItem)?.layers[0];
 	if (!body) throw new Error('This character has no base body.');
+	const used = new Set(rig.animations.map((clip) => clip.id));
+	let id = wanted;
+	for (let n = 2; used.has(id); n++) id = `${wanted}-${n}`;
 	const facings = drawnFacings(manifest);
 	const counts = new Set([...frames.values()].map((row) => row.length));
 	if (counts.size !== 1 || [...counts][0] < 1) throw drawSomething();
@@ -53,12 +57,10 @@ export async function withDrawnClip(
 	const out = new Map<string, Img>(images);
 	const rows: Partial<Record<DirectionName, Sha256[]>> = {};
 	for (const [facing, row] of frames) {
-		if (!facings.includes(facing))
-			throw new Error(`${facing} is not a facing this character draws.`);
+		if (!facings.includes(facing)) throw noLongerFits();
 		rows[facing] = await Promise.all(
 			row.map(async (frame) => {
-				if (frame.w !== rig.cell.w || frame.h !== rig.cell.h)
-					throw new Error(`Drawn ${facing} frames must be ${rig.cell.w}×${rig.cell.h}.`);
+				if (frame.w !== rig.cell.w || frame.h !== rig.cell.h) throw noLongerFits();
 				const hash = await cellHash(frame);
 				out.set(hash, frame);
 				return hash;
@@ -71,11 +73,12 @@ export async function withDrawnClip(
 		kind,
 		cells,
 		loop: kind === 'move',
-		frames: playlist(cells, kind === 'move' ? defaultMs(id) : 100)
+		frames: playlist(cells, kind === 'move' ? defaultMs(wanted) : 100)
 	};
 	rig.animations.push(clip);
 	(body.cells ??= {})[id] = rows;
 	return {
+		clipId: id,
 		project: { manifest, images: out },
 		extra: {
 			character: rec.character,

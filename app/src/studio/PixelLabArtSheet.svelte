@@ -2,6 +2,8 @@
 	// Art from PixelLab for Your art: an object from the Object Creator or an image from the Creator gallery, brought in
 	// as pictures that open in Draw already placed, as From file does. Only reads, so nothing is spent.
 	let resuming = false;
+	// The connection the gallery images read so far belong to.
+	let readRevision = -1;
 	/** Opens the picker as its sheet next opens: New item, reopened after Connect replaced it. */
 	export function resumeArtPicker() {
 		resuming = true;
@@ -21,7 +23,7 @@
 	import ApiPreview from './ApiPreview.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { TriangleAlert } from './icons.ts';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, getKeyRevision } from '../lib/app.svelte.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import type { Message } from '../lib/message.ts';
 	import { drawnFacings } from '../lib/handmade/item.ts';
@@ -32,7 +34,12 @@
 		objectArt,
 		type LibraryObject
 	} from '../lib/pixellab/library.ts';
-	import { galleryFrame, listGallery, type GalleryImage } from '../lib/pixellab/gallery.ts';
+	import {
+		forgetGalleryFrames,
+		galleryFrame,
+		listGallery,
+		type GalleryImage
+	} from '../lib/pixellab/gallery.ts';
 	import { store } from './state.svelte.ts';
 
 	let {
@@ -60,6 +67,15 @@
 		opening = $state(false),
 		pickError = $state<Message | string>(''),
 		pickCause = $state.raw<unknown>();
+	if (readRevision !== getKeyRevision()) {
+		forgetGalleryFrames();
+		readRevision = getKeyRevision();
+	}
+	// The list is one account's: Forget or another account, here or in another tab, closes it.
+	const key = app.key;
+	$effect(() => {
+		if (app.key !== key) onclose();
+	});
 	const reads = new AbortController();
 	onDestroy(() => reads.abort());
 	const activityScope = `pixellab-art:${crypto.randomUUID()}`;
@@ -88,14 +104,14 @@
 		try {
 			const page =
 				from === 'objects'
-					? await listObjects(app.key, next, reads.signal, { activityScope }).then((page) => ({
+					? await listObjects(key, next, reads.signal, { activityScope }).then((page) => ({
 							entries: page.objects
 								.filter(({ status }) => (status ?? 'completed') === 'completed')
 								.map(objectEntry),
 							read: page.objects.length,
 							total: page.total
 						}))
-					: await listGallery(app.key, next, reads.signal, { activityScope }).then((page) => ({
+					: await listGallery(key, next, reads.signal, { activityScope }).then((page) => ({
 							entries: page.images.map(galleryEntry),
 							read: page.images.length,
 							total: page.total
@@ -131,7 +147,7 @@
 		try {
 			let files: File[];
 			if (source === 'objects') {
-				const object = await getObject(app.key, entry.id, reads.signal, { activityScope });
+				const object = await getObject(key, entry.id, reads.signal, { activityScope });
 				files = await Promise.all(
 					objectArt(object, drawnFacings(manifest)).map(({ name, url }) =>
 						downloadArt(url, name, reads.signal, { activityScope })
@@ -139,10 +155,10 @@
 				);
 			} else {
 				// A gallery image may be several frames; its first is the picture.
-				const frame = await galleryFrame(app.key, entry.id, reads.signal, { activityScope });
+				const frame = await galleryFrame(key, entry.id, reads.signal, { activityScope });
 				files = [new File([frame], 'gallery.png', { type: frame.type })];
 			}
-			if (!reads.signal.aborted) onpick(files);
+			if (!reads.signal.aborted && app.key === key) onpick(files);
 		} catch (e) {
 			if (reads.signal.aborted) return;
 			pickError = errorMessage(e);
@@ -191,7 +207,7 @@
 			{#if entry.preview}<ApiPreview src={entry.preview} label="Object preview" {activityScope} />
 			{:else if source === 'gallery'}<ApiPreview
 					read={(signal) =>
-						galleryFrame(app.key, entry.id, signal, {
+						galleryFrame(key, entry.id, signal, {
 							activityScope,
 							label: 'Gallery preview',
 							background: true

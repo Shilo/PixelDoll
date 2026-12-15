@@ -427,6 +427,7 @@ export const ui = $state({
 		reference?: import('../lib/image/reference.ts').PickedReference;
 		back?: 'item' | 'setup';
 	} | null,
+	drawing: false, // the drawing surface is open (drawing.svelte.ts)
 	redrawMove: '',
 	copyMove: '',
 	moveFormOpen: false,
@@ -2741,6 +2742,7 @@ export function updateBlocker(allowAbout?: () => boolean): LocalizedError | unde
 	if (
 		ui.sheetBusy ||
 		ui.imageEditorIntent ||
+		ui.drawing ||
 		ui.settingsOverlay ||
 		ui.releaseOverlay ||
 		(ui.sheet && !(allowAbout?.() && ui.sheet === 'settings' && !canReturnToCreator()))

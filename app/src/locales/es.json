@@ -5053,6 +5053,7 @@
 			"empty": "Primero dibuja algo.",
 			"unchanged": "Primero cambia el dibujo en al menos una dirección.",
 			"changed": "Este personaje cambió mientras dibujabas, así que no se añadió nada. Guarda de nuevo para añadirlo.",
+			"noLongerFits": "El tamaño del marco o las orientaciones de este personaje cambiaron, así que el dibujo ya no encaja. No se añadió nada.",
 			"removed": "Este personaje se eliminó.",
 			"noStanding": "Este personaje no tiene una vista De pie sobre la que dibujar.",
 			"noCharacter": "Primero abre uno de tus personajes con pose De pie para dibujar sobre él.",
@@ -5083,7 +5084,7 @@
 			"noImage": "PixelLab no tiene ninguna imagen de este objeto.",
 			"download": "Falló la descarga de la imagen de PixelLab ({status}). Inténtalo de nuevo más tarde.",
 			"galleryFormat": "La galería de PixelLab respondió de una forma que PixelDoll no puede leer.",
-			"gallery": "La galería de PixelLab rechazó la solicitud: {error}"
+			"gallery": "La galería de PixelLab no pudo responder: {error}"
 		}
 	}
 }

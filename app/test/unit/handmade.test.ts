@@ -5,7 +5,7 @@ import {
 	facingsOfFiles,
 	standingArchive
 } from '../../src/lib/handmade/character.ts';
-import { handItem } from '../../src/lib/handmade/item.ts';
+import { drawingFits, handItem } from '../../src/lib/handmade/item.ts';
 import { placeImage } from '../../src/lib/handmade/place.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { applyMoveImport, planMoveImport } from '../../src/lib/rig/moveImport.ts';
@@ -116,12 +116,40 @@ describe('hand-drawn items', () => {
 		expect(item.layers[1].cells!.default).toEqual({ south: [null], east: [null] });
 	});
 
+	test('art in a facing the character no longer draws is refused, not dropped', async () => {
+		const { manifest } = await hero();
+		const art = new Map([['west', rect(12, 4, 19, 7)] as const]);
+		const refused = { translation: { key: 'drawing.error.noLongerFits' } };
+		await expect(
+			handItem(manifest, { id: 'x', name: 'Hat', slot: 'head', art })
+		).rejects.toMatchObject(refused);
+	});
+
 	test('nothing drawn is refused', async () => {
 		const { manifest } = await hero();
 		await expect(
 			handItem(manifest, { id: 'x', name: 'Hat', slot: 'head', art: new Map() })
 		).rejects.toMatchObject({ translation: { key: 'drawing.error.empty' } });
 	});
+});
+
+test('a drawing no longer fits once its frame or one of its facings is gone', async () => {
+	const { manifest } = await hero();
+	const changed = (edit: (rig: Manifest['rig']) => void) => {
+		const next = structuredClone(manifest);
+		edit(next.rig);
+		return next;
+	};
+	expect(drawingFits(manifest, manifest)).toBe(true);
+	const more = changed((rig) => (rig.directions = [...rig.directions, { id: 'north' }]));
+	expect(drawingFits(manifest, more)).toBe(true);
+	expect(drawingFits(more, manifest)).toBe(false);
+	expect(
+		drawingFits(
+			manifest,
+			changed((rig) => (rig.cell = { w: 64, h: 64 }))
+		)
+	).toBe(false);
 });
 
 describe('hand-drawn moves and States', () => {
@@ -160,6 +188,33 @@ describe('hand-drawn moves and States', () => {
 		const cells = next.manifest.items[0].layers[0].cells!.hop!;
 		expect(Object.keys(cells)).toEqual(['south']);
 		expect(cells.south).toEqual(await Promise.all(frames.map(cellHash)));
+	});
+
+	test('a drawn move named like a saved one keeps its own frames and timing', async () => {
+		const project = await hero();
+		const target = { record: { manifest: project.manifest }, images: project.images };
+		const options = { label: (id: string) => id, idOf: (name: string) => name.toLowerCase() };
+		const draw = async (frames: Img[]) => {
+			const drawn = await withDrawnClip(
+				{ ...record(project), manifest: target.record.manifest },
+				target.images,
+				{ id: 'walk', name: 'walk', kind: 'move', frames: new Map([['south', frames]]) }
+			);
+			const plan = await planMoveImport(target, drawn, options);
+			return applyMoveImport(target, plan, [drawn.clipId]);
+		};
+		const first = await draw([rect(12, 9, 19, 31), rect(12, 8, 19, 29), rect(11, 8, 19, 30)]);
+		target.record = { manifest: first.record.manifest };
+		target.images = new Map([...target.images, ...first.images]);
+		const second = [rect(12, 8, 20, 30)];
+		const { record: next, added } = await draw(second);
+		expect(added).toHaveLength(1);
+		const { animations } = next.manifest.rig;
+		expect(animations.find(({ id }) => id === 'walk')).toMatchObject({ cells: 3 });
+		expect(animations.find(({ id }) => id === added[0].id)).toMatchObject({ cells: 1 });
+		expect(next.manifest.items[0].layers[0].cells![added[0].id]!.south).toEqual([
+			await cellHash(second[0])
+		]);
 	});
 });
 

@@ -4925,6 +4925,7 @@
 			"empty": "먼저 무언가를 그리세요.",
 			"unchanged": "먼저 한 방향 이상에서 그림을 바꾸세요.",
 			"changed": "그리는 동안 이 캐릭터가 바뀌어서 아무것도 추가되지 않았어요. 다시 저장하면 추가돼요.",
+			"noLongerFits": "이 캐릭터의 프레임 크기나 방향이 바뀌어 그림이 더 이상 맞지 않아요. 아무것도 추가되지 않았어요.",
 			"removed": "이 캐릭터는 삭제되었어요.",
 			"noStanding": "이 캐릭터에는 그릴 서 있기 보기가 없어요.",
 			"noCharacter": "먼저 서 있기 포즈가 있는 내 캐릭터를 여세요.",
@@ -4955,7 +4956,7 @@
 			"noImage": "PixelLab에 이 오브젝트의 이미지가 없어요.",
 			"download": "PixelLab 이미지 다운로드에 실패했어요({status}). 나중에 다시 시도하세요.",
 			"galleryFormat": "PixelLab 갤러리의 응답을 PixelDoll이 읽을 수 없어요.",
-			"gallery": "PixelLab 갤러리가 요청을 거부했어요: {error}"
+			"gallery": "PixelLab 갤러리가 응답하지 못했어요: {error}"
 		}
 	}
 }

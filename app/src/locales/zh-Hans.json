@@ -4925,6 +4925,7 @@
 			"empty": "请先画点什么。",
 			"unchanged": "请先至少在一个朝向修改绘制内容。",
 			"changed": "绘制期间此角色发生了变化，因此没有添加任何内容。再次保存即可添加。",
+			"noLongerFits": "此角色的帧尺寸或朝向已更改，这幅画不再适用。未添加任何内容。",
 			"removed": "此角色已被删除。",
 			"noStanding": "此角色没有可供绘制的站立视图。",
 			"noCharacter": "请先打开一个带有站立姿势的自己的角色。",
@@ -4955,7 +4956,7 @@
 			"noImage": "PixelLab 没有此物体的图片。",
 			"download": "PixelLab 图片下载失败（{status}）。请稍后重试。",
 			"galleryFormat": "PixelLab 图库的回复格式 PixelDoll 无法读取。",
-			"gallery": "PixelLab 图库拒绝了请求：{error}"
+			"gallery": "PixelLab 图库无法回应：{error}"
 		}
 	}
 }

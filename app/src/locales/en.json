@@ -5053,6 +5053,7 @@
 			"empty": "Draw something first.",
 			"unchanged": "Change the drawing in at least one facing first.",
 			"changed": "This character changed while you were drawing, so nothing was added. Save again to add it.",
+			"noLongerFits": "This character’s frame size or facings changed, so this drawing no longer fits it. Nothing was added.",
 			"removed": "This character was removed.",
 			"noStanding": "This character has no Standing view to draw on.",
 			"noCharacter": "Open one of your characters with a Standing pose to draw on first.",
@@ -5083,7 +5084,7 @@
 			"noImage": "PixelLab has no image of this object.",
 			"download": "PixelLab’s image download failed ({status}). Try again later.",
 			"galleryFormat": "PixelLab’s gallery answered in a way PixelDoll cannot read.",
-			"gallery": "PixelLab’s gallery refused the request: {error}"
+			"gallery": "PixelLab’s gallery couldn’t answer: {error}"
 		}
 	}
 }

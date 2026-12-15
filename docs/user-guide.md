@@ -205,7 +205,7 @@ browser's storage only; export character ZIPs to keep backups or move characters
 
 Closing without saving discards the drawing and returns to the window you came from. Mirrored facings follow the facing they mirror.
 
-The Import pages of New item, New move and New state, and **From file…** in **Try on → New looks**, also take plain images. They open in the same drawing surface, already placed on the character, so you can line them up before saving. An item takes one image per facing (named after it, like `east.png`, or one image for the facing shown); a move takes one image per frame, in file-name order.
+The Import pages of New item, New move and New state, and **From file…** in **Try on → New looks**, also take plain images. They open in the same drawing surface, already placed on the character, so you can line them up before saving. An item takes one image per facing (named after it, like `east.png`, or one image for the facing shown); a move takes one image per frame, in file-name order. Each image can be up to 8 MB and its artwork must fit the character's frame.
 
 For an item, **New item** and **Try on → New looks** also offer **From PixelLab…**: connect your account, then pick one of your finished **Objects** from PixelLab's Object Creator or an image from your **Gallery** on pixellab.ai. It opens in the same drawing surface, already placed: an object brings one image per facing it shares with your character (a single-direction object lands on the facing shown), and a gallery image brings its first frame for the facing shown. This only reads your existing artwork and spends nothing.
 
@@ -213,7 +213,7 @@ For an item, **New item** and **Try on → New looks** also offer **From PixelLa
 
 Press **Import** on the Characters screen or choose the character menu → **Import character…**. Importing is free and saves a new copy on this device.
 
-- **From this device:** drop a PixelLab character ZIP (individual rotation and animation frames) or a PixelDoll export ZIP into the import window, or press **Choose files**, up to 64 MB. Preview it, give it a name, then press **Import character**. Plain images (PNG, GIF, WebP or JPEG) work too: one per facing, named after it (`south.png`, `east.png`), or a single image for South.
+- **From this device:** drop a PixelLab character ZIP (individual rotation and animation frames) or a PixelDoll export ZIP into the import window, or press **Choose files**, up to 64 MB. Preview it, give it a name, then press **Import character**. Plain images (PNG, GIF, WebP or JPEG) work too: one per facing, named after it (`south.png`, `east.png`), or a single image for South, each up to 8 MB.
 - **From PixelLab:** connect your account to browse the characters returned by its library API, 20 per page. Use **Next** and **Previous** to reach the full account list; this is not a public catalog of everybody's characters. You can also paste a character ID or creator link without connecting. Select a character, review its preview, then import. This reads existing artwork; it does not generate or change anything in PixelLab.
 
 Supported ZIP layouts:

@@ -237,6 +237,17 @@ test('desktop spending waits for the saved queue to finish recovering', async ()
 	}
 });
 
+test('an open drawing blocks a PixelDoll reload until it closes', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { closeDrawing, drawNewCharacter } = await import('../../src/studio/drawing.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	drawNewCharacter();
+	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
+	closeDrawing(false);
+	expect(s.updateBlocked()).toBe('');
+});
+
 test('an image editor opened directly from the stage blocks a PixelDoll reload', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const { launchUnifiedEditor } = await import('../../src/studio/unifiedEditorLaunch.svelte.ts');

@@ -1,5 +1,6 @@
 // An item drawn by hand (Pixiful's drawing surface, studio/drawing.svelte.ts): the same shape as a freshly made Standing item,
 // free and without paid history, so every other Studio feature treats it like any other item.
+import { stableStringify } from '../image/hash.ts';
 import { binaryAlpha, type Img } from '../image/png.ts';
 import { requireSlot, slotLadder } from '../items/slots.ts';
 import { cellHash, DEFAULT_MOVE } from '../rig/rig.ts';
@@ -18,6 +19,13 @@ export interface HandItemInput {
 export const drawSomething = () =>
 	new LocalizedError('Draw something first.', 'drawing.error.empty');
 
+/** A drawn facing or the frame it was drawn in is gone: adding the drawing would drop part of it. */
+export const noLongerFits = () =>
+	new LocalizedError(
+		'The frame size or facings of this character changed, so the drawing no longer fits.',
+		'drawing.error.noLongerFits'
+	);
+
 /** The facings a character draws itself: mirrored ones follow their source. */
 export const drawnFacings = (m: Pick<Manifest, 'rig'>): DirectionName[] =>
 	m.rig.directions.filter(({ mirrorOf }) => !mirrorOf).map(({ id }) => id);
@@ -25,6 +33,17 @@ export const drawnFacings = (m: Pick<Manifest, 'rig'>): DirectionName[] =>
 /** Whether the character has the one-frame Standing pose everything drawn is lined up on. */
 export const hasStanding = (m: Pick<Manifest, 'rig'>) =>
 	m.rig.animations.some(({ id, cells }) => id === DEFAULT_MOVE && cells === 1);
+
+/** The Standing body art a drawing is lined up on. Another tab can change it. */
+export const standingArt = (m: Pick<Manifest, 'rig' | 'items'>) =>
+	stableStringify(
+		m.items.find(({ id }) => id === m.rig.baseItem)?.layers[0]?.cells?.[DEFAULT_MOVE] ?? null
+	);
+/** Whether everything drawn on `from` still has its place on `to`: the same frame, every facing still drawn. */
+export const drawingFits = (from: Pick<Manifest, 'rig'>, to: Pick<Manifest, 'rig'>) =>
+	from.rig.cell.w === to.rig.cell.w &&
+	from.rig.cell.h === to.rig.cell.h &&
+	drawnFacings(from).every((facing) => drawnFacings(to).includes(facing));
 
 /** A new accepted item with its Standing view in every facing the character draws. A blank facing is stored as
  *  intentionally transparent, so the Image Editor can still open it for painting later. Behind-the-body pieces of held
@@ -41,6 +60,8 @@ export async function handItem(
 		);
 	const slot = requireSlot([...m.slots, ...slotLadder(rig)], slotId);
 	const facings = drawnFacings(m);
+	for (const [facing, image] of art)
+		if (!facings.includes(facing) && hasPixels(image)) throw noLongerFits();
 	const images = new Map<Sha256, Img>();
 	const front: Layer = { id: slot.bgZ != null ? 'fg' : 'main', role: 'fg', z: slot.z, cells: {} };
 	const layers: Layer[] =
@@ -49,8 +70,7 @@ export async function handItem(
 	for (const facing of facings) {
 		const drawn = art.get(facing),
 			image = drawn && binaryAlpha(drawn);
-		if (image && (image.w !== rig.cell.w || image.h !== rig.cell.h))
-			throw new Error(`Drawn ${facing} art must be ${rig.cell.w}×${rig.cell.h}.`);
+		if (image && (image.w !== rig.cell.w || image.h !== rig.cell.h)) throw noLongerFits();
 		let hash: Sha256 | null = null;
 		if (image && hasPixels(image)) {
 			hash = await cellHash(image);

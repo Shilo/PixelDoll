@@ -10,12 +10,19 @@ import type { Img } from '../lib/image/png.ts';
 import { lazy } from '../lib/lazy.ts';
 import { errorMessage, LocalizedError, message } from '../lib/message.ts';
 import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../lib/rig/rig.ts';
-import { drawnFacings, hasStanding } from '../lib/handmade/item.ts';
+import {
+	drawingFits,
+	drawnFacings,
+	hasStanding,
+	noLongerFits,
+	standingArt
+} from '../lib/handmade/item.ts';
 import { placeImage } from '../lib/handmade/place.ts';
 import { hasPixels } from '../lib/rig/normalize.ts';
 import { readArtFile } from './artFile.ts';
 import type { DrawnClip } from '../lib/handmade/clip.ts';
-import { loadProject } from '../lib/store/project.ts';
+import * as db from '../lib/store/db.ts';
+import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import { clipNameId } from './clipName.ts';
 import { displayDirectionInSentence } from './displayDirection.ts';
 import { displayMove } from './displayMove.ts';
@@ -76,15 +83,43 @@ const MOVE_FRAMES = { min: 1, max: 16 };
 function openDrawing(request: DrawingRequest) {
 	returnSheet = ui.sheet;
 	ui.sheet = null;
+	ui.drawing = true;
 	drawing.request = request;
 }
 
 /** Saved: the surface closes on the result. Closed without saving: back to the sheet it was opened from. */
 export function closeDrawing(saved: boolean) {
 	drawing.request = undefined;
+	ui.drawing = false;
 	if (!saved && returnSheet && !ui.sheet) ui.sheet = returnSheet;
 	returnSheet = null;
 }
+
+/** The launch is still wanted: reading a picture takes a moment, in which its sheet can close or the character change. */
+function stillOpen(projectId: string, sheet: typeof ui.sheet) {
+	return doc.id === projectId && ui.sheet === sheet;
+}
+
+/** Refuses the first Save after the body it was drawn on changed (another tab); saving again keeps the drawing anyway,
+ *  unless the frame or a facing it was drawn in is gone, which would drop part of it. */
+function basisCheck(projectId: string, manifest: StoredProject['manifest']) {
+	let basis = standingArt(manifest);
+	return async () => {
+		await flushSave();
+		const saved = await db.get<StoredProject>('projects', projectId);
+		if (!saved) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
+		if (!drawingFits(manifest, saved.manifest)) throw noLongerFits();
+		const now = standingArt(saved.manifest);
+		if (now === basis) return;
+		basis = now;
+		throw characterChanged();
+	};
+}
+const characterChanged = () =>
+	new LocalizedError(
+		'This character changed while you were drawing, so nothing was added. Save again to add it.',
+		'drawing.error.changed'
+	);
 
 /** The open character's facing shown now, as the facing it is drawn in (a mirrored one is drawn as its source). */
 function shownFacing(facings: readonly DirectionName[]) {
@@ -134,7 +169,10 @@ async function openItemDrawing(slot: string, name: string, files: readonly File[
 	const { project, projectId, facings } = openCharacter();
 	const { cell } = project.manifest.rig;
 	const shown = shownFacing(facings);
+	const sheet = ui.sheet;
 	const placed = await placeFacings(files, facings, shown, cell);
+	if (!stillOpen(projectId, sheet)) return;
+	const checkBasis = basisCheck(projectId, project.manifest);
 	const facing = placed.has(shown) ? shown : (placed.keys().next().value ?? shown);
 	// The character as dressed now, without what this slot wears, which the new item takes the place of.
 	const outfit = { ...doc.items, [slot]: null };
@@ -155,6 +193,7 @@ async function openItemDrawing(slot: string, name: string, files: readonly File[
 		},
 		imported: placed.size > 0,
 		async save(art) {
+			await checkBasis();
 			const { item, notes } = await addHandItem(projectId, {
 				name,
 				slot,
@@ -181,7 +220,7 @@ async function placeFacings(
 	).entries()) {
 		if (!facings.includes(at))
 			throw new LocalizedError(
-				`There is no  view to draw on. Rename the image after one of the character's facings.`,
+				`There is no ${at} view to draw on. Rename the image after one of the character's facings.`,
 				'drawing.error.noFacing',
 				{ facing: displayDirectionInSentence(at) }
 			);
@@ -214,11 +253,14 @@ async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: rea
 	const ordered = [...files].sort((a, b) =>
 		a.name.localeCompare(b.name, undefined, { numeric: true })
 	);
+	const sheet = ui.sheet;
 	const placed = await Promise.all(
 		ordered.map(async (file) =>
 			placeImage(await readArtFile(file), rig.cell.w, rig.cell.h, 'floor')
 		)
 	);
+	if (!stillOpen(projectId, sheet)) return;
+	const checkBasis = basisCheck(projectId, project.manifest);
 	const frames = placed.length || (kind === 'state' ? 1 : 4);
 	openDrawing({
 		title: t(kind === 'state' ? 'drawing.stateTitle' : 'drawing.moveTitle', { name }),
@@ -244,6 +286,7 @@ async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: rea
 					'Change the drawing in at least one facing first.',
 					'drawing.error.unchanged'
 				);
+			await checkBasis();
 			const id = await addDrawnClip(projectId, {
 				id: clipNameId(name) || kind,
 				name,
@@ -266,25 +309,18 @@ async function addDrawnClip(projectId: string, clip: DrawnClip) {
 	const { withDrawnClip } = await lazy(() => import('../lib/handmade/clip.ts'));
 	await flushSave();
 	const { rec, project } = await loadProject(projectId);
-	const { plan, rec: planned } = await planZipMoves(
-		projectId,
-		await withDrawnClip(rec, project.images, clip)
-	);
+	const drawn = await withDrawnClip(rec, project.images, clip);
+	const { plan, rec: planned } = await planZipMoves(projectId, drawn);
 	const row = plan.rows.find(
-		({ id, action }) => id === clip.id && (action === 'add' || action === 'copy')
+		({ id, action }) => id === drawn.clipId && (action === 'add' || action === 'copy')
 	);
-	if (!plan.fit.same || !row)
-		throw new LocalizedError(
-			'This character changed while you were drawing. Nothing was added; draw it again.',
-			'drawing.error.changed'
-		);
+	if (!plan.fit.same || !row) throw characterChanged();
 	const [added] = await importMoves(projectId, plan, [row.id], planned);
 	return added.id;
 }
 
-/** A character drawn from scratch with the New character form's size, camera and facings, then reviewed and named in the
- *  character import before it is saved. */
-/** A new character drawn by hand, sized and faced by the New character form's saved settings or its draft. */
+/** A new character drawn by hand, sized and faced by the New character form's saved settings or its draft, then reviewed
+ *  and named in the character import before it is saved. */
 export function drawNewCharacter() {
 	const draft: CharacterDraft =
 		formDrafts.character ?? characterDraftWithDefaults(openingCreationSettings('characters'));

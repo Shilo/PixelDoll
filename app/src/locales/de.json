@@ -5053,6 +5053,7 @@
 			"empty": "Zeichne zuerst etwas.",
 			"unchanged": "Ändere die Zeichnung zuerst in mindestens einer Blickrichtung.",
 			"changed": "Diese Figur hat sich beim Zeichnen geändert, daher wurde nichts hinzugefügt. Speichere erneut, um es hinzuzufügen.",
+			"noLongerFits": "Die Frame-Größe oder die Blickrichtungen dieser Figur haben sich geändert, daher passt die Zeichnung nicht mehr. Es wurde nichts hinzugefügt.",
 			"removed": "Diese Figur wurde entfernt.",
 			"noStanding": "Diese Figur hat keine Standpose zum Zeichnen.",
 			"noCharacter": "Öffne zuerst eine deiner Figuren mit Standpose zum Zeichnen.",
@@ -5083,7 +5084,7 @@
 			"noImage": "PixelLab hat kein Bild dieses Objekts.",
 			"download": "Der Bild-Download von PixelLab ist fehlgeschlagen ({status}). Versuche es später erneut.",
 			"galleryFormat": "Die Antwort der PixelLab-Galerie kann PixelDoll nicht lesen.",
-			"gallery": "Die PixelLab-Galerie hat die Anfrage abgelehnt: {error}"
+			"gallery": "Die PixelLab-Galerie konnte nicht antworten: {error}"
 		}
 	}
 }

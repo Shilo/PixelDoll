@@ -44,6 +44,7 @@
 	let facing = $state(untrack(() => request.facing));
 	let frames = $state(untrack(() => request.frames));
 	let edited = $state(untrack(() => !!request.imported));
+	let dirty = $state(false);
 	let busy = $state(false);
 	let error = $state('');
 	let resize: (count: number) => void = () => {};
@@ -106,6 +107,13 @@
 	});
 	$effect(() => controller?.setHostChrome(chrome));
 	$effect(() => void editorHost?.setLocale(getLocale()));
+	// Nothing of a drawing is stored until Save, so leaving the page asks first.
+	$effect(() => {
+		if (!dirty) return;
+		const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+		window.addEventListener('beforeunload', warn);
+		return () => window.removeEventListener('beforeunload', warn);
+	});
 
 	function palette(images: Iterable<Img | undefined>) {
 		const colors = new Set<number>();
@@ -278,6 +286,8 @@
 				if (busy) return;
 				busy = true;
 				error = '';
+				// A stroke made while saving would be lost when the surface closes on the result.
+				host.inert = true;
 				c.setSaveState({ status: 'saving' });
 				try {
 					const snapshot = c.capture();
@@ -290,15 +300,19 @@
 						c.setSaveState({ status: 'error', message: displayMessage(errorMessage(failure)) });
 				} finally {
 					busy = false;
+					if (active) {
+						host.inert = false;
+						host.focus();
+					}
 				}
 			}
 
 			load(session(target.art.image, frames, facing), facing, 0);
-			if (target.imported) host.markUnsaved();
 			c.setSaveControl({ label: target.saveLabel, feedback: 'button' });
 			unsubscribe = c.subscribe((event) => {
 				if (!active) return;
 				if (event.type === 'save-requested') void save();
+				else if (event.type === 'dirty') dirty = event.dirty;
 				else if (event.type === 'clip' && event.key) facing = event.key as DirectionName;
 				else if (event.type === 'commit') {
 					frames = clipFrames().get(facing)?.length ?? frames;
@@ -306,6 +320,8 @@
 						edited = true;
 				}
 			});
+			if (target.imported) host.markUnsaved();
+			dirty = c.getState().dirty;
 			controller = c;
 			host.inert = false;
 			void tick().then(() => active && host.focus());

@@ -5053,6 +5053,7 @@
 			"empty": "Dessinez d’abord quelque chose.",
 			"unchanged": "Modifiez d’abord le dessin dans au moins une direction.",
 			"changed": "Ce personnage a changé pendant que vous dessiniez, rien n’a donc été ajouté. Enregistrez à nouveau pour l’ajouter.",
+			"noLongerFits": "La taille de l’image ou les orientations de ce personnage ont changé : le dessin ne correspond plus. Rien n’a été ajouté.",
 			"removed": "Ce personnage a été supprimé.",
 			"noStanding": "Ce personnage n’a pas de vue Debout sur laquelle dessiner.",
 			"noCharacter": "Ouvrez d’abord l’un de vos personnages avec une pose Debout pour dessiner dessus.",
@@ -5083,7 +5084,7 @@
 			"noImage": "PixelLab n’a aucune image de cet objet.",
 			"download": "Le téléchargement de l’image PixelLab a échoué ({status}). Réessayez plus tard.",
 			"galleryFormat": "La galerie PixelLab a répondu d’une façon que PixelDoll ne peut pas lire.",
-			"gallery": "La galerie PixelLab a refusé la demande : {error}"
+			"gallery": "La galerie PixelLab n’a pas pu répondre : {error}"
 		}
 	}
 }

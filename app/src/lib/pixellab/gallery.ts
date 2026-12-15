@@ -1,7 +1,7 @@
 // The Creator gallery: images made on pixellab.ai. It has no REST endpoint; PixelLab's MCP server lists and opens it with
 // JSON-RPC tool calls (list_images, get_image), which only read and cost nothing. Its answers are text written for AI
 // apps, so the list is parsed leniently: a line it cannot read is skipped.
-import { API_BASE, ApiError, classify, errorText } from './client.ts';
+import { API_BASE, ApiError, classify, errorText, transportError } from './client.ts';
 import { beginActivityCall, finishActivityCall, type ActivityContext } from './activity.ts';
 import { LIBRARY_PAGE } from './library.ts';
 import { LocalizedError } from '../message.ts';
@@ -82,9 +82,13 @@ async function callTool(
 			},
 			body: JSON.stringify(body),
 			signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+		}).catch((e: unknown) => {
+			throw transportError(e);
 		});
 		status = response.status;
-		const text = await response.text();
+		const text = await response.text().catch((e: unknown) => {
+			throw transportError(e, response.status);
+		});
 		if (!response.ok)
 			throw new ApiError(
 				status,
@@ -99,7 +103,7 @@ async function callTool(
 				reply.result?.content?.find((item) => item.type === 'text')?.text ??
 				'';
 			throw new LocalizedError(
-				`PixelLab’s gallery refused the request: ${detail}`,
+				`PixelLab’s gallery could not answer: ${detail}`,
 				'pixelLabArt.error.gallery',
 				{ error: detail.slice(0, 200) }
 			);
@@ -170,6 +174,8 @@ async function firstFrame(
 
 // Each image needs its own call, so the list reads at most two at a time, and each once per session.
 const frames = new Map<string, Promise<Blob>>();
+/** Another account's images are never reused. */
+export const forgetGalleryFrames = () => frames.clear();
 const waiting: (() => void)[] = [];
 let reading = 0;
 async function inTurn<T>(signal: AbortSignal | undefined, read: () => Promise<T>): Promise<T> {
