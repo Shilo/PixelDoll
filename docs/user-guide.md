@@ -682,9 +682,9 @@ with **Include PixelDoll project**.
   wait. Accepted generations keep running; unknown outcomes are not automatically resent, to avoid duplicate charges.
 - A Free/Trial key is valid. You can create characters and body moves with Animations V3 or the built-in Skeleton V3 motions, subject to
   generation limits and availability. With sufficient balance, you can also use reviewed Pro edits for local States
-  and appearance, item sheets for existing equipment, and **Redraw item**. PixMiniMax, described Skeleton V3
-  motions that need it, new equipment, outfit transfer and masked inpainting need
-  Tier 1 or higher. Dressing with existing artwork, recoloring and exporting work locally. A workflow that requires a
+  and appearance, item sheets for existing equipment, and **Redraw item**. New equipment, outfit transfer, masked inpainting and
+  standalone PixMiniMax (including described Skeleton V3 motions that use it) need Tier 1 or higher. Described motion
+  that PixelLab runs on a registered character is not limited by that PixMiniMax rule. Dressing with existing artwork, recoloring and exporting work locally. A workflow that requires a
   higher tier is blocked before its first paid request.
 - Keys: Space play/pause · 1–4 face south/east/north/west (1–8 on 8-direction characters, in the order of the direction
   buttons) · 0 all directions · , and . step one frame.

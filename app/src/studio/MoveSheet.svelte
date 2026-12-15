@@ -2981,6 +2981,11 @@
 							? t('moveSheet.recovery.items', {
 									gens: formatNumber(recovery.equipment.gens)
 								})
+							: '',
+						(recovery.gens || recovery.equipment?.gens) &&
+						!tierBlocked(recovery.equipment?.tier ?? 0) &&
+						showUsdFunding()
+							? t('tierNotice.usdFunding')
 							: ''
 					]
 						.filter(Boolean)
@@ -3018,7 +3023,12 @@
 									gens: formatNumber(colorRepair.itemGens)
 								})
 							: '',
-						t('moveSheet.color.kept')
+						t('moveSheet.color.kept'),
+						(colorRepair.gens || colorRepair.itemGens) &&
+						!tierBlocked(colorRepair.equipment?.tier ?? 0) &&
+						showUsdFunding()
+							? t('tierNotice.usdFunding')
+							: ''
 					]
 						.filter(Boolean)
 						.join(' ')}
