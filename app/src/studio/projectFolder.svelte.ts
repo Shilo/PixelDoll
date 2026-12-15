@@ -76,6 +76,7 @@ import { exportActionLayering } from './exportLayering.ts';
 import {
 	currentLiveLayering,
 	currentLiveRoleChoices,
+	currentRidingPose,
 	exportPlayRoles
 } from './experience/liveViews.ts';
 import { openSettings } from './settingsNavigation.svelte.ts';
@@ -87,6 +88,7 @@ import {
 	openingProjectId,
 	openProject,
 	prepareWorkspaceExport,
+	savedRevision,
 	store,
 	toast,
 	ui
@@ -347,12 +349,22 @@ export type FolderPublishBinding = {
 	digest: string;
 };
 
+/** What mount.json reads beyond the rider's own saved character: its Riding pose, and the linked mount as saved with its
+ *  Play clips. Reactive, so automatic updates follow it. */
+export const mountExportRevision = (id: string, mountId: string | undefined) =>
+	mountId && [
+		currentRidingPose(id) ?? null,
+		savedRevision(mountId) ?? null,
+		currentLiveRoleChoices(mountId) ?? null
+	];
+
 const previewRevision = (id: string) =>
 	stableStringify([
 		doc.rev,
 		characterEditRevision(),
 		currentLiveRoleChoices(id),
-		currentLiveLayering(id)
+		currentLiveLayering(id),
+		mountExportRevision(id, store.project?.manifest.rig.mount?.character) ?? null
 	]);
 
 const canReadPreview = (id: string) =>

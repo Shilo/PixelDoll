@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import catalog from '../../src/studio/automation/catalog.json';
+import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
 import { AgentError } from '../../src/studio/automation/contract.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
 import { characterCost, newCharacter, seedInputs } from '../../src/studio/costEstimate.ts';
@@ -44,7 +45,7 @@ const s = vi.hoisted(() => ({
 	openSettingsAccount: vi.fn(),
 	chooseLiveRole: vi.fn(() => true),
 	chooseLiveLayering: vi.fn(() => true),
-	loadedMount: vi.fn(async () => ({ kind: 'saddle' })),
+	loadedMount: vi.fn(async (): Promise<MountResolution> => ({ kind: 'saddle' })),
 	setRidingPose: vi.fn(() => true),
 	playRoles: {} as Record<string, { clip: string; directions: string[] }[]>,
 	jobs: [] as Record<string, unknown>[],
@@ -616,8 +617,22 @@ test('render_frames mounted shows each facing on the test mount', async () => {
 		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
 	);
 	const outfit = { body: fixture.manifest.rig.baseItem };
+	const { setMountResolver } = await import('../../src/studio/experience/mountSource.ts');
+	// A linked mount has to finish loading first: the drawing reads it synchronously.
+	let source: MountResolution = { kind: 'loading' };
+	setMountResolver(
+		() => source,
+		() => 0
+	);
+	s.loadedMount.mockImplementationOnce(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		source = {
+			kind: 'character',
+			mount: { id: 'rig-horse', name: 'Horse', project: fixture, items: outfit }
+		};
+		return source;
+	});
 	const { data, images } = await renderMounted('fixture:s2', fixture, outfit, ['south', 'east'], 2);
-	// A linked mount has to load first: the drawing reads it synchronously.
 	expect(s.loadedMount).toHaveBeenCalledWith(fixture);
 	expect(data).toMatchObject({
 		mounted: [

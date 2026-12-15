@@ -6,6 +6,7 @@
 	import {
 		folderFallsBehind,
 		loadFolderLink,
+		mountExportRevision,
 		projectFolder,
 		scheduleFolderPublish
 	} from './projectFolder.svelte.ts';
@@ -44,12 +45,7 @@
 		// The live views' waist and clip choices shape moving-attack fragments.
 		void JSON.stringify(experience.liveRoles[doc.id]);
 		void JSON.stringify(experience.liveLayering[doc.id]);
-		// mount.json follows the linked mount: its name, saved look and Play clips, or its deletion.
-		const mountId = store.project?.manifest.rig.mount?.character;
-		const mount = mountId ? store.projects.find(({ id }) => id === mountId) : undefined;
-		void mount?.name;
-		void mount?.look;
-		void (mountId && JSON.stringify(experience.liveRoles[mountId]));
+		void JSON.stringify(mountExportRevision(doc.id, store.project?.manifest.rig.mount?.character));
 		const on = automatic;
 		// Turning automatic updates off changes nothing in the folder, so only a real change leaves it behind.
 		const turnedOff = wasAutomatic && !on;

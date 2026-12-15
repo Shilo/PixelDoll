@@ -167,6 +167,13 @@ async function zipOf(
 		? { ...saved, playOnce: [...new Set(zipOptions.playOnce)].sort() }
 		: saved;
 	mark('build');
+	// The rider's pose and seat follow the outfit this ZIP holds; one item or move ships without a mount.
+	const outfitId = scope && 'outfitId' in scope ? scope.outfitId : undefined;
+	const riding = outfitId
+		? project.manifest.presets.find((preset) => preset.id === outfitId)?.items
+		: scope
+			? undefined
+			: look.items;
 	const r = await buildExport(project, {
 		engine: engine ?? 'generic',
 		baked: zipOptions?.dressedCharacterSheets ?? false,
@@ -178,7 +185,7 @@ async function zipOf(
 		projectData: editableData(record),
 		readFrameArtwork: record && readStoredImage,
 		roles: exportPlayRoles(id, project),
-		mount: await exportMountPair(id, project, look.items),
+		mount: riding && (await exportMountPair(id, project, riding)),
 		rpgWalk: zipOptions?.rpgMakerWalk,
 		actionLayering: exportActionLayering(
 			id,

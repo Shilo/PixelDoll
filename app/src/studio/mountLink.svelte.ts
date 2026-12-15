@@ -1,5 +1,5 @@
 // Loads the characters riders link as mounts (Rig.mount), each as its own Studio shows it: saved outfit and colors,
-// reloaded whenever its saved look changes. Reads happen outside rendering; the stage redraws when one lands.
+// reloaded whenever it is saved (savedRevision). Reads happen outside rendering; the stage redraws when one lands.
 import { SvelteMap } from 'svelte/reactivity';
 import { recolor } from '../lib/dress/dress.ts';
 import { openSource } from '../lib/dress/project.ts';
@@ -11,23 +11,23 @@ import {
 	type MountResolution
 } from './experience/mountSource.ts';
 import { experience } from './experience/state.svelte.ts';
-import { store } from './state.svelte.ts';
+import { savedRevision, store } from './state.svelte.ts';
 
-type Entry = { look: string; mount?: MountCharacter; failed?: true };
+type Entry = { revision: string; mount?: MountCharacter; failed?: true };
 const loaded = new SvelteMap<string, Entry>();
-const revision = $state({ loads: 0 });
-const reading = new Map<string, { look: string; done: Promise<void> }>();
+const counter = $state({ loads: 0 });
+const reading = new Map<string, { revision: string; done: Promise<void> }>();
 
-function read(id: string, look: string) {
+function read(id: string, revision: string) {
 	const current = reading.get(id);
-	if (current?.look === look) return current.done;
+	if (current?.revision === revision) return current.done;
 	const done = openSource(id)
 		.then((r) => {
-			if (reading.get(id)?.look !== look) return;
+			if (reading.get(id)?.revision !== revision) return;
 			const outfit = r.current ?? r.project.manifest.presets[0];
 			const name = store.projects.find((ref) => ref.id === id)?.name ?? r.project.manifest.name;
 			loaded.set(id, {
-				look,
+				revision,
 				mount: {
 					id,
 					name,
@@ -35,49 +35,54 @@ function read(id: string, look: string) {
 					items: outfit?.items ?? {}
 				}
 			});
-			revision.loads++;
+			counter.loads++;
 		})
 		.catch((error: unknown) => {
 			console.warn('Could not load the linked mount', id, error);
-			if (reading.get(id)?.look !== look) return;
-			loaded.set(id, { look, failed: true });
-			revision.loads++;
+			if (reading.get(id)?.revision !== revision) return;
+			loaded.set(id, { revision, failed: true });
+			counter.loads++;
 		});
-	reading.set(id, { look, done });
+	reading.set(id, { revision, done });
 	return done;
 }
 
-const resolution = (id: string, look: string): MountResolution => {
+const resolution = (id: string, revision: string): MountResolution => {
 	const entry = loaded.get(id);
 	if (entry?.mount)
 		return { kind: 'character', mount: { ...entry.mount, roles: experience.liveRoles[id] } };
-	return entry?.failed && entry.look === look ? { kind: 'missing' } : { kind: 'loading' };
+	return entry?.failed && entry.revision === revision ? { kind: 'missing' } : { kind: 'loading' };
 };
 
 /** Characters a rider can link as its mount: every saved one, itself included (mounts never carry their own mount). */
 export const mountChoices = () => store.projects.filter((ref) => !ref.dev);
 
-/** The loaded mount character for `id`, starting a read when it is missing or its saved look changed. */
+/** The loaded mount character for `id`, starting a read when it is missing or was saved since;
+ *  the last one shows until that read lands. */
 export function mountCharacter(id: string): MountResolution {
-	const ref = store.projects.find((entry) => entry.id === id);
-	if (!ref) return store.projects.length ? { kind: 'missing' } : { kind: 'loading' };
-	if (loaded.get(id)?.look !== ref.look) queueMicrotask(() => read(id, ref.look));
-	return resolution(id, ref.look);
+	const revision = savedRevision(id);
+	if (revision === undefined)
+		return store.projects.length ? { kind: 'missing' } : { kind: 'loading' };
+	if (loaded.get(id)?.revision !== revision) queueMicrotask(() => read(id, revision));
+	return resolution(id, revision);
 }
 
-/** The rider's linked mount once its current look has loaded, for work that cannot wait for a redraw (export). */
+/** The rider's linked mount exactly as saved now, for work that cannot wait for a redraw (export). */
 export async function loadedMount(rider: Project): Promise<MountResolution> {
 	const id = rider.manifest.rig.mount?.character;
 	if (!id) return { kind: 'saddle' };
-	const ref = store.projects.find((entry) => entry.id === id);
-	if (!ref) return { kind: 'missing' };
-	if (loaded.get(id)?.look !== ref.look) await read(id, ref.look);
-	return resolution(id, ref.look);
+	for (;;) {
+		const revision = savedRevision(id);
+		if (revision === undefined) return { kind: 'missing' };
+		if (loaded.get(id)?.revision === revision) return resolution(id, revision);
+		// A save during the read starts another, so an export never names clips or wears an outfit the mount no longer has.
+		await read(id, revision);
+	}
 }
 
 setMountResolver(
 	(rider: Project) => mountCharacter(rider.manifest.rig.mount!.character),
-	() => [revision.loads, experience.liveRoles]
+	() => [counter.loads, [...loaded.keys()].map(savedRevision), experience.liveRoles]
 );
 
 setMountMotion((moving) => ({

@@ -965,8 +965,11 @@ export async function movePlan(
 	if (args.model !== undefined && !moveModels.some((option) => option === args.model))
 		throw new AgentError(`Choose a Move model: ${moveModels.join(', ')}.`);
 	const explicitModel = moveModels.find((option) => option === args.model);
+	const keepsFrames = (option: MoveAnimationModel) =>
+		keptFrames === undefined || moveFrameCounts(option, manifest.rig.cell.w).includes(keptFrames);
 	const settingsFit = moveModelFitsBody(preferences.model, manifest.rig);
-	let defaultModel = priorModels[0] ?? (settingsFit ? preferences.model : 'v3');
+	let defaultModel =
+		priorModels[0] ?? (settingsFit ? preferences.model : keepsFrames('v3') ? 'v3' : 'pixminimax');
 	let defaultSource: DefaultSource = priorModels.length
 		? 'retained'
 		: settingsFit

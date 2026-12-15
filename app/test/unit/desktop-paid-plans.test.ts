@@ -1111,6 +1111,17 @@ test('a four-legged character never defaults to the humanoid-only Skeleton V3', 
 	);
 	expect('plan' in posed && posed.plan.price.model).not.toBe('skeleton-v3');
 	expect(posed).toHaveProperty('plan');
+
+	// Twelve frames on a 256 px canvas: V3 cannot keep them when only one facing is redrawn, PixMiniMax can.
+	rig.cell = { w: 256, h: 256 };
+	const walk = rig.animations.find(({ id }) => id === 'walk')!;
+	walk.cells = 12;
+	rig.directions.push({ id: 'north' });
+	rig.rest!.north = rig.rest!.south;
+	for (const cells of Object.values(fixture.record!.manifest.items[0].layers[0].cells!))
+		cells.north = cells.south;
+	const partial = await movePlan({ redraw: 'walk', ...args, directions: ['south'] }, signal);
+	expect('plan' in partial && partial.plan.price.model).toBe('pixminimax');
 });
 
 test('a linked Skeleton V3 dry run discloses its free PixelLab verification', async () => {

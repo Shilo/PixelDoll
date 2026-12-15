@@ -588,6 +588,10 @@ export function initUi() {
 				if (Array.isArray(data.projectIds)) refreshSyncedDrafts(data.projectIds);
 				return;
 			}
+			if (data?.dressSaved === true) {
+				if (typeof data.projectId === 'string') noteContentSave(data.projectId);
+				return;
+			}
 			if (
 				!data ||
 				typeof data.projectId !== 'string' ||
@@ -596,6 +600,7 @@ export function initUi() {
 			)
 				return;
 			const { projectId, itemId, moveId } = data;
+			noteContentSave(projectId);
 			if (opening === projectId) openingIdentityRevision++;
 			const request = openRequest;
 			if (doc.id === projectId)
@@ -1260,6 +1265,15 @@ function savedProjectRef(p: StoredProject): ProjectRef {
 		// A developer rig frozen on the M2 pages need not carry a full rig; it has no card facts.
 		facts: p.manifest.rig?.cell ? characterFacts(p.manifest) : undefined
 	};
+}
+/** Outfit and name saves that leave a listed look as it was: an autosave skips the list, a rename is no look change. */
+const contentSaves = $state<Record<string, number>>({});
+const noteContentSave = (id: string) => (contentSaves[id] = (contentSaves[id] ?? 0) + 1);
+/** Changes (reactively) with everything another character's view or export reads of a saved one: artwork, outfit, colors,
+ *  names and export IDs, saved here or in another tab. Undefined when it is not in the library. */
+export function savedRevision(id: string) {
+	const ref = store.projects.find((entry) => entry.id === id);
+	return ref && `${contentSaves[id] ?? 0} ${ref.name} ${ref.look}`;
 }
 /** Keep one listed character in step with its saved record after a save reloaded it: its name, facts, saved time and
  *  thumbnail look, without reading the whole list again. */
@@ -2143,6 +2157,8 @@ function save() {
 		storeVariants(manifest, cur.variants);
 		try {
 			await saveSlotsAndDress(id, manifest, cur);
+			noteContentSave(id);
+			identityChannel?.postMessage({ dressSaved: true, projectId: id });
 			doc.saved = Date.now();
 			if (n === edits) {
 				savedEdits = n;
@@ -5650,6 +5666,7 @@ async function writeIdentity(
 	});
 	if (opening === projectId) openingIdentityRevision++;
 	applySavedIdentity(projectId, of, request, updated.manifest!);
+	noteContentSave(projectId);
 	identityChannel?.postMessage({ projectId, ...of });
 	await refreshProjects();
 	return updated.manifest!;
