@@ -205,6 +205,14 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await expect(launched.locator('.customize-action')).toBeEnabled();
 		await launched.close();
 
+		// Back while saved work opens stays on Characters once it has opened.
+		await page.reload();
+		await paused();
+		await page.locator('.header-back').click();
+		await resume();
+		await expect(customize).toBeEnabled();
+		await expect(heading('Characters')).toBeVisible();
+
 		// A character that no longer exists gives way to Characters.
 		await page.evaluate(() => {
 			history.replaceState(null, '');

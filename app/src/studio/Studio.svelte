@@ -211,7 +211,10 @@
 				stopTrail();
 			};
 			connected = true;
-			if (returningProject) await restoreCharacter(returningProject);
+			// Back may have left the destination while saved work opened.
+			const returning = experience.screen === 'studio' ? returningProject : '';
+			if (returning) await restoreCharacter(returning);
+			else restoringCharacter = false;
 			const listed = await refreshProjects();
 			// Back from a GitHub sign-in that Export started: reopen Export for the same character.
 			const githubExport = workspaceCopy ? undefined : pendingGitHubExport();
@@ -224,15 +227,15 @@
 				const initial = lastProject();
 				const project = store.projects.find((p) => p.id === initial);
 				const fallback =
-					initial === returningProject ||
+					initial === returning ||
 					(!project && (listed || workspaceCopy)) ||
 					(project?.dev && !localDeveloperToolsEnabled());
 				const selected = !fallback
 					? initial
-					: returningProject === DEMO
+					: returning === DEMO
 						? (store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO)
 						: DEMO;
-				if (selected !== returningProject) await openProject(selected);
+				if (selected !== returning) await openProject(selected);
 			}
 			if (workspaceCopy) {
 				ui.playing = false;
@@ -328,13 +331,23 @@
 		ui.sheet = 'create';
 		createPresentation.id = destination.creator!;
 	}
+	const currentScreen = () => ({
+		project: experience.screen === 'studio' ? doc.id : '',
+		creator: openCreator()
+	});
+	// The next new tab or launch opens on the screen the person last moved to. Arriving or falling back writes nothing:
+	// it must not replace another tab's newer move.
+	let remembered = JSON.stringify(destination);
 	/** An attempt that is not here to show (finished, or running in another tab) gives way to the screen behind it: an
 	 *  empty form would read as lost work. */
 	function settleCreator() {
 		if (!restoringCreator) return;
 		restoringCreator = false;
 		const id = createPresentation.id;
-		if (ui.sheet === 'create' && id && !creates.some((run) => run.id === id)) ui.sheet = null;
+		if (ui.sheet === 'create' && id && !creates.some((run) => run.id === id)) {
+			ui.sheet = null;
+			remembered = JSON.stringify(currentScreen());
+		}
 	}
 	const historySession = hasSavedView ? savedView.historySession : crypto.randomUUID();
 	const charactersEntry: ViewEntry = { studio: false, sheet: false };
@@ -357,7 +370,7 @@
 	if (!hasSavedView && !workspaceCopy) {
 		history.replaceState(historyView(), '');
 		// The screens a launch opens over Characters get the entries that reaching them by hand would have made, so Back
-		// steps through them instead of leaving.
+		// steps through them instead of leaving. Before the first click or key, a browser may still skip them.
 		if (returningProject) {
 			viewEntry = { studio: true, sheet: false };
 			history.pushState(historyView(), '');
@@ -370,6 +383,7 @@
 
 	function returnToCharacters() {
 		characters();
+		remembered = JSON.stringify(currentScreen());
 		viewEntry = charactersEntry;
 		history.replaceState(historyView(), '');
 	}
@@ -439,12 +453,9 @@
 		}
 	}
 	$effect(syncViewHistory);
-	// The next new tab or launch opens here. Arriving writes nothing: a refresh must not undo another tab's newer move.
-	let remembered = JSON.stringify(destination);
 	$effect(() => {
-		const studio = experience.screen === 'studio';
-		if (workspaceCopy || restoringCharacter || (studio && !doc.id)) return;
-		const next = { project: studio ? doc.id : '', creator: openCreator() };
+		if (workspaceCopy || restoringCharacter || (experience.screen === 'studio' && !doc.id)) return;
+		const next = currentScreen();
 		const value = JSON.stringify(next);
 		if (value === remembered) return;
 		remembered = value;
@@ -768,7 +779,7 @@
 	<Sheet
 		title={t('create.sheet.title')}
 		onclose={() => (ui.sheet = null)}
-		showScreenActions={connected}
+		showScreenActions={false}
 		className="character-sheet"
 		screen
 		wide
