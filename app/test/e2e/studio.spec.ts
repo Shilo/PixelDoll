@@ -18349,7 +18349,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const hatBox = head.getByRole('checkbox', { name: /^Wizard hat/ });
 		const helmetBox = head.getByRole('checkbox', { name: /^Steel helmet/ });
 		await page.locator('[data-rail-equipped]').tap();
-		await page.locator('[data-equipped-slot="face"]').focus();
+		await page.locator('[data-equipped-slot="face_acc"]').focus();
 		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).tap();
 		await edit.tap();
 		const slots = page.locator('.equipped-slots');

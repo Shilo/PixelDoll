@@ -567,15 +567,14 @@
 		if (
 			showKeyboardHint ||
 			!(target instanceof HTMLButtonElement) ||
-			!target.matches(':focus-visible')
+			!target.matches('.item-tile:focus-visible')
 		)
 			return;
 		// Keep the hint in place for this panel session so it cannot move a target during a subsequent click.
 		showKeyboardHint = true;
-		if (target.matches('.item-tile'))
-			void tick().then(() => {
-				if (document.activeElement === target) revealTile(target);
-			});
+		void tick().then(() => {
+			if (document.activeElement === target) revealTile(target);
+		});
 	}
 	let equippedGrid = $state<HTMLElement>();
 	let equippedFocus = $state('');
@@ -3091,6 +3090,12 @@
 		margin: 0 5px 4px;
 		padding: 2px 7px;
 		font-size: 0.8rem;
+	}
+	/* Short screens keep the row for the list and rail; tiles still carry the hint as their description. */
+	@media (max-height: 620px) {
+		.wardrobe-keyboard {
+			display: none;
+		}
 	}
 	.equipped-row {
 		display: grid;
