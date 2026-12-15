@@ -1527,6 +1527,135 @@ test('Settings saves creation choices across reload and resets them by scope', a
 	await assertChoices(false);
 });
 
+test('AI apps leads with a download and Open for this computer, and says why when it has none', async ({
+	page
+}, info) => {
+	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
+	const base = 'https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.2.0/';
+	const entry = (url: string, download: string) => ({
+		version: '1.2.0',
+		tag: 'desktop-v1.2.0',
+		url: base + url,
+		download: base + download,
+		signature: 'sig'
+	});
+	let feed: 'full' | 'broken' | 'missing' = 'broken';
+	await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+		feed === 'full'
+			? route.fulfill({
+					headers: { 'Access-Control-Allow-Origin': '*' },
+					json: {
+						schema: 1,
+						platforms: {
+							'windows-x86_64': entry(
+								'PixelDoll_1.2.0_x64-setup.exe',
+								'PixelDoll_1.2.0_x64-setup.exe'
+							),
+							'macos-aarch64': entry(
+								'PixelDoll_1.2.0_universal.app.tar.gz',
+								'PixelDoll_1.2.0_universal.dmg'
+							),
+							'macos-x86_64': entry(
+								'PixelDoll_1.2.0_universal.app.tar.gz',
+								'PixelDoll_1.2.0_universal.dmg'
+							),
+							'linux-x86_64': entry('PixelDoll_1.2.0_amd64.deb', 'PixelDoll_1.2.0_amd64.deb')
+						}
+					}
+				})
+			: route.fulfill({
+					status: feed === 'missing' ? 404 : 500,
+					headers: { 'Access-Control-Allow-Origin': '*' }
+				})
+	);
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.locale', 'en');
+		// Windows unless a step picks another system, whatever system runs the test.
+		const agent =
+			sessionStorage.getItem('test.userAgent') ??
+			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+		Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+	});
+	await openStudio(page, dev);
+	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	const openAiApps = async () => {
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page.getByRole('button', { name: 'Settings…', exact: true }).click();
+		await settings
+			.getByRole('navigation', { name: 'Settings', exact: true })
+			.getByRole('button', { name: 'AI apps', exact: true })
+			.click();
+	};
+	const closeSettings = () => page.keyboard.press('Escape');
+	const download = (name: string) => settings.getByRole('link', { name, exact: true });
+	const open = settings.getByRole('link', { name: 'Open PixelDoll Desktop', exact: true });
+
+	// A failed feed still offers Open to people who installed it, and retries in place.
+	await openAiApps();
+	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
+	await expect(open).toHaveAttribute('href', 'pixeldoll://open');
+	feed = 'full';
+	await settings.getByRole('button', { name: 'Try again', exact: true }).click();
+	const windows = download('Download for Windows');
+	await expect(windows).toHaveAttribute('href', base + 'PixelDoll_1.2.0_x64-setup.exe');
+	// Try again leaves while it checks; keyboard focus lands on the download that replaces it.
+	await expect(windows).toBeFocused();
+	await expect(windows).not.toHaveAttribute('target', /./);
+	await expect(settings.getByText('Version 1.2.0', { exact: true })).toBeVisible();
+	await expect(
+		settings.getByRole('link', { name: 'Other downloads', exact: true })
+	).toHaveAttribute('href', 'https://github.com/Shilo/PixelDoll/releases/tag/desktop-v1.2.0');
+	// The download and Open come first, right after the description, before the browser-tab option.
+	const order = await settings.locator('.ai-apps').evaluate((root) =>
+		[...root.querySelectorAll('p, a, label, button')]
+			.filter((el) => (el as HTMLElement).offsetParent)
+			.map((el) => el.textContent!.trim())
+			.filter(Boolean)
+	);
+	expect(order.slice(0, 3)).toEqual([
+		expect.stringContaining('connect to PixelDoll Desktop'),
+		expect.stringContaining('Download for Windows'),
+		expect.stringContaining('Open PixelDoll Desktop')
+	]);
+	await closeSettings();
+
+	// Each desktop system gets its own installer; a phone gets the list of systems and no download.
+	for (const [agent, name, file] of [
+		[
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+			'Download for Mac',
+			'PixelDoll_1.2.0_universal.dmg'
+		],
+		['Mozilla/5.0 (X11; Linux x86_64)', 'Download for Linux (.deb)', 'PixelDoll_1.2.0_amd64.deb'],
+		['Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile', '', '']
+	]) {
+		await page.evaluate((value) => sessionStorage.setItem('test.userAgent', value), agent);
+		await reloadStudio(page);
+		await openAiApps();
+		if (name) {
+			await expect(download(name)).toHaveAttribute('href', base + file);
+			await expect(open).toBeVisible();
+		} else {
+			await expect(
+				settings.getByText('PixelDoll Desktop runs on Windows, Mac and Linux computers.')
+			).toBeVisible();
+			await expect(settings.getByRole('link', { name: /^Download for/ })).toHaveCount(0);
+			await expect(open).toHaveCount(0);
+		}
+		await closeSettings();
+	}
+
+	// A feed without this system's installer fails like any other load, and Open stays for installed copies.
+	await page.evaluate(() => sessionStorage.removeItem('test.userAgent'));
+	feed = 'missing';
+	await reloadStudio(page);
+	await openAiApps();
+	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+	await expect(open).toBeVisible();
+	await expect(settings.getByRole('link', { name: 'Install help', exact: true })).toBeVisible();
+});
+
 test('Settings resets restore only their scope, keep work and the PixelLab key, and disable at defaults', async ({
 	page
 }, info) => {
@@ -1689,9 +1818,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		if (name === 'PixelLab')
 			await expect(settings.getByText(longPlan, { exact: true })).toBeVisible();
 		if (name === 'AI apps') {
-			await expect(settings.getByRole('button', { name: 'Install PixelDoll Desktop' })).toHaveCount(
-				0
-			);
+			await expect(settings.getByRole('link', { name: /^Download for/ })).toHaveCount(0);
 			await expect(
 				settings.getByText('Use PixelDoll to list my characters', { exact: false })
 			).toHaveCount(0);
@@ -8301,7 +8428,11 @@ test('an accepted item failure shows the reported charge and saved job without a
 					id: 'offline-dress-failure',
 					status: 'failed',
 					usage: { type: 'usd', usd: 0 },
-					last_response: { code: 3006, error: 'Generation failed' }
+					// Code 5000 also marks load failures: only PixelLab's policy wording is a refusal (issue 25).
+					last_response: {
+						code: 5000,
+						error: 'Generation failed due to heavy load. Please try again in a moment.'
+					}
 				}
 			});
 		return route.abort();
@@ -8335,6 +8466,11 @@ test('an accepted item failure shows the reported charge and saved job without a
 			})
 		)
 		.toBe('failed');
+	// The failure toast names its way on: an explicit button opens the item review.
+	const failureToast = page.locator('.bu-toast-region');
+	await expect(failureToast).toContainText('Trouser fixture could not finish.');
+	await failureToast.getByRole('button', { name: 'Review item', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Item review', exact: true })).toBeVisible();
 	await reloadStudio(page);
 	await page.evaluate(async (id) => {
 		const path = '/src/studio/state.svelte.ts',
@@ -8343,8 +8479,41 @@ test('an accepted item failure shows the reported charge and saved job without a
 	}, id);
 	const review = page.locator('.gen');
 	await expect(review).toContainText('PixelLab accepted the request but could not finish it.');
+	await expect(review).not.toContainText('safety filter');
 	await expect(review).toContainText('PixelLab reported no charge for this attempt.');
 	await expect(review).toContainText('Generate again starts a new paid attempt.');
+	// Its report leaves the request out until the person ticks what to share; the preview and the link then carry it.
+	await review.getByRole('button', { name: /^Report this problem/ }).click();
+	const report = page.getByRole('dialog', { name: 'Report this problem', exact: true });
+	const preview = report.locator('pre');
+	await expect(preview).not.toContainText('tactical pants');
+	await expect(preview).not.toContainText('heavy load');
+	const shared = report.getByRole('group', { name: 'Add private details', exact: true });
+	await expect(shared.getByRole('checkbox')).toHaveCount(4);
+	for (const box of await shared.getByRole('checkbox').all()) await expect(box).not.toBeChecked();
+	await shared.getByRole('checkbox', { name: 'Prompt sent to PixelLab', exact: true }).check();
+	await shared.getByRole('checkbox', { name: 'Full error text', exact: true }).check();
+	await expect(preview).toContainText('Added by the reporter:');
+	await expect(preview).toContainText('tactical pants');
+	await expect(preview).toContainText('Generation failed due to heavy load.');
+	await expect(preview).not.toContainText('synthetic-dress-failure-key');
+	const link = await report.getByRole('link', { name: 'Open on GitHub' }).getAttribute('href');
+	expect(new URL(link!).searchParams.get('details')).toBe(
+		(await preview.textContent())!.split('Technical details\n')[1]
+	);
+	// Images cannot travel in the link: ticking them shows what to attach and saves them as files.
+	const images = shared.getByRole('checkbox', { name: /images? sent to PixelLab$/ });
+	await images.check();
+	await expect(
+		report.getByRole('list', { name: 'Images to attach' }).getByRole('img')
+	).not.toHaveCount(0);
+	const download = page.waitForEvent('download');
+	await report.getByRole('button', { name: /^Save \d+ images?$/ }).click();
+	expect((await download).suggestedFilename()).toMatch(
+		/^pixeldoll-report-images?(-1)?\.(png|zip)$/
+	);
+	await report.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(report).toHaveCount(0);
 	await page
 		.getByRole('dialog', { name: 'Item review', exact: true })
 		.locator('.sheet-head')
@@ -8354,7 +8523,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 	await savedCall.locator(':scope > summary').click();
 	await expect(
 		savedCall.getByText(
-			'Job offline-dress-failure failed: Generation failed (PixelLab code 3006)',
+			'Job offline-dress-failure failed: Generation failed due to heavy load. Please try again in a moment. (PixelLab code 5000)',
 			{
 				exact: true
 			}

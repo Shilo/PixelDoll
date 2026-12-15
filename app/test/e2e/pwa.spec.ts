@@ -147,6 +147,10 @@ test('startup shows workspace status during a stalled ledger read and replaces i
 		await page.goto(server.url);
 		await expect(page.locator('html')).toHaveAttribute('data-ledger-read', 'paused');
 		const startup = page.locator('#startup-message');
+		await expect(startup.getByRole('img', { name: 'PixelDoll' })).toHaveJSProperty(
+			'naturalWidth',
+			560
+		);
 		await expect(startup.getByRole('status')).toHaveText('Opening your workspace…');
 		await page.evaluate(() => dispatchEvent(new Event('resume-ledger-read')));
 		await expect(page.locator('.customize-action')).toBeVisible();

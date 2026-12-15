@@ -477,7 +477,10 @@ only as a comparison/engine option. Export: source-ramp sheets + `materials` (+ 
   a paid POST `lost` ("may have run, check pixellab.ai"), never automatically resent. Accepted background-job identifiers
   override every error classification, including 401/402, and remain in the ledger without paid resubmission. Ordinary
   auth/credit refusals without accepted-job evidence leave submission waiting for the current credential to recover.
-  Policy `code 5000` and ordinary validation errors are terminal. Verify managed-animation `res.directions`.
+  Policy refusals and ordinary validation errors are terminal. A refusal is `code 5000` with PixelLab's text naming the
+  policy (`isPolicy`); the same code also marks load and inference failures, which are reported as unfinished. In a live
+  test a refused item passed unchanged on its next seed (issue 25), so Generate again leads after a refusal.
+  Verify managed-animation `res.directions`.
 - **HTTP deadlines:** synchronous `POST /estimate-skeleton` permits 600 s; other API calls permit 120 s. These are bounded
   client policies, not provider SLAs. Record the submission timestamp at HTTP invocation so synchronous wait duration is
   visible. Poll known background-job IDs instead of resubmitting them; result downloads back off and give up after

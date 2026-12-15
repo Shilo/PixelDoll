@@ -79,11 +79,29 @@ pub fn callback_query(url: &Url) -> Option<String> {
     out.query().map(str::to_owned)
 }
 
+/// Any other pixeldoll:// link, such as the site's pixeldoll://open, only asks for Studio. Every platform delivers a
+/// link to the running app here (Windows and Linux through single instance), so this is what shows it.
+fn opens_studio(url: &Url) -> bool {
+    url.scheme() == SCHEME && url.host_str() != Some(HOST)
+}
+
+/// Whether a launch argument is a pixeldoll:// link, which the deep-link plugin delivers to `receive`.
+pub fn is_link(arg: &str) -> bool {
+    Url::parse(arg).is_ok_and(|url| url.scheme() == SCHEME)
+}
+
+/// Whether a launch argument is a link that shows Studio rather than a sign-in callback.
+pub fn shows_studio(arg: &str) -> bool {
+    Url::parse(arg).is_ok_and(|url| opens_studio(&url))
+}
+
 /// Keeps the last well-formed callback for Studio, tells the main webview, and brings the window back.
 pub fn receive(app: &AppHandle, urls: &[Url]) {
     let Some(query) = urls.iter().rev().find_map(callback_query) else {
-        if !urls.is_empty() {
-            eprintln!("PixelDoll ignored a pixeldoll:// link that is not a Cloud Sync sign-in.");
+        if urls.iter().any(opens_studio) {
+            crate::reopen(app);
+        } else if !urls.is_empty() {
+            eprintln!("PixelDoll ignored a malformed pixeldoll://oauth link.");
         }
         return;
     };
@@ -121,6 +139,23 @@ mod tests {
 
     fn query(link: &str) -> Option<String> {
         callback_query(&Url::parse(link).unwrap())
+    }
+
+    #[test]
+    fn other_pixeldoll_links_show_studio_and_sign_in_links_never_do() {
+        let opens = |link: &str| opens_studio(&Url::parse(link).unwrap());
+        assert!(
+            is_link("PixelDoll://open") && is_link(&format!("pixeldoll://oauth?state={STATE}"))
+        );
+        assert!(
+            !is_link("--mcp-hidden") && !is_link("https://pixeldoll.app/") && !is_link("C:\\x")
+        );
+        assert!(shows_studio("pixeldoll://open") && !shows_studio("pixeldoll://oauth"));
+        assert!(opens("pixeldoll://open"));
+        assert!(opens("pixeldoll://open/anything?x=1"));
+        assert!(!opens(&format!("pixeldoll://oauth?state={STATE}&code=c")));
+        assert!(!opens("pixeldoll://oauth/extra"));
+        assert!(!opens("https://pixeldoll.app/"));
     }
 
     #[test]

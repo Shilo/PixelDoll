@@ -34,7 +34,8 @@ function devTools(): Plugin {
 		name: 'pixeldoll-dev-tools',
 		apply: 'serve',
 		transformIndexHtml: (html, { path }) =>
-			allowConnect(html, path, 'ws://localhost:* ws://127.0.0.1:*'),
+			// The live desktop feed, which the deployed site reads from its own origin.
+			allowConnect(html, path, 'ws://localhost:* ws://127.0.0.1:* https://pixeldoll.app'),
 		configureServer(server) {
 			// POST body = PNG bytes -> docs/testing/img/<name>.png
 			server.middlewares.use('/__dev/save', (req, res) => {

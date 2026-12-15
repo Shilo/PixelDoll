@@ -119,11 +119,11 @@
 	import { displayError, displayMessage } from '../../lib/i18n.ts';
 	import { PreflightWarning, errorText, message, type Message } from '../../lib/message.ts';
 	import { isSubmitShortcut } from '../submitShortcut.ts';
+	import { POLICY_TEXT } from '../../lib/pixellab/client.ts';
 
 	let { compact }: { compact: boolean } = $props();
 
 	const formId = $props.id();
-	const policyDecline = /\b5000\b|policy/i;
 	// The saved starting choices (Settings > Creation), not the newest character's: what an untouched draft holds.
 	const defaults = characterDraftWithDefaults(openingCreationSettings('characters'));
 	// A parked draft comes back only into the form; an attempt shown on opening keeps it parked.
@@ -1383,7 +1383,7 @@
 			{/if}
 			{#if creating.error}
 				<ProblemNotice
-					error={policyDecline.test(errorText(creating.error))
+					error={POLICY_TEXT.test(errorText(creating.error))
 						? message('create.sheet.declined')
 						: creating.error}
 					report={{ area: 'New character', error: creating.error }}

@@ -1,6 +1,7 @@
 import { mount } from 'svelte';
 import { requestFilePicker } from './filePickerPrompt.ts';
-import { supportsArtifactSave } from './artifactSaveSupport.ts';
+import { hasSavePicker, supportsArtifactSave } from './artifactSaveSupport.ts';
+import { invoke } from './native.ts';
 import { AgentError, checkAbort, cleanClientName } from '../studio/automation/contract.ts';
 import ArtifactSaveDialog from './ui/ArtifactSaveDialog.svelte';
 
@@ -10,21 +11,57 @@ type SavePicker = (options: {
 	excludeAcceptAllOption: boolean;
 }) => Promise<FileSystemFileHandle>;
 
+/** The shell's own save dialog (desktop_save_artifact), for webviews without the File System Access API. */
+const NATIVE_SAVE = 'native';
+type Saver = SavePicker | typeof NATIVE_SAVE;
+interface Saved {
+	filename: string;
+	sizeBytes: number;
+}
+
 const pickerUnavailable =
 	'Confirmed Save As is unavailable here. Ask the user to download from Studio.';
 
-export function savePicker(): SavePicker {
+export function savePicker(): Saver {
 	if (supportsArtifactSave()) {
-		const host = window as Window & { showSaveFilePicker?: SavePicker };
-		if (typeof host.showSaveFilePicker === 'function') return host.showSaveFilePicker.bind(host);
+		const host = window as unknown as { showSaveFilePicker: SavePicker };
+		return hasSavePicker() ? host.showSaveFilePicker.bind(host) : NATIVE_SAVE;
 	}
 	throw new AgentError(pickerUnavailable, 'unsupported');
 }
 
 const canceled = () => new AgentError('The user canceled the save in PixelDoll.', 'canceled');
 
+/** Opens the shell's save dialog and writes the bytes there. Once the dialog is open the user decides, so neither the
+ *  call's signal nor the prompt's time limit can stop a save the user then confirms. */
+async function saveNatively(bytes: Uint8Array, filename: string): Promise<Saved> {
+	let saved: { name: string; sizeBytes: number } | null;
+	try {
+		saved = await invoke<{ name: string; sizeBytes: number } | null>(
+			'desktop_save_artifact',
+			bytes,
+			{
+				headers: { 'x-pixeldoll-filename': encodeURIComponent(filename) }
+			}
+		);
+	} catch (error) {
+		if (error === 'save_busy') throw new AgentError('Another save is open in PixelDoll.', 'busy');
+		if (error === 'save_wrong_type')
+			throw new AgentError(
+				`The chosen name must keep the ${filename.slice(filename.lastIndexOf('.'))} file type. Try again.`,
+				'failed'
+			);
+		throw new AgentError(
+			'PixelDoll could not confirm the save. Check the selected destination.',
+			'failed'
+		);
+	}
+	if (!saved) throw canceled();
+	return { filename: saved.name, sizeBytes: saved.sizeBytes };
+}
+
 export async function saveArtifact(
-	picker: SavePicker,
+	picker: Saver,
 	artifact: {
 		bytes: Uint8Array;
 		filename: string;
@@ -33,10 +70,10 @@ export async function saveArtifact(
 	},
 	signal: AbortSignal,
 	clientName?: string
-) {
+): Promise<Saved> {
 	const { bytes, filename, kind, recovery } = artifact;
 	const mime = kind === 'zip' ? 'application/zip' : `image/${kind}`;
-	const handle = await requestFilePicker<FileSystemFileHandle>(
+	const chosen = await requestFilePicker<FileSystemFileHandle | { native: Promise<Saved> }>(
 		(resolve, reject) =>
 			mount(ArtifactSaveDialog, {
 				target: document.body,
@@ -48,6 +85,10 @@ export async function saveArtifact(
 						// Start the picker in the click handler, before transient activation is lost.
 						try {
 							checkAbort(signal);
+							if (picker === NATIVE_SAVE) {
+								resolve({ native: saveNatively(bytes, filename) });
+								return;
+							}
 							resolve(
 								await picker({
 									suggestedName: filename,
@@ -72,6 +113,8 @@ export async function saveArtifact(
 			}),
 		signal
 	);
+	if ('native' in chosen) return chosen.native;
+	const handle = chosen;
 	checkAbort(signal);
 	if (typeof handle.createWritable !== 'function')
 		throw new AgentError(pickerUnavailable, 'unsupported');
