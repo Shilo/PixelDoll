@@ -1,0 +1,33 @@
+{
+	"headline": "Smartere Ausrüstung, breitere Importe, einfachere Exporte",
+	"intro": "Deine Figuren kommen jetzt mit mehr Animationen zurecht, mit der Ausrüstung, die sie schon tragen. Neue Werkzeuge helfen dir, PixelLab-Arbeiten zu importieren und an dein Spiel auszuliefern.",
+	"highlights": [
+		{
+			"title": "Ausrüstung folgt Gelenken in fehlenden Frames",
+			"text": "Gegenstände ohne Frames für eine Animation, einen Zustand oder eine Blickrichtung können jetzt dem Gelenk ihres Ausrüstungsplatzes folgen, statt auszublenden. Haare folgen standardmäßig dem Kopf, und gehaltene Gegenstände bleiben beim Schwingen ganz."
+		},
+		{
+			"title": "Angriff und Springen ohne eigene Clips",
+			"text": "Im Spielmodus kommen Angriff und Springen jetzt mit deinen Laufen-, Gehen- oder Idle-Animationen aus, damit auch Figuren ohne spezielle Clips zuschlagen und springen können."
+		},
+		{
+			"title": "PixelLab-Figuren mit Ausrüstung importieren",
+			"text": "Aus PixelLab importieren übernimmt jetzt die Ausrüstung jedes Zustands, einschließlich der Ebenen der Anziehfiguren, und platziert die Gegenstände auf deiner Figur, damit Animationen und Zustände erhalten bleiben."
+		},
+		{
+			"title": "Anprobe mit gehaltenen Gegenständen",
+			"text": "Neue Looks können jetzt Haupthand, Nebenhand und eigene Halteplätze anbieten, damit du Waffen und Schilde an deiner Figur anprobieren kannst."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Tastatur-Gehen funktioniert weiter, während ein Blatt, ein Menü oder ein Dialog geöffnet ist."
+		},
+		{
+			"text": "Die Einstellungen des Spielmodus nennen jetzt genau, was Automatisch für jede Aktion abspielt."
+		},
+		{
+			"text": "Eine wiederhergestellte Figur bekommt eine neue Export-ID, wenn eine andere Figur ihre eigene bereits hat."
+		}
+	]
+}

@@ -13,6 +13,7 @@
 
 <script lang="ts">
 	import { openerLabel } from './openerLabel.ts';
+	import { jobLabel } from './activityLabels.ts';
 	import { tick, untrack } from 'svelte';
 	import {
 		apiActivity,
@@ -32,7 +33,7 @@
 	import { popoverFocus } from './experience/focus.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { CodeXml, Copy, Check, ListPlus, ListMinus, X, ChevronRight } from './icons.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { developerModeEnabled } from './developerMode.svelte.ts';
@@ -122,9 +123,13 @@
 		t('generationDetails.gens', { value: formatNumber(n, { maximumFractionDigits: 3 }) });
 	const usd = usdText;
 	const planFormatters: PlanDisplayContext = { t, formatNumber, displayDirection };
-	/** Planned calls show translated captions; recorded calls keep their saved English labels. */
+	/** Use display metadata when available and keep the ledger's English labels for reports. */
 	const labelText = (c: ApiCall | PeekCall): string =>
-		('state' in c ? undefined : planDisplay(c)?.label?.(planFormatters)) ?? c.label ?? '';
+		'state' in c
+			? c.title || c.paidEstimate
+				? jobLabel({ ...c, label: c.label ?? '' })
+				: (c.label ?? '')
+			: (planDisplay(c)?.label?.(planFormatters) ?? c.label ?? '');
 	const noteText = (c: PeekCall): string => planDisplay(c)?.note?.(planFormatters) ?? c.note ?? '';
 	function safePlannedPath(path: string) {
 		return /^https?:\/\//i.test(path) || (path.startsWith('/') && /[?#]/.test(path))

@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { displayMessage, displayNestedMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
@@ -14,29 +15,34 @@
 	import type { SharedItem } from '../lib/equipment/shared.ts';
 	import TileMarks, { type Mark } from './TileMarks.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
-	import { popoverFocus } from './experience/focus.ts';
+	import { openingTrigger, popoverFocus } from './experience/focus.ts';
 	import { swallowTilePress } from './tilePress.ts';
 	import { slotLabelMessage } from './slots.ts';
 	import type { generationStatus } from './generationStatus.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import {
 		ui,
-		doc,
 		store,
 		view,
+		shared,
 		openNewItem,
 		cancelGen,
+		editRecoveryBlock,
 		openGenerationReview,
 		type Gen
 	} from './state.svelte.ts';
-	import { Check, Info, RefreshCw, Trash } from './icons.ts';
+	import { Check, Info, ListChecks, RefreshCw, Trash } from './icons.ts';
 
 	let {
 		id,
 		entry,
 		marks,
 		onremove,
+		onkeep,
+		onedit,
 		onmove,
+		favorite,
+		ontogglefavorite,
 		open = $bindable(false),
 		generation,
 		generationInfo
@@ -49,7 +55,11 @@
 		marks: Mark[];
 		/** Removes the item for good once confirmed (Wardrobe moves focus to a neighbor afterwards). */
 		onremove: (id: string) => void;
+		onkeep: (entry: SharedItem) => void;
+		onedit?: (opener: HTMLElement | null) => void;
 		onmove: (id: string, target: string) => void;
+		favorite: boolean;
+		ontogglefavorite: (id: string) => void;
 		open?: boolean;
 		generation?: Gen;
 		generationInfo?: ReturnType<typeof generationStatus>;
@@ -61,8 +71,17 @@
 	let cancelling = $state(false);
 	let cancelBusy = $state(false);
 	let cancelError = $state<Message | string>('');
+	const cancelReasonId = $props.id();
+	const recovery = $derived(editRecoveryBlock());
+	const cancelBlocked = $derived(
+		$queue.role === 'follower'
+			? ownerGuidance(t('itemMenu.cancelFromTheTabThatIsGenerating'))
+			: recovery
+				? t(recovery)
+				: ''
+	);
 	async function cancel() {
-		if (!generation) return;
+		if (!generation || cancelBusy) return;
 		cancelBusy = true;
 		cancelError = '';
 		try {
@@ -80,7 +99,6 @@
 	const m = $derived(store.project?.manifest);
 	const it = $derived(m?.items.find((i) => i.id === id));
 	let pickingSlot = $state(false);
-	const on = $derived(!!it && doc.items[it.slot] === it.id && !doc.drafts[it.slot]);
 	// The header names the category; the lines below it explain each of the tile's icons (two hands among them).
 	const sentence = $derived(it ? displayMessage(slotLabelMessage(m, it.slot)) : '');
 	function close() {
@@ -90,10 +108,12 @@
 		close();
 		fn();
 	}
-	// A press on a tile while the menu is open only dismisses the menu; other ⋮ buttons keep their own click (they reopen
-	// the menu for their tile).
 	$effect(() => {
-		if (open) return swallowTilePress(() => menu);
+		if (open)
+			return swallowTilePress(
+				() => menu,
+				() => !!entry
+			);
 	});
 	// Keep focus inside the menu when a row appears in place of another.
 	const focusKeep = (node: HTMLElement) => {
@@ -105,6 +125,21 @@
 		open();
 	}
 </script>
+
+{#snippet editAction()}
+	{#if onedit}
+		<button
+			class="row bu-action"
+			data-variant="quiet"
+			type="button"
+			role="menuitem"
+			onclick={() => {
+				const opener = openingTrigger();
+				act(() => onedit?.(opener));
+			}}><ListChecks size={16} aria-hidden="true" />{t('bulkEdit.select')}</button
+		>
+	{/if}
+{/snippet}
 
 <div
 	id="item-menu"
@@ -163,7 +198,8 @@
 							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
-							disabled={cancelBusy}
+							aria-disabled={cancelBusy || undefined}
+							data-trail="itemMenu.saveCancellation"
 							onclick={cancel}
 							><Check size={16} aria-hidden="true" />{t(
 								'generation.status.saveCancellation'
@@ -174,6 +210,7 @@
 							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
+							data-trail="itemMenu.review"
 							onclick={() => act(() => void openGenerationReview(generation!.draft.spec.id))}
 							><Info size={16} />{openerLabel(t('itemMenu.reviewItem'))}<SurfaceChevron /></button
 						>
@@ -182,25 +219,37 @@
 						class="row bu-action"
 						data-variant="quiet"
 						role="menuitem"
+						data-trail="itemMenu.activity"
 						onclick={() => act(() => (ui.sheet = 'activity'))}
 						><Info size={16} />{openerLabel(t('itemMenu.activity'))}<SurfaceChevron /></button
 					>
-					{#if generation.phase === 'running' && $queue.role !== 'follower'}
+					{#if generation.phase === 'running'}
 						<button
 							{@attach focusKeep}
 							class="row bu-action danger"
 							data-variant="quiet"
 							role="menuitem"
-							onclick={() => ask(() => (cancelling = true))}
+							data-trail="itemMenu.cancelGeneration"
+							aria-disabled={!!cancelBlocked || undefined}
+							aria-describedby={cancelBlocked ? cancelReasonId : undefined}
+							onclick={() => {
+								if (!cancelBlocked) ask(() => (cancelling = true));
+							}}
 							><Trash size={16} />{openerLabel(t('itemMenu.cancelGeneration'))}<SurfaceChevron
 							/></button
 						>
 					{/if}
+					{@render editAction()}
 				</div>
-				{#if generation.phase === 'running' && $queue.role === 'follower'}<p class="small">
-						{t('itemMenu.cancelFromTheTabThatIsGenerating')}
-					</p>{/if}
-				{#if cancelError && !cancelling}<p class="notice bad small" role="alert">
+				{#if generation.phase === 'running' && cancelBlocked}
+					<p class="small" id={cancelReasonId}>{cancelBlocked}</p>
+				{/if}
+				{#if cancelError && !cancelling}<p
+						class="bu-notice"
+						data-size="compact"
+						data-tone="danger"
+						role="alert"
+					>
 						{displayMessage(cancelError)}<ReportButton error={cancelError} />
 					</p>{/if}
 			</div>
@@ -217,12 +266,26 @@
 			</div>
 			<TileMarks {marks} list />
 			<div role="menu" aria-labelledby="item-menu-name">
-				<!-- A tap on its tile wears it (a free copy): the menu explains it and offers the paid copy for this body. -->
+				{#if !remake}
+					<button
+						class="row bu-action"
+						data-variant="quiet"
+						role="menuitem"
+						data-trail="itemMenu.keepShared"
+						aria-disabled={!!shared.adding}
+						onclick={() => {
+							if (!shared.adding) act(() => onkeep(entry));
+						}}
+					>
+						<Check size={16} aria-hidden="true" />{t('itemDrafts.add')}
+					</button>
+				{/if}
 				<!-- The New item sheet that opens next prices it before anything is spent. -->
 				<button
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
+					data-trail="itemMenu.remakeShared"
 					onclick={() =>
 						act(() =>
 							openNewItem(entry.item.slot, {
@@ -235,6 +298,7 @@
 						t('itemMenu.remake')
 					)}<SurfaceChevron /></button
 				>
+				{@render editAction()}
 			</div>
 		</div>
 	{:else if it && m && view.project}
@@ -252,12 +316,14 @@
 			<ItemActions
 				{m}
 				{it}
-				worn={on}
 				labelledby="item-menu-name"
 				bind:picking={pickingSlot}
 				{act}
+				{favorite}
+				ontogglefavorite={() => ontogglefavorite(it.id)}
 				onmove={(target) => onmove(it.id, target)}
 				ondelete={() => (deleting = { id: it.id, name: it.name })}
+				select={editAction}
 			/>
 		</div>
 	{/if}
@@ -283,7 +349,8 @@
 		busyAction={t('itemMenu.canceling')}
 		cancel={t('itemMenu.keep')}
 		busy={cancelBusy}
-		problem={displayMessage(cancelError)}
+		blocked={!!cancelBlocked}
+		problem={cancelBlocked || displayMessage(cancelError)}
 		oncancel={() => {
 			cancelling = false;
 			cancelError = '';

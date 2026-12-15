@@ -1036,7 +1036,7 @@
     }
    ],
    "unrun": [
-    "Rank 1: cell-level diagnostic overlay and small correction tools in Frame Editor scope",
+    "Rank 1: cell-level diagnostic overlay and small correction tools in Image Editor scope",
     "Rank 2: item-level layer order across preview and engine exports",
     "Rank 3: runtime anchor tracks in exports (no keypoint/anchor output in app/src/lib/export as of 2026-11-07)",
     "Rank 4: body-version reuse contract and priced refit",
@@ -1113,19 +1113,19 @@
    ],
    "type": "index",
    "disposition": "read-full",
-   "summary": "Index of preserved 2026-10-23 repair and pipeline reviews; states the Unified Frame Editor package supersedes earlier equipment-only repair proposals and is planning only.",
+   "summary": "Index of preserved 2026-10-23 repair and pipeline reviews; states the Unified Image Editor package supersedes earlier equipment-only repair proposals and is planning only.",
    "readNote": "Read in full by the first inventory pass (2026-11-07).",
    "claims": [
     {
-     "claim": "The frame editor design package is planning only; older repair mock-up and audits are dated evidence.",
+     "claim": "The image editor design package is planning only; older repair mock-up and audits are dated evidence.",
      "label": "inference"
     }
    ],
    "corrections": [
     {
-     "other": "docs/design/frame-editor/README.md",
+     "other": "docs/design/image-editor/README.md",
      "relation": "superseded-by",
-     "note": "Frame editor package supersedes the separate repair-tool proposals."
+     "note": "image editor package supersedes the separate repair-tool proposals."
     }
    ],
    "unrun": [],
@@ -2741,7 +2741,7 @@
    "dateSource": "name-or-content"
   },
   {
-   "path": "docs/design/frame-editor/README.md",
+   "path": "docs/design/image-editor/README.md",
    "date": "2026-10-23",
    "areas": [
     "ux",
@@ -2749,27 +2749,27 @@
    ],
    "type": "design",
    "disposition": "triaged-only",
-   "summary": "Product decision for one embedded full-screen Frame Editor covering body and equipment frames, joints and desired poses; planning only.",
+   "summary": "Product decision for one embedded full-screen Image Editor covering body and equipment frames, joints and desired poses; planning only.",
    "readNote": "Opening and package map read; not read in full. Planning-only product spec for an editor that does not exist in app/src (grep confirms); its research and spike agenda was read in full in research-and-spikes.md.",
    "claims": [],
    "corrections": [],
    "unrun": [],
    "codeContradictions": [],
    "evidence": [
-    "docs/design/frame-editor/research-and-spikes.md"
+    "docs/design/image-editor/research-and-spikes.md"
    ],
    "dateSource": "name-or-content",
    "completionPass": true
   },
   {
-   "path": "docs/design/frame-editor/consensus.md",
+   "path": "docs/design/image-editor/consensus.md",
    "date": "2026-10-23",
    "areas": [
     "ux"
    ],
    "type": "design",
    "disposition": "triaged-only",
-   "summary": "Agreed planning direction for the frame editor; not implemented and not approved product scope.",
+   "summary": "Agreed planning direction for the image editor; not implemented and not approved product scope.",
    "readNote": "Not read in full: the 2026-11-07 completion pass had one reader (sub-agent concurrency limit reached) and spent its budget on the consequential pipeline, spike, motion, grip, equipment, contract and item-quality documents first. Disposition and areas remain triage-level.",
    "claims": [],
    "corrections": [],
@@ -2779,7 +2779,7 @@
    "dateSource": "name-or-content"
   },
   {
-   "path": "docs/design/frame-editor/data-and-safety.md",
+   "path": "docs/design/image-editor/data-and-safety.md",
    "date": "2026-10-23",
    "areas": [
     "ux",
@@ -2787,7 +2787,7 @@
    ],
    "type": "design",
    "disposition": "triaged-only",
-   "summary": "Frame Editor: data and safety contract. Date: 2026-10-23. Status: planned contract; no schema or source implementation has changed. Product behavior is defined in [README.md](README.md); delivery gates are in [delivery-plan.md](delivery-plan.md).",
+   "summary": "Image Editor: data and safety contract. Date: 2026-10-23. Status: planned contract; no schema or source implementation has changed. Product behavior is defined in [README.md](README.md); delivery gates are in [delivery-plan.md](delivery-plan.md).",
    "readNote": "Not read in full: the 2026-11-07 completion pass had one reader (sub-agent concurrency limit reached) and spent its budget on the consequential pipeline, spike, motion, grip, equipment, contract and item-quality documents first. Disposition and areas remain triage-level.",
    "claims": [],
    "corrections": [],
@@ -2797,7 +2797,7 @@
    "dateSource": "name-or-content"
   },
   {
-   "path": "docs/design/frame-editor/delivery-plan.md",
+   "path": "docs/design/image-editor/delivery-plan.md",
    "date": "2026-10-23",
    "areas": [
     "ux"
@@ -2814,14 +2814,14 @@
    "dateSource": "name-or-content"
   },
   {
-   "path": "docs/design/frame-editor/peer-editor-challenge.md",
+   "path": "docs/design/image-editor/peer-editor-challenge.md",
    "date": "2026-10-23",
    "areas": [
     "ux"
    ],
    "type": "design",
    "disposition": "triaged-only",
-   "summary": "Peer challenge: one embedded Frame Editor. Date: 2026-10-23. Status: planning/research contribution; no application changes or paid API calls.",
+   "summary": "Peer challenge: one embedded Image Editor. Date: 2026-10-23. Status: planning/research contribution; no application changes or paid API calls.",
    "readNote": "Not read in full: the 2026-11-07 completion pass had one reader (sub-agent concurrency limit reached) and spent its budget on the consequential pipeline, spike, motion, grip, equipment, contract and item-quality documents first. Disposition and areas remain triage-level.",
    "claims": [],
    "corrections": [],
@@ -2831,14 +2831,14 @@
    "dateSource": "name-or-content"
   },
   {
-   "path": "docs/design/frame-editor/peer-pixel-scope-review.md",
+   "path": "docs/design/image-editor/peer-pixel-scope-review.md",
    "date": "2026-10-23",
    "areas": [
     "ux"
    ],
    "type": "design",
    "disposition": "triaged-only",
-   "summary": "Peer review: one embedded PixelDoll frame editor. Date: 2026-10-23. Author: Evaluate pixel editing scope peer. Status: proposal for agreement; planning only.",
+   "summary": "Peer review: one embedded PixelDoll image editor. Date: 2026-10-23. Author: Evaluate pixel editing scope peer. Status: proposal for agreement; planning only.",
    "readNote": "Not read in full: the 2026-11-07 completion pass had one reader (sub-agent concurrency limit reached) and spent its budget on the consequential pipeline, spike, motion, grip, equipment, contract and item-quality documents first. Disposition and areas remain triage-level.",
    "claims": [],
    "corrections": [],
@@ -2848,7 +2848,7 @@
    "dateSource": "name-or-content"
   },
   {
-   "path": "docs/design/frame-editor/research-and-spikes.md",
+   "path": "docs/design/image-editor/research-and-spikes.md",
    "date": "2026-10-23",
    "areas": [
     "ux",
@@ -2858,7 +2858,7 @@
    ],
    "type": "design",
    "disposition": "read-full",
-   "summary": "Planning for one full-screen Frame Editor that edits body and equipment frames, joints and desired poses in a single recoverable draft. Five read-only investigations (R1 to R5) were completed; all offline spikes S1 to S5 and the paid S6 candidate-repair spike are not run. No frame editor exists in app/src.",
+   "summary": "Planning for one full-screen Image Editor that edits body and equipment frames, joints and desired poses in a single recoverable draft. Five read-only investigations (R1 to R5) were completed; all offline spikes S1 to S5 and the paid S6 candidate-repair spike are not run. No image editor exists in app/src.",
    "readNote": "Read in full on 2026-11-07.",
    "claims": [
     {
@@ -2886,7 +2886,7 @@
    "codeContradictions": [],
    "evidence": [
     "docs/reviews/frame-repair-mockup.html",
-    "docs/design/frame-editor/consensus.md"
+    "docs/design/image-editor/consensus.md"
    ],
    "dateSource": "name-or-content",
    "completionPass": true

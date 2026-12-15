@@ -3,13 +3,34 @@
 import type { DirectionName } from '../../lib/store/manifest.ts';
 import type { LiveClips } from './liveRoles.ts';
 import { COMPASS, directionInfo, dot, nearestDirection, unit, type Vector } from './movement.ts';
-import type { BodySequence, PresentationAvailability } from './presentation.ts';
+import {
+	roleCandidates,
+	type BodySequence,
+	type Presentation,
+	type PresentationAvailability
+} from './presentation.ts';
+import { CLIP_RECIPES } from '../../lib/rig/derivedClips.ts';
+import { attackFacing } from '../../lib/runtime/facing.js';
 
 export type AttackFailure =
 	{ kind: 'no-attack' } | { kind: 'no-direction'; move: string; direction: DirectionName | null };
 export type AttackSector = 'up' | 'down' | 'level';
 export type AttackChoice =
 	{ sequence: BodySequence; sector: AttackSector } | { failure: AttackFailure };
+
+/** An attack with nothing to play: the body holds `cell` of the pose it shows for as long as an attack made from that
+ *  clip would last, so the attack still happens without snapping to Standing. */
+export function heldAttack(pose: Presentation, cell: number): BodySequence | undefined {
+	if (!pose.clip || !pose.direction) return;
+	const ms = CLIP_RECIPES.attack.duration(pose.sequence?.duration ?? 0);
+	return {
+		clip: pose.clip,
+		direction: pose.direction,
+		frames: [{ cell, ms }],
+		duration: ms,
+		held: true
+	};
+}
 
 /** Degrees past the 45° boundary an aim must cross to change sector while an attack turns, so it never flickers there. */
 const SECTOR_DEADBAND = 8;
@@ -47,24 +68,11 @@ export function resolveAttack(
 	const sector = options.side ? attackSector(u, options.sector) : 'level';
 	const chain =
 		sector === 'up' ? clips.attackUp : sector === 'down' ? clips.attackDown : clips.attack;
-	const toward = options.side
-		? { x: Math.abs(u.x) > 0.25 ? Math.sign(u.x) : Math.sign(facing.x) || 1, y: 0 }
-		: u;
-	let missing: string | undefined;
-	for (const clip of chain) {
-		const sequences = a.animations.get(clip);
-		if (!sequences?.size) continue;
-		missing ??= clip;
-		// Side-scroller shows only a side profile; Top-down any facing within 90° of the aim.
-		const eligible = [...sequences.keys()].filter((direction) =>
-			options.side
-				? directionInfo(direction)!.vector.x === toward.x &&
-					directionInfo(direction)!.vector.y === 0
-				: dot(directionInfo(direction)!.vector, toward) > 1e-6
-		);
-		const direction = nearestDirection(eligible, toward, options.facing);
-		if (direction) return { sequence: sequences.get(direction)!, sector };
-	}
+	// The first Attack clip with any art names the gap when none can face the aim.
+	const missing = chain.find((clip) => a.animations.get(clip)?.size);
+	// The attack faces the way every exported runtime faces it (facing.js), side profiles only in the Side-scroller.
+	const { toward, pick } = attackFacing(roleCandidates(a, chain), u, options.facing, options.side);
+	if (pick) return { sequence: a.animations.get(pick.clip)!.get(pick.direction)!, sector };
 	return {
 		failure: missing
 			? // The aimed compass direction, not a facing the character happens to have.

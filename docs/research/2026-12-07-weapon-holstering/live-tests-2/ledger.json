@@ -1,0 +1,2557 @@
+{
+  "U1": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 5,
+    "note": "Pro Flash reference, optimized prompt, packed 96x64 (round 1 T2 with only the wording changed)",
+    "before": {
+      "usd": 11.4540946173493,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T00:59:17.397Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 2272 b64 chars]",
+        "format": "png"
+      },
+      "method": "reference",
+      "reference_image": {
+        "type": "base64",
+        "base64": "[png 424 b64 chars]",
+        "format": "png"
+      },
+      "description": "This image shows the same pixel-art character three times, side by side: facing the viewer (left), in side view facing right (middle), and seen from behind (right). The reference image is the exact sword to add. Copy its blade, crossguard, grip, pommel, colors and length exactly; do not design a different sword. Add only that sword, stowed on the character's back: the bare blade strapped diagonally across the back, the hilt up behind the character's right shoulder and the blade pointing down toward the left hip. In the front view only the hilt and crossguard show, above the shoulder on the viewer's left. In the side view the hilt shows behind the neck and the blade runs down along the back. In the back view the whole sword lies across the back, hilt over the shoulder on the viewer's right. It is the same sword in every view. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 11.4302087919376,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0239,
+    "usage": {
+      "type": "usd",
+      "usd": 0.023885825411690605
+    },
+    "sizes": ["96x64", "96x64", "96x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 96,
+      "action": "Removing background",
+      "height": 64,
+      "prompt": "This image shows the same pixel-art character three times, side by side: facing the viewer (left), in side view facing right (middle), and seen from behind (right). The reference image is the exact sword to add. Copy its blade, crossguard, grip, pommel, colors and length exactly; do not design a different sword. Add only that sword, stowed on the character's back: the bare blade strapped diagonally across the back, the hilt up behind the character's right shoulder and the blade pointing down toward the left hip. In the front view only the hilt and crossguard show, above the shoulder on the viewer's left. In the side view the hilt shows behind the neck and the blade runs down along the back. In the back view the whole sword lies across the back, hilt over the shoulder on the viewer's right. It is the same sword in every view. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "675afb00-cbf9-5b98-878d-3c1e20abf228",
+      "image_id": "675afb00-cbf9-5b98-878d-3c1e20abf228",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/675afb00-cbf9-5b98-878d-3c1e20abf228/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T005934Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=013c5e8eb3530ef6eaaa94c6ab8e2990501f016943b569891427a65aa44db9a0",
+      "billing_usage": {
+        "usd": 0.023885825411690605,
+        "type": "usd"
+      },
+      "generation_id": "c5007454-c976-46fc-8af6-f4ff38792325",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 96,
+          "base64": "[png 6396 b64 chars]",
+          "height": 64
+        }
+      ],
+      "source_image_id": "675afb00-cbf9-5b98-878d-3c1e20abf228",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T00:59:18.18711+00:00"
+    }
+  },
+  "U2": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 6,
+    "note": "Pro Flash text, move: the held sword drawn in hand on the chroma body, packed 192x64 (full 64 px cells)",
+    "before": {
+      "usd": 11.4302087919376,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T00:59:41.483Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 3280 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "This image shows the same pixel-art character three times, side by side: facing the viewer (left), in side view facing right (middle), and seen from behind (right). The character holds a sword in one hand. Move that exact sword from the hand onto the back in all three views. Copy its blade, crossguard, grip, pommel, colors and length exactly; do not design a different sword. Put it stowed on the character's back: the bare blade strapped diagonally across the back, the hilt up behind the character's right shoulder and the blade pointing down toward the left hip. In the front view only the hilt and crossguard show, above the shoulder on the viewer's left. In the side view the hilt shows behind the neck and the blade runs down along the back. In the back view the whole sword lies across the back, hilt over the shoulder on the viewer's right. Remove the sword from the hand; the empty hand stays the same bright green as the rest of the mannequin. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 11.3172639658977,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.1129,
+    "usage": {
+      "type": "usd",
+      "usd": 0.032105267835828996
+    },
+    "sizes": ["192x64", "192x64", "192x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 192,
+      "action": "Removing background",
+      "height": 64,
+      "prompt": "This image shows the same pixel-art character three times, side by side: facing the viewer (left), in side view facing right (middle), and seen from behind (right). The character holds a sword in one hand. Move that exact sword from the hand onto the back in all three views. Copy its blade, crossguard, grip, pommel, colors and length exactly; do not design a different sword. Put it stowed on the character's back: the bare blade strapped diagonally across the back, the hilt up behind the character's right shoulder and the blade pointing down toward the left hip. In the front view only the hilt and crossguard show, above the shoulder on the viewer's left. In the side view the hilt shows behind the neck and the blade runs down along the back. In the back view the whole sword lies across the back, hilt over the shoulder on the viewer's right. Remove the sword from the hand; the empty hand stays the same bright green as the rest of the mannequin. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "d109bdf3-7ea4-54c9-8761-14a4e7c6da3d",
+      "image_id": "d109bdf3-7ea4-54c9-8761-14a4e7c6da3d",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/d109bdf3-7ea4-54c9-8761-14a4e7c6da3d/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T010008Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=acde6e6cc4f09ae0da93f8c39833b2755f37a6b00574365884a331f258f5c69e",
+      "billing_usage": {
+        "usd": 0.032105267835828996,
+        "type": "usd"
+      },
+      "generation_id": "09768b6d-cbad-4eb2-b63a-bebb2a7e3795",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 192,
+          "base64": "[png 7684 b64 chars]",
+          "height": 64
+        }
+      ],
+      "source_image_id": "d109bdf3-7ea4-54c9-8761-14a4e7c6da3d",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T00:59:42.515121+00:00"
+    }
+  },
+  "U3": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 6,
+    "note": "Pro Flash text, sidecar: the held sword shown in a fourth 32 px panel, packed 128x64",
+    "before": {
+      "usd": 11.3172639658977,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:00:13.876Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 2740 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "This image has four panels. The first three show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The fourth panel (far right) shows a sword. Draw that exact sword on the character in the first three panels. Copy its blade, crossguard, grip, pommel, colors and length exactly; do not design a different sword. Put it stowed on the character's back: the bare blade strapped diagonally across the back, the hilt up behind the character's right shoulder and the blade pointing down toward the left hip. In the front view only the hilt and crossguard show, above the shoulder on the viewer's left. In the side view the hilt shows behind the neck and the blade runs down along the back. In the back view the whole sword lies across the back, hilt over the shoulder on the viewer's right. Leave the fourth panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 11.2891106942495,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0282,
+    "usage": {
+      "type": "usd",
+      "usd": 0.028153271648195054
+    },
+    "sizes": ["128x64", "128x64", "128x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 128,
+      "action": "Removing background",
+      "height": 64,
+      "prompt": "This image has four panels. The first three show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The fourth panel (far right) shows a sword. Draw that exact sword on the character in the first three panels. Copy its blade, crossguard, grip, pommel, colors and length exactly; do not design a different sword. Put it stowed on the character's back: the bare blade strapped diagonally across the back, the hilt up behind the character's right shoulder and the blade pointing down toward the left hip. In the front view only the hilt and crossguard show, above the shoulder on the viewer's left. In the side view the hilt shows behind the neck and the blade runs down along the back. In the back view the whole sword lies across the back, hilt over the shoulder on the viewer's right. Leave the fourth panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "415b91d3-909c-5ed7-8fd5-ee1bb84d9079",
+      "image_id": "415b91d3-909c-5ed7-8fd5-ee1bb84d9079",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/415b91d3-909c-5ed7-8fd5-ee1bb84d9079/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T010040Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=7e06453d5cf453f2fdd4be72a703634af01a33e0ce684dd42ac59734b9c62b98",
+      "billing_usage": {
+        "usd": 0.028153271648195054,
+        "type": "usd"
+      },
+      "generation_id": "8bfc9592-d378-4876-83e0-deab2198460b",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 128,
+          "base64": "[png 7352 b64 chars]",
+          "height": 64
+        }
+      ],
+      "source_image_id": "415b91d3-909c-5ed7-8fd5-ee1bb84d9079",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:00:14.683226+00:00"
+    }
+  },
+  "U4": {
+    "status": "completed",
+    "endpoint": "/edit-images-v2",
+    "quote": 10,
+    "note": "edit-images-v2 edit_with_reference: three 64 px chroma cells, reference = the held sword",
+    "before": {
+      "usd": 11.2891106942495,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:00:57.572Z",
+    "params": {
+      "method": "edit_with_reference",
+      "edit_images": [
+        {
+          "image": {
+            "type": "base64",
+            "base64": "[png 1080 b64 chars]",
+            "format": "png"
+          },
+          "width": 64,
+          "height": 64
+        },
+        {
+          "image": {
+            "type": "base64",
+            "base64": "[png 772 b64 chars]",
+            "format": "png"
+          },
+          "width": 64,
+          "height": 64
+        },
+        {
+          "image": {
+            "type": "base64",
+            "base64": "[png 924 b64 chars]",
+            "format": "png"
+          },
+          "width": 64,
+          "height": 64
+        }
+      ],
+      "image_size": {
+        "width": 64,
+        "height": 64
+      },
+      "reference_image": {
+        "image": {
+          "type": "base64",
+          "base64": "[png 424 b64 chars]",
+          "format": "png"
+        },
+        "width": 22,
+        "height": 23
+      },
+      "description": "The three images show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The reference image is the exact sword to add. Copy its blade, crossguard, grip, pommel, colors and length exactly; do not design a different sword. Add only that sword, stowed on the character's back: the bare blade strapped diagonally across the back, the hilt up behind the character's right shoulder and the blade pointing down toward the left hip. In the front view only the hilt and crossguard show, above the shoulder on the viewer's left. In the side view the hilt shows behind the neck and the blade runs down along the back. In the back view the whole sword lies across the back, hilt over the shoulder on the viewer's right. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 11.0491666057309,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.2399,
+    "usage": {
+      "type": "usd",
+      "usd": 0.08055608214272393
+    },
+    "sizes": ["64x64", "64x64", "64x64", "64x64", "64x64", "64x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "action": "Touching up pixels",
+      "progress": 0.85,
+      "billing_usage": {
+        "usd": 0.08055608214272393,
+        "type": "usd"
+      },
+      "generation_id": "ff0a9971-16c9-4852-ac8a-6ea3cadbb448",
+      "usage_cost_usd": 0.08055608214272393,
+      "billing_charged": true,
+      "generation_mode": "edit_images",
+      "quantized_images": [
+        {
+          "type": "base64",
+          "width": 64,
+          "base64": "[png 2276 b64 chars]",
+          "height": 64
+        },
+        {
+          "type": "base64",
+          "width": 64,
+          "base64": "[png 1624 b64 chars]",
+          "height": 64
+        },
+        {
+          "type": "base64",
+          "width": 64,
+          "base64": "[png 2320 b64 chars]",
+          "height": 64
+        }
+      ],
+      "generation_started_at": "2026-12-08T01:01:04.430958+00:00",
+      "original_image_n_colors": 982,
+      "quantized_image_n_colors": 57
+    }
+  },
+  "U5": {
+    "status": "completed",
+    "endpoint": "/edit-images-v2",
+    "quote": 10,
+    "note": "edit-images-v2 edit_with_text, move: three 64 px cells with the sword in hand",
+    "before": {
+      "usd": 11.0491666057309,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:02:26.233Z",
+    "params": {
+      "method": "edit_with_text",
+      "edit_images": [
+        {
+          "image": {
+            "type": "base64",
+            "base64": "[png 1408 b64 chars]",
+            "format": "png"
+          },
+          "width": 64,
+          "height": 64
+        },
+        {
+          "image": {
+            "type": "base64",
+            "base64": "[png 1136 b64 chars]",
+            "format": "png"
+          },
+          "width": 64,
+          "height": 64
+        },
+        {
+          "image": {
+            "type": "base64",
+            "base64": "[png 1264 b64 chars]",
+            "format": "png"
+          },
+          "width": 64,
+          "height": 64
+        }
+      ],
+      "image_size": {
+        "width": 64,
+        "height": 64
+      },
+      "description": "The three images show the same pixel-art character facing the viewer, in side view facing right, and seen from behind, holding a sword. Move that exact sword from the hand onto the back. Copy its blade, crossguard, grip, pommel, colors and length exactly; do not design a different sword. Put it stowed on the character's back: the bare blade strapped diagonally across the back, the hilt up behind the character's right shoulder and the blade pointing down toward the left hip. In the front view only the hilt and crossguard show, above the shoulder on the viewer's left. In the side view the hilt shows behind the neck and the blade runs down along the back. In the back view the whole sword lies across the back, hilt over the shoulder on the viewer's right. Remove the sword from the hand; the empty hand stays bright green like the rest of the mannequin. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.8039272122053,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.2452,
+    "usage": {
+      "type": "usd",
+      "usd": 0.08037376523017883
+    },
+    "sizes": ["64x64", "64x64", "64x64", "64x64", "64x64", "64x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "action": "Touching up pixels",
+      "progress": 0.85,
+      "billing_usage": {
+        "usd": 0.08037376523017883,
+        "type": "usd"
+      },
+      "generation_id": "f2f8b15a-1e9a-41e1-a877-6c9f7cf2eeed",
+      "usage_cost_usd": 0.08037376523017883,
+      "billing_charged": true,
+      "generation_mode": "edit_images",
+      "quantized_images": [
+        {
+          "type": "base64",
+          "width": 64,
+          "base64": "[png 2496 b64 chars]",
+          "height": 64
+        },
+        {
+          "type": "base64",
+          "width": 64,
+          "base64": "[png 1768 b64 chars]",
+          "height": 64
+        },
+        {
+          "type": "base64",
+          "width": 64,
+          "base64": "[png 2492 b64 chars]",
+          "height": 64
+        }
+      ],
+      "generation_started_at": "2026-12-08T01:02:33.09481+00:00",
+      "original_image_n_colors": 1076,
+      "quantized_image_n_colors": 63
+    }
+  },
+  "U6a": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen edit, move, one 64 px cell (south)",
+    "before": {
+      "usd": 10.8039272122053,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:04:00.757Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1408 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand onto the back: hilt up behind the right shoulder, blade diagonal toward the left hip. Front view: only the hilt shows above the shoulder on the viewer's left. Same sword, same colors. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.7968189133208,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0071,
+    "usage": {
+      "seconds": 18.974689960479736
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 18.974689960479736
+      },
+      "progress": 1,
+      "billing_usage": {
+        "usd": 0.007108298884497748,
+        "type": "usd"
+      },
+      "generation_id": "a137ca32-f6c3-481b-b25a-ef62565ea27e",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 1924 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:04:08.532183+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 435,
+      "quantized_image_n_colors": 35
+    }
+  },
+  "U6b": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen edit, move, one 64 px cell (east)",
+    "before": {
+      "usd": 10.7968189133208,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:04:26.076Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1136 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand onto the back: hilt up behind the right shoulder, blade diagonal toward the left hip. Side view facing right: hilt behind the neck, blade along the back. Same sword, same colors. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.7089878846474,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0878,
+    "usage": {
+      "seconds": 16.630507946014404
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 16.630507946014404
+      },
+      "progress": 0.6041666666666667,
+      "billing_usage": {
+        "usd": 0.006847834216223822,
+        "type": "usd"
+      },
+      "generation_id": "898c810f-21c2-45a5-9d25-dde0345a36c4",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 1956 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:04:33.822034+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 338,
+      "quantized_image_n_colors": 63
+    }
+  },
+  "U6c": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen edit, move, one 64 px cell (north)",
+    "before": {
+      "usd": 10.7089878846474,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:04:51.489Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1264 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand onto the back: hilt up behind the right shoulder, blade diagonal toward the left hip. Back view: the whole sword across the back, hilt on the viewer's right. Same sword, same colors. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.700599118862,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0084,
+    "usage": {
+      "seconds": 30.498892068862915
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 30.498892068862915
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.008388765785429212,
+        "type": "usd"
+      },
+      "generation_id": "3a0fe173-321d-4141-8f1d-e815a4cfe6af",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 1712 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:05:07.736723+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 441,
+      "quantized_image_n_colors": 29
+    }
+  },
+  "U7": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen edit, move, packed 192x64",
+    "before": {
+      "usd": 10.700599118862,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:05:28.493Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 3280 b64 chars]",
+        "format": "png"
+      },
+      "description": "Three views of one character holding a sword: front, side facing right, back. Move the sword from the hand onto the back in every view: hilt up behind the right shoulder, blade diagonal toward the left hip. Front: hilt above the shoulder on the viewer's left. Back: whole sword across the back, hilt on the viewer's right. Same sword and colors. Empty hands and body stay bright green; change nothing else.",
+      "width": 192,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.6510173957017,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0496,
+    "usage": {
+      "seconds": 23.492656230926514
+    },
+    "sizes": ["192x64", "192x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 23.492656230926514
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.0076102951367696126,
+        "type": "usd"
+      },
+      "generation_id": "deb51317-f184-48d6-ba4a-807b895dfdf2",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 192,
+        "base64": "[png 4452 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:05:43.424096+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 1424,
+      "quantized_image_n_colors": 21
+    }
+  },
+  "U8": {
+    "status": "completed",
+    "endpoint": "/transfer-outfit-v2",
+    "quote": 10,
+    "note": "transfer-outfit-v2: reference = the held sword, frames = three 64 px chroma cells",
+    "before": {
+      "usd": 10.6510173957017,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:06:00.302Z",
+    "params": {
+      "reference_image": {
+        "image": {
+          "type": "base64",
+          "base64": "[png 424 b64 chars]",
+          "format": "png"
+        },
+        "size": {
+          "width": 22,
+          "height": 23
+        }
+      },
+      "frames": [
+        {
+          "image": {
+            "type": "base64",
+            "base64": "[png 1080 b64 chars]",
+            "format": "png"
+          },
+          "size": {
+            "width": 64,
+            "height": 64
+          }
+        },
+        {
+          "image": {
+            "type": "base64",
+            "base64": "[png 772 b64 chars]",
+            "format": "png"
+          },
+          "size": {
+            "width": 64,
+            "height": 64
+          }
+        },
+        {
+          "image": {
+            "type": "base64",
+            "base64": "[png 924 b64 chars]",
+            "format": "png"
+          },
+          "size": {
+            "width": 64,
+            "height": 64
+          }
+        }
+      ],
+      "image_size": {
+        "width": 64,
+        "height": 64
+      },
+      "additional_instructions": "The frames show the same character facing the viewer, in side view facing right, and seen from behind. The reference is a sword: add exactly that sword stowed on the character's back: the bare blade strapped diagonally across the back, the hilt up behind the character's right shoulder and the blade pointing down toward the left hip. In the front view only the hilt and crossguard show, above the shoulder on the viewer's left. In the side view the hilt shows behind the neck and the blade runs down along the back. In the back view the whole sword lies across the back, hilt over the shoulder on the viewer's right. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.5698926306765,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0811,
+    "usage": {
+      "type": "usd",
+      "usd": 0.08112476502524482
+    },
+    "sizes": ["64x64", "64x64", "64x64", "64x64", "64x64", "64x64"],
+    "response": {
+      "seed": 7,
+      "type": "done",
+      "action": "Touching up pixels",
+      "progress": 0.85,
+      "billing_usage": {
+        "usd": 0.08112476502524482,
+        "type": "usd"
+      },
+      "generation_id": "d54ba5bf-2255-4093-b29e-629607f53e23",
+      "usage_cost_usd": 0.08112476502524482,
+      "billing_charged": true,
+      "generation_mode": "transfer_outfit",
+      "quantized_images": [
+        {
+          "type": "base64",
+          "width": 64,
+          "base64": "[png 2172 b64 chars]",
+          "height": 64
+        },
+        {
+          "type": "base64",
+          "width": 64,
+          "base64": "[png 1676 b64 chars]",
+          "height": 64
+        },
+        {
+          "type": "base64",
+          "width": 64,
+          "base64": "[png 2208 b64 chars]",
+          "height": 64
+        }
+      ],
+      "generation_started_at": "2026-12-08T01:06:07.175571+00:00",
+      "original_image_n_colors": 1033,
+      "quantized_image_n_colors": 47
+    }
+  },
+  "PAm7-south": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen move, body A, sword, south, seed 7",
+    "before": {
+      "usd": 10.4539681632453,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:10:49.329Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1408 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Same sword, same colors and size. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.4446140060889,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0094,
+    "usage": {
+      "seconds": 39.1874144077301
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 39.1874144077301
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.009354157156414456,
+        "type": "usd"
+      },
+      "generation_id": "dcaed794-aad3-40e9-9c3e-10641f0ac939",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 1700 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:11:12.970615+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 451,
+      "quantized_image_n_colors": 21
+    }
+  },
+  "PAm7-east": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen move, body A, sword, east, seed 7",
+    "before": {
+      "usd": 10.4446140060889,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:11:30.671Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1136 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Same sword, same colors and size. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.4359181782604,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0087,
+    "usage": {
+      "seconds": 33.26245045661926
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 33.26245045661926
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.00869582782851325,
+        "type": "usd"
+      },
+      "generation_id": "73d78179-7fa8-4bfd-8fe5-17b37ae2f976",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 1732 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:11:50.527346+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 396,
+      "quantized_image_n_colors": 25
+    }
+  },
+  "PAm7-north": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen move, body A, sword, north, seed 7",
+    "before": {
+      "usd": 10.4359181782604,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:12:12.076Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1264 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. Same sword, same colors and size. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.3472690554659,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0886,
+    "usage": {
+      "seconds": 29.59210515022278
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 29.59210515022278
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.008288011683358087,
+        "type": "usd"
+      },
+      "generation_id": "a3a482bb-bf8f-4ab8-b7cc-00e6ae3ee12d",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 2132 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:12:29.951998+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 433,
+      "quantized_image_n_colors": 55
+    }
+  },
+  "PAm11-south": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen move, body A, sword, south, seed 11",
+    "before": {
+      "usd": 10.3472690554659,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:12:47.660Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1408 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Same sword, same colors and size. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 11,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.3405618755487,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0067,
+    "usage": {
+      "seconds": 15.364619255065918
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 11,
+      "type": "message_done",
+      "usage": {
+        "seconds": 15.364619255065918
+      },
+      "progress": 0.6041666666666667,
+      "billing_usage": {
+        "usd": 0.006707179917229546,
+        "type": "usd"
+      },
+      "generation_id": "f1671a55-4905-4a8b-980f-b53e5ed7e89c",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 1948 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:12:54.166264+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 485,
+      "quantized_image_n_colors": 25
+    }
+  },
+  "PAm11-east": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen move, body A, sword, east, seed 11",
+    "before": {
+      "usd": 10.3405618755487,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:13:05.905Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1136 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Same sword, same colors and size. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 11,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.3333001853824,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0073,
+    "usage": {
+      "seconds": 20.35521149635315
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 11,
+      "type": "message_done",
+      "usage": {
+        "seconds": 20.35521149635315
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.007261690166261461,
+        "type": "usd"
+      },
+      "generation_id": "1fe76a42-63bb-4a42-91aa-977f56c6d68d",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 2216 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:13:15.63747+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 402,
+      "quantized_image_n_colors": 55
+    }
+  },
+  "PAm11-north": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen move, body A, sword, north, seed 11",
+    "before": {
+      "usd": 10.3333001853824,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:13:29.819Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1264 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. Same sword, same colors and size. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 11,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.2439632200599,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0893,
+    "usage": {
+      "seconds": 34.96140480041504
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 11,
+      "type": "message_done",
+      "usage": {
+        "seconds": 34.96140480041504
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.00888460053337945,
+        "type": "usd"
+      },
+      "generation_id": "5e4eda1d-5ad1-4482-9533-c9bf46b981e2",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 1808 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:13:43.907936+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 472,
+      "quantized_image_n_colors": 31
+    }
+  },
+  "PAm23-south": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen move, body A, sword, south, seed 23",
+    "before": {
+      "usd": 10.2439632200599,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:14:11.059Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1408 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Same sword, same colors and size. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 23,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.2359315017794,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.008,
+    "usage": {
+      "seconds": 27.28546452522278
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 23,
+      "type": "message_done",
+      "usage": {
+        "seconds": 27.28546452522278
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.00803171828058031,
+        "type": "usd"
+      },
+      "generation_id": "a592145f-6c66-4719-b795-0050bd4b94e2",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 2128 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:14:20.162301+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 540,
+      "quantized_image_n_colors": 27
+    }
+  },
+  "PAm23-east": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen move, body A, sword, east, seed 23",
+    "before": {
+      "usd": 10.2359315017794,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:14:46.649Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1136 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Same sword, same colors and size. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 23,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.2271108140085,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0088,
+    "usage": {
+      "seconds": 34.38618993759155
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 23,
+      "type": "message_done",
+      "usage": {
+        "seconds": 34.38618993759155
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.008820687770843506,
+        "type": "usd"
+      },
+      "generation_id": "192393d8-a4bc-4e89-a93a-ead4fe086242",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 1648 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:14:58.609391+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 414,
+      "quantized_image_n_colors": 21
+    }
+  },
+  "PAm23-north": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen move, body A, sword, north, seed 23",
+    "before": {
+      "usd": 10.2271108140085,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:15:28.106Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1264 b64 chars]",
+        "format": "png"
+      },
+      "description": "Move the sword from the character's hand on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. Same sword, same colors and size. The empty hand and body stay bright green; change nothing else.",
+      "width": 64,
+      "height": 64,
+      "seed": 23,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.2195427799954,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0076,
+    "usage": {
+      "seconds": 23.112306118011475
+    },
+    "sizes": ["64x64", "64x64"],
+    "response": {
+      "seed": 23,
+      "type": "message_done",
+      "usage": {
+        "seconds": 23.112306118011475
+      },
+      "progress": 0.6041666666666667,
+      "billing_usage": {
+        "usd": 0.007568034013112386,
+        "type": "usd"
+      },
+      "generation_id": "59b06720-f421-4201-8e8e-671e6bf93957",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 64,
+        "base64": "[png 1868 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:15:42.251624+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 509,
+      "quantized_image_n_colors": 31
+    }
+  },
+  "PAs7-south": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen sidecar, body A, sword, south, seed 7",
+    "before": {
+      "usd": 10.2195427799954,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:15:57.940Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1508 b64 chars]",
+        "format": "png"
+      },
+      "description": "The picture at the right is a sword. Put this exact sword (same shape, colors and size) on the character on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Leave the picture at the right as it is. The character stays bright green; change nothing else.",
+      "width": 96,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.212356647273,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0072,
+    "usage": {
+      "seconds": 19.67519450187683
+    },
+    "sizes": ["96x64", "96x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 19.67519450187683
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.007186132722430759,
+        "type": "usd"
+      },
+      "generation_id": "a7f5123f-735d-43e0-a83d-4a7a45acc352",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 96,
+        "base64": "[png 2328 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:16:11.697528+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 596,
+      "quantized_image_n_colors": 43
+    }
+  },
+  "PAs7-east": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen sidecar, body A, sword, east, seed 7",
+    "before": {
+      "usd": 10.212356647273,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:16:22.193Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1200 b64 chars]",
+        "format": "png"
+      },
+      "description": "The picture at the right is a sword. Put this exact sword (same shape, colors and size) on the character on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Leave the picture at the right as it is. The character stays bright green; change nothing else.",
+      "width": 96,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.2045746195251,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0078,
+    "usage": {
+      "seconds": 25.038249731063843
+    },
+    "sizes": ["96x64", "96x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 25.038249731063843
+      },
+      "progress": 0.6041666666666667,
+      "billing_usage": {
+        "usd": 0.007782027747895983,
+        "type": "usd"
+      },
+      "generation_id": "f8784ebb-0e8d-407c-8263-90eee60a6c84",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 96,
+        "base64": "[png 1800 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:16:37.579848+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 454,
+      "quantized_image_n_colors": 32
+    }
+  },
+  "PAs7-north": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen sidecar, body A, sword, north, seed 7",
+    "before": {
+      "usd": 10.2045746195251,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:16:52.631Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1372 b64 chars]",
+        "format": "png"
+      },
+      "description": "The picture at the right is a sword. Put this exact sword (same shape, colors and size) on the character on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. Leave the picture at the right as it is. The character stays bright green; change nothing else.",
+      "width": 96,
+      "height": 64,
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.1979480551813,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0066,
+    "usage": {
+      "seconds": 14.639079093933105
+    },
+    "sizes": ["96x64", "96x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "usage": {
+        "seconds": 14.639079093933105
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.006626564343770345,
+        "type": "usd"
+      },
+      "generation_id": "ec64c5b8-6868-4e07-ba13-d2f191e0843b",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 96,
+        "base64": "[png 2052 b64 chars]",
+        "height": 64
+      },
+      "generation_started_at": "2026-12-08T01:17:01.210306+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 555,
+      "quantized_image_n_colors": 44
+    }
+  },
+  "FAs7": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 6,
+    "note": "Pro Flash sidecar, body A, sword, 3 facings packed (32 px windows), seed 7",
+    "before": {
+      "usd": 10.1979480551813,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:17:11.082Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 2688 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first three panels show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.1699482302986,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.028,
+    "usage": {
+      "type": "usd",
+      "usd": 0.02799982488271925
+    },
+    "sizes": ["124x64", "124x64", "124x64"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 124,
+      "action": "Removing background",
+      "height": 64,
+      "prompt": "The first three panels show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "e5d6ef17-62bf-53f5-8f6a-cf56412a8499",
+      "image_id": "e5d6ef17-62bf-53f5-8f6a-cf56412a8499",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/e5d6ef17-62bf-53f5-8f6a-cf56412a8499/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T011729Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=1aed07d9d8306d7ff59542e9aaf335f52709186a8f4334c0b1db20b9f4ba3b12",
+      "billing_usage": {
+        "usd": 0.02799982488271925,
+        "type": "usd"
+      },
+      "generation_id": "2ade2cdf-9183-4e07-b93b-848132e4ea2e",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 124,
+          "base64": "[png 7172 b64 chars]",
+          "height": 64
+        }
+      ],
+      "source_image_id": "e5d6ef17-62bf-53f5-8f6a-cf56412a8499",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:17:12.455609+00:00"
+    }
+  },
+  "FAs11": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 6,
+    "note": "Pro Flash sidecar, body A, sword, 3 facings packed (32 px windows), seed 11",
+    "before": {
+      "usd": 10.1699482302986,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:17:36.286Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 2688 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first three panels show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 11,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.1419783910027,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.028,
+    "usage": {
+      "type": "usd",
+      "usd": 0.027969839295917086
+    },
+    "sizes": ["124x64", "124x64", "124x64"],
+    "response": {
+      "seed": 11,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 124,
+      "action": "Removing background",
+      "height": 64,
+      "prompt": "The first three panels show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "7a052669-777f-5f08-88d3-d279f4c54b45",
+      "image_id": "7a052669-777f-5f08-88d3-d279f4c54b45",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/7a052669-777f-5f08-88d3-d279f4c54b45/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T011754Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=25103b2735d1266f2c89fb72245eaf72b57b6a150552e2bbc8dda0e7df3e1c4f",
+      "billing_usage": {
+        "usd": 0.027969839295917086,
+        "type": "usd"
+      },
+      "generation_id": "5aacb72f-4418-4cbc-afa9-b079ccfac8eb",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 124,
+          "base64": "[png 7256 b64 chars]",
+          "height": 64
+        }
+      ],
+      "source_image_id": "7a052669-777f-5f08-88d3-d279f4c54b45",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:17:37.061552+00:00"
+    }
+  },
+  "FAs23": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 6,
+    "note": "Pro Flash sidecar, body A, sword, 3 facings packed (32 px windows), seed 23",
+    "before": {
+      "usd": 10.1419783910027,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:17:55.257Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 2688 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first three panels show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 23,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.1140612962543,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0279,
+    "usage": {
+      "type": "usd",
+      "usd": 0.027917094748391047
+    },
+    "sizes": ["124x64", "124x64", "124x64"],
+    "response": {
+      "seed": 23,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 124,
+      "action": "Removing background",
+      "height": 64,
+      "prompt": "The first three panels show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "b30df090-feb5-5dd0-9366-8aac1cb5132e",
+      "image_id": "b30df090-feb5-5dd0-9366-8aac1cb5132e",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/b30df090-feb5-5dd0-9366-8aac1cb5132e/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T011812Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=73ef4495700a90fdec741a843a3ab1153cbd54a4be82373f90b37a5bd3666393",
+      "billing_usage": {
+        "usd": 0.027917094748391047,
+        "type": "usd"
+      },
+      "generation_id": "6abbe748-7b84-4dea-ae9a-fe6ea408ba7b",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 124,
+          "base64": "[png 7080 b64 chars]",
+          "height": 64
+        }
+      ],
+      "source_image_id": "b30df090-feb5-5dd0-9366-8aac1cb5132e",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:17:56.052213+00:00"
+    }
+  },
+  "H-B-sword": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen held sword on body B south (reference art)",
+    "before": {
+      "usd": 10.1140612962543,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:19:07.849Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1776 b64 chars]",
+        "format": "png"
+      },
+      "description": "The character holds a straight steel sword in the right hand (on the viewer's left), pointing down at the side. Add only that item. The bright green body stays unchanged; change nothing else.",
+      "width": 80,
+      "height": 80,
+      "seed": 5,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.1068031417296,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0073,
+    "usage": {
+      "seconds": 20.32339072227478
+    },
+    "sizes": ["80x80", "80x80"],
+    "response": {
+      "seed": 5,
+      "type": "message_done",
+      "usage": {
+        "seconds": 20.32339072227478
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.007258154524697198,
+        "type": "usd"
+      },
+      "generation_id": "20309a57-a24d-4e98-975d-dc407bbcfe17",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 80,
+        "base64": "[png 3824 b64 chars]",
+        "height": 80
+      },
+      "generation_started_at": "2026-12-08T01:19:22.311473+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 972,
+      "quantized_image_n_colors": 31
+    }
+  },
+  "H-B-greatsword": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen held greatsword on body B south (reference art)",
+    "before": {
+      "usd": 10.1068031417296,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:19:32.207Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1776 b64 chars]",
+        "format": "png"
+      },
+      "description": "The character holds a large two-handed greatsword in the right hand (on the viewer's left), tip resting near the feet. Add only that item. The bright green body stays unchanged; change nothing else.",
+      "width": 80,
+      "height": 80,
+      "seed": 5,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.1001741312112,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0066,
+    "usage": {
+      "seconds": 14.661094665527344
+    },
+    "sizes": ["80x80", "80x80"],
+    "response": {
+      "seed": 5,
+      "type": "message_done",
+      "usage": {
+        "seconds": 14.661094665527344
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.006629010518391928,
+        "type": "usd"
+      },
+      "generation_id": "f89e2ca0-7af7-4f6d-a4d4-09669b22f787",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 80,
+        "base64": "[png 3676 b64 chars]",
+        "height": 80
+      },
+      "generation_started_at": "2026-12-08T01:19:39.361881+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 1020,
+      "quantized_image_n_colors": 33
+    }
+  },
+  "H-B-shield": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen held shield on body B south (reference art)",
+    "before": {
+      "usd": 10.1001741312112,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:19:50.584Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1776 b64 chars]",
+        "format": "png"
+      },
+      "description": "The character holds a round wooden shield with an iron rim in the left hand (on the viewer's right), at the side. Add only that item. The bright green body stays unchanged; change nothing else.",
+      "width": 80,
+      "height": 80,
+      "seed": 5,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.1001741312112,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0,
+    "usage": {
+      "seconds": 9.4238862991333
+    },
+    "sizes": ["80x80", "80x80"],
+    "response": {
+      "seed": 5,
+      "type": "message_done",
+      "usage": {
+        "seconds": 9.4238862991333
+      },
+      "progress": 0.12916666666666665,
+      "billing_usage": {
+        "usd": 0.0060470984776814785,
+        "type": "usd"
+      },
+      "generation_id": "a651fdbe-d4c1-476f-9383-173d049ba7d6",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 80,
+        "base64": "[png 3908 b64 chars]",
+        "height": 80
+      },
+      "generation_started_at": "2026-12-08T01:19:56.767552+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 1164,
+      "quantized_image_n_colors": 45
+    }
+  },
+  "H-B-bow": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen held bow on body B south (reference art)",
+    "before": {
+      "usd": 10.0941270327335,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:20:03.319Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1776 b64 chars]",
+        "format": "png"
+      },
+      "description": "The character holds a curved wooden bow in the left hand (on the viewer's right), at the side. Add only that item. The bright green body stays unchanged; change nothing else.",
+      "width": 80,
+      "height": 80,
+      "seed": 5,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.0864144479466,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0077,
+    "usage": {
+      "seconds": 24.413263082504272
+    },
+    "sizes": ["80x80", "80x80"],
+    "response": {
+      "seed": 5,
+      "type": "message_done",
+      "usage": {
+        "seconds": 24.413263082504272
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.00771258478694492,
+        "type": "usd"
+      },
+      "generation_id": "7aed929d-11b7-469f-8723-c39ca36a2cdd",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 80,
+        "base64": "[png 4152 b64 chars]",
+        "height": 80
+      },
+      "generation_started_at": "2026-12-08T01:20:20.48797+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 942,
+      "quantized_image_n_colors": 55
+    }
+  },
+  "H-B-dagger": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen held dagger on body B south (reference art)",
+    "before": {
+      "usd": 10.0864144479466,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:20:33.535Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 1776 b64 chars]",
+        "format": "png"
+      },
+      "description": "The character holds a short steel dagger in the right hand (on the viewer's left), pointing down. Add only that item. The bright green body stays unchanged; change nothing else.",
+      "width": 80,
+      "height": 80,
+      "seed": 5,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.0767032685577,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0097,
+    "usage": {
+      "seconds": 42.400614500045776
+    },
+    "sizes": ["80x80", "80x80"],
+    "response": {
+      "seed": 5,
+      "type": "message_done",
+      "usage": {
+        "seconds": 42.400614500045776
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.009711179388893976,
+        "type": "usd"
+      },
+      "generation_id": "45dd7101-278f-472b-8652-82b6ecdf04ec",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 80,
+        "base64": "[png 3864 b64 chars]",
+        "height": 80
+      },
+      "generation_started_at": "2026-12-08T01:21:08.780081+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 881,
+      "quantized_image_n_colors": 49
+    }
+  },
+  "H-N-sword": {
+    "status": "completed",
+    "endpoint": "/edit-image-pixen",
+    "quote": 1,
+    "note": "Pixen held sword on body N south (reference art)",
+    "before": {
+      "usd": 10.0767032685577,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:21:26.612Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 4752 b64 chars]",
+        "format": "png"
+      },
+      "description": "The character holds a straight steel sword in the right hand (on the viewer's left), pointing down at the side. Add only that item. The bright green body stays unchanged; change nothing else.",
+      "width": 160,
+      "height": 160,
+      "seed": 5,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.0767032685577,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0,
+    "usage": {
+      "seconds": 19.719218015670776
+    },
+    "sizes": ["160x160", "160x160"],
+    "response": {
+      "seed": 5,
+      "type": "message_done",
+      "usage": {
+        "seconds": 19.719218015670776
+      },
+      "progress": 0.6833333333333333,
+      "billing_usage": {
+        "usd": 0.00719102422396342,
+        "type": "usd"
+      },
+      "generation_id": "244ccd33-ee6b-47f2-a7d7-4ff72a3b61f8",
+      "queue_position": 0,
+      "billing_charged": true,
+      "generation_mode": "edit_image_pixen",
+      "quantized_image": {
+        "type": "base64",
+        "width": 160,
+        "base64": "[png 11260 b64 chars]",
+        "height": 160
+      },
+      "generation_started_at": "2026-12-08T01:21:35.548708+00:00",
+      "estimated_wait_seconds": 0,
+      "original_image_n_colors": 2767,
+      "quantized_image_n_colors": 61
+    }
+  },
+  "FBs-sword": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 9,
+    "note": "Pro Flash sidecar, body B, sword, 5 facings packed, seed 7",
+    "before": {
+      "usd": 10.0695122443337,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:22:09.188Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 6620 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 10.028999536751,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0405,
+    "usage": {
+      "type": "usd",
+      "usd": 0.04051270758268568
+    },
+    "sizes": ["240x80", "240x80", "240x80"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 240,
+      "action": "Removing background",
+      "height": 80,
+      "prompt": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "a44130b9-9617-5190-9b46-0ad795cbe662",
+      "image_id": "a44130b9-9617-5190-9b46-0ad795cbe662",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/a44130b9-9617-5190-9b46-0ad795cbe662/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T012239Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=0d1f8a93fe33ffa86af915740f4410ec44ae59ce7dd6f768465962625ec3d323",
+      "billing_usage": {
+        "usd": 0.04051270758268568,
+        "type": "usd"
+      },
+      "generation_id": "b0cb7aa8-33c3-4ec8-a9fa-8ab5ef531904",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 240,
+          "base64": "[png 20076 b64 chars]",
+          "height": 80
+        }
+      ],
+      "source_image_id": "a44130b9-9617-5190-9b46-0ad795cbe662",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:22:09.979337+00:00"
+    }
+  },
+  "FBs-greatsword": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 9,
+    "note": "Pro Flash sidecar, body B, greatsword, 5 facings packed, seed 7",
+    "before": {
+      "usd": 10.028999536751,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:22:45.886Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 6692 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a two-handed greatsword. Draw that exact two-handed greatsword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up above the right shoulder, the long blade reaching down past the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same two-handed greatsword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 9.98817250548131,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0408,
+    "usage": {
+      "type": "usd",
+      "usd": 0.04082703126970926
+    },
+    "sizes": ["244x80", "244x80", "244x80"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 244,
+      "action": "Removing background",
+      "height": 80,
+      "prompt": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a two-handed greatsword. Draw that exact two-handed greatsword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up above the right shoulder, the long blade reaching down past the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same two-handed greatsword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "cf8c7bb5-70b6-509d-839c-233b02a637db",
+      "image_id": "cf8c7bb5-70b6-509d-839c-233b02a637db",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/cf8c7bb5-70b6-509d-839c-233b02a637db/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T012322Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=2e6674fe17477404b69ab8b3349858219250746fee555d8b7f25ca8c2939426b",
+      "billing_usage": {
+        "usd": 0.04082703126970926,
+        "type": "usd"
+      },
+      "generation_id": "3ecfcee0-2930-456b-8caf-300b46b7ed59",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 244,
+          "base64": "[png 21512 b64 chars]",
+          "height": 80
+        }
+      ],
+      "source_image_id": "cf8c7bb5-70b6-509d-839c-233b02a637db",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:22:46.627044+00:00"
+    }
+  },
+  "FBs-shield": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 9,
+    "note": "Pro Flash sidecar, body B, shield, 5 facings packed, seed 7",
+    "before": {
+      "usd": 9.98817250548131,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:23:27.877Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 7236 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a round shield. Draw that exact round shield on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it strapped flat on the back between the shoulders, its face turned outward. Front view: it is behind the body; only its rim peeks out around the shoulders and sides. Three-quarter front view: it is behind the body; only the rim peeks out at the back edge. Side view facing right: seen almost edge-on, a narrow curved shape against the back. Three-quarter back view: the shield covers most of the back, slightly turned. Back view: the whole round shield face covers the middle of the back. It is the same round shield in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 9.94796979667368,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0402,
+    "usage": {
+      "type": "usd",
+      "usd": 0.04020270880762736
+    },
+    "sizes": ["252x80", "252x80", "252x80"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 252,
+      "action": "Removing background",
+      "height": 80,
+      "prompt": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a round shield. Draw that exact round shield on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it strapped flat on the back between the shoulders, its face turned outward. Front view: it is behind the body; only its rim peeks out around the shoulders and sides. Three-quarter front view: it is behind the body; only the rim peeks out at the back edge. Side view facing right: seen almost edge-on, a narrow curved shape against the back. Three-quarter back view: the shield covers most of the back, slightly turned. Back view: the whole round shield face covers the middle of the back. It is the same round shield in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "9a2d2a10-6c30-5ab3-bcc2-34599803c398",
+      "image_id": "9a2d2a10-6c30-5ab3-bcc2-34599803c398",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/9a2d2a10-6c30-5ab3-bcc2-34599803c398/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T012401Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=08ba64ac09cc784e08445c600fb5f594d0a491165396900d93a042eed4eb9786",
+      "billing_usage": {
+        "usd": 0.04020270880762736,
+        "type": "usd"
+      },
+      "generation_id": "9ae6168a-6874-4456-94c7-483e419749a7",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 252,
+          "base64": "[png 21496 b64 chars]",
+          "height": 80
+        }
+      ],
+      "source_image_id": "9a2d2a10-6c30-5ab3-bcc2-34599803c398",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:23:28.620266+00:00"
+    }
+  },
+  "FBs-bow": {
+    "status": "failed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 9,
+    "note": "Pro Flash sidecar, body B, bow, 5 facings packed, seed 7",
+    "before": {
+      "usd": 9.94796979667368,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:24:04.349Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 6756 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a bow. Draw that exact bow on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it slung diagonally across the back, string against the back: upper limb behind the right shoulder, lower limb at the left hip. Front view: it is behind the body, so only the upper limb tip peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the upper limb tip peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same bow in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 9.94796979667368,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0,
+    "usage": {
+      "type": "usd",
+      "usd": 0
+    },
+    "sizes": [],
+    "response": {
+      "code": 5000,
+      "type": "message_progress",
+      "error": "Generation blocked by content policy. The image model's safety filter refused this and gives no reason; it also misfires on harmless requests. Rewording usually clears it — prompts mentioning the body or skin are blocked most often — or try a different input image.",
+      "model": "edit_image_pro_flash",
+      "width": 244,
+      "action": "Generating image",
+      "height": 80,
+      "prompt": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a bow. Draw that exact bow on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it slung diagonally across the back, string against the back: upper limb behind the right shoulder, lower limb at the left hip. Front view: it is behind the body, so only the upper limb tip peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the upper limb tip peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same bow in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "failed",
+      "image_id": "397c82c8-407f-5945-b8a5-058ed097a2b7",
+      "job_kind": "creator-image",
+      "progress": 0.05,
+      "limit_type": null,
+      "generation_started_at": "2026-12-08T01:24:05.116216+00:00"
+    }
+  },
+  "FBs-dagger": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 9,
+    "note": "Pro Flash sidecar, body B, dagger, 5 facings packed, seed 7",
+    "before": {
+      "usd": 9.94796979667368,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:24:11.164Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 6648 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a dagger. Draw that exact dagger on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it in a sheath on the right hip, hilt up. Front view: on the right hip, the viewer's left. Three-quarter front view: on the near hip, the viewer's left. Side view facing right: on the near hip, hilt up. Three-quarter back view: on the right hip, the viewer's right. Back view: on the right hip, the viewer's right. It is the same dagger in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 9.90805746795613,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0399,
+    "usage": {
+      "type": "usd",
+      "usd": 0.039912328717549635
+    },
+    "sizes": ["256x80", "256x80", "256x80"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 256,
+      "action": "Removing background",
+      "height": 80,
+      "prompt": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a dagger. Draw that exact dagger on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it in a sheath on the right hip, hilt up. Front view: on the right hip, the viewer's left. Three-quarter front view: on the near hip, the viewer's left. Side view facing right: on the near hip, hilt up. Three-quarter back view: on the right hip, the viewer's right. Back view: on the right hip, the viewer's right. It is the same dagger in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "405b7512-97ce-5363-9fc6-ce223a16f091",
+      "image_id": "405b7512-97ce-5363-9fc6-ce223a16f091",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/405b7512-97ce-5363-9fc6-ce223a16f091/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T012446Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=329530d6775939864e00e5a16bf682a40700da6aa838d1912a2b001a5ad52a98",
+      "billing_usage": {
+        "usd": 0.039912328717549635,
+        "type": "usd"
+      },
+      "generation_id": "fa1acf9d-dbde-4a25-9c1e-559cd673f447",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 256,
+          "base64": "[png 18412 b64 chars]",
+          "height": 80
+        }
+      ],
+      "source_image_id": "405b7512-97ce-5363-9fc6-ce223a16f091",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:24:11.937729+00:00"
+    }
+  },
+  "FNs-sword": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 9,
+    "note": "Pro Flash sidecar, body N, sword, 3 facings packed, seed 7",
+    "before": {
+      "usd": 9.90805746795613,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:24:49.614Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 13048 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first three panels show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 9.86753810915418,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0405,
+    "usage": {
+      "type": "usd",
+      "usd": 0.0405193588019477
+    },
+    "sizes": ["252x160", "252x160", "252x160"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 252,
+      "action": "Removing background",
+      "height": 160,
+      "prompt": "The first three panels show the same pixel-art character facing the viewer, in side view facing right, and seen from behind. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "26177533-c5b5-50ad-b00e-0bcd7999de4b",
+      "image_id": "26177533-c5b5-50ad-b00e-0bcd7999de4b",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/26177533-c5b5-50ad-b00e-0bcd7999de4b/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T012527Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=3c280963c8c4c2c0dfa70f5a7116d709e479a52c9bb397b1de81576ebc5462b7",
+      "billing_usage": {
+        "usd": 0.0405193588019477,
+        "type": "usd"
+      },
+      "generation_id": "2d55cd12-35f6-471e-9ef5-50e5b58cc12f",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 252,
+          "base64": "[png 37524 b64 chars]",
+          "height": 160
+        }
+      ],
+      "source_image_id": "26177533-c5b5-50ad-b00e-0bcd7999de4b",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:24:50.376538+00:00"
+    }
+  },
+  "FBc-sword": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 9,
+    "note": "Pro Flash sidecar, body B, sword, 5 facings packed, seed 7, cape on the input",
+    "before": {
+      "usd": 9.86753810915418,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:25:34.475Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 7360 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The character wears a cape; draw the item over the cape where both show. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 9.82746968368256,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0401,
+    "usage": {
+      "type": "usd",
+      "usd": 0.04006842547162373
+    },
+    "sizes": ["240x80", "240x80", "240x80"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 240,
+      "action": "Removing background",
+      "height": 80,
+      "prompt": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The character wears a cape; draw the item over the cape where both show. The last panel (far right) shows a sword. Draw that exact sword on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it on the back, strapped diagonally: hilt up behind the right shoulder, blade toward the left hip. Front view: it is behind the body, so only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the hilt and crossguard peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same sword in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "644d3b77-5e11-5c6d-9ee1-075464797715",
+      "image_id": "644d3b77-5e11-5c6d-9ee1-075464797715",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/644d3b77-5e11-5c6d-9ee1-075464797715/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T012603Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=32513f6f93d414f96a7903fd2bb5880a1a07e38bcc717279ac8b9328360e22b7",
+      "billing_usage": {
+        "usd": 0.04006842547162373,
+        "type": "usd"
+      },
+      "generation_id": "b55abdd5-797f-47e4-9138-b083faf784ac",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 240,
+          "base64": "[png 24712 b64 chars]",
+          "height": 80
+        }
+      ],
+      "source_image_id": "644d3b77-5e11-5c6d-9ee1-075464797715",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:25:35.249186+00:00"
+    }
+  },
+  "FBs-bow2": {
+    "status": "completed",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 9,
+    "note": "Pro Flash sidecar, body B, bow, 5 facings packed, seed 7",
+    "before": {
+      "usd": 9.74603952649796,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-08T01:26:25.628Z",
+    "params": {
+      "image": {
+        "type": "base64",
+        "base64": "[png 6756 b64 chars]",
+        "format": "png"
+      },
+      "method": "text",
+      "description": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a bow. Draw that exact bow on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it slung diagonally across the back: upper limb behind the right shoulder, lower limb at the left hip. Front view: it is behind the body, so only the upper limb tip peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the upper limb tip peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same bow in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 9.70558688311769,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdDelta": 0.0405,
+    "usage": {
+      "type": "usd",
+      "usd": 0.04045264338027106
+    },
+    "sizes": ["244x80", "244x80", "244x80"],
+    "response": {
+      "seed": 7,
+      "type": "message_done",
+      "model": "edit_image_pro_flash",
+      "width": 244,
+      "action": "Removing background",
+      "height": 80,
+      "prompt": "The first five panels show the same pixel-art character facing the viewer, three-quarter front facing right, side view facing right, three-quarter back facing right, and seen from behind. The last panel (far right) shows a bow. Draw that exact bow on the character in every character panel. Copy its shape, parts, colors and length exactly; do not design a different one. Put it slung diagonally across the back: upper limb behind the right shoulder, lower limb at the left hip. Front view: it is behind the body, so only the upper limb tip peeks out above the right shoulder, on the viewer's left. Three-quarter front view: it is behind the body; only the upper limb tip peeks out above the right shoulder, on the viewer's left. Side view facing right: the top end sticks up behind the neck and the rest runs down along the back. Three-quarter back view: it lies across the back, top end above the right shoulder on the viewer's right. Back view: all of it lies across the back, top end over the right shoulder on the viewer's right. It is the same bow in every view. Leave the last panel unchanged. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "status": "completed",
+      "asset_id": "ba331734-b848-52a8-a7e0-8f7f37153f5f",
+      "image_id": "ba331734-b848-52a8-a7e0-8f7f37153f5f",
+      "job_kind": "creator-image",
+      "progress": 1,
+      "image_url": "https://s3.eu-central-003.backblazeb2.com/pixellab-generations/production/creator/e8415aa6-7677-47ee-8778-071350f54d78/ba331734-b848-52a8-a7e0-8f7f37153f5f/image.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0037e6521c1d7c20000000001%2F20261208%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261208T012657Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=501fe1e403f7febf0dcb68c9f9dd81b6dc1bd01870c40f7818d8efbc563be55c",
+      "billing_usage": {
+        "usd": 0.04045264338027106,
+        "type": "usd"
+      },
+      "generation_id": "f94812db-6ec4-48d2-a6d6-8c113516e75b",
+      "billing_charged": true,
+      "original_images": [
+        {
+          "type": "base64",
+          "width": 244,
+          "base64": "[png 19188 b64 chars]",
+          "height": 80
+        }
+      ],
+      "source_image_id": "ba331734-b848-52a8-a7e0-8f7f37153f5f",
+      "creator_image_saved": true,
+      "generation_started_at": "2026-12-08T01:26:26.374778+00:00"
+    }
+  }
+}

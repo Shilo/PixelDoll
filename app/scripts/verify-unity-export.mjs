@@ -205,6 +205,17 @@ async function fixtureArchive() {
 		if (slot === 'weapon_extra') item.hides = ['off_hand'];
 		manifest.items.push(item);
 	}
+	// The two-handed weapon's stowed look, the variant compose/stow.ts ships; NativePlayback stows it.
+	const weaponLook = structuredClone(manifest.items.find(({ id }) => id === 'weapon_extra'));
+	delete weaponLook.hides;
+	Object.assign(weaponLook, {
+		id: 'weapon_extra@stowed',
+		name: 'weapon_extra stowed',
+		variantOf: 'weapon_extra',
+		stowed: true
+	});
+	weaponLook.layers[0].role = 'stow_back';
+	manifest.items.push(weaponLook);
 	const unsupported = structuredClone(manifest.items.find(({ id }) => id === 'hat_small'));
 	unsupported.id = 'walk_only_hat';
 	unsupported.name = 'Walk-only hat';

@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
 import { bakedFrame, cellImg, composeCell } from '../../src/lib/compose/compose.ts';
+import { flipH, sheetFacing } from '../../src/lib/runtime/paperdoll.js';
 import { recolor } from '../../src/lib/dress/dress.ts';
 import { exportFiles, exportZip } from '../../src/lib/export/export.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
+import { projectExportIdentity } from '../../src/lib/export/identity.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
@@ -159,21 +161,29 @@ async function fixture(): Promise<Project> {
 test('public export materializes procedural defaults, linked defaults and every preset without changing the source', async () => {
 	const p = await fixture(),
 		before = structuredClone(p.manifest);
-	const { manifest: m } = exportManifest(p, opts());
+	const { manifest: m } = exportManifest(projectExportIdentity(p), opts());
 	for (const mat of m.materials) {
 		expect(mat.variants.azure).toHaveLength(1);
 		expect(mat.variants['tint:#ff0000']).toHaveLength(1);
 	}
-	expect(m.items[1].layers[0].sourceSheets?.walk).toBe(
-		'sources/layers/main_hand/sword/main/walk.png'
-	);
+	expect(m.items[1].layers[0].sourceSheets?.walk).toBe('layers/sword/walk.source.png');
 	expect(p.manifest).toEqual(before);
 	const result = await exportFiles(p, opts());
 	expect(result.errors).toEqual([]);
 	const files = new Map(result.entries.map((e) => [e.name, e.data]));
+	for (const item of m.items)
+		for (const layer of item.layers)
+			for (const clip of m.rig.animations) {
+				expect(layer.sheets?.[clip.id]).toBe(`layers/${item.id}/${clip.id}.png`);
+				expect(layer.sourceSheets?.[clip.id]).toBe(`layers/${item.id}/${clip.id}.source.png`);
+				expect(files.has(layer.sheets![clip.id])).toBe(true);
+				expect(files.has(layer.sourceSheets![clip.id])).toBe(true);
+			}
 	for (const item of m.items) {
 		const l = item.layers[0],
-			src = p.manifest.items.find((it) => it.id === item.id)!.layers[0];
+			src = p.manifest.items.find(
+				(it) => it.id === (item.id === m.rig.baseItem ? p.manifest.rig.baseItem : item.id)
+			)!.layers[0];
 		const canonical = await decodePngBytes(files.get(l.sheets!.walk)!);
 		const source = await decodePngBytes(files.get(l.sourceSheets!.walk)!);
 		const w = l.cell!.w,
@@ -189,43 +199,70 @@ test('public export materializes procedural defaults, linked defaults and every 
 
 test('encoded strips and oversized baked sheets match the compositor, including mirrored rows and preset palettes', async () => {
 	const p = await fixture(),
-		result = await exportFiles(p, opts());
+		result = await exportFiles(p, { ...opts(), directionStrips: true });
 	expect(result.errors).toEqual([]);
 	const files = new Map(result.entries.map((e) => [e.name, e.data]));
 	const m = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
 	expect(m.export?.bakedCell).toEqual({ w: 96, h: 96 });
 	expect(m.export?.bakedPivot).toEqual({ x: 48, y: 76 });
-	for (const pr of m.presets)
+	for (const pr of p.manifest.presets)
 		for (const a of m.rig.animations) {
-			const baked = await decodePngBytes(files.get(`baked/${pr.id}/${a.id}.png`)!);
-			for (const [row, d] of m.rig.directions.entries())
+			const baked = await decodePngBytes(files.get(`outfits/${pr.id}/${a.id}.png`)!);
+			for (const d of m.rig.directions)
 				for (let c = 0; c < a.cells; c++) {
+					// A compact export draws a mirrored view from its source's row, flipped.
+					const { row, flipX } = sheetFacing(m, d.id);
+					const cell = crop(baked, c * 96, row * 96, 96, 96);
 					expectPixels(
-						crop(baked, c * 96, row * 96, 96, 96),
+						flipX ? flipH(cell) : cell,
 						composeCell(recolor(p, pr.variants), pr.items, a.id, d.id, c, bakedFrame(m)),
 						`${pr.id}/${a.id}/${d.id}/${c}`
 					);
 				}
 		}
 	const strips = [...files.keys()].filter(
-		(path) => path.startsWith('generic/') && path.endsWith('.png')
+		(path) => path.startsWith('strips/') && path.endsWith('.png')
 	);
-	expect(strips).toContain('generic/sword_main/walk_west_strip2.png');
-	expect(strips).not.toContain('generic/sword_main/strike_south_strip2.png');
-	expect(strips).not.toContain('generic/base_main/strike_east_strip2.png');
-	const west = await decodePngBytes(files.get('generic/sword_main/walk_west_strip2.png')!);
+	expect(strips).toEqual(
+		expect.arrayContaining([
+			expect.stringMatching(/^strips\/sword\/export_contract_sword_walk_west_ed26_strip2\.png$/)
+		])
+	);
+	expect(strips).not.toEqual(
+		expect.arrayContaining([
+			expect.stringMatching(/^strips\/sword\/export_contract_sword_strike_south_ed26_strip2\.png$/)
+		])
+	);
+	expect(strips).not.toEqual(
+		expect.arrayContaining([
+			expect.stringMatching(/^strips\/base\/export_contract_base_strike_east_ed26_strip2\.png$/)
+		])
+	);
+	const west = await decodePngBytes(
+		files.get(
+			strips.find((path) =>
+				/^strips\/sword\/export_contract_sword_walk_west_ed26_strip2\.png$/.test(path)
+			)!
+		)!
+	);
 	const expected = cellImg(recolor(p, {}), p.manifest.items[1].layers[0], 'walk', 'west', 0)!;
 	expectPixels(crop(west, 0, 0, 96, 96), expected);
 	expect(m.rig.animations[0].frames).toEqual(p.manifest.rig.animations[0].frames);
-	expect(new TextDecoder().decode(files.get('generic/README.txt'))).toContain(
-		'including repeated indices'
-	);
+	expect(new TextDecoder().decode(files.get('AGENTS.md'))).toContain('Keep repeated entries');
 });
 
-test('raw export round-trips through editable archives with exact outfit pixels', async () => {
-	const p = await fixture(),
-		result = await exportFiles(p, opts()),
-		restored = (await readCharacterZip(await zip(result.entries))).project;
+test('opt-in source in a PNG + JSON ZIP round-trips with exact outfit pixels', async () => {
+	const p = await fixture();
+	const result = await exportZip(p, { ...opts(), baked: false, includeEditable: true });
+	expect(result.errors).toEqual([]);
+	const sourcePaths = result.entries
+		.filter(({ name }) => name.startsWith('.pixeldoll/'))
+		.map(({ name }) => name);
+	expect(sourcePaths.sort()).toEqual([
+		...[...p.images.keys()].map((hash) => `.pixeldoll/cells/${hash.slice(7)}.png`).sort(),
+		'.pixeldoll/project.json'
+	]);
+	const restored = (await readCharacterZip(result.zip!)).project;
 	for (const pr of p.manifest.presets)
 		for (const dir of p.manifest.rig.directions)
 			for (let c = 0; c < 2; c++) {
@@ -270,10 +307,10 @@ test('stale exclusion preserves linked outfit palettes while removing dangling o
 	const files = new Map(result.entries.map((e) => [e.name, e.data]));
 	const m = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
 	expect(m.items.map((it) => it.id)).toEqual(['base', 'sword']);
-	expect(m.materials.map((mat) => mat.id)).toEqual(['skin', 'metal']);
+	expect(m.materials.map((mat) => mat.id)).toEqual(['base_1', 'sword_1']);
 	expect(m.materials[1].linkTo).toBeUndefined();
 	expect(m.materials[1].defaultVariant).toBe('azure');
-	expect(m.presets[1].variants.metal).toBe('tint:#ff0000');
+	expect(m.presets[1].variants.sword_1).toBe('tint:#ff0000');
 	expect(m.presets[0].items.main_hand).toBeNull();
 	for (const [i, pr] of m.presets.entries()) {
 		const expected = composeCell(
@@ -291,7 +328,7 @@ test('stale exclusion preserves linked outfit palettes while removing dangling o
 			bakedFrame(m)
 		);
 		expectPixels(
-			crop(await decodePngBytes(files.get(`baked/${pr.id}/walk.png`)!), 0, 0, 96, 96),
+			crop(await decodePngBytes(files.get(`outfits/${pr.id}/walk.png`)!), 0, 0, 96, 96),
 			expected,
 			pr.id
 		);
@@ -326,12 +363,14 @@ test('export refuses fractional indices, stale or invisible bodies, duplicate ou
 test('sparse moves remain exportable and empty moves produce an explicit playback warning', async () => {
 	const p = await fixture();
 	p.manifest.items[0].layers[0].cells!.strike = {};
-	const result = await exportFiles(p, opts());
+	const result = await exportFiles(p, { ...opts(), directionStrips: true });
 	expect(result.errors).toEqual([]);
 	expect(result.warnings).toContain('strike: No body frames to play.');
-	expect(result.entries.some((e) => e.name === 'generic/base_main/walk_south_strip2.png')).toBe(
-		true
-	);
+	expect(
+		result.entries.some((e) =>
+			/^strips\/base\/export_contract_base_walk_south_ed26_strip2\.png$/.test(e.name)
+		)
+	).toBe(true);
 });
 
 test('Aseprite native limits surface as actionable export errors with no partial archive', async () => {

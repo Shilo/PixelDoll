@@ -2,7 +2,7 @@
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { tick } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { balanceFacts } from './report.svelte.ts';
 	import { message } from '../lib/message.ts';
@@ -91,7 +91,7 @@
 			>
 		{/snippet}
 	</PixelLabUsage>
-	{#if app.balanceError}<p class="notice bad small" role="status">
+	{#if app.balanceError}<p class="bu-notice" data-size="compact" data-tone="danger" role="status">
 			{t('usage.loadFailed')}<ReportButton
 				message={message('usage.loadFailed')}
 				facts={balanceFacts()}

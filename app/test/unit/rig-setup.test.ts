@@ -1,9 +1,16 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
+import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
-import { attachImportedRig, rigReady, setupPlan } from '../../src/lib/rig/setup.ts';
+import {
+	attachImportedRig,
+	importedClipSource,
+	rigReady,
+	setupPlan
+} from '../../src/lib/rig/setup.ts';
 import {
 	LABELS,
 	ACTIONS,
@@ -20,6 +27,7 @@ import { paddedPoses, poseBatches, rawClip } from '../../src/lib/rig/clips.ts';
 import { itemRoute, padOf, planItem, posable } from '../../src/lib/items/items.ts';
 import { baseCell, defaultMethod } from '../../src/lib/items/run.ts';
 import { coverage } from '../../src/studio/itemRoute.ts';
+import { setupRecoveryChoices } from '../../src/studio/setup.ts';
 import { Queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 
 const pose = (dx = 0): Keypoint[] =>
@@ -62,6 +70,70 @@ async function source() {
 		)
 	).project;
 }
+
+test('standing recovery rejects alternatives that retain any of the failed images', async () => {
+	const project = await source();
+	const { animations } = project.manifest.rig;
+	const cells = project.manifest.items[0].layers[0].cells!;
+	const first = cells.default.south![0]!;
+	const variant = async (red: number) => {
+		const image = structuredClone(project.images.get(first)!);
+		const pixel = image.data.findIndex((value, i) => i % 4 === 3 && value === 255);
+		image.data[pixel - 3] = red;
+		const hash = await cellHash(image);
+		project.images.set(hash, image);
+		return hash;
+	};
+	const second = await variant(125),
+		clear = await variant(150);
+	cells.default.east = [second];
+	for (const [id, east] of [
+		['partial-fix', second],
+		['clear-pose', clear]
+	] as const) {
+		animations.push({ id, kind: 'state', cells: 1, loop: false, frames: [{ cell: 0, ms: 100 }] });
+		cells[id] = { south: [clear], east: [east], north: [clear], west: [clear] };
+	}
+	await expect(
+		setupRecoveryChoices(project, ['partial-fix', 'clear-pose'], [first, second])
+	).resolves.toEqual(['clear-pose']);
+	project.manifest.rig.rest = { east: { image: second, keypoints: [] } };
+	await expect(setupRecoveryChoices(project, ['clear-pose'], [second])).resolves.toEqual([]);
+});
+
+test('setting up an import keeps the exact generated move poses, skeletons, and anchors', async () => {
+	const project = await source();
+	const { m, images } = { m: project.manifest, images: project.images };
+	const walk = m.rig.animations.find(({ id }) => id === 'walk')!;
+	const hash = m.items[0].layers[0].cells!.walk.south![0]!;
+	const requested = Array.from({ length: walk.cells }, () => pose(2));
+	const generated = {
+		route: 'skeleton-v3',
+		reference: hash,
+		referenceKeypoints: pose(),
+		motion: 'authored:walk',
+		keypoints: requested,
+		measured: requested.map(() => pose()),
+		provenance: []
+	} as const;
+	walk.sources = { south: { ...generated, provenance: [] } };
+	const anchors: [number, number][] = Array.from({ length: walk.cells }, () => [9, 11]);
+	m.rig.anchors = { hand_r: { walk: { south: anchors } } };
+	const skeleton = fromApi(pose(3), m.rig.cell);
+	const plan = await setupPlan(project);
+	expect(images.has(hash)).toBe(true);
+	expect(plan.frames.has(hash)).toBe(false);
+	const measurements = new Map([...plan.frames.keys()].map((key) => [key, pose()]));
+	const attached = await attachImportedRig(project, plan, measurements, [], {
+		skeletons: { 'walk/south/0': skeleton }
+	});
+	expect(attached.manifest.rig.animations.find(({ id }) => id === 'walk')?.sources?.south).toEqual(
+		generated
+	);
+	expect(attached.manifest.rig.anchors?.hand_r?.walk?.south).toEqual(anchors);
+	expect(attached.skeletons['walk/south/0']).toEqual(skeleton);
+	expect(attached.manifest.items[0].layers[0].cells).toEqual(m.items[0].layers[0].cells);
+});
 
 test('standing items bought before setup reuse their dressed references only for the exact registered standing body', async () => {
 	const project = await source(),
@@ -155,6 +227,54 @@ test('setup attaches measured poses, anchors, independent QA and provenance with
 	expect(baseCell(ctx, 'walk/south/15')).toEqual(
 		project.images.get(await cellHash([...plan.frames.values()][0]))
 	);
+});
+
+test('draw-only setup checks a trusted grayscale standing alias once and fits its displayed frame', async () => {
+	const project = await source();
+	const { rig, items } = project.manifest;
+	const standing = rig.animations.find(({ id }) => id === 'default')!;
+	const original = items[0].layers[0].cells!.default.east![0]!;
+	const gray = structuredClone(project.images.get(original)!);
+	for (let i = 0; i < gray.data.length; i += 4)
+		if (gray.data[i + 3]) gray.data.set([125, 125, 125], i);
+	const rendered = await cellHash(gray);
+	project.images.set(rendered, gray);
+	rig.directions = [{ id: 'east' }];
+	rig.animations = [standing];
+	rig.rest = Object.fromEntries(DIRECTIONS.map((dir) => [dir, { image: original, keypoints: [] }]));
+	standing.sources = { east: importedClipSource(original, [], [], true) };
+	items[0].layers[0].cells = { default: { east: [rendered] } };
+
+	const plan = await setupPlan(project);
+	expect(plan.gens).toBe(0.35);
+	expect([...plan.frames.keys()]).toEqual([original]);
+	const result = await attachImportedRig(project, plan, new Map([[original, pose()]]), []);
+	expect(result.manifest.items[0].layers[0].cells).toEqual({ default: { east: [rendered] } });
+	expect(result.manifest.rig.rest?.east).toEqual({ image: original, keypoints: pose() });
+	expect(result.manifest.rig.animations[0].sources?.east).toMatchObject({
+		reference: original,
+		motion: 'imported-rest',
+		keypoints: [pose()]
+	});
+	expect(result.skeletons['default/east/0']).toEqual(fromApi(pose(), rig.cell));
+	expect(result.manifest.rig.anchors?.neck?.default?.east).toHaveLength(1);
+
+	// The same differently colored pixels without the standing binding still need their own check.
+	delete standing.sources;
+	const independent = await setupPlan(project);
+	expect(independent.gens).toBe(0.45);
+	expect([...independent.frames.keys()]).toEqual([original, rendered]);
+	const separate = await attachImportedRig(
+		project,
+		independent,
+		new Map([
+			[original, pose()],
+			[rendered, pose(2)]
+		]),
+		[]
+	);
+	expect(separate.manifest.rig.animations[0].sources?.east?.motion).toBe('estimated:frozen-import');
+	expect(separate.skeletons['default/east/0']).toEqual(fromApi(pose(2), rig.cell));
 });
 
 test('a move with an unmeasured frame is skipped and marked to make again; the rest of the rig is ready', async () => {
@@ -584,6 +704,16 @@ test('repair keeps saved reference pixels and declares them fixed for compatible
 	expect(repair.rest.south).toEqual(changed);
 });
 
+test('the bundled demo can register its mirrored west without buying a separate joint check', async () => {
+	const project = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
+	);
+	const plan = await setupPlan(project, 'walk');
+	expect(plan.registrationDirections).toBe(4);
+	expect(plan.rest.west).toEqual(flipH(plan.rest.east!));
+	expect(plan.frames.has(await cellHash(plan.rest.west!))).toBe(false);
+});
+
 test('rig repair can register a missing mirrored cardinal from measured standing artwork', async () => {
 	const project = await source(),
 		rig = project.manifest.rig,
@@ -601,7 +731,8 @@ test('rig repair can register a missing mirrored cardinal from measured standing
 	const repair = await setupPlan(project, 'default');
 	expect(repair.registrationDirections).toBe(4);
 	expect(repair.rest.west).toEqual(flipH(east));
-	expect(repair.frames.size).toBe(plan.frames.size + 1);
+	expect(repair.frames.size).toBe(plan.frames.size);
+	expect(repair.known?.get(hash)).toEqual(pose());
 	expect(repair.frames.has(await cellHash(repair.rest.west!))).toBe(false);
 });
 
@@ -621,7 +752,8 @@ test('rig repair keeps eight-view registration when measured mirrors fill the mi
 	expect(repair.registrationDirections).toBe(8);
 	for (const direction of ['west', 'north-west', 'south-west'] as const)
 		expect(repair.rest[direction]).toEqual(flipH(east));
-	expect(repair.frames.size).toBe(initial.frames.size);
+	expect(repair.frames.size).toBe(initial.frames.size - 1);
+	expect(repair.known?.get(hash)).toEqual(pose());
 });
 
 test('reload-safe setup never replaces a lost or failed paid request', async () => {
@@ -632,6 +764,12 @@ test('reload-safe setup never replaces a lost or failed paid request', async () 
 			records.set(id, structuredClone(r));
 		},
 		all: async () => [...records.values()].map((r) => structuredClone(r)),
+		claimEstimate: async (record: JobRec, choose: (records: JobRec[]) => JobRec | undefined) => {
+			const current = choose([...records.values()].map((value) => structuredClone(value)));
+			if (current) return current;
+			records.set(record.id, structuredClone(record));
+			return record;
+		},
 		api: async <T>() => {
 			sent++;
 			return {} as T;

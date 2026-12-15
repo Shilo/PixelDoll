@@ -3,7 +3,7 @@
 	// the open character (or the demo, when none is open) rides it exactly as on stage, following every mount setting.
 	// Clicking pauses and plays. Its loop and image caches live only while Settings shows this page.
 	import { onDestroy, tick, type Snippet } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import Armchair from '@lucide/svelte/icons/armchair';
 	import Crosshair from '@lucide/svelte/icons/crosshair';
 	import LocateFixed from '@lucide/svelte/icons/locate-fixed';
@@ -45,6 +45,7 @@
 	import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pause, Pencil, Play } from './icons.ts';
 	import {
 		DEMO,
+		activeStoredProject,
 		doc,
 		openingProjectId,
 		saveMountSeatOffsets,
@@ -54,7 +55,14 @@
 	} from './state.svelte.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 
-	let { visibility }: { visibility: Snippet } = $props();
+	let {
+		visibility,
+		poseControls
+	}: {
+		visibility: Snippet;
+		/** Gets the clip Automatic plays: the Riding order without the chosen pose. */
+		poseControls: Snippet<[string | null]>;
+	} = $props();
 	const TURN_MS = 1400;
 	const REPEAT_DELAY_MS = 350;
 	const REPEAT_EVERY_MS = 75;
@@ -79,7 +87,10 @@
 			? { id: doc.id, project: view.project, items: view.items }
 			: demo && { id: DEMO, ...demo }
 	);
-	const availability = $derived(rider && buildPresentation(rider.project));
+	const availability = $derived(
+		rider &&
+			buildPresentation(rider.project, { bodyFitting: activeStoredProject(rider.id)?.bodyFitting })
+	);
 	const facings = $derived(availability?.directions.length ? availability.directions : DIRECTIONS);
 	const facing = $derived(facings.includes(chosenFacing) ? chosenFacing : facings[0]);
 	const grounding = $derived(rider ? previewBounds(rider.project) : null);
@@ -100,6 +111,20 @@
 					clips: currentLiveClips(rider.id, rider.project.manifest.rig.animations)
 				})
 			: null
+	);
+	// What Automatic plays, so the Riding pose menu can name it even while another pose is chosen.
+	const automaticClip = $derived(
+		!pose
+			? (presentation?.clip ?? null)
+			: rider && availability && (riding || editable)
+				? resolveLive(availability, {
+						velocity: { x: 0, y: 0 },
+						riding: true,
+						items: rider.items,
+						defaultDirection: facing,
+						clips: currentLiveClips(rider.id, rider.project.manifest.rig.animations)
+					}).clip
+				: null
 	);
 	const placement = $derived(
 		rider && presentation ? mountPlacement(rider.project, facing, presentation, grounding) : null
@@ -544,7 +569,9 @@
 				{/each}
 			</div>
 		</div>
-		{#if failure}<p class="notice bad small" role="alert">{displayNestedMessage(failure)}</p>{/if}
+		{#if failure}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+				{displayNestedMessage(failure)}
+			</p>{/if}
 		<div class="seat-footer">
 			<p class="seat-help">
 				<span>{t('settings.seatMarkerHelp')}</span><br />
@@ -571,6 +598,8 @@
 		</div>
 	</div>
 {/if}
+
+{@render poseControls(automaticClip)}
 
 <style>
 	.mount-preview {

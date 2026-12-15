@@ -1,0 +1,175 @@
+{
+	"total": 40,
+	"groups": [
+		{
+			"kind": "new",
+			"items": [
+				{
+					"sha": "545ea8d0954bd69326e311ecf10757e3a3a9b70b",
+					"text": "Studio: Prepare imported characters for the shared rig pipeline"
+				},
+				{
+					"sha": "0a0e5a3f6158f753d1198f25bacc12d76763fa77",
+					"text": "Studio: Import and delete local characters"
+				},
+				{
+					"sha": "f30fa61bce6afd7c5cb9140bb65285e6f82bf703",
+					"text": "Agent-only dev key mode, CI with Pages deploy and dist guard, MIT license"
+				},
+				{
+					"sha": "f8da212fdbc3868ba41352d5f22ab7404b7f7529",
+					"text": "Export: Add layered .aseprite export; rename credits to CREDITS.txt"
+				},
+				{
+					"sha": "92f2a3f9349dbb1d64287e0406800c4cd28a9cbb",
+					"text": "Items: Add 96px held-item route, item cleanup, authored idle; WIP UX fixes"
+				},
+				{
+					"sha": "5f1f26ccc4812649bb786fd5848f45edca34afb3",
+					"text": "App: Rig v1.3 skeleton-v3 clips, add-a-move, cross-tab queue lock, oversize layers"
+				},
+				{
+					"sha": "f4e3d1ef85c975b71081e9a95518f4d4eb902fb3",
+					"text": "App: Add M3 item lab and M4 dress-up, WIP Studio shell"
+				},
+				{
+					"sha": "520465d22aa853afdcde9493d844a01676e9179e",
+					"text": "App: Add M2 rig freeze and M5 export with Godot/Phaser verification"
+				},
+				{
+					"sha": "bcdc510956f136c7d1e2b4ae6597fd5d98d9b82c",
+					"text": "App: Add PixelLab client, persistent job queue, IndexedDB store and M1 key/queue mockup"
+				}
+			]
+		},
+		{
+			"kind": "fixed",
+			"items": [
+				{
+					"sha": "c444b520e04e914b65fcb33485c3b3ea31e69e5c",
+					"text": "Studio: Keep direction grids clear of warnings"
+				},
+				{
+					"sha": "b1031d815d35b9b8e786c0b08c00ec862b01ca8a",
+					"text": "Studio: Arrange direction previews in fixed grids"
+				},
+				{
+					"sha": "614572a84f5c89989c299732b266188e6ceda82c",
+					"text": "Items: Refresh QA summaries when moves change"
+				},
+				{
+					"sha": "a32f00c1ddfaa02b69991923d86927946ab2dbe0",
+					"text": "Studio: Hide unavailable developer pages in production"
+				},
+				{
+					"sha": "af979edb5af02ba7206b2b5870e4d6e770d42b5c",
+					"text": "Studio: Fit preview controls to the desktop stage"
+				},
+				{
+					"sha": "b0add44d4d5cd46b77e1a8955770215033992c3d",
+					"text": "Studio: Preserve move draft through connection"
+				},
+				{
+					"sha": "ae930f223610eadfa1db5134d2a9714ae65e2514",
+					"text": "Studio: Cancel character imports and clarify ZIP layouts"
+				},
+				{
+					"sha": "84d55de5200f3ec22735e91cee71d0ebe0542b47",
+					"text": "Studio: Preserve pose setup draft through connection"
+				},
+				{
+					"sha": "780e3345850e12b60166c5307d975cd16c5bffef",
+					"text": "Auth: Use only the shared saved API key"
+				},
+				{
+					"sha": "d4d87fcc73f3ca824962fc2fc53a56217a021a96",
+					"text": "Items: Review covered helmets and preserve move provenance"
+				},
+				{
+					"sha": "3aa9534cb98cbcead24aafcbedca468dcd0b0ef9",
+					"text": "Studio: Persist equipment worn after acceptance"
+				},
+				{
+					"sha": "015841bdd26133b3c6f331fc6815b6d0251f923a",
+					"text": "Items: Review body-occluded shield changes without retries"
+				},
+				{
+					"sha": "65327d5852d7c5353ab13246925ed8b0156c8fda",
+					"text": "Studio: Clarify equipment is fitted per character"
+				},
+				{
+					"sha": "d779c1613a50d73691d894ea2029509d1867ae98",
+					"text": "Items: Preserve valid tiny held-item motion"
+				},
+				{
+					"sha": "05b63478779affebb7f62b35dee41ca7348e234c",
+					"text": "Studio: Stabilize and contain animated Inspector previews"
+				},
+				{
+					"sha": "454696cc651494262b942115fbec69093fc52c9f",
+					"text": "Import: Restore legacy and wrapped character archives"
+				},
+				{
+					"sha": "803f4ec07326c9bf588869a7965acb9943c9d08c",
+					"text": "Studio: Open demo explicitly from welcome"
+				},
+				{
+					"sha": "b8e1c9f9d77c93b1d22e699a0992d463b0670829",
+					"text": "Studio: Keep preview usable on narrow desktops"
+				},
+				{
+					"sha": "488be81289c8ba4fddd55a49cf6f8f2961f2668e",
+					"text": "Studio: Preserve connection drafts and cancel pending actions"
+				},
+				{
+					"sha": "d915a5f9f68711b3254422f862f300f45c3f6f34",
+					"text": "Studio: Stabilize responsive panel layouts"
+				},
+				{
+					"sha": "4bcb1a0e93d46cff7a94ac8158bd41168078ca89",
+					"text": "Auth: Standardize shared PixelLab API key names"
+				},
+				{
+					"sha": "0b5815dffc7da122cbd7d540d708ce6cbc297cb9",
+					"text": "Items: Validate round shields without false rotation failures"
+				},
+				{
+					"sha": "351c353bd6ea6e36a3fdd64a872bd752c79195ac",
+					"text": "Security: Harden agent dev token endpoint and guard builds locally"
+				},
+				{
+					"sha": "6d30ec10cca25b50f1fb4ff6c2e6c3414f9cbad9",
+					"text": "Items: Chunk held-item dress calls under the frame cap for 8-direction rigs"
+				},
+				{
+					"sha": "a5da0d26a9d2724358dd779d73841e16809799d1",
+					"text": "Items: Per-clip inpaint-v3 grid fallback, tuck hair under helmets, boots"
+				},
+				{
+					"sha": "a75826987b290c05de9ea9ab82ca8e0d8c9272d8",
+					"text": "Items: Coverage-test fixes for hair, cape, chest and trousers"
+				},
+				{
+					"sha": "5b0a7c0b97f4fda24df25ae38709c4b19fa9fa91",
+					"text": "Resolve R6 robustness and security findings"
+				},
+				{
+					"sha": "0fc1e728a3a31e3ec5a616d190b0f1a2221cef16",
+					"text": "Queue: Drive queue and follower ticks from a worker timer"
+				},
+				{
+					"sha": "e2a20089735b265107d8185c05a98958b5043a26",
+					"text": "Studio: Final regression fixes, hide dev rigs, keyboard navigation"
+				},
+				{
+					"sha": "bac536b28dabd219c9559b978f53315cdb5265e3",
+					"text": "Studio: Resolve T1 P1/P2 UX issues"
+				},
+				{
+					"sha": "f524ce76718f0cb4614716a83ed88b357f4f4c95",
+					"text": "Studio: Keep replacement sheet open when the previous sheet unmounts"
+				}
+			]
+		}
+	]
+}

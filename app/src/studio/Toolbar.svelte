@@ -1,11 +1,13 @@
 <script lang="ts">
 	import SurfaceChevron from './SurfaceChevron.svelte';
+	import PixelDollLogo from './PixelDollLogo.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
 	import { tick } from 'svelte';
+	import { contextMenu } from '../lib/input/contextMenu.ts';
 	import { experience, characters, type WorldMode } from './experience/state.svelte.ts';
 	import type { PanelSide } from './experience/panelSettings.svelte.ts';
 	import CharacterThumb from './experience/CharacterThumb.svelte';
@@ -21,6 +23,7 @@
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { characterFacts } from './model.ts';
+	import { openSettings } from './settingsNavigation.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -28,7 +31,6 @@
 		openProject,
 		undo,
 		redo,
-		randomize,
 		refreshProjects,
 		characterName,
 		isDemo
@@ -45,7 +47,6 @@
 		Activity,
 		PersonStanding,
 		Copy,
-		Dices,
 		Eye,
 		Layers2,
 		Mountain,
@@ -61,13 +62,16 @@
 		panelOpen,
 		panelSide,
 		onpanel,
-		onmode
+		onmode,
+		oncharacteractions
 	}: {
+		/** Saved work is still opening: actions that need it wait. */
 		preparing: boolean;
 		panelOpen: boolean;
 		panelSide: PanelSide | 'bottom';
 		onpanel: () => void;
 		onmode: (mode: WorldMode, pointer: string) => void;
+		oncharacteractions: (source: HTMLElement) => void;
 	} = $props();
 	// The icon shows what a press does: open toward the dock edge, or close into it.
 	const PANEL_ICONS = {
@@ -91,7 +95,6 @@
 	const facts = $derived(m && characterFacts(m));
 	const name = $derived(characterName());
 	const prompt = $derived(m?.items.find((it) => it.id === m.rig.baseItem)?.prompt ?? '');
-	const characterCount = $derived(store.projects.filter((p) => !p.dev).length);
 	const VIEWS = [
 		['preview', 'toolbar.viewPreview', Eye],
 		['topdown', 'toolbar.viewTopDown', Layers2],
@@ -180,53 +183,30 @@
 	/** Prefer centering the view switch over the character (the stage's middle), not the window; stay clear of the
 	 *  name and the actions, and fall back to the bar's center when there is no room. Floating rows (phones,
 	 *  sheets) are positioned by CSS and are left alone. */
-	function centerOnStage(node: HTMLElement) {
-		// The stage changes as the panel opens and once it has finished closing.
-		void panelOpen;
-		void experience.panelClosing;
-		void panelSide;
-		// Reposition after translated labels change, before a stale offset can cover adjacent actions.
-		void t('toolbar.viewSide');
-		const header = node.parentElement!;
-		const update = () => {
-			node.style.removeProperty('--view-shift');
-			if (getComputedStyle(node).position === 'absolute') return;
-			const css = getComputedStyle(node),
-				stageCenter =
-					(parseFloat(css.getPropertyValue('--stage-left')) +
-						innerWidth -
-						parseFloat(css.getPropertyValue('--stage-right'))) /
-					2;
-			// The side columns stretch to fill the grid, so measure the controls inside them, not the columns.
-			const visible = (selector: string) =>
-				[...(header.querySelector(selector)?.children ?? [])]
-					.map((el) => el.getBoundingClientRect())
-					.filter((r) => r.width > 0);
-			const box = node.getBoundingClientRect(),
-				start = visible('.header-start'),
-				end = visible('.header-actions');
-			if (!Number.isFinite(stageCenter) || !start.length || !end.length) return;
-			const gap = 12,
-				min = Math.max(...start.map((r) => r.right)) + gap - box.left,
-				max = Math.min(...end.map((r) => r.left)) - gap - box.right;
-			if (min > max) return;
-			const shift = Math.min(max, Math.max(min, stageCenter - (box.left + box.width / 2)));
-			node.style.setProperty('--view-shift', `${Math.round(shift)}px`);
-		};
-		const observer = new ResizeObserver(update);
-		for (const el of [header, ...header.children]) observer.observe(el);
-		addEventListener('resize', update);
-		update();
-		return () => {
-			observer.disconnect();
-			removeEventListener('resize', update);
-			node.style.removeProperty('--view-shift');
-		};
+	function centerOnStage(header: HTMLElement, node: HTMLElement) {
+		if (getComputedStyle(node).position === 'absolute') return;
+		// The side columns stretch to fill the grid, so measure the controls inside them, not the columns.
+		const visible = (selector: string) =>
+			[...(header.querySelector(selector)?.children ?? [])]
+				.map((el) => el.getBoundingClientRect())
+				.filter((r) => r.width > 0);
+		const box = node.getBoundingClientRect(),
+			start = visible('.header-start'),
+			end = visible('.header-actions');
+		if (!start.length || !end.length) return;
+		const gap = 12,
+			min = Math.max(...start.map((r) => r.right)) + gap - box.left,
+			max = Math.min(...end.map((r) => r.left)) - gap - box.right;
+		if (min > max) return;
+		const center = box.left + box.width / 2;
+		// The measured limits stay put while the stage center moves with the rail.
+		node.style.setProperty(
+			'--view-shift',
+			`clamp(${min}px, calc((var(--stage-left) + 100vw - var(--stage-right)) / 2 - ${center}px), ${max}px)`
+		);
 	}
-	/** Optional actions that move into More as the bar runs out of room, one at a time in their left-to-right order;
-	 *  Full screen goes only when nothing else is left to move. Phone portrait widths start with the first four already
-	 *  there (layout.css), so this order is the only priority. */
-	const OVERFLOW = ['undo', 'redo', 'random', 'share', 'export', 'fullscreen'] as const;
+	/** Keep Export reachable while there is room by moving presentation shortcuts first. */
+	const OVERFLOW = ['undo', 'redo', 'share', 'fullscreen', 'audio', 'export'] as const;
 	/** The narrowest a truncated character name may get before the next action moves into More. */
 	const MIN_NAME = 96;
 	let fitFrame = 0;
@@ -238,6 +218,8 @@
 			root = header?.closest<HTMLElement>('.experience');
 		if (!header || !root) return;
 		const name = header.querySelector<HTMLElement>('.name-text');
+		const views = header.querySelector<HTMLElement>('.view-modes');
+		views?.style.removeProperty('--view-shift');
 		const crowded = () =>
 			header.scrollWidth > header.clientWidth + 1 ||
 			(!!name && name.clientWidth < Math.min(name.scrollWidth, MIN_NAME));
@@ -246,9 +228,12 @@
 		if (experience.screen === 'studio')
 			for (const action of OVERFLOW) {
 				if (!crowded()) break;
+				if (action === 'audio' && !header.querySelector('.header-audio')?.checkVisibility())
+					continue;
 				moved.push(action);
 				root.dataset.overflow = moved.join(' ');
 			}
+		if (views) centerOnStage(header, views);
 		// A focused action that moved into More hands focus to More rather than dropping it on the page.
 		const focus = fitFocus;
 		if (
@@ -287,7 +272,16 @@
 	}
 	// Content that changes a control's width without resizing the bar: the name, labels and history.
 	$effect(() => {
-		void [name, undoText, redoText, m, panelSide, experience.screen, t('toolbar.export')];
+		void [
+			name,
+			undoText,
+			redoText,
+			m,
+			panelSide,
+			experience.screen,
+			t('toolbar.export'),
+			t('toolbar.viewSide')
+		];
 		scheduleFit();
 	});
 </script>
@@ -299,9 +293,9 @@
 		data-variant="quiet"
 		aria-expanded={panelOpen}
 		aria-controls="customization-rail"
-		disabled={!m}
+		data-trail="toolbar.panel"
 		aria-label={t('experience.customization')}
-		title={t('experience.customization')}
+		title={t(panelOpen ? 'experience.hideCustomization' : 'experience.showCustomization')}
 		onclick={onpanel}><PanelIcon size={20} aria-hidden="true" /></button
 	>
 {/snippet}
@@ -310,6 +304,7 @@
 	<div class="header-start">
 		{#if experience.screen === 'studio'}<button
 				class="bu-action header-back"
+				data-trail="toolbar.characters"
 				data-variant="quiet"
 				aria-label={t('common.characters')}
 				title={t('common.characters')}
@@ -318,10 +313,12 @@
 			{#if panelSide === 'left'}{@render panelToggle()}{/if}
 			<h1 class="sr">{m ? name : t('experience.customization')}</h1>
 			<button
-				class="name-menu project-btn"
+				class="name-menu project-btn bu-action"
+				{@attach contextMenu(oncharacteractions)}
 				popovertarget="project-menu"
 				aria-haspopup="menu"
-				disabled={preparing}
+				data-trail="toolbar.characterMenu"
+				disabled={!m}
 				onclick={() => void refreshProjects()}
 				><span class="name-line"
 					><span class="name-text"
@@ -333,42 +330,41 @@
 							.map(displayMessage)
 							.join(' · ')}</span
 					>{/if}</button
-			>{:else}<span class="brand"><PersonStanding size={20} />PixelDoll</span><span
-				class="brand-divider"
-				aria-hidden="true"
-			></span>
-			<h1 class="screen-title">{t('common.characters')}</h1>
-			{#if !preparing || characterCount}<span class="screen-count num"
-					><span aria-hidden="true">{formatNumber(characterCount)}</span><span class="sr"
-						>{t('toolbar.characterCount', {
-							count: characterCount,
-							n: formatNumber(characterCount)
-						})}</span
-					></span
-				>{/if}{/if}
+			>
+		{:else}
+			<h1 class="sr">{t('common.characters')}</h1>
+			<button
+				class="identity bu-action"
+				type="button"
+				data-trail="toolbar.about"
+				aria-haspopup="dialog"
+				aria-label={t('settings.about')}
+				title={`v${__APP_VERSION__}\n${t('settings.about')}`}
+				disabled={preparing}
+				onclick={() => openSettings('about')}
+			>
+				<PixelDollLogo />
+			</button>
+		{/if}
 	</div>
 	{#if experience.screen === 'studio'}
 		<!-- A view switch over one stage, not tabs with panels: pressed toggle buttons. -->
-		<div
-			class="view-modes"
-			role="group"
-			aria-label={t('toolbar.characterView')}
-			{@attach centerOnStage}
-		>
+		<div class="view-modes" role="group" aria-label={t('toolbar.characterView')}>
 			{#each VIEWS as [id, labelKey, Icon] (id)}
 				{@const label = t(labelKey)}
 				<button
 					class="bu-action"
 					data-variant="tab"
 					aria-pressed={experience.mode === id}
-					disabled={preparing || !m}
+					data-trail="toolbar.viewMode"
 					aria-controls="world-stage"
 					aria-label={label}
 					title={label}
+					disabled={!m}
 					onpointerdown={(event) => (activationPointer = event.pointerType)}
 					onclick={(event) => changeMode(id, event)}
 					><span class="bu-tab-label"
-						><Icon size={18} aria-hidden="true" /><span
+						><Icon size={20} aria-hidden="true" /><span
 							class="view-label bu-tab-text"
 							data-text={label}>{label}</span
 						></span
@@ -386,34 +382,29 @@
 			<button
 				class="bu-action header-undo"
 				class:slot-gone={!undoText}
+				data-trail="toolbar.undo"
 				data-variant="quiet"
 				aria-label={undoText ?? t('common.undo')}
 				title={undoText ?? t('common.undo')}
 				disabled={!undoText}
 				bind:this={undoButton}
-				onclick={() => step(undo, redoButton)}><Undo2 size={18} /></button
+				onclick={() => step(undo, redoButton)}><Undo2 size={20} /></button
 			>
 			<button
 				class="bu-action header-redo"
 				class:slot-gone={!redoText}
+				data-trail="toolbar.redo"
 				data-variant="quiet"
 				aria-label={redoText ?? t('common.redo')}
 				title={redoText ?? t('common.redo')}
 				disabled={!redoText}
 				bind:this={redoButton}
-				onclick={() => step(redo, undoButton)}><Redo2 size={18} /></button
+				onclick={() => step(redo, undoButton)}><Redo2 size={20} /></button
 			>
 			<AudioSettingsButton />
 			<button
-				class="bu-action header-random"
-				data-variant="quiet"
-				aria-label={t('common.randomLook')}
-				title={t('toolbar.titleRandomLookItemsAndColors')}
-				disabled={!m}
-				onclick={randomize}><Dices size={18} /></button
-			>
-			<button
 				class="bu-action header-share"
+				data-trail="toolbar.share"
 				data-variant="outline"
 				aria-label={t('toolbar.shareCharacter')}
 				title={t('common.share')}
@@ -423,6 +414,7 @@
 			>
 			<button
 				class="bu-action header-export"
+				data-trail="toolbar.export"
 				data-variant="outline"
 				aria-label={t('toolbar.export')}
 				title={t('toolbar.export')}
@@ -462,8 +454,14 @@
 			<div class="menu-prompt">
 				<p class="menu-sec">{t('common.prompt')}</p>
 				<p class="menu-prompt-text">{prompt}</p>
-				<button class="row" role="menuitem" aria-label={copyMessage} onclick={copyPrompt}
-					><Copy size={16} /><span class="row-name">{copyMessage}</span></button
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
+					aria-label={copyMessage}
+					data-trail="characterPicker.copyPrompt"
+					onclick={copyPrompt}
+					><Copy size={18} aria-hidden="true" /><span class="row-name">{copyMessage}</span></button
 				>
 			</div>
 			<hr />
@@ -476,6 +474,7 @@
 					data-variant="row"
 					role="menuitemradio"
 					aria-checked={p.id === doc.id}
+					data-trail="characterPicker.pick"
 					aria-label={p.name}
 					onclick={() => pick(p.id)}
 				>
@@ -491,21 +490,25 @@
 		<NewCharacterButton row />
 		<!-- Each character's own ⋮ above has Rename, Make copy with new look and Move to Trash; Set up is the open one's. -->
 		{#if !isDemo()}<button
-				class="row"
+				class="row bu-action"
+				data-variant="quiet"
 				role="menuitem"
 				aria-label={t('toolbar.setUpCharacter')}
+				data-trail="characterPicker.setup"
 				onclick={() => sheet('setup')}
-				><PersonStanding size={16} /><span class="row-name"
+				><PersonStanding size={18} aria-hidden="true" /><span class="row-name"
 					>{openerLabel(t('toolbar.setUpCharacter'))}</span
 				><SurfaceChevron /></button
 			>{/if}
 		<hr />
 		<button
-			class="row"
+			class="row bu-action"
+			data-variant="quiet"
 			role="menuitem"
 			aria-label={app.key ? t('toolbar.pixelLabAccount') : t('toolbar.connectPixelLab2')}
+			data-trail="characterPicker.connect"
 			onclick={() => sheet('connect')}
-			><KeyRound size={16} /><span class="row-name"
+			><KeyRound size={18} aria-hidden="true" /><span class="row-name"
 				>{openerLabel(app.key ? t('toolbar.pixelLabAccount') : t('toolbar.connectPixelLab2'))}</span
 			>
 			{#if app.balance}<span class="faint small num"
@@ -516,27 +519,65 @@
 				>{/if}<SurfaceChevron /></button
 		>
 		<button
-			class="row"
+			class="row bu-action"
+			data-variant="quiet"
 			role="menuitem"
 			aria-label={t('activity.title')}
+			data-trail="characterPicker.activity"
 			onclick={() => sheet('activity')}
-			><Activity size={16} /><span class="row-name">{openerLabel(t('activity.title'))}</span
+			><Activity size={18} aria-hidden="true" /><span class="row-name"
+				>{openerLabel(t('activity.title'))}</span
 			>{#if active}<span class="badge accent">{formatNumber(active)}</span>{/if}<SurfaceChevron
 			/></button
 		>
 		<button
-			class="row"
+			class="row bu-action"
+			data-variant="quiet"
 			role="menuitem"
 			aria-label={t('toolbar.characterSelection')}
+			data-trail="characterPicker.allCharacters"
 			onclick={() => {
 				close();
 				characters();
-			}}><House size={16} /><span class="row-name">{t('toolbar.characterSelection')}</span></button
+			}}
+			><House size={18} aria-hidden="true" /><span class="row-name"
+				>{t('toolbar.characterSelection')}</span
+			></button
 		>
 	</div>
 </div>
 
 <style>
+	/* Match the back glyph's inset. The i starts 165/620 across the artwork.
+	   Follow the name menu's 52px, 48px and 44px insets as the toolbar tightens. */
+	.experience-header .identity {
+		--letter-offset: 40px;
+		width: calc(16px + var(--letter-offset) * 620 / 165);
+		max-width: 100%;
+		padding: 0 4px 0 12px;
+	}
+	:global(.phone-layout) .experience-header .identity {
+		--letter-offset: 36px;
+	}
+	@media (max-width: 360px) {
+		:global(.phone-layout) .experience-header .identity {
+			--letter-offset: 32px;
+		}
+	}
+	.identity:focus-visible {
+		outline: 2px solid var(--bu-focus);
+		outline-offset: 2px;
+	}
+	.row > :global(svg:first-child) {
+		flex: none;
+	}
+	/* Match the toolbar breakpoint where Share and Export hide their labels. */
+	@media (max-width: 1199px) {
+		:is(.header-share, .header-export) > :global(svg:first-child) {
+			width: 20px;
+			height: 20px;
+		}
+	}
 	.project-choices {
 		gap: 0;
 	}

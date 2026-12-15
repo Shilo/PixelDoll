@@ -9,11 +9,14 @@ export interface MountPreferences {
 	legs: MountLegMode;
 	/** The Riding pose chosen per character ID. */
 	poses: Record<string, string>;
+	/** Stow (R): held items are put away in every character view, kept like the mount's show choice. */
+	stowed: boolean;
 }
 export const MOUNT_DEFAULTS: Readonly<MountPreferences> = Object.freeze({
 	show: false,
 	legs: 'far',
-	poses: {}
+	poses: {},
+	stowed: false
 });
 
 /** Validates every field on its own, so one bad value never discards the others. */
@@ -29,7 +32,8 @@ export function parseMountPreferences(text: string | null): MountPreferences {
 				? Object.fromEntries(
 						Object.entries(value.poses).filter(([, clip]) => typeof clip === 'string')
 					)
-				: {}
+				: {},
+		stowed: value.stowed === true
 	};
 }
 

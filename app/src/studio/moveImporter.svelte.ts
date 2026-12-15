@@ -6,6 +6,7 @@ import { LocalizedError, errorMessage, message, type Message } from '../lib/mess
 import { lazy } from '../lib/lazy.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import type { Img } from '../lib/image/png.ts';
+import type { ImportedCharacter } from '../lib/store/import.ts';
 import type { MoveImportPlan, MoveImportRow } from '../lib/rig/moveImport.ts';
 import type { RigAnimation } from '../lib/store/manifest.ts';
 import { clipNameId } from './clipName.ts';
@@ -28,6 +29,23 @@ import {
 
 export const importableMove = (row: MoveImportRow) => row.action === 'add' || row.action === 'copy';
 
+/** The ZIP's moves and States against the character as saved now, and the record the plan was made on. */
+export async function planZipMoves(projectId: string, imported: ImportedCharacter) {
+	const { planMoveImport } = await lazy(() => import('../lib/rig/moveImport.ts'));
+	await flushSave();
+	const { rec, project } = await loadProject(projectId);
+	const plan = await planMoveImport({ record: rec, images: project.images }, imported, {
+		label: moveLabel,
+		idOf: clipNameId,
+		taken: [
+			...Object.keys(rec.moveReviews ?? {}),
+			...stateAttempts(rec).map((attempt) => attempt.id),
+			...pendingMoves(projectId).map((spec) => spec.id)
+		]
+	});
+	return { rec, plan };
+}
+
 export class MoveImporter {
 	busy = $state(false);
 	dragging = $state(false);
@@ -39,6 +57,7 @@ export class MoveImporter {
 		plan: MoveImportPlan;
 		clips: readonly RigAnimation[];
 		frames: Map<string, Img>;
+		files: File[];
 	}>();
 	chosen = $state<string[]>([]);
 	readonly blocked = $derived(this.review ? moveImportBlocked(this.review.projectId) : '');
@@ -64,18 +83,7 @@ export class MoveImporter {
 		try {
 			const projectId = doc.id;
 			const imported = await readZipFiles(files);
-			const { planMoveImport } = await lazy(() => import('../lib/rig/moveImport.ts'));
-			await flushSave();
-			const { rec, project } = await loadProject(projectId);
-			const plan = await planMoveImport({ record: rec, images: project.images }, imported, {
-				label: moveLabel,
-				idOf: clipNameId,
-				taken: [
-					...Object.keys(rec.moveReviews ?? {}),
-					...stateAttempts(rec).map((attempt) => attempt.id),
-					...pendingMoves(projectId).map((spec) => spec.id)
-				]
-			});
+			const { rec, plan } = await planZipMoves(projectId, imported);
 			if (this.gone) return;
 			const m = imported.project.manifest,
 				base = m.items.find((item) => item.id === m.rig.baseItem),
@@ -86,7 +94,7 @@ export class MoveImporter {
 				const image = hash && imported.project.images.get(hash);
 				if (image) frames.set(row.id, image);
 			}
-			this.review = { projectId, rec, plan, clips: m.rig.animations, frames };
+			this.review = { projectId, rec, plan, clips: m.rig.animations, frames, files: [...files] };
 			this.chosen = plan.rows.filter(importableMove).map((row) => row.id);
 		} catch (e) {
 			if (!this.gone) this.fail(e);

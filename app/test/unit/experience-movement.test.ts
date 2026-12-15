@@ -7,6 +7,7 @@ import {
 	integrateMovement,
 	keyboardVector,
 	nearestDirection,
+	pressedKey,
 	travelSpeed,
 	unit
 } from '../../src/studio/experience/movement.ts';
@@ -58,6 +59,11 @@ describe('shared world movement', () => {
 		expect(keyboardVector(new Set(['w', 's', 'a', 'd']))).toEqual({ x: 0, y: 0 });
 		expect(keyboardVector(new Set(['w', 'd']), true)).toEqual({ x: 1, y: 0 });
 		expect(keyboardVector(new Set(['w']), true)).toEqual({ x: 0, y: 0 });
+	});
+	test('names pressed keys in lowercase and treats key events without a key as no press', () => {
+		expect(pressedKey(Object.assign(new Event('keyup'), { key: 'ArrowUp' }))).toBe('arrowup');
+		// Chrome autofill dispatches bare keydown and keyup Events, which have no key, from text fields.
+		expect(pressedKey(new Event('keyup'))).toBe('');
 	});
 
 	test('sparse E/W sets remember vertical ties while intentional one-direction characters always face their declared way', () => {

@@ -126,45 +126,63 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 		if (!material || !Object.values(preset.items).includes(material.owner))
 			throw new Error('The color regression must exercise equipped cape material');
 		preset.variants = { ...preset.variants, cape_red_1: 'azure' };
+		const base = state.store.project.manifest.presets.find(
+			({ id }: { id: string }) => id === 'base-only'
+		);
+		state.applyPreset({ ...base, items: { ...base.items, back: 'cape_red' } });
+		state.savePreset('Cape only');
 	});
 	await equipmentMode(page, 'Outfits');
 	await expect(page.locator('.outfit-thumb canvas').first()).toBeVisible();
 	expect(await rowHeight('.outfits .row')).toBe(characterHeight);
-	await expectFixedRow('.outfits .row', '.row-name');
+	await expectFixedRow('.outfits .row', '.move-text > *');
+	const outfitLines = (name: string) =>
+		page
+			.locator('[data-trail="outfits.apply"]', { has: page.getByText(name, { exact: true }) })
+			.locator('.move-text > *');
+	await expect(outfitLines('Adventurer')).toHaveText([
+		'Adventurer',
+		'Leather vest · Red cape · Messy brown hair · Steel helmet · Steel longsword',
+		'5 items · Default colors'
+	]);
+	await expect(outfitLines('Base only')).toHaveText(['Base only', 'No items', 'Default colors']);
+	await expect(outfitLines('Cape only')).toHaveText([
+		'Cape only',
+		'Red cape',
+		'1 item · Default colors'
+	]);
+	await expect(outfitLines('Thumbnail colors').last()).toHaveText('5 items · 1 color changed');
 	await expect(page.locator('.move-thumb')).toHaveCount(0);
 	expect(await page.evaluate(() => Reflect.get(window, '__moveThumbnailDraws'))).toBe(0);
 	const pixels = await page.evaluate(async () => {
 		const statePath = '/src/studio/state.svelte.ts',
 			state = await import(statePath);
 		const presentationPath = '/src/studio/experience/presentation.ts',
-			{ buildPresentation, southStill, renderPresentation } = await import(presentationPath);
+			{ buildPresentation, portraitStill, renderPresentation } = await import(presentationPath);
 		const dressPath = '/src/lib/dress/dress.ts',
 			{ recolor } = await import(dressPath);
 		const modelPath = '/src/studio/model.ts',
 			{ crop } = await import(modelPath);
 		return state.store.project.manifest.presets.map((preset: any, index: number) => {
 			const assets = buildPresentation(recolor(state.store.project, preset.variants));
-			const image = crop(renderPresentation(assets, preset.items, southStill(assets)).image);
+			const image = crop(renderPresentation(assets, preset.items, portraitStill(assets)).image);
 			const source = buildPresentation(state.store.project);
-			const sourceImage = crop(renderPresentation(source, preset.items, southStill(source)).image);
+			const sourceImage = crop(
+				renderPresentation(source, preset.items, portraitStill(source)).image
+			);
 			const canvas = document.querySelectorAll<HTMLCanvasElement>('.outfit-thumb canvas')[index];
 			const actual = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
-			const backing = Math.max(1, Math.floor((56 / Math.max(image.w, image.h)) * state.ui.dpr));
+			const bounds = canvas.getBoundingClientRect();
 			return {
 				matches:
-					image.w * backing === canvas.width &&
-					image.h * backing === canvas.height &&
-					actual.every((value, offset) => {
-						const pixel = Math.floor(offset / 4);
-						const sourcePixel =
-							Math.floor(Math.floor(pixel / canvas.width) / backing) * image.w +
-							Math.floor((pixel % canvas.width) / backing);
-						return value === image.data[sourcePixel * 4 + (offset % 4)];
-					}),
+					image.w === canvas.width &&
+					image.h === canvas.height &&
+					actual.every((value, offset) => value === image.data[offset]),
 				painted: actual.some((value, offset) => offset % 4 === 3 && value > 0),
 				fits:
-					canvas.getBoundingClientRect().width <= 56.1 &&
-					canvas.getBoundingClientRect().height <= 56.1,
+					bounds.width === 56 &&
+					bounds.height === 56 &&
+					getComputedStyle(canvas).objectFit === 'contain',
 				recolored:
 					preset.name !== 'Thumbnail colors' ||
 					image.data.some((value: number, offset: number) => value !== sourceImage.data[offset])
@@ -204,6 +222,7 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 	await expect(page.locator('.outfit-thumb')).toHaveCount(0);
 	await expect(page.locator('.move-row').first()).toHaveAttribute('data-variant', 'tile');
 	await expect(page.locator('.move-thumb canvas').first()).toBeVisible();
+	await expect(page.locator('.move-thumb canvas').first()).toHaveCSS('object-fit', 'contain');
 	expect(await rowHeight('.move-row')).toBe(characterHeight);
 	await expectFixedRow('.move-row', '.move-text > *');
 	expect(await page.evaluate(() => Reflect.get(window, '__moveThumbnailDraws'))).toBeGreaterThan(0);
@@ -282,7 +301,7 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 		await equipmentMode(page, 'Outfits');
 		await expect(saved).toHaveAttribute('aria-pressed', 'true');
 		expect(await rowHeight('.outfits .row')).toBe(characterHeight);
-		await expectFixedRow('.outfits .row', '.row-name');
+		await expectFixedRow('.outfits .row', '.move-text > *');
 		await expect(page.locator('.move-thumb')).toHaveCount(0);
 		const hiddenWork = await page.evaluate(async () => {
 			const before = Reflect.get(window, '__moveThumbnailDraws');
@@ -693,13 +712,10 @@ test.describe('responsive item thumbnail fitting', () => {
 						await expect(tile.locator('.tile-art svg')).toBeAttached();
 						continue;
 					}
-					// Art that fits the 64 px art box draws at a whole device-pixel scale; larger art shrinks to fit the box.
-					const small = shape.artW <= 64 && shape.artH <= 64,
-						dpr = await page.evaluate(() => devicePixelRatio),
-						k = Math.max(1, Math.floor(Math.min(64 / shape.artW, 64 / shape.artH) * dpr));
+					// The backing stays tightly cropped at native size. CSS fills the limiting axis without stretching.
 					await expect
 						.poll(() =>
-							tile.evaluate((el, small) => {
+							tile.evaluate((el) => {
 								const art = el.querySelector<HTMLElement>('.tile-art')!,
 									canvas = art.querySelector<HTMLCanvasElement>('canvas')!;
 								if (!canvas) return null;
@@ -714,13 +730,11 @@ test.describe('responsive item thumbnail fitting', () => {
 									nearest: ['pixelated', 'crisp-edges'].includes(style.imageRendering),
 									canvasFits: c.width <= box.width + 1 && c.height <= box.height + 1,
 									artFits: box.width <= button.width && box.height <= button.height,
-									scaled: small
-										? Math.abs(c.width * devicePixelRatio - canvas.width) < 1 &&
-											Math.abs(c.height * devicePixelRatio - canvas.height) < 1
-										: Math.min(
-												Math.abs(canvas.width * fit - box.width),
-												Math.abs(canvas.height * fit - box.height)
-											) < 1,
+									scaled:
+										Math.min(
+											Math.abs(canvas.width * fit - box.width),
+											Math.abs(canvas.height * fit - box.height)
+										) < 1,
 									opaqueEdges: [
 										0,
 										canvas.width - 1,
@@ -734,11 +748,11 @@ test.describe('responsive item thumbnail fitting', () => {
 												.data[3] === 255
 									)
 								};
-							}, small)
+							})
 						)
 						.toEqual({
-							backing: small ? [shape.artW * k, shape.artH * k] : [shape.artW, shape.artH],
-							contain: small ? 'fill' : 'contain',
+							backing: [shape.artW, shape.artH],
+							contain: 'contain',
 							nearest: true,
 							canvasFits: true,
 							artFits: true,
@@ -766,7 +780,7 @@ test.describe('responsive item thumbnail fitting', () => {
 						for (let y = 0; y < screenshot.h; y++)
 							for (let x = 0; x < screenshot.w; x++) {
 								const i = (y * screenshot.w + x) * 4;
-								// Art shrunk below 2 CSS px (the 3 px wide tall line in a 64 px box) blends with the tile, so match its tint.
+								// Art shrunk below 2 CSS px (the 3 px wide tall line) blends with the tile, so match its tint.
 								if (screenshot.data[i + 2] - screenshot.data[i] > 60) {
 									x0 = Math.min(x0, x);
 									y0 = Math.min(y0, y);

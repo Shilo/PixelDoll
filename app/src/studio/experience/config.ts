@@ -1,5 +1,6 @@
 // Approved round-six scene art controls. UI appearance remains owned by Bronze.
 import { assetUrl } from '../../lib/assets.ts';
+import type { JoystickLift } from '../../lib/input/joystick.ts';
 import { TRAVEL } from './movement.ts';
 export type WorldTheme = 'dark' | 'light';
 export type WorldMode = 'preview' | 'topdown' | 'side';
@@ -70,21 +71,34 @@ export const MOTION = {
 		regular: { base: 144, thumb: 48, stroke: 2 },
 		compact: { base: 128, thumb: 44, stroke: 2 },
 		compactQuery: '(max-width: 360px), (max-height: 400px)',
-		deadZone: 8
+		deadZone: 8,
+		/** Side-scroller's lift lane as shares of travel: sliding up this far jumps, and below `exit` lets go. `guard`
+		 *  (JoystickLift) is off; 'sideways' would stop a thumb's arc on long runs from jumping. */
+		lift: { enter: 0.6, exit: 0.35 } as {
+			readonly enter: number;
+			readonly exit: number;
+			readonly guard?: JoystickLift['guard'];
+		}
 	},
 	/**
 	 * The touch action cluster at the stage's lower right, the same on every screen and orientation (actionArc.ts): the
-	 * Attack stick, the largest, under the thumb's rest, with Jump above it, Sprint at its upper left and Mount to its left,
-	 * on an arc the thumb reaches by pivoting. Angles are degrees counterclockwise from the stick's right; the gap is
-	 * between the stick's rim and each button.
+	 * Attack stick, the largest, under the thumb's rest, with Jump, Sprint, Mount and Stow on one arc the thumb reaches by
+	 * pivoting, most used first from the top, and Stow, the one that comes and goes, last. Its slot stays empty without a
+	 * held item, so equipping one never moves a button. Angles are degrees counterclockwise from the stick's right: Jump's
+	 * right edge on the stick's right edge, Stow's bottom edge on the stick's bottom edge, and Sprint and Mount placed so
+	 * the three gaps between neighbors' rims match (18.8 px). Keep the two decimals: rounder angles spread those gaps and
+	 * push Stow past the stick's bottom. The gap is between the stick's rim and each button
+	 * (docs/research/2026-12-07-weapon-holstering/touch-layout-aligned-challenge.md). On stages too short for the cluster
+	 * it all shrinks uniformly (actionArc.ts actionScale).
 	 */
 	actions: {
 		stick: { base: 112, thumb: 44, stroke: 2 },
 		gap: 14,
 		buttons: {
-			jump: { size: 56, angle: 90 },
-			sprint: { size: 48, angle: 135 },
-			mount: { size: 48, angle: 180 }
+			jump: { size: 56, angle: 73.4 },
+			sprint: { size: 48, angle: 116.63 },
+			mount: { size: 48, angle: 158.26 },
+			stow: { size: 48, angle: 199.9 }
 		}
 	},
 	tileSize: 100

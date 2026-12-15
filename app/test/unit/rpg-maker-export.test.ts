@@ -213,20 +213,18 @@ test('each card writes only its own layout: $ sheets for MZ, MV, VX Ace and VX, 
 	expect(vx.files.map((f) => f.name)).toEqual([
 		'$Hero_Knight.png',
 		'$Hero_Knight_Night.png',
-		'$Hero_Knight_night_2.png',
-		'README.txt'
+		'$Hero_Knight_night_2.png'
 	]);
 	expect(xp.files.map((f) => f.name)).toEqual([
 		'Hero_Knight.png',
 		'Hero_Knight_Night.png',
-		'Hero_Knight_night_2.png',
-		'README.txt'
+		'Hero_Knight_night_2.png'
 	]);
-	expect(sheet(vx.files, 'README.txt') as unknown as string).toMatch(
-		/^Copy the PNG files at the top of this zip into img\/characters \(RPG Maker MZ, MV\) or Graphics\/Characters\n\(VX Ace, VX\)/
+	expect(vx.guide).toMatch(
+		/^Copy the PNG files at the top of this export into img\/characters \(RPG Maker MZ, MV\) or Graphics\/Characters\n\(VX Ace, VX\)/
 	);
-	expect(sheet(xp.files, 'README.txt') as unknown as string).toMatch(
-		/^Copy the PNG files at the top of this zip into Graphics\/Characters \(RPG Maker XP or Pokemon Essentials\)/
+	expect(xp.guide).toMatch(
+		/^Copy the PNG files at the top of this export into Graphics\/Characters \(RPG Maker XP or Pokemon Essentials\)/
 	);
 });
 
@@ -416,7 +414,7 @@ test('a walk exported under another ID still drives the steps', async () => {
 		moves: [{ move: 'cross-punch' }]
 	});
 	const sheets = (r: typeof plain) =>
-		r.entries.filter((e) => e.name.endsWith('.png') && !e.name.startsWith('cells/'));
+		r.entries.filter((e) => e.name.endsWith('.png') && !e.name.startsWith('.pixeldoll/'));
 	expect(sheets(renamed).map((e) => [e.name, [...e.data]])).toEqual(
 		sheets(plain).map((e) => [e.name, [...e.data]])
 	);
@@ -485,8 +483,7 @@ test('file names are ASCII: accents dropped, other characters replaced, empty na
 		'Jose_Nandu.png',
 		'Jose_Nandu_Heroine_stra_e.png',
 		'Jose_Nandu_p2.png',
-		'Jose_Nandu_nul.png',
-		'README.txt'
+		'Jose_Nandu_nul.png'
 	]);
 	expect(run(await project({ character: 'CON' }), 'xp').files.map((f) => f.name)).toContain(
 		'CON_.png'
@@ -517,7 +514,7 @@ test.each(['vx', 'xp'] as const)(
 	}
 );
 
-test('the zip holds only the sheets, README, agent docs and the editable copy, built from the exported manifest', async () => {
+test('the default zip holds only the native sheets, README and agent docs', async () => {
 	const p = await project({ size: 32 });
 	for (const [engine, sheetName] of [
 		['rpg-maker', '$Hero_Knight.png'],
@@ -527,16 +524,16 @@ test('the zip holds only the sheets, README, agent docs and the editable copy, b
 		expect(r.errors).toEqual([]);
 		expect(r.warnings.filter((w) => w.startsWith('RPG Maker'))).toEqual([]);
 		const names = r.entries.map((e) => e.name);
-		expect(names.filter((n) => !n.startsWith('cells/')).sort()).toEqual(
+		expect(names[0]).toBe('README.txt');
+		expect(new TextDecoder().decode(r.entries[0].data)).toContain('Copy the PNG files');
+		expect(names.sort()).toEqual(
 			[
 				sheetName,
 				sheetName.replace('Hero_Knight', 'Hero_Knight_Night'),
 				sheetName.replace('Hero_Knight', 'Hero_Knight_night_2'),
 				'README.txt',
 				'AGENTS.md',
-				'CLAUDE.md',
-				`docs/${engine}.md`,
-				'project.json'
+				'CLAUDE.md'
 			].sort()
 		);
 	}
@@ -612,8 +609,7 @@ test('an outfit that draws the same sheet as an earlier one adds no file; a name
 	const hash = p.manifest.rig.baseHash.slice(7, 13);
 	expect(run(p).files.map((f) => f.name)).toEqual([
 		`$character_${hash}.png`,
-		`$character_${hash}_night.png`,
-		'README.txt'
+		`$character_${hash}_night.png`
 	]);
 });
 
@@ -691,4 +687,36 @@ test('walk frames that drift off the ground are moved back to the standing feet 
 		frameAt(vx, 3, 0, 2)!.y,
 		frameAt(vx, 3, 2, 2)!.y
 	]).toEqual([front, front, front, front]);
+});
+
+test('gear missing a walk frame in one facing is left off that whole row, as Play mode hides it', async () => {
+	const p = await project({ names: ['Current look', 'Night'] });
+	const mark = p.manifest.items.find(({ id }) => id === 'mark1')!;
+	const east = [...mark.layers[0].cells!.walk!.east!];
+	delete east[1];
+	mark.layers[0].cells!.walk!.east = east;
+	const m = exportManifest(p, { engines: ['rpg-maker'], baked: false }).manifest;
+	// West mirrors east, so it misses the same frame.
+	expect(m.export?.omissions).toEqual([
+		{ clip: 'walk', direction: 'east', items: ['mark1'] },
+		{ clip: 'walk', direction: 'west', items: ['mark1'] }
+	]);
+	const files = rpgMakerFiles(p, m, 'vx').files;
+	const night = sheet(files, '$Hero_Knight_Night.png');
+	// The mark's own pixel (red 1, green 1) in one cell of the 3 x 4 sheet.
+	const marked = (col: number, row: number) => {
+		const w = night.w / 3,
+			h = night.h / 4;
+		for (let y = row * h; y < (row + 1) * h; y++)
+			for (let x = col * w; x < (col + 1) * w; x++) {
+				const i = (y * night.w + x) * 4;
+				if (night.data[i + 3] && night.data[i] === 1 && night.data[i + 1] === 1) return true;
+			}
+		return false;
+	};
+	// Rows are down, left, right, up. The walk's steps (columns 0 and 2) show the mark facing south and north, never
+	// east or its mirror west; the standing column is the Default pose, which has every frame.
+	for (const col of [0, 2])
+		expect([0, 1, 2, 3].map((row) => marked(col, row))).toEqual([true, false, false, true]);
+	expect([0, 1, 2, 3].map((row) => marked(1, row))).toEqual([true, true, true, true]);
 });

@@ -1,12 +1,20 @@
 // PixelLab prices of creating a character and adding a move, shared by the Studio's quotes and the cost estimate. Pure: no
 // queue, transport or storage, so the lazily loaded cost estimate can price hypothetical characters without them.
+import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 import type { CreateSpec, MoveSpec } from './create.ts';
-import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
-import { ACTIONS, authoredPoses, fromApi } from '../lib/rig/poses.ts';
+import type { DirectionName, Item, Manifest } from '../lib/store/manifest.ts';
+import type { ItemDrawing, Rig, RigAnimation } from '../lib/rig/rig.ts';
+import { artFacing } from '../lib/rig/sideFacing.ts';
+import { ACTIONS, authoredPoses, fromApi, hasAll } from '../lib/rig/poses.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
 import {
 	anchorable,
+	canAnchor,
+	canPoseItem,
 	ITEM_SHEET_CHANGED,
+	itemDrawingFor,
+	itemFitStandingReview,
+	itemGridStandingDirs,
 	itemPoseGens,
 	itemSheetLayout,
 	planAnchoredMove,
@@ -15,52 +23,67 @@ import {
 	repairGridPlan
 } from '../lib/items/items.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
+import { itemAnimationSlot } from '../lib/items/slots.ts';
+import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import { characterReference, costBody } from './characterConfig.ts';
-import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
+import { defaultMoveFrameCount, type MoveAnimationModel } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
-import { MOVE_TEMPLATES, type BaseAnim } from '../lib/pixellab/routes.ts';
+import {
+	MOVE_TEMPLATES,
+	proFlashImageGens,
+	proImageGens,
+	type BaseAnim
+} from '../lib/pixellab/routes.ts';
+import { moveReferenceView } from './moveSource.ts';
+import { FACING_ROTATION_GENS, sideRotationDirections } from './facingRotation.ts';
+import { EST } from '../lib/pixellab/plans.ts';
 
-/** Generations per uncached estimate-skeleton joint check. */
-export const EST = 0.1;
+export { EST };
+/** Registering finished Standing views with PixelLab (create-character-v3 with every view supplied), which a template move
+ *  needs once on a character PixelLab does not hold yet. */
+export const STANDING_REGISTRATION_GENS = 0.25;
+/** Whether the rig's Standing views can be registered for a template move on these facings: the shape checks of
+ *  standingRegistrationPlan that need no artwork, so the cost estimate plans templates only where Studio offers them. */
+export const registrableRig = (
+	rig: Pick<Rig, 'cell' | 'template' | 'sideFacingAngle'>,
+	targets: readonly DirectionName[]
+) =>
+	rig.cell.w === rig.cell.h &&
+	Number.isInteger(rig.cell.w) &&
+	rig.cell.w >= 32 &&
+	rig.cell.w <= 256 &&
+	(!rig.template || rig.template === 'mannequin') &&
+	rig.sideFacingAngle !== 22.5 &&
+	targets.length > 0 &&
+	targets.every(
+		(direction) => direction === 'south' || direction === 'east' || direction === 'north'
+	);
 
-/** Pro has no price quote and draws all eight views in one call: what it billed live (2026-11-13). */
-export const PRO_RECEIPTS = [
-	{ size: 48, gens: 10 },
-	{ size: 128, gens: 25 }
-] as const;
-/** Pro's draw price at a size: exact at a receipt; elsewhere provisional, from a straight line through the receipts up
- * to the nearer receipt. */
-export function proDrawGens(size: number): { lo: number; hi: number } {
-	const [a, b] = PRO_RECEIPTS,
-		line = a.gens + ((size - a.size) * (b.gens - a.gens)) / (b.size - a.size);
-	return {
-		lo: Math.ceil(Math.min(b.gens, Math.max(a.gens, line))),
-		hi: size <= a.size ? a.gens : Math.ceil(Math.max(b.gens, line))
-	};
-}
-
-/** Cost from measured prices: base 2 + import 0.25. Creation makes only the Default move (the standing views); idle, walk
- * and other moves are added later and priced by moveEstimate. */
-export function estimate(spec: Pick<CreateSpec, 'directions' | 'size' | 'model' | 'reference'>) {
-	const n = spec.directions.filter((d) => !d.mirrorOf).length,
-		size = costBody(spec.size, spec.model);
-	// Pro Flash's first image (GET /pro-flash/cost, provisional, 2026-11-12): 5 gens to 96 px, 6 to 208 px, then 9; V3's
-	// costs 1. The eight rotations are priced alike.
+/** Cost to draw standing artwork. Later actions quote their own preparation when needed. */
+export function estimate(
+	spec: Pick<CreateSpec, 'size' | 'model' | 'reference' | 'sideFacingAngle'> &
+		Partial<Pick<CreateSpec, 'directions'>>
+) {
+	const size = costBody(spec.size, spec.model);
+	const rotationGens =
+		spec.sideFacingAngle === 22.5
+			? sideRotationDirections(spec.directions ?? []).length * FACING_ROTATION_GENS
+			: 0;
+	// Pro Flash's first image is quoted like an edit (proFlashImageGens); V3's costs 1. The eight rotations are priced alike.
 	if (spec.model === 'pro') {
-		const draw = proDrawGens(size);
-		return { gens: draw.lo + 0.25, maxGens: +(draw.hi + 0.25 + n * EST).toFixed(2), minutes: 5 };
+		const gens = proImageGens(size) + rotationGens;
+		return { gens, maxGens: gens, minutes: 5 };
 	}
 	const source = !spec.model ? spec.reference : undefined;
-	const first = source ? 0 : spec.model !== 'pro-flash' ? 1 : size <= 96 ? 5 : size <= 208 ? 6 : 9;
+	const first = source ? 0 : spec.model !== 'pro-flash' ? 1 : proFlashImageGens(size);
 	// An oversized reference cannot be created, so it must not inflate the price either.
 	const area = source
 		? Math.min(source.width, characterReference.v3.max) *
 			Math.min(source.height, characterReference.v3.max)
 		: size * size;
 	const gens =
-		spec.model === 'standard' ? 1.25 : +(first + 0.25 + Math.ceil((area * 8) / 65536)).toFixed(2);
-	// Missing managed rest joints may require one estimate per direction.
-	return { gens, maxGens: +(gens + n * EST).toFixed(2), minutes: 5 };
+		(spec.model === 'standard' ? 1 : first + Math.ceil((area * 8) / 65536)) + rotationGens;
+	return { gens, maxGens: gens, minutes: 5 };
 }
 
 export const genDirs = (m: Manifest) =>
@@ -79,11 +102,34 @@ export function moveDirections(m: Manifest, dirs?: readonly DirectionName[]): Di
 
 /** The item, when frames for more moves can be made for it from its own standing design (copies without one cannot). */
 export const extendable = (m: Manifest, itemId: string) =>
+	!m.items.some((item) => item.id === itemId && outfitOnlyItem(item)) &&
 	[...posable(m), ...anchorable(m)].find((i) => i.id === itemId);
+
+/** Upper bound for the approved joint checks. Repeated frozen frames share a check. */
+export function itemJointHashes(m: Manifest, spec: Pick<MoveSpec, 'id' | 'dirs'>) {
+	const cells = m.items.find((item) => item.id === m.rig.baseItem)?.layers[0]?.cells?.[spec.id];
+	return [
+		...new Set(
+			(spec.dirs ?? []).flatMap((dir) => cells?.[dir] ?? []).filter((hash) => hash !== null)
+		)
+	];
+}
+
+/** Joint checks an item fit buys to measure the move's frozen body frames, when it measures them. */
+export const itemJointChecks = (
+	m: Manifest,
+	spec: Pick<MoveSpec, 'id' | 'dirs' | 'measureItemJoints'>
+) => (spec.measureItemJoints ? itemJointHashes(m, spec).length : 0);
 
 /** Frames of a move: the authored table's length, or the text frame count. */
 export const isAuthoredAction = (action?: string): action is string =>
 	!!action && Object.hasOwn(ACTIONS, action);
+
+export const redrawModelFitsSource = (
+	model: MoveAnimationModel,
+	hasStartFrame: boolean,
+	action?: string
+) => model !== 'skeleton-v3' || !hasStartFrame || isAuthoredAction(action);
 /** The PixelLab template a Skeleton V3 move suggestion animates with, when the template can honor the request: the
  *  suggestion's own action (its text unedited, or the sheet would send no action), on a registered character (a resolved
  *  managed source, or a saved template move's spec, which has none), with no start frame, start reference or imported
@@ -103,6 +149,39 @@ export function moveTemplate(spec: MoveFrameSpec): BaseAnim | undefined {
 		return undefined;
 	return template;
 }
+
+/** The motions of existing independent views a partial redraw will keep, including described views. */
+export function retainedTemplateRoutes(
+	manifest: Manifest,
+	id: string,
+	redraw: readonly DirectionName[]
+) {
+	const clip = manifest.rig.animations.find((animation) => animation.id === id);
+	const cells = manifest.items.find((item) => item.id === manifest.rig.baseItem)?.layers[0]
+		?.cells?.[id];
+	return manifest.rig.directions.flatMap(({ id: direction, mirrorOf }) => {
+		if (mirrorOf || redraw.includes(direction) || !cells?.[direction]?.some(Boolean)) return [];
+		const source = clip?.sources?.[direction];
+		const template = source
+			? source.motion?.match(/^managed-skeleton-v3:(.+)$/)?.[1]
+			: clip?.source?.template_animation_id;
+		return [template ?? null];
+	});
+}
+
+export function partialMoveTemplateIssue(
+	manifest: Manifest,
+	spec: MoveFrameSpec & { id: string; replace?: boolean },
+	directions: readonly DirectionName[]
+) {
+	if (!spec.replace) return;
+	const intended = moveTemplate(spec)?.template ?? null;
+	if (retainedTemplateRoutes(manifest, spec.id, directions).some((route) => route !== intended))
+		return new LocalizedError(
+			'The kept directions use a different motion. Select all directions to redraw this move.',
+			'moveSheet.templateRedrawAll'
+		);
+}
 /** Moves whose joints are known before any request: an authored action, or a move's motion imported from another body.
  *  They buy no motion request; only the body render and its checks. An authored action that a template animates instead
  *  (moveTemplate) is not fixed. */
@@ -119,6 +198,36 @@ export type MoveFrameSpec = Pick<
 	'action' | 'frames' | 'animation' | 'motionSource' | 'startFrom' | 'poses'
 >;
 export const moveAnimationModel = (spec: MoveFrameSpec) => spec.animation?.model ?? 'skeleton-v3';
+
+/** Managed motions start from the registered compass view. A slight turn uses its own frozen artwork. */
+export function moveSpecForFacing<T extends MoveFrameSpec>(manifest: Manifest, spec: T): T {
+	return manifest.rig.sideFacingAngle === 22.5 &&
+		moveAnimationModel(spec) === 'skeleton-v3' &&
+		spec.motionSource !== 'standalone'
+		? { ...spec, motionSource: 'standalone' }
+		: spec;
+}
+
+/** A Skeleton V3 render needs joints on its first image. Native image models only check the output frames. */
+export function moveChecksStart(
+	manifest: Manifest,
+	spec: Pick<MoveSpec, 'animation' | 'startFrom'>,
+	direction: DirectionName
+): boolean {
+	if (spec.animation?.model && spec.animation.model !== 'skeleton-v3') return false;
+	const reference = moveReferenceView(manifest, spec, direction);
+	return (
+		!!spec.animation?.references?.[direction]?.start ||
+		(!!reference && !hasAll(reference.keypoints))
+	);
+}
+export const dirsToCheckStart = (
+	manifest: Manifest,
+	spec: Pick<MoveSpec, 'animation' | 'startFrom' | 'dirs'>
+) =>
+	moveDirections(manifest, spec.dirs).filter((direction) =>
+		moveChecksStart(manifest, spec, direction)
+	);
 /** The motion source a Skeleton move uses. The managed character's motion always starts from the Standing PixelLab
  *  registered, so a described move that starts from a saved frame or State takes the standalone PixMiniMax route, which
  *  starts from that frame at the same price, whatever source was resolved for the character. */
@@ -134,8 +243,13 @@ export const moveFrames = (m: Manifest, s: MoveFrameSpec) => {
 		? (Object.values(s.poses)[0]?.length ?? s.frames)
 		: template
 			? template.frames
-			: isAuthoredAction(s.action) && r && dir
-				? authoredPoses(s.action, fromApi(r.keypoints, m.rig.cell), dir, m.rig.cell.w).length
+			: isAuthoredAction(s.action) && r && dir && hasAll(r.keypoints)
+				? authoredPoses(
+						s.action,
+						fromApi(r.keypoints, m.rig.cell),
+						artFacing(m.rig, dir),
+						m.rig.cell.w
+					).length
 				: s.frames;
 	const model = moveAnimationModel(s);
 	return (
@@ -143,6 +257,25 @@ export const moveFrames = (m: Manifest, s: MoveFrameSpec) => {
 		(s.animation ? defaultMoveFrameCount(model, m.rig.cell.w, preferred) : preferred)
 	);
 };
+
+/** Equipment-only work uses the existing body's grid. A delayed quote must still name that same frame count. */
+export function itemMoveFrameIssue(
+	m: Manifest,
+	spec: Pick<MoveSpec, 'id' | 'itemsOnly' | 'replace' | 'frames' | 'animation'>
+) {
+	if (!spec.itemsOnly) return;
+	const move = m.rig.animations.find((animation) => animation.id === spec.id);
+	if (
+		!move ||
+		spec.replace ||
+		move.cells !== spec.frames ||
+		(spec.animation?.frameCount !== undefined && spec.animation.frameCount !== move.cells)
+	)
+		return new LocalizedError(
+			'The saved move or its frame count changed. Reopen the item to review the current move.',
+			'create.errors.itemMoveFrameCountChanged'
+		);
+}
 
 const verifiedPixminimaxSquareCosts: Partial<Record<number, readonly number[]>> = {
 	32: [1, 1, 1, 1, 1, 1, 1, 2, 2, 2],
@@ -167,9 +300,23 @@ export function nativeMoveGens(
 	frames: number
 ): number {
 	if (model === 'v3') return Math.ceil((cell.w * cell.h * frames) / 65_536);
-	return (
-		(cell.w === cell.h ? verifiedPixminimaxSquareCosts[cell.w]?.[frames / 4 - 1] : undefined) ?? 6
-	);
+	// PixMiniMax upscales each band (to 64, 65-128, 129-256 px) onto one canvas, so the price rises with size inside a band
+	// and drops past its end. An unlisted size is interpolated between the listed sizes of its band and rounded: that
+	// matched 11 of 12 live receipts (2026-12-04, 72 to 200 px, 8 to 28 frames; 92 px at 16 frames billed 1, not 2),
+	// where either neighbor alone missed two or three. Only a size beyond every band keeps the longest-clip price.
+	const side = Math.max(cell.w, cell.h);
+	const [bandStart, bandEnd] = side <= 64 ? [0, 64] : side <= 128 ? [65, 128] : [129, 256];
+	const band = Object.keys(verifiedPixminimaxSquareCosts)
+		.map(Number)
+		.filter((size) => size >= bandStart && size <= bandEnd)
+		.sort((a, b) => a - b);
+	const above = band.find((size) => size >= side);
+	const below = band.findLast((size) => size <= side) ?? above;
+	const price = (size: number | undefined) =>
+		size === undefined ? undefined : verifiedPixminimaxSquareCosts[size]?.[frames / 4 - 1];
+	const [lo, hi] = [price(below), price(above)];
+	if (lo === undefined || hi === undefined || below === undefined || above === undefined) return 6;
+	return above === below ? lo : Math.round(lo + ((hi - lo) * (side - below)) / (above - below));
 }
 
 export function moveMotionFrames(m: Manifest, spec: MoveFrameSpec): number {
@@ -194,37 +341,44 @@ export function moveEstimate(
 		| 'motionSource'
 		| 'frames'
 		| 'animation'
+		| 'startFrom'
 		| 'items'
 		| 'dirs'
 		| 'itemMethod'
+		| 'fitItem'
 		| 'itemSheet'
 		| 'replace'
 		| 'itemsOnly'
 		| 'preferTierOneRepair'
 		| 'redrawItem'
+		| 'measureItemJoints'
+		| 'replaceItemFrames'
 	>
 ) {
-	const n = moveFrames(m, s),
+	s = moveSpecForFacing(m, s);
+	const frameIssue = itemMoveFrameIssue(m, s);
+	if (frameIssue) throw frameIssue;
+	const n = s.itemsOnly ? s.frames : moveFrames(m, s),
 		model = moveAnimationModel(s),
 		dirs = moveDirections(m, s.dirs).length,
 		poseRig = s.replace
 			? { ...m.rig, animations: m.rig.animations.filter((animation) => animation.id !== s.id) }
 			: m.rig,
-		body =
-			(s.itemsOnly || s.itemMethod === 'grid') && !s.replace
-				? 0
-				: dirs *
-						(n * EST +
-							(model !== 'skeleton-v3'
-								? nativeMoveGens(model, m.rig.cell, n)
-								: poseCallGens(n) +
-									(fixedPoses(s) ? 0 : moveMotionGens(m, s) + moveMotionFrames(m, s) * EST))) +
-					(model === 'skeleton-v3'
-						? moveDirections(m, s.dirs).filter(
-								(direction) => s.animation?.references?.[direction]?.start
-							).length * EST
-						: 0);
-	const items =
+		drawsBody = !((s.itemsOnly || s.itemMethod === 'grid') && !s.replace),
+		body = drawsBody
+			? dirs *
+					(n * EST +
+						(model !== 'skeleton-v3'
+							? nativeMoveGens(model, m.rig.cell, n)
+							: poseCallGens(n) +
+								(fixedPoses(s) ? 0 : moveMotionGens(m, s) + moveMotionFrames(m, s) * EST))) +
+				dirsToCheckStart(m, s).length * EST
+			: 0,
+		bodyChecks = drawsBody
+			? dirs * (n + (model === 'skeleton-v3' && !fixedPoses(s) ? moveMotionFrames(m, s) : 0)) +
+				dirsToCheckStart(m, s).length
+			: 0;
+	const fitting =
 		s.itemMethod === 'grid'
 			? s.items.reduce((sum, id) => {
 					const item = m.items.find((i) => i.id === id);
@@ -233,20 +387,30 @@ export function moveEstimate(
 							'The selected equipment is no longer available.',
 							'create.errors.selectedEquipmentLongerAvailable'
 						);
-					const cell = item.layers[0]?.cell ?? m.rig.cell;
+					const cell = itemMoveFrame(m.rig, item);
+					const targets =
+						s.fitItem && !s.replaceItemFrames
+							? moveDirections(m, s.dirs).filter((dir) => !hasCompleteCells(m, item, s.id, dir))
+									.length
+							: dirs;
+					if (!targets) return sum;
 					return (
 						sum +
 						repairGridPlan(cell, n, s.preferTierOneRepair, s.redrawItem).reduce(
 							(total, batch) => total + batch.gens,
 							0
 						) *
-							dirs
+							targets
 					);
 				}, 0)
 			: s.items.reduce((sum, id) => {
 					const item = m.items.find((i) => i.id === id)!;
 					const targets = moveDirections(m, s.dirs).filter(
-						(d) => !s.itemsOnly || s.replace || !hasCompleteCells(m, item, s.id, d)
+						(d) =>
+							!s.itemsOnly ||
+							s.replace ||
+							s.replaceItemFrames ||
+							!hasCompleteCells(m, item, s.id, d)
 					);
 					if (s.itemMethod === 'sheet') {
 						const sheet =
@@ -260,9 +424,100 @@ export function moveEstimate(
 					return (
 						sum +
 						(s.itemMethod === 'anchor'
-							? planGens(planAnchoredMove(m.rig, item, s.id, targets), m.rig.cell)
-							: itemPoseGens(poseRig, item, s.id, n, targets, m))
+							? planGens(planAnchoredMove(m.rig, item, s.id, targets), itemMoveFrame(m.rig, item))
+							: itemPoseGens(
+									poseRig,
+									item,
+									s.id,
+									n,
+									targets,
+									s.replace
+										? m
+										: { savedMove: m, replacementSeed: s.replaceItemFrames ? 0 : undefined }
+								))
 					);
 				}, 0);
-	return { gens: body + items, body, items, frames: n, minutes: 4 + s.items.length * 3 };
+	const itemChecks = itemJointChecks(m, s);
+	const items = fitting + itemChecks * EST;
+	return {
+		gens: body + items,
+		body,
+		items,
+		/** Joint checks included in gens, which USD credits price apart from other generations. */
+		checks: bodyChecks + itemChecks,
+		frames: n,
+		minutes: 4 + s.items.length * 3
+	};
+}
+
+/** Forecast the fitting default before the move exists, using full frames to estimate the grouped redraw. */
+export function itemFitEstimate(
+	m: Manifest,
+	move: { id: string; frames: number },
+	dirs: readonly DirectionName[],
+	worn: readonly string[],
+	choice: ItemDrawing,
+	record?: Parameters<typeof itemFitStandingReview>[0]
+): { gens: number; count: number } | undefined {
+	const items = worn.flatMap((id) => {
+		const item = extendable(m, id);
+		return item ? [item] : [];
+	});
+	if (!items.length || !dirs.length) return;
+	const stand: RigAnimation = {
+		id: move.id,
+		cells: move.frames,
+		loop: true,
+		frames: Array.from({ length: move.frames }, (_, cell) => ({ cell, ms: 100 }))
+	};
+	const rig: Rig = {
+		...m.rig,
+		animations: [...m.rig.animations.filter((a) => a.id !== move.id), stand]
+	};
+	const plan: Manifest = { ...m, rig };
+	const fit = (item: Item, dressed: DirectionName[]) => {
+		const sheet = { anim: move.id, cell: m.rig.cell, frames: move.frames };
+		if (choice === 'sheet' && itemDrawingFor(plan, item, choice, dressed, sheet) === 'sheet') {
+			if (record) itemFitStandingReview(record, item, dressed, 'rest');
+			return itemSheetLayout(m.rig.cell, dressed.length, move.frames)?.gens ?? 0;
+		}
+		const held = itemAnimationSlot(m, item).class === 'held';
+		return dressed.reduce((sum, dir) => {
+			const anchored = canAnchor(m, item, [dir]);
+			const pose =
+				(choice === 'skeleton' || (!anchored && !held)) &&
+				hasAll(m.rig.rest?.[dir]?.keypoints) &&
+				canPoseItem(m, item, [dir]);
+			if (pose) {
+				if (record) itemFitStandingReview(record, item, [dir]);
+				return sum + itemPoseGens(rig, item, move.id, move.frames, [dir], m);
+			}
+			if (held) {
+				if (record)
+					itemFitStandingReview(record, item, itemGridStandingDirs(m, item, [dir]), 'rest');
+				return (
+					sum +
+					repairGridPlan(itemMoveFrame(rig, item), move.frames).reduce(
+						(total, batch) => total + batch.gens,
+						0
+					)
+				);
+			}
+			return (
+				sum +
+				(anchored
+					? planGens(planAnchoredMove(rig, item, move.id, [dir]), itemMoveFrame(rig, item))
+					: 0)
+			);
+		}, 0);
+	};
+	const prices = items
+		.map((item) =>
+			fit(
+				item,
+				dirs.filter((dir) => !!item.dressed?.[dir])
+			)
+		)
+		.filter(Boolean);
+	return { gens: prices.reduce((sum, price) => sum + price, 0), count: prices.length };
 }

@@ -1,0 +1,106 @@
+{
+	"version": "0.0.55",
+	"date": "2026-10-23",
+	"cutoff": "2026-10-23T15:00:00.000Z",
+	"sha": "7af6b53decacaffcf571d9fa6e74d92d68ccda05",
+	"previousSha": "f8f13c7d86fe95b2e140f1a3d1cddf99d6264383",
+	"model": "claude-sonnet-5-5",
+	"commits": [
+		"c444b520e04e914b65fcb33485c3b3ea31e69e5c",
+		"b1031d815d35b9b8e786c0b08c00ec862b01ca8a",
+		"614572a84f5c89989c299732b266188e6ceda82c",
+		"a32f00c1ddfaa02b69991923d86927946ab2dbe0",
+		"af979edb5af02ba7206b2b5870e4d6e770d42b5c",
+		"b0add44d4d5cd46b77e1a8955770215033992c3d",
+		"ae930f223610eadfa1db5134d2a9714ae65e2514",
+		"84d55de5200f3ec22735e91cee71d0ebe0542b47",
+		"780e3345850e12b60166c5307d975cd16c5bffef",
+		"d4d87fcc73f3ca824962fc2fc53a56217a021a96",
+		"3aa9534cb98cbcead24aafcbedca468dcd0b0ef9",
+		"015841bdd26133b3c6f331fc6815b6d0251f923a",
+		"65327d5852d7c5353ab13246925ed8b0156c8fda",
+		"d779c1613a50d73691d894ea2029509d1867ae98",
+		"545ea8d0954bd69326e311ecf10757e3a3a9b70b",
+		"05b63478779affebb7f62b35dee41ca7348e234c",
+		"454696cc651494262b942115fbec69093fc52c9f",
+		"803f4ec07326c9bf588869a7965acb9943c9d08c",
+		"b8e1c9f9d77c93b1d22e699a0992d463b0670829",
+		"488be81289c8ba4fddd55a49cf6f8f2961f2668e",
+		"0a0e5a3f6158f753d1198f25bacc12d76763fa77",
+		"d915a5f9f68711b3254422f862f300f45c3f6f34",
+		"4bcb1a0e93d46cff7a94ac8158bd41168078ca89",
+		"0b5815dffc7da122cbd7d540d708ce6cbc297cb9",
+		"351c353bd6ea6e36a3fdd64a872bd752c79195ac",
+		"f30fa61bce6afd7c5cb9140bb65285e6f82bf703",
+		"6d30ec10cca25b50f1fb4ff6c2e6c3414f9cbad9",
+		"a5da0d26a9d2724358dd779d73841e16809799d1",
+		"a75826987b290c05de9ea9ab82ca8e0d8c9272d8",
+		"5b0a7c0b97f4fda24df25ae38709c4b19fa9fa91",
+		"f8da212fdbc3868ba41352d5f22ab7404b7f7529",
+		"0fc1e728a3a31e3ec5a616d190b0f1a2221cef16",
+		"e2a20089735b265107d8185c05a98958b5043a26",
+		"bac536b28dabd219c9559b978f53315cdb5265e3",
+		"92f2a3f9349dbb1d64287e0406800c4cd28a9cbb",
+		"f524ce76718f0cb4614716a83ed88b357f4f4c95",
+		"5f1f26ccc4812649bb786fd5848f45edca34afb3",
+		"f4e3d1ef85c975b71081e9a95518f4d4eb902fb3",
+		"520465d22aa853afdcde9493d844a01676e9179e",
+		"bcdc510956f136c7d1e2b4ae6597fd5d98d9b82c"
+	],
+	"notes": {
+		"headline": "Bring in characters and take them anywhere",
+		"intro": "You can now bring your own characters into PixelDoll and send finished work out in more formats. Dressing characters also looks more reliable than before.",
+		"highlights": [
+			{
+				"title": "Import and delete local characters",
+				"text": "You can bring characters you already have into Studio and delete the ones you no longer want, so your collection stays tidy.",
+				"commits": [
+					"0a0e5a3",
+					"545ea8d"
+				]
+			},
+			{
+				"title": "Layered Aseprite export",
+				"text": "Export a character as an Aseprite file with one layer per character layer in draw order. Each move and direction gets its own tag.",
+				"commits": [
+					"f8da212"
+				]
+			},
+			{
+				"title": "Swords and shields in hand",
+				"text": "Items in the main hand and off hand now get their own larger, more careful treatment, so held weapons fit your character better.",
+				"commits": [
+					"92f2a3f"
+				]
+			},
+			{
+				"title": "Add a move to your character",
+				"text": "You can add moves such as slash, cast, hurt and death, and your worn items are re-posed to match each one.",
+				"commits": [
+					"5f1f26c"
+				]
+			}
+		],
+		"fixes": [
+			{
+				"text": "Cape, hair and helmet fit looks better across moves and directions.",
+				"commits": [
+					"a5da0d2"
+				]
+			},
+			{
+				"text": "Moves that have no frames yet show a note with a Make-it action.",
+				"commits": [
+					"bac536b"
+				]
+			},
+			{
+				"text": "Choosing Create or Make without a key now opens Connect instead of closing.",
+				"commits": [
+					"f524ce7"
+				]
+			}
+		],
+		"banner": "In a sunlit tailor's workshop, a freckled apprentice in a mustard apron holds up a teal cape with a bright red lining beside a rack of hats."
+	}
+}

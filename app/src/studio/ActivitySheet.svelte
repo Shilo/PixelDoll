@@ -1,25 +1,45 @@
 <script lang="ts">
+	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
+	import { onMount } from 'svelte';
+	import {
+		activityStopError,
+		otherQueueTab,
+		ownerGuidance,
+		ownerTabTitle
+	} from './tabGuidance.svelte.ts';
+	import RichMessage from './RichMessage.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { closeSettingsActivity, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import Sheet from './Sheet.svelte';
+	import { isDesktop } from '../lib/renderer.ts';
 	import PixelLabUsage from './PixelLabUsage.svelte';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { balancePlan, cancelPlan, queuedPlan } from './apiPlans.ts';
-	import { queue, type JobRec } from '../lib/pixellab/queue.ts';
-	import { jobLabel as nice, jobStateText as stateText } from './activityLabels.ts';
+	import { live, queue, type JobRec } from '../lib/pixellab/queue.ts';
+	import * as db from '../lib/store/db.ts';
+	import { savedGenerationReviews } from '../lib/store/local-work.ts';
+	import { jobLabel as nice, jobModelLabel, jobStateText as stateText } from './activityLabels.ts';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
-	import { localizedPlanRestriction, requestTier } from '../lib/pixellab/plans.ts';
+	import { localizedPlanRestriction, planMayExplain, requestTier } from '../lib/pixellab/plans.ts';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { queueErrorMessage } from './generationStatus.ts';
 	import { usdText } from './displayCost.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { jobProblem } from './report.svelte.ts';
 	import { paidRetryLeads, recordProblemKind } from './problemSummary.ts';
 	import { displayMove } from './displayMove.ts';
-	import { displayMoveJob } from './model.ts';
+	import { displayMoveJob, HEALTH_LABEL, healthOf } from './model.ts';
+	import { displayDirection } from './displayDirection.ts';
 	import type { MoveSpec } from './create.ts';
+	import { appearanceReceipts } from './appearanceEdit.ts';
+	import {
+		openStateReview,
+		refreshStateAttempts,
+		stateProgress,
+		stateStatusText
+	} from './stateJobs.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -31,11 +51,16 @@
 		dismissSetup,
 		gens,
 		openDraft,
+		openAppearance,
 		openProject,
 		cleanUp,
 		toast,
 		canReturnToCreator,
-		returnToCreator
+		returnToCreator,
+		openMoveReview,
+		openItemReview,
+		isDemo,
+		pendingMoves
 	} from './state.svelte.ts';
 	async function clear() {
 		let n: Awaited<ReturnType<typeof cleanUp>>;
@@ -43,7 +68,10 @@
 			n = await cleanUp();
 		} catch (e) {
 			console.error('clear finished', e);
-			toast(t('activity.clearFailed', { error: displayError(e) }), { tone: 'danger' });
+			toast(message('activity.clearFailed', { error: displayError(e) }), {
+				tone: 'danger',
+				error: e
+			});
 			return;
 		}
 		toast(
@@ -56,12 +84,14 @@
 		);
 	}
 	import { ChevronRight, CircleAlert, CircleCheck, RefreshCw } from './icons.ts';
-	import { LocalizedError } from '../lib/message.ts';
+	import { errorMessage, LocalizedError, message } from '../lib/message.ts';
 	/** A cancel whose save fails stays canceled in this tab (nothing is sent from here); say so and offer to save it again. */
 	function cancelRecord(id: string) {
+		const target = otherQueueTab();
 		queue.cancel(id).catch((error: unknown) => {
 			console.error('cancel', error);
-			if (error instanceof LocalizedError) toast(displayError(error), { tone: 'danger' });
+			if (error instanceof LocalizedError)
+				toast(activityStopError(error, target), { tone: 'danger', error });
 			else cancelNotSaved(id);
 		});
 	}
@@ -73,7 +103,8 @@
 				queue.retryCancelSave(id).catch((error: unknown) => {
 					console.error('cancel', error);
 					// A stop PixelLab did not confirm is not a failed save: say so instead of offering to save it again.
-					if (error instanceof LocalizedError) toast(displayError(error), { tone: 'danger' });
+					if (error instanceof LocalizedError)
+						toast(displayError(error), { tone: 'danger', error });
 					else cancelNotSaved(id);
 				})
 		});
@@ -86,6 +117,50 @@
 		return () => clearInterval(timer);
 	});
 	const jobs = $derived([...$queue.jobs].reverse());
+	type SavedReview = ReturnType<typeof savedGenerationReviews>[number];
+	let savedReviews = $state.raw<SavedReview[]>([]);
+	let reviewsUnread = $state(false);
+	onMount(() => {
+		let mounted = true;
+		void db.all<unknown>('projects').then(
+			(projects) => {
+				if (mounted) savedReviews = savedGenerationReviews(projects);
+			},
+			(error: unknown) => {
+				console.error('load saved generation reviews', error);
+				if (mounted) reviewsUnread = true;
+			}
+		);
+		return () => {
+			mounted = false;
+		};
+	});
+	function savedReviewStatus(review: SavedReview) {
+		if (review.kind === 'state') return stateStatusText(stateProgress(review.attempt, jobs));
+		const receipts = appearanceReceipts(review.attempt, jobs);
+		if (receipts.some(({ record }) => live(record))) return t('activity.inProgress');
+		return receipts.some(
+			({ record }) => record.state === 'done' && record.jobs.some(({ results }) => results.length)
+		)
+			? t('activity.readyToReview')
+			: t('generation.status.needsAttention');
+	}
+	async function openSavedReview(review: SavedReview) {
+		if (review.kind === 'appearance') {
+			openAppearance(review.projectId, review.attempt.target.itemId);
+			return;
+		}
+		const { projectId, attempt } = review;
+		if (doc.id !== projectId) await openProject(projectId);
+		if (doc.id !== projectId || ui.sheet !== 'activity') return;
+		await refreshStateAttempts(projectId);
+		if (
+			doc.id === projectId &&
+			ui.sheet === 'activity' &&
+			Object.hasOwn(store.stateAttempts, attempt.token)
+		)
+			openStateReview(attempt.token);
+	}
 	const running = $derived(jobs.filter((r) => r.state === 'running' || r.state === 'submitting'));
 	const queued = $derived(jobs.filter((r) => r.state === 'queued'));
 	const done = $derived(
@@ -97,8 +172,30 @@
 	const setupPending = $derived(settingUp.spec && !settingUp.done ? settingUp.spec : null);
 	// Every unsaved item draft: running ones, and stopped or reviewable ones that hold their slot until kept or discarded.
 	const generatingItems = $derived(gens.filter((gen) => !gen.draft.acceptedAt));
+	// A finished move waiting for its review on the open character stays here until it is saved or discarded.
+	const moveReviews = $derived(
+		Object.values(store.moveReviews).filter(
+			(candidate) =>
+				!(movingPending && moving.projectId === doc.id && movingPending.id === candidate.spec.id)
+		)
+	);
+	// Items of the open character whose checks need a look (Wardrobe's badge), such as after a fit with item issues.
+	const itemReviews = $derived.by(() => {
+		const m = store.project?.manifest;
+		if (!m || isDemo()) return [];
+		return m.items.filter(
+			(item) =>
+				item.id !== m.rig.baseItem &&
+				!outfitOnlyItem(item) &&
+				healthOf(m, item) === 'look' &&
+				!pendingMoves(doc.id, item.id).length
+		);
+	});
 	const flowsPending = $derived(
-		creatingPending.length ||
+		savedReviews.length ||
+			creatingPending.length ||
+			moveReviews.length ||
+			itemReviews.length ||
 			movingPending ||
 			setupPending ||
 			generatingItems.length ||
@@ -118,17 +215,18 @@
 	const moveName = (projectId: string, id: string) =>
 		displayMove(id, projectId === doc.id ? store.project?.manifest.rig.animations : undefined);
 	// A move, a frame repair or redraw, or the items drawn on a move ("Walk · Hat, Cape"; another character's items are not
-	// loaded, so just its move).
-	const jobName = (projectId: string, spec: MoveSpec) =>
-		spec.redrawItem
-			? t('activity.redrawFrames')
-			: spec.itemMethod === 'grid'
-				? t('activity.repairFrames')
-				: displayMoveJob(
-						moveName(projectId, spec.id),
-						spec,
-						projectId === doc.id ? store.project?.manifest.items : undefined
-					);
+	// loaded, so just its move). A held item's redraw on a move keeps the name the fitting step gave it.
+	const jobName = (projectId: string, spec: MoveSpec) => {
+		const job = displayMoveJob(
+			moveName(projectId, spec.id),
+			spec,
+			projectId === doc.id ? store.project?.manifest.items : undefined,
+			displayDirection
+		);
+		if (spec.redrawItem) return t('activity.redrawFrames');
+		if (spec.itemMethod !== 'grid') return job;
+		return spec.fitItem ? t('itemGeneration.redrawOn', { move: job }) : t('activity.repairFrames');
+	};
 	const errorText = (r: JobRec) => displayMessage(queueErrorMessage(r, displayMessage) ?? '');
 	const money = usdText;
 	const gensText = (n: number) =>
@@ -224,10 +322,25 @@
 	{/snippet}
 
 	<div class="act-list">
+		{#if reviewsUnread}<ProblemNotice error={message('paidReview.loadFailed')} />{/if}
 		{#if flowsPending}
 			<section class="act-group" aria-label={t('activity.pendingWork')}>
-				<span class="sec-title">{t('activity.pendingWork')}</span>
+				<span class="section-title">{t('activity.pendingWork')}</span>
 				<ul>
+					{#each savedReviews as review (review.attempt)}
+						{@const subject =
+							review.kind === 'state' ? displayMove(review.attempt.id) : review.itemName}
+						{@const label =
+							review.kind === 'state' ? t('creationSettings.state') : t('appearance.title')}
+						{@render workRow(
+							[label, subject, review.characterName].filter(Boolean).join(' · '),
+							savedReviewStatus(review),
+							() =>
+								void openSavedReview(review).catch((error: unknown) =>
+									toast(errorMessage(error), { tone: 'danger', error })
+								)
+						)}
+					{/each}
 					{#each creatingPending as run (run.id)}
 						{@render workRow(
 							`${t('newCharacterButton.newCharacter')} · ${run.spec.name}`,
@@ -247,6 +360,20 @@
 							() => void openWork('move', moving.projectId)
 						)}
 					{/if}
+					{#each moveReviews as candidate (candidate.spec.id)}
+						{@render workRow(
+							`${jobName(doc.id, candidate.spec)} · ${characterName(doc.id)}`,
+							t('activity.readyToReview'),
+							() => openMoveReview(candidate.spec.id)
+						)}
+					{/each}
+					{#each itemReviews as item (item.id)}
+						{@render workRow(
+							`${item.name} · ${characterName(doc.id)}`,
+							displayMessage(HEALTH_LABEL.look),
+							() => void openItemReview(doc.id, item.id)
+						)}
+					{/each}
 					{#if setupPending}
 						{@render workRow(
 							`${t('activity.characterSetup')} · ${characterName(setupPending.projectId)}`,
@@ -260,7 +387,12 @@
 					{#each moving.queued as work (work)}
 						{@render workRow(
 							`${jobName(work.projectId, work.spec)} · ${characterName(work.projectId)}`,
-							t('activity.waiting')
+							// The queue goes on only once the result above is reviewed: say so instead of a bare Waiting.
+							moving.repairReview && movingPending
+								? t('activity.waitingForReview', {
+										name: jobName(moving.projectId, movingPending)
+									})
+								: t('activity.waiting')
 						)}
 					{/each}
 					{#each generatingItems as gen (gen.draft.spec.id)}
@@ -277,22 +409,40 @@
 				</ul>
 			</section>
 		{/if}
+		{#if $queue.recovering && !ui.waitingForTab}
+			<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
+				{t('tabGuidance.checking')}
+			</p>
+		{/if}
 		{#if ui.waitingForTab}
-			<div class="notice warn" role="status">
+			<div class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				<CircleAlert size={18} />
 				<div class="waiting-copy">
-					<h3>{t('activity.waitingTitle')}</h3>
-					<p>{t('activity.waitingBody')}</p>
+					<h3 class="section-title">
+						{t($queue.recovering ? 'tabGuidance.checking' : 'activity.waitingTitle')}
+					</h3>
+					{#if !$queue.recovering}<p>{@render switchTabCopy(t('activity.waitingBody'))}</p>{/if}
 					<!-- Leaving Activity cancels the waiting click (Studio.svelte), so this leaves it the same way: back to
 					     New character when it waited there, so its draft stays. -->
 					<button
 						class="bu-action btn sm"
 						data-variant="outline"
+						data-trail="activity.cancelRequest"
 						onclick={() => (canReturnToCreator() ? returnToCreator() : (ui.sheet = null))}
 						>{t('activity.cancelRequest')}</button
 					>
 				</div>
 			</div>
+		{/if}
+		{#if !ui.waitingForTab && !running.length && !queued.length && !flowsPending}<p class="muted">
+				{t('activity.nothing')}
+			</p>{/if}
+		{#if isDesktop()}
+			{#await import('../desktop/ui/SpendingActivity.svelte') then { default: SpendingActivity }}
+				<SpendingActivity />
+			{:catch error}
+				{console.warn('PixelDoll could not load the AI spending activity view.', error) ?? ''}
+			{/await}
 		{/if}
 		<PixelLabUsage>
 			{#snippet actions()}
@@ -301,6 +451,7 @@
 							class="bu-action btn icon plain"
 							data-variant="quiet"
 							aria-label={t('activity.refreshBalance')}
+							data-trail="activity.refreshBalance"
 							onclick={() =>
 								refreshBalance({
 									activityScope: balanceScope,
@@ -312,6 +463,7 @@
 					>{:else if !ui.waitingForTab}<button
 						class="bu-action btn sm"
 						data-variant="outline"
+						data-trail="activity.connect"
 						onclick={() => (ui.sheet = 'connect')}
 						>{openerLabel(t('connectSheet.connect'))}<SurfaceChevron /></button
 					>{/if}
@@ -321,19 +473,19 @@
 			{t('activity.capacity', { count: $queue.concurrency })}
 		</p>
 		{#if $queue.capacityRetryAt > now}
-			<p class="notice small" role="status">
+			<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
 				{t('activity.busy', {
 					seconds: formatNumber(Math.ceil(($queue.capacityRetryAt - now) / 1000))
 				})}
 			</p>
 		{/if}
 		{#if $queue.role === 'follower' && !ui.waitingForTab}
-			<p class="notice small">
-				<CircleAlert size={14} />{t('activity.follower')}
+			<p class="bu-notice" data-size="compact" data-tone="neutral">
+				<CircleAlert size={14} /><span>{@render switchTabCopy(t('activity.follower'))}</span>
 			</p>
 		{/if}
 		{#if $queue.paused}
-			<p class="notice warn small">
+			<p class="bu-notice" data-size="compact" data-tone="warning">
 				<CircleAlert size={14} />{$queue.paused === 'auth'
 					? t('activity.pausedAuth')
 					: $queue.paused === 'offline'
@@ -345,6 +497,7 @@
 						><button
 							class="bu-action btn sm"
 							data-variant="outline"
+							data-trail="activity.resume"
 							onclick={() => ($queue.paused === 'auth' ? (ui.sheet = 'connect') : queue.resume())}
 							>{$queue.paused === 'auth'
 								? openerLabel(t('connectSheet.connect'))
@@ -353,12 +506,9 @@
 					>{/if}
 			</p>
 		{/if}
-		{#if !ui.waitingForTab && !running.length && !queued.length && !flowsPending}<p class="muted">
-				{t('activity.nothing')}
-			</p>{/if}
 		{#if running.length}
 			<section class="act-group">
-				<span class="sec-title">{t('activity.generating')}</span>
+				<span class="section-title">{t('activity.generating')}</span>
 				{#if running.some((r) => r.state === 'submitting')}<p
 						class="faint small"
 						id="activity-submitting-stop"
@@ -371,7 +521,8 @@
 						<li>
 							<span class="bu-ring ring" class:spin={waiting} style:--p={pct(r)} aria-hidden="true"
 							></span><span class="act-main"
-								><span class="api-action"><b>{nice(r)}</b></span><span class="muted small"
+								><span class="api-action"><b>{nice(r)}</b></span>{@render modelNote(r)}<span
+									class="muted small"
 									>{[
 										waiting
 											? t('activity.waitingForPixelLab')
@@ -395,6 +546,7 @@
 											aria-describedby={r.state === 'submitting'
 												? 'activity-submitting-stop'
 												: undefined}
+											data-trail="activity.stop"
 											onclick={() => cancelRecord(r.id)}>{t('activity.stop')}</button
 										>{/if}</span
 								></span
@@ -406,12 +558,12 @@
 		{/if}
 		{#if queued.length}
 			<section class="act-group">
-				<span class="sec-title">{t('activity.waiting')}</span>
+				<span class="section-title">{t('activity.waiting')}</span>
 				<ul>
 					{#each queued as r (r.id)}
 						<li>
 							<span class="bu-ring ring"></span><span class="act-main"
-								><b>{nice(r)}</b><span class="muted small"
+								><b>{nice(r)}</b>{@render modelNote(r)}<span class="muted small"
 									>{r.waitingForPlan
 										? planWait(r.waitingForPlan)
 										: Math.max(r.nextAt, $queue.capacityRetryAt) > now
@@ -429,6 +581,7 @@
 								><button
 									class="bu-action btn link small"
 									data-variant="quiet"
+									data-trail="activity.cancelQueued"
 									onclick={() => cancelRecord(r.id)}>{t('common.cancel')}</button
 								></span
 							>
@@ -439,7 +592,7 @@
 		{/if}
 		{#if done.length}
 			<section class="act-group">
-				<span class="sec-title">{t('activity.recent')}</span>
+				<span class="section-title">{t('activity.recent')}</span>
 				<ul>
 					{#each done as r (r.id)}
 						<li>
@@ -448,7 +601,7 @@
 									style="color:var(--ok)"
 								/>{:else}<CircleAlert size={16} style="color:var(--bad)" />{/if}
 							<span class="act-main"
-								><b>{nice(r)}</b>
+								><b>{nice(r)}</b>{@render modelNote(r)}
 								{#if r.state === 'failed' || r.state === 'lost'}
 									<!-- The problem's own title says what happened, so the state word is not repeated above it. -->
 									<ProblemNotice
@@ -458,7 +611,7 @@
 										listed
 										report={{ area: 'Activity', ...jobProblem(r) }}
 									/>
-									{#if requestTier(r) > 0 && paidRetryLeads(recordProblemKind(r))}<span
+									{#if planMayExplain(app.balance, r) && paidRetryLeads(recordProblemKind(r))}<span
 											class="muted small"
 										>
 											{t('activity.tierHint', { tier: formatNumber(requestTier(r)) })}
@@ -477,9 +630,9 @@
 				</ul>
 			</section>
 		{/if}
-		<p class="faint small">
-			{t('activity.session', { cost: sessionCost })}
-		</p>
+		{#if $queue.sessionGens || $queue.sessionUsd || $queue.sessionUnknown}<p class="faint small">
+				{t('activity.session', { cost: sessionCost })}
+			</p>{/if}
 		<details class="disclosure">
 			<summary><ChevronRight size={14} />{t('common.details')}</summary>
 			<div>
@@ -487,10 +640,12 @@
 					<button
 						class="bu-action btn sm"
 						data-variant="outline"
+						data-trail="activity.clear"
 						onclick={clear}
 						disabled={$queue.role === 'follower'}
-						title={$queue.role === 'follower' ? t('activity.clearFollower') : undefined}
-						>{t('activity.clear')}</button
+						title={$queue.role === 'follower'
+							? ownerGuidance(t('activity.clearFollower'), true)
+							: undefined}>{t('activity.clear')}</button
 					>
 				</div>
 				<div style="overflow:auto;max-height:240px">
@@ -506,7 +661,7 @@
 							>{#each jobs.slice(0, 50) as r (r.id)}
 								{@const error = errorText(r)}
 								<tr
-									><td>{r.label}</td><td class="mono">{r.endpoint}</td><td
+									><td>{r.label}{@render modelNote(r)}</td><td class="mono">{r.endpoint}</td><td
 										title={error || undefined}
 										>{stateText(r.state)}{r.attempts > 1
 											? ` ${t('activity.attempt', { attempt: formatNumber(r.attempts) })}`
@@ -521,6 +676,21 @@
 	</div>
 </Sheet>
 
+{#snippet switchTabCopy(text: string)}
+	{text}{#if $queue.role === 'follower'}
+		{@const tab = ownerTabTitle()}
+		{#if tab}
+			{#snippet title()}<strong>{tab}</strong>{/snippet}
+			{' '}<RichMessage key="tabGuidance.findOwner" slots={{ title }} />
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet modelNote(job: JobRec)}
+	{@const model = jobModelLabel(job)}
+	{#if model}<span class="muted small model-note">{model}</span>{/if}
+{/snippet}
+
 {#snippet workRow(label: string, status: string, open?: () => void, dismiss?: () => void)}
 	<li>
 		<span class="act-main"><span>{label}</span><span class="muted small">{status}</span></span>
@@ -528,11 +698,13 @@
 				class="bu-action btn sm"
 				data-variant="outline"
 				disabled={doc.loading || $queue.role === 'follower'}
+				data-trail="activity.dismiss"
 				onclick={dismiss}>{t('setup.dismiss')}</button
 			>{:else if open}<button
 				class="bu-action btn sm"
 				data-variant="outline"
 				aria-label={t('activity.openWorkNamed', { label })}
+				data-trail="activity.openWork"
 				disabled={doc.loading || $queue.role === 'follower'}
 				onclick={open}>{openerLabel(t('activity.openWork'))}<SurfaceChevron /></button
 			>{/if}
@@ -540,14 +712,18 @@
 {/snippet}
 
 <style>
+	.model-note {
+		display: block;
+		overflow-wrap: anywhere;
+	}
+	.ledger td:first-child {
+		min-inline-size: 11rem;
+	}
 	.act-main {
 		overflow-wrap: anywhere;
 	}
 	.waiting-copy {
 		display: grid;
 		gap: 4px;
-	}
-	.waiting-copy h3 {
-		font-size: var(--fs-md);
 	}
 </style>

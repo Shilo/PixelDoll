@@ -83,6 +83,9 @@ test('an editable ZIP imports without Undo history whose images it lacks', async
 	p.manifest.items[0].frameEdits = [edit('lost', before), edit('kept', null)];
 	p.manifest.items[0].paletteRepairs = [lineage()];
 	const imported = await readCharacterZip(await zip(await projectEntries(p)));
+	expect(imported.warningKeys).toContainEqual(
+		expect.objectContaining({ key: 'import.warning.historyDropped' })
+	);
 	const item = imported.project.manifest.items[0];
 	expect(item.frameEdits?.map((e) => e.id)).toEqual(['kept']);
 	expect(item.paletteRepairs).toEqual([]);

@@ -290,6 +290,43 @@ function deferred<T>() {
 	return { promise, resolve, reject };
 }
 
+test('joint checks never exceed three in flight, while other work fills the remaining slots', async () => {
+	const h = harness();
+	const gates: Array<() => void> = [];
+	let inFlight = 0,
+		most = 0,
+		others = 0;
+	const q = new Queue({
+		...h.deps,
+		api: async <T>(key: string, method: string, path: string, body?: unknown): Promise<T> => {
+			if (path !== '/estimate-skeleton') {
+				if (method === 'POST') others++;
+				return h.deps.api!<T>(key, method, path, body);
+			}
+			most = Math.max(most, ++inFlight);
+			await new Promise<void>((resolve) => gates.push(resolve));
+			inFlight--;
+			return { keypoints: [] } as T;
+		}
+	});
+	q.setKey('offline-fixture');
+	for (let i = 0; i < 16; i++)
+		await q.enqueue({ method: 'POST', path: '/estimate-skeleton', body: { seed: i } });
+	await q.enqueue({ method: 'POST', path: '/job-other' });
+	const runs: Promise<void>[] = [];
+	for (let done = 0; done < 16;) {
+		runs.push(q.tick());
+		await vi.waitFor(() => expect(gates.length).toBe(Math.min(3, 16 - done)));
+		runs.push(q.tick()); // an overlapping tick must not start a fourth
+		const open = gates.splice(0);
+		open.forEach((resolve) => resolve());
+		done += open.length;
+		await Promise.all(runs.splice(0));
+	}
+	expect(most).toBe(3);
+	expect(others).toBe(1);
+});
+
 test('an unresolved recovery probe cannot overlap with another probe', async () => {
 	const h = harness();
 	h.busy(20);

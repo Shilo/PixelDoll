@@ -255,7 +255,11 @@ test('the saved review reason survives an editable ZIP export and import', async
 	);
 	const saved = project.manifest.items.find((i) => i.slot !== 'body')!;
 	saved.qa = acceptQa(fixture('flip').q.qa);
-	const exported = await exportFiles(project, { engines: ['generic'], baked: false });
+	const exported = await exportFiles(project, {
+		engines: ['generic'],
+		baked: false,
+		includeEditable: true
+	});
 	expect(exported.errors).toEqual([]);
 	const restored = (
 		await readCharacterZip(await zip(exported.entries))

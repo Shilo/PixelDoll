@@ -1,4 +1,5 @@
 import type { Img } from '../lib/image/png.ts';
+import type { BodyFitting } from '../lib/frames/body-fit-record.ts';
 import { cellImg, type Frame } from '../lib/compose/compose.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import type { DirectionName, Preset, Project } from '../lib/store/manifest.ts';
@@ -26,14 +27,19 @@ export function moveThumbnails(assets: PresentationAvailability, items: Preset['
 		const key = JSON.stringify([animation, direction, cell]);
 		const cached = images.get(key);
 		if (cached) return cached;
-		const { image } = renderPresentation(assets, items, pose, cell, (visible, cells) => {
-			const frameKey = JSON.stringify([animation, direction]);
-			const existing = framesByMove.get(frameKey);
-			if (existing) return existing;
-			const fitted = paintedFrame(assets.project, visible, facing, { clip, cells });
-			framesByMove.set(frameKey, fitted);
-			return fitted;
-		});
+		// A fitting omission can reveal layers that were hidden in the preceding cell.
+		// Keep a common frame big enough for all of them while scrubbing.
+		const fitFrame = assets.fittingAt
+			? undefined
+			: (visible: Preset['items'], cells: readonly number[]) => {
+					const frameKey = JSON.stringify([animation, direction]);
+					const existing = framesByMove.get(frameKey);
+					if (existing) return existing;
+					const fitted = paintedFrame(assets.project, visible, facing, { clip, cells });
+					framesByMove.set(frameKey, fitted);
+					return fitted;
+				};
+		const { image } = renderPresentation(assets, items, pose, cell, fitFrame);
 		if (!image) return null;
 		if (image.data.byteLength > budget) return image;
 		while (bytes + image.data.byteLength > budget) {
@@ -47,16 +53,27 @@ export function moveThumbnails(assets: PresentationAvailability, items: Preset['
 	};
 }
 
-const looks = new WeakMap<Project, { key: string; thumbnail: ReturnType<typeof moveThumbnails> }>();
+const looks = new WeakMap<
+	Project,
+	{
+		key: string;
+		bodyFitting?: BodyFitting;
+		thumbnail: ReturnType<typeof moveThumbnails>;
+	}
+>();
 
 /** The dressed look's clip thumbnails, one cache per shown project and outfit, shared by the Moves and States tabs and
  *  every clip picker. A negative frame counts from the end. */
-export function lookThumbnails(project: Project, items: Preset['items']) {
+export function lookThumbnails(
+	project: Project,
+	items: Preset['items'],
+	bodyFitting?: BodyFitting
+) {
 	const key = stableStringify(items);
 	const cached = looks.get(project);
-	if (cached?.key === key) return cached.thumbnail;
-	const thumbnail = moveThumbnails(buildPresentation(project), items);
-	looks.set(project, { key, thumbnail });
+	if (cached?.key === key && cached.bodyFitting === bodyFitting) return cached.thumbnail;
+	const thumbnail = moveThumbnails(buildPresentation(project, { bodyFitting }), items);
+	looks.set(project, { key, bodyFitting, thumbnail });
 	return thumbnail;
 }
 
@@ -65,9 +82,10 @@ export function lookClipThumbnail(
 	project: Project,
 	items: Preset['items'],
 	key: string,
-	facing: DirectionName
+	facing: DirectionName,
+	bodyFitting?: BodyFitting
 ): Img | null {
-	const thumbnail = lookThumbnails(project, items);
+	const thumbnail = lookThumbnails(project, items, bodyFitting);
 	const facings = [facing, ...project.manifest.rig.directions.map(({ id }) => id)];
 	for (const direction of new Set(facings)) {
 		const image = thumbnail(key, direction, -1);

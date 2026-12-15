@@ -56,6 +56,9 @@ export function setAudioLevel(channel: AudioChannel, value: number, event: Event
 }
 
 export const resetAudio = () => setPreferences(() => ({ ...defaultAudioPreferences }));
+/** A change made without a gesture (an AI app's set_preferences): playback starts on the user's next gesture. */
+export const changeAudioPreferences = (change: Partial<AudioPreferences>) =>
+	setPreferences((current) => ({ ...current, ...change }));
 
 function visible(): boolean {
 	return pageOpen && document.visibilityState === 'visible' && document.hasFocus();

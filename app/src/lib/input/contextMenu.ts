@@ -7,25 +7,30 @@ export function contextMenu(
 	return (node) => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let suppress = false;
+		let touch: 'none' | 'pending' | 'canceled' | 'opened' = 'none';
 		let origin: { x: number; y: number; id: number } | undefined;
 		const cancel = () => {
 			clearTimeout(timer);
 			origin = undefined;
 		};
+		const openTouch = () => {
+			if (touch !== 'pending' || !canLongPress()) return;
+			open(node);
+			touch = 'opened';
+			suppress = true;
+		};
 		const down = (event: PointerEvent) => {
 			cancel();
 			suppress = false;
+			touch = 'none';
 			if (event.pointerType === 'mouse' || event.button !== 0 || !event.isPrimary) return;
+			touch = 'pending';
 			origin = { x: event.clientX, y: event.clientY, id: event.pointerId };
-			timer = setTimeout(() => {
-				if (!canLongPress()) return;
-				open(node);
-				suppress = true;
-			}, 550);
+			timer = setTimeout(openTouch, 550);
 		};
 		const canceled = () => {
 			cancel();
-			suppress = false;
+			if (touch === 'pending') touch = 'canceled';
 		};
 		const move = (event: PointerEvent) => {
 			if (
@@ -33,10 +38,10 @@ export function contextMenu(
 				(event.pointerId !== origin.id ||
 					Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10)
 			)
-				cancel();
+				canceled();
 		};
 		const click = (event: MouseEvent) => {
-			if (!suppress) return;
+			if (!suppress || event.detail === 0) return;
 			suppress = false;
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -47,10 +52,13 @@ export function contextMenu(
 		const context = (event: MouseEvent) => {
 			event.preventDefault();
 			cancel();
-			if (!suppress) open(node);
+			// The platform context event can arrive before or after our timer.
+			if (touch === 'none') open(node);
+			else openTouch();
 		};
 		const key = (event: KeyboardEvent) => {
 			suppress = false;
+			touch = 'none';
 			if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
 			event.preventDefault();
 			open(node);

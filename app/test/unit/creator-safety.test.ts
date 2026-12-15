@@ -1,49 +1,16 @@
 import { expect, test } from 'vitest';
-import { managedPose } from '../../src/studio/create.ts';
 import { clipQa } from '../../src/lib/rig/clips.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import type { Keypoint } from '../../src/lib/rig/rig.ts';
 
 const points = () => LABELS.map((label) => ({ label, x: 0.5, y: 0.5 }));
-const reference = () => Object.fromEntries(points().map(({ label, x, y }) => [label, { x, y }]));
 const frame = () => {
 	const image = makeImg(64, 64);
 	for (let y = 10; y < 60; y++)
 		for (let x = 25; x < 35; x++) image.data.set([100, 80, 60, 255], (y * 64 + x) * 4);
 	return image;
 };
-
-test('managed references preserve zero/boundary coordinates and canonical joint order without mutating the response', () => {
-	const input = reference();
-	input.NOSE = { x: 0, y: 1 };
-	input.NECK = { x: 0.123456, y: 0.654321 };
-	const output = managedPose(input)!;
-	expect(output.map((point) => point.label)).toEqual(LABELS);
-	expect(output[0]).toEqual({ label: 'NOSE', x: 0, y: 1 });
-	expect(output[1]).toEqual({ label: 'NECK', x: 0.1235, y: 0.6543 });
-	expect(input.NECK).toEqual({ x: 0.123456, y: 0.654321 });
-});
-
-test.each([undefined, null, '0.5', NaN, Infinity, -Infinity, -0.00001, 1.00001])(
-	'malformed managed x coordinate %s requests estimator fallback instead of coercion or clamping',
-	(x) => {
-		const input = reference();
-		input.NOSE = { x, y: 0.5 } as unknown as { x: number; y: number };
-		expect(managedPose(input)).toBeUndefined();
-	}
-);
-
-test('missing managed reference, joint or y coordinate requests estimator fallback', () => {
-	expect(managedPose()).toBeUndefined();
-	expect(managedPose({})).toBeUndefined();
-	const missing = reference();
-	delete missing.NOSE;
-	expect(managedPose(missing)).toBeUndefined();
-	const invalid = reference();
-	invalid.NOSE = { x: 0.5 } as { x: number; y: number };
-	expect(managedPose(invalid)).toBeUndefined();
-});
 
 test('complete measurements of every nonempty frame pass the observation gate', () => {
 	const rest = frame(),

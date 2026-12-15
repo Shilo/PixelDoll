@@ -144,7 +144,7 @@ test('all independent body cuts are baked and selected regardless of equipment o
 	expect(output.errors).toEqual([]);
 	expect(output.warnings).not.toContain(expect.stringContaining('game engines hide only one'));
 	const files = new Map(output.entries.map((entry) => [entry.name, entry.data]));
-	const body = await decodePngBytes(files.get('layers/body/base~cape~hood/main/idle.png')!);
+	const body = await decodePngBytes(files.get('layers/base~cape~hood/idle.png')!);
 	expect(body.data.some((value, index) => index % 4 === 3 && value)).toBe(false);
 	const json = JSON.parse(new TextDecoder().decode(files.get('unity/pixeldoll_unity.json')!));
 	expect(json.items.find((item: Item) => item.id === combined.id).underAll).toEqual([
@@ -242,7 +242,7 @@ test('combined body clips and cuts use one deterministic variant and can be prep
 
 test('editable imports re-export combined cuts without accumulating variants', async () => {
 	const p = await combinedProject(),
-		output = await exportFiles(p, { engines: ['generic'], baked: false }),
+		output = await exportFiles(p, { engines: ['generic'], baked: false, includeEditable: true }),
 		imported = await readCharacterZip(await zip(output.entries)),
 		again = await exportFiles(imported.project, { engines: ['generic'], baked: false });
 	expect(imported.project.manifest.items.some((item) => item.variantOf)).toBe(false);
@@ -320,16 +320,22 @@ test.each([
 		}
 		for (const pixel of sentinels) expect(expectedBody.data[pixel * 4 + 3]).toBe(255);
 		expect(body.data).toEqual(before);
-		const output = await exportFiles(p, { engines: ['generic'], baked: true });
-		expect(output.errors).toEqual([]);
-		const sheet = await decodePngBytes(
-			output.entries.find((entry) => entry.name === 'layers/body/base~cape~hood/main/idle.png')!
-				.data
-		);
+		const sheetOf = async (mirroredFrames: boolean) => {
+			const output = await exportFiles(p, { engines: ['generic'], baked: true, mirroredFrames });
+			expect(output.errors).toEqual([]);
+			return decodePngBytes(
+				output.entries.find((entry) => entry.name === 'layers/base~cape~hood/idle.png')!.data
+			);
+		};
+		const sheet = await sheetOf(true);
 		expect(sheet.w).toBe(w);
 		expect(sheet.h).toBe(2 * h);
 		expect(sheet.data.subarray(0, w * h * 4)).toEqual(expectedBody.data);
 		expect(sheet.data.subarray(w * h * 4)).toEqual(flipH(expectedBody).data);
+		// By default the mirrored view is its source's row, which runtimes flip.
+		const compact = await sheetOf(false);
+		expect({ w: compact.w, h: compact.h }).toEqual({ w, h });
+		expect(compact.data).toEqual(expectedBody.data);
 	}
 );
 
@@ -350,7 +356,7 @@ test('a hood that hides the ear tips exports a baked body variant for every engi
 	expect(composeCell(p, { body: 'base' }, 'idle', 'south', 0).data[(12 * 64 + 20) * 4 + 3]).toBe(
 		255
 	); // and back without it
-	expect(await decodePngBytes(files.get('baked/default/idle.png')!)).toEqual(shown);
+	expect(await decodePngBytes(files.get('outfits/default/idle.png')!)).toEqual(shown);
 	const sheet = [...files.keys()].find((k) => k.includes('base~hood') && k.endsWith('.png'));
 	expect(sheet, 'a sheet for the body variant').toBeTruthy();
 	const variant = await decodePngBytes(files.get(sheet!)!),

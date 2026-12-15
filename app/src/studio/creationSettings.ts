@@ -13,8 +13,8 @@ import {
 } from './characterConfig.ts';
 import { moveFrameCounts, type MoveAnimationModel } from './moveAnimationOptions.ts';
 import type { StateGenerationModel } from './stateGenerationPlan.ts';
-import type { Method } from '../lib/items/items.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
+import { standingItemModels, type StandingItemModel } from '../lib/items/items.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { planStateGeneration, type StateGenerationInput } from './stateGenerationPlan.ts';
 
@@ -30,9 +30,6 @@ export const stateModels = [
 	'pro-flash',
 	'pixen'
 ] as const satisfies readonly StateGenerationModel[];
-export const itemMethods = ['auto', 'skel', 'anchor'] as const satisfies readonly (
-	'auto' | Method
-)[];
 export const itemDrawings = [
 	'anchor',
 	'skeleton',
@@ -49,7 +46,7 @@ export type CreationSettings = {
 	};
 	moves: { model: MoveAnimationModel; frames: 'auto' | number; itemDrawing: ItemDrawing };
 	states: { model: StateGenerationModel };
-	items: { method: (typeof itemMethods)[number] };
+	items: { model: StandingItemModel };
 };
 
 const character = newCharacterDraft();
@@ -65,7 +62,7 @@ export const creationDefaults: Readonly<{
 	},
 	moves: { model: 'skeleton-v3', frames: 'auto', itemDrawing: 'skeleton' },
 	states: { model: 'pro' },
-	items: { method: 'auto' }
+	items: { model: 'automatic' }
 };
 
 export const isCreationSection = (section: string | null): section is CreationSection =>
@@ -100,7 +97,7 @@ export function validCreationSettings(section: CreationSection, value: unknown):
 		case 'states':
 			return stateModels.includes((value as CreationSettings['states']).model);
 		case 'items':
-			return itemMethods.includes((value as CreationSettings['items']).method);
+			return standingItemModels.includes((value as CreationSettings['items']).model);
 	}
 }
 

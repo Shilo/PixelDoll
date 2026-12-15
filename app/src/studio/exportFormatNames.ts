@@ -5,6 +5,7 @@ export const exportFormatNames = {
 	unity: 'Unity',
 	phaser: 'Phaser',
 	'phaser-ae': 'Phaser',
+	javascript: 'JavaScript',
 	gdevelop: 'GDevelop',
 	'rpg-maker': 'RPG Maker',
 	'rpg-maker-xp': 'RPG Maker',

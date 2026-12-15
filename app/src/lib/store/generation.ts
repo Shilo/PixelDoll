@@ -2,6 +2,7 @@
 // here is stored separately: older records show whatever their provenance holds, and absent values are left out.
 import type { Item, Manifest, Provenance } from './manifest.ts';
 import { message, type Message } from '../message.ts';
+import { DEFAULT_MOVE } from '../rig/rig.ts';
 
 const TOOLS: Record<string, string> = {
 	'/create-character-v3': 'Character V3',
@@ -13,6 +14,7 @@ const TOOLS: Record<string, string> = {
 	'/animate-with-text-v3': 'Animation V3',
 	'/animate-pixminimax': 'PixMiniMax',
 	'/edit-animation-v2': 'Edit animation V2',
+	'/edit-image-pro-flash': 'Edit image Pro Flash',
 	'/inpaint-v3': 'Inpaint V3',
 	'/transfer-outfit-v2': 'Transfer outfit V2'
 };
@@ -44,7 +46,10 @@ export function seedOf(p: Pick<Provenance, 'params'>): number | undefined {
 	const seed = p.params?.seed;
 	return typeof seed === 'number' && Number.isFinite(seed) ? seed : undefined;
 }
-const amount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const amount = (v: unknown) =>
+	typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+const hasUsage = (p: Provenance) =>
+	amount(p.usage?.generations) !== undefined || amount(p.usage?.usd) !== undefined;
 
 /** The text a call sent to PixelLab as its prompt, when it had one. */
 export function requestPromptOf(p: Pick<Provenance, 'params'>): string {
@@ -65,22 +70,80 @@ export interface RecordedCost {
 	/** Attempts later re-rolled; their cost is included. */
 	replaced: number;
 }
-/** Items a character made itself: not the base, an export-only variant, or a copy, whose calls the source character paid for. */
-export const ownItems = (m: Pick<Manifest, 'items' | 'rig'>) =>
-	m.items.filter((i) => i.id !== m.rig.baseItem && !i.variantOf && !i.copiedFrom);
-/** Every call recorded for a character's body and its own items. */
-export const ownProvenance = (m: Pick<Manifest, 'items' | 'rig'>): Provenance[] => [
-	...(m.items.find((i) => i.id === m.rig.baseItem)?.provenance ?? []),
-	...ownItems(m).flatMap((i) => i.provenance ?? [])
+/** The bundled demo and its editable copies keep hashless provenance describing their supplied artwork. */
+export const hasBundledArtwork = (item: Pick<Item, 'provenance'> | undefined) =>
+	!!item?.provenance?.some((p) => !p.requestHash);
+
+/** An item's paid calls: its own receipts, then its stowed look's (drawn separately, saved with the look). */
+export const itemReceipts = (it: Pick<Item, 'provenance' | 'stow'>): Provenance[] => [
+	...(it.provenance ?? []),
+	...(it.stow?.provenance ?? [])
 ];
+
+/** Usage attached to the saved body, optionally including items made for the character. */
+export const characterRecordedCost = (
+	m: Pick<Manifest, 'items' | 'rig'>,
+	scope: 'body' | 'all' | 'setup' = 'all'
+) => charactersRecordedCost([m], scope);
+
+/** Usage of several characters, each provider job counted once: a restored copy keeps its original's receipts. */
+export function charactersRecordedCost(
+	manifests: readonly Pick<Manifest, 'items' | 'rig'>[],
+	scope: 'body' | 'all' | 'setup' = 'all'
+) {
+	const receipts = new Map<string | symbol, Provenance>();
+	for (const m of manifests) {
+		// Joint checks of a move's or State's own frames belong to that clip, not to setup's Standing.
+		const clipChecks = new Set(
+			scope === 'setup'
+				? m.rig.animations
+						.filter((clip) => clip.id !== DEFAULT_MOVE)
+						.flatMap((clip) => Object.values(clip.sources ?? {}))
+						.flatMap((source) => source?.provenance ?? [])
+				: []
+		);
+		for (const item of m.items) {
+			const body = item.id === m.rig.baseItem;
+			if (!body && (scope !== 'all' || item.variantOf)) continue;
+			// A stowed look's receipts follow the item's own, so inherited receipt counts still index the item's.
+			const provenance = itemReceipts(item);
+			const first =
+				!body && item.copiedFrom
+					? (item.copiedFrom.inheritedReceipts ?? item.provenance?.length ?? 0)
+					: 0;
+			for (const [index, receipt] of provenance.entries()) {
+				if (index < first || !receipt.requestHash) continue;
+				if (
+					scope === 'setup' &&
+					(receipt.endpoint === '/estimate-skeleton'
+						? clipChecks.has(index) ||
+							// A check whose joints were not used names the clip cell it measured instead.
+							receipt.produced?.some((cell) => !cell.startsWith(`${DEFAULT_MOVE}/`))
+						: !(receipt.endpoint === '/create-character-v3' && receipt.params?.direction_images))
+				)
+					continue;
+				// Reused results can be referenced by several moves. The cached joint check is synchronous.
+				const key = receipt.jobId
+					? `job:${receipt.jobId}`
+					: receipt.endpoint === '/estimate-skeleton' && receipt.createdAt
+						? `joints:${receipt.requestHash}:${receipt.createdAt}`
+						: Symbol();
+				const previous = receipts.get(key);
+				if (!previous || (!hasUsage(previous) && hasUsage(receipt))) receipts.set(key, receipt);
+			}
+		}
+	}
+	return recordedCost([...receipts.values()]);
+}
+
 export function recordedCost(provenance: Provenance[]): RecordedCost {
 	const cost: RecordedCost = { generations: 0, usd: 0, unknown: 0, calls: 0, replaced: 0 };
 	for (const p of provenance) {
 		cost.calls++;
 		if (p.replaced) cost.replaced++;
-		if (!p.usage) cost.unknown++;
-		cost.generations += amount(p.usage?.generations);
-		cost.usd += amount(p.usage?.usd);
+		if (!hasUsage(p)) cost.unknown++;
+		cost.generations += amount(p.usage?.generations) ?? 0;
+		cost.usd += amount(p.usage?.usd) ?? 0;
 	}
 	cost.generations = +cost.generations.toFixed(2);
 	cost.usd = +cost.usd.toFixed(4);
@@ -187,9 +250,10 @@ export const creationModelOf = (base: Pick<Item, 'provenance'>): string | undefi
 };
 /** The summary for one item; the base body describes the character's creation. */
 export function generationDetails(m: Manifest, it: Item): GenerationDetails {
-	const prov = it.provenance ?? [];
+	const prov = it.provenance ?? [],
+		receipts = itemReceipts(it);
 	const tools: GenerationDetails['tools'] = [];
-	for (const p of prov) {
+	for (const p of receipts) {
 		const name = toolOf(p),
 			known = tools.find((t) => t.name === name);
 		if (known) known.calls++;
@@ -281,7 +345,7 @@ export function generationDetails(m: Manifest, it: Item): GenerationDetails {
 		requestPrompts: [...new Set(prov.map(requestPromptOf).filter(Boolean))],
 		tools,
 		settings,
-		cost: recordedCost(prov),
+		cost: recordedCost(receipts),
 		...(times.length ? { createdAt: new Date(times[0]).toISOString() } : {})
 	};
 }

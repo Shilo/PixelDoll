@@ -5,9 +5,13 @@ import { queue } from './lib/pixellab/queue.ts';
 import { askPersist } from './lib/store/db.ts';
 import { app, getKeyRevision, setKey } from './lib/app.svelte.ts';
 import { workspaceCopy } from './lib/store/workspace-mode.ts';
-import { setupI18n } from './lib/i18n.ts';
+import { displayError, setupI18n } from './lib/i18n.ts';
+import { errorKey, errorText } from './lib/message.ts';
+import { startCloudSync } from './lib/sync/connection.ts';
+import { startupBegan } from './studio/state.svelte.ts';
 
 export async function launchStudio() {
+	startupBegan();
 	askPersist();
 	const target = document.getElementById('app')!;
 	const startup = document.getElementById('startup-message');
@@ -17,18 +21,26 @@ export async function launchStudio() {
 	};
 	addEventListener('pagehide', leave);
 	const i18n = setupI18n();
-	// Draw the destination while IndexedDB and the queue establish ownership. Studio waits before enabling actions.
-	const connection = queue.connect().catch((error: unknown) => {
+	// The last screen draws while IndexedDB and the queue open; Studio enables actions once this resolves.
+	// leader tab resumes the ledger; other tabs mirror it (Web Locks). Only a real open error fails here (no IndexedDB,
+	// onerror, onblocked in db.ts): a slow open (big ledger, hidden throttled tab) just takes longer.
+	const connection = queue.connect().catch((e: unknown) => {
 		const status = startup?.querySelector('p');
 		if (status) {
 			status.setAttribute('role', 'alert');
-			status.textContent =
-				'PixelDoll could not open your saved work. Allow site data and check that your device has free storage, then reload.';
+			if (errorKey(e) === 'tabGuidance.storageBlocked') {
+				status.textContent = errorText(e);
+				void i18n.then(() => {
+					status.textContent = displayError(e);
+				}, console.error);
+			} else
+				status.textContent =
+					'PixelDoll could not open your saved work. Allow site data and check that your device has free storage, then reload.';
 		}
-		throw error;
+		throw e;
 	});
-	// The connection can fail before the language is ready. Its rejection is handled again below.
-	void connection.catch(() => {});
+	// It can fail before anything below waits for it; the await after mounting handles the rejection.
+	connection.catch(() => {});
 	let localeTimer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		await Promise.race([
@@ -40,17 +52,18 @@ export async function launchStudio() {
 	} finally {
 		clearTimeout(localeTimer);
 	}
+	// A workspace copy loads its saved project during connection and has no earlier screen to draw.
 	if (workspaceCopy) await connection;
-	const mounted = mount(App, { target, props: { connection } });
-	// The app now shows its own destination. The note stays available for a failure below.
+	const studio = mount(App, { target, props: { connection } });
+	// Kept until saved work opens, to explain a failure.
 	if (startup) startup.hidden = true;
 	try {
 		await connection;
-	} catch (error) {
-		await unmount(mounted);
+	} catch (e) {
+		await unmount(studio);
 		removeEventListener('pagehide', leave);
 		queue.disconnect();
-		throw error;
+		throw e;
 	}
 	startup?.remove();
 	import.meta.hot?.dispose(() => {
@@ -86,4 +99,6 @@ export async function launchStudio() {
 				})
 				.catch(() => {});
 	}
+
+	if (!workspaceCopy) startCloudSync();
 }

@@ -7,6 +7,11 @@ import { sha256 } from '../../src/lib/image/hash.ts';
 import { referenceKey, referenceKeyCollisions, toChroma } from '../../src/lib/image/chroma.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash, type DirectionName } from '../../src/lib/rig/rig.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
+import {
+	ITEM_STANDING_REVIEW_CHANGED,
+	ItemStandingChangedError
+} from '../../src/lib/rig/standing-review.ts';
 import * as db from '../../src/lib/store/db.ts';
 import { anchorChunks, itemQa, padImg, slotOf, type CellOut } from '../../src/lib/items/items.ts';
 import {
@@ -239,6 +244,51 @@ test('standing artwork in a reactive draft slot supplies a thumbnail before any 
 	const completed = await run;
 	expect(completed?.cells).toHaveLength(8);
 	expect(completed?.preview?.manifest.slots.find((entry) => entry.id === slot.id)).toEqual(slot);
+});
+
+test('a new dress batch persists only its approved Standing facings and surfaces a queue-side stale review', async () => {
+	const { ctx, d } = await fixture(['south', 'east', 'north']);
+	d.spec.standing = 'standing';
+	d.calls[0].cells.push('rest/east/0');
+	d.calls[1].cells = ['rest/north/0'];
+	const approved = readStandingInput(ctx.rec, 'south');
+	const north = readStandingInput(ctx.rec, 'north');
+	if (approved.status !== 'ready' || north.status !== 'ready')
+		throw new Error('Expected measured fixture joints');
+	const east = ctx.rec.manifest.rig.rest!.east!;
+	delete ctx.rec.manifest.rig.rest!.east;
+	ctx.rec.manifest.items[0].layers[0].cells!.standing = { east: [east.image] };
+	ctx.rec.manifest.rig.animations.push({
+		id: 'standing',
+		cells: 1,
+		frames: [{ cell: 0, ms: 100 }],
+		loop: true,
+		sources: {
+			east: { route: 'import', reference: east.image, measured: [east.keypoints], provenance: [] }
+		}
+	});
+	d.standingInputs = { south: approved, east: null, north };
+	const read = vi.spyOn(db, 'get').mockResolvedValueOnce(ctx.rec);
+	try {
+		const run = expect(runItem(d, ctx)).rejects.toBeInstanceOf(ItemStandingChangedError);
+		await vi.waitFor(() => expect(q.order).toHaveLength(1));
+		expect(vi.mocked(queue.enqueue).mock.calls[0][1]?.standingReview).toEqual({
+			kind: 'equipment',
+			projectId: ctx.rec.id,
+			standing: 'standing',
+			facings: { south: approved.stamp, east: approved.stamp }
+		});
+		Object.assign(q.recs.get(q.order[0].id)!, {
+			state: 'failed',
+			requestStarted: false,
+			error: ITEM_STANDING_REVIEW_CHANGED
+		});
+		(queue as unknown as { emit: () => void }).emit();
+		await run;
+		expect(q.order).toHaveLength(1);
+	} finally {
+		read.mockRestore();
+	}
 });
 
 test('an item reference reserves the first frame and later batches reuse the first dressed body, not the concept output', async () => {

@@ -1,24 +1,34 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
+	import TabHandoff from './TabHandoff.svelte';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { onMount, tick, untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import Sheet from './Sheet.svelte';
 	import DirectionCompass from './DirectionCompass.svelte';
 	import PromptLine from './PromptLine.svelte';
 	import Sprite from './Sprite.svelte';
-	import ItemGenerationList, { type ItemGenerationRow } from './ItemGenerationList.svelte';
+	import ItemGenerationList, {
+		quoteRows,
+		type ItemGenerationRow
+	} from './ItemGenerationList.svelte';
+	import ItemFitPicker from './ItemFitPicker.svelte';
 	import ItemGenerationFooter from './ItemGenerationFooter.svelte';
 	import { ChevronLeft, ChevronRight, Pause, Play } from './icons.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
+	import { formatList } from './displayDirectionProblem.ts';
 	import { bodyQualityNote } from './model.ts';
 	import { croppedBacking } from './experience/thumbnails.svelte.ts';
 	import { readMoveCandidateImages, skeletonMoveReview, unposedItemMoves } from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
-	import { clipItemOffer, pickedOffers } from './itemGeneration.ts';
+	import { pickedOffers } from './itemGeneration.ts';
+	import { clipFitOffers } from './itemFitLabels.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
+	import { pendingClipItems } from './savedClipItemGeneration.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
 	import { moveAnimationModel, moveFrames } from './movePricing.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { moveTemplatePrompt } from './moveAnimationOptions.ts';
@@ -29,23 +39,28 @@
 	} from './replaceMove.ts';
 	import { formDrafts } from './formDrafts.ts';
 	import {
+		activeStoredProject,
 		doc,
+		generationPurchase,
 		moveReviewBlocked,
+		openItemGeneration,
 		openProject,
 		queueMoves,
 		refreshMoveReviews,
 		saveReviewedMove,
 		store,
+		toast,
 		ui,
 		withKey
 	} from './state.svelte.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
-	import { displayNestedMessage } from '../lib/i18n.ts';
+	import { displayNestedMessage, errorMessage } from '../lib/i18n.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
+	import { loadProject } from '../lib/store/project.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import type { ImageReference } from '../lib/image/reference.ts';
-	import type { DirectionName } from '../lib/rig/rig.ts';
+	import type { DirectionName, ItemDrawing } from '../lib/rig/rig.ts';
 
 	const projectId = untrack(() => doc.id);
 	const id = untrack(() => ui.moveReview);
@@ -54,6 +69,7 @@
 	);
 	const project = $derived(doc.id === projectId ? store.project : null);
 	const manifest = $derived(project?.manifest);
+	const record = $derived(activeStoredProject(projectId));
 	const name = $derived(displayMove(id, [...(manifest?.rig.animations ?? []), id]));
 	const directions = $derived.by(() => {
 		if (!manifest || !candidate) return [];
@@ -78,6 +94,10 @@
 	let acceptedInput = $state<string>();
 	let error = $state<unknown>();
 	let selected = $state<string[]>([]);
+	const savedDrawing = $derived(currentItemDrawing());
+	let picked = $state<ItemDrawing>();
+	const choice = $derived(picked ?? savedDrawing);
+	let overrides = $state<Partial<Record<string, ItemDrawing>>>({});
 	let itemList = $state<HTMLDivElement>();
 	const currentImage = $derived.by(() => {
 		const cell = playlist[frame]?.cell;
@@ -110,18 +130,22 @@
 	);
 	const equipment = $derived.by((): ItemGenerationRow[] => {
 		if (!acceptedInput || !project || !candidate || changed) return [];
+		const pending = pendingClipItems(projectId, id);
 		return project.manifest.items
 			.filter((item) => item.id !== project.manifest.rig.baseItem)
-			.map((item) => ({
-				item,
-				offer: clipItemOffer(project.manifest, item.id, id, currentItemDrawing(), {
+			.map((item) => {
+				if (pending.has(item.id))
+					return { item, offer: null, note: t('itemGeneration.inProgress') };
+				const fits = clipFitOffers(project.manifest, item.id, id, {
 					seed: candidate.spec.seed,
 					dirs: candidate.dirs,
 					reviewedMoveItems: true,
-					redo: setupRedoMoves(store.exportRecord),
+					redo: setupRedoMoves(record),
+					record,
 					images: project.images
-				})
-			}));
+				});
+				return { item, fits, offer: fits[overrides[item.id] ?? choice] };
+			});
 	});
 	// Every equipment offer here is for this move, so its views kept without poses are named once.
 	const unposedNotes = $derived.by(() => {
@@ -136,8 +160,8 @@
 			.find((unposed) => unposed.move === id);
 		return entry ? [entry.note] : [];
 	});
-	const { chosen, gens: total, specs } = $derived(pickedOffers(equipment, selected));
-	const access = $derived(itemOfferAccess(manifest, specs));
+	const { chosen, gens: total, specs, reviewsInTurn } = $derived(pickedOffers(equipment, selected));
+	const access = $derived(itemOfferAccess(manifest, specs, record));
 
 	onMount(() => {
 		if (!candidate) return;
@@ -200,7 +224,6 @@
 			loop: movePlaybackChanged(candidate.basePlayback, saved)
 				? (saved?.moveLoop ?? saved?.loop)
 				: (animation?.loop ?? spec.animation?.loop),
-			itemDrawing: spec.itemDrawing,
 			frameReferences: Object.fromEntries(
 				Object.entries(spec.animation?.references ?? {}).map(([dir, { start, end }]) => [
 					dir,
@@ -229,7 +252,14 @@
 			ui.anim = id;
 			ui.frame = 0;
 			acceptedInput = input;
-			if (changed || equipment.some(({ offer }) => offer?.specs.length) || unposedNotes.length)
+			if (
+				changed ||
+				equipment.some(
+					({ fits }) =>
+						fits && Object.values(fits).some((offer) => offer?.specs.length || offer?.error)
+				) ||
+				unposedNotes.length
+			)
 				itemsStep = true;
 			else ui.sheet = null;
 		} catch (cause) {
@@ -243,14 +273,61 @@
 		}
 	}
 	function animate() {
-		if (busy || ui.waitingForTab || !specs.length || access.error) return;
+		if (!candidate || busy || ui.waitingForTab || !specs.length || access.error) return;
 		const approved = $state.snapshot(specs);
-		withKey(() => {
+		const items = chosen.map(({ item }) => item.id);
+		const approvedChoice = choice;
+		const approvedOverrides = $state.snapshot(overrides);
+		const tier = access.minimumTier;
+		const proceed = async () => {
 			if (doc.id !== projectId || busy) return;
+			const { rec, project } = await loadProject(projectId);
+			if (doc.id !== projectId || busy) return;
+			const pending = pendingClipItems(projectId, id);
+			const options = {
+				seed: candidate.spec.seed,
+				dirs: candidate.dirs,
+				reviewedMoveItems: true,
+				redo: setupRedoMoves(rec),
+				record: rec,
+				images: project.images
+			};
+			const rows = project.manifest.items
+				.filter((item) => items.includes(item.id) && !pending.has(item.id))
+				.map((item) => {
+					const fits = clipFitOffers(project.manifest, item.id, id, options);
+					return { item, offer: fits[approvedOverrides[item.id] ?? approvedChoice] };
+				});
+			const fresh = pickedOffers(rows, items);
+			const freshAccess = itemOfferAccess(project.manifest, fresh.specs, rec);
+			if (
+				moveCandidateInput(rec, id) !== acceptedInput ||
+				stableStringify(fresh.specs) !== stableStringify(approved) ||
+				freshAccess.minimumTier !== tier ||
+				freshAccess.error
+			) {
+				await openProject(projectId, { quiet: true });
+				if (doc.id !== projectId || busy) return;
+				formDrafts.itemGeneration = {
+					projectId,
+					clipId: id,
+					selected: items,
+					choice: approvedChoice,
+					overrides: approvedOverrides
+				};
+				ui.returnTo = null;
+				openItemGeneration(id, items);
+				return;
+			}
 			busy = true;
-			void queueMoves(projectId, approved);
 			ui.sheet = 'move';
-		}, access.minimumTier);
+			await queueMoves(projectId, approved);
+		};
+		withKey(
+			() => void proceed().catch((error) => toast(errorMessage(error), { tone: 'warning', error })),
+			tier,
+			generationPurchase(`${formatList(chosen.map(({ item }) => item.name))} · ${name}`, total)
+		);
 	}
 </script>
 
@@ -259,9 +336,11 @@
 		{#if itemsStep}
 			<ItemGenerationFooter
 				count={chosen.length}
+				name={chosen.length === 1 ? chosen[0].item.name : undefined}
 				gens={total}
 				disabled={busy || ui.waitingForTab || !specs.length || !!access.error}
 				onsubmit={animate}
+				note={reviewsInTurn ? t('itemGeneration.reviewsInTurn') : undefined}
 				dismiss={{
 					label: t('moveSheet.checkpoint.notNow'),
 					disabled: busy,
@@ -279,12 +358,14 @@
 					class="bu-action btn checkpoint-discard"
 					data-variant="quiet"
 					disabled={busy || !!blocked}
+					data-trail="moveReview.discard"
 					onclick={() => void decide(false)}>{t('moveSheet.checkpoint.discardDraft')}</button
 				>
 				<button
 					class={['bu-action btn', { 'primary checkpoint-primary': hardFailure }]}
 					data-variant={hardFailure ? 'primary' : 'outline'}
 					disabled={busy || !!blocked}
+					data-trail="moveReview.regenerate"
 					onclick={() => regenerate()}>{t('moveSheet.checkpoint.regenerate')}</button
 				>
 				{#if !hardFailure}
@@ -298,6 +379,7 @@
 						]
 							.filter(Boolean)
 							.join(' ') || undefined}
+						data-trail="moveReview.keep"
 						onclick={() => void decide(true)}
 						>{t(
 							candidate.spec.replace ? 'moveSheet.checkpoint.replace' : 'moveSheet.checkpoint.save'
@@ -318,26 +400,45 @@
 >
 	{#if error}<ProblemNotice {error} />{/if}
 	{#if changed}
-		<p class="notice small">{t('moveSheet.checkpoint.changed')}</p>
+		<p class="bu-notice" data-size="compact" data-tone="neutral">
+			{t('moveSheet.checkpoint.changed')}
+		</p>
 	{:else if itemsStep}
 		<p class="muted small checkpoint-note">{t('moveSheet.checkpoint.chooseFor', { move: name })}</p>
+		<ItemFitPicker
+			value={choice}
+			rows={quoteRows(equipment, selected)}
+			running={Object.keys(overrides).length
+				? [...new Set(chosen.flatMap(({ offer }) => offer?.methods ?? []))]
+				: undefined}
+			disabled={busy || !!ui.waitingForTab}
+			onpick={(value) => {
+				picked = value;
+				overrides = {};
+			}}
+		/>
 		{#if project}<ItemGenerationList
 				{project}
 				rows={equipment}
+				{choice}
+				{overrides}
+				onpick={(id, value) => (overrides[id] = value)}
 				bind:selected
 				bind:list={itemList}
 				disabled={busy || !!ui.waitingForTab}
 				label={t('moveSheet.checkpoint.titleItems')}
 			/>{/if}
 		<p class="muted small checkpoint-note">{t('moveSheet.checkpoint.later', { move: name })}</p>
-		{#if access.error}<p class="notice warn small" role="status">{access.error}</p>{/if}
-		{#each unposedNotes as note, i (i)}<p class="notice warn small">
+		{#if access.error}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+				{access.error}
+			</p>{/if}
+		{#each unposedNotes as note, i (i)}<p class="bu-notice" data-size="compact" data-tone="warning">
 				{displayNestedMessage(note)}
 			</p>{/each}
 		<PoseIssues issues={[...new Set(chosen.flatMap(({ offer }) => offer?.poseIssues ?? []))]} />
 	{:else if candidate}
 		{#if candidate.warnings.length}
-			<div class="notice warn small quality-notice">
+			<div class="bu-notice quality-notice" data-size="compact" data-tone="warning">
 				<details class="disclosure" open={hardFailure}>
 					<summary id="move-quality-notes"
 						><ChevronRight size={14} />{t('moveSheet.checkpoint.findings')}</summary
@@ -354,6 +455,7 @@
 						class="bu-action btn"
 						data-variant="outline"
 						disabled={busy || !!blocked}
+						data-trail="moveReview.skeleton"
 						onclick={() => regenerate(skeletonOffer)}
 					>
 						{t('moveSheet.skeleton.title')}
@@ -387,6 +489,7 @@
 							data-variant="quiet"
 							aria-label={t(playing ? 'common.pause' : 'common.play')}
 							title={t(playing ? 'common.pause' : 'common.play')}
+							data-trail="moveReview.play"
 							onclick={() => (playing = !playing)}
 							>{#if playing}<Pause size={16} />{:else}<Play size={16} />{/if}</button
 						>
@@ -395,6 +498,7 @@
 							data-variant="quiet"
 							aria-label={t('stage.previousFrame')}
 							title={t('stage.previousFrame')}
+							data-trail="moveReview.previousFrame"
 							onclick={() => step(-1)}><ChevronLeft size={16} /></button
 						>
 						<span class="small muted checkpoint-frame"
@@ -408,6 +512,7 @@
 							data-variant="quiet"
 							aria-label={t('stage.nextFrame')}
 							title={t('stage.nextFrame')}
+							data-trail="moveReview.nextFrame"
 							onclick={() => step(1)}><ChevronRight size={16} /></button
 						>
 					</div>
@@ -434,10 +539,23 @@
 				{t('moveSheet.checkpoint.reviewNote', { move: name })}
 			</p>
 		{/if}
-		{#if hardFailure}<p class="notice warn small">{t('moveSheet.checkpoint.hardFailure')}</p>{/if}
-		{#if blocked && !busy}<p class="notice small" role="status">{t(blocked)}</p>{/if}
+		{#if hardFailure}<p class="bu-notice" data-size="compact" data-tone="warning">
+				{t('moveSheet.checkpoint.hardFailure')}
+			</p>{/if}
+		{#if blocked && !busy}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="neutral"
+				role="status"
+			>
+				{blocked === 'state.manageMovesInOtherTab' ? ownerGuidance(t(blocked)) : t(blocked)}
+			</p>
+			{#if blocked === 'state.manageMovesInOtherTab'}<TabHandoff />{/if}
+		{/if}
 	{:else}
-		<p class="notice small">{t('moveSheet.checkpoint.changed')}</p>
+		<p class="bu-notice" data-size="compact" data-tone="neutral">
+			{t('moveSheet.checkpoint.changed')}
+		</p>
 	{/if}
 </Sheet>
 

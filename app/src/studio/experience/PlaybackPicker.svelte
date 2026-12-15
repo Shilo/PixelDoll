@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The one States and Moves picker: playback bar, Share and the Create State source all use it.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import type { Img } from '../../lib/image/png.ts';
 	import type { playbackClips } from '../../lib/runtime/timeline.js';
 	import { displayMove } from '../displayMove.ts';
@@ -10,9 +10,8 @@
 	import PopoverArrow from '../PopoverArrow.svelte';
 	import SettingsItemButton from '../SettingsItemButton.svelte';
 	import Sprite from '../Sprite.svelte';
-	import { ui } from '../state.svelte.ts';
 	import { navigateMenu, popoverFocus } from './focus.ts';
-	import { croppedBacking, croppedThumbnail } from './thumbnails.svelte.ts';
+	import { croppedThumbnail } from './thumbnails.svelte.ts';
 
 	let {
 		clips,
@@ -83,6 +82,7 @@
 	<button
 		type="button"
 		class={['clip-trigger bu-action', { compact, boxed }]}
+		data-trail="movePicker.open"
 		data-variant={bulk || field || boxed ? 'field' : 'quiet'}
 		aria-label={bulk || field || label ? `${menuLabel}: ${value}` : undefined}
 		aria-haspopup="menu"
@@ -113,6 +113,7 @@
 {#if settings}
 	<SettingsItemButton
 		aria-label={`${menuLabel}: ${value}`}
+		data-trail="movePicker.open"
 		value={selected}
 		aria-haspopup="menu"
 		aria-expanded={expanded}
@@ -205,6 +206,7 @@
 		data-variant="quiet"
 		role="menuitemradio"
 		aria-checked={selected === key}
+		data-trail="movePicker.pick"
 		value={key}
 		{disabled}
 		aria-disabled={reason ? 'true' : undefined}
@@ -228,12 +230,7 @@
 						const image = thumbnail(key);
 						return image && croppedThumbnail(image);
 					})()}
-					{#if art}<Sprite
-							img={art}
-							k={croppedBacking(32, art, ui.dpr)}
-							fitToBox={art.w > 32 || art.h > 32}
-							label=""
-						/>{/if}
+					{#if art}<Sprite img={art} k={1} fitToBox label="" />{/if}
 				{/if}
 			</span>
 		{/if}

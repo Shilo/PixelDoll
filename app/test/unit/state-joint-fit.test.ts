@@ -3,6 +3,12 @@ import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { stableStringify } from '../../src/lib/image/hash.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash, type Keypoint, type Sha256 } from '../../src/lib/rig/rig.ts';
+import { editStandingJoint } from '../../src/lib/rig/standing-correction.ts';
+import {
+	applyStandingRevision,
+	prepareStandingRevision
+} from '../../src/lib/rig/standing-revision.ts';
+import { characterRecordedCost } from '../../src/lib/store/generation.ts';
 import { CURRENT_FORMAT, type Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
@@ -16,6 +22,7 @@ import {
 	measureStateJoints,
 	quoteStateJointFit,
 	saveStateJointFit,
+	standingPoseFacings,
 	stateJointFitTarget
 } from '../../src/studio/stateJointFit.ts';
 
@@ -23,7 +30,8 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-test' },
 	directionEditsBlocked: vi.fn(() => ''),
 	flushSave: vi.fn(async () => undefined),
-	openProject: vi.fn(async () => undefined)
+	openProject: vi.fn(async () => undefined),
+	withPaidStateOwnership: (run: () => Promise<unknown>) => run()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({
 	app: { key: 'key', keyRejected: false, balanceError: '', balance: null },
@@ -41,7 +49,11 @@ vi.mock('../../src/lib/store/db.ts', async (original) => ({
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/pixellab/queue.ts')>()),
-	queue: { snapshot: vi.fn(() => ({ jobs: [] })), subscribe: vi.fn(() => () => undefined) }
+	queue: {
+		role: 'leader',
+		snapshot: vi.fn(() => ({ jobs: [] })),
+		subscribe: vi.fn(() => () => undefined)
+	}
 }));
 vi.mock('../../src/studio/create.ts', async (original) => ({
 	...(await original<typeof import('../../src/studio/create.ts')>()),
@@ -143,6 +155,27 @@ describe('State joint fit target', () => {
 		expect(await stateJointFitTarget(project, 'default')).toBeUndefined();
 	});
 
+	test('names the facings that keep the Standing silhouette, as an expression-only State does', async () => {
+		const project = await fixture();
+		const target = (await stateJointFitTarget(project, 'glow'))!;
+		// Recolored inside the same silhouette: the pose is unchanged.
+		expect(standingPoseFacings(project, target)).toEqual(['south', 'east']);
+		// A raised arm on the south facing is a new pose.
+		const south = target.views[0].image;
+		for (let y = 4; y < 20; y++)
+			for (let x = 40; x < 46; x++) south.data.set([140, 90, 60, 255], (y * 64 + x) * 4);
+		expect(standingPoseFacings(project, target)).toEqual(['east']);
+	});
+
+	test('finds generated State pixels when some Standing views have no fitted joints', async () => {
+		const project = await fixture();
+		const { rig } = project.manifest;
+		rig.rest!.south!.keypoints = [];
+		delete rig.rest!.east;
+		const target = await stateJointFitTarget(project, 'glow');
+		expect(target?.views.map(({ direction }) => direction)).toEqual(['south', 'east']);
+	});
+
 	test('skips fitted facings and measures a frame edit on its new art', async () => {
 		const project = await fixture();
 		const { rig } = project.manifest;
@@ -182,7 +215,7 @@ describe('State joint fit target', () => {
 			{},
 			{
 				stateId: 'glow',
-				views: [{ direction: 'east', hash: cells.east![0]!, keypoints: pose(), qa: {} as never }],
+				views: [{ direction: 'east', hash: cells.east![0]!, keypoints: pose() }],
 				provenance: [
 					{
 						endpoint: '/estimate-skeleton',
@@ -213,7 +246,7 @@ describe('State joint fit target', () => {
 			{},
 			{
 				stateId: 'glow',
-				views: [{ direction: 'south', hash: glow.south![0]!, keypoints: pose(), qa: {} as never }],
+				views: [{ direction: 'south', hash: glow.south![0]!, keypoints: pose() }],
 				provenance: [
 					{
 						endpoint: '/estimate-skeleton',
@@ -264,7 +297,7 @@ test('applying a reviewed fit makes the State a Move source without touching gea
 		{ other: {} },
 		{
 			stateId: 'glow',
-			views: views.map((view) => ({ ...view, qa: {} as never })),
+			views,
 			provenance
 		}
 	);
@@ -290,7 +323,7 @@ test('applying a reviewed fit makes the State a Move source without touching gea
 	});
 });
 
-test('a generated State is offered for missing gear fit only after its joints are saved', async () => {
+test('a generated State can redraw missing gear immediately and reuse it after its joints are saved', async () => {
 	const project = await fixture();
 	const { manifest } = project;
 	const standing = manifest.items[0].layers[0].cells!.default;
@@ -305,7 +338,13 @@ test('a generated State is offered for missing gear fit only after its joints ar
 		dressed: { south: standing.south![0]!, east: standing.east![0]! },
 		layers: [{ id: 'main', role: 'fg', z: 20, cells: { default: standing } }]
 	});
-	expect(missingItemMoves(manifest, 'cape', 'anchor', 9)).toEqual([]);
+	expect(missingItemMoves(manifest, 'cape', 'skeleton', 9)).toMatchObject([
+		{ id: 'glow', dirs: ['south'], measureItemJoints: true },
+		{ id: 'glow', dirs: ['east'], measureItemJoints: true }
+	]);
+	expect(missingItemMoves(manifest, 'cape', 'anchor', 9)).toMatchObject([
+		{ id: 'glow', dirs: ['south', 'east'], itemMethod: 'anchor' }
+	]);
 
 	const target = (await stateJointFitTarget(project, 'glow'))!;
 	const { manifest: fitted } = applyStateJointFit(manifest, undefined, {
@@ -313,8 +352,7 @@ test('a generated State is offered for missing gear fit only after its joints ar
 		views: target.views.map(({ direction, hash }) => ({
 			direction,
 			hash,
-			keypoints: pose(),
-			qa: {} as never
+			keypoints: pose()
 		})),
 		provenance: target.views.map(() => ({
 			endpoint: '/estimate-skeleton',
@@ -325,8 +363,16 @@ test('a generated State is offered for missing gear fit only after its joints ar
 			produced: []
 		}))
 	});
-	expect(missingItemMoves(fitted, 'cape', 'anchor', 9)).toEqual([
-		{ id: 'glow', frames: 1, items: ['cape'], dirs: ['south', 'east'], itemsOnly: true, seed: 9 }
+	expect(missingItemMoves(fitted, 'cape', 'skeleton', 9)).toEqual([
+		{
+			id: 'glow',
+			frames: 1,
+			items: ['cape'],
+			dirs: ['south', 'east'],
+			itemsOnly: true,
+			fitItem: true,
+			seed: 9
+		}
 	]);
 });
 
@@ -335,6 +381,7 @@ describe('State joint fit service', () => {
 	let project: Project;
 	beforeEach(async () => {
 		vi.clearAllMocks();
+		queue.role = 'leader';
 		project = await fixture();
 		record = {
 			id: 'rig-test',
@@ -378,6 +425,58 @@ describe('State joint fit service', () => {
 		expect(Object.keys(record.skeletons ?? {})).toHaveLength(3);
 	});
 
+	test('measures only exact State pixels without any Standing artwork or joints', async () => {
+		delete record.manifest.rig.rest;
+		delete record.manifest.items[0].layers[0].cells!.default;
+		const target = (await stateJointFitTarget(project, 'glow'))!;
+		vi.mocked(measureJoints).mockImplementation(async (image) => ({
+			keypoints: pose(),
+			record: receipt(await cellHash(image))
+		}));
+		const quote = await quoteStateJointFit('rig-test', 'glow');
+		expect(quote.generations).toBe(0.2);
+		const review = await measureStateJoints(quote);
+		expect(review.views.map(({ hash }) => hash)).toEqual(target.views.map(({ hash }) => hash));
+		expect(measureJoints).toHaveBeenCalledTimes(2);
+		await saveStateJointFit(review);
+		expect(
+			resolveMoveSource(record.manifest, { clip: 'glow', cell: 0 }, ['south', 'east'])
+		).toBeDefined();
+	});
+
+	test('rejects a quote when the tab loses leadership during preflight', async () => {
+		const quote = await quoteStateJointFit('rig-test', 'glow');
+		const load = vi.mocked(loadProject).getMockImplementation()!;
+		vi.mocked(loadProject).mockImplementationOnce(async (id) => {
+			queue.role = 'follower';
+			return load(id);
+		});
+		await expect(measureStateJoints(quote)).rejects.toMatchObject({
+			translation: { key: 'stateGeneration.changed' }
+		});
+		expect(measureJoints).not.toHaveBeenCalled();
+	});
+
+	test('a frame edit after preflight blocks a new estimate at its durable claim', async () => {
+		const quote = await quoteStateJointFit('rig-test', 'glow');
+		const buy = vi.fn();
+		vi.mocked(measureJoints).mockImplementation(
+			async (image, _resume, _signal, _scope, approval) => {
+				const cells = record.manifest.items[0].layers[0].cells!.glow;
+				cells.south = cells.east;
+				const claim = receipt(await cellHash(image), 'queued');
+				approval!.projectAdmission!.admit(record, [], claim);
+				buy();
+				return { keypoints: pose(), record: claim };
+			}
+		);
+		await expect(measureStateJoints(quote)).rejects.toMatchObject({
+			translation: { key: 'stateGeneration.changed' }
+		});
+		expect(measureJoints).toHaveBeenCalled();
+		expect(buy).not.toHaveBeenCalled();
+	});
+
 	test('a stopped check is left unchecked and never resent; the other facings are still measured', async () => {
 		const target = (await stateJointFitTarget(project, 'glow'))!;
 		const lost = (await measurementInput(target.views[1].image)).hash;
@@ -413,6 +512,38 @@ describe('State joint fit service', () => {
 		expect(review.views.map(({ direction }) => direction)).toEqual(['south']);
 		expect(review.unchecked).toEqual(['east']);
 		expect(review.notFitted).toEqual([]);
+	});
+
+	test('every settled paid check is recorded against the State, fitted or not', async () => {
+		const target = (await stateJointFitTarget(project, 'glow'))!;
+		const east = target.views[1].hash;
+		vi.mocked(measureJoints).mockImplementation(async (image) => {
+			const hash = await cellHash(image);
+			return { keypoints: hash === east ? undefined : pose(), record: receipt(hash) };
+		});
+		const spent = () => ({
+			all: characterRecordedCost(record.manifest).calls,
+			setup: characterRecordedCost(record.manifest, 'setup').calls
+		});
+		const review = await measureStateJoints(await quoteStateJointFit('rig-test', 'glow'));
+		expect(review.notFitted).toEqual(['east']);
+		await saveStateJointFit(review);
+		expect(spent()).toEqual({ all: 2, setup: 0 });
+
+		// No facing fits: nothing is saved as a source, but both paid checks are still recorded, once.
+		record.manifest.items[0].provenance = [];
+		delete record.manifest.rig.animations[1].sources;
+		vi.mocked(measureJoints).mockImplementation(async (image) => ({
+			keypoints: undefined,
+			record: receipt(await cellHash(image))
+		}));
+		for (let attempt = 0; attempt < 2; attempt++)
+			await expect(
+				measureStateJoints(await quoteStateJointFit('rig-test', 'glow'))
+			).rejects.toThrow();
+		expect(record.manifest.rig.animations[1].sources).toBeUndefined();
+		expect(spent()).toEqual({ all: 2, setup: 0 });
+		expect(record.manifest.items[0].provenance).toHaveLength(2);
 	});
 
 	test('queued checks are priced but a quote cannot replace a check that vanished', async () => {
@@ -451,6 +582,76 @@ describe('State joint fit service', () => {
 		await expect(saveStateJointFit(review)).rejects.toThrow('changed');
 		expect(db.update).not.toHaveBeenCalled();
 	});
+
+	test.each(['south', 'east'] as const)(
+		'uses corrected Standing for facing QA and scopes the save check when %s changes',
+		async (edited) => {
+			const reviseStanding = (direction: 'south' | 'east', x: number, id: string) => {
+				const { rig } = record.manifest;
+				const input = {
+					rig,
+					target: { projectId: record.id, direction },
+					image: rig.rest![direction]!.image,
+					current: record.standingRevisions?.[direction]
+				};
+				const draft = prepareStandingRevision(input)!;
+				const correction = editStandingJoint(rig, draft.correction, 'LEFT SHOULDER', { x })!;
+				const result = applyStandingRevision(input, { ...draft, correction }, id);
+				if (result.status !== 'applied') throw new Error(`Standing revision: ${result.status}`);
+				(record.standingRevisions ??= {})[direction] = result.revision;
+			};
+			reviseStanding('south', 0.1, 'original-correction');
+			const target = (await stateJointFitTarget(project, 'glow'))!;
+			const [south, east] = await Promise.all(
+				target.views.map(({ image }) => measurementInput(image))
+			);
+			vi.mocked(queue.snapshot).mockReturnValue({
+				jobs: [receipt(south.hash), receipt(east.hash, 'lost')]
+			} as never);
+			vi.mocked(measureJoints).mockImplementation(async (image) => ({
+				keypoints: pose(),
+				record: receipt((await measurementInput(image)).hash)
+			}));
+
+			const quote = await quoteStateJointFit('rig-test', 'glow');
+			expect(quote.generations).toBe(0);
+			const review = await measureStateJoints(quote);
+			expect(review.views.map(({ direction }) => direction)).toEqual(['south']);
+			expect(review.views[0].qa.warnings).toEqual(
+				expect.arrayContaining([expect.stringContaining('its shoulders swap sides')])
+			);
+
+			const manifestBefore = stableStringify(record.manifest);
+			// The correction lands after save preflight and before the transaction reads the record.
+			vi.mocked(db.update).mockImplementationOnce(async (_store, _id, update) => {
+				reviseStanding(edited, 0.4, 'concurrent-correction');
+				expect(stableStringify(record.manifest)).toBe(manifestBefore);
+				record = update(structuredClone(record)) as StoredProject;
+				return record;
+			});
+			if (edited === 'south') {
+				await expect(saveStateJointFit(review)).rejects.toThrow('changed');
+				expect(stableStringify(record.manifest)).toBe(manifestBefore);
+				expect(record.skeletons).toBeUndefined();
+
+				const freshQuote = await quoteStateJointFit('rig-test', 'glow');
+				expect(freshQuote.checks).toEqual(quote.checks);
+				expect(freshQuote.generations).toBe(0);
+				const freshReview = await measureStateJoints(freshQuote);
+				expect(
+					freshReview.views[0].qa.warnings.some((warning) =>
+						warning.includes('its shoulders swap sides')
+					)
+				).toBe(false);
+				expect(vi.mocked(measureJoints).mock.lastCall?.[4]?.quotedEstimate?.reuseOnly).toBe(true);
+				await saveStateJointFit(freshReview);
+			} else {
+				await saveStateJointFit(review);
+			}
+			expect(record.standingRevisions?.[edited]?.id).toBe('concurrent-correction');
+			expect(record.manifest.rig.animations[1].sources?.south?.measured).toEqual([pose()]);
+		}
+	);
 
 	test('a facing without joints is reported as not fitted and the measured ones are saved', async () => {
 		const target = (await stateJointFitTarget(project, 'glow'))!;
@@ -496,8 +697,15 @@ describe('State joint fit service', () => {
 			keypoints: undefined,
 			record: receipt(await cellHash(image))
 		}));
-		await expect(measureStateJoints(await quoteStateJointFit('rig-test', 'glow'))).rejects.toThrow(
-			'no valid joints'
+		const failure = measureStateJoints(await quoteStateJointFit('rig-test', 'glow'));
+		await expect(failure).rejects.toThrow('no valid joints');
+		// Every facing names the check that stopped it.
+		const { gates } = (await failure.catch((error: unknown) => error)) as {
+			gates: Record<string, string>;
+		};
+		expect(Object.values(gates).length).toBeGreaterThan(0);
+		expect(new Set(Object.values(gates))).toEqual(
+			new Set(['the joint check did not find every joint'])
 		);
 	});
 });

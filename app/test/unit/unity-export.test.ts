@@ -36,6 +36,48 @@ test('Unity expands two-handed targets to copied hand slots', async () => {
 	);
 });
 
+test('Unity carries the stow rule data and builds a node for every layer role', async () => {
+	const m = await manifest();
+	m.slots.push({ id: 'weapon_extra', class: 'held', anchor: 'hand_r', z: 150 });
+	const sword: Item = {
+		...structuredClone(m.items[0]),
+		id: 'sword',
+		slot: 'weapon_extra',
+		materials: []
+	};
+	m.items.push(sword, {
+		...structuredClone(sword),
+		id: 'sword@stowed',
+		variantOf: 'sword',
+		stowed: true,
+		layers: sword.layers.map((layer) => ({ ...layer, role: 'stow_back' as const }))
+	});
+	const json = unityJson(m);
+	expect(json.slots.find((slot) => slot.id === 'weapon_extra')).toMatchObject({ held: true });
+	expect(json.slots.filter((slot) => 'held' in slot)).toHaveLength(
+		m.slots.filter((slot) => slot.class === 'held').length
+	);
+	expect(json.items.find((item) => item.id === 'sword@stowed')).toMatchObject({
+		variantOf: 'sword',
+		stowed: true
+	});
+	expect(json.items.find((item) => item.id === 'sword')).not.toHaveProperty('stowed');
+	const files = unityFiles(m);
+	const get = (name: string) => String(files.find((f) => f.name === name)!.data);
+	const runtime = get('unity/Runtime/Paperdoll.cs');
+	expect(runtime).toContain('public void SetStowed(bool on)');
+	expect(runtime).toContain('public bool IsStowed() => stowed;');
+	expect(runtime).toContain(
+		'if (stowed && Slot(Item(id)?.slot)?.held == true)\n                return Array.Find(data.items, v => v.variantOf == id && v.stowed)?.id ?? "";'
+	);
+	// The omission lookup is cached per stowed flag.
+	expect(runtime).toContain('stowed == drawnStowed');
+	const importer = get('unity/Editor/PixelDollImporter.cs');
+	expect(importer).toContain('.OrderBy(r => r == "bg" ? 0 : r == "fg" ? 1 : 2)');
+	expect(importer).not.toContain('new[] { "bg", "fg" }');
+	expect(get('unity/README.txt')).toContain('SetStowed(on), IsStowed()');
+});
+
 test('Unity native export declares only required assemblies and isolates character types', async () => {
 	const m = await manifest();
 	const files = unityFiles(m);
@@ -56,6 +98,32 @@ test('Unity native export declares only required assemblies and isolates charact
 		get('unity/Runtime/PixelDoll.Runtime.asmdef')
 	);
 	expect(unityFiles(structuredClone(m))).toEqual(files);
+});
+
+test('Unity flattens Play mode roles for JsonUtility and exposes the role helpers', async () => {
+	const m = await manifest();
+	expect(unityJson(m).roles).toEqual([]);
+	m.export!.roles = {
+		walk: [
+			{ clip: 'walk', directions: ['south', 'east'] },
+			{ clip: 'idle', directions: ['south'] }
+		],
+		attack: [{ clip: 'cross-punch', directions: ['south'] }]
+	};
+	// JsonUtility cannot read nested dictionaries, so each candidate becomes one row, still in fallback order.
+	expect(unityJson(m).roles).toEqual([
+		{ role: 'walk', clip: 'walk', directions: ['south', 'east'] },
+		{ role: 'walk', clip: 'idle', directions: ['south'] },
+		{ role: 'attack', clip: 'cross-punch', directions: ['south'] }
+	]);
+	const data = String(unityFiles(m).find((f) => f.name === 'unity/Runtime/Paperdoll.cs')!.data);
+	expect(data).toContain('public PdRole[] roles;');
+	expect(data).toContain('public string Direction => shownFacing;');
+	expect(data).toContain(
+		'public bool ResolveRole(string role, string dir, out string clip, out string direction)'
+	);
+	expect(data).toContain('public bool PlayRole(string role, string dir, bool restart = false)');
+	expect(data).not.toContain('RoleClip');
 });
 
 test('Unity serializes fractional pixels per unit as a native float', async () => {
@@ -135,7 +203,31 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 		materials: [],
 		provenance: [],
 		prompt: '',
-		layers: [{ id: 'main', role: 'fg', z, cells: { idle: { south: [image] } } }]
+		layers: [
+			{
+				id: 'main',
+				role: 'fg',
+				z,
+				cells: {
+					idle: { south: [image] },
+					walk: { south: [image, image], east: [image, image] },
+					attack: { south: [image, image] }
+				}
+			}
+		],
+		...(slot === 'body'
+			? {}
+			: {
+					coverage: [
+						'idle/south/0',
+						'walk/south/0',
+						'walk/south/1',
+						'walk/east/0',
+						'walk/east/1',
+						'attack/south/0',
+						'attack/south/1'
+					]
+				})
 	});
 	const project: Project = {
 		images: new Map([
@@ -151,24 +243,51 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 				baseHash,
 				cell: { w: 64, h: 64 },
 				pivot: { x: 32, y: 60 },
-				directions: [{ id: 'south' }],
-				animations: [{ id: 'idle', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] }]
+				directions: [{ id: 'south' }, { id: 'east' }],
+				animations: [
+					{ id: 'idle', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] },
+					...['walk', 'attack'].map((id) => ({
+						id,
+						cells: 2,
+						loop: id === 'walk',
+						frames: [
+							{ cell: 0, ms: 100 },
+							{ cell: 1, ms: 100 }
+						]
+					}))
+				]
 			},
 			slots: [
 				{ id: 'body', class: 'base', z: 10 },
-				{ id: 'head', class: 'rigid', z: 130, clips: ['body'] }
+				{ id: 'hair', class: 'rigid', z: 120 },
+				{ id: 'head', class: 'rigid', z: 130, clips: ['body'], hides: ['hair'] }
 			],
-			items: [item('base', 'body', 10, b), item('hat', 'head', 130, h)],
+			items: [
+				item('base', 'body', 10, b),
+				item('hair', 'hair', 120, h),
+				item('hat', 'head', 130, h)
+			],
 			materials: [],
 			presets: [
-				{ id: 'default', name: 'Default', items: { body: 'base', head: 'hat' }, variants: {} }
+				{
+					id: 'default',
+					name: 'Default',
+					items: { body: 'base', hair: 'hair', head: 'hat' },
+					variants: {}
+				}
 			]
 		}
 	};
+	const hatItem = project.manifest.items[2];
+	hatItem.layers[0].cells!.walk!.south![1] = null;
+	hatItem.layers[0].cells!.attack!.south![1] = null;
+	hatItem.coverage = hatItem.coverage!.filter(
+		(cell) => cell !== 'walk/south/1' && cell !== 'attack/south/1'
+	);
 	const exported = await exportFiles(project, { engines: ['unity'], baked: true });
 	expect(exported.errors).toEqual([]);
 	const files = new Map(exported.entries.map((entry) => [entry.name, entry.data]));
-	const clipped = await decodePngBytes(files.get('layers/body/base~hat/main/idle.png')!);
+	const clipped = await decodePngBytes(files.get('layers/base~hat/idle.png')!);
 	expect([...clipped.data.slice((5 * 64 + 10) * 4, (5 * 64 + 10) * 4 + 4)]).toEqual([0, 0, 0, 0]);
 	expect([...clipped.data.slice((30 * 64 + 10) * 4, (30 * 64 + 10) * 4 + 4)]).toEqual([
 		255, 0, 0, 255
@@ -178,17 +297,46 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 	over(visible, hat);
 	const expected = composeCell(project, project.manifest.presets[0].items, 'idle', 'south', 0);
 	expect(visible).toEqual(expected);
-	expect(await decodePngBytes(files.get('baked/default/idle.png')!)).toEqual(expected);
+	const idleSheet = await decodePngBytes(files.get('outfits/default/idle.png')!);
+	expect(idleSheet.w).toBe(expected.w);
+	expect(idleSheet.data.slice(0, expected.data.length)).toEqual(expected.data);
 	const text = new TextDecoder(),
 		data = JSON.parse(text.decode(files.get('unity/pixeldoll_unity.json'))) as ReturnType<
 			typeof unityJson
 		>;
 	expect(data.items.find((entry) => entry.id === 'base~hat')?.variantOf).toBe('base');
+	expect(data.omissions).toEqual([
+		{ clip: 'walk', direction: 'south', items: ['hat'] },
+		{ clip: 'attack', direction: 'south', items: ['hat'] }
+	]);
+	const m = JSON.parse(text.decode(files.get('manifest.json'))) as Project['manifest'];
+	delete m.export?.omissions;
+	expect(unityJson(m).omissions).toEqual([]);
+	expect(data.slots.find((slot) => slot.id === 'head')?.hides).toContain('hair');
 	// The generated C# cannot be executed by Vitest: guard the resolver integration as well as the actual PNGs.
 	const runtime = text.decode(files.get('unity/Runtime/Paperdoll.cs'));
 	expect(runtime).toMatch(
-		/Item\(Shown\(n\.slot == "body" \? data\.baseItem : equipped\.Find\(x => x\.slot == n\.slot\)\?\.item\)\)/
+		/Item\(Shown\(n\.slot == BaseSlot \? data\.baseItem : outfit\.Find\(x => x\.slot == n\.slot\)\?\.item, outfit\)\)/
 	);
+	expect(runtime).toContain('row.clip == anim && row.direction == dir');
+	expect(runtime).toContain(
+		'var (outfit, hidden) = DrawOutfit(action?.id ?? anim, action == null ? dir : actionDirection);'
+	);
+	// Kept until the clip, facing or equipment changes, so Sync doesn't rebuild it every frame.
+	expect(runtime).toContain('if (same) return drawn;');
+	expect(runtime).toContain('drawn = (outfit, HiddenSlots(outfit));');
+	expect(runtime).toContain('foreach (var e in outfit)');
+	expect(runtime).toContain('RenderStack(visible, anim, dir, cell, "", outfit, hidden');
+	expect(runtime).toContain(
+		'RenderStack(visible, action.id, actionDirection, upperCell, "", outfit, hidden'
+	);
+	expect(runtime).toContain(
+		'RenderStack(visible, actionWalk, actionDirection, actionLowerCell, "lower", outfit, hidden'
+	);
+	expect(runtime).toContain(
+		'RenderStack(visible, action.id, actionDirection, upperCell, "upper", outfit, hidden'
+	);
+	expect(runtime).toContain('var (outfit, hidden) = DrawOutfit(anim, dir);');
 	const importer = text.decode(files.get('unity/Editor/PixelDollImporter.cs'));
 	expect(importer.indexOf('doll.Sync();')).toBeGreaterThan(
 		importer.indexOf('doll.clock.sprite = body[')

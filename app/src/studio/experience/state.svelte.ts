@@ -6,17 +6,11 @@ import { readMountPreferences } from './mountStorage.ts';
 import { livePreferences } from './liveSettings.ts';
 import { layout } from './geometry.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
-import {
-	forgetDestinationProject,
-	openDestination,
-	rememberDestination
-} from '../startupDestination.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
 const saved = readMountPreferences();
 const liveSaved = livePreferences.read();
-export const startupDestination = openDestination();
 export const experience = $state({
-	screen: (startupDestination.project ? 'studio' : 'characters') as 'characters' | 'studio',
+	screen: 'characters' as 'characters' | 'studio',
 	mode: 'preview' as WorldMode,
 	previewPanelOpen: true,
 	/** A separate visibility choice for one compact touch visit. Null shares Preview's visibility. */
@@ -25,6 +19,11 @@ export const experience = $state({
 	panelClosing: false,
 	playbackHeight: 0,
 	testMount: saved.show,
+	showEquippedItems: true,
+	/** Stow: held items draw their stowed look (or hide without one) in character selection's cast, Preview and Play. A
+	 *  browser preference saved with the mount's (riderPose.ts setStowedPreference), never undone, synced or put in outfits
+	 *  or thumbnails; it stays on while no held item is equipped and across characters, like the mount. */
+	stowed: saved.stowed,
 	mountLegs: saved.legs as MountLegMode,
 	/** The Riding pose per character ID; a character without one rides with Ride or Standing. */
 	ridingPoses: saved.poses,
@@ -57,20 +56,12 @@ export function sharedZoom(screen: 'characters' | 'studio', fit: number) {
 		experience.zoomCeiling
 	);
 }
-export function customize(project: string) {
-	if (!project) return;
+export function customize() {
 	experience.screen = 'studio';
 	experience.mode = 'preview';
-	rememberDestination({ project });
 }
 export function characters() {
 	experience.screen = 'characters';
-	rememberDestination({});
-}
-
-export function forgetInitialCharacter() {
-	experience.screen = 'characters';
-	if (startupDestination.project) forgetDestinationProject(startupDestination.project);
 }
 export function setMode(mode: WorldMode) {
 	if (mode !== 'preview') cancelStartupUpdate();
@@ -89,13 +80,21 @@ export function panelIsOpen() {
 		: (experience.livePanelOpen ?? experience.previewPanelOpen);
 }
 
-export function experienceLayout(width: number, height: number) {
+export function experienceLayout(
+	width: number,
+	height: number,
+	panelReserved = panelIsOpen() || experience.panelClosing,
+	showPlayback = true,
+	playbackExtra = 0
+) {
 	return layout(
 		width,
 		height,
 		experience.screen,
 		experience.mode === 'preview' ? experience.playbackHeight : 0,
-		panelIsOpen() || experience.panelClosing,
-		panelSettings.side
+		panelReserved,
+		panelSettings.side,
+		showPlayback,
+		playbackExtra
 	);
 }

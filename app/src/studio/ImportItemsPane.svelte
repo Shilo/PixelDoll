@@ -5,7 +5,7 @@
 	import SharedThumb from './SharedThumb.svelte';
 	import ZipDrop from './ZipDrop.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
 	import { freeItemName } from '../lib/equipment/copy.ts';
 	import type { SharedItem } from '../lib/equipment/shared.ts';
@@ -47,6 +47,7 @@
 		{busy}
 		dragging={importer.dragging}
 		intro={t('itemImport.intro')}
+		drop={t('itemImport.drop')}
 		compact={!!review}
 		onfiles={(files) => void importer.read(files)}
 	/>
@@ -82,6 +83,7 @@
 								class="bu-action btn make"
 								data-variant="outline"
 								disabled={busy}
+								data-trail="importItems.remake"
 								onclick={() => onmake(entry)}>{t('itemMenu.remake')}<SurfaceChevron /></button
 							>{/if}
 					</span>
@@ -115,11 +117,11 @@
 				</li>
 			{/each}
 		</ul>
-		{#if review.skipped}<p class="notice warn small" role="status">
+		{#if review.skipped}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				{t('itemImport.skipped', { count: review.skipped })}
 			</p>{/if}
 	{/if}
-	{#if importer.error}<p class="notice bad small" role="alert">
+	{#if importer.error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 			{displayNestedMessage(importer.error)}{#if importer.cause}<ReportButton
 					error={importer.cause}
 				/>{/if}

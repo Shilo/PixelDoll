@@ -5,7 +5,7 @@
 	let resume: {
 		id: string;
 		anim: string;
-		open: Record<'frame' | 'cost' | 'about', boolean>;
+		open: Record<'frame' | 'description' | 'cost' | 'about', boolean>;
 		disclosures: boolean[];
 		from: Tool | 'menu';
 	} | null = null;
@@ -16,7 +16,7 @@
 	// any facing opens full size), then Frame & Directions, Cost and About, each tool beside what it changes. Works for the
 	// open character and for any other one (loaded by id, the stage unchanged); Open character switches to it.
 	import { untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ObjectWindow from './ObjectWindow.svelte';
 	import WindowSection from './WindowSection.svelte';
 	import FacingStrip from './FacingStrip.svelte';
@@ -26,21 +26,37 @@
 	import GenerationDetails from './GenerationDetails.svelte';
 	import ApiPeek from './ApiPeek.svelte';
 	import ReportButton from './ReportButton.svelte';
-	import { ui, doc, store, openProject } from './state.svelte.ts';
+	import { ui, doc, framesBlocked, store, openProject, saveDescription } from './state.svelte.ts';
+	import { app } from '../lib/app.svelte.ts';
+	import { accountTier, planRate } from '../lib/pixellab/plans.ts';
 	import { fixtureManifest, openSource } from '../lib/dress/project.ts';
-	import { ownItems, ownProvenance, recordedCost } from '../lib/store/generation.ts';
+	import { characterRecordedCost, hasBundledArtwork } from '../lib/store/generation.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { itemPreviewFrames, pixelSize } from './model.ts';
-	import { displayCost } from './displayCost.ts';
+	import { displayRecordedSpend } from './displayCost.ts';
 	import { displayMove } from './displayMove.ts';
+	import { characterLooks } from './appearanceDescription.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { LocalizedError, type Message } from '../lib/message.ts';
-	import type { Manifest, Project } from '../lib/store/manifest.ts';
+	import type { DirectionName, Manifest, Project } from '../lib/store/manifest.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
 	import * as db from '../lib/store/db.ts';
-	import { Calculator, Compass, Frame, PersonStanding } from './icons.ts';
+	import { Calculator, Compass, Frame, Brush, PersonStanding } from './icons.ts';
+	import {
+		canLaunchUnifiedEditor,
+		firstUnifiedBodyFrame,
+		firstUnifiedClipFrame,
+		launchUnifiedEditor,
+		standingJointIntent,
+		standingJointTargets,
+		standingPreviewIntent,
+		unifiedFrameLaunchIntent,
+		unifiedPreviewFrameIntent
+	} from './unifiedEditorLaunch.svelte.ts';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import type { Img } from '../lib/image/png.ts';
 
 	const id = untrack(() => ui.details || doc.id);
@@ -50,19 +66,33 @@
 	const live = $derived(id === doc.id && !doc.loading ? store.project : null);
 	let saved = $state.raw<Manifest | null>(null),
 		loaded = $state.raw<Project | null>(null),
+		loadedRecord = $state.raw<StoredProject>(),
 		error = $state<Message | string>(''),
 		previewError = $state<Message | string>('');
+	// The failures behind them, for Report. They only happen for a character other than the open one, so its report carries
+	// no character facts (an empty set) rather than the open character's.
+	let errorCause = $state.raw<unknown>(),
+		previewCause = $state.raw<unknown>();
+	const otherCharacter = { character: {} };
 	$effect(() => {
 		if (id === doc.id) return;
 		const controller = new AbortController();
 		manifestOf(id).then(
 			(manifest) => (saved = manifest),
-			(failure: unknown) => (error = errorMessage(failure))
+			(failure: unknown) => {
+				error = errorMessage(failure);
+				errorCause = failure;
+			}
 		);
 		openSource(id, controller.signal).then(
-			(source) => (loaded = source.project),
+			(source) => {
+				loaded = source.project;
+				loadedRecord = source.record;
+			},
 			(failure: unknown) => {
-				if (!controller.signal.aborted) previewError = errorMessage(failure);
+				if (controller.signal.aborted) return;
+				previewError = errorMessage(failure);
+				previewCause = failure;
 			}
 		);
 		return () => controller.abort();
@@ -75,6 +105,7 @@
 		return rec.manifest;
 	}
 	const project = $derived(live ?? loaded);
+	const record = $derived(id === doc.id ? store.exportRecord : loadedRecord);
 	const m = $derived(live?.manifest ?? saved ?? loaded?.manifest);
 	const base = $derived(m?.items.find((item) => item.id === m.rig.baseItem));
 	const moveRefs = $derived(m?.rig.animations ?? []);
@@ -86,7 +117,56 @@
 		clips.some((clip) => clip.key === scopeAnim) ? scopeAnim : (clips[0]?.key ?? '')
 	);
 	const editable = id.startsWith('rig-');
-	const open = $state(resumed?.open ?? { frame: false, cost: false, about: false });
+	let selectedStanding = $state<DirectionName>();
+	const standingTargets = $derived(editable ? standingJointTargets(project, id, record) : []);
+	const standingChoice = $derived(
+		standingTargets.find(
+			({ facing }) => facing === (selectedStanding ?? (id === doc.id ? ui.dir : undefined))
+		) ?? standingTargets[0]
+	);
+	const open = $state(
+		resumed?.open ?? { frame: false, description: false, cost: false, about: false }
+	);
+	let description = $state(''),
+		initialDescription = $state<string>(),
+		descriptionError = $state.raw<Message | string>(''),
+		descriptionSaved = $state(false),
+		savingDescription = $state(false);
+	$effect(() => {
+		if (!editable || !open.description) return;
+		let current = true;
+		void db.get<StoredProject>('projects', id).then(
+			(rec) => {
+				if (!current || initialDescription !== undefined) return;
+				if (!rec) {
+					descriptionError = { key: 'detailsSheet.notSaved' };
+					return;
+				}
+				initialDescription = description = characterLooks(rec) ?? '';
+			},
+			(failure: unknown) => {
+				if (current) descriptionError = errorMessage(failure);
+			}
+		);
+		return () => {
+			current = false;
+		};
+	});
+	async function saveAppearance() {
+		if (savingDescription || initialDescription === undefined) return;
+		const text = description.trim();
+		savingDescription = true;
+		descriptionError = '';
+		try {
+			await saveDescription(id, text);
+			initialDescription = text;
+			descriptionSaved = text === description.trim();
+		} catch (failure) {
+			descriptionError = errorMessage(failure);
+		} finally {
+			savingDescription = false;
+		}
+	}
 	let body = $state<HTMLElement>();
 	// Coming back reopens the disclosures inside the sections and puts the keyboard on the control that left.
 	$effect(() => {
@@ -141,22 +221,74 @@
 			}));
 	});
 
-	// ---------- cost: the character's own calls, then with the items made for it ----------
-	const items = $derived(m ? ownItems(m) : []);
-	const withItems = $derived(m ? displayCost(recordedCost(ownProvenance(m))) : '');
-	const extra = $derived(
-		items.length
-			? [
-					{
-						label: t('detailsSheet.withItems'),
-						value: t('detailsSheet.itemCost', {
-							cost: withItems || t('common.notRecorded'),
-							count: items.length,
-							n: formatNumber(items.length)
-						})
-					}
-				]
-			: []
+	function bodyEditIntent(clip: string, facing: string, occurrence: number, preview = false) {
+		if (!base || (preview && framesBlocked(id))) return;
+		if (preview && clip === DEFAULT_MOVE) return standingPreviewIntent(project, id, facing, record);
+		const resolve = preview ? unifiedPreviewFrameIntent : unifiedFrameLaunchIntent;
+		return resolve(project, {
+			layerId: 'main',
+			projectId: id,
+			itemId: base.id,
+			clip,
+			facing,
+			occurrence,
+			tool: 'pencil'
+		});
+	}
+	const frameIntent = $derived.by((): UnifiedEditorIntent | undefined => {
+		if (
+			!editable ||
+			!project ||
+			!base ||
+			!canLaunchUnifiedEditor({ projectId: id, itemId: base.id, tool: 'pencil' })
+		)
+			return;
+		const preferred = id === doc.id ? ui.dir : undefined;
+		const selection =
+			(preferred ? bodyEditIntent(animId, preferred, 0) : undefined) ??
+			directions.map(({ id }) => bodyEditIntent(animId, id, 0)).find(Boolean);
+		if (selection || animId !== DEFAULT_MOVE) return selection;
+		const first = firstUnifiedBodyFrame(project, project.manifest.rig.directions, preferred);
+		if (first) return { ...first, projectId: id, tool: 'pencil' };
+	});
+	const animationJointIntent = $derived.by(() => {
+		if (!project || !base || record?.id !== id) return;
+		const facing = id === doc.id ? ui.dir : undefined;
+		for (const clip of new Set([animId, ...moveRefs.map(({ id }) => id)])) {
+			const count = moveRefs.find(({ id }) => id === clip)?.frames.length ?? 0;
+			if (clip === DEFAULT_MOVE || !count) continue;
+			const occurrence = id === doc.id && ui.anim === clip ? ui.frame % count : 0;
+			const intent = firstUnifiedClipFrame(
+				project,
+				{ projectId: id, itemId: base.id, clip, facing, occurrence, tool: 'joints' },
+				record
+			);
+			if (intent) return intent;
+		}
+	});
+	const standingEditIntent = $derived.by((): UnifiedEditorIntent | undefined => {
+		if (!standingChoice || !base) return;
+		return standingJointIntent(id, base.id, standingChoice.source);
+	});
+
+	function frameDetail(intent: UnifiedEditorIntent) {
+		return [
+			displayMove(intent.clip, moveRefs),
+			t('fixFrames.frameLabel', {
+				dir: displayDirection(intent.facing),
+				n: formatNumber(intent.occurrence + 1)
+			})
+		].join(' · ');
+	}
+
+	const bodySpend = $derived(m && characterRecordedCost(m, 'body'));
+	const totalSpend = $derived(m && characterRecordedCost(m));
+	const demoArt = $derived(id.startsWith('fixture:') || hasBundledArtwork(base));
+	const rate = $derived(planRate(accountTier(app.balance)));
+	const spendSummary = $derived(
+		totalSpend && (totalSpend.calls || demoArt)
+			? displayRecordedSpend(totalSpend, rate)
+			: t('common.notRecorded')
 	);
 	/** Opens one of the character's tools; its Back returns here. */
 	function tool(sheet: Tool) {
@@ -198,6 +330,7 @@
 	{#snippet footer()}
 		{#if id !== doc.id}<button
 				class="bu-action btn open-character"
+				data-trail="characterWindow.open"
 				data-variant="primary"
 				onclick={() => {
 					ui.sheet = null;
@@ -209,13 +342,21 @@
 		<ApiPeek copyId={m && !id.startsWith('fixture:') ? id : undefined} />
 	{/snippet}
 
-	{#if error}<p class="notice bad small" role="alert">
-			{displayMessage(error)}<ReportButton {error} />
+	{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+			{displayMessage(error)}<ReportButton
+				error={errorCause ?? error}
+				message={typeof error === 'object' ? error : undefined}
+				facts={otherCharacter}
+			/>
 		</p>
 	{:else if m}
 		<div class="character-body" bind:this={body}>
-			{#if previewError}<p class="notice bad small" role="alert">
-					{displayMessage(previewError)}<ReportButton error={previewError} />
+			{#if previewError}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+					{displayMessage(previewError)}<ReportButton
+						error={previewCause ?? previewError}
+						message={typeof previewError === 'object' ? previewError : undefined}
+						facts={otherCharacter}
+					/>
 				</p>{/if}
 			{#if project}<FacingStrip
 					label={t('itemPane.availableDirectionsFor', { name })}
@@ -226,7 +367,11 @@
 					{tile}
 					{k}
 					empty={t('itemPane.previewUnavailable')}
-					onopen={(view) => (viewer = { anim: animId, view })}
+					onopen={(view) => {
+						const anim = animId;
+						return () => (viewer = { anim, view });
+					}}
+					edit={editable ? (facing) => bodyEditIntent(animId, facing, 0, true) : undefined}
 				/>{:else if !previewError}<p class="faint small" role="status">
 					{t('common.loading')}
 				</p>{/if}
@@ -249,6 +394,7 @@
 											detail: t('characterWindow.adjustFrameDetail'),
 											aside: '',
 											opens: true,
+											trail: 'characterWindow.adjustFrame',
 											onclick: () => tool('adjustFrame')
 										}}
 									/>
@@ -261,20 +407,151 @@
 											detail: t('characterWindow.directionsDetail'),
 											aside: '',
 											opens: true,
+											trail: 'characterWindow.directions',
 											onclick: () => tool('directions')
 										}}
 									/>
 								</div>
+								{#if frameIntent}
+									<ToolRow
+										icon={Brush}
+										label={t('imageEditor.unified.open')}
+										aside=""
+										opens
+										trail="characterWindow.unifiedBody"
+										onclick={() => frameIntent && launchUnifiedEditor(frameIntent)}
+									/>
+								{/if}
+								{#if animationJointIntent}
+									<ToolRow
+										icon={PersonStanding}
+										label={t('imageEditor.unified.editJoints')}
+										detail={frameDetail(animationJointIntent)}
+										aside=""
+										opens
+										trail="characterWindow.unifiedJoints"
+										onclick={() =>
+											animationJointIntent && launchUnifiedEditor(animationJointIntent)}
+									/>
+								{/if}
+								{#if standingChoice}
+									{#if standingTargets.length > 1}
+										<select
+											class="bu-input input"
+											aria-label={t('common.direction')}
+											value={standingChoice.facing}
+											onchange={(event) => {
+												selectedStanding = standingTargets.find(
+													({ facing }) => facing === event.currentTarget.value
+												)?.facing;
+											}}
+										>
+											{#each standingTargets as { facing, source } (facing)}
+												<option value={facing}>
+													{facing === source
+														? displayDirection(source)
+														: t('directionCompass.mirroredDirection', {
+																name: displayDirection(facing),
+																source: displayDirection(source)
+															})}
+												</option>
+											{/each}
+										</select>
+									{/if}
+									<ToolRow
+										icon={PersonStanding}
+										label={t('imageEditor.standing.edit')}
+										detail={t('imageEditor.standing.context', {
+											dir: displayDirection(standingChoice.source)
+										})}
+										aside=""
+										opens
+										trail="characterWindow.standingJoints"
+										onclick={() =>
+											standingEditIntent &&
+											launchUnifiedEditor(
+												standingEditIntent,
+												body?.querySelector<HTMLElement>(
+													'[data-trail="characterWindow.standingJoints"]'
+												) ?? undefined
+											)}
+									/>
+								{/if}
 							</div>{:else}<p class="muted small">{t('characterWindow.frameLocked')}</p>{/if}
 					</div>
 				</WindowSection>
+				{#if editable}<WindowSection label={t('setup.appearance')} bind:open={open.description}>
+						<div class="window-body">
+							<label class="field">
+								<span class="faint small">{t('setup.appearanceSaveHelp')}</span>
+								<textarea
+									class="bu-input input"
+									rows="3"
+									maxlength="2000"
+									aria-label={t('setup.appearance')}
+									placeholder={t('setup.appearancePlaceholder')}
+									disabled={initialDescription === undefined}
+									bind:value={description}
+									oninput={() => (descriptionSaved = false)}></textarea>
+							</label>
+							<button
+								class="bu-action btn"
+								data-variant="outline"
+								onclick={saveAppearance}
+								disabled={savingDescription ||
+									!description.trim() ||
+									description.trim() === initialDescription}>{t('setup.saveDescription')}</button
+							>
+							{#if descriptionSaved}<p class="faint small" role="status">
+									{t('setup.descriptionSaved')}
+								</p>{/if}
+							{#if descriptionError}<p class="bu-notice" data-tone="warning" role="alert">
+									{displayMessage(descriptionError)}
+								</p>{/if}
+						</div>
+					</WindowSection>{/if}
 				<WindowSection
 					label={t('characterWindow.costSection')}
-					state={withItems ? { text: withItems, tone: 'neutral' } : undefined}
+					state={{ text: spendSummary, tone: 'neutral' }}
 					bind:open={open.cost}
 				>
 					<div class="window-body">
-						{#if base}<GenerationDetails {m} it={base} {extra} part="cost" />{/if}
+						{#if bodySpend && totalSpend?.calls}
+							<dl class="kv">
+								<dt>{t('common.character')}</dt>
+								<dd>
+									{bodySpend.calls || demoArt
+										? displayRecordedSpend(bodySpend, rate)
+										: t('common.notRecorded')}
+								</dd>
+								{#if totalSpend.calls > bodySpend.calls}
+									<dt>{t('detailsSheet.withItems')}</dt>
+									<dd>{spendSummary}</dd>
+								{/if}
+							</dl>
+							<p class="faint small">
+								{t('costSheet.savedArtworkOnly')}
+								{#if totalSpend.generations}
+									· {t('characterWindow.generationValue', { n: formatNumber(rate.tier) })}
+								{/if}
+							</p>
+							{#if totalSpend.unknown}
+								<p class="faint small">
+									{t('costSheet.unpriced', {
+										count: totalSpend.unknown,
+										n: formatNumber(totalSpend.unknown)
+									})}
+								</p>
+							{/if}
+						{:else}
+							<p class="faint small">
+								{t(
+									demoArt
+										? 'costSheet.basis.demo'
+										: 'detailsSheet.noGenerationDetailsWereSavedForThis'
+								)}
+							</p>
+						{/if}
 						<div class="tool-list">
 							<div class="tool-slot" data-tool="cost">
 								<ToolRow
@@ -284,6 +561,7 @@
 										detail: t('characterWindow.costEstimateDetail'),
 										aside: '',
 										opens: true,
+										trail: 'characterWindow.costEstimate',
 										onclick: () => tool('cost')
 									}}
 								/>
@@ -316,6 +594,10 @@
 					if (viewer) viewer = { ...viewer, anim: key };
 				}
 			}}
+			edit={editable
+				? (facing, occurrence) =>
+						viewer ? bodyEditIntent(viewer.anim, facing, occurrence, true) : undefined
+				: undefined}
 			onclose={() => (viewer = null)}
 		/>
 	{/if}

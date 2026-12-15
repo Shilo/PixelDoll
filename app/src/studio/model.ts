@@ -1,3 +1,4 @@
+import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 // Studio model helpers (pure, node-runnable): item thumbnails, base prompts, wording for
 // QA and costs. Frame placement lives in lib/rig/normalize.ts (one rule for M2/M3/Studio).
 import { makeImg, type Img } from '../lib/image/png.ts';
@@ -12,14 +13,23 @@ import type {
 	UnfitNote
 } from '../lib/store/manifest.ts';
 import { GATES, isAction, ITEM_GRID_REGISTRATION_NOTICE, SLOTS } from '../lib/items/items.ts';
+import { appearanceFinding } from '../lib/items/appearance-findings.ts';
 import { coverageGaps, missingFrames } from '../lib/dress/dress.ts';
-import { DEFAULT_MOVE, DIRECTIONS, type Rig, type RigAnimation } from '../lib/rig/rig.ts';
+import { followView } from '../lib/compose/follow.ts';
+import {
+	DEFAULT_MOVE,
+	DIRECTIONS,
+	PORTRAIT_FACINGS,
+	type Rig,
+	type RigAnimation
+} from '../lib/rig/rig.ts';
+import { opaqueBox } from '../lib/rig/normalize.ts';
 import { moveExportId } from '../lib/store/identity.ts';
 import { stateClipName } from '../lib/rig/poses.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
 import { editedCount } from '../lib/frames/history.ts';
 import { message, type Message } from '../lib/message.ts';
-import type { Translate, WhisperKey, WhisperVars } from 'svelte-whisper';
+import type { Translate, WhisperKey, WhisperVars } from 'whisper-i18n/svelte';
 
 /** A body-QA note with a readable clip and direction prefix ("walk/west: ..." -> "Walk west: ..."). */
 export function bodyQualityNote(
@@ -109,17 +119,30 @@ export function setupWarningNote(
 
 /** A character's shape at a glance: "64 px · 4 directions · 2 moves · 6 items". */
 export const pixelSize = ({ w, h }: { w: number; h: number }) => `${w}×${h} px`;
-export function characterFacts(m: Manifest): { frame: string; counts: Message[] } {
+/** Separate States from Moves in both the Studio header and tool results. */
+function clipTotals(m: Manifest) {
 	const states = m.rig.animations.filter((clip) => clipKind(clip) === 'state').length;
+	return { states, moves: m.rig.animations.length - states };
+}
+export function clipCounts(m: Manifest): Message[] {
+	const { states, moves } = clipTotals(m);
+	return [
+		...(states ? [message('import.count.states', { count: states })] : []),
+		message('export.count.moves', { count: moves })
+	];
+}
+export function characterFacts(m: Manifest) {
+	const directions = m.rig.directions.length;
+	const items = m.items.filter(
+		(item) => item.id !== m.rig.baseItem && !outfitOnlyItem(item)
+	).length;
 	return {
 		frame: pixelSize(m.rig.cell),
+		totals: { directions, ...clipTotals(m), items },
 		counts: [
-			message('export.count.directions', { count: m.rig.directions.length }),
-			...(states ? [message('import.count.states', { count: states })] : []),
-			message('export.count.moves', { count: m.rig.animations.length - states }),
-			message('export.count.items', {
-				count: m.items.filter((item) => item.id !== m.rig.baseItem).length
-			})
+			message('export.count.directions', { count: directions }),
+			...clipCounts(m),
+			message('export.count.items', { count: items })
 		]
 	};
 }
@@ -151,13 +174,13 @@ export function itemReferenceFrame(p: Project, it: Item): Img | undefined {
 		return itemCell(p, it, anim, dir, cell);
 }
 
-/** Cells with stored item art in thumbnail order (south first), with the images each needs. */
+/** Cells with stored item art in thumbnail order (most front-facing view first), with the images each needs. */
 export function* thumbCells(
 	m: Manifest,
 	it: Item
 ): Generator<{ anim: string; dir: DirectionName; cell: number; hashes: string[] }> {
 	const dirs = [...m.rig.directions].sort(
-		(a, b) => Number(b.id === 'south') - Number(a.id === 'south')
+		(a, b) => PORTRAIT_FACINGS.indexOf(a.id) - PORTRAIT_FACINGS.indexOf(b.id)
 	);
 	for (const a of m.rig.animations)
 		for (const d of dirs)
@@ -182,19 +205,9 @@ export function thumbCell(p: Project, it: Item): Img | null {
 
 /** Opaque bounding box crop (null when empty). */
 export function crop(im: Img): Img | null {
-	let x0 = im.w,
-		y0 = im.h,
-		x1 = -1,
-		y1 = -1;
-	for (let y = 0; y < im.h; y++)
-		for (let x = 0; x < im.w; x++)
-			if (im.data[(y * im.w + x) * 4 + 3]) {
-				x0 = Math.min(x0, x);
-				x1 = Math.max(x1, x);
-				y0 = Math.min(y0, y);
-				y1 = y;
-			}
-	if (x1 < 0) return null;
+	const bounds = opaqueBox(im);
+	if (!bounds) return null;
+	const { x0, y0, x1, y1 } = bounds;
 	if (x0 === 0 && y0 === 0 && x1 === im.w - 1 && y1 === im.h - 1) return im;
 	const o = makeImg(x1 - x0 + 1, y1 - y0 + 1);
 	for (let y = 0; y < o.h; y++)
@@ -309,15 +322,22 @@ export function moveLabel(id: string, moves: readonly MoveRef[] = []): string {
 		: label;
 }
 
-/** A move job's name. Items-only jobs for one move queue one per item, so each names its items to stay distinct. */
+/** A move job's name. Items-only jobs for one move queue one per item, so each names its items to stay distinct, and a job
+ *  for one view (a held redraw queues one per view) names that view too when `view` can name it. */
 export function displayMoveJob(
 	move: string,
-	spec: { readonly items: readonly string[]; readonly itemsOnly?: boolean },
-	items: readonly { readonly id: string; readonly name: string }[] = []
+	spec: {
+		readonly items: readonly string[];
+		readonly itemsOnly?: boolean;
+		readonly dirs?: readonly DirectionName[];
+	},
+	items: readonly { readonly id: string; readonly name: string }[] = [],
+	view?: (dir: DirectionName) => string
 ): string {
 	if (!spec.itemsOnly) return move;
 	const names = spec.items.flatMap((id) => items.find((item) => item.id === id)?.name ?? []);
-	return names.length ? `${move} · ${names.join(', ')}` : move;
+	const one = view && spec.dirs?.length === 1 ? [view(spec.dirs[0])] : [];
+	return [move, ...(names.length ? [names.join(', ')] : []), ...one].join(' · ');
 }
 /** The noun of the description's first phrase: "a sturdy young dwarf with a friendly face" -> "Dwarf". */
 // ponytail: last word before with/who/in/wearing/comma; a rename field is the real fix.
@@ -417,14 +437,24 @@ export function missingFramesNote(m: Manifest, it: Item): Message | '' {
 		move: moveLabel(moves[0], m.rig.animations)
 	});
 }
-/** No view of `anim` has every frame of the item, so the stage shows none of it there (an incomplete view is hidden whole). */
-export const notShownIn = (m: Manifest, it: Item, anim: string): boolean =>
-	m.rig.directions.every((d) => missingFrames(m, it, anim, d.id).length > 0);
+/** missingFramesNote as Play mode shows the item: a move it follows its joint in is not missing. */
+export function shownMissingNote(p: Project, it: Item): Message | '' {
+	const { manifest: m } = followView(p);
+	return missingFramesNote(m, m.items.find((item) => item.id === it.id) ?? it);
+}
+/** No view of `anim` has every frame of the item as Play mode shows it (followed frames count), so the stage shows none
+ *  of it there (an incomplete view is hidden whole). */
+export function notShownIn(p: Project, it: Item, anim: string): boolean {
+	const { manifest: m } = followView(p);
+	const shown = m.items.find((item) => item.id === it.id) ?? it;
+	return m.rig.directions.every((d) => missingFrames(m, shown, anim, d.id).length > 0);
+}
 /** Where Preview goes when the item is put on while `anim` does not show it: Standing, else the first move or State that
  *  shows it. Undefined when `anim` shows it or nothing does. */
-export function wearClip(m: Manifest, it: Item, anim: string): string | undefined {
-	if (!notShownIn(m, it, anim)) return;
-	const shows = (id: string) => id !== anim && !notShownIn(m, it, id);
+export function wearClip(p: Project, it: Item, anim: string): string | undefined {
+	if (!notShownIn(p, it, anim)) return;
+	const m = p.manifest;
+	const shows = (id: string) => id !== anim && !notShownIn(p, it, id);
 	return m.rig.animations.some((a) => a.id === DEFAULT_MOVE) && shows(DEFAULT_MOVE)
 		? DEFAULT_MOVE
 		: m.rig.animations.find((a) => shows(a.id))?.id;
@@ -455,48 +485,19 @@ function describeReason(s: string): { text: string; translation: Message | strin
 			{ move, direction, frame }
 		);
 	}
-	if (s.startsWith('D2 '))
-		return say(
-			'The requested waist band differs between standing views',
-			'studioModel.qa.standingWaist'
-		);
+	if (s.startsWith('D2 ')) return appearanceFinding('D2');
 	if (s === 'J1 joint review')
 		return say(
 			'Some frames were fitted on joints that look unusual. Check the grip or alignment.',
 			'studioModel.qa.jointReview'
 		);
-	if (s.startsWith('G13 '))
-		return say(
-			'The waist band differs from the standing design; inspect the clothing',
-			'studioModel.qa.waist'
-		);
-	if (s.startsWith('G14 '))
-		return say(
-			'Some frames resemble the opposite view; inspect the torso',
-			'studioModel.qa.facing'
-		);
-	if (s.startsWith('G15 '))
-		return say(
-			'A detail of the design is missing or recolored in some frames',
-			'studioModel.qa.detail'
-		);
-	if (s.startsWith('G16'))
-		return say("Check the item's size and angle as it moves", 'studioModel.qa.motion');
-	if (s.startsWith('G17'))
-		return say(
-			'The item is hollow in some frames, with only its outline left; inspect its shape',
-			'studioModel.qa.fill'
-		);
-	if (s.startsWith('G11 '))
-		return say(
-			'Some lower clothing is missing compared with the standing design',
-			'studioModel.qa.lowerClothing'
-		);
-	if (s.startsWith('G12 '))
-		return say(
-			'Footwear differs from the standing design; inspect the feet',
-			'studioModel.qa.footwear'
-		);
+	if (s.startsWith('G11 ')) return appearanceFinding('G11');
+	if (s.startsWith('G12 ')) return appearanceFinding('G12');
+	if (s.startsWith('G13 ')) return appearanceFinding('G13');
+	if (s.startsWith('G14 ')) return appearanceFinding('G14');
+	if (s.startsWith('G15 ')) return appearanceFinding('G15');
+	if (s.startsWith('G16')) return appearanceFinding('G16');
+	if (s.startsWith('G17')) return appearanceFinding('G17');
 	if (s.startsWith('G2') && s.includes('not measurable'))
 		return say(
 			'The item covers almost all of the body, so it could not be checked; make sure it is not a redrawn body',
@@ -506,8 +507,8 @@ function describeReason(s: string): { text: string; translation: Message | strin
 		return say('Some body pixels were changed by the model', 'studioModel.qa.bodyPixels');
 	if (s.startsWith('G4'))
 		return say('The item is missing in some frames', 'studioModel.qa.missing');
-	if (s.startsWith('G5')) return say('The item changes size between frames', 'studioModel.qa.size');
-	if (s.startsWith('G6')) return say('Colors drift between directions', 'studioModel.qa.colors');
+	if (s.startsWith('G5')) return appearanceFinding('G5');
+	if (s.startsWith('G6')) return appearanceFinding('G6');
 	if (s.startsWith('G7'))
 		return say('The item touches the frame edge (may be cut off)', 'studioModel.qa.edge');
 	if (s.startsWith('G8')) {
@@ -582,12 +583,7 @@ function describeReason(s: string): { text: string; translation: Message | strin
 			'Some frames do not look like the design (e.g. a cape wrapped around an arm)',
 			'studioModel.qa.design'
 		);
-	if (s.startsWith('D1') && s.includes('dark patch'))
-		return say(
-			'A dark patch is not seen in the other views; check that it is part of the design',
-			'studioModel.qa.darkPatch'
-		);
-	if (s.startsWith('D1')) return say('The design has gray smudges', 'studioModel.qa.smudges');
+	if (s.startsWith('D1')) return appearanceFinding(s.includes('dark patch') ? 'darkPatch' : 'D1');
 	const pasted = /^R1 ([^/]+)\/([^:]+): dressed item pasted on (\d+)/.exec(s);
 	if (pasted) {
 		const move = pasted[1].replaceAll('-', ' '),

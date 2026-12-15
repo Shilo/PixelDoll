@@ -1,11 +1,11 @@
 import type { DirectionName, Rig } from '../rig/rig.ts';
-import type { Layer, Manifest, Slot, SlotProfile } from '../store/manifest.ts';
+import type { Item, Layer, Manifest, Slot, SlotProfile } from '../store/manifest.ts';
 
 export type SlotSource = readonly Slot[] | Pick<Manifest, 'slots'>;
 export type SlotRef = string | Slot;
 
 export function retargetLayerDepth(layer: Layer, from: Slot, to: Slot) {
-	const baseline = (slot: Slot) => (layer.role === 'bg' ? (slot.bgZ ?? slot.z) : slot.z);
+	const baseline = (slot: Slot) => (layer.role === 'bg' ? (slot.bgZ ?? 0) : slot.z);
 	return layer.z - baseline(from) + baseline(to);
 }
 
@@ -34,7 +34,8 @@ export const DEFAULT_WARDROBE_ORDER = [
 	'underwear',
 	'waist',
 	'neck',
-	'shoulders'
+	'shoulders',
+	'arm_acc'
 ] as const;
 const LABELS: Record<SlotProfile, string> = {
 	body: 'Base',
@@ -43,6 +44,7 @@ const LABELS: Record<SlotProfile, string> = {
 	face_acc: 'Face',
 	torso_inner: 'Body',
 	arms: 'Hands',
+	arm_acc: 'Arms',
 	legs: 'Legs',
 	feet: 'Feet',
 	back: 'Back',
@@ -76,6 +78,8 @@ const BUILTINS: Slot[] = [
 	{ id: 'torso_outer', z: 60, class: 'worn', anchor: 'neck' },
 	{ id: 'shoulders', z: 65, class: 'worn', anchor: 'neck' },
 	{ id: 'arms', z: 70, class: 'worn', anchor: 'hand_r' },
+	// Bracers and armguards: drawn over gloves, as PixelLab draws its Arms slot over Hands.
+	{ id: 'arm_acc', z: 72, class: 'worn', anchor: 'hand_r' },
 	{ id: 'neck', z: 80, class: 'rigid', anchor: 'neck' },
 	{ id: 'back', z: 90, bgZ: 4, class: 'worn', anchor: 'neck' },
 	{ id: 'facial_hair', z: 100, class: 'rigid', anchor: 'head' },
@@ -132,6 +136,39 @@ export const SLOTS: Slot[] = BUILTINS.map((slot) => {
 	};
 });
 
+/** Exports name each built-in category after its English label in snake_case (Hands: `hands`); saved characters keep
+ *  the permanent keys above (Hands: `arms`), so exports can change their names without touching saved work. */
+export const EXPORT_SLOT_NAMES: ReadonlyMap<string, string> = new Map(
+	BUILTINS.map((slot) => [
+		slot.id,
+		LABELS[slot.id as SlotProfile].toLowerCase().replaceAll(' ', '_')
+	])
+);
+export const exportSlotName = (id: string) => EXPORT_SLOT_NAMES.get(id) ?? id;
+
+/** Existing custom keys that overlap a built-in export name take the first free numeric suffix. */
+export function exportSlotIds(slots: readonly Pick<Slot, 'id'>[]): Map<string, string> {
+	const builtins = new Set(EXPORT_SLOT_NAMES.values());
+	const customs = slots.map(({ id }) => id).filter((id) => !EXPORT_SLOT_NAMES.has(id));
+	const taken = new Set([...builtins, ...customs]);
+	const ids = new Map<string, string>();
+	for (const { id } of slots) {
+		const name = EXPORT_SLOT_NAMES.get(id);
+		if (name) ids.set(id, name);
+	}
+	for (const id of customs) {
+		if (!builtins.has(id)) {
+			ids.set(id, id);
+			continue;
+		}
+		let n = 2;
+		while (taken.has(`${id}_${n}`)) n++;
+		ids.set(id, `${id}_${n}`);
+		taken.add(`${id}_${n}`);
+	}
+	return ids;
+}
+
 export function requireSlot(source: SlotSource, id: string): Slot {
 	const slots: readonly Slot[] = Array.isArray(source)
 		? source
@@ -156,13 +193,55 @@ export function slotOf(slot: SlotRef, source: SlotSource = SLOTS): Slot {
 	return typeof slot === 'string' ? requireSlot(source, slot) : slot;
 }
 
+/** Characters saved on 2026-11-30 may record Hands' behavior, origin or icon as `hands`; it is read as Hands (`arms`)
+ *  without rewriting the character. See docs/known-issues.md. */
+export const savedProfile = <T extends string | undefined>(value: T): T =>
+	(value === 'hands' ? 'arms' : value) as T;
+
 export function behaviorOf(slot: SlotRef): SlotProfile {
 	const resolved = slotOf(slot);
-	const profile =
-		resolved.profile ?? (SLOTS.some((entry) => entry.id === resolved.id) ? resolved.id : undefined);
+	const profile = savedProfile(
+		resolved.profile ?? (SLOTS.some((entry) => entry.id === resolved.id) ? resolved.id : undefined)
+	);
 	if (!profile || !Object.hasOwn(LABELS, profile))
 		throw new Error(`Slot ${resolved.id} has no supported behavior profile.`);
 	return profile as SlotProfile;
+}
+
+/** Use the destination for ordinary category corrections. Keep an authored grip or a less restrictive drawing region
+ * when the new category would otherwise ask the provider to reattach or crop the saved design. */
+export function itemAnimationSlot(
+	source: SlotSource,
+	item: Pick<Item, 'slot' | 'drawnFor' | 'layers'>
+): Slot {
+	const slot = requireSlot(source, item.slot);
+	let effective = slot;
+	if (item.drawnFor) {
+		const drawn: Pick<Slot, 'class' | 'anchor' | 'band'> & {
+			behavior: SlotProfile;
+			back: boolean;
+		} = JSON.parse(item.drawnFor);
+		if (
+			((drawn.class === 'held' || slot.class === 'held') &&
+				(drawn.class !== slot.class || drawn.anchor !== slot.anchor)) ||
+			(slot.band && drawn.behavior !== behaviorOf(slot))
+		) {
+			const defaults = BUILTINS.find(({ id }) => id === drawn.behavior);
+			effective = {
+				...slot,
+				profile: drawn.behavior,
+				class: drawn.class,
+				anchor: drawn.anchor,
+				band: drawn.band,
+				promptTemplate: undefined,
+				bgZ: drawn.back ? (defaults?.bgZ ?? 0) : undefined
+			};
+		}
+	}
+	// A clip is merged into the item's existing channels. Moving slots cannot create or discard a painted channel.
+	const back = item.layers.some(({ role }) => role === 'bg');
+	if (back === (effective.bgZ != null)) return effective;
+	return { ...effective, bgZ: back ? 0 : undefined };
 }
 
 export function createSlot(
@@ -186,7 +265,7 @@ export function createSlot(
 		label: label ?? LABELS[profile],
 		profile,
 		...(template.origin
-			? { origin: template.origin }
+			? { origin: savedProfile(template.origin) }
 			: profile !== 'accessory'
 				? { origin: profile }
 				: {}),

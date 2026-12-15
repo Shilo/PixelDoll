@@ -1,0 +1,309 @@
+name: Desktop release
+
+# Ships PixelDoll Desktop for Windows x64, macOS (one universal app) and Linux x64 (.deb) when the shipped code changed
+# (desktop/scripts/version.mjs). Independent of the weekly notes release (release.yml): a desktop failure never holds the
+# notes, and a notes-only week ships no installer.
+# Order: package each platform (no secrets) -> qualify (clean runners install and drive those exact bytes against the
+# live site), alongside updater (the signed update path on this commit, per platform) -> release (environment
+# desktop-release: the owner approves packages that all passed, then they are signed, drafted as one release, checked,
+# published and offered in releases/desktop.json). A release ships every platform or none. Every stage resumes from the
+# release's own state.
+on:
+  schedule:
+    # Half an hour after the notes release (release.yml), on the same release day and backup day.
+    - cron: "47 15 * * 5,6"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Package and qualify only; publish nothing and need no approval
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One release at a time. A run waiting for approval holds the group, so later runs queue instead of piling up approvals,
+# and when they start, decide finds the release already done.
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    if: github.repository == 'Shilo/PixelDoll' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+      version: ${{ steps.decide.outputs.version }}
+      sha: ${{ steps.decide.outputs.sha }}
+      previous: ${{ steps.decide.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - id: decide
+        run: node desktop/scripts/desktop-release.mjs decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  package-windows:
+    name: Package the Windows installer
+    needs: decide
+    if: needs.decide.outputs.action == 'build'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+      payload: ${{ steps.digest.outputs.payload }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - name: Package with the committed updater key
+        run: node desktop/scripts/build-signed-updater.mjs package
+      - id: digest
+        shell: bash
+        # The digest of the file a person downloads, which the live check installs.
+        run: |
+          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.download]+'\\npayload='+c.sha256[c.installer])" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-package-windows
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 30
+
+  package-macos:
+    name: Package the universal Mac app
+    needs: decide
+    if: needs.decide.outputs.action == 'build'
+    runs-on: macos-15-intel
+    timeout-minutes: 75
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+      payload: ${{ steps.digest.outputs.payload }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - name: Package with the committed updater key
+        run: node desktop/scripts/build-signed-updater.mjs package
+      - id: digest
+        shell: bash
+        # The digest of the file a person downloads, which the live check installs.
+        run: |
+          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.download]+'\\npayload='+c.sha256[c.installer])" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-package-macos
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 30
+
+  package-linux:
+    name: Package the Debian package
+    needs: decide
+    if: needs.decide.outputs.action == 'build'
+    # The oldest supported Ubuntu sets the glibc and WebKitGTK floor of the package.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+      payload: ${{ steps.digest.outputs.payload }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - name: Install Tauri build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - name: Package with the committed updater key
+        run: node desktop/scripts/build-signed-updater.mjs package
+      - id: digest
+        shell: bash
+        # The digest of the file a person downloads, which the live check installs.
+        run: |
+          node -e "const c=require('./desktop/target/updater/candidate.json');if(c.version!=='${{ needs.decide.outputs.version }}')throw new Error('Packaged '+c.version);console.log('sha256='+c.sha256[c.download]+'\\npayload='+c.sha256[c.installer])" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-package-linux
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 30
+
+  qualify:
+    needs: [decide, package-windows]
+    uses: ./.github/workflows/desktop-live.yml
+    with:
+      artifact: desktop-package-windows
+      sha256: ${{ needs.package-windows.outputs.sha256 }}
+      previous: ${{ needs.decide.outputs.previous }}
+
+  qualify-unix:
+    needs: [decide, package-macos, package-linux]
+    uses: ./.github/workflows/desktop-live-unix.yml
+    with:
+      macos-artifact: desktop-package-macos
+      macos-sha256: ${{ needs.package-macos.outputs.sha256 }}
+      linux-artifact: desktop-package-linux
+      linux-sha256: ${{ needs.package-linux.outputs.sha256 }}
+
+  # The real updater path (feed, download, signature, staging, handoff) on this commit, with a disposable key. In
+  # parallel with package and qualify.
+  updater:
+    needs: decide
+    if: needs.decide.outputs.action == 'build'
+    uses: ./.github/workflows/desktop-updater-qualification.yml
+
+  updater-unix:
+    needs: decide
+    if: needs.decide.outputs.action == 'build'
+    uses: ./.github/workflows/desktop-updater-unix.yml
+
+  release:
+    needs: [decide, package-windows, package-macos, package-linux, qualify, qualify-unix, updater, updater-unix]
+    # Only packages that all qualified in this run, from a commit whose updaters all passed, are signed and published.
+    if: >-
+      !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) &&
+      needs.decide.outputs.action == 'build' && needs.qualify.result == 'success' &&
+      needs.qualify-unix.result == 'success' && needs.updater.result == 'success' &&
+      needs.updater-unix.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: desktop-release
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      PIXELDOLL_DESKTOP_RELEASE_VERSION: ${{ needs.decide.outputs.version }}
+      PIXELDOLL_DESKTOP_RELEASE_SHA: ${{ needs.decide.outputs.sha }}
+      PIXELDOLL_PACKAGED_SHA256: >-
+        {"PixelDoll_${{ needs.decide.outputs.version }}_x64-setup.exe":"${{ needs.package-windows.outputs.sha256 }}",
+        "PixelDoll_${{ needs.decide.outputs.version }}_universal.dmg":"${{ needs.package-macos.outputs.sha256 }}",
+        "PixelDoll_${{ needs.decide.outputs.version }}_universal.app.tar.gz":"${{ needs.package-macos.outputs.payload }}",
+        "PixelDoll_${{ needs.decide.outputs.version }}_amd64.deb":"${{ needs.package-linux.outputs.sha256 }}"}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --prefix desktop
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-package-windows
+          path: ${{ runner.temp }}/desktop-package-windows
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-package-macos
+          path: ${{ runner.temp }}/desktop-package-macos
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-package-linux
+          path: ${{ runner.temp }}/desktop-package-linux
+      - name: Sign the qualified windows package
+        run: node desktop/scripts/build-signed-updater.mjs sign
+        env:
+          PIXELDOLL_UPDATER_OUTPUT: ${{ runner.temp }}/desktop-package-windows
+          PIXELDOLL_EXPECTED_SHA256: ${{ needs.package-windows.outputs.sha256 }}
+          PIXELDOLL_EXPECTED_PAYLOAD_SHA256: ${{ needs.package-windows.outputs.payload }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Sign the qualified macos package
+        run: node desktop/scripts/build-signed-updater.mjs sign
+        env:
+          PIXELDOLL_UPDATER_OUTPUT: ${{ runner.temp }}/desktop-package-macos
+          PIXELDOLL_EXPECTED_SHA256: ${{ needs.package-macos.outputs.sha256 }}
+          PIXELDOLL_EXPECTED_PAYLOAD_SHA256: ${{ needs.package-macos.outputs.payload }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Sign the qualified linux package
+        run: node desktop/scripts/build-signed-updater.mjs sign
+        env:
+          PIXELDOLL_UPDATER_OUTPUT: ${{ runner.temp }}/desktop-package-linux
+          PIXELDOLL_EXPECTED_SHA256: ${{ needs.package-linux.outputs.sha256 }}
+          PIXELDOLL_EXPECTED_PAYLOAD_SHA256: ${{ needs.package-linux.outputs.payload }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Draft the release
+        run: >-
+          node desktop/scripts/desktop-release.mjs draft "${{ runner.temp }}/desktop-package-windows"
+          "${{ runner.temp }}/desktop-package-macos" "${{ runner.temp }}/desktop-package-linux"
+      - name: Check and publish the release
+        run: node desktop/scripts/desktop-release.mjs publish
+      - name: Offer it in releases/desktop.json
+        run: node desktop/scripts/desktop-release.mjs feed
+
+  # An approved release that is already published only needs its feed written or deployed: no approval, no secrets.
+  resume:
+    needs: decide
+    if: >-
+      !(github.event_name == 'workflow_dispatch' && inputs.dry_run) &&
+      (needs.decide.outputs.action == 'feed' || needs.decide.outputs.action == 'deploy')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      PIXELDOLL_DESKTOP_RELEASE_VERSION: ${{ needs.decide.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - run: node desktop/scripts/desktop-release.mjs ${{ needs.decide.outputs.action }}

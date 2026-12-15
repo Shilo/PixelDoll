@@ -81,6 +81,7 @@ const SLOT_WORD: Record<string, string> = {
 	feet: 'Leather',
 	legs: 'Cloth',
 	waist: 'Leather',
+	arm_acc: 'Leather',
 	torso_inner: 'Cloth',
 	underwear: 'Cloth',
 	accessory: 'Cloth',
@@ -205,33 +206,46 @@ export function deriveMaterials(
 			ramps = k[it.id] ? deriveRamps(counts, k[it.id], claimed) : autoRamps(counts, claimed);
 			names = materialNames(it, ramps, m);
 		}
-		it.materials = ramps.map((ramp, i) => {
+		// In item order (the base first), not after whatever is there: a re-derived item, such as a base split again on
+		// every open, then lands where it did the first time, so the character's materials keep one order.
+		const order = new Map(m.items.map((x, i) => [x.id, i]));
+		const at = m.materials.findIndex((x) => (order.get(x.owner) ?? Infinity) > order.get(it.id)!);
+		const derived = ramps.map((ramp, i) => {
 			ramp.forEach((h) => claimed.add(fromHex(h)));
-			const id = `${it.id}_${i + 1}`;
-			m.materials.push({ id, label: names[i], ramp, variants: {}, owner: it.id });
-			return id;
+			return { id: `${it.id}_${i + 1}`, label: names[i], ramp, variants: {}, owner: it.id };
 		});
+		m.materials.splice(at < 0 ? m.materials.length : at, 0, ...derived);
+		it.materials = derived.map((x) => x.id);
 	}
 }
 
 export { variantOf } from '../runtime/colors.js';
-import { variantOf, recolor as recolorProject } from '../runtime/colors.js';
+import { variantOf, storedVariantRamp, recolor as recolorProject } from '../runtime/colors.js';
 
 /** Variant names: a swatch name, "#rrggbb", or "tint:<swatch|#hex>" (grayscale × tint). Stored names win. */
 export function variantRampOf(mat: Material, name: string): Hex[] | undefined {
-	if (mat.variants[name]) return mat.variants[name];
+	const stored = storedVariantRamp(mat, name);
+	if (stored) return stored;
 	const tint = name.startsWith('tint:'),
 		key = tint ? name.slice(5) : name;
-	const pick = SWATCHES[key] ?? (/^#[0-9a-f]{6}$/i.test(key) ? (key as Hex) : undefined);
+	const pick = Object.hasOwn(SWATCHES, key)
+		? SWATCHES[key]
+		: /^#[0-9a-f]{6}$/i.test(key)
+			? (key as Hex)
+			: undefined;
 	return pick && (tint ? tintRamp : variantRamp)(mat.ramp, pick);
 }
+
+/** The ramp a material shows under these selections (its own when none applies). */
+export const shownRamp = (m: Manifest, variants: Preset['variants'], mat: Material): Hex[] =>
+	variantRampOf(mat, variantOf(m, variants, mat.id) ?? '') ?? mat.ramp;
 
 /** Store every ramp the given selections resolve to in mat.variants (so the manifest carries them for export). */
 export function storeVariants(m: Manifest, ...selections: Preset['variants'][]) {
 	for (const v of selections)
 		for (const mat of m.materials) {
 			const name = variantOf(m, v, mat.id),
-				r = name && !mat.variants[name] && variantRampOf(mat, name);
+				r = name && !Object.hasOwn(mat.variants, name) && variantRampOf(mat, name);
 			if (name && r) mat.variants[name] = r;
 		}
 }
@@ -241,13 +255,17 @@ export function recolor(p: Project, variants: Preset['variants']): Project {
 }
 
 /** Random outfit: each non-body slot gets none or one of its items; each unlinked material keeps its source or gets a swatch. */
-export function randomOutfit(m: Manifest, rnd = Math.random): Pick<Preset, 'items' | 'variants'> {
+export function randomOutfit(
+	m: Manifest,
+	rnd = Math.random,
+	withColors = true
+): Pick<Preset, 'items' | 'variants'> {
 	const pick = <T>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
 	const items: Preset['items'] = {};
 	for (const s of m.slots)
 		if (s.id !== 'body')
 			items[s.id] = pick([null, ...m.items.filter((i) => i.slot === s.id).map((i) => i.id)]);
-	return { items, variants: randomVariants(m, m.materials, rnd, 0.6) };
+	return { items, variants: withColors ? randomVariants(m, m.materials, rnd, 0.6) : {} };
 }
 
 /** Random colors for these materials: each unlinked one gets a swatch with chance `p` (otherwise keeps its source).
@@ -312,6 +330,13 @@ export function hasCompleteCells(m: Manifest, it: Item, anim: string, dir: Direc
 	)
 		return false;
 	return it.id === m.rig.baseItem ? hasCells(m, it, anim, dir) : covers(it, anim, dir, src, count);
+}
+/** The directions of a move whose frames an item does not fully cover yet. */
+export function missingDirections(m: Manifest, it: Item, anim: string): DirectionName[] {
+	const clip = m.rig.animations.find((a) => a.id === anim);
+	return (clip?.directions ?? m.rig.directions.map(({ id }) => id)).filter(
+		(dir) => !hasCompleteCells(m, it, anim, dir)
+	);
 }
 /** Every cell of the clip is in the item's coverage (a mirrored direction follows its source). */
 const covers = (

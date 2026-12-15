@@ -397,3 +397,74 @@ test('scope aborted after commit cancels only the newly owned queued claim befor
 	expect(retry.autoCanceledAttempts).toEqual([99]);
 	expect(f.records.get(r.id)?.state).toBe('lost');
 });
+
+test('a quoted check and a regular estimate share the atomic claim before the winner reaches memory', async () => {
+	const f = fixture();
+	let release!: () => void, entered!: () => void;
+	const firstCommitted = new Promise<void>((resolve) => {
+		entered = resolve;
+	});
+	const hold = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let first = true;
+	const q = new Queue({
+		...f.deps,
+		claimEstimate: async (record, choose) => {
+			const result = await f.deps.claimEstimate!(record, choose);
+			if (first) {
+				first = false;
+				entered();
+				await hold;
+			}
+			return result;
+		}
+	});
+	q.setKey('synthetic');
+	await q.load();
+	const pending = q.enqueue(req, {
+		quotedEstimate: {
+			reuseOnly: false,
+			changed: () => {
+				throw new Error('quote changed');
+			}
+		}
+	});
+	await firstCommitted;
+	try {
+		const reused = await q.enqueue(req, { cache: true, resumeSafe: true });
+		release();
+		expect((await pending).id).toBe(reused.id);
+		await q.tick();
+		expect(f.posts()).toBe(1);
+		expect(f.records.size).toBe(1);
+	} finally {
+		release();
+	}
+});
+
+test('an exact quote cannot claim another account’s queued measurement but can reuse its completed receipt', async () => {
+	const f = fixture();
+	f.succeed();
+	const owner = f.make();
+	const replacement = f.make();
+	replacement.setKey('replacement-key');
+	const quote = {
+		reuseOnly: false,
+		changed: () => {
+			throw new Error('quote changed');
+		}
+	};
+	const pending = await owner.enqueue(req, { quotedEstimate: quote });
+	const exactReuse = { quotedEstimate: { ...quote, reuseOnly: true } };
+	// The stale tab never loaded this row. The atomic lookup sees it, and cannot publish a duplicate charge.
+	await expect(replacement.enqueue(req, exactReuse)).rejects.toThrow('original');
+	await replacement.load();
+	await replacement.tick();
+	expect(f.posts()).toBe(0);
+	expect(f.records.size).toBe(1);
+	expect(f.records.get(pending.id)?.state).toBe('queued');
+	await owner.tick();
+	expect((await replacement.enqueue(req, exactReuse)).id).toBe(pending.id);
+	expect(f.posts()).toBe(1);
+});

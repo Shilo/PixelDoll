@@ -4,7 +4,7 @@
 	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import { TriangleAlert } from './icons.ts';
 	import NoticeLink from './NoticeLink.svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 
 	let {
 		minimumTier,

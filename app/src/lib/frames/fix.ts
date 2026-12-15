@@ -5,10 +5,24 @@ import { binaryAlpha, makeImg, type Img } from '../image/png.ts';
 import { layerSheet } from '../export/sheets.ts';
 import { cellImg, layerFrame, over, unionFrame, type Frame } from '../compose/compose.ts';
 import { flipH } from '../rig/mirror.ts';
-import { cellHash, DEFAULT_MOVE, type DirectionName, type Sha256 } from '../rig/rig.ts';
+import {
+	cellHash,
+	DEFAULT_MOVE,
+	matchesStanding,
+	type DirectionName,
+	type Rig,
+	type Sha256
+} from '../rig/rig.ts';
 import { LocalizedError } from '../message.ts';
-import { editedHistory, replayable, type FrameEdit, type FrameHistory } from './history.ts';
+import {
+	artLayer,
+	editedHistory,
+	replayable,
+	type FrameEdit,
+	type FrameHistory
+} from './history.ts';
 import type { CellKey, Item, ItemFrameEdit, Layer, Manifest, Project } from '../store/manifest.ts';
+import { mirrorFollowsSource } from './mirror-ownership.ts';
 
 export type LayerId = Layer['id'];
 
@@ -89,6 +103,7 @@ export interface FramesPlan {
 	itemId: string;
 	anim: string;
 	changed: FrameChange[];
+	independentMirrors?: { id: LayerId; key: CellKey; hash: Sha256 | null }[];
 	/** New cell images only (hash → pixels). */
 	images: Map<Sha256, Img>;
 	/** Pixels with alpha between 1 and 254, made opaque (from 128) or transparent. */
@@ -106,7 +121,7 @@ interface PlanOptions {
 }
 
 /** Compare edited sheets against the stored frames. Only frames whose visible pixels changed get new hashes. A direction
- *  that mirrors another is never edited on its own: it follows its source, re-baked where it stores its own rows. */
+ *  that mirrors another is never edited on its own. Its linked stored cells follow the source. */
 export async function planFrames(
 	p: Project,
 	itemId: string,
@@ -172,20 +187,7 @@ export async function planFrames(
 			return next;
 		};
 		for (const [row, d] of rig.directions.entries()) {
-			if (d.mirrorOf) {
-				const source = rig.directions.findIndex((x) => x.id === d.mirrorOf);
-				for (let c = 0; c < move.cells; c++) {
-					const now = edited(row, c);
-					if (
-						!sameVisible(cellImg(p, layer, anim, d.id, c), now) &&
-						!(source >= 0 && sameVisible(flipH(edited(source, c)), now))
-					) {
-						note({ kind: 'mirrored', dir: d.id, of: d.mirrorOf });
-						break;
-					}
-				}
-				continue;
-			}
+			if (d.mirrorOf) continue;
 			if (!layer.cells?.[anim]?.[d.id]) {
 				let touched = false;
 				for (let c = 0; c < move.cells && !touched; c++) touched = !empty(edited(row, c));
@@ -201,10 +203,38 @@ export async function planFrames(
 				if (o.mark && !empty(next)) next = o.mark(d.id, c, next);
 				const saved = await change(d.id, c, next);
 				if (!saved) continue;
-				// Directions may keep a mirrored direction's own flipped rows: they follow their source.
-				for (const mirror of rig.directions)
-					if (mirror.mirrorOf === d.id && layer.cells?.[anim]?.[mirror.id])
+				// Rebuild the linked cells in materialized rows and preserve independent artwork.
+				for (const mirror of rig.directions) {
+					const hash = layer.cells?.[anim]?.[mirror.id]?.[c];
+					if (mirror.mirrorOf !== d.id || hash === undefined) continue;
+					if (isBase || mirrorFollowsSource(layer, p.images, anim, d.id, mirror.id, c))
 						await change(mirror.id, c, flipH(saved));
+					else
+						(plan.independentMirrors ??= []).push({
+							id: layer.id,
+							key: `${anim}/${mirror.id}/${c}`,
+							hash
+						});
+				}
+			}
+		}
+		const plannedCell = (dir: DirectionName, cell: number) => {
+			const update = changes.get(`${dir}/${cell}`)?.layers.find(({ id }) => id === layer.id);
+			return update
+				? (update.after && plan.images.get(update.after)) || null
+				: cellImg(p, layer, anim, dir, cell);
+		};
+		for (const [row, { id, mirrorOf }] of rig.directions.entries()) {
+			if (!mirrorOf) continue;
+			const materialized = layer.cells?.[anim]?.[id];
+			for (let cell = 0; cell < move.cells; cell++) {
+				const uploaded = edited(row, cell);
+				if (sameVisible(cellImg(p, layer, anim, id, cell), uploaded)) continue;
+				const source = !materialized && plannedCell(mirrorOf, cell);
+				const planned = materialized ? plannedCell(id, cell) : source ? flipH(source) : null;
+				if (sameVisible(planned, uploaded)) continue;
+				note({ kind: 'mirrored', dir: id, of: mirrorOf });
+				break;
 			}
 		}
 	}
@@ -287,7 +317,9 @@ export function applyPlan(p: Project, plan: FramesPlan, id: string): Item {
 			layers: [],
 			cut: { before: cutBefore, after: cutBefore }
 		};
-		for (const layer of item.layers) {
+		// The stowed look joins a frame's recorded state only when edited, so redrawing it never breaks hand edits' history.
+		const stow = item.stow?.layer && c.layers.some((l) => l.id === 'stow') ? [item.stow.layer] : [];
+		for (const layer of [...item.layers, ...stow]) {
 			const row = layer.cells?.[plan.anim]?.[c.dir];
 			const edit = c.layers.find((l) => l.id === layer.id);
 			if (!row && !edit) continue; // a layer without this direction stays out of the frame's state
@@ -309,32 +341,43 @@ export function applyPlan(p: Project, plan: FramesPlan, id: string): Item {
 		if (cut) frame.cut.after = cut.after;
 		// The standing view generation poses from is bound to the body's Default frame once it matched it. Each record keeps
 		// the reference it found, so Undo and Restore put it back (bodyRecord); saves move it with the frame's art.
-		const rest = m.rig.rest?.[c.dir]?.image;
 		const main = frame.layers.find((l) => l.id === 'main')?.before ?? null;
-		if (rest && isBase && plan.anim === DEFAULT_MOVE && standingBound(original, c.dir, rest, main))
-			frame.rest = rest;
+		if (isBase && plan.anim === DEFAULT_MOVE && c.cell === 0) {
+			const rest = standingReference(m.rig, original, c.dir, main);
+			if (rest) frame.rest = rest;
+		}
 		entry.frames.push(frame);
 	}
 	item.frameEdits = [...(item.frameEdits ?? []).filter(replayable), entry];
+	for (const { id, key, hash } of plan.independentMirrors ?? []) {
+		const layer = artLayer(item, id);
+		const [, direction, index] = key.split('/');
+		if (layer?.cells?.[plan.anim]?.[direction as DirectionName]?.[Number(index)] === hash)
+			(layer.independentMirrors ??= {})[key] = hash;
+	}
 	return item;
 }
 
-/** Whether the body's Default frame in `dir` is the standing view: it showed that view (`before`), or an earlier import
- *  found it was. */
-export const standingBound = (
+/** The rest reference owned by Standing, including a color-only alias or the view retained through an erase. */
+export function standingReference(
+	rig: Rig,
 	base: Item,
 	dir: DirectionName,
-	rest: Sha256,
 	before: Sha256 | null
-) =>
-	before === rest ||
-	!!base.frameEdits
+): Sha256 | undefined {
+	const rest = rig.rest?.[dir];
+	const standing = rig.animations.find((clip) => clip.id === DEFAULT_MOVE);
+	if (!rest || rest.registrationOnly || !standing) return;
+	if (matchesStanding(rig, standing, dir, before)) return rest.image;
+	if (before) return;
+	const last = base.frameEdits
 		?.filter(replayable)
-		.some(
-			(e) =>
-				e.anim === DEFAULT_MOVE &&
-				e.frames.some((f) => f.dir === dir && f.cell === 0 && f.rest !== undefined)
-		);
+		.filter((edit) => edit.anim === DEFAULT_MOVE)
+		.flatMap((edit) => edit.frames)
+		.findLast((frame) => frame.dir === dir && frame.cell === 0);
+	if (last?.rest === rest.image && last.layers.some((layer) => layer.id === 'main' && !layer.after))
+		return rest.image;
+}
 
 /** Hidden body px that can be written back: none on a mirrored direction, sorted unique indices inside the body cell. */
 const validCutFor = (m: Manifest, dir: DirectionName, cut: number[] | null) =>
@@ -354,8 +397,13 @@ function revertFrame(m: Manifest, item: Item, h: FrameHistory) {
 	const { anim, first: f } = h,
 		cells = m.rig.animations.find((a) => a.id === anim)!.cells;
 	for (const [id, before] of h.original) {
-		const row = item.layers.find((x) => x.id === id)?.cells?.[anim]?.[f.dir];
-		if (row) row[f.cell] = before;
+		const layer = artLayer(item, id);
+		const row = layer?.cells?.[anim]?.[f.dir];
+		if (!row) continue;
+		const key: CellKey = `${anim}/${f.dir}/${f.cell}`;
+		if (layer?.independentMirrors && layer.independentMirrors[key] === row[f.cell])
+			layer.independentMirrors[key] = before;
+		row[f.cell] = before;
 	}
 	if (h.added && item.coverage)
 		item.coverage = item.coverage.filter((k) => k !== `${anim}/${f.dir}/${f.cell}`);
@@ -370,7 +418,7 @@ function revertFrame(m: Manifest, item: Item, h: FrameHistory) {
 function dropCreatedRows(item: Item, reverted: FrameHistory[]) {
 	for (const h of reverted)
 		for (const id of new Set([...h.created, ...h.absent])) {
-			const rows = item.layers.find((x) => x.id === id)?.cells?.[h.anim];
+			const rows = artLayer(item, id)?.cells?.[h.anim];
 			if (rows?.[h.first.dir]?.every((x) => !x)) delete rows[h.first.dir];
 		}
 }

@@ -7,6 +7,7 @@
 		EyeOff,
 		HandFist,
 		Puzzle,
+		Star,
 		TriangleAlert,
 		UsersRound
 	} from './icons.ts';
@@ -21,6 +22,7 @@
 		| 'check'
 		| 'missing'
 		| 'hidden'
+		| 'favorite'
 		| 'twoHanded';
 	export interface Mark {
 		kind: MarkKind;
@@ -42,6 +44,7 @@
 		check: { icon: TriangleAlert, tone: 'warning' },
 		missing: { icon: Clapperboard, tone: 'warning' },
 		hidden: { icon: EyeOff, tone: 'hidden' },
+		favorite: { icon: Star, tone: 'hidden' },
 		twoHanded: { icon: HandFist, tone: 'hidden' }
 	};
 	/** Left to right, on the tile and in its ⋮ menu: worn, where it came from, problems worst first, then how it is held
@@ -55,7 +58,8 @@
 		'check',
 		'missing',
 		'hidden',
-		'twoHanded'
+		'twoHanded',
+		'favorite'
 	];
 	export const sortMarks = (marks: (Mark | false | undefined | null | '')[]) =>
 		(marks.filter(Boolean) as Mark[]).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));

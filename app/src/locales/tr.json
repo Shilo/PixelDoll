@@ -1,12 +1,49 @@
 {
+	"releaseNews": {
+		"title": "Yenilikler",
+		"unseen": "Okunmamış güncelleme",
+		"fixed": "Düzeltmeler",
+		"allChanges": "Tüm değişiklikler",
+		"allChangesCount": {
+			"one": "Tüm değişiklikler ({n})",
+			"other": "Tüm değişiklikler ({n})"
+		},
+		"fullDiff": "Tüm karşılaştırmayı GitHub'da gör",
+		"new": "Yeni özellikler",
+		"improved": "İyileştirmeler",
+		"pastUpdates": "Önceki güncellemeler",
+		"loadError": "Sürüm notları yüklenemedi.",
+		"empty": "Henüz bir güncelleme yayımlanmadı.",
+		"notice": "PixelDoll’daki yenilikler",
+		"open": "Aç"
+	},
+	"cloudRecovery": {
+		"open": "Buluttan kurtar",
+		"connect": "Kaydedilen çalışmayı kurtarmak için yazma izni olan bir bulut kitaplığına bağlanın.",
+		"deleted": "Bulutta silinenler",
+		"version": "Kaydedilen sürüm",
+		"chooseVersion": "Bir sürüm seçin",
+		"older": "Eski sürümleri yükle",
+		"empty": "Eski sürüm yok.",
+		"changed": "Karakter veya bulut bağlantısı değişti. Eşitlemeden sonra kurtarmayı yeniden açın.",
+		"occupied": "Karakterin özgün konumu dolu. İkisini de korumak için ayrı bir kopya kaydedin.",
+		"finishSaving": "Kurtarmadan önce bu karakteri kaydetmeyi tamamlayın.",
+		"incompatible": "Bu parça artık karaktere uymuyor. Eski karakteri ayrı bir kopya olarak kaydedebilirsiniz.",
+		"unavailable": "Bazı geçmiş verileri veya görseller kullanılamıyor. Başka bir sürüm deneyin.",
+		"alreadyCopied": "Bu sürümün bir kopyası zaten oluşturuldu. Kitaplığı veya çöp kutusunu kontrol edin.",
+		"saveCopy": "Ayrı bir karakter olarak kaydet",
+		"copyName": "{name} (kurtarıldı)",
+		"working": "Bulut geçmişi kontrol ediliyor…",
+		"syncHint": "Kurtarılan çalışma bu bulut kitaplığını kullanan cihazlara ve ekip üyelerine eşitlenir."
+	},
 	"recentlyDeleted": {
-		"empty": "Burada bir şey yok. Çöp kutusuna taşıdığınız karakterler, öğeler, kategoriler, hareketler ve durumlar en fazla 30 gün kalır.",
+		"empty": "Çöp kutusu boş.",
 		"kept": "en fazla 30 gün, en fazla 50 kayıt saklanır.",
 		"restoreNamed": "{name} geri yükle",
-		"deleteForeverNamed": "{name} kalıcı olarak silinsin",
-		"confirmTitle": "{name} kalıcı olarak silinsin mi?",
-		"confirmBody": "Tamamen gider. Bu geri alınamaz.",
-		"confirmAction": "Kalıcı olarak sil",
+		"deleteForeverNamed": "{name} adlı karakteri bu cihazdan sil",
+		"confirmTitle": "{name} bu cihazdan silinsin mi?",
+		"confirmBody": "Yerel çöp kutusundaki kopya silinir. Önceki sürümler bulutta kalabilir.",
+		"confirmAction": "Bu cihazdan sil",
 		"restored": "{name} geri yüklendi",
 		"restoredAsCopy": "{name} olarak geri yüklendi: bu kimliğe sahip bir karakter zaten kayıtlıydı.",
 		"restoredWithDrafts": {
@@ -23,7 +60,9 @@
 			"category": "Kategori",
 			"move": "Hareket",
 			"state": "Durum",
-			"outfit": "Kıyafet"
+			"outfit": "Kıyafet",
+			"shopDraft": "Tasarım",
+			"shopFolder": "Valiz"
 		},
 		"errors": {
 			"gone": "Bu artık çöp kutusunda değil.",
@@ -39,8 +78,6 @@
 		},
 		"restoring": "Geri yükleniyor…",
 		"confirmBodyCharacter": "Çöp kutusundaki diğer her şeyi de silinir. Bu geri alınamaz.",
-		"confirmRestore": "Geri yüklemek için tekrar basın",
-		"confirmRestoreNamed": "{name} geri yüklemek için tekrar basın",
 		"daysLeft": {
 			"one": "{count} gün kaldı",
 			"other": "{count} gün kaldı"
@@ -56,6 +93,7 @@
 		"scopeDebug": "Kayıtlı karakterleri, çizimleri, arşivlenmiş verileri ve hata ayıklama ayrıntılarını yedekle.",
 		"debugNotSaved": "Tarayıcı bu ayarı kaydedemedi.",
 		"backup": "Kitaplığı yedekle",
+		"downloadBackup": "Yedeği indir",
 		"originals": "Orijinal üretimleri indir",
 		"originalsHint": "PixelLab’in kayıtlı karakterler için PixelDoll işlemeden önce döndürdüğü ham görseller ve bunları satın alan istekler. Yalnızca bu cihazda hâlâ saklanan istekler eklenir.",
 		"originalsName": "orijinal üretimler",
@@ -103,6 +141,7 @@
 			"title": "Tüm yerel çalışma silinsin mi?",
 			"body": "Bu cihazdaki karakterler, kıyafetler, taslaklar, çöp kutusu ve etkinlik kalıcı olarak silinir. Bu geri alınamaz. Ardından PixelDoll yeniden yüklenir.",
 			"generating": "Yerel çalışmayı silmeden önce bekleyen oluşturma işlerini tamamlayın veya kapatın. Hiçbir şey silinmedi.",
+			"review": "Yerel çalışmayı silmeden önce önizlemelerinizi Etkinlik bölümünde kaydedin veya atın. Hiçbir şey silinmedi.",
 			"uncertain": "Bazı PixelLab çağrıları sonuç vermeden ücretlendirilmiş olabilir. Önce Etkinlik bölümünde inceleyip temizleyin. Hiçbir şey silinmedi.",
 			"otherTabs": "Diğer PixelDoll sekmelerini ve pencerelerini kapatıp yeniden deneyin. Hiçbir şey silinmedi.",
 			"unsupported": "Bu tarayıcı diğer PixelDoll sekmelerinin kapalı olduğunu doğrulayamıyor, bu yüzden hiçbir şey silinmedi.",
@@ -138,21 +177,14 @@
 		"storageUnavailable": "Tarayıcı depolaması kullanılamıyor. Bu seçimler kaydedilemez.",
 		"saveFailed": "Bu seçim kaydedilemedi. Tekrar deneyin.",
 		"incompatible": "Kare sayısını Otomatik olarak ayarlayın veya yeni modelin desteklediği bir sayı seçin.",
-		"framesHelp": "Kullanılabilir kare sayıları karakterin tuval boyutuna bağlıdır.",
-		"methodHelp": "Destekleniyorsa {pose}, aksi takdirde {edit} kullanılır.",
-		"itemDrawing": "Animasyonlardaki eşyalar",
-		"itemDrawingHelp": "Animasyon karelerine çizmek eşyaları animasyonun kendi çizimine uydurur. Ayrı bir gövdeye poz vermek eşyaları ayrı canlandırır, bu yüzden birkaç piksel kayabilirler. Tüm görünümleri tek seferde çizmek poz vermekten pahalı, animasyon karelerine çizmekten ucuzdur ve sonucu kaydetmeden önce incelersiniz. 80 ile 128 px arası, dört yönlü karakterlerin giydiği eşyalar için uygundur; diğer eşyalar animasyon karelerine çizilir, elde tutulan eşyalara poz verilir.",
-		"itemDrawings": {
-			"anchor": "Animasyon karelerine çiz",
-			"skeleton": "Ayrı bir gövdeye poz ver",
-			"sheet": "Tüm görünümleri tek seferde çiz"
-		}
+		"framesHelp": "Kullanılabilir kare sayıları karakterin tuval boyutuna bağlıdır."
 	},
 	"settings": {
 		"mountPreviewPlay": "Binek önizlemesini oynat",
 		"mountPreviewPause": "Binek önizlemesini duraklat",
 		"mount": "Binek",
 		"mountNotSaved": "Binek ayarı değişti ancak bu tarayıcı kaydedemedi.",
+		"stowNotSaved": "Kınına koy değişti ancak bu tarayıcı kaydedemedi.",
 		"adjustSeat": "Oturma konumunu ayarla",
 		"seatFacing": "Oturma yönü",
 		"seatNeedsCharacter": "Oturma konumunu ayarlamak için bir karakter seçin.",
@@ -317,13 +349,14 @@
 		"mirrorFrom": "{name} yönünü {source} yönünden aynalayın"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Aynalanmış yönü koruyun. Bağımsız kullanım için bu yöne ait hafif dönüş çizimi gerekir.",
 		"offCenterLayer": "Bu karakterde aynalanamayan, merkezden kaymış bir katman var.",
 		"keepOne": "En az bir yön tutun.",
 		"duplicate": "Bir yön yalnızca bir kez kullanılabilir.",
 		"unavailable": "Bu yön bu karakter için kullanılamıyor.",
 		"mirrorSource": "{source} yönünü tutun veya {mirror} aynalamasını kapatın.",
 		"moveArtwork": "Şu animasyonlar için görseli olan bir yön tutun: {moves}.",
-		"equipmentArtwork": "{items} için görseli olan bir yönü koruyun ya da önce o eşyaları çöp kutusuna taşıyın."
+		"equipmentArtwork": "{items} için görseli olan bir yönü koruyun."
 	},
 	"directionNames": {
 		"south": "Güney",
@@ -369,7 +402,7 @@
 		"demoRenameLocked": "Demoyu yeniden adlandırmak için düzenlenebilir bir kopya oluşturun"
 	},
 	"characterName": {
-		"demo": "(Demo)"
+		"demo": "(demo)"
 	},
 	"colors": {
 		"follows": "{name} rengini izler",
@@ -381,12 +414,16 @@
 		"categories": "Renk kategorileri"
 	},
 	"colorSections": {
+		"notWorn": "Takılı değil",
 		"randomLowerColors": "{lower} için rastgele renkler",
 		"randomCharacterColors": "Karakter için rastgele renkler",
 		"resetLowerColors": "{lower} renklerini sıfırlayın",
 		"resetCharacterColors": "Karakter renklerini sıfırlayın",
-		"titleResetToOriginalColors": "Özgün renklere dönün",
-		"wearSomethingToChangeItsColors": "Renklerini değiştirmek için karaktere bir eşya giydirin."
+		"wearSomethingToChangeItsColors": "Renklerini değiştirmek için karaktere bir eşya giydirin.",
+		"resetAllColors": "Tüm renkleri sıfırlayın",
+		"randomAllColors": "Tüm renkler rastgele",
+		"materialOf": "{owner}: {material}",
+		"materialChanged": "{owner}: {material}, değiştirildi"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab bu anahtarı kabul etmedi. Yeniden bağlanmak için yeni bir API anahtarı girin.",
@@ -413,7 +450,10 @@
 		"secretLabel": "Secret",
 		"copyKey": "Kopyala",
 		"demoNoAccount": "Demo için hesap gerekmez.",
+		"resumePurchase": "Bağlandığınızda {name} için üretim başlar.",
 		"sentOnlyToApiPixellabAi": "Yalnızca api.pixellab.ai adresine gönderilir.",
+		"agentAsks": "PixelLab hesabını bağlamanız isteniyor. İsteyen uygulama: {app}. Bu uygulama anahtarınızı hiçbir zaman görmez. Belirtilen neden: {reason}",
+		"agentAsksReplace": "PixelLab anahtarınızı değiştirmeniz isteniyor. İsteyen uygulama: {app}. Bu uygulama anahtarı hiçbir zaman görmez. Belirtilen neden: {reason}",
 		"forgetKey": "Anahtarı unutun",
 		"forgetTitle": "PixelLab anahtarı unutulsun mu?",
 		"forgetShared": "PixelDoll bağlantıyı keser ve anahtarı bu cihazdan kaldırır. Bu sitede açık olan diğer PixelDoll sekmeleri ve PixelLab uygulamaları da bağlantıyı keser.",
@@ -439,13 +479,17 @@
 	"detailsSheet": {
 		"notSaved": "Bu karakter artık kayıtlı değil.",
 		"withItems": "Eşyalarla birlikte",
-		"itemCost": {
-			"one": "{cost} · {n} eşya",
-			"other": "{cost} · {n} eşya"
-		},
 		"noGenerationDetailsWereSavedForThis": "Bu karakterin üretim ayrıntıları kaydedilmemiş."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Önceki yönleri indir",
+		"skipFit": "Uyarlamayı atla",
+		"fitDirection": "{from} görünümünü {to} yönünde önizle",
+		"keepsLooks": "Deneme görünümleri özgün pozlarında kayıtlı kalır.",
+		"previewLabel": "Temel karakter önizlemesi",
+		"previewRemoved": "{direction} yönü kaldırılacak",
+		"confirmUnlink": "{directions} için yansıtmayı kapatmak mevcut kareleri bağımsız bir görünüm olarak korur.",
+		"itemsWithoutArtwork": "Bu eşyalar gardırobunda kalır, ancak korunan yönlerde görselleri olmaz: {items}.",
 		"characterUnavailable": "Bu kayıtlı karakter artık kullanılamıyor.",
 		"removed": {
 			"one": "{count} yön kaldırıldı",
@@ -491,6 +535,7 @@
 		"cancelSaveError": "İptal kaydedilemedi. Bu sekmeyi açık tutun ve tekrar deneyin.",
 		"preparing": "Eşya hazırlanıyor",
 		"remake": "Bu karakter için kopya yap…",
+		"newVersion": "Yeni sürüm oluştur…",
 		"makeForSlot": "{slot} yuvası için bir tane üretin…",
 		"demoDeleteLocked": "Demonun eşyaları çöp kutusuna taşınamaz",
 		"cancelItem": "Eşyayı iptal edin",
@@ -501,6 +546,7 @@
 	},
 	"itemPane": {
 		"movesSection": "Hareketler ve durumlar",
+		"newVersionDetail": "{name} öğesini yeniden çizer, önce fiyatı gösterir. Yenisi onun yerini alır.",
 		"outfitSection": "Kıyafet",
 		"technicalDetails": "Teknik ayrıntılar",
 		"openSprite": "{title} görselini büyüt",
@@ -540,7 +586,6 @@
 		"matchingColors": "Renkler eşleştiriliyor…",
 		"matchItemColors": "Eşya renklerini eşleştirin",
 		"recolor": "Renkleri değiştirin",
-		"recolorWearFirst": "Renklerini değiştirmek için önce giyin",
 		"whenWornHide": "Giyilirken diğer eşyaları gizle",
 		"iD": "ID",
 		"slot": "Ekipman yuvası",
@@ -564,6 +609,30 @@
 		"refitIntro": "{from} karakterinin eşyasından ücretsiz uyarlandı. Bu kareleri kontrol et:",
 		"remakeToFit": "{name} için uyarlanmış bir sürüm oluştur.",
 		"moveGaps": "Eşya, {directions} yönündeki bazı {move} karelerinde görünmez.",
+		"moveFollowed": "Bu animasyonda ({move}) eşya, eklemini takip eden yaklaşık kareler gösterir.",
+		"clipFollowed": "Yaklaşık: eklemini takip eder",
+		"followHeading": "Bir animasyonda bu eşyanın karesi yoksa",
+		"followHide": "Gizle",
+		"followJoint": {
+			"head": "Başı takip et",
+			"neck": "Boynu takip et",
+			"back": "Sırtı takip et",
+			"hand_r": "Sağ eli takip et",
+			"hand_l": "Sol eli takip et",
+			"hip": "Beli takip et",
+			"foot_r": "Sağ ayağı takip et",
+			"foot_l": "Sol ayağı takip et"
+		},
+		"turnWith": {
+			"forearm": "Ön kolla birlikte döndür",
+			"lowerLeg": "Alt bacakla birlikte döndür",
+			"head": "Başla birlikte döndür",
+			"body": "Gövdeyle birlikte döndür"
+		},
+		"followNote": "Standing karesini eklemle birlikte kaydırarak gösterir. Tam kareler için animasyonu oluşturun.",
+		"followHideNote": "Karesi olmayan animasyonlarda gizlenir.",
+		"followReset": "Kategori varsayılanını kullan",
+		"followUnavailable": "Eklemi olmayan veya takip edilecek Standing karesi olmayan animasyonlarda gizli kalmaya devam eder.",
 		"copyFrom": "{name} karakterinden kopyalayın",
 		"copyFrames": {
 			"one": "{from} karakterinden {name} karakterine {n} eksik kare ekler. Üretim gerekmez.",
@@ -609,8 +678,8 @@
 		"missingView": "Eksik",
 		"hiddenWhenWorn": "{names} giymek bu eşyayı gizler.",
 		"clipsIncomplete": {
-			"one": "{n} hareket eksik",
-			"other": "{n} hareket eksik"
+			"one": "{n} eksik",
+			"other": "{n} eksik"
 		},
 		"complete": "Tamam",
 		"clipNoFrames": "Henüz kare yok",
@@ -661,7 +730,8 @@
 		"turnRight": "Sağa döndür",
 		"facingLabel": "{direction} yönü",
 		"matchViewColors": "{direction} görünümünün renklerini eşleştir",
-		"fixOneView": "Tek görünümü düzelt",
+		"artworkFindings": "Eşyanın tamamına ilişkin bulgular",
+		"fixOneView": "{move} için tek görünümü düzelt",
 		"outfitPreviewUnworn": "Giyilmiş gibi kombinde {name}, {direction} yönü",
 		"openOutfit": "{name} kombinini tam boyutta aç",
 		"outfitTitle": "Kombinde {name}",
@@ -689,7 +759,59 @@
 		"titleDrawBehindThePreviousLayer": "Önceki katmanın arkasında çizin",
 		"backward": "Arkaya alın",
 		"makeFor": "{move} için üretin",
-		"hideWhenWorn": "{name} giyildiğinde işaretli eşyalar gizlenir."
+		"hideWhenWorn": "{name} giyildiğinde işaretli eşyalar gizlenir.",
+		"showWholeUnder": "Altındaki {slot} tamamen gösterilsin",
+		"stow": {
+			"section": "Kınında görünüm",
+			"hint": "Karakter eşyalarını kaldırdığında sırtta nasıl durduğu (Kınına koy, R).",
+			"hidden": "Kaldırınca gizli",
+			"hiddenHelp": "Sırttaki görünümü yoksa bu eşya, eşyalar kaldırıldığında kaybolur.",
+			"add": "Sırttaki görünümü ekle",
+			"redraw": "Yeniden çiz",
+			"drawMissing": "Eksik yönleri çiz",
+			"retrySave": "Yeniden kaydetmeyi dene",
+			"unsaved": "Bu sırttaki görünüm çizildi ama kaydedilmedi. PixelDoll'u kapatana kadar burada kalır ve yeniden kaydetmek ücretsizdir.",
+			"remove": "Kaldır",
+			"drawing": "Çiziliyor",
+			"drawingHelp": "Sırttaki görünüm çiziliyor. Etkinlik istekleri gösterir.",
+			"needsLook": "Kontrol et",
+			"stale": "Eski çizimden çizildi",
+			"staleHelp": "Bu görünüm çizildikten sonra {name} değişti. Uyması için yeniden çizin.",
+			"checksNote": "İşaretli yönler yine gösterilir. Yeniden denemek için yeniden çiz.",
+			"hiddenIn": "Kaldırıldığında şu animasyonlarda gizlenir: {moves}.",
+			"hiddenFacing": "Kaldırıldığında {directions} yönüne bakarken şu animasyonlarda gizlenir: {moves}.",
+			"approximate": "{moves} içinde yaklaşık: Rig’de orada eklem olmadığından konumu vücudun dış hattı belirler.",
+			"missing": "Çizilmedi",
+			"preview": "{name} sırtta, {direction} yönüne bakıyor",
+			"edit": "Sırttaki görünümü düzenle, {direction} yönü",
+			"purchase": "{name} sırttaki görünüm",
+			"partial": "Bazı görünümler çizilmedi: {directions}. Orada eşya kaldırıldığında gizlenir; yeniden denemek için eksik görünümleri çizin.",
+			"keptEarlier": "Bazı görünümler yeniden çizilemedi: {directions}. Önceki çizimleri korundu.",
+			"historyAdd": "{name} için sırttaki görünümü ekle",
+			"historyRedraw": "{name} sırttaki görünümünü yeniden çiz",
+			"historyRemove": "{name} sırttaki görünümünü kaldır",
+			"checks": {
+				"side": "Yanlış omuz",
+				"detached": "Kopuk parçalar",
+				"small": "Çok küçük",
+				"length": "Uzunluk farklı",
+				"palette": "Renkler farklı"
+			},
+			"errors": {
+				"notHeld": "Yalnızca elde tutulan eşyalar kaldırılabilir.",
+				"frameHeight": "Sırttaki görünümler en fazla 256 px kare yüksekliği gerektirir, {size} px değil.",
+				"tooWide": "Bu karakter sırttaki görünüm için fazla geniş.",
+				"noArt": "{name} sırttaki görünüm alabilmek için önce Ayakta çizimine ihtiyaç duyar.",
+				"unfitted": "{name} başka bir karakter için çizildiği gibi giyiliyor, bu yüzden burada sırttaki görünüm alamaz.",
+				"stale": "{name} başka bir beden için yapıldı. Önce uyumunu kontrol edin.",
+				"changed": "Bu eşya veya karakter değişti. Fiyatı yeniden kontrol et.",
+				"nothingDrawn": "PixelLab kullanılabilir bir sırttaki görünüm döndürmedi. Hiçbir şey kaydedilmedi.",
+				"saveChanged": "Bu eşya kaydedilirken değişti. Yeniden dene.",
+				"missing": "Bu eşya artık yok.",
+				"artChanged": "{name}, sırttaki görünümü çizilirken değişti, bu yüzden kaydedilmedi. Eşyayı kontrol edin, sonra yeniden kaydetmeyi deneyin veya yeniden çizin.",
+				"characterChanged": "Çizim başlamadan önce açık karakter değişti. Hiçbir şey harcanmadı; fiyatı kontrol etmek için eşyayı yeniden aç."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "Yeni karakter",
@@ -697,17 +819,25 @@
 		"addCharacter": "Karakter ekle",
 		"fromFile": "Dosyadan…",
 		"fromPixelLab": "PixelLab'den…",
-		"createNeedsKey": "PixelLab anahtarı gerekir ve ücretli üretimler kullanır"
+		"fromCloudSync": "Bulut Eşitleme'den…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "(yeni sekmede açılır)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{character} karakterinden {name}",
+		"includesShared": "Bu kıyafet {names} öğelerini içerecek.",
 		"outfits": "Kıyafetler",
 		"saveALookToSwitchBetweenOutfits": "Oyununuzda farklı kıyafetler arasında geçiş yapmak için bir görünüm kaydedin.",
 		"outfitName": "Kıyafet adı",
 		"saveCurrentLook": "Mevcut görünümü kaydedin",
-		"noMatchingOutfits": "Eşleşen kıyafet yok"
+		"noMatchingOutfits": "Eşleşen kıyafet yok",
+		"noItems": "Eşya yok",
+		"defaultColors": "Varsayılan renkler",
+		"colorsChanged": {
+			"one": "{count} renk değiştirildi",
+			"other": "{count} renk değiştirildi"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Güncelleme hazır. Yeniden yükleniyor…",
@@ -749,6 +879,7 @@
 		"duplicateOutfitExportId": "Başka bir kıyafet bu dışa aktarma kimliğini kullanıyor.",
 		"duplicateMoveExportId": "Başka bir animasyon bu dışa aktarma kimliğini kullanıyor.",
 		"defaultMoveExportId": "Oyunlar Ayakta pozuyla başlar, bu yüzden dışa aktarma kimliği her zaman standing olur.",
+		"bodyExportId": "Gövde her zaman base dışa aktarma kimliğini kullanır.",
 		"characterIdConflict": "Bu çalışma alanındaki başka bir karakter bu dışa aktarma kimliğini kullanıyor. İkisini aynı oyuna eklemek için farklı kimlikler kullanın.",
 		"invalidName": "1 ile 60 karakter arasında bir ad girin.",
 		"itemMissing": "Bu eşya artık mevcut değil.",
@@ -763,6 +894,7 @@
 		"thisRemovesTheMoveFromTheBody": "Gövde ve her öğe karelerini kaybeder. en fazla 30 gün boyunca geri alabilirsiniz.",
 		"demoRenameLocked": "Demonun hareketleri ve durumları yeniden adlandırılamaz",
 		"removeOutfit": "Eşyaları gardıropta kalır. 30 güne kadar Çöp Kutusundan geri getirebilirsin.",
+		"removeOutfitWithShared": "30 güne kadar Çöp Kutusundan geri getirebilirsin.",
 		"demoOutfitLocked": "Demonun kendi kıyafetleri silinemez",
 		"labelDeleteDemoOutfit": "Sil…",
 		"deleteDemoOutfit": "Demonun çöp kutusu yok, bu yüzden bu kıyafet silinir. Yeniden yükleyene kadar Geri al ile geri getirebilirsiniz.",
@@ -794,6 +926,18 @@
 		"behindBody": "Gövdenin arkasına çizilen parçalar arkada kalır.",
 		"drawOrderUndo": "Yeni eşyalar da bu sıradan başlar. Geri alarak önceki sıraya döndürebilirsiniz.",
 		"behaviorNote": "Yeni eşyaların nasıl takılacağını ve hangi sırada çizilmeye başlayacağını belirler. Yalnızca ayarları kopyalar, eşyaları değil.",
+		"movesWith": "Birlikte hareket ettiği eklem",
+		"movesWithNote": "Karesi olmayan animasyonlarda buradaki eşyalar bu eklemi takip edebilir.",
+		"joints": {
+			"head": "Baş",
+			"neck": "Boyun",
+			"back": "Sırt",
+			"hand_r": "Sağ el",
+			"hand_l": "Sol el",
+			"hip": "Bel",
+			"foot_r": "Sağ ayak",
+			"foot_l": "Sol ayak"
+		},
 		"right": "Sağ",
 		"left": "Sol",
 		"creativeHint": "Tasarım ipucu",
@@ -810,7 +954,6 @@
 		"faceShortcut": "{direction} yönüne dönün ({shortcut})",
 		"directionUnavailable": "Bu animasyonda {direction} yönü yok",
 		"loading": "Yükleniyor",
-		"showIdOnly": "Yalnızca {id} yönünü gösterin",
 		"previewControls": "Önizleme kontrolleri",
 		"titlePlayPauseSpace": "Oynatın / duraklatın (Space)",
 		"previousFrame": "Önceki kare",
@@ -833,21 +976,26 @@
 		"missingFrames": "{names} için {move} kareleri eksik",
 		"missingFrameViews": "{names} için {move} animasyonunun {direction} yönündeki kareleri eksik",
 		"making": "Üretiliyor…",
-		"makeMissingViews": "Eksik görünümleri üret",
 		"estimate": {
 			"one": "~{n} üretim hakkı",
 			"other": "~{n} üretim hakkı"
 		},
 		"makingMissingFrames": "Eksik ekipman kareleri üretiliyor",
 		"makeYourOwn": "Kendinizinkini oluşturun",
-		"labelMakeMissingEquipmentFrames": "Eksik ekipman karelerini üretin",
-		"makeItAgain": "Yeniden üretin…"
+		"labelMakeMissingEquipmentFrames": "Eksik ekipman karelerini üretin"
+	},
+	"tabGuidance": {
+		"ownerChanged": "PixelDoll’u yöneten sekme değişti. Açık PixelDoll sekmelerini veya pencerelerini kontrol edip tekrar dene.",
+		"checking": "Bu sekmede kaydedilmiş işler kontrol ediliyor.",
+		"storageBlocked": "Eski PixelDoll sekmelerini veya pencerelerini kapat, ardından bu sekmeyi yenile.",
+		"findOwner": "Tarayıcının sekmelerinde veya pencerelerinde “{title}” başlığını ara.",
+		"findStorage": "Açık PixelDoll sekmeleri veya pencereleri arasında {titles} var.",
+		"continueHere": "Bu sekmede devam et",
+		"waiting": "Diğer sekmenin işini bitirmesi bekleniyor.",
+		"unavailable": "Bu sekme işi devralamadı. Diğer sekmedeki işleri veya incelemeleri kontrol edip tekrar dene."
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Çalışma alanı kopyası · PixelDoll",
-		"previewTitle": "Ön sürüm · v{version}",
-		"previewRisk": "Kayıtlı karakterler güncellemelerden sonra çalışmayabilir.",
-		"previewBackupDescription": "Karakterlerinizin ve çizimlerinizin yerel bir kopyasını saklayın.",
 		"youReOfflineEditAndExportLocally": "Çevrimdışısınız. Yerel olarak düzenleyebilir ve dışa aktarabilirsiniz.",
 		"titleInspectCharacter": "Kareleri görüntüle",
 		"titleWorkspaceCopy": "Çalışma alanı kopyası",
@@ -864,7 +1012,6 @@
 		"characterView": "Karakter görünümü",
 		"mountSettings": "Binek ayarları",
 		"titleMountSettingsMounted": "Binek ayarları (binek üzerinde)",
-		"titleRandomLookItemsAndColors": "Rastgele görünüm (eşya ve renkler)",
 		"shareCharacter": "Karakteri paylaşın",
 		"export": "Dışa aktarın",
 		"moreOptions": "Diğer seçenekler",
@@ -877,6 +1024,7 @@
 		"riderPoseMissing": "{directions} yok",
 		"riderPoseHides": "Binerken gizli, bu poz için çizim yok: {items}",
 		"otherTab": "Diğer sekme",
+		"tabTitle": "Sekme · {title}",
 		"updateToVVersion": "v{version} sürümüne güncelleyin",
 		"pixelLabAccount": "PixelLab hesabı",
 		"lightMode": "Açık mod",
@@ -893,10 +1041,6 @@
 			"one": "{n} üretim hakkı",
 			"other": "{n} üretim hakkı"
 		},
-		"characterCount": {
-			"one": "{n} karakter",
-			"other": "{n} karakter"
-		},
 		"version": "Sürüm {version}",
 		"rename": "Yeniden adlandırın…",
 		"setUpCharacter": "Karakteri hazırlayın…",
@@ -906,8 +1050,20 @@
 		"ownItemsOnly": "Yalnızca kendi eşyaları"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Yalnızca önizleme",
+		"sharedPreviewFailed": "Öğe önizlenemedi: {reason}",
+		"sharedPreviewUnavailable": "Bu öğe artık burada giyilemiyor.",
+		"addFavorite": "Favorilere ekle",
+		"removeFavorite": "Favorilerden kaldır",
+		"favorite": "Favori",
+		"favorites": "Favoriler",
+		"noFavorites": "Henüz favori yok",
+		"showAllItems": "Tümünü göster",
+		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
+		"moveItemBack": "Eşya işlemlerine dön",
+		"moveItemTookOff": "{names} çıkarıldı.",
 		"itemMoved": "{name}, {label} yuvasına taşındı.",
 		"itemMoveBusy": "Bu eşyayı taşımadan önce ilgili üretimi tamamla veya iptal et.",
 		"itemMoveChanged": "Eşya veya yuva değişti. Tekrar dene.",
@@ -916,6 +1072,10 @@
 		"notShownInMove": "Bu harekette görünmüyor",
 		"notShownInMoveNote": "Eşya takılı ancak bu hareketin hiçbir görünümünde kareleri olmadığı için görünmüyor.",
 		"randomLowerItem": "{lower} için rastgele eşya",
+		"randomLowerItemAndColor": "{lower} için rastgele eşya ve renk",
+		"randomLookAndColors": "Rastgele görünüm ve renkler",
+		"tryRandomLook": "Rastgele bir görünüm dene",
+		"tryRandomLookAndColors": "Rastgele görünüm ve renkler dene",
 		"newLowerItem": "{lower} için yeni eşya",
 		"noMatchingItems": "Eşleşen eşya yok",
 		"labelItems": "{label} eşyaları",
@@ -945,14 +1105,13 @@
 		"copiedFrom": "{from} karakterinden kopyalandı",
 		"copiedFree": "{from} karakterinden ücretsiz kopyalandı.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Deneme sırasında gizli",
 		"hiddenNote": "Başka bir eşya tarafından gizleniyor.",
 		"twoHandedNote": "İki eli de kullanır.",
 		"fromOthers": "Kaynak: {sources}. Bir eşya giydirdiğinizde bu kategori {name} karakterine eklenir.",
 		"source": "Kaynak: {from}",
 		"sourceFree": "Ücretsiz · Kaynak: {from}",
 		"sourceNote": "Kaynak: {from}.",
-		"sourceSameBody": "Kaynak: {from}. Gövdeler aynı; giydirdiğinizde eşya aynen ve ücretsiz kopyalanır.",
-		"sourceCopy": "Kaynak: {from}. Giydirdiğinizde eşya buraya ücretsiz kopyalanır.",
 		"cannotWear": "Giydirilemiyor",
 		"cannotWearNote": "Bu eşya {name} karakterine giydirilemez: Karakterin animasyonları ve yönleri için kareleri yok veya görseli dışa aktarmak için fazla büyük. Bunun yerine bu karaktere özel bir tane üretin.",
 		"checkFit": "Uyumu kontrol edin",
@@ -977,15 +1136,25 @@
 		"generationTile": "{name}, {status}",
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "{move} için çiziliyor, {percent}",
-		"itemQueued": "{move} için sırada"
+		"itemQueued": "{move} için sırada",
+		"equippedTitle": "Takılı",
+		"wornCount": {
+			"one": "{n} eşya takılı",
+			"other": "{n} eşya takılı"
+		},
+		"takeOffAll": "Hepsini çıkarın",
+		"takeOffLower": "Eşyayı çıkarın: {lower}",
+		"equippedSlotWorn": "{label}: {name}",
+		"equippedSlotEmpty": "{label}: Boş"
 	},
 	"welcome": {
 		"createYourCharacter": "Karakterinizi oluşturun"
 	},
 	"experience": {
 		"movesOffMounted": "Animasyonlar Önizleme'de seçilir. Binek üzerinde hareket, binek ayarlarındaki Binici pozunu izler.",
-		"movesOffWalking": "Animasyonlar Önizleme'de seçilir. Burada ne oynatılacağını Canlı görünüm ayarları belirler.",
+		"movesOffWalking": "Animasyonlar Önizleme'de seçilir. Burada ne oynatılacağını Oyun modu ayarları belirler.",
 		"tabWardrobe": "Gardırop",
+		"tabShop": "Üzerinde dene",
 		"tabColors": "Renkler",
 		"tabOutfits": "Kıyafetler",
 		"tabStates": "Durumlar",
@@ -1002,13 +1171,12 @@
 			"other": "{n} sorun"
 		},
 		"workspaceCopyPixelLabOff": "Çalışma alanı kopyası · PixelLab kapalı",
-		"characterSelectionWASDOrArrowsSelectEnter": "Karakter seçimi. WASD veya ok tuşlarıyla seçin, Enter ile özelleştirin, F ile bineği gösterin, artı ve eksiyle yakınlaştırıp uzaklaştırın.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Karakter seçimi. WASD veya ok tuşlarıyla seçin, Enter ile özelleştirin, F ile bineği gösterin, R ile kınına koyun, artı ve eksiyle yakınlaştırıp uzaklaştırın.",
 		"previousCharacter": "Önceki karakter",
 		"nextCharacter": "Sonraki karakter",
 		"noMatchingCharacters": "Eşleşen karakter bulunamadı",
 		"yourCharacters": "Karakterleriniz",
 		"searchCharacters": "Karakter arayın",
-		"placeholderSearch": "Arayın",
 		"customizeName": "Şu karakteri özelleştirin: {name}",
 		"selectName": "Şu karakteri seçin: {name}",
 		"moreActionsFor": "{name} için diğer işlemler",
@@ -1016,6 +1184,8 @@
 		"still": "Sabit",
 		"inspect": "Kareleri görüntüle",
 		"customization": "Özelleştirme",
+		"showCustomization": "Özelleştirme panelini göster",
+		"hideCustomization": "Özelleştirme panelini gizle",
 		"customizationPanels": "Özelleştirme panelleri",
 		"tabWorkRunning": "Burada süren, bekleyen ya da incelemeye hazır bir iş var",
 		"tabWorkAttention": "Burada ilgilenmeniz gereken bir iş var"
@@ -1031,34 +1201,30 @@
 		"materialUnavailable": "Zemin malzemesi kullanılamıyor. Sabit sahne gösteriliyor.",
 		"sceneUnavailable": "Canlı sahne kullanılamıyor. Tekrar denemek için sayfayı yenileyin.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Karakter önizlemesi. Yönü WASD veya ok tuşlarıyla değiştirin. F bineği gösterir. Görünümü değiştirmek için 1, 2, 3 tuşlarını kullanın.",
-		"loadingCharacter": "Karakter yükleniyor…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} eşya gizli: {move} kareleri eksik",
 				"other": "{count} eşya gizli: {move} kareleri eksik"
 			},
-			"noMoveNothing": "{move} hareketi yok.",
-			"noMoveStill": "{move} yok. Sabit poz gösteriliyor.",
+			"noMoveNothing": "{move} hareketi yok",
+			"noMoveStill": "{move} yok. {fallback} gösteriliyor.",
 			"noMovePlays": "{move} yok. {fallback} oynatılıyor.",
-			"noFramesNothing": "{move} için {direction} karesi yok.",
-			"noFramesStill": "{move} için {direction} karesi yok. Sabit poz gösteriliyor.",
+			"noFramesNothing": "{move} için {direction} karesi yok",
+			"noFramesStill": "{move} için {direction} karesi yok. {fallback} gösteriliyor.",
 			"noFramesPlays": "{move} için {direction} karesi yok. {fallback} oynatılıyor.",
 			"noFramesFaces": "{move} için {direction} karesi yok. Yön {fallback}.",
-			"undeclaredDirection": "Bu yön karakter için tanımlanmamış",
+			"undeclaredDirection": "Yön tanımlanmamış",
 			"hiddenItems": {
 				"one": "{count} eşya gizlendi. Eksik kareler: {move} / {direction}",
 				"other": "{count} eşya gizlendi. Eksik kareler: {move} / {direction}"
 			},
-			"equippedHidden": {
-				"one": "{count} eşya gizli (eksik kareler)",
-				"other": "{count} eşya gizli (eksik kareler)"
-			},
 			"itemLoading": "Yükleniyor: {item} ({directions})",
 			"legsAxial": "Önden ve arkadan görünümlerde iki bacak da görünür kalır.",
 			"legsPose": "Bu pozda bacaklar gizlenemez.",
-			"legsUnavailable": "Bacaklar gizlenemiyor. Binek ayarlarını açın.",
-			"mountViewMissing": "Açık eyerin {direction} yönü için görünümü yok. Binek gizlenir.",
-			"mountHeight": "Açık eyeri kullanmak için karakterin ayakta boyu 8 ile 256 px arasında olmalıdır."
+			"legsUnavailable": "Bacak gizleme kullanılamıyor",
+			"mountViewMissing": "Binek gizlendi: {direction} görünümü yok",
+			"mountHeight": "Binek için 8–256 px boyunda karakter gerekir",
+			"hiddenWhileStowed": "Kaldırınca gizli: {names}"
 		}
 	},
 	"zoomControls": {
@@ -1080,6 +1246,7 @@
 		"couldNotCheckNamedFrames": "{names} için kareler denetlenemedi: {reason}",
 		"couldNotCheckSeveralFrames": "{names} için kareler denetlenemedi.",
 		"copyMissingOneMove": "Eşya, {move} hareketinin bazı karelerinde görünmez.",
+		"copyNoStowedLook": "Sırttaki görünümü kopyalanmadı; burada eşyalar kaldırıldığında gizlenir.",
 		"copyMissingFrames": "Eşya, şu hareketlerin bazı karelerinde görünmez: {moves}.",
 		"restoreFailed": "{name} geri yüklenemedi: {reason}",
 		"restoreFinishFailed": "{name} geri yüklenirken işlem tamamlanamadı: {reason}",
@@ -1148,7 +1315,8 @@
 		"savedItemDraftsCouldNotBeRead": "Kayıtlı eşya taslakları okunamadı: {reason}. Tekrar denemek için sayfayı yeniden yükleyin.",
 		"thisCharacterOrItemChangedReopenIt": "Bu karakter veya eşya değişti. Üretmeden önce yeniden açıp denemeyi inceleyin.",
 		"theAttemptPriceChangedReviewTheCurrent": "Denemenin ücreti değişti. Üretmeden önce güncel tahmini inceleyin.",
-		"nameCouldNotFinishNoPaidRetry": "{name} tamamlanamadı. Ücretli bir deneme başlatılmadı. Tekrar denemek için inceleme ekranını açın.",
+		"nameCouldNotFinishNoPaidRetry": "{name} tamamlanamadı. Ücretli bir deneme başlatılmadı.",
+		"reviewItem": "Eşyayı inceleyin",
 		"nameHasIssuesToReviewNoPaid": "{name} için incelenecek sorunlar var. Ücretli bir deneme başlatılmadı.",
 		"nameAcceptedAsIs": "{name} olduğu gibi kabul edildi",
 		"nameKeptWithout": "{name}, {moves} olmadan tutuldu. O kareler oluşturulana kadar orada gizli kalır.",
@@ -1201,6 +1369,7 @@
 		"resetColors": "Renkleri sıfırlama",
 		"randomItem": "{name} için rastgele eşya",
 		"saveOutfit": "Kıyafet kaydetme",
+		"frameEdit": "Kare düzenleme",
 		"deleteOutfit": "Kıyafeti çöp kutusuna taşı",
 		"deleteDemoOutfit": "Kıyafeti sil",
 		"renameOutfit": "Kıyafeti yeniden adlandırma",
@@ -1224,9 +1393,13 @@
 		"notRecorded": "Kaydedildi ancak bu değişiklik geri alınamaz: Karelerinin bazıları artık kayıtlı değil.",
 		"busy": "Son “Geri alın” veya “Yineleyin” işleminin bitmesini bekleyin. Hiç bitmezse sayfayı yenileyin.",
 		"notInHistory": "Bu adım artık geçmişte değil.",
-		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin."
+		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin.",
+		"showWholeUnder": "Altındaki {name} tamamen gösterilsin",
+		"trimUnder": "Altındaki {name} kırpılsın",
+		"missingFrames": "Kareleri olmayan animasyonlarda değiştirme: {name}"
 	},
 	"export": {
+		"includesShared": "{names} için paylaşılan çizimleri içerir.",
 		"sheet": {
 			"title": "Dışa aktarım",
 			"back": "Geri",
@@ -1235,14 +1408,18 @@
 			"unavailable": "Dışa aktarım kullanılamıyor",
 			"sourceOnly": "Yalnızca kaynak PNG dosyaları",
 			"noZip": "ZIP yok",
-			"readyNotes": "Hazır · Dışa aktarım notlarını okuyun",
-			"free": "Ücretsiz · Düzenlenebilir kopya dahil",
+			"readyNotes": "Hazır ·",
+			"seeNotes": "Dışa aktarım notlarını okuyun",
+			"editableSource": "PixelDoll projesini ekle",
+			"editableSourceHint": "Özgün görselleri ve düzenleme verilerini ZIP’e kaydeder, böylece dosyayı daha sonra PixelDoll’a yeniden aktarabilirsin.",
 			"downloadArtwork": "Görsellerin ZIP dosyasını indirin",
 			"downloadSize": "ZIP indirin · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Bekleme, yürüme, koşma, zıplama ve saldırı için Oyun modu animasyonlarınızı kullanır."
 		},
 		"settings": {
 			"loadInvalid": "Kayıtlı dışa aktarım ayarları okunamadı.",
+			"resetRequired": "Kayıtlı dışa aktarım ayarları okunamadı. “Dışa aktarın” ekranını açın, ardından “Dışa aktarım ayarlarını sıfırlayın” seçeneğini seçin.",
 			"loadFailed": "Dışa aktarım ayarları yüklenemedi. Dışa aktarım ekranını yeniden açmayı deneyin.",
 			"saveFailed": "Dışa aktarım ayarları kaydedilemedi. Tekrar deneyin.",
 			"resetHint": "Yalnızca dışa aktarım tercihleri varsayılan değerlerine döner. Karakterleriniz ve kıyafetleriniz korunur.",
@@ -1254,7 +1431,11 @@
 			"dressed": "Giydirilmiş karakter sayfalarını dahil edin",
 			"dressedHint": "Gövdeyi ve giyili eşyaları birleştirerek mevcut görünümün ve her kayıtlı kıyafetin PNG sprite sayfasını ekler. Sayfaları her zaman birleşik olan RPG Maker dışında ayrı katmanlar da her zaman dahil edilir.",
 			"actionLayers": "Hareketli saldırı katmanları",
-			"actionLayersHint": "Uyumlu yürüyüş saldırıları için gövde parçalarını ZIP dosyasına ekler. Canlı görünümde hareketli saldırılar kapalı olsa bile oradaki hareket ve bel ayarlarını kullanır. Bu katmanları yalnızca Phaser, GDevelop, Godot ve Unity kullanır.",
+			"directionStrips": "Yön şeritlerini ekle",
+			"directionStripsHint": "Yalnızca PNG + JSON için. GameMaker gibi araçlar için yatay PNG dosyalarını ZIP’e ve bağlı proje klasörüne ekler.",
+			"mirroredFrames": "Yansıtılmış kareleri ekle",
+			"mirroredFramesHint": "Doğuyu yansıtan batı gibi her yansıtılmış yönü, sayfaları kendisi bölen araçlar için sayfada kendi satırlarına kaydeder. Aksi halde sayfalar onu bir kez saklar ve dahil edilen çalışma zamanları onu çevirir. Aseprite ve RPG Maker yansıtılmış yönleri de her zaman saklar.",
+			"actionLayersHint": "Uyumlu yürüyüş saldırıları için gövde parçalarını ZIP dosyasına ekler. Oyun modunda \"Saldırırken yürü\" kapalı olsa bile oradaki hareket ve bel ayarlarını kullanır. Bu katmanları yalnızca Phaser, GDevelop, Godot ve Unity kullanır.",
 			"actionLayersOn": "Açık",
 			"actionLayersOff": "Kapalı",
 			"format": "Dışa aktarım biçimi",
@@ -1295,7 +1476,11 @@
 			},
 			"generic": {
 				"sub": "Özel entegrasyon",
-				"detail": "Zamanlama, pivot noktaları, ekipman ve palet verileriyle katman sayfaları ve şeritleri. Oyun motorunuzun bu kuralları okuyacak koda ihtiyacı var."
+				"detail": "Zamanlama, pivot, ekipman ve palet verileri içeren katman sayfaları. Oyun motorunun bu kuralları okumak için koda ihtiyacı var."
+			},
+			"javascript": {
+				"sub": "Bağımsız çalışma zamanı",
+				"detail": "Katmanlı sprite sayfaları, bağımlılıksız bir JavaScript oynatıcısı ve tarayıcı örneği. Kendi işleyicinizle çizin."
 			},
 			"rpgMaker": {
 				"sub": "Yürüme sayfaları",
@@ -1359,12 +1544,13 @@
 		},
 		"notes": {
 			"title": "Dışa aktarım notları",
-			"artworkWarning": "Bazı görsellerin kontrol edilmesi gerekiyor. Kullanmadan önce dışa aktarım notlarını okuyun.",
+			"artworkWarning": "Bazı görselleri kontrol etmek gerekiyor. Kullanmadan önce README.txt dosyasına bakın.",
 			"checkArtwork": "Şu görselleri kullanmadan önce kontrol edin: {names}.",
+			"acceptedArtwork": "Kabul edilen çizim bulguları",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Şu gövde karelerini kontrol edin: {names}.",
 			"rigIssue": "{move}, yön: {direction}",
 			"missingRpg": "Yürüme sayfalarında bazı görseller eksik.",
-			"missingEmpty": "Eksik kareler boş bırakılır.",
 			"technical": "Teknik ayrıntılar",
 			"currentSettings": "Mevcut ayarlar",
 			"files": "Dahil edilen dosyalar",
@@ -1379,7 +1565,21 @@
 				"one": "{item}, {view} görünümü için {count} kareden {missing} tanesi eksik",
 				"other": "{item}, {view} görünümü için {count} kareden {missing} tanesi eksik"
 			},
-			"noFrames": "{item} için şu görünümlerde hiç kare yok: {views}"
+			"noFrames": "{item} için şu görünümlerde hiç kare yok: {views}",
+			"stowBaked": "Eşya {item}: birleştirilmiş karelerde elde görünür; yalnızca katmanlı dışa aktarmalar onu sırta takabilir",
+			"stowHidden": "Eşya {item}, şu animasyonlarda sırta takılıyken gizlenir: {moves}",
+			"stowHiddenFacing": "Eşya {item}, {directions} yönünde şu animasyonlarda sırta takılıyken gizlenir: {moves}",
+			"stowCheck": "Eşya {item}: sırttaki görünüm şu yönlerde kontrol edilmeli: {directions}",
+			"stowStale": "Eşya {item}: sırttaki görünüm eski çizimden çizildi",
+			"stowFollowedCheck": {
+				"one": "Eşya {item}: sırttaki {count} kare kontrol edilmeli",
+				"other": "Eşya {item}: sırttaki {count} kare kontrol edilmeli"
+			},
+			"followed": "Eşya {item}, şu animasyonlarda eklemini takip eder: {moves} (yaklaşık kareler)",
+			"followedCheck": {
+				"one": "Eşya {item}: takip eden {count} kare kontrol edilmeli",
+				"other": "Eşya {item}: takip eden {count} kare kontrol edilmeli"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "Bunun yerine kaynak PNG dosyalarını indirebilirsiniz.",
@@ -1427,6 +1627,8 @@
 			"missingOtherMoves": "Başka bir karakterin bazı animasyonları ayarlarda bulunamadı.",
 			"missingNamedMoves": "{name} karakterinin bazı animasyonları ayarlarda bulunamadı.",
 			"staleItem": "{item}: Artık gövdeyle eşleşmediği için dahil edilmedi.",
+			"pendingBodyFitting": "{item}: Düzenlenen gövdeye uyumu incelenene kadar oyun dosyalarına eklenmez.",
+			"fullEditableMove": "Düzenlenebilir PixelDoll kopyasında karakterin tamamı ve uyum incelemesi bulunur. Oyun dosyalarında seçilen hareket ve gerekli referans hareketleri bulunur.",
 			"unfittedItem": "{item}: Bu karaktere uyarlanmadı; başka bir gövde için çizildiği hâliyle giydirildi.",
 			"noBodyFrames": "{move}: Oynatılacak gövde karesi yok.",
 			"emptyFrames": {
@@ -1436,6 +1638,7 @@
 			"missingEquipment": "{outfit}: Eksik ekipman dahil edilmedi ({slots}).",
 			"bodyReferences": "Eksik gövde referansı görselleri düzenlenebilir kopyaya dahil edilmedi.",
 			"itemReferences": "{item}: Eksik referans görselleri düzenlenebilir kopyaya dahil edilmedi.",
+			"stowDropped": "{item}: Hasarlı sırttaki görünüm dahil edilmedi.",
 			"skippedSources": "Bazı kaynak görseller dahil edilemedi.",
 			"rpgNoWalk": "RPG Maker: Yürüme animasyonu olmadığı için sayfalar hareketsiz. Hareket için bir yürüme animasyonu ekleyin.",
 			"rpgWalkViews": {
@@ -1459,7 +1662,7 @@
 		"standingState": "Ayakta duruş durumu",
 		"standingStateHint": "Bu durumdaki sabit yön görünümlerini kullanır.",
 		"movesTitle": "İçe aktarılacak animasyonlar",
-		"movesHint": "Animasyonlar kaynak durumlarının görünümünü korur. İstemediğiniz sürümlerin işaretini kaldırın.",
+		"movesHint": "Animasyonlar durumlarının görünümünü korur.",
 		"stateMoves": {
 			"one": "{name} · {count} animasyon",
 			"other": "{name} · {count} animasyon"
@@ -1485,15 +1688,14 @@
 		"previewNamed": "Şu karakteri önizleyin: {name}",
 		"character": "karakter",
 		"untitledCharacter": "Adsız karakter",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"one": "{count} durum",
 				"other": "{count} durum"
 			},
 			"separateItems": {
-				"one": "{count} ayrı eşya",
-				"other": "{count} ayrı eşya"
+				"one": "{count} ekipman eşyası",
+				"other": "{count} ekipman eşyası"
 			}
 		},
 		"previousCharacterPage": "Önceki karakter sayfası",
@@ -1507,23 +1709,20 @@
 		"previewZip": "Karakter ZIP dosyasını önizleyin",
 		"previewCharacter": "Karakteri önizleyin",
 		"preview": "Önizleme",
-		"appearanceTip": "Çizilmiş kıyafetler ekipmanın altından görünebilir.",
-		"appearanceTipPath": "İçe aktardıktan sonra kıyafetleri çıkarmak veya değiştirmek için:",
-		"appearanceTipSteps": "Üst çubukta {name} öğesine basın → {action} öğesine basın",
+		"appearanceTip": "Bedene çizilmiş kıyafetler ekipmanın altından görünebilir. Daha sonra değiştirmek için {action} kullanın.",
 		"previewArtwork": "Karakter içe aktarım önizlemesi",
 		"stalePreview": "Son önizleme gösteriliyor. Devam etmek için seçimlerinizi güncelleyin.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Önizleme güncelleniyor…",
 		"characterName": "Karakter adı",
-		"directionsHint": "Görünümleri tutmak veya atlamak için okları kullanın. Aynalama düğmesi karşı görünümü çevirir. Özgün görselleri tutmak için aynalamayı içe aktarmadan önce kapatın. Özgün görsel yoksa çevrilmiş kareler bağımsız bir görünüm olarak kalır.",
+		"directionsHint": "Görünümleri tutmak veya atlamak için okları kullanın. Aynalama düğmesi karşı görünümü çevirir.",
 		"replaceDirectionArt": "İçe aktarma, bu kopyada şu yönlerin özgün görsellerini değiştirir: {directions}. Kaynak değişmez.",
 		"unavailablePresets": "Kullanılamayan ön ayarlar için bu ZIP dosyasında bulunmayan görünümler gerekir.",
 		"directionsToImport": "İçe aktarılacak yönler",
 		"previewDirection": "Önizleme: {direction}",
 		"noDirections": "Hiç yön seçilmedi",
 		"previewDirectionLabel": "Önizleme yönü",
-		"setupNext": "Ardından poz rig'ini kurun (önerilir)",
-		"setupNextHint": "İçe aktarma ücretsizdir. Rig kurulumu, başlamadan önce PixelLab üretim ücretini gösterir.",
 		"saving": "Yerel kopyanız kaydediliyor…",
 		"preparing": "Karakteriniz hazırlanıyor…",
 		"note": "Ücretsiz · Yeni bir yerel kopya kaydeder",
@@ -1533,7 +1732,6 @@
 		"untitledState": "Adsız durum",
 		"warning": {
 			"noRoom": "Bu karakterde çok fazla görüntü pikseli olduğu için animasyon alanı eklenmedi. Eklemek için içe aktardıktan sonra Kareyi ayarla’yı kullanın.",
-			"fixedBase": "Eşyaları uyarlamak ve yeni hareketler eklemek için poz iskeletini kurun.",
 			"frameCounts": "“{move}” animasyonunda yönlere göre kare sayısı değişiyor. Özgün karelerin tümünü ve her yönün uzunluğunu korumak için yönler ayrı animasyonlar olarak içe aktarıldı.",
 			"skippedMove": "“{move}” dışarıda bırakıldı: animasyon kareleri okunamadı. Tek tek numaralı karelerle yeniden dışa aktarın.",
 			"skippedDirection": "“{move}” animasyonunun {direction} yönü dışarıda bırakıldı: kareleri boş, eksik veya sırasız.",
@@ -1541,7 +1739,18 @@
 			"semiAlpha": "Kısmen şeffaf kenarlar piksel sanatına uygun şeffaflığa dönüştürüldü.",
 			"upscaledBase": "Ayakta duran görsel {scale}x büyütülmüş gibi görünüyor. Olduğu gibi tutulur: ondan yapılan eşyalar daha fazla piksel kullanır, piksel boyutlarını karıştırır ve renk değişimi daha az temiz olur. Mümkünse özgün 1x görseli içe aktarın.",
 			"detailsDropped": "Kayıtlı bazı karakter bilgileri bozuktu ve dahil edilmedi. Gerekirse poz rig’ini yeniden kurun.",
-			"compressedBase": "Ayakta duran görsel sıkıştırılmış veya yeniden ölçeklenmiş görünüyor: birçok rengi yalnızca bir kez geçiyor. Olduğu gibi tutulur: ondan yapılan eşyaları kesmek, renklendirmek ve hizalamak zorlaşır. Mümkünse özgün görseli içe aktarın."
+			"stowDropped": "Sırttaki bir görünüm bozuktu ve dahil edilmedi. Yeniden oluşturana kadar eşyası sırta takılıyken gizlenir.",
+			"historyDropped": "Düzenleme geçmişinin bir bölümü korunamadı. Bu durum özgün görselleri geri yüklemeyi sınırlayabilir.",
+			"compressedBase": "Ayakta duran görsel sıkıştırılmış veya yeniden ölçeklenmiş görünüyor: birçok rengi yalnızca bir kez geçiyor. Olduğu gibi tutulur: ondan yapılan eşyaları kesmek, renklendirmek ve hizalamak zorlaşır. Mümkünse özgün görseli içe aktarın.",
+			"stateMovesLeftOut": "“{state}” durumundaki animasyonlar dışarıda bırakıldı: bu durum farklı karakter boyutu veya kamera açısı kullanıyor. Ayrı bir karakter olarak içe aktarın.",
+			"paperDollPoses": "Yalnızca temel poz içe aktarıldı. Kâğıt bebeğin diğer pozları dışarıda bırakıldı.",
+			"paperDollVariant": "“{item}” dışarıda bırakıldı: bu dışa aktarımda görseli yok.",
+			"equipmentMismatch": "Bu karakterin PixelLab ekipmanı farklı bir gövde gösteriyor, bu yüzden eşyaları dahil edilmedi.",
+			"stateEquipmentLeftOut": "“{state}” durumunun PixelLab ekipmanı kullanılamadı, bu yüzden eşyaları dahil edilmedi.",
+			"paperDollLayers": "“{item}” eşyasının bazı kareleri dışarıda bırakıldı: karakterin karelerine sığmıyor.",
+			"tooManyMoves": "Yalnızca ilk {kept} animasyon içe aktarıldı; {left} animasyon daha dışarıda bırakıldı. Bir karakter, duruş dışında en fazla 99 animasyon içerebilir.",
+			"obliqueView": "PixelLab bu karakteri eğik görünümde çizdi. Görseli olduğu gibi korunur; yeni eşyalar ve animasyonlar yüksek yukarıdan bakış kamerasını kullanır, uyumlarını kontrol edin.",
+			"skippedOversized": "“{move}” animasyonunun {direction} yönü dışarıda bırakıldı: görseli karakterin karesinin dışına taşıyor."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1561,7 +1770,7 @@
 			"tooManyPixels": "Yinelenen kare referansları dahil, bu karakterde çok fazla görsel pikseli var. Daha az eşya veya animasyon dışa aktarın.",
 			"tooManyPixelsStates": "Yinelenen kare referansları dahil, bu karakterde çok fazla görsel pikseli var. Daha az durum seçin veya daha az animasyon dışa aktarın.",
 			"multipleFolders": "Bu ZIP birden fazla karakter klasörü içeriyor. Tek karakter klasörü içeren bir ZIP seçin. Tek metadata.json dosyasındaki PixelLab durumları desteklenir.",
-			"unsupportedArchive": "Bu ZIP için PixelLab metadata.json veya PixelDoll project.json dosyası gerekir. Diğer PNG klasörleri ve sprite sayfası ZIP dosyaları yön ve kare düzeni gerektirir; henüz desteklenmez.",
+			"unsupportedArchive": "Bu ZIP için PixelLab metadata.json veya PixelDoll project.json dosyası gerekir. Diğer PNG klasörleri ve sprite sayfası ZIP dosyaları yön ve kare düzeni gerektirir; henüz desteklenmez. Bir PixelDoll dışa aktarımını yeniden açmak için indirmeden önce “PixelDoll projesini ekle” seçeneğini aç.",
 			"incompatible": "Karakter uyumlu değil: {details}",
 			"noVisibleBase": "Karakterin görünür temel gövde karesi yok.",
 			"archivePixels": "Bu arşivde çok fazla görsel pikseli var. Daha küçük bir karakter veya daha az animasyon dışa aktarın.",
@@ -1593,9 +1802,31 @@
 			"frameImage": "{path} dosyası PNG değil veya içe aktarım boyut sınırını aşıyor.",
 			"cutPixels": "{path} dosyası {frame} px boyutundaki bir hücrede {cut} görünür piksel kaybeder. Daha küçük bir karakter içe aktarın; görseller yeniden ölçeklenmez.",
 			"emptyFrame": "{path} boş bir kare.",
-			"nameLength": "1–60 karakter uzunluğunda bir karakter adı girin."
+			"nameLength": "1–60 karakter uzunluğunda bir karakter adı girin.",
+			"paperDollShape": "Bu kâğıt bebek dışa aktarımında geçersiz bir {file} var. PixelLab’den yeniden indirin.",
+			"paperDollFile": "Bu kâğıt bebek dışa aktarımında {path} eksik. PixelLab’den yeniden indirin.",
+			"pixelLabPending": "PixelLab bu karakteri hâlâ oluşturuyor. Bittiğinde yeniden içe aktarmayı deneyin.",
+			"pixelLabNotFound": "PixelLab bu karakteri bulamadı.",
+			"pixelLabFailed": "PixelLab bu karakteri oluşturmayı bitiremedi, bu yüzden içe aktarılacak bir şey yok.",
+			"pixelLabExport": "PixelLab dışa aktarımı başarısız oldu ({status}). Daha sonra yeniden deneyin.",
+			"pixelLabTooLarge": "Bu karakter ZIP dosyası 64 MB içe aktarma sınırını aşıyor.",
+			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü.",
+			"equipmentPending": "PixelLab bu karakterin ekipmanını hâlâ oluşturuyor. Bittiğinde yeniden deneyin.",
+			"equipmentExport": "PixelLab ekipman indirmesi başarısız oldu ({status}). Daha sonra yeniden deneyin.",
+			"equipmentNotYours": "PixelLab hesabınız bu karakterin sahibi değil, bu yüzden varsa ekipman eşyaları ve onlarla çizilen animasyonlar içe aktarılmaz."
 		},
-		"titleFile": "Dosyadan içe aktar"
+		"titleFile": "Dosyadan içe aktar",
+		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
+		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın.",
+		"equipment": {
+			"withoutItems": "Şimdilik ekipman eşyaları olmadan içe aktarılır.",
+			"withoutStateItems": "Şimdilik “{state}” durumu ekipman eşyaları olmadan içe aktarılır.",
+			"withoutSomeItems": "Şimdilik bazı durumları ekipman eşyaları olmadan içe aktarılır.",
+			"notYoursState": "PixelLab hesabınız “{state}” durumunun sahibi değil, bu yüzden bu durum ekipman eşyaları olmadan içe aktarılır.",
+			"notYoursSome": "PixelLab hesabınız bazı durumların sahibi değil, bu yüzden bunlar ekipman eşyaları olmadan içe aktarılır.",
+			"connect": "Bir kâğıt bebeğin ekipman eşyalarını da almak için PixelLab hesabınızı bağlayın.",
+			"loading": "Ekipman PixelLab’den alınıyor…"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -1683,7 +1914,7 @@
 		"failed": "{label} indirilemedi.",
 		"failedRetry": "{label} indirilemedi. Tekrar deneyin.",
 		"recoveryStarted": "Tam dışa aktarım kullanılamıyor. Kaynak PNG dosyaları indirilmeye başladı.",
-		"startedNotes": "İndirme başladı. ZIP dosyasındaki dışa aktarım notlarına bakın.",
+		"startedNotes": "İndirme başladı. ZIP içindeki README.txt dosyasına bakın.",
 		"started": "Dışa aktarım indirilmeye başladı.",
 		"paidStarted": "Ücretli sonuçların indirilmesi başladı."
 	},
@@ -1791,6 +2022,7 @@
 			"waist": "Bel",
 			"neck": "Boyun",
 			"shoulders": "Omuzlar",
+			"arm_acc": "Kollar",
 			"accessory": "Aksesuar"
 		},
 		"icons": {
@@ -1803,7 +2035,6 @@
 			"hair": ["uzun örgülü saç", "kısa dik saç", "at kuyruğu"],
 			"face_acc": ["yuvarlak gözlük", "göz bandı", "haydut maskesi"],
 			"torso_inner": ["deri yelek", "zincir zırh gömleği", "mavi tunik"],
-			"arms": ["deri eldiven", "demir zırh eldiveni", "bez sargılar"],
 			"legs": ["kahverengi pantolon", "plaka baldır zırhı", "pileli etek"],
 			"feet": ["deri çizmeler", "sandaletler", "demir zırh ayakkabıları"],
 			"back": ["kırmızı pelerin", "seyahat sırt çantası", "ok dolu sadak"],
@@ -1815,7 +2046,9 @@
 			"waist": ["deri kemer", "kırmızı kuşak", "kemer kesesi"],
 			"neck": ["altın muska", "yün atkı", "boncuklu kolye"],
 			"shoulders": ["çelik omuz zırhı", "kürk omuz pelerini"],
-			"accessory": ["pirinç broş", "kurdele fiyonk", "muska kesesi"]
+			"accessory": ["pirinç broş", "kurdele fiyonk", "muska kesesi"],
+			"arms": ["deri eldiven", "demir zırh eldiveni", "bez sargılar"],
+			"arm_acc": ["deri bileklik", "çelik kolluk", "kumaş kol sargısı"]
 		},
 		"enterName": "Bir ad girin.",
 		"nameExists": "{name} zaten var.",
@@ -1998,10 +2231,8 @@
 			"empty": "Alan yok"
 		},
 		"plan": {
-			"dependent": "Önceki sonuç hazır olana kadar istek verisi kullanılamaz. Gerçekte gönderilen veriler kullanılabilir olduğunda gösterilir.",
 			"selectedSeed": "Bu işlemi çalıştırdığınızda yeni bir seed seçilir.",
 			"knownSelectedSeed": "Yalnızca bilinen alanlar. {seed}",
-			"proPrice": "Pro için fiyat teklifi yok: {size} px boyutunda yaklaşık {range} üretim hakkı. Tahmin, {firstSize} px için {firstGens} ve {secondSize} px için {secondGens} üretim hakkı kullanılan işlem kayıtlarına dayanır.",
 			"checkProgress": "Üretim ilerlemesini kontrol edin",
 			"checkProgressNote": "Dönen her iş kimliği için tekrarlanır. Durum sorgulaması üretim isteği göndermez.",
 			"downloadResults": "Sonuç görsellerini indirin",
@@ -2014,11 +2245,10 @@
 			"listCharactersNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Önizleme küçük resimleri de belirteciniz olmadan dönen görsel adreslerinden indirilebilir.",
 			"downloadZip": "Karakter ZIP dosyasını indirin",
 			"downloadZipNote": "Geçerli bir karakter UUID değeri veya PixelLab oluşturucu bağlantısı gerekir. Hesap belirteci olmadan herkese açık indirme yapılır; üretim hakkı kullanılmaz. ZIP incelenir ve yerel olarak kaydedilir.",
+			"downloadEquipment": "Ekipman ZIP dosyasını indir",
+			"downloadEquipmentNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Bir kâğıt bebeğin eşyalarını ayrı katmanlar olarak ekler. Karakterin ekipmanı yoksa PixelLab 404 yanıtı verir. “Bulunamadı” reddi başka bir hesabın karakteri ve var olmayan bir karakter için aynıdır, bu yüzden karakterin ücretsiz okunması hangisi olduğunu kontrol eder.",
 			"createBase": "Temel karakteri oluşturun",
-			"registerPadded": "Boşluk eklenmiş ayakta duruş görünümlerini kaydedin",
-			"registerPaddedNote": "Yalnızca bilinen alanlar. {dependent} Sekiz özgün ayakta duruş görünümünün tümünü yeniden ölçeklemeden {frame} px boyutuna kadar boşluk ekleyerek reference_image ve direction_images olarak ekler.",
-			"readSkeletons": "Ayakta duruş iskeletlerini okuyun",
-			"readSkeletonsNote": "Karakter kimliği kayıt işleminden gelir. Varsa önbellekteki ölçümler kullanılır. Ayakta duruş eklemleri eksikse önbellekte olmayan her ayakta duruş görseli için 0,1 üretim hakkı karşılığında POST /estimate-skeleton çağrısı eklenir. Bekleme, yürüme ve diğer animasyonlar daha sonra Animasyonlar bölümünden eklenir.",
+			"facingRotation": "Hafif dönüş çiz · {direction}",
 			"dressFrozen": {
 				"one": "Sabit kareleri giydirin · {count} kare",
 				"other": "Sabit kareleri giydirin · {count} kare"
@@ -2111,11 +2341,13 @@
 		"cleared": "Temizlendi: {jobs}. Taslaklarınızın veya devam eden karakter ya da animasyon üretiminin kullandığı işler korunur.",
 		"clearedWithImages": "Temizlendi: {jobs} ve {images}. Taslaklarınızın veya devam eden karakter ya da animasyon üretiminin kullandığı işler korunur.",
 		"findingJoints": "Eklemler bulunuyor",
+		"findingJointsFor": "Eklemler bulunuyor: {name}",
 		"titleItemCall": "{name}: istek {index}/{total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: karakter kurulumu",
 		"titleRegistering": "{name}: görünümler hazırlanıyor",
 		"titleDrawing": "{name}: karakter çiziliyor",
+		"titleFacingRotation": "{name}: {direction} görünümü döndürülüyor",
 		"titleMoveMotion": "{name}: {move} hareketi, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2150,11 +2382,12 @@
 		"stopLabel": "Şu işi durdurun: {job}",
 		"stop": "Durdurun",
 		"waiting": "Bekliyor",
+		"waitingForReview": "{name} incelemenizi bekliyor",
 		"retryIn": "{seconds} sn sonra tekrar denenecek",
 		"needsKey": "anahtarınız gerekiyor",
 		"recent": "Son işler",
 		"tierHint": "Bu iş akışı için PixelLab Tier {tier} veya üzeri gerekir. Tekrar denemeden önce planınızı ve bakiyenizi kontrol edin. Bir işin başarısız olması tek başına plan sorunu olduğunu göstermez.",
-		"session": "Bu oturum: {cost}. Bazı animasyonlar üretim hakkı yerine dolar olarak ücretlendirilir. Yukarıdaki bakiye gerçek toplamı gösterir.",
+		"session": "Bu oturum: {cost}.",
 		"clearFollower": "İşleri çalıştıran PixelDoll sekmesinden temizleyin",
 		"clear": "Tamamlananları temizleyin",
 		"ledger": {
@@ -2180,7 +2413,8 @@
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} görünüm",
 			"other": "{item}: {move}, {count} görünüm"
-		}
+		},
+		"titleStowCall": "{name} kınında: istek {index}/{total}"
 	},
 	"genCard": {
 		"retryKey": "Yeniden deneme, tasarımın renklerine göre belirlenen {color} bir arka plan kullanır",
@@ -2199,7 +2433,7 @@
 		"keep": "Saklayın",
 		"retryLabel": "{name} için tekrar deneyin",
 		"incomplete": "Bazı kareler üretilmedi. Bu eşyayı saklamak için yeni bir deneme gerekir.",
-		"declined": "PixelLab bu istemi reddetti. Farklı sözcüklerle deneyin.",
+		"declined": "PixelLab’in güvenlik filtresi bu eşyayı reddetti. Zararsız eşyaları da bazen reddeder.",
 		"canceledDetail": "Üretim iptal edildi. Kullanılmış üretim hakları iade edilmez.",
 		"providerFailed": "PixelLab isteği kabul etti ama tamamlayamadı.",
 		"providerFailedError": "PixelLab isteği kabul etti ama tamamlayamadı. {error}",
@@ -2324,6 +2558,18 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "PixelLab karakter bağlantısı",
+		"pixelLabCharacterId": "PixelLab karakter kimliği",
+		"showPixelLabCharacterId": "Karakter kimliğini göster",
+		"hidePixelLabCharacterId": "Karakter kimliğini gizle",
+		"replacePixelLabLink": "Bağlantıyı değiştir",
+		"pixelLabUnlinked": "Bağlantı yok",
+		"pixelLabLinked": "Bağlandı",
+		"viewPixelLabCharacter": "PixelLab’de görüntüle",
+		"pixelLabLinkHelp": "Ayakta duruş görselleri eşleşen orijinal karakteri kullanın.",
+		"pixelLabLinkSaved": "PixelLab bağlantısı kaydedildi.",
+		"pixelLabLinkBusy": "PixelLab bağlantısını değiştirmeden önce bekleyen üretimleri tamamla.",
+		"pixelLabLinkReview": "PixelLab bağlantısını değiştirmeden önce bekleyen hareket incelemelerini tamamla.",
 		"warnings": {
 			"headroom": "Yön: {direction}. Başın üstünde {count} px boşluk kalıyor; yüksek saç modelleri veya şapkalar için daha büyük bir kare boyutu gerekebilir.",
 			"keptFrames": "{name} mevcut karelerini koruyor. Sonraki animasyonlarda canlandırmak için kurulumdan sonra yeniden üretin.",
@@ -2331,27 +2577,26 @@
 			"moveSkipped": "{move} atlandı: PixelLab karelerinden birinde geçerli eklem bulamadı. Üzerinde eşya canlandırmak için yeniden oluşturun."
 		},
 		"title": "Karakteri hazırlayın",
-		"rigSetup": "Rig kurulumu",
 		"currentRigSetup": "Mevcut rig kurulumu",
 		"ready": "Hazır. Bu karaktere uyarlanmış ekipman ve animasyonlar ekleyebilirsiniz.",
-		"alreadyRigged": "Bu karakterin poz rig'i zaten var. Kurulumu yalnızca ayakta duruş görünümlerini başka bir PixelLab hesabına bağlamak için yeniden çalıştırın.",
-		"intro": "Sabit gövde karelerinde eklemleri bulun, hizalamayı ve renkleri kontrol edin, ayakta duruş görünümlerini PixelLab hesabınıza bağlayın. Mevcut görselleriniz, ekipmanlarınız ve kıyafetleriniz hizalı kalır.",
+		"alreadyRigged": "Kurulum tamamlandı. Geçerli PixelLab hesabına kaydetmek için yeniden bağlan.",
+		"intro": "Ekipmanı pozlara uyarla ve karakteri PixelLab’e kaydet. Hareketler ve durumlar için isteğe bağlıdır.",
 		"cameraSaved": "Poz kaydı, kayıtlı {view} kamera açısıyla bir insansı rig kullanır. Kurulumu başlatmadan önce açının görselle eşleştiğini kontrol edin.",
 		"cameraDefault": "Kamera ayarı kaydedilmediği için poz kaydında hafif üstten bakan kamerayla bir insansı rig kullanılır. Kurulumu başlatmadan önce açının görselle eşleştiğini kontrol edin.",
 		"previewLabel": "Rig kurulumu için ayakta duruş referansı",
+		"standingHelp": "Ekipman uyarlamak için kullanılan nötr poz.",
+		"reconnect": "PixelLab’e kaydet",
 		"standingReference": "Ayakta duruş referansı",
-		"chooseAutomatically": "Otomatik seçin",
-		"fixedRest": "Mevcut ekipmanın anahtar kareleri hizalı kalsın diye kayıtlı ayakta duruş görünümleri korunur.",
+		"changeStanding": "Başka bir ayakta duruş pozu seç",
 		"chooseRest": "Her yönü olan, net bir ayakta duruş pozu kullanın. İlk kare referans alınır.",
 		"appearance": "Mevcut görünüm",
 		"appearancePlaceholder": "Bu görseldeki gövdeyi, saçı, renkleri ve giysileri tarif edin",
-		"appearanceHelp": "Yeni animasyonları yönlendirir. Mevcut saç ve giysileri de tarif edin; kurulum bunları temel gövdeden ayıramaz.",
+		"appearanceHelp": "Çizilmiş saçları, kıyafetleri ve ayrıntıları anlat.",
 		"appearanceSaveHelp": "Yeni animasyonları yönlendirir. Mevcut saç ve giysileri de tarif edin. Değişikliği kaydetmek ücretsizdir.",
 		"saveDescription": "Açıklamayı kaydet",
 		"descriptionSaved": "Açıklama kaydedildi. Yeni animasyonlar bunu kullanır.",
-		"estimate": "{frames} benzersiz gövde karesi · Tahmini {gens} üretim hakkı. Hesabı bağlamak için gereken {connection} üretim hakkı dahildir. Eşleşen kayıtlı ölçümler yeniden kullanılır.",
+		"estimate": "Kayıttan önce eklem denetimleri · {frames}",
 		"willSkip": "{moves} atlanacak: her birinde boş bir kare var, bu yüzden onlar için harcama yapılmaz. Üzerlerinde eşya canlandırmak için o kareleri düzeltin veya hareketleri yeniden oluşturun.",
-		"reconnectEstimate": "Yeniden bağlanmak tüm pozları, eşya uyumlarını ve kareleri olduğu gibi korur. Hesap bağlantısı için tahmini {gens} üretim hakkı.",
 		"busyElsewhere": "Kuruluma başlamadan önce diğer karakter işlemini bitirin.",
 		"resumeRigSetup": "Rig kurulumuna devam edin",
 		"dismiss": "Kurulumu kapatın",
@@ -2360,7 +2605,6 @@
 		"keepWorking": "Çalışmaya devam edebilirsiniz. Sayfa yeniden yüklendiğinde kurulum kaldığı yerden sürer.",
 		"pixelsUnchanged": "Mevcut pikseller değişmez",
 		"setUpRig": "Rig'i kurun",
-		"setUp": "Kurun",
 		"steps": {
 			"joints": "Her karede eklemler bulunuyor",
 			"register": "Ayakta duruş görünümleri bağlanıyor",
@@ -2370,7 +2614,10 @@
 			"bodyChanged": "Kurulum başladıktan sonra gövde değişti. Mevcut kareler için kurulumu yeniden başlatın.",
 			"looksRequired": "Önce karakterin mevcut görünümünü tarif edin.",
 			"noFrames": "Rig kurulumu için gövde karesi yok. Mevcut görsel değişmedi.",
-			"jointsMissing": "PixelLab, ayakta duran bir karede 18 geçerli eklemin tümünü bulamadı. Mevcut görsel değişmedi. O kareyi Kareleri düzeltin bölümünde yeniden çizin veya daha net bir ayakta duruş görünümü seçin, ardından kuruluma devam edin.",
+			"priceChanged": "Fiyat değişti. Devam etmeden önce yeni tahmini incele.",
+			"jointsMissing": "PixelLab ayakta duruş karesinde eklemleri bulamadı.",
+			"checkStopped": "PixelLab’de bir eklem kontrolü durdu. Kurulumu yeniden denemeden önce Etkinlik’ten kontrol edin.",
+			"importStanding": "Daha net ayakta duruş görünümleri içe aktar ve kurulumu tekrar dene.",
 			"noCharacterId": "PixelLab yönetilen bir karakter kimliği döndürmedi. Mevcut görsel değişmedi.",
 			"referenceChanged": "Bir ayakta duruş referansı kurulum sırasında değişti.",
 			"characterChanged": "Karakter kurulum sırasında değişti. Mevcut çalışması korundu.",
@@ -2378,8 +2625,9 @@
 			"humanoidOnly": "Rig kurulumu şu anda yalnızca insansı karakterleri destekliyor. Bu karakter farklı bir gövde şablonu kullanıyor.",
 			"singleBaseLayer": "Rig kurulumu tek bir sabit temel gövde katmanı gerektirir.",
 			"chooseReference": "Ayakta duruş için referans bir animasyon seçin.",
+			"noStandingArtwork": "Hiçbir ayakta duruş pozu gerekli tüm görünümlere sahip değil. Ayakta duruş görünümlerini içe aktarın veya eksik kareleri onarın.",
 			"noStandingReference": "{move} her yön için ayakta görünüme sahip değil. Tüm görünümleri olan bir animasyon seçin.",
-			"needsStandingViews": "Rig kurulumu kayıtlı özgün ayakta görünümleri veya dört ana yönün tümünü gerektirir. Önce eksik dönüşleri içe aktarın.",
+			"needsStandingViews": "Rig kurulumu dört ana yönün tümünü gerektirir. Önce eksik görünümleri ({directions}) içe aktarın. Hareket ve durum oluşturmaya devam edebilirsiniz.",
 			"emptyBodyFrame": "{move} boş bir gövde karesi içeriyor. O hareketi düzeltin veya çöp kutusuna taşıyın, sonra yeniden kurun."
 		},
 		"newRegistration": "Yeniden kaydet"
@@ -2391,7 +2639,8 @@
 			"creationIdentityBelongsAnother": "Bu oluşturma kimliği başka bir kayıtlı karaktere ait. İkisini de tutmak için yeni bir karakter başlatın.",
 			"creationAttemptSavedFingerprint": "Bu oluşturma denemesinin kayıtlı parmak izi yok.",
 			"creationAttemptInvalidProject": "Bu oluşturma denemesinin proje kimliği geçersiz. Yeni bir karakter başlatın.",
-			"pixellabDidReturnCharacter": "PixelLab karakter kimliği döndürmedi",
+			"facingAngleUnavailable": "Açıyı ayarlamak için yan kamerayı ve yalnızca doğu veya batı yönlerini seçin.",
+			"facingAngleFrame": "PixelLab {direction} için kullanılabilir bir hafif dönüş oluşturamadı.",
 			"reviewedJointCheckHashes": "İncelenen eklem kontrollerinin özetleri geçersiz. Gövde karelerini ve ücreti yeniden inceleyin.",
 			"jointCheckRecoveryIntent": "Eklem kontrolünü kurtarma talebi geçersiz.",
 			"bodyColorRepairIntent": "Gövde rengi onarım talebi geçersiz.",
@@ -2409,6 +2658,7 @@
 			"pendingJointChecksChanged": "Bekleyen eklem kontrolleri değişti. İlgili kareleri ve ücretlerini yeniden inceleyin.",
 			"selectedEquipmentLongerAvailable": "Seçilen ekipman artık kullanılamıyor.",
 			"onlyExistingItemFrames": "Bu inceleme yalnızca mevcut eşya kareleri için kullanılabilir.",
+			"itemMoveFrameCountChanged": "Kayıtlı hareket veya kare sayısı değişti. Güncel hareketi incelemek için öğeyi yeniden aç.",
 			"moveMissingInvalidStored": "Bu animasyonun kayıtlı eklemleri eksik veya geçersiz. Ekipman üretmeden önce animasyonun pozlarını kurun. Üretim isteği gönderilmedi.",
 			"keepingReviewedBodyFrames": "İncelenen gövde karelerini tutmak yalnızca gövdeyi kaydeder. İstek gönderilmedi.",
 			"characterItemPriceChanged": "Bu karakter, eşya veya ücret değişti. Üretmeden önce eşyayı yeniden açın ve güncel tahmini inceleyin. Ücretli istek gönderilmedi.",
@@ -2417,7 +2667,7 @@
 			"moveItemMissingStored": "Bu animasyonun veya eşyanın kayıtlı eklemleri ya da ayakta duruş referansları eksik. Ekipman üretmeden önce pozlarını kurun. Üretim isteği gönderilmedi.",
 			"moveKeptUnposed": "{move} {direction} pozsuz tutuldu. Oraya ekipman uydurmadan önce o görünümü yeniden oluşturun. Hiçbir üretim istenmedi.",
 			"freeChoiceCacheMissing": "Bu ücretsiz seçimin yeniden kullandığı bir sonuç artık kayıtlı değil, bu yüzden hiçbir şey istenmedi. Hareketi yeniden inceleyin.",
-			"setUpRigFirst": "Animasyon eklemeden önce bu karakterin poz rig'ini kurun.",
+			"setUpRigFirst": "Ekipmanı animasyonlara uyarlamadan önce bu karakteri kurun.",
 			"newMoveNeedsEvery": "Yeni bir animasyon için bağımsız çizilen tüm yönler gerekir.",
 			"partialRepairMustKeep": "Kısmi onarımda mevcut kare sayısı korunmalıdır.",
 			"selectedEquipmentLongerStanding": "Seçilen ekipmanın artık seçili görünümlerin tamamı için ayakta duruş tasarımı yok. Tekrar denemeden önce ekipman seçimini inceleyin. Üretim isteği gönderilmedi.",
@@ -2475,6 +2725,7 @@
 			"moveAnimationFrames": "Bu model ve tuval boyutu {frames} kareyi desteklemiyor. Desteklenen bir kare sayısı seçin.",
 			"describeMove": "Bu animasyonu üretmeden önce tarif edin.",
 			"partialSaved": "{reason} Tamamlanan görünümler kaydedildi ({views}).",
+			"partialPoseSaved": "{reason} Biten kareler kaydedildi ({views}). Yeniden oluşturma yalnızca kalan kare gruplarını ister.",
 			"partialSavedNewFrames": "{reason} Tamamlanan görünümler kaydedildi ({views}). Yeni kareler üretin seçeneği yalnızca eksik kareleri ister.",
 			"partialSavedRetry": "{reason} Tamamlanan görünümler kaydedildi ({views}). Yeniden oluşturma yalnızca eksik görünümleri ister.",
 			"partialSavedRedraw": "{reason} Biten kareler kaydedildi ({views}). Yeniden oluşturmak, tamamlanmamış yönlerin tüm karelerini gösterilen fiyatla yeniden çizer.",
@@ -2492,7 +2743,6 @@
 		},
 		"steps": {
 			"draw": "Karakteriniz çiziliyor",
-			"rest": "İskelet kuruluyor",
 			"save": "Kontrol ediliyor ve kaydediliyor"
 		},
 		"moveSteps": {
@@ -2511,7 +2761,7 @@
 				"bodyStep": "Gövde boyutu {step} px adımlarla artmalı ({min}, {next}, …, {max}).",
 				"frameRange": "Kare boyutu {min}–256 aralığında tam piksel olmalı.",
 				"seed": "Seed değeri negatif olmayan, güvenli bir tam sayı olmalı.",
-				"promptRequired": "Bir karakter istemi girin.",
+				"promptRequired": "Karakterinizi tarif edin.",
 				"promptLength": "İstemin tamamı en fazla 2.000 karakter olmalı.",
 				"frameRoom": "{frame} px kare, {body} px gövdenin çevresinde {min} px değerinden az yer bırakır. Karakterin bazı bölümleri sığmayabilir."
 			}
@@ -2561,24 +2811,6 @@
 				"side": "Yandan 2 yön",
 				"unique": "8 özgün yön"
 			},
-			"models": {
-				"v3": {
-					"label": "V3",
-					"help": "Dengeli oranlar."
-				},
-				"standard": {
-					"label": "Standart",
-					"help": "Bir şablon veya öne bakan sprite’ınızı kullanarak sekiz görünüm çizer."
-				},
-				"pro": {
-					"label": "Pro",
-					"help": "İstemi daha yakından takip eder ancak birkaç kat daha pahalıdır."
-				},
-				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Büyük başlı ve kısa bacaklı Chibi tarzı; yaklaşık üç kat daha pahalıdır."
-				}
-			},
 			"outlines": {
 				"default": "Varsayılan (siyah)"
 			},
@@ -2621,7 +2853,6 @@
 			"baseClothingHelp": "Düz beyaz iç çamaşırı temel gövdenin parçasıdır ve açık giysilerden görünebilir. İstemin tamamında yaptığınız düzenlemeler bu seçeneği geçersiz kılabilir. Üretilen görselde örtülen alanları kontrol edin.",
 			"nothingWorn": "Üzerinde giysi yok",
 			"underwear": "İç çamaşırı",
-			"editPrompt": "İstemin tamamını düzenleyin",
 			"exactPrompt": "İstemin tamamı",
 			"sizeGuide": "Boyut kılavuzu",
 			"geometrySection": "Karakter boyutu ve kamera",
@@ -2642,12 +2873,18 @@
 			"directionsSection": "Karakter yönleri",
 			"directionsHelp": "Tutulacak ve canlandırılacak görünümleri seçin. V3 önce sekiz özgün görünümün tümünü oluşturur. Yönün yanındaki aynalama düğmesi, yatayda karşısındaki görünümü aynalar. Mavi düğme aynalanmış görünümü belirtir; burada eller yer değiştirir (Ana el kılıcı sol elde görünür). 8 özgün yön ile oluşturulan karakterlerde eller değişmez. Aynalamayı kapatırsanız görünümün özgün çizimi kullanılır. Tek yön için Yandan 2 yön seçeneğini seçin ve B yönünü kapatın.",
 			"directionPresets": "Hazır yön ayarları",
+			"facingAngle": {
+				"help": "Karakteri Gelişmiş ayarlarındaki yapay zekâ modeli çizer. Hafif dönüşte PixMiniMax 22,5° hedefler. Gerçek açı değişebilir.",
+				"label": "Bakış açısı",
+				"profile": "Tam profil",
+				"slight": "Hafif dönüş",
+				"threeQuarter": "Üç çeyrek",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Bakış yönleri",
-			"model": "Model",
 			"modelHelp": "Karakteri çizen PixelLab modeli. Her modelin kabul ettiği gövde boyutları ve seçenekler farklıdır; denetimler buna göre değişir. Her model karakteri V3 ile kaydeder, bu yüzden animasyonlar ve eşyalar aynı şekilde çalışır.",
 			"outlineHelp": "Character V3 için dış çizgi tarzı ipucu. Model bu ipucuna tam olarak uymayabilir.",
 			"detailHelp": "Character V3 için ayrıntı düzeyi ipucu. Model bu ipucuna tam olarak uymayabilir.",
-			"modelSummary": "{help} Gövde boyutu: {min}–{max} px.",
 			"seedHelp": "Karakter üretiminin rastgele başlangıç noktasını belirler. Sonradan eklenen animasyonlar kendi seed değerlerini seçer. Tek bir özelliği rastgele değiştirmez. Yeni bir seed için boş bırakın. Aynı değeri yeniden kullanmak benzer sonuçlar verebilir, ancak piksellerin bire bir aynı olmasını garanti etmez.",
 			"random": "Rastgele",
 			"enhanceError": {
@@ -2666,7 +2903,8 @@
 				"tooLarge": "En fazla {max} × {max} piksel boyutunda bir referans seçin.",
 				"increaseBody": "Bu referansın sığması için gövde boyutunu artırın veya daha küçük bir görsel seçin.",
 				"increaseFrame": "Bu referansın sığması için kare boyutunu artırın veya daha küçük bir sprite seçin."
-			}
+			},
+			"modelBodySize": "Gövde boyutu: {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} üretim hakkı",
@@ -2681,20 +2919,23 @@
 			},
 			"progressLabel": "Devam eden karakter üretimi",
 			"standingFrame": "{name} ayakta, yön: {direction}",
-			"declined": "PixelLab bu tarifi reddetti. Farklı sözcüklerle deneyin.",
+			"declined": "PixelLab’in güvenlik filtresi bu karakteri reddetti. Zararsız açıklamaları da bazen reddeder.",
 			"time": "Tahmini süre: Yaklaşık {minutes} dakika, artı PixelLab kuyruk süresi. Yoğun kuyruklar ve kalite kontrolleri süreyi çok uzatabilir. Bu paneli gizleyip çalışmaya devam edebilirsiniz. Sayfayı yeniden yükledikten sonra ilgilenmeniz gereken bir istek varsa Etkinlik bölümüne bakın.",
 			"feature": "Karakter üretimi",
 			"saved": "Bu cihaza kaydedildi.",
 			"startDressing": "Giydirmeye başlayın",
+			"openCharacter": "Karakteri aç",
 			"retryLabel": "Karakteri yeniden oluşturun",
 			"editSetup": "Ayarları düzenle…",
 			"estimated": "Tahmini {gens}",
-			"costTitle": "Her yönde ayakta duruş görünümü oluşturur. Bekleme, yürüme ve diğer animasyonları daha sonra ekleyin. Eksik bir ayakta duruş eklemi ücreti biraz artırabilir",
+			"costTitle": "Ayakta duruş görünümlerini çizer.",
 			"create": "Karakteri oluşturun",
-			"createAnyway": "Yine de oluştur"
+			"createAnyway": "Yine de oluştur",
+			"describeFirst": "Önce karakterinizi tarif edin"
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab bunun için {cost} ücret aldı.",
 		"startFrom": {
 			"savedSource": "Orijinal başlangıç karesi",
 			"label": "Başlangıç noktası",
@@ -2732,7 +2973,7 @@
 		"changeLoopWarning": "Bu, bu animasyonun özel bitiş karelerini otomatik ayarlarla değiştirir.",
 		"changeLoopAccept": "Döngüyü değiştir",
 		"makeRoom": "Yer aç",
-		"frameRoom": "Bu animasyon {frame} px karenin dışına taşabilir: karakterin ayaklarının altında {below} px var. Önce ücretsiz yer açın veya animasyonu yine de oluşturun.",
+		"frameRoom": "Bu hareket {frame} px boyutundaki karenin dışına çıkabilir. Başlangıç pozunun altında {below} px boşluk var.",
 		"skeleton": {
 			"title": "Skeleton V3 seçeneğini incele",
 			"hint": "Skeleton V3 başka bir seçenektir. Kalite kontrolleri yine başarısız olabilir.",
@@ -2752,11 +2993,10 @@
 			"discardDraft": "Taslağı sil",
 			"titleItems": "Eşya üret",
 			"chooseFor": "Şu animasyon için üretilecek eşyaları seçin: {move}.",
-			"total": "~{gens} ek üretim",
 			"selected": "Seçili",
 			"animateCount": {
-				"one": "{n} eşya üret",
-				"other": "{n} eşya üret"
+				"one": "{n} eşya ekle",
+				"other": "{n} eşya ekle"
 			},
 			"unavailable": "Kullanılamıyor",
 			"findings": "Kalite notları",
@@ -2771,6 +3011,7 @@
 		},
 		"thatCharacter": "söz konusu karakter",
 		"retryLabel": "Animasyonu yeniden üretin",
+		"changeStart": "Başlangıcı veya modeli değiştir",
 		"newSetup": "Yeni animasyon…",
 		"useSaved": "Kayıtlı kareleri kullanın",
 		"retryChecks": "Eklem kontrollerini tekrar deneyin",
@@ -2823,8 +3064,10 @@
 			"kept": "Bir kontrol yine başarısız olursa mevcut gövde görünümleri korunur."
 		},
 		"demo": "Animasyonlar kendi karakterinize eklenir.",
-		"needsSetup": "Animasyon eklemek için bu karakterin poz rig'ini kurun. Mevcut görselleriniz ve katmanlarınız hizalı kalır.",
+		"startingJointChecks": "Başlangıç pozunun eklemleri için {gens} gene kadar ücret dahildir.",
+		"squareFrame": "Animasyon üretmek için kare bir çerçeve gerekir.",
 		"redraw": "{move} yeniden çiz",
+		"itemsTitle": "{move} hareketine eşyalar ekleniyor",
 		"describeReplacement": "Yeni görünümü tarif edin",
 		"describePlaceholder": "Örn. yerinde zıplama",
 		"alreadyQueued": "{move} zaten kuyrukta.",
@@ -2845,18 +3088,27 @@
 		"moreTemplates": "Diğer şablonlar",
 		"moreTemplatesHelp": "PixelLab'ın kendi hareketleri. Şablon metnin yerine geçer, PixelLab'a kayıtlı bir karakter gerektirir ve açıklanan hareketten daha pahalıdır.",
 		"chooseTemplate": "Şablon seçin…",
-		"templateUnavailable": "Şablonlar için PixelLab'a kayıtlı bir karakterde Skeleton V3 hareketi ve başlangıç karesi olmaması gerekir.",
+		"templateUnavailableSlightTurn": "Hafif dönük karakterler hareket için kayıtlı çizimlerini kullanır. Hareket oluşturmak için Açıkla’yı seçin.",
+		"templateNeedsStanding": "Şablonları kullanmak için ayakta duruşu seç ve yüklediğin başlangıç karelerini kaldır.",
+		"registrationCost": "Bu karakteri PixelLab’e kaydetmek için {gens} üretim dahildir.",
+		"registrationUnverified": "PixelLab kayıtlı duruş görünümlerini doğrulayamadı. Şablon hareketi henüz başlamadı.",
+		"registrationStopped": "Yeniden kaydetmeden önce önceki kaydı Etkinlik bölümünde inceleyin.",
+		"templateLink": "PixelLab karakterini bağla",
+		"templateLinkInput": "PixelLab karakter kimliği veya oluşturucu bağlantısı",
+		"templateLinkInvalid": "Bir PixelLab karakter kimliği veya oluşturucu bağlantısı gir.",
+		"templateLinkMismatch": "Ayakta durma görünümleri eşleşmiyor. Orijinal karakter ve pozun bağlantısını kontrol et.",
+		"templateLinkChanged": "Bağlantı kontrol edilirken karakter değişti. Karakter kurulumunu tekrar aç ve yeniden dene.",
+		"templateScope": "PixelLab şablonları, manken karakterin ayakta durma görünümlerinin eşleşmesini gerektirir.",
+		"templateAccessChanged": "PixelLab şablon erişimi değişti. Tahmini yeniden incelemek için Yeni hareketi aç.",
+		"templateRedrawAll": "Korunan yönler farklı bir hareket kullanıyor. Bu hareketi yeniden çizmek için tüm yönleri seç.",
+		"templateConnect": "Şablon erişimini kontrol etmek için PixelLab’e bağlan.",
+		"templateAccessDenied": "PixelLab bu karakteri açamadı. Karakterin hâlâ var olduğunu kontrol et ve karakterin sahibi olan hesaba bağlan.",
+		"templateChecking": "PixelLab’de bu karaktere erişim kontrol ediliyor…",
 		"describeMotion": "Hareketi tarif edin",
+		"copyMotion": "Yeni hareketle kopya oluştur",
+		"copyMotionHint": "{move} temel alınarak yeni bir animasyon kaydedilir.",
 		"motionOnly": "Yalnızca gövdenin hareketini tarif edin. Silah ve aksesuarları eşya olarak ekleyin.",
-		"motionModel": "Hareket modeli",
-		"motionModelHelp": "Skeleton v3, gövde ve ekipman için aynı pozları kullanır. V3 ve PixMiniMax önce gövdeyi çizer, ardından PixelDoll ekipman için pozları belirler.",
-		"itemDrawing": "Bu animasyondaki eşyalar",
-		"itemDrawingDefault": "Varsayılan ({method})",
-		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
-		},
+		"motionModelHelp": "Skeleton V3, gövde ve ekipman için aynı pozları kullanır. V3 ve PixMiniMax önce gövdeyi çizer, ardından PixelDoll ekipman için pozları belirler.",
 		"frames": "Kareler",
 		"framesHelp": "Seçenekler bu modele ve karakterin tuvaline ({canvas} px) uyar. Varsayılan seçenek PixelDoll'un hazır kare sayısını korur.",
 		"framesDefault": {
@@ -2918,7 +3170,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "Eksiksiz bir ayakta duruş animasyonu bulunamadı. Eşya üretmeden önce ayakta duruş görünümlerini içe aktarın veya karakteri tek karelik ayakta duruş referansıyla hazırlayın. Üretim isteği gönderilmedi.",
-			"skeletonUnavailable": "Bu karakterde bu eşya için iskeletle pozlama kullanılamıyor. Otomatik seçeneğini seçin.",
+			"skeletonUnavailable": "Bu eşya bu karakterde iskeletle uyarlanamaz. Doğrudan düzenlemeyi seçin.",
 			"repairGridBounds": "Bu onarım ızgarası PixelLab'ın 32–512 px tuval sınırlarına sığmalı. Daha kısa bir animasyon seçin.",
 			"automaticRepairUnavailable": "Otomatik ekipman onarımı kullanılamıyor. {reason} Mevcut görseller korundu. Elle inceleme gerekiyor.",
 			"redrawTooLarge": "Bu yön tek bir istekte yeniden çizilemeyecek kadar büyük. Eşyayı onarın seçeneğini seçin.",
@@ -2942,24 +3194,92 @@
 			"invalidItemGridSheet": "PixelLab kullanılamaz bir eşya ızgarası döndürdü. Tam olarak bir sayfa bekleniyordu. Mevcut görsel korundu.",
 			"invalidItemGridLayout": "PixelLab kullanılamaz bir eşya ızgarası döndürdü. Sayfanın kare düzeni yanlış. Mevcut görsel korundu.",
 			"savedFramesUnavailable": "Geçerli gövde ve ekipmanla eşleşen tamamlanmış kareler yok. Oluşturma istenmedi.",
+			"unverifiedSavedBatch": "“{item}” için kaydedilen bir grubun özgün girdileri doğrulanamıyor. Kareler korundu. Üretim isteği gönderilmedi.",
 			"itemMoveSaveConflict": "Kareleri oluşturulurken bu karakter veya eşya değişti. Mevcut çizimler korundu; tamamlanan kareler Etkinlik bölümünde duruyor.",
 			"itemMoveSaveConflictAlso": "Kareleri oluşturulurken bu karakter veya eşya değişti. Mevcut çizimler korundu; tamamlanan kareler Etkinlik bölümünde duruyor. Başka bir görünüm de durdu: {reason}",
 			"keepWithoutStanding": "Bu eşyanın tasarlandığı animasyonda eksik kareler var, bu yüzden o animasyon olmadan tutulamaz. O animasyonu gösterin ve sunuluyorsa Eşyayı onarın veya Eşyayı yeniden çizin seçeneğini kullanın ya da eşyayı yeniden oluşturun.",
 			"keepWithoutNothingLeft": "Bu eşyanın tutulabilecek eksiksiz bir animasyonu yok. Bunun yerine eksik kareleri oluşturun.",
+			"variantChanged": "Karakter veya ekipman kategorisi değişti. Mevcut karakter için yeni varyasyonlar oluşturun.",
+			"variantCount": "Bu ekipman karesine sığan bir önizleme sayısı seçin.",
+			"variantSource": "Tasarım oluşturmak için karakterin ayakta durduğu bir görünüm gerekli.",
+			"variantOutput": "Bu önizlemede eksik veya geçersiz bir kare var.",
 			"savedFrameMissing": "Bu eşyanın kayıtlı bir karesi depolamada yok.",
+			"canvasWouldCutArtwork": "Animasyon tuvali çizilmiş pikselleri keser. Kayıtlı çizim olduğu gibi duruyor ve eşya üretimi istenmedi.",
 			"itemSheetChanged": "Sayfanın fiyatı hesaplandıktan sonra bu eşya veya animasyon değişti. Yeniden incelemek için eşyayı tekrar açın. Oluşturma istenmedi.",
 			"itemSheetNoView": "PixelLab hiçbir görünümde eşya çizmedi, bu yüzden hiçbir şey tutulmadı. Sayfa Etkinlik bölümünde kalır."
 		}
 	},
-	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Ayakta duruş görünümlerini bir kez giydirir, ardından tasarımı karakterin iskeletiyle her animasyona uyarlar (Skeleton animation V3). Her yerde aynı tasarım korunur; eldeki eşyalar eli takip eder."
-			},
-			"anchor": {
-				"help": "Ayakta duruş tasarımını referans alarak her animasyonun karelerini doğrudan düzenler (Edit animation V2). Pozlama, sert pelerin gibi bir eşyayı uygunsuz büktüğünde kullanılabilir. Sonraki animasyonlarda da aynı yöntem kullanılır."
-			}
+	"bulkEdit": {
+		"keepCount": "{n} tane sakla",
+		"finishNeeded": "Tamamlama gerekli",
+		"noSelectableItems": "Seçilebilecek eşya yok",
+		"selectAllScope": "Tümünü seç, filtrelerin gizlediği eşyaları ve kapalı klasörlerdeki görünümleri de kapsar.",
+		"keepAll": "Tümünü sakla",
+		"keepReady": "Hazır görünümleri sakla",
+		"selectAll": "Tümünü seç",
+		"clearSelection": "Seçimi temizle",
+		"edit": "Düzenle",
+		"select": "Seç…",
+		"selected": "{n} seçili",
+		"trash": "Çöp Kutusuna…",
+		"restore": "Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
+		"restoreWorn": "Seçimdeki takılı eşyalar çıkarılacak. Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
+		"changed": "Seçim değişti. Kontrol edip tekrar deneyin.",
+		"itemCount": {
+			"one": "{n} eşya",
+			"other": "{n} eşya"
 		},
+		"folderCount": {
+			"one": "{n} klasör",
+			"other": "{n} klasör"
+		}
+	},
+	"itemDrafts": {
+		"fitPreview": "Uyum önizlemesi",
+		"uncheckedFit": "Bu görünüm mevcut duruşa uymayabilir.",
+		"count": {
+			"one": "{n} tasarım",
+			"other": "{n} tasarım"
+		},
+		"preview": "Üzerinde dene",
+		"sourcePose": "Kaynak poz · {pose}",
+		"finish": "{name} görünümünü tamamla",
+		"preserve": "Kalan ayakta duruş görünümlerini çizer, ardından görünümü Gardırop’a kaydeder.",
+		"currentOutfit": "Mevcut kıyafet",
+		"previews": "Tasarımlar",
+		"add": "Gardıroba ekle",
+		"keep": "Sakla",
+		"finishAction": "Tamamla",
+		"reviewFinish": "{name} görünümünü tamamla · {estimate}",
+		"finishUnavailable": "Bu tasarım şu anda eklenemiyor.",
+		"newPreviews": "Yeni tasarımlar",
+		"newLooksDescription": "Aynı eşyanın farklı tasarımlarını önizle, ardından favorilerini tamamla.",
+		"heldNoJoints": "PixelDoll bu karakterin elini henüz işaretleyemiyor, bu yüzden bir görünüm eşyayı diğer ele ya da elin yanına koyabilir. Bunu düzeltmek için karakterin eklemlerini kur.",
+		"tryingOnName": "{name} deneniyor",
+		"backToEquipped": "Kuşanılan görünüme dön",
+		"showEquippedItems": "Kuşanılan eşyaları göster",
+		"referenceSent": "Referans görselin PixelLab’a gönderilecek.",
+		"itemName": "Eşya adı",
+		"quantity": "Kaç tasarım?",
+		"generateCost": "Tasarım oluştur · {estimate}",
+		"generate": "Tasarım oluştur",
+		"what": "Bu nedir?",
+		"added": "Gardıroba eklendi: {name}",
+		"shopDemo": "Kendi tasarımlarını denemek için bu karakterin bir kopyasını oluştur.",
+		"trashDraftBody": "Bu tasarımı Ayarlar → Çöp Kutusu bölümünden geri alabilirsin.",
+		"trashFolderBody": "Valiz ve içindeki tasarımlar birlikte Çöp Kutusuna taşınır. Bunları Ayarlar → Çöp Kutusu bölümünden geri alabilirsin.",
+		"trashPendingWork": "Bunu Çöp Kutusuna taşımadan önce PixelLab’in çizimi bitirmesini bekle.",
+		"restoreFolderFirst": "Önce valizi, ardından bu tasarımı geri al.",
+		"restoreConflict": "Bu tasarım veya valiz daha önce kaydedilen bir öğeyle çakışıyor.",
+		"finishShort": "Tamamla · {estimate}",
+		"fittingStage": "Karakter deneme ön izlemesi"
+	},
+	"newItem": {
+		"drawing": "Uyarlama yöntemi",
+		"direct": "Doğrudan düzenleme",
+		"skeleton": "İskeletle uyarlama",
+		"jointChecks": "Eksik eklemleri bulmak için {gens} gen dahildir.",
+		"jointsUnavailable": "Ayakta duruş eklemleri bulunamadı. Doğrudan düzenlemeyi seçin.",
 		"footNote": "Yaklaşık {minutes} dk. Çalışmaya devam edebilirsiniz.",
 		"makeLabel": "Eşya üretin",
 		"make": "Üretin",
@@ -2967,7 +3287,6 @@
 		"demo": "Eşyalar kendi karakteriniz için çizilir. Bir karakter oluşturun veya eşya ekleyebilmek için demo gövdesinin düzenlenebilir bir kopyasını çıkarın.",
 		"copyDemo": "Demo gövdesini kopyalayın",
 		"feature": "Ekipman üretimi",
-		"needsSetup": "İskelete göre pozlanan ekipman, büyük boy silahlar ve yeni animasyonlar kullanmak için bu karakteri hazırlayın.",
 		"poseIssues": "Ölçülen bazı eklemler alışılmadık görünüyor. Eşya bunları izleyecek, bu yüzden oluşturulduktan sonra bu kareleri kontrol edin:",
 		"standingFirst": "Önce ayakta duruş tasarımını üretin. Sonucu beğendiğinizde eşya ayrıntılarından her animasyon için ayrı kare üretebilirsiniz.",
 		"where": "Nereye takılır?",
@@ -2980,12 +3299,11 @@
 		"defaultIdea": "deri şapka",
 		"shortcut": "Eşyayı üretmek için Ctrl+Enter veya Cmd+Enter kullanın.",
 		"useOffHand": "Diğer eli kullanın",
+		"replaces": "Saklandığında {name} öğesinin yerini alır. Eskisi renkleri ve ayarlarıyla birlikte Çöp kutusuna taşınır.",
 		"ideas": "Fikirler",
 		"colorHint": "Renk ipucu",
 		"anyColor": "Fark etmez",
 		"checksNote": "Tutarlılık kontrolleri otomatik çalışır. Sorun bulunursa eşyayı saklamaya veya ücretli yeni bir deneme istemeye siz karar verirsiniz. Siz istemedikçe kalite için yeniden deneme veya onarım yapılmaz.",
-		"method": "Animasyon yöntemi",
-		"automatic": "Otomatik ({method})",
 		"plan": "{calls} PixelLab çağrısı · {cells} kare · {route}. Planlanan her parti bir kez çalışır. Başarısız kontroller incelemenizi bekler.",
 		"planCanvas": "{calls} PixelLab çağrısı · {cells} kare · {route} · Uzun silahların kesilmemesi için {cell} px tuval. Planlanan her parti bir kez çalışır. Başarısız kontroller incelemenizi bekler.",
 		"swatches": {
@@ -3002,7 +3320,6 @@
 			"ash": "kül grisi",
 			"ink": "mürekkep siyahı"
 		},
-		"routeLabel": "renk anahtarlı manken + iskeletle pozlanan anahtar kare / edit-animation-v2",
 		"referenceHint": "Yalnızca eşyayı gösterin."
 	},
 	"workspaceCopy": {
@@ -3051,11 +3368,15 @@
 		"changed": "Çizim veya tahmini ücret değişti. Düzenlemeyi yeniden inceleyin.",
 		"keptDirections": "Bu kopya şu yönlerde özgün çizimi korur: {directions}.",
 		"incomplete": "Düzenlenmiş görünümlerin bir kısmı kullanılamıyor. Ayrıntılar için Etkinlik bölümünü açın veya alınan sonuçları indirin.",
-		"reviewPending": "Kaynağı değiştirmeden önce görünüm önizlemesini kaydedin veya atın.",
+		"reviewPending": "Kaynağı değiştirmeden önce görünüm önizlemesini Etkinlik bölümünde kaydedin veya atın.",
 		"discardNotice": "Önizleme atılsın mı? PixelLab ücretleri geçerliliğini korur.",
 		"titleOf": "{name} düzenlenmiş kopyası"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "{directions} için eklem denetimine harcanan {gens} gen dahildir.",
+		"jointChecks": "Eklemlerini ölçmek için {gens} gens içerir; böylece karesi olmayan eşyalar onları takip edebilir.",
+		"jointsUnmeasured": "State kaydedildi ancak eklemleri ölçülemedi, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
+		"jointsPartly": "State kaydedildi ancak bazı görünümlerde eklem yok, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
 		"continueIntro": "Hiç gönderilmemiş görünümleri tamamlayabilirsiniz. Tamamlanan görünümler korunur.",
 		"continueAccount": "Bu duruma devam etmek için ilk PixelLab anahtarınızla yeniden bağlanın.",
 		"continueViews": "Korunan görünümler: {kept}. Oluşturulacak görünümler: {remaining}.",
@@ -3136,10 +3457,12 @@
 			"wave": "El salla",
 			"riding": "Binme"
 		},
-		"changeHint": "Neyin değişeceğini tarif edin. Kredi kullanır.",
+		"changeHint": "Neyin değişeceğini açıklayın. PixelLab bunun için ücret alır.",
+		"copyPose": "Yeni pozla kopya oluştur",
+		"copyPoseHint": "Yeni bir durum kaydeder. Aynı pozu yeniden çizdirmek için talimatları ve referansı boş bırakın.",
 		"name": "Durum adı",
 		"noEquipment": "Ekipman kopyalanmaz.",
-		"noCredits": "Kredi kullanılmaz.",
+		"noCredits": "Ücretsiz. PixelLab’e hiçbir şey gönderilmez.",
 		"invalidName": "Latin harfi veya rakam içeren bir ad girin.",
 		"takenName": "Bu karakterin bir hareketi veya durumu bu adı zaten kullanıyor. Başka bir ad seçin.",
 		"savedAs": "{name} olarak kaydedilir",
@@ -3189,7 +3512,6 @@
 	},
 	"versionRow": {
 		"development": "Geliştirme",
-		"preRelease": "Ön sürüm",
 		"openSource": "Açık kaynak",
 		"description": "2B oyun karakterlerinizi piksel hassasiyetinde bir kâğıt bebek gibi giydirin. Karelerle hizalanmış, değiştirilebilir ekipman katmanları oluşturun ve bunları istediğiniz oyun motoruna aktarın.",
 		"viewCommit": "Commit’i görüntüle",
@@ -3240,6 +3562,117 @@
 		"unreadable": "Bu görsel açılamadı. Farklı bir dosya seçin.",
 		"noArtworkResized": "Küçültmeden sonra görünür bir çizim kalmadı. Farklı bir görsel seçin.",
 		"noArtwork": "Bu görselde görünür bir çizim yok. Farklı bir dosya seçin."
+	},
+	"imageEditor": {
+		"unified": {
+			"title": "Görsel düzenleyici",
+			"aiConnect": "Oluşturmak için PixelLab’i bağlayın.",
+			"enlarge": "Büyüt",
+			"open": "Görsel düzenleyicide aç…",
+			"demoLocked": "Demonun çizimini değiştirmek için düzenlenebilir bir kopya oluşturun",
+			"standingLocked": "Ayakta, referans pozdur ve burada değiştirilemez",
+			"alignItem": "Hizalamayı ayarla",
+			"editJoints": "Eklemleri düzenle",
+			"importAndEdit": "İçe aktar ve düzenle",
+			"saved": "“{name}” için kaydedildi.",
+			"standing": "Ayakta duruş referansı",
+			"context": "Animasyon",
+			"direction": "Yön",
+			"rangeStart": "Oynatılacak ilk kare",
+			"rangeEnd": "Oynatılacak son kare",
+			"rangeSingle": "Geçerli kare",
+			"rangeSelected": "Seçili aralık",
+			"rangeAll": "Bu yöndeki tüm kareler",
+			"rangeOutside": "Animasyon aralığından bir kare seçin.",
+			"rangeCount": {
+				"one": "{n} kaynak kare",
+				"other": "{n} kaynak kare"
+			},
+			"noJoints": "Bu karede düzenlenebilecek eklem ölçümü yok.",
+			"jointTool": "Eklemler",
+			"jointEdit": "Eklemi ayarla",
+			"jointPosition": "X {x} · Y {y} px",
+			"jointHelp": "Bu karede ölçülen eklem konumlarını düzeltin.",
+			"draftConflict": "Düzenleyicide kaydedilen taslak değişti.",
+			"draftLimit": "Bu düzenleme otomatik olarak geri yüklenemeyecek kadar büyük.",
+			"projectLimit": "Bu karakter görsel düzenleyici için çok büyük.",
+			"unavailable": "Bu çizim düzenlenemiyor.",
+			"loading": "Karakter çizimi açılıyor…",
+			"recoverWork": "Çalışmayı kurtar…",
+			"recoveryAction": "Kurtar",
+			"recoveryDraft": "{name} taslakları",
+			"recoveryArtwork": "Görsel düzenlemeleri",
+			"recoveryJoints": "Eklem düzenlemeleri",
+			"recoveryArtworkAndJoints": "Görsel ve eklem düzenlemeleri",
+			"recoveryStale": "Güncel değil. Bu taslaktan sonra karakter değişti.",
+			"recoveryBlocked": "Bir taslağı kurtarmadan önce değişiklikleri kaydet veya geri al.",
+			"recoveryBusy": "Geçerli işlem bitene kadar bekle.",
+			"recoveryPreview": "Çizim önizlemesi",
+			"recoveryPreviewUnavailable": "Önizleme kullanılamıyor",
+			"recoveryAttention": "Düzenleme içeren taslaklar var.",
+			"recoveryViewDrafts": "Taslakları görüntüle",
+			"recoveryDismissNotice": "Kurtarma bildirimini kapat",
+			"recoveryEmpty": "Düzenleyici taslağı yok.",
+			"discardDraftBody": "Bu taslak kalıcı olarak silinecek.",
+			"effect": "Gövde düzenlemeleri, uyum kontrolüne kadar ekipmanı gizleyebilir.",
+			"titleFor": "Görsel düzenleyici · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "Arka parça",
+			"frontPiece": "Ön parça",
+			"jointConflict": "Kaydetmeden önce ilgili karedeki çizim değişikliğini veya eklem düzeltmesini geri alın.",
+			"moveLayerRange": "Katman karelerini taşı",
+			"moveSelectionScope": "Seçili pikseller geçerli karede taşınır.",
+			"sessionSettings": "Palet ve katman görünümü değişiklikleri bu düzenleyici oturumu boyunca geçerlidir."
+		},
+		"fitting": {
+			"pending": "Uyum incelemesi gerekiyor",
+			"review": "Uyumu incele",
+			"detail": "Uyum incelemesi bekleyen karelerde gizlenir.",
+			"inspect": "Seçili karede “{name}” adlı eşyanın düzenlenen gövdeye uyumunu kontrol edin.",
+			"pendingFrame": "İncelenecek kare",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Uyumu onayla",
+			"unavailable": "Bu karenin özgün çizimi inceleme için kullanılamıyor.",
+			"changed": "Bu kare değişti. Uyum incelemesini kapatıp yeniden açın.",
+			"saved": "Uyum incelemesi kaydedildi."
+		},
+		"body": {
+			"empty": "En az bir gövde pikselini görünür bırakın."
+		},
+		"fittingChangeBlocked": "Bu değişiklik kaydedilen gövde uyumu incelemesini geçersiz kılar.",
+		"standing": {
+			"edit": "Ayakta duruş eklemlerini düzenle",
+			"context": "Ayakta duruş referansı · {dir}",
+			"chooseJoint": "Bir eklem seç",
+			"nose": "Burun",
+			"neck": "Boyun",
+			"rightShoulder": "Sağ omuz",
+			"rightElbow": "Sağ dirsek",
+			"rightWrist": "Sağ el bileği",
+			"leftShoulder": "Sol omuz",
+			"leftElbow": "Sol dirsek",
+			"leftWrist": "Sol el bileği",
+			"rightHip": "Sağ kalça",
+			"rightKnee": "Sağ diz",
+			"rightAnkle": "Sağ ayak bileği",
+			"leftHip": "Sol kalça",
+			"leftKnee": "Sol diz",
+			"leftAnkle": "Sol ayak bileği",
+			"rightEye": "Sağ göz",
+			"leftEye": "Sol göz",
+			"rightEar": "Sağ kulak",
+			"leftEar": "Sol kulak"
+		},
+		"draftSaved": "Taslak kaydedildi.",
+		"conflict": "Düzenleyiciyi açtıktan sonra bu kareler değişti. Taslağın hâlâ kullanılabilir.",
+		"open": "{dir} yönünde {n}. kareyi düzenle",
+		"loading": "Kare açılıyor…",
+		"unavailable": "Bu ekipman karesi düzenlenemiyor.",
+		"left": "Sol",
+		"right": "Sağ",
+		"up": "Yukarı",
+		"down": "Aşağı",
+		"saving": "Kaydediliyor…"
 	},
 	"fixFrames": {
 		"open": "Kareleri düzeltin",
@@ -3377,13 +3810,13 @@
 		"notLiftable": "Yükseltmek yetmez: Hareket bir yanda ya da üstte kesilmiş."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Üç çeyrek görünümleri kullan",
+		"retrySlightTurn": "Hafif dönüşü yeniden çiz",
 		"resume": "Ücretli sonuçlarla devam et",
-		"register": "Çizilen görünümleri yeniden kaydet",
-		"registerDetail": "Ücretli çizimi korur ve aynı görünümler için yeni bir kayıt satın alır.",
 		"lift": "Sığdırmak için yükselt",
-		"liftDetail": "Ücretli çizimi korur, her görünümü {size} px karede {px} px yükseltir ve aynı görünümler için yeni bir kayıt satın alır.",
+		"liftDetail": "Tüm görünümleri {size} piksellik çerçevede {px} piksel yukarı taşır.",
 		"largerFrame": "{size} px kare kullan",
-		"largerFrameDetail": "Ücretli çizimi korur, aynı görünümleri {size} px kareye yerleştirir ve yeni bir kayıt satın alır. Daha büyük bir karede sonradan yapılan animasyonlar ve eşyalar daha pahalı olabilir."
+		"largerFrameDetail": "Aynı çizimleri {size} piksellik bir çerçeveye yerleştirir. Sonraki hareketler ve eşyalar daha pahalı olabilir."
 	},
 	"adjustFrame": {
 		"title": "Kareyi ayarla",
@@ -3404,6 +3837,30 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Yer aç",
 		"makeRoomHelp": "Karakteri yürüme için yer kalacak kadar taşır, taşımak yetmediğinde kareyi büyütür.",
+		"trim": "Kırp",
+		"trimHelp": "Kırp, hiçbir şeyi kesmeden her karenin etrafındaki boş alanı kaldırır.",
+		"trimmed": "Kırpıldı. Önizlemeyi kontrol edin, sonra kaydedin.",
+		"keptPoints": "Ayaklar ve eklemler karenin içinde kalsın diye {px} px taşındı.",
+		"tight": "Kırpılacak boş alan kalmadı.",
+		"body": "Karakter gövdesi",
+		"clipsTitle": "Bu, şunların bir kısmını keser:",
+		"clipFrames": {
+			"one": "{moves} içinde {n} kare",
+			"other": "{moves} içinde {n} kare"
+		},
+		"clipSupport": "Yalnızca referanslar ve önceki sürümler",
+		"review": "Kaydet…",
+		"cropTitle": "Çizim kesilsin mi?",
+		"cropIntro": "Kırmızı pikseller yeni karenin dışında kalır ve listelenen her kareden kaldırılır. Bunu geri alabilirsiniz.",
+		"cropList": "Kesilecek çizim",
+		"cropFrame": "En çok kesilen: {move}, {direction}, kare {n}",
+		"before": "Önce",
+		"after": "Sonra",
+		"cropBefore": "Kesmeden önce {name}, {frame}",
+		"cropAfter": "Kestikten sonra {name}, {frame}",
+		"cropSave": "Kaydet ve kes",
+		"cropSupport": "Geri alma için saklanan referanslar ve önceki sürümler de aynı şekilde kesilir.",
+		"cropSupportFrame": "Bir referans veya önceki sürüm",
 		"madeRoom": "Yer açıldı. Önizlemeyi kontrol edip kaydedin.",
 		"roomy": "Bu karakterin animasyonlar için zaten yeri var.",
 		"short": "Animasyonlar bu karenin dışına taşabilir. Yer aç bunu ücretsiz düzeltir.",
@@ -3424,7 +3881,10 @@
 			"unchanged": "Önce kare boyutunu veya konumu değiştirin.",
 			"limit": "{size} px’lik bir kare bile bu karaktere animasyonlar için yer açamaz.",
 			"resolveDrafts": "Kareyi ayarlamadan önce bu karakterin eşya taslaklarını saklayın veya kapatın.",
-			"changed": "Bu karakter değişti. En son sürümü incelemek için Kareyi ayarla’yı yeniden açın."
+			"changed": "Bu karakter değişti. En son sürümü incelemek için Kareyi ayarla’yı yeniden açın.",
+			"points": "Bu, karakterin ayaklarını veya eklemlerini karenin dışına taşır.",
+			"cropUndo": "Bu kesme şu anda geri alınamıyor, bu yüzden hiçbir şey kesilmedi.",
+			"erased": "Bu, karakterin tamamını bir kareden keser."
 		}
 	},
 	"costSheet": {
@@ -3434,6 +3894,16 @@
 		"scopePlan": "Plan",
 		"characters": "Karakterler",
 		"resetEstimate": "Tahmini sıfırla",
+		"copyReport": "Raporu Markdown olarak kopyala",
+		"copiedReport": "Rapor kopyalandı",
+		"copyReportFailed": "Rapor kopyalanamadı.",
+		"report": {
+			"settings": "Ayarlar",
+			"tips": "Tasarruf yolları",
+			"moveRange": "Animasyonlar {from}-{to}",
+			"itemRange": "Eşyalar {from}-{to}",
+			"allMovesExcept": "{moves} dışındaki tüm animasyonlar"
+		},
 		"perCharacter": "{n} karakterin her biri",
 		"frameHint": "Kare boyutu: {n} px",
 		"ownItems": "Her karakter kendi uyarlanmış eşyalarını alır",
@@ -3452,7 +3922,7 @@
 			"demo": "Demo görselleri ücretsizdir"
 		},
 		"tierOneRates": "{basis} · Tier 1 fiyatları",
-		"spentToGo": "Mevcut ≈ {current} · Harcanan {spent} · kalan {toGo}",
+		"spentToGo": "Kayıtlı görsel tahmini {current} · Kaydedilen değer {spent} · kalan {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3465,7 +3935,8 @@
 		"increase": "Artırın: {name}",
 		"moves": "Animasyonlar",
 		"items": "Eşyalar",
-		"states": "Durumlar",
+		"states": "Ek durumlar",
+		"standingIncluded": "Ayakta duruş karaktere dahildir.",
 		"directionCount": {
 			"one": "Yön: {n} · çizilen: {drawn}",
 			"other": "Yön: {n} · çizilen: {drawn}"
@@ -3477,7 +3948,22 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Ayrıntılar",
-		"setup": "Karakter kurulumu",
+		"billingCycles": {
+			"shortCount": {
+				"one": "{n} fatura ayı",
+				"other": "{n} fatura ayı"
+			},
+			"count": {
+				"one": "{n} fatura ayına sığar",
+				"other": "{n} fatura ayına sığar"
+			},
+			"basis": "{allowance} ile kalan miktar {remaining}.",
+			"paidOnly": "Kaç ay gerekeceğini görmek için ücretli bir plan seçin.",
+			"noWork": "Üretim gerekmiyor"
+		},
+		"breakdownNote": "Aşağıdaki her bölüm, yeniden denemeler dahil sıfırdan tam fiyatını gösterir. Yukarıdaki toplam harcanan ile kalanın toplamıdır, bu yüzden bölümlerin toplamı daha fazla olabilir.",
+		"setup": "Karakter çizimi",
+		"setupRecorded": "Kayıtlı kurulum harcaması",
 		"setupNote": "Kare boyutu: {frame} px · çizilen görünüm: {drawn}",
 		"moveCount": {
 			"one": "Animasyon: {n}",
@@ -3490,14 +3976,16 @@
 		"moveSetting": "Kare: {frames} · {model}",
 		"moveNumber": "Animasyon {n}",
 		"itemNumber": "Eşya {n}",
+		"itemEstimateNote": "Yeni tasarımlar, eşya modeli ayarınıza göre yalnızca metin istemleriyle giyilen eşyalar için tahmin edilir. Referans görselleri ve kare kırpımları fiyatı değiştirebilir.",
+		"itemJointChecks": "Ortak eklem kontrolleri",
 		"imported": "İçe aktarıldı",
 		"frames": "Kareler",
 		"noMoves": "Animasyon yok",
 		"noItems": "Eşya yok",
 		"showMore": "Daha fazla gösterin",
 		"held": "Elde tutulan",
-		"copiedRemade": "Kopya: yeni animasyonlar için yeniden yapılır",
-		"remade": "Yeni animasyonlar için yeniden yapılır",
+		"copiedRemade": "Kopyalanan eşya için yeni tasarım gerekiyor",
+		"remade": "Yeni tasarım gerekiyor",
 		"fitToMoves": "Animasyonlara uydurun",
 		"standingOnly": "Yalnızca ayakta",
 		"allMoves": {
@@ -3506,13 +3994,12 @@
 		},
 		"someMoves": "Animasyon: {covered}/{n}",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash, Pro olarak hesaplandı",
 		"stateAssumed": "Durum ayarlarınıza göre",
 		"recordedUsage": "Kayıtlı kullanım",
 		"savedArtworkOnly": "Yalnızca kayıtlı görseller",
 		"unpriced": {
-			"one": "Fiyatı bilinmeyen çağrı: {n}",
-			"other": "Fiyatı bilinmeyen çağrı: {n}"
+			"one": "Maliyeti bildirilmeyen {n} istek",
+			"other": "Maliyeti bildirilmeyen {n} istek"
 		}
 	},
 	"shortcut": {
@@ -3523,7 +4010,27 @@
 		"actionLabel": "Bu sorunu bildir",
 		"actionLabelFor": "Bu sorunu bildir: {name}",
 		"title": "Bu sorunu bildir",
-		"intro": "Yalnızca aşağıdaki metni içeren herkese açık bir GitHub kaydı açar. Görsel, istem, ad veya anahtar eklenmez. Kendi GitHub hesabınızla gönderin.",
+		"intro": "Görsellerinizi, istemlerinizi, adlarınızı, dosyalarınızı veya PixelLab anahtarınızı asla içermez. Göndermeden önce GitHub’da gözden geçirirsiniz.",
+		"introDetails": "Aşağıda eklemediğiniz sürece görsellerinizi, istemlerinizi, adlarınızı, dosyalarınızı ve PixelLab anahtarınızı içermez. Göndermeden önce GitHub’da gözden geçirirsiniz.",
+		"details": {
+			"title": "Özel ayrıntılar ekleyin",
+			"hint": "İşaretlediğiniz her şey GitHub’da herkese açık olur. PixelLab anahtarınız her zaman kaldırılır.",
+			"prompt": "PixelLab’e gönderilen istem",
+			"settings": "İstek ayarları",
+			"error": "Hatanın tam metni",
+			"images": {
+				"one": "PixelLab’e gönderilen görseller: {count}",
+				"other": "PixelLab’e gönderilen görseller: {count}"
+			},
+			"imagesPreview": "Eklenecek görseller",
+			"imageAlt": "Görsel {number}",
+			"imagesHint": "Bir bağlantı görsel taşıyamaz. Görselleri kaydedin, ardından GitHub bildirimine sürükleyin.",
+			"saveImages": {
+				"one": "Görselleri kaydedin ({count})",
+				"other": "Görselleri kaydedin ({count})"
+			},
+			"saveFailed": "Görseller kaydedilemedi. Tekrar deneyin."
+		},
 		"preview": "Bildirim önizlemesi",
 		"copy": "Bildirimi kopyala",
 		"copied": "Kopyalandı",
@@ -3549,6 +4056,8 @@
 			"offline": "PixelLab'e ulaşılamadı",
 			"declined": "PixelLab bu isteği reddetti",
 			"unexpected": "Bir sorun oluştu",
+			"unfinished": "PixelLab bu isteği tamamlayamadı",
+			"unfinishedFree": "PixelLab bu isteği tamamlayamadı",
 			"uncertain": "Ücretli bir sonuç kaybolmuş olabilir",
 			"poses": "Bu animasyonun henüz ekipman için duruşları yok",
 			"method": "Bu eşya bu karaktere poz verilemiyor",
@@ -3571,8 +4080,10 @@
 			"credits": "PixelLab'de kredi ekleyin, sonra yeniden deneyin.",
 			"key": "PixelLab'i geçerli bir belirteçle yeniden bağlayın.",
 			"offline": "Bağlantınızı kontrol edin, sonra yeniden deneyin.",
-			"declined": "Farklı bir açıklamayla yeniden oluşturun.",
+			"declined": "Önce yeniden deneyin. PixelLab reddetmeye devam ederse açıklamayı değiştirin.",
 			"unexpected": "Düzeltilebilmesi için bildirin. Önceden ödenen her şey Etkinlik’te kalır.",
+			"unfinished": "Yeniden gönderilmedi. Tekrar denemeden önce ne kadar ücret alındığını kontrol edin.",
+			"unfinishedFree": "Ücret alınmadı ve yeniden gönderilmedi. Tekrar deneyebilirsiniz.",
 			"uncertain": "Çalışmış ve ücretlendirilmiş olabilir. Yeniden denemeden önce pixellab.ai adresini kontrol edin.",
 			"poses": "Önce duruşlarını kurun, sonra ekipmanı oluşturun.",
 			"method": "Eşyayı yeniden oluşturun ve Animasyon yöntemi için Otomatik'i seçin.",
@@ -3583,18 +4094,43 @@
 		}
 	},
 	"itemGeneration": {
+		"standingDesignsNeeded": "Önce ayakta duruş tasarımı gerekiyor.",
+		"allPending": "Eksik eşyaların üretimi zaten sürüyor. İlerlemeyi Etkinlik bölümünden izleyin.",
 		"open": "Eşya üret",
 		"title": "Eşya üret: {move}",
 		"inProgress": "Sürüyor",
 		"allDrawn": "Tüm eşyalar zaten çizildi: {move}.",
 		"noneAvailable": "Bu eşyaların hiçbiri üretilemez: {move}.",
 		"notDrawnFor": "Henüz çizilmedi: {move}",
-		"generateFor": "Şunun için üret: {move}",
-		"wearOn": "{move} için giydirin"
+		"wearOn": "{move} için giydirin",
+		"checkAndReuse": "Eklemleri bul ve yeniden kullan",
+		"checkAndRedraw": "Eklemleri bul ve yeniden çiz",
+		"redrawFallback": "Bu harekette yeniden çiz (yeniden kullanılamıyor)",
+		"otherWays": "Diğer yöntemler",
+		"addNamed": "{name} ekle",
+		"wornEstimate": {
+			"one": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim.",
+			"other": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim."
+		},
+		"noStandingDesign": "Bu hareket için kayıtlı bir duruş tasarımı yok.",
+		"borrowed": "{from} karakterinin vücudu için çizildi. Hareketlere eklemek için bu karakter için bir kopya oluşturun.",
+		"reviewsInTurn": "Tüm yönleri aynı anda yeniden çizilen eşyalar en son ve tek tek çalışır: her biri bir sonraki başlamadan önce incelemenizi bekler.",
+		"fromCharacter": "{name} ({from} karakterinden)",
+		"jointsUnavailable": "Hareketin eklemleri güvenilir biçimde bulunamadı. Çizimlerin korundu.",
+		"reusing": "Eşyaların yeniden kullanılıyor",
+		"redrawing": "Eşyaların yeniden çiziliyor",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "Silah, onu tutan elin çevresinde yeniden çizilir.",
+		"fitAgain": "Yeniden uydur",
+		"refitNote": "Bu, eşyanın bu hareketteki karelerini değiştirir.",
+		"redrawOn": "Yeniden çiz: {move}",
+		"replaceOn": "Değiştir: {move}"
 	},
 	"itemImport": {
 		"title": "Eşyaları içe aktarın",
-		"intro": "Bir karakterin ZIP dosyası, bir yedek veya paylaşılan bir karakter. Eşyaları bu karaktere uyuyorsa ücretsizdir.",
+		"intro": "Bir PixelDoll ZIP dosyası, yedek, paylaşılan karakter veya PixelLab’den bir paper doll’un Equipment spritesheets ZIP dosyası. Eşyaları bu karaktere uyarsa ücretsizdir.",
+		"drop": "ZIP dosyasını buraya bırakın",
 		"empty": "Bu ZIP dosyasında tamamlanmış eşya yok.",
 		"skipped": {
 			"one": "{count} eşya okunamadı.",
@@ -3660,7 +4196,7 @@
 		"side": "Panel konumu",
 		"left": "Sol",
 		"right": "Sağ",
-		"autoHide": "Canlı görünümleri açarken paneli gizle",
+		"autoHide": "Üstten görünüm ve Yandan kaydırmalı görünümde paneli gizle",
 		"autoHideHelp": "Küçük dokunmatik ekranlarda geçerli. İstediğin zaman araç çubuğundan yeniden aç.",
 		"notSaved": "Panel ayarları değişti ama tarayıcı bunları kaydedemedi."
 	},
@@ -3673,8 +4209,8 @@
 		"lowerWaist": "Beli alçalt",
 		"automaticStill": "Otomatik: hareketsiz durur",
 		"controls": "Kontroller",
-		"title": "Canlı görünümler",
-		"forCharacter": "{name} karakterinin Üstten görünüm ve Yandan kaydırmalı görünümde oynattığı animasyonlar.",
+		"title": "Oyun modu",
+		"animationHelp": "Karakterinizin Üstten görünüm, Yandan kaydırmalı görünüm ve dışa aktarılan oyunlarda kullandığı animasyonlar.",
 		"idle": "Bekleme",
 		"walk": "Yürüme",
 		"run": "Koşma",
@@ -3687,24 +4223,30 @@
 		"attackUp": "Yukarı saldırı",
 		"attackDown": "Aşağı saldırı",
 		"automaticClip": "Otomatik: {clip}",
-		"automaticNone": "Otomatik: yok",
+		"automaticAsAttack": "Otomatik: saldırı olarak {clip}",
+		"automaticAsJump": "Otomatik: zıplama olarak {clip}",
+		"automaticHold": "Otomatik: pozu korur",
 		"sameAsAttack": "Saldırı ile aynı",
 		"sideAttackHelp": "Yandan kaydırmalı görünümde yukarı veya aşağı nişan aldığınızda Yukarı saldırı veya Aşağı saldırı oynatılır.",
-		"notSaved": "Canlı görünüm ayarı değişti ancak bu tarayıcı kaydedemedi.",
+		"notSaved": "Oyun modu ayarı değişti ancak bu tarayıcı değişikliği kaydedemedi.",
 		"openCharacter": "Oynatacağı animasyonları seçmek için bir karakter açın.",
 		"mount": "Binek",
 		"actions": "Oyun eylemleri",
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Boşluk",
-		"noAttack": "Saldırı seçilmedi. Canlı görünüm ayarlarını açın.",
-		"noAttackDirection": "{move} için {direction} karesi yok.",
+		"jumpKeysSide": "Boşluk, W veya ↑",
+		"noAttack": "Saldırı seçilmedi",
+		"noAttackDirection": "{move} için {direction} karesi yok",
 		"hintTopDown": "WASD ile veya tıklamayı basılı tutarak hareket edin",
-		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin",
+		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin, W ile zıplayın",
 		"hintTouch": "Hareket etmek için sürükleyin",
-		"stageTopDown": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir.",
-		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir."
+		"stageTopDown": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
+		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk, W veya yukarı ok zıplar, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
+		"stow": "Kınına koy"
 	},
 	"search": {
+		"placeholder": "Arayın ({total})",
+		"placeholderFavorites": "Favorilerde arayın ({total})",
 		"wardrobe": "Gardıropta ara",
 		"outfits": "Kıyafetlerde ara",
 		"moves": "Animasyonlarda ara",
@@ -3712,6 +4254,83 @@
 		"colors": "Renklerde ara",
 		"clear": "Aramayı temizle",
 		"results": "{total} içinden {count}"
+	},
+	"projectFolder": {
+		"title": "Proje klasörü",
+		"hint": "Bu karakterin dışa aktarılan dosyalarını oyun projenizde tutun. Dışa aktarma uyarıları için proje klasöründeki README.txt dosyasına bakın.",
+		"choose": "Klasör seçin…",
+		"change": "Klasörü değiştir",
+		"stop": "Bağlantıyı kaldır",
+		"publishNow": "Şimdi güncelle",
+		"auto": "Otomatik güncelle",
+		"reconnect": "Klasöre yeniden bağlan",
+		"replace": "Listelenen dosyaların üzerine yaz",
+		"keep": "Mevcut dosyaları koru",
+		"review": "İncele",
+		"copy": "Kopyala",
+		"copied": "Kopyalandı",
+		"copyPath": "Yolu kopyala",
+		"pathCopied": "Yol kopyalandı",
+		"brave": "Bunu Brave'de kullanmak için bu adresi adres çubuğuna yapıştırın, ayarı açın ve Brave'i yeniden başlatın:",
+		"kept": {
+			"one": "{count} dosya korundu",
+			"other": "{count} dosya korundu"
+		},
+		"updateKept": "Korunan dosyaları incele",
+		"updated": "Güncellendi: {time}",
+		"tryAgain": "Yeniden dene",
+		"state": {
+			"off": "Bağlı değil · Bu karakterin oyun klasöründeki dosyalarını otomatik olarak güncel tutar",
+			"on": "Otomatik güncelleme açık",
+			"manual": "Otomatik güncelleme kapalı",
+			"updating": "Güncelleniyor…",
+			"attention": "İlgilenilmeli"
+		},
+		"status": {
+			"publishing": "Güncelleniyor…",
+			"done": "Güncel",
+			"already": "Zaten güncel",
+			"reconnect": "PixelDoll'un bu klasöre yeniden erişmesi gerekiyor. Kalıcı olması için “Her ziyarette izin ver” seçeneğini seçin.",
+			"missing": "Klasör bulunamadı. Taşınmış veya silinmiş olabilir.",
+			"blocked": "Güncellemeler duraklatıldı. PixelDoll bu dosyaları onayınız olmadan değiştirmez:",
+			"unavailable": "Bu karakter şu anda dışa aktarılamıyor.",
+			"locked": "Bir dosya başka bir uygulamada açık ya da klasörün yolu çok uzun. Dosyayı kapatın veya daha kısa yollu bir klasör seçin.",
+			"space": "Disk dolu.",
+			"permission": "Bu klasöre izin verilmiyor. Başka bir klasör seçin.",
+			"failed": "Klasöre yazılamadı. Yeniden deneyin.",
+			"taken": "Bu klasörü zaten başka bir karakter kullanıyor. Başka bir klasör seçin.",
+			"outdated": "PixelDoll başka bir sekmede güncellendi. Bu klasörü güncellemeye devam etmek için bu sekmeyi yeniden yükle.",
+			"inside": "Bu klasör, PixelDoll’un yönettiği bir klasörün içinde. Bunun yerine onu içeren klasörü seç.",
+			"unityNested": "Başka bir Unity karakteri bu klasörün içinde veya çevresinde bir klasör kullanıyor. Bir oyundaki tüm Unity karakterlerini aynı klasöre bağla."
+		},
+		"reason": {
+			"edited": "PixelDoll dışında düzenlendi",
+			"notOurs": "Zaten klasördeydi",
+			"deleted": "Silindi",
+			"folder": "Yerinde bir klasör var"
+		},
+		"toast": {
+			"reconnect": "Güncellemeye devam etmek için şu klasöre yeniden bağlanın: {folder}",
+			"paused": "Güncellemeler duraklatıldı: klasördeki dosyalar değişti.",
+			"missing": "Şu klasör bulunamadı: {folder}",
+			"failed": "Şu klasör güncellenemedi: {folder}",
+			"outdated": "{folder} klasörünü güncellemeye devam etmek için PixelDoll’u yeniden yükle."
+		},
+		"justUpdated": "Az önce güncellendi",
+		"matching": {
+			"one": "Bu klasördeki {count} dosya zaten PixelDoll dışa aktarımıyla aynı. Güncel tutulsun mu?",
+			"other": "Bu klasördeki {count} dosya zaten PixelDoll dışa aktarımıyla aynı. Güncel tutulsun mu?"
+		},
+		"adopt": "Güncel tut",
+		"leave": "Olduğu gibi bırak",
+		"section": "Oyun projesi",
+		"reload": "Yeniden yükle",
+		"shared": "Paylaşılan çalışma zamanı: {path}",
+		"manualStep": {
+			"rpg": "{format} karakterleri kendi klasöründen yükler (img/characters veya XP, VX Ace ve VX için Graphics/Characters). Bir güncellemeden sonra sayfaları karakterin README.txt dosyasında anlatıldığı gibi oraya kopyala.",
+			"gdevelop": "Bu karakteri başka bir GDevelop projesine birleştirdiysen, güncellemeleri karakterin gdevelop/README.txt dosyasında anlatıldığı gibi oraya aktar.",
+			"phaserAe": "Hareket veya eşya ekledikten sonra phaser-ae/assets.json içindeki yeni yolları, karakterin phaser-ae/README.txt dosyasında anlatıldığı gibi game/manifest.json dosyasına ekle."
+		}
 	},
 	"spriteViewer": {
 		"missing": "Gösterilecek kare yok",
@@ -3739,6 +4358,7 @@
 		"open": "Karakteri aç",
 		"frameSection": "Çerçeve ve yönler",
 		"costSection": "Maliyet",
+		"generationValue": "Üretim değeri {n}. kademenin liste fiyatıyla tahmin edilir",
 		"adjustFrameDetail": "Çerçeve boyutunu ya da karakterin içindeki yerini değiştir.",
 		"directionsDetail": "Hangi yönlerin çizileceğini ve hangilerinin aynalanacağını seç.",
 		"costEstimateDetail": "Ek hareket, durum ve eşyaların maliyetini tahmin et.",
@@ -3751,11 +4371,11 @@
 		"playOnStage": "Sahnede oynat",
 		"showOnStage": "Sahnede göster",
 		"framesSection": "Kareler ve kalite",
-		"itemsSection": "Eşyalar",
+		"itemsSection": "Gardıroptaki eşyalar",
 		"fixFramesDetail": "{move} karelerinin hepsini çizim uygulamanda düzenle.",
 		"redrawDetail": "{move} hareketini seçtiğin yönlerde yeniden çiz, önce fiyatı gör.",
 		"captureDetail": "{move} hareketinden bir kareyi yeni durum olarak kaydet.",
-		"itemsDetail": "{move} için hâlâ eksik olan giyilen eşyaları çiz.",
+		"itemsDetail": "{move} için çizimi henüz olmayan gardırop eşyalarını seçin.",
 		"itemsComplete": "Her eşya çizildi.",
 		"itemsUnavailable": "Burada eşya çizilemez.",
 		"frames": "Kareler",
@@ -3764,7 +4384,8 @@
 		"exportId": "Dışa aktarma kimliği",
 		"gone": "Bu hareket artık kayıtlı değil.",
 		"itemDrawn": "Çizildi",
-		"itemMissing": "Eksik"
+		"itemMissing": "Eksik",
+		"cantDrawOnMoves": "Henüz hareketlere çizilemiyor"
 	},
 	"tips": {
 		"customizeTitle": "Demoyu giydir",
@@ -3786,7 +4407,616 @@
 		"generateItemsBody": "Bu animasyonun **{menu} diğer seçenekler** menüsünü aç, **Görüntüle ve düzenle**’yi, ardından eşyalarını bu animasyonda çizmek için **Eşya üret**’i seç.",
 		"addMoveTitle": "Animasyon ekle",
 		"addMoveBody": "Karakterini Idle, Walk veya Attack gibi hareketlerle canlandır.",
+		"addDraftsTitle": "Birkaç tasarımı dene",
+		"addDraftsBody": "**Yeni tasarımlar** seçeneğini seç ve bir eşya tarif ederek varyasyonlar oluştur. Bunları dene, sonra favorini gardıroba ekle.",
 		"addStateTitle": "Durum ekle",
 		"addStateBody": "Animasyonlara başlangıç olacak **yeni bir duruş pozu** oluştur: örneğin saldırıya hazırlık, yürüyüşün ortası veya oturma duruşu."
+	},
+	"modelPicker": {
+		"itemStanding": {
+			"automatic": "Benim için seç",
+			"autoDetail": "Eşyaya ve istediğiniz görünüm sayısına uygun bir model seçer.",
+			"autoLimit": "Model her istekte değişebilir.",
+			"flash": "Tek yönlü ekipman",
+			"flashDetail": "Yandan kaydırmalı oyunlardakiler gibi tek yönlü karakterler için düşük maliyetle ekipman oluşturur.",
+			"flashLimit": "Küçük ayrıntıları atlayabilir veya ekleyebilir.",
+			"pro": "Her karakter için ekipman",
+			"proDetail": "Desteklenen her karakterle çalışır ve bir referans görselini izleyebilir.",
+			"proLimit": "Bir seferde bir görünüm oluşturur.",
+			"unavailable": "Pro Flash bu eşya için kullanılamıyor.",
+			"categoryLimit": "Pro Flash’ı karakterin giydiği eşyalar için kullanın.",
+			"sizeLimit": "Pro Flash bu kare boyutunda kullanılamıyor.",
+			"viewLimit": "Yalnızca tek yönde çizilmiş karakterler için.",
+			"choose": "Devam etmek için Gelişmiş bölümünden başka bir yapay zekâ modeli seçin."
+		},
+		"title": "Yapay zekâ modeli",
+		"itemMoveTitle": "Yapay zekâ modeli",
+		"itemMoveSettingsTitle": "Hareketlere eşya ekleme",
+		"itemMoveSearch": "silahlar teçhizat ekipman kıyafetler şapkalar uydurma yeniden çizme yeniden kullanma kılıçlar zırh botlar",
+		"automatic": "Otomatik",
+		"recommended": "Önerilen",
+		"lowestCost": "En ucuz",
+		"price": {
+			"pending": "Maliyet kontrol ediliyor…",
+			"unavailable": "Kullanılamıyor",
+			"unfit": "Henüz fiyat yok",
+			"connect": "Görmek için bağlanın",
+			"varies": "İşe göre değişir",
+			"none": "Uyarlanacak eşya yok"
+		},
+		"itemMoveNote": "Bir harekete eşya eklediğinde bu seçenek önceden seçilir. Ekleme sırasında değiştirebilirsin.",
+		"character": {
+			"v3": {
+				"label": "Tutarlı karakter görünümleri",
+				"detail": "Karakterin her açıdan aynı görünmesini sağlar.",
+				"con": "Yoğun gölgelendirme kullanır ve renkler kayabilir."
+			},
+			"pro": {
+				"label": "Belirli karakter tasarımları",
+				"detail": "Açıklamanıza en yakın şekilde uyar ve tasarımı yönlendirmek için bir görsel kullanabilir.",
+				"con": "Oranları biraz abartabilir."
+			},
+			"proFlash": {
+				"label": "Görselle yönlendirilen stil",
+				"detail": "Eklediğiniz görseli stil rehberi olarak kullanır.",
+				"con": "Chibi tarzına kayar ve istemediğiniz öğeler ekleyebilir."
+			},
+			"standard": {
+				"label": "İnce, basit karakterler",
+				"detail": "Daha düz gölgelendirmeyle dik duran karakterler oluşturur.",
+				"con": "Vücut şekillerini sınırlar ve istenen ayrıntıları atlayabilir."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Karmaşık hareketler",
+				"detail": "Etkileyici saldırıları, efektleri ve çok adımlı hareketleri canlandırır.",
+				"con": "Yürüyüşler ve diğer basit döngüler neredeyse hiç hareket etmeyebilir."
+			},
+			"skeletonV3": {
+				"label": "Pozla yönlendirilen hareket",
+				"detail": "Hazır veya içe aktarılmış pozlar dahil bir poz dizisini izler.",
+				"con": "Tutulan silahlar kayabilir ve şeklini kaybedebilir."
+			},
+			"v3": {
+				"label": "Kısa animasyonlar",
+				"detail": "Tarif ettiğiniz kısa bir hareketi animasyona dönüştürür.",
+				"con": "Nefes alma gibi ince hareketleri abartabilir ve istenmeyen izler ekleyebilir."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Tutarlı poz değişiklikleri",
+				"detail": "Pozu tüm görünümlerde aynı tutmaya yardımcı olur ve yönlendirme için bir görsel eklemenize olanak tanır.",
+				"con": "Oturma gibi karmaşık pozlar bulanık görünebilir."
+			},
+			"proFlash": {
+				"label": "Temiz poz düzenleme",
+				"detail": "Bir açıklama veya görselden net pozlar oluşturur.",
+				"con": "Tutulan ekipman yönler arasında farklılık gösterebilir."
+			},
+			"pixen": {
+				"label": "Kaba poz taslakları",
+				"detail": "Bir açıklamadan yeni bir poz dener.",
+				"con": "Karakterin görünümünü ve baktığı yönü değiştirebilir."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "En doğru görünüm değişikliği",
+				"detail": "Orijinal gölgelendirme stilini korur ve yönlendirme için bir görsel eklemenize olanak tanır.",
+				"con": "Orijinal tasarımın bazı kısımlarını atlayabilir."
+			},
+			"proFlash": {
+				"label": "Belirgin görünüm değişikliği",
+				"detail": "Tarif ettiğiniz görünüme canlı parlamalar ve süslemeler ekleyebilir.",
+				"con": "Yalnızca metin kullanır ve istemediğiniz ayrıntılar ekleyebilir."
+			},
+			"pixen": {
+				"label": "Kaba görünüm taslakları",
+				"detail": "Bir açıklamadan yeni bir görünüm dener.",
+				"con": "Gölgelendirmeyi düzleştirebilir ve ayrıntıları atlayabilir."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Bu harekette yeniden çiz",
+				"detail": "Ekipmanı bu hareketin pozlarına tam oturtur.",
+				"con": "Tasarım hareketler arasında biraz değişebilir."
+			},
+			"skeleton": {
+				"label": "Tasarımı yeniden kullan",
+				"detail": "Eşyanın tasarımını her harekette aynı tutar.",
+				"con": "Ekipman yerinden kayıp boşluk bırakabilir."
+			},
+			"sheet": {
+				"label": "Tüm yönleri tek seferde yeniden çiz",
+				"detail": "Giyilen ekipmanı tüm yönlere tek seferde uydurur. Kaydedilmeden önce kontrol edebilirsin.",
+				"con": "Yalnızca büyük karakterlerde giyilen ekipman. Gerisi bu harekette yeniden çizilir."
+			},
+			"masked": {
+				"detail": "Silahı, onu tutan elin çevresinde yeniden çizer.",
+				"con": "Silah hareketler arasında biraz değişebilir."
+			},
+			"fallsBack": "{items} için mümkün değil. Bunun yerine yeniden çizilir.",
+			"fallsBackReuse": "{items} için mümkün değil. Bunun yerine yeniden kullanılır.",
+			"leavesOut": "{items} hariç: burada mümkün değil."
+		},
+		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",
+		"removePicture": "Bu modeli kullanmak için görseli kaldırın."
+	},
+	"aiApps": {
+		"tip": "Karakterlerini giydirmek, önizlemek veya dışa aktarmak için bir yapay zekâ uygulaması bağla. Ardından ücretsiz bir ilk istek dene: **PixelDoll ile karakterimi arkadan göster.**",
+		"browserTip": "Bu sekmede karakterlerinle çalışmak için uyumlu bir tarayıcı asistanı kullan. Ardından ücretsiz bir ilk istek dene: **PixelDoll ile karakterimi arkadan göster.**",
+		"openSettings": "Yapay zekâ uygulamalarını aç",
+		"browserTools": "Bu tarayıcı sekmesinde yapay zekâyı kullan",
+		"browserConsent": "Bağlı asistanlar bu kitaplığı okuyabilir ve düzenleyebilir. Yalnızca bu sekmede tanıdığınız isteklerin harcamalarını onaylayın.",
+		"browserFailed": "Bu sekme yapay zekâ araçlarını kaydedemedi. Erişimi kapatıp yeniden açın.",
+		"browserSetup": "Tarayıcı sekmesinde yapay zekayı kullanmak için WebMCP for testing ayarını Default yerine Enabled yapın, tarayıcıyı yeniden başlatın.",
+		"browserFlag": "Chrome veya Brave: chrome://flags/#enable-webmcp-testing",
+		"browserExperimental": "Tarayıcı asistanları (deneysel)",
+		"title": "Yapay zekâ uygulamaları",
+		"desktop": "Claude Code ve Codex gibi yapay zekâ uygulamaları PixelDoll Desktop’a bağlanır. Yükleyin, ardından oradaki Yapay zekâ uygulamaları ayarlarından kurun.",
+		"library": "Desktop’ın kendi kitaplığı vardır. Karakterlerinizi kitaplık yedeğiyle taşıyın.",
+		"install": "PixelDoll Desktop’ı yükle",
+		"downloadWindows": "Windows için indirin",
+		"downloadMac": "Mac için indirin",
+		"downloadLinux": "Linux için indirin (.deb)",
+		"open": "PixelDoll Desktop’ı açın",
+		"checking": "Masaüstü indirmeleri denetleniyor…",
+		"failed": "PixelDoll masaüstü indirmelerini yükleyemedi.",
+		"otherDownloads": "Diğer indirmeler",
+		"installHelp": "Kurulum yardımı",
+		"desktopOnly": "PixelDoll Desktop Windows, Mac ve Linux bilgisayarlarda çalışır.",
+		"version": "Sürüm {version}",
+		"tab": {
+			"one": "Bu sekme, bu tarayıcıdaki yapay zekâya {count} PixelDoll aracı sunuyor. Çalışırken açık tutun.",
+			"other": "Bu sekme, bu tarayıcıdaki yapay zekâya {count} PixelDoll aracı sunuyor. Çalışırken açık tutun."
+		},
+		"firstPrompt": "Yapay zekâ uygulamanızda deneyin",
+		"prompt": "PixelDoll ile karakterimi arkadan göster.",
+		"help": "Bağlı yapay zekâ uygulamaları kitaplığınızı okuyup düzenleyebilir ve önizlemeleri yapay zekâ sağlayıcılarına gönderebilir. PixelLab üretimleri kredilerinizi kullanır ve PixelDoll’da onayınızı bekler."
+	},
+	"desktop": {
+		"downloadSaved": "İndirilen dosya {name} adıyla kaydedildi.",
+		"downloadDone": "İndirilen dosya kaydedildi.",
+		"downloadFile": "dosya",
+		"studioVersion": "Stüdyo {version}",
+		"desktopVersion": "Masaüstü {version}",
+		"desktopCheckForUpdates": "Masaüstü uygulaması güncellemelerini kontrol et",
+		"desktopCheckingForUpdates": "Masaüstü uygulaması güncellemeleri kontrol ediliyor…",
+		"desktopUpdateAvailable": "Masaüstü güncellemesi var: {version}",
+		"desktopUpdateUnavailable": "Bu platform için doğrulanmış bir masaüstü sürümü yok.",
+		"desktopUpdateDownload": "Masaüstü sürümünü aç",
+		"desktopRestartToUpdate": "Güncellemek için yeniden başlat",
+		"desktopRestarting": "Yeniden başlatılıyor…",
+		"desktopRestartFailed": "PixelDoll masaüstü güncellemesini başlatamadı. Tekrar deneyin.",
+		"desktopUpdateCompanionRunning": "Bağlı yapay zekâ uygulamalarını kapatıp tekrar deneyin.",
+		"allowAiAccess": "Yapay zekâ uygulamalarının PixelDoll’a erişmesine izin ver",
+		"aiAccessHelp": "Hesabınızla çalışan programlar PixelDoll kitaplığınızı okuyabilir ve düzenleyebilir. Bir uygulama eklemek yapay zekâ erişimini de açar.",
+		"aiAccessDetails": "Yapay zekâ sağlayıcıları araç sonuçlarını alabilir. PixelLab harcamaları onayınızı gerektirir. Erişimi kapatmak etkin oturumları sonlandırır ve bütçeleri iptal eder. PixelLab’a gönderilmiş istekler yine de üretim hakkı harcayabilir.",
+		"accessChangeFailed": "PixelDoll yapay zekâ erişimini değiştiremedi. Tekrar deneyin.",
+		"whatAccessAllows": "Bu erişimin sağladığı izinler",
+		"appsOnDevice": "Bu cihazdaki uygulamalar",
+		"otherAiApps": "Diğer uygulamalar",
+		"noDetectedApps": "Desteklenen uygulama bulunamadı. Elle kurulum için “Diğer uygulamalar”ı açın.",
+		"appAdded": "Eklendi",
+		"aiAccessOff": "Yapay zekâ erişimi kapalı",
+		"aiAccessUpdateRequired": "Yapay zekâ uygulamalarını kullanmak için masaüstü uygulamasını güncelleyin.",
+		"aiAccessWorkPending": "Bağlı yapay zekâ uygulamalarının değişiklikleri tamamlamasını bekleyin ve tekrar güncellemeyi deneyin.",
+		"aiAppsUnavailable": "Yapay zekâ uygulamaları şu anda bağlanamıyor. Tekrar denemek için PixelDoll’u yeniden başlatın.",
+		"agentFolderTitle": "İzin verilen klasör",
+		"agentExportTitle": "Dışa aktarma klasörü",
+		"agentExportHelp": "Yapay zekâ uygulamaları her seferinde onay istemeden bu klasöre yeni ZIP dosyaları kaydedebilir. Mevcut dosyalar korunur.",
+		"agentBackupTitle": "Yedekleme klasörü",
+		"agentBackupHelp": "Bağlı yapay zekâ uygulamaları, arşivlenmiş veriler de dahil olmak üzere özel kitaplığınızın tamamını her seferinde sormadan bu klasöre ZIP olarak kaydedebilir.",
+		"agentBackupExpired": "Bu klasör kullanılamıyor. Yedekleme klasörünü yeniden seçin.",
+		"agentExportExpired": "Bu klasör kullanılamıyor. Dışa aktarma klasörünü yeniden seçin.",
+		"agentExportFileSystem": "PixelDoll bu klasörde güvenli bir şekilde yeni ZIP dosyaları oluşturamadı. Başka bir klasör seçin.",
+		"agentFolderHelp": "Yapay zekâ uygulamaları, seçtiğiniz klasörden ZIP dosyalarını doğrudan içe aktarabilir. Paylaşmak istediğiniz dosyalar için bir klasör seçin.",
+		"agentFolderChoose": "Klasör seç",
+		"agentFolderRevoke": "Erişimi kaldır",
+		"agentFolderExpired": "Erişimi yeniden sağlamak için bu klasörü yeniden bağlayın.",
+		"agentNativeFolderExpired": "Bu klasör kullanılamıyor. Erişimi yeniden sağlamak için klasörü tekrar seçin.",
+		"agentFolderFailed": "Klasör erişimi değiştirilemedi. Tekrar deneyin.",
+		"addApp": "Ekle",
+		"removeApp": "Kurulumu kaldır",
+		"addNamedApp": "{app} uygulamasını ekle",
+		"removeNamedApp": "{app} kurulumunu kaldır",
+		"setUpApp": "Yapılandır",
+		"setUpNamedApp": "{app} uygulamasını yapılandır",
+		"setupVariant": "Kurulum biçimi",
+		"setupInFile": "PixelDoll kaydını kullanılan {file} dosyasına ekleyin. Mevcut ayarlarınızı koruyun.",
+		"setupInSettings": "{app} uygulamasında MCP ayarlarını açın ve PixelDoll kaydını ekleyin.",
+		"loadingSetup": "Kurulum ayarları yükleniyor…",
+		"addedAppHelp": "{app} uygulamasını yeniden başlatın, ardından araçları arasında PixelDoll’u arayın.",
+		"removedAppHelp": "PixelDoll kaydı {app} uygulamasından kaldırıldı. İşlemi tamamlamak için {app} uygulamasını yeniden başlatın. Tüm erişimi hemen durdurmak için yapay zekâ erişimini kapatın.",
+		"addAppFailed": "PixelDoll, {app} için kendi kaydını ekleyemedi.",
+		"title": "Yapay zekâ uygulamalarını bağla",
+		"clientReported": "İstekte bulunan uygulamanın bildirdiği ad",
+		"accessUnknown": "Yerel yapay zekâ erişiminin durumu alınamadı. Tekrar kontrol edin.",
+		"registeredInPreviousProfile": "Önceki bir profilde eklendi",
+		"scanning": "Yapay zekâ uygulamaları kontrol ediliyor…",
+		"scanFailed": "PixelDoll, yapay zekâ uygulamalarını kontrol edemedi. Tekrar deneyin.",
+		"conflictHelp": "Bu uygulamanın ayarlarındaki mevcut PixelDoll kaydını inceleyip tekrar kontrol edin.",
+		"errorHelp": "Bu uygulamanın yapılandırmasını ve izinlerini kontrol edip tekrar deneyin.",
+		"copySetup": "Kurulumu kopyala",
+		"copied": "Kurulum kopyalandı. Metni {app} uygulamasının yapılandırmasına yapıştırın.",
+		"setupFailed": "PixelDoll, {app} için kurulumu yükleyemedi. Tekrar deneyin.",
+		"copyFailed": "Pano kullanılamıyor. Aşağıdaki metni kopyalayıp {app} yapılandırmasına yapıştırın.",
+		"setupText": "{app} için kurulum metni",
+		"approveTitle": "Bu oturum için PixelLab bütçesi onaylansın mı?",
+		"approveRequestTitle": "Bu PixelLab isteği onaylansın mı?",
+		"controlTitle": "Önceki işi bir yapay zekâ uygulaması yönetsin mi?",
+		"controlWork": "Tamamlanmamış iş: “{name}”",
+		"controlReview": "İnceleme bekliyor: “{name}”",
+		"controlScope": "Yeniden bağlanan uygulama ({app}) yalnızca bu işi incelemek, tutmak, kapatmak veya durdurmak istiyor. Önceden oluşturulmuş kareleri tutmak ücretsizdir. Bütçe verilmez: Yeni PixelLab harcamaları yine onayınızı gerektirir.",
+		"controlAllow": "İzin ver",
+		"irreversibleTitle": "Geri alınamayan bir değişikliğe izin verilsin mi?",
+		"irreversibleScope": "İsteyen uygulama ({app}) bunu şimdi yapmak istiyor. Bu işlem geri alınamaz. PixelLab üretimi harcanmaz.",
+		"recoverableTitle": "Bu değişikliğe izin verilsin mi?",
+		"recoverableScope": "İsteyen uygulama ({app}) bunu şimdi yapmak istiyor. Bu işlem geri alınabilir. PixelLab üretimi harcanmaz.",
+		"trashPurpose": {
+			"synced": "Seçilenleri ({names}) çöp kutusuna taşı. Bir ekip kitaplığı bağlı olduğundan bu, kitaplığı kullanan herkes için de kaldırılır.",
+			"deleteForever": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}”",
+			"deleteForeverCharacter": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}” karakteri ve çöp kutusundaki diğer her şeyi"
+		},
+		"accountPurpose": {
+			"forget": "Bu cihazdaki PixelLab anahtarını unut. Bu sitede açık olan diğer PixelDoll sekmeleri ve PixelLab uygulamaları da bağlantıyı keser. Belirtilen neden: {reason}",
+			"forgetTab": "Bu sekmede PixelLab bağlantısını kes. Bu cihazda hatırlanan anahtar kayıtlı kalır. Belirtilen neden: {reason}"
+		},
+		"syncPurpose": {
+			"keepThis": "“{what}” için bu cihazın sürümünü koru. Cloud Sync diğer cihazlarındaki diğer sürümü değiştirir.",
+			"keepOther": "“{what}” için diğer cihazın sürümünü koru. Bu cihazın sürümü değiştirilir.",
+			"keepDeletion": "“{what}” silinmesini koru. Tüm cihazlarından kaldırılır.",
+			"keepBoth": "“{what}” için iki sürümü de koru, diğerini kopya olarak. Cloud Sync bunu diğer cihazlarına gönderir.",
+			"restore": "Ekip kitaplığını kullanan herkes için “{character}” karakterini {date} tarihli sürümüne geri yükle. Geçerli sürüm geçmişte kalır.",
+			"connect": "Cloud Sync’i {provider} ile bağla. Tarayıcın oturum açma sayfasını açar.",
+			"connectReload": "Cloud Sync’i {provider} ile bağla. Bu sekme oturum açma sayfasına gider ve döndüğünde yeniden yüklenir.",
+			"disconnect": "{destination} için bu cihazda Cloud Sync durdurulsun. Bulut kopyası ve diğer cihazların olduğu gibi kalır; yeniden bağlanmak için oturum açman gerekir.",
+			"rebuild": "{destination} içindeki eksik bulut kopyası bu cihazdaki karakterlerden yeniden oluşturulsun. Bazı eski sürümler kullanılamayabilir.",
+			"deleteCloud": "{destination} içindeki bulut kopyasının tamamı, eski sürümleri ve silinen karakterleriyle birlikte silinsin ve bağlantı kesilsin. Bu cihazdaki çalışman kalır.",
+			"joinLibrary": "Bu cihaz {destination} içindeki ekip kitaplığına bağlansın. Kitaplığın karakterleri bu cihazla eşitlenir.",
+			"createLibrary": "{destination} içinde bir ekip kitaplığı oluşturulsun ve bu cihazdaki karakterler oraya yüklensin.",
+			"githubCommit": "“{character}” için {format} dışa aktarımı {repository} deposunda {branch} dalına, {folder} klasörüne commit edilsin.",
+			"githubPullRequest": "“{character}” için {format} dışa aktarımı {folder} klasöründe olacak şekilde {repository} deposunun {branch} dalına pull request açılsın.",
+			"githubCommitReplacing": "“{character}” için {format} dışa aktarımı {repository} deposunda {branch} dalına, {folder} klasörüne commit edilsin. PixelDoll’un yazmadığı ve değiştirilecek dosyalar: {count}.",
+			"githubPullRequestReplacing": "“{character}” için {format} dışa aktarımı {folder} klasöründe olacak şekilde {repository} deposunun {branch} dalına pull request açılsın. PixelDoll’un yazmadığı ve değiştirilecek dosyalar: {count}."
+		},
+		"folderPurpose": {
+			"unlink": "{folder} proje klasörüne yayınlamayı durdur. Oradaki dosyalar kalır; yeniden bağlamak için klasörü seçmen gerekir.",
+			"replace": "{folder} proje klasöründe değişmiş {count} dosyayı değiştir. Şu anki içerikleri kaybolur."
+		},
+		"cancelWork": "Etkinlik’te “{work}” işini iptal et. Zaten gönderilen istekler yine de ücretlendirilebilir.",
+		"requestFrom": "İstekte bulunan uygulama {app}",
+		"genericRequester": "bir yapay zekâ uygulaması",
+		"artifactSaveTitle": "Bu dosya kaydedilsin mi?",
+		"artifactChooseLocation": "Kaydetme konumunu seç",
+		"artifactRecovery": "Bu ZIP yalnızca kurtarılan görselleri içerir.",
+		"purposeProvided": "İstekte bulunanın belirttiği amaç",
+		"clearActivityPurpose": "Bu cihazdaki Etkinlik’ten tamamlanan işleri görselleriyle birlikte temizle. Maliyet kayıtları silinir; süren işler ve taslakların hâlâ kullandığı işler kalır.",
+		"generationPurpose": {
+			"chained": "{work}, şunlar dahil: {parts}",
+			"rigFirst": "önce rig kurulumu",
+			"movesAfterKeep": "kaydedildikten sonra {moves} için uyarlama",
+			"itemsAfterKeep": "kaydedildikten sonra {items} uyarlaması",
+			"jointsAfterKeep": "kaydedildikten sonra eklem uyarlaması",
+			"equipmentMoves": "{character} için {items} öğelerini {moves} hareketlerine uyarla",
+			"withEstimate": "{work} · {cost} {usd}",
+			"setup": "“{character}” için iskeleti kur",
+			"character": "“{character}” karakterini oluştur",
+			"item": "“{character}” için {slot} yuvasına “{item}” eşyasını oluştur",
+			"addMove": "“{character}” karakterine “{move}” animasyonunu ekle",
+			"redrawMove": "“{character}” karakterinin “{move}” animasyonunu yeniden çiz",
+			"equipment": "“{item}” eşyasını ({slot}) “{character}” karakterinin “{move}” animasyonuna uyarla",
+			"equipmentItems": "{items} eşyalarını “{character}” karakterinin “{move}” animasyonuna uyarla",
+			"repairEquipment": "“{character}” karakterinin “{move}” animasyonunda “{item}” eşyasını ({slot}) onar",
+			"redrawEquipment": "“{character}” karakterinin “{move}” animasyonunda “{item}” eşyasını ({slot}) yeniden çiz",
+			"variation": "“{character}” karakterinin {slot} yuvasında “{item}” çeşitlerini önizle",
+			"finishVariation": "“{character}” karakterinin {slot} yuvasında denenen “{candidate}” görünümünü tamamla",
+			"state": "“{character}” için “{state}” durumunu oluştur",
+			"stateFit": "“{character}” için “{state}” durumunun eklemlerini ölç",
+			"stow": "“{character}” için “{item}” öğesinin sırttaki görünümünü çiz",
+			"appearance": "“{character}” için “{name}” öğesinin düzenlenmiş kopyasını oluştur",
+			"enhance": "PixelLab ile bir istemi geliştirin",
+			"paidOption": "“{name}” için {option}"
+		},
+		"approve": "{gens} onayla",
+		"generations": {
+			"one": "{n} üretim",
+			"other": "{n} üretim"
+		},
+		"usdEstimate": "Aylık plana göre yaklaşık {usd}",
+		"budgetScope": "{app} için ayrılan bu bütçe, aynı oturumda en fazla 15 dakika boyunca birden fazla ücretli istek için kullanılabilir.",
+		"budgetCarried": "{app} için mevcut bütçeden kalan {gens} üretimi içerir; bu bütçe mevcut olanın yerini alır.",
+		"pixelLabSpending": "PixelLab harcamaları",
+		"autoApproveFuture": "Gelecekteki istekleri otomatik onayla",
+		"autoApproveScope": "Günlük sınıra kadar bağlı tüm yapay zekâ uygulamaları",
+		"dailyLimit": "Günlük sınır",
+		"dailyLimitHint": "0 = sınır yok",
+		"noDailyLimit": "Günlük sınır yok",
+		"invalidDailyLimit": "Sıfır veya en fazla iki ondalık basamaklı pozitif bir sayı girin.",
+		"gensUnit": "üretim",
+		"approvedForAiToday": "Bugün yapay zekâ uygulamaları için onaylanan: {gens} üretim",
+		"autoApprovalBlocked": "Bu istek manuel onay gerektiriyor.",
+		"autoApprovedToday": "Bugün otomatik onaylanan",
+		"spendingLoading": "Harcama ayarları kontrol ediliyor…",
+		"spendingLoadFailed": "PixelDoll harcama ayarlarını yükleyemedi.",
+		"spendingSaveFailed": "PixelDoll harcama ayarlarını kaydedemedi. Tekrar deneyin.",
+		"retrySpending": "Tekrar dene",
+		"autoApprovalSaveFailed": "Yalnızca bu istek onaylandı. Otomatik onay kaydedilemedi.",
+		"spendingActivity": "Yapay zekâ harcama onayları",
+		"spendingActivityUnavailable": "Harcama etkinliği kullanılamıyor.",
+		"spendingActivityManual": "{app}: en fazla {maximum} üretim onaylandı",
+		"spendingActivityHost": "{app}: yapay zekâ uygulamasında en fazla {maximum} üretim onaylandı",
+		"aiAppQuestions": "Yapay zekâ uygulamalarından gelen sorular",
+		"aiAppQuestionsHelp": "Bunu destekleyen bir yapay zekâ uygulaması onayını kendi penceresinde ister, böylece PixelDoll'u açman gerekmez. Her soru burada da bekler ve orada onaylanan harcamalar aşağıdaki günlük sınıra dahil edilir.",
+		"answerInAiApp": "Yapay zekâ uygulamasında yanıtla",
+		"askInPixelDoll": "Bunun yerine PixelDoll'da sor",
+		"noQuestionApps": "Yapay zekâ uygulamaları sana bir şey sorduktan sonra burada görünür.",
+		"hostDailyLimit": "Yapay zekâ uygulamalarında onaylanan harcamalar için günlük sınır",
+		"hostDailyLimitHint": "Daha büyük istekler burada, PixelDoll'da sorulur",
+		"hostDailyLimitOff": "0 = harcamaları yalnızca PixelDoll'da onayla",
+		"hostApprovedToday": "Bugün yapay zekâ uygulamalarında onaylanan: {gens} üretim",
+		"answersLoadFailed": "PixelDoll yapay zekâ uygulamalarından gelen sorular için ayarları yükleyemedi.",
+		"answersSaveFailed": "PixelDoll bu değişikliği kaydedemedi. Tekrar deneyin.",
+		"notifyQuestions": "Bir yapay zekâ uygulaması PixelDoll'un sorularını gösteremediğinde, Onayla ve Reddet düğmeleri olan bir sistem bildirimiyle de sor",
+		"confirmInChat": "Sohbette istekleri onaylayabilsin: {app}",
+		"toolProfile": "{app} için araçlar",
+		"toolProfileAuto": "Otomatik",
+		"toolProfileAutoFull": "Otomatik (tüm araçlar)",
+		"toolProfileAutoCompact": "Otomatik (daha az araç)",
+		"toolProfileFull": "Tüm araçlar",
+		"toolProfileCompact": "Daha az araç",
+		"toolProfileHint": "Daha az araç, ana araçları listeler ve diğerlerine adlarıyla ulaşır; çok araçla yavaşlayan veya duran yapay zekâ uygulamaları içindir. Otomatik, uygulamanın kurulumunu izler: PixelDoll, OpenCode ve VS Code'u daha az araçla kurar. Değişiklik, yapay zekâ uygulaması araçları bir sonraki yüklediğinde geçerli olur.",
+		"chatDisclosure": "Sohbette onayladığınızda PixelDoll yanıtınızı yapay zekânın kendi kararından ayırt edemez. Yapay zekânın okuduğu bir web sayfası, dosya veya görsel, siz olmadan onay vermesine yol açabilir. Aşağıdaki sınırlar geçerlidir. Kalıcı silme, hesap bağlama ve bu ayarları değiştirme her zaman PixelDoll'da sizi gerektirir.",
+		"chatLimits": "Sohbette onaylama",
+		"chatRequestLimit": "Bir isteğin sohbette onaylayabileceği en fazla miktar",
+		"chatRequestLimitHint": "En fazla 50 üretim. Daha büyük istekler burada, PixelDoll'da sorulur",
+		"chatDailyLimit": "Sohbette onaylanan harcama için günlük sınır",
+		"chatLimitOff": "0 = sohbette harcama onaylanmaz",
+		"chatIrreversible": "Geri alınamayan işlemler",
+		"chatIrreversibleRecoverable": "Yalnızca geri dönüşü olanlar, örneğin Çöp Kutusu'na taşıma",
+		"chatIrreversibleNever": "Sohbette asla",
+		"chatApprovedToday": "Bugün sohbette onaylanan: {gens} üretim",
+		"spendingActivityChat": "{app}: sohbette en fazla {maximum} üretim onaylandı (yanıt: “{reply}”)",
+		"chatApprovedTitle": "Sohbette onaylandı: {app}",
+		"chatApprovedGenerations": "Sohbette en fazla {gens} onaylandı ({app}). PixelDoll yanıtı sizin verdiğinizi doğrulayamaz.",
+		"notificationApprove": "Onayla",
+		"notificationDeny": "Reddet",
+		"hostFolderAllow": "Seçtiğim klasöre erişime izin ver",
+		"hostFolderHow": "Nasıl seçmek istersin?",
+		"hostFolderDialog": "Bu bilgisayarda bir klasör penceresi aç",
+		"hostFolderPath": "Aşağıya yazdığım yolu kullan",
+		"hostFolderPathField": "Tam klasör yolu (yalnızca yol yazarken)",
+		"assistantDecline": "Reddet",
+		"spendingActivityAuto": "{app}: en fazla {maximum} üretim otomatik onaylandı",
+		"spendingActivityEnabled": "Otomatik onay açık: {limit}",
+		"spendingActivityDisabled": "Otomatik onay kapalı",
+		"spendingActivityLimit": "Günde {limit} üretim",
+		"spendingActivityUnlimited": "Günlük sınır yok",
+		"removalFailed": "PixelDoll, {app} için eklediği kaydı kaldıramadı.",
+		"invalidConfigHelp": "Yapılandırma dosyası okunamıyor. Uygulamada dosya biçimini düzeltip tekrar kontrol edin.",
+		"changedEntryHelp": "PixelDoll kaydı değişti. Uygulamanın yapılandırmasında kaydı inceleyip tekrar kontrol edin.",
+		"codexLabel": "Codex (CLI, masaüstü, IDE)",
+		"t3ClaudeLabel": "T3 Code (Claude sağlayıcısı)",
+		"t3CodexLabel": "T3 Code (Codex sağlayıcısı)",
+		"vsCodeCopilotLabel": "VS Code (Copilot ortamı)",
+		"vsCodeLocalLabel": "VS Code (yerel ortam)",
+		"signInTitle": "Bir yapay zekâ uygulaması oturum açmayı başlatsın mı?",
+		"signInScope": "{app} oturum açma sayfasını açmak istiyor. Hesabı orada sen seçersin ve {app} şifreni ya da oturumunu asla görmez.",
+		"signInAllow": "Devam et",
+		"keyPage": {
+			"message": "{app}, PixelLab hesabınızı bağlamanızı istiyor. Anahtarınızı bu bilgisayarda açılan PixelDoll sayfasına yapıştırın. {app} anahtarı görmez.",
+			"messageReplace": "{app}, PixelLab anahtarınızı değiştirmenizi istiyor. Yeni anahtarı bu bilgisayarda açılan PixelDoll sayfasına yapıştırın. {app} anahtarı görmez.",
+			"connected": "PixelLab bağlandı. Bu sekmeyi kapatıp {app} uygulamasına dönebilirsiniz.",
+			"busy": "PixelDoll’da ücretli bir iş başladığı için anahtar değiştirilmedi. İş bittiğinde tekrar deneyin.",
+			"locked": "Çok fazla deneme. {app} uygulamasından yeniden başlamasını isteyin.",
+			"undelivered": "PixelDoll anahtarı almadı. PixelDoll’un çalıştığından emin olun ve tekrar deneyin.",
+			"ended": "Bu istek sona erdi. {app} uygulamasından yeniden başlamasını isteyin."
+		}
+	},
+	"github": {
+		"walkChanged": "Seçilen yürüme animasyonu artık kullanılamıyor. Güncellenen dışa aktarımı inceleyin.",
+		"intro": "Dışa aktarımları depolarınıza commit olarak gönderin veya ekip kitaplığını ekip arkadaşlarınızla paylaşın.",
+		"signedIn": "Oturum açan hesap: {login}",
+		"exportReady": "Dışa aktarma artık karakterleri depolarınıza commit olarak gönderebilir.",
+		"openCharacter": "Dışa aktarmak için bir karakter açın.",
+		"openExport": "Dışa aktarmayı açın",
+		"setUpLibrary": "Ekip kitaplığını kurun",
+		"setUpHint": "Ekip kitaplığı, karakterleri özel bir depoya erişimi olan herkesle eşitler. Bağlıyken değişiklikler otomatik olarak yüklenir ve indirilir.",
+		"privateRepository": "Özel depo",
+		"folderHint": "Kitaplık bu klasörde kalır. Daha sonra başka bir klasör kullanmak için bağlantıyı kesip yeniden kurun.",
+		"invalidFolder": "Harf, rakam, nokta, kısa çizgi ve alt çizgi kullanın; klasörleri eğik çizgiyle ayırın.",
+		"joinLibrary": "Ekip kitaplığına katılın",
+		"createLibrary": "Ekip kitaplığını oluşturun",
+		"joinHint": {
+			"one": "Bu klasörde bir ekip kitaplığı var. Bu cihazdaki {count} karakter onunla eşitlenecek.",
+			"other": "Bu klasörde bir ekip kitaplığı var. Bu cihazdaki {count} karakter onunla eşitlenecek."
+		},
+		"createHint": {
+			"one": "Bu klasörde henüz ekip kitaplığı yok. Oluşturmak bu cihazdan {count} karakter yükler.",
+			"other": "Bu klasörde henüz ekip kitaplığı yok. Oluşturmak bu cihazdan {count} karakter yükler."
+		},
+		"noLibrary": "Bu klasörde ekip kitaplığı yok ve bu depoyu yalnızca okuyabilirsiniz. Yazma erişimi olan bir ekip arkadaşınızdan kurmasını isteyin.",
+		"folderOccupied": "Bu klasörde zaten başka dosyalar var. Yeni veya boş bir klasör seçin.",
+		"folderNested": "Bu klasör başka bir ekip kitaplığının içinde. Farklı bir klasör seçin.",
+		"folderChanged": "Klasör değişti. Yeniden gözden geçirin.",
+		"outsideLibrary": "Bu klasör bir ekip kitaplığıyla çakışıyor. Farklı bir klasör seçin.",
+		"signInExportHint": "Bu dışa aktarımı commit olarak göndermek için GitHub’da oturum açın. Ardından buraya dönersiniz ve siz onaylayana kadar hiçbir şey gönderilmez.",
+		"rebuildHint": "Bu cihazdaki karakterleri {repository} deposuna yükleyin. Bu işlem paylaşılan kütüphaneyi günceller. Bazı eski sürümlere erişilemeyebilir.",
+		"disconnectLibraryHint": "Ekip kitaplığına katılmadan önce mevcut kitaplığın bağlantısını kesin.",
+		"signOut": "GitHub oturumunu kapat",
+		"repositoryPermission": "PixelDoll bu depodaki dosyaları okuyabilir ve değiştirebilir.",
+		"missing": "Ekip kitaplığı bu depoda bulunamadı.",
+		"disconnectHint": "Bu cihazda eşitleme durur. GitHub dışa aktarma için bağlı kalır.",
+		"teamLibrary": "GitHub ekip kitaplığı",
+		"teamDescription": "Kitaplığı özel bir GitHub deposunda ekibinizle paylaşın.",
+		"noPrivateRepositories": "Erişilebilir özel depo bulunamadı.",
+		"readOnly": "GitHub’da salt okunur",
+		"readOnlyHint": "Bu cihaz ekip kitaplığını indirir. Yerel düzenlemeler burada kalır.",
+		"readOnlyConflicts": "Bu cihazda çakışan sürümler var ve değişiklikler yayımlanamıyor.",
+		"readOnlySynced": "Ekip kitaplığı kontrol edildi",
+		"readOnlyOffline": "Çevrimdışı. Yeniden bağlandığınızda ekip kitaplığı güncellenecek.",
+		"readOnlyFailed": "Ekip kitaplığı indirilemedi.",
+		"commit": "GitHub’a commit gönder",
+		"defaultMessage": "{character}, {format} için dışa aktar",
+		"commitMessage": "Commit mesajı",
+		"commitTo": "{branch} dalına commit gönder",
+		"pullRequestInto": "{branch} dalına pull request aç",
+		"added": {
+			"one": "{count} dosya eklendi",
+			"other": "{count} dosya eklendi"
+		},
+		"replaced": {
+			"one": "{count} dosya değiştirildi",
+			"other": "{count} dosya değiştirildi"
+		},
+		"removed": {
+			"one": "{count} dosya kaldırıldı",
+			"other": "{count} dosya kaldırıldı"
+		},
+		"unchangedFiles": {
+			"one": "{count} değişmedi",
+			"other": "{count} değişmedi"
+		},
+		"removedFiles": {
+			"one": "Kaldırılacak {count} dosyayı göster",
+			"other": "Kaldırılacak {count} dosyayı göster"
+		},
+		"keptFiles": {
+			"one": "Olduğu gibi kalan {count} dosyayı göster",
+			"other": "Olduğu gibi kalan {count} dosyayı göster"
+		},
+		"replaceTheirs": {
+			"one": "PixelDoll’un buraya yazmadığı veya sonradan değişen {count} dosyayı değiştir",
+			"other": "PixelDoll’un buraya yazmadığı veya sonradan değişen {count} dosyayı değiştir"
+		},
+		"otherExport": "Bu klasörde başka bir karakterin dışa aktarması var. Bu karakterin önceki bir dışa aktarması değilse farklı bir klasör seçin.",
+		"useFolder": "Şu klasörü kullan: {folder}",
+		"blocked": "Bu klasördeki bir şey bu dosyaların önünde duruyor; örneğin bir klasör, bir bağlantı veya yalnızca büyük/küçük harfle farklılaşan bir ad. Farklı bir klasör seçin.",
+		"phaseReviewing": "{branch} okunuyor…",
+		"phaseChecking": "{branch} denetleniyor…",
+		"phaseUploading": "Dosyalar yükleniyor: {done} / {total}",
+		"phaseCommitting": "{branch} dalına commit gönderiliyor…",
+		"phasePullRequest": "{branch} dalına pull request açılıyor…",
+		"branchMoved": "{branch}, incelemenizden sonra değişti. Şu anki değişiklikler bunlar. Devam etmek için tekrar onaylayın.",
+		"reviewBranchLeft": "GitHub’da kullanılmayan bir inceleme dalı kaldı:",
+		"uncertain": "GitHub bu dışa aktarmanın kaydedilip kaydedilmediğini onaylamadı. Tekrar denemeden önce yeniden denetleyin.",
+		"checkAgain": "Yeniden denetle",
+		"checkOnGitHub": "GitHub’da denetle",
+		"committed": "{branch} dalına commit gönderildi.",
+		"pullRequestOpened": "{branch} dalına pull request açıldı.",
+		"upToDate": "{folder} zaten bu dışa aktarmayla aynı. Commit gönderilmedi.",
+		"viewFolder": "Klasörü görüntüle",
+		"exportFolderHint": "Tek bir commit bu dışa aktarmanın dosyalarını ekler ve günceller. Klasördeki diğer dosyalarınız olduğu gibi kalır.",
+		"viewPullRequest": "Pull request’i görüntüle",
+		"viewCommit": "Commit’i görüntüle",
+		"reviewDestination": "Hedefi incele",
+		"destination": "Hedef",
+		"publicRepository": "Bu depo herkese açık. Dışa aktarılan dosyaları herkes görebilir.",
+		"internalRepository": "Bu GitHub kuruluşunun tüm kurumsal üyeleri dışa aktarılan dosyaları görebilir.",
+		"protected": "Bu dal inceleme gerektiriyor. PixelDoll bir pull request açacak.",
+		"changed": "Hedef değişti. Yayımlamadan önce tekrar inceleyin.",
+		"repository": "Depo",
+		"chooseRepository": "Depo seçin",
+		"branch": "Dal",
+		"folder": "Klasör",
+		"noRepositories": "Yazılabilir depo bulunamadı.",
+		"install": "PixelDoll GitHub uygulamasını yükle",
+		"refresh": "Depoları yenile",
+		"connect": "GitHub’a bağlan",
+		"working": "GitHub’da işleniyor…"
+	},
+	"cloudSync": {
+		"reminder": {
+			"body": "Çevrimiçi yedek alın ve karakterlerinizi diğer cihazlarınızda kullanın.",
+			"action": "Bulut Eşitleme",
+			"later": "Daha sonra hatırlat",
+			"stop": "Bir daha hatırlatma",
+			"enable": "Bulut Eşitleme hatırlatıcılarını yeniden göster"
+		},
+		"downloaded": "Bu eşitlemede indirilen eşyalar: {count}",
+		"uploaded": "Bu eşitlemede yüklenen dosyalar: {count}",
+		"restoredLocalDeletion": "{name} buluttan geri yüklendi. Bu karakter yalnızca bu cihazdan silinmişti.",
+		"rebuildHint": "Bu cihazdaki karakterleri yükleyin. Bazı önceki sürümler kullanılamayabilir.",
+		"title": "Bulut Eşitleme",
+		"intro": "Karakterlerinizi yedekleyin ve tüm cihazlarınızda eşitleyin. Yedekler kendi bulut hesabınızda saklanır.",
+		"connectGoogle": "Google Drive bağla",
+		"connectDropbox": "Dropbox bağla",
+		"notConfigured": "PixelDoll’un bu sürümünde bulut girişi henüz ayarlanmadı.",
+		"canceled": "Giriş iptal edildi",
+		"noDriveAccess": "PixelDoll, dosyalarını Google Drive’ınızda tutmak için izin istiyor. Yeniden bağlanın ve bu izni işaretli bırakın.",
+		"dropboxSignInFailed": "Dropbox oturumu açılamadı. Daha sonra tekrar dene.",
+		"signInContextMissing": "Oturum açma burada tamamlanamadı. Bağlanmak istediğin tarayıcı sekmesinde veya ana ekran uygulamasında yeniden başlat.",
+		"locksRequired": "Cloud Sync, Web Locks destekleyen bir tarayıcı gerektirir. Çalışmanız bu cihazda kalır.",
+		"attention": "Bulut Eşitleme ilginizi bekliyor",
+		"status": {
+			"local": "Bu cihaza kaydedildi",
+			"syncing": "Buluta kaydediliyor…",
+			"synced": "Buluta kaydedildi",
+			"syncedJustNow": "Az önce buluta kaydedildi",
+			"syncedAgo": "Buluta kaydedildi ({time})",
+			"offline": "Çevrimdışı, tekrar çevrimiçi olunca kaydedilecek",
+			"reconnect": "Kaydetmeye devam etmek için yeniden bağlanın",
+			"conflict": "İlginizi bekliyor",
+			"cloudFull": "Bulut depolama dolu",
+			"failed": "Buluta kaydedilemedi",
+			"update": "Bu cihazda PixelDoll’u güncelleyin",
+			"missing": "PixelDoll klasörü bulutunuzda artık yok"
+		},
+		"retry": "Yeniden dene",
+		"reconnect": "Yeniden bağlan",
+		"rebuild": "Bulut kopyasını yeniden oluştur",
+		"cloudFullHint": "Bulut depolamanızda yer açın, sonra yeniden deneyin.",
+		"updateHint": "Bulut kopyanız PixelDoll’un daha yeni bir sürümüyle kaydedildi. Kaydetmeye devam etmek için güncelleyin.",
+		"missingHint": "Klasörü bu cihazdaki karakterlerden yeniden oluşturun veya bağlantıyı kesin.",
+		"disconnect": "Bu cihazın bağlantısını kes",
+		"disconnectHint": "Bu cihaz buluta kaydetmeyi bırakır. Bulut kopyanız ve diğer cihazlar etkilenmez.",
+		"manageApps": "Bağlı uygulamaları yönet",
+		"delete": {
+			"action": "Bulut kopyasını sil",
+			"description": "Bulut eşitleme dosyalarını sağlayıcınızdan kalıcı olarak siler.",
+			"title": "Bulut kopyası silinsin mi?",
+			"body": "Önceki sürümler ve silinen karakterler dahil PixelDoll bulut geçmişi kaldırılacak. Diğer cihazlar kayıtlı çalışmalarını yeniden yükleyebilir.",
+			"kept": "Bu cihazdaki çalışmalarınız kalır.",
+			"confirm": "Onayla"
+		},
+		"conflicts": {
+			"title": "Neyin kalacağını seçin",
+			"hint": "Bunlar aynı anda iki cihazda değiştirildi.",
+			"whole": "Karakterin tamamı",
+			"unnamed": "Adsız karakter",
+			"keepThis": "Bunu tut",
+			"keepOther": "Diğerini tut",
+			"keepDeletion": "Silmeyi koru",
+			"deleteHint": "Silme işlemi, bu bulut kitaplığını kullanan diğer cihazlarla eşitlenecek.",
+			"keepBoth": "İkisini de tut",
+			"failed": "Bu seçim şu anda kaydedilemedi. Birazdan yeniden deneyin."
+		},
+		"restore": {
+			"title": "Önceki bir sürümü geri yükle",
+			"character": "Karakter",
+			"choose": "Bir karakter seçin",
+			"none": "Henüz önceki sürüm yok.",
+			"unknownTime": "Bilinmeyen zaman",
+			"action": "Geri yükle",
+			"confirmTitle": "Bu sürüm geri yüklensin mi? ({date})",
+			"confirmBody": "Geçerli sürümün yerini alır; değiştirilen sürüm geçmişte kalır.",
+			"done": "Sürüm geri yüklendi.",
+			"failed": "Bu sürüm şu anda geri yüklenemedi. Birazdan yeniden deneyin."
+		},
+		"import": {
+			"title": "İndirilmiş bir kopyayı içe aktar",
+			"hint": "PixelDoll klasöründen indirdiğiniz ZIP dosyalarını seçin. Yalnızca bu cihazda olmayan karakterler eklenir.",
+			"added": {
+				"one": "{count} karakter eklendi.",
+				"other": "{count} karakter eklendi."
+			},
+			"none": "Yeni karakter bulunamadı.",
+			"invalid": "Bu dosyalar indirilmiş bir PixelDoll klasörü değil."
+		},
+		"returnToDesktop": "Oturum açtın. Cloud Sync bağlantısını bitirmek için PixelDoll Desktop’a dön.",
+		"openDesktop": "PixelDoll’u aç"
 	}
 }

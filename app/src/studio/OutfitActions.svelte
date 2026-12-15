@@ -3,7 +3,7 @@
 	// Trash, which asks first like a move's (docs/design/menus-and-details.md). An outfit saved on a demo has no Trash: Delete
 	// asks first too, and Undo brings it back until a reload.
 	import type { Snippet } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import RowActions from './RowActions.svelte';
 	import RenameRow from './RenameRow.svelte';
 	import DeleteRow from './DeleteRow.svelte';
@@ -11,7 +11,8 @@
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { successorFocus } from './experience/focus.ts';
 	import { Download } from './icons.ts';
-	import { doc, openRename } from './state.svelte.ts';
+	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
+	import { doc, openRename, store } from './state.svelte.ts';
 	import { downloadOutfitZip } from './download.svelte.ts';
 	import {
 		outfitHasTrash,
@@ -32,6 +33,12 @@
 		fallback: () => HTMLElement | undefined;
 		children: Snippet;
 	} = $props();
+	const hasSharedArtwork = $derived.by(() => {
+		const m = store.project?.manifest;
+		const look = m?.presets.find((preset) => preset.id === id);
+		const worn = new Set(Object.values(look?.items ?? {}));
+		return m?.items.some((item) => outfitOnlyItem(item) && worn.has(item.id)) ?? false;
+	});
 	let entry = $state<HTMLElement>();
 	let trashing = $state(false),
 		deleting = $state(false);
@@ -40,6 +47,7 @@
 <RowActions {name} key={id} bind:entry {children}>
 	{#snippet actions(close)}
 		<RenameRow
+			trail="outfitActions.rename"
 			onclick={() => {
 				close();
 				openRename(doc.id, { outfitId: id });
@@ -48,6 +56,7 @@
 		<button
 			class="row"
 			role="menuitem"
+			data-trail="outfitActions.download"
 			onclick={() => {
 				close();
 				void downloadOutfitZip(id);
@@ -58,6 +67,7 @@
 			<DeleteRow
 				opens
 				label={t('savedActions.labelDeleteOutfit')}
+				trail="outfitActions.delete"
 				onclick={() => {
 					close();
 					trashing = true;
@@ -67,6 +77,7 @@
 			<DeleteRow
 				opens
 				label={t('savedActions.labelDeleteDemoOutfit')}
+				trail="outfitActions.deleteDemo"
 				locked={outfitLocked(id) ? t('savedActions.demoOutfitLocked') : ''}
 				onclick={() => {
 					close();
@@ -92,7 +103,9 @@
 {#if trashing}
 	<TrashDialog
 		{name}
-		body={t('savedActions.removeOutfit')}
+		body={hasSharedArtwork
+			? t('savedActions.removeOutfitWithShared')
+			: t('savedActions.removeOutfit')}
 		oncancel={() => (trashing = false)}
 		onconfirm={async () => {
 			const land = successorFocus(entry, fallback);

@@ -7,11 +7,15 @@
 	},
 	"include": [
 		"test/**/*.ts",
+		"scripts/release/**/*.ts",
+		"../services/sync-token/worker.ts",
 		"src/version.d.ts",
 		"src/whisper.d.ts",
+		"src/file-system-access.d.ts",
 		"src/studio/gifenc.d.ts",
 		"vitest.config.ts",
 		"playwright.config.ts",
+		"playwright.cloud-sync.config.ts",
 		"playwright.stress.config.ts"
 	]
 }

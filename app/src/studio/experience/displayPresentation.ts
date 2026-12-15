@@ -1,4 +1,5 @@
-import { getLocale, t } from 'svelte-whisper';
+import { getLocale, t } from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 import { directionLabel } from '../../lib/rig/directions.ts';
 import { DIRECTIONS, type DirectionName } from '../../lib/rig/rig.ts';
 import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
@@ -22,7 +23,7 @@ export function displayPresentationNotice(
 			return fallback.kind === 'nothing'
 				? t('worldStage.notice.noMoveNothing', { move })
 				: fallback.kind === 'still'
-					? t('worldStage.notice.noMoveStill', { move })
+					? t('worldStage.notice.noMoveStill', { move, fallback: displayMove('standing', moves) })
 					: t('worldStage.notice.noMovePlays', {
 							move,
 							fallback: displayMove(fallback.move, moves)
@@ -35,7 +36,11 @@ export function displayPresentationNotice(
 			return fallback.kind === 'nothing'
 				? t('worldStage.notice.noFramesNothing', { move, direction: facing })
 				: fallback.kind === 'still'
-					? t('worldStage.notice.noFramesStill', { move, direction: facing })
+					? t('worldStage.notice.noFramesStill', {
+							move,
+							direction: facing,
+							fallback: displayMove('standing', moves)
+						})
 					: fallback.kind === 'move'
 						? t('worldStage.notice.noFramesPlays', {
 								move,
@@ -71,7 +76,7 @@ export function displayLoadingItems(loading: RenderedPresentation['loadingItems'
 	return loading.map(({ name, directions }) =>
 		t('worldStage.notice.itemLoading', {
 			item: name,
-			directions: new Intl.ListFormat(getLocale() || 'en', { type: 'unit', style: 'short' }).format(
+			directions: intl('ListFormat', { type: 'unit', style: 'short' }, getLocale()).format(
 				directions.map(direction)
 			)
 		})

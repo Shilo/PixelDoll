@@ -15,6 +15,7 @@ import { makeImg } from '../../src/lib/image/png.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import { BASE_BODY, UNDERWEAR_BODY } from '../../src/studio/model.ts';
 import { paintedPixels } from '../../src/studio/experience/bounds.ts';
+import { modelPicker } from './model-picker.ts';
 const fulfill = async (route: Route, response: Response) =>
 	route.fulfill({
 		status: response.status,
@@ -65,7 +66,6 @@ test('four overlapping creations keep independent rows and only the uninterrupte
 	const api = new CharacterApi();
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
-	const identities = new Map<string, number>();
 	const gates = new Map(
 		[1, 2, 3, 4].map((seed) => {
 			let resolve!: () => void;
@@ -79,25 +79,17 @@ test('four overlapping creations keep independent rows and only the uninterrupte
 		const path = new URL(request.url()).pathname;
 		const method = request.method();
 		const body = request.postDataJSON();
-		if (method === 'GET' && path.startsWith('/v2/characters/')) {
-			const seed = identities.get(path.split('/').pop()!);
-			if (seed) {
-				waiting.add(seed);
-				await gates.get(seed)!.promise;
-			}
+		if (method === 'POST' && path === '/v2/create-character-v3' && body?.seed) {
+			waiting.add(body.seed);
+			await gates.get(body.seed)!.promise;
 		}
-		const response = await api.handle(method, request.url(), body);
-		if (path === '/v2/create-character-v3' && body?.reference_image && response.ok) {
-			const { character_id } = await response.clone().json();
-			identities.set(character_id, body.seed);
-		}
-		await fulfill(route, response);
+		await fulfill(route, await api.handle(method, request.url(), body));
 	});
 	const sheet = await open(page);
 	const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
 	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
 	const create = sheet.getByRole('button', { name: 'Create character', exact: true });
-	const ready = sheet.getByRole('button', { name: 'Start dressing up', exact: true });
+	const ready = sheet.getByRole('button', { name: 'Open character', exact: true });
 	const library = page.getByRole('complementary', { name: 'Your characters' });
 	const row = (seed: number) =>
 		library.locator('.character-row').filter({ hasText: `Run ${seed}` });
@@ -128,7 +120,7 @@ test('four overlapping creations keep independent rows and only the uninterrupte
 		await expect(row(1)).toContainText('2 directions');
 		await expect(
 			library.getByRole('progressbar', { name: /Run 1/, includeHidden: true })
-		).toHaveAttribute('aria-valuetext', 'Setting up the skeleton');
+		).toHaveAttribute('aria-valuetext', 'Drawing your character');
 		gates.get(2)!.resolve();
 		await expect(saved(2)).toHaveCount(1);
 		await expect(ready).toHaveCount(0);
@@ -153,7 +145,7 @@ test('four overlapping creations keep independent rows and only the uninterrupte
 		await open(page, false);
 		await expect(details).toHaveValue('');
 		const posts = api.calls.filter((call) => call.path === '/v2/create-character-v3');
-		expect(posts.map((call) => call.body?.seed).sort()).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+		expect(posts.map((call) => call.body?.seed).sort()).toEqual([1, 2, 3, 4]);
 		expect(errors).toEqual([]);
 	} finally {
 		for (const gate of gates.values()) gate.resolve();
@@ -286,8 +278,12 @@ test.describe('creation safety', () => {
 			})
 		).toBeVisible();
 		await page.setViewportSize({ width: 390, height: 844 });
-		await expect(sheet.locator('.notice.warn')).toHaveCount(2);
-		for (const note of await sheet.locator('.notice.warn').all()) {
+		await expect(sheet.locator('.bu-notice[data-size="compact"][data-tone="warning"]')).toHaveCount(
+			2
+		);
+		for (const note of await sheet
+			.locator('.bu-notice[data-size="compact"][data-tone="warning"]')
+			.all()) {
 			await expect(note).toBeVisible();
 			const box = (await note.boundingBox())!;
 			expect(box.x).toBeGreaterThanOrEqual(0);
@@ -318,10 +314,17 @@ test.describe('creation safety', () => {
 		await configure('Keep my outfit');
 		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 		await connect(page);
-		await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toBeVisible(
-			{ timeout: 120_000 }
-		);
-		await sheet.getByRole('button', { name: 'Start dressing up', exact: true }).click();
+		await expect(sheet.getByRole('button', { name: 'Open character', exact: true })).toBeVisible({
+			timeout: 120_000
+		});
+		await sheet
+			.getByRole('img', { name: /^Keep my outfit/ })
+			.first()
+			.click({ button: 'right' });
+		const actions = sheet.getByRole('menu', { name: 'Actions for Keep my outfit', exact: true });
+		await expect(actions.getByRole('menuitem', { name: 'Rename…', exact: true })).toBeVisible();
+		await page.keyboard.press('Escape');
+		await sheet.getByRole('button', { name: 'Open character', exact: true }).click();
 		const first = await page.evaluate(async () => {
 			const modulePath = '/src/lib/store/db.ts';
 			const { all, update } = (await import(
@@ -348,9 +351,9 @@ test.describe('creation safety', () => {
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		await configure('Separate character');
 		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
-		await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toBeVisible(
-			{ timeout: 120_000 }
-		);
+		await expect(sheet.getByRole('button', { name: 'Open character', exact: true })).toBeVisible({
+			timeout: 120_000
+		});
 		const saved = await page.evaluate(async () => {
 			const modulePath = '/src/lib/store/db.ts';
 			const { all } = (await import(modulePath)) as typeof import('../../src/lib/store/db.ts');
@@ -364,7 +367,7 @@ test.describe('creation safety', () => {
 		).toBe(true);
 		const second = saved.find((r) => r.id !== first)!;
 		expect(second.manifest.name).toBe('Separate character');
-		expect(api.calls.filter((c) => c.path === '/v2/create-character-v3')).toHaveLength(2); // cached art reused, local identities separate
+		expect(api.calls.filter((c) => c.path === '/v2/create-character-v3')).toHaveLength(1); // cached art reused, local identities separate
 		await page.evaluate(async () => {
 			const modulePath = '/src/lib/store/db.ts';
 			const { put, CREATE_DRAFT_PREFIX } = (await import(
@@ -408,13 +411,13 @@ test.describe('creation safety', () => {
 				).length;
 			})
 		).toBe(2);
-		expect(api.calls.filter((c) => c.path === '/v2/create-character-v3')).toHaveLength(2);
+		expect(api.calls.filter((c) => c.path === '/v2/create-character-v3')).toHaveLength(1);
 	});
 });
 
 async function chooseSkeletonMove(sheet: Locator) {
 	// Advanced is a side column toggle on wide sheets.
-	const model = sheet.getByRole('combobox', { name: 'Motion model', exact: true });
+	const model = modelPicker(sheet);
 	if (!(await model.isVisible())) await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await model.selectOption('skeleton-v3');
 }
@@ -441,14 +444,14 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 	await connect(page);
 	await sheet
-		.getByRole('button', { name: 'Start dressing up', exact: true })
+		.getByRole('button', { name: 'Open character', exact: true })
 		.click({ timeout: 90_000 });
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
 	await expect(page.getByRole('button', { name: /Add idle \+ walk/i })).toHaveCount(0);
 	await move.getByRole('button', { name: 'Walk', exact: true }).click();
-	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Skeleton V3');
+	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
 	await move.getByRole('button', { name: /^Generate / }).click();
 	await expect(move).not.toContainText('Queued next: Idle');
 	await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
@@ -461,7 +464,7 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 	await expect(move.getByRole('button', { name: /^Queue Walk/ })).toBeDisabled();
 	await expect(move.getByRole('button', { name: 'Inspect API calls', exact: true })).toHaveCount(0);
 	await move.getByRole('button', { name: 'Idle', exact: true }).click();
-	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Skeleton V3');
+	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
 	await expect(move).toContainText('It waits for the move in progress, then runs by itself.');
 	await move.getByRole('button', { name: /^Queue Idle/ }).click();
 	await expect(move).toContainText('Queued next: Idle');
@@ -520,8 +523,8 @@ test('a failed required measurement stops the queued idle without paying for an 
 	await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
 	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 	await connect(page);
-	// Creation reads the standing joints and makes no animation, so it completes; the failure belongs to the move.
-	await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toBeVisible({
+	// Creation only draws. The failed joint check belongs to the move.
+	await expect(sheet.getByRole('button', { name: 'Open character', exact: true })).toBeVisible({
 		timeout: 90_000
 	});
 	expect(
@@ -530,7 +533,7 @@ test('a failed required measurement stops the queued idle without paying for an 
 		)
 	).toHaveLength(0);
 	await expect(sheet.getByRole('button', { name: /Add idle \+ walk/i })).toHaveCount(0);
-	await sheet.getByRole('button', { name: 'Start dressing up', exact: true }).click();
+	await sheet.getByRole('button', { name: 'Open character', exact: true }).click();
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
@@ -543,9 +546,9 @@ test('a failed required measurement stops the queued idle without paying for an 
 	} finally {
 		releaseMeasurement();
 	}
-	await expect(move).toContainText(/joints (were )?not found on every frame/, { timeout: 90_000 });
+	await expect(move).toContainText(/no usable pose was found/i, { timeout: 90_000 });
 	await expect(move).toContainText('Queued next: Walk');
-	expect(api.calls.filter((c) => c.path === '/v2/animate-with-skeleton-v3')).toHaveLength(1);
+	expect(api.calls.filter((c) => c.path === '/v2/animate-with-skeleton-v3')).toHaveLength(0);
 	const saved = await page.evaluate(
 		() =>
 			new Promise<string[][]>((resolve, reject) => {
@@ -583,7 +586,7 @@ test('New character applies saved starting choices without writing back form edi
 		const dialog = restored
 			? page.getByRole('dialog', { name: 'New character', exact: true })
 			: await open(page, false);
-		await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('pro');
+		await expect(modelPicker(dialog)).toHaveAttribute('value', 'pro');
 		await expect(dialog.getByRole('spinbutton', { name: 'Body size' })).toHaveValue('68');
 		await expect(dialog.getByRole('spinbutton', { name: 'Frame size' })).toHaveValue('112');
 		await expect(dialog.getByRole('button', { name: 'Top-down 4', exact: true })).toHaveAttribute(
@@ -596,7 +599,7 @@ test('New character applies saved starting choices without writing back form edi
 	const dialog = await expectSaved();
 	await dialog.getByRole('radio', { name: 'Underwear' }).click();
 	await dialog.getByRole('spinbutton', { name: 'Body size' }).fill('72');
-	await dialog.getByRole('combobox', { name: 'Model', exact: true }).selectOption('v3');
+	await modelPicker(dialog).selectOption('v3');
 	// Underwear writes the prompt's base body line, so leaving asks first.
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
 	await page
@@ -656,13 +659,12 @@ test('visible size fields, auto frame, preset deselection and preview positions 
 	await expect(sheet.locator('.pixel-input > span')).toHaveText(['px', 'px']);
 	expect(calls).toEqual([]);
 	await body.fill('64.5');
-	await expect(sheet.getByRole('status').and(sheet.locator('.creator-validation'))).toContainText(
-		'whole pixels'
-	);
+	await expect(sheet.locator('.create-blocker')).toContainText('whole pixels');
 	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
 	await body.fill('64');
 	await frame.fill('80');
-	await expect(sheet.locator('.creator-validation')).toHaveCount(0);
+	// Only the untouched appearance is left to fix.
+	await expect(sheet.locator('.create-blocker')).toHaveText('Describe your character first');
 });
 
 test('appearance tooltips stay next to their trigger and inside the viewport', async ({ page }) => {
@@ -744,7 +746,7 @@ test('linked prompt is lossless, copy is exact, and keyboard tabs work', async (
 	])
 		await expect(sheet.getByRole('combobox', { name, exact: true })).toHaveValue(value);
 	await sheet.getByRole('combobox', { name: 'Build', exact: true }).selectOption('Rounded');
-	await sheet.getByRole('button', { name: 'Edit exact prompt', exact: true }).click();
+	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
 	await expect(prompt).toHaveValue(exact.replace('Build: Broad', 'Build: Rounded'));
 });
 
@@ -807,6 +809,31 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 		await sheet.getByRole('button', { name: preset, exact: true }).click();
 		await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(selected);
 		await expect(sheet.locator('.mirror[aria-pressed=true]')).toHaveCount(selected - unique);
+		const angle = sheet.getByRole('radiogroup', { name: 'Facing angle' });
+		if (preset !== 'Side-scroller 2') {
+			await expect(angle).toHaveCount(0);
+			continue;
+		}
+		await expect(angle.locator('label')).toHaveText([
+			'Side profile 0°',
+			'Slight turn 22.5°',
+			'Three-quarter 45°'
+		]);
+		const lines = await angle.getByText('Three-quarter', { exact: true }).evaluate((label) => {
+			const text = document.createRange();
+			text.selectNodeContents(label);
+			return text.getClientRects().length;
+		});
+		expect(lines).toBe(1);
+		await expect(angle.getByRole('radio', { name: 'Side profile 0°' })).toBeChecked();
+		const canvas = sheet.getByRole('img', { name: /Side profile/ }).locator('canvas');
+		const profile = await canvas.evaluate((image: HTMLCanvasElement) => image.toDataURL());
+		await angle.getByRole('radio', { name: 'Slight turn 22.5°' }).check();
+		const slightTurn = await sheet
+			.getByRole('img', { name: /Slight turn/ })
+			.locator('canvas')
+			.evaluate((image: HTMLCanvasElement) => image.toDataURL());
+		expect(slightTurn).not.toBe(profile);
 	}
 	await sheet.getByRole('button', { name: 'Top-down 8', exact: true }).click();
 	for (const [east, west] of [
@@ -826,9 +853,7 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 	for (const dir of ['N', 'NE', 'E', 'SE', 'S'])
 		await sheet.getByRole('button', { name: `${dir} direction`, exact: true }).click();
 	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
-	await expect(sheet.getByRole('status').and(sheet.locator('.creator-validation'))).toContainText(
-		'Choose at least one direction'
-	);
+	await expect(sheet.locator('.create-blocker')).toContainText('Choose at least one direction');
 });
 
 test('V3 enhance connects once, preserves settings, undo restores exactly, and failures never retry', async ({
@@ -905,8 +930,16 @@ test('Appearance enhancement sends all selected hints and keeps them linked with
 		['Skin', 'Brown']
 	])
 		await sheet.getByRole('combobox', { name, exact: true }).selectOption(value);
-	await sheet.getByRole('button', { name: 'Copy exact prompt', exact: true }).click();
-	const before = await page.evaluate(() => sessionStorage.getItem('creator-copy'));
+	// The exact prompt lives in the Prompt tab. Leaving Appearance drops its Undo, so read it only between checks.
+	const exactPrompt = async () => {
+		await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
+		const value = await sheet
+			.getByRole('textbox', { name: 'Exact prompt', exact: true })
+			.inputValue();
+		await sheet.getByRole('tab', { name: 'Appearance', exact: true }).click();
+		return value;
+	};
+	const before = await exactPrompt();
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connect(page);
 	await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
@@ -923,12 +956,11 @@ test('Appearance enhancement sends all selected hints and keeps them linked with
 	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
 		'Pointed ears\nSubtle freckles and expressive eyes.'
 	);
-	await sheet.getByRole('button', { name: 'Copy exact prompt', exact: true }).click();
-	const after = await page.evaluate(() => sessionStorage.getItem('creator-copy'));
-	expect(after?.match(/Kind: Elf/g)).toHaveLength(1);
 	await sheet.getByRole('button', { name: 'Undo', exact: true }).click();
-	await sheet.getByRole('button', { name: 'Copy exact prompt', exact: true }).click();
-	expect(await page.evaluate(() => sessionStorage.getItem('creator-copy'))).toBe(before);
+	expect(await exactPrompt()).toBe(before);
+	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
+	await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+	expect((await exactPrompt()).match(/Kind: Elf/g)).toHaveLength(1);
 });
 
 test('Appearance enhancement cannot clear selected hints with repeated clauses or erase details with an empty rewrite', async ({
@@ -1048,9 +1080,9 @@ test('Appearance enhancement preserves coverage and changing base clothing clear
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connect(page);
 	await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
-	await expect(sheet.getByRole('button', { name: 'Edit exact prompt', exact: true })).toHaveText(
-		`A calm face\n${UNDERWEAR_BODY}`
-	);
+	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	await expect(details).toHaveValue('A calm face');
+	await expect(sheet.getByRole('radio', { name: 'Underwear', exact: true })).toBeChecked();
 	const nude = sheet.getByRole('radio', { name: 'Nothing worn', exact: true });
 	await expect(nude).not.toBeChecked();
 	await nude.check();
@@ -1060,11 +1092,12 @@ test('Appearance enhancement preserves coverage and changing base clothing clear
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
 	await expect(nude).toBeChecked();
-	await expect(sheet.getByRole('button', { name: 'Edit exact prompt', exact: true })).toHaveText(
-		`A calm face\n${BASE_BODY}`
-	);
+	await expect(details).toHaveValue('A calm face');
 	await sheet.getByRole('button', { name: 'Undo', exact: true }).click();
-	await expect(sheet.getByRole('button', { name: 'Edit exact prompt', exact: true })).toHaveText(
+	await expect(details).toHaveValue('Freckles');
+	await expect(nude).toBeChecked();
+	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
+	await expect(sheet.getByRole('textbox', { name: 'Exact prompt', exact: true })).toHaveValue(
 		`Freckles\n${BASE_BODY}`
 	);
 });
@@ -1386,20 +1419,6 @@ for (const viewport of [
 		expect(arrowWidths.every((width) => width >= 44)).toBe(true);
 		// Approved compass: equal tiles with attached mirrors; the narrowest phones equalize arrows instead. One CSS pixel of border slack.
 		expect(Math.min(spread(tileWidths), spread(arrowWidths))).toBeLessThanOrEqual(1);
-		const copyRight = async () =>
-			sheet.locator('.prompt-note').evaluate((el) => ({
-				copy: el.querySelector('.copy')!.getBoundingClientRect().right,
-				row: el.getBoundingClientRect().right
-			}));
-		const shortCopy = await copyRight();
-		await sheet
-			.getByRole('textbox', { name: 'Details', exact: true })
-			.fill(
-				'A friendly dwarf with freckles and a broad nose, expressive eyebrows, small ears and a calm expression'
-			);
-		const longCopy = await copyRight();
-		expect(shortCopy.copy).toBeCloseTo(shortCopy.row, 0);
-		expect(longCopy.copy).toBeCloseTo(shortCopy.copy, 0);
 		const buttons = await sheet.locator('.direction, .mirror').evaluateAll((elements) =>
 			elements.map((el) => {
 				const r = el.getBoundingClientRect();
@@ -1422,10 +1441,26 @@ for (const viewport of [
 		expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
 		await page.keyboard.press('Escape');
 		await expect(sheet).toBeVisible();
-		const footer = await sheet
-			.getByRole('button', { name: 'Create character', exact: true })
-			.boundingBox();
+		const create = sheet.getByRole('button', { name: 'Create character', exact: true });
+		const footer = await create.boundingBox();
 		expect(footer!.y + footer!.height).toBeLessThanOrEqual(viewport.height);
+		// The price rides on the paid action: described, and shown in full inside the button.
+		const cost = create.locator('.cost');
+		await expect(cost).toHaveText(/^~\d/);
+		const displayedPrice = (await cost.innerText()).slice(1);
+		await expect(create).toHaveAccessibleDescription('Estimated ' + displayedPrice);
+		expect(
+			await create.locator('.cost').evaluate((el) => {
+				const price = el.getBoundingClientRect(),
+					button = el.closest('button')!.getBoundingClientRect();
+				return (
+					price.left >= button.left &&
+					price.right <= button.right &&
+					price.bottom <= button.bottom &&
+					el.scrollWidth <= el.clientWidth + 1
+				);
+			})
+		).toBe(true);
 		const appearanceGap = await sheet
 			.getByRole('textbox', { name: 'Details', exact: true })
 			.evaluate(
@@ -1587,15 +1622,9 @@ function offlineCreation(config: CreationCase) {
 		test.setTimeout(180_000);
 		const api = new CharacterApi(),
 			errors: string[] = [];
-		let release!: () => void;
-		const skeletonRead = new Promise<void>((resolve) => {
-			release = resolve;
-		});
 		page.on('pageerror', (e) => errors.push(e.message));
 		await context.route('https://*.pixellab.ai/**', async (route) => {
 			const req = route.request();
-			if (req.method() === 'GET' && new URL(req.url()).pathname.startsWith('/v2/characters/'))
-				await skeletonRead; // hold creation after the draw
 			await fulfill(route, await api.handle(req.method(), req.url(), req.postDataJSON()));
 		});
 		const sheet = await open(page);
@@ -1615,17 +1644,12 @@ function offlineCreation(config: CreationCase) {
 			.inputValue();
 		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 		await connect(page);
-		// The standing views show as soon as the draw lands, while the skeleton step is still running.
 		await expect(sheet.locator('.review-grid figure')).toHaveCount(config.rows, {
 			timeout: 90_000
 		});
-		await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toHaveCount(
-			0
-		);
-		release();
-		await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toBeVisible(
-			{ timeout: 150_000 }
-		);
+		await expect(sheet.getByRole('button', { name: 'Open character', exact: true })).toBeVisible({
+			timeout: 150_000
+		});
 		const preview = await sheet
 			.locator('.review-grid canvas')
 			.first()
@@ -1633,13 +1657,12 @@ function offlineCreation(config: CreationCase) {
 		expect(preview.w).toBe(config.frame * 2);
 		expect(preview.h).toBe(config.frame * 2);
 		const creates = api.calls.filter((c) => c.path === '/v2/create-character-v3');
-		expect(creates).toHaveLength(2);
+		expect(creates).toHaveLength(1);
 		expect(creates[0].body).toMatchObject({
 			description: exact,
 			image_size: { width: config.size, height: config.size }
 		});
-		expect(creates[1].body).toMatchObject({ n_directions: 8 });
-		expect(Object.keys(creates[1].body!.direction_images!)).toHaveLength(7);
+		expect(creates[0].body).not.toHaveProperty('direction_images');
 		// Default-first: creation makes no animation; each move is explicitly approved afterward.
 		expect(
 			api.calls.filter(
@@ -1649,7 +1672,7 @@ function offlineCreation(config: CreationCase) {
 					c.path === '/v2/estimate-skeleton'
 			)
 		).toHaveLength(0);
-		await sheet.getByRole('button', { name: 'Start dressing up', exact: true }).click();
+		await sheet.getByRole('button', { name: 'Open character', exact: true }).click();
 		await expect(page.locator('.project-btn')).toContainText('Offline creator test');
 		await page.locator('.project-btn').click();
 		await page
@@ -1666,13 +1689,26 @@ function offlineCreation(config: CreationCase) {
 		const move = page.getByRole('dialog', { name: 'New move', exact: true });
 		const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 		for (const name of ['Idle', 'Walk']) {
+			if (name === 'Walk') {
+				await reloadStudio(page);
+				await equipmentMode(page, 'Moves');
+				await expect(page.getByRole('button', { name: 'More actions for Idle' })).toBeVisible();
+			}
 			await page.getByRole('button', { name: 'New move…', exact: true }).click();
 			await move.getByRole('button', { name, exact: true }).click();
 			await chooseSkeletonMove(move);
+			if (name === 'Idle') await expect(move.getByText(/gens for starting joints/i)).toBeVisible();
+			else await expect(move.getByText(/gens for starting joints/i)).toHaveCount(0);
 			await move.getByRole('button', { name: /^Generate / }).click();
-			await review
-				.getByRole('button', { name: 'Save move', exact: true })
-				.click({ timeout: 120_000 });
+			if (name === 'Walk') await connect(page);
+			const row = page.getByRole('button', { name: `${name} Review move`, exact: true });
+			const save = review.getByRole('button', { name: 'Save move', exact: true });
+			await expect(row.or(save).first()).toBeVisible({ timeout: 120_000 });
+			if (!(await review.isVisible())) await row.click();
+			await save.click();
+			await expect(page.getByRole('button', { name: `More actions for ${name}` })).toBeVisible({
+				timeout: 30_000
+			});
 		}
 		await expect(page.locator('.move-list .move-row b')).toHaveText(['Idle', 'Walk'], {
 			timeout: 150_000
@@ -1732,6 +1768,7 @@ function offlineCreation(config: CreationCase) {
 		await expect(page.locator('.project-btn')).toContainText('Offline creator test');
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 		await page.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+		await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 		const downloaded = page.waitForEvent('download');
 		await page.getByRole('button', { name: /Download ZIP/ }).click();
 		const zipBytes = await readFile((await (await downloaded).path())!);
@@ -1741,8 +1778,11 @@ function offlineCreation(config: CreationCase) {
 		expect(manifest.rig.cell).toEqual({ w: config.frame, h: config.frame });
 		expect(manifest.rig.directions).toHaveLength(config.rows);
 		expect(Object.keys(manifest.rig.rest!)).toHaveLength(8);
-		const image = await decodePngBytes(entries.get('layers/body/base/main/idle.png')!);
-		expect(image.w).toBe(config.frame * 4);
+		expect(manifest.exportId).toBe('offline_creator_test');
+		expect(manifest.rig.baseItem).toBe('base');
+		const image = await decodePngBytes(entries.get('layers/base/idle.png')!);
+		// The first standalone Idle keeps its approved eight-frame count while it fits Standing.
+		expect(image.w).toBe(config.frame * 8);
 		expect(image.h).toBe(config.frame * config.rows);
 		if (config.reverse) {
 			const first = {
@@ -1791,28 +1831,26 @@ function offlineCreation(config: CreationCase) {
 			timeout: 30_000
 		});
 		if (config.reverse) {
+			const checks = api.calls.filter((c) => c.path === '/v2/estimate-skeleton').length;
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: /Set up character/ }).click();
 			const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-			await setup.getByRole('button', { name: /^Set up.*gens$/ }).click();
+			await setup.getByRole('button', { name: /^Register with PixelLab.*0\.25 gens$/ }).click();
 			await connect(page);
 			await expect(setup).toContainText('Ready. You can add equipment', { timeout: 60_000 });
 			const registrations = api.calls.filter(
 				(c) => c.path === '/v2/create-character-v3' && c.body?.reference_image
 			);
-			expect(registrations).toHaveLength(2);
-			expect(registrations[1].body?.direction_images).toEqual(
-				registrations[0].body?.direction_images
-			);
+			expect(registrations).toHaveLength(1);
+			expect(Object.keys(registrations[0].body!.direction_images!)).toHaveLength(7);
 			const estimates = api.calls.filter((c) => c.path === '/v2/estimate-skeleton');
-			for (const call of estimates)
-				expect((await decodePngBytes(Buffer.from(call.body!.image!.base64, 'base64'))).w).toBe(128);
+			expect(estimates).toHaveLength(checks);
 		}
 		expect(errors).toEqual([]);
 	});
 }
 
-test('Standard creates from a south sprite and registers all views with V3', async ({
+test('Standard saves artwork from a south sprite without V3 registration', async ({
 	page,
 	context
 }) => {
@@ -1826,7 +1864,7 @@ test('Standard creates from a south sprite and registers all views with V3', asy
 		.getByRole('textbox', { name: 'Details', exact: true })
 		.fill('A front-facing explorer');
 	await sheet.locator('details.advanced > summary').click();
-	await sheet.getByRole('combobox', { name: 'Model', exact: true }).selectOption('standard');
+	await modelPicker(sheet).selectOption('standard');
 	await sheet.getByRole('spinbutton', { name: 'Body size', exact: true }).fill('48');
 	const sprite = makeImg(24, 32);
 	for (let row = 8; row < 28; row++)
@@ -1840,7 +1878,28 @@ test('Standard creates from a south sprite and registers all views with V3', asy
 	await expect(sheet.getByText('south.png', { exact: true })).toBeVisible();
 	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 	await connect(page);
-	await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toBeVisible();
+	await expect(sheet.getByRole('button', { name: 'Open character', exact: true })).toBeVisible();
+	const identities = await page.evaluate(
+		() =>
+			new Promise<Pick<Manifest, 'name' | 'exportId'>[]>((resolve, reject) => {
+				const open = indexedDB.open('pixeldoll');
+				open.onerror = () => reject(open.error);
+				open.onsuccess = () => {
+					const db = open.result;
+					const query = db.transaction('projects').objectStore('projects').getAll();
+					query.onsuccess = () => {
+						db.close();
+						resolve(
+							query.result.flatMap(({ manifest }: { manifest?: Manifest }) =>
+								manifest ? [{ name: manifest.name, exportId: manifest.exportId }] : []
+							)
+						);
+					};
+					query.onerror = () => reject(query.error);
+				};
+			})
+	);
+	expect(identities).toEqual([{ name: 'Character', exportId: 'character' }]);
 	const draw = api.calls.find(
 		({ path }) => path === '/v2/create-character-with-8-directions'
 	)?.body;
@@ -1857,9 +1916,8 @@ test('Standard creates from a south sprite and registers all views with V3', asy
 			((row + 8) * 48 + 12) * 4
 		);
 	expect(Buffer.from(padded.data)).toEqual(Buffer.from(expected.data));
-	expect(
-		api.calls.find(({ path }) => path === '/v2/create-character-v3')?.body?.direction_images
-	).toHaveProperty('north');
+	expect(api.calls.filter(({ path }) => path === '/v2/create-character-v3')).toHaveLength(0);
+	expect(api.calls.filter(({ path }) => path === '/v2/estimate-skeleton')).toHaveLength(0);
 });
 
 test('switching the model keeps Advanced open and base clothing shows both choices', async ({
@@ -1867,8 +1925,24 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 }) => {
 	const sheet = await open(page);
 	await sheet.locator('details.advanced > summary').click();
-	const model = sheet.getByRole('combobox', { name: 'Model', exact: true });
-	await expect(model.locator('option')).toHaveText(['V3', 'Pro', 'Pro Flash', 'Standard']);
+	const model = modelPicker(sheet);
+	// Each choice names its practical use, its real model and a live price; one is recommended, the cheapest is marked.
+	await model.open();
+	const names = [
+		/^Consistent character views, V3, ~\d+(–\d+)? gens, Recommended$/,
+		/^Specific character designs, Pro, ~\d+(–\d+)? gens$/,
+		/^Picture-guided style, Pro Flash, ~\d+(–\d+)? gens$/,
+		/^Slim, simple characters, Standard, ~\d+(–\d+)? gens, Lowest cost$/
+	];
+	await expect(model.rows).toHaveCount(names.length);
+	for (const [index, name] of names.entries())
+		await expect(model.rows.nth(index)).toHaveAccessibleName(name);
+	// The menu is keyboard-driven like the app's other menus: arrows move, Escape closes back on the field.
+	await page.keyboard.press('ArrowDown');
+	await expect(model.rows.nth(1)).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(model.menu).toBeHidden();
+	await expect(model).toBeFocused();
 	const drop = sheet.getByRole('button', { name: 'Add image', exact: true });
 	await model.selectOption('standard');
 	await expect(drop).toBeVisible();
@@ -1915,13 +1989,13 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	const remove = sheet.getByRole('button', { name: 'Remove reference', exact: true });
 	await model.selectOption('standard');
 	const body = sheet.getByRole('spinbutton', { name: 'Body size', exact: true });
-	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeDisabled();
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
 	await body.fill('96');
 	await expect(attachment).toBeVisible();
 	await expect(attachment).toBeEnabled();
 	await expect(attachment).toContainText('guide.png');
 	await expect(remove).toBeEnabled();
-	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeEnabled();
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeEnabled();
 	await model.selectOption('pro');
 	await expect(attachment).toBeEnabled();
 	await expect(remove).toBeEnabled();
@@ -1939,6 +2013,14 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await model.selectOption('v3');
 	await body.fill('172');
 	await expect(body).not.toHaveAttribute('aria-invalid', 'true');
+	// The list says what Pro needs before it is picked, instead of an unexplained "Unavailable".
+	await model.open();
+	await expect(model.rows.nth(1)).toHaveAccessibleName(
+		/^Specific character designs, Pro, Not priced yet$/
+	);
+	await expect(model.rows.nth(1)).toHaveAccessibleDescription(
+		/Body size must be 32–168 whole pixels with Pro\./
+	);
 	await model.selectOption('pro');
 	await expect(body).toHaveValue('172');
 	await expect(body).toHaveAttribute('max', '168');
@@ -1946,11 +2028,14 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await expect(sheet.locator('.field-error')).toHaveText(
 		'Body size must be 32–168 whole pixels with Pro.'
 	);
-	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeDisabled();
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
 	await model.selectOption('v3');
 	await expect(body).toHaveAttribute('max', '256');
 	await expect(sheet.locator('.field-error')).toHaveCount(0);
-	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeEnabled();
+	// Without the reference image the untouched template still needs a description.
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
+	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeEnabled();
 	await expect(sheet.locator('details.advanced')).toHaveAttribute('open', '');
 	await expect(sheet.getByRole('combobox', { name: 'Outline', exact: true })).toBeVisible();
 	// The sheet's 44 px floor is for one-line fields only: taller fields keep their own size.

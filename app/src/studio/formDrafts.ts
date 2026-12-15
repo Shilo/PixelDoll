@@ -1,22 +1,59 @@
+import type { PickedReference } from '../lib/image/reference.ts';
+import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { CharacterDraft } from './characterConfig.ts';
-// In-memory form values survive the Connect sheet replacing their form. Never persisted or exported.
+import type { StandingItemModel } from '../lib/items/items.ts';
+export interface NewLooksDraft {
+	open: boolean;
+	category: string;
+	name: string;
+	prompt: string;
+	count?: number;
+	model?: StandingItemModel;
+	defaultModel?: StandingItemModel;
+	reference?: PickedReference;
+	advanced: boolean;
+	creating: boolean;
+	referenceLoading: boolean;
+}
+
+// In-memory form values survive switching Studio tabs or opening Connect. Never persisted or exported.
 export const formDrafts: {
+	newLooks?: Map<string, NewLooksDraft>;
 	item?: {
 		projectId: string;
 		sourceGroup: string;
+		sourcePrompt: string;
+		sourceItem?: string;
 		group: string;
 		slot: string;
 		prompt: string;
 		color: string;
 		name: string;
-		reference?: import('../lib/image/reference.ts').PickedReference;
 		method?: import('../lib/items/items.ts').Method;
+		model?: StandingItemModel;
+		reference?: import('../lib/image/reference.ts').PickedReference;
 	};
 	character?: CharacterDraft;
-	setup?: { projectId: string; looks: string; restAnim: string };
+	itemGeneration?: {
+		projectId: string;
+		clipId: string;
+		selected: string[];
+		choice?: ItemDrawing;
+		overrides?: Partial<Record<string, ItemDrawing>>;
+	};
+	setup?: {
+		projectId: string;
+		looks: string;
+		restAnim: string;
+		failedReference?: string;
+		recoveryAlternates?: string[];
+	};
 	move?: {
 		projectId: string;
 		reopen?: true;
+		copyOf?: string;
+		copyName?: string;
+		copyBack?: boolean;
 		advancedOpen?: boolean;
 		savedCustomFrames?: number;
 		frameChoice?: number | null;
@@ -33,6 +70,5 @@ export const formDrafts: {
 			import('../lib/image/reference.ts').PickedReference
 		>;
 		loop?: boolean;
-		itemDrawing?: import('../lib/rig/rig.ts').ItemDrawing | 'default';
 	};
 } = {};

@@ -11,6 +11,30 @@ Phaser adapter. All their public exports are available from that single standalo
 are no application imports, runtime dependencies, code evaluation or Phaser dependency in the core.
 The adapter still uses the host game's Phaser instance and native animation events.
 
+The JavaScript export ships the same modules in `javascript/paperdoll.mjs`. Its adapter takes
+an exported manifest and exposes back-to-front sheet draws with source rectangles, pivot-relative
+offsets and exact palette maps. The host can load its own textures, or use `loadPaperdoll` to decode
+the exported grids once and share them across dolls. `frame()` uses the canonical straight-alpha
+compositor on the selected sheet cells and returns straight RGBA. The adapter takes elapsed
+milliseconds from the host and retains only the last composed frame per doll. The module needs
+no DOM or renderer. The included Canvas example runs from a static HTTP server.
+
+The JavaScript loader accepts `pixeldoll-sheets/4` and reads the grid paths stored in the manifest, so large layers and mirrors have the
+same representation across targets. `layers()` reports `flipX` for a mirrored direction drawn from
+its source's row, and `frame()` applies it. It fills the last position in Engines and frameworks
+without changing the keyboard order of the established engine cards. One ES module suffices
+for a `<script type="module">`, workers and bundled games.
+
+Browser Canvas stores premultiplied alpha. Keep palette replacement and exact composition
+on decoded straight RGBA, and use Canvas for presentation. The browser test compares the
+exported module's RGBA against the baked outfit sheet and the Canvas, WebGL, SVG, DOM, CSS
+atlas and worker-produced bitmap pixels at native resolution. [HTML Canvas pixel manipulation](https://html.spec.whatwg.org/multipage/canvas.html#pixel-manipulation)
+
+The WebGPU check uploads palette-adjusted straight RGBA sheets, draws the ordered source
+rectangles with premultiplied source-over blending, and compares texture readback with the
+baked outfit. It reports when the browser provides no adapter. A host can select another
+renderer while keeping the same animation and equipment model. [WebGPU texture copies](https://www.w3.org/TR/webgpu/#texel-copies)
+
 The adjacent `phaser/types.d.ts` is generated from the application's existing manifest, rig and image
 type declarations. Canonical JavaScript JSDoc references that portable schema, with module-specific
 aliases so concatenation cannot introduce duplicate names. No second handwritten schema is maintained.
@@ -84,7 +108,8 @@ Item-only thumbnails and inspector frames call `composeCell` with a project view
 that item and its layer-union frame. Other equipment is intentionally excluded, but depth overrides,
 mirroring, owner-local images and pixel composition are not reimplemented. `compareDraws(manifest)`
 owns the total layer ordering, including equal-depth ties; `drawList` and Aseprite's editable
-all-layer stack both use it. Aseprite gets first-outfit visibility from `drawList`. Phaser and
+all-layer stack both use it. Equal depth and slot break by role (`bg`, then `fg`, then any other role such as
+`stow_back`), then item id, so the order stays total. Aseprite gets first-outfit visibility from `drawList`. Phaser and
 GDevelop assign renderer ranks from the returned draw-list order instead of creation-order ties
 or a second depth sort. Change ordering in the canonical comparator, not in these adapters.
 
@@ -120,7 +145,8 @@ const image = composeCell(
 
 `project` is `{ manifest, images }`, with decoded RGBA images `{ w, h, data: Uint8ClampedArray }` in a
 `Map` keyed by the full cell hash. To reconstruct it from an export, read the manifest inside
-`project.json` and decode each referenced `cells/<hash without sha256:>.png` into that map.
+`project.json` and decode each referenced adjacent `cells/<hash without sha256:>.png` into that map.
+The main Export dialog includes these files under `.pixeldoll/` when requested.
 The separate `manifest.json` describes atlas/sheet assets and omits layer cell references; it is not
 a decoded compositor project and cannot be passed directly to `composeCell`.
 Optional `layerImages` preserves owner-local recoloring when layers share a
@@ -147,20 +173,25 @@ renderers or loading on other engines. The engine-neutral JavaScript is authorit
 visibility, cover selection, depth, geometry, pixels, palettes and timeline sampling. Native ports
 implement those same decisions in their host language; changing JavaScript does not update them automatically.
 
-| Operation                                    | Phaser / Phaser AE / GDevelop                       | Godot                                         | Unity                                    |
-| -------------------------------------------- | --------------------------------------------------- | --------------------------------------------- | ---------------------------------------- |
-| Select animation                             | `play(move, direction, restart = false)`            | `play_anim(move, direction, restart = false)` | `Play(move, direction, restart = false)` |
-| Turn the active move                         | `setDirection(direction)`                           | `set_direction(direction)`                    | `SetDirection(direction)`                |
-| Change one slot                              | `equip(slot, item)`                                 | `equip(slot, item)`                           | `Equip(slot, item)`                      |
-| Apply complete outfit                        | `applyPreset(idOrObject)`                           | `set_preset(id)`                              | `ApplyPreset(id)`                        |
-| Change color selections                      | `setVariants(map)` replaces all explicit selections | `set_variant(material, name)` changes one     | `SetVariant(material, name)` changes one |
-| Remove explicit color                        | Omit the key or use `null` in the replacement map   | `set_variant(material, null)`                 | `SetVariant(material, null)`             |
-| Unequip a non-body slot                      | `null`                                              | `""`                                          | `null` or `""`                           |
-| Invalid move, direction, equipment or outfit | Throws before mutation                              | Warning and `false`, before mutation          | Warning and `false`, before mutation     |
-| Turn with no active move                     | Throws before mutation                              | Warning and `false`, before mutation          | Warning and `false`, before mutation     |
-| Disposal                                     | `destroy()`                                         | Native `queue_free()`                         | Native `Destroy(gameObject)`             |
+| Operation                                    | JavaScript / Phaser / Phaser AE / GDevelop                                                             | Godot                                                         | Unity                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------- |
+| Select animation                             | `play(move, direction, restart = false)`                                                               | `play_anim(move, direction, restart = false)`                 | `Play(move, direction, restart = false)`                        |
+| Turn the active move                         | `setDirection(direction)`                                                                              | `set_direction(direction)`                                    | `SetDirection(direction)`                                       |
+| Play a Play mode action                      | `playRole(role, direction, restart = false)` returns `{ clip, direction, intended }`, throws when none | `play_role(role, direction, restart = false)`, `{}` when none | `PlayRole(role, direction, restart = false)`, `false` when none |
+| Read a Play mode action's clip and facing    | `resolveRole(role, direction)`, `null` when none                                                       | `resolve_role(role, direction)`, `{}` when none               | `ResolveRole(role, direction, out clip, out facing)`            |
+| Read the facing shown                        | `direction` (JavaScript), `dir` (Phaser, Phaser AE, GDevelop)                                          | `dir`                                                         | `Direction`                                                     |
+| Change one slot                              | `equip(slot, item)`                                                                                    | `equip(slot, item)`                                           | `Equip(slot, item)`                                             |
+| Apply complete outfit                        | `applyPreset(idOrObject)`                                                                              | `set_preset(id)`                                              | `ApplyPreset(id)`                                               |
+| Stow held items (default off)                | `setStowed(on)` (truthy or falsy, like `setActionLayering`), `isStowed()`                              | `set_stowed(on)`, `is_stowed()`                               | `SetStowed(on)`, `IsStowed()`                                   |
+| Change color selections                      | `setVariants(map)` replaces all explicit selections                                                    | `set_variant(material, name)` changes one                     | `SetVariant(material, name)` changes one                        |
+| Remove explicit color                        | Omit the key or use `null` in the replacement map                                                      | `set_variant(material, null)`                                 | `SetVariant(material, null)`                                    |
+| Unequip a non-base slot                      | `null`                                                                                                 | `""`                                                          | `null` or `""`                                                  |
+| Invalid move, direction, equipment or outfit | Throws before mutation                                                                                 | Warning and `false`, before mutation                          | Warning and `false`, before mutation                            |
+| Turn with no active move                     | Throws before mutation                                                                                 | Warning and `false`, before mutation                          | Warning and `false`, before mutation                            |
+| Play mode action with no clip in a facing    | Throws before mutation                                                                                 | Warning and `{}`, before mutation                             | Warning and `false`, before mutation                            |
+| Disposal                                     | Release references in JavaScript, `destroy()` in engine adapters                                       | Native `queue_free()`                                         | Native `Destroy(gameObject)`                                    |
 
-All five live controllers (Phaser 3/4, Phaser AE, GDevelop, Godot and Unity) must preserve these behaviors:
+All six live controllers (JavaScript, Phaser 3/4, Phaser AE, GDevelop, Godot and Unity) must preserve these behaviors:
 
 - Selecting the active move/direction preserves its progress. Selecting a different move/direction
   starts at the beginning. Selecting a completed once-only clip replays it. Explicit `restart = true`
@@ -184,10 +215,21 @@ All five live controllers (Phaser 3/4, Phaser AE, GDevelop, Godot and Unity) mus
   warning/boolean results are intentional host-language differences, not permission to fail silently.
 - Unknown material keys in JavaScript replacement maps are retained but have no visual effect; native
   one-material setters reject unknown material IDs. Unknown variant names, like empty strings, use
-  source colors in all five controllers. Phaser mutators return `undefined`; GDevelop returns the doll
+  source colors in all six controllers. JavaScript and Phaser mutators return `undefined`; GDevelop returns the doll
   for chaining. These return conventions do not change rendered results.
+- Stowing is one flag per doll, read once per equipped item and never per frame: while stowed, an item in a slot of
+  class `held` draws its `stowed: true` variant (`<item>@stowed`), or nothing when it has none. Other slots keep the
+  tuck variant rule; a stowed variant has no covers, so that rule never picks it. Hides, two-handed rules and
+  `settleHands` read equipment, so a stowed two-hander still hides the off hand. Equipment, outfit and palette changes
+  keep the flag, and toggling it does not restart animation. Omission rows name the shown id, so a stowed look missing
+  from a clip and facing hides that slot there. A runtime revision without the rule never selects the variant and shows
+  the hand look; Unity also needs character data exported with the slots' `held` flag.
 - Stored layer pivots and cell sizes, most-specific depth overrides, slot/role tie order, exact RGB
   swaps, alpha and source-image immutability retain the same meaning in every renderer.
+- A mirrored direction draws exactly as Studio's Play mode draws it. Compact exports store
+  only `export.rows`; every controller resolves a direction through the canonical `sheetFacing` rule (its own row,
+  or its `mirrorOf` source's row flipped about the centered layer pivot) and keeps every other decision keyed by the
+  requested direction. Exports written with Include mirrored frames keep every row.
 - Instances keep independent equipment, colors and clocks. Disposal releases owned nodes/resources;
   Phaser's documented game-wide palette texture cache lasts until game teardown.
 
@@ -197,18 +239,27 @@ where applicable, but cannot expose live operations the destination format does 
 
 ### One-shot actions over a loop
 
-| Operation                   | Phaser / Phaser AE / GDevelop     | Godot                               | Unity                             |
-| --------------------------- | --------------------------------- | ----------------------------------- | --------------------------------- |
-| Enable precut action layers | `setActionLayering(enabled)`      | `set_action_layering(enabled)`      | `SetActionLayering(enabled)`      |
-| Start a one-shot action     | `playAction(move, direction)`     | `play_action(move, direction)`      | `PlayAction(move, direction)`     |
-| Check the entire action set | `canLayerAction(move, direction)` | `can_layer_action(move, direction)` | `CanLayerAction(move, direction)` |
-| Query the action clock      | `actionPlaying`                   | `is_action_playing()`               | `IsActionPlaying`                 |
+| Operation                   | JavaScript / Phaser / Phaser AE / GDevelop | Godot                               | Unity                             |
+| --------------------------- | ------------------------------------------ | ----------------------------------- | --------------------------------- |
+| Enable precut action layers | `setActionLayering(enabled)`               | `set_action_layering(enabled)`      | `SetActionLayering(enabled)`      |
+| Start a one-shot action     | `playAction(move, direction)`              | `play_action(move, direction)`      | `PlayAction(move, direction)`     |
+| Check the entire action set | `canLayerAction(move, direction)`          | `can_layer_action(move, direction)` | `CanLayerAction(move, direction)` |
+| Query the action clock      | `actionPlaying`                            | `is_action_playing()`               | `IsActionPlaying`                 |
 
 Layering starts off. `canLayerAction` checks all reachable cells of the current walk and action in their shared direction and checks the visible outfit, independently of the switch. `playAction` starts at time zero and returns `layered` when enabled and eligible, or `full` for a whole-body action. That choice is latched. A layered action starts with the current gait cell and updates the lower body while the gait faces the action direction. Turning the gait away holds the last matching cell. Turning back resumes drawing the current gait cell. Both clocks keep advancing. Palette changes and the layering toggle leave the current action mode in place. An unsupported outfit downgrades a layered action to full for the rest of that action while both clocks retain their progress. A valid `play` cancels the action in every export. Live also holds the lower body when the user stops walking. Invalid `playAction` calls throw in Phaser and GDevelop and warn and return `""` in Godot and Unity. All leave the visible state and both clocks intact.
 
+`canLayerAction` checks only the art: a precut pair for the walk playing now, the facing and the action, and no worn gear blocking it. It does not read the game's state. Decide the rest before calling `playAction`; Play mode layers only while the character is on the ground, not mounted, moving with its Walk clip, and facing its attack. Otherwise play the action in full. An attack made from the walk's own frames (derivedClips.ts) ships as an ordinary clip with its own precut pairs, so it layers like any attack when its seams pass on the cells it plays, which Studio checks the same way. In Play mode, an attack with no clip in that facing, which holds one pose, plays in full. Studio's Play mode also backpedals: an attack facing away from the travel (more than a right angle) layers over the Walk clip of the attack's facing played backward. That alone stays Live presentation policy. Exported controllers keep the same-facing rule: a host can turn the walk to the aim with `setDirection` and layer the attack, but the legs then step forward. Reverse gait playback would need a new operation in all six controllers, so it waits until a game needs it.
+
+Calling `playRole('attack', aim)` again carries on a swing that picks the same clip and facing, and starts it over when the facing or clip changes. To steer one that is already playing while keeping its progress, resolve the role and, when its clip is the one playing, call `setDirection(pick.direction)`. A different clip starts over. An attack started with `playAction` keeps its starting facing until it ends or `cancelAction()` runs. Whether an attack can turn mid-swing is the game's choice; most action games lock the direction for the whole swing.
+
 The Studio uses the canonical fragment splitter, seam measurement and compositor. It pads the whole cached set around the same pivot without changing Live's world scale. Engine sprites are independently translated and have no shared clipping frame. Export preparation writes source-color body fragments with the original grids and pivots and points whole equipment layers at their existing source sheets. Both parts share normal layer ordering. The upper translation is lower hip minus upper hip plus the baked correction. Native controllers consume only prepared assets and metadata. The host game owns travel speed, action input and hit timing.
 
-For configured attacks, gear without complete attack art is omitted from either action mode. It does not block layering; Live retains the hidden-gear or loading notice. Visible lower-slot gear with complete attack art and incomplete walk art forces a full-body action. Exports record the omissions by attack/facing and the blockers by walk/attack/facing, so the five players do not recalculate image coverage. Seam limits are scaled by unpadded rig width, and off-silhouette hips prefer valid measured or requested coordinates before clamping to the occupied silhouette.
+Actions while stowed draw the stowed looks: a layered or full attack keeps the weapon on the back and swings empty
+handed, and layering eligibility (`canLayerAction`) checks the shown stowed variants. Stow is independent of combat:
+no controller call, `playRole` included, changes it, as in Play mode. A game that draws weapons to attack calls
+`setStowed(false)` (Godot `set_stowed`, Unity `SetStowed`) itself first.
+
+For configured attacks, gear without complete attack art is hidden for the whole clip in that facing, in either action mode, and its gap is listed in `export.omissions`; the body item is never listed. It does not block layering; Live retains the hidden-gear or loading notice. A hidden item stays equipped, shows again in clips and facings where it is complete, and stops hiding other slots for those frames. Visible lower-slot gear with complete attack art and incomplete walk art forces a full-body action. Exports record the blockers by walk/attack/facing, which the controllers consume directly. Seam limits are scaled by unpadded rig width, and off-silhouette hips prefer valid measured or requested coordinates before clamping to the occupied silhouette.
 
 ## Maintaining cross-engine consistency
 
@@ -242,16 +293,41 @@ GDScript/C# execution. Do not claim that every native port automatically inherit
 
 Required scenario coverage lives in these existing harnesses rather than a second test framework:
 
-| Scenario                                     | Executable checks                                                                                                                                                                                          |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shared rendering, ordering and palettes      | `runtime.test.ts`, `runtime-preset.test.ts`, `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`                                                                                |
-| Repeat selection, restart, completion replay | `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, `verify-gdevelop-engine.mjs`, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                   |
-| Turning mid-move, including completed clips  | `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`, `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, native `godot-export.test.ts`, `unity-review/NativePlayback.cs` |
-| Rejection atomicity and palette restoration  | Controller unit tests, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                                                                                     |
-| Portable resources and export boundary       | `export-portability.test.ts`, `export-validation.test.ts`                                                                                                                                                  |
+| Scenario                                     | Executable checks                                                                                                                                                                                                                                                                       |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared rendering, ordering and palettes      | `runtime.test.ts`, `runtime-preset.test.ts`, `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`                                                                                                                                                             |
+| Repeat selection, restart, completion replay | `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, `verify-gdevelop-engine.mjs`, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                                                                                                |
+| Turning mid-move, including completed clips  | `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`, `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                                              |
+| Play mode roles match Play mode              | `play-role-parity.test.ts`, `export-javascript.test.ts`, `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`, `unity-export.test.ts`, `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, `verify-gdevelop-engine.mjs`, native `godot-export.test.ts` |
+| Rejection atomicity and palette restoration  | Controller unit tests, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                                                                                                                                                                  |
+| Portable resources and export boundary       | `export-portability.test.ts`, `export-validation.test.ts`                                                                                                                                                                                                                               |
+| Plain JavaScript, typed module and playback  | `export-javascript.test.ts`, `export-folder.test.ts`, `live-layering.test.ts`, `export-picker.spec.ts`                                                                                                                                                                                  |
 
 Paths in this table are under `app/test/unit/` or `app/scripts/`. Test exported runtime bytes and
 native controller output; matching source text alone is not evidence of matching engine behavior.
+
+## Project folder runtime compatibility
+
+Folder publishing places one runtime per engine in `pixeldoll-<engine>/`, alongside the character
+folders that use it. JavaScript, Godot, Phaser, Phaser AE and Unity publish a shared bundle. Each character keeps
+its own data, sheets and integration guides. ZIP exports still embed their runtime in the archive.
+
+Within a supported data layout, every new bundle revision must load and play character data written
+by earlier revisions of that engine's folder export. The move to `pixeldoll-sheets/4` is a breaking
+preview change for the JavaScript loader. Characters can remain on disk and can use the same shared runtime
+as newly published characters. A behavior that needs newer data, such as hiding incomplete gear from
+`export.omissions`, starts when the character is exported again; runtimes don't read older fields in its place. Keep existing entry paths and integration APIs usable. Unity's integer
+`runtimeFormat` is the character data contract. The shared importer accepts positive formats up to its
+supported version, with no `exportId`. ZIP manifests keep their assembly-specific `exportId`.
+
+Keep runtime changes additive: PixelDoll never deletes a file from a user's folder, so a file a
+revision no longer needs stays there and must stay harmless to the engine (Unity compiles every .cs under Assets).
+Bump the engine's runtime revision whenever its bundle changes, including file names, declarations and
+assembly definitions. Add the new revision's digest in `export-folder.test.ts` and keep the earlier pins of every revision that
+shipped (a revision that never left this branch may be re-pinned).
+The digest is SHA-256 over the JSON array of sorted path and file SHA-256 pairs. Bundle bytes are independent
+of characters and export timestamps. When updating a bundle, verify that it still runs a character exported
+before the update in the native engine without republishing that character.
 
 ## Maintaining exact source identity
 
@@ -293,7 +369,7 @@ PNG/JSON integration assets, Aseprite records the first outfit's visible layers 
 and RPG Maker deliberately resamples a walk into its fixed step-sheet layout. Those formats do not
 provide a live controller API equivalent to Phaser, Godot, Unity or GDevelop.
 
-Exported path segments escape Windows device IDs with a leading underscore (`con` becomes `_con`)
+Exported path segments escape Unity special folder names and Windows device IDs with a leading underscore (`con` becomes `_con`)
 without changing the manifest's immutable IDs. Valid IDs cannot start with an underscore, so this
 cannot collide with an unescaped valid ID. Layer `sheets`/`sourceSheets` contain the resulting paths;
 baked paths use the same escaping for outfit and move IDs. Display-derived Unity/Aseprite/RPG Maker

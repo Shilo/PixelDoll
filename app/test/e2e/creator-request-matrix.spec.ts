@@ -75,6 +75,7 @@ async function setup(page: Page) {
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'New character', exact: true });
 	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Local library name only');
+	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
 	const closedAdvanced = sheet.locator('details.advanced:not([open]) > summary');
 	if (await closedAdvanced.count()) await closedAdvanced.click(); // Seed is under Advanced
 	await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill('343');
@@ -113,8 +114,7 @@ async function setup(page: Page) {
 	return { sheet, submit, posted };
 }
 
-/** Creation plans no animation: per-direction motion and render requests belong to "Add idle + walk", whose source mapping
- * for every facing plan is checked in test/unit/character-option-matrix.test.ts. */
+/** Creation plans one artwork draw. Per-direction preparation belongs to the later action that needs it. */
 async function plannedCreation(page: Page, sheet: Locator) {
 	await sheet
 		.locator('.sheet-head')
@@ -127,17 +127,9 @@ async function plannedCreation(page: Page, sheet: Locator) {
 		calls: PlanCall[];
 	};
 	expect(plan.format).toBe('pixeldoll-calls/1');
-	expect(
-		plan.calls.filter(
-			(call) =>
-				call.path === '/animate-with-skeleton-v3' ||
-				call.path === '/characters/animations' ||
-				call.path === '/estimate-skeleton'
-		)
-	).toEqual([]);
-	expect(
-		plan.calls.filter((call) => call.path === '/create-character-v3')[1].body?.n_directions
-	).toBe(8);
+	const purchases = plan.calls.filter((call) => call.method === 'POST');
+	expect(purchases.map((call) => call.path)).toEqual(['/create-character-v3']);
+	expect(purchases[0].body).not.toHaveProperty('direction_images');
 	await peek.getByRole('button', { name: 'Close API calls', exact: true }).click();
 }
 
@@ -148,16 +140,26 @@ test('underwear is default and base clothing changes the exact outgoing prompt',
 	const clothing = sheet.getByRole('radiogroup', { name: 'Base clothing' });
 	const underwear = clothing.getByRole('radio', { name: 'Underwear', exact: true });
 	const nothingWorn = clothing.getByRole('radio', { name: 'Nothing worn', exact: true });
+	const create = sheet.getByRole('button', { name: 'Create character', exact: true });
+	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
 	await expect(underwear).toBeChecked();
-	expect((await submit()).description).toBe(UNDERWEAR_BODY);
+	// The untouched template in either base clothing describes no character yet, so nothing can be bought.
+	await details.fill('');
+	await expect(create).toBeDisabled();
+	await nothingWorn.click();
+	await expect(create).toBeDisabled();
+	await underwear.click();
+	await details.fill('A calm face');
+	expect((await submit()).description).toBe(`A calm face\n${UNDERWEAR_BODY}`);
 	await underwear.focus();
 	await page.keyboard.press('ArrowRight');
 	await expect(nothingWorn).toBeChecked();
-	expect((await submit()).description).toBe(BASE_BODY);
+	expect((await submit()).description).toBe(`A calm face\n${BASE_BODY}`);
 	await underwear.click();
-	expect((await submit()).description).toBe(UNDERWEAR_BODY);
+	expect((await submit()).description).toBe(`A calm face\n${UNDERWEAR_BODY}`);
 	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
 	await sheet.getByRole('textbox', { name: 'Exact prompt', exact: true }).fill(BASE_BODY);
+	await expect(create).toBeDisabled();
 	await sheet.getByRole('tab', { name: 'Appearance', exact: true }).click();
 	await expect(nothingWorn).toBeChecked();
 	await sheet.getByLabel('Skin', { exact: true }).selectOption('Tan');
@@ -207,7 +209,7 @@ test('every body preset, custom size, and manual/auto frame has the correct sour
 	await expect(body).toHaveAttribute('step', '4');
 	await expect(frame).toHaveAttribute('step', '1');
 	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
-	await expect(sheet.locator('.creator-validation')).toContainText('4');
+	await expect(sheet.locator('.create-blocker')).toContainText('4');
 	expect(posted).toEqual([]);
 	for (const [size, expectedFrame] of [
 		[48, 64],

@@ -74,9 +74,9 @@ export async function testRelease(
 	const optionalFiles = new Map(
 		originalInventory
 			.filter((file) => file.optional)
-			.map(({ path, optional, locale }) => [
+			.map(({ path, optional, locale, imageEditor }) => [
 				'assets/' + renamed.get(path.slice('assets/'.length)),
-				{ optional, ...(locale ? { locale } : {}) }
+				{ optional, ...(locale ? { locale } : {}), ...(imageEditor ? { imageEditor } : {}) }
 			])
 	);
 	const inventory = [...files].map(([path, bytes]) => ({

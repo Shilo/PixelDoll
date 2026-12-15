@@ -1,15 +1,26 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
+	import ModelPicker from './ModelPicker.svelte';
+	import type { OptionPrice } from './modelPickers.ts';
+	import type { StateGenerationModel } from './stateGenerationPlan.ts';
+	import { stateModels } from './creationSettings.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { composeCell, layerFrame } from '../lib/compose/compose.ts';
 	import { errorMessage, message, type Message } from '../lib/message.ts';
+	import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import { DEFAULT_MOVE, type DirectionName } from '../lib/rig/rig.ts';
-	import { appearanceCopyViews, appearancePrompt, editedItem } from './appearanceSource.ts';
+	import {
+		appearanceCaption,
+		appearanceCopyViews,
+		appearancePrompt,
+		appearancePromptLimit,
+		editedItem
+	} from './appearanceSource.ts';
 	import {
 		discardAppearance,
 		generateAppearance,
@@ -75,18 +86,10 @@
 	const tierBlocked = $derived(
 		tierDecision(app.balance, { required: minimumTier }).kind === 'required'
 	);
-	const description = $derived(
-		draft.choice === 'custom'
-			? draft.prompt.trim()
-			: draft.choice === 'underwear'
-				? 'Plain white underwear'
-				: 'Bare paper-doll base'
-	);
+	const description = $derived(appearanceCaption(draft.choice, draft.prompt));
 	const prompt = $derived(appearancePrompt(draft.choice, draft.prompt, item));
 	const reference = $derived(draft.choice === 'custom' ? draft.reference : undefined);
-	const maxPrompt = $derived(
-		(draft.model === 'pixen' ? 500 : 2000) - appearancePrompt('custom', 'x', item).length + 1
-	);
+	const maxPrompt = $derived(appearancePromptLimit(draft.model, item));
 	const tooLong = $derived(draft.choice === 'custom' && draft.prompt.trim().length > maxPrompt);
 	const valid = $derived(!!prompt && !tooLong);
 	const dirty = $derived(
@@ -115,10 +118,13 @@
 			directions.find(({ id }) => id === ui.dir) ??
 			directions[0]
 	);
+	const attemptScopes = $derived(
+		new Set(attempt?.plan.batches.map((_, index) => appearanceAttemptScope(attempt!, index)))
+	);
 	const recordStatus = $derived(
 		attempt
 			? $queue.jobs
-					.filter(({ activityScope }) => activityScope?.startsWith(`appearance:${attempt!.id}:`))
+					.filter(({ activityScope }) => !!activityScope && attemptScopes.has(activityScope))
 					.map(
 						({ id, state, jobs }) =>
 							`${id}:${state}:${jobs.reduce((n, job) => n + job.results.length, 0)}`
@@ -230,6 +236,52 @@
 			active = false;
 		};
 	});
+	// The open model list prices every model for this copy; each is quoted like the chosen one. A new key or source
+	// quotes again, and a late answer for an earlier one is dropped.
+	let pricingModels = $state(false);
+	let modelPrices = $state.raw<Partial<Record<StateGenerationModel, OptionPrice>>>({});
+	$effect(() => {
+		const current = source,
+			image = reference;
+		void app.key;
+		if (!pricingModels || !current || attempt) {
+			modelPrices = {};
+			return;
+		}
+		let active = true;
+		const priced: Partial<Record<StateGenerationModel, OptionPrice>> = {};
+		for (const option of stateModels) {
+			if (option === 'pro-flash' && !connected) {
+				priced[option] = { kind: 'connect' };
+				continue;
+			}
+			priced[option] = { kind: 'pending' };
+			void quoteAppearance(current, option, image).then(
+				(plan) => {
+					if (active)
+						modelPrices = {
+							...modelPrices,
+							[option]: plan?.cost
+								? {
+										kind: 'priced',
+										min: plan.cost.minGenerations,
+										max: plan.cost.maxGenerations,
+										fixed: plan.cost.kind === 'fixed'
+									}
+								: { kind: 'unavailable' }
+						};
+				},
+				// The chosen model's own quote explains a failure; the list only says this one has no price.
+				() => {
+					if (active) modelPrices = { ...modelPrices, [option]: { kind: 'unavailable' } };
+				}
+			);
+		}
+		modelPrices = priced;
+		return () => {
+			active = false;
+		};
+	});
 	$effect(() => {
 		const current = attempt;
 		void recordStatus;
@@ -324,7 +376,7 @@
 				ui.selected = attempt.id;
 				ui.sheet = 'item';
 			} else {
-				customize(doc.id);
+				customize();
 				ui.sheet = draft.back === 'setup' ? 'setup' : null;
 			}
 		} catch (error) {
@@ -374,6 +426,7 @@
 				class="bu-action btn plain icon"
 				data-variant="quiet"
 				aria-label={t('paidReview.download')}
+				data-trail="appearance.downloadResults"
 				title={t('paidReview.download')}
 				disabled={saving}
 				onclick={() =>
@@ -386,7 +439,9 @@
 	{/snippet}
 	{#if failure}<ProblemNotice error={failure} />{/if}
 	{#if !loaded && !failure}<p role="status">{t('common.loading')}</p>{/if}
-	{#if loaded && !source && !attempt}<p class="notice">{t('appearance.unavailable')}</p>{/if}
+	{#if loaded && !source && !attempt}<p class="bu-notice" data-size="compact" data-tone="neutral">
+			{t('appearance.unavailable')}
+		</p>{/if}
 	{#if source || attempt}
 		{#if !attempt}<div class="appearance-context">
 				{#if source}<strong>{source.name}</strong>{/if}
@@ -405,7 +460,9 @@
 		{#if attempt}
 			{#if review?.views.length}
 				<div class="appearance-review-heading">
-					<h3 class="label" tabindex="-1" bind:this={reviewTitle}>{t('appearance.review')}</h3>
+					<h3 class="section-title" tabindex="-1" bind:this={reviewTitle}>
+						{t('appearance.review')}
+					</h3>
 					{#if directions.length > 1}
 						<select
 							aria-label={t('appearance.facing')}
@@ -431,18 +488,32 @@
 			{/if}
 			{#if running || !review}<p role="status">{t('appearance.running')}</p>
 				<p id={`${form}-running`} class="faint">{t('common.keepsRunning')}</p>
-			{:else if blocked}<p class="notice">{t('appearance.changed')}</p>
-			{:else if keptDirections.length}<p class="notice warn" role="status">
+			{:else if blocked}<p class="bu-notice" data-size="compact" data-tone="neutral">
+					{t('appearance.changed')}
+				</p>
+			{:else if keptDirections.length}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="status"
+				>
 					{t('appearance.keptDirections', { directions: displayDirectionList(keptDirections) })}
 				</p>
-			{:else if !review.complete}<p class="notice">{t('appearance.incomplete')}</p>{/if}
+			{:else if !review.complete}<p class="bu-notice" data-size="compact" data-tone="neutral">
+					{t('appearance.incomplete')}
+				</p>{/if}
 			{#if !running && review && !review.complete}
-				<button class="bu-action" data-variant="quiet" onclick={() => (ui.sheet = 'activity')}
-					>{t('itemMenu.activity')}</button
+				<button
+					class="bu-action"
+					data-variant="quiet"
+					data-trail="appearance.activity"
+					onclick={() => (ui.sheet = 'activity')}>{t('itemMenu.activity')}</button
 				>
 			{/if}
 			{#if confirmDiscard}
-				<p class="notice warn" role="status">{t('appearance.discardNotice')}</p>
+				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+					{t('appearance.discardNotice')}
+				</p>
 			{/if}
 		{:else if source}
 			<form id={form} class="appearance-edit-form" onsubmit={generate}>
@@ -483,7 +554,7 @@
 								enhanceDisabled={referenceLoading}
 								onconnect={connect}
 							/>
-							{#if tooLong}<p class="notice">
+							{#if tooLong}<p class="bu-notice" data-size="compact" data-tone="neutral">
 									{t('studioSlots.tooLong', { count: maxPrompt })}
 								</p>{/if}
 							<ReferenceField
@@ -498,12 +569,22 @@
 							</p>{/if}
 						<details>
 							<summary>{t('common.advanced')}</summary>
-							<label class="label" for={`${form}-model`}>{t('create.form.model')}</label>
-							<select id={`${form}-model`} class="bu-select" bind:value={draft.model}>
-								<option value="pro">Pro</option>
-								<option value="pro-flash" disabled={!!reference}>Pro Flash</option>
-								<option value="pixen" disabled={!!reference}>Pixen</option>
-							</select>
+							<label class="label" for={`${form}-model`}>{t('modelPicker.title')}</label>
+							<ModelPicker
+								picker="look"
+								id={`${form}-model`}
+								value={draft.model}
+								prices={modelPrices}
+								unavailable={reference
+									? {
+											'pro-flash': t('modelPicker.removePicture'),
+											pixen: t('modelPicker.removePicture')
+										}
+									: undefined}
+								onopen={() => (pricingModels = true)}
+								onclose={() => (pricingModels = false)}
+								onpick={(next) => (draft.model = next)}
+							/>
 						</details>
 					</div>
 				</div>
@@ -513,7 +594,11 @@
 					{t('stateGeneration.sheetWarning')}
 				</p>{/if}
 			{#if quoteFailure}<ProblemNotice error={quoteFailure} />
-			{:else if !quote && !quoting && (connected || draft.model !== 'pro-flash')}<p class="notice">
+			{:else if !quote && !quoting && (connected || draft.model !== 'pro-flash')}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="neutral"
+				>
 					{t('appearance.unsupported')}
 				</p>{/if}
 		{/if}
@@ -531,6 +616,7 @@
 							class="bu-action"
 							data-variant="outline"
 							disabled={saving}
+							data-trail="appearance.discard"
 							onclick={() => (confirmDiscard ? void discard() : (confirmDiscard = true))}
 							>{t(confirmDiscard ? 'stateGeneration.confirmDiscard' : 'common.discard')}</button
 						>
@@ -540,6 +626,7 @@
 								class="bu-action"
 								data-variant="primary"
 								disabled={saving}
+								data-trail="appearance.save"
 								onclick={() => void save()}
 								>{t(item ? 'appearance.saveItem' : 'appearance.saveCharacter')}</button
 							>
@@ -549,14 +636,18 @@
 			{/if}
 		{:else if source && !connected}
 			{#if quote}<span class="foot-note">{stateCostText(quote.cost)}</span>{/if}
-			<button class="bu-action appearance-primary" data-variant="primary" onclick={connect}
-				>{t('toolbar.connectPixelLab2')}</button
+			<button
+				class="bu-action appearance-primary"
+				data-variant="primary"
+				data-trail="appearance.connect"
+				onclick={connect}>{t('toolbar.connectPixelLab2')}</button
 			>
 		{:else if source}
 			<button
 				class="bu-action appearance-primary"
 				data-variant="primary"
 				type="submit"
+				data-trail="appearance.generate"
 				{form}
 				disabled={generating || enhancing || referenceLoading || !quote || !valid || tierBlocked}
 			>

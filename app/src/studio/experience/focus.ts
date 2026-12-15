@@ -13,11 +13,13 @@ import {
 
 /** Capture actual activation; WebKit pointer clicks need not focus a button. */
 let trigger: HTMLElement | null = null;
-export function rememberActivation(event: Event) {
+export function rememberActivation(event: Event | HTMLElement) {
 	const target =
-		event.target instanceof Element
-			? event.target.closest<HTMLElement>('button,a,[role=button]')
-			: null;
+		event instanceof HTMLElement
+			? event
+			: event.target instanceof Element
+				? event.target.closest<HTMLElement>('button,a,[role=button]')
+				: null;
 	if (!target) return;
 	const popover = target.closest<HTMLElement>('[popover]');
 	// A popover shared by many invokers (the per-tile item menu) answers to the one that opened it.
@@ -29,7 +31,7 @@ export function rememberActivation(event: Event) {
 export function openingTrigger(): HTMLElement | null {
 	return trigger?.isConnected ? trigger : (document.activeElement as HTMLElement | null);
 }
-function visibleInViewport(target: HTMLElement | null): target is HTMLElement {
+export function visibleInViewport(target: HTMLElement | null | undefined): target is HTMLElement {
 	if (
 		!target?.isConnected ||
 		!target.getClientRects().length ||
@@ -110,8 +112,8 @@ export function successorFocus(
 /** The customization panel's open tab (Moves, States): where focus goes when its list has no row left. */
 export const selectedTab = () =>
 	document.querySelector<HTMLElement>('[role=tablist] [role=tab][aria-selected="true"]');
-/** An item tile's successor: its category's next tile, else the previous (Empty at least), else the category's heading;
- *  never the paid New item tile, which is not a row. */
+/** Focus the next or previous item, then the category heading, then the active Favorites control.
+ *  The paid New item tile is not a row. */
 export function itemSuccessor(id: string) {
 	const tile = rowOf(id);
 	const group = tile?.closest<HTMLElement>('[data-group]')?.dataset.group;
@@ -121,7 +123,7 @@ export function itemSuccessor(id: string) {
 			: null;
 		// The heading takes focus only from script, so it never joins the Tab order.
 		heading?.setAttribute('tabindex', '-1');
-		return heading;
+		return heading ?? document.querySelector<HTMLElement>('[data-favorites-filter-active]');
 	});
 }
 export function restoreTrigger(target: HTMLElement | null) {
@@ -139,7 +141,8 @@ const placements = new WeakMap<HTMLElement, () => void>();
 const openers = new WeakMap<HTMLElement, HTMLElement>();
 export function popoverFocus(
 	event: { currentTarget: HTMLElement; newState: string; source?: Element | null },
-	focusFirst = true
+	focusFirst = true,
+	anchor?: DOMRect
 ) {
 	const menu = event.currentTarget;
 	const activated = openingTrigger();
@@ -164,11 +167,12 @@ export function popoverFocus(
 		const surface = menu.querySelector<HTMLElement>(':scope > .bu-popover-surface');
 		const pointer = menu.querySelector<HTMLElement>(':scope > .bu-popover-arrow');
 		if (opener && surface && pointer) {
+			const reference = anchor ? { getBoundingClientRect: () => anchor } : opener;
 			let active = true;
 			let sequence = 0;
 			const place = () => {
 				const current = ++sequence;
-				void computePosition(opener, menu, {
+				void computePosition(reference, menu, {
 					strategy: 'fixed',
 					placement: (menu.dataset.placement || 'bottom-end') as Placement,
 					middleware: [
@@ -204,7 +208,7 @@ export function popoverFocus(
 					menu.dataset.positioned = '';
 				});
 			};
-			const stop = autoUpdate(opener, menu, place);
+			const stop = autoUpdate(reference, menu, place);
 			placements.set(menu, () => {
 				active = false;
 				stop();
@@ -243,6 +247,10 @@ export function popoverFocus(
 		}
 	}
 }
+
+/** Controls whose arrow keys move between their options or rows (Studio.svelte's T2 handler). */
+export const ARROW_GROUPS =
+	'[role=tablist], [role=radiogroup], .seg[role=group], [role=menu], [data-arrows]';
 
 /** Arrow keys, Home and End move focus through a menu's enabled items in DOM order. */
 export function navigateMenu(menu: HTMLElement, event: KeyboardEvent) {

@@ -146,7 +146,7 @@ test('a partly failed item move names the saved views and says Try again request
 	});
 });
 
-test('a facing saved only in part names its frame ranges and says Try again redraws it in full', async () => {
+test('a partially saved facing names its frame ranges without promising a full redraw', async () => {
 	const { PartialMoveError } = await import('../../src/lib/items/run.ts');
 	const { manifest, spec } = await fixture(),
 		offer = itemMoveOffer(manifest, [spec]);
@@ -163,10 +163,10 @@ test('a facing saved only in part names its frame ranges and says Try again redr
 			(e: Error) => e
 		)) as LocalizedError;
 		expect(error.message).toBe(
-			'Hat valid_custom south: lost. The finished frames were saved (South frames 1–9). Generating again redraws every frame of the views that are not complete, at the price it shows.'
+			'Hat valid_custom south: lost. The finished frames were saved (South frames 1–9).'
 		);
 		expect(error.translation).toMatchObject({
-			key: 'create.errors.partialSavedRedraw',
+			key: 'create.errors.partialPoseSaved',
 			vars: { views: [{ key: 'create.errors.savedFrameRange', vars: { frames: '1–9' } }] }
 		});
 	} finally {

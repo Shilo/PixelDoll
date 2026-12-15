@@ -59,7 +59,7 @@ test('PixelLab first-open help, account links, and return visits share the conne
 	const settingsLink = dialog.getByRole('link', { name: 'PixelLab account', exact: true });
 	await expect(settingsLink).toHaveAttribute('href', 'https://www.pixellab.ai/account');
 	await expect(settingsLink).toHaveAttribute('target', '_blank');
-	const keyLink = dialog.getByRole('link', { name: 'Get Secret API Key' });
+	const keyLink = dialog.getByRole('link', { name: 'Get Secret API key' });
 	await expect(keyLink).toHaveAttribute('href', 'https://www.pixellab.ai/account');
 	await expect(keyLink.locator('strong')).toHaveCount(0);
 	await expect(dialog.getByLabel('Paste your Secret API key', { exact: true })).toHaveAttribute(
@@ -97,7 +97,13 @@ test('More keeps the original PixelLab usage meter and opens the local sheet', a
 	await page.route('https://api.pixellab.ai/v2/balance', (route) =>
 		route.fulfill({
 			json: {
-				subscription: { type: 'generations', status: 'active', generations: remaining, total },
+				subscription: {
+					type: 'generations',
+					status: 'active',
+					plan: 'Tier 2: Pixel Artisan',
+					generations: remaining,
+					total
+				},
 				credits: { type: 'usd', usd: 3.06 }
 			}
 		})
@@ -125,6 +131,14 @@ test('More keeps the original PixelLab usage meter and opens the local sheet', a
 		.toBe('1');
 	await expect(account.getByText('58 / 100', { exact: true })).toBeVisible();
 	await expect(account.getByText('58% used')).toBeVisible();
+	await expect(account.getByText('Tier 2: Pixel Artisan', { exact: true })).toBeVisible();
+	await expect(account.getByRole('progressbar', { name: 'Generations' })).toHaveAttribute(
+		'value',
+		'58'
+	);
+	await expect(account.getByText('Remaining: 42', { exact: true })).toBeVisible();
+	await expect(account.getByText('Credit balance', { exact: true })).toBeVisible();
+	await expect(account.getByText('$3.06', { exact: true })).toBeVisible();
 	await expect(account.getByLabel('Paste your Secret API key', { exact: true })).toHaveCount(0);
 	const external = account.getByRole('link', { name: 'Open PixelLab account' });
 	await expect(external).toHaveAttribute('href', 'https://www.pixellab.ai/account');
@@ -180,7 +194,9 @@ test('More keeps the original PixelLab usage meter and opens the local sheet', a
 	await expectInlineCredits(usage);
 	await usage.click();
 	await expect(account.getByText('50,000 / 50,000', { exact: true })).toBeVisible();
-	await expectInlineCredits(account);
+	await expect(account.getByText('100% used', { exact: true })).toBeVisible();
+	await expect(account.getByText('Remaining: 0', { exact: true })).toBeVisible();
+	await expect(account.getByText('$3.06', { exact: true })).toBeVisible();
 	await account.getByRole('button', { name: 'Close', exact: true }).click();
 	// Settings shows its shortcut in More, and Ctrl+, opens it.
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
@@ -243,7 +259,7 @@ test('PixelLab usage recovers from errors, replaces a key, reconnects, and forge
 	const openMore = () => page.getByRole('button', { name: 'More options', exact: true }).click();
 	const fillKey = async (dialog: ReturnType<typeof page.getByRole>, value: string) => {
 		await dialog.getByLabel('Paste your Secret API key', { exact: true }).fill(value);
-		await dialog.getByRole('checkbox', { name: 'Remember on this device' }).check();
+		await dialog.getByRole('switch', { name: 'Remember on this device' }).check();
 	};
 	await openMore();
 	await page.getByRole('button', { name: 'Connect PixelLab…', exact: true }).click();
@@ -364,9 +380,7 @@ test('Settings replaces and forgets the key in place, refreshing usage without m
 	await replace.click();
 	const replacement = page.getByRole('dialog', { name: 'Replace PixelLab key', exact: true });
 	await expect(replacement.getByLabel('Paste your Secret API key', { exact: true })).toBeFocused();
-	await expect(
-		replacement.getByRole('checkbox', { name: 'Remember on this device' })
-	).toBeChecked();
+	await expect(replacement.getByRole('switch', { name: 'Remember on this device' })).toBeChecked();
 	await replacement.getByRole('button', { name: 'Keep current key' }).click();
 	await expect(replace).toBeFocused();
 	await replace.click();
@@ -443,7 +457,7 @@ test('a delayed replacement does not undo another tab’s Forget', async ({ page
 	await replacement
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('synthetic-delayed');
-	await replacement.getByRole('checkbox', { name: 'Remember on this device' }).check();
+	await replacement.getByRole('switch', { name: 'Remember on this device' }).check();
 	await replacement.getByRole('button', { name: 'Replace key', exact: true }).click();
 	await waiting;
 	try {
@@ -463,17 +477,32 @@ test('Forget in Reconnect discards the action waiting for a key', async ({ page 
 		page,
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
-	await page.evaluate(async () => {
-		const appPath = '/src/lib/app.svelte.ts';
-		const studioPath = '/src/studio/state.svelte.ts';
-		const { app } = await import(appPath);
-		const { withKey } = await import(studioPath);
-		app.key = 'synthetic-rejected';
-		app.keyRejected = true;
-		withKey(() => document.body.setAttribute('data-resumed-generation', ''), 1);
-	});
+	const approve = () =>
+		page.evaluate(async () => {
+			const appPath = '/src/lib/app.svelte.ts';
+			const studioPath = '/src/studio/state.svelte.ts';
+			const { app } = await import(appPath);
+			const { generationPurchase, withKey } = await import(studioPath);
+			app.key = 'synthetic-rejected';
+			app.keyRejected = true;
+			withKey(
+				() => document.body.setAttribute('data-resumed-generation', ''),
+				1,
+				generationPurchase('Adventurer', 5)
+			);
+		});
 
+	await approve();
 	const reconnect = page.getByRole('dialog', { name: 'Reconnect PixelLab', exact: true });
+	const purchase = reconnect.getByText('Connecting starts generation for Adventurer.');
+	await expect(purchase).toBeVisible();
+	await page.evaluate(async () => {
+		const studioPath = '/src/studio/state.svelte.ts';
+		(await import(studioPath)).clearPendingConnection();
+	});
+	await expect(purchase).toHaveCount(0);
+	await approve();
+	await expect(purchase).toBeVisible();
 	await reconnect.getByRole('button', { name: 'Forget key', exact: true }).click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	expect(
@@ -502,7 +531,7 @@ for (const remembered of [true, false]) {
 		await page.getByRole('menuitem', { name: 'Connect PixelLab…', exact: true }).click();
 		let dialog = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 		await dialog.getByLabel('Paste your Secret API key', { exact: true }).fill(key);
-		await dialog.getByRole('checkbox', { name: 'Remember on this device' }).setChecked(remembered);
+		await dialog.getByRole('switch', { name: 'Remember on this device' }).setChecked(remembered);
 		await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
 		await page.locator('.project-btn').click();
 		await expect(

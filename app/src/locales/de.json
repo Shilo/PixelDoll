@@ -1,12 +1,49 @@
 {
+	"releaseNews": {
+		"title": "Was ist neu?",
+		"unseen": "Ungelesenes Update",
+		"fixed": "Behoben",
+		"allChanges": "Alle Änderungen",
+		"allChangesCount": {
+			"one": "Alle Änderungen ({n})",
+			"other": "Alle Änderungen ({n})"
+		},
+		"fullDiff": "Vollständigen Vergleich auf GitHub ansehen",
+		"new": "Neu",
+		"improved": "Verbessert",
+		"pastUpdates": "Frühere Updates",
+		"loadError": "Die Versionshinweise konnten nicht geladen werden.",
+		"empty": "Es wurden noch keine Updates veröffentlicht.",
+		"notice": "Was ist neu in PixelDoll?",
+		"open": "Öffnen"
+	},
+	"cloudRecovery": {
+		"open": "Aus der Cloud wiederherstellen",
+		"connect": "Verbinde eine Cloud-Bibliothek mit Schreibzugriff, um gespeicherte Arbeit wiederherzustellen.",
+		"deleted": "In der Cloud gelöscht",
+		"version": "Gespeicherte Version",
+		"chooseVersion": "Version auswählen",
+		"older": "Ältere Versionen laden",
+		"empty": "Es sind keine älteren Versionen verfügbar.",
+		"changed": "Die Figur oder Cloud-Verbindung hat sich geändert. Öffne die Wiederherstellung nach der Synchronisierung erneut.",
+		"occupied": "Der ursprüngliche Platz der Figur ist belegt. Speichere eine separate Kopie, um beide zu behalten.",
+		"finishSaving": "Speichere diese Figur fertig, bevor du die Wiederherstellung startest.",
+		"incompatible": "Dieser Teil passt nicht mehr zur Figur. Du kannst die ältere Figur als separate Kopie speichern.",
+		"unavailable": "Ein Teil des Verlaufs oder der Grafiken ist nicht verfügbar. Versuche eine andere Version.",
+		"alreadyCopied": "Eine Kopie dieser Version wurde bereits erstellt. Sieh in deiner Bibliothek oder im Papierkorb nach.",
+		"saveCopy": "Als separate Figur speichern",
+		"copyName": "{name} (wiederhergestellt)",
+		"working": "Cloud-Verlauf wird geprüft…",
+		"syncHint": "Wiederhergestellte Arbeit wird mit Geräten und Teammitgliedern dieser Cloud-Bibliothek synchronisiert."
+	},
 	"recentlyDeleted": {
-		"empty": "Der Papierkorb ist leer. Charaktere, Gegenstände, Kategorien, Bewegungen und Zustände, die du in den Papierkorb verschiebst, bleiben bis zu 30 Tage lang hier.",
+		"empty": "Der Papierkorb ist leer.",
 		"kept": "bis zu 30 Tage lang aufbewahrt, bis zu 50 Einträge.",
 		"restoreNamed": "{name} wiederherstellen",
-		"deleteForeverNamed": "{name} endgültig löschen",
-		"confirmTitle": "{name} endgültig löschen?",
-		"confirmBody": "Endgültig weg. Das lässt sich nicht rückgängig machen.",
-		"confirmAction": "Endgültig löschen",
+		"deleteForeverNamed": "{name} von diesem Gerät löschen",
+		"confirmTitle": "{name} von diesem Gerät löschen?",
+		"confirmBody": "Dadurch wird die lokale Papierkorbkopie entfernt. Frühere Versionen können weiterhin in der Cloud verfügbar sein.",
+		"confirmAction": "Von diesem Gerät löschen",
 		"restored": "{name} wiederhergestellt",
 		"restoredAsCopy": "Als {name} wiederhergestellt: Ein Charakter mit dieser ID war bereits gespeichert.",
 		"restoredWithDrafts": {
@@ -23,7 +60,9 @@
 			"category": "Kategorie",
 			"move": "Bewegung",
 			"state": "Zustand",
-			"outfit": "Outfit"
+			"outfit": "Outfit",
+			"shopDraft": "Look",
+			"shopFolder": "Koffer"
 		},
 		"errors": {
 			"gone": "Das ist nicht mehr im Papierkorb.",
@@ -39,8 +78,6 @@
 		},
 		"restoring": "Wird wiederhergestellt…",
 		"confirmBodyCharacter": "Alles andere davon im Papierkorb wird ebenfalls gelöscht. Das lässt sich nicht rückgängig machen.",
-		"confirmRestore": "Zum Wiederherstellen erneut drücken",
-		"confirmRestoreNamed": "Zum Wiederherstellen von {name} erneut drücken",
 		"daysLeft": {
 			"one": "noch {count} Tag",
 			"other": "noch {count} Tage"
@@ -56,6 +93,7 @@
 		"scopeDebug": "Gespeicherte Figuren, Grafiken, archivierte Daten und Debugging-Details sichern.",
 		"debugNotSaved": "Der Browser konnte diese Einstellung nicht speichern.",
 		"backup": "Bibliothek sichern",
+		"downloadBackup": "Backup herunterladen",
 		"originals": "Originalgenerierungen herunterladen",
 		"originalsHint": "Die Rohbilder, die PixelLab für gespeicherte Charaktere zurückgegeben hat, bevor PixelDoll sie verarbeitet hat, mit den Anfragen, die sie gekauft haben. Nur Anfragen, die noch auf diesem Gerät gespeichert sind, werden einbezogen.",
 		"originalsName": "Originalgenerierungen",
@@ -103,6 +141,7 @@
 			"title": "Alle lokale Arbeit löschen?",
 			"body": "Charaktere, Outfits, Entwürfe, Papierkorb und Verlauf auf diesem Gerät werden dauerhaft gelöscht. Das lässt sich nicht rückgängig machen. PixelDoll lädt danach neu.",
 			"generating": "Schließe ausstehende Generierungen ab oder verwirf sie, bevor du lokale Arbeit löschst. Es wurde nichts gelöscht.",
+			"review": "Speichere oder verwirf deine Vorschauen unter Aktivität, bevor du lokale Arbeit löschst. Es wurde nichts gelöscht.",
 			"uncertain": "Einige PixelLab-Aufrufe wurden eventuell ohne Ergebnis berechnet. Prüfe und entferne sie zuerst unter Aktivität. Es wurde nichts gelöscht.",
 			"otherTabs": "Schließe andere PixelDoll-Tabs und -Fenster und versuche es erneut. Es wurde nichts gelöscht.",
 			"unsupported": "Dieser Browser kann nicht bestätigen, dass andere PixelDoll-Tabs geschlossen sind. Es wurde nichts gelöscht.",
@@ -138,21 +177,14 @@
 		"storageUnavailable": "Der Browserspeicher ist nicht verfügbar. Diese Einstellungen können nicht gespeichert werden.",
 		"saveFailed": "Die Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
 		"incompatible": "Wähle für die Frames Automatisch oder eine Anzahl, die das neue Modell unterstützt.",
-		"framesHelp": "Die verfügbaren Frame-Anzahlen hängen von der Leinwandgröße der Figur ab.",
-		"methodHelp": "Verwendet {pose}, wenn unterstützt. Andernfalls wird {edit} verwendet.",
-		"itemDrawing": "Gegenstände in Animationen",
-		"itemDrawingHelp": "Auf den Frames der Animation gezeichnet passen Gegenstände zu ihrer eigenen Grafik. Mit einem separaten Körper posiert werden Gegenstände eigenständig animiert und können um einige Pixel verrutschen. Alle Ansichten auf einmal zu zeichnen kostet mehr als das Posieren und weniger als das Zeichnen auf den Frames, und du prüfst das Ergebnis, bevor es gespeichert wird. Das eignet sich für getragene Gegenstände an Figuren mit vier Blickrichtungen und 80 bis 128 px; andere Gegenstände werden auf den Frames gezeichnet, gehaltene posiert.",
-		"itemDrawings": {
-			"anchor": "Auf Animations-Frames zeichnen",
-			"skeleton": "Separaten Körper posieren",
-			"sheet": "Alle Ansichten auf einmal zeichnen"
-		}
+		"framesHelp": "Die verfügbaren Frame-Anzahlen hängen von der Leinwandgröße der Figur ab."
 	},
 	"settings": {
 		"mountPreviewPlay": "Reittier-Vorschau abspielen",
 		"mountPreviewPause": "Reittier-Vorschau anhalten",
 		"mount": "Reittier",
 		"mountNotSaved": "Reittier-Einstellung geändert, aber dieser Browser konnte sie nicht speichern.",
+		"stowNotSaved": "Wegstecken geändert, aber dieser Browser konnte es nicht speichern.",
 		"adjustSeat": "Sitz anpassen",
 		"seatFacing": "Sitzrichtung",
 		"seatNeedsCharacter": "Wähle eine Figur aus, um ihre Sitzposition anzupassen.",
@@ -317,13 +349,14 @@
 		"mirrorFrom": "{name} aus {source} spiegeln"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Behalte die gespiegelte Ansicht. Für eine eigenständige Ansicht braucht sie eine eigene leicht gedrehte Zeichnung.",
 		"offCenterLayer": "Diese Figur hat eine nicht zentrierte Ebene, die sich nicht spiegeln lässt.",
 		"keepOne": "Behalte mindestens eine Blickrichtung.",
 		"duplicate": "Jede Blickrichtung kann nur einmal verwendet werden.",
 		"unavailable": "Diese Blickrichtung ist für die Figur nicht verfügbar.",
 		"mirrorSource": "Behalte {source} oder schalte die Spiegelung für {mirror} aus.",
 		"moveArtwork": "Behalte eine Blickrichtung mit Grafiken für {moves}.",
-		"equipmentArtwork": "Behalte eine Richtung mit Grafik für {items} oder verschiebe diese Gegenstände zuerst in den Papierkorb."
+		"equipmentArtwork": "Behalte eine Richtung mit Grafik für {items}."
 	},
 	"directionNames": {
 		"south": "Süden",
@@ -381,17 +414,21 @@
 		"categories": "Farbkategorien"
 	},
 	"colorSections": {
+		"notWorn": "Nicht getragen",
 		"randomLowerColors": "Zufallsfarben: {lower}",
 		"randomCharacterColors": "Zufällige Figurenfarben",
 		"resetLowerColors": "Farben zurücksetzen: {lower}",
 		"resetCharacterColors": "Figurenfarben zurücksetzen",
-		"titleResetToOriginalColors": "Originalfarben wiederherstellen",
-		"wearSomethingToChangeItsColors": "Leg einen Gegenstand an, um seine Farben zu ändern."
+		"wearSomethingToChangeItsColors": "Leg einen Gegenstand an, um seine Farben zu ändern.",
+		"resetAllColors": "Alle Farben zurücksetzen",
+		"randomAllColors": "Alle Farben zufällig",
+		"materialOf": "{owner}: {material}",
+		"materialChanged": "{owner}: {material}, geändert"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab hat diesen Schlüssel nicht akzeptiert. Gib einen neuen API-Schlüssel ein, um dich erneut zu verbinden.",
 		"balanceError": "PixelLab ist nicht erreichbar. Versuche erneut, eine Verbindung herzustellen.",
-		"reconnect": "Erneut mit PixelLab verbinden",
+		"reconnect": "Bei PixelLab registrieren",
 		"titleReplace": "PixelLab-Schlüssel ersetzen",
 		"replaceKey": "Schlüssel ersetzen",
 		"keepKey": "Aktuellen Schlüssel behalten",
@@ -413,7 +450,10 @@
 		"secretLabel": "Secret",
 		"copyKey": "Kopieren",
 		"demoNoAccount": "Für die Demo brauchst du kein Konto.",
+		"resumePurchase": "Beim Verbinden beginnt die Generierung für {name}.",
 		"sentOnlyToApiPixellabAi": "Der Schlüssel wird nur an api.pixellab.ai gesendet.",
+		"agentAsks": "{app} bittet dich, PixelLab zu verbinden, und sieht deinen Schlüssel nie. Angegebener Grund: {reason}",
+		"agentAsksReplace": "{app} bittet dich, deinen PixelLab-Schlüssel zu ersetzen, und sieht ihn nie. Angegebener Grund: {reason}",
 		"forgetKey": "Schlüssel entfernen",
 		"forgetTitle": "PixelLab-Schlüssel entfernen?",
 		"forgetShared": "PixelDoll trennt die Verbindung und entfernt den Schlüssel von diesem Gerät. Andere geöffnete PixelDoll-Tabs und PixelLab-Apps auf dieser Website werden ebenfalls getrennt.",
@@ -439,13 +479,17 @@
 	"detailsSheet": {
 		"notSaved": "Diese Figur ist nicht mehr gespeichert.",
 		"withItems": "Mit Gegenständen",
-		"itemCost": {
-			"one": "{cost} · {n} Gegenstand",
-			"other": "{cost} · {n} Gegenstände"
-		},
 		"noGenerationDetailsWereSavedForThis": "Für diese Figur wurden keine Generierungsdetails gespeichert."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Frühere Richtungen herunterladen",
+		"skipFit": "Anpassung überspringen",
+		"fitDirection": "{from} in {to} ansehen",
+		"keepsLooks": "Anprobierte Looks bleiben in ihrer ursprünglichen Pose gespeichert.",
+		"previewLabel": "Vorschau der Basisfigur",
+		"previewRemoved": "{direction} wird entfernt",
+		"confirmUnlink": "Wenn du die Spiegelung für {directions} ausschaltest, bleiben die aktuellen Bilder als eigenständige Ansicht erhalten.",
+		"itemsWithoutArtwork": "Diese Gegenstände bleiben in deiner Garderobe, haben aber in den beibehaltenen Richtungen keine Grafik mehr: {items}.",
 		"characterUnavailable": "Diese gespeicherte Figur ist nicht mehr verfügbar.",
 		"removed": {
 			"one": "{count} Blickrichtung entfernt",
@@ -491,6 +535,7 @@
 		"cancelSaveError": "Der Abbruch konnte nicht gespeichert werden. Lass diesen Tab offen und versuch es noch einmal.",
 		"preparing": "Dein Gegenstand wird vorbereitet",
 		"remake": "Kopie für diese Figur…",
+		"newVersion": "Neue Version erstellen…",
 		"makeForSlot": "Für {slot} erstellen…",
 		"demoDeleteLocked": "Die Gegenstände der Demo können nicht in den Papierkorb",
 		"cancelItem": "Gegenstand abbrechen",
@@ -501,6 +546,7 @@
 	},
 	"itemPane": {
 		"movesSection": "Bewegungen und Zustände",
+		"newVersionDetail": "Zeichnet {name} neu, mit Preis vorab. Die neue Version ersetzt sie.",
 		"outfitSection": "Outfit",
 		"technicalDetails": "Technische Details",
 		"openSprite": "{title} vergrößern",
@@ -540,7 +586,6 @@
 		"matchingColors": "Farben werden abgeglichen…",
 		"matchItemColors": "Gegenstandsfarben abgleichen",
 		"recolor": "Umfärben",
-		"recolorWearFirst": "Zum Umfärben zuerst anziehen",
 		"whenWornHide": "Andere Gegenstände beim Tragen ausblenden",
 		"iD": "ID",
 		"slot": "Ausrüstungsplatz",
@@ -564,6 +609,30 @@
 		"refitIntro": "Kostenlos an den Gegenstand von {from} angepasst. Prüfe diese Frames:",
 		"remakeToFit": "Erstelle eine Version, die zu {name} passt.",
 		"moveGaps": "Der Gegenstand fehlt in einigen {move}-Frames in Blickrichtung {directions}.",
+		"moveFollowed": "In {move} zeigt der Gegenstand ungefähre Frames, die seinem Gelenk folgen.",
+		"clipFollowed": "Ungefähr: folgt seinem Gelenk",
+		"followHeading": "Wenn eine Animation keine Frames für diesen Gegenstand hat",
+		"followHide": "Ausblenden",
+		"followJoint": {
+			"head": "Dem Kopf folgen",
+			"neck": "Dem Hals folgen",
+			"back": "Dem Rücken folgen",
+			"hand_r": "Der rechten Hand folgen",
+			"hand_l": "Der linken Hand folgen",
+			"hip": "Der Taille folgen",
+			"foot_r": "Dem rechten Fuß folgen",
+			"foot_l": "Dem linken Fuß folgen"
+		},
+		"turnWith": {
+			"forearm": "Mit dem Unterarm drehen",
+			"lowerLeg": "Mit dem Unterschenkel drehen",
+			"head": "Mit dem Kopf drehen",
+			"body": "Mit dem Körper drehen"
+		},
+		"followNote": "Zeigt seinen Standing-Frame, mit dem Gelenk verschoben. Erzeuge die Animation für genaue Frames.",
+		"followHideNote": "In Animationen ohne seine Frames wird er ausgeblendet.",
+		"followReset": "Standard der Kategorie verwenden",
+		"followUnavailable": "Animationen ohne Gelenke oder ohne Standing-Frame zum Folgen blenden ihn weiterhin aus.",
 		"copyFrom": "Von {name} kopieren",
 		"copyFrames": {
 			"one": "Ergänzt {n} fehlenden Frame bei {name} aus {from}. Keine Generierung nötig.",
@@ -609,8 +678,8 @@
 		"missingView": "Fehlt",
 		"hiddenWhenWorn": "Beim Tragen von {names} ausgeblendet.",
 		"clipsIncomplete": {
-			"one": "{n} Bewegung unvollständig",
-			"other": "{n} Bewegungen unvollständig"
+			"one": "{n} unvollständig",
+			"other": "{n} unvollständig"
 		},
 		"complete": "Vollständig",
 		"clipNoFrames": "Noch keine Frames",
@@ -661,7 +730,8 @@
 		"turnRight": "Nach rechts drehen",
 		"facingLabel": "Blickrichtung {direction}",
 		"matchViewColors": "Farben der Ansicht {direction} abgleichen",
-		"fixOneView": "Eine Ansicht korrigieren",
+		"artworkFindings": "Befunde zum gesamten Gegenstand",
+		"fixOneView": "Eine Ansicht in {move} korrigieren",
 		"outfitPreviewUnworn": "{name} im Outfit, als ob getragen, Blickrichtung {direction}",
 		"openOutfit": "{name} im Outfit in voller Größe öffnen",
 		"outfitTitle": "{name} im Outfit",
@@ -689,7 +759,59 @@
 		"titleDrawBehindThePreviousLayer": "Hinter der vorherigen Ebene zeichnen",
 		"backward": "Nach hinten",
 		"makeFor": "Für {move} erstellen",
-		"hideWhenWorn": "Markierte Gegenstände werden ausgeblendet, solange {name} angelegt ist."
+		"hideWhenWorn": "Markierte Gegenstände werden ausgeblendet, solange {name} angelegt ist.",
+		"showWholeUnder": "{slot} darunter ganz zeigen",
+		"stow": {
+			"section": "Weggesteckt",
+			"hint": "So sieht es auf dem Rücken aus, wenn die Figur ihre Items verstaut (Wegstecken, R).",
+			"hidden": "Verstaut ausgeblendet",
+			"hiddenHelp": "Ohne Rückenansicht verschwindet dieses Item, wenn die Items verstaut sind.",
+			"add": "Rückenansicht hinzufügen",
+			"redraw": "Neu zeichnen",
+			"drawMissing": "Fehlende Ansichten zeichnen",
+			"retrySave": "Erneut speichern",
+			"unsaved": "Diese Rückenansicht wurde gezeichnet, aber nicht gespeichert. Sie bleibt hier, bis du PixelDoll schließt, und erneutes Speichern ist kostenlos.",
+			"remove": "Entfernen",
+			"drawing": "Wird gezeichnet",
+			"drawingHelp": "Die Rückenansicht wird gezeichnet. Aktivität zeigt die Anfragen.",
+			"needsLook": "Bitte prüfen",
+			"stale": "Aus älterer Grafik gezeichnet",
+			"staleHelp": "{name} wurde geändert, nachdem diese Ansicht gezeichnet wurde. Zeichne sie neu, damit sie passt.",
+			"checksNote": "Markierte Ansichten werden trotzdem gezeigt. Zum erneuten Versuch neu zeichnen.",
+			"hiddenIn": "Verstaut ist es in {moves} ausgeblendet.",
+			"hiddenFacing": "Verstaut ist es mit Blick nach {directions} in {moves} ausgeblendet.",
+			"approximate": "Ungefähr in {moves}: Der Umriss des Körpers bestimmt die Position, weil das Rig dort keine Gelenke hat.",
+			"missing": "Nicht gezeichnet",
+			"preview": "{name} auf dem Rücken, Blick nach {direction}",
+			"edit": "Rückenansicht bearbeiten, Richtung {direction}",
+			"purchase": "{name} Rückenansicht",
+			"partial": "Einige Ansichten wurden nicht gezeichnet: {directions}. Dort ist das Item verstaut ausgeblendet; zeichne die fehlenden Ansichten für einen neuen Versuch.",
+			"keptEarlier": "Einige Ansichten konnten nicht neu gezeichnet werden: {directions}. Ihre frühere Grafik wurde behalten.",
+			"historyAdd": "Rückenansicht zu {name} hinzufügen",
+			"historyRedraw": "Rückenansicht von {name} neu zeichnen",
+			"historyRemove": "Rückenansicht von {name} entfernen",
+			"checks": {
+				"side": "Falsche Schulter",
+				"detached": "Lose Teile",
+				"small": "Sehr klein",
+				"length": "Länge weicht ab",
+				"palette": "Farben weichen ab"
+			},
+			"errors": {
+				"notHeld": "Nur Items in einer Hand können verstaut werden.",
+				"frameHeight": "Rückenansichten brauchen eine Rahmenhöhe von höchstens 256 px, nicht {size} px.",
+				"tooWide": "Diese Figur ist zu breit für eine Rückenansicht.",
+				"noArt": "{name} braucht Stehen-Grafik, bevor es eine Rückenansicht bekommen kann.",
+				"unfitted": "{name} wird so getragen, wie es für einen anderen Charakter gezeichnet wurde, und kann hier keine Rückenansicht bekommen.",
+				"stale": "{name} wurde für einen anderen Körper gemacht. Prüfe zuerst die Passform.",
+				"changed": "Dieses Item oder die Figur hat sich geändert. Prüfe den Preis erneut.",
+				"nothingDrawn": "PixelLab hat keine brauchbare Rückenansicht geliefert. Nichts wurde gespeichert.",
+				"saveChanged": "Dieses Item hat sich beim Speichern geändert. Versuche es erneut.",
+				"missing": "Dieses Item gibt es nicht mehr.",
+				"artChanged": "{name} hat sich geändert, während die Rückenansicht gezeichnet wurde, daher wurde sie nicht gespeichert. Prüfe das Item und speichere dann erneut oder zeichne neu.",
+				"characterChanged": "Die geöffnete Figur hat sich vor dem Zeichnen geändert. Nichts wurde ausgegeben; öffne das Item erneut, um den Preis zu prüfen."
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "Neue Figur",
@@ -697,17 +819,25 @@
 		"addCharacter": "Figur hinzufügen",
 		"fromFile": "Aus Datei…",
 		"fromPixelLab": "Aus PixelLab…",
-		"createNeedsKey": "Braucht einen PixelLab-Schlüssel und kostenpflichtige Generierungen"
+		"fromCloudSync": "Aus Cloud-Synchronisierung…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "(öffnet in einem neuen Tab)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} von {character}",
+		"includesShared": "Dieses Outfit enthält {names}.",
 		"outfits": "Outfits",
 		"saveALookToSwitchBetweenOutfits": "Speichere einen Look, um in deinem Spiel zwischen Outfits zu wechseln.",
 		"outfitName": "Outfitname",
 		"saveCurrentLook": "Aktuellen Look speichern",
-		"noMatchingOutfits": "Keine passenden Outfits"
+		"noMatchingOutfits": "Keine passenden Outfits",
+		"noItems": "Keine Gegenstände",
+		"defaultColors": "Standardfarben",
+		"colorsChanged": {
+			"one": "{count} Farbe geändert",
+			"other": "{count} Farben geändert"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Update bereit. Seite wird neu geladen…",
@@ -749,6 +879,7 @@
 		"duplicateOutfitExportId": "Ein anderes Outfit verwendet diese Export-ID.",
 		"duplicateMoveExportId": "Eine andere Animation verwendet diese Export-ID.",
 		"defaultMoveExportId": "Spiele starten mit der Standpose, daher ist ihre Export-ID immer standing.",
+		"bodyExportId": "Der Grundkörper verwendet immer die Export-ID base.",
 		"characterIdConflict": "Eine andere Figur in diesem Arbeitsbereich nutzt diese Export-ID. Verwende unterschiedliche IDs, um beide im selben Spiel zu nutzen.",
 		"invalidName": "Gib einen Namen mit 1 bis 60 Zeichen ein.",
 		"itemMissing": "Diesen Gegenstand gibt es nicht mehr.",
@@ -763,6 +894,7 @@
 		"thisRemovesTheMoveFromTheBody": "Körper und jeder Gegenstand verlieren die Frames dieser Bewegung. bis zu 30 Tage lang kannst du sie zurückholen.",
 		"demoRenameLocked": "Bewegungen und Zustände der Demo lassen sich nicht umbenennen",
 		"removeOutfit": "Seine Gegenstände bleiben in der Garderobe. Du kannst es bis zu 30 Tage aus dem Papierkorb zurückholen.",
+		"removeOutfitWithShared": "Du kannst es bis zu 30 Tage aus dem Papierkorb zurückholen.",
 		"demoOutfitLocked": "Die eigenen Outfits der Demo lassen sich nicht löschen",
 		"labelDeleteDemoOutfit": "Löschen…",
 		"deleteDemoOutfit": "Die Demo hat keinen Papierkorb, daher wird dieses Outfit gelöscht. Rückgängig holt es bis zum Neuladen zurück.",
@@ -794,6 +926,18 @@
 		"behindBody": "Teile hinter dem Grundkörper bleiben dahinter.",
 		"drawOrderUndo": "Auch neue Gegenstände beginnen hier. Mit „Rückgängig“ stellst du die vorige Reihenfolge wieder her.",
 		"behaviorNote": "Bestimmt, wie neue Gegenstände befestigt werden und auf welcher Ebene sie beginnen. Kopiert nur Einstellungen, keine Gegenstände.",
+		"movesWith": "Bewegt sich mit",
+		"movesWithNote": "In Animationen ohne ihre Frames können Gegenstände hier diesem Gelenk folgen.",
+		"joints": {
+			"head": "Kopf",
+			"neck": "Hals",
+			"back": "Rücken",
+			"hand_r": "Rechte Hand",
+			"hand_l": "Linke Hand",
+			"hip": "Taille",
+			"foot_r": "Rechter Fuß",
+			"foot_l": "Linker Fuß"
+		},
 		"right": "Rechts",
 		"left": "Links",
 		"creativeHint": "Gestaltungshinweis",
@@ -810,7 +954,6 @@
 		"faceShortcut": "Nach {direction} blicken ({shortcut})",
 		"directionUnavailable": "Für diese Animation fehlt die Ansicht in Blickrichtung {direction}",
 		"loading": "Wird geladen",
-		"showIdOnly": "Nur {id} anzeigen",
 		"previewControls": "Vorschausteuerung",
 		"titlePlayPauseSpace": "Abspielen/Pausieren (Leertaste)",
 		"previousFrame": "Vorheriger Frame",
@@ -833,21 +976,26 @@
 		"missingFrames": "Für {names} fehlen Frames in {move}",
 		"missingFrameViews": "Für {names} fehlen Frames in {move} mit Blickrichtung {direction}",
 		"making": "Wird erstellt…",
-		"makeMissingViews": "Fehlende Ansichten erstellen",
 		"estimate": {
 			"one": "~{n} Generierung",
 			"other": "~{n} Generierungen"
 		},
 		"makingMissingFrames": "Fehlende Ausrüstungsframes werden erstellt",
 		"makeYourOwn": "Selbst erstellen",
-		"labelMakeMissingEquipmentFrames": "Fehlende Ausrüstungsframes erstellen",
-		"makeItAgain": "Neu erstellen…"
+		"labelMakeMissingEquipmentFrames": "Fehlende Ausrüstungsframes erstellen"
+	},
+	"tabGuidance": {
+		"ownerChanged": "PixelDoll wird jetzt in einem anderen Tab verwaltet. Prüfe deine offenen PixelDoll-Tabs oder -Fenster und versuche es erneut.",
+		"checking": "Gespeicherte Arbeit wird in diesem Tab geprüft.",
+		"storageBlocked": "Schließe die älteren PixelDoll-Tabs oder -Fenster und lade diesen Tab neu.",
+		"findOwner": "Suche in deinen Browser-Tabs oder -Fenstern nach „{title}“.",
+		"findStorage": "Zu den offenen PixelDoll-Tabs oder -Fenstern gehören {titles}.",
+		"continueHere": "In diesem Tab fortfahren",
+		"waiting": "Der andere Tab muss seine Arbeit erst beenden.",
+		"unavailable": "Dieser Tab konnte nicht übernehmen. Prüfe im anderen Tab laufende Aufgaben oder Überprüfungen und versuche es erneut."
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Arbeitsbereichskopie · PixelDoll",
-		"previewTitle": "Vorabversion · v{version}",
-		"previewRisk": "Gespeicherte Figuren funktionieren nach Updates möglicherweise nicht mehr.",
-		"previewBackupDescription": "Bewahre eine lokale Kopie deiner Figuren und Grafiken auf.",
 		"youReOfflineEditAndExportLocally": "Du bist offline. Bearbeiten und Exportieren geht weiterhin lokal.",
 		"titleInspectCharacter": "Frames ansehen",
 		"titleWorkspaceCopy": "Arbeitsbereichskopie",
@@ -864,7 +1012,6 @@
 		"characterView": "Figurenansicht",
 		"mountSettings": "Reittier-Einstellungen",
 		"titleMountSettingsMounted": "Reittier-Einstellungen (aufgesessen)",
-		"titleRandomLookItemsAndColors": "Zufallslook (Gegenstände und Farben)",
 		"shareCharacter": "Figur teilen",
 		"export": "Exportieren",
 		"moreOptions": "Weitere Optionen",
@@ -877,6 +1024,7 @@
 		"riderPoseMissing": "Ohne {directions}",
 		"riderPoseHides": "Beim Reiten ausgeblendet, keine Grafik für diese Haltung: {items}",
 		"otherTab": "Anderer Tab",
+		"tabTitle": "Tab · {title}",
 		"updateToVVersion": "Auf v{version} aktualisieren",
 		"pixelLabAccount": "PixelLab-Konto",
 		"lightMode": "Heller Modus",
@@ -893,10 +1041,6 @@
 			"one": "{n} Generierung",
 			"other": "{n} Generierungen"
 		},
-		"characterCount": {
-			"one": "{n} Figur",
-			"other": "{n} Figuren"
-		},
 		"version": "Version {version}",
 		"rename": "Umbenennen…",
 		"setUpCharacter": "Figur einrichten…",
@@ -906,8 +1050,20 @@
 		"ownItemsOnly": "Nur eigene Gegenstände"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Nur Vorschau",
+		"sharedPreviewFailed": "Vorschau nicht möglich: {reason}",
+		"sharedPreviewUnavailable": "Dieser Gegenstand kann hier nicht mehr getragen werden.",
+		"addFavorite": "Zu Favoriten hinzufügen",
+		"removeFavorite": "Aus Favoriten entfernen",
+		"favorite": "Favorit",
+		"favorites": "Favoriten",
+		"noFavorites": "Noch keine Favoriten",
+		"showAllItems": "Alle anzeigen",
+		"favoriteSaveFailed": "Die Favoriten konnten nicht gespeichert werden. Versuch es erneut.",
 		"moveItemTo": "In Slot verschieben",
 		"dragItem": "{name} wird gezogen. Lege den Gegenstand in einem anderen Slot ab.",
+		"moveItemBack": "Zurück zu den Aktionen",
+		"moveItemTookOff": "{names} abgelegt.",
 		"itemMoved": "{name} wurde nach {label} verschoben.",
 		"itemMoveBusy": "Schließe die zugehörige Generierung ab oder verwirf sie, bevor du den Gegenstand verschiebst.",
 		"itemMoveChanged": "Der Gegenstand oder Slot hat sich geändert. Versuche es erneut.",
@@ -916,6 +1072,10 @@
 		"notShownInMove": "In dieser Bewegung nicht sichtbar",
 		"notShownInMoveNote": "Der Gegenstand wird getragen, hat aber in keiner Ansicht dieser Bewegung Bilder und bleibt deshalb unsichtbar.",
 		"randomLowerItem": "Zufälliger Gegenstand: {lower}",
+		"randomLowerItemAndColor": "Zufälliger Gegenstand mit zufälliger Farbe: {lower}",
+		"randomLookAndColors": "Zufallslook mit zufälligen Farben",
+		"tryRandomLook": "Zufallslook anprobieren",
+		"tryRandomLookAndColors": "Zufallslook mit zufälligen Farben anprobieren",
 		"newLowerItem": "Neuer Gegenstand: {lower}",
 		"noMatchingItems": "Keine passenden Gegenstände",
 		"labelItems": "Gegenstände: {label}",
@@ -945,14 +1105,13 @@
 		"copiedFrom": "Von {from} kopiert",
 		"copiedFree": "Kostenlos von {from} kopiert.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Beim Anprobieren ausgeblendet",
 		"hiddenNote": "Von einem anderen Gegenstand verdeckt.",
 		"twoHandedNote": "Belegt beide Hände.",
 		"fromOthers": "Von {sources}. Beim Anlegen eines Gegenstands wird diese Kategorie zu {name} hinzugefügt.",
 		"source": "Von {from}",
 		"sourceFree": "Kostenlos von {from}",
 		"sourceNote": "Von {from}.",
-		"sourceSameBody": "Von {from}, mit demselben Grundkörper: Beim Anlegen wird der Gegenstand kostenlos und unverändert hierher kopiert.",
-		"sourceCopy": "Von {from}. Beim Anlegen wird der Gegenstand kostenlos hierher kopiert.",
 		"cannotWear": "Kann nicht angelegt werden",
 		"cannotWearNote": "Kann bei {name} nicht angelegt werden: Es fehlen Frames für die Animationen und Ansichten dieser Figur oder die Grafik ist zu groß für den Export. Erstelle den Gegenstand stattdessen für diese Figur.",
 		"checkFit": "Passform prüfen",
@@ -977,15 +1136,25 @@
 		"generationTile": "{name}, {status}",
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "wird für {move} gezeichnet, {percent}",
-		"itemQueued": "wartet darauf, für {move} gezeichnet zu werden"
+		"itemQueued": "wartet darauf, für {move} gezeichnet zu werden",
+		"equippedTitle": "Angelegt",
+		"wornCount": {
+			"one": "{n} Gegenstand angelegt",
+			"other": "{n} Gegenstände angelegt"
+		},
+		"takeOffAll": "Alles ablegen",
+		"takeOffLower": "Ablegen: {lower}",
+		"equippedSlotWorn": "{label}: {name}",
+		"equippedSlotEmpty": "{label}: leer"
 	},
 	"welcome": {
 		"createYourCharacter": "Erstelle deine Figur"
 	},
 	"experience": {
 		"movesOffMounted": "Wähle Animationen in der Vorschau. Beim Reiten gilt die Reitpose aus den Reittier-Einstellungen.",
-		"movesOffWalking": "Wähle Animationen in der Vorschau. Hier legen die Einstellungen der Live-Ansichten fest, was abgespielt wird.",
+		"movesOffWalking": "Wähle Animationen in der Vorschau. Was hier abgespielt wird, stellst du unter Spielmodus ein.",
 		"tabWardrobe": "Garderobe",
+		"tabShop": "Anprobe",
 		"tabColors": "Farben",
 		"tabOutfits": "Outfits",
 		"tabStates": "Zustände",
@@ -1002,13 +1171,12 @@
 			"other": "{n} Probleme"
 		},
 		"workspaceCopyPixelLabOff": "Arbeitsbereichskopie · PixelLab aus",
-		"characterSelectionWASDOrArrowsSelectEnter": "Figurenauswahl. Wähle mit WASD oder den Pfeiltasten, bearbeite mit der Eingabetaste, zeige mit F das Reittier und zoome mit Plus und Minus.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Figurenauswahl. Wähle mit WASD oder den Pfeiltasten, bearbeite mit der Eingabetaste, zeige mit F das Reittier, stecke mit R weg und zoome mit Plus und Minus.",
 		"previousCharacter": "Vorherige Figur",
 		"nextCharacter": "Nächste Figur",
 		"noMatchingCharacters": "Keine passenden Figuren",
 		"yourCharacters": "Deine Figuren",
 		"searchCharacters": "Figuren suchen",
-		"placeholderSearch": "Suchen",
 		"customizeName": "{name} anpassen",
 		"selectName": "{name} auswählen",
 		"moreActionsFor": "Weitere Aktionen für {name}",
@@ -1016,6 +1184,8 @@
 		"still": "Standpose",
 		"inspect": "Frames ansehen",
 		"customization": "Anpassen",
+		"showCustomization": "Anpassungsbereich anzeigen",
+		"hideCustomization": "Anpassungsbereich ausblenden",
 		"customizationPanels": "Bereiche zum Anpassen",
 		"tabWorkRunning": "Hier läuft, wartet oder ist etwas zum Prüfen bereit",
 		"tabWorkAttention": "Hier braucht etwas deine Aufmerksamkeit"
@@ -1031,34 +1201,30 @@
 		"materialUnavailable": "Das Bodenmaterial ist nicht verfügbar. Die statische Szene wird angezeigt.",
 		"sceneUnavailable": "Die Live-Szene ist nicht verfügbar. Lade die Seite neu.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Figurenvorschau. Ändere die Blickrichtung mit WASD oder den Pfeiltasten. F zeigt das Reittier. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
-		"loadingCharacter": "Figur wird geladen…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} Gegenstand ausgeblendet: Bilder für {move} fehlen",
 				"other": "{count} Gegenstände ausgeblendet: Bilder für {move} fehlen"
 			},
-			"noMoveNothing": "Bewegung {move} fehlt.",
-			"noMoveStill": "{move} fehlt. Standpose wird gezeigt.",
+			"noMoveNothing": "Bewegung {move} fehlt",
+			"noMoveStill": "{move} fehlt. {fallback} wird gezeigt.",
 			"noMovePlays": "{move} fehlt. {fallback} läuft.",
-			"noFramesNothing": "Keine {direction}-Frames für {move}.",
-			"noFramesStill": "Keine {direction}-Frames für {move}. Standpose wird gezeigt.",
+			"noFramesNothing": "Keine {direction}-Frames für {move}",
+			"noFramesStill": "Keine {direction}-Frames für {move}. {fallback} wird gezeigt.",
 			"noFramesPlays": "Keine {direction}-Frames für {move}. {fallback} läuft.",
 			"noFramesFaces": "Keine {direction}-Frames für {move}. Blick nach {fallback}.",
-			"undeclaredDirection": "Diese Blickrichtung ist für die Figur nicht festgelegt",
+			"undeclaredDirection": "Blickrichtung nicht festgelegt",
 			"hiddenItems": {
 				"one": "{count} Gegenstand ausgeblendet: Frames für {move} / {direction} fehlen",
 				"other": "{count} Gegenstände ausgeblendet: Frames für {move} / {direction} fehlen"
 			},
-			"equippedHidden": {
-				"one": "{count} Gegenstand ausgeblendet (fehlende Frames)",
-				"other": "{count} Gegenstände ausgeblendet (fehlende Frames)"
-			},
 			"itemLoading": "{item} lädt: {directions}",
 			"legsAxial": "In der Vorder- und Rückansicht bleiben beide Beine sichtbar.",
 			"legsPose": "Für diese Pose können die Beine nicht ausgeblendet werden.",
-			"legsUnavailable": "Beine können nicht ausgeblendet werden. Öffne die Reittier-Einstellungen.",
-			"mountViewMissing": "Für den offenen Sattel fehlt die Ansicht für {direction}. Das Reittier wird ausgeblendet.",
-			"mountHeight": "Für den offenen Sattel muss die Figur im Stehen 8 bis 256 px groß sein."
+			"legsUnavailable": "Beine ausblenden nicht möglich",
+			"mountViewMissing": "Reittier ausgeblendet: keine Ansicht für {direction}",
+			"mountHeight": "Reittier braucht eine 8–256 px große Figur",
+			"hiddenWhileStowed": "Verstaut ausgeblendet: {names}"
 		}
 	},
 	"zoomControls": {
@@ -1080,6 +1246,7 @@
 		"couldNotCheckNamedFrames": "Bilder für {names} konnten nicht geprüft werden: {reason}",
 		"couldNotCheckSeveralFrames": "Bilder für {names} konnten nicht geprüft werden.",
 		"copyMissingOneMove": "In manchen Frames von {move} ist der Gegenstand nicht sichtbar.",
+		"copyNoStowedLook": "Die Rückenansicht wurde nicht kopiert. Hier ist der Gegenstand verstaut ausgeblendet.",
 		"copyMissingFrames": "In manchen Frames von {moves} ist der Gegenstand nicht sichtbar.",
 		"restoreFailed": "{name} konnte nicht wiederhergestellt werden: {reason}",
 		"restoreFinishFailed": "Die Wiederherstellung von {name} konnte nicht abgeschlossen werden: {reason}",
@@ -1148,7 +1315,8 @@
 		"savedItemDraftsCouldNotBeRead": "Gespeicherte Gegenstandsentwürfe konnten nicht gelesen werden: {reason}. Lade die Seite neu, um es noch einmal zu versuchen.",
 		"thisCharacterOrItemChangedReopenIt": "Diese Figur oder dieser Gegenstand hat sich geändert. Öffne den Eintrag erneut und prüfe den Versuch vor dem Generieren.",
 		"theAttemptPriceChangedReviewTheCurrent": "Der Preis für den Versuch hat sich geändert. Prüfe die aktuelle Schätzung, bevor du generierst.",
-		"nameCouldNotFinishNoPaidRetry": "{name} konnte nicht fertiggestellt werden. Es wurde kein kostenpflichtiger Neuversuch gestartet. Öffne die Prüfung, um es erneut zu versuchen.",
+		"nameCouldNotFinishNoPaidRetry": "{name} konnte nicht fertiggestellt werden. Es wurde kein kostenpflichtiger Neuversuch gestartet.",
+		"reviewItem": "Gegenstand prüfen",
 		"nameHasIssuesToReviewNoPaid": "Bei {name} gibt es Probleme zu prüfen. Es wurde kein kostenpflichtiger Neuversuch gestartet.",
 		"nameAcceptedAsIs": "{name} unverändert übernommen",
 		"nameKeptWithout": "{name} ohne {moves} behalten. Dort bleibt es ausgeblendet, bis diese Frames erstellt sind.",
@@ -1201,6 +1369,7 @@
 		"resetColors": "Farben zurücksetzen",
 		"randomItem": "Zufälliger Gegenstand: {name}",
 		"saveOutfit": "Outfit speichern",
+		"frameEdit": "Frame-Bearbeitung",
 		"deleteOutfit": "Outfit in den Papierkorb",
 		"deleteDemoOutfit": "Outfit löschen",
 		"renameOutfit": "Outfit umbenennen",
@@ -1224,9 +1393,13 @@
 		"notRecorded": "Gespeichert, aber diese Änderung kann nicht rückgängig gemacht werden: Einige ihrer Frames sind nicht mehr gespeichert.",
 		"busy": "Warte, bis das letzte Rückgängig oder Wiederholen fertig ist. Wenn es nie fertig wird, lade die Seite neu.",
 		"notInHistory": "Dieser Schritt ist nicht mehr im Verlauf.",
-		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut."
+		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut.",
+		"showWholeUnder": "{name} darunter ganz zeigen",
+		"trimUnder": "{name} darunter kürzen",
+		"missingFrames": "{name} in Animationen ohne Frames ändern"
 	},
 	"export": {
+		"includesShared": "Enthält geteilte Grafiken für {names}.",
 		"sheet": {
 			"title": "Export",
 			"back": "Zurück",
@@ -1235,14 +1408,18 @@
 			"unavailable": "Export nicht verfügbar",
 			"sourceOnly": "Nur Quell-PNGs",
 			"noZip": "Kein ZIP verfügbar",
-			"readyNotes": "Bereit · siehe Exporthinweise",
-			"free": "Kostenlos · enthält eine bearbeitbare Kopie",
+			"readyNotes": "Bereit ·",
+			"seeNotes": "siehe Exporthinweise",
+			"editableSource": "PixelDoll-Projekt einschließen",
+			"editableSourceHint": "Speichert die Originalgrafiken und Bearbeitungsdaten in der ZIP-Datei, damit du sie später wieder in PixelDoll importieren kannst.",
 			"downloadArtwork": "Grafiken als ZIP herunterladen",
 			"downloadSize": "ZIP herunterladen · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Nutzt deine Animationen aus dem Spielmodus für Ruhe, Gehen, Rennen, Sprung und Angriff."
 		},
 		"settings": {
 			"loadInvalid": "Gespeicherte Exporteinstellungen konnten nicht gelesen werden.",
+			"resetRequired": "Gespeicherte Exporteinstellungen konnten nicht gelesen werden. Öffne „Exportieren“ und wähle „Exporteinstellungen zurücksetzen“.",
 			"loadFailed": "Die Exporteinstellungen konnten nicht geladen werden. Öffne den Export erneut.",
 			"saveFailed": "Die Exporteinstellungen konnten nicht gespeichert werden. Versuch es noch einmal.",
 			"resetHint": "Setzt nur die Exporteinstellungen auf die Standardwerte zurück. Deine Figuren und Outfits bleiben erhalten.",
@@ -1254,7 +1431,11 @@
 			"dressed": "Angezogene Figur als Spritesheets exportieren",
 			"dressedHint": "Fügt PNG-Spritesheets für deinen aktuellen Look und jedes gespeicherte Outfit hinzu, jeweils mit Grundkörper und angelegten Gegenständen in einem Bild. Separate Ebenen sind immer dabei, außer bei RPG Maker: Dort sind alle Ebenen zusammengefasst.",
 			"actionLayers": "Ebenen für Laufangriffe",
-			"actionLayersHint": "Fügt dem ZIP Körperteile für kompatible Laufangriffe hinzu. Verwendet die Live-Einstellungen für Bewegungen und Taille, auch wenn Laufangriffe dort aus sind. Nur Phaser, GDevelop, Godot und Unity verwenden diese Ebenen.",
+			"directionStrips": "Richtungsstreifen einschließen",
+			"directionStripsHint": "Nur für PNG + JSON. Fügt der ZIP-Datei und dem verknüpften Projektordner horizontale PNGs für Werkzeuge wie GameMaker hinzu.",
+			"mirroredFrames": "Gespiegelte Frames einschließen",
+			"mirroredFramesHint": "Speichert jede gespiegelte Ansicht, etwa Westen als Spiegelung von Osten, in eigenen Sheet-Zeilen für Werkzeuge, die Sheets selbst zerlegen. Sonst speichern die Sheets sie nur einmal und die mitgelieferten Runtimes spiegeln sie. Aseprite und RPG Maker speichern gespiegelte Ansichten immer mit.",
+			"actionLayersHint": "Fügt dem ZIP Körperteile für kompatible Laufangriffe hinzu. Verwendet die Einstellungen für Bewegungen und Taille aus dem Spielmodus, auch wenn „Beim Angriff weiterlaufen“ dort aus ist. Nur Phaser, GDevelop, Godot und Unity verwenden diese Ebenen.",
 			"actionLayersOn": "An",
 			"actionLayersOff": "Aus",
 			"format": "Exportformat",
@@ -1295,7 +1476,11 @@
 			},
 			"generic": {
 				"sub": "Eigene Integration",
-				"detail": "Spritesheets und Streifen pro Ebene mit Frame-Dauer, Drehpunkten, Ausrüstungs- und Palettendaten. Deine Engine braucht Code, der diese Regeln liest."
+				"detail": "Ebenen-Spritesheets mit Frame-Zeiten, Drehpunkten, Ausrüstung und Palettendaten. Deine Engine braucht Code, um diese Regeln zu lesen."
+			},
+			"javascript": {
+				"sub": "Eigenständige Laufzeit",
+				"detail": "Ebenen-Spritesheets, ein JavaScript-Player ohne Abhängigkeiten und ein Browserbeispiel. Rendere mit deinem eigenen Renderer."
 			},
 			"rpgMaker": {
 				"sub": "Geh-Spritesheets",
@@ -1359,12 +1544,13 @@
 		},
 		"notes": {
 			"title": "Exporthinweise",
-			"artworkWarning": "Einige Grafiken solltest du prüfen. Lies vor der Verwendung die Exporthinweise.",
+			"artworkWarning": "Prüfe die Hinweise in README.txt, bevor du die Grafiken verwendest.",
 			"checkArtwork": "Prüfe diese Grafiken vor der Verwendung: {names}.",
+			"acceptedArtwork": "Akzeptierte Befunde zur Grafik",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Prüfe die Frames des Grundkörpers: {names}.",
 			"rigIssue": "{move}, Blickrichtung: {direction}",
 			"missingRpg": "In den Geh-Spritesheets fehlen einige Grafiken.",
-			"missingEmpty": "Fehlende Frames bleiben leer.",
 			"technical": "Technische Details",
 			"currentSettings": "Aktuelle Einstellungen",
 			"files": "Enthaltene Dateien",
@@ -1379,7 +1565,21 @@
 				"one": "Fehlende Frames bei {item} für {view}: {missing} von {count}",
 				"other": "Fehlende Frames bei {item} für {view}: {missing} von {count}"
 			},
-			"noFrames": "Für {item} gibt es keine Frames für {views}"
+			"noFrames": "Für {item} gibt es keine Frames für {views}",
+			"stowBaked": "{item}: Gebackene Frames zeigen es in der Hand; nur Exporte mit Ebenen können es verstauen",
+			"stowHidden": "{item} ist beim Verstauen in {moves} ausgeblendet",
+			"stowHiddenFacing": "{item} ist beim Verstauen in Blickrichtung {directions} in {moves} ausgeblendet",
+			"stowCheck": "{item}: Das Aussehen auf dem Rücken sollte in Blickrichtung {directions} geprüft werden",
+			"stowStale": "{item}: Das Aussehen auf dem Rücken wurde aus älterer Grafik gezeichnet",
+			"stowFollowedCheck": {
+				"one": "{item}: {count} Frame auf dem Rücken sollte geprüft werden",
+				"other": "{item}: {count} Frames auf dem Rücken sollten geprüft werden"
+			},
+			"followed": "{item} folgt seinem Gelenk in {moves} (ungefähre Frames)",
+			"followedCheck": {
+				"one": "{item}: {count} gefolgter Frame sollte geprüft werden",
+				"other": "{item}: {count} gefolgte Frames sollten geprüft werden"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "Du kannst stattdessen die Quell-PNGs herunterladen.",
@@ -1427,6 +1627,8 @@
 			"missingOtherMoves": "Einige Animationen einer anderen Figur fehlen in den Einstellungen.",
 			"missingNamedMoves": "Einige Animationen von {name} fehlen in den Einstellungen.",
 			"staleItem": "{item}: Ausgelassen, weil der Gegenstand nicht mehr auf den Grundkörper passt.",
+			"pendingBodyFitting": "{item}: Bleibt aus den Spieldateien ausgeschlossen, bis der Sitz am bearbeiteten Körper geprüft wurde.",
+			"fullEditableMove": "Die bearbeitbare PixelDoll-Kopie enthält den vollständigen Charakter und seine Passformprüfung. Die Spieldateien enthalten die gewählte Bewegung und ihre erforderlichen Referenzbewegungen.",
 			"unfittedItem": "{item}: Wie für einen anderen Grundkörper gezeichnet angelegt, nicht an diese Figur angepasst.",
 			"noBodyFrames": "{move}: Keine Frames des Grundkörpers zum Abspielen vorhanden.",
 			"emptyFrames": {
@@ -1436,6 +1638,7 @@
 			"missingEquipment": "{outfit}: Fehlende Ausrüstung wurde ausgelassen ({slots}).",
 			"bodyReferences": "Fehlende Referenzbilder des Grundkörpers wurden in der bearbeitbaren Kopie ausgelassen.",
 			"itemReferences": "{item}: Fehlende Referenzbilder wurden in der bearbeitbaren Kopie ausgelassen.",
+			"stowDropped": "{item}: Ein beschädigtes Aussehen auf dem Rücken wurde ausgelassen.",
 			"skippedSources": "Einige Quellbilder konnten nicht aufgenommen werden.",
 			"rpgNoWalk": "RPG Maker: Ohne Gehanimation steht die Figur auf den Spritesheets still. Füge eine Gehanimation hinzu, um Bewegung zu exportieren.",
 			"rpgWalkViews": {
@@ -1459,7 +1662,7 @@
 		"standingState": "Zustand für die Standpose",
 		"standingStateHint": "Verwendet die statischen Ansichten dieses Zustands.",
 		"movesTitle": "Animationen zum Importieren",
-		"movesHint": "Animationen behalten das Aussehen ihres Ausgangszustands. Entferne das Häkchen bei allen Varianten, die du nicht brauchst.",
+		"movesHint": "Animationen behalten das Aussehen ihres Zustands.",
 		"stateMoves": {
 			"one": "{name} · {count} Animation",
 			"other": "{name} · {count} Animationen"
@@ -1485,15 +1688,14 @@
 		"previewNamed": "Vorschau für {name}",
 		"character": "Figur",
 		"untitledCharacter": "Unbenannte Figur",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"one": "{count} Zustand",
 				"other": "{count} Zustände"
 			},
 			"separateItems": {
-				"one": "{count} separater Gegenstand",
-				"other": "{count} separate Gegenstände"
+				"one": "{count} Ausrüstungsgegenstand",
+				"other": "{count} Ausrüstungsgegenstände"
 			}
 		},
 		"previousCharacterPage": "Vorherige Figurenseite",
@@ -1507,23 +1709,20 @@
 		"previewZip": "Vorschau des Figuren-ZIP",
 		"previewCharacter": "Figur in Vorschau anzeigen",
 		"preview": "Vorschau",
-		"appearanceTip": "Auf die Figur gezeichnete Kleidung kann unter der Ausrüstung sichtbar bleiben.",
-		"appearanceTipPath": "Zum Entfernen oder Ändern nach dem Import:",
-		"appearanceTipSteps": "Oben in der Leiste {name} drücken → {action} drücken",
+		"appearanceTip": "Auf den Körper gezeichnete Kleidung kann unter der Ausrüstung sichtbar bleiben. Ändere sie später mit {action}.",
 		"previewArtwork": "Vorschau für den Figurenimport",
 		"stalePreview": "Die letzte Vorschau wird angezeigt. Aktualisiere deine Auswahl, um fortzufahren.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Vorschau wird aktualisiert…",
 		"characterName": "Figurenname",
-		"directionsHint": "Wähle mit den Pfeilen, welche Ansichten du behältst. Die Spiegelschaltfläche spiegelt die gegenüberliegende Ansicht. Schalte sie vor dem Import aus, um die Originalgrafiken zu behalten. Gibt es keine, bleiben die gespiegelten Frames als eigenständige Ansicht erhalten.",
+		"directionsHint": "Wähle mit den Pfeilen, welche Ansichten du behältst. Die Spiegelschaltfläche spiegelt die gegenüberliegende Ansicht.",
 		"replaceDirectionArt": "Beim Import werden die Originalgrafiken für {directions} in dieser Kopie ersetzt. Die Quelle bleibt unverändert.",
 		"unavailablePresets": "Nicht verfügbare Voreinstellungen benötigen Ansichten, die in dieser ZIP-Datei fehlen.",
 		"directionsToImport": "Blickrichtungen zum Importieren",
 		"previewDirection": "Vorschau: {direction}",
 		"noDirections": "Keine Blickrichtungen ausgewählt",
 		"previewDirectionLabel": "Blickrichtung der Vorschau",
-		"setupNext": "Danach das Posen-Rig einrichten (empfohlen)",
-		"setupNextHint": "Der Import ist kostenlos. Vor der Rig-Einrichtung siehst du, wie viele PixelLab-Generierungen sie kostet.",
 		"saving": "Deine lokale Kopie wird gespeichert…",
 		"preparing": "Deine Figur wird vorbereitet…",
 		"note": "Kostenlos · speichert eine neue lokale Kopie",
@@ -1533,7 +1732,6 @@
 		"untitledState": "Unbenannter Zustand",
 		"warning": {
 			"noRoom": "Platz für Animationen wurde nicht hinzugefügt, weil diese Figur zu viele Bildpixel hat. Nutze nach dem Import Frame anpassen, um ihn hinzuzufügen.",
-			"fixedBase": "Richte das Posen-Rig ein, um Gegenstände anzupassen und neue Bewegungen hinzuzufügen.",
 			"frameCounts": "„{move}“ hat je nach Blickrichtung unterschiedlich viele Frames. Die Blickrichtungen wurden als separate Animationen importiert, damit alle Originalframes und die jeweilige Länge erhalten bleiben.",
 			"skippedMove": "„{move}“ wurde weggelassen: Die Animationsframes konnten nicht gelesen werden. Exportiere sie erneut mit einzelnen nummerierten Frames.",
 			"skippedDirection": "„{move}“ in Blickrichtung {direction} wurde weggelassen: Die Frames sind leer, fehlen oder sind nicht in Reihenfolge.",
@@ -1541,7 +1739,18 @@
 			"semiAlpha": "Teiltransparente Kanten wurden in harte Pixelgrafik-Transparenz umgewandelt.",
 			"upscaledBase": "Die Standbilder sehen wie eine {scale}x-Vergrößerung aus. Sie bleiben unverändert: Gegenstände daraus brauchen mehr Pixel, mischen Pixelgrößen und lassen sich weniger sauber umfärben. Importiere nach Möglichkeit die Originalgrafik in 1x.",
 			"detailsDropped": "Einige gespeicherte Angaben zur Figur waren beschädigt und wurden ausgelassen. Richte bei Bedarf ihr Posen-Rig erneut ein.",
-			"compressedBase": "Die Standbilder sehen komprimiert oder neu skaliert aus: Viele Farben kommen nur einmal vor. Sie bleiben unverändert: Gegenstände daraus lassen sich schlechter freistellen, umfärben und ausrichten. Importiere nach Möglichkeit das Original."
+			"stowDropped": "Ein verstautes Aussehen war beschädigt und wurde ausgelassen. Sein Gegenstand ist beim Verstauen ausgeblendet, bis du es neu erstellst.",
+			"historyDropped": "Ein Teil des Bearbeitungsverlaufs konnte nicht übernommen werden. Dadurch lassen sich manche Originalgrafiken möglicherweise nicht wiederherstellen.",
+			"compressedBase": "Die Standbilder sehen komprimiert oder neu skaliert aus: Viele Farben kommen nur einmal vor. Sie bleiben unverändert: Gegenstände daraus lassen sich schlechter freistellen, umfärben und ausrichten. Importiere nach Möglichkeit das Original.",
+			"stateMovesLeftOut": "Animationen aus „{state}“ wurden weggelassen: Dieser Zustand verwendet eine andere Figurengröße oder Perspektive. Importiere ihn als eigene Figur.",
+			"paperDollPoses": "Nur die Grundpose wurde importiert. Weitere Posen der Anziehfigur wurden weggelassen.",
+			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
+			"equipmentMismatch": "Die PixelLab-Ausrüstung dieser Figur zeigt einen anderen Körper, daher wurden ihre Gegenstände weggelassen.",
+			"stateEquipmentLeftOut": "Die PixelLab-Ausrüstung des Zustands „{state}“ konnte nicht verwendet werden, daher wurden ihre Gegenstände weggelassen.",
+			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Sie passen nicht zu den Frames der Figur.",
+			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben.",
+			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen.",
+			"skippedOversized": "„{move}“ in Blickrichtung {direction} wurde weggelassen: Die Grafik reicht über den Frame der Figur hinaus."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1561,7 +1770,7 @@
 			"tooManyPixels": "Diese Figur enthält zu viele Bildpixel, einschließlich mehrfach referenzierter Frames. Exportiere weniger Gegenstände oder Animationen.",
 			"tooManyPixelsStates": "Diese Figur enthält zu viele Bildpixel, einschließlich mehrfach referenzierter Frames. Wähle weniger Zustände oder exportiere weniger Animationen.",
 			"multipleFolders": "Dieses ZIP enthält mehrere Figurenordner. Wähle ein ZIP mit genau einem Figurenordner. PixelLab-Zustände innerhalb einer einzigen metadata.json werden unterstützt.",
-			"unsupportedArchive": "Dieses ZIP benötigt eine PixelLab-Datei metadata.json oder eine PixelDoll-Datei project.json. Beliebige PNG-Ordner und ZIPs mit Spritesheets brauchen ein Layout für Blickrichtungen und Frames und werden noch nicht unterstützt.",
+			"unsupportedArchive": "Dieses ZIP benötigt eine PixelLab-Datei metadata.json oder eine PixelDoll-Datei project.json. Beliebige PNG-Ordner und ZIPs mit Spritesheets brauchen ein Layout für Blickrichtungen und Frames und werden noch nicht unterstützt. Aktiviere vor dem Download „PixelDoll-Projekt einschließen“, um einen PixelDoll-Export erneut zu öffnen.",
 			"incompatible": "Die Figur ist nicht kompatibel: {details}",
 			"noVisibleBase": "Die Figur hat keine sichtbaren Frames für den Grundkörper.",
 			"archivePixels": "Dieses Archiv enthält zu viele Bildpixel. Exportiere eine kleinere Figur oder weniger Animationen.",
@@ -1593,9 +1802,31 @@
 			"frameImage": "{path} ist keine PNG-Datei oder überschreitet das Größenlimit für den Import.",
 			"cutPixels": "Bei {path} gingen in einer Zelle mit {frame} px Seitenlänge {cut} sichtbare Pixel verloren. Importiere eine kleinere Figur. Grafiken werden nie skaliert.",
 			"emptyFrame": "{path} ist ein leerer Frame.",
-			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein."
+			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein.",
+			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige {file}. Lade ihn erneut von PixelLab herunter.",
+			"paperDollFile": "In diesem Anziehfigur-Export fehlt {path}. Lade ihn erneut von PixelLab herunter.",
+			"pixelLabPending": "PixelLab erstellt diese Figur noch. Versuche den Import erneut, wenn sie fertig ist.",
+			"pixelLabNotFound": "PixelLab konnte diese Figur nicht finden.",
+			"pixelLabFailed": "PixelLab konnte diese Figur nicht fertig erstellen, daher gibt es nichts zu importieren.",
+			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut.",
+			"pixelLabTooLarge": "Diese Figuren-ZIP überschreitet das Importlimit von 64 MB.",
+			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert.",
+			"equipmentPending": "PixelLab erstellt die Ausrüstung dieser Figur noch. Versuche es erneut, wenn sie fertig ist.",
+			"equipmentExport": "Der Ausrüstungs-Download von PixelLab ist fehlgeschlagen ({status}). Versuche es später erneut.",
+			"equipmentNotYours": "Dein PixelLab-Konto besitzt diese Figur nicht, daher werden etwaige Ausrüstungsgegenstände und die damit gezeichneten Animationen nicht importiert."
 		},
-		"titleFile": "Aus Datei importieren"
+		"titleFile": "Aus Datei importieren",
+		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
+		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur.",
+		"equipment": {
+			"withoutItems": "Sie wird vorerst ohne ihre Ausrüstungsgegenstände importiert.",
+			"withoutStateItems": "Der Zustand „{state}“ wird vorerst ohne seine Ausrüstungsgegenstände importiert.",
+			"withoutSomeItems": "Einige ihrer Zustände werden vorerst ohne ihre Ausrüstungsgegenstände importiert.",
+			"notYoursState": "Dein PixelLab-Konto besitzt ihren Zustand „{state}“ nicht, daher wird dieser Zustand ohne seine Ausrüstungsgegenstände importiert.",
+			"notYoursSome": "Dein PixelLab-Konto besitzt einige ihrer Zustände nicht, daher werden sie ohne ihre Ausrüstungsgegenstände importiert.",
+			"connect": "Verbinde PixelLab, um auch die Ausrüstungsgegenstände einer Anziehfigur zu übernehmen.",
+			"loading": "Ausrüstung wird von PixelLab geladen …"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -1683,7 +1914,7 @@
 		"failed": "{label} konnte nicht heruntergeladen werden.",
 		"failedRetry": "{label} konnte nicht heruntergeladen werden. Versuch es noch einmal.",
 		"recoveryStarted": "Der vollständige Export ist nicht verfügbar. Der Download der Quell-PNGs wurde gestartet.",
-		"startedNotes": "Download gestartet. Die Exporthinweise findest du im ZIP.",
+		"startedNotes": "Download gestartet. Siehe README.txt in der ZIP-Datei.",
 		"started": "Download des Exports gestartet.",
 		"paidStarted": "Download der bezahlten Ergebnisse gestartet."
 	},
@@ -1791,6 +2022,7 @@
 			"waist": "Taille",
 			"neck": "Hals",
 			"shoulders": "Schultern",
+			"arm_acc": "Arme",
 			"accessory": "Accessoire"
 		},
 		"icons": {
@@ -1803,7 +2035,6 @@
 			"hair": ["Lange geflochtene Haare", "Kurze stachelige Haare", "Pferdeschwanz"],
 			"face_acc": ["Runde Brille", "Augenklappe", "Banditenmaske"],
 			"torso_inner": ["Lederweste", "Kettenhemd", "Blaue Tunika"],
-			"arms": ["Lederhandschuhe", "Eisenhandschuhe", "Stoffwickel"],
 			"legs": ["Braune Hose", "Plattenschienen", "Faltenrock"],
 			"feet": ["Lederstiefel", "Sandalen", "Eiserne Panzerschuhe"],
 			"back": ["Roter Umhang", "Reiserucksack", "Pfeilköcher"],
@@ -1815,7 +2046,9 @@
 			"waist": ["Ledergürtel", "Rote Schärpe", "Gürteltasche"],
 			"neck": ["Goldamulett", "Wollschal", "Perlenkette"],
 			"shoulders": ["Stählerne Schulterplatten", "Pelzkragen"],
-			"accessory": ["Messingbrosche", "Schleife", "Talismanbeutel"]
+			"accessory": ["Messingbrosche", "Schleife", "Talismanbeutel"],
+			"arms": ["Lederhandschuhe", "Eisenhandschuhe", "Stoffwickel"],
+			"arm_acc": ["Lederarmschienen", "Stahlarmschienen", "Stoffarmbinden"]
 		},
 		"enterName": "Gib einen Namen ein.",
 		"nameExists": "{name} gibt es bereits.",
@@ -1998,10 +2231,8 @@
 			"empty": "Keine Felder"
 		},
 		"plan": {
-			"dependent": "Die Anfragedaten sind erst verfügbar, wenn das vorherige Ergebnis bereit ist. Die tatsächlich gesendeten Daten werden angezeigt, sobald sie vorliegen.",
 			"selectedSeed": "Beim Ausführen dieser Aktion wird ein neuer Seed gewählt.",
 			"knownSelectedSeed": "Nur bekannte Felder. {seed}",
-			"proPrice": "Für Pro gibt es keine Preisangabe: ca. {range} Generierungen bei {size} px, geschätzt aus Abrechnungen über {firstGens} Generierungen bei {firstSize} px und {secondGens} Generierungen bei {secondSize} px.",
 			"checkProgress": "Generierungsfortschritt prüfen",
 			"checkProgressNote": "Wird für jede zurückgegebene Auftrags-ID wiederholt. Das Abfragen löst keine Generierung aus.",
 			"downloadResults": "Ergebnisbilder herunterladen",
@@ -2014,11 +2245,10 @@
 			"listCharactersNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Vorschaubilder können ohne deinen Token von den zurückgegebenen Bild-URLs geladen werden.",
 			"downloadZip": "Figuren-ZIP herunterladen",
 			"downloadZipNote": "Benötigt eine gültige Figuren-UUID oder einen Link zum PixelLab-Editor. Öffentlicher Download ohne Konto-Token und ohne Generierungen. Das ZIP wird geprüft und lokal gespeichert.",
+			"downloadEquipment": "Ausrüstungs-ZIP herunterladen",
+			"downloadEquipmentNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Fügt die Gegenstände einer Anziehfigur als eigene Ebenen hinzu. PixelLab antwortet mit 404, wenn die Figur keine Ausrüstung hat. Eine „nicht gefunden“-Antwort ist für die Figur eines anderen Kontos und eine fehlende gleich, daher prüft ein kostenloser Abruf der Figur, welcher Fall vorliegt.",
 			"createBase": "Grundfigur erstellen",
-			"registerPadded": "Standansichten mit Rand registrieren",
-			"registerPaddedNote": "Nur bekannte Felder. {dependent} Fügt alle acht ursprünglichen Standansichten als reference_image und direction_images hinzu, auf {frame} px aufgefüllt und ohne Skalierung.",
-			"readSkeletons": "Skelette der Standposen abrufen",
-			"readSkeletonsNote": "Die Figuren-ID stammt aus der Registrierung. Zwischengespeicherte Daten werden wiederverwendet. Bei fehlenden Gelenken wird bei Bedarf POST /estimate-skeleton ausgeführt, für 0,1 Generierungen pro nicht zwischengespeichertem Standbild. Idle, Gehen und weitere Animationen kannst du später unter „Animationen“ hinzufügen.",
+			"facingRotation": "Leichte Drehung zeichnen · {direction}",
 			"dressFrozen": {
 				"one": "Fixierte Frames ausstatten · {count} Frame",
 				"other": "Fixierte Frames ausstatten · {count} Frames"
@@ -2111,11 +2341,13 @@
 		"cleared": "Entfernt: {jobs}. Aufträge, die noch für Entwürfe, Figurenerstellung oder Animationen benötigt werden, bleiben erhalten.",
 		"clearedWithImages": "Entfernt: {jobs} und {images}. Aufträge, die noch für Entwürfe, Figurenerstellung oder Animationen benötigt werden, bleiben erhalten.",
 		"findingJoints": "Gelenke werden gesucht",
+		"findingJointsFor": "Gelenke werden gesucht: {name}",
 		"titleItemCall": "{name}: Anfrage {index} von {total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: Figur einrichten",
 		"titleRegistering": "{name}: Ansichten werden vorbereitet",
 		"titleDrawing": "{name}: Figur wird gezeichnet",
+		"titleFacingRotation": "{name}: Die Ansicht {direction} wird gedreht",
 		"titleMoveMotion": "{name}: Bewegung für {move}, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2150,11 +2382,12 @@
 		"stopLabel": "{job} stoppen",
 		"stop": "Stoppen",
 		"waiting": "Wartet",
+		"waitingForReview": "Wartet, bis du {name} prüfst",
 		"retryIn": "erneuter Versuch in {seconds} s",
 		"needsKey": "braucht deinen Schlüssel",
 		"recent": "Letzte Aufträge",
 		"tierHint": "Dieser Ablauf braucht mindestens PixelLab Tier {tier}. Prüfe vor einem neuen Versuch Tarif und Kontostand. Ein fehlgeschlagener Auftrag allein bedeutet nicht, dass es am Tarif liegt.",
-		"session": "Diese Sitzung: {cost}. Einige Animationen werden in US-Dollar statt in Generierungen abgerechnet. Maßgeblich ist der Kontostand oben.",
+		"session": "Diese Sitzung: {cost}.",
 		"clearFollower": "Entferne die Einträge in dem PixelDoll-Tab, in dem die Aufträge laufen",
 		"clear": "Abgeschlossene entfernen",
 		"ledger": {
@@ -2180,7 +2413,8 @@
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} Ansicht",
 			"other": "{item}: {move}, {count} Ansichten"
-		}
+		},
+		"titleStowCall": "{name} weggesteckt: Anfrage {index} von {total}"
 	},
 	"genCard": {
 		"retryKey": "Beim neuen Versuch wird die Hintergrundfarbe {color} verwendet. Sie wurde anhand der Farben dieses Designs bestimmt",
@@ -2199,7 +2433,7 @@
 		"keep": "Behalten",
 		"retryLabel": "{name} erneut versuchen",
 		"incomplete": "Einige Frames wurden nicht generiert. Bevor du diesen Gegenstand behalten kannst, ist ein neuer Versuch nötig.",
-		"declined": "PixelLab hat diesen Prompt abgelehnt. Verwende andere Worte.",
+		"declined": "PixelLabs Sicherheitsfilter hat diesen Gegenstand abgelehnt. Er lehnt manchmal auch harmlose Gegenstände ab.",
 		"canceledDetail": "Generierung abgebrochen. Bereits verbrauchte Generierungen werden nicht erstattet.",
 		"providerFailed": "PixelLab hat die Anfrage angenommen, konnte sie aber nicht abschließen.",
 		"providerFailedError": "PixelLab hat die Anfrage angenommen, konnte sie aber nicht abschließen. {error}",
@@ -2324,6 +2558,18 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "PixelLab-Charakterverknüpfung",
+		"pixelLabCharacterId": "PixelLab-Charakter-ID",
+		"showPixelLabCharacterId": "Charakter-ID anzeigen",
+		"hidePixelLabCharacterId": "Charakter-ID ausblenden",
+		"replacePixelLabLink": "Verknüpfung ersetzen",
+		"pixelLabUnlinked": "Nicht verknüpft",
+		"pixelLabLinked": "Verknüpft",
+		"viewPixelLabCharacter": "In PixelLab ansehen",
+		"pixelLabLinkHelp": "Verwende den Originalcharakter mit passenden Standansichten.",
+		"pixelLabLinkSaved": "PixelLab-Verknüpfung gespeichert.",
+		"pixelLabLinkBusy": "Schließe laufende Generierungen ab, bevor du die PixelLab-Verknüpfung änderst.",
+		"pixelLabLinkReview": "Schließe offene Animationsprüfungen ab, bevor du die PixelLab-Verknüpfung änderst.",
 		"warnings": {
 			"headroom": "In Blickrichtung {direction} bleiben {count} px über dem Kopf. Hohe Frisuren oder Hüte brauchen möglicherweise einen größeren Frame.",
 			"keptFrames": "Die vorhandenen Frames von {name} bleiben erhalten. Erstelle den Gegenstand nach der Einrichtung des Rigs neu, damit er auch in künftigen Animationen mit der Figur mitbewegt werden kann.",
@@ -2331,27 +2577,26 @@
 			"moveSkipped": "{move} wurde übersprungen: PixelLab hat auf einem ihrer Frames keine gültigen Gelenke gefunden. Erstelle sie erneut, um Gegenstände darauf zu animieren."
 		},
 		"title": "Figur einrichten",
-		"rigSetup": "Rig einrichten",
 		"currentRigSetup": "Aktuelle Rig-Einrichtung",
 		"ready": "Bereit. Du kannst passende Ausrüstung und Animationen für diese Figur hinzufügen.",
-		"alreadyRigged": "Diese Figur hat bereits ein Posen-Rig. Wiederhole die Einrichtung nur, um die Standansichten mit einem anderen PixelLab-Konto zu verbinden.",
-		"intro": "Erkenne die Gelenke in den fixierten Frames des Grundkörpers, prüfe Ausrichtung und Farben und verbinde die Standansichten mit deinem PixelLab-Konto. Vorhandene Grafiken, Ausrüstung und Outfits passen weiterhin zusammen.",
+		"alreadyRigged": "Bereits eingerichtet. Verbinde den Charakter erneut mit dem aktuellen PixelLab-Konto.",
+		"intro": "Passe Ausrüstung an die Posen an und registriere den Charakter bei PixelLab. Für Bewegungen und Zustände ist das optional.",
 		"cameraSaved": "Beim Registrieren der Posen wird ein humanoides Rig mit der gespeicherten Perspektive {view} verwendet. Prüfe vor der Einrichtung, ob diese Perspektive zur Grafik passt.",
 		"cameraDefault": "Beim Registrieren der Posen wird ein humanoides Rig mit flacher Draufsicht verwendet, da keine Perspektive gespeichert ist. Prüfe vor der Einrichtung, ob diese Perspektive zur Grafik passt.",
 		"previewLabel": "Standreferenz für die Rig-Einrichtung",
+		"standingHelp": "Die neutrale Pose für die Ausrüstung.",
+		"reconnect": "Erneut mit PixelLab verbinden",
 		"standingReference": "Standreferenz",
-		"chooseAutomatically": "Automatisch auswählen",
-		"fixedRest": "Die gespeicherten Standansichten bleiben erhalten, damit vorhandene Ausrüstungs-Keyframes weiterhin passen.",
+		"changeStanding": "Andere Standpose wählen",
 		"chooseRest": "Verwende eine klare Standpose mit allen Blickrichtungen. Der erste Frame dient als Referenz.",
 		"appearance": "Vorhandenes Aussehen",
 		"appearancePlaceholder": "Beschreibe den Grundkörper, die Haare, Farben und Kleidung in dieser Grafik",
-		"appearanceHelp": "Daran orientieren sich neue Animationen. Beschreibe auch vorhandene Haare und Kleidung. Die Einrichtung kann sie nicht vom Grundkörper trennen.",
+		"appearanceHelp": "Beschreibe bereits gezeichnete Haare, Kleidung und andere Merkmale.",
 		"appearanceSaveHelp": "Daran orientieren sich neue Animationen. Beschreibe auch vorhandene Haare und Kleidung. Änderungen zu speichern ist kostenlos.",
 		"saveDescription": "Beschreibung speichern",
 		"descriptionSaved": "Beschreibung gespeichert. Neue Animationen verwenden sie.",
-		"estimate": "{frames} unterschiedliche Grundkörperframes · ca. {gens} Generierungen, einschließlich {connection} Generierungen für die Kontoverbindung. Passende gespeicherte Messwerte werden wiederverwendet.",
+		"estimate": "Gelenkprüfungen vor der Registrierung · {frames}",
 		"willSkip": "{moves} wird übersprungen: Jede hat einen leeren Frame, daher wird dafür nichts ausgegeben. Korrigiere diese Frames oder erstelle die Bewegungen erneut, um Gegenstände darauf zu animieren.",
-		"reconnectEstimate": "Beim erneuten Verbinden bleiben alle Posen, Gegenstandspassungen und Frames unverändert. Ca. {gens} Generierungen für die Kontoverbindung.",
 		"busyElsewhere": "Schließe den anderen Figurenvorgang ab, bevor du die Einrichtung startest.",
 		"resumeRigSetup": "Rig-Einrichtung fortsetzen",
 		"dismiss": "Einrichtung verwerfen",
@@ -2360,7 +2605,6 @@
 		"keepWorking": "Du kannst weiterarbeiten. Nach dem Neuladen wird die Einrichtung fortgesetzt.",
 		"pixelsUnchanged": "Vorhandene Pixel bleiben unverändert",
 		"setUpRig": "Rig einrichten",
-		"setUp": "Einrichten",
 		"steps": {
 			"joints": "Gelenke in jedem Frame werden gesucht",
 			"register": "Standansichten werden verbunden",
@@ -2370,7 +2614,10 @@
 			"bodyChanged": "Der Grundkörper hat sich seit Beginn der Einrichtung geändert. Starte die Einrichtung für die aktuellen Frames neu.",
 			"looksRequired": "Beschreibe zuerst das vorhandene Aussehen der Figur.",
 			"noFrames": "Es gibt keine Grundkörperframes für die Rig-Einrichtung. Vorhandene Grafiken bleiben unverändert.",
-			"jointsMissing": "PixelLab konnte in einem Standframe nicht alle 18 gültigen Gelenke finden. Vorhandene Grafiken bleiben unverändert. Zeichne diesen Frame unter „Frames korrigieren“ neu oder wähle eine eindeutigere Standansicht und setze die Einrichtung dann fort.",
+			"priceChanged": "Der Preis hat sich geändert. Prüfe die neue Schätzung.",
+			"jointsMissing": "PixelLab konnte keine Gelenke in einer Standansicht finden.",
+			"checkStopped": "Eine Gelenkprüfung wurde bei PixelLab gestoppt. Prüfe sie unter Aktivität, bevor du die Einrichtung erneut startest.",
+			"importStanding": "Importiere klarere Standansichten und starte die Einrichtung erneut.",
 			"noCharacterId": "PixelLab hat keine verwaltete Figuren-ID zurückgegeben. Vorhandene Grafiken bleiben unverändert.",
 			"referenceChanged": "Eine Standreferenz hat sich während der Einrichtung geändert.",
 			"characterChanged": "Die Figur hat sich während der Einrichtung geändert. Der aktuelle Stand der Figur bleibt erhalten.",
@@ -2378,8 +2625,9 @@
 			"humanoidOnly": "Die Rig-Einrichtung unterstützt derzeit humanoide Figuren. Diese Figur nutzt eine andere Körpervorlage.",
 			"singleBaseLayer": "Die Rig-Einrichtung braucht eine einzige feste Ebene für den Grundkörper.",
 			"chooseReference": "Wähle eine Animation als Standreferenz.",
+			"noStandingArtwork": "Keine Standpose hat alle benötigten Ansichten. Importiere Standansichten oder repariere die fehlenden Frames.",
 			"noStandingReference": "{move} hat nicht für jede Blickrichtung eine Standansicht. Wähle eine Animation mit allen Ansichten.",
-			"needsStandingViews": "Die Rig-Einrichtung braucht gespeicherte Original-Standansichten oder alle vier Hauptrichtungen. Importiere zuerst die fehlenden Drehungen.",
+			"needsStandingViews": "Die Rig-Einrichtung benötigt alle vier Hauptrichtungen. Importiere zuerst die fehlenden Ansichten ({directions}). Bewegungen und Zustände kannst du weiterhin erstellen.",
 			"emptyBodyFrame": "{move} hat ein leeres Körperbild. Korrigiere diese Animation oder verschiebe sie in den Papierkorb und richte sie dann erneut ein."
 		},
 		"newRegistration": "Neu registrieren"
@@ -2391,7 +2639,8 @@
 			"creationIdentityBelongsAnother": "Diese Erstellungs-ID gehört zu einer anderen gespeicherten Figur. Erstelle eine neue Figur, um beide zu behalten.",
 			"creationAttemptSavedFingerprint": "Für diesen Erstellungsversuch ist kein Fingerabdruck gespeichert.",
 			"creationAttemptInvalidProject": "Dieser Erstellungsversuch hat eine ungültige Projekt-ID. Erstelle eine neue Figur.",
-			"pixellabDidReturnCharacter": "PixelLab hat keine Figuren-ID zurückgegeben",
+			"facingAngleUnavailable": "Wähle die Seitenkamera und nur Ost oder West, um einen Blickwinkel einzustellen.",
+			"facingAngleFrame": "PixelLab konnte keine brauchbare leichte Drehung für {direction} erstellen.",
 			"reviewedJointCheckHashes": "Die Hashes der geprüften Gelenkprüfungen sind ungültig. Prüfe die Grundkörperframes und Kosten erneut.",
 			"jointCheckRecoveryIntent": "Die Anforderung zur Wiederherstellung der Gelenkprüfung ist ungültig.",
 			"bodyColorRepairIntent": "Die Anforderung zur Farbkorrektur am Grundkörper ist ungültig.",
@@ -2409,6 +2658,7 @@
 			"pendingJointChecksChanged": "Die ausstehenden Gelenkprüfungen haben sich geändert. Prüfe die betroffenen Frames und ihre Kosten erneut.",
 			"selectedEquipmentLongerAvailable": "Die ausgewählte Ausrüstung ist nicht mehr verfügbar.",
 			"onlyExistingItemFrames": "Diese Prüfung ist nur für vorhandene Gegenstandsframes möglich.",
+			"itemMoveFrameCountChanged": "Die gespeicherte Bewegung oder ihre Frameanzahl hat sich geändert. Öffne den Gegenstand erneut, um die aktuelle Bewegung zu prüfen.",
 			"moveMissingInvalidStored": "Für diese Animation fehlen gültige gespeicherte Gelenkpunkte. Richte die Posen ein, bevor du Ausrüstung generierst. Es wurde keine Generierung angefordert.",
 			"keepingReviewedBodyFrames": "Beim Behalten geprüfter Grundkörperframes wird nur der Grundkörper gespeichert. Es wurde keine Anfrage gesendet.",
 			"characterItemPriceChanged": "Diese Figur, der Gegenstand oder der Preis hat sich geändert. Öffne den Gegenstand erneut und prüfe die aktuelle Schätzung vor dem Generieren. Es wurde keine kostenpflichtige Anfrage gesendet.",
@@ -2417,7 +2667,7 @@
 			"moveItemMissingStored": "Für diese Animation oder diesen Gegenstand fehlen gespeicherte Gelenkpunkte oder Standreferenzen. Richte die Posen ein, bevor du Ausrüstung generierst. Es wurde keine Generierung angefordert.",
 			"moveKeptUnposed": "{move} {direction} wurde ohne Posen behalten. Erstelle diese Ansicht neu, bevor du dort Ausrüstung anpasst. Es wurde keine Generierung angefordert.",
 			"freeChoiceCacheMissing": "Ein Ergebnis, das diese kostenlose Wahl wiederverwendet, ist nicht mehr gespeichert, daher wurde nichts angefordert. Prüfe die Bewegung erneut.",
-			"setUpRigFirst": "Richte das Posen-Rig dieser Figur ein, bevor du Animationen hinzufügst.",
+			"setUpRigFirst": "Richte diese Figur ein, bevor du ihre Ausrüstung an die Animationen anpasst.",
 			"newMoveNeedsEvery": "Eine neue Animation braucht alle eigenständig gezeichneten Blickrichtungen.",
 			"partialRepairMustKeep": "Bei einer Teilreparatur muss die Anzahl der Frames unverändert bleiben.",
 			"selectedEquipmentLongerStanding": "Für die gewählte Ausrüstung fehlen jetzt Standdesigns in einigen gewählten Ansichten. Prüfe die Ausrüstungsauswahl erneut, bevor du es noch einmal versuchst. Es wurde keine Generierung angefordert.",
@@ -2475,6 +2725,7 @@
 			"moveAnimationFrames": "Das Modell und die Leinwandgröße unterstützen keine {frames} Frames. Wähle eine unterstützte Anzahl.",
 			"describeMove": "Beschreibe diese Animation, bevor du sie generierst.",
 			"partialSaved": "{reason} Die fertigen Ansichten wurden gespeichert ({views}).",
+			"partialPoseSaved": "{reason} Die fertigen Frames wurden gespeichert ({views}). Erneutes Generieren erstellt nur die noch benötigten Gruppen.",
 			"partialSavedNewFrames": "{reason} Die fertigen Ansichten wurden gespeichert ({views}). „Neue Frames generieren“ fordert nur fehlende Frames an.",
 			"partialSavedRetry": "{reason} Die fertigen Ansichten wurden gespeichert ({views}). Bei einer neuen Generierung werden nur die fehlenden Ansichten angefordert.",
 			"partialSavedRedraw": "{reason} Die fertigen Frames wurden gespeichert ({views}). Erneutes Generieren zeichnet alle Frames der unvollständigen Ansichten neu, zum angezeigten Preis.",
@@ -2492,7 +2743,6 @@
 		},
 		"steps": {
 			"draw": "Deine Figur wird gezeichnet",
-			"rest": "Das Skelett wird eingerichtet",
 			"save": "Wird geprüft und gespeichert"
 		},
 		"moveSteps": {
@@ -2511,7 +2761,7 @@
 				"bodyStep": "Die Grundkörpergröße muss in Schritten von {step} px angegeben werden ({min}, {next}, …, {max}).",
 				"frameRange": "Die Frame-Größe muss {min}–256 ganze Pixel betragen.",
 				"seed": "Der Seed muss eine sicher darstellbare, nicht negative Ganzzahl sein.",
-				"promptRequired": "Gib einen Prompt für die Figur ein.",
+				"promptRequired": "Beschreibe deine Figur.",
 				"promptLength": "Der vollständige Prompt darf höchstens 2.000 Zeichen lang sein.",
 				"frameRoom": "Ein {frame} px großer Frame lässt weniger Platz als {min} px um einen {body} px großen Körper. Teile der Figur passen eventuell nicht hinein."
 			}
@@ -2561,24 +2811,6 @@
 				"side": "Seitenansicht · 2",
 				"unique": "8 eigene Ansichten"
 			},
-			"models": {
-				"v3": {
-					"label": "V3",
-					"help": "Ausgewogene Proportionen."
-				},
-				"standard": {
-					"label": "Standard",
-					"help": "Zeichnet acht Ansichten anhand einer Vorlage oder deines Sprites in Vorderansicht."
-				},
-				"pro": {
-					"label": "Pro",
-					"help": "Hält sich genauer an den Prompt, kostet aber ein Mehrfaches."
-				},
-				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Chibi-Stil mit großem Kopf und kurzen Beinen, für ungefähr das Dreifache der Kosten."
-				}
-			},
 			"outlines": {
 				"default": "Standard (schwarz)"
 			},
@@ -2621,7 +2853,6 @@
 			"baseClothingHelp": "Schlichte weiße Unterwäsche ist Teil des Grundkörpers und kann durch offene Kleidung sichtbar bleiben. Änderungen am exakten Prompt können diese Vorgabe überschreiben. Prüfe, welche Körperstellen das Ergebnis bedeckt.",
 			"nothingWorn": "Keine Kleidung",
 			"underwear": "Unterwäsche",
-			"editPrompt": "Exakten Prompt bearbeiten",
 			"exactPrompt": "Exakter Prompt",
 			"sizeGuide": "Größenübersicht",
 			"geometrySection": "Figurengröße und Perspektive",
@@ -2642,12 +2873,18 @@
 			"directionsSection": "Blickrichtungen der Figur",
 			"directionsHelp": "Wähle die Ansichten, die du behalten und animieren möchtest. V3 erstellt zunächst alle acht Originalansichten. Die zugehörigen Spiegelschaltflächen spiegeln die waagerecht gegenüberliegende Ansicht. Eine blaue Schaltfläche markiert eine abgeleitete Ansicht: Dort tauschen die Hände die Seiten (ein Schwert in der Haupthand erscheint links). Mit „8 eigene Ansichten“ erstellte Figuren behalten ihre Handzuordnung. Wenn du die Spiegelung ausschaltest, wird die Originalgrafik der Ansicht verwendet. Für nur eine Blickrichtung wähle „Seitenansicht · 2“ und schalte W aus.",
 			"directionPresets": "Vorgaben für Blickrichtungen",
+			"facingAngle": {
+				"help": "Das KI-Modell unter Erweitert zeichnet weiterhin die Figur. Für die leichte Drehung zielt PixMiniMax auf 22,5°. Der genaue Winkel kann abweichen.",
+				"label": "Blickwinkel",
+				"profile": "Seitenprofil",
+				"slight": "Leicht gedreht",
+				"threeQuarter": "Dreiviertelansicht",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Blickrichtungen",
-			"model": "Modell",
 			"modelHelp": "Das PixelLab-Modell, das die Figur zeichnet. Jedes Modell unterstützt eigene Grundkörpergrößen und Optionen, daher ändern sich die Einstellungen mit dem Modell. Alle Modelle registrieren die Figur mit V3, damit Animationen und Gegenstände gleich funktionieren.",
 			"outlineHelp": "Vorgabe für den Konturstil bei Character V3. Das Modell kann davon abweichen.",
 			"detailHelp": "Vorgabe für den Detailgrad bei Character V3. Das Modell kann davon abweichen.",
-			"modelSummary": "{help} Grundkörpergröße: {min}–{max} px.",
 			"seedHelp": "Bestimmt den zufälligen Ausgangspunkt der Figurengenerierung. Später hinzugefügte Animationen verwenden eigene Seeds. Der Seed steuert kein einzelnes Merkmal. Lass das Feld für einen neuen Seed leer. Derselbe Seed kann ähnliche Ergebnisse liefern, garantiert aber keine identischen Pixel.",
 			"random": "Zufällig",
 			"enhanceError": {
@@ -2666,7 +2903,8 @@
 				"tooLarge": "Wähle ein Referenzbild mit höchstens {max} × {max} px.",
 				"increaseBody": "Vergrößere den Körper, damit das Referenzbild hineinpasst, oder wähle ein kleineres Bild.",
 				"increaseFrame": "Vergrößere den Frame, damit das Referenzbild hineinpasst, oder wähle ein kleineres Sprite."
-			}
+			},
+			"modelBodySize": "Grundkörpergröße {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} Generierungen",
@@ -2681,20 +2919,23 @@
 			},
 			"progressLabel": "Laufende Figurengenerierung",
 			"standingFrame": "{name} in Standpose, Blickrichtung: {direction}",
-			"declined": "PixelLab hat diese Beschreibung abgelehnt. Verwende andere Worte.",
+			"declined": "PixelLabs Sicherheitsfilter hat diese Figur abgelehnt. Er lehnt manchmal auch harmlose Beschreibungen ab.",
 			"time": "Geschätzte Dauer: ca. {minutes} Minuten plus Wartezeit bei PixelLab. Hohe Auslastung und Qualitätsprüfungen können deutlich länger dauern. Du kannst diesen Dialog ausblenden und weiterarbeiten. Prüfe nach dem Neuladen unter „Aktivität“, ob eine Anfrage deine Aufmerksamkeit braucht.",
 			"feature": "Figurengenerierung",
 			"saved": "Auf diesem Gerät gespeichert.",
 			"startDressing": "Figur ausstatten",
+			"openCharacter": "Figur öffnen",
 			"retryLabel": "Figur erneut erstellen",
 			"editSetup": "Setup ändern…",
 			"estimated": "Geschätzt: {gens}",
-			"costTitle": "Enthält die Standansichten in allen Blickrichtungen. Idle, Gehen und weitere Animationen fügst du danach hinzu. Ein fehlendes Gelenk in der Standpose kann etwas mehr kosten",
+			"costTitle": "Zeichnet die Standansichten.",
 			"create": "Figur erstellen",
-			"createAnyway": "Trotzdem erstellen"
+			"createAnyway": "Trotzdem erstellen",
+			"describeFirst": "Beschreibe zuerst deine Figur"
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab hat dafür {cost} berechnet.",
 		"startFrom": {
 			"savedSource": "Ursprünglicher Startframe",
 			"label": "Ausgangspunkt",
@@ -2732,7 +2973,7 @@
 		"changeLoopWarning": "Dadurch werden die eigenen End-Frames dieser Animation durch die automatischen Einstellungen ersetzt.",
 		"changeLoopAccept": "Schleife ändern",
 		"makeRoom": "Platz schaffen",
-		"frameRoom": "Diese Animation kann über den {frame}-px-Frame hinausgehen: Unter den Füßen der Figur sind {below} px frei. Schaffe zuerst kostenlos Platz oder generiere die Animation trotzdem.",
+		"frameRoom": "Diese Bewegung kann über den {frame} px großen Rahmen hinausgehen. Unter der Startpose sind {below} px frei.",
 		"skeleton": {
 			"title": "Skeleton V3 prüfen",
 			"hint": "Skeleton V3 ist eine weitere Option. Auch damit können die Qualitätsprüfungen fehlschlagen.",
@@ -2752,11 +2993,10 @@
 			"discardDraft": "Entwurf verwerfen",
 			"titleItems": "Gegenstände generieren",
 			"chooseFor": "Wähle Gegenstände aus, die für {move} generiert werden sollen.",
-			"total": "~{gens} weitere Generierungen",
 			"selected": "Ausgewählt",
 			"animateCount": {
-				"one": "{n} Gegenstand generieren",
-				"other": "{n} Gegenstände generieren"
+				"one": "{n} Gegenstand hinzufügen",
+				"other": "{n} Gegenstände hinzufügen"
 			},
 			"unavailable": "Nicht verfügbar",
 			"findings": "Qualitätshinweise",
@@ -2771,6 +3011,7 @@
 		},
 		"thatCharacter": "diese Figur",
 		"retryLabel": "Animation erneut generieren",
+		"changeStart": "Start oder Modell ändern",
 		"newSetup": "Neue Animation…",
 		"useSaved": "Gespeicherte Frames verwenden",
 		"retryChecks": "Gelenkprüfungen wiederholen",
@@ -2823,8 +3064,10 @@
 			"kept": "Wenn eine Prüfung weiterhin fehlschlägt, bleiben die bisherigen Ansichten des Grundkörpers erhalten."
 		},
 		"demo": "Animationen werden deiner eigenen Figur hinzugefügt.",
-		"needsSetup": "Richte das Posen-Rig dieser Figur ein, um Animationen hinzuzufügen. Vorhandene Grafiken und Ebenen passen weiterhin zusammen.",
+		"startingJointChecks": "Enthält bis zu {gens} Gens für die Gelenke der Startpose.",
+		"squareFrame": "Animationen brauchen einen quadratischen Frame.",
 		"redraw": "{move} neu zeichnen",
+		"itemsTitle": "Gegenstände für {move} hinzufügen",
 		"describeReplacement": "Beschreibe den Ersatz",
 		"describePlaceholder": "z. B. auf der Stelle springen",
 		"alreadyQueued": "{move} ist bereits vorgemerkt.",
@@ -2845,18 +3088,27 @@
 		"moreTemplates": "Weitere Vorlagen",
 		"moreTemplatesHelp": "Eigene Bewegungen von PixelLab. Eine Vorlage ersetzt den Prompt, braucht eine bei PixelLab registrierte Figur und kostet mehr als eine beschriebene Animation.",
 		"chooseTemplate": "Vorlage wählen…",
-		"templateUnavailable": "Vorlagen brauchen eine Skeleton-V3-Animation für eine bei PixelLab registrierte Figur, ohne Startframe.",
+		"templateUnavailableSlightTurn": "Figuren mit leichter Drehung verwenden für Bewegungen ihre gespeicherten Bilder. Wähle Beschreiben, um eine Bewegung zu erstellen.",
+		"templateNeedsStanding": "Wähle „Stand“ und entferne hochgeladene Startframes, um Vorlagen zu nutzen.",
+		"registrationCost": "Enthält {gens} Generationen für die Registrierung dieser Figur bei PixelLab.",
+		"registrationUnverified": "PixelLab konnte die registrierten Standansichten nicht überprüfen. Die Vorlagenbewegung wurde noch nicht gestartet.",
+		"registrationStopped": "Prüfe die vorherige Registrierung unter Aktivität, bevor du erneut registrierst.",
+		"templateLink": "PixelLab-Figur verknüpfen",
+		"templateLinkInput": "PixelLab-Figur-ID oder Creator-Link",
+		"templateLinkInvalid": "Gib eine PixelLab-Figur-ID oder einen Creator-Link ein.",
+		"templateLinkMismatch": "Die Standansichten stimmen nicht überein. Prüfe den Link zur ursprünglichen Figur und Pose.",
+		"templateLinkChanged": "Die Figur hat sich während der Prüfung geändert. Öffne die Figureneinrichtung erneut und versuche es noch einmal.",
+		"templateScope": "PixelLab-Vorlagen brauchen passende Standansichten einer Mannequin-Figur.",
+		"templateAccessChanged": "Der Zugriff auf PixelLab-Vorlagen hat sich geändert. Prüfe die Schätzung in „Neue Animation“ erneut.",
+		"templateRedrawAll": "Die beibehaltenen Richtungen verwenden eine andere Bewegung. Wähle alle Richtungen zum Neuzeichnen.",
+		"templateConnect": "Verbinde PixelLab, um den Zugriff auf Vorlagen zu prüfen.",
+		"templateAccessDenied": "PixelLab konnte die Figur nicht öffnen. Prüfe, ob sie noch existiert, und verbinde das Konto, dem sie gehört.",
+		"templateChecking": "Zugriff auf diese Figur in PixelLab wird geprüft…",
 		"describeMotion": "Beschreibe die Bewegung",
+		"copyMotion": "Kopie mit neuer Bewegung erstellen",
+		"copyMotionHint": "Speichert eine neue Animation basierend auf {move}.",
 		"motionOnly": "Beschreibe nur die Körperbewegung. Füge Waffen und Requisiten als Gegenstände hinzu.",
-		"motionModel": "Bewegungsmodell",
-		"motionModelHelp": "Skeleton v3 verwendet dieselben Posen für Körper und Ausrüstung. V3 und PixMiniMax zeichnen zuerst den Körper. Danach ermittelt PixelDoll die Posen für die Ausrüstung.",
-		"itemDrawing": "Gegenstände in dieser Animation",
-		"itemDrawingDefault": "Standard ({method})",
-		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
-		},
+		"motionModelHelp": "Skeleton V3 verwendet dieselben Posen für Körper und Ausrüstung. V3 und PixMiniMax zeichnen zuerst den Körper. Danach ermittelt PixelDoll die Posen für die Ausrüstung.",
 		"frames": "Frames",
 		"framesHelp": "Die Auswahl passt zu diesem Modell und der Leinwand des Charakters ({canvas} px). Die Standardoption behält PixelDolls voreingestellte Framezahl.",
 		"framesDefault": {
@@ -2918,7 +3170,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "Es wurde keine vollständige Standanimation gefunden. Importiere Standansichten oder richte die Figur mit einem einzelnen Standframe als Referenz ein, bevor du einen Gegenstand erstellst. Es wurden keine Generierungen angefordert.",
-			"skeletonUnavailable": "Posen per Skelett sind für diesen Gegenstand auf dieser Figur nicht verfügbar. Wähle „Automatisch“.",
+			"skeletonUnavailable": "Dieser Gegenstand lässt sich bei dieser Figur nicht mit Skelett anpassen. Wähle „Direkt bearbeiten“.",
 			"repairGridBounds": "Dieses Reparaturraster muss in die Zeichenflächengrenzen von 32–512 px von PixelLab passen. Wähle eine kürzere Animation.",
 			"automaticRepairUnavailable": "Die automatische Reparatur der Ausrüstung ist nicht verfügbar. {reason} Die vorhandenen Grafiken wurden beibehalten und müssen manuell geprüft werden.",
 			"redrawTooLarge": "Diese Blickrichtung ist zu groß, um sie in einer Anfrage neu zu zeichnen. Wähle Gegenstand reparieren.",
@@ -2942,24 +3194,92 @@
 			"invalidItemGridSheet": "PixelLab hat ein unbrauchbares Gegenstandsraster geliefert. Erwartet war genau ein Sheet. Die vorhandene Grafik bleibt erhalten.",
 			"invalidItemGridLayout": "PixelLab hat ein unbrauchbares Gegenstandsraster geliefert. Das Sheet hat ein falsches Frame-Layout. Die vorhandene Grafik bleibt erhalten.",
 			"savedFramesUnavailable": "Fertige Frames, die zum aktuellen Grundkörper und zur Ausrüstung passen, sind nicht verfügbar. Es wurde keine Generierung angefordert.",
+			"unverifiedSavedBatch": "Die ursprünglichen Eingaben eines gespeicherten Batches für „{item}“ lassen sich nicht prüfen. Die Frames wurden beibehalten. Es wurde keine Generierung angefordert.",
 			"itemMoveSaveConflict": "Diese Figur oder dieser Gegenstand hat sich geändert, während die Frames generiert wurden. Die vorhandenen Grafiken wurden behalten; fertige Frames bleiben unter „Aktivität“.",
 			"itemMoveSaveConflictAlso": "Diese Figur oder dieser Gegenstand hat sich geändert, während die Frames generiert wurden. Die vorhandenen Grafiken wurden behalten; fertige Frames bleiben unter „Aktivität“. Eine weitere Ansicht wurde ebenfalls gestoppt: {reason}",
 			"keepWithoutStanding": "Diesem Gegenstand fehlen Frames in der Animation, aus der er entworfen ist, daher kann er nicht ohne sie behalten werden. Zeige diese Animation und nutze „Gegenstand reparieren“ oder „Gegenstand neu zeichnen“, falls angeboten, oder erstelle den Gegenstand erneut.",
 			"keepWithoutNothingLeft": "Dieser Gegenstand hat keine vollständige Animation, die behalten werden kann. Erstelle stattdessen die fehlenden Frames.",
+			"variantChanged": "Die Figur oder die Ausrüstungskategorie hat sich geändert. Erstelle neue Varianten für die aktuelle Figur.",
+			"variantCount": "Wähle eine Anzahl an Vorschauen, die in diesen Ausrüstungsframe passt.",
+			"variantSource": "Deine Figur braucht eine stehende Ansicht, bevor du Looks erstellen kannst.",
+			"variantOutput": "In dieser Vorschau fehlt ein Frame oder ein Frame ist beschädigt.",
 			"savedFrameMissing": "Ein gespeicherter Frame dieses Gegenstands fehlt im Speicher.",
+			"canvasWouldCutArtwork": "Die Animationsfläche würde gezeichnete Pixel abschneiden. Die gespeicherte Grafik bleibt erhalten und es wurde keine Gegenstandsgenerierung angefordert.",
 			"itemSheetChanged": "Dieser Gegenstand oder diese Animation hat sich geändert, seit das Sheet berechnet wurde. Öffne den Gegenstand erneut, um ihn noch einmal zu prüfen. Es wurde keine Generierung angefordert.",
 			"itemSheetNoView": "PixelLab hat in keiner Ansicht einen Gegenstand gezeichnet, daher wurde nichts übernommen. Das Sheet bleibt in der Aktivität."
 		}
 	},
-	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Stattet die Standansichten einmal aus und überträgt das Design dann mit dem Skelett der Figur auf jede Animation (Skeleton animation V3). Das Design bleibt überall gleich. Gehaltene Gegenstände folgen der Hand."
-			},
-			"anchor": {
-				"help": "Bearbeitet die Frames jeder Animation direkt (Edit animation V2) und orientiert sich am Design der Standpose. Eine Alternative, wenn die Posen einen Gegenstand zu stark verformen, etwa einen steifen Umhang. Spätere Animationen verwenden dieselbe Methode."
-			}
+	"bulkEdit": {
+		"keepCount": "{n} behalten",
+		"finishNeeded": "Fertigstellen nötig",
+		"noSelectableItems": "Keine auswählbaren Gegenstände",
+		"selectAllScope": "Alle auswählen erfasst auch ausgefilterte Gegenstände und Looks in geschlossenen Ordnern.",
+		"keepAll": "Alle behalten",
+		"keepReady": "Fertige Looks behalten",
+		"selectAll": "Alle auswählen",
+		"clearSelection": "Auswahl aufheben",
+		"edit": "Bearbeiten",
+		"select": "Auswählen…",
+		"selected": "{n} ausgewählt",
+		"trash": "Papierkorb…",
+		"restore": "Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
+		"restoreWorn": "Ausgerüstete Gegenstände in der Auswahl werden abgelegt. Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
+		"changed": "Die Auswahl hat sich geändert. Überprüfe sie und versuche es erneut.",
+		"itemCount": {
+			"one": "{n} Gegenstand",
+			"other": "{n} Gegenstände"
 		},
+		"folderCount": {
+			"one": "{n} Ordner",
+			"other": "{n} Ordner"
+		}
+	},
+	"itemDrafts": {
+		"fitPreview": "Passformvorschau",
+		"uncheckedFit": "Dieses Aussehen passt möglicherweise nicht zur aktuellen Pose.",
+		"count": {
+			"one": "{n} Look",
+			"other": "{n} Looks"
+		},
+		"preview": "Anprobieren",
+		"sourcePose": "Ausgangspose · {pose}",
+		"finish": "{name} fertigstellen",
+		"preserve": "Zeichnet die restlichen Standansichten und speichert den Look dann in der Garderobe.",
+		"currentOutfit": "Aktuelles Outfit",
+		"previews": "Looks",
+		"add": "Zur Garderobe hinzufügen",
+		"keep": "Behalten",
+		"finishAction": "Fertigstellen",
+		"reviewFinish": "{name} fertigstellen · {estimate}",
+		"finishUnavailable": "Dieser Look kann gerade nicht hinzugefügt werden.",
+		"newPreviews": "Neue Looks",
+		"newLooksDescription": "Sieh dir mehrere Entwürfe für denselben Gegenstand an und stelle dann deine Favoriten fertig.",
+		"heldNoJoints": "PixelDoll kann die Hand dieser Figur noch nicht markieren. Ein Look kann den Gegenstand daher in die andere Hand oder neben die Hand setzen. Richte die Gelenke der Figur ein, um das zu beheben.",
+		"tryingOnName": "Anprobe: {name}",
+		"backToEquipped": "Zurück zur Ausrüstung",
+		"showEquippedItems": "Ausrüstung anzeigen",
+		"referenceSent": "PixelLab erhält dein Referenzbild.",
+		"itemName": "Name des Gegenstands",
+		"quantity": "Wie viele Looks?",
+		"generateCost": "Looks erstellen · {estimate}",
+		"generate": "Looks erstellen",
+		"what": "Was ist das?",
+		"added": "{name} ist jetzt in der Garderobe.",
+		"shopDemo": "Erstelle eine Kopie der Figur, um eigene Looks anzuprobieren.",
+		"trashDraftBody": "Du kannst diesen Look über Einstellungen → Papierkorb zurückholen.",
+		"trashFolderBody": "Der Koffer und seine Looks wandern gemeinsam in den Papierkorb. Du kannst sie über die Einstellungen zurückholen.",
+		"trashPendingWork": "Warte, bis PixelLab fertig gezeichnet hat, bevor du dies in den Papierkorb verschiebst.",
+		"restoreFolderFirst": "Hole erst den Koffer zurück, dann diesen Look.",
+		"restoreConflict": "Dieser Look oder Koffer steht im Konflikt mit bereits gespeicherten Daten.",
+		"finishShort": "Fertigstellen · {estimate}",
+		"fittingStage": "Vorschau der Anprobe"
+	},
+	"newItem": {
+		"drawing": "Anpassungsmethode",
+		"direct": "Direkt bearbeiten",
+		"skeleton": "Mit Skelett anpassen",
+		"jointChecks": "Enthält {gens} Gens zum Ermitteln fehlender Gelenke.",
+		"jointsUnavailable": "Die Gelenke der Standpose konnten nicht gefunden werden. Wähle „Direkt bearbeiten“.",
 		"footNote": "Ca. {minutes} Min. Du kannst weiterarbeiten.",
 		"makeLabel": "Gegenstand erstellen",
 		"make": "Erstellen",
@@ -2967,7 +3287,6 @@
 		"demo": "Gegenstände werden für deine eigene Figur gezeichnet. Erstelle eine Figur oder eine bearbeitbare Kopie des Demo-Grundkörpers, um Gegenstände hinzuzufügen.",
 		"copyDemo": "Demo-Grundkörper kopieren",
 		"feature": "Ausrüstung generieren",
-		"needsSetup": "Richte diese Figur ein, um Ausrüstung per Skelett zu animieren, übergroße Waffen zu verwenden und neue Animationen hinzuzufügen.",
 		"poseIssues": "Einige gemessene Gelenke wirken ungewöhnlich. Der Gegenstand folgt ihnen, prüfe diese Frames also nach dem Erstellen:",
 		"standingFirst": "Erstelle zuerst das Design der Standpose. Wenn dir das Ergebnis gefällt, generiere den Gegenstand in seinen Details für einzelne Animationen.",
 		"where": "Wohin gehört er?",
@@ -2980,12 +3299,11 @@
 		"defaultIdea": "ein Lederhut",
 		"shortcut": "Erstelle den Gegenstand mit Strg+Enter oder Cmd+Enter.",
 		"useOffHand": "Nebenhand verwenden",
+		"replaces": "Ersetzt {name}, sobald du es behältst. Das alte kommt mit seinen Farben und Einstellungen in den Papierkorb.",
 		"ideas": "Ideen",
 		"colorHint": "Farbvorgabe",
 		"anyColor": "Beliebig",
 		"checksNote": "Die Konsistenz wird automatisch geprüft. Wenn Probleme auffallen, entscheidest du, ob du den Gegenstand behältst oder einen kostenpflichtigen Neuversuch anforderst. Ohne deine Anfrage laufen keine Qualitätsversuche oder Reparaturen.",
-		"method": "Animationsmethode",
-		"automatic": "Automatisch ({method})",
 		"plan": "{calls} PixelLab-Aufrufe · {cells} Frames · {route}. Jeder geplante Stapel läuft einmal. Fehlgeschlagene Prüfungen warten auf deine Begutachtung.",
 		"planCanvas": "{calls} PixelLab-Aufrufe · {cells} Frames · {route} · {cell} px Zeichenfläche, damit lange Waffen nicht abgeschnitten werden. Jeder geplante Stapel läuft einmal. Fehlgeschlagene Prüfungen warten auf deine Begutachtung.",
 		"swatches": {
@@ -3002,7 +3320,6 @@
 			"ash": "Aschgrau",
 			"ink": "Tintenschwarz"
 		},
-		"routeLabel": "Chroma-Key-Figur + Keyframe mit Skelettpose / edit-animation-v2",
 		"referenceHint": "Zeige nur den Gegenstand."
 	},
 	"workspaceCopy": {
@@ -3051,11 +3368,15 @@
 		"changed": "Die Grafik oder der Kostenvoranschlag hat sich geändert. Prüfe die Änderung erneut.",
 		"keptDirections": "Die Kopie behält das Original für diese Richtungen: {directions}.",
 		"incomplete": "Einige bearbeitete Ansichten fehlen. Öffne die Aktivität für Details oder lade die vorhandenen Ergebnisse herunter.",
-		"reviewPending": "Speichere oder verwirf die Änderungsvorschau, bevor du die Quelle änderst.",
+		"reviewPending": "Speichere oder verwirf die Änderungsvorschau unter „Aktivität“, bevor du die Quelle änderst.",
 		"discardNotice": "Vorschau verwerfen? Die PixelLab-Kosten bleiben bestehen.",
 		"titleOf": "Bearbeitete Kopie von {name}"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "Enthält {gens} Gens für Gelenkprüfungen in {directions}.",
+		"jointChecks": "Enthält {gens} Gens zum Messen seiner Gelenke, damit Gegenstände ohne Frames dafür ihnen folgen können.",
+		"jointsUnmeasured": "Der State wurde gespeichert, aber seine Gelenke konnten nicht gemessen werden. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
+		"jointsPartly": "Der State wurde gespeichert, aber einige Ansichten haben keine Gelenke. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
 		"continueIntro": "Du kannst die noch nicht gesendeten Ansichten fertigstellen. Fertige Ansichten bleiben erhalten.",
 		"continueAccount": "Verbinde dich erneut mit dem ursprünglichen PixelLab-Schlüssel, um diesen Zustand fortzusetzen.",
 		"continueViews": "Behaltene Ansichten: {kept}. Zu erzeugende Ansichten: {remaining}.",
@@ -3136,10 +3457,12 @@
 			"wave": "Winken",
 			"riding": "Reiten"
 		},
-		"changeHint": "Beschreibe, was sich ändern soll. Verbraucht Guthaben.",
+		"changeHint": "Beschreibe, was sich ändern soll. PixelLab berechnet das.",
+		"copyPose": "Kopie mit neuer Pose erstellen",
+		"copyPoseHint": "Speichert einen neuen Zustand. Lass die Anweisungen und die Referenz leer, um dieselbe Pose neu zeichnen zu lassen.",
 		"name": "Zustandsname",
 		"noEquipment": "Ausrüstung bleibt zurück.",
-		"noCredits": "Keine Credits.",
+		"noCredits": "Kostenlos. Nichts wird an PixelLab gesendet.",
 		"invalidName": "Gib einen Namen mit einem lateinischen Buchstaben oder einer Zahl ein.",
 		"takenName": "Eine Animation oder ein Zustand dieses Charakters hat diesen Namen schon. Wähle einen anderen.",
 		"savedAs": "Gespeichert als {name}",
@@ -3189,7 +3512,6 @@
 	},
 	"versionRow": {
 		"development": "Entwicklung",
-		"preRelease": "Vorabversion",
 		"openSource": "Quellcode",
 		"description": "Kleide deine 2D-Spielfiguren mit pixelgenauen Papierpuppen-Ebenen ein. Erstelle austauschbare, an den Einzelbildern ausgerichtete Ausrüstungsebenen und exportiere sie in jede Spiel-Engine.",
 		"viewCommit": "Commit ansehen",
@@ -3240,6 +3562,117 @@
 		"unreadable": "Dieses Bild konnte nicht geöffnet werden. Wähle eine andere Datei.",
 		"noArtworkResized": "Nach der Größenänderung ist keine sichtbare Grafik übrig. Wähle ein anderes Bild.",
 		"noArtwork": "Dieses Bild enthält keine sichtbare Grafik. Wähle eine andere Datei."
+	},
+	"imageEditor": {
+		"unified": {
+			"title": "Bildeditor",
+			"aiConnect": "Verbinde PixelLab, um zu generieren.",
+			"enlarge": "Vergrößern",
+			"open": "Im Bildeditor öffnen…",
+			"demoLocked": "Erstelle eine bearbeitbare Kopie, um die Grafik der Demo zu ändern",
+			"standingLocked": "Die Standpose ist die Referenzpose und kann hier nicht geändert werden",
+			"alignItem": "Ausrichtung anpassen",
+			"editJoints": "Gelenke bearbeiten",
+			"importAndEdit": "Importieren und bearbeiten",
+			"saved": "In „{name}“ gespeichert.",
+			"standing": "Standreferenz",
+			"context": "Animation",
+			"direction": "Blickrichtung",
+			"rangeStart": "Erster Frame der Wiedergabe",
+			"rangeEnd": "Letzter Frame der Wiedergabe",
+			"rangeSingle": "Aktueller Frame",
+			"rangeSelected": "Ausgewählter Bereich",
+			"rangeAll": "Alle Frames in dieser Blickrichtung",
+			"rangeOutside": "Wähle einen Frame innerhalb des Animationsbereichs.",
+			"rangeCount": {
+				"one": "{n} Quellframe",
+				"other": "{n} Quellframes"
+			},
+			"noJoints": "Dieser Frame enthält keine bearbeitbaren Gelenkmesswerte.",
+			"jointTool": "Gelenke",
+			"jointEdit": "Gelenk anpassen",
+			"jointPosition": "X {x} · Y {y} px",
+			"jointHelp": "Korrigiere die gemessenen Gelenkpositionen in diesem Frame.",
+			"draftConflict": "Der gespeicherte Editorentwurf wurde geändert.",
+			"draftLimit": "Diese Bearbeitung ist zu umfangreich für die automatische Wiederherstellung.",
+			"projectLimit": "Diese Figur ist zu groß für den Bildeditor.",
+			"unavailable": "Diese Grafik kann nicht bearbeitet werden.",
+			"loading": "Charaktergrafik wird geöffnet…",
+			"recoverWork": "Arbeit wiederherstellen…",
+			"recoveryAction": "Wiederherstellen",
+			"recoveryDraft": "Entwürfe für {name}",
+			"recoveryArtwork": "Grafikänderungen",
+			"recoveryJoints": "Gelenkänderungen",
+			"recoveryArtworkAndJoints": "Grafik- und Gelenkänderungen",
+			"recoveryStale": "Veraltet. Die Figur wurde nach diesem Entwurf geändert.",
+			"recoveryBlocked": "Speichere deine Änderungen oder mache sie rückgängig, bevor du einen Entwurf wiederherstellst.",
+			"recoveryBusy": "Warte, bis der aktuelle Vorgang abgeschlossen ist.",
+			"recoveryPreview": "Grafikvorschau",
+			"recoveryPreviewUnavailable": "Vorschau nicht verfügbar",
+			"recoveryAttention": "Entwürfe mit Änderungen sind verfügbar.",
+			"recoveryViewDrafts": "Entwürfe ansehen",
+			"recoveryDismissNotice": "Hinweis zur Wiederherstellung schließen",
+			"recoveryEmpty": "Es gibt keine Editorentwürfe.",
+			"discardDraftBody": "Dieser Entwurf wird endgültig gelöscht.",
+			"effect": "Körperänderungen können Ausrüstung bis zur Passformprüfung ausblenden.",
+			"titleFor": "Bildeditor · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "Hinterer Teil",
+			"frontPiece": "Vorderer Teil",
+			"jointConflict": "Mache vor dem Speichern die Grafikänderung oder die Gelenkkorrektur im betroffenen Frame rückgängig.",
+			"moveLayerRange": "Ebenenbilder verschieben",
+			"moveSelectionScope": "Ausgewählte Pixel werden im aktuellen Bild verschoben.",
+			"sessionSettings": "Änderungen an Palette und Ebenenansicht gelten für diese Editorsitzung."
+		},
+		"fitting": {
+			"pending": "Passform prüfen",
+			"review": "Passform überprüfen",
+			"detail": "In Frames mit ausstehender Passformprüfung ausgeblendet.",
+			"inspect": "Prüfe im ausgewählten Frame, wie {name} zum bearbeiteten Körper passt.",
+			"pendingFrame": "Frame zur Prüfung",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Passform bestätigt",
+			"unavailable": "Das Originalbild dieses Frames ist für die Prüfung nicht verfügbar.",
+			"changed": "Dieser Frame hat sich geändert. Schließe die Passformprüfung und öffne sie erneut.",
+			"saved": "Passformprüfung gespeichert."
+		},
+		"body": {
+			"empty": "Lass mindestens ein Körperpixel sichtbar."
+		},
+		"fittingChangeBlocked": "Diese Änderung würde die gespeicherte Passformprüfung ungültig machen.",
+		"standing": {
+			"edit": "Gelenke der Standpose bearbeiten",
+			"context": "Standreferenz · {dir}",
+			"chooseJoint": "Gelenk auswählen",
+			"nose": "Nase",
+			"neck": "Hals",
+			"rightShoulder": "Rechte Schulter",
+			"rightElbow": "Rechter Ellbogen",
+			"rightWrist": "Rechtes Handgelenk",
+			"leftShoulder": "Linke Schulter",
+			"leftElbow": "Linker Ellbogen",
+			"leftWrist": "Linkes Handgelenk",
+			"rightHip": "Rechte Hüfte",
+			"rightKnee": "Rechtes Knie",
+			"rightAnkle": "Rechter Knöchel",
+			"leftHip": "Linke Hüfte",
+			"leftKnee": "Linkes Knie",
+			"leftAnkle": "Linker Knöchel",
+			"rightEye": "Rechtes Auge",
+			"leftEye": "Linkes Auge",
+			"rightEar": "Rechtes Ohr",
+			"leftEar": "Linkes Ohr"
+		},
+		"draftSaved": "Entwurf gespeichert.",
+		"conflict": "Diese Frames wurden nach dem Öffnen des Editors geändert. Dein Entwurf ist noch verfügbar.",
+		"open": "Frame {n} für {dir} bearbeiten",
+		"loading": "Frame wird geöffnet…",
+		"unavailable": "Dieser Ausrüstungsframe kann nicht bearbeitet werden.",
+		"left": "Links",
+		"right": "Rechts",
+		"up": "Oben",
+		"down": "Unten",
+		"saving": "Wird gespeichert…"
 	},
 	"fixFrames": {
 		"open": "Frames korrigieren",
@@ -3377,13 +3810,13 @@
 		"notLiftable": "Anheben reicht nicht: Die Bewegung ist seitlich oder oben abgeschnitten."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Dreiviertelansichten verwenden",
+		"retrySlightTurn": "Leichte Drehung erneut zeichnen",
 		"resume": "Mit bezahlten Ergebnissen fortfahren",
-		"register": "Gezeichnete Ansichten neu registrieren",
-		"registerDetail": "Behält die bezahlte Zeichnung und kauft eine neue Registrierung derselben Ansichten.",
 		"lift": "Zum Einpassen anheben",
-		"liftDetail": "Behält die bezahlte Zeichnung, hebt jede Ansicht im {size}-px-Frame um {px} px an und kauft eine neue Registrierung derselben Ansichten.",
+		"liftDetail": "Hebt alle Ansichten im {size}-px-Rahmen um {px} px an.",
 		"largerFrame": "{size}-px-Frame verwenden",
-		"largerFrameDetail": "Behält die bezahlte Zeichnung, setzt dieselben Ansichten in einen {size}-px-Frame und kauft eine neue Registrierung. Animationen und Gegenstände, die später in einem größeren Frame entstehen, können mehr kosten."
+		"largerFrameDetail": "Platziert dieselben Bilder in einem {size}-px-Rahmen. Spätere Bewegungen und Gegenstände können mehr kosten."
 	},
 	"adjustFrame": {
 		"title": "Frame anpassen",
@@ -3404,6 +3837,30 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Platz schaffen",
 		"makeRoomHelp": "Verschiebt die Figur gerade so weit, dass Platz zum Gehen bleibt, und vergrößert den Frame nur, wenn das Verschieben nicht reicht.",
+		"trim": "Zuschneiden",
+		"trimHelp": "Zuschneiden entfernt leeren Rand um jeden Frame, ohne etwas abzuschneiden.",
+		"trimmed": "Zugeschnitten. Prüfe die Vorschau und speichere dann.",
+		"keptPoints": "Um {px} px verschoben, damit Füße und Gelenke im Frame bleiben.",
+		"tight": "Es gibt keinen leeren Rand mehr zum Zuschneiden.",
+		"body": "Körper der Figur",
+		"clipsTitle": "Das schneidet einen Teil hiervon ab:",
+		"clipFrames": {
+			"one": "{n} Frame in {moves}",
+			"other": "{n} Frames in {moves}"
+		},
+		"clipSupport": "Nur Referenzen und frühere Versionen",
+		"review": "Speichern…",
+		"cropTitle": "Grafik abschneiden?",
+		"cropIntro": "Die roten Pixel liegen außerhalb des neuen Frames und werden aus jedem aufgeführten Frame entfernt. Du kannst das rückgängig machen.",
+		"cropList": "Grafik, die abgeschnitten wird",
+		"cropFrame": "Am stärksten beschnitten: {move}, {direction}, Frame {n}",
+		"before": "Vorher",
+		"after": "Nachher",
+		"cropBefore": "{name} vor dem Zuschneiden, {frame}",
+		"cropAfter": "{name} nach dem Zuschneiden, {frame}",
+		"cropSave": "Speichern und abschneiden",
+		"cropSupport": "Referenzen und frühere Versionen zum Rückgängigmachen werden genauso beschnitten.",
+		"cropSupportFrame": "Eine Referenz oder frühere Version",
 		"madeRoom": "Platz geschaffen. Prüfe die Vorschau und speichere dann.",
 		"roomy": "Diese Figur hat schon Platz für Animationen.",
 		"short": "Animationen können über diesen Frame hinausgehen. Platz schaffen behebt das kostenlos.",
@@ -3424,7 +3881,10 @@
 			"unchanged": "Ändere zuerst die Frame-Größe oder die Position.",
 			"limit": "Selbst ein {size}-px-Frame bietet dieser Figur keinen Platz für Animationen.",
 			"resolveDrafts": "Behalte oder verwirf die Gegenstandsentwürfe dieser Figur, bevor du den Frame anpasst.",
-			"changed": "Diese Figur hat sich geändert. Öffne Frame anpassen erneut, um die neueste Version zu prüfen."
+			"changed": "Diese Figur hat sich geändert. Öffne Frame anpassen erneut, um die neueste Version zu prüfen.",
+			"points": "Dadurch liegen die Füße oder Gelenke der Figur außerhalb des Frames.",
+			"cropUndo": "Dieses Abschneiden lässt sich gerade nicht rückgängig machen, daher wurde nichts abgeschnitten.",
+			"erased": "Dadurch wird die ganze Figur aus einem Frame geschnitten."
 		}
 	},
 	"costSheet": {
@@ -3434,6 +3894,16 @@
 		"scopePlan": "Plan",
 		"characters": "Figuren",
 		"resetEstimate": "Schätzung zurücksetzen",
+		"copyReport": "Bericht als Markdown kopieren",
+		"copiedReport": "Bericht kopiert",
+		"copyReportFailed": "Der Bericht konnte nicht kopiert werden.",
+		"report": {
+			"settings": "Einstellungen",
+			"tips": "Sparmöglichkeiten",
+			"moveRange": "Animationen {from} bis {to}",
+			"itemRange": "Gegenstände {from} bis {to}",
+			"allMovesExcept": "Alle Animationen außer {moves}"
+		},
 		"perCharacter": "Jede der {n} Figuren",
 		"frameHint": "{n}-px-Frame",
 		"ownItems": "Jede Figur bekommt eigene angepasste Gegenstände",
@@ -3452,7 +3922,7 @@
 			"demo": "Demo-Grafiken sind kostenlos"
 		},
 		"tierOneRates": "{basis} · Preise von Tier 1",
-		"spentToGo": "Aktuell ≈ {current} · Ausgegeben {spent} · noch {toGo}",
+		"spentToGo": "Schätzung für gespeicherte Grafiken {current} · Erfasster Wert {spent} · noch {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3465,7 +3935,8 @@
 		"increase": "{name} erhöhen",
 		"moves": "Animationen",
 		"items": "Gegenstände",
-		"states": "Zustände",
+		"states": "Zusätzliche Zustände",
+		"standingIncluded": "Die Standpose ist im Charakter enthalten.",
 		"directionCount": {
 			"one": "{n} Blickrichtung · {drawn} gezeichnet",
 			"other": "{n} Blickrichtungen · {drawn} gezeichnet"
@@ -3477,7 +3948,22 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Details",
-		"setup": "Figur einrichten",
+		"billingCycles": {
+			"shortCount": {
+				"one": "{n} Abrechnungsmonat",
+				"other": "{n} Abrechnungsmonate"
+			},
+			"count": {
+				"one": "Passt in {n} Abrechnungsmonat",
+				"other": "Passt in {n} Abrechnungsmonate"
+			},
+			"basis": "Noch {remaining} bei {allowance}.",
+			"paidOnly": "Wähle einen kostenpflichtigen Tarif, um zu sehen, wie viele Monate du brauchst.",
+			"noWork": "Keine Generierungen nötig"
+		},
+		"breakdownNote": "Jeder Teil unten zeigt seinen vollen Preis von Grund auf, Wiederholungen eingeschlossen. Die Summe oben ist das Ausgegebene plus das, was noch fehlt, daher können die Teile zusammen mehr ergeben.",
+		"setup": "Figurenbilder",
+		"setupRecorded": "Erfasste Einrichtungskosten",
 		"setupNote": "{frame}-px-Frame · {drawn} gezeichnete Ansichten",
 		"moveCount": {
 			"one": "{n} Animation",
@@ -3490,14 +3976,16 @@
 		"moveSetting": "{frames} Frames · {model}",
 		"moveNumber": "Animation {n}",
 		"itemNumber": "Gegenstand {n}",
+		"itemEstimateNote": "Neue Designs richten sich nach deiner Modelleinstellung und gehen von tragbaren Gegenständen mit reinen Texteingaben aus. Referenzbilder und Bildausschnitte können den Preis ändern.",
+		"itemJointChecks": "Gemeinsame Gelenkprüfungen",
 		"imported": "Importiert",
 		"frames": "Frames",
 		"noMoves": "Keine Animationen",
 		"noItems": "Keine Gegenstände",
 		"showMore": "Mehr anzeigen",
 		"held": "Gehalten",
-		"copiedRemade": "Kopiert: für neue Animationen neu erstellt",
-		"remade": "Für neue Animationen neu erstellt",
+		"copiedRemade": "Kopierter Gegenstand braucht ein neues Design",
+		"remade": "Braucht ein neues Design",
 		"fitToMoves": "An Animationen anpassen",
 		"standingOnly": "Nur Standpose",
 		"allMoves": {
@@ -3506,13 +3994,12 @@
 		},
 		"someMoves": "{covered} von {n} Animationen",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash wie Pro berechnet",
 		"stateAssumed": "Aus deinen Zustand-Einstellungen",
 		"recordedUsage": "Erfasster Verbrauch",
 		"savedArtworkOnly": "Nur gespeicherte Grafiken",
 		"unpriced": {
-			"one": "{n} Aufruf ohne Preis",
-			"other": "{n} Aufrufe ohne Preis"
+			"one": "{n} Aufruf ohne gemeldete Kosten",
+			"other": "{n} Aufrufe ohne gemeldete Kosten"
 		}
 	},
 	"shortcut": {
@@ -3523,7 +4010,27 @@
 		"actionLabel": "Dieses Problem melden",
 		"actionLabelFor": "Dieses Problem melden: {name}",
 		"title": "Dieses Problem melden",
-		"intro": "Öffnet ein öffentliches GitHub-Issue nur mit dem Text unten. Bilder, Prompts, Namen und Schlüssel sind nicht enthalten. Du veröffentlichst es mit deinem GitHub-Konto.",
+		"intro": "Enthält nie deine Bilder, Prompts, Namen, Dateien oder deinen PixelLab-Schlüssel. Du prüfst ihn auf GitHub, bevor du ihn veröffentlichst.",
+		"introDetails": "Lässt deine Bilder, Prompts, Namen, Dateien und deinen PixelLab-Schlüssel weg, außer du fügst sie unten hinzu. Du prüfst die Meldung auf GitHub, bevor du sie veröffentlichst.",
+		"details": {
+			"title": "Private Details hinzufügen",
+			"hint": "Alles, was du ankreuzt, wird auf GitHub öffentlich. Dein PixelLab-Schlüssel wird immer entfernt.",
+			"prompt": "An PixelLab gesendeter Prompt",
+			"settings": "Anfrageeinstellungen",
+			"error": "Vollständiger Fehlertext",
+			"images": {
+				"one": "{count} an PixelLab gesendetes Bild",
+				"other": "{count} an PixelLab gesendete Bilder"
+			},
+			"imagesPreview": "Anzuhängende Bilder",
+			"imageAlt": "Bild {number}",
+			"imagesHint": "Ein Link kann keine Bilder mitnehmen. Speichere sie und zieh sie dann in die GitHub-Meldung.",
+			"saveImages": {
+				"one": "{count} Bild speichern",
+				"other": "{count} Bilder speichern"
+			},
+			"saveFailed": "Die Bilder konnten nicht gespeichert werden. Versuch es noch einmal."
+		},
 		"preview": "Vorschau der Meldung",
 		"copy": "Meldung kopieren",
 		"copied": "Kopiert",
@@ -3549,6 +4056,8 @@
 			"offline": "PixelLab war nicht erreichbar",
 			"declined": "PixelLab hat diese Anfrage abgelehnt",
 			"unexpected": "Etwas ist schiefgelaufen",
+			"unfinished": "PixelLab konnte diese Anfrage nicht abschließen",
+			"unfinishedFree": "PixelLab konnte diese Anfrage nicht abschließen",
 			"uncertain": "Ein bezahltes Ergebnis ist möglicherweise verloren",
 			"poses": "Diese Animation hat noch keine Posen für Ausrüstung",
 			"method": "Dieser Gegenstand kann bei dieser Figur nicht posiert werden",
@@ -3571,8 +4080,10 @@
 			"credits": "Lade bei PixelLab Guthaben auf und versuch es dann erneut.",
 			"key": "Verbinde PixelLab erneut mit einem gültigen Token.",
 			"offline": "Prüfe deine Verbindung und versuch es dann erneut.",
-			"declined": "Erstelle es erneut mit einer anderen Beschreibung.",
+			"declined": "Versuche es zuerst erneut. Wenn PixelLab weiter ablehnt, ändere die Beschreibung.",
 			"unexpected": "Melde es, damit es behoben werden kann. Bereits Bezahltes bleibt unter „Aktivität“.",
+			"unfinished": "Sie wurde nicht erneut gesendet. Prüfe die Kosten, bevor du es erneut versuchst.",
+			"unfinishedFree": "Es wurde nichts berechnet und nichts erneut gesendet. Du kannst es erneut versuchen.",
 			"uncertain": "Sie wurde vielleicht ausgeführt und berechnet. Prüfe pixellab.ai, bevor du es erneut versuchst.",
 			"poses": "Richte zuerst ihre Posen ein und erstelle dann die Ausrüstung.",
 			"method": "Erstelle den Gegenstand erneut und wähle bei „Animationsmethode“ die Option „Automatisch“.",
@@ -3583,18 +4094,43 @@
 		}
 	},
 	"itemGeneration": {
+		"standingDesignsNeeded": "Zuerst ist ein Design in der Standpose nötig.",
+		"allPending": "Die fehlenden Gegenstände sind bereits in Arbeit. Den Fortschritt findest du unter Aktivität.",
 		"open": "Gegenstände generieren",
 		"title": "Gegenstände für {move} generieren",
 		"inProgress": "Läuft",
 		"allDrawn": "Alle Gegenstände sind für {move} bereits gezeichnet.",
 		"noneAvailable": "Keiner dieser Gegenstände kann für {move} generiert werden.",
 		"notDrawnFor": "Für {move} noch nicht gezeichnet",
-		"generateFor": "Für {move} generieren",
-		"wearOn": "In {move} anlegen"
+		"wearOn": "In {move} anlegen",
+		"checkAndReuse": "Gelenke erkennen, dann wiederverwenden",
+		"checkAndRedraw": "Gelenke erkennen, dann neu zeichnen",
+		"redrawFallback": "Für diese Bewegung neu zeichnen (Wiederverwendung nicht verfügbar)",
+		"otherWays": "Weitere Möglichkeiten",
+		"addNamed": "{name} hinzufügen",
+		"wornEstimate": {
+			"one": "Deinen {n} getragenen Gegenstand danach hinzufügen: ca. {gens} Gen.",
+			"other": "Deine {n} getragenen Gegenstände danach hinzufügen: ca. {gens} Gen."
+		},
+		"noStandingDesign": "Für diese Bewegung gibt es kein gespeichertes Design in Standpose.",
+		"borrowed": "Für den Körper von {from} gezeichnet. Erstelle eine Kopie für diese Figur, um es zu Bewegungen hinzuzufügen.",
+		"reviewsInTurn": "Gegenstände, die in allen Richtungen auf einmal neu gezeichnet werden, laufen zuletzt und einzeln: Jeder wartet auf deine Prüfung, bevor der nächste startet.",
+		"fromCharacter": "{name} (von {from})",
+		"jointsUnavailable": "Die Gelenke der Bewegung konnten nicht zuverlässig erkannt werden. Deine Grafiken wurden beibehalten.",
+		"reusing": "Gegenstände werden wiederverwendet",
+		"redrawing": "Gegenstände werden neu gezeichnet",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "Die Waffe wird um die Hand herum neu gezeichnet, die sie hält.",
+		"fitAgain": "Erneut anpassen",
+		"refitNote": "Dies ersetzt die Bilder dieses Gegenstands in dieser Bewegung.",
+		"redrawOn": "Für {move} neu zeichnen",
+		"replaceOn": "Für {move} ersetzen"
 	},
 	"itemImport": {
 		"title": "Gegenstände importieren",
-		"intro": "Das ZIP einer Figur, ein Backup oder eine geteilte Figur. Kostenlos, wenn die Gegenstände zu dieser Figur passen.",
+		"intro": "Ein PixelDoll-ZIP, eine Sicherung, eine geteilte Figur oder das Equipment-spritesheets-ZIP einer Paper Doll aus PixelLab. Kostenlos, wenn die Gegenstände zu dieser Figur passen.",
+		"drop": "ZIP hier ablegen",
 		"empty": "Dieses ZIP enthält keine fertigen Gegenstände.",
 		"skipped": {
 			"one": "{count} Gegenstand konnte nicht gelesen werden.",
@@ -3660,7 +4196,7 @@
 		"side": "Panelposition",
 		"left": "Links",
 		"right": "Rechts",
-		"autoHide": "Panel beim Start der Live-Ansichten ausblenden",
+		"autoHide": "Panel in Draufsicht und Seitenansicht ausblenden",
 		"autoHideHelp": "Auf kompakten Touchscreens. Jederzeit über die Symbolleiste wieder öffnen.",
 		"notSaved": "Die Panel-Einstellungen wurden geändert, konnten aber im Browser nicht gespeichert werden."
 	},
@@ -3673,8 +4209,8 @@
 		"lowerWaist": "Taille absenken",
 		"automaticStill": "Automatisch: steht still",
 		"controls": "Steuerung",
-		"title": "Live-Ansichten",
-		"forCharacter": "Animationen, die {name} in Draufsicht und Seitenansicht abspielt.",
+		"title": "Spielmodus",
+		"animationHelp": "Animationen deiner Figur in Draufsicht, Seitenansicht und exportierten Spielen.",
 		"idle": "Ruhe",
 		"walk": "Gehen",
 		"run": "Rennen",
@@ -3687,24 +4223,30 @@
 		"attackUp": "Angriff nach oben",
 		"attackDown": "Angriff nach unten",
 		"automaticClip": "Automatisch: {clip}",
-		"automaticNone": "Automatisch: keine",
+		"automaticAsAttack": "Automatisch: {clip} als Angriff",
+		"automaticAsJump": "Automatisch: {clip} als Sprung",
+		"automaticHold": "Automatisch: hält die Pose",
 		"sameAsAttack": "Wie Angriff",
 		"sideAttackHelp": "In der Seitenansicht spielt Angriff nach oben oder unten, wenn du nach oben oder unten zielst.",
-		"notSaved": "Die Einstellung der Live-Ansichten wurde geändert, aber dieser Browser konnte sie nicht speichern.",
+		"notSaved": "Die Einstellung für den Spielmodus wurde geändert, aber dieser Browser konnte sie nicht speichern.",
 		"openCharacter": "Öffne einen Charakter, um seine Animationen auszuwählen.",
 		"mount": "Reittier",
 		"actions": "Spielaktionen",
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Leertaste",
-		"noAttack": "Kein Angriff gewählt. Öffne die Live-Ansicht-Einstellungen.",
-		"noAttackDirection": "Keine {direction}-Frames für {move}.",
+		"jumpKeysSide": "Leertaste, W oder ↑",
+		"noAttack": "Kein Angriff gewählt",
+		"noAttackDirection": "Keine {direction}-Frames für {move}",
 		"hintTopDown": "Bewegen mit WASD oder gehaltener Maustaste",
-		"hintSide": "Bewegen mit A/D oder gehaltener Maustaste",
+		"hintSide": "Bewegen mit A/D oder gehaltener Maustaste, Springen mit W",
 		"hintTouch": "Zum Bewegen ziehen",
-		"stageTopDown": "Figuren-Testwelt. Bewege dich mit WASD, den Pfeiltasten, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
-		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht."
+		"stageTopDown": "Figuren-Testwelt. Bewege dich mit WASD, den Pfeiltasten, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab, R steckt weg. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
+		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste, W oder der Pfeil nach oben springt, F sitzt auf oder ab, R steckt weg. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
+		"stow": "Wegstecken"
 	},
 	"search": {
+		"placeholder": "Suchen ({total})",
+		"placeholderFavorites": "Favoriten suchen ({total})",
 		"wardrobe": "Garderobe durchsuchen",
 		"outfits": "Outfits durchsuchen",
 		"moves": "Animationen durchsuchen",
@@ -3712,6 +4254,83 @@
 		"colors": "Farben durchsuchen",
 		"clear": "Suche leeren",
 		"results": "{count} von {total}"
+	},
+	"projectFolder": {
+		"title": "Projektordner",
+		"hint": "Halte die Exportdateien dieser Figur in deinem Spielprojekt. Exportwarnungen stehen in README.txt im Projektordner.",
+		"choose": "Ordner wählen…",
+		"change": "Ordner ändern",
+		"stop": "Trennen",
+		"publishNow": "Jetzt aktualisieren",
+		"auto": "Automatisch aktualisieren",
+		"reconnect": "Ordner neu verbinden",
+		"replace": "Aufgeführte Dateien ersetzen",
+		"keep": "Vorhandene Dateien behalten",
+		"review": "Ansehen",
+		"copy": "Kopieren",
+		"copied": "Kopiert",
+		"copyPath": "Pfad kopieren",
+		"pathCopied": "Pfad kopiert",
+		"brave": "Um das in Brave zu nutzen, füge diese Adresse in die Adressleiste ein, aktiviere die Einstellung und starte Brave neu:",
+		"kept": {
+			"one": "{count} Datei behalten",
+			"other": "{count} Dateien behalten"
+		},
+		"updateKept": "Behaltene Dateien prüfen",
+		"updated": "Aktualisiert {time}",
+		"tryAgain": "Erneut versuchen",
+		"state": {
+			"off": "Nicht verbunden · Hält die Dateien dieser Figur in deinem Spielordner automatisch aktuell",
+			"on": "Automatische Updates an",
+			"manual": "Automatische Updates aus",
+			"updating": "Wird aktualisiert…",
+			"attention": "Braucht Aufmerksamkeit"
+		},
+		"status": {
+			"publishing": "Wird aktualisiert…",
+			"done": "Aktuell",
+			"already": "Bereits aktuell",
+			"reconnect": "PixelDoll braucht wieder Zugriff auf diesen Ordner. Wähle „Bei jedem Besuch zulassen“, damit er bleibt.",
+			"missing": "Ordner nicht gefunden. Er wurde vielleicht verschoben oder gelöscht.",
+			"blocked": "Updates pausiert. PixelDoll ersetzt diese Dateien nicht ohne deine Zustimmung:",
+			"unavailable": "Diese Figur kann gerade nicht exportiert werden.",
+			"locked": "Eine Datei ist in einer anderen App geöffnet, oder der Pfad des Ordners ist zu lang. Schließe die Datei oder wähle einen Ordner mit kürzerem Pfad.",
+			"space": "Der Datenträger ist voll.",
+			"permission": "Dieser Ordner ist nicht erlaubt. Wähle einen anderen.",
+			"failed": "In den Ordner konnte nicht geschrieben werden. Versuche es erneut.",
+			"taken": "Eine andere Figur nutzt diesen Ordner bereits. Wähle einen anderen.",
+			"outdated": "PixelDoll wurde in einem anderen Tab aktualisiert. Lade diesen Tab neu, um diesen Ordner weiter zu aktualisieren.",
+			"inside": "Dieser Ordner liegt in einem Ordner, den PixelDoll verwaltet. Wähle stattdessen den Ordner, der ihn enthält.",
+			"unityNested": "Eine andere Unity-Figur nutzt einen Ordner in oder um diesen Ordner. Verknüpfe alle Unity-Figuren eines Spiels mit demselben Ordner."
+		},
+		"reason": {
+			"edited": "Außerhalb von PixelDoll bearbeitet",
+			"notOurs": "War schon im Ordner",
+			"deleted": "Gelöscht",
+			"folder": "Ein Ordner ist im Weg"
+		},
+		"toast": {
+			"reconnect": "Verbinde {folder} neu, um weiter zu aktualisieren.",
+			"paused": "Updates pausiert: Dateien im Ordner wurden geändert.",
+			"missing": "{folder} wurde nicht gefunden.",
+			"failed": "{folder} konnte nicht aktualisiert werden.",
+			"outdated": "Lade PixelDoll neu, um {folder} weiter zu aktualisieren."
+		},
+		"justUpdated": "Gerade aktualisiert",
+		"matching": {
+			"one": "{count} Datei in diesem Ordner entspricht bereits dem Export von PixelDoll. Weiter aktualisieren?",
+			"other": "{count} Dateien in diesem Ordner entsprechen bereits dem Export von PixelDoll. Weiter aktualisieren?"
+		},
+		"adopt": "Aktualisieren",
+		"leave": "So lassen",
+		"section": "Spielprojekt",
+		"reload": "Neu laden",
+		"shared": "Gemeinsame Laufzeit: {path}",
+		"manualStep": {
+			"rpg": "{format} lädt Figuren aus einem eigenen Ordner (img/characters, bei XP, VX Ace und VX Graphics/Characters). Kopiere die Sheets nach einer Aktualisierung dorthin, wie es die README.txt der Figur beschreibt.",
+			"gdevelop": "Wenn du diese Figur in ein anderes GDevelop-Projekt übernommen hast, übertrage Aktualisierungen so, wie es die gdevelop/README.txt der Figur beschreibt.",
+			"phaserAe": "Füge nach neuen Animationen oder Items die neuen Pfade aus phaser-ae/assets.json zu game/manifest.json hinzu, wie es die phaser-ae/README.txt der Figur beschreibt."
+		}
 	},
 	"spriteViewer": {
 		"missing": "Kein Frame zum Anzeigen",
@@ -3739,6 +4358,7 @@
 		"open": "Figur öffnen",
 		"frameSection": "Rahmen & Richtungen",
 		"costSection": "Kosten",
+		"generationValue": "Gegenwert der Generationen zum Listenpreis von Stufe {n} geschätzt",
 		"adjustFrameDetail": "Rahmengröße oder Position der Figur darin ändern.",
 		"directionsDetail": "Wählen, welche Blickrichtungen gezeichnet und welche gespiegelt werden.",
 		"costEstimateDetail": "Schätzen, was weitere Bewegungen, Zustände und Gegenstände kosten.",
@@ -3751,11 +4371,11 @@
 		"playOnStage": "Auf der Bühne abspielen",
 		"showOnStage": "Auf der Bühne zeigen",
 		"framesSection": "Frames & Qualität",
-		"itemsSection": "Gegenstände",
+		"itemsSection": "Gegenstände in der Garderobe",
 		"fixFramesDetail": "Jeden Frame von {move} in deinem Grafikprogramm bearbeiten.",
 		"redrawDetail": "{move} in den gewählten Blickrichtungen neu zeichnen, vorher mit Preis.",
 		"captureDetail": "Einen Frame von {move} als neuen Zustand speichern.",
-		"itemsDetail": "Die getragenen Gegenstände zeichnen, die {move} noch fehlen.",
+		"itemsDetail": "Wähle Gegenstände aus der Garderobe, die für {move} noch fehlen.",
 		"itemsComplete": "Jeder Gegenstand ist dafür gezeichnet.",
 		"itemsUnavailable": "Gegenstände lassen sich hier nicht dafür zeichnen.",
 		"frames": "Frames",
@@ -3764,7 +4384,8 @@
 		"exportId": "Export-ID",
 		"gone": "Diese Bewegung ist nicht mehr gespeichert.",
 		"itemDrawn": "Gezeichnet",
-		"itemMissing": "Fehlt"
+		"itemMissing": "Fehlt",
+		"cantDrawOnMoves": "Kann noch nicht in Bewegungen gezeichnet werden"
 	},
 	"tips": {
 		"customizeTitle": "Demo einkleiden",
@@ -3786,7 +4407,616 @@
 		"generateItemsBody": "Öffne bei dieser Animation **{menu} weitere Optionen**, wähle **Ansehen und bearbeiten** und dann **Gegenstände generieren**, um deine Ausrüstung in dieser Animation zu zeichnen.",
 		"addMoveTitle": "Animation hinzufügen",
 		"addMoveBody": "Animiere deine Figur, zum Beispiel mit Idle, Walk oder Attack.",
+		"addDraftsTitle": "Probiere ein paar Looks an",
+		"addDraftsBody": "Wähle **Neue Looks** und beschreibe einen Gegenstand, um Varianten zu erstellen. Probiere sie an und füge deinen Favoriten zur Garderobe hinzu.",
 		"addStateTitle": "Zustand hinzufügen",
 		"addStateBody": "Erstelle eine **neue Standpose** als Start für Animationen, etwa das Ausholen zum Angriff, einen Schritt mitten im Gehen oder eine Sitzhaltung."
+	},
+	"modelPicker": {
+		"itemStanding": {
+			"automatic": "Für mich auswählen",
+			"autoDetail": "Wählt ein Modell für deinen Gegenstand und die Anzahl der Looks.",
+			"autoLimit": "Das Modell kann sich von Auftrag zu Auftrag ändern.",
+			"flash": "Ausrüstung für eine Richtung",
+			"flashDetail": "Erstellt kosteneffizient Ausrüstung für Figuren mit einer Richtung, etwa in Side-Scrollern.",
+			"flashLimit": "Kann kleine Details auslassen oder hinzufügen.",
+			"pro": "Ausrüstung für jede Figur",
+			"proDetail": "Funktioniert mit jeder unterstützten Figur und kann einem Referenzbild folgen.",
+			"proLimit": "Erstellt jeweils einen Look.",
+			"unavailable": "Pro Flash ist für diesen Gegenstand nicht verfügbar.",
+			"categoryLimit": "Nutze Pro Flash für Gegenstände, die die Figur trägt.",
+			"sizeLimit": "Pro Flash ist für diese Bildgröße nicht verfügbar.",
+			"viewLimit": "Nur für Figuren, die in einer Richtung gezeichnet sind.",
+			"choose": "Wähle unter Erweitert ein anderes KI-Modell, um fortzufahren."
+		},
+		"title": "KI-Modell",
+		"itemMoveTitle": "KI-Modell",
+		"itemMoveSettingsTitle": "Gegenstände zu Bewegungen hinzufügen",
+		"itemMoveSearch": "Waffen Ausrüstung Kleidung Hüte anpassen neu zeichnen wiederverwenden Schwerter Rüstung Stiefel",
+		"automatic": "Automatisch",
+		"recommended": "Empfohlen",
+		"lowestCost": "Am günstigsten",
+		"price": {
+			"pending": "Kosten werden geprüft…",
+			"unavailable": "Nicht verfügbar",
+			"unfit": "Noch kein Preis",
+			"connect": "Zum Prüfen verbinden",
+			"varies": "Je nach Auftrag",
+			"none": "Nichts anzupassen"
+		},
+		"itemMoveNote": "Wird beim Hinzufügen zu einer Bewegung vorausgewählt. Du kannst die Auswahl dort ändern.",
+		"character": {
+			"v3": {
+				"label": "Konsistente Figurenansichten",
+				"detail": "Lässt die Figur aus jedem Blickwinkel gleich aussehen.",
+				"con": "Nutzt starke Schattierung, und Farben können abweichen."
+			},
+			"pro": {
+				"label": "Genaue Figurendesigns",
+				"detail": "Folgt deiner Beschreibung am genauesten und kann ein Bild als Vorlage für das Design nutzen.",
+				"con": "Kann Proportionen leicht übertreiben."
+			},
+			"proFlash": {
+				"label": "Bildgeführter Stil",
+				"detail": "Nutzt ein Bild, das du hinzufügst, als Stilvorlage.",
+				"con": "Neigt zum Chibi-Stil und kann Merkmale hinzufügen, die du nicht wolltest."
+			},
+			"standard": {
+				"label": "Schlanke, einfache Figuren",
+				"detail": "Erstellt aufrechte Figuren mit flacherer Schattierung.",
+				"con": "Schränkt Körperformen ein und kann gewünschte Details auslassen."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Komplexe Aktionen",
+				"detail": "Animiert ausdrucksstarke Angriffe, Effekte und mehrstufige Aktionen.",
+				"con": "Gehanimationen und andere einfache Loops bewegen sich kaum."
+			},
+			"skeletonV3": {
+				"label": "Posengeführte Bewegung",
+				"detail": "Folgt einer Posenfolge, auch mit vorgegebenen oder importierten Posen.",
+				"con": "Gehaltene Waffen können verrutschen und ihre Form verlieren."
+			},
+			"v3": {
+				"label": "Kurze Animationen",
+				"detail": "Setzt eine kurze beschriebene Aktion in Bewegung um.",
+				"con": "Kann subtile Bewegungen wie Atmen übertreiben und vereinzelte Flecken hinzufügen."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Einheitliche Posenänderungen",
+				"detail": "Hilft, die Pose in allen Ansichten gleich zu halten, und du kannst ein Bild als Vorlage hinzufügen.",
+				"con": "Komplexe Posen wie Sitzen können verwaschen aussehen."
+			},
+			"proFlash": {
+				"label": "Saubere Posenbearbeitung",
+				"detail": "Erstellt klare Posen aus einer Beschreibung oder einem Bild.",
+				"con": "Gehaltene Ausrüstung kann je nach Blickrichtung abweichen."
+			},
+			"pixen": {
+				"label": "Grobe Posenentwürfe",
+				"detail": "Versucht eine neue Pose anhand einer Beschreibung.",
+				"con": "Kann Aussehen und Blickrichtung der Figur ändern."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "Genaueste Umgestaltung",
+				"detail": "Behält den ursprünglichen Schattierungsstil bei, und du kannst ein Bild als Vorlage hinzufügen.",
+				"con": "Kann Teile des ursprünglichen Designs weglassen."
+			},
+			"proFlash": {
+				"label": "Kräftige Umgestaltung",
+				"detail": "Kann dem beschriebenen Aussehen helle Glanzlichter und Verzierungen hinzufügen.",
+				"con": "Nutzt nur Text und kann Details hinzufügen, die du nicht wolltest."
+			},
+			"pixen": {
+				"label": "Grobe Aussehensentwürfe",
+				"detail": "Versucht ein neues Aussehen anhand einer Beschreibung.",
+				"con": "Kann Schattierungen abflachen und Details weglassen."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Für diese Bewegung neu zeichnen",
+				"detail": "Passt die Ausrüstung genau an die Posen dieser Bewegung an.",
+				"con": "Das Design kann sich zwischen Bewegungen leicht ändern."
+			},
+			"skeleton": {
+				"label": "Design wiederverwenden",
+				"detail": "Behält dasselbe Gegenstandsdesign in allen Bewegungen bei.",
+				"con": "Ausrüstung kann verrutschen und Lücken hinterlassen."
+			},
+			"sheet": {
+				"label": "Alle Richtungen auf einmal neu zeichnen",
+				"detail": "Passt getragene Ausrüstung in einem Schritt an alle Richtungen an. Du prüfst sie vor dem Speichern.",
+				"con": "Nur getragene Ausrüstung bei größeren Figuren. Der Rest wird für diese Bewegung neu gezeichnet."
+			},
+			"masked": {
+				"detail": "Zeichnet die Waffe um die Hand herum neu, die sie hält.",
+				"con": "Die Waffe kann sich zwischen Bewegungen leicht ändern."
+			},
+			"fallsBack": "Nicht möglich für {items}. Wird stattdessen neu gezeichnet.",
+			"fallsBackReuse": "Nicht möglich für {items}. Wird stattdessen wiederverwendet.",
+			"leavesOut": "Ohne {items}: hier nicht möglich."
+		},
+		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",
+		"removePicture": "Entferne das Bild, um dieses Modell zu nutzen."
+	},
+	"aiApps": {
+		"tip": "Verbinde eine KI-App, um deine Figuren auszustatten, anzusehen oder zu exportieren. Probier dann eine kostenlose erste Anfrage: **Nutze PixelDoll, um mir meine Figur von hinten zu zeigen.**",
+		"browserTip": "Lass einen kompatiblen Browser-Assistenten in diesem Tab mit deinen Figuren arbeiten. Probier dann eine kostenlose erste Anfrage: **Nutze PixelDoll, um mir meine Figur von hinten zu zeigen.**",
+		"openSettings": "KI-Apps öffnen",
+		"browserTools": "KI in diesem Browser-Tab verwenden",
+		"browserConsent": "Verbundene Assistenten können diese Bibliothek lesen und bearbeiten. Genehmige nur Ausgaben für Anfragen, die du in diesem Tab erwartest.",
+		"browserFailed": "Dieser Tab konnte die KI-Werkzeuge nicht registrieren. Schalte den Zugriff aus und wieder ein.",
+		"browserSetup": "Um KI in einem Browser-Tab zu nutzen, stelle WebMCP for testing auf Enabled statt Default, starte den Browser neu.",
+		"browserFlag": "Chrome oder Brave: chrome://flags/#enable-webmcp-testing",
+		"browserExperimental": "Browser-Assistenten (experimentell)",
+		"title": "KI-Apps",
+		"desktop": "KI-Apps wie Claude Code und Codex verbinden sich mit PixelDoll Desktop. Installiere die App und richte sie dann in ihren Einstellungen unter KI-Apps ein.",
+		"library": "Desktop hat eine eigene Bibliothek. Übertrage Charaktere mit einer Bibliothekssicherung.",
+		"install": "PixelDoll Desktop installieren",
+		"downloadWindows": "Für Windows herunterladen",
+		"downloadMac": "Für Mac herunterladen",
+		"downloadLinux": "Für Linux herunterladen (.deb)",
+		"open": "PixelDoll Desktop öffnen",
+		"checking": "Desktop-Downloads werden geprüft …",
+		"failed": "PixelDoll konnte die Desktop-Downloads nicht laden.",
+		"otherDownloads": "Weitere Downloads",
+		"installHelp": "Installationshilfe",
+		"desktopOnly": "PixelDoll Desktop läuft auf Windows-, Mac- und Linux-Computern.",
+		"version": "Version {version}",
+		"tab": {
+			"one": "Dieser Tab stellt der KI in diesem Browser {count} PixelDoll-Tool bereit. Lass ihn beim Arbeiten geöffnet.",
+			"other": "Dieser Tab stellt der KI in diesem Browser {count} PixelDoll-Tools bereit. Lass ihn beim Arbeiten geöffnet."
+		},
+		"firstPrompt": "In deiner KI-App ausprobieren",
+		"prompt": "Nutze PixelDoll, um mir meine Figur von hinten zu zeigen.",
+		"help": "Verbundene KI-Apps können deine Bibliothek lesen und bearbeiten und Vorschauen an ihren KI-Anbieter senden. PixelLab-Generierungen verbrauchen dein Guthaben und warten in PixelDoll auf deine Zustimmung."
+	},
+	"desktop": {
+		"downloadSaved": "Download als {name} gespeichert.",
+		"downloadDone": "Download gespeichert.",
+		"downloadFile": "die Datei",
+		"studioVersion": "Studio {version}",
+		"desktopVersion": "Desktop {version}",
+		"desktopCheckForUpdates": "Nach Updates für die Desktop-App suchen",
+		"desktopCheckingForUpdates": "Suche nach Updates für die Desktop-App…",
+		"desktopUpdateAvailable": "Desktop-Update verfügbar: {version}",
+		"desktopUpdateUnavailable": "Für diese Plattform ist keine geprüfte Desktop-Version verfügbar.",
+		"desktopUpdateDownload": "Desktop-Version öffnen",
+		"desktopRestartToUpdate": "Zum Aktualisieren neu starten",
+		"desktopRestarting": "Neustart läuft…",
+		"desktopRestartFailed": "PixelDoll konnte das Desktop-Update nicht starten. Versuche es erneut.",
+		"desktopUpdateCompanionRunning": "Schließe verbundene KI-Apps und versuche es erneut.",
+		"allowAiAccess": "KI-Apps den Zugriff auf PixelDoll erlauben",
+		"aiAccessHelp": "Programme, die unter deinem Benutzerkonto laufen, können deine PixelDoll-Bibliothek lesen und bearbeiten. Wenn du eine App hinzufügst, wird auch der KI-Zugriff aktiviert.",
+		"aiAccessDetails": "KI-Anbieter können Ergebnisse von Tools erhalten. Kostenpflichtige Vorgänge in PixelLab brauchen deine Zustimmung. Wenn du den Zugriff deaktivierst, werden laufende Sitzungen beendet und Budgets widerrufen. Bereits an PixelLab gesendete Anfragen können weiterhin Generierungen kosten.",
+		"accessChangeFailed": "PixelDoll konnte den KI-Zugriff nicht ändern. Versuche es erneut.",
+		"whatAccessAllows": "Was der Zugriff erlaubt",
+		"appsOnDevice": "Apps auf diesem Gerät",
+		"otherAiApps": "Andere Apps",
+		"noDetectedApps": "Keine unterstützten Apps gefunden. Öffne „Andere Apps“ für die manuelle Einrichtung.",
+		"appAdded": "Hinzugefügt",
+		"aiAccessOff": "KI-Zugriff ist deaktiviert",
+		"aiAccessUpdateRequired": "Aktualisiere die Desktop-App, um KI-Apps zu verwenden.",
+		"aiAccessWorkPending": "Warte, bis verbundene KI-Apps ihre Änderungen abgeschlossen haben, und versuche dann die Aktualisierung erneut.",
+		"aiAppsUnavailable": "KI-Apps können sich gerade nicht verbinden. Starte PixelDoll neu, um es erneut zu versuchen.",
+		"agentFolderTitle": "Freigegebener Ordner",
+		"agentExportTitle": "Exportordner",
+		"agentExportHelp": "KI-Apps können neue ZIP-Dateien in diesem Ordner speichern, ohne jedes Mal nachzufragen. Vorhandene Dateien bleiben erhalten.",
+		"agentBackupTitle": "Sicherungsordner",
+		"agentBackupHelp": "Verbundene KI-Apps können ohne erneute Nachfrage eine ZIP-Datei mit deiner gesamten privaten Bibliothek einschließlich archivierter Daten in diesem Ordner speichern.",
+		"agentBackupExpired": "Dieser Ordner ist nicht verfügbar. Wähle erneut einen Sicherungsordner.",
+		"agentExportExpired": "Dieser Ordner ist nicht verfügbar. Wähle erneut einen Exportordner aus.",
+		"agentExportFileSystem": "PixelDoll konnte in diesem Ordner keine neuen ZIP-Dateien sicher erstellen. Wähle einen anderen Ordner.",
+		"agentFolderHelp": "KI-Apps können ZIP-Dateien direkt aus dem ausgewählten Ordner importieren. Wähle einen Ordner für Dateien, die du freigeben möchtest.",
+		"agentFolderChoose": "Ordner auswählen",
+		"agentFolderRevoke": "Zugriff entfernen",
+		"agentFolderExpired": "Verbinde diesen Ordner erneut, um den Zugriff wiederherzustellen.",
+		"agentNativeFolderExpired": "Dieser Ordner ist nicht verfügbar. Wähle ihn erneut aus, um den Zugriff wiederherzustellen.",
+		"agentFolderFailed": "Der Ordnerzugriff konnte nicht geändert werden. Versuche es erneut.",
+		"addApp": "Hinzufügen",
+		"removeApp": "Einrichtung entfernen",
+		"addNamedApp": "{app} hinzufügen",
+		"removeNamedApp": "Einrichtung für {app} entfernen",
+		"setUpApp": "Einrichten",
+		"setUpNamedApp": "{app} einrichten",
+		"setupVariant": "Einrichtungsformat",
+		"setupInFile": "Füge den PixelDoll-Eintrag zur aktiven Datei {file} hinzu. Behalte deine bestehenden Einstellungen bei.",
+		"setupInSettings": "Öffne die MCP-Einstellungen in {app} und füge den PixelDoll-Eintrag hinzu.",
+		"loadingSetup": "Einrichtung wird geladen…",
+		"addedAppHelp": "Starte {app} neu und suche in der Tool-Liste nach PixelDoll.",
+		"removedAppHelp": "Aus {app} entfernt. Starte {app} neu, um den Vorgang abzuschließen. Deaktiviere den KI-Zugriff, um alle Zugriffe sofort zu beenden.",
+		"addAppFailed": "PixelDoll konnte den Eintrag für {app} nicht hinzufügen.",
+		"title": "KI-Apps verbinden",
+		"clientReported": "Vom anfragenden Programm gemeldeter Name",
+		"accessUnknown": "Der Status des lokalen KI-Zugriffs ist nicht verfügbar. Prüfe ihn erneut.",
+		"registeredInPreviousProfile": "In einem früheren Profil hinzugefügt",
+		"scanning": "Suche nach KI-Apps läuft …",
+		"scanFailed": "PixelDoll konnte nicht nach KI-Apps suchen. Versuche es erneut.",
+		"conflictHelp": "Prüfe den vorhandenen PixelDoll-Eintrag in den Einstellungen dieser App und suche dann erneut.",
+		"errorHelp": "Prüfe die Konfiguration und Berechtigungen dieser App und versuche es erneut.",
+		"copySetup": "Konfiguration kopieren",
+		"copied": "Konfiguration kopiert. Füge sie in die Konfiguration von {app} ein.",
+		"setupFailed": "PixelDoll konnte die Konfiguration für {app} nicht laden. Versuche es erneut.",
+		"copyFailed": "Die Zwischenablage ist nicht verfügbar. Kopiere den Text unten in die Konfiguration von {app}.",
+		"setupText": "Konfigurationstext für {app}",
+		"approveTitle": "PixelLab-Budget für diese Sitzung genehmigen?",
+		"approveRequestTitle": "Diese PixelLab-Anfrage genehmigen?",
+		"controlTitle": "Einer KI-App frühere Arbeit überlassen?",
+		"controlWork": "Unfertige Arbeit: „{name}“",
+		"controlReview": "Wartet auf Prüfung: „{name}“",
+		"controlScope": "{app} hat sich neu verbunden und möchte nur diese Arbeit prüfen, behalten, verwerfen oder stoppen. Bereits erstellte Frames zu behalten ist kostenlos. Es wird kein Budget gewährt: Neue PixelLab-Ausgaben brauchen weiterhin deine Genehmigung.",
+		"controlAllow": "Erlauben",
+		"irreversibleTitle": "Eine Änderung erlauben, die sich nicht rückgängig machen lässt?",
+		"irreversibleScope": "{app} möchte das jetzt tun. Es lässt sich nicht rückgängig machen. Es werden keine PixelLab-Generierungen verbraucht.",
+		"recoverableTitle": "Diese Änderung erlauben?",
+		"recoverableScope": "{app} möchte das jetzt tun. Es lässt sich rückgängig machen. Es werden keine PixelLab-Generierungen verbraucht.",
+		"trashPurpose": {
+			"synced": "{names} in den Papierkorb verschieben. Eine Teambibliothek ist verbunden, daher wird es auch für alle entfernt, die diese Bibliothek nutzen.",
+			"deleteForever": "„{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen",
+			"deleteForeverCharacter": "Figur „{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen, mit allem anderen davon im Papierkorb"
+		},
+		"accountPurpose": {
+			"forget": "Den PixelLab-Schlüssel auf diesem Gerät vergessen. Andere geöffnete PixelDoll-Tabs und PixelLab-Apps auf dieser Website werden ebenfalls getrennt. Angegebener Grund: {reason}",
+			"forgetTab": "PixelLab in diesem Tab trennen. Ein auf diesem Gerät gespeicherter Schlüssel bleibt erhalten. Angegebener Grund: {reason}"
+		},
+		"syncPurpose": {
+			"keepThis": "Die Version dieses Geräts von „{what}“ behalten. Cloud Sync ersetzt die andere Version auf deinen anderen Geräten.",
+			"keepOther": "Die Version des anderen Geräts von „{what}“ behalten. Die Version dieses Geräts wird ersetzt.",
+			"keepDeletion": "Das Löschen von „{what}“ übernehmen. Es wird von all deinen Geräten entfernt.",
+			"keepBoth": "Beide Versionen von „{what}“ behalten, die andere als Kopie. Cloud Sync überträgt das auf deine anderen Geräte.",
+			"restore": "„{character}“ für alle, die die Teambibliothek nutzen, auf die Version vom {date} zurücksetzen. Die aktuelle Version bleibt im Verlauf.",
+			"connect": "Cloud Sync mit {provider} verbinden. Dein Browser öffnet die Anmeldeseite.",
+			"connectReload": "Cloud Sync mit {provider} verbinden. Dieser Tab wechselt zur Anmeldeseite und lädt neu, wenn du zurückkommst.",
+			"disconnect": "Cloud Sync auf diesem Gerät für {destination} beenden. Die Cloud-Kopie und deine anderen Geräte bleiben; zum erneuten Verbinden musst du dich anmelden.",
+			"rebuild": "Die fehlende Cloud-Kopie in {destination} aus den Charakteren auf diesem Gerät neu aufbauen. Manche früheren Versionen sind dann eventuell nicht verfügbar.",
+			"deleteCloud": "Die gesamte Cloud-Kopie in {destination} samt früheren Versionen und gelöschten Charakteren löschen und trennen. Deine Arbeit auf diesem Gerät bleibt.",
+			"joinLibrary": "Dieses Gerät mit der Teambibliothek in {destination} verbinden. Ihre Charaktere werden mit diesem Gerät synchronisiert.",
+			"createLibrary": "Eine Teambibliothek in {destination} erstellen und die Charaktere auf diesem Gerät hochladen.",
+			"githubCommit": "Den {format}-Export von „{character}“ in {repository}, Branch {branch}, Ordner {folder} committen.",
+			"githubPullRequest": "Einen Pull Request in {repository}, Branch {branch}, mit dem {format}-Export von „{character}“ im Ordner {folder} öffnen.",
+			"githubCommitReplacing": "Den {format}-Export von „{character}“ in {repository}, Branch {branch}, Ordner {folder} committen. Dateien dort, die nicht von PixelDoll stammen und ersetzt werden: {count}.",
+			"githubPullRequestReplacing": "Einen Pull Request in {repository}, Branch {branch}, mit dem {format}-Export von „{character}“ im Ordner {folder} öffnen. Dateien dort, die nicht von PixelDoll stammen und ersetzt werden: {count}."
+		},
+		"folderPurpose": {
+			"unlink": "Nicht mehr in den Projektordner {folder} veröffentlichen. Vorhandene Dateien bleiben; zum erneuten Verknüpfen musst du den Ordner auswählen.",
+			"replace": "{count} geänderte Dateien im Projektordner {folder} ersetzen. Ihr aktueller Inhalt geht verloren."
+		},
+		"cancelWork": "„{work}“ in der Aktivität abbrechen. Bereits gesendete Anfragen können trotzdem berechnet werden.",
+		"requestFrom": "Anfragende App: {app}",
+		"genericRequester": "eine KI-App",
+		"artifactSaveTitle": "Diese Datei speichern?",
+		"artifactChooseLocation": "Speicherort auswählen",
+		"artifactRecovery": "Diese ZIP-Datei enthält nur wiederhergestellte Grafiken.",
+		"purposeProvided": "Vom Anfragenden angegebener Zweck",
+		"clearActivityPurpose": "Abgeschlossene Aufträge mit ihren Bildern aus der Aktivität auf diesem Gerät entfernen. Ihre Kostennachweise werden gelöscht; laufende Arbeit und Aufträge, die Entwürfe noch nutzen, bleiben erhalten.",
+		"generationPurpose": {
+			"chained": "{work}, einschließlich {parts}",
+			"rigFirst": "vorherige Rig-Einrichtung",
+			"movesAfterKeep": "Anpassen an {moves} nach dem Speichern",
+			"itemsAfterKeep": "Anpassen von {items} nach dem Speichern",
+			"jointsAfterKeep": "Gelenke nach dem Speichern anpassen",
+			"equipmentMoves": "{items} für {character} an {moves} anpassen",
+			"withEstimate": "{work} · {cost} {usd}",
+			"setup": "Rig für „{character}“ einrichten",
+			"character": "Figur „{character}“ erstellen",
+			"item": "„{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",
+			"addMove": "Animation „{move}“ zu „{character}“ hinzufügen",
+			"redrawMove": "Animation „{move}“ für „{character}“ neu zeichnen",
+			"equipment": "„{item}“ ({slot}) an die Animation „{move}“ von „{character}“ anpassen",
+			"equipmentItems": "{items} an die Animation „{move}“ von „{character}“ anpassen",
+			"repairEquipment": "„{item}“ ({slot}) in der Animation „{move}“ von „{character}“ reparieren",
+			"redrawEquipment": "„{item}“ ({slot}) in der Animation „{move}“ von „{character}“ neu zeichnen",
+			"variation": "Vorschau der Varianten von „{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",
+			"finishVariation": "Anprobe „{candidate}“ für „{character}“ im Ausrüstungsplatz {slot} fertigstellen",
+			"state": "Zustand „{state}“ für „{character}“ erstellen",
+			"stateFit": "Gelenke von Zustand „{state}“ für „{character}“ messen",
+			"stow": "Rückenansicht von „{item}“ für „{character}“ zeichnen",
+			"appearance": "Bearbeitete Kopie von „{name}“ für „{character}“ erstellen",
+			"enhance": "Einen Prompt mit PixelLab verbessern",
+			"paidOption": "{option} für „{name}“"
+		},
+		"approve": "{gens} genehmigen",
+		"generations": {
+			"one": "{n} Generierung",
+			"other": "{n} Generierungen"
+		},
+		"usdEstimate": "Entspricht ca. {usd} im Monatstarif",
+		"budgetScope": "Dieses Budget für {app} gilt in derselben Sitzung bis zu 15 Minuten lang und kann für mehrere kostenpflichtige Anfragen genutzt werden.",
+		"budgetCarried": "Enthält {gens} Gen., die vom aktuellen Budget für {app} übrig sind. Dieses Budget ersetzt es.",
+		"pixelLabSpending": "PixelLab-Ausgaben",
+		"autoApproveFuture": "Künftige Anfragen automatisch genehmigen",
+		"autoApproveScope": "Für alle verbundenen KI-Apps bis zum Tageslimit",
+		"dailyLimit": "Tageslimit",
+		"dailyLimitHint": "0 = kein Limit",
+		"noDailyLimit": "Kein Tageslimit",
+		"invalidDailyLimit": "Gib null oder eine positive Zahl mit bis zu zwei Nachkommastellen ein.",
+		"gensUnit": "Gen.",
+		"approvedForAiToday": "Heute für KI-Apps genehmigt: {gens} Gen.",
+		"autoApprovalBlocked": "Diese Anfrage muss manuell genehmigt werden.",
+		"autoApprovedToday": "Heute automatisch genehmigt",
+		"spendingLoading": "Ausgabeneinstellungen werden geladen…",
+		"spendingLoadFailed": "PixelDoll konnte die Ausgabeneinstellungen nicht laden.",
+		"spendingSaveFailed": "PixelDoll konnte die Ausgabeneinstellungen nicht speichern. Versuche es erneut.",
+		"retrySpending": "Erneut versuchen",
+		"autoApprovalSaveFailed": "Nur diese Anfrage wurde genehmigt. Die automatische Genehmigung konnte nicht gespeichert werden.",
+		"spendingActivity": "Ausgabengenehmigungen für KI-Apps",
+		"spendingActivityUnavailable": "Die Ausgabenaktivität konnte nicht geladen werden.",
+		"spendingActivityManual": "{app}: bis zu {maximum} Gen. genehmigt",
+		"spendingActivityHost": "{app}: bis zu {maximum} Gen. in der KI-App genehmigt",
+		"aiAppQuestions": "Fragen von KI-Apps",
+		"aiAppQuestionsHelp": "Eine KI-App, die das unterstützt, fragt in ihrem eigenen Fenster nach deiner Genehmigung, sodass du PixelDoll nicht öffnen musst. Jede Frage wartet auch hier, und dort genehmigte Ausgaben zählen zum Tageslimit unten.",
+		"answerInAiApp": "In der KI-App antworten",
+		"askInPixelDoll": "Stattdessen in PixelDoll fragen",
+		"noQuestionApps": "KI-Apps erscheinen hier, sobald sie dich etwas fragen.",
+		"hostDailyLimit": "Tageslimit für in KI-Apps genehmigte Ausgaben",
+		"hostDailyLimitHint": "Größere Anfragen werden hier in PixelDoll gestellt",
+		"hostDailyLimitOff": "0 = Ausgaben nur in PixelDoll genehmigen",
+		"hostApprovedToday": "Heute in KI-Apps genehmigt: {gens} Gen.",
+		"answersLoadFailed": "PixelDoll konnte die Einstellungen für Fragen von KI-Apps nicht laden.",
+		"answersSaveFailed": "PixelDoll konnte diese Änderung nicht speichern. Versuche es erneut.",
+		"notifyQuestions": "Wenn eine KI-App die Fragen von PixelDoll nicht anzeigen kann, zusätzlich mit einer Systembenachrichtigung mit „Genehmigen“ und „Ablehnen“ fragen",
+		"confirmInChat": "{app} darf Anfragen im Chat bestätigen",
+		"toolProfile": "Werkzeuge für {app}",
+		"toolProfileAuto": "Automatisch",
+		"toolProfileAutoFull": "Automatisch (alle Werkzeuge)",
+		"toolProfileAutoCompact": "Automatisch (weniger Werkzeuge)",
+		"toolProfileFull": "Alle Werkzeuge",
+		"toolProfileCompact": "Weniger Werkzeuge",
+		"toolProfileHint": "„Weniger Werkzeuge“ listet die wichtigsten Werkzeuge und erreicht die übrigen über ihren Namen, für KI-Apps, die bei vielen Werkzeugen langsamer werden oder abbrechen. „Automatisch“ folgt der Einrichtung der App: PixelDoll richtet OpenCode und VS Code mit weniger Werkzeugen ein. Eine Änderung gilt, sobald die KI-App die Werkzeuge neu abruft.",
+		"chatDisclosure": "Wenn du im Chat bestätigst, kann PixelDoll deine Antwort nicht von der eigenen Entscheidung der KI unterscheiden. Eine Webseite, Datei oder ein Bild, das die KI liest, könnte sie ohne dich genehmigen lassen. Es gelten die Limits unten. Endgültiges Löschen, das Verbinden von Konten und das Ändern dieser Einstellungen brauchen immer dich in PixelDoll.",
+		"chatLimits": "Bestätigen im Chat",
+		"chatRequestLimit": "Höchstens pro Anfrage im Chat genehmigt",
+		"chatRequestLimitHint": "Bis zu 50 Gen. Größere Anfragen werden hier in PixelDoll gestellt",
+		"chatDailyLimit": "Tageslimit für im Chat bestätigte Ausgaben",
+		"chatLimitOff": "0 = keine Ausgaben im Chat bestätigen",
+		"chatIrreversible": "Aktionen, die sich nicht rückgängig machen lassen",
+		"chatIrreversibleRecoverable": "Nur solche mit Weg zurück, etwa in den Papierkorb verschieben",
+		"chatIrreversibleNever": "Nie im Chat",
+		"chatApprovedToday": "Heute im Chat bestätigt: {gens} Gen.",
+		"spendingActivityChat": "{app}: bis zu {maximum} Gen. im Chat bestätigt (Antwort: „{reply}“)",
+		"chatApprovedTitle": "{app} hat im Chat genehmigt",
+		"chatApprovedGenerations": "{app} hat bis zu {gens} im Chat genehmigt. PixelDoll kann nicht prüfen, ob du geantwortet hast.",
+		"notificationApprove": "Genehmigen",
+		"notificationDeny": "Ablehnen",
+		"hostFolderAllow": "Zugriff auf den Ordner erlauben, den ich auswähle",
+		"hostFolderHow": "Wie möchtest du ihn auswählen?",
+		"hostFolderDialog": "Ein Ordnerfenster auf diesem Computer öffnen",
+		"hostFolderPath": "Den Pfad verwenden, den ich unten eingebe",
+		"hostFolderPathField": "Vollständiger Ordnerpfad (nur beim Eingeben eines Pfads)",
+		"assistantDecline": "Ablehnen",
+		"spendingActivityAuto": "{app}: bis zu {maximum} Gen. automatisch genehmigt",
+		"spendingActivityEnabled": "Automatische Genehmigung an: {limit}",
+		"spendingActivityDisabled": "Automatische Genehmigung aus",
+		"spendingActivityLimit": "{limit} Gen. pro Tag",
+		"spendingActivityUnlimited": "Kein Tageslimit",
+		"removalFailed": "PixelDoll konnte seinen Eintrag für {app} nicht entfernen.",
+		"invalidConfigHelp": "Die Konfigurationsdatei ist nicht lesbar. Korrigiere ihr Format in der App und suche erneut.",
+		"changedEntryHelp": "Der PixelDoll-Eintrag wurde geändert. Prüfe ihn in der Konfiguration der App und suche erneut.",
+		"codexLabel": "Codex (CLI, Desktop, IDE)",
+		"t3ClaudeLabel": "T3 Code (Claude-Anbieter)",
+		"t3CodexLabel": "T3 Code (Codex-Anbieter)",
+		"vsCodeCopilotLabel": "VS Code (Copilot-Umgebung)",
+		"vsCodeLocalLabel": "VS Code (lokale Umgebung)",
+		"signInTitle": "Einer KI-App eine Anmeldung starten lassen?",
+		"signInScope": "{app} möchte die Anmeldeseite öffnen. Dort wählst du das Konto, und {app} sieht weder dein Passwort noch deine Anmeldung.",
+		"signInAllow": "Weiter",
+		"keyPage": {
+			"message": "{app} bittet dich, dein PixelLab-Konto zu verbinden. Füge deinen Schlüssel auf der PixelDoll-Seite ein, die sich auf diesem Computer öffnet. {app} sieht ihn nicht.",
+			"messageReplace": "{app} bittet dich, deinen PixelLab-Schlüssel zu ersetzen. Füge den neuen Schlüssel auf der PixelDoll-Seite ein, die sich auf diesem Computer öffnet. {app} sieht ihn nicht.",
+			"connected": "PixelLab ist verbunden. Du kannst diesen Tab schließen und zu {app} zurückkehren.",
+			"busy": "In PixelDoll hat kostenpflichtige Arbeit begonnen, daher wurde der Schlüssel nicht ersetzt. Versuche es erneut, wenn sie fertig ist.",
+			"locked": "Zu viele Versuche. Bitte {app}, neu zu beginnen.",
+			"undelivered": "PixelDoll hat den Schlüssel nicht erhalten. Stelle sicher, dass PixelDoll läuft, und versuche es erneut.",
+			"ended": "Diese Anfrage ist beendet. Bitte {app}, neu zu beginnen."
+		}
+	},
+	"github": {
+		"walkChanged": "Die gewählte Laufanimation ist nicht mehr verfügbar. Prüfe den aktualisierten Export.",
+		"intro": "Committe Exporte in deine Repositorys oder teile eine Teambibliothek mit deinem Team.",
+		"signedIn": "Angemeldet als {login}",
+		"exportReady": "Exportieren kann jetzt Figuren in deine Repositorys committen.",
+		"openCharacter": "Öffne eine Figur, um sie zu exportieren.",
+		"openExport": "Exportieren öffnen",
+		"setUpLibrary": "Teambibliothek einrichten",
+		"setUpHint": "Eine Teambibliothek hält Figuren für alle synchron, die Zugriff auf ein privates Repository haben. Solange sie verbunden ist, werden Änderungen automatisch hoch- und heruntergeladen.",
+		"privateRepository": "Privates Repository",
+		"folderHint": "Die Bibliothek bleibt in diesem Ordner. Für einen anderen Ordner trennst du sie später und richtest sie neu ein.",
+		"invalidFolder": "Verwende Buchstaben, Ziffern, Punkte, Bindestriche und Unterstriche, mit einem Schrägstrich zwischen Ordnern.",
+		"joinLibrary": "Teambibliothek beitreten",
+		"createLibrary": "Teambibliothek erstellen",
+		"joinHint": {
+			"one": "In diesem Ordner gibt es eine Teambibliothek. {count} Figur auf diesem Gerät wird mit ihr synchronisiert.",
+			"other": "In diesem Ordner gibt es eine Teambibliothek. {count} Figuren auf diesem Gerät werden mit ihr synchronisiert."
+		},
+		"createHint": {
+			"one": "In diesem Ordner gibt es noch keine Teambibliothek. Beim Erstellen wird {count} Figur von diesem Gerät hochgeladen.",
+			"other": "In diesem Ordner gibt es noch keine Teambibliothek. Beim Erstellen werden {count} Figuren von diesem Gerät hochgeladen."
+		},
+		"noLibrary": "In diesem Ordner gibt es keine Teambibliothek, und du kannst dieses Repository nur lesen. Bitte jemanden mit Schreibzugriff, sie einzurichten.",
+		"folderOccupied": "Dieser Ordner enthält schon andere Dateien. Wähle einen neuen oder leeren Ordner.",
+		"folderNested": "Dieser Ordner liegt in einer anderen Teambibliothek. Wähle einen anderen Ordner.",
+		"folderChanged": "Der Ordner hat sich geändert. Prüfe ihn erneut.",
+		"outsideLibrary": "Dieser Ordner überschneidet sich mit einer Teambibliothek. Wähle einen anderen Ordner.",
+		"signInExportHint": "Melde dich bei GitHub an, um diesen Export zu committen. Danach kommst du hierher zurück, und nichts wird committet, bevor du bestätigst.",
+		"rebuildHint": "Lade die Charaktere auf diesem Gerät nach {repository} hoch. Dadurch wird die gemeinsame Bibliothek aktualisiert. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
+		"disconnectLibraryHint": "Trenne die aktuelle Bibliothek, bevor du einer Teambibliothek beitrittst.",
+		"signOut": "Von GitHub abmelden",
+		"repositoryPermission": "PixelDoll kann Dateien in diesem Repository lesen und ändern.",
+		"missing": "Die Teambibliothek fehlt in diesem Repository.",
+		"disconnectHint": "Die Synchronisierung stoppt auf diesem Gerät. GitHub bleibt für Exporte verbunden.",
+		"teamLibrary": "GitHub-Teambibliothek",
+		"teamDescription": "Teile eine Bibliothek mit deinem Team in einem privaten GitHub-Repository.",
+		"noPrivateRepositories": "Keine zugänglichen privaten Repositorys gefunden.",
+		"readOnly": "Schreibgeschützt auf GitHub",
+		"readOnlyHint": "Dieses Gerät lädt die Teambibliothek herunter. Lokale Änderungen bleiben hier.",
+		"readOnlyConflicts": "Auf diesem Gerät gibt es widersprüchliche Versionen. Es kann keine Änderungen veröffentlichen.",
+		"readOnlySynced": "Teambibliothek geprüft",
+		"readOnlyOffline": "Offline. Die Teambibliothek wird aktualisiert, sobald du wieder online bist.",
+		"readOnlyFailed": "Die Teambibliothek konnte nicht heruntergeladen werden.",
+		"commit": "Auf GitHub committen",
+		"defaultMessage": "{character} für {format} exportieren",
+		"commitMessage": "Commit-Nachricht",
+		"commitTo": "Nach {branch} committen",
+		"pullRequestInto": "Pull Request für {branch} öffnen",
+		"added": {
+			"one": "{count} Datei hinzugefügt",
+			"other": "{count} Dateien hinzugefügt"
+		},
+		"replaced": {
+			"one": "{count} Datei ersetzt",
+			"other": "{count} Dateien ersetzt"
+		},
+		"removed": {
+			"one": "{count} Datei entfernt",
+			"other": "{count} Dateien entfernt"
+		},
+		"unchangedFiles": {
+			"one": "{count} unverändert",
+			"other": "{count} unverändert"
+		},
+		"removedFiles": {
+			"one": "Die {count} Datei anzeigen, die entfernt wird",
+			"other": "Die {count} Dateien anzeigen, die entfernt werden"
+		},
+		"keptFiles": {
+			"one": "Die {count} Datei anzeigen, die unverändert bleibt",
+			"other": "Die {count} Dateien anzeigen, die unverändert bleiben"
+		},
+		"replaceTheirs": {
+			"one": "{count} Datei ersetzen, die nicht von PixelDoll stammt oder seitdem geändert wurde",
+			"other": "{count} Dateien ersetzen, die nicht von PixelDoll stammen oder seitdem geändert wurden"
+		},
+		"otherExport": "Dieser Ordner enthält den Export einer anderen Figur. Wähle einen anderen Ordner, außer es ist ein früherer Export dieser Figur.",
+		"useFolder": "{folder} verwenden",
+		"blocked": "Etwas in diesem Ordner steht diesen Dateien im Weg, etwa ein Ordner, ein Link oder ein Name, der sich nur in Groß- und Kleinschreibung unterscheidet. Wähle einen anderen Ordner.",
+		"phaseReviewing": "{branch} wird gelesen…",
+		"phaseChecking": "{branch} wird geprüft…",
+		"phaseUploading": "Dateien werden hochgeladen: {done} von {total}",
+		"phaseCommitting": "Commit nach {branch}…",
+		"phasePullRequest": "Pull Request für {branch} wird geöffnet…",
+		"branchMoved": "{branch} hat sich seit deiner Prüfung geändert. Das sind jetzt die Änderungen. Bestätige erneut, um fortzufahren.",
+		"reviewBranchLeft": "Ein ungenutzter Review-Branch ist auf GitHub verblieben:",
+		"uncertain": "GitHub hat nicht bestätigt, ob dieser Export gespeichert wurde. Prüfe erneut, bevor du es noch einmal versuchst.",
+		"checkAgain": "Erneut prüfen",
+		"checkOnGitHub": "Auf GitHub prüfen",
+		"committed": "Nach {branch} committet.",
+		"pullRequestOpened": "Pull Request für {branch} geöffnet.",
+		"upToDate": "{folder} entspricht bereits diesem Export. Es wurde nichts committet.",
+		"viewFolder": "Ordner ansehen",
+		"exportFolderHint": "Ein Commit fügt die Dateien dieses Exports hinzu und aktualisiert sie. Deine anderen Dateien im Ordner bleiben erhalten.",
+		"viewPullRequest": "Pull Request ansehen",
+		"viewCommit": "Commit ansehen",
+		"reviewDestination": "Ziel prüfen",
+		"destination": "Ziel",
+		"publicRepository": "Dieses Repository ist öffentlich. Alle können die exportierten Dateien sehen.",
+		"internalRepository": "Alle Mitglieder dieses GitHub-Unternehmens können die exportierten Dateien sehen.",
+		"protected": "Dieser Branch erfordert eine Prüfung. PixelDoll öffnet einen Pull Request.",
+		"changed": "Das Ziel hat sich geändert. Prüfe es erneut vor der Veröffentlichung.",
+		"repository": "Repository",
+		"chooseRepository": "Repository wählen",
+		"branch": "Branch",
+		"folder": "Ordner",
+		"noRepositories": "Keine beschreibbaren Repositorys gefunden.",
+		"install": "PixelDoll-GitHub-App installieren",
+		"refresh": "Repositorys aktualisieren",
+		"connect": "GitHub verbinden",
+		"working": "GitHub wird geladen…"
+	},
+	"cloudSync": {
+		"reminder": {
+			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
+			"action": "Cloud-Sync",
+			"later": "Später erinnern",
+			"stop": "Nicht erinnern",
+			"enable": "Erinnerungen zur Cloud-Synchronisierung wieder anzeigen"
+		},
+		"downloaded": "Bei dieser Synchronisierung heruntergeladene Ausrüstung: {count}",
+		"uploaded": "Bei dieser Synchronisierung hochgeladene Dateien: {count}",
+		"restoredLocalDeletion": "{name} wurde aus der Cloud wiederhergestellt. Die Figur wurde nur auf diesem Gerät gelöscht.",
+		"rebuildHint": "Lade die Charaktere auf diesem Gerät hoch. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
+		"title": "Cloud-Synchronisierung",
+		"intro": "Sichere deine Figuren und halte sie auf allen Geräten synchron. Die Sicherung liegt in deinem eigenen Cloud-Konto.",
+		"connectGoogle": "Google Drive verbinden",
+		"connectDropbox": "Dropbox verbinden",
+		"notConfigured": "In dieser Version von PixelDoll ist die Cloud-Anmeldung noch nicht eingerichtet.",
+		"canceled": "Anmeldung abgebrochen",
+		"noDriveAccess": "PixelDoll braucht die Berechtigung, seine Dateien in deinem Google Drive abzulegen. Verbinde erneut und lass diese Berechtigung aktiviert.",
+		"dropboxSignInFailed": "Die Dropbox-Anmeldung konnte nicht abgeschlossen werden. Versuche es später erneut.",
+		"signInContextMissing": "Die Anmeldung konnte hier nicht abgeschlossen werden. Starte sie erneut im Browser-Tab oder in der Home-Bildschirm-App, die du verbinden möchtest.",
+		"locksRequired": "Cloud Sync benötigt einen Browser mit Web Locks. Deine Arbeit bleibt auf diesem Gerät.",
+		"attention": "Cloud-Synchronisierung braucht deine Aufmerksamkeit",
+		"status": {
+			"local": "Auf diesem Gerät gespeichert",
+			"syncing": "Wird in der Cloud gespeichert…",
+			"synced": "In der Cloud gespeichert",
+			"syncedJustNow": "Gerade eben in der Cloud gespeichert",
+			"syncedAgo": "In der Cloud gespeichert ({time})",
+			"offline": "Offline, wird gespeichert, sobald du wieder online bist",
+			"reconnect": "Verbinde erneut, um weiter zu speichern",
+			"conflict": "Braucht deine Aufmerksamkeit",
+			"cloudFull": "Cloud-Speicher voll",
+			"failed": "Speichern in der Cloud fehlgeschlagen",
+			"update": "Aktualisiere PixelDoll auf diesem Gerät",
+			"missing": "Der PixelDoll-Ordner fehlt in deiner Cloud"
+		},
+		"retry": "Erneut versuchen",
+		"reconnect": "Erneut verbinden",
+		"rebuild": "Cloud-Kopie neu aufbauen",
+		"cloudFullHint": "Gib Platz in deinem Cloud-Speicher frei und versuche es dann erneut.",
+		"updateHint": "Deine Cloud-Kopie wurde von einer neueren PixelDoll-Version gespeichert. Aktualisiere, um weiter zu speichern.",
+		"missingHint": "Baue sie aus den Figuren auf diesem Gerät neu auf oder trenne die Verbindung.",
+		"disconnect": "Dieses Gerät trennen",
+		"disconnectHint": "Dieses Gerät speichert nicht mehr in der Cloud. Deine Cloud-Kopie und andere Geräte bleiben unverändert.",
+		"manageApps": "Verbundene Apps verwalten",
+		"delete": {
+			"action": "Cloud-Kopie löschen",
+			"description": "Löscht die Cloud-Sync-Dateien bei deinem Anbieter dauerhaft.",
+			"title": "Cloud-Kopie löschen?",
+			"body": "Der PixelDoll-Cloud-Verlauf einschließlich früherer Versionen und gelöschter Figuren wird entfernt. Andere Geräte können ihre gespeicherten Daten erneut hochladen.",
+			"kept": "Deine Arbeit auf diesem Gerät bleibt erhalten.",
+			"confirm": "Bestätigen"
+		},
+		"conflicts": {
+			"title": "Wähle, was du behältst",
+			"hint": "Das wurde auf zwei Geräten gleichzeitig geändert.",
+			"whole": "Die ganze Figur",
+			"unnamed": "Unbenannte Figur",
+			"keepThis": "Diese behalten",
+			"keepOther": "Die andere behalten",
+			"keepDeletion": "Löschung beibehalten",
+			"deleteHint": "Die Löschung wird mit den anderen Geräten synchronisiert, die diese Cloud-Bibliothek verwenden.",
+			"keepBoth": "Beide behalten",
+			"failed": "Diese Auswahl konnte gerade nicht gespeichert werden. Versuche es gleich noch einmal."
+		},
+		"restore": {
+			"title": "Frühere Version wiederherstellen",
+			"character": "Figur",
+			"choose": "Figur auswählen",
+			"none": "Noch keine früheren Versionen.",
+			"unknownTime": "Unbekannte Zeit",
+			"action": "Wiederherstellen",
+			"confirmTitle": "Version vom {date} wiederherstellen?",
+			"confirmBody": "Ersetzt die aktuelle Version; die ersetzte bleibt im Verlauf.",
+			"done": "Version wiederhergestellt.",
+			"failed": "Diese Version konnte gerade nicht wiederhergestellt werden. Versuche es gleich noch einmal."
+		},
+		"import": {
+			"title": "Heruntergeladene Kopie importieren",
+			"hint": "Wähle die ZIP-Dateien, die du vom PixelDoll-Ordner heruntergeladen hast. Nur Figuren, die auf diesem Gerät fehlen, werden hinzugefügt.",
+			"added": {
+				"one": "{count} Figur hinzugefügt.",
+				"other": "{count} Figuren hinzugefügt."
+			},
+			"none": "Keine neuen Figuren gefunden.",
+			"invalid": "Diese Dateien sind kein heruntergeladener PixelDoll-Ordner."
+		},
+		"returnToDesktop": "Du bist angemeldet. Kehre zu PixelDoll Desktop zurück, um Cloud Sync fertig zu verbinden.",
+		"openDesktop": "PixelDoll öffnen"
 	}
 }

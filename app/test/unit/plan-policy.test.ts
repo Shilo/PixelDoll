@@ -1,13 +1,19 @@
 import { expect, test, vi } from 'vitest';
 import {
 	accountTier,
+	approxUsd,
+	CREDIT_USD_PER_CHECK,
+	CREDIT_USD_PER_GENERATION,
+	EST,
 	PLAN_JOB_LIMITS,
 	localizedPlanRestriction,
+	planMayExplain,
 	planRestriction,
 	requestTier,
 	tierDecision,
 	workflowTier
 } from '../../src/lib/pixellab/plans.ts';
+import { editGens } from '../../src/lib/items/items.ts';
 import { planCapacity } from '../../src/lib/pixellab/capacity.ts';
 import { Queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Balance } from '../../src/lib/pixellab/routes.ts';
@@ -72,12 +78,16 @@ test('paid feature checks do not reject allowed tools, reads, unknown plans, or 
 		'/create-character-pro',
 		'/create-character-pro-flash',
 		'/animate-with-skeleton-v3',
-		'/animate-pixminimax',
 		'/animate-with-text-v3',
 		'/estimate-skeleton'
 	])
 		expect(planRestriction(free, req(endpoint))).toBeNull();
-	for (const endpoint of ['/edit-animation-v2', '/inpaint-v3', '/transfer-outfit-v2'])
+	for (const endpoint of [
+		'/edit-animation-v2',
+		'/inpaint-v3',
+		'/transfer-outfit-v2',
+		'/animate-pixminimax'
+	])
 		expect(planRestriction(free, req(endpoint))).toContain('Tier 1');
 	expect(planRestriction(free, { ...req('/create-character-v3'), minimumTier: 1 })).toContain(
 		'No request sent'
@@ -408,4 +418,53 @@ test('a plan hold never writes over a cancel another tab saved, so the canceled 
 	await q.tick();
 	expect(posts).toEqual([]);
 	expect(q.snapshot().jobs.find((r) => r.id === held.id)?.state).toBe('canceled');
+});
+
+test('a failed request gets the plan hint only when the account may be below the tier it needs', () => {
+	const grouped = { method: 'POST' as const, endpoint: '/edit-images-v2', params: null };
+	expect(planMayExplain(balance('Tier 3'), grouped)).toBe(false);
+	expect(planMayExplain(balance('Free'), grouped)).toBe(true);
+	expect(planMayExplain(null, grouped)).toBe(true);
+	expect(
+		planMayExplain(balance('Free'), { ...grouped, endpoint: '/animate-with-skeleton-v3' })
+	).toBe(false);
+});
+
+test('approximate USD follows the charge basis and never guesses an unknown plan', () => {
+	// A 92 px item's dress call is one Edit animation (canvas through 128 px), billed $0.08 in USD credits.
+	const dress = editGens({ w: 92, h: 92 });
+	const credits: Balance = {
+		credits: { type: 'usd', usd: 5 },
+		subscription: { type: 'generations', status: 'none', plan: null, generations: 0, total: 0 }
+	};
+	const creditQuote = approxUsd(dress, credits);
+	expect(creditQuote?.basis).toBe('credits');
+	expect(creditQuote!.usd).toBeGreaterThanOrEqual(0.08);
+	// A subscription keeps its plan value: Tier 3 is $50 for 10,000 generations.
+	expect(approxUsd(dress, balance('Tier 3'))).toEqual({ usd: 0.05, basis: 'plan' });
+	expect(approxUsd(dress, balance('Enterprise', 'enterprise'))).toBeNull();
+	expect(approxUsd(dress, null)).toBeNull();
+});
+
+test('USD credits price joint checks at their own ceiling; a plan keeps 0.1 generation each', () => {
+	const credits: Balance = {
+		credits: { type: 'usd', usd: 5 },
+		subscription: { type: 'generations', status: 'none', plan: null, generations: 0, total: 0 }
+	};
+	// The highest of 146 live check receipts on a credit-paid account.
+	expect(CREDIT_USD_PER_CHECK).toBeGreaterThanOrEqual(0.005443);
+	const checkOnly = approxUsd(12 * EST, credits, 12);
+	expect(checkOnly?.basis).toBe('credits');
+	expect(checkOnly!.usd).toBeCloseTo(12 * CREDIT_USD_PER_CHECK, 10);
+	expect(checkOnly!.usd).toBeGreaterThan(12 * 0.005443);
+	// A move: 4 generations of renders and motion plus 20 checks.
+	expect(approxUsd(4 + 20 * EST, credits, 20)!.usd).toBeCloseTo(
+		4 * CREDIT_USD_PER_GENERATION + 20 * CREDIT_USD_PER_CHECK,
+		10
+	);
+	// Generation plans are unchanged: Tier 3 is $50 for 10,000 generations, checks included.
+	expect(approxUsd(4 + 20 * EST, balance('Tier 3'), 20)).toEqual(
+		approxUsd(4 + 20 * EST, balance('Tier 3'))
+	);
+	expect(approxUsd(4 + 20 * EST, balance('Tier 3'), 20)!.usd).toBeCloseTo(0.03, 10);
 });

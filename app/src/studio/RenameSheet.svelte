@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import Sheet from './Sheet.svelte';
 	import { errorMessage } from '../lib/i18n.ts';
@@ -11,7 +11,7 @@
 	import {
 		CURRENT_OUTFIT_ID,
 		defaultCharacterExportId,
-		itemExportId,
+		projectItemExportIds,
 		itemExportIdTaken,
 		MAX_EXPORT_ID_LENGTH,
 		moveExportId,
@@ -21,13 +21,21 @@
 		reservedMoveExportId,
 		validExportId
 	} from '../lib/store/identity.ts';
-	import { ui, doc, store, saveIdentity, renameOutfit } from './state.svelte.ts';
+	import {
+		ui,
+		doc,
+		store,
+		saveIdentity,
+		renameOutfit,
+		characterExportIdHolder
+	} from './state.svelte.ts';
 	const target = ui.renameTarget ?? { projectId: doc.id };
 	const m = store.project?.manifest;
 	const item = target.itemId && m?.items.find((entry) => entry.id === target.itemId);
 	const outfit = target.outfitId && m?.presets.find((entry) => entry.id === target.outfitId);
 	const move = target.moveId && m?.rig.animations.find((entry) => entry.id === target.moveId);
 	const character = store.projects.find((entry) => entry.id === target.projectId);
+	const isBody = !!item && item.id === m?.rig.baseItem;
 	const missing = target.itemId
 		? !item && t('renameSheet.itemMissing')
 		: target.outfitId
@@ -43,26 +51,28 @@
 				: move
 					? (move.name ?? displayMove(move.id))
 					: character?.name) ?? '';
-	const originalId = item
-		? itemExportId(item)
-		: outfit
-			? outfit.id
-			: move
-				? moveExportId(move, m?.rig.animations)
-				: (character?.exportId ?? defaultCharacterExportId(target.projectId));
-	// Engines and RPG Maker sheets start from the standing move's fixed ID.
-	const idLocked = !!move && move.id === DEFAULT_MOVE;
+	const originalId =
+		item && m
+			? (projectItemExportIds(m.items, m.rig.baseItem).get(item.id) ?? '')
+			: outfit
+				? outfit.id
+				: move
+					? moveExportId(move, m?.rig.animations)
+					: (character?.exportId ?? defaultCharacterExportId(character?.name));
+	const idLocked = isBody || (!!move && move.id === DEFAULT_MOVE);
 	let name = $state(originalName);
 	let exportId = $state(originalId);
 	let busy = $state(false),
 		error = $state.raw<Message | null>(null);
+	// The exception behind `error`, for Report.
+	let errorCause = $state.raw<unknown>();
 	const nameChanged = $derived(name.trim() !== originalName);
 	const idChanged = $derived(exportId !== originalId);
 	const characterConflict = $derived(
 		!target.itemId &&
 			!target.outfitId &&
 			!target.moveId &&
-			store.projects.some((entry) => entry.id !== target.projectId && entry.exportId === exportId)
+			!!characterExportIdHolder(target.projectId, exportId)
 	);
 	const idError = $derived(
 		!idChanged
@@ -116,6 +126,7 @@
 			if (ui.sheet === 'rename' && ui.renameTarget === target) back();
 		} catch (e) {
 			error = message('renameSheet.couldNotRename', { reason: errorMessage(e) });
+			errorCause = e;
 		} finally {
 			busy = false;
 		}
@@ -139,12 +150,14 @@
 			? (store.projects.find((project) => project.id === target.projectId)?.name ?? name)
 			: target.back === 'clip'
 				? name
-				: undefined}
+				: target.back === 'export'
+					? t('export.sheet.title')
+					: undefined}
 	dirty={nameChanged || idChanged}
 	onclose={close}
 >
 	{#if missing}
-		<p class="notice bad small" role="alert">{missing}</p>
+		<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">{missing}</p>
 	{:else}
 		<form
 			class="form"
@@ -184,16 +197,28 @@
 				/>
 				<p id="rename-export-id-help" class="small" aria-live="polite">
 					{idError ||
-						(idLocked ? t('renameSheet.defaultMoveExportId') : t('renameSheet.exportIdHelp'))}
+						(isBody
+							? t('renameSheet.bodyExportId')
+							: idLocked
+								? t('renameSheet.defaultMoveExportId')
+								: t('renameSheet.exportIdHelp'))}
 				</p>
-				{#if characterConflict}<p class="notice small" role="status">
+				{#if characterConflict}<p
+						class="bu-notice"
+						data-size="compact"
+						data-tone="neutral"
+						role="status"
+					>
 						{t('renameSheet.characterIdConflict')}
 					</p>{/if}
 			</details>
 		</form>
 	{/if}
-	{#if error}<p class="notice bad small" role="alert">
-			{displayNestedMessage(error)}<ReportButton {error} />
+	{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+			{displayNestedMessage(error)}<ReportButton
+				error={errorCause ?? error}
+				message={error ?? undefined}
+			/>
 		</p>{/if}
 	{#snippet footer()}
 		<button
@@ -201,6 +226,7 @@
 			data-variant="primary"
 			type="submit"
 			form="rename-identity-form"
+			data-trail="rename.save"
 			disabled={!canSave}>{busy ? t('directionsSheet.saving') : t('common.save')}</button
 		>
 	{/snippet}

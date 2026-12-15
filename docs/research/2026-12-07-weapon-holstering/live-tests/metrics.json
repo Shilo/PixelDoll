@@ -1,0 +1,107 @@
+{
+  "T1": {
+    "south": {
+      "area": 22,
+      "keyKept": "0.997",
+      "keyLost": 2,
+      "g2Fail": false,
+      "keyOutside": "0.000",
+      "g3Fail": false,
+      "specks": 0,
+      "stray": 0,
+      "shifted": false
+    },
+    "east": {
+      "area": 57,
+      "keyKept": "0.990",
+      "keyLost": 4,
+      "g2Fail": false,
+      "keyOutside": "0.000",
+      "g3Fail": false,
+      "specks": 0,
+      "stray": 0,
+      "shifted": false
+    },
+    "north": {
+      "area": 125,
+      "keyKept": "0.998",
+      "keyLost": 1,
+      "g2Fail": false,
+      "keyOutside": "0.000",
+      "g3Fail": false,
+      "specks": 0,
+      "stray": 0,
+      "shifted": false
+    }
+  },
+  "T2": {
+    "south": {
+      "area": 22,
+      "keyKept": "0.998",
+      "keyLost": 1,
+      "g2Fail": false,
+      "keyOutside": "0.000",
+      "g3Fail": false,
+      "specks": 0,
+      "stray": 0,
+      "shifted": false
+    },
+    "east": {
+      "area": 60,
+      "keyKept": "0.984",
+      "keyLost": 6,
+      "g2Fail": false,
+      "keyOutside": "0.000",
+      "g3Fail": false,
+      "specks": 0,
+      "stray": 0,
+      "shifted": false
+    },
+    "north": {
+      "area": 142,
+      "keyKept": "1.000",
+      "keyLost": 0,
+      "g2Fail": false,
+      "keyOutside": "0.000",
+      "g3Fail": false,
+      "specks": 0,
+      "stray": 0,
+      "shifted": false
+    }
+  },
+  "T3": {
+    "south": {
+      "area": 19,
+      "keyKept": "0.995",
+      "keyLost": 3,
+      "g2Fail": false,
+      "keyOutside": "0.000",
+      "g3Fail": false,
+      "specks": 0,
+      "stray": 0,
+      "shifted": false
+    },
+    "east": {
+      "area": 36,
+      "keyKept": "0.997",
+      "keyLost": 1,
+      "g2Fail": false,
+      "keyOutside": "0.000",
+      "g3Fail": false,
+      "specks": 0,
+      "stray": 0,
+      "shifted": false
+    },
+    "north": {
+      "area": 99,
+      "keyKept": "0.998",
+      "keyLost": 1,
+      "g2Fail": false,
+      "keyOutside": "0.000",
+      "g3Fail": false,
+      "specks": 0,
+      "stray": 0,
+      "shifted": false
+    }
+  }
+}

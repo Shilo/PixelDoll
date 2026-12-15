@@ -177,7 +177,8 @@ test('default colorway survives old outfits; canonical sheets render it and sour
 	);
 	const result = await exportFiles(p, {
 		engines: ['generic', 'godot', 'phaser', 'unity', 'aseprite'],
-		baked: true
+		baked: true,
+		includeEditable: true
 	});
 	expect(result.errors).toEqual([]);
 	const files = new Map(result.entries.map((e) => [e.name, e.data]));
@@ -223,7 +224,8 @@ test('two roles with equal rendered defaults keep distinct raw source ownership 
 	item.materials.push('a_detail');
 	const exported = await exportFiles(p, {
 		engines: ['generic', 'godot', 'unity', 'phaser', 'aseprite'],
-		baked: true
+		baked: true,
+		includeEditable: true
 	});
 	expect(exported.errors).toEqual([]);
 	const restored = (await readCharacterZip(await zip(exported.entries))).project,
@@ -233,4 +235,15 @@ test('two roles with equal rendered defaults keep distinct raw source ownership 
 	expect(rgba(im, 32, 21)).toEqual([255, 0, 0, 255]);
 	expect(rgba(im, 32, 22)).toEqual([0, 0, 255, 255]);
 	expect(validate(restored)).toEqual([]);
+});
+
+test('re-deriving an item keeps its materials in item order, so a character keeps one material order', async () => {
+	const p = await fixture();
+	const owners = () => p.manifest.materials.map((x) => x.owner);
+	const before = owners();
+	const base = p.manifest.items.find((it) => it.id === p.manifest.rig.baseItem)!;
+	// The demo's base is split, and its materials derived again, every time it opens.
+	base.materials = [];
+	deriveMaterials(p, [base]);
+	expect(owners()).toEqual(before);
 });

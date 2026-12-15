@@ -1,12 +1,48 @@
 {
+	"releaseNews": {
+		"title": "更新内容",
+		"unseen": "未读更新",
+		"fixed": "修复",
+		"allChanges": "所有变更",
+		"allChangesCount": {
+			"other": "所有变更（{n} 项）"
+		},
+		"fullDiff": "在 GitHub 上查看完整差异",
+		"new": "新增",
+		"improved": "改进",
+		"pastUpdates": "以往更新",
+		"loadError": "无法加载版本说明。",
+		"empty": "尚未发布任何更新。",
+		"notice": "PixelDoll 更新内容",
+		"open": "打开"
+	},
+	"cloudRecovery": {
+		"open": "从云端恢复",
+		"connect": "连接具有写入权限的云端角色库以恢复已保存的内容。",
+		"deleted": "云端已删除",
+		"version": "已保存的版本",
+		"chooseVersion": "选择版本",
+		"older": "加载更早的版本",
+		"empty": "没有可用的早期版本。",
+		"changed": "角色或云端连接已更改。请在同步后重新打开恢复界面。",
+		"occupied": "角色原来的位置已被占用。请另存副本以保留两者。",
+		"finishSaving": "请完成此角色的保存，然后再恢复。",
+		"incompatible": "此部件已不适合当前角色。可以将旧角色另存为副本。",
+		"unavailable": "部分历史记录或图像不可用。请尝试其他版本。",
+		"alreadyCopied": "此版本已创建过副本。请检查角色库或回收站。",
+		"saveCopy": "另存为独立角色",
+		"copyName": "{name}（已恢复）",
+		"working": "正在检查云端历史记录…",
+		"syncHint": "恢复的内容会同步到使用此云端角色库的设备和队友。"
+	},
 	"recentlyDeleted": {
-		"empty": "回收站是空的。你移到回收站的角色、物品、分类、动作和状态会保留 最多 30 天。",
+		"empty": "回收站为空。",
 		"kept": "保留 最多 30 天，最多 50 条。",
 		"restoreNamed": "恢复 {name}",
-		"deleteForeverNamed": "永久删除 {name}",
-		"confirmTitle": "永久删除 {name}？",
-		"confirmBody": "它会彻底消失。此操作无法撤销。",
-		"confirmAction": "永久删除",
+		"deleteForeverNamed": "从此设备删除 {name}",
+		"confirmTitle": "从此设备删除 {name}？",
+		"confirmBody": "此操作会删除本机回收站中的副本。云端可能仍保留早期版本。",
+		"confirmAction": "从此设备删除",
 		"restored": "已恢复 {name}",
 		"restoredAsCopy": "已恢复为 {name}：已保存使用该 ID 的角色。",
 		"restoredWithDrafts": {
@@ -21,7 +57,9 @@
 			"category": "分类",
 			"move": "动作",
 			"state": "状态",
-			"outfit": "服装"
+			"outfit": "服装",
+			"shopDraft": "款式",
+			"shopFolder": "行李箱"
 		},
 		"errors": {
 			"gone": "这已不在回收站中。",
@@ -37,8 +75,6 @@
 		},
 		"restoring": "正在恢复…",
 		"confirmBodyCharacter": "回收站中属于它的其他内容也会一并删除。此操作无法撤销。",
-		"confirmRestore": "再按一次即可恢复",
-		"confirmRestoreNamed": "再按一次即可恢复 {name}",
 		"daysLeft": {
 			"other": "剩余 {count} 天"
 		},
@@ -53,6 +89,7 @@
 		"scopeDebug": "备份已保存的角色、图稿、归档数据和调试信息。",
 		"debugNotSaved": "浏览器无法保存此设置。",
 		"backup": "备份角色库",
+		"downloadBackup": "下载备份",
 		"originals": "下载原始生成图",
 		"originalsHint": "PixelLab 为已保存角色返回的、经 PixelDoll 处理之前的原始图像，以及购买这些图像的请求。仅包含仍保存在此设备上的请求。",
 		"originalsName": "原始生成图",
@@ -97,6 +134,7 @@
 			"title": "要删除所有本地作品吗？",
 			"body": "此设备上的角色、服装、草稿、回收站和活动记录将被永久删除。此操作无法撤销。之后 PixelDoll 会重新加载。",
 			"generating": "请先完成或放弃待处理的生成工作，再删除本地作品。未删除任何内容。",
+			"review": "删除本地作品前，请先在“活动”中保存或丢弃预览。未删除任何内容。",
 			"uncertain": "部分 PixelLab 调用可能已扣费但没有结果。请先在活动中查看并清除。未删除任何内容。",
 			"otherTabs": "请关闭其他 PixelDoll 标签页和窗口后重试。未删除任何内容。",
 			"unsupported": "此浏览器无法确认其他 PixelDoll 标签页已关闭，因此未删除任何内容。",
@@ -132,21 +170,14 @@
 		"storageUnavailable": "浏览器存储不可用，无法保存这些选项。",
 		"saveFailed": "无法保存此选项。请重试。",
 		"incompatible": "请将帧数设为自动，或选择新模型支持的帧数。",
-		"framesHelp": "可用帧数取决于角色的画布大小。",
-		"methodHelp": "支持时使用「{pose}」，否则使用「{edit}」。",
-		"itemDrawing": "动作中的装备",
-		"itemDrawingHelp": "在动作帧上绘制会让装备贴合动作本身的画面。摆出单独的身体会单独为装备制作动画，因此可能偏移几个像素。一次绘制所有视图比摆姿势花费更多、比在动作帧上绘制花费更少，并且保存前你可以先检查结果。它适合 80 到 128 px、四个朝向的角色所穿戴的装备；其他装备会在动作帧上绘制，手持装备会摆出姿势。",
-		"itemDrawings": {
-			"anchor": "在动作帧上绘制",
-			"skeleton": "摆出单独的身体",
-			"sheet": "一次绘制所有视图"
-		}
+		"framesHelp": "可用帧数取决于角色的画布大小。"
 	},
 	"settings": {
 		"mountPreviewPlay": "播放坐骑预览",
 		"mountPreviewPause": "暂停坐骑预览",
 		"mount": "坐骑",
 		"mountNotSaved": "坐骑设置已更改，但此浏览器无法保存。",
+		"stowNotSaved": "收起设置已更改，但此浏览器无法保存。",
 		"adjustSeat": "调整骑乘位置",
 		"seatFacing": "座位朝向",
 		"seatNeedsCharacter": "请选择角色来调整骑乘位置。",
@@ -311,13 +342,14 @@
 		"mirrorFrom": "从{source}镜像{name}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "请保留镜像朝向。要独立使用此朝向，需要为它制作专用的略微转向图。",
 		"offCenterLayer": "此角色有一个未居中的图层，无法镜像。",
 		"keepOne": "请至少保留一个朝向。",
 		"duplicate": "每个朝向只能使用一次。",
 		"unavailable": "此角色无法使用该朝向。",
 		"mirrorSource": "请保留{source}，或关闭其{mirror}镜像。",
 		"moveArtwork": "请保留一个有{moves}图像的朝向。",
-		"equipmentArtwork": "请保留一个有 {items} 图像的方向，或先将这些物品移到回收站。"
+		"equipmentArtwork": "请保留一个有 {items} 图像的方向。"
 	},
 	"directionNames": {
 		"south": "南",
@@ -375,17 +407,21 @@
 		"categories": "颜色分类"
 	},
 	"colorSections": {
+		"notWorn": "未装备",
 		"randomLowerColors": "随机{lower}颜色",
 		"randomCharacterColors": "随机角色颜色",
 		"resetLowerColors": "重置{lower}颜色",
 		"resetCharacterColors": "重置角色颜色",
-		"titleResetToOriginalColors": "重置为原始颜色",
-		"wearSomethingToChangeItsColors": "穿上装备后才能更改其颜色。"
+		"wearSomethingToChangeItsColors": "穿上装备后才能更改其颜色。",
+		"resetAllColors": "重置所有颜色",
+		"randomAllColors": "随机所有颜色",
+		"materialOf": "{owner}：{material}",
+		"materialChanged": "{owner}：{material}，已更改"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab 未接受此密钥。请输入新的 API 密钥以重新连接。",
 		"balanceError": "无法连接到 PixelLab。请重试。",
-		"reconnect": "重新连接 PixelLab",
+		"reconnect": "在 PixelLab 中注册",
 		"titleReplace": "更换 PixelLab 密钥",
 		"replaceKey": "更换密钥",
 		"keepKey": "保留当前密钥",
@@ -407,7 +443,10 @@
 		"secretLabel": "Secret",
 		"copyKey": "复制",
 		"demoNoAccount": "试用演示无需账户。",
+		"resumePurchase": "连接后将开始生成「{name}」。",
 		"sentOnlyToApiPixellabAi": "仅发送至 api.pixellab.ai。",
+		"agentAsks": "{app} 请求你连接 PixelLab，它永远看不到你的密钥。理由：{reason}",
+		"agentAsksReplace": "{app} 请求你更换 PixelLab 密钥，它永远看不到密钥。理由：{reason}",
 		"forgetKey": "忘记密钥",
 		"forgetTitle": "忘记 PixelLab 密钥？",
 		"forgetShared": "PixelDoll 将断开连接并从此设备删除密钥。此网站上打开的其他 PixelDoll 标签页和 PixelLab 应用也会断开连接。",
@@ -433,12 +472,17 @@
 	"detailsSheet": {
 		"notSaved": "此角色已不再保存。",
 		"withItems": "含装备",
-		"itemCost": {
-			"other": "{cost} · {n} 件装备"
-		},
 		"noGenerationDetailsWereSavedForThis": "未为此角色保存生成详情。"
 	},
 	"directionsSheet": {
+		"earlierArtwork": "下载之前的方向",
+		"skipFit": "跳过贴合调整",
+		"fitDirection": "在{to}方向预览{from}造型",
+		"keepsLooks": "试穿造型会保留在原始姿势中。",
+		"previewLabel": "基础角色预览",
+		"previewRemoved": "将移除{direction}方向",
+		"confirmUnlink": "关闭{directions}的镜像后，当前帧会保留为独立视角。",
+		"itemsWithoutArtwork": "这些物品会留在衣橱中，但在保留的方向上将没有图像：{items}。",
 		"characterUnavailable": "此已保存角色已不可用。",
 		"removed": {
 			"other": "已移除 {count} 个朝向"
@@ -482,6 +526,7 @@
 		"cancelSaveError": "无法保存取消状态。请保持此标签页打开并重试。",
 		"preparing": "正在准备你的装备",
 		"remake": "为此角色制作副本…",
+		"newVersion": "制作新版本…",
 		"makeForSlot": "为{slot}制作一件…",
 		"demoDeleteLocked": "演示的物品无法移到回收站",
 		"cancelItem": "取消生成",
@@ -492,6 +537,7 @@
 	},
 	"itemPane": {
 		"movesSection": "动作与状态",
+		"newVersionDetail": "重新绘制{name}，先显示价格。新版本会替换它。",
 		"outfitSection": "套装",
 		"technicalDetails": "技术详情",
 		"openSprite": "放大{title}",
@@ -529,7 +575,6 @@
 		"matchingColors": "匹配颜色…",
 		"matchItemColors": "匹配装备颜色",
 		"recolor": "重新上色",
-		"recolorWearFirst": "穿上后才能更改颜色",
 		"whenWornHide": "穿戴时隐藏其他装备",
 		"iD": "ID",
 		"slot": "装备栏",
@@ -553,6 +598,30 @@
 		"refitIntro": "已从{from}的装备免费适配。请检查这些帧：",
 		"remakeToFit": "为{name}创建适配版本。",
 		"moveGaps": "朝向{directions}的部分{move}帧中不会显示该装备。",
+		"moveFollowed": "在{move}中，装备显示跟随其关节的近似帧。",
+		"clipFollowed": "近似：跟随其关节",
+		"followHeading": "动作中没有此装备的帧时",
+		"followHide": "隐藏",
+		"followJoint": {
+			"head": "跟随头部",
+			"neck": "跟随颈部",
+			"back": "跟随背部",
+			"hand_r": "跟随右手",
+			"hand_l": "跟随左手",
+			"hip": "跟随腰部",
+			"foot_r": "跟随右脚",
+			"foot_l": "跟随左脚"
+		},
+		"turnWith": {
+			"forearm": "随前臂旋转",
+			"lowerLeg": "随小腿旋转",
+			"head": "随头部旋转",
+			"body": "随身体旋转"
+		},
+		"followNote": "显示其 Standing 帧，并随关节移动。生成该动作可获得准确的帧。",
+		"followHideNote": "在没有其帧的动作中隐藏。",
+		"followReset": "使用类别默认值",
+		"followUnavailable": "没有关节或没有可跟随的 Standing 帧的动作中仍会隐藏。",
 		"copyFrom": "从{name}复制",
 		"copyFrames": {
 			"other": "从{from}为{name}补充 {n} 个缺失帧，无需生成。"
@@ -595,7 +664,7 @@
 		"missingView": "缺失",
 		"hiddenWhenWorn": "穿戴{names}会隐藏此装备。",
 		"clipsIncomplete": {
-			"other": "{n} 个动作不完整"
+			"other": "{n} 个不完整"
 		},
 		"complete": "完整",
 		"clipNoFrames": "尚无帧",
@@ -640,7 +709,8 @@
 		"turnRight": "向右转",
 		"facingLabel": "朝向{direction}",
 		"matchViewColors": "匹配朝向{direction}视角的颜色",
-		"fixOneView": "修复单个视角",
+		"artworkFindings": "整个装备的检查结果",
+		"fixOneView": "修复「{move}」的单个视角",
 		"outfitPreviewUnworn": "假设穿上{name}的整套装扮，朝向{direction}",
 		"openOutfit": "全尺寸打开{name}的整套装扮",
 		"outfitTitle": "{name}的整套装扮",
@@ -667,7 +737,59 @@
 		"titleDrawBehindThePreviousLayer": "绘制在上一图层下方",
 		"backward": "后移",
 		"makeFor": "为{move}制作",
-		"hideWhenWorn": "穿戴{name}时，勾选的装备会被隐藏。"
+		"hideWhenWorn": "穿戴{name}时，勾选的装备会被隐藏。",
+		"showWholeUnder": "完整显示下方的{slot}",
+		"stow": {
+			"section": "收起外观",
+			"hint": "角色收起物品时，它背在身后的样子（收起，R）。",
+			"hidden": "背负时隐藏",
+			"hiddenHelp": "没有背负外观时，收起物品后此物品会消失。",
+			"add": "添加背负外观",
+			"redraw": "重新绘制",
+			"drawMissing": "绘制缺少的朝向",
+			"retrySave": "再次保存",
+			"unsaved": "此背负外观已绘制但未保存。关闭 PixelDoll 前它会一直留在这里，再次保存免费。",
+			"remove": "移除",
+			"drawing": "绘制中",
+			"drawingHelp": "正在绘制背负外观。活动中会显示这些请求。",
+			"needsLook": "需要查看",
+			"stale": "按旧图绘制",
+			"staleHelp": "绘制此外观后，{name}已更改。重新绘制以使其一致。",
+			"checksNote": "标记的朝向仍会显示。重新绘制可再试一次。",
+			"hiddenIn": "背负时，它在{moves}中隐藏。",
+			"hiddenFacing": "背负时，它在{moves}中朝向{directions}时隐藏。",
+			"approximate": "{moves}中为近似位置：骨架在此没有关节，因此按身体轮廓放置。",
+			"missing": "未绘制",
+			"preview": "{name}背负，朝向{direction}",
+			"edit": "编辑背负外观，朝向{direction}",
+			"purchase": "{name}背负外观",
+			"partial": "部分视图未绘制：{directions}。在这些视图中物品背负时隐藏；绘制缺失视图以重试。",
+			"keptEarlier": "部分视图无法重新绘制：{directions}。已保留其之前的图像。",
+			"historyAdd": "为{name}添加背负外观",
+			"historyRedraw": "重新绘制{name}的背负外观",
+			"historyRemove": "移除{name}的背负外观",
+			"checks": {
+				"side": "肩膀错误",
+				"detached": "分离部件",
+				"small": "很小",
+				"length": "长度不同",
+				"palette": "颜色不同"
+			},
+			"errors": {
+				"notHeld": "只有手持物品可以收起。",
+				"frameHeight": "背负外观需要最多 256 px 的帧高度，而不是 {size} px。",
+				"tooWide": "此角色太宽，无法添加背负外观。",
+				"noArt": "{name}需要先有站立图像，才能添加背负外观。",
+				"unfitted": "{name}按为其他角色绘制的样子穿戴，因此无法在这里添加背负外观。",
+				"stale": "{name}是为另一个身体制作的。请先检查贴合。",
+				"changed": "此物品或角色已更改。请重新确认价格。",
+				"nothingDrawn": "PixelLab 未返回可用的背负外观。未保存任何内容。",
+				"saveChanged": "保存时此物品已更改。请重试。",
+				"missing": "此物品已不存在。",
+				"artChanged": "绘制背负外观期间{name}已更改，因此未保存。请检查物品，然后再次尝试保存或重新绘制。",
+				"characterChanged": "开始绘制前打开的角色已更改。未产生费用；请重新打开物品确认价格。"
+			}
+		}
 	},
 	"newCharacterButton": {
 		"newCharacter": "新建角色",
@@ -675,17 +797,24 @@
 		"addCharacter": "添加角色",
 		"fromFile": "从文件…",
 		"fromPixelLab": "从 PixelLab…",
-		"createNeedsKey": "需要 PixelLab 密钥，并会使用付费生成次数"
+		"fromCloudSync": "从云同步…"
 	},
 	"noticeLink": {
 		"opensInANewTab": "（在新标签页中打开）"
 	},
 	"outfits": {
+		"sharedItemFrom": "来自 {character} 的 {name}",
+		"includesShared": "此套装将包含 {names}。",
 		"outfits": "套装",
 		"saveALookToSwitchBetweenOutfits": "保存外观，以便在游戏中的套装之间切换。",
 		"outfitName": "套装名称",
 		"saveCurrentLook": "保存当前外观",
-		"noMatchingOutfits": "没有匹配的套装"
+		"noMatchingOutfits": "没有匹配的套装",
+		"noItems": "无装备",
+		"defaultColors": "默认颜色",
+		"colorsChanged": {
+			"other": "已更改 {count} 种颜色"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "已可更新。正在重新加载…",
@@ -727,6 +856,7 @@
 		"duplicateOutfitExportId": "其他套装已使用此导出 ID。",
 		"duplicateMoveExportId": "其他动作已使用此导出 ID。",
 		"defaultMoveExportId": "游戏从站立动作开始，因此它的导出 ID 始终为 standing。",
+		"bodyExportId": "身体的导出 ID 始终为 base。",
 		"characterIdConflict": "此工作区中的另一个角色正在使用此导出 ID。若要在同一游戏中使用两个角色，请为它们设置不同的 ID。",
 		"invalidName": "请输入 1 到 60 个字符的名称。",
 		"itemMissing": "此装备已不存在。",
@@ -741,6 +871,7 @@
 		"thisRemovesTheMoveFromTheBody": "身体和每个物品都会失去它的帧。最多 30 天内可以恢复。",
 		"demoRenameLocked": "演示的动作和状态无法重命名",
 		"removeOutfit": "其中的物品留在衣橱中。30 天内可从废纸篓中恢复。",
+		"removeOutfitWithShared": "30 天内可从废纸篓中恢复。",
 		"demoOutfitLocked": "演示自带的套装无法删除",
 		"labelDeleteDemoOutfit": "删除…",
 		"deleteDemoOutfit": "演示没有回收站，因此此套装会被删除。重新加载前可撤销恢复。",
@@ -772,6 +903,18 @@
 		"behindBody": "绘制在身体后方的部件会保持在身体后方。",
 		"drawOrderUndo": "新装备也会从这里开始绘制。撤销可恢复原状。",
 		"behaviorNote": "新装备如何附着，以及从哪里开始绘制。只会复制设置，不会复制装备。",
+		"movesWith": "跟随关节",
+		"movesWithNote": "在没有其帧的动作中，此处的装备可以跟随此关节。",
+		"joints": {
+			"head": "头部",
+			"neck": "颈部",
+			"back": "背部",
+			"hand_r": "右手",
+			"hand_l": "左手",
+			"hip": "腰部",
+			"foot_r": "右脚",
+			"foot_l": "左脚"
+		},
 		"right": "右",
 		"left": "左",
 		"creativeHint": "创意提示",
@@ -788,7 +931,6 @@
 		"faceShortcut": "面向{direction}（{shortcut}）",
 		"directionUnavailable": "此动作没有{direction}视图",
 		"loading": "加载中",
-		"showIdOnly": "仅显示{id}",
 		"previewControls": "预览控制",
 		"titlePlayPauseSpace": "播放/暂停（空格键）",
 		"previousFrame": "上一帧",
@@ -811,20 +953,25 @@
 		"missingFrames": "{names}需要{move}的帧",
 		"missingFrameViews": "{names}需要朝向{direction}的{move}帧",
 		"making": "正在制作…",
-		"makeMissingViews": "补做缺失朝向",
 		"estimate": {
 			"other": "~{n} 次生成"
 		},
 		"makingMissingFrames": "正在制作缺失的装备帧",
 		"makeYourOwn": "自己制作",
-		"labelMakeMissingEquipmentFrames": "制作缺失的装备帧",
-		"makeItAgain": "重新制作…"
+		"labelMakeMissingEquipmentFrames": "制作缺失的装备帧"
+	},
+	"tabGuidance": {
+		"ownerChanged": "运行 PixelDoll 的标签页已更改。请查看已打开的 PixelDoll 标签页或窗口，然后重试。",
+		"checking": "正在此标签页中检查已保存的工作。",
+		"storageBlocked": "请关闭较旧的 PixelDoll 标签页或窗口，然后重新加载此标签页。",
+		"findOwner": "在浏览器的标签页或窗口中查找 “{title}”。",
+		"findStorage": "已打开的 PixelDoll 标签页或窗口包括 {titles}。",
+		"continueHere": "在此标签页继续",
+		"waiting": "正在等待另一个标签页完成工作。",
+		"unavailable": "此标签页未能接手。请查看另一个标签页的任务或待审核项目，然后重试。"
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "工作区副本 · PixelDoll",
-		"previewTitle": "预发布版 · v{version}",
-		"previewRisk": "已保存的角色可能在更新后无法使用。",
-		"previewBackupDescription": "在本地保留角色和美术素材的副本。",
 		"youReOfflineEditAndExportLocally": "你处于离线状态。可在本地编辑和导出。",
 		"titleInspectCharacter": "查看帧",
 		"titleWorkspaceCopy": "工作区副本",
@@ -841,7 +988,6 @@
 		"characterView": "角色视图",
 		"mountSettings": "坐骑设置",
 		"titleMountSettingsMounted": "坐骑设置（已骑乘）",
-		"titleRandomLookItemsAndColors": "随机外观（装备和颜色）",
 		"shareCharacter": "分享角色",
 		"export": "导出",
 		"moreOptions": "更多选项",
@@ -854,6 +1000,7 @@
 		"riderPoseMissing": "缺少{directions}",
 		"riderPoseHides": "骑乘时隐藏，此姿势没有图像：{items}",
 		"otherTab": "另一个标签页",
+		"tabTitle": "标签页 · {title}",
 		"updateToVVersion": "更新到 v{version}",
 		"pixelLabAccount": "PixelLab 账户",
 		"lightMode": "浅色模式",
@@ -869,9 +1016,6 @@
 		"generationsRemaining": {
 			"other": "剩余 {n} 次生成"
 		},
-		"characterCount": {
-			"other": "{n} 个角色"
-		},
 		"version": "版本 {version}",
 		"rename": "重命名…",
 		"setUpCharacter": "设置角色…",
@@ -881,8 +1025,20 @@
 		"ownItemsOnly": "仅自己的装备"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "仅预览",
+		"sharedPreviewFailed": "无法预览物品：{reason}",
+		"sharedPreviewUnavailable": "此物品已无法在此穿戴。",
+		"addFavorite": "加入收藏",
+		"removeFavorite": "取消收藏",
+		"favorite": "已收藏",
+		"favorites": "收藏",
+		"noFavorites": "暂无收藏",
+		"showAllItems": "显示全部",
+		"favoriteSaveFailed": "无法保存收藏。请重试。",
 		"moveItemTo": "移至槽位",
 		"dragItem": "正在拖动{name}。请放到其他槽位。",
+		"moveItemBack": "返回物品操作",
+		"moveItemTookOff": "已卸下{names}。",
 		"itemMoved": "已将{name}移至{label}。",
 		"itemMoveBusy": "请先完成或丢弃相关生成，再移动此装备。",
 		"itemMoveChanged": "装备或槽位已变更。请重试。",
@@ -891,6 +1047,10 @@
 		"notShownInMove": "此动作中不显示",
 		"notShownInMoveNote": "物品已穿戴，但此动作的所有朝向都缺少帧，因此不会显示。",
 		"randomLowerItem": "随机{lower}装备",
+		"randomLowerItemAndColor": "随机{lower}装备和颜色",
+		"randomLookAndColors": "随机外观和颜色",
+		"tryRandomLook": "试穿随机外观",
+		"tryRandomLookAndColors": "试穿随机外观和颜色",
 		"newLowerItem": "新建{lower}装备",
 		"noMatchingItems": "没有匹配的装备",
 		"labelItems": "{label}装备",
@@ -920,14 +1080,13 @@
 		"copiedFrom": "复制自{from}",
 		"copiedFree": "已免费从{from}复制。",
 		"statusNote": "{status}。",
+		"hiddenForTryOn": "试穿时隐藏",
 		"hiddenNote": "被另一件装备遮挡。",
 		"twoHandedNote": "需要双手持握。",
 		"fromOthers": "来自{sources}。穿戴一件装备会在{name}上显示此类别。",
 		"source": "来自{from}",
 		"sourceFree": "免费来自{from}",
 		"sourceNote": "来自{from}。",
-		"sourceSameBody": "来自{from}，同一身体：穿戴它会原样复制到此处，免费。",
-		"sourceCopy": "来自{from}。穿戴它会免费复制到此处。",
 		"cannotWear": "无法穿戴",
 		"cannotWearNote": "无法穿在{name}上：它没有覆盖此角色动作和朝向的帧，或者其图像过大无法导出。请为此角色另做一件。",
 		"checkFit": "检查适配",
@@ -951,15 +1110,24 @@
 		"generationTile": "{name}，{status}",
 		"generationProgress": "{percent}，{status}",
 		"itemDrawing": "正在为{move}绘制，{percent}",
-		"itemQueued": "排队中，将为{move}绘制"
+		"itemQueued": "排队中，将为{move}绘制",
+		"equippedTitle": "已装备",
+		"wornCount": {
+			"other": "已装备 {n} 件"
+		},
+		"takeOffAll": "全部卸下",
+		"takeOffLower": "卸下{lower}装备",
+		"equippedSlotWorn": "{label}：{name}",
+		"equippedSlotEmpty": "{label}：空"
 	},
 	"welcome": {
 		"createYourCharacter": "创建你的角色"
 	},
 	"experience": {
 		"movesOffMounted": "动作在预览中选择。骑乘移动会遵循坐骑设置中的骑乘姿势。",
-		"movesOffWalking": "动作在预览中选择。此处播放的内容由实时视图设置决定。",
+		"movesOffWalking": "动作在预览中选择。此处播放的动作由游玩模式设置决定。",
 		"tabWardrobe": "衣橱",
+		"tabShop": "试穿",
 		"tabColors": "颜色",
 		"tabOutfits": "套装",
 		"tabStates": "状态",
@@ -974,13 +1142,12 @@
 			"other": "{n} 个问题"
 		},
 		"workspaceCopyPixelLabOff": "工作区副本 · PixelLab 已关闭",
-		"characterSelectionWASDOrArrowsSelectEnter": "角色选择。使用 WASD 或方向键选择；按 Enter 自定义；按 F 显示坐骑；加号和减号缩放。",
+		"characterSelectionWASDOrArrowsSelectEnter": "角色选择。使用 WASD 或方向键选择；按 Enter 自定义；按 F 显示坐骑；按 R 收起；加号和减号缩放。",
 		"previousCharacter": "上一个角色",
 		"nextCharacter": "下一个角色",
 		"noMatchingCharacters": "没有匹配的角色",
 		"yourCharacters": "你的角色",
 		"searchCharacters": "搜索角色",
-		"placeholderSearch": "搜索",
 		"customizeName": "自定义{name}",
 		"selectName": "选择{name}",
 		"moreActionsFor": "{name}的更多操作",
@@ -988,6 +1155,8 @@
 		"still": "静止",
 		"inspect": "查看帧",
 		"customization": "自定义",
+		"showCustomization": "显示自定义面板",
+		"hideCustomization": "隐藏自定义面板",
 		"customizationPanels": "自定义面板",
 		"tabWorkRunning": "此处有任务正在进行、等待中或可供审阅",
 		"tabWorkAttention": "此处有任务需要处理"
@@ -1003,31 +1172,28 @@
 		"materialUnavailable": "无法加载地面材质，正在显示静态场景。",
 		"sceneUnavailable": "实时场景不可用，请重新加载页面后再试。",
 		"characterPreviewWASDOrArrowsChangeFacing": "角色预览。使用 WASD 或方向键更改朝向。按 F 显示坐骑。按键 1、2、3 切换视图。",
-		"loadingCharacter": "正在加载角色…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "已隐藏 {count} 件物品：缺少 {move} 的帧"
 			},
-			"noMoveNothing": "缺少{move}动作。",
-			"noMoveStill": "缺少{move}动作，显示静止姿势。",
+			"noMoveNothing": "缺少{move}动作",
+			"noMoveStill": "缺少{move}动作，显示{fallback}。",
 			"noMovePlays": "缺少{move}动作，正在播放{fallback}。",
-			"noFramesNothing": "{move}缺少{direction}帧。",
-			"noFramesStill": "{move}缺少{direction}帧，显示静止姿势。",
+			"noFramesNothing": "{move}缺少{direction}帧",
+			"noFramesStill": "{move}缺少{direction}帧，显示{fallback}。",
 			"noFramesPlays": "{move}缺少{direction}帧，正在播放{fallback}。",
 			"noFramesFaces": "{move}缺少{direction}帧，改为朝向{fallback}。",
-			"undeclaredDirection": "角色未声明此朝向",
+			"undeclaredDirection": "未声明的朝向",
 			"hiddenItems": {
 				"other": "已隐藏 {count} 件装备：缺少{move} / {direction}的帧"
-			},
-			"equippedHidden": {
-				"other": "已隐藏 {count} 件装备（缺少帧）"
 			},
 			"itemLoading": "{item}正在加载：{directions}",
 			"legsAxial": "从正面和背面看时，双腿都会保持可见。",
 			"legsPose": "此姿势无法隐藏腿部。",
-			"legsUnavailable": "无法隐藏腿部。请打开坐骑设置。",
-			"mountViewMissing": "开放式鞍座没有「{direction}」朝向的视图，已隐藏坐骑。",
-			"mountHeight": "使用开放式鞍座时，角色站立高度必须在 8 到 256 像素之间。"
+			"legsUnavailable": "无法隐藏腿部",
+			"mountViewMissing": "坐骑已隐藏：没有「{direction}」朝向的视图",
+			"mountHeight": "坐骑需要 8–256 像素高的角色",
+			"hiddenWhileStowed": "背负时隐藏：{names}"
 		}
 	},
 	"zoomControls": {
@@ -1049,6 +1215,7 @@
 		"couldNotCheckNamedFrames": "无法检查 {names} 的帧：{reason}",
 		"couldNotCheckSeveralFrames": "无法检查 {names} 的帧。",
 		"copyMissingOneMove": "此物品在{move}的部分帧中不会显示。",
+		"copyNoStowedLook": "背负外观未被复制，因此在这里收起物品时会隐藏。",
 		"copyMissingFrames": "此物品在{moves}的部分帧中不会显示。",
 		"restoreFailed": "无法恢复 {name}：{reason}",
 		"restoreFinishFailed": "未能完成 {name} 的恢复：{reason}",
@@ -1115,7 +1282,8 @@
 		"savedItemDraftsCouldNotBeRead": "无法读取已保存的装备草稿：{reason}。请重新加载后重试。",
 		"thisCharacterOrItemChangedReopenIt": "此角色或装备已更改。请重新打开它，并在生成前检查此次尝试。",
 		"theAttemptPriceChangedReviewTheCurrent": "此次尝试的价格已更改。生成前请查看当前预估费用。",
-		"nameCouldNotFinishNoPaidRetry": "{name}无法完成。未启动付费重试。请打开其检查页重试。",
+		"nameCouldNotFinishNoPaidRetry": "{name}无法完成。未启动付费重试。",
+		"reviewItem": "检查装备",
 		"nameHasIssuesToReviewNoPaid": "{name}有问题需要检查。未启动付费重试。",
 		"nameAcceptedAsIs": "{name}已按现状接受",
 		"nameKeptWithout": "已保留{name}，但不含{moves}。在制作这些帧之前，它在那里会保持隐藏。",
@@ -1166,6 +1334,7 @@
 		"resetColors": "重置颜色",
 		"randomItem": "随机{name}装备",
 		"saveOutfit": "保存套装",
+		"frameEdit": "帧编辑",
 		"deleteOutfit": "将套装移到回收站",
 		"deleteDemoOutfit": "删除套装",
 		"renameOutfit": "重命名套装",
@@ -1189,9 +1358,13 @@
 		"notRecorded": "已保存，但无法撤销此更改：它的部分帧已不再保存。",
 		"busy": "请等待上一次撤销或重做完成。如果一直未完成，请重新加载页面。",
 		"notInHistory": "此步骤已不在历史记录中。",
-		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。"
+		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。",
+		"showWholeUnder": "完整显示下方的{name}",
+		"trimUnder": "裁剪下方的{name}",
+		"missingFrames": "更改{name}在无帧动作中的显示"
 	},
 	"export": {
+		"includesShared": "包含 {names} 的共享图像。",
 		"sheet": {
 			"title": "导出",
 			"back": "返回",
@@ -1200,14 +1373,18 @@
 			"unavailable": "导出不可用",
 			"sourceOnly": "仅源 PNG",
 			"noZip": "无可用 ZIP",
-			"readyNotes": "就绪 · 查看导出说明",
-			"free": "免费 · 包含可编辑副本",
+			"readyNotes": "就绪 ·",
+			"seeNotes": "查看导出说明",
+			"editableSource": "包含 PixelDoll 项目",
+			"editableSourceHint": "将原始图像和编辑数据保存到 ZIP 中，以便日后重新导入 PixelDoll。",
 			"downloadArtwork": "下载图像 ZIP",
 			"downloadSize": "下载 ZIP · {size} KB",
-			"description": "{name}：{detail}"
+			"description": "{name}：{detail}",
+			"playModeNote": "待机、行走、奔跑、跳跃和攻击使用你在游玩模式中的动作。"
 		},
 		"settings": {
 			"loadInvalid": "无法读取已保存的导出设置。",
+			"resetRequired": "无法读取已保存的导出设置。请打开“导出”，然后选择“重置导出设置”。",
 			"loadFailed": "无法加载导出设置。请重新打开“导出”后重试。",
 			"saveFailed": "无法保存导出设置。请重试。",
 			"resetHint": "仅将导出偏好重置为默认值。你的角色和套装会保留。",
@@ -1219,7 +1396,11 @@
 			"dressed": "包含已换装的角色图集",
 			"dressedHint": "添加当前外观和每个已保存套装的 PNG 精灵图集，身体和已穿戴的装备会合并。始终包含独立图层，但 RPG Maker 图集除外，它们始终合并。",
 			"actionLayers": "移动攻击图层",
-			"actionLayersHint": "将适用于行走攻击的身体片段添加到 ZIP。即使实时视图中关闭了移动攻击，也会使用其中的动作和腰线设置。仅 Phaser、GDevelop、Godot 和 Unity 使用这些图层。",
+			"directionStrips": "包含各方向的条带",
+			"directionStripsHint": "仅适用于 PNG + JSON。 将适用于 GameMaker 等工具的横向 PNG 添加到 ZIP 和已关联的项目文件夹。",
+			"mirroredFrames": "包含镜像帧",
+			"mirroredFramesHint": "将每个镜像方向（例如由东方向镜像而来的西方向）单独存为表单中的行，供自行切分表单的工具使用。关闭时，表单只存储一次，由附带的运行时翻转显示。Aseprite 和 RPG Maker 始终也会存储镜像方向。",
+			"actionLayersHint": "将适用于行走攻击的身体片段添加到 ZIP。即使游玩模式中关闭了“攻击时保持行走”，也会使用其中的动作和腰线设置。仅 Phaser、GDevelop、Godot 和 Unity 使用这些图层。",
 			"actionLayersOn": "开",
 			"actionLayersOff": "关",
 			"format": "导出格式",
@@ -1260,7 +1441,11 @@
 			},
 			"generic": {
 				"sub": "自定义集成",
-				"detail": "带时间、枢轴点、装备和调色板数据的图层图集和条带。你的引擎需要代码来读取这些规则。"
+				"detail": "分图层的精灵图集，附带时序、轴点、装备和调色板数据。游戏引擎需要通过代码读取这些规则。"
+			},
+			"javascript": {
+				"sub": "独立运行时",
+				"detail": "包含分层精灵表、零依赖 JavaScript 播放器和浏览器示例。可使用自己的渲染器绘制。"
 			},
 			"rpgMaker": {
 				"sub": "行走图集",
@@ -1319,12 +1504,13 @@
 		},
 		"notes": {
 			"title": "导出说明",
-			"artworkWarning": "部分图像需要检查。使用前请查看导出说明。",
+			"artworkWarning": "部分美术素材需要检查。使用前请查看 README.txt。",
 			"checkArtwork": "使用前请检查此图像：{names}。",
+			"acceptedArtwork": "已接受的图像检查结果",
+			"acceptedFinding": "{item}（{view}）：{reason}",
 			"checkBody": "检查身体帧：{names}。",
 			"rigIssue": "{move}，朝向{direction}",
 			"missingRpg": "行走图集中缺少部分图像。",
-			"missingEmpty": "缺失的帧会留空。",
 			"technical": "技术详情",
 			"currentSettings": "当前设置",
 			"files": "包含的文件",
@@ -1337,7 +1523,19 @@
 			"missingFacing": {
 				"other": "{item}缺少{view}的 {count} 帧中的 {missing} 帧"
 			},
-			"noFrames": "{item}没有{views}的帧"
+			"noFrames": "{item}没有{views}的帧",
+			"stowBaked": "{item}：合成帧中显示为手持；只有分层导出才能背在身后",
+			"stowHidden": "{item}在{moves}中收起时会隐藏",
+			"stowHiddenFacing": "{item}在{moves}中朝向{directions}收起时会隐藏",
+			"stowCheck": "{item}：背部外观在朝向{directions}需要检查",
+			"stowStale": "{item}：背部外观是按旧图绘制的",
+			"stowFollowedCheck": {
+				"other": "{item}：{count} 个背部帧需要检查"
+			},
+			"followed": "{item}在{moves}中跟随其关节（近似帧）",
+			"followedCheck": {
+				"other": "{item}：{count} 个跟随帧需要检查"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "你可以改为下载源 PNG。",
@@ -1384,6 +1582,8 @@
 			"missingOtherMoves": "另一个角色的一些动作在设置中缺失。",
 			"missingNamedMoves": "{name}的一些动作在设置中缺失。",
 			"staleItem": "{item}：因不再匹配身体而省略。",
+			"pendingBodyFitting": "{item}：与编辑后身体的适配通过检查前，不会包含在游戏文件中。",
+			"fullEditableMove": "可编辑的 PixelDoll 副本包含完整角色和适配检查。游戏文件包含所选动作及其必需的参考动作。",
 			"unfittedItem": "{item}：按为另一个身体绘制的样子穿戴，未适配此角色。",
 			"noBodyFrames": "{move}：没有可播放的身体帧。",
 			"emptyFrames": {
@@ -1392,6 +1592,7 @@
 			"missingEquipment": "{outfit}：缺少的装备已省略（{slots}）。",
 			"bodyReferences": "可编辑副本中省略了缺失的身体参考图像。",
 			"itemReferences": "{item}：可编辑副本中省略了缺失的参考图像。",
+			"stowDropped": "{item}：已省略损坏的背部外观。",
 			"skippedSources": "部分源图像无法包含。",
 			"rpgNoWalk": "RPG Maker：没有行走动作，因此图集会静止。请添加行走动作使其有动画。",
 			"rpgWalkViews": {
@@ -1413,7 +1614,7 @@
 		"standingState": "站立姿势状态",
 		"standingStateHint": "使用此状态的静态朝向视图。",
 		"movesTitle": "要导入的动作",
-		"movesHint": "动作会保留其源状态的外观。取消勾选你不需要的任何版本。",
+		"movesHint": "动作会保留其状态的外观。",
 		"stateMoves": {
 			"other": "{name} · {count} 个动作"
 		},
@@ -1438,13 +1639,12 @@
 		"previewNamed": "预览{name}",
 		"character": "角色",
 		"untitledCharacter": "未命名角色",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"other": "{count} 个状态"
 			},
 			"separateItems": {
-				"other": "{count} 件独立装备"
+				"other": "{count} 件装备物品"
 			}
 		},
 		"previousCharacterPage": "上一页角色",
@@ -1458,23 +1658,20 @@
 		"previewZip": "预览角色 ZIP",
 		"previewCharacter": "预览角色",
 		"preview": "预览",
-		"appearanceTip": "画在角色身上的衣服可能会从装备下露出来。",
-		"appearanceTipPath": "导入后若要移除或更换衣服：",
-		"appearanceTipSteps": "点击顶部栏中的{name} → 点击{action}",
+		"appearanceTip": "画在身体上的衣服可能会从装备下露出来。以后要更改，请使用 {action}。",
 		"previewArtwork": "角色导入预览",
 		"stalePreview": "正在显示上一次预览。请更新选择以继续。",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "正在更新预览…",
 		"characterName": "角色名称",
-		"directionsHint": "使用箭头保留或跳过视图。镜像按钮会翻转相对视图。导入前关闭镜像可保留原图；没有原图时，翻转后的帧将保留为独立视图。",
+		"directionsHint": "使用箭头保留或跳过视图。镜像按钮会翻转相对视图。",
 		"replaceDirectionArt": "导入时将替换此副本中以下朝向的原图：{directions}。来源不变。",
 		"unavailablePresets": "不可用的预设需要此 ZIP 中缺少的视图。",
 		"directionsToImport": "要导入的朝向",
 		"previewDirection": "预览：{direction}",
 		"noDirections": "未选择朝向",
 		"previewDirectionLabel": "预览朝向",
-		"setupNext": "接下来设置姿势绑定结构（推荐）",
-		"setupNextHint": "导入免费。绑定结构设置会在开始前显示其 PixelLab 生成费用。",
 		"saving": "正在保存本地副本…",
 		"preparing": "正在准备你的角色…",
 		"note": "免费 · 保存新的本地副本",
@@ -1484,7 +1681,6 @@
 		"untitledState": "未命名状态",
 		"warning": {
 			"noRoom": "由于此角色的图像像素过多，未添加动作空间。导入后可使用“调整帧”添加。",
-			"fixedBase": "设置姿势骨骼后，即可为角色适配物品并添加新动作。",
 			"frameCounts": "“{move}”各朝向的帧数不同。其朝向已作为独立动作导入，以保留每个原始帧和朝向长度。",
 			"skippedMove": "已略过“{move}”：无法读取其动画帧。请使用逐帧编号的帧重新导出。",
 			"skippedDirection": "已略过朝向{direction}的“{move}”：其帧为空、缺失或顺序不对。",
@@ -1492,7 +1688,18 @@
 			"semiAlpha": "部分透明的边缘已转换为像素画透明。",
 			"upscaledBase": "站立图像看起来是 {scale}x 放大后的结果。它会保持原样：用它制作的装备会占用更多像素、混用不同的像素尺寸，重新着色也更不干净。如果可以，请导入原始的 1x 图像。",
 			"detailsDropped": "部分已保存的角色信息已损坏，已被略过。如有需要，请重新设置其姿势绑定结构。",
-			"compressedBase": "站立图看起来经过压缩或重新缩放：许多颜色只出现一次。仍按原样导入，但用它制作的物品更难抠图、换色和对齐。如有可能，请导入原始图像。"
+			"stowDropped": "一个收起外观已损坏，已被略过。在你重新制作之前，该物品收起时会隐藏。",
+			"historyDropped": "部分编辑历史无法保留。这可能导致某些原始图像无法恢复。",
+			"compressedBase": "站立图看起来经过压缩或重新缩放：许多颜色只出现一次。仍按原样导入，但用它制作的物品更难抠图、换色和对齐。如有可能，请导入原始图像。",
+			"stateMovesLeftOut": "已略过来自“{state}”的动作：该状态使用不同的角色尺寸或相机视图。请将其作为独立角色导入。",
+			"paperDollPoses": "仅导入了基础姿势。纸娃娃的其他姿势已略过。",
+			"paperDollVariant": "已略过“{item}”：此导出中没有它的图像。",
+			"equipmentMismatch": "此角色的 PixelLab 装备显示的是不同的身体，因此其装备物品未导入。",
+			"stateEquipmentLeftOut": "无法使用“{state}”状态的 PixelLab 装备，因此其装备物品未导入。",
+			"paperDollLayers": "已略过“{item}”的部分帧：它们与角色的帧不匹配。",
+			"tooManyMoves": "仅导入了前 {kept} 个动作，另有 {left} 个已略过。角色除站立外最多可包含 99 个动作。",
+			"obliqueView": "PixelLab 以斜投影绘制了此角色。其图像保持不变；新装备和动作使用高俯视相机，请检查它们是否对齐。",
+			"skippedOversized": "已略过朝向{direction}的“{move}”：其图像超出了角色的帧。"
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1512,7 +1719,7 @@
 			"tooManyPixels": "此角色包含过多图像像素，包括重复的帧引用。请减少导出的装备或动作。",
 			"tooManyPixelsStates": "此角色包含过多图像像素，包括重复的帧引用。请选择更少的状态或减少导出的动作。",
 			"multipleFolders": "此 ZIP 包含多个角色文件夹。请选择只含一个角色文件夹的 ZIP；支持一个 metadata.json 内的 PixelLab 状态。",
-			"unsupportedArchive": "此 ZIP 需要 PixelLab 的 metadata.json 或 PixelDoll 的 project.json。任意 PNG 文件夹和精灵图集 ZIP 需要朝向与帧布局；目前尚不支持。",
+			"unsupportedArchive": "此 ZIP 需要 PixelLab 的 metadata.json 或 PixelDoll 的 project.json。任意 PNG 文件夹和精灵图集 ZIP 需要朝向与帧布局；目前尚不支持。 要重新打开 PixelDoll 导出文件，请在下载前启用“包含 PixelDoll 项目”。",
 			"incompatible": "角色不兼容：{details}",
 			"noVisibleBase": "角色没有可见的基础帧。",
 			"archivePixels": "此归档包含过多图像像素。请导出更小的角色或更少的动作。",
@@ -1544,9 +1751,31 @@
 			"frameImage": "{path}不是 PNG，或超出导入大小限制。",
 			"cutPixels": "{path}在 {frame} px 单元格中会丢失 {cut} 个可见像素。请导入更小的角色；图像绝不会被缩放。",
 			"emptyFrame": "{path}是空帧。",
-			"nameLength": "请输入 1–60 个字符的角色名称。"
+			"nameLength": "请输入 1–60 个字符的角色名称。",
+			"paperDollShape": "此纸娃娃导出中的 {file} 无效。请从 PixelLab 重新下载。",
+			"paperDollFile": "此纸娃娃导出缺少 {path}。请从 PixelLab 重新下载。",
+			"pixelLabPending": "PixelLab 仍在生成此角色。完成后请重新导入。",
+			"pixelLabNotFound": "PixelLab 找不到此角色。",
+			"pixelLabFailed": "PixelLab 未能完成此角色的生成，因此没有可导入的内容。",
+			"pixelLabExport": "PixelLab 导出失败（{status}）。请稍后重试。",
+			"pixelLabTooLarge": "此角色 ZIP 超过了 64 MB 的导入上限。",
+			"pixelLabEmpty": "PixelLab 返回了空的导出。",
+			"equipmentPending": "PixelLab 仍在制作此角色的装备。完成后请重试。",
+			"equipmentExport": "PixelLab 装备下载失败（{status}）。请稍后重试。",
+			"equipmentNotYours": "你的 PixelLab 账户不拥有此角色，因此其装备物品（如有）及穿着它们绘制的动作都不会导入。"
 		},
-		"titleFile": "从文件导入"
+		"titleFile": "从文件导入",
+		"movesLeftOut": "这些朝向中没有图像的动作和状态将被略过：{moves}。",
+		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。",
+		"equipment": {
+			"withoutItems": "本次将不含装备物品导入。",
+			"withoutStateItems": "本次“{state}”状态将不含装备物品导入。",
+			"withoutSomeItems": "本次部分状态将不含装备物品导入。",
+			"notYoursState": "你的 PixelLab 账户不拥有“{state}”状态，因此该状态将不含装备物品导入。",
+			"notYoursSome": "你的 PixelLab 账户不拥有其中一些状态，因此它们将不含装备物品导入。",
+			"connect": "连接 PixelLab，即可一并导入纸娃娃的装备物品。",
+			"loading": "正在从 PixelLab 获取装备…"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -1630,7 +1859,7 @@
 		"failed": "无法下载{label}。",
 		"failedRetry": "无法下载{label}。请重试。",
 		"recoveryStarted": "完整导出不可用。源 PNG 下载已开始。",
-		"startedNotes": "下载已开始。请查看 ZIP 中的导出说明。",
+		"startedNotes": "下载已开始。请查看 ZIP 中的 README.txt。",
 		"started": "导出下载已开始。",
 		"paidStarted": "已开始下载付费结果。"
 	},
@@ -1736,6 +1965,7 @@
 			"waist": "腰部",
 			"neck": "颈部",
 			"shoulders": "肩部",
+			"arm_acc": "手臂",
 			"accessory": "配饰"
 		},
 		"icons": {
@@ -1748,7 +1978,6 @@
 			"hair": ["长辫发", "短刺发", "马尾"],
 			"face_acc": ["圆框眼镜", "眼罩", "盗贼面罩"],
 			"torso_inner": ["皮背心", "锁子甲上衣", "蓝色束腰外衣"],
-			"arms": ["皮手套", "铁护手", "布缠带"],
 			"legs": ["棕色长裤", "板甲护胫", "百褶裙"],
 			"feet": ["皮靴", "凉鞋", "铁铠靴"],
 			"back": ["红色披风", "旅行背包", "箭袋"],
@@ -1760,7 +1989,9 @@
 			"waist": ["皮带", "红色腰带", "腰包"],
 			"neck": ["金护符", "羊毛围巾", "串珠项链"],
 			"shoulders": ["钢肩甲", "毛皮披肩"],
-			"accessory": ["黄铜胸针", "蝴蝶结", "护身符袋"]
+			"accessory": ["黄铜胸针", "蝴蝶结", "护身符袋"],
+			"arms": ["皮手套", "铁护手", "布缠带"],
+			"arm_acc": ["皮革护腕", "钢制护臂", "布制绑臂"]
 		},
 		"enterName": "请输入名称。",
 		"nameExists": "{name}已存在。",
@@ -1938,10 +2169,8 @@
 			"empty": "无字段"
 		},
 		"plan": {
-			"dependent": "在前一个结果就绪前，载荷不可用。实际发送的数据在可用时会显示。",
 			"selectedSeed": "运行此操作时会选择新的种子。",
 			"knownSelectedSeed": "仅已知字段。{seed}",
-			"proPrice": "Pro 没有价格报价：约 {range} 次生成，尺寸 {size} px，依据 {firstGens} 次生成（{firstSize} px）和 {secondGens} 次生成（{secondSize} px）的收据估算。",
 			"checkProgress": "检查生成进度",
 			"checkProgressNote": "对每个返回的任务 ID 重复；轮询不会提交生成。",
 			"downloadResults": "下载结果图像",
@@ -1954,11 +2183,10 @@
 			"listCharactersNote": "经账户授权的读取；不消耗生成次数。预览缩略图也可能从返回的图像 URL 下载，且不携带你的令牌。",
 			"downloadZip": "下载角色 ZIP",
 			"downloadZipNote": "需要有效的角色 UUID 或 PixelLab 角色创建器链接。公开下载无需账户令牌；不消耗生成次数。ZIP 会经过检查并保存在本地。",
+			"downloadEquipment": "下载装备 ZIP",
+			"downloadEquipmentNote": "经账户授权的读取；不消耗生成次数。将纸娃娃的物品添加为独立图层。角色没有装备时，PixelLab 会返回 404。“未找到”的拒绝对其他账户的角色和不存在的角色都一样，因此会免费读取该角色来确认是哪种情况。",
 			"createBase": "创建基础角色",
-			"registerPadded": "注册填充后的站立视图",
-			"registerPaddedNote": "仅已知字段。{dependent} 将全部八个原始站立视图添加为 reference_image 和 direction_images，填充到 {frame} px 且不缩放。",
-			"readSkeletons": "读取站立骨架",
-			"readSkeletonsNote": "角色 ID 来自注册。可用时使用缓存。缺少站立关节时会有条件地添加 POST /estimate-skeleton，每个未缓存的站立图像 0.1 次生成。待机、行走和其他动作稍后从“动作”中添加。",
+			"facingRotation": "绘制略微转向 · {direction}",
 			"dressFrozen": {
 				"other": "为冻结帧换装 · {count} 帧"
 			},
@@ -2047,11 +2275,13 @@
 		"cleared": "已清除 {jobs}。仍被草稿或正在进行的创建、动作任务使用的任务会保留。",
 		"clearedWithImages": "已清除 {jobs}和 {images}。仍被草稿或正在进行的创建、动作任务使用的任务会保留。",
 		"findingJoints": "正在查找关节",
+		"findingJointsFor": "正在查找关节：{name}",
 		"titleItemCall": "{name}：第 {index} 个请求，共 {total} 个",
 		"titleItemView": "{item}：{move}，{direction}",
 		"titleSetup": "{name}：角色设置",
 		"titleRegistering": "{name}：准备视角",
 		"titleDrawing": "{name}：绘制角色",
+		"titleFacingRotation": "{name}：正在转动{direction}视图",
 		"titleMoveMotion": "{name}：{move}动作轨迹，{direction}",
 		"titleMoveView": "{name}：{move}，{direction}",
 		"state": {
@@ -2085,11 +2315,12 @@
 		"stopLabel": "停止{job}",
 		"stop": "停止",
 		"waiting": "等待中",
+		"waitingForReview": "等待你审核{name}",
 		"retryIn": "{seconds} 秒后重试",
 		"needsKey": "需要你的密钥",
 		"recent": "最近",
 		"tierHint": "工作流需要 PixelLab Tier {tier} 或更高套餐。重试前请检查你的套餐和余额。仅任务失败并不能确认是套餐问题。",
-		"session": "本次会话：{cost}。部分动作按美元而非生成次数计费；上方的余额才是实际总额。",
+		"session": "本次会话：{cost}。",
 		"clearFollower": "请在运行任务的 PixelDoll 标签页中清除",
 		"clear": "清除已完成",
 		"ledger": {
@@ -2114,7 +2345,8 @@
 		"cancelSaveFailed": "无法保存取消操作。此标签页不会发送该请求，但其他标签页或重新加载后可能会发送。",
 		"titleItemViews": {
 			"other": "{item}：{move}，{count} 个视图"
-		}
+		},
+		"titleStowCall": "{name} 收起外观：第 {index}/{total} 个请求"
 	},
 	"genCard": {
 		"retryKey": "重新生成会使用从本设计颜色测得的{color}背景",
@@ -2133,7 +2365,7 @@
 		"keep": "保留",
 		"retryLabel": "再次尝试{name}",
 		"incomplete": "部分帧未生成。此装备必须经过新的尝试才能保留。",
-		"declined": "PixelLab 拒绝了此提示词。请尝试不同的措辞。",
+		"declined": "PixelLab 的安全过滤器拒绝了此装备。它有时也会拒绝无害的装备。",
 		"canceledDetail": "生成已取消。已使用的生成次数不会退还。",
 		"providerFailed": "PixelLab 接受了请求，但无法完成。",
 		"providerFailedError": "PixelLab 接受了请求，但无法完成。{error}",
@@ -2252,6 +2484,18 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "PixelLab 角色关联",
+		"pixelLabCharacterId": "PixelLab 角色 ID",
+		"showPixelLabCharacterId": "显示角色 ID",
+		"hidePixelLabCharacterId": "隐藏角色 ID",
+		"replacePixelLabLink": "更换关联",
+		"pixelLabUnlinked": "未关联",
+		"pixelLabLinked": "已关联",
+		"viewPixelLabCharacter": "在 PixelLab 中查看",
+		"pixelLabLinkHelp": "请使用站立图像一致的原始角色。",
+		"pixelLabLinkSaved": "已保存 PixelLab 关联。",
+		"pixelLabLinkBusy": "请先完成待处理的生成任务，再更换 PixelLab 关联。",
+		"pixelLabLinkReview": "请先完成待处理的动作审核，再更换 PixelLab 关联。",
 		"warnings": {
 			"headroom": "朝向{direction}时头顶空间只有 {count} px；高发型或帽子可能需要更大的帧。",
 			"keptFrames": "{name}将保留现有帧。设置完成后请重新制作它，以便在以后的动作中为它添加动画。",
@@ -2259,27 +2503,26 @@
 			"moveSkipped": "已跳过{move}：PixelLab 未能在其中一帧找到有效的关节。若要在其上制作装备动画，请重新生成。"
 		},
 		"title": "设置角色",
-		"rigSetup": "绑定结构设置",
 		"currentRigSetup": "当前绑定结构设置",
 		"ready": "就绪。你可以添加适配此角色的装备和动作。",
-		"alreadyRigged": "此角色已有姿势绑定结构。仅当要将站立视图重新连接到另一个 PixelLab 账户时，才需再次运行设置。",
-		"intro": "在冻结的身体帧上查找关节，检查对齐和颜色，并将站立视图连接到你的 PixelLab 账户。现有图像、装备和套装会保持对齐。",
+		"alreadyRigged": "已设置。重新连接可注册到当前 PixelLab 账户。",
+		"intro": "让装备贴合角色姿势，并将角色注册到 PixelLab。制作动作和状态时可跳过设置。",
 		"cameraSaved": "姿势注册使用人形绑定结构和已保存的{view}相机。开始设置前，请确认此视图与图像匹配。",
 		"cameraDefault": "因为没有保存相机，姿势注册使用低俯视相机的人形绑定结构。开始设置前，请确认此视图与图像匹配。",
 		"previewLabel": "绑定结构设置用的站立参考",
+		"standingHelp": "用于适配装备的标准站姿。",
+		"reconnect": "重新连接 PixelLab",
 		"standingReference": "站立参考",
-		"chooseAutomatically": "自动选择",
-		"fixedRest": "已保存的站立视图会保留，使现有装备关键帧保持对齐。",
+		"changeStanding": "选择另一个站立姿势",
 		"chooseRest": "请使用每个朝向都清晰可见的站立姿势。第一帧为参考。",
 		"appearance": "现有外观",
 		"appearancePlaceholder": "描述此图像中已有的身体、头发、颜色和衣服",
-		"appearanceHelp": "这会指导新动作。请包含现有头发和衣服；设置无法将它们与基础身体分离。",
+		"appearanceHelp": "描述画面上已有的头发、衣服和其他细节。",
 		"appearanceSaveHelp": "这会指导新动作。请包含现有头发和衣服。保存修改免费。",
 		"saveDescription": "保存描述",
 		"descriptionSaved": "描述已保存。新动作会使用它。",
-		"estimate": "{frames} 个唯一身体帧 · 预计 {gens} 次生成。包含一笔 {connection} 次生成的账户连接费用。匹配的已保存测量会被复用。",
+		"estimate": "注册前的关节检查 · {frames}",
 		"willSkip": "将跳过{moves}：每个动作都有空帧，因此不会为其花费。若要在其上制作装备动画，请修复这些帧或重新生成这些动作。",
-		"reconnectEstimate": "重新连接会保留所有姿势、装备贴合和帧。账户连接预计使用 {gens} 次生成。",
 		"busyElsewhere": "请先完成另一个角色操作，再开始设置。",
 		"resumeRigSetup": "继续绑定结构设置",
 		"dismiss": "放弃设置",
@@ -2288,7 +2531,6 @@
 		"keepWorking": "你可以继续工作。重新加载后会继续设置。",
 		"pixelsUnchanged": "现有像素保持不变",
 		"setUpRig": "设置绑定结构",
-		"setUp": "设置",
 		"steps": {
 			"joints": "正在查找每一帧上的关节",
 			"register": "正在连接站立视图",
@@ -2298,7 +2540,10 @@
 			"bodyChanged": "设置开始后身体已更改。请为当前帧重新开始设置。",
 			"looksRequired": "请先描述角色现有的外观。",
 			"noFrames": "没有可用于绑定结构设置的身体帧。现有图像保持不变。",
-			"jointsMissing": "PixelLab 无法在一个站立帧上找到全部 18 个有效关节。现有图像保持不变；请在“修正帧”中重绘该帧，或选择更清晰的站立视角，然后继续设置。",
+			"priceChanged": "费用已变更。继续前请查看新估算。",
+			"jointsMissing": "PixelLab 未能找到站立帧的关节。",
+			"checkStopped": "PixelLab 的关节检查已停止。请先在“活动”中查看，再重新设置。",
+			"importStanding": "请导入更清晰的站立视图，然后重新设置。",
 			"noCharacterId": "PixelLab 未返回受管角色 ID。现有图像保持不变。",
 			"referenceChanged": "设置期间站立参考已更改。",
 			"characterChanged": "设置期间角色已更改。其当前工作已保留。",
@@ -2306,8 +2551,9 @@
 			"humanoidOnly": "绑定设置目前仅支持人形角色。此角色使用了其他身体模板。",
 			"singleBaseLayer": "绑定设置需要一个固定的基础身体图层。",
 			"chooseReference": "请选择一个站立参考动作。",
+			"noStandingArtwork": "没有包含所有所需朝向的站立姿势。请导入站立朝向或修复缺少的帧。",
 			"noStandingReference": "{move}并非每个朝向都有站立视图。请选择包含所有视图的动作。",
-			"needsStandingViews": "绑定设置需要已保存的原始站立视图或全部四个基本朝向。请先导入缺少的朝向。",
+			"needsStandingViews": "绑定设置需要全部四个基本朝向。请先导入缺少的朝向（{directions}）。你仍然可以创建动作和状态。",
 			"emptyBodyFrame": "{move} 有空白的身体帧。请修复该动作或将其移到回收站，然后重新设置。"
 		},
 		"newRegistration": "重新登记"
@@ -2319,7 +2565,8 @@
 			"creationIdentityBelongsAnother": "此创建标识属于另一个已保存角色。请新建角色以同时保留两者。",
 			"creationAttemptSavedFingerprint": "此创建尝试没有已保存的指纹。",
 			"creationAttemptInvalidProject": "此创建尝试的项目标识无效。请新建角色。",
-			"pixellabDidReturnCharacter": "PixelLab 未返回角色 ID",
+			"facingAngleUnavailable": "请选择侧视相机，并且只选择东或西来设置朝向角度。",
+			"facingAngleFrame": "PixelLab 未能为{direction}生成可用的略微转向图。",
 			"reviewedJointCheckHashes": "已查看的关节检查哈希无效。请再次检查身体帧和费用。",
 			"jointCheckRecoveryIntent": "关节检查恢复意图无效。",
 			"bodyColorRepairIntent": "身体颜色修复意图无效。",
@@ -2337,6 +2584,7 @@
 			"pendingJointChecksChanged": "待处理的关节检查已更改。请再次检查其确切的帧和费用。",
 			"selectedEquipmentLongerAvailable": "所选装备已不可用。",
 			"onlyExistingItemFrames": "只有现有装备帧可以使用此检查。",
+			"itemMoveFrameCountChanged": "已保存的动作或其帧数已更改。请重新打开物品以查看当前动作。",
 			"moveMissingInvalidStored": "此动作缺少或包含无效的已存储关节。生成装备前请先设置其姿势。未请求生成。",
 			"keepingReviewedBodyFrames": "保留已检查的身体帧只会保存身体。未发出请求。",
 			"characterItemPriceChanged": "此角色、装备或价格已更改。请重新打开装备，并在生成前查看其当前预估费用。未发出付费请求。",
@@ -2345,7 +2593,7 @@
 			"moveItemMissingStored": "此动作或装备缺少已存储的关节或站立参考。生成装备前请先设置其姿势。未请求生成。",
 			"moveKeptUnposed": "{move} 的{direction}视角未带姿势保存。适配装备前，请重新制作该视角。未请求任何生成。",
 			"freeChoiceCacheMissing": "这个免费选项要复用的结果已不再保存，因此未发送任何请求。请重新检查这个动作。",
-			"setUpRigFirst": "添加动作前，请先设置此角色的姿势绑定结构。",
+			"setUpRigFirst": "将装备适配到动作前，请先设置此角色。",
 			"newMoveNeedsEvery": "新动作需要每个独立绘制的朝向。",
 			"partialRepairMustKeep": "部分修复必须保持现有帧数。",
 			"selectedEquipmentLongerStanding": "所选装备不再为所有所选视图提供站立设计。重试前请检查装备选择。未请求生成。",
@@ -2403,6 +2651,7 @@
 			"moveAnimationFrames": "此模型和画布尺寸不支持 {frames} 帧。请选择支持的帧数。",
 			"describeMove": "生成前请先描述此动作。",
 			"partialSaved": "{reason} 已保存完成的视图（{views}）。",
+			"partialPoseSaved": "{reason} 已保存完成的帧（{views}）。重新生成时只会请求剩余的批次。",
 			"partialSavedNewFrames": "{reason} 已保存完成的视图（{views}）；“生成新帧”只会请求缺失的帧。",
 			"partialSavedRetry": "{reason} 已保存完成的视图（{views}）。重新生成时只会请求缺失的视图。",
 			"partialSavedRedraw": "{reason} 已完成的帧已保存（{views}）。重新生成会按显示的价格重绘未完成朝向的所有帧。",
@@ -2420,7 +2669,6 @@
 		},
 		"steps": {
 			"draw": "正在绘制你的角色",
-			"rest": "正在设置骨架",
 			"save": "正在检查并保存"
 		},
 		"moveSteps": {
@@ -2439,7 +2687,7 @@
 				"bodyStep": "身体尺寸必须使用 {step} px 步长（{min}、{next}、…、{max}）。",
 				"frameRange": "帧尺寸必须为 {min}–256 个整像素。",
 				"seed": "种子必须是非负的安全整数。",
-				"promptRequired": "请输入角色提示词。",
+				"promptRequired": "请描述你的角色。",
 				"promptLength": "完整提示词必须不超过 2,000 个字符。",
 				"frameRoom": "{frame} px 帧在 {body} px 身体周围留出的空间少于 {min} px。角色的部分内容可能放不下。"
 			}
@@ -2489,24 +2737,6 @@
 				"side": "横版 2 向",
 				"unique": "独立 8 向"
 			},
-			"models": {
-				"v3": {
-					"label": "V3",
-					"help": "均衡的比例。"
-				},
-				"standard": {
-					"label": "标准",
-					"help": "使用模板或你的正面精灵图绘制八个方向的视图。"
-				},
-				"pro": {
-					"label": "Pro",
-					"help": "更贴近提示词，但费用是默认模型的数倍。"
-				},
-				"proFlash": {
-					"label": "Pro Flash",
-					"help": "大头短腿的 Q 版风格，费用约为默认模型的三倍。"
-				}
-			},
 			"outlines": {
 				"default": "默认（黑色）"
 			},
@@ -2549,7 +2779,6 @@
 			"baseClothingHelp": "素白内衣是基础身体的一部分，可能透过敞开的衣服显露。编辑确切提示词可覆盖此指导。请检查生成后的覆盖情况。",
 			"nothingWorn": "不穿任何衣物",
 			"underwear": "内衣",
-			"editPrompt": "编辑确切提示词",
 			"exactPrompt": "确切提示词",
 			"sizeGuide": "尺寸指南",
 			"geometrySection": "角色尺寸与相机",
@@ -2570,12 +2799,18 @@
 			"directionsSection": "角色朝向",
 			"directionsHelp": "选择要保留和制作动画的视图。V3 首先创建全部八个原始视图。附带的镜像按钮会镜像水平配对的视图；蓝色镜像按钮标记派生视图，因此手会在那里互换（主手剑会出现在左手中）。使用独立 8 向创建的角色会保留每只手。关闭它会使用该视图的原始图像。若只需要一个朝向，请选择“横版 2 向”并关闭“西”。",
 			"directionPresets": "朝向预设",
+			"facingAngle": {
+				"help": "角色仍由高级设置中的 AI 模型绘制。轻微转身使用 PixMiniMax，目标角度为 22.5°。实际角度可能有所不同。",
+				"label": "角色朝向角度",
+				"profile": "正侧面",
+				"slight": "略微转向",
+				"threeQuarter": "四分之三侧面",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "朝向",
-			"model": "模型",
 			"modelHelp": "绘制角色的 PixelLab 模型。每个模型接受自己的身体尺寸和选项，因此控件会随之变化。每个模型都会以 V3 注册角色，因此动作和装备的工作方式相同。",
 			"outlineHelp": "Character V3 的描边风格指导。模型可能不会完全遵循。",
 			"detailHelp": "Character V3 的细节级别指导。模型可能不会完全遵循。",
-			"modelSummary": "{help} 身体尺寸 {min}–{max} px。",
 			"seedHelp": "控制角色生成的随机起点。稍后添加的动作会选择自己的种子。它不会随机化某个特定特征。留空可使用新种子。重复使用可能得到相似结果，但不保证像素完全相同。",
 			"random": "随机",
 			"enhanceError": {
@@ -2594,7 +2829,8 @@
 				"tooLarge": "请选择不超过 {max} × {max} 像素的参考图。",
 				"increaseBody": "增大身体尺寸以容纳此参考图，或选择更小的图像。",
 				"increaseFrame": "增大帧尺寸以容纳此参考图，或选择更小的精灵图。"
-			}
+			},
+			"modelBodySize": "基础身体尺寸：{min}–{max} px。"
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} 次生成",
@@ -2608,20 +2844,23 @@
 			},
 			"progressLabel": "当前角色生成",
 			"standingFrame": "{name}站立，朝向{direction}",
-			"declined": "PixelLab 拒绝了此描述。请尝试不同的措辞。",
+			"declined": "PixelLab 的安全过滤器拒绝了此角色。它有时也会拒绝无害的描述。",
 			"time": "预计时间：约 {minutes} 分钟，另加 PixelLab 排队时间。繁忙队列和质量检查可能耗时更长。你可以隐藏此面板并继续工作。重新加载后，如果有请求需要处理，请查看“活动”。",
 			"feature": "角色生成",
 			"saved": "已保存到此设备。",
 			"startDressing": "开始换装",
+			"openCharacter": "打开角色",
 			"retryLabel": "再次创建角色",
 			"editSetup": "编辑设置…",
 			"estimated": "预计 {gens}",
-			"costTitle": "每个朝向的站立视图；之后可添加待机、行走和其他动作。缺少站立关节可能会略微增加费用",
+			"costTitle": "绘制站立姿势的视图。",
 			"create": "创建角色",
-			"createAnyway": "仍然创建"
+			"createAnyway": "仍然创建",
+			"describeFirst": "请先描述你的角色"
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab 为此收取了 {cost}。",
 		"startFrom": {
 			"savedSource": "原始起始帧",
 			"label": "起始姿势",
@@ -2659,7 +2898,7 @@
 		"changeLoopWarning": "这会用自动设置替换此动作的自定义结束帧。",
 		"changeLoopAccept": "更改循环",
 		"makeRoom": "腾出空间",
-		"frameRoom": "此动作可能超出 {frame} px 帧：角色脚下只有 {below} px。请先免费腾出空间，或仍然生成此动作。",
+		"frameRoom": "此动作可能超出 {frame} 像素画框。起始姿势下方还剩 {below} 像素。",
 		"skeleton": {
 			"title": "查看 Skeleton V3 方案",
 			"hint": "也可以选择 Skeleton V3，但仍可能无法通过质量检查。",
@@ -2679,10 +2918,9 @@
 			"discardDraft": "丢弃草稿",
 			"titleItems": "生成装备",
 			"chooseFor": "请选择要为{move}生成的装备。",
-			"total": "再生成 ~{gens} 次",
 			"selected": "已选",
 			"animateCount": {
-				"other": "生成 {n} 件装备"
+				"other": "添加{n}件物品"
 			},
 			"unavailable": "不可用",
 			"findings": "质量提示",
@@ -2697,6 +2935,7 @@
 		},
 		"thatCharacter": "该角色",
 		"retryLabel": "再次生成动作",
+		"changeStart": "更换起始帧或模型",
 		"newSetup": "新建动作…",
 		"useSaved": "使用已保存的帧",
 		"retryChecks": "重试关节检查",
@@ -2746,8 +2985,10 @@
 			"kept": "如果检查仍然失败，现有身体视图会保留。"
 		},
 		"demo": "动作会添加到你的角色上。",
-		"needsSetup": "设置此角色的姿势绑定结构以添加动作。现有图像和图层会保持对齐。",
+		"startingJointChecks": "包含查找起始姿势关节所需的最多 {gens} gens。",
+		"squareFrame": "生成动作需要正方形帧。",
 		"redraw": "重绘{move}",
+		"itemsTitle": "正在为{move}添加物品",
 		"describeReplacement": "描述替换内容",
 		"describePlaceholder": "例如：原地跳跃",
 		"alreadyQueued": "{move}已排队。",
@@ -2768,18 +3009,27 @@
 		"moreTemplates": "更多模板",
 		"moreTemplatesHelp": "PixelLab 自带的动作。模板会取代文本，需要已注册到 PixelLab 的角色，并且比描述动作花费更多。",
 		"chooseTemplate": "选择模板…",
-		"templateUnavailable": "模板需要已注册到 PixelLab 的角色上的 Skeleton V3 动作，且不能有起始帧。",
+		"templateUnavailableSlightTurn": "轻微转身的角色使用已保存的图像制作动作。请选择描述以创建动作。",
+		"templateNeedsStanding": "要使用模板，请选择站立姿势并清除上传的起始帧。",
+		"registrationCost": "包含在 PixelLab 注册角色所需的 {gens} 次生成。",
+		"registrationUnverified": "PixelLab 无法验证已注册的站立视图。模板动作尚未开始。",
+		"registrationStopped": "再次注册前，请在活动中查看上一次注册记录。",
+		"templateLink": "关联 PixelLab 角色",
+		"templateLinkInput": "PixelLab 角色 ID 或创建页面链接",
+		"templateLinkInvalid": "请输入 PixelLab 角色 ID 或创建页面链接。",
+		"templateLinkMismatch": "站立视图不匹配。请确认链接指向原始角色和姿势。",
+		"templateLinkChanged": "检查链接时角色发生变化。请重新打开角色设置并重试。",
+		"templateScope": "PixelLab 模板需要匹配的人偶角色站立视图。",
+		"templateAccessChanged": "PixelLab 模板访问权限已更改。请打开新建动作重新查看估算。",
+		"templateRedrawAll": "保留的朝向使用了不同的动作。请选择所有朝向以重绘此动作。",
+		"templateConnect": "连接 PixelLab 以检查是否可以使用模板。",
+		"templateAccessDenied": "PixelLab 无法打开此角色。请确认角色仍然存在，并连接拥有该角色的账号。",
+		"templateChecking": "正在检查 PixelLab 中的角色访问权限…",
 		"describeMotion": "描述动作",
+		"copyMotion": "复制并生成新动作",
+		"copyMotionHint": "基于{move}另存为新动作。",
 		"motionOnly": "只描述身体动作。武器和道具请通过装备添加。",
-		"motionModel": "运动模型",
-		"motionModelHelp": "Skeleton v3 为身体和装备使用相同的姿势。V3 和 PixMiniMax 会先绘制身体，再由 PixelDoll 检测装备所用的姿势。",
-		"itemDrawing": "此动作中的装备",
-		"itemDrawingDefault": "默认（{method}）",
-		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
-		},
+		"motionModelHelp": "Skeleton V3 为身体和装备使用相同的姿势。V3 和 PixMiniMax 会先绘制身体，再由 PixelDoll 检测装备所用的姿势。",
 		"frames": "帧",
 		"framesHelp": "选项会随此模型和角色的画布（{canvas} px）变化。默认选项使用 PixelDoll 预设的帧数。",
 		"framesDefault": {
@@ -2837,7 +3087,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "未找到完整的站立动作。制作装备前，请导入站立视图，或用单帧站立参考设置角色。未请求生成。",
-			"skeletonUnavailable": "此装备在此角色上无法使用骨架姿态。请选择“自动”。",
+			"skeletonUnavailable": "此角色的这件物品无法使用骨骼贴合。请选择“直接编辑”。",
 			"repairGridBounds": "此修复网格必须符合 PixelLab 的 32–512 px 画布范围。请选择更短的动作。",
 			"automaticRepairUnavailable": "无法自动修复装备。{reason}已保留现有图像，请手动检查。",
 			"redrawTooLarge": "此朝向太大，无法在一次请求中重绘。请选择修复装备。",
@@ -2861,24 +3111,89 @@
 			"invalidItemGridSheet": "PixelLab 返回了无法使用的装备网格。应只有一张图集。现有图像已保留。",
 			"invalidItemGridLayout": "PixelLab 返回了无法使用的装备网格。图集的帧布局错误。现有图像已保留。",
 			"savedFramesUnavailable": "没有与当前基础身体和装备匹配的已完成帧。未请求任何生成。",
+			"unverifiedSavedBatch": "无法验证“{item}”已保存批次的原始输入。已保留该批次的帧，未请求生成。",
 			"itemMoveSaveConflict": "生成帧期间此角色或装备已更改。已保留现有图像；已完成的帧仍在“活动”中。",
 			"itemMoveSaveConflictAlso": "生成帧期间此角色或装备已更改。已保留现有图像；已完成的帧仍在“活动”中。另一个朝向也已停止：{reason}",
 			"keepWithoutStanding": "此装备在其设计所依据的动作中缺少帧，因此不能不含该动作而保留。请显示该动作，并在可用时使用“修复装备”或“重绘装备”，或重新制作此装备。",
 			"keepWithoutNothingLeft": "此装备没有可保留的完整动作。请改为制作缺少的帧。",
+			"variantChanged": "角色或装备类别已更改。请为当前角色重新创建变体。",
+			"variantCount": "请选择适合此装备帧的预览数量。",
+			"variantSource": "先为角色添加站立视图，再创建设计款式。",
+			"variantOutput": "此预览缺少帧或包含无效帧。",
 			"savedFrameMissing": "此装备的一个已保存帧在存储中缺失。",
+			"canvasWouldCutArtwork": "动画画布会裁掉已绘制的像素。已保存的图像保持原样，未请求生成装备。",
 			"itemSheetChanged": "计算图集价格后，此装备或动作已更改。请重新打开该装备再检查一次。未请求任何生成。",
 			"itemSheetNoView": "PixelLab 没有在任何视图中绘制装备，因此没有保留任何内容。图集仍保留在活动中。"
 		}
 	},
-	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "先为站立视图换装一次，然后用角色的骨架（Skeleton animation V3）将该设计摆到每个动作上。各处保持同一设计；手持装备会跟随手部。"
-			},
-			"anchor": {
-				"help": "直接编辑每个动作的帧（Edit animation V2），并以站立设计为锚点。适用于摆姿势会严重弯曲装备的情况，例如僵硬的披风。之后的动作使用相同方法。"
-			}
+	"bulkEdit": {
+		"keepCount": "保留 {n} 个",
+		"finishNeeded": "需要完善",
+		"noSelectableItems": "没有可选择的物品",
+		"selectAllScope": "全选也会选中被筛选条件隐藏的物品和未打开的文件夹中的造型。",
+		"keepAll": "全部保留",
+		"keepReady": "保留已就绪的造型",
+		"selectAll": "全选",
+		"clearSelection": "清除选择",
+		"edit": "编辑",
+		"select": "选择…",
+		"selected": "已选 {n} 项",
+		"trash": "移到废纸篓…",
+		"restore": "可在“设置 → 废纸篓”中恢复所选内容。",
+		"restoreWorn": "所选物品中已装备的物品会被卸下。可在“设置 → 废纸篓”中恢复所选内容。",
+		"changed": "所选内容已发生变化。请检查后重试。",
+		"itemCount": {
+			"other": "{n} 件装备"
 		},
+		"folderCount": {
+			"other": "{n} 个文件夹"
+		}
+	},
+	"itemDrafts": {
+		"fitPreview": "贴合预览",
+		"uncheckedFit": "此外观可能与当前姿势不贴合。",
+		"count": {
+			"other": "{n} 个款式"
+		},
+		"preview": "试穿",
+		"sourcePose": "源姿势 · {pose}",
+		"finish": "完成{name}",
+		"preserve": "绘制剩余的站立视图，然后将此外观保存到衣柜。",
+		"currentOutfit": "当前套装",
+		"previews": "款式",
+		"add": "加入衣柜",
+		"keep": "保留",
+		"finishAction": "完成",
+		"reviewFinish": "完成{name} · {estimate}",
+		"finishUnavailable": "暂时无法添加这个款式。",
+		"newPreviews": "新款式",
+		"newLooksDescription": "预览同一件装备的多种设计，再完成你最喜欢的款式。",
+		"heldNoJoints": "PixelDoll 还无法标记这个角色的手部，因此某些造型可能会把装备放在另一只手上或手的旁边。设置角色的关节即可解决。",
+		"tryingOnName": "正在试穿{name}",
+		"backToEquipped": "返回当前装备",
+		"showEquippedItems": "显示已装备的物品",
+		"referenceSent": "你的参考图片将发送给 PixelLab。",
+		"itemName": "装备名称",
+		"quantity": "需要几个款式？",
+		"generateCost": "创建款式 · {estimate}",
+		"generate": "创建款式",
+		"what": "这是什么？",
+		"added": "{name} 已添加到衣橱。",
+		"shopDemo": "复制这个角色，即可试穿自己设计的款式。",
+		"trashDraftBody": "可以在设置 → 回收站中找回这个款式。",
+		"trashFolderBody": "行李箱和里面的款式会一起移到回收站。可以在设置 → 回收站中找回。",
+		"trashPendingWork": "等 PixelLab 画完后，再将其移到回收站。",
+		"restoreFolderFirst": "请先找回行李箱，再恢复这个款式。",
+		"restoreConflict": "这个款式或行李箱与已保存的内容冲突。",
+		"finishShort": "完成 · {estimate}",
+		"fittingStage": "角色试穿预览"
+	},
+	"newItem": {
+		"drawing": "贴合方式",
+		"direct": "直接编辑",
+		"skeleton": "骨骼贴合",
+		"jointChecks": "包含查找缺失关节的 {gens} gens。",
+		"jointsUnavailable": "未找到站立姿势的关节。请选择“直接编辑”。",
 		"footNote": "约 {minutes} 分钟。你可以继续工作。",
 		"makeLabel": "制作装备",
 		"make": "制作",
@@ -2886,7 +3201,6 @@
 		"demo": "装备会为你的角色绘制。请创建一个角色，或制作演示身体的可编辑副本以向其添加装备。",
 		"copyDemo": "复制演示身体",
 		"feature": "装备生成",
-		"needsSetup": "设置此角色以使用骨架姿态装备、超尺寸武器和新动作。",
 		"poseIssues": "部分测得的关节位置异常。装备会跟随这些关节，因此制作完成后请检查以下帧：",
 		"standingFirst": "请先制作站立设计。满意后，可从其详情中为单个动作生成此装备。",
 		"where": "放在哪里？",
@@ -2899,12 +3213,11 @@
 		"defaultIdea": "一顶皮帽",
 		"shortcut": "按 Ctrl+Enter 或 Cmd+Enter 制作装备。",
 		"useOffHand": "使用副手",
+		"replaces": "保留后将替换{name}，旧的连同颜色和设置会移到回收站。",
 		"ideas": "灵感",
 		"colorHint": "颜色提示",
 		"anyColor": "任意",
 		"checksNote": "一致性检查会自动运行。如果检测到问题，你可以选择保留装备或请求付费重试。未经你的请求，不会运行质量重试或修复。",
-		"method": "动画方法",
-		"automatic": "自动（{method}）",
 		"plan": "{calls} 次 PixelLab 调用 · {cells} 帧 · {route}。每个计划批次只运行一次。未通过的检查会等待你查看。",
 		"planCanvas": "{calls} 次 PixelLab 调用 · {cells} 帧 · {route} · {cell} px 画布，确保长武器不会被截断。每个计划批次只运行一次。未通过的检查会等待你查看。",
 		"swatches": {
@@ -2921,7 +3234,6 @@
 			"ash": "灰烬",
 			"ink": "墨黑"
 		},
-		"routeLabel": "色键人偶 + 骨架姿态关键帧 / edit-animation-v2",
 		"referenceHint": "只展示装备本身。"
 	},
 	"workspaceCopy": {
@@ -2970,11 +3282,15 @@
 		"changed": "图像或报价已更改。请重新检查编辑。",
 		"keptDirections": "此副本会在以下方向保留原始图像：{directions}。",
 		"incomplete": "部分编辑后的视图不可用。请打开活动查看详情，或下载已收到的结果。",
-		"reviewPending": "更改来源前，请先保存或丢弃外观预览。",
+		"reviewPending": "更改来源前，请先在“活动”中保存或丢弃外观预览。",
 		"discardNotice": "要丢弃预览吗？PixelLab 的费用仍然适用。",
 		"titleOf": "{name} 的编辑副本"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "包含在 {directions} 检查关节所需的 {gens} gens。",
+		"jointChecks": "包含 {gens} gens 用于测量其关节，让没有对应帧的装备可以跟随。",
+		"jointsUnmeasured": "State 已保存，但无法测量其关节，因此没有对应帧的装备在其中仍会隐藏。请在动作中调整其关节。",
+		"jointsPartly": "State 已保存，但部分朝向没有关节，因此没有对应帧的装备在其中仍会隐藏。请在动作中调整其关节。",
 		"continueIntro": "你可以完成从未提交的视角。已完成的视角将保留。",
 		"continueAccount": "请使用原来的 PixelLab 密钥重新连接，以继续生成此状态。",
 		"continueViews": "保留的视角：{kept}。待生成的视角：{remaining}。",
@@ -3055,10 +3371,12 @@
 			"wave": "挥手",
 			"riding": "骑乘"
 		},
-		"changeHint": "描述要更改的内容。会消耗点数。",
+		"changeHint": "描述要更改的内容。PixelLab 会对此收费。",
+		"copyPose": "复制并生成新姿势",
+		"copyPoseHint": "会另存为新状态。将指令和参考图留空即可重绘同一姿势。",
 		"name": "状态名称",
 		"noEquipment": "不会复制装备。",
-		"noCredits": "不会消耗点数。",
+		"noCredits": "免费。不会向 PixelLab 发送任何内容。",
 		"invalidName": "请输入包含拉丁字母或数字的名称。",
 		"takenName": "此角色的某个动作或状态已使用此名称，请选择其他名称。",
 		"savedAs": "另存为 {name}",
@@ -3108,7 +3426,6 @@
 	},
 	"versionRow": {
 		"development": "开发版",
-		"preRelease": "预发行版",
 		"openSource": "开源代码",
 		"description": "像装扮纸娃娃一样，为 2D 游戏角色进行像素级换装。生成逐帧对齐、可替换的装备图层，并导出到任意游戏引擎。",
 		"viewCommit": "查看提交",
@@ -3159,6 +3476,116 @@
 		"unreadable": "无法打开此图像。请选择其他文件。",
 		"noArtworkResized": "调整大小后没有可见画面。请选择其他图像。",
 		"noArtwork": "此图像没有可见画面。请选择其他文件。"
+	},
+	"imageEditor": {
+		"unified": {
+			"title": "图像编辑器",
+			"aiConnect": "连接 PixelLab 后即可生成。",
+			"enlarge": "放大",
+			"open": "在图像编辑器中打开…",
+			"demoLocked": "要更改演示的图像，请先制作可编辑副本",
+			"standingLocked": "站立是参考姿势，无法在此更改",
+			"alignItem": "调整对齐",
+			"editJoints": "编辑关节",
+			"importAndEdit": "导入并编辑",
+			"saved": "已保存到「{name}」。",
+			"standing": "站立参考",
+			"context": "动画",
+			"direction": "朝向",
+			"rangeStart": "播放范围的起始帧",
+			"rangeEnd": "播放范围的结束帧",
+			"rangeSingle": "当前帧",
+			"rangeSelected": "所选范围",
+			"rangeAll": "此朝向的所有帧",
+			"rangeOutside": "请在移动范围内选择一帧。",
+			"rangeCount": {
+				"other": "{n} 个源帧"
+			},
+			"noJoints": "此帧没有可编辑的关节测量数据。",
+			"jointTool": "关节",
+			"jointEdit": "调整关节",
+			"jointPosition": "X {x} · Y {y} 像素",
+			"jointHelp": "修正此帧测得的关节位置。",
+			"draftConflict": "已保存的编辑草稿已更改。",
+			"draftLimit": "此次编辑内容过多，无法自动恢复。",
+			"projectLimit": "此角色太大，无法在图像编辑器中打开。",
+			"unavailable": "此图像无法编辑。",
+			"loading": "正在打开角色图像…",
+			"recoverWork": "恢复工作…",
+			"recoveryAction": "恢复",
+			"recoveryDraft": "{name}的草稿",
+			"recoveryArtwork": "图像编辑",
+			"recoveryJoints": "关节编辑",
+			"recoveryArtworkAndJoints": "图像和关节编辑",
+			"recoveryStale": "草稿已过期。角色在创建此草稿后已更改。",
+			"recoveryBlocked": "请先保存或撤销当前更改，再恢复草稿。",
+			"recoveryBusy": "请等待当前操作完成。",
+			"recoveryPreview": "作品预览",
+			"recoveryPreviewUnavailable": "预览不可用",
+			"recoveryAttention": "有包含编辑内容的草稿。",
+			"recoveryViewDrafts": "查看草稿",
+			"recoveryDismissNotice": "关闭恢复提示",
+			"recoveryEmpty": "没有编辑器草稿。",
+			"discardDraftBody": "此草稿将被永久删除。",
+			"effect": "编辑身体后，装备可能会隐藏，直到检查其贴合情况。",
+			"titleFor": "图像编辑器 · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "后侧",
+			"frontPiece": "前侧",
+			"jointConflict": "保存前，请撤销受影响帧的图像修改或关节修正。",
+			"moveLayerRange": "移动图层帧",
+			"moveSelectionScope": "选中的像素只会在当前帧移动。",
+			"sessionSettings": "调色板和图层显示更改仅在本次编辑会话中生效。"
+		},
+		"fitting": {
+			"pending": "需要检查贴合",
+			"review": "检查贴合",
+			"detail": "在仍需检查贴合的帧中隐藏。",
+			"inspect": "检查在所选帧中，「{name}」与编辑后的身体是否贴合。",
+			"pendingFrame": "要检查的帧",
+			"frameLabel": "{move} · {view}",
+			"compatible": "确认贴合",
+			"unavailable": "无法检查此帧的原始图像。",
+			"changed": "此帧已更改。请关闭并重新打开贴合检查。",
+			"saved": "已保存贴合检查结果。"
+		},
+		"body": {
+			"empty": "至少保留一个可见的身体像素。"
+		},
+		"fittingChangeBlocked": "此更改会使已保存的身体适配检查失效。",
+		"standing": {
+			"edit": "编辑站姿关节",
+			"context": "站姿参考图 · {dir}",
+			"chooseJoint": "选择关节",
+			"nose": "鼻子",
+			"neck": "颈部",
+			"rightShoulder": "右肩",
+			"rightElbow": "右肘",
+			"rightWrist": "右手腕",
+			"leftShoulder": "左肩",
+			"leftElbow": "左肘",
+			"leftWrist": "左手腕",
+			"rightHip": "右髋",
+			"rightKnee": "右膝",
+			"rightAnkle": "右脚踝",
+			"leftHip": "左髋",
+			"leftKnee": "左膝",
+			"leftAnkle": "左脚踝",
+			"rightEye": "右眼",
+			"leftEye": "左眼",
+			"rightEar": "右耳",
+			"leftEar": "左耳"
+		},
+		"draftSaved": "草稿已保存。",
+		"conflict": "打开编辑器后，这些帧已发生变化。你的草稿仍然可用。",
+		"open": "编辑{dir}第 {n} 帧",
+		"loading": "正在打开帧…",
+		"unavailable": "此装备帧无法编辑。",
+		"left": "向左",
+		"right": "向右",
+		"up": "向上",
+		"down": "向下",
+		"saving": "正在保存…"
 	},
 	"fixFrames": {
 		"open": "修正帧",
@@ -3285,13 +3712,13 @@
 		"notLiftable": "抬高也放不下：运动在侧边或顶部被裁切。"
 	},
 	"createReview": {
+		"keepThreeQuarter": "使用四分之三侧面视图",
+		"retrySlightTurn": "重新绘制略微转向",
 		"resume": "使用付费结果继续",
-		"register": "重新登记已绘制的朝向",
-		"registerDetail": "保留已付费的绘制，并为相同朝向购买一次新的登记。",
 		"lift": "上移以放入",
-		"liftDetail": "保留已付费的绘制，将每个朝向在 {size} px 帧中上移 {px} px，并为相同朝向购买一次新的登记。",
+		"liftDetail": "将所有视图在 {size} 像素的画框内向上移动 {px} 像素。",
 		"largerFrame": "使用 {size} px 帧",
-		"largerFrameDetail": "保留已付费的绘制，将相同朝向放入 {size} px 帧，并购买一次新的登记。之后在更大的帧中制作的动作和装备可能花费更多。"
+		"largerFrameDetail": "将同一套图像放入 {size} 像素的画框。之后生成动作和物品的费用可能增加。"
 	},
 	"adjustFrame": {
 		"title": "调整帧",
@@ -3312,6 +3739,29 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "腾出空间",
 		"makeRoomHelp": "仅将角色移动到足以留出行走空间的程度；只有移动不够时才扩大帧。",
+		"trim": "裁剪留白",
+		"trimHelp": "裁剪留白会去掉每一帧周围的空白，不会裁掉任何内容。",
+		"trimmed": "已裁剪留白。请检查预览，然后保存。",
+		"keptPoints": "已移动 {px} px，让脚和关节留在帧内。",
+		"tight": "已没有可裁剪的空白。",
+		"body": "角色身体",
+		"clipsTitle": "这会裁掉以下内容的一部分：",
+		"clipFrames": {
+			"other": "{moves}中的 {n} 帧"
+		},
+		"clipSupport": "仅参考图和早期版本",
+		"review": "保存…",
+		"cropTitle": "裁掉图像？",
+		"cropIntro": "红色像素位于新帧之外，会从列出的每一帧中移除。你可以撤销。",
+		"cropList": "会被裁掉的图像",
+		"cropFrame": "裁掉最多：{move}，{direction}，第 {n} 帧",
+		"before": "之前",
+		"after": "之后",
+		"cropBefore": "裁剪前的{name}，{frame}",
+		"cropAfter": "裁剪后的{name}，{frame}",
+		"cropSave": "保存并裁剪",
+		"cropSupport": "为撤销而保留的参考图和早期版本也会同样裁剪。",
+		"cropSupportFrame": "参考图或早期版本",
 		"madeRoom": "已腾出空间。请检查预览后保存。",
 		"roomy": "此角色已有足够的动作空间。",
 		"short": "动作可能超出此帧。“腾出空间”可免费解决。",
@@ -3332,7 +3782,10 @@
 			"unchanged": "请先更改帧尺寸或位置。",
 			"limit": "即使是 {size} px 的帧，也无法为此角色留出动作空间。",
 			"resolveDrafts": "调整帧前，请保留或放弃此角色的装备草稿。",
-			"changed": "此角色已更改。请重新打开“调整帧”查看最新版本。"
+			"changed": "此角色已更改。请重新打开“调整帧”查看最新版本。",
+			"points": "这会让角色的脚或关节移出帧外。",
+			"cropUndo": "目前无法撤销这次裁剪，因此没有裁掉任何内容。",
+			"erased": "这会把整个角色从某一帧中裁掉。"
 		}
 	},
 	"costSheet": {
@@ -3342,6 +3795,16 @@
 		"scopePlan": "规划",
 		"characters": "角色",
 		"resetEstimate": "重置估算",
+		"copyReport": "将报告复制为 Markdown",
+		"copiedReport": "报告已复制",
+		"copyReportFailed": "无法复制报告。",
+		"report": {
+			"settings": "设置",
+			"tips": "省钱方法",
+			"moveRange": "动作 {from}–{to}",
+			"itemRange": "装备 {from}–{to}",
+			"allMovesExcept": "除 {moves} 外的所有动作"
+		},
 		"perCharacter": "{n} 个角色中的每一个",
 		"frameHint": "{n} px 画框",
 		"ownItems": "每个角色都需要自己的适配物品",
@@ -3358,7 +3821,7 @@
 			"demo": "演示美术免费"
 		},
 		"tierOneRates": "{basis} · Tier 1 价格",
-		"spentToGo": "当前 ≈ {current} · 已花费 {spent} · 还需 {toGo}",
+		"spentToGo": "已保存图像估算 {current} · 已记录金额 {spent} · 还需 {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3370,7 +3833,8 @@
 		"increase": "增加{name}",
 		"moves": "动作",
 		"items": "装备",
-		"states": "状态",
+		"states": "附加状态",
+		"standingIncluded": "角色已包含站立姿势。",
 		"directionCount": {
 			"other": "{n} 个朝向 · 绘制 {drawn} 个"
 		},
@@ -3381,7 +3845,20 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "详情",
-		"setup": "角色准备",
+		"billingCycles": {
+			"shortCount": {
+				"other": "{n} 个计费月"
+			},
+			"count": {
+				"other": "{n} 个计费月的额度足够"
+			},
+			"basis": "还需 {remaining}，额度为 {allowance}。",
+			"paidOnly": "请选择付费方案来查看需要几个月的额度。",
+			"noWork": "无需生成"
+		},
+		"breakdownNote": "下方每一项都是从头制作的完整价格，包含重试。上方总计是已花费加上剩余部分，因此各项相加可能更多。",
+		"setup": "角色绘图",
+		"setupRecorded": "已记录的设置费用",
 		"setupNote": "{frame} px 画框 · 绘制 {drawn} 个视图",
 		"moveCount": {
 			"other": "{n} 个动作"
@@ -3392,14 +3869,16 @@
 		"moveSetting": "{frames} 帧 · {model}",
 		"moveNumber": "动作 {n}",
 		"itemNumber": "装备 {n}",
+		"itemEstimateNote": "新设计使用你设置的装备模型，按穿戴装备和纯文本提示估算。参考图像与帧裁剪范围可能影响价格。",
+		"itemJointChecks": "共用关节检查",
 		"imported": "已导入",
 		"frames": "帧",
 		"noMoves": "没有动作",
 		"noItems": "没有装备",
 		"showMore": "显示更多",
 		"held": "手持",
-		"copiedRemade": "复制的：为新动作重新制作",
-		"remade": "为新动作重新制作",
+		"copiedRemade": "复制的装备需要新设计",
+		"remade": "需要新设计",
 		"fitToMoves": "适配动作",
 		"standingOnly": "仅站立",
 		"allMoves": {
@@ -3407,12 +3886,11 @@
 		},
 		"someMoves": "{n} 个动作中的 {covered} 个",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash 按 Pro 计算",
 		"stateAssumed": "按你的状态设置",
 		"recordedUsage": "已记录用量",
 		"savedArtworkOnly": "仅已保存的美术",
 		"unpriced": {
-			"other": "{n} 次调用价格未知"
+			"other": "{n} 次请求未报告费用"
 		}
 	},
 	"shortcut": {
@@ -3423,7 +3901,25 @@
 		"actionLabel": "报告此问题",
 		"actionLabelFor": "报告此问题：{name}",
 		"title": "报告此问题",
-		"intro": "这会在 GitHub 上打开一个公开问题，只包含下方文字。不包含图像、提示词、名称或密钥。你需要用自己的 GitHub 账号发布。",
+		"intro": "绝不包含你的图像、提示词、名称、文件或 PixelLab 密钥。发布前你会在 GitHub 上查看。",
+		"introDetails": "除非你在下方添加，否则不会包含你的图像、提示词、名称、文件或 PixelLab 密钥。发布前你会在 GitHub 上查看。",
+		"details": {
+			"title": "添加私密详情",
+			"hint": "你勾选的内容会在 GitHub 上公开。你的 PixelLab 密钥始终会被移除。",
+			"prompt": "发送给 PixelLab 的提示词",
+			"settings": "请求设置",
+			"error": "完整错误文本",
+			"images": {
+				"other": "发送给 PixelLab 的图像（{count} 张）"
+			},
+			"imagesPreview": "要附加的图像",
+			"imageAlt": "图像 {number}",
+			"imagesHint": "链接无法携带图像。请先保存，再拖到 GitHub 报告中。",
+			"saveImages": {
+				"other": "保存 {count} 张图像"
+			},
+			"saveFailed": "无法保存图像。请重试。"
+		},
 		"preview": "报告预览",
 		"copy": "复制报告",
 		"copied": "已复制",
@@ -3449,6 +3945,8 @@
 			"offline": "无法连接 PixelLab",
 			"declined": "PixelLab 拒绝了此请求",
 			"unexpected": "出现了问题",
+			"unfinished": "PixelLab 无法完成此请求",
+			"unfinishedFree": "PixelLab 无法完成此请求",
 			"uncertain": "一个已付费的结果可能已丢失",
 			"poses": "此动作还没有用于装备的姿势",
 			"method": "此装备无法在此角色上摆出姿势",
@@ -3471,8 +3969,10 @@
 			"credits": "请在 PixelLab 添加积分后重试。",
 			"key": "请使用有效的令牌重新连接 PixelLab。",
 			"offline": "请检查网络连接后重试。",
-			"declined": "请用不同的描述重新制作。",
+			"declined": "请先重试。如果 PixelLab 仍然拒绝，请修改描述。",
 			"unexpected": "请报告此问题以便修复。已付费的内容会保留在“活动”中。",
+			"unfinished": "未重新发送。重试前请先查看收费情况。",
+			"unfinishedFree": "未收费，也未重新发送。你可以重试。",
 			"uncertain": "它可能已运行并收费。重试前请先查看 pixellab.ai。",
 			"poses": "请先设置其姿势，然后再制作装备。",
 			"method": "请重新制作此装备，并在“动画方法”中选择“自动”。",
@@ -3483,18 +3983,42 @@
 		}
 	},
 	"itemGeneration": {
+		"standingDesignsNeeded": "需要先有站立姿势的设计。",
+		"allPending": "缺少的物品已在生成中。可在活动中查看进度。",
 		"open": "生成装备",
 		"title": "为{move}生成装备",
 		"inProgress": "进行中",
 		"allDrawn": "所有装备都已为{move}绘制。",
 		"noneAvailable": "这些装备都无法为{move}生成。",
 		"notDrawnFor": "尚未为{move}绘制",
-		"generateFor": "为{move}生成",
-		"wearOn": "在{move}中穿戴"
+		"wearOn": "在{move}中穿戴",
+		"checkAndReuse": "查找关节后复用",
+		"checkAndRedraw": "查找关节后重绘",
+		"redrawFallback": "为此动作重绘（无法复用）",
+		"otherWays": "其他方式",
+		"addNamed": "添加{name}",
+		"wornEstimate": {
+			"other": "随后添加已穿戴的{n}件物品：约{gens}次生成。"
+		},
+		"noStandingDesign": "没有可用于此动作的已保存站姿设计。",
+		"borrowed": "按{from}的身体绘制。请为此角色制作副本，才能添加到动作中。",
+		"reviewsInTurn": "所有方向一次重绘的物品会最后逐个运行：每个都要等你审核后，下一个才会开始。",
+		"fromCharacter": "{name}（来自{from}）",
+		"jointsUnavailable": "无法可靠地查找此动作的关节。原画已保留。",
+		"reusing": "正在复用物品",
+		"redrawing": "正在重绘物品",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "武器会在握住它的手周围重新绘制。",
+		"fitAgain": "重新适配",
+		"refitNote": "这将替换此物品在该动作中的帧。",
+		"redrawOn": "为{move}重绘",
+		"replaceOn": "在{move}中替换"
 	},
 	"itemImport": {
 		"title": "导入装备",
-		"intro": "角色的 ZIP、备份或分享的角色。如果装备适合此角色，则免费。",
+		"intro": "PixelDoll ZIP、备份、共享角色，或 PixelLab 纸娃娃的 Equipment spritesheets ZIP。物品适合此角色时免费。",
+		"drop": "将 ZIP 拖放到这里",
 		"empty": "此 ZIP 中没有已完成的装备。",
 		"skipped": {
 			"other": "有 {count} 件装备无法读取。"
@@ -3558,7 +4082,7 @@
 		"side": "面板位置",
 		"left": "左侧",
 		"right": "右侧",
-		"autoHide": "进入实时视图时隐藏面板",
+		"autoHide": "在俯视和横版中隐藏面板",
 		"autoHideHelp": "适用于小型触摸屏。可随时从工具栏重新打开。",
 		"notSaved": "面板设置已更改，但浏览器未能保存。"
 	},
@@ -3571,8 +4095,8 @@
 		"lowerWaist": "降低腰线",
 		"automaticStill": "自动：静止站立",
 		"controls": "操作",
-		"title": "实时视图",
-		"forCharacter": "{name} 在俯视和横版视图中播放的动作。",
+		"title": "游玩模式",
+		"animationHelp": "角色在俯视、横版和导出的游戏中使用的动作。",
 		"idle": "待机",
 		"walk": "行走",
 		"run": "奔跑",
@@ -3585,24 +4109,30 @@
 		"attackUp": "向上攻击",
 		"attackDown": "向下攻击",
 		"automaticClip": "自动：{clip}",
-		"automaticNone": "自动：无",
+		"automaticAsAttack": "自动：{clip}，作为攻击",
+		"automaticAsJump": "自动：{clip}，作为跳跃",
+		"automaticHold": "自动：保持姿势",
 		"sameAsAttack": "与攻击相同",
 		"sideAttackHelp": "在横版视图中向上或向下瞄准时，播放向上攻击或向下攻击。",
-		"notSaved": "实时视图设置已更改，但此浏览器无法保存。",
+		"notSaved": "游玩模式设置已更改，但此浏览器无法保存。",
 		"openCharacter": "打开一个角色以选择它播放的动作。",
 		"mount": "坐骑",
 		"actions": "游戏操作",
 		"withShortcut": "{action}（{key}）",
 		"spaceKey": "空格",
-		"noAttack": "尚未设置攻击。请打开实时视图设置。",
-		"noAttackDirection": "{move}缺少{direction}帧。",
+		"jumpKeysSide": "空格、W 或 ↑",
+		"noAttack": "尚未设置攻击",
+		"noAttackDirection": "{move}缺少{direction}帧",
 		"hintTopDown": "按住鼠标或用 WASD 移动",
-		"hintSide": "按住鼠标或用 A/D 移动",
+		"hintSide": "按住鼠标或用 A/D 移动，W 跳跃",
 		"hintTouch": "拖动以移动",
-		"stageTopDown": "角色测试世界。使用 WASD、方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格跳跃，F 上下坐骑。按 1、2、3 切换视图。",
-		"stageSide": "横版测试世界。使用 A/D、左右方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格跳跃，F 上下坐骑。按 1、2、3 切换视图。"
+		"stageTopDown": "角色测试世界。使用 WASD、方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格跳跃，F 上下坐骑，R 收起。按 1、2、3 切换视图。",
+		"stageSide": "横版测试世界。使用 A/D、左右方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格、W 或上方向键跳跃，F 上下坐骑，R 收起。按 1、2、3 切换视图。",
+		"stow": "收起"
 	},
 	"search": {
+		"placeholder": "搜索（{total}）",
+		"placeholderFavorites": "搜索收藏（{total}）",
 		"wardrobe": "搜索衣橱",
 		"outfits": "搜索套装",
 		"moves": "搜索动作",
@@ -3610,6 +4140,81 @@
 		"colors": "搜索颜色",
 		"clear": "清除搜索",
 		"results": "{total} 项中显示 {count} 项"
+	},
+	"projectFolder": {
+		"title": "项目文件夹",
+		"hint": "将此角色的导出文件保存在你的游戏项目中。 导出警告见项目文件夹中的 README.txt。",
+		"choose": "选择文件夹…",
+		"change": "更换文件夹",
+		"stop": "取消关联",
+		"publishNow": "立即更新",
+		"auto": "自动更新",
+		"reconnect": "重新连接文件夹",
+		"replace": "替换列出的文件",
+		"keep": "保留现有文件",
+		"review": "查看",
+		"copy": "复制",
+		"copied": "已复制",
+		"copyPath": "复制路径",
+		"pathCopied": "路径已复制",
+		"brave": "要在 Brave 中使用，请将此地址粘贴到地址栏，开启该设置，然后重启 Brave：",
+		"kept": {
+			"other": "已保留 {count} 个文件"
+		},
+		"updateKept": "查看已保留的文件",
+		"updated": "{time}更新",
+		"tryAgain": "重试",
+		"state": {
+			"off": "未关联 · 自动保持游戏文件夹中此角色的文件为最新",
+			"on": "自动更新已开启",
+			"manual": "自动更新已关闭",
+			"updating": "正在更新…",
+			"attention": "需要处理"
+		},
+		"status": {
+			"publishing": "正在更新…",
+			"done": "已是最新",
+			"already": "已经是最新",
+			"reconnect": "PixelDoll 需要再次访问此文件夹。请选择“每次访问时都允许”，以便持续有效。",
+			"missing": "找不到文件夹。它可能已被移动或删除。",
+			"blocked": "更新已暂停。未经你同意，PixelDoll 不会替换这些文件：",
+			"unavailable": "此角色目前无法导出。",
+			"locked": "有文件在其他应用中打开，或文件夹路径过长。请关闭该文件，或选择路径更短的文件夹。",
+			"space": "磁盘已满。",
+			"permission": "不允许使用该文件夹。请选择其他文件夹。",
+			"failed": "无法写入文件夹。请重试。",
+			"taken": "另一个角色已在使用此文件夹。请选择其他文件夹。",
+			"outdated": "PixelDoll 已在另一个标签页中更新。重新加载此标签页以继续更新此文件夹。",
+			"inside": "此文件夹位于 PixelDoll 管理的文件夹内。请改选包含它的文件夹。",
+			"unityNested": "另一个 Unity 角色使用了此文件夹内部或外层的文件夹。请将一个游戏中的所有 Unity 角色链接到同一个文件夹。"
+		},
+		"reason": {
+			"edited": "在 PixelDoll 之外编辑过",
+			"notOurs": "原本就在文件夹中",
+			"deleted": "已删除",
+			"folder": "有文件夹占用了位置"
+		},
+		"toast": {
+			"reconnect": "重新连接 {folder} 以继续更新。",
+			"paused": "更新已暂停：文件夹中的文件已更改。",
+			"missing": "找不到 {folder}。",
+			"failed": "无法更新 {folder}。",
+			"outdated": "重新加载 PixelDoll 以继续更新 {folder}。"
+		},
+		"justUpdated": "刚刚更新",
+		"matching": {
+			"other": "此文件夹中有 {count} 个文件与 PixelDoll 的导出完全相同。要继续更新它们吗？"
+		},
+		"adopt": "继续更新",
+		"leave": "保持不变",
+		"section": "游戏项目",
+		"reload": "重新加载",
+		"shared": "共享运行时：{path}",
+		"manualStep": {
+			"rpg": "{format} 从自己的文件夹（img/characters，XP、VX Ace 和 VX 为 Graphics/Characters）加载角色。更新后，请按照角色的 README.txt 将图表复制到那里。",
+			"gdevelop": "如果你已将此角色合并到另一个 GDevelop 项目中，请按照角色的 gdevelop/README.txt 将更新带入该项目。",
+			"phaserAe": "添加动作或物品后，请按照角色的 phaser-ae/README.txt 将 phaser-ae/assets.json 中的新路径添加到 game/manifest.json。"
+		}
 	},
 	"spriteViewer": {
 		"missing": "没有可显示的帧",
@@ -3637,6 +4242,7 @@
 		"open": "打开角色",
 		"frameSection": "画框与方向",
 		"costSection": "费用",
+		"generationValue": "生成次数按第 {n} 档的标价折算",
 		"adjustFrameDetail": "更改画框大小或角色在其中的位置。",
 		"directionsDetail": "选择哪些朝向要绘制、哪些镜像其他朝向。",
 		"costEstimateDetail": "估算增加动作、状态和物品的费用。",
@@ -3649,11 +4255,11 @@
 		"playOnStage": "在舞台上播放",
 		"showOnStage": "在舞台上显示",
 		"framesSection": "帧与质量",
-		"itemsSection": "物品",
+		"itemsSection": "衣橱物品",
 		"fixFramesDetail": "在绘图软件中编辑 {move} 的每一帧。",
 		"redrawDetail": "按所选朝向重新绘制 {move}，先显示价格。",
 		"captureDetail": "将 {move} 的一帧保存为新状态。",
-		"itemsDetail": "绘制 {move} 仍缺少的已穿戴物品。",
+		"itemsDetail": "从衣橱中选择尚未为{move}绘制的物品。",
 		"itemsComplete": "所有物品都已绘制。",
 		"itemsUnavailable": "此处无法绘制物品。",
 		"frames": "帧",
@@ -3662,7 +4268,8 @@
 		"exportId": "导出 ID",
 		"gone": "此动作已不再保存。",
 		"itemDrawn": "已绘制",
-		"itemMissing": "缺少"
+		"itemMissing": "缺少",
+		"cantDrawOnMoves": "暂时无法画到动作上"
 	},
 	"tips": {
 		"customizeTitle": "给演示角色换装",
@@ -3684,7 +4291,604 @@
 		"generateItemsBody": "打开这个动作的**{menu} 更多选项**，选择**查看和编辑**，再选择**生成装备**，为装备绘制这个动作的画面。",
 		"addMoveTitle": "添加动作",
 		"addMoveBody": "为角色加入动画，例如 Idle、Walk 或 Attack。",
+		"addDraftsTitle": "试穿几种款式",
+		"addDraftsBody": "选择**新款式**，描述一件装备来生成多个变体。试穿后，将最喜欢的款式加入衣柜。",
 		"addStateTitle": "添加状态",
 		"addStateBody": "创建一个**新的静止姿势**作为动作的起点，例如攻击的起手、行走中途或坐姿。"
+	},
+	"modelPicker": {
+		"itemStanding": {
+			"automatic": "帮我选择",
+			"autoDetail": "根据物品和所需的造型数量选择模型。",
+			"autoLimit": "每次请求使用的模型可能不同。",
+			"flash": "单方向装备",
+			"flashDetail": "以较低成本为单方向角色制作装备，例如横版卷轴游戏中的角色。",
+			"flashLimit": "可能遗漏或添加小细节。",
+			"pro": "适用于各类角色的装备",
+			"proDetail": "适用于所有受支持的角色，也可以参考图片。",
+			"proLimit": "每次制作一个造型。",
+			"unavailable": "此物品无法使用 Pro Flash。",
+			"categoryLimit": "Pro Flash 适用于角色穿戴的物品。",
+			"sizeLimit": "此帧尺寸无法使用 Pro Flash。",
+			"viewLimit": "仅适用于只绘制了一个方向的角色。",
+			"choose": "请在高级选项中选择其他 AI 模型以继续。"
+		},
+		"title": "AI 模型",
+		"itemMoveTitle": "AI 模型",
+		"itemMoveSettingsTitle": "为动作添加物品",
+		"itemMoveSearch": "武器 装备 服装 帽子 适配 重绘 复用 剑 盔甲 靴子",
+		"automatic": "自动",
+		"recommended": "推荐",
+		"lowestCost": "成本最低",
+		"price": {
+			"pending": "正在查询费用…",
+			"unavailable": "不可用",
+			"unfit": "暂无价格",
+			"connect": "连接后查看",
+			"varies": "因任务而异",
+			"none": "无需适配"
+		},
+		"itemMoveNote": "每次为动作添加物品时默认选择此方式，添加时可以更改。",
+		"character": {
+			"v3": {
+				"label": "角色视角一致",
+				"detail": "从各个角度看，角色外观都保持一致。",
+				"con": "阴影较重，颜色可能偏移。"
+			},
+			"pro": {
+				"label": "精确的角色设计",
+				"detail": "最忠实地遵循描述，并可借助图片引导设计。",
+				"con": "可能略微夸大比例。"
+			},
+			"proFlash": {
+				"label": "图片引导风格",
+				"detail": "将所添加的图片用作风格参考。",
+				"con": "偏向 Q 版，可能添加未要求的元素。"
+			},
+			"standard": {
+				"label": "纤细简洁的角色",
+				"detail": "生成站姿挺直、阴影较平的角色。",
+				"con": "体型受限，可能遗漏要求的细节。"
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "复杂动作",
+				"detail": "为富有表现力的攻击、特效和多段动作生成动画。",
+				"con": "行走等简单循环动作可能几乎不动。"
+			},
+			"skeletonV3": {
+				"label": "姿势引导动作",
+				"detail": "遵循姿势序列，包括预设或导入的姿势。",
+				"con": "手持武器可能偏移并变形。"
+			},
+			"v3": {
+				"label": "短动作",
+				"detail": "把描述的简短动作变成动画。",
+				"con": "可能夸大呼吸等细微动作，并出现杂点。"
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "一致的姿势调整",
+				"detail": "有助于在各视图中保持相同姿势，还可添加图片作为参考。",
+				"con": "坐姿等复杂姿势可能显得模糊。"
+			},
+			"proFlash": {
+				"label": "清晰的姿势编辑",
+				"detail": "根据描述或图片生成清晰的姿势。",
+				"con": "手持装备在不同朝向间可能不一致。"
+			},
+			"pixen": {
+				"label": "粗略姿势草稿",
+				"detail": "根据描述尝试新姿势。",
+				"con": "可能改变角色的外观和朝向。"
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "最精准的外观改造",
+				"detail": "保留原有阴影风格，还可添加图片作为参考。",
+				"con": "可能丢失原设计的部分内容。"
+			},
+			"proFlash": {
+				"label": "醒目的外观改造",
+				"detail": "可为描述的外观添加明亮的高光和镶边。",
+				"con": "只能使用文字，并可能添加未要求的细节。"
+			},
+			"pixen": {
+				"label": "粗略外观草稿",
+				"detail": "根据描述尝试新外观。",
+				"con": "可能让阴影变平并丢失细节。"
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "为此动作重绘",
+				"detail": "让装备贴合这个动作的姿势。",
+				"con": "不同动作的设计可能略有变化。"
+			},
+			"skeleton": {
+				"label": "复用设计",
+				"detail": "让物品在不同动作中保持相同的设计。",
+				"con": "装备可能会偏移并留下空隙。"
+			},
+			"sheet": {
+				"label": "一次重绘所有方向",
+				"detail": "一次为穿戴的装备适配所有方向，保存前可以检查。",
+				"con": "仅限较大角色穿戴的装备。其余装备会按此动作重绘。"
+			},
+			"masked": {
+				"detail": "在握住武器的手周围重新绘制武器。",
+				"con": "不同动作的武器可能略有变化。"
+			},
+			"fallsBack": "{items}无法使用此方式，将改为重绘。",
+			"fallsBackReuse": "{items}无法使用此方式，将改为复用。",
+			"leavesOut": "不包括{items}：此处无法使用。"
+		},
+		"keptFrames": "无法匹配保留的 {count} 帧。",
+		"removePicture": "移除图片后才能使用此模型。"
+	},
+	"aiApps": {
+		"tip": "连接 AI 应用，为角色换装、预览或导出。然后免费试试第一条请求：**用 PixelDoll 给我看我的角色的背面。**",
+		"browserTip": "在此标签页中使用兼容的浏览器助手处理你的角色。然后免费试试第一条请求：**用 PixelDoll 给我看我的角色的背面。**",
+		"openSettings": "打开 AI 应用",
+		"browserTools": "在此浏览器标签页使用 AI",
+		"browserConsent": "已连接的助手可以读取和编辑此图库。请只批准你在此标签页中确认过的请求费用。",
+		"browserFailed": "此标签页无法注册 AI 工具。请关闭访问权限后重新开启。",
+		"browserSetup": "要在浏览器标签页中使用 AI，请将 WebMCP for testing 设为 Enabled 而不是 Default，然后重启浏览器。",
+		"browserFlag": "Chrome 或 Brave：chrome://flags/#enable-webmcp-testing",
+		"browserExperimental": "浏览器助手（实验性）",
+		"title": "AI 应用",
+		"desktop": "Claude Code、Codex 等 AI 应用通过 PixelDoll Desktop 连接。安装后，在它的“AI 应用”设置中完成连接。",
+		"library": "Desktop 使用独立的角色库。可以用角色库备份把角色转移过去。",
+		"install": "安装 PixelDoll Desktop",
+		"downloadWindows": "下载 Windows 版",
+		"downloadMac": "下载 Mac 版",
+		"downloadLinux": "下载 Linux 版（.deb）",
+		"open": "打开 PixelDoll Desktop",
+		"checking": "正在检查桌面版下载…",
+		"failed": "PixelDoll 无法加载桌面版下载。",
+		"otherDownloads": "其他下载",
+		"installHelp": "安装帮助",
+		"desktopOnly": "PixelDoll Desktop 可在 Windows、Mac 和 Linux 电脑上运行。",
+		"version": "版本 {version}",
+		"tab": {
+			"other": "此标签页向这个浏览器中的 AI 提供 {count} 个 PixelDoll 工具。工作时请保持打开。"
+		},
+		"firstPrompt": "在你的 AI 应用中试用",
+		"prompt": "用 PixelDoll 给我看我的角色的背面。",
+		"help": "已连接的 AI 应用可以读取和编辑你的角色库，并可能把预览发送给其 AI 服务提供商。PixelLab 生成会使用你的额度，并需要你在 PixelDoll 中批准。"
+	},
+	"desktop": {
+		"downloadSaved": "下载已保存为 {name}。",
+		"downloadDone": "下载已保存。",
+		"downloadFile": "文件",
+		"studioVersion": "工作室 {version}",
+		"desktopVersion": "桌面版 {version}",
+		"desktopCheckForUpdates": "检查桌面版更新",
+		"desktopCheckingForUpdates": "正在检查桌面版更新…",
+		"desktopUpdateAvailable": "桌面版有可用更新：{version}",
+		"desktopUpdateUnavailable": "此平台暂无经过验证的桌面版。",
+		"desktopUpdateDownload": "打开桌面版发布页面",
+		"desktopRestartToUpdate": "重启并更新",
+		"desktopRestarting": "正在重启…",
+		"desktopRestartFailed": "PixelDoll 无法启动桌面版更新。请重试。",
+		"desktopUpdateCompanionRunning": "请关闭已连接的 AI 应用，然后重试。",
+		"allowAiAccess": "允许 AI 应用访问 PixelDoll",
+		"aiAccessHelp": "以你的账户运行的程序可以读取和编辑你的 PixelDoll 库。添加应用也会开启 AI 访问。",
+		"aiAccessDetails": "AI 服务提供商可能会收到工具的执行结果。PixelLab 的付费操作需要你批准。关闭访问权限会结束当前会话并撤销预算。已发送给 PixelLab 的请求仍可能消耗生成次数。",
+		"accessChangeFailed": "PixelDoll 无法更改 AI 访问权限。请重试。",
+		"whatAccessAllows": "访问权限说明",
+		"appsOnDevice": "此设备上的应用",
+		"otherAiApps": "其他应用",
+		"noDetectedApps": "未检测到受支持的应用。打开“其他应用”进行手动设置。",
+		"appAdded": "已添加",
+		"aiAccessOff": "AI 访问权限已关闭",
+		"aiAccessUpdateRequired": "请更新桌面应用以使用 AI 应用。",
+		"aiAccessWorkPending": "请等待已连接的 AI 应用完成修改，再试一次更新。",
+		"aiAppsUnavailable": "AI 应用暂时无法连接。请重启 PixelDoll 后重试。",
+		"agentFolderTitle": "已授权的文件夹",
+		"agentExportTitle": "导出文件夹",
+		"agentExportHelp": "AI 应用无需每次询问即可将新的 ZIP 文件保存到此文件夹。现有文件会保留。",
+		"agentBackupTitle": "备份文件夹",
+		"agentBackupHelp": "已连接的 AI 应用可以将整个私有图库（包括归档数据）保存为 ZIP 文件到此文件夹，无需每次询问。",
+		"agentBackupExpired": "此文件夹不可用。请重新选择备份文件夹。",
+		"agentExportExpired": "此文件夹不可用。请重新选择导出文件夹。",
+		"agentExportFileSystem": "PixelDoll 无法在此文件夹中安全地创建新的 ZIP 文件。请选择其他文件夹。",
+		"agentFolderHelp": "AI 应用可以直接从所选文件夹导入 ZIP 文件。请选择一个文件夹来存放要与这些应用共享的文件。",
+		"agentFolderChoose": "选择文件夹",
+		"agentFolderRevoke": "移除访问权限",
+		"agentFolderExpired": "请重新连接此文件夹以恢复访问。",
+		"agentNativeFolderExpired": "此文件夹不可用。请重新选择以恢复访问。",
+		"agentFolderFailed": "无法更改文件夹访问权限。请重试。",
+		"addApp": "添加",
+		"removeApp": "移除配置",
+		"addNamedApp": "添加 {app}",
+		"removeNamedApp": "移除 {app} 的配置",
+		"setUpApp": "设置",
+		"setUpNamedApp": "设置 {app}",
+		"setupVariant": "配置格式",
+		"setupInFile": "将 PixelDoll 配置项添加到当前使用的 {file} 文件中。保留现有设置。",
+		"setupInSettings": "在 {app} 中打开 MCP 设置并添加 PixelDoll 配置项。",
+		"loadingSetup": "正在加载配置…",
+		"addedAppHelp": "重启 {app}，然后在工具列表中查找 PixelDoll。",
+		"removedAppHelp": "已从 {app} 移除。请重启 {app} 以完成操作。若要立即停止所有访问，请关闭 AI 访问权限。",
+		"addAppFailed": "PixelDoll 无法为 {app} 添加配置项。",
+		"title": "连接 AI 应用",
+		"clientReported": "请求应用提供的名称",
+		"accessUnknown": "无法获取本地 AI 访问状态。请重新检查。",
+		"registeredInPreviousProfile": "已在之前使用的配置中添加",
+		"scanning": "正在查找 AI 应用…",
+		"scanFailed": "PixelDoll 无法查找 AI 应用。请重试。",
+		"conflictHelp": "检查此应用设置中已有的 PixelDoll 条目，然后重新查找。",
+		"errorHelp": "检查此应用的配置和权限，然后重试。",
+		"copySetup": "复制配置",
+		"copied": "已复制配置。请将其粘贴到 {app} 的配置中。",
+		"setupFailed": "PixelDoll 无法加载适用于 {app} 的配置。请重试。",
+		"copyFailed": "剪贴板不可用。请复制下方文本，并粘贴到 {app} 的配置中。",
+		"setupText": "适用于 {app} 的配置文本",
+		"approveTitle": "批准本次会话的 PixelLab 预算？",
+		"approveRequestTitle": "批准此 PixelLab 请求？",
+		"controlTitle": "允许 AI 应用管理之前的工作？",
+		"controlWork": "未完成的工作：“{name}”",
+		"controlReview": "等待审阅：“{name}”",
+		"controlScope": "{app}已重新连接，请求仅对此工作进行查看、保留、关闭或停止。保留已生成的帧免费。不会授予预算：新的 PixelLab 支出仍需你批准。",
+		"controlAllow": "允许",
+		"irreversibleTitle": "允许无法撤销的更改？",
+		"irreversibleScope": "{app}请求立即执行此操作。此操作无法撤销。不会消耗 PixelLab 生成次数。",
+		"recoverableTitle": "允许此更改？",
+		"recoverableScope": "{app}请求立即执行此操作。此操作可以撤销。不会消耗 PixelLab 生成次数。",
+		"trashPurpose": {
+			"synced": "将{names}移到回收站。已连接团队资源库，因此也会为使用该资源库的所有人移除。",
+			"deleteForever": "从此设备的回收站中永久删除“{name}”",
+			"deleteForeverCharacter": "从此设备的回收站中永久删除角色“{name}”及其在回收站中的所有其他内容"
+		},
+		"accountPurpose": {
+			"forget": "忘记此设备上的 PixelLab 密钥。此网站上打开的其他 PixelDoll 标签页和 PixelLab 应用也会断开连接。理由：{reason}",
+			"forgetTab": "断开此标签页的 PixelLab 连接。此设备上记住的密钥仍会保留。理由：{reason}"
+		},
+		"syncPurpose": {
+			"keepThis": "保留此设备上“{what}”的版本。Cloud Sync 会替换你其他设备上的另一版本。",
+			"keepOther": "保留另一设备上“{what}”的版本。此设备上的版本会被替换。",
+			"keepDeletion": "保留对“{what}”的删除。它会从你的所有设备中移除。",
+			"keepBoth": "保留“{what}”的两个版本，另一个作为副本。Cloud Sync 会将其发送到你的其他设备。",
+			"restore": "为使用团队资源库的所有人将“{character}”恢复到 {date} 的版本。当前版本会保留在历史记录中。",
+			"connect": "将 Cloud Sync 连接到 {provider}。浏览器会打开其登录页面。",
+			"connectReload": "将 Cloud Sync 连接到 {provider}。此标签页会前往登录页面，并在你返回时重新加载。",
+			"disconnect": "在此设备上停止 {destination} 的云同步。云端副本和你的其他设备保持不变；重新连接需要你登录。",
+			"rebuild": "用此设备上的角色重建 {destination} 中缺失的云端副本。部分早期版本可能无法使用。",
+			"deleteCloud": "删除 {destination} 中的整个云端副本，包括早期版本和已删除的角色，并断开连接。此设备上的作品会保留。",
+			"joinLibrary": "将此设备连接到 {destination} 中的团队角色库。其中的角色会与此设备同步。",
+			"createLibrary": "在 {destination} 中创建团队角色库，并将此设备上的角色上传到其中。",
+			"githubCommit": "将“{character}”的 {format} 导出提交到 {repository} 的 {branch} 分支，文件夹 {folder}。",
+			"githubPullRequest": "以“{character}”的 {format} 导出（文件夹 {folder}）向 {repository} 的 {branch} 分支发起拉取请求。",
+			"githubCommitReplacing": "将“{character}”的 {format} 导出提交到 {repository} 的 {branch} 分支，文件夹 {folder}。将被替换的非 PixelDoll 写入的文件：{count} 个。",
+			"githubPullRequestReplacing": "以“{character}”的 {format} 导出（文件夹 {folder}）向 {repository} 的 {branch} 分支发起拉取请求。将被替换的非 PixelDoll 写入的文件：{count} 个。"
+		},
+		"folderPurpose": {
+			"unlink": "停止发布到项目文件夹 {folder}。已有的文件会保留；再次关联需要你选择该文件夹。",
+			"replace": "替换项目文件夹 {folder} 中 {count} 个已更改的文件。它们当前的内容会丢失。"
+		},
+		"cancelWork": "在“活动”中取消“{work}”。已发送的请求仍可能产生费用。",
+		"requestFrom": "请求来自 {app}",
+		"genericRequester": "AI 应用",
+		"artifactSaveTitle": "保存此文件吗？",
+		"artifactChooseLocation": "选择保存位置",
+		"artifactRecovery": "此 ZIP 文件只包含恢复的图像。",
+		"purposeProvided": "请求方提供的用途",
+		"clearActivityPurpose": "清除此设备上“活动”中已完成的任务及其图片。它们的费用记录会被删除；正在运行的工作和草稿仍在使用的任务会保留。",
+		"generationPurpose": {
+			"chained": "{work}，包括{parts}",
+			"rigFirst": "先设置绑定",
+			"movesAfterKeep": "保留后适配{moves}",
+			"itemsAfterKeep": "保留后适配{items}",
+			"jointsAfterKeep": "保留后适配关节",
+			"equipmentMoves": "为{character}将{items}适配到{moves}",
+			"withEstimate": "{work} · {cost} {usd}",
+			"setup": "为“{character}”设置骨骼",
+			"character": "创建角色“{character}”",
+			"item": "为“{character}”的{slot}装备栏创建“{item}”",
+			"addMove": "为“{character}”添加“{move}”动作",
+			"redrawMove": "重绘“{character}”的“{move}”动作",
+			"equipment": "将“{item}”（{slot}）适配到“{character}”的“{move}”动作",
+			"equipmentItems": "将{items}适配到“{character}”的“{move}”动作",
+			"repairEquipment": "修复“{character}”的“{move}”动作中的“{item}”（{slot}）",
+			"redrawEquipment": "重绘“{character}”的“{move}”动作中的“{item}”（{slot}）",
+			"variation": "在“{character}”的{slot}装备栏中预览“{item}”的变体",
+			"finishVariation": "完成“{character}”在{slot}装备栏中试穿的“{candidate}”",
+			"state": "为“{character}”生成“{state}”状态",
+			"stateFit": "测量“{character}”的“{state}”状态的关节",
+			"stow": "为“{character}”绘制“{item}”的背负外观",
+			"appearance": "为“{character}”创建“{name}”的编辑副本",
+			"enhance": "使用 PixelLab 增强提示词",
+			"paidOption": "“{name}”：{option}"
+		},
+		"approve": "批准 {gens}",
+		"generations": {
+			"other": "{n} 次生成"
+		},
+		"usdEstimate": "按月度套餐折算约 {usd}",
+		"budgetScope": "分配给{app}的这笔预算可用于同一会话中的多次付费请求，有效期最长为 15 分钟。",
+		"budgetCarried": "包含{app}当前预算中剩余的 {gens} 次生成，本预算将替换当前预算。",
+		"pixelLabSpending": "PixelLab 用量设置",
+		"autoApproveFuture": "自动批准后续请求",
+		"autoApproveScope": "适用于所有已连接的 AI 应用，受每日限额约束",
+		"dailyLimit": "每日限额",
+		"dailyLimitHint": "0 = 不设限额",
+		"noDailyLimit": "无每日限额",
+		"invalidDailyLimit": "请输入 0 或最多有两位小数的正数。",
+		"gensUnit": "次生成",
+		"approvedForAiToday": "今天已为 AI 应用批准 {gens} 次生成",
+		"autoApprovalBlocked": "此请求需要手动批准。",
+		"autoApprovedToday": "今天自动批准",
+		"spendingLoading": "正在查看用量设置…",
+		"spendingLoadFailed": "PixelDoll 无法加载用量设置。",
+		"spendingSaveFailed": "PixelDoll 无法保存用量设置，请重试。",
+		"retrySpending": "重试",
+		"autoApprovalSaveFailed": "仅批准了这次请求，未能保存自动批准设置。",
+		"spendingActivity": "AI 用量审批",
+		"spendingActivityUnavailable": "支出活动暂不可用。",
+		"spendingActivityManual": "{app}：已批准最多 {maximum} 次生成",
+		"spendingActivityHost": "{app}：已在 AI 应用中批准最多 {maximum} 次生成",
+		"aiAppQuestions": "来自 AI 应用的问题",
+		"aiAppQuestionsHelp": "支持此功能的 AI 应用会在其自己的窗口中请求你的批准，因此你无需打开 PixelDoll。每个问题也会在这里等待，在那里批准的用量计入下方的每日限额。",
+		"answerInAiApp": "在 AI 应用中回答",
+		"askInPixelDoll": "改为在 PixelDoll 中询问",
+		"noQuestionApps": "AI 应用向你提问后会显示在这里。",
+		"hostDailyLimit": "在 AI 应用中批准的用量每日限额",
+		"hostDailyLimitHint": "更大的请求会在 PixelDoll 中询问",
+		"hostDailyLimitOff": "0 = 仅在 PixelDoll 中批准用量",
+		"hostApprovedToday": "今天在 AI 应用中批准了 {gens} 次生成",
+		"answersLoadFailed": "PixelDoll 无法加载 AI 应用问题的设置。",
+		"answersSaveFailed": "PixelDoll 无法保存此更改，请重试。",
+		"notifyQuestions": "当 AI 应用无法显示 PixelDoll 的问题时，同时通过带有“批准”和“拒绝”按钮的系统通知询问",
+		"confirmInChat": "允许 {app} 在聊天中确认请求",
+		"toolProfile": "{app} 的工具",
+		"toolProfileAuto": "自动",
+		"toolProfileAutoFull": "自动（全部工具）",
+		"toolProfileAutoCompact": "自动（较少工具）",
+		"toolProfileFull": "全部工具",
+		"toolProfileCompact": "较少工具",
+		"toolProfileHint": "“较少工具”只列出主要工具，其余工具按名称调用，适合工具多时会变慢或停止的 AI 应用。“自动”遵循应用的设置：PixelDoll 会为 OpenCode 和 VS Code 设置较少工具。更改会在 AI 应用下次加载工具时生效。",
+		"chatDisclosure": "在聊天中确认时，PixelDoll 无法区分你的回复和 AI 自己的决定。AI 读取的网页、文件或图片可能让它在没有你的情况下批准。下方限制适用。永久删除、连接账户和更改这些设置始终需要你在 PixelDoll 中操作。",
+		"chatLimits": "在聊天中确认",
+		"chatRequestLimit": "单个请求在聊天中最多可批准",
+		"chatRequestLimitHint": "最多 50 次生成。更大的请求会在 PixelDoll 中询问",
+		"chatDailyLimit": "在聊天中确认的用量每日上限",
+		"chatLimitOff": "0 = 不在聊天中确认用量",
+		"chatIrreversible": "无法撤销的操作",
+		"chatIrreversibleRecoverable": "仅限可以恢复的操作，例如移到回收站",
+		"chatIrreversibleNever": "从不在聊天中确认",
+		"chatApprovedToday": "今天在聊天中确认：{gens} 次生成",
+		"spendingActivityChat": "{app}：在聊天中确认最多 {maximum} 次生成（回复：“{reply}”）",
+		"chatApprovedTitle": "{app} 在聊天中批准了",
+		"chatApprovedGenerations": "{app} 在聊天中批准了最多 {gens}。PixelDoll 无法确认回答的是你本人。",
+		"notificationApprove": "批准",
+		"notificationDeny": "拒绝",
+		"hostFolderAllow": "允许访问我选择的文件夹",
+		"hostFolderHow": "你想如何选择？",
+		"hostFolderDialog": "在这台电脑上打开文件夹窗口",
+		"hostFolderPath": "使用我在下方输入的路径",
+		"hostFolderPathField": "完整的文件夹路径（仅在输入路径时）",
+		"assistantDecline": "拒绝",
+		"spendingActivityAuto": "{app}：已自动批准最多 {maximum} 次生成",
+		"spendingActivityEnabled": "自动批准已开启：{limit}",
+		"spendingActivityDisabled": "自动批准已关闭",
+		"spendingActivityLimit": "每天 {limit} 次生成",
+		"spendingActivityUnlimited": "无每日限额",
+		"removalFailed": "PixelDoll 无法移除为 {app} 添加的配置项。",
+		"invalidConfigHelp": "无法读取配置文件。请在应用中修正文件格式，然后重新查找。",
+		"changedEntryHelp": "PixelDoll 条目已更改。检查应用中的配置，然后重新查找。",
+		"codexLabel": "Codex（CLI、桌面应用、IDE）",
+		"t3ClaudeLabel": "T3 Code（Claude 提供程序）",
+		"t3CodexLabel": "T3 Code（Codex 提供程序）",
+		"vsCodeCopilotLabel": "VS Code（Copilot 运行环境）",
+		"vsCodeLocalLabel": "VS Code（本地运行环境）",
+		"signInTitle": "允许 AI 应用开始登录？",
+		"signInScope": "{app} 请求打开登录页面。你在那里选择账号，{app} 不会看到你的密码或登录信息。",
+		"signInAllow": "继续",
+		"keyPage": {
+			"message": "{app} 请求你连接 PixelLab 账户。请将密钥粘贴到在这台电脑上打开的 PixelDoll 页面中。{app} 看不到它。",
+			"messageReplace": "{app} 请求你替换 PixelLab 密钥。请将新密钥粘贴到在这台电脑上打开的 PixelDoll 页面中。{app} 看不到它。",
+			"connected": "PixelLab 已连接。你可以关闭此标签页并返回 {app}。",
+			"busy": "PixelDoll 中已开始付费任务，因此未替换密钥。请在任务完成后重试。",
+			"locked": "尝试次数过多。请让 {app} 重新开始。",
+			"undelivered": "PixelDoll 未收到密钥。请确认 PixelDoll 正在运行，然后重试。",
+			"ended": "此请求已结束。请让 {app} 重新开始。"
+		}
+	},
+	"github": {
+		"walkChanged": "所选的行走动画已不可用。请检查更新后的导出内容。",
+		"intro": "将导出提交到你的仓库，或与团队成员共享团队角色库。",
+		"signedIn": "已登录为 {login}",
+		"exportReady": "现在可以在导出中将角色提交到你的仓库。",
+		"openCharacter": "请先打开要导出的角色。",
+		"openExport": "打开导出",
+		"setUpLibrary": "设置团队角色库",
+		"setUpHint": "团队角色库会与所有能访问私有仓库的人同步角色。连接期间，更改会自动上传和下载。",
+		"privateRepository": "私有仓库",
+		"folderHint": "角色库会固定在此文件夹。以后要换文件夹，请断开连接后重新设置。",
+		"invalidFolder": "请使用字母、数字、点、连字符和下划线，文件夹之间用斜杠分隔。",
+		"joinLibrary": "加入团队角色库",
+		"createLibrary": "创建团队角色库",
+		"joinHint": {
+			"other": "此文件夹中已有团队角色库。此设备上的 {count} 个角色将与它同步。"
+		},
+		"createHint": {
+			"other": "此文件夹中还没有团队角色库。创建后会从此设备上传 {count} 个角色。"
+		},
+		"noLibrary": "此文件夹中没有团队角色库，而你对此仓库只有读取权限。请让有写入权限的团队成员来设置。",
+		"folderOccupied": "此文件夹中已有其他文件。请选择新的或空的文件夹。",
+		"folderNested": "此文件夹位于另一个团队角色库中。请选择其他文件夹。",
+		"folderChanged": "文件夹已更改。请重新检查。",
+		"outsideLibrary": "此文件夹与团队角色库重叠。请选择其他文件夹。",
+		"signInExportHint": "登录 GitHub 以提交此导出。登录后会返回这里，在你确认之前不会提交任何内容。",
+		"rebuildHint": "将此设备上的角色上传到 {repository}，以更新共享库。部分旧版本可能无法使用。",
+		"disconnectLibraryHint": "加入团队库前，请先断开当前的库。",
+		"signOut": "退出 GitHub",
+		"repositoryPermission": "PixelDoll 可以读取和更改此仓库中的文件。",
+		"missing": "此仓库中找不到团队库。",
+		"disconnectHint": "此设备将停止同步，GitHub 保持连接以便导出。",
+		"teamLibrary": "GitHub 团队角色库",
+		"teamDescription": "通过私有 GitHub 仓库与团队共享角色库。",
+		"noPrivateRepositories": "找不到有权访问的私有仓库。",
+		"readOnly": "在 GitHub 上仅可读取",
+		"readOnlyHint": "此设备下载团队角色库。你在本地所做的修改会留在这里。",
+		"readOnlyConflicts": "此设备上存在冲突的版本，无法发布更改。",
+		"readOnlySynced": "已检查团队库",
+		"readOnlyOffline": "当前离线。重新连接后将更新团队素材库。",
+		"readOnlyFailed": "无法下载团队素材库。",
+		"commit": "提交到 GitHub",
+		"defaultMessage": "为 {format} 导出 {character}",
+		"commitMessage": "提交说明",
+		"commitTo": "提交到 {branch}",
+		"pullRequestInto": "向 {branch} 发起拉取请求",
+		"added": {
+			"other": "添加 {count} 个文件"
+		},
+		"replaced": {
+			"other": "替换 {count} 个文件"
+		},
+		"removed": {
+			"other": "删除 {count} 个文件"
+		},
+		"unchangedFiles": {
+			"other": "{count} 个未变"
+		},
+		"removedFiles": {
+			"other": "查看将删除的 {count} 个文件"
+		},
+		"keptFiles": {
+			"other": "查看保持不变的 {count} 个文件"
+		},
+		"replaceTheirs": {
+			"other": "替换 {count} 个不是 PixelDoll 写入的或之后被修改过的文件"
+		},
+		"otherExport": "此文件夹中有另一个角色的导出。除非这是此角色之前的导出，否则请选择其他文件夹。",
+		"useFolder": "使用 {folder}",
+		"blocked": "此文件夹中的某些内容（例如文件夹、链接或仅大小写不同的名称）妨碍了这些文件。请选择其他文件夹。",
+		"phaseReviewing": "正在读取 {branch}…",
+		"phaseChecking": "正在检查 {branch}…",
+		"phaseUploading": "正在上传文件：{done} / {total}",
+		"phaseCommitting": "正在提交到 {branch}…",
+		"phasePullRequest": "正在向 {branch} 发起拉取请求…",
+		"branchMoved": "你检查后 {branch} 已有变化。以下是现在的更改。请再次确认以继续。",
+		"reviewBranchLeft": "GitHub 上留下了一个未使用的审查分支：",
+		"uncertain": "GitHub 未确认此导出是否已保存。再次尝试前请重新检查。",
+		"checkAgain": "重新检查",
+		"checkOnGitHub": "在 GitHub 上检查",
+		"committed": "已提交到 {branch}。",
+		"pullRequestOpened": "已向 {branch} 发起拉取请求。",
+		"upToDate": "{folder} 已与此导出一致，未进行提交。",
+		"viewFolder": "查看文件夹",
+		"exportFolderHint": "一次提交会添加并更新此导出的文件。文件夹中的其他文件会保留。",
+		"viewPullRequest": "查看拉取请求",
+		"viewCommit": "查看提交",
+		"reviewDestination": "检查目标",
+		"destination": "目标",
+		"publicRepository": "此仓库为公开仓库。任何人都能看到导出的文件。",
+		"internalRepository": "此 GitHub 企业的所有成员都能看到导出的文件。",
+		"protected": "此分支需要审核。PixelDoll 将创建拉取请求。",
+		"changed": "目标已更改，发布前请重新检查。",
+		"repository": "仓库",
+		"chooseRepository": "选择仓库",
+		"branch": "分支",
+		"folder": "文件夹",
+		"noRepositories": "找不到可写入的仓库。",
+		"install": "安装 PixelDoll GitHub 应用",
+		"refresh": "刷新仓库",
+		"connect": "连接 GitHub",
+		"working": "正在与 GitHub 通信…"
+	},
+	"cloudSync": {
+		"reminder": {
+			"body": "保存在线备份，在其他设备上也能使用你的角色。",
+			"action": "云同步",
+			"later": "稍后提醒我",
+			"stop": "不再提醒",
+			"enable": "重新显示云同步提醒"
+		},
+		"downloaded": "本次同步已下载物品：{count} 个",
+		"uploaded": "本次同步已上传文件：{count} 个",
+		"restoredLocalDeletion": "已从云端恢复{name}。此角色仅在此设备上被删除。",
+		"rebuildHint": "上传此设备上的角色。部分旧版本可能无法使用。",
+		"title": "云同步",
+		"intro": "备份你的角色，并在各台设备上保持同步。备份保存在你自己的云存储账户中。",
+		"connectGoogle": "连接 Google Drive",
+		"connectDropbox": "连接 Dropbox",
+		"notConfigured": "此版本的 PixelDoll 尚未设置云端登录。",
+		"canceled": "已取消登录",
+		"noDriveAccess": "PixelDoll 需要权限才能将文件存放在你的 Google Drive 中。请重新连接，并保持勾选该权限。",
+		"dropboxSignInFailed": "未能完成 Dropbox 登录。请稍后重试。",
+		"signInContextMissing": "无法在此处完成登录。请在要连接的浏览器标签页或主屏幕应用中重新登录。",
+		"locksRequired": "云同步需要支持 Web Locks 的浏览器。你的作品会保留在此设备上。",
+		"attention": "云同步需要你处理",
+		"status": {
+			"local": "已保存在此设备",
+			"syncing": "正在保存到云端…",
+			"synced": "已保存到云端",
+			"syncedJustNow": "刚刚已保存到云端",
+			"syncedAgo": "已保存到云端（{time}）",
+			"offline": "处于离线状态，恢复联网后会保存",
+			"reconnect": "重新连接以继续保存",
+			"conflict": "需要你处理",
+			"cloudFull": "云存储空间已满",
+			"failed": "无法保存到云端",
+			"update": "请在此设备上更新 PixelDoll",
+			"missing": "云端的 PixelDoll 文件夹已不存在"
+		},
+		"retry": "重试",
+		"reconnect": "重新连接",
+		"rebuild": "重建云端副本",
+		"cloudFullHint": "请释放云存储空间，然后重试。",
+		"updateHint": "你的云端副本由更新版本的 PixelDoll 保存。请更新以继续保存。",
+		"missingHint": "请用此设备上的角色重建，或断开连接。",
+		"disconnect": "断开此设备",
+		"disconnectHint": "此设备将停止保存到云端。你的云端副本和其他设备不受影响。",
+		"manageApps": "管理已连接的应用",
+		"delete": {
+			"action": "删除云端副本",
+			"description": "从服务提供商处永久删除云同步文件。",
+			"title": "要删除云端副本吗？",
+			"body": "PixelDoll 的云端历史记录将被移除，包括早期版本和已删除的角色。其他设备仍可重新上传已保存的内容。",
+			"kept": "此设备上的作品会保留。",
+			"confirm": "确认"
+		},
+		"conflicts": {
+			"title": "选择要保留的内容",
+			"hint": "这些内容在两台设备上同时被更改。",
+			"whole": "整个角色",
+			"unnamed": "未命名角色",
+			"keepThis": "保留这个",
+			"keepOther": "保留另一个",
+			"keepDeletion": "保留删除",
+			"deleteHint": "此删除操作将同步到使用此云端素材库的其他设备。",
+			"keepBoth": "两个都保留",
+			"failed": "暂时无法保存此选择。请稍后再试。"
+		},
+		"restore": {
+			"title": "恢复早期版本",
+			"character": "角色",
+			"choose": "选择角色",
+			"none": "还没有早期版本。",
+			"unknownTime": "时间未知",
+			"action": "恢复",
+			"confirmTitle": "要恢复 {date} 的版本吗？",
+			"confirmBody": "会替换当前版本；被替换的版本会保留在历史记录中。",
+			"done": "已恢复版本。",
+			"failed": "暂时无法恢复此版本。请稍后再试。"
+		},
+		"import": {
+			"title": "导入已下载的副本",
+			"hint": "选择你下载的 PixelDoll 文件夹 ZIP 文件。只会添加此设备上没有的角色。",
+			"added": {
+				"other": "已添加 {count} 个角色。"
+			},
+			"none": "未找到新角色。",
+			"invalid": "这些文件不是已下载的 PixelDoll 文件夹。"
+		},
+		"returnToDesktop": "你已登录。返回 PixelDoll Desktop 完成 Cloud Sync 连接。",
+		"openDesktop": "打开 PixelDoll"
 	}
 }

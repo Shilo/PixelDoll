@@ -162,6 +162,34 @@ export function variantRamp(ramp: Hex[], pick: Hex): Hex[] {
 	return src.map((c) => toHex(lch(c[0] + p[0] - mL, mC > 0.03 ? (pC * chroma(c)) / mC : pC, h)));
 }
 
+/** The color a "#rrggbb" pick stands for in variantRamp: the ramp's mean lightness, chroma and hue. Picking it keeps the
+ *  ramp, so a pick near it barely changes the material even when its highlights look much brighter. */
+export function rampColor(ramp: Hex[]): Hex {
+	const src = ramp.map((h) => lab(fromHex(h))),
+		mean = (f: (c: Lab) => number) => src.reduce((s, c) => s + f(c), 0) / src.length;
+	return toHex(
+		lch(
+			mean((c) => c[0]),
+			mean(chroma),
+			Math.atan2(
+				mean((c) => c[2]),
+				mean((c) => c[1])
+			)
+		)
+	);
+}
+
+/** Mean OKLab distance between the steps of two ramps of the same material. */
+export function rampDistance(a: Hex[], b: Hex[]): number {
+	return (
+		a.reduce((s, h, i) => {
+			const p = lab(fromHex(h)),
+				q = lab(fromHex(b[i]));
+			return s + Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+		}, 0) / a.length
+	);
+}
+
 /** "Grayscale + tint" (multiply) ramp, for comparison with variantRamp: gray = source lightness, times the pick. */
 export function tintRamp(ramp: Hex[], pick: Hex): Hex[] {
 	const t = fromHex(pick);

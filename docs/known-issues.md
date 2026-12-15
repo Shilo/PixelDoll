@@ -18,6 +18,70 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   update. A navigation that starts within a few milliseconds of that close sometimes never sees the activation and spins
   until reload; a reload or a new tab then loads normally. No PixelDoll worker code runs in that window, and a person
   reopening by hand is far slower. The end-to-end test waits for activation before reopening (2026-11-10 stress runs).
+- **Tab names during an update.** Tabs from before and after the change to numbered titles use general guidance when
+  pointing to each other. Reloading the older tabs restores named guidance. If another tab takes a number during a
+  reload, the reloading tab uses the lowest available number.
+
+## Desktop app and MCP
+
+- **Desktop qualification runs on GitHub-hosted runners.** Each release installs the Windows, macOS and Linux packages on clean runners (Windows Server, macOS 15 on Apple silicon and Intel, Ubuntu 22.04 and 24.04), drives MCP against the live site, online and offline, and updates and uninstalls them. Real AI app clients on macOS and Linux desktops, macOS 14, and phone access through a desktop host still need verification on real machines. [Desktop research and verification](research/2026-11-29-desktop-mcp/README.md)
+- **Some client profiles need manual setup.** Alternate Claude Desktop installations, custom T3 Code provider homes, or multiple candidate configurations can make detection ambiguous. Use the active client's configuration and reload it before trying a tool. If an installation path changes, update the client's command to the new location. [Client setup](agent-integration.md)
+- **First offline use needs a completed online visit.** Studio and the AI app tools are cached separately. If Studio opens offline before the AI app tools finish caching, reconnect and reload to use them. [Desktop architecture](architecture/desktop-mcp.md)
+- **Previews have a size limit.** A client can receive metadata with the preview omitted when it exceeds the response limit. Ask for fewer frames or directions, or a smaller scale. Use Studio Export for full-size artwork. [Desktop tool workflow](agent-integration.md#use-the-tools)
+- **The Linux update prompt trusts the user's session.** PixelDoll verifies a Debian update against its release key, then asks for an administrator through its own polkit action. The root helper installs only a newer version of the PixelDoll package, and only the exact bytes PixelDoll verified, but it does not check the release signature itself. A program already running as the same user could ask through the same prompt with a package it built under PixelDoll's name. Any such program can already show a generic administrator prompt, so check what you install when PixelDoll did not just offer an update. [Desktop architecture](architecture/desktop-mcp.md)
+- **A Linux update that apt stops partway can leave PixelDoll half-installed.** If apt fails after unpacking the new version, for example in a package script, PixelDoll keeps running and offers the download. The next launch already runs the new version, which then counts itself current. Installing the downloaded package again, or running `sudo dpkg --configure -a`, finishes the update.
+- **A Mac update interrupted at the wrong moment can leave PixelDoll in a backup folder.** PixelDoll updates only an app on APFS, where the updater swaps the old and new app in one step. If that swap fails anyway, the updater falls back to two moves and puts the old app back if the second fails. A crash or power loss between the two moves leaves the old app in a temporary folder and none in Applications; reinstalling from the disk image fixes it.
+- **macOS first launch is not qualified.** The Mac app is ad hoc signed and not notarized. Tests install it from the disk image on GitHub-hosted runners without the quarantine flag. Opening a browser download through Gatekeeper's Open Anyway, and updating such a copy, still need a manual check on a real Mac.
+
+## Cloud Sync
+
+- **GitHub team libraries use one active destination per browser profile.** A private initialized repository is required.
+  Branch rules that require pull requests prevent team writes. Export to GitHub can open a pull request for review.
+- **GitHub repository visibility applies immediately.** PixelDoll checks it before publishing, and GitHub checks the
+  expected branch head atomically. A GitHub administrator can change repository visibility independently.
+- **Remote deletions wait for open character views.** Switch away from the character in all local tabs to let the
+  next sync apply a remote deletion.
+- **Cloud Sync requires Web Locks.** Browsers without them keep changes on this device. You can still edit locally,
+  import a downloaded copy, and disconnect the device. Use a browser with Web Locks for automatic sync.
+- **Publishing checks for missing cloud history and item files.** PixelDoll repairs missing files it still has locally
+  before publishing. Idle sync does not audit every cloud file, and older history needs a surviving copy to recover.
+- **GitHub sync may take several minutes for large first uploads.** The browser stages the batch and sends each distinct
+  changed blob through GitHub's rate-limited API. Git history keeps old snapshots. To start a smaller history, use a
+  fresh private repository and keep the original available as long as collaborators need it.
+
+Cloud Sync is visible to everyone and offers recovery from a downloaded copy. Connection options appear as the owner
+registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner-checklist.md).
+
+- **Safari and installed web apps have separate libraries and sign-ins.** Start and finish Cloud Sync in the same
+  browser or installed app. If a provider returns you to Safari instead of the Home Screen app, retry inside the
+  Home Screen app or use Cloud Sync in Safari. [Apple web app behavior](https://developer.apple.com/videos/play/wwdc2023/10120/?time=884)
+- **Safari can clear local website data after seven days of browser use without a visit that interacts with the site.**
+  Reconnect to recover work that reached your cloud library. Home Screen web apps are exempt from this time limit.
+  [WebKit tracking prevention](https://webkit.org/tracking-prevention/#intelligent-tracking-prevention-itp)
+- **Merges preserve complete versions.** Independent items and outfits can merge. Two changes to the same item keep one
+  live and the other in a conflict note. When a merge would separate a move from its body frames or an equipped look from
+  its artwork, Cloud Sync keeps both character versions for review.
+- **A character deletion applies only to destinations with shared revision history.** If this device deletes a character
+  before sharing a revision with a destination that already has that character ID, Cloud Sync restores the cloud copy
+  and Studio shows a notice. Delete the character again after it syncs to apply the deletion to that destination.
+- **Try on batches stay on the device that generated them.** Accepted Wardrobe items sync, and completed Try on looks can travel in a manual Library backup.
+- **Old revisions and artwork are never pruned in v1.** Each change adds about 15 KB per changed item. Retention is built
+  only if real libraries need it.
+- **Import a downloaded copy adds only characters this device lacks,** and reads ZIPs up to 64 MB and 5,000 files each.
+- **Cloud recovery needs a connected, writable library.** Use Recover from cloud in Trash to find synced versions of
+  deleted characters, items, and States. Downloaded cloud folders import live characters only. Cloud history includes
+  saved artwork, while drafts and unsynced edits need the original device. If a saved part does not fit the live
+  character, recover the saved character as a separate copy.
+- **Personal cloud copy deletion uses PixelDoll's reserved paths.** Keep unrelated files outside the marker path and the
+  generated sync filenames under `devices/`, `revs/`, `objects/` and `packs/` in that folder.
+- **A missing Google Drive folder** pauses a device that has published to that destination. Confirm Rebuild to republish
+  the copies and history still available on the device. Writers can also rebuild a missing GitHub team library after confirming its repository.
+- **Two first-time Drive connections can create separate folders** if Drive has yet to show each device the other's folder.
+  Once Drive listings catch up, PixelDoll reads both folders. Keep both folders because either can hold artwork or history.
+- **If the Google sign-in helper is down or over its free daily limit,** Google Drive sync pauses with Reconnect-style
+  status after real failures; local work and Dropbox are unaffected.
+- **Losing the Google OAuth client** (suspension or recreation) leaves the files in Drive but invisible to a new client
+  under `drive.file`. Download the folder from Drive and use Import a downloaded copy.
 
 ## PixelLab credits and API
 
@@ -38,13 +102,21 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   but before its queue record is written, Studio will not resend it. Review Activity before deciding whether to discard
   the attempt and approve a new generation.
   Library backups preserve saved art, not pending State attempts or their job receipts.
-- **Original generations are not archived.** The Library download zips the raw results still kept in this device's jobs
+- **Original generations depend on the device.** The Library download zips the raw results still kept in this device's jobs
   ledger for requests a saved character names. Finished records are pruned after a week and "Clear finished" sweeps their
-  images, so older results, discarded drafts and deleted items cannot be recovered. Library backups carry artwork and
-  receipts, never raw results.
+  images, so older results, discarded drafts and deleted items cannot be recovered. Library backups carry saved
+  characters and completed Try on artwork, including completed frames from partial fits. Restoring a backup keeps those
+  results available without restarting their requests. The generation ledger stays on the device.
 - **Canceling a managed State does not guarantee a refund.** In a trial-account check, PixelLab reported cancellation
   and $0 job usage, but the child later completed and the balance fell by 10 generations. Do not retry uncertain jobs
   or use that cancellation receipt as proof of no charge.
+- **A failed AI operation may still be charging.** A Move that stops (for example on a frame overflow) leaves requests
+  already sent running at PixelLab, and their usage arrives later. Until it does, the operation's receipt says
+  `chargePending`, `get_activity` counts those requests in `session.pendingCalls`, and the AI budget keeps the whole
+  reservation. A sent request PixelLab reports no usage for counts as unknown, never $0, so the budget also keeps the
+  maximum. In the 2026-12-06 Ranger run the balance fell $0.35 more than the recorded charges. Four
+  `/characters/animations` jobs from two failed attacks were still running when their receipts settled. Recorded
+  motion jobs also reported only about $0.01 each. Comparing with PixelLab's usage history would show which cause applies.
 - **API drift.** Template list, prices and Pro/Pro Flash behavior change; the OpenAPI snapshot in `research/pixellab/`
   is from 2026-10-20. The [November 2 contract capture](research/pixellab/2026-11-02-managed-custom-v3-contract.json)
   supersedes its managed custom `/characters/animations` description; see the folder's [contract note](research/pixellab/README.md).
@@ -105,6 +177,11 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 
 - **Generation is not bit-repeatable.** Same request + seed ≠ same pixels, so base frames are frozen and never
   regenerated; changing the base (`baseHash`) makes existing items stale.
+- **Standing gear models can produce different designs.** Automatic uses Pro Flash for eligible characters with one drawn
+  direction, including a mirrored opposite direction. The live samples confirm charges and usable output on the tested
+  gear. They do not establish matching design quality between Pro Flash and Pro across all categories or prompts. The
+  AI model choice in Advanced offers Pro for the standing design. See the
+  [live routing and item evidence](research/2026-12-01-low-direction-items/README.md).
 - **Mirrored directions flip handedness and one-sided items** (west holds the sword in the left hand; an eyepatch, a single
   pauldron, a side part or a quiver on one shoulder moves to the other side). New forms default to Top-down 8, which
   mirrors the west views; Unique 8 or turning off a mirror gives independent views, and old projects stay mirrored.
@@ -138,9 +215,9 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   saved as drawn, with no poses, and only those views are marked to make again before items can be fitted there. Item
   offers name the skipped views. Joints are never invented; the only inferred pose is one bridged interior frame, which
   the review discloses.
-- **Retrying an item that stopped partway redraws the whole view.** When a later pose batch of an item fails, the
-  finished batches are kept and the rest of that view keeps its current art. Generate again then redraws every frame of
-  the incomplete views at the price it shows; a cheaper retry of only the missing frames is not built yet.
+- **Retrying a long item move can reuse verified batches.** Finished batches with matching inputs stay in the move,
+  and Generate again quotes the remaining work. When the original inputs for an older saved batch cannot be verified,
+  Studio keeps those frames and stops before requesting a purchase.
 - **A shifted repair batch does not stop the rest of the repair.** When a batch of a split equipment repair comes back
   1 px off, the remaining batches still run, then the whole repair waits in its review with the shift listed (G10):
   Keep current leaves the item as it was, Use repair keeps the new frames with that warning. Spending no longer stops
@@ -186,6 +263,13 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   seed; the character's seed no longer reaches its moves, so an earlier attempt cannot be reproduced.
 - **Items made before idle and walk exist** (a Default-only character) have no frames for those moves until the user
   selects them after reviewing the move or uses each item's priced offer later.
+- **Followed frames are approximate.** An item without frames for a move can follow its slot's joint
+  ([joint follow](architecture/joint-follow.md)): its Standing frame is moved, and for hands turned, with the joint. Cloth
+  sway, grip changes, depth swaps (a blade drawn over the body in a backswing) and foreshortening are not drawn, and an
+  attack swing can miss the real weapon path by 10 to 30 px. Only a generated move draws it exactly. Paired slots (boots,
+  gloves) follow one side, so feet and other risky slots are off by default. A State or move without joints keeps the
+  item hidden there. A mirrored facing with its own item art keeps the body pixels its source facing hides, even in
+  followed frames, since body cuts exist only for drawn facings.
 - **Small held objects can vanish behind the body in the back view.** Held items are no longer forced to point down: a red
   dot on the intended wrist picks the hand and the item's own description decides how it is held (a candle stays upright).
   A small object carried in front of the body can then be hidden in the standing back view, and the back-view moves may
@@ -236,10 +320,64 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 - **Garment regions use a 1/255 blue nudge** to keep shirt/shorts colors disjoint (D10). Invisible, but it alters
   PixelLab pixels; upgrade path = per-layer region mask in the manifest.
 - **The authored east axe is an experimental import.** Its full clip can now be opened and inspected in Studio, but only one body/view is supported and rear-foot contact is unknown in two merged poses. The source PNGs and Studio's garment-tagged images have distinct pixel identities. See the [Studio integration evidence](research/2026-11-02-studio-axe-integration.md); it is not a universal preset.
+- **Stowed looks (Stow) are an MVP.** See [the implementation log](research/2026-12-07-weapon-holstering/implementation-log.md).
+  - A mirrored west facing mirrors east, so the hilt shows over the other shoulder there.
+  - Thin items can break up or vanish in side views (a broken blade, a missing bow); Redraw or Edit image.
+  - On 8-direction characters the north diagonals are weaker than the other facings.
+  - A look moves with the back but does not tilt with the torso.
+  - On a rig with no joints in a facing (the demo's copy), moves place the look by the body outline: approximate, and
+    flagged in item details and export notes. States without joints hide it.
+  - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor.
+  - Copying an item to another character drops its stowed look.
+  - By design, attacking never draws a stowed weapon (Studio Play and every runtime): the attack swings empty handed
+    with the weapon on the back. A game that draws weapons to attack calls setStowed(false) first.
+
+## Library backups
+
+- **One backup ZIP holds up to 500 valid characters and 5,000 ZIP entries.** The `backup.json` index takes one entry.
+  With no retained archives or debug files, at most 4,999 distinct artwork blobs fit. Shared artwork counts once per
+  pixel hash, and each attachment takes another entry. The finished ZIP, including headers, must be at most 64 MiB
+  (67,108,864 bytes). Restore also checks a 128 MiB expanded ZIP total, a 64 MiB expanded limit per entry, and a
+  67,108,864-pixel total for distinct artwork. Per-character validation caps logical layer pixels at the same count,
+  including repeated frames. [Backup size card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=314068449)
+- **Large-library verification (2026-11-28).** A temporary Chromium self-test used the bundled `s2` demo's seven items,
+  two moves, and four facings to build 19 artwork variants and fill out the library with intentional clones. The
+  18,291,195-byte ZIP contained 500 records and 4,999 unique PNGs. Restore into a fresh browser context preserved all
+  saved records, including presets and what each character was wearing, and matched the bytes of every PNG. Composed
+  frame hashes matched for the two sampled characters across all moves, facings, presets, and current outfits.
+  Restoring the same ZIP again skipped all characters. After a local edit, restoring made one renamed copy, kept
+  the edited record intact, and reused the stored artwork. The next restore skipped the renamed copy too.
+  Export and read both rejected 501 records, 5,001 entries, and a ZIP of 64 MiB plus one byte. A separate backup
+  padded with a synthetic debug entry reached exactly 64 MiB and read successfully. The expanded ZIP and pixel
+  limits above are from the implementation. This probe used desktop Chromium storage with space available.
 
 ## Exports
 
 - **GDevelop State playback was verified only in the exported web game**, not in the desktop editor UI or a desktop build.
+- **Project folder: one folder per Unity game.** Characters linked to one folder share one Unity runtime in
+  `pixeldoll-unity/`. Two different folders side by side in one Unity project would each install it, and Unity stops
+  compiling on the duplicate assembly. PixelDoll refuses Unity folders that nest, but a browser cannot see folders side by
+  side, so the Unity guide asks for one folder per game.
+- **Unity generated assets you edit stop updating.** With a project folder, the shared Unity importer leaves a generated
+  prefab, controller or clip, or a sheet's import settings, that you edited alone (it logs a warning) instead of rebuilding it, so that character no longer
+  picks up changes until you delete its `unity/Generated/` folder. Customize a prefab variant instead. The ZIP importer
+  still rebuilds `unity/Generated/` on every re-export. Use the generated prefab rather than sprites of the layer sheets: the
+  importer slices those sheets itself, so a reference to one of their sprites is lost without a warning.
+- **Project folder: GDevelop keeps its runtime per character.** GDevelop's controller lives in each character's
+  `game.json` events, so there is nothing to share on disk; merging the same character twice into one GDevelop project
+  still collides on object and resource names.
+- **Project folder: a runtime update is written file by file.** If one stops part way (a locked file, a crash), the
+  `pixeldoll-<engine>/` folder holds a mix of old and new files until the next publish finishes it; older tabs stop
+  meanwhile. Each file is replaced in one step, so no single file is ever half written.
+- **Project folder: an older tab stops instead of downgrading.** Once a newer PixelDoll tab has updated a folder's shared
+  runtime, older tabs pause that folder with a Reload message. Separate browser profiles do not share PixelDoll's records,
+  so another profile sees the runtime as files it did not write and asks before replacing them.
+- **GitHub export: files from exports before its record stay.** A folder exported before PixelDoll recorded its files
+  (`.pixeldoll-export.json`) is adopted at the paths the next export writes. Files only an older export wrote, such as a
+  deleted move's sheets or the old `sprites/` layout, are listed as left as is and stay until you delete them, because
+  nothing proves PixelDoll wrote them. The same goes for any file the record does not list.
+- **GitHub export: a file and a folder swapping places stops the export.** If a new export writes a folder where its last
+  one wrote a file (or the reverse), the review lists the path as in the way. Delete it on GitHub, then export again.
 - **Aseprite repeat metadata.** Play animation once exports tag repeat `1`; looping exports repeat `0`, which loops in the editor. Aseprite interprets `0` as unspecified for its own later export, so users must choose repetition there when exporting again. See [Aseprite tag repeats](https://www.aseprite.org/api/tag#tagrepeats).
 
 ## Imports
@@ -249,6 +387,46 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 - Old imports may have wearable frames but no dressed standing references, and incomplete body views are a character
   setup/import limit. Arbitrary PNG-folder or spritesheet ZIPs are not supported character import formats; they would
   need a user-confirmed layout mapper.
+- If PixelLab cannot find joints on a saved standing original that is separate from the Standing clip, Fix frames
+  cannot replace that original. Import a new copy with clearer standing artwork to use pose setup.
+
+### PixelLab characters and paper dolls
+
+Verified on 2026-11-30 against every character on the owner's accounts and live website downloads (PR 10). These are
+limits of what PixelLab provides:
+
+- **Equipment comes per State and needs a connection.** PixelLab's equipment export (Experimental, free) needs the
+  account's token, so a library or ID import without a connection brings the body only. It holds one State's items, so
+  Import from PixelLab fetches the export of every State it imports. PixelLab draws each State's gear as items of their
+  own, with their own names: a piece becomes one item across States only when its slot, full name and hair setting match
+  exactly and appear once in both States. Any other piece comes in as its own item, not worn, named after its State
+  when its name is taken. A State whose export can't be used loses only its own items, with a note. Its items are matched to
+  the character ZIP's frames by their pixels, allowing up to 1% changed pixels for small touch-ups made after the
+  export; a move whose frames differ comes in as its own move from the export. A pending or failed equipment download imports the body with a note and **Try again**. PixelLab shares
+  equipment only with the account that made the character, so a character from another account comes in bare with a
+  note. Untested on Free and Tier 0 plans.
+- **Worn outfit comes from the outfit sheet.** `paperdoll.json` does not say which variant is worn. PixelDoll matches each
+  slot against the download's "with the outfit" standing sheet; without that sheet it falls back to the variant drawn on
+  the most frames.
+- **The name is the state's.** The download has no character name; PixelDoll uses the name in its sheet files (often
+  `Idle`). Rename during import.
+- **Only the base pose.** The format allows more paper-doll poses, but PixelLab's website cannot make them yet, so extra
+  poses are left out with a note and that path is untested on real data.
+- **PixelLab artifacts stay.** Moves are imported exactly as drawn, including stray marks PixelLab sometimes paints
+  above a character.
+- **Oblique characters** import as high top-down, as PixelLab's own ZIP labels them; PixelLab's v3 calls have no oblique
+  camera for new items and moves.
+- **Directions without a move canvas offset** (older PixelLab data) are centered by size, as other PixelLab ZIPs are.
+- **256 px frames.** PixelLab grows a move's canvas past a 256 px character when the motion needs room, but its own
+  skeleton, dressing and motion tools stop at 256 px, so PixelDoll keeps 256 px cells. A move direction or item frame
+  whose art reaches past the cell is left out with a note; the rest of the character imports.
+
+- **Characters saved on 2026-11-30 while Hands was keyed `hands` keep that key.** For about two hours Hands was saved as
+  `hands` and Arms as `arms`; both are back to `arms` (Hands) and `arm_acc` (Arms), with no migration (owner decision).
+  Such a character loads, wears and exports everything, but its gloves show in an extra "Hands" category (exported as
+  `hands_2`), and bracers saved then stay in the Hands key, which keeps the label Arms. That extra "Hands" category,
+  and the custom "Arms" category of a paper doll imported that morning, cannot share their items to another character
+  until the category is renamed. Re-import the character to sort them.
 
 ## Shared items between characters
 
@@ -310,12 +488,13 @@ can lose unexported work.
 
 ## Layout
 
-- **Moving saved items changes their slot, not their pixels.** Use the Wardrobe drag or the item's Move to slot menu to
-  correct a category without generating again. The destination controls draw order, clipping, and future generation.
-  A worn item stays on the character, replacing equipment in the destination on the current look only. Saved outfits
-  keep any item already worn in the destination. Moving is limited to wearable slots with the same equipment class and
-  attachment joint, and cannot discard back-layer artwork. It does not re-fit, redraw, or split existing pixels into a
-  new back layer. If the original art was fitted to the wrong part of the body, generate it for the intended slot instead.
+- **Move saved equipment as drawn.** Use Wardrobe drag or Move to slot to correct any equipment category. The destination
+  controls overlap and clipping. Existing pixels, pivots, and front/back layers stay where they were drawn, including the
+  painted grip when moving between hands. A worn item takes its destination in the current look. Saved outfits keep an
+  existing item in that destination. New moves reuse the standing artwork and preserve its authored grip. The generation
+  canvas can add transparent margin, with a matching pivot offset that keeps painted pixels in place. At the model’s
+  canvas limit, PixelDoll trims transparent margins if they fit and keeps the existing artwork if any painted pixel would
+  be cut.
 
 - On a 390 px phone with the equipment panel expanded, the character sprite overlaps the Preview / Top-down /
   Side-scroller labels (Later card "Keep the phone character clear of the view tabs").
@@ -323,8 +502,6 @@ can lose unexported work.
   free stage height instead of 60% (Characters) and slightly less than 75% on Customize.
 - Windows shorter than about 250 px (for example 320×240) hide the equipment panel until the window grows, so only the
   stage and playback remain.
-- In short phone landscape (568×320) the Preview notice spans the width under the header and covers the Characters
-  search box until it is dismissed.
 - Side-panel landscape sizes (844×390, 667×375, 568×320) shift the world image off-center when centering it on the
   character would need more than 1.3× upscaling; the horizon still stays at eye level.
 

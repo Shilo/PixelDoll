@@ -11,10 +11,13 @@ import type {
 	RigAnimation,
 	RigDirection
 } from '../lib/store/manifest.ts';
-import { LABELS, hasAll } from '../lib/rig/poses.ts';
+import { hasAll, LABELS } from '../lib/rig/poses.ts';
 import { mirrorPartner } from '../lib/rig/mirror.ts';
 import {
 	canPose,
+	canAnchor,
+	canPoseItem,
+	clipKeypoints,
 	itemPoseGens,
 	itemDrawingFor,
 	itemSheetLayout,
@@ -22,38 +25,56 @@ import {
 	planAnchoredMove,
 	planGens,
 	planItem,
-	type Method
+	repairGridPlan,
+	type Method,
+	type StandingItemModel
 } from '../lib/items/items.ts';
-import { requireSlot } from '../lib/items/slots.ts';
+import { itemAnimationSlot, requireSlot } from '../lib/items/slots.ts';
+import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
-import { setupFrameHashes } from '../lib/rig/setup.ts';
+import { errorKey } from '../lib/message.ts';
 import {
+	characterRecordedCost,
 	creationCall,
-	ownProvenance,
+	hasBundledArtwork,
 	recordedCost,
 	type RecordedCost
 } from '../lib/store/generation.ts';
-import { PLAN_PRICES, type PricedTier } from '../lib/pixellab/plans.ts';
-import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
+import { spentUsd, usdOf, type Rate } from '../lib/pixellab/plans.ts';
+import { MOVE_TEMPLATES, proFlashImageGens } from '../lib/pixellab/routes.ts';
 import {
 	EST,
 	estimate,
 	extendable,
 	IMPORTED_MOTION,
 	isAuthoredAction,
+	itemJointHashes,
 	moveEstimate,
-	moveFrames
+	moveFrames,
+	moveTemplate,
+	registrableRig,
+	STANDING_REGISTRATION_GENS
 } from './movePricing.ts';
 import { moveFrameCounts, type MoveAnimationModel } from './moveAnimationOptions.ts';
+import { moveReferenceView, resolveMoveSource } from './moveSource.ts';
 import {
+	customShapes,
+	DRAWN_ART_RATIO,
 	managedStateCost,
 	planStateGeneration,
+	ridingStateCost,
 	type StateGenerationModel
 } from './stateGenerationPlan.ts';
 import { promptSuggestionDefaults } from './promptSuggestionDefaults.ts';
 import type { CharacterModel } from './characterConfig.ts';
 
 type BodySpec = Omit<Parameters<typeof moveEstimate>[1], 'items'>;
+interface CostDefaults {
+	moveModel: MoveAnimationModel;
+	stateModel: StateGenerationModel;
+	itemDrawing: ItemDrawing;
+	itemModel: StandingItemModel;
+}
 
 /** Drawn facings of a saved move made the same way. `free` marks imported or bundled art that cost nothing here. */
 export interface MovePart {
@@ -80,22 +101,31 @@ export interface CostItem {
 	/** Copied from another character or bundled with the demo: its saved art cost this character nothing. */
 	inherited: boolean;
 }
-/** A State's route as saved: a local capture is free; Pro Flash has no offline price and is estimated as Pro. */
-export type StateRoute = StateGenerationModel | 'managed' | 'capture';
-/** The route added States take: the latest generated one, or the State settings when none is saved. */
-export type AddedStateRoute = { route: Exclude<StateRoute, 'capture'>; assumed: boolean };
+/** A State's route as saved: a local capture is free; a riding State poses each facing with skeleton-v3. */
+export type StateRoute = StateGenerationModel | 'managed' | 'riding' | 'capture';
+/** The route added States take: the latest generated one (riding States need a mount), or the State settings. */
+export type AddedStateRoute = {
+	route: Exclude<StateRoute, 'capture' | 'riding'>;
+	assumed: boolean;
+};
 export interface CostCharacter {
 	id: string;
 	kind: 'character' | 'demo' | 'copy' | 'new';
 	manifest: Manifest;
-	setup: { kind: 'draw'; size: number; model?: Exclude<CharacterModel, 'v3'> } | { kind: 'import' };
+	setup:
+		| { kind: 'draw'; size: number; model?: Exclude<CharacterModel, 'v3'> }
+		| { kind: 'import'; gens: number };
 	moves: CostMove[];
 	items: CostItem[];
 	states: StateRoute[];
 	addedState: AddedStateRoute;
+	/** PixelLab holds the character's Standing views, so managed States and template moves can use them. A character
+	 *  drawn here is registered by its first template move. */
+	registered: boolean;
 	moveModel: MoveAnimationModel;
-	/** Settings > Creation > Moves: how items are drawn on a move without its own choice. */
+	/** Settings > Creation > Moves: the fitting choice used to price new work. */
 	itemDrawing: ItemDrawing;
+	itemModel: StandingItemModel;
 	spent: RecordedCost;
 }
 export interface Coverage {
@@ -110,6 +140,7 @@ export interface CostInputs {
 	directions: RigDirection[];
 	moves: number;
 	items: number;
+	/** States beyond the Standing artwork included in character creation. */
 	states: number;
 	retries: number;
 	/** Frame count by move index, where it differs from the move's own. */
@@ -117,7 +148,7 @@ export interface CostInputs {
 	/** Move coverage by item index, where the user narrowed it. */
 	coverage: Record<number, Coverage>;
 }
-export const DEFAULT_RETRIES = 2;
+export const DEFAULT_RETRIES = 1;
 
 // ---------- reading a character ----------
 const CREATORS: Record<string, Exclude<CharacterModel, 'v3'> | undefined> = {
@@ -133,13 +164,12 @@ const STATE_ROUTES: Record<string, StateRoute> = {
 	'/edit-animation-v2': 'pro',
 	'/transfer-outfit-v2': 'pro',
 	'/edit-image-pixen': 'pixen',
-	'/edit-image-pro-flash': 'pro-flash'
+	'/edit-image-pro-flash': 'pro-flash',
+	'/animate-with-skeleton-v3': 'riding'
 };
-/** The bundled demo's records carry no request hash: the person never paid for them. */
-/** The bundled demo's records carry no request hash (every paid record has one), so art from the demo, and every
- *  copy of it, keeps that record however much paid work is added later. */
-const bundled = (item: Pick<Item, 'provenance'> | undefined) =>
-	!!item?.provenance?.some((p) => !p.requestHash);
+/** Pro Flash's edit canvases as PixelLab offers them (GET /pro-flash/capabilities, 2026-12-04): custom sizes from 32 to
+ *  256 px in 4 px steps, which include every native preset. The live State flow reads them before it quotes. */
+const FLASH_EDIT_SHAPES = customShapes({ width: 32, height: 32 }, { width: 256, height: 256 }, 4);
 const drawnOf = (directions: readonly RigDirection[]) =>
 	directions.filter((d) => !d.mirrorOf).map((d) => d.id);
 export const isMove = (a: RigAnimation) => a.kind !== 'state' && a.id !== DEFAULT_MOVE;
@@ -220,49 +250,63 @@ function stateRoute(a: RigAnimation): StateRoute {
 export function characterOf(
 	id: string,
 	m: Manifest,
-	defaults: {
-		moveModel: MoveAnimationModel;
-		stateModel: StateGenerationModel;
-		itemDrawing: ItemDrawing;
-	}
+	defaults: CostDefaults,
+	registered = false
 ): CostCharacter {
 	const base = m.items.find((i) => i.id === m.rig.baseItem);
 	const created = base && creationCall(base);
 	const size = created?.params?.image_size;
 	const states = m.rig.animations.filter((a) => a.kind === 'state' && a.id !== DEFAULT_MOVE);
 	const routes = states.map(stateRoute);
-	const generated = routes.filter((r): r is AddedStateRoute['route'] => r !== 'capture');
-	const kind = id.startsWith('fixture:') ? 'demo' : bundled(base) ? 'copy' : 'character';
+	const generated = routes.filter(
+		(r): r is AddedStateRoute['route'] => r !== 'capture' && r !== 'riding'
+	);
+	const kind = id.startsWith('fixture:') ? 'demo' : hasBundledArtwork(base) ? 'copy' : 'character';
+	const drawn = !!created && kind === 'character';
+	// A drawn character becomes registered with its first template move; characterCost prices it as unregistered otherwise.
+	const defaultState =
+		(registered || drawn) &&
+		!m.rig.sideFacingAngle &&
+		defaults.stateModel === 'pro' &&
+		m.rig.animations.some((a) => a.id === DEFAULT_MOVE)
+			? 'managed'
+			: defaults.stateModel;
 	return {
 		id,
 		kind,
 		manifest: m,
-		setup: created
-			? {
-					kind: 'draw',
-					size:
-						typeof size === 'number'
-							? size
-							: ((size as { width?: number } | undefined)?.width ?? m.rig.cell.w),
-					model: CREATORS[created.endpoint]
-				}
-			: { kind: 'import' },
+		setup:
+			created && kind === 'character'
+				? {
+						kind: 'draw',
+						size:
+							typeof size === 'number'
+								? size
+								: ((size as { width?: number } | undefined)?.width ?? m.rig.cell.w),
+						model: CREATORS[created.endpoint]
+					}
+				: {
+						kind: 'import',
+						gens: characterRecordedCost(m, 'setup').generations
+					},
 		moves: m.rig.animations.filter(isMove).map((a) => savedMove(m, a)),
 		items: m.items
 			.filter((i) => i.id !== m.rig.baseItem && !i.variantOf)
 			.map((item) => ({
 				id: item.id,
 				item,
-				held: requireSlot(m, item.slot).class === 'held',
-				inherited: !!item.copiedFrom || bundled(item)
+				held: itemAnimationSlot(m, item).class === 'held',
+				inherited: !!item.copiedFrom || hasBundledArtwork(item)
 			})),
 		states: routes,
 		addedState: generated.length
 			? { route: generated.at(-1)!, assumed: false }
-			: { route: defaults.stateModel, assumed: true },
+			: { route: defaultState, assumed: true },
+		registered,
 		moveModel: defaults.moveModel,
 		itemDrawing: defaults.itemDrawing,
-		spent: recordedCost(ownProvenance(m).filter((p) => !!p.requestHash))
+		itemModel: defaults.itemModel,
+		spent: characterRecordedCost(m)
 	};
 }
 
@@ -273,11 +317,7 @@ const restJoints = (): Keypoint[] =>
 /** A character the creator would make with these defaults, with no moves, items or States yet. */
 export function newCharacter(
 	draft: { body: number; frame: number; model?: CharacterModel; directions: RigDirection[] },
-	defaults: {
-		moveModel: MoveAnimationModel;
-		stateModel: StateGenerationModel;
-		itemDrawing: ItemDrawing;
-	}
+	defaults: CostDefaults
 ): CostCharacter {
 	const cell = { w: draft.frame, h: draft.frame };
 	const m: Manifest = {
@@ -312,9 +352,14 @@ export function newCharacter(
 		moves: [],
 		items: [],
 		states: [],
-		addedState: { route: defaults.stateModel, assumed: true },
+		addedState: {
+			route: defaults.stateModel === 'pro' ? 'managed' : defaults.stateModel,
+			assumed: true
+		},
+		registered: false,
 		moveModel: defaults.moveModel,
 		itemDrawing: defaults.itemDrawing,
+		itemModel: defaults.itemModel,
 		spent: recordedCost([])
 	};
 }
@@ -337,18 +382,23 @@ const SUGGESTED = promptSuggestionDefaults.move.flatMap((s) => (s.action ? [s.ac
 
 /** The moves added after the saved ones: the Moves sheet's suggestions it has not made yet, in the sheet's order, then
  *  copies of its most common move (an eight-frame described move when it has none). */
-export function addedMoves(c: CostCharacter): { suggested: BodySpec[]; typical: BodySpec } {
+export function addedMoves(
+	c: CostCharacter,
+	drawn: readonly DirectionName[] = drawnOf(c.manifest.rig.directions)
+): { suggested: BodySpec[]; typical: BodySpec } {
 	const model = c.moveModel;
 	const taken = new Set(c.manifest.rig.animations.map((a) => a.id));
+	// A character drawn here takes its suggestions' templates where PixelLab holds it or Studio can register it for these
+	// facings; an imported one may not be registered, so it is priced on the standalone route.
+	const managed =
+		c.setup.kind === 'draw' && (c.registered || registrableRig(c.manifest.rig, drawn));
 	const suggested = SUGGESTED.filter((action) => !taken.has(action)).map((action): BodySpec => ({
 		id: action,
 		action,
 		frames: 8,
 		animation: { model },
-		// A character drawn here is registered with PixelLab, so its suggestions take their template where one exists; an
-		// imported one may not be, so it is priced on the standalone route.
 		...(model === 'skeleton-v3' && !isAuthoredAction(action)
-			? { motionSource: c.setup.kind === 'draw' ? ('managed' as const) : ('standalone' as const) }
+			? { motionSource: managed ? ('managed' as const) : ('standalone' as const) }
 			: {})
 	}));
 	const counts = new Map<string, { spec: BodySpec; n: number }>();
@@ -398,6 +448,8 @@ export interface CostResult {
 	setup: CostLine;
 	moves: CostLine;
 	items: CostLine;
+	/** Joint checks on existing body frames can be reused by every item and fitting retry. */
+	itemJointGens: number;
 	states: CostLine & AddedStateRoute;
 	total: number;
 	toGo: number;
@@ -421,7 +473,11 @@ const coveredIn = (coverage: Coverage | undefined, start: number, end: number) =
 export const coveredCount = (coverage: Coverage | undefined, moves: number) =>
 	coveredIn(coverage, 0, moves);
 
-export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult {
+export function characterCost(
+	c: CostCharacter,
+	inputs: CostInputs,
+	preferTierOneRepair = false
+): CostResult {
 	const attempts = 1 + inputs.retries;
 	const drawn = drawnOf(inputs.directions);
 	const free = !drawn.length;
@@ -429,7 +485,7 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 	const bundledArt = c.kind === 'demo' || c.kind === 'copy';
 	const seeded = drawnOf(c.manifest.rig.directions);
 	const original = c.manifest;
-	const added = addedMoves(c);
+	const added = addedMoves(c, drawn);
 	const savedMoves = Math.min(inputs.moves, c.moves.length);
 	const suggestedEnd = Math.min(inputs.moves, c.moves.length + added.suggested.length);
 	const editedFrames = (index: number) => inputs.frames[index] !== undefined;
@@ -507,12 +563,20 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 	const missing = (done: readonly DirectionName[]) => drawn.filter((d) => !done.includes(d));
 	const savedMoveAt = (index: number) =>
 		index < savedMoves && !editedFrames(index) ? c.moves[index] : undefined;
-	const estimateBody = (spec: BodySpec, dirs: DirectionName[]) =>
-		dirs.length ? moveEstimate(m, { ...spec, items: [], dirs }).body : 0;
+	const estimateBody = (spec: BodySpec, dirs: DirectionName[], added = false) => {
+		if (!dirs.length) return 0;
+		const startFrom =
+			added && dirs.some((dir) => !moveReferenceView(m, spec, dir))
+				? original.rig.animations
+						.map(({ id }) => resolveMoveSource(m, { clip: id, cell: 0 }, dirs, false))
+						.find(Boolean)
+				: spec.startFrom;
+		return moveEstimate(m, { ...spec, startFrom, items: [], dirs }).body;
+	};
 	/** A kept saved move re-prices each facing by its own route; a new or re-timed one uses its single spec. */
 	const body = (index: number, dirs: DirectionName[], paidOnly = false) => {
 		const kept = savedMoveAt(index);
-		if (!kept) return estimateBody(specAt(index), dirs);
+		if (!kept) return estimateBody(specAt(index), dirs, true);
 		const known = kept.parts.flatMap((part) => part.dirs);
 		const byPart = kept.parts.reduce(
 			(sum, part) =>
@@ -565,19 +629,7 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 	// Items.
 	const genericSlot =
 		original.slots.find((slot) => slot.class === 'worn')?.id ?? requireSlot([], 'torso_inner').id;
-	// Rig setup (setupPlan): registration plus one joint check per distinct standing and body frame of the drawn views.
-	const setupCost =
-		0.25 +
-		EST *
-			setupFrameHashes(
-				{ ...original.rig, directions: inputs.directions },
-				original.items.find((i) => i.id === original.rig.baseItem)?.layers[0]
-			).size;
-	// New moves need the rig's standing joints. A character without them (the bundled demo, some imports) is set up first,
-	// after which items are posed on the skeleton like any other.
-	const jointsMissing = drawn.some((d) => !hasAll(original.rig.rest?.[d]?.keypoints));
-	const setupFirst = jointsMissing && movesLine.toGo > 0;
-	const posable = setupFirst || canPose(rig, { anims: [standing], dirs: drawn, standing });
+	const posable = canPose(rig, { anims: [standing], dirs: drawn, standing });
 	const methodOf = (item: Pick<Item, 'route'>): Method =>
 		item.route === 'ea2-anchor' || !posable ? 'anchor' : 'skel';
 	const genericItem: Item = {
@@ -594,14 +646,59 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		standing,
 		provenance: []
 	};
-	const design = (item: Item) => {
+	// Shop standing designs can share one inpaint charge. Apportion that charge across the saved items from the call.
+	const standingBatches = new Map<string, { gens: number; jobId?: string }>();
+	const itemsPerJob = new Map<string, number>();
+	for (const { item, inherited } of c.items) {
+		if (inherited || item.route !== 'ea2-anchor') continue;
+		const clip = item.standing ?? standing;
+		const receipt = item.provenance?.find(
+			(p) =>
+				!p.replaced &&
+				(p.endpoint === '/edit-animation-v2' ||
+					p.endpoint === '/edit-image-pro-flash' ||
+					(p.endpoint === '/inpaint-v3' &&
+						p.produced.some((key) => key.startsWith(`${clip}/`) && key.endsWith('/0'))))
+		);
+		const gens = receipt?.usage?.generations;
+		if (
+			receipt?.endpoint !== '/inpaint-v3' ||
+			typeof gens !== 'number' ||
+			!Number.isFinite(gens) ||
+			gens < 0
+		)
+			continue;
+		const { jobId } = receipt;
+		standingBatches.set(item.id, { gens, jobId });
+		if (jobId) itemsPerJob.set(jobId, (itemsPerJob.get(jobId) ?? 0) + 1);
+	}
+	const design = (item: Item, saved = false) => {
+		if (saved && !item.provenance?.length) return 0;
+		const batch = saved ? standingBatches.get(item.id) : undefined;
+		if (batch) return batch.gens / (batch.jobId ? itemsPerJob.get(batch.jobId)! : 1);
 		const slot = requireSlot(original, item.slot);
 		const method = methodOf(item);
 		const pad = padOf(slot, method, rig.cell);
+		const standingEdit = saved
+			? item.provenance?.find(
+					(call) =>
+						!call.replaced &&
+						['/edit-animation-v2', '/edit-image-pro-flash'].includes(call.endpoint)
+				)
+			: undefined;
+		// New Item falls back to Automatic when the saved Pro Flash preference cannot run in this scope.
+		const model = standingEdit
+			? standingEdit.endpoint === '/edit-animation-v2'
+				? 'pro'
+				: 'automatic'
+			: c.itemModel === 'pro'
+				? 'pro'
+				: 'automatic';
 		const plan = planItem(rig, {
 			anims: [standing],
 			dirs: drawn,
 			method,
+			model,
 			key: item.key ?? 'green',
 			standing,
 			slot: item.slot,
@@ -609,18 +706,13 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		});
 		return planGens(plan, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad });
 	};
-	// Fitting to a move follows itemDrawingFor. A design not made yet is priced as the item it will be: the Items method's
-	// route on the standing views, with a held layer padded when it is posed. No pixels exist here, so a sheet is planned with
-	// whole frames as its cells: a real crop is never larger, so it never costs more, and a move whose whole-frame sheet
-	// does not fit is planned on the anchored route the offer may fall back to.
+	// Forecast grouped redraw on whole frames. The actual offer can measure a smaller crop.
 	const sheetCell = rig.cell;
-	const fitMethod = (item: Item, index: number, dirs: DirectionName[]): Method | 'sheet' => {
-		const move =
-			index < c.moves.length
-				? original.rig.animations.find((a) => a.id === c.moves[index].id)
-				: undefined;
+	const noFit = { gens: 0, keptGens: 0, checks: [] as string[] };
+	const fitCost = (item: Item, index: number, dirs: DirectionName[]) => {
 		const method = methodOf(item),
-			pad = padOf(requireSlot(original, item.slot), method, rig.cell);
+			slot = item.route ? itemAnimationSlot(original, item) : requireSlot(original, item.slot),
+			pad = padOf(slot, method, rig.cell);
 		const made: Item = item.route
 			? item
 			: {
@@ -634,48 +726,83 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 							id: 'main',
 							role: 'fg',
 							z: 0,
-							cell: { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad }
+							cell: { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad },
+							pivot: { x: rig.pivot.x + pad, y: rig.pivot.y + pad }
 						}
 					]
 				};
 		const frames = framesOf(index);
 		const sheet = { anim: specAt(index).id, cell: sheetCell, frames };
-		if (itemDrawingFor(m, made, move, c.itemDrawing, dirs, sheet) === 'sheet') return 'sheet';
-		if (!posable) return 'anchor';
-		return itemDrawingFor(m, made, move, c.itemDrawing) === 'anchor' ? 'anchor' : 'skel';
+		if (itemDrawingFor(m, made, c.itemDrawing, dirs, sheet) === 'sheet')
+			return { ...noFit, gens: itemSheetLayout(sheetCell, dirs.length, frames)!.gens };
+		const saved = savedMoveAt(index),
+			anim = sheet.anim;
+		const checks: string[] = [];
+		const savedBatches =
+			original.items.includes(item) && item.provenance.some((receipt) => receipt.itemPoseInputs);
+		let keptGens = 0;
+		const gens = dirs.reduce((sum, dir) => {
+			const missing = saved?.done.includes(dir) && !clipKeypoints(original.rig, saved.id, dir);
+			const anchored = canAnchor(m, made, [dir]);
+			const held = slot.class === 'held';
+			const reuse =
+				hasAll(rig.rest?.[dir]?.keypoints) &&
+				(itemDrawingFor(m, made, c.itemDrawing, [dir]) === 'skeleton' ||
+					(!held && !missing && !anchored && canPoseItem(m, made, [dir])));
+			if (saved && missing && (reuse || held))
+				checks.push(...itemJointHashes(original, { id: saved.id, dirs: [dir] }));
+			if (reuse) {
+				const full = itemPoseGens(rig, item, anim, frames, [dir], original);
+				if (
+					saved?.done.includes(dir) &&
+					!missing &&
+					savedBatches &&
+					!hasCompleteCells(original, item, anim, dir)
+				) {
+					try {
+						keptGens +=
+							full - itemPoseGens(rig, item, anim, frames, [dir], { savedMove: original });
+					} catch (error) {
+						// Unverified prior batches may require a redraw, so budget the full fit.
+						if (errorKey(error) !== 'itemRoute.errors.unverifiedSavedBatch') throw error;
+					}
+				}
+				return sum + full;
+			}
+			if (held)
+				return (
+					sum +
+					repairGridPlan(itemMoveFrame(rig, made), frames, preferTierOneRepair).reduce(
+						(total, batch) => total + batch.gens,
+						0
+					)
+				);
+			return (
+				sum +
+				planGens(
+					planAnchoredMove(rig, { ...made, standing, dressed: { [dir]: 'sha256:cost' } }, anim, [
+						dir
+					]),
+					itemMoveFrame(rig, made)
+				)
+			);
+		}, 0);
+		return { gens, keptGens, checks };
 	};
-	const fitCache = new Map<string, number>();
+	const fitCache = new Map<string, ReturnType<typeof fitCost>>();
 	const fit = (item: Item, index: number, dirs: DirectionName[]) => {
-		if (!dirs.length) return 0;
+		if (!dirs.length) return noFit;
 		const move = listed.includes(index) ? index : 'typical';
 		const key = `${item.id}|${move}|${dirs.join()}`;
-		let gens = fitCache.get(key);
-		if (gens === undefined) {
-			const anim = specAt(index).id,
-				method = fitMethod(item, index, dirs);
-			gens =
-				method === 'sheet'
-					? itemSheetLayout(sheetCell, dirs.length, framesOf(index))!.gens
-					: method === 'anchor'
-						? planGens(
-								planAnchoredMove(
-									rig,
-									{
-										standing,
-										dressed: Object.fromEntries(dirs.map((d) => [d, 'sha256:cost' as const]))
-									},
-									anim,
-									dirs
-								),
-								rig.cell
-							)
-						: itemPoseGens(rig, item, anim, framesOf(index), dirs, original);
-			fitCache.set(key, gens);
+		let price = fitCache.get(key);
+		if (!price) {
+			price = fitCost(item, index, dirs);
+			fitCache.set(key, price);
 		}
-		return gens;
+		return price;
 	};
 
-	const itemRow = (index: number): ItemRow => {
+	const itemRow = (index: number, sharedChecks?: Set<string>): ItemRow => {
 		const saved = index < c.items.length ? c.items[index] : undefined;
 		const item = saved?.item ?? genericItem;
 		const coverage = inputs.coverage[index];
@@ -695,6 +822,12 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 			listed.filter((i) => i >= suggestedEnd && covers(coverage, i)).length;
 		let gens = 0,
 			toGo = 0;
+		const checks = new Set<string>();
+		const pendingFit = (item: Item, index: number, dirs: DirectionName[]) => {
+			const price = fit(item, index, dirs);
+			for (const hash of price.checks) checks.add(hash);
+			return price;
+		};
 		for (const i of listed) {
 			if (!covers(coverage, i)) continue;
 			const move = saved && savedMoveAt(i);
@@ -703,29 +836,40 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 				: bundledArt && saved.inherited
 					? drawn.filter((d) => seeded.includes(d))
 					: drawn.filter((d) => seeded.includes(d) && hasCompleteCells(original, item, move.id, d));
-			const rest = fit(item, i, missing(done));
-			gens += (done.length && !saved?.inherited ? fit(item, i, done) : 0) + rest;
-			toGo += rest;
+			const rest = pendingFit(item, i, missing(done));
+			gens += (done.length && !saved?.inherited ? fit(item, i, done).gens : 0) + rest.gens;
+			toGo += rest.gens - rest.keptGens;
 		}
 		if (typicalCount > 0) {
-			const each = fit(item, typicalIndex, drawn) * typicalCovered;
+			const each = fit(item, typicalIndex, drawn).gens * typicalCovered;
 			gens += each;
 			toGo += each;
 		}
-		if (saved && !canExtend && toGo > 0) {
-			const fresh = { ...item, id: `${item.id}#remake`, route: undefined, dressed: undefined };
+		const needsNewStandingView = drawn.some((dir) => !seeded.includes(dir) && !item.dressed?.[dir]);
+		if (saved && !canExtend && (toGo > 0 || needsNewStandingView)) {
+			checks.clear();
+			// A new design gets the chroma key design() prices it with, so its fits can be skeleton posed like any new item.
+			const fresh = {
+				...item,
+				id: `${item.id}#remake`,
+				key: item.key ?? 'green',
+				route: undefined,
+				dressed: undefined
+			};
 			const remade =
 				design(fresh) +
 				listed
 					.filter((i) => covers(coverage, i))
-					.reduce((sum, i) => sum + fit(fresh, i, drawn), 0) +
-				(typicalCount > 0 ? fit(fresh, typicalIndex, drawn) * typicalCovered : 0);
+					.reduce((sum, i) => sum + pendingFit(fresh, i, drawn).gens, 0) +
+				(typicalCount > 0 ? fit(fresh, typicalIndex, drawn).gens * typicalCovered : 0);
 			// The old frames belong to the old design: the finished item is the remake alone.
+			for (const hash of checks) sharedChecks?.add(hash);
 			return { ...base, remake: true, gens: remade, toGo: remade };
 		}
-		const designGens = saved?.inherited ? 0 : design(item);
+		const designGens = saved?.inherited ? 0 : design(item, !!saved);
 		gens += designGens;
 		if (!saved) toGo += designGens;
+		for (const hash of checks) sharedChecks?.add(hash);
 		return { ...base, remake: false, gens, toGo };
 	};
 	const addedItems = Math.max(0, inputs.items - c.items.length);
@@ -738,24 +882,64 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		while (inputs.coverage[i]) i++;
 		return i;
 	})();
-	const generic = genericCount > 0 ? itemRow(genericIndex) : undefined;
+	const sharedChecks = new Set<string>();
+	const generic = genericCount > 0 ? itemRow(genericIndex, sharedChecks) : undefined;
 	const itemsLine = sumLines([
-		...Array.from({ length: Math.min(inputs.items, c.items.length) }, (_, i) => itemRow(i)),
-		...narrowed.map(itemRow),
+		...Array.from({ length: Math.min(inputs.items, c.items.length) }, (_, i) =>
+			itemRow(i, sharedChecks)
+		),
+		...narrowed.map((i) => itemRow(i, sharedChecks)),
 		...(generic ? [{ gens: generic.gens * genericCount, toGo: generic.toGo * genericCount }] : [])
 	]);
 
-	// States: saved ones at their own route, added ones at the character's latest route.
+	// A drawn character PixelLab does not hold yet is registered once, by its first new template move.
+	const registers =
+		!free &&
+		!c.registered &&
+		c.setup.kind === 'draw' &&
+		[...listed, ...(typicalCount > 0 ? [typicalIndex] : [])].some(
+			(index) => !savedMoveAt(index) && !!moveTemplate(specAt(index))
+		);
+	const registration = registers ? STANDING_REGISTRATION_GENS : 0;
+	// States: saved ones at their own route, added ones at the character's latest route. Managed States need the
+	// registered Standing views (a saved managed State proves them); without them Pro edits the images instead.
+	const addedRoute =
+		c.addedState.route === 'managed' && c.addedState.assumed && !c.registered && !registers
+			? 'pro'
+			: c.addedState.route;
 	const cellSize = { width: rig.cell.w, height: rig.cell.h };
 	const stateGens = (route: StateRoute): number => {
 		if (route === 'capture') return 0;
-		if (route === 'managed') return managedStateCost(cellSize).maxGenerations;
-		const plan = planStateGeneration({ model: route, cellSize, facingIds: drawn });
+		if (route === 'riding') return ridingStateCost(drawn.length).maxGenerations;
+		// The State sheet measures the parent's artwork; a drawn character's body size forecasts it.
+		if (route === 'managed')
+			return managedStateCost(
+				cellSize,
+				c.setup.kind === 'draw' ? c.setup.size * DRAWN_ART_RATIO : undefined
+			).maxGenerations;
+		const plan = planStateGeneration({
+			model: route,
+			cellSize,
+			facingIds: drawn,
+			...(route === 'pro-flash' ? { flashNativeShapes: FLASH_EDIT_SHAPES } : {})
+		});
 		if (plan.kind === 'ready' && plan.cost) return plan.cost.maxGenerations;
+		// The live flow quotes each Pro Flash canvas before it generates; offline, the quote's size bands price it.
+		if (plan.kind === 'ready' && plan.endpoint === '/edit-image-pro-flash')
+			return plan.batches.reduce(
+				(sum, batch) =>
+					sum +
+					proFlashImageGens(
+						batch.transport === 'sheet'
+							? Math.max(batch.canvas.width, batch.canvas.height)
+							: Math.max(rig.cell.w, rig.cell.h)
+					),
+				0
+			);
 		return route === 'pro' ? 0 : stateGens('pro');
 	};
 	const addedStates = Math.max(0, inputs.states - c.states.length);
-	const addedEach = free ? 0 : stateGens(c.addedState.route);
+	const addedEach = free ? 0 : stateGens(addedRoute);
 	const statesLine = sumLines([
 		...c.states
 			.slice(0, inputs.states)
@@ -763,38 +947,54 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		{ gens: addedEach * addedStates, toGo: addedEach * addedStates }
 	]);
 
-	// Setup: a drawn character's creation price, or imported art's rig setup; bundled art pays setup only to add moves.
+	// Imported art has no planned setup expense. The Setup sheet prices that optional action from its exact inputs.
 	const fromScratch =
 		c.setup.kind === 'draw'
 			? estimate({
 					directions: inputs.directions,
 					size: c.setup.size,
 					model: c.setup.model,
+					sideFacingAngle: rig.sideFacingAngle,
 					reference: undefined
 				}).maxGens
-			: setupCost;
+			: 0;
 	const setupLine = free
 		? { gens: 0, toGo: 0 }
 		: c.kind === 'new'
 			? { gens: fromScratch, toGo: fromScratch }
 			: bundledArt
-				? { gens: setupFirst ? setupCost : 0, toGo: setupFirst ? setupCost : 0 }
-				: { gens: fromScratch, toGo: setupFirst ? setupCost : 0 };
+				? { gens: 0, toGo: 0 }
+				: { gens: fromScratch, toGo: 0 };
 
 	const times = (line: CostLine): CostLine => ({
 		gens: line.gens * attempts,
 		toGo: line.toGo * attempts
 	});
 	const [setup, moves, items, states] = [setupLine, movesLine, itemsLine, statesLine].map(times);
+	const jointGens = sharedChecks.size * EST;
+	items.gens += jointGens;
+	items.toGo += jointGens;
+	// A generated State gets its drawn facings' joints measured once it is saved, so gear can follow it (joint-follow.md);
+	// riding States are posed on known joints. Measured once per saved State, so outside retries.
+	const measured = (route: StateRoute) => !free && route !== 'capture' && route !== 'riding';
+	const measuring = +(drawn.length * EST).toFixed(2);
+	const addedMeasuring = measured(addedRoute) ? measuring * addedStates : 0;
+	states.gens +=
+		c.states.slice(0, inputs.states).filter(measured).length * measuring + addedMeasuring;
+	states.toGo += addedMeasuring;
+	// Registration is bought once; a retried move reuses it.
+	moves.gens += registration;
+	moves.toGo += registration;
 	return {
 		attempts,
 		drawn,
 		setup,
 		moves,
 		items,
+		itemJointGens: jointGens,
 		states: {
 			...states,
-			route: c.addedState.route,
+			route: addedRoute,
 			assumed: c.addedState.assumed
 		},
 		total: setup.gens + moves.gens + items.gens + states.gens,
@@ -814,23 +1014,6 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 }
 
 // ---------- dollars ----------
-/** Free / Trial, unknown and unnumbered accounts are estimated at Tier 1 rates. */
-export const pricedTier = (tier: number | null): PricedTier =>
-	tier === 2 || tier === 3 ? tier : 1;
-/** A plan's price over its monthly generations. */
-export interface Rate {
-	tier: PricedTier;
-	generations: number;
-}
-/** The picked tier's published price over its published monthly generations. */
-export function planRate(tier: number): Rate {
-	const priced = pricedTier(tier);
-	return { tier: priced, generations: PLAN_PRICES[priced].generations };
-}
-export const usdOf = (gens: number, rate: Rate, price: 'low' | 'list' = 'list') =>
-	(gens * PLAN_PRICES[rate.tier][price]) / rate.generations;
-export const spentUsd = (spent: RecordedCost, rate: Rate) =>
-	usdOf(spent.generations, rate) + spent.usd;
 /** The end cost: what was really spent plus the estimate of the work still to go. */
 export const projectedUsd = (
 	spent: RecordedCost,
@@ -838,6 +1021,11 @@ export const projectedUsd = (
 	rate: Rate,
 	price: 'low' | 'list' = 'list'
 ) => spentUsd(spent, rate) + usdOf(toGo, rate, price);
+
+/** Full monthly allowances needed, at the same generation precision shown in Details. */
+export const billingCyclesNeeded = (toGo: number, rate: Rate) =>
+	Math.ceil(Math.round(toGo * 100) / (rate.generations * 100));
+
 /** A first-attempt price of the work the character already has; what it really cost, retries included, is in Spent. */
 export const currentGens = (r: Pick<CostResult, 'total' | 'toGo' | 'attempts'>) =>
 	(r.total - r.toGo) / r.attempts;
@@ -853,7 +1041,7 @@ export type Tip =
 export function savingTips(c: CostCharacter, inputs: CostInputs, rate: Rate): Tip[] {
 	// Priced for every planned character before rounding, so a saving too small to show on one still counts on many.
 	const cents = (next: CostInputs) =>
-		Math.round(usdOf(characterCost(c, next).toGo * next.characters, rate) * 100);
+		Math.round(usdOf(characterCost(c, next, rate.tier === 1).toGo * next.characters, rate) * 100);
 	const now = cents(inputs);
 	const tips: Tip[] = [];
 	const saving = (next: CostInputs) => (now - cents(next)) / 100;
@@ -898,7 +1086,7 @@ export function savingTips(c: CostCharacter, inputs: CostInputs, rate: Rate): Ti
 	});
 
 	// Fewer frames on a move, kept at eight or more, where that crosses a price step.
-	const result = characterCost(c, inputs);
+	const result = characterCost(c, inputs, rate.tier === 1);
 	for (let index = 0; index < Math.min(inputs.moves, c.moves.length + 7); index++) {
 		const row = result.move(index);
 		const shorter = result

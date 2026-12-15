@@ -6,11 +6,18 @@ import { exportManifest } from '../../src/lib/export/generic.ts';
 import { unityJson } from '../../src/lib/export/unity.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import {
+	frameBlock,
+	frameClips,
 	frameFacts,
 	frameIssue,
+	frameUses,
 	freeOf,
 	makeRoom,
+	cutPixels,
+	pointsDy,
 	reframeCharacter,
+	shifted,
+	trimFrame,
 	canvasLift,
 	roomFrame,
 	roomShort,
@@ -124,8 +131,38 @@ async function character(): Promise<{
 }
 const read = (history: Map<Sha256, Img>) => async (h: Sha256) => history.get(h)!;
 
+test('reframe keeps missing anchor cells and translates the occupied cells on either side', async () => {
+	const { rec, project, history } = await character();
+	const { rig } = rec.manifest;
+	const cells = rig.animations.find(({ id }) => id === 'walk')!.cells;
+	const points = Array.from({ length: cells }, (): [number, number] => [32, 10]);
+	points[0] = [0, 0];
+	delete points[1];
+	points[2] = [62, 61];
+	rig.anchors!.head!.walk.south = points;
+	const size = rig.cell.w + 2;
+	const facts = await frameFacts(rec, project.images, read(history));
+	expect(facts.free.top).toBe(0);
+	expect(facts.free.left).toBe(0);
+	const { record } = await reframeCharacter(rec, project.images, { size, dy: 1 }, read(history));
+	const shifted = record.manifest.rig.anchors!.head!.walk.south!;
+	expect(shifted).toHaveLength(cells);
+	expect(shifted[0]).toEqual([1, 2]);
+	expect(Object.hasOwn(shifted, 1)).toBe(false);
+	expect(shifted[2]).toEqual([63, 63]);
+	expect(points[0]).toEqual([0, 0]);
+});
+
 test('Frame size pads every layer, move, direction and frame by the same centered border', async () => {
 	const { rec, project, history } = await character();
+	const gearLayer = rec.manifest.items[1].layers[0];
+	const mirror = rec.manifest.rig.directions.find(({ mirrorOf }) => mirrorOf)!;
+	const rows = gearLayer.cells!.walk;
+	const original = rows[mirror.mirrorOf!]![0]!;
+	rows[mirror.id] = [original, null, ...rows[mirror.mirrorOf!]!.slice(2)];
+	const owned = `walk/${mirror.id}/0` as const;
+	const transparent = `walk/${mirror.id}/1` as const;
+	gearLayer.independentMirrors = { [owned]: original, [transparent]: null };
 	const body = rec.manifest.items[0].layers[0].cells!;
 	const seated = body.walk.south![0]!;
 	body.riding = { south: [seated] };
@@ -149,6 +186,12 @@ test('Frame size pads every layer, move, direction and frame by the same centere
 		images: new Map([...project.images, ...newImages])
 	};
 	const m = record.manifest;
+	const movedGear = m.items[1].layers[0];
+	expect(movedGear.independentMirrors).toEqual({
+		[owned]: movedGear.cells!.walk[mirror.id]![0],
+		[transparent]: null
+	});
+	expect(movedGear.independentMirrors?.[owned]).not.toBe(original);
 	expect(m.rig.cell).toEqual({ w: 112, h: 112 });
 	expect(m.rig.pivot).toEqual({ x: 32 + p, y: 64 + p });
 	expect(m.rig.pixelsPerUnit).toBe(64);
@@ -199,6 +242,39 @@ test('Frame size pads every layer, move, direction and frame by the same centere
 	const exported = exportManifest(after, { engines: ['unity'], baked: false }).manifest;
 	expect(exported.export!.pixelsPerUnit).toBe(64);
 	expect(unityJson(exported).ppu).toBe(64);
+});
+
+test('Frame size moves the stowed look of a held item like its hand layers, and Adjust frame sees its frames', async () => {
+	const { rec, project, history } = await character();
+	const sword = rec.manifest.items.find((i) => i.slot === 'main_hand')!;
+	const hand = sword.layers[0];
+	sword.stow = {
+		target: 'back',
+		layer: { ...structuredClone(hand), id: 'stow', role: 'stow_back' },
+		provenance: []
+	};
+	const stowed = sword.stow.layer.cells!.walk!.south![0]!;
+	expect(frameUses(rec.manifest).get(stowed)).toContainEqual(
+		expect.objectContaining({ item: sword.id, clip: 'walk', layer: 'stow' })
+	);
+	const p = 24;
+	const { record, newImages } = await reframeCharacter(
+		rec,
+		project.images,
+		{ size: 64 + 2 * p, dy: 0 },
+		read(history)
+	);
+	const moved = record.manifest.items.find((i) => i.id === sword.id)!;
+	expect(moved.stow!.layer.cell).toEqual(moved.layers[0].cell);
+	expect(moved.stow!.layer.pivot).toEqual(moved.layers[0].pivot);
+	const next = moved.stow!.layer.cells!.walk!.south![0]!;
+	expect(next).toBe(moved.layers[0].cells!.walk!.south![0]);
+	const image = newImages.get(next)!;
+	expect([image.w, image.h]).toEqual([112 + 32, 112 + 32]);
+	expect(
+		Buffer.from(image.data).equals(Buffer.from(shift(project.images.get(stowed)!, p).data))
+	).toBe(true);
+	expect(moved.baseHash).toBe(record.manifest.rig.baseHash);
 });
 
 test('grow then shrink returns the same pixels, indices and hashes', async () => {
@@ -256,6 +332,194 @@ test('a change that would cut a pixel or move a joint outside is refused, naming
 	await expect(
 		reframeCharacter(rec, project.images, { size: 64, dy: 0 }, read(history))
 	).rejects.toThrow(/first/);
+});
+
+test('Trim takes the smallest lossless frame at the same parity, moved as little as that allows', async () => {
+	const facts = (size: number, free: FrameFacts['free'], min = 32 + (size % 2)): FrameFacts => ({
+		size,
+		min,
+		max: 256,
+		free,
+		points: free,
+		art: new Map(),
+		body: []
+	});
+	// Odd stays odd; the sides allow 5 px, top and bottom 6 together, and the art moves the least it must (up 2).
+	expect(trimFrame(facts(65, { top: 10, bottom: 3, left: 5, right: 7 }))).toEqual({
+		size: 55,
+		dy: -2
+	});
+	expect(trimFrame(facts(64, { top: 40, bottom: 40, left: 40, right: 40 }))).toEqual({
+		size: 32,
+		dy: 0
+	});
+	expect(trimFrame(facts(64, { top: 9, bottom: 0, left: 0, right: 9 }))).toBeUndefined();
+	// On a real character: the result keeps everything, and nothing smaller does at any position.
+	const { rec, project, history } = await character();
+	const all = new Map(project.images);
+	const grown = await reframeCharacter(rec, all, { size: 96, dy: 7 }, read(history));
+	for (const [h, im] of grown.newImages) all.set(h, im);
+	const readAll = async (h: Sha256) => all.get(h) ?? history.get(h)!;
+	const before = await frameFacts(grown.record, all, readAll);
+	const trim = trimFrame(before)!;
+	expect(trim.size % 2).toBe(0);
+	expect(frameIssue(before, trim)).toBeUndefined();
+	for (let dy = -trim.size; dy <= trim.size; dy++)
+		expect(frameIssue(before, { size: trim.size - 2, dy })).toBeDefined();
+	const trimmed = await reframeCharacter(grown.record, all, trim, readAll);
+	for (const [h, im] of trimmed.newImages) all.set(h, im);
+	expect(trimFrame(await frameFacts(trimmed.record, all, readAll))).toBeUndefined();
+});
+
+test('a confirmed crop names every cut item, keeps the feet in, and drops only what falls outside', async () => {
+	const { rec, project, history } = await character();
+	await rehash(rec.manifest);
+	const facts = await frameFacts(rec, project.images, read(history)),
+		m = rec.manifest;
+	// The feet stand on the last row, so a centered 56 px frame would push the pivot out: it is refused even as a crop,
+	// and the sheet's move keeps it in by raising the art 4 px.
+	expect(frameBlock(facts, { size: 56, dy: 0 })?.translation.key).toBe('adjustFrame.errors.points');
+	const change = { size: 56, dy: pointsDy(facts, { size: 56, dy: 0 }) };
+	expect(change.dy).toBe(-4);
+	expect(frameBlock(facts, change)).toBeUndefined();
+	expect(frameIssue(facts, change)).toBeDefined();
+	const clips = frameClips(facts, m, change);
+	expect(clips.length).toBeGreaterThan(0);
+	const order = m.items.map((i) => i.id);
+	expect(clips.map((c) => order.indexOf(c.item))).toEqual(
+		[...clips.map((c) => order.indexOf(c.item))].sort((a, b) => a - b)
+	);
+	for (const clip of clips) expect(clip.frames.length + clip.support.length).toBeGreaterThan(0);
+	// Each listed frame really loses pixels and belongs to that item; unlisted items lose none.
+	for (const item of m.items) {
+		const listed = clips.find((c) => c.item === item.id);
+		for (const layer of item.layers)
+			for (const [clip, rows] of Object.entries(layer.cells ?? {}))
+				for (const [dir, row] of Object.entries(rows ?? {}))
+					row?.forEach((h, cell) => {
+						if (!h) return;
+						const lost = shifted(project.images.get(h)!, -4, -4).cut > 0;
+						const named = !!listed?.frames.some(
+							(f) => f.use.clip === clip && f.use.dir === dir && f.use.cell === cell
+						);
+						expect(named).toBe(lost);
+					});
+	}
+	await expect(reframeCharacter(rec, project.images, change, read(history))).rejects.toThrow(
+		/top|bottom|sides/
+	);
+	const { record, newImages } = await reframeCharacter(rec, project.images, change, read(history), {
+		crop: true
+	});
+	const after: Project = {
+		manifest: record.manifest,
+		images: new Map([...project.images, ...newImages])
+	};
+	for (const a of m.rig.animations)
+		for (const d of m.rig.directions)
+			for (let cell = 0; cell < a.cells; cell++) {
+				const old = composeCell(project, m.presets[0].items, a.id, d.id, cell, bakedFrame(m)),
+					next = composeCell(
+						after,
+						m.presets[0].items,
+						a.id,
+						d.id,
+						cell,
+						bakedFrame(record.manifest)
+					);
+				expect(Buffer.from(next.data).equals(Buffer.from(shift(old, -4, -4).data))).toBe(true);
+			}
+	expect(record.manifest.rig.pivot).toEqual({ x: 28, y: 56 });
+	// Cut indices outside go with their pixels; the rest move with the art.
+	const hat = record.manifest.items.find((i) => i.baseCut)!;
+	expect(hat.baseCut!.walk!.south![0]).toEqual([5 + 32 * 56]);
+	expect(hat.frameEdits![0].frames[0].cut.before).toEqual([1 + 22 * 56]);
+	expect(newImages.get(hat.frameEdits![0].frames[0].layers[0].before!)?.w).toBe(56);
+	// Moving a rig point out is refused even with consent.
+	await expect(
+		reframeCharacter(rec, project.images, { size: 56, dy: 0 }, read(history), { crop: true })
+	).rejects.toThrow(/feet or joints/);
+});
+
+test('a crop drops palette history it emptied, and Trim keeps a reviewed seat in empty space', async () => {
+	const { rec, project, history } = await character();
+	const m = rec.manifest,
+		c = m.rig.cell.w;
+	// A palette repair that changed one pixel on the top row only: a crop of that row leaves no change to record.
+	const before = makeImg(c, c);
+	before.data.set([9, 9, 9, 255], (40 * c + 30) * 4);
+	const after = makeImg(c, c);
+	after.data.set(before.data);
+	after.data.set([200, 9, 9, 255], 30 * 4);
+	before.data.set([9, 200, 9, 255], 30 * 4);
+	const [b, a] = await Promise.all([cellHash(before), cellHash(after)]);
+	history.set(b, before);
+	history.set(a, after);
+	const hat = m.items.find((i) => i.baseCut)!;
+	// Likewise a Fix frames import whose only change sat on that row.
+	const fixed = hat.frameEdits![0].frames[0].layers[0];
+	const fixedAfter = project.images.get(fixed.after!)!,
+		fixedBefore = makeImg(c, c);
+	fixedBefore.data.set(fixedAfter.data);
+	fixedBefore.data.set([1, 2, 3, 255], 40 * 4);
+	fixed.before = await cellHash(fixedBefore);
+	history.set(fixed.before, fixedBefore);
+	hat.paletteRepairs = [
+		{
+			version: 'neutral-owned-v1',
+			materialId: 'cloth',
+			anim: 'walk',
+			dir: 'south',
+			frames: [{ cell: 0, changedPixels: 1, layers: [{ id: 'main', before: b, after: a }] }]
+		}
+	];
+	expect(cutPixels(after, 0, -1)).toBe(1);
+	expect(cutPixels(after, 0, -1)).toBe(shifted(after, 0, -1).cut);
+	const facts = await frameFacts(rec, project.images, read(history));
+	const change = { size: 56, dy: pointsDy(facts, { size: 56, dy: 0 }) };
+	const { record } = await reframeCharacter(rec, project.images, change, read(history), {
+		crop: true
+	});
+	expect(record.manifest.items.find((i) => i.id === hat.id)!.paletteRepairs).toBeUndefined();
+	expect(record.manifest.items.find((i) => i.id === hat.id)!.frameEdits).toBeUndefined();
+	// A crop may cut into the body's frames but never erase one.
+	const art = new Map([['sha256:body' as Sha256, { top: 10, bottom: 10, left: 10, right: 10 }]]);
+	const bodyFacts = { ...facts, points: { top: 99, bottom: 99, left: 99, right: 99 }, art };
+	expect(frameBlock({ ...bodyFacts, body: ['sha256:body' as Sha256] }, { size: 64, dy: -50 })).toBe(
+		undefined
+	);
+	expect(
+		frameBlock({ ...bodyFacts, body: ['sha256:body' as Sha256] }, { size: 64, dy: -54 })
+			?.translation.key
+	).toBe('adjustFrame.errors.erased');
+	expect(frameBlock({ ...bodyFacts, body: [] }, { size: 64, dy: -54 })).toBeUndefined();
+	// A reviewed rider seat in the empty space above the art bounds Trim, which would otherwise drop it.
+	const fresh = await character(),
+		seat = fresh.rec.manifest;
+	const body = seat.items[0].layers[0].cells!;
+	const seated = body.walk.south![0]!;
+	body.riding = { south: [seated] };
+	seat.rig.animations.push({
+		id: 'riding',
+		kind: 'state',
+		cells: 1,
+		loop: false,
+		frames: [{ cell: 0, ms: 100 }],
+		seatPoints: { south: { x: 32, y: 4, body: seated, source: 'south' } }
+	});
+	const seatFacts = await frameFacts(fresh.rec, fresh.project.images, read(fresh.history));
+	expect(seatFacts.points.top).toBe(4);
+	const trim = trimFrame(seatFacts)!;
+	expect(trim).toEqual({ size: 60, dy: -2 });
+	const trimmed = await reframeCharacter(
+		fresh.rec,
+		fresh.project.images,
+		trim,
+		read(fresh.history)
+	);
+	expect(
+		trimmed.record.manifest.rig.animations.find((x) => x.id === 'riding')!.seatPoints?.south
+	).toBeDefined();
 });
 
 test('moving up keeps every composed frame, pivot-relative, and records the offset for managed motion', async () => {
@@ -355,6 +619,9 @@ test('managed motion frames land on the moved art: the standing echo and the ste
 		min: 32,
 		max: 256,
 		free: { top: 15, bottom: 1, left: 46, right: 45 },
+		points: { top: 15, bottom: 1, left: 46, right: 45 },
+		art: new Map(),
+		body: [],
 		room: { height: 76, top: 15, below: 1, left: 46, right: 45 }
 	};
 	const plan = makeRoom(facts);

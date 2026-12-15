@@ -127,6 +127,21 @@ export function editSuggestion(
 	return { ...list, edits };
 }
 
+/** Moves a suggestion to position `to` in the list as shown; anything out of range leaves the list as it is. */
+export function moveSuggestion(
+	list: StoredList,
+	defaults: readonly PromptSuggestion[],
+	id: string,
+	to: number
+): StoredList {
+	const order = effectiveSuggestions(defaults, list).map((entry) => entry.id);
+	const index = order.indexOf(id);
+	if (index === -1 || to < 0 || to >= order.length || to === index) return list;
+	order.splice(index, 1);
+	order.splice(to, 0, id);
+	return { ...list, order };
+}
+
 export function addSuggestion(list: StoredList, entry: Added): StoredList {
 	const prompt = entry.prompt.trim();
 	return prompt

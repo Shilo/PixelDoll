@@ -283,12 +283,12 @@ for (const theme of ['dark', 'light'] as const)
 					'true'
 				);
 				await expect(
-					page.locator('.world-hint'),
+					page.locator('.stage-toast', { hasText: /to move/ }),
 					'Live views name their movement controls on entry'
 				).toBeVisible();
 				if (size === 'phone') {
-					// The demo lacks Idle: its persistent explanation must occupy usable world space.
-					const coverage = page.locator('.world-coverage');
+					// The demo lacks Idle: its explanation must occupy usable world space.
+					const coverage = page.locator('.stage-toast', { hasText: 'No Idle move' });
 					await expect(coverage).toBeVisible();
 					const note = (await coverage.boundingBox())!;
 					const views = (await modes(page).boundingBox())!;
@@ -345,6 +345,7 @@ test('real wardrobe, None, Undo, exact colors, outfits and item details remain c
 	await expect(hatOptions).toBeFocused();
 	await panels(page).getByRole('tab', { name: 'Colors', exact: true }).click();
 	const beforeColors = await actorPixels(page);
+	await page.locator('.color-sections .color-tile').first().click();
 	await page.getByRole('radio', { name: 'azure', exact: true }).first().click();
 	await expect(page.getByRole('radio', { name: 'azure', exact: true }).first()).toHaveAttribute(
 		'aria-checked',
@@ -723,6 +724,7 @@ test('offline export and device import remain accessible production actions', as
 	await exportButton.click();
 	const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
 	await sheet.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+	await sheet.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = sheet.getByRole('button', { name: /^Download ZIP/ });
 	await expect(download).toBeEnabled();
 	const event = page.waitForEvent('download');
@@ -748,9 +750,6 @@ test('offline export and device import remain accessible production actions', as
 	await importSheet
 		.getByLabel('Character name', { exact: true })
 		.fill('Offline imported character');
-	await importSheet
-		.getByRole('switch', { name: 'Set up the pose rig next (recommended)', exact: true })
-		.uncheck();
 	await importSheet.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Offline imported character');
 	await expect(world(page)).toBeVisible();

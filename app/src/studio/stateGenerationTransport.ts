@@ -140,7 +140,7 @@ export async function stateRequests(
 						keypoints: guide.poses,
 						description: looks,
 						action: prompt,
-						dir: guide.direction,
+						dir: guide.artDirection ?? guide.direction,
 						view: plan.view,
 						seed: controls.seed
 					});

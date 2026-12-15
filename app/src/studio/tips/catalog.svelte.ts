@@ -1,12 +1,16 @@
 /** Every tip, in priority order: what it points at and when it shows or is done. Conditions only read app state and the
  *  page; nothing here changes the app, and the app never calls in. See docs/design/onboarding.md. */
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'whisper-i18n/svelte';
 import { app } from '../../lib/app.svelte.ts';
-import { DEMO, creates, doc, store, ui } from '../state.svelte.ts';
+import { browserModelContext, browserToolsEnabled, isDesktop } from '../../lib/renderer.ts';
+import { DEMO, creates, doc, pendingConnectionPurchase, store, ui } from '../state.svelte.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { missingMoves } from '../model.ts';
-import { tips, type TipId } from './tips.svelte.ts';
-import { fullyVisible } from './visibility.ts';
+import { gearTipCandidates } from '../savedClipItemGeneration.ts';
+import { tips, tipsEnabled, type TipId } from './tips.svelte.ts';
+import { coveredByLayer, fullyVisible } from './visibility.ts';
+import { canRemindAboutCloudSync } from '../cloudSyncReminder.svelte.ts';
+import { openSettings, settingsNavigation } from '../settingsNavigation.svelte.ts';
 
 export type Side = 'bottom' | 'top' | 'left' | 'right';
 
@@ -19,10 +23,15 @@ export interface TipSpec {
 	anchor: () => HTMLElement | null;
 	/** The preferred side; with no room the tip flips to the opposite side, then across. Default: below. */
 	placement?: Side;
+	/** Optional direct shortcut, with the normal tip dismissal still available. */
+	action?: { label: WhisperKey; run: () => void };
 	/** Sides to try, in order, when the preferred one has no room (instead of opposite, then across). */
 	fallbacks?: Side[];
 	/** The control fades in only on hover (a row's ⋮): the tip may point at it anyway and keeps it shown meanwhile. */
 	reveal?: boolean;
+	/** With reveal, the hover target that shows the control (a Wardrobe header, whose actions leave the row until
+	 *  hovered): it stands in for the control while deciding whether the tip fits on screen. */
+	revealIn?: string;
 	/** At most one such tip per arrival on a screen and tab: after one, the next waits for the person to come back. */
 	onePerVisit?: boolean;
 	/** The app context the tip belongs to. */
@@ -41,6 +50,8 @@ export const visit = $state({
 	charactersEntry: 0,
 	/** The Characters arrival during which the Customize tip was done this visit; unset when it was done earlier. */
 	customizeDoneEntry: null as number | null,
+	desktopAiAccess: null as boolean | null,
+	cloudReminderEntry: null as number | null,
 	/** The outfit worn when this Customize visit began (or tips were asked for again), keyed by when it was taken. */
 	outfit: { key: '', value: '' }
 });
@@ -50,6 +61,16 @@ const creating = () =>
 	creates.some(
 		(run) => !run.projectId && !store.projects.some((project) => project.id === run.spec.projectId)
 	);
+export const aiAppsTipContext = () =>
+	tipsEnabled &&
+	window.top === window &&
+	experience.screen === 'characters' &&
+	!ui.sheet &&
+	!creating() &&
+	own().length > 0 &&
+	import.meta.env.MODE !== 'agent' &&
+	!canRemindAboutCloudSync() &&
+	visit.cloudReminderEntry !== visit.charactersEntry;
 /** Only the bundled demo is saved and nothing is being created: someone new, or anyone who asked for tips again. */
 const greeting = () =>
 	(store.projects.some((p) => p.demo) && !own().length && !creating()) || tips.requested;
@@ -117,6 +138,16 @@ function exportAnchor() {
 /** The first whole control matching a selector. */
 const first = (selector: string) =>
 	[...document.querySelectorAll<HTMLElement>(selector)].find((el) => fullyVisible(el)) ?? null;
+/** What must be whole on screen for a tip on this control: its hover target while the tip may reveal the control. */
+export const revealTarget = (spec: Pick<TipSpec, 'reveal' | 'revealIn'>, anchor: HTMLElement) =>
+	(spec.reveal && spec.revealIn && anchor.closest<HTMLElement>(spec.revealIn)) || anchor;
+/** A Wardrobe header action, kept out of the row until its section is hovered or a tip reveals it. */
+const headerAction = { reveal: true, revealIn: '.wardrobe-section-head' } as const;
+/** The first header action matching a selector whose header is whole on screen. */
+const firstHeaderAction = (selector: string) =>
+	[...document.querySelectorAll<HTMLElement>(selector)].find((el) =>
+		fullyVisible(revealTarget(headerAction, el), true)
+	) ?? null;
 
 export const catalog: TipSpec[] = [
 	{
@@ -148,18 +179,35 @@ export const catalog: TipSpec[] = [
 		doneOn: '.selection-create, .new-character-row'
 	},
 	{
+		id: 'ai-apps',
+		title: 'aiApps.title',
+		body: () => (isDesktop() ? 'aiApps.tip' : 'aiApps.browserTip'),
+		anchor: () => first('.experience-header [popovertarget="experience-options"]'),
+		onePerVisit: true,
+		when: () =>
+			aiAppsTipContext() &&
+			(isDesktop()
+				? visit.desktopAiAccess === false
+				: !!browserModelContext() && !browserToolsEnabled()),
+		doneWhen: () => ui.sheet === 'settings' && settingsNavigation.section === 'ai-apps',
+		doneOn: '[data-ai-apps-help]',
+		action: { label: 'aiApps.openSettings', run: () => openSettings('ai-apps') }
+	},
+	{
 		id: 'pixellab',
 		title: 'tips.pixellabTitle',
 		body: () => 'tips.pixellabBody',
 		// The sign-up button of Connect's first-open guide; on later opens (the guide shows once), its key link.
 		anchor: () =>
 			document.querySelector<HTMLElement>('dialog[open] .trial-guide > a') ??
-			document.querySelector<HTMLElement>('dialog[open] form a.btn[href$="/account"]'),
-		placement: 'top',
-		// Beside the button before below it, so the key field it leads to stays clear (a phone held sideways).
-		fallbacks: ['left', 'right', 'bottom'],
-		// Only while Connect asks for a key (not while replacing a working one).
-		when: () => !app.key || app.keyRejected,
+			document.querySelector<HTMLElement>('dialog[open] .sheet-foot a.btn[href$="/account"]'),
+		// Beside the sheet first, so it covers neither Connect's title nor the key field; above or below only when there
+		// is no room beside it (phones).
+		placement: 'left',
+		fallbacks: ['right', 'top', 'bottom'],
+		// Only while Connect asks for a key (not while replacing a working one), and not over a purchase that is waiting
+		// on Connect: its note and price share the footer with the key link.
+		when: () => (!app.key || app.keyRejected) && !pendingConnectionPurchase(),
 		// Connected: a key PixelLab accepted (a remembered key counts once its balance check succeeds).
 		doneWhen: () => !!app.key && !app.keyRejected && !!app.balance,
 		doneOn: "dialog[open] :is(a[href*='pixellab.ai'], input[type='password'])"
@@ -170,7 +218,7 @@ export const catalog: TipSpec[] = [
 		body: () => 'tips.gearBody',
 		anchor: gearAnchor,
 		placement: 'top',
-		when: () => calm() && ui.tab === 'wardrobe',
+		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter !== doc.id,
 		doneWhen: () =>
 			!!visit.outfit.key && visit.outfit.key === outfitKey() && outfitNow() !== visit.outfit.value
 	},
@@ -189,12 +237,26 @@ export const catalog: TipSpec[] = [
 		title: 'tips.addItemTitle',
 		body: () => 'tips.addItemBody',
 		// The + in a slot's header: the empty slot's New tile is easy to find and disappears once the slot has gear,
-		// while + stays and is easy to miss.
-		anchor: () => first('#customization-panel [data-tip-anchor="new-item"]'),
+		// while + stays and is easy to miss. With a mouse the + shows only on hover, so the tip keeps it shown.
+		anchor: () => firstHeaderAction('#customization-panel [data-tip-anchor="new-item"]'),
+		...headerAction,
 		placement: 'top',
 		onePerVisit: true,
-		when: () => calm() && ui.tab === 'wardrobe' && ownOpen(),
+		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter !== doc.id && ownOpen(),
 		doneWhen: () => ui.sheet === 'newitem'
+	},
+	{
+		id: 'add-drafts',
+		title: 'tips.addDraftsTitle',
+		body: () => 'tips.addDraftsBody',
+		// The New looks tile while Try on has one, else the + in its header (shown while the tip points at it).
+		anchor: () =>
+			first('#customization-panel [data-tip-anchor="add-drafts"]') ??
+			firstHeaderAction('#customization-panel [data-tip-anchor="add-drafts-header"]'),
+		...headerAction,
+		onePerVisit: true,
+		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id && ownOpen(),
+		doneOn: '[data-tip-anchor="add-drafts"], [data-trail="shop.newDraftsHeader"]'
 	},
 	{
 		id: 'generate-items',
@@ -203,12 +265,12 @@ export const catalog: TipSpec[] = [
 		// The ⋮ of a move missing some gear: its View and edit window offers Generate items. With a mouse the ⋮ shows only
 		// on hover, so the tip keeps it shown while pointing at it.
 		anchor: () => {
-			for (const action of document.querySelectorAll<HTMLElement>(
-				'#customization-panel [data-tip-anchor="generate-items"]'
-			)) {
-				const id = action.closest('[popover]')?.id;
-				const trigger = id ? document.querySelector<HTMLElement>(`[popovertarget="${id}"]`) : null;
-				if (trigger && fullyVisible(trigger, true)) return trigger;
+			for (const row of document.querySelectorAll<HTMLElement>('#customization-panel [data-row]')) {
+				const eligible = gearTipCandidates.get(row);
+				if (!eligible) continue;
+				const trigger = row.querySelector<HTMLElement>('[data-trail="rowActions.more"]');
+				if (trigger && fullyVisible(trigger, true) && !coveredByLayer(trigger) && eligible())
+					return trigger;
 			}
 			return null;
 		},

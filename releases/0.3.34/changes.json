@@ -1,0 +1,211 @@
+{
+	"total": 49,
+	"groups": [
+		{
+			"kind": "new",
+			"items": [
+				{
+					"sha": "8d349b413885fb27142dd6b74f1bf883bb33b6fc",
+					"text": "Import: Select moves across PixelLab character states"
+				},
+				{
+					"sha": "de5e32409a4454247bf7f42e6cdcf6c803a7b744",
+					"text": "Import: Add a character ZIP drop area with shared validation"
+				},
+				{
+					"sha": "ef9c1ef2cfa51556a749aa91434bac1afe05e76d",
+					"text": "Studio: Show progressive fitted item thumbnails"
+				},
+				{
+					"sha": "fe4ab8702724d9f0e003830cde2321db8e8aa8de",
+					"text": "Items: Generate standing designs before chosen moves"
+				},
+				{
+					"sha": "208f37b74edb5e940ee6136d43203cce6f61fd88",
+					"text": "Pwa: Apply safe startup updates without blocking"
+				},
+				{
+					"sha": "20d63cd5b223c00b1a1aa8ed17e9f4bd28b852f0",
+					"text": "Pwa: Add installable offline Studio with guarded updates"
+				},
+				{
+					"sha": "984ed8941b4d4af31795a48fd4c5ea2acef23004",
+					"text": "Studio: Add native full screen toggle"
+				},
+				{
+					"sha": "f2253cb9151d65835fe41d2692cc9cc8496fc3c4",
+					"text": "Studio: Add visible frame stepping and native clip validation"
+				},
+				{
+					"sha": "eee251839ed3775d2db0c7b324a684afb96d47f3",
+					"text": "Add controlled motion workflow qualification pilot"
+				},
+				{
+					"sha": "19672356b490b2aaf63fb6e76fc5a86936787806",
+					"text": "Retain raw held-item body difference diagnostics"
+				},
+				{
+					"sha": "6ce9bceef0a1e44283c000b0c5d46304889f2e06",
+					"text": "Qualify managed custom skeleton v3 motion"
+				},
+				{
+					"sha": "0ae5948416cd2310d775257c1edffcd3ab547689",
+					"text": "Add read-only custom skeleton inspection"
+				},
+				{
+					"sha": "ebc9eb4ba73b6a98d237ba710fa60e78dcfe1c65",
+					"text": "Add targeted motion authoring and qualification"
+				},
+				{
+					"sha": "11a6dd098ef48842e2af5c64e29128442626966f",
+					"text": "Persist motion calibration and add independent source controls"
+				},
+				{
+					"sha": "fd5c2271cbc08a7b8a7d9d1b3ce8fcf3e3a44f12",
+					"text": "Add offline motion lab and coherent skeleton retargeting"
+				}
+			]
+		},
+		{
+			"kind": "fixed",
+			"items": [
+				{
+					"sha": "a164169f9659afaccd6c89e5de83929936c82ce9",
+					"text": "Studio: Clear navigation on short phones"
+				},
+				{
+					"sha": "02e02411d6da020db9a1d33280c93d8e52c640da",
+					"text": "Studio: Keep the offline notice compact"
+				},
+				{
+					"sha": "e9df59aa5c85c079af7cd4587179bf3619d71c05",
+					"text": "Build: Remove production developer artifacts"
+				},
+				{
+					"sha": "50bc8567a2fe7ec61b24abda4ce88c243d4c9f65",
+					"text": "Pwa: Prepare updates inside PixelDoll"
+				},
+				{
+					"sha": "641edb1a98b8f177f214722ff0829a80f46c3510",
+					"text": "Pwa: Release stalled update dialogs"
+				},
+				{
+					"sha": "34c562cd78b3f4bce27bbf9baa76cb172492d444",
+					"text": "Pwa: Put verified update recovery in the modal"
+				},
+				{
+					"sha": "8890874df3f66f5a9e394d21ab2d22dc8adb3789",
+					"text": "Pwa: Recover updates when Studio cannot finish loading"
+				},
+				{
+					"sha": "ef362dd954e6211432f613632d810c2cda537731",
+					"text": "Pwa: Check for updates hourly while visible"
+				},
+				{
+					"sha": "51357b6c49a37fecb3dc1cbb00625cc519e4286e",
+					"text": "Pwa: Allow slower untouched startup updates"
+				},
+				{
+					"sha": "1dc5e576be79806c835211d5b92bbfd42e2182e5",
+					"text": "Pwa: Allow updates with saved halted generation"
+				},
+				{
+					"sha": "b3bf752e2ed9512b4cf88e0fd458fa58b80df9fb",
+					"text": "Activity: Disable Stop while requests are submitting"
+				},
+				{
+					"sha": "a255287ec22c6fcc49fb1e83ad98dfb596519a9b",
+					"text": "Setup: Measure independent body frames concurrently"
+				},
+				{
+					"sha": "cba128a7968efd3d482866f7956c9a7b2ac218b0",
+					"text": "Import: Retain previews and names while selections update"
+				},
+				{
+					"sha": "063b12dd62df433fca84a50977e97deff2de86d3",
+					"text": "Import: Separate standing views from optional state animations"
+				},
+				{
+					"sha": "a3e603c0575ed9195814a3553e68da79a55f8531",
+					"text": "Studio: Prevent accidental dialog dismissal after dragging"
+				},
+				{
+					"sha": "5d4540f0a032018d4a5a212c81847026e979b0f6",
+					"text": "Import: Simplify browsing and stabilize preview loading"
+				},
+				{
+					"sha": "b325dcbfe71b51765180ef1349c4947d6d8bcacc",
+					"text": "Import: Reject incomplete PixelLab animation layouts"
+				},
+				{
+					"sha": "1a96a5b05413fa828258d5c4063d77940291bfc6",
+					"text": "Studio: Make move names readable and contain preview menus"
+				},
+				{
+					"sha": "2769677e0bcd8af1fa62fb6905bb139deabc24f6",
+					"text": "Import: Preserve multi-state moves and source frame sizes"
+				},
+				{
+					"sha": "de2e994efb31d989cc7558b535c8dca8630b3727",
+					"text": "Pwa: Ignore superseded worker inspection results"
+				},
+				{
+					"sha": "0b10aca4454d579484d40ff503a5ae9baea7de2f",
+					"text": "Studio: Preserve worn artwork through item acceptance"
+				},
+				{
+					"sha": "a496794ba44a586ba1bc1f845b5b1abe614a5115",
+					"text": "Share: Include currently worn review items"
+				},
+				{
+					"sha": "31853ada566f2454f9e9105e88227ee6fec19507",
+					"text": "Studio: Keep item progress and completion reactive"
+				},
+				{
+					"sha": "f7d4c7e779b9429cc41c5923ac12fffa6e9d741b",
+					"text": "Creator: Stretch compact appearance controls"
+				},
+				{
+					"sha": "2e3b832555a8fdea4a72cee830215de415db1de3",
+					"text": "Pwa: Keep startup updates eligible across internal focus changes"
+				},
+				{
+					"sha": "10706fa8b84c31a51a9a2632ca9aaadedb129120",
+					"text": "Notices: Time out preview and update toasts"
+				},
+				{
+					"sha": "01b16912b5d947cb8d82bbbdb3f4b636243c2080",
+					"text": "Pwa: Capture native install offers before startup"
+				},
+				{
+					"sha": "7d7f0e4736ee2f418c94612e8471e3cdfd4ecd79",
+					"text": "Auth: Preserve newer credentials during agent startup"
+				},
+				{
+					"sha": "e47363768be8dfe8e98bf301117327a7b8235ef0",
+					"text": "Address validated animation review findings"
+				},
+				{
+					"sha": "d08ca3011ff263d0096d0d8aa44a5fd110f94755",
+					"text": "Animation: Align walk cadence and validate native attachments"
+				},
+				{
+					"sha": "a2c861e5645433b563fd6df310b4444775a1da5d",
+					"text": "Preserve paid transport uncertainty and isolate extraction caches"
+				},
+				{
+					"sha": "71188faf905bca039f0f886d0ccc5c6e557d6b25",
+					"text": "Items: Enforce submitted inpaint masks through extraction and repair"
+				},
+				{
+					"sha": "a2d429301f16a6714b2d7276cf02db79c648d266",
+					"text": "Items: Bound authored equipment extraction to reviewed stencils"
+				},
+				{
+					"sha": "fc246f1873d3876d2d47f0f9704218cc6035d1cc",
+					"text": "Stabilize retargeted motion and qualify preset candidates"
+				}
+			]
+		}
+	]
+}

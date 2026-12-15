@@ -20,6 +20,15 @@ Maintain endpoint restrictions and account concurrency in [`app/src/lib/pixellab
 
 `PLAN_PRICES` holds the published monthly prices and generation allowances the cost estimate divides to get USD per generation. The owner confirmed them on 2026-11-22 from the [PixelLab pricing page](https://www.pixellab.ai/); `/balance` reports neither. Free / Trial costs $0 (40 fast generations, then 5 slower ones a day, storing up to 20), so it has no rate; it, unknown and unnumbered accounts are estimated at Tier 1 rates. Accounts can report a different monthly total in `/balance`; the estimate still uses the published plan. USD credits are endpoint-specific and are added as PixelLab reported them.
 
+Approximate USD before spending (MCP dry runs, `request_budget` and paid approvals) comes from `approxUsd` and carries `usdBasis`, because the two bases are never mixed:
+
+- `credits`: the account has no subscription generations left and a positive USD credit balance (`paysWithCredits`). PixelLab then bills catalog USD per endpoint, so the figure uses `CREDIT_USD_PER_GENERATION`, $0.0205: the highest USD per generation among the dated catalog prices for routes PixelDoll calls (a 64 px V3 draw, $0.041 for 2 generations). It stays at or above the charge for cheaper routes such as Edit animation through 128 px ($0.08 per call, 10 generations). Prices: [cost model](research/2026-11-22-cost-calculator/cost-model.md#dollars-and-account-data).
+  Joint checks (`/estimate-skeleton`, 0.1 generation each on a plan) are the exception: on credits they cost far more than 0.1 × $0.0205. A live run's 146 completed check receipts on a credit-paid account were billed $0.005066 to $0.005443 each (mean $0.005196), so quotes carry their check count and price each check at `CREDIT_USD_PER_CHECK`, $0.0055, a ceiling above the highest charge. A credit-paid start settles against its budget at the same rates (`creditChargeGens`), so a check counts as at most 0.1 generation and other work as its USD over $0.0205.
+- `plan`: a known tier's subscription value per generation, as above.
+- `unknown`: an unrecognized or unnumbered plan, or no balance yet. No USD figure is shown rather than a guessed plan rate.
+
+Generation counts, budgets and quotes do not depend on the USD figure; the quote hash excludes it.
+
 | Tier | List price | Lowest discounted price | Generations per month | USD per generation |
 | ---- | ---------: | ----------------------: | --------------------: | -----------------: |
 | 1    |        $12 |                      $9 |                 2,000 | $0.0045 to $0.0060 |
@@ -35,6 +44,8 @@ maximum on Tier 1 and a 512 px per-side maximum on Tier 2 and above.
 ## Workflow preflight and notices
 
 `requestTier` combines endpoint rules, actual inpaint dimensions and the workflow's declared minimum. Activity tags never grant or restrict access. `workflowTier` takes the maximum across mandatory requests. Item planning uses its actual grid layout; move repair layouts and item-creation layouts are deliberately different. Preflight must use the same geometry as submission, including padding and protected reference cells.
+
+Standalone PixMiniMax requires Tier 1. Slight turn checks that tier before buying the base draw. A paid base draw can still supply free Three-quarter views if a turn stops. [PixelLab API catalog](https://www.pixellab.ai/pixellab-api#animate-with-text-pixminimax)
 
 Compute the requirement before the first generation request, not after charging an allowed first step. Preserve it in queue metadata and recheck every actual request before transport. Optional grid repairs do not increase an otherwise eligible workflow's minimum. Their own explicit action is priced and checked separately. Do not change packing or quality gates merely to fit a lower tier.
 

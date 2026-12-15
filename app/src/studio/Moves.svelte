@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import Sprite from './Sprite.svelte';
 	import { lookThumbnails } from './moveThumbnails.ts';
+	import { moveReviewThumbnail, stateReviewThumbnail } from './reviewThumbnails.svelte.ts';
+	import { pendingState } from './stateGeneration.ts';
 	import {
 		ui,
 		doc,
@@ -20,19 +23,18 @@
 	import { inFlight } from './itemJobs.ts';
 	import { ChevronRight, Plus } from './icons.ts';
 	import { displayMove } from './displayMove.ts';
-	import type { MoveSpec } from './create.ts';
+	import { readMoveCandidateImages, type MoveSpec } from './create.ts';
 	import type { RigAnimation } from '../lib/rig/rig.ts';
 	import { STATE_CAPTURE_MODE, setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
 	import { clipItemCoverage } from './itemGeneration.ts';
 	import { characterBodySize } from './experience/bounds.ts';
-	import { croppedBacking } from './experience/thumbnails.svelte.ts';
 	import ClipActions from './ClipActions.svelte';
 	import ListSearch from './ListSearch.svelte';
 	import { createSearchVisibility } from './searchVisibility.svelte.ts';
 	import { matchesSearch } from '../lib/search/match.ts';
-	import { displayDirectionInSentence } from './displayDirection.ts';
+	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
-	import { formatNumber, formatPercent, t } from 'svelte-whisper';
+	import { formatNumber, formatPercent, t } from 'whisper-i18n/svelte';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { displayMoveJob, moveLabel } from './model.ts';
 	import { openStateReview, stateProgress, stateStatusText } from './stateJobs.svelte.ts';
@@ -50,7 +52,8 @@
 	const redo = $derived(setupRedoMoves(store.exportRecord));
 	const needsRedo = (a: RigAnimation) =>
 		!!m?.rig.directions.some((d) => !d.mirrorOf && unposedView(redo, a, d.id));
-	const jobName = (spec: MoveSpec) => displayMoveJob(nice(spec.id), spec, m?.items);
+	const jobName = (spec: MoveSpec) =>
+		displayMoveJob(nice(spec.id), spec, m?.items, displayDirection);
 	const saved = (spec: MoveSpec) => playback.find((entry) => entry.clip.id === spec.id);
 	// The tab a job's row belongs in: its saved clip's, or Moves for a move still being made.
 	const inThisTab = (spec: MoveSpec) => (saved(spec)?.kind ?? 'move') === kind;
@@ -165,9 +168,26 @@
 	<button
 		class="move-row bu-action"
 		data-variant="tile"
+		data-trail="moves.reviewState"
 		onclick={() => openStateReview(attempt.token)}
 	>
-		{#if progress.status !== 'ready'}<span
+		{#if progress.status === 'ready'}
+			{@const projectId = doc.id}
+			<span class="move-thumb" aria-hidden="true"
+				><Sprite
+					img={stateReviewThumbnail(
+						attempt.token,
+						`${progress.done}/${progress.total}`,
+						m?.rig.directions ?? [],
+						ui.dir,
+						async () => (await pendingState(projectId, attempt.token))?.views ?? []
+					)}
+					k={1}
+					fitToBox
+					label={t('moves.preview', { move: moveLabel(attempt.id) })}
+				/></span
+			>
+		{:else}<span
 				class="bu-ring ring"
 				class:spin={progress.status === 'generating'}
 				aria-hidden="true"
@@ -184,13 +204,13 @@
 	<ListSearch
 		bind:value={query}
 		label={t(kind === 'state' ? 'search.states' : 'search.moves')}
-		placeholder={t('experience.placeholderSearch')}
+		total={rowTotal}
 		clearLabel={t('search.clear')}
 		summary={t('search.results', { count: rowMatches, total: rowTotal })}
 		shown={visibility.visible}
 	/>
 	<div class="equipment-scroll panel-list" bind:this={list}>
-		<div class="colors">
+		<div class="clip-panel">
 			{#if m && view.project && thumbnails}
 				<div class="move-list" data-rows>
 					{#if query && rowMatches === 0}
@@ -205,8 +225,23 @@
 						<button
 							class="move-row bu-action"
 							data-variant="tile"
+							data-trail="moves.reviewMove"
 							onclick={() => openMoveReview(candidate.spec.id)}
 						>
+							<span class="move-thumb" aria-hidden="true"
+								><Sprite
+									img={moveReviewThumbnail(
+										candidate,
+										m.rig.directions,
+										ui.dir,
+										ui.frame,
+										readMoveCandidateImages
+									)}
+									k={1}
+									fitToBox
+									label={t('moves.preview', { move: nice(candidate.spec.id) })}
+								/></span
+							>
 							<span class="move-text"
 								><b>{nice(candidate.spec.id)}</b><span class="muted small"
 									>{t('moveSheet.checkpoint.review')}</span
@@ -233,6 +268,7 @@
 								class="move-row bu-action"
 								data-variant="tile"
 								aria-pressed={ui.anim === a.id}
+								data-trail="moves.pick"
 								onclick={() => {
 									ui.anim = a.id;
 									ui.frame = 0;
@@ -241,8 +277,8 @@
 								<span class="move-thumb"
 									><Sprite
 										img={image}
-										k={image ? croppedBacking(56, image, ui.dpr) : 1}
-										fitToBox={!!image && (image.w > 56 || image.h > 56)}
+										k={1}
+										fitToBox
 										label={t('moves.preview', { move: nice(a.id) })}
 									/></span
 								>
@@ -300,6 +336,7 @@
 						<button
 							class="move-row bu-action"
 							data-variant="tile"
+							data-trail="moves.openRunning"
 							onclick={() => (ui.sheet = 'move')}
 							><span class="move-thumb"
 								><span
@@ -310,7 +347,9 @@
 							><span class="move-text"
 								><b>{jobName(moving.spec)}</b><span class="muted small"
 									>{moving.repairReview
-										? moving.spec?.redrawItem
+										? moving.spec.redrawItem ||
+											moving.spec.fitItem ||
+											moving.spec.itemMethod === 'sheet'
 											? t('moveSheet.review.redrawTitle')
 											: t('moveSheet.review.repairTitle')
 										: moving.error
@@ -329,6 +368,7 @@
 						<button
 							class="move-row bu-action"
 							data-variant="tile"
+							data-trail="moves.openQueued"
 							onclick={() => (ui.sheet = 'move')}
 							><span class="move-thumb"><span class="bu-ring ring" aria-hidden="true"></span></span
 							><span class="move-text"
@@ -352,7 +392,7 @@
 							>
 							<span class="move-text"
 								><b>{jobName(elsewhereRunning)}</b><span class="muted small"
-									>{t('moves.inAnotherTab')}</span
+									>{ownerGuidance(t('moves.inAnotherTab'), true)}</span
 								></span
 							>
 						</div>
@@ -362,22 +402,24 @@
 							<span class="move-thumb"><span class="bu-ring ring" aria-hidden="true"></span></span>
 							<span class="move-text"
 								><b>{jobName(q.spec)}</b><span class="muted small"
-									>{t('moves.queuedInAnotherTab')}</span
+									>{ownerGuidance(t('moves.queuedInAnotherTab'), true)}</span
 								></span
 							>
 						</div>
 					{/each}
 				</div>
 				{#if kind === 'move' && !isDemo()}<button
-						class="bu-action add-row cta"
+						class="bu-action add-row"
 						data-variant="outline"
 						data-tip-anchor="add-move"
+						data-trail="moves.add"
 						onclick={() => (ui.sheet = 'move')}
 						><Plus size={16} />{openerLabel(t('moves.add'))}<SurfaceChevron /></button
 					>{:else if kind === 'state' && onaddstate}<button
-						class="bu-action add-row cta"
+						class="bu-action add-row"
 						data-variant="outline"
 						data-tip-anchor="add-state"
+						data-trail="moves.addState"
 						onclick={onaddstate}
 						><Plus size={16} />{openerLabel(t('moves.addState'))}<SurfaceChevron /></button
 					>{/if}
@@ -456,9 +498,12 @@
 		white-space: nowrap;
 	}
 
-	/* The list gap already separates the CTA from the rows above it. */
-	.cta {
-		margin-top: 0;
+	.clip-panel {
+		display: flex;
+		flex-direction: column;
+	}
+	.disclosure {
+		margin-top: 14px;
 	}
 
 	/* Another tab's rows are informative: no hover, click or pointer, so they cannot start or queue anything here. */

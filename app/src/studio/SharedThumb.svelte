@@ -6,7 +6,7 @@
 	import { thumbCell, thumbCells } from './model.ts';
 	import Thumb from './Thumb.svelte';
 	import GroupIcon from './GroupIcon.svelte';
-	let { entry }: { entry: SharedItem } = $props();
+	let { entry, box }: { entry: SharedItem; box?: number } = $props();
 	let project = $state.raw<Project | null>(null);
 	// A refreshed list brings new entry objects for unchanged items: reload only when the source was saved again or its colors
 	// changed (the bundled demo keeps its colors apart from a save time).
@@ -34,7 +34,7 @@
 	});
 </script>
 
-{#if project}<Thumb {project} item={entry.item} />{:else}<GroupIcon
+{#if project}<Thumb {project} item={entry.item} {box} />{:else}<GroupIcon
 		group={entry.item.slot}
 		surface="thumbnail"
 	/>{/if}

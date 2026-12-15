@@ -1,0 +1,640 @@
+{
+	"total": 155,
+	"groups": [
+		{
+			"kind": "new",
+			"items": [
+				{
+					"sha": "aaa411cb1b3053100e7aefdf4d655b1e844a1592",
+					"text": "Recover equipment consistency before manual review"
+				},
+				{
+					"sha": "f5646b220946a89fbb85fab6b2fa2864a41f4ece",
+					"text": "Persist global export settings and fix recovery loading"
+				},
+				{
+					"sha": "3d27588f570517a477c46668699761366d562f5f",
+					"text": "Add explicit per-animation export settings"
+				},
+				{
+					"sha": "45e27db91e15fe9cd5f2bb467b2dbcf6558d76a8",
+					"text": "Activity: Record each background job's final status and error"
+				},
+				{
+					"sha": "106e61cf75918ef0d4c032de62deaae60b62ea68",
+					"text": "Studio: Hand the jobs to the tab where a click waits when the other tab is idle"
+				},
+				{
+					"sha": "9ff33b0362233607c26a3ab47fca508314873d0d",
+					"text": "Add scaled share exports and persistent PNG copy"
+				},
+				{
+					"sha": "3e9aaa0b58000c4f960535dae0cdf3c26b415b75",
+					"text": "Activate and dismiss toast notifications"
+				},
+				{
+					"sha": "8add977fc05415f96f9112473d17b35eb1afc202",
+					"text": "Show themed notifications at top center"
+				},
+				{
+					"sha": "32a639fa6557d273e2581cd83e64f9a4b07a0207",
+					"text": "Show preview notice with app version"
+				},
+				{
+					"sha": "b469d5713235d9e347f0221819af1e0672b15645",
+					"text": "Point remaining anchored studio overlays"
+				},
+				{
+					"sha": "36f606405eba729aac3ca442ee96fd7acd7cc7ad",
+					"text": "Add adaptive pointed studio popovers"
+				},
+				{
+					"sha": "a88c37a2c6f8b20efae2aa9c909efb96d7746dc1",
+					"text": "Studio: Simplify share controls and pack all facings"
+				},
+				{
+					"sha": "3c82cd9cd5d5f521766bf496efd687938096f404",
+					"text": "Studio: Add quick character preview sharing"
+				},
+				{
+					"sha": "46ce2d287689ad7d645f8d63c67e49b8c6dc9df5",
+					"text": "Items: Stream item previews, wear drafts while they load, save clean items"
+				},
+				{
+					"sha": "5c39c17f62b83787aa16e76f7846dd91e1c3c8ee",
+					"text": "Studio: Create characters with a Default move and queue idle + walk"
+				},
+				{
+					"sha": "51efc7f5ae4f97c86f91cedbb44b07391af25059",
+					"text": "Studio: Draw new base bodies fully bare"
+				},
+				{
+					"sha": "027cbab801b4c8f173613772631de0be8c69ce7d",
+					"text": "Studio: Tap a worn item tile to take it off"
+				},
+				{
+					"sha": "6abc211282007a4f088dc1d6422133ef80c9f976",
+					"text": "Rig: Flag front and back body clips that turn side-on"
+				},
+				{
+					"sha": "78747df4260405feb2feef6b923167ce04e4c47d",
+					"text": "Items: Let items hide the body pixels they cover"
+				},
+				{
+					"sha": "d3f57cbd05954d1861fba8a3b9bc15d142107df6",
+					"text": "Items: Add an azure key for green and purple items"
+				},
+				{
+					"sha": "b279c980c1fa1acf439e1e7f4c4525ae035ae775",
+					"text": "Studio: Show the repository beside Source code"
+				},
+				{
+					"sha": "9ed0702932bcbd2fa980dea35e2fd912901608c8",
+					"text": "Studio: Group the More menu and name the version plainly"
+				},
+				{
+					"sha": "e4b89387112909bbf1474ea641993163feeceb60",
+					"text": "App: Version every shipped change automatically"
+				},
+				{
+					"sha": "617ccdaf0e9d00038f9981ee1de1894af52db975",
+					"text": "Items: Add a blue chroma key and keep held pommels"
+				},
+				{
+					"sha": "e7fc1cc4b691eeeb1d3477f8d5682974934b0931",
+					"text": "Studio: Integrate immersive Bronze game experience"
+				},
+				{
+					"sha": "b78d238fca32fe19aaf8b55f4106ce0979db7965",
+					"text": "Export: Use local monochrome brand icons"
+				},
+				{
+					"sha": "f1f2a0d292c7d83e53398b827dd9047f4eb9eed1",
+					"text": "Export: Add native GDevelop project and grouped picker"
+				},
+				{
+					"sha": "b0399390e917cd251556d0c094022d407c161782",
+					"text": "Design: Integrate published Bronze UI theme into prototype"
+				},
+				{
+					"sha": "28eea444444e5366ac584a3ac79f84943a376423",
+					"text": "Studio: Add shared editor help and reorder actions"
+				},
+				{
+					"sha": "105360e1149c95a981f3bf5ceaf1eea8a0c3849c",
+					"text": "Pixellab: Centralize plan limits and guard paid-tier workflows"
+				},
+				{
+					"sha": "28aac2424be129b29dfa09685e50f9dbcadaae0b",
+					"text": "Studio: Compact character editor toolbar"
+				},
+				{
+					"sha": "113de9f435db2bce5fed7942e91adbb4b948fbb8",
+					"text": "Studio: Implement linked V3 character creator"
+				},
+				{
+					"sha": "7a6fd92ea541fc9f49f73c18d1a8bb711335e558",
+					"text": "Pixellab: Adapt concurrency to account plans and shared capacity"
+				},
+				{
+					"sha": "5701597773f5f915cc25f8710ba12aa5b665bacc",
+					"text": "Studio: Add reviewed PixelLab API call peeks"
+				},
+				{
+					"sha": "1a65676f63d86fda110e4f8b81cfa0f62eebb5ca",
+					"text": "Wardrobe: Add compact category counts on desktop and mobile"
+				},
+				{
+					"sha": "9cd357bfe6f36b725da41587cdb4bd2ff716aaef",
+					"text": "Reuse verified equipment poses without paid fitting"
+				},
+				{
+					"sha": "a19223929551d6debd4988e0e9dc55479dd5976d",
+					"text": "Studio: Add shared equipment library and fit reviews"
+				},
+				{
+					"sha": "3c45abfc1be35a8d51f01309bb4f0584126fbaf9",
+					"text": "Add durable reviewed equipment fitting and missing-frame reuse"
+				},
+				{
+					"sha": "3155208461743b81e1edc3ec65201508762d37fa",
+					"text": "Equipment: Add portable designs and verified fitting adapters"
+				},
+				{
+					"sha": "b0f1be7506ff6549ee921d8927b791d363b09242",
+					"text": "Add item-owned palettes and saved equipment colorways"
+				},
+				{
+					"sha": "de808a4016b815777f51368643104cbac3bb1861",
+					"text": "Preserve independent directions and harden PixelDoll workflows"
+				}
+			]
+		},
+		{
+			"kind": "improved",
+			"items": [
+				{
+					"sha": "228f38021fc3e4aa78d0dbb4eef41534e7f59ec2",
+					"text": "Studio: Load sheets and paid pipelines on demand"
+				},
+				{
+					"sha": "362423223e387d2d7ad137e8a5b23c6e34ca7a9b",
+					"text": "Dress: Reuse recolored cells when the colors did not change"
+				},
+				{
+					"sha": "81389311a1b80e79b85762554e123e9b8b1ee40b",
+					"text": "Experience: Lazy-load the top-down and side-scroller renderer"
+				},
+				{
+					"sha": "2e220b5d3a77599c9d501615d547276a0115dd0e",
+					"text": "Items: Pose idle and walk in one call"
+				}
+			]
+		},
+		{
+			"kind": "fixed",
+			"items": [
+				{
+					"sha": "a0ff62fa8f449b5f0b89ed27b9994f848a402d67",
+					"text": "Studio: Bind equipment retries to reviewed scope and cost"
+				},
+				{
+					"sha": "096768a4120b51f236b65dbb050c918a89e6986e",
+					"text": "Require player consent for quality retries"
+				},
+				{
+					"sha": "087372dee90b49b84ffc9bedb15336d6f86c1ecb",
+					"text": "Avoid false smudge retries for tiny facial features"
+				},
+				{
+					"sha": "557580ab1a56000b8bdc9b4b80a334ff7b37dfd3",
+					"text": "Preserve Unity export timing and replay completed clips"
+				},
+				{
+					"sha": "f827723528fa1ffebd29f76d23ecd7737e6a3e72",
+					"text": "Preserve Phaser export animation timing"
+				},
+				{
+					"sha": "ef0df013f0160d83187f5d33736d694e2b9bf1b3",
+					"text": "Save imports in the current format and skip unused tucked-hair copies"
+				},
+				{
+					"sha": "a0c537849b06fc7db789e36701c03c85f400f638",
+					"text": "Preserve garment coverage and review imported poses"
+				},
+				{
+					"sha": "b82ac181f9c017f2ab0a5464abb7d9fa9fe638a6",
+					"text": "Release generation leadership before tab teardown"
+				},
+				{
+					"sha": "0705921bbc5b0a61cf4e1aa7cec355342e408d22",
+					"text": "Renew recovery consent for exact cached measurements"
+				},
+				{
+					"sha": "fb82ef00ff5006a2b70e595dad11fa4f74c376ad",
+					"text": "Bound export validation and verify engine archives"
+				},
+				{
+					"sha": "ce12219c6f1027a6159626cf5b7169b22d131a91",
+					"text": "Reject sparse export preferences and animation catalogs"
+				},
+				{
+					"sha": "67f0e2c951dc5b9f533559053a48472eec78c6b5",
+					"text": "Recover export settings and completed move repairs"
+				},
+				{
+					"sha": "16e1f0d10b9b702ed87f9158d9eeb568921a5c24",
+					"text": "Preserve export choices across concurrent updates"
+				},
+				{
+					"sha": "85b171c60b0b4d79e417162ed58b9c1f1bfc6bb7",
+					"text": "Studio: Keep refused clicks and item starts safe across a tab handoff"
+				},
+				{
+					"sha": "df94d54946167872babf7a2f065cbaeafe72987e",
+					"text": "Studio: Resume before a waiting click and hand over only from a truly idle tab"
+				},
+				{
+					"sha": "7014a3c73d9a58df0db1bcb2705faf115469f21b",
+					"text": "Loop shared animations continuously"
+				},
+				{
+					"sha": "345b08ac615b4583069648dfe47fca5eeb0cc01d",
+					"text": "Studio: Run actions blocked by another tab once this tab takes over"
+				},
+				{
+					"sha": "b402aca85921266bab12b64731b12be8af15a12f",
+					"text": "Studio: Queue moves from Add a move and time out failure messages"
+				},
+				{
+					"sha": "14ba71af2fb21adeddd50b4dc214e96847b77998",
+					"text": "Studio: Say when an unattended move or worn draft fails"
+				},
+				{
+					"sha": "0678a2407f030c889151db123359c4ee97bf85df",
+					"text": "Preserve important toast feedback"
+				},
+				{
+					"sha": "6bc2e9ad4f449ad5ccd0f6ed823f675e426c8c2c",
+					"text": "Fit toast width to its content"
+				},
+				{
+					"sha": "e4bd79cf3f68058ab3201eb65b6432d68750abcb",
+					"text": "Clarify preview backup guidance"
+				},
+				{
+					"sha": "f68aeeeb46ece6bfeb58a69c68dc9742f9bfa526",
+					"text": "Studio: Give Add idle + walk its own row in the phone creator footer"
+				},
+				{
+					"sha": "1ad046809fde48d1a6b2946158b5a4ad775c60ec",
+					"text": "Studio: Keep Add idle + walk visible on phones; never offer to replace Default"
+				},
+				{
+					"sha": "a821731a05b51c98f6fd19af45b007dcab766c5c",
+					"text": "Studio: Postpone the Default upgrade under unfinished equipment fits"
+				},
+				{
+					"sha": "ae93f27d06c5ba47f882a42640db0248a5cf9691",
+					"text": "Studio: Make Default the one standing move for every character"
+				},
+				{
+					"sha": "017c583dd7846009a8f63657c17a50027c478755",
+					"text": "Studio: Gate Make for moves on the plan and skip queued moves"
+				},
+				{
+					"sha": "98203be002cbdff1f0c04beafc7898a1db9819cd",
+					"text": "Studio: Seed Add idle + walk with the creation seed"
+				},
+				{
+					"sha": "784a30f1088115d86ba1314ad134becb9729e2c3",
+					"text": "Items: Rebase an item saved after its body gained a move"
+				},
+				{
+					"sha": "c9d1fb987b3f33bdf95bf8058e1671a5bb7b37b4",
+					"text": "Studio: List only the failed character's queued moves in its sheet"
+				},
+				{
+					"sha": "e711d7b2a15c34714fdee00a5c03f8802f3e4bf5",
+					"text": "Studio: Keep the move queue and character switches intact"
+				},
+				{
+					"sha": "5dbca48563e173661094bf29468900b1303ea271",
+					"text": "Studio: Consume Bronze UI disabled states"
+				},
+				{
+					"sha": "ddcf2fdafd52a8abe34955e8c15523d36d5a3429",
+					"text": "Studio: Suppress hover on disabled controls"
+				},
+				{
+					"sha": "7724d1d57117363e7c0bda4df1a8302f27388547",
+					"text": "Studio: Fit share preview in short viewports"
+				},
+				{
+					"sha": "f0a4de7eb9c4b74e691db8157989f2cdd773a22d",
+					"text": "Studio: Remove shortcut focus cue"
+				},
+				{
+					"sha": "50c3a4b3e36691684472b1d1a61afe60d70738ea",
+					"text": "Keep popover keyboard focus visible"
+				},
+				{
+					"sha": "f3d57685bc76654c94e26e824e290331f248451a",
+					"text": "Replace viewport focus ring with shortcut cue"
+				},
+				{
+					"sha": "d475f633836b1de67661a4219848b356ec3e69b5",
+					"text": "Studio: Fit Share notices in short viewports"
+				},
+				{
+					"sha": "393ccc8668454ba8feadc7ebf728bd18a0f36cdf",
+					"text": "Studio: Keep Share choices and stable popover layout"
+				},
+				{
+					"sha": "88d5d128cc49d2c6f1e217d139ed9265c7001542",
+					"text": "Studio: Disable GIF option for still selections"
+				},
+				{
+					"sha": "4cc2e722c6d125a828e23edf13f87e3a2565b2fd",
+					"text": "Studio: Enlarge multiview share previews"
+				},
+				{
+					"sha": "83e35eee6f88f1018553c553c2cf7cb3acd3b7ff",
+					"text": "Studio: Share available views from aggregate selections"
+				},
+				{
+					"sha": "8a807fb0b17b124ddc5814b7b6875569f70676f1",
+					"text": "Studio: Ask before posing items onto new moves; tidy review findings"
+				},
+				{
+					"sha": "0a74e96f9f5cdd274f23c08a52ff6067aed7b2f6",
+					"text": "Studio: Pose items saved during Add idle + walk for the new moves"
+				},
+				{
+					"sha": "ca47230948a65c41353528797888a394b25281c6",
+					"text": "Studio: No wasted early poses, single-owner move queue, safe draft overlays"
+				},
+				{
+					"sha": "ed9d5c68db4f31fc2098651946cd6882129dda54",
+					"text": "Studio: Keep saved outfits and drafts, and surface storage failures"
+				},
+				{
+					"sha": "49af6b17d00d6a0d9675ba18d1ee706cd3a9831c",
+					"text": "Queue: Give up on downloads that keep failing and surface failed deletes"
+				},
+				{
+					"sha": "4447a22a0442f10b1fa1bc02193c152ff5a01cdb",
+					"text": "Studio: Claim item draft ids and copy source before awaits"
+				},
+				{
+					"sha": "bd034b4504d109f94ee1289960fa63ac010177f7",
+					"text": "Studio: Harden on-demand loading after review"
+				},
+				{
+					"sha": "48594ce1f4d2c89c5a398a841809aeb256f55911",
+					"text": "Experience: Focus the first usable row when a menu opens"
+				},
+				{
+					"sha": "289ebef04565636771992df4fe3f16308cbba37b",
+					"text": "Experience: Show floor warnings only in the live views"
+				},
+				{
+					"sha": "fac4c01f274bfb24b60afde781e084aaeaf23f95",
+					"text": "Rig: Describe side-on and reversed frames separately in the facing note"
+				},
+				{
+					"sha": "a29b8126be955a9b7a5cccb0e8bbe35d4000864a",
+					"text": "Items: Only back views may hide a small accessory"
+				},
+				{
+					"sha": "303e71709310952d200c5a1a3100993b3e529ec8",
+					"text": "Studio: Price the move preview's body render by its frame count"
+				},
+				{
+					"sha": "32c2fa4f853e7cbddcd9bceb06a33f14c5c96c79",
+					"text": "Rig: Skip the facing note on authored poses and name a reversed body"
+				},
+				{
+					"sha": "824032a58974835f6720064cf4d6f354df73754c",
+					"text": "Items: Treat an empty view as hidden only when it really can be"
+				},
+				{
+					"sha": "d10fd4409b3118236d3929dbb91a547259704654",
+					"text": "Items: Leave detached body effects out of the G2 body check"
+				},
+				{
+					"sha": "b54b7d32fea37a6373fe6992c0e7e3707e3583fc",
+					"text": "Items: Keep small accessories and review the views that hide them"
+				},
+				{
+					"sha": "116bbb51ff7a4232b1cec5cd33a804bbd9e97bed",
+					"text": "Items: Use one measured pose price in every estimate"
+				},
+				{
+					"sha": "17b8a42a06737beaca7a0ae91e581e39799b8a10",
+					"text": "Studio: Describe the prompt's own base clothes in body animations"
+				},
+				{
+					"sha": "28e33230a2aa436314d281a4680e9c492f7702c7",
+					"text": "Compose: Tuck symmetrically and keep copied hidden-ear pixels"
+				},
+				{
+					"sha": "fe1de1378694c43abe3f86c38ca815bb93264979",
+					"text": "Items: Check posed clips against the dressed design"
+				},
+				{
+					"sha": "2a03633ef050ad21121ed0afafed87da695c894e",
+					"text": "Items: Switch keys on keyframe collisions, not on G2"
+				},
+				{
+					"sha": "008f536c5d8de90a9bd8161f08359ca6cd37b938",
+					"text": "Items: Keep steel gray when despilling the azure key"
+				},
+				{
+					"sha": "48113fad191db47e40a9dd67aa803fcd94f7bac3",
+					"text": "App: Keep the version in step with deploys and the build source"
+				},
+				{
+					"sha": "a693a7512ef35d84cdb99ec7286bdc86e67ee8d9",
+					"text": "Studio: Close the unload snapshot's load-window race and half-applies"
+				},
+				{
+					"sha": "f285106b9186845dd224428bf9d54a88577e120a",
+					"text": "Studio: Snapshot the full dress state on unload and replace, not merge"
+				},
+				{
+					"sha": "7daea9424c4ce025f2ca5ff003a5d00ecfe729f5",
+					"text": "Studio: Drop a deleted character's unsaved-outfit snapshot"
+				},
+				{
+					"sha": "74cb968ae8b8ce586fd0c04821999a0a169fbc96",
+					"text": "Studio: Keep unsaved outfits through a reload or close"
+				},
+				{
+					"sha": "5a208c13380c7ac9ea82ca32eb5ad7400c5f5cfe",
+					"text": "Studio: Flush pending autosave when the tab is hidden or closed"
+				},
+				{
+					"sha": "e22a6af8fde13657bdc1465891a86e80629cd136",
+					"text": "Items: Keep joined head-item overflow the dressed keyframe has"
+				},
+				{
+					"sha": "555326f375449137d17d47e182b42d40b4d494e2",
+					"text": "Resolve merge review findings"
+				},
+				{
+					"sha": "c3788a584d78fa2bebea5f16279eb47d4f9b3c9f",
+					"text": "Dress: Never block opening a project on a missing material label"
+				},
+				{
+					"sha": "a5a5908b97a0e1337b3fb32877f71c96c68ff828",
+					"text": "Stop \"colored\" hints blocking the magenta key and naming materials"
+				},
+				{
+					"sha": "d0b0b075e73a9e69efde31f680ca3e0d17bf3dd2",
+					"text": "Studio: Correct interface copy and labels"
+				},
+				{
+					"sha": "86793329b8b910b7483b25872f76359217d3eb10",
+					"text": "Studio: Resolve multi-reviewer findings in the experience UI"
+				},
+				{
+					"sha": "79f2850c54c99274b59f96188a3baa3b15aab6db",
+					"text": "Studio: Complete prototype parity review and repair remaining regressions"
+				},
+				{
+					"sha": "8f2919340ac9adf4768b3738d776da17377c0b3c",
+					"text": "Studio: Restore prototype parity and hand off visual review"
+				},
+				{
+					"sha": "b388d6efb626531f6317246fa3a22b4d75713756",
+					"text": "Auth: Harden shared token lifecycle without extra prompts"
+				},
+				{
+					"sha": "6a200f1af8410357a49050c4fc24df2a4ee53e07",
+					"text": "Studio: Wrap creator actions around intrinsic tab widths"
+				},
+				{
+					"sha": "1a6ade419b8e25ec42296c4e027319841a2b0c75",
+					"text": "Studio: Preserve creator tab labels in narrow layouts"
+				},
+				{
+					"sha": "e8c514420fbd4dc1bcea86dab54dbbfd2b3e0b75",
+					"text": "Resolve independently reproduced merge regressions"
+				},
+				{
+					"sha": "a377fbe520869d69ace33607faa5c72dc9b37d96",
+					"text": "Export: Simplify picker category labels"
+				},
+				{
+					"sha": "9d0e427e5ee86e02911cca6b1e6dea9744faf513",
+					"text": "Export: Enforce native contracts and preserve Godot depth order"
+				},
+				{
+					"sha": "969bdf18055c7d316521a4e15293f5dc2603ab5a",
+					"text": "Studio: Surface move observations and review equipment framing"
+				},
+				{
+					"sha": "3108b6fae92fc7595e189d038b598a1d281ea4f2",
+					"text": "Rig: Preserve body details and separate observations from redraw failures"
+				},
+				{
+					"sha": "1c47227238d12102d09ef08d2dd504883720ade9",
+					"text": "Rig: Preserve sparse clips and retained-pivot alignment diagnostics"
+				},
+				{
+					"sha": "80c679219dbb80315477be6ac84026ba7d9af072",
+					"text": "Rig: Distinguish direction baselines from foot drift"
+				},
+				{
+					"sha": "99aa9e9ff2f182ead6af1d91965d70d54f922346",
+					"text": "Studio: Preserve uncertain paid creator submissions on resume"
+				},
+				{
+					"sha": "9c122b2aa3717ad6a72c01c74a585a041a8b99e8",
+					"text": "Studio: Validate V3 body sizes in four-pixel steps"
+				},
+				{
+					"sha": "2cb5347e1ae8483a3c8915648b29e2128a86faf4",
+					"text": "Studio: Refine creator layout and expose all quality notes"
+				},
+				{
+					"sha": "b4d5092c11f4d9eca7f2bd4b81622fe7986f9710",
+					"text": "Rig: Leave incomplete pose observations unscored"
+				},
+				{
+					"sha": "ea7481ff7a424dfe5bfa5d543bcf440d5d5e2fb2",
+					"text": "Studio: Keep appearance hints intact through V3 enhancement"
+				},
+				{
+					"sha": "5eaf308f0df6f1cee667e0bc270d66ac4471a4be",
+					"text": "Studio: Preserve character identity and require complete rig measurements"
+				},
+				{
+					"sha": "61185763ee44ebd2a8e94073458ec6c140244363",
+					"text": "Pixellab: Verify workflow eligibility before spending"
+				},
+				{
+					"sha": "2cb302e8d515edb23b061f0348eea248c928dfc5",
+					"text": "Studio: Stabilize character actions and compact preview labels"
+				},
+				{
+					"sha": "97d10d9d48e31ebf835a0c057f3b7a668d164517",
+					"text": "Studio: Resolve character creator review findings"
+				},
+				{
+					"sha": "5181bf1a6c52ddd9ce4dd39b004881eda051854e",
+					"text": "Studio: Normalize new body moves before equipment fits"
+				},
+				{
+					"sha": "3871b7163be07eaa79bf1be40304db7dc86ed326",
+					"text": "Studio: Preserve spacing before dollar charges"
+				},
+				{
+					"sha": "818e38552fc7e9d252340c09c2d7646d900461b7",
+					"text": "Studio: Show dollar charges for equipment fits"
+				},
+				{
+					"sha": "62848f898e8196af37b6f41e7ee9e5613a4404ba",
+					"text": "Retain dollar charges in equipment fit usage"
+				},
+				{
+					"sha": "2d8f3d04cc8e1ee93c2a381cc86b944010c95acd",
+					"text": "Preserve outfit colors in standing fit review"
+				},
+				{
+					"sha": "5906c634a56337abbaf770251e9c95c528f1604c",
+					"text": "Studio: Clarify unmeasured equipment checks and fit costs"
+				},
+				{
+					"sha": "233a5c6a62f20135fc06bd831316498fbb7cd140",
+					"text": "Remove deleted equipment references from stale outfit saves"
+				},
+				{
+					"sha": "f700e9367c3794bddda85abfdc4206ed4de243d3",
+					"text": "Equipment: Generate and audit only missing fitted cells"
+				},
+				{
+					"sha": "4ab6353c21ddbafd3ad9811571927a77108cc20b",
+					"text": "Repair scoped item colours and price packed grids accurately"
+				},
+				{
+					"sha": "f96929591d8d88424b9c87e40cf6954b2e90997e",
+					"text": "Repair small body palette drift on cached frames"
+				},
+				{
+					"sha": "a4249d1ee35d2422bf85323866a6c144de7ff43e",
+					"text": "Add scoped artwork repair and safe joint recovery"
+				},
+				{
+					"sha": "f6a60617ed0584189d64adf223fa35eaad636e86",
+					"text": "Retain better item poses and surface export review flags"
+				},
+				{
+					"sha": "0282d2bbd86447ca135d24285afeadc28658cb54",
+					"text": "Preserve grip uncertainty and enforce queue limits"
+				}
+			]
+		}
+	]
+}

@@ -171,7 +171,11 @@ test('standing idle is free of an idle-job prerequisite and exports exact standi
 		});
 		expect(row).not.toHaveProperty('sourceIndex');
 	}
-	const engine = await exportFiles(project, { engines: ['generic', 'phaser'], baked: false });
+	const engine = await exportFiles(project, {
+		engines: ['generic', 'phaser'],
+		baked: false,
+		includeEditable: true
+	});
 	expect(engine.errors).toEqual([]);
 	const restored = (await readCharacterZip(await zip(engine.entries))).project;
 	expect(restored.manifest.rig.animations.find((a) => a.id === 'idle')).toMatchObject({
@@ -494,7 +498,11 @@ test('curated engine sheets exclude rejected raw samples but retain the shared h
 	const { source, clips, layout } = await fixture();
 	layout.sourceFrames.slash = [7, 1, 1, 3, 4, 5, 6, 7];
 	const { project } = await buildStarterProject(source, clips, layout),
-		exported = await exportFiles(project, { engines: ['generic', 'phaser'], baked: true });
+		exported = await exportFiles(project, {
+			engines: ['generic', 'phaser'],
+			baked: true,
+			includeEditable: true
+		});
 	expect(exported.errors).toEqual([]);
 	expect(exported.entries.some((e) => e.name.startsWith('raw/'))).toBe(false);
 	const files = new Map(exported.entries.map((e) => [e.name, e.data])),
@@ -580,7 +588,11 @@ test('unequal native view canvases keep exact raw pixels and use only their expl
 			]);
 		}
 	}
-	const engine = await exportFiles(project, { engines: ['generic'], baked: false });
+	const engine = await exportFiles(project, {
+		engines: ['generic'],
+		baked: false,
+		includeEditable: true
+	});
 	expect(engine.errors).toEqual([]);
 	const restored = (await readCharacterZip(await zip(engine.entries))).project;
 	for (const clip of evidence.clips)

@@ -1,6 +1,6 @@
-import { bytesToBase64 } from './png.ts';
+import { base64ToBytes, bytesToBase64, decodePng, type Img } from './png.ts';
 import { referenceKeyCollisions, type Key } from './chroma.ts';
-import { opaqueBox } from '../rig/normalize.ts';
+import { normalize, opaqueBox } from '../rig/normalize.ts';
 import { LocalizedError } from '../message.ts';
 
 export const REFERENCE_MAX_MB = 8;
@@ -19,6 +19,27 @@ export interface PickedReference extends ImageReference {
 	previewBox: string;
 	resizedFrom?: ReferenceSize;
 	keyCollisions?: Record<Key, number>;
+}
+
+export async function itemReferenceFrame(
+	reference: ImageReference | undefined,
+	cell: { w: number; h: number }
+): Promise<Img> {
+	if (!reference)
+		throw new LocalizedError('The item reference is missing.', 'itemRoute.errors.referenceMissing');
+	const image = await decodePng(base64ToBytes(reference.base64));
+	const prepared = normalize(image, cell.w, cell.h, 128, cell.h);
+	if (
+		image.w !== reference.width ||
+		image.h !== reference.height ||
+		prepared.cutPx ||
+		!opaqueBox(prepared.img)
+	)
+		throw new LocalizedError(
+			'The item reference does not fit the frame.',
+			'itemRoute.errors.referenceNoFit'
+		);
+	return prepared.img;
 }
 
 export function referenceSizeError(image: ImageReference, max: number): string {

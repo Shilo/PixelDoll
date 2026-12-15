@@ -104,16 +104,22 @@ export function dropCut(item: Item, anim: string, dirs: Iterable<DirectionName>)
  *  are worn (stored directions only; a mirrored view is the flip of its source, and tucking commutes with the flip). Stale
  *  items are not exported, and a cover that hides the slot never shows the tucked copy, so neither gets one. */
 export async function withTuckVariants(p: Project): Promise<Project> {
-	const m = { ...p.manifest, items: p.manifest.items.filter((item) => !item.variantOf) };
+	// Stowed variants (compose/stow.ts) are made before this and kept; any other variant is rebuilt here.
+	const m = {
+		...p.manifest,
+		items: p.manifest.items.filter((item) => !item.variantOf || item.stowed)
+	};
 	const images = new Map(p.images),
 		add: Item[] = [],
-		current = (x: Item) => x.baseHash === m.rig.baseHash;
+		current = (x: Item) => x.baseHash === m.rig.baseHash && !x.variantOf;
 	const count = bodyCutVariantCount(m);
 	if (count > MAX_BODY_CUT_VARIANTS) throw new Error(bodyCutVariantLimit(count));
 	for (const over of m.items.filter(current)) {
 		const overSlot = m.slots.find((s) => s.id === over.slot),
 			hides = over.hides ?? overSlot?.hides ?? [];
-		for (const slot of (overSlot?.clips ?? []).filter((s) => !hides.includes(s)))
+		for (const slot of (overSlot?.clips ?? []).filter(
+			(s) => !hides.includes(s) && !over.untucks?.includes(s)
+		))
 			for (const it of m.items.filter(
 				(x) => x.slot === slot && x.id !== m.rig.baseItem && current(x)
 			)) {

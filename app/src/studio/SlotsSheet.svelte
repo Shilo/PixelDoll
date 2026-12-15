@@ -2,7 +2,8 @@
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { message } from '../lib/message.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import ReportButton from './ReportButton.svelte';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import type { Message } from '../lib/message.ts';
@@ -14,7 +15,10 @@
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import * as db from '../lib/store/db.ts';
-	import type { SlotIcon, SlotProfile } from '../lib/store/manifest.ts';
+	import type { Slot, SlotIcon, SlotProfile } from '../lib/store/manifest.ts';
+	type FollowJoint = NonNullable<Slot['joint']>;
+	import { savedProfile } from '../lib/items/slots.ts';
+	import { FOLLOW_JOINTS, followJoint } from '../lib/compose/follow.ts';
 	import {
 		ui,
 		doc,
@@ -87,7 +91,7 @@
 	let problem = $state<Message | string>('');
 	const labelOf = (key: string) => displayMessage(slotLabelMessage(m, key));
 	const useLabel = (use: SlotUse) =>
-		new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(
+		intl('ListFormat', { type: 'conjunction' }, getLocale()).format(
 			slotUseMessages(use).map(displayMessage)
 		);
 	const busyLabel = (label: string, use: SlotUse, action: 'delete' | 'reattach') =>
@@ -150,6 +154,7 @@
 		behavior: '' as SlotProfile,
 		icon: 'accessory' as SlotIcon,
 		hand: 'right',
+		joint: 'neck' as FollowJoint,
 		above: '',
 		hint: ''
 	});
@@ -166,13 +171,15 @@
 	const order = $derived(m && edited ? drawingOrder(m).filter((x) => x.key !== edited.key) : []);
 	/** The behavior's own definition: the edited slot for its current behavior, else the built-in it copies. */
 	const behaviorDef = (p: SlotProfile) =>
-		editedDef && p === (editedDef.profile ?? 'accessory')
+		editedDef && p === (savedProfile(editedDef.profile) ?? 'accessory')
 			? editedDef
 			: p === 'accessory'
 				? undefined
 				: slotDef(m, p);
 	const handOfBehavior = (p: SlotProfile) =>
 		behaviorDef(p)?.anchor === 'hand_l' ? 'left' : 'right';
+	/** The joint a behavior's items follow; plain accessories sit at the neck. */
+	const jointOfBehavior = (p: SlotProfile): FollowJoint => followJoint(behaviorDef(p)) ?? 'neck';
 	const heldChoice = $derived(behaviorDef(form.behavior)?.class === 'held');
 	let startForm = '';
 	// The form starts from the slot's saved settings once.
@@ -181,9 +188,10 @@
 		if (!m || !edited || !def) return;
 		form = {
 			name: def.label ?? edited.key,
-			behavior: def.profile ?? 'accessory',
-			icon: def.icon ?? def.profile ?? 'accessory',
+			behavior: savedProfile(def.profile) ?? 'accessory',
+			icon: savedProfile(def.icon ?? def.profile) ?? 'accessory',
 			hand: def.anchor === 'hand_l' ? 'left' : 'right',
+			joint: followJoint(def) ?? 'neck',
 			above: drawsAbove(m, edited.key),
 			hint: def.promptTemplate ?? ''
 		};
@@ -223,7 +231,7 @@
 				label: form.name,
 				profile: form.behavior as Exclude<SlotProfile, 'body'>,
 				icon: form.icon,
-				...(heldChoice ? { hand: form.hand as 'left' | 'right' } : {}),
+				...(heldChoice ? { hand: form.hand as 'left' | 'right' } : { joint: form.joint }),
 				...(form.above !== startAbove ? { above: form.above } : {}),
 				hint: form.hint
 			});
@@ -282,6 +290,7 @@
 		class="bu-action btn primary"
 		data-variant="primary"
 		disabled={!!nameProblem || !!hintError || saving}
+		data-trail="slots.save"
 		onclick={() => void save()}>{t('common.save')}</button
 	>
 {/snippet}
@@ -330,6 +339,7 @@
 						bind:value={form.behavior}
 						onchange={() => {
 							form.hand = handOfBehavior(form.behavior);
+							form.joint = jointOfBehavior(form.behavior);
 							followDepth();
 						}}
 						disabled={!!locked}
@@ -363,6 +373,21 @@
 						{/each}
 					</div>
 				</div>
+			{:else}
+				<label class="field"
+					><span class="label">{t('slotsSheet.movesWith')}</span>
+					<span class="select-wrap boxed"
+						><select
+							class="bu-select select"
+							bind:value={form.joint}
+							aria-describedby="slot-joint-note"
+							>{#each FOLLOW_JOINTS as joint (joint)}<option value={joint}
+									>{t(`slotsSheet.joints.${joint}`)}</option
+								>{/each}</select
+						><ChevronDown size={12} /></span
+					>
+				</label>
+				<p class="faint small" id="slot-joint-note">{t('slotsSheet.movesWithNote')}</p>
 			{/if}
 			<div class="field">
 				<span class="label" id="slot-icon-label">{t('slotsSheet.icon')}</span>
@@ -400,7 +425,7 @@
 			<p class="faint small" id="slot-hint-note">
 				{hintError ? displayError(hintError) : t('slotsSheet.hintNote')}
 			</p>
-			{#if formError}<p class="notice bad small" role="alert">
+			{#if formError}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 					<TriangleAlert size={16} /><span>{displayMessage(formError)}</span><ReportButton
 						error={formError}
 					/>
@@ -408,6 +433,7 @@
 			<button
 				type="button"
 				class="row danger delete-slot"
+				data-trail="slots.delete"
 				onclick={() => {
 					deleteProblem = '';
 					deleting = edited.key;
@@ -420,7 +446,7 @@
 	</Sheet>
 {:else}
 	<Sheet title={t('slotsSheet.titleAddSlot')} onclose={close}>
-		{#if problem}<p class="notice warn small" role="alert">
+		{#if problem}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
 				<TriangleAlert size={16} /><span>{displayMessage(problem)}</span>
 			</p>{/if}
 		<form
@@ -459,16 +485,22 @@
 					><ChevronDown size={12} /></span
 				>
 			</label>
-			{#if ownerHidden}<button class="bu-action btn primary" type="submit"
-					>{t('slotsSheet.showLabel', { label: labelOf(ownerHidden.key) })}</button
+			{#if ownerHidden}<button
+					class="bu-action btn primary"
+					data-trail="slots.showHidden"
+					type="submit">{t('slotsSheet.showLabel', { label: labelOf(ownerHidden.key) })}</button
 				>
-			{:else}<button class="bu-action btn primary" type="submit" disabled={!!addProblem}
+			{:else}<button
+					class="bu-action btn primary"
+					data-trail="slots.create"
+					type="submit"
+					disabled={!!addProblem}
 					><Plus size={16} aria-hidden="true" />{t('slotsSheet.createSlot')}</button
 				>{/if}
 		</form>
 		{#if builtins.length && !copying}
 			<hr class="bu-separator slot-divider" />
-			<h3 class="sec-title" id="slots-builtin">{t('slotsSheet.builtInSlots')}</h3>
+			<h3 class="section-title" id="slots-builtin">{t('slotsSheet.builtInSlots')}</h3>
 			<ul class="slot-list" aria-labelledby="slots-builtin">
 				{#each builtins as c (c.key)}
 					{@const sub = [
@@ -481,6 +513,7 @@
 						<button
 							class="bu-action slot-choice"
 							aria-label={t('slotsSheet.showLabel', { label: labelOf(c.key) })}
+							data-trail="slots.showBuiltIn"
 							onclick={() => show(c.key)}
 						>
 							<GroupIcon group={c.key} surface="inline" /><span class="row-name"

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ModelPicker from './ModelPicker.svelte';
+	import { PICKERS, characterPrices, choiceLabel } from './modelPickers.ts';
 	import { onMount, tick } from 'svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
 	import Help from './Help.svelte';
@@ -7,16 +9,17 @@
 	import DirectionCompass from './DirectionCompass.svelte';
 	import DirectionPresets from './DirectionPresets.svelte';
 	import { app } from '../lib/app.svelte.ts';
-	import { characterEnhanceInput } from './enhanceCharacter.ts';
+	import { characterEnhanceInput, enhancedDetails } from './enhanceCharacter.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
-	import { Copy, Check, ChevronRight } from './icons.ts';
+	import { Check, ChevronRight } from './icons.ts';
 	import PromptField from './PromptField.svelte';
 	import PromptSuggestions from './PromptSuggestions.svelte';
 	import { promptSuggestions } from './promptSuggestions.svelte.ts';
 	import { displayDirectionShort } from './displayDirection.ts';
+	import { isHorizontalFacing, sideFacingAvailable } from '../lib/rig/sideFacing.ts';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { message as notice, type Message } from '../lib/message.ts';
-	import { t, type WhisperKey } from 'svelte-whisper';
+	import type { Message } from '../lib/message.ts';
+	import { formatNumber, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import {
 		autoFrame,
 		BODY_SIZES,
@@ -25,7 +28,6 @@
 		characterReference,
 		characterReferenceIssue,
 		DETAILS,
-		draftErrors,
 		isNudeBase,
 		MODEL_IDS,
 		MODELS,
@@ -92,18 +94,6 @@
 		Pale: 'create.form.traitOptions.pale'
 	};
 	const optionText = (option: string) => (OPTION_TEXT[option] ? t(OPTION_TEXT[option]) : option);
-	const MODEL_TEXT: Record<CharacterModel, { label: WhisperKey; help: WhisperKey }> = {
-		v3: { label: 'create.form.models.v3.label', help: 'create.form.models.v3.help' },
-		standard: {
-			label: 'create.form.models.standard.label',
-			help: 'create.form.models.standard.help'
-		},
-		pro: { label: 'create.form.models.pro.label', help: 'create.form.models.pro.help' },
-		'pro-flash': {
-			label: 'create.form.models.proFlash.label',
-			help: 'create.form.models.proFlash.help'
-		}
-	};
 	const modelId = $derived(
 		MODEL_IDS.includes(d.model as CharacterModel) ? (d.model as CharacterModel) : 'v3'
 	);
@@ -119,8 +109,7 @@
 	const styleText = (keys: Record<string, WhisperKey>, value: string, fallback: string) =>
 		keys[value] ? t(keys[value]) : fallback;
 	let frameInput: HTMLInputElement;
-	let message = $state<Message | string>(''),
-		copied = $state(false);
+	let message = $state<Message | string>('');
 	let detailsField = $state<PromptField>();
 	let promptField = $state<PromptField>();
 	const frame = $derived(d.auto && Number.isFinite(d.body) ? autoFrame(d.body!) : d.frame);
@@ -131,6 +120,17 @@
 	const model = $derived(modelOf(d.model));
 	const bodyErrorValue = $derived(bodyErrors(d.body, d.model)[0]);
 	const bodyError = $derived(bodyErrorValue ? displayError(bodyErrorValue) : '');
+	// A model this draft's size or picture breaks says what to change; it stays selectable so the draft can follow it.
+	const unfitModels = $derived(
+		Object.fromEntries(
+			PICKERS.character.options.flatMap(({ id }) => {
+				if (!Number.isFinite(d.body) || !d.body) return [];
+				const issue =
+					bodyErrors(d.body, id)[0] ?? characterReferenceIssue(d.reference, id, frame, d.body);
+				return issue ? [[id, displayError(issue)]] : [];
+			})
+		)
+	);
 	const referenceMax = $derived(
 		Math.min(
 			characterReference[modelId].max,
@@ -143,7 +143,7 @@
 	);
 	const advancedNote = $derived(
 		[
-			model === MODELS.v3 ? '' : t(MODEL_TEXT[modelId].label),
+			model === MODELS.v3 ? '' : choiceLabel('character', d.model ?? 'v3'),
 			model.styleHints && d.outline
 				? t('create.form.outlineNote', {
 						outline: styleText(
@@ -168,13 +168,24 @@
 			.join(' · ')
 	);
 	const preset = $derived(presetOf(d));
-	const errors = $derived(draftErrors(d));
+	const sideFacing = $derived(
+		sideFacingAvailable(d.view, d.selected)
+			? d.selected.find((dir) => isHorizontalFacing(dir) && !d.mirrors[dir])
+			: undefined
+	);
+	const facingAngle = $derived(d.sideFacingAngle ?? 0);
+	const facingAngleOptions = [
+		{ angle: 0, label: 'create.form.facingAngle.profile' },
+		{ angle: 22.5, label: 'create.form.facingAngle.slight' },
+		{ angle: 45, label: 'create.form.facingAngle.threeQuarter' }
+	] as const;
 	let promoted = $state<DirectionName | undefined>();
 	const announcement = $derived(
 		promoted ? t('create.form.ownView', { direction: displayDirectionShort(promoted) }) : ''
 	);
 	const editorHelpId = $props.id(),
-		bodyErrorId = `${editorHelpId}-body-error`;
+		bodyErrorId = `${editorHelpId}-body-error`,
+		facingAngleGroup = `${editorHelpId}-facing-angle`;
 	const editorHelpText = $derived(
 		d.tab === 'appearance' ? t('create.form.appearanceHelp') : t('create.form.promptHelp')
 	);
@@ -187,20 +198,8 @@
 	const enhanceBlocked = $derived(
 		referenceLoading || !validBodySize(d.body) || d.prompt.length > 2000
 	);
-	function acceptDetails(enhanced: string): string | Message {
-		// The enhancer sees the whole appearance. Its prose improves Details; selected hints remain authoritative.
-		const parsed = { ...d };
-		readPrompt(parsed, enhanced);
-		for (const key of TRAIT_KEYS) writeTrait(parsed, key, UNSET);
-		if (!parsed.details.trim()) return notice('create.form.noDetails');
-		const candidate = { ...d };
-		writeDetails(candidate, parsed.details);
-		if (candidate.prompt.length > 2000) return notice('create.form.tooLong');
-		return parsed.details;
-	}
 	function edited() {
 		message = '';
-		copied = false;
 	}
 	function details(value: string) {
 		edited();
@@ -223,16 +222,6 @@
 						? 'prompt'
 						: 'appearance';
 		document.getElementById(`${d.tab}-tab`)?.focus();
-	}
-	async function copyPrompt() {
-		try {
-			await navigator.clipboard.writeText(d.prompt);
-			copied = true;
-			message = '';
-		} catch {
-			d.tab = 'prompt';
-			message = notice('create.form.selectToCopy');
-		}
 	}
 	// Connecting from Enhance reopens the form; finish the enhancement that asked for the key.
 	onMount(() => {
@@ -303,7 +292,7 @@
 							readPrompt(d, saved);
 						}}
 						spec={detailsSpec}
-						accept={acceptDetails}
+						accept={(enhanced) => enhancedDetails(d, enhanced)}
 						activity={{ scope: `${enhanceScope}:details`, label: 'Enhance character prompt' }}
 						maxOutput={2000}
 						enhanceDisabled={enhanceBlocked}
@@ -349,20 +338,6 @@
 						>
 					</div>
 				{/each}
-				<div class="prompt-note">
-					<button
-						class="prompt-excerpt"
-						onclick={() => (d.tab = 'prompt')}
-						aria-label={t('create.form.editPrompt')}>{d.prompt}</button
-					><button
-						class="bu-action btn icon copy"
-						data-variant="outline"
-						title={t('create.form.copyPrompt')}
-						aria-label={t('create.form.copyPrompt')}
-						onclick={copyPrompt}
-						>{#if copied}<Check size={14} />{:else}<Copy size={14} />{/if}</button
-					>
-				</div>
 			</div>
 		{:else}
 			<div id="prompt-panel" role="tabpanel" aria-labelledby="prompt-tab" class="editor-panel">
@@ -394,17 +369,35 @@
 	<section class="creator-rail" aria-label={t('create.form.sizeGuideReference')}>
 		<div class="creator-guide">
 			<h3>{t('create.form.sizeGuide')}</h3>
-			<SizePreview body={d.body || 0} frame={frame || 0} />
+			<SizePreview
+				body={d.body || 0}
+				frame={frame || 0}
+				side={sideFacing === 'east' || sideFacing === 'west'
+					? {
+							direction: sideFacing,
+							angle: facingAngle,
+							label: t(
+								facingAngle === 45
+									? 'create.form.facingAngle.threeQuarter'
+									: facingAngle === 22.5
+										? 'create.form.facingAngle.slight'
+										: 'create.form.facingAngle.profile'
+							)
+						}
+					: undefined}
+			/>
 		</div>
-		<ReferenceField
-			bind:value={d.reference}
-			bind:loading={referenceLoading}
-			label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
-			hint={t(characterReference[modelId].hint)}
-			max={{ width: referenceMax, height: referenceMax }}
-			issue={displayError(characterReferenceIssue(d.reference, d.model, frame, d.body) ?? '')}
-			disabled={busy}
-		/>
+		<div data-create-reference>
+			<ReferenceField
+				bind:value={d.reference}
+				bind:loading={referenceLoading}
+				label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
+				hint={t(characterReference[modelId].hint)}
+				max={{ width: referenceMax, height: referenceMax }}
+				issue={displayError(characterReferenceIssue(d.reference, d.model, frame, d.body) ?? '')}
+				disabled={busy}
+			/>
+		</div>
 	</section>
 	<section class="geometry" aria-label={t('create.form.geometrySection')}>
 		<div class="creator-field">
@@ -514,6 +507,36 @@
 			onmirror={(dir) => toggleMirror(d, dir)}
 		/>
 		<span class="direction-announcement" aria-live="polite">{announcement}</span>
+		{#if sideFacing}
+			<div class="creator-field facing-angle">
+				<div class="facing-angle-label">
+					<Help
+						title={t('create.form.facingAngle.label')}
+						text={t('create.form.facingAngle.help')}
+					/>
+				</div>
+				<div class="bu-segmented" role="radiogroup" aria-label={t('create.form.facingAngle.label')}>
+					{#each facingAngleOptions as option (option.angle)}
+						<label class="bu-segment">
+							<input
+								type="radio"
+								name={facingAngleGroup}
+								value={option.angle}
+								checked={facingAngle === option.angle}
+								onchange={() => (d.sideFacingAngle = option.angle || undefined)}
+							/>
+							<span class="bu-segment-face facing-angle-option">
+								<Check size={14} aria-hidden="true" />
+								<span class="facing-angle-name">{t(option.label)}</span>
+								<span class="bu-muted bu-number">
+									{t('create.form.facingAngle.degrees', { angle: formatNumber(option.angle) })}
+								</span>
+							</span>
+						</label>
+					{/each}
+				</div>
+			</div>
+		{/if}
 		<details class="disclosure advanced" bind:open={advancedOpen}>
 			<summary
 				><ChevronRight size={14} />{t('common.advanced')}{#if advancedNote}<span
@@ -522,14 +545,14 @@
 			>
 			<div>
 				<div class="trait-row">
-					<Help title={t('create.form.model')} text={t('create.form.modelHelp')} /><select
-						class="bu-input input"
-						aria-label={t('create.form.model')}
+					<Help title={t('modelPicker.title')} text={t('create.form.modelHelp')} /><ModelPicker
+						picker="character"
 						value={d.model ?? 'v3'}
-						onchange={(e) => (d.model = e.currentTarget.value as CharacterModel)}
-						>{#each MODEL_IDS as id (id)}<option value={id}>{t(MODEL_TEXT[id].label)}</option
-							>{/each}</select
-					>
+						prices={characterPrices(d)}
+						cautions={unfitModels}
+						alike
+						onpick={(id) => (d.model = id)}
+					/>
 				</div>
 				{#if model.styleHints}
 					<div class="trait-row">
@@ -564,15 +587,11 @@
 								>{/each}</select
 						>
 					</div>
-				{:else}
-					<p class="faint small">
-						{t('create.form.modelSummary', {
-							help: t(MODEL_TEXT[modelId].help),
-							min: model.body.min,
-							max: model.body.max
-						})}
-					</p>
 				{/if}
+				<!-- An unknown saved model has no limits of its own to state; V3's would misdescribe it. -->
+				{#if modelId === (d.model ?? 'v3')}<p class="faint small">
+						{t('create.form.modelBodySize', { min: model.body.min, max: model.body.max })}
+					</p>{/if}
 				<div class="trait-row">
 					<Help
 						title={t('generationDetails.settings.seed')}
@@ -590,7 +609,6 @@
 		</details>
 	</section>
 </div>
-{#if errors.length}<p class="creator-validation" role="status">{displayError(errors[0])}</p>{/if}
 
 <style>
 	.creator-grid {
@@ -666,36 +684,6 @@
 		width: 100%;
 		min-width: 0;
 	}
-	.prompt-note {
-		display: flex;
-		align-items: flex-start;
-		gap: 4px;
-		padding-top: 2px;
-	}
-	.prompt-excerpt {
-		flex: 1;
-		min-width: 0;
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 3;
-		line-clamp: 3;
-		overflow: hidden;
-		text-align: left;
-		border: 0;
-		background: none;
-		padding: 0;
-		color: var(--text-3);
-		font: inherit;
-		font-size: 11px;
-		line-height: 1.5;
-		cursor: pointer;
-		height: 49.5px;
-		overflow-wrap: anywhere;
-	}
-	.copy {
-		flex: none;
-		color: var(--text-3);
-	}
 	:global(.appearance .exact-input) {
 		min-height: 302px;
 		resize: vertical;
@@ -755,6 +743,23 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
+	.facing-angle-label {
+		font-size: var(--fs-sm);
+		font-weight: 600;
+	}
+	.facing-angle-option {
+		display: grid;
+		grid-template-columns: minmax(14px, 1fr) auto minmax(14px, 1fr);
+		align-content: center;
+		row-gap: 2px;
+	}
+	.facing-angle-name {
+		grid-column: 1 / -1;
+		grid-row: 1;
+	}
+	.facing-angle-option :global(svg) {
+		justify-self: end;
+	}
 	.advanced {
 		margin-top: 4px;
 	}
@@ -763,9 +768,8 @@
 	}
 	.advanced-note {
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		white-space: normal;
 		font-weight: 400;
 		font-size: var(--fs-sm);
 	}
@@ -773,14 +777,12 @@
 		padding-left: 0;
 		gap: 10px;
 	}
-	.creator-message,
-	.creator-validation {
+	.creator-message {
 		color: var(--text-2);
 		font-size: var(--fs-sm);
 		line-height: 1.5;
 		overflow-wrap: anywhere;
 	}
-	.creator-validation,
 	.field-error {
 		color: var(--danger-text, var(--text-2));
 	}
@@ -833,10 +835,6 @@
 		}
 		:global(.appearance .exact-input) {
 			min-height: 300px;
-		}
-		.prompt-excerpt {
-			font-size: 12px;
-			height: 54px;
 		}
 	}
 	@media (pointer: coarse) {

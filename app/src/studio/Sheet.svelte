@@ -4,7 +4,7 @@
 	// centered title, header tools, then the X at the end. A footer exists only for a commit, primary action last.
 	import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 	import type { Component, Snippet } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { WORLDS } from './experience/config.ts';
 	import { ui, canReturnToCreator, returnToCreator } from './state.svelte.ts';
 	import Toast from './Toast.svelte';
@@ -34,6 +34,7 @@
 		screen = false,
 		showScreenActions = true,
 		overlay = false,
+		topLayer = false,
 		className = ''
 	}: {
 		title: string;
@@ -51,7 +52,7 @@
 		/** Back drops the pane's unsaved state (`dirty`), so it asks first like the X. */
 		backDiscards?: boolean;
 		/** A sibling page this sheet opens (Export's Settings), in Back's place at the start. */
-		opener?: { label: string; icon: Component; onclick: () => void; iconOnly?: boolean };
+		opener?: { label: string; icon: Component; onclick: () => void; compact?: boolean };
 		/** The id of a note about what leaving does (work that keeps running), read with the exit control. */
 		exitNote?: string;
 		/** The sheet Back returns to, when it is another sheet (names it "Back to …"). */
@@ -66,9 +67,12 @@
 		/** A full-window screen (New character): its bar matches the top bar it covers, Back at the start and Full
 		 *  screen and More at the end, instead of the X. */
 		screen?: boolean;
+		/** False while the screen is only a placeholder: Full screen and More wait for saved work to open. */
 		showScreenActions?: boolean;
 		/** Overlays an existing sheet, which still owns the screen's busy state. */
 		overlay?: boolean;
+		/** The topmost layer (What's new over Settings or a sheet): it alone shows the notice region. */
+		topLayer?: boolean;
 		className?: string;
 	} = $props();
 	let dlg: HTMLDialogElement;
@@ -156,6 +160,8 @@
 		if (!unmounting && !locked) onclose();
 	}}
 	oncancel={(e) => {
+		// A file input inside fires a bubbling cancel when its picker is closed; only Escape on the dialog closes it.
+		if (e.target !== e.currentTarget) return;
 		e.preventDefault();
 		requestClose();
 	}}
@@ -184,7 +190,7 @@
 	{#if footer}<footer class="sheet-foot" bind:offsetHeight={footHeight}>
 			{@render footer()}
 		</footer>{/if}
-	{#if !ui.settingsOverlay || overlay}<Toast />{/if}
+	{#if topLayer || (!ui.releaseOverlay && (!ui.settingsOverlay || overlay))}<Toast />{/if}
 	{#if screen && showScreenActions}<MoreMenu context="creator" />{/if}
 </dialog>
 

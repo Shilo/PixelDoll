@@ -84,7 +84,7 @@ const none = new Set<string>();
 const render = (m: Manifest) =>
 	m.slots.map((s) => ({ id: s.id, z: s.z, bgZ: s.bgZ, zOverrides: s.zOverrides }));
 
-test('every built-in is its own category: ten shown, six not shown, Base excluded', () => {
+test('every built-in is its own category: ten shown, seven not shown, Base excluded', () => {
 	const m = character();
 	expect(shownCategories(m, none).map((c) => c.label)).toEqual([
 		'Head',
@@ -102,7 +102,7 @@ test('every built-in is its own category: ten shown, six not shown, Base exclude
 		categories(m)
 			.filter((c) => c.hidden)
 			.map((c) => c.label)
-	).toEqual(['Facial hair', 'Outerwear', 'Underwear', 'Waist', 'Neck', 'Shoulders']);
+	).toEqual(['Facial hair', 'Outerwear', 'Underwear', 'Waist', 'Neck', 'Shoulders', 'Arms']);
 	expect(categories(m).some((c) => c.key === 'body')).toBe(false);
 	expect(slotLabel(m, 'torso_inner')).toBe('Body');
 	expect(slotLabel(m, 'body')).toBe('Base');
@@ -112,7 +112,7 @@ test('every built-in is its own category: ten shown, six not shown, Base exclude
 
 test('every slot has its own drawing: built-ins their profile, custom slots a saved choice', () => {
 	const m = character();
-	// The default ladder covers all 18 profiles, Base included, and no two draw the same shape.
+	// The default ladder covers all 19 profiles, Base included, and no two draw the same shape.
 	for (const slot of SLOTS) expect(iconOf(m, slot.id)).toBe(slot.id);
 	const shapes = Object.values(SLOT_ICONS).map((art) => JSON.stringify(art));
 	expect(new Set(shapes).size).toBe(shapes.length);
@@ -134,6 +134,16 @@ test('every slot has its own drawing: built-ins their profile, custom slots a sa
 	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '' });
 	expect(iconOf(m, key)).toBe('gem');
 	expect(() => setIcon(m, 'back', 'star')).toThrow();
+	// Moves with: a worn category's joint is stored only where it differs from its default, the back joint for a back
+	// copy (its anchor stays the neck).
+	const wings = () => m.slots.find((s) => s.id === key)!;
+	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '', joint: 'head' });
+	expect(wings().joint).toBe('head');
+	expect(wings().anchor).toBe('neck');
+	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '', joint: 'neck' });
+	expect(wings().joint).toBe('neck');
+	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '', joint: 'back' });
+	expect(wings().joint).toBeUndefined();
 });
 
 test('a hidden category holding items or attempts stays in Wardrobe', () => {
@@ -251,11 +261,13 @@ test('only empty custom categories can be deleted, and outfits forget their key'
 	const key = addCustom(m, { label: 'Charm' }, none);
 	m.presets[0].items[key] = null;
 	m.items[0].hides = [key, 'hair'];
+	m.items[0].untucks = [key, 'hair'];
 	m.slots.find((slot) => slot.id === 'back')!.hides = [key];
 	deleteCustom(m, key);
 	expect(m.slots.some((s) => s.id === key)).toBe(false);
 	expect(key in m.presets[0].items).toBe(false);
 	expect(m.items.at(-1)!.hides).toEqual(['hair']);
+	expect(m.items.at(-1)!.untucks).toEqual(['hair']);
 	expect(m.slots.find((slot) => slot.id === 'back')!.hides).toEqual([]);
 	expect(() => deleteCustom(m, 'neck')).toThrow();
 	const used = addCustom(m, { label: 'Charm' }, none);

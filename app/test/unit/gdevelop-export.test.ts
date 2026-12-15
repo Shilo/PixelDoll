@@ -36,6 +36,18 @@ test('native project registers all frames, source palettes, native origins and e
 		expect(GDEVELOP_RUNTIME).toContain(source.replace(/^export /gm, ''));
 	expect(() => gdevelopFiles(m, new Map())).toThrow('missing source sheet');
 	expect(gdObjectName('a_b', 'c')).not.toBe(gdObjectName('a', 'b_c'));
+	// Stowed variant ids contain "@"; Sprite and image names stay plain identifiers.
+	expect(gdObjectName('sword@stowed', 'main', gdCharacterKey(m))).toMatch(/^PD_[0-9a-f_]+$/);
+	const readme = (manifest: Manifest) =>
+		gdevelopFiles(manifest, gdSheets()).find((f) => f.name === 'gdevelop/README.txt')!
+			.data as string;
+	expect(readme(m)).not.toContain('Mirrored facings');
+	// A facing the sheets omit shares its source's images, which the native Sprite editor shows unflipped.
+	const compact = gdFixture();
+	const stored = compact.rig.directions.map((d) => d.id);
+	compact.rig.directions.push({ id: 'west', mirrorOf: 'east' });
+	compact.export = { ...compact.export!, rows: stored };
+	expect(readme(compact)).toContain('Mirrored facings (west from east)');
 });
 
 test('generated controller preserves playlist boundaries, independent dolls, body protection, tuck and z order', () => {
@@ -50,6 +62,7 @@ test('generated controller preserves playlist boundaries, independent dolls, bod
 				},
 				hidden: false,
 				setLayer() {},
+				flipX() {},
 				setAnimationName(animation: string) {
 					n.animation = animation;
 				},
@@ -96,6 +109,18 @@ test('generated controller preserves playlist boundaries, independent dolls, bod
 	d.update(280);
 	expect(d.cell).toBe(1); // exactly one full 360 ms loop
 	expect(() => d.play('walk', 'east')).toThrow('unavailable');
+	m.export = { ...m.export!, roles: { idle: [{ clip: 'walk', directions: ['south'] }] } };
+	const elapsed = d.elapsed;
+	expect(d.resolveRole('idle', 'south-west')).toEqual({
+		clip: 'walk',
+		direction: 'south',
+		intended: 'south'
+	});
+	expect(d.resolveRole('idle', 'up')).toBeNull();
+	expect(() => d.playRole('idle', 'up')).toThrow('no clip for role/direction idle/up');
+	expect(() => d.playRole('attack', 'south')).toThrow('no clip');
+	expect(d.playRole('idle', 'south').clip).toBe('walk');
+	expect([d.anim.id, d.dir, d.elapsed]).toEqual(['walk', 'south', elapsed]);
 	expect(() => d.equip('body', null)).toThrow('invalid equipment');
 	expect(() => d.equip('head', 'base')).toThrow('invalid equipment');
 	d.applyPreset('red');
@@ -266,6 +291,7 @@ test('GDevelop selects combined body cuts and returns to single cutters when equ
 		createObject: () => ({
 			hide() {},
 			setLayer() {},
+			flipX() {},
 			setAnimationName() {},
 			setAnimationFrame() {},
 			pauseAnimation() {},
@@ -304,6 +330,7 @@ test('GDevelop setDirection turns the active move without restarting, replaying 
 					n.hidden = v;
 				},
 				setLayer() {},
+				flipX() {},
 				setAnimationName(name: string) {
 					n.animation = name;
 				},
@@ -406,6 +433,7 @@ test('GDevelop applies owner-local linked palettes, preserves alpha and sources,
 			return {
 				hide() {},
 				setLayer() {},
+				flipX() {},
 				setAnimationName() {},
 				setAnimationFrame() {},
 				pauseAnimation() {},
@@ -450,7 +478,7 @@ test('GDevelop applies owner-local linked palettes, preserves alpha and sources,
 	const changed = new Function(recolored + '\nreturn createPixelDoll;')()(scene, m, names);
 	expect(pixels(changed, 'base/main')).toEqual([1, 2, 3, 128]);
 	expect(pixels(changed, 'hair~hat/main')).toEqual([1, 2, 3, 128]);
-	const decision = 'function drawList(m, items, anim, dir, cell) {';
+	const decision = 'function drawList(m, items, anim, dir, cell, stowed = false) {';
 	const mutated = GDEVELOP_RUNTIME.replace(decision, decision + '\nreturn [];');
 	expect(mutated).not.toBe(GDEVELOP_RUNTIME);
 	scene.createObject.mockClear();

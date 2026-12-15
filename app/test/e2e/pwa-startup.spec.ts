@@ -122,7 +122,7 @@ async function stage(
 	server.deploy(release);
 	await owner.evaluate(() => dispatchEvent(new Event('online')));
 	await expect
-		.poll(() => workerBuild(owner, 'waiting'), { timeout: 20_000 })
+		.poll(() => workerBuild(owner, 'waiting'), { timeout: STAGING_TIMEOUT })
 		.toBe(release.release.build);
 }
 
@@ -153,6 +153,20 @@ async function waitPastOpportunity(page: Page) {
 	// Expire the wall-clock guard without expiring the toast or the pending worker RPC's own timer.
 	const now = await page.evaluate(() => Date.now());
 	await page.clock.setSystemTime(now + STARTUP_AUTO_UPDATE_MS + 1);
+}
+
+// Staging the next release is real service worker and cache work, so under parallel or CI load it can outlast an
+// expectation's default 5 s. Use it only where no real-time window is under test: in setup, or after
+// pauseDownloadClock, whose paused page clock keeps the startup window open, so waiting longer cannot hide an expired
+// opportunity. Twice the real 15 s window, and short enough that the lifecycle diagnostic still attaches before the
+// test's own timeout.
+const STAGING_TIMEOUT = 30_000;
+
+/** Waits for a fresh launch to apply the staged release and records how long that took from its navigation, so CI
+ *  shows how much of the real 15 s startup window staging uses. */
+async function stagedBuild(page: Page, release: TestRelease, since: number) {
+	await loadedBuild(page, release, STAGING_TIMEOUT);
+	test.info().annotations.push({ type: 'staging-ms', description: String(Date.now() - since) });
 }
 
 async function pauseDownloadClock(page: Page) {
@@ -354,7 +368,7 @@ FetchEvent.prototype.respondWith = function (response) {
 		await fresh.mouse.click(customize.x + customize.width / 2, customize.y + customize.height / 2);
 		await fresh.keyboard.press('2');
 		navigation.release();
-		await loadedBuild(fresh, b);
+		await loadedBuild(fresh, b, STAGING_TIMEOUT);
 		expect(
 			await fresh.evaluate(() => ({
 				dialog: sessionStorage.getItem('pwa-startup-reload-dialog'),
@@ -405,9 +419,10 @@ test('the first fresh launch discovers and applies a fast new deployment that no
 		fresh = await context.newPage();
 		await fresh.bringToFront();
 		await pauseDownloadClock(fresh);
+		const launched = Date.now();
 		await fresh.goto(server.url);
 		await expectControlledNavigation(fresh);
-		await loadedBuild(fresh, b);
+		await stagedBuild(fresh, b, launched);
 		await fresh.clock.resume();
 		await expect(fresh.locator('.customize-action')).toBeVisible();
 		await expect(fresh.locator('html')).toHaveAttribute('data-startup-artwork-release', 'B');
@@ -441,9 +456,10 @@ test('reopening the sole cached window discovers a deployment without another ta
 		fresh = await context.newPage();
 		await fresh.bringToFront();
 		await pauseDownloadClock(fresh);
+		const launched = Date.now();
 		await fresh.goto(server.url);
 		await expectControlledNavigation(fresh);
-		await loadedBuild(fresh, b);
+		await stagedBuild(fresh, b, launched);
 		await fresh.clock.resume();
 		await expect(fresh.locator('.customize-action')).toBeVisible();
 		await expect(fresh.locator('html')).toHaveAttribute('data-startup-artwork-release', 'B');
@@ -583,6 +599,37 @@ test('a download that takes more than two seconds still auto-updates on the firs
 	} finally {
 		held?.release();
 		await context.setOffline(false);
+		await server.close();
+	}
+});
+
+test('a refresh in Customize with a panel open reopens the character and still auto-updates', async ({
+	page
+}) => {
+	const a = await testRelease('startup-restore-a', '11.9.3'),
+		b = await changedRelease('startup-restore-b', '11.9.4'),
+		server = await pwaServer(a);
+	let held: ReturnType<typeof server.hold> | undefined;
+	try {
+		await cachedApp(page, server.url, a);
+		await page.locator('.customize-action').click();
+		const exportSheet = page.getByRole('dialog', { name: 'Export', exact: true });
+		await page.getByRole('button', { name: 'Export', exact: true }).click();
+		await expect(exportSheet).toBeVisible();
+		held = server.hold('appearance.js');
+		server.deploy(b);
+		await page.reload();
+		await held.requested;
+		// Reopening the character and leaving the panel's history entry are the app's work, not the person's input.
+		const views = page.getByRole('group', { name: 'Character view', exact: true });
+		await expect(views).toBeVisible();
+		await expect(exportSheet).toHaveCount(0);
+		await loadedBuild(page, a);
+		held.release();
+		await loadedBuild(page, b, STARTUP_AUTO_UPDATE_MS);
+		await expect(views).toBeVisible();
+	} finally {
+		held?.release();
 		await server.close();
 	}
 });
@@ -757,8 +804,10 @@ for (const startsOffline of [true, false]) {
 			await cachedApp(page, server.url, a);
 			await stage(page, server, b);
 			await pauseDownloadClock(page);
-			if (startsOffline) await context.setOffline(true);
-			else held = server.hold('release.json');
+			if (startsOffline) {
+				await context.setOffline(true);
+				await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+			} else held = server.hold('release.json');
 			await page.reload();
 			await expectControlledNavigation(page);
 			await expect(page.locator('.customize-action')).toBeEnabled();
@@ -790,8 +839,12 @@ for (const startsOffline of [true, false]) {
 				})
 			).rejects.toThrow(/Timeout/);
 			await loadedBuild(page, a);
-			await update.click();
-			await loadedBuild(page, b);
+			await test.step('Apply the ready update with the browser clock running', async () => {
+				// The paused clock only controls startup eligibility. Manual activation uses the real timers.
+				await page.clock.resume();
+				await update.click();
+				await loadedBuild(page, b);
+			});
 		} finally {
 			held?.release();
 			await context.setOffline(false);
@@ -806,15 +859,30 @@ test('an incomplete release cannot trigger a startup reload', async ({ page }) =
 		server = await pwaServer(a);
 	try {
 		await cachedApp(page, server.url, a);
-		server.failures.add('appearance.js');
-		server.deploy(b);
-		await page.reload();
-		await expect(page.locator('.customize-action')).toBeVisible();
-		await expect
-			.poll(() =>
-				server.requests.some((path) => path.includes('appearance.js?pd-build=' + b.release.build))
-			)
-			.toBe(true);
+		await pauseDownloadClock(page);
+		const blocked = server.hold('appearance.js');
+		try {
+			server.failures.add('appearance.js');
+			server.deploy(b);
+			await page.reload();
+			await expectControlledNavigation(page);
+			await expect(page.locator('.customize-action')).toBeVisible();
+			await expect
+				.poll(() =>
+					server.requests.some((path) => path.includes('appearance.js?pd-build=' + b.release.build))
+				)
+				.toBe(true);
+			// Retain the worker that actually requested the missing asset across its removal from the registration.
+			const installing = await page.evaluateHandle(
+				async () => (await navigator.serviceWorker.getRegistration())?.installing
+			);
+			await expect.poll(() => installing.evaluate((worker) => worker?.state)).toBe('installing');
+			blocked.release();
+			await expect.poll(() => installing.evaluate((worker) => worker?.state)).toBe('redundant');
+			await installing.dispose();
+		} finally {
+			blocked.release();
+		}
 		await expect
 			.poll(() =>
 				page.evaluate(
@@ -823,6 +891,7 @@ test('an incomplete release cannot trigger a startup reload', async ({ page }) =
 			)
 			.toBe('none');
 		await loadedBuild(page, a);
+		await page.clock.resume();
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		await expect(
 			page

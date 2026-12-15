@@ -8,17 +8,26 @@ import {
 	shownItems,
 	type Frame
 } from '../../lib/compose/compose.ts';
-import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
+import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
+import { followView } from '../../lib/compose/follow.ts';
+import { stowView } from '../../lib/compose/stow.ts';
+import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
+import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
+import { deriveClip, parseDerivedClipId, sourceFrames } from '../../lib/rig/derivedClips.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
+import { facingVector, gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
+import { itemComplete, layerCell } from '../../lib/runtime/paperdoll.js';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
 import type {
+	CellKey,
 	DirectionName,
 	Item,
 	Layer,
 	Preset,
 	Project,
-	RigAnimation
+	RigAnimation,
+	RoleCandidate
 } from '../../lib/store/manifest.ts';
 import {
 	directionInfo,
@@ -30,6 +39,12 @@ import {
 	type Vector
 } from './movement.ts';
 
+const isHeld = (m: Project['manifest'], item: Item) =>
+	m.slots.find((slot) => slot.id === item.slot)?.class === 'held';
+/** Whether outfit `items` puts something in a held slot: the Stow toggle shows only then. */
+export const holdsItem = (m: Project['manifest'], items: Preset['items']) =>
+	equipped(m, items).some((item) => item.id !== m.rig.baseItem && isHeld(m, item));
+
 /** The Move a mounted rider plays, and the State the Riding template creates. */
 export const RIDE_MOVE = 'ride',
 	RIDING_STATE = 'riding';
@@ -38,6 +53,11 @@ export interface BodySequence {
 	direction: DirectionName;
 	frames: RigAnimation['frames'];
 	duration: number;
+	/** The derived clip (derivedClips.ts) this plays when it is made from `clip`'s frames: an attack or jump the character
+	 *  has no clip for. */
+	derived?: string;
+	/** An attack the character has no clip for in that facing: the body holds the pose it showed (attack.ts heldAttack). */
+	held?: true;
 }
 export interface Presentation {
 	kind: 'animation' | 'still' | 'unavailable';
@@ -122,6 +142,15 @@ const withNotice = <T extends object>(
 });
 export interface PresentationAvailability {
 	project: Project;
+	fittingAt?: (
+		items: Preset['items'],
+		key: CellKey
+	) => {
+		project: Project;
+		items: Preset['items'];
+		/** `complete` for the fitted project's items, whose followed cells exist only in that project. */
+		complete: PresentationAvailability['complete'];
+	};
 	directions: DirectionName[];
 	animations: Map<string, Map<DirectionName, BodySequence>>;
 	stills: Map<DirectionName, { clip: string; cell: number }>;
@@ -137,15 +166,19 @@ interface CheckedCell {
 	source?: DirectionName;
 }
 export interface PresentationOptions {
+	bodyFitting?: BodyFitting;
 	loading?: boolean;
 	allowPartialAnimations?: boolean;
 }
 
-/** Rebuild when the project, its images, or coverage changes. No requests or storage writes occur here. */
+/** Rebuild when the project, its images, or coverage changes. No requests or storage writes occur here. Pass the authored
+ *  project: Play mode shows it with joint follow filling item gaps (followView) and held items' stowed looks as
+ *  `<item>@stowed` variants (stowView), as every export does. */
 export function buildPresentation(
-	project: Project,
+	authored: Project,
 	options: PresentationOptions = {}
 ): PresentationAvailability {
+	const project = stowView(followView(authored));
 	const m = project.manifest,
 		metadataIssues: string[] = [];
 	const directions = [
@@ -161,15 +194,6 @@ export function buildPresentation(
 	];
 	if (!directions.length) metadataIssues.push('No declared character directions');
 	const visible = new WeakMap<Img, boolean>();
-	const validImage = (image: Img | undefined, width?: number, height?: number): image is Img =>
-		!!image &&
-		Number.isInteger(image.w) &&
-		Number.isInteger(image.h) &&
-		image.w > 0 &&
-		image.h > 0 &&
-		image.data.length === image.w * image.h * 4 &&
-		(width === undefined || image.w === width) &&
-		(height === undefined || image.h === height);
 	const hasPixels = (image: Img): boolean => {
 		if (!visible.has(image))
 			visible.set(
@@ -193,25 +217,11 @@ export function buildPresentation(
 		const key = `${clip}/${direction}/${index}`,
 			cached = cache.get(key);
 		if (cached) return cached;
-		let at: DirectionName | undefined = direction;
-		const seen = new Set<DirectionName>();
-		let result: CheckedCell = { valid: false, visible: false };
-		while (at && !seen.has(at)) {
-			seen.add(at);
-			const cells = layer.cells?.[clip]?.[at];
-			if (cells) {
-				if (!Object.hasOwn(cells, index)) break; // A missing entry is not authored transparency.
-				const hash = cells[index];
-				if (hash === null) result = { valid: true, visible: false, source: at };
-				else if (typeof hash === 'string') {
-					const image = project.layerImages?.get(layer)?.get(hash) ?? project.images.get(hash);
-					if (validImage(image, layer.cell?.w ?? m.rig.cell.w, layer.cell?.h ?? m.rig.cell.h))
-						result = { valid: true, visible: hasPixels(image), source: at };
-				}
-				break;
-			}
-			at = m.rig.directions.find((d) => d.id === at)?.mirrorOf;
-		}
+		// The exports' rule (layerCell): a missing entry is a gap, null is authored transparency.
+		const read = layerCell(project, layer, clip, direction, index);
+		const result: CheckedCell = read.valid
+			? { valid: true, visible: !!read.image && hasPixels(read.image), source: read.source }
+			: { valid: false, visible: false };
 		cache.set(key, result);
 		return result;
 	};
@@ -247,19 +257,8 @@ export function buildPresentation(
 		}
 		const key = `${clip}/${direction}/${cells.join(',')}`;
 		if (cache.has(key)) return cache.get(key)!;
-		if (!item.layers.length || !cells.length) return false;
-		const coverage = item.id === m.rig.baseItem ? null : new Set<string>(item.coverage);
-		const valid = cells.every((index) =>
-			item.layers.every((layer) => {
-				const c = cell(layer, clip, direction, index);
-				return (
-					c.valid &&
-					(!coverage ||
-						coverage.has(`${clip}/${direction}/${index}`) ||
-						(!!c.source && coverage.has(`${clip}/${c.source}/${index}`)))
-				);
-			})
-		);
+		// The rule the export bakes into export.omissions, so exported games hide the same gear.
+		const valid = itemComplete(m, item, clip, direction, cells, cell);
 		cache.set(key, valid);
 		return valid;
 	};
@@ -338,8 +337,51 @@ export function buildPresentation(
 			}
 		}
 	}
+	const { bodyFitting } = options;
+	const fittingByOutfit = new WeakMap<Preset['items'], ReturnType<typeof prepareBodyFitting>>();
+	const fittedChecks = new WeakMap<Project, PresentationAvailability['complete']>();
+	const fittingAt = (items: Preset['items'], key: CellKey) => {
+		let select = fittingByOutfit.get(items);
+		if (!select) {
+			// Fitting fingerprints the authored cells; joint follow fills the fitted projection's gaps afterwards.
+			select = prepareBodyFitting(authored, items, bodyFitting);
+			fittingByOutfit.set(items, select);
+		}
+		const fitted = select(key);
+		const followed = stowView(followView(fitted.project));
+		let check = fittedChecks.get(followed);
+		if (!check) {
+			// Validated once per item and cells, like `complete`, never again on every frame drawn.
+			const known = new WeakMap<Item, Map<string, boolean>>();
+			fittedChecks.set(
+				followed,
+				(check = (item, clip, direction, cells) => {
+					let cache = known.get(item);
+					if (!cache) known.set(item, (cache = new Map()));
+					const key = `${clip}/${direction}/${cells.join(',')}`;
+					let valid = cache.get(key);
+					if (valid === undefined)
+						cache.set(
+							key,
+							(valid = itemComplete(
+								followed.manifest,
+								item,
+								clip,
+								direction,
+								cells,
+								(layer, c, d, i) => layerCell(followed, layer, c, d, i)
+							))
+						);
+					return valid;
+				})
+			);
+		}
+		return { ...fitted, project: followed, complete: check };
+	};
+
 	return {
 		project,
+		fittingAt: bodyFitting?.carried.length ? fittingAt : undefined,
 		directions,
 		animations,
 		stills,
@@ -350,11 +392,7 @@ export function buildPresentation(
 }
 
 const defaultFacing = (a: PresentationAvailability): DirectionName | undefined =>
-	a.directions.includes('south')
-		? 'south'
-		: a.directions.includes('east')
-			? 'east'
-			: a.directions[0];
+	startFacing(a.directions) ?? undefined;
 const initial = (
 	a: PresentationAvailability,
 	requestedClip: string,
@@ -464,15 +502,12 @@ export function resolveLive(
 	const lastFacing = options.riding
 		? (previous?.intendedDirection ?? previous?.direction)
 		: previous?.direction;
-	const retained =
-		lastFacing && a.directions.includes(lastFacing)
-			? lastFacing
-			: previous?.intendedDirection && a.directions.includes(previous.intendedDirection)
-				? previous.intendedDirection
-				: saved;
-	const intended = moving
-		? nearestDirection(a.directions, velocity, lastFacing, previous?.intendedDirection, saved)
-		: (retained ?? nearestDirection(a.directions, { x: 0, y: -1 }));
+	// The runtimes' gait facing (facing.js); the facing Preview shows (saved) is a Studio-only last preference.
+	const intended = gaitIntent(a.directions, velocity, [
+		lastFacing,
+		previous?.intendedDirection,
+		saved
+	]);
 	// Riding order: the chosen Riding pose, the Ride Move, the Riding State, then Idle and Standing. The first three
 	// show only for the exact facing, so the rider never faces away from the mount.
 	const riding = options.riding
@@ -503,8 +538,6 @@ export function resolveLive(
 			);
 	const facing = directionInfo(intended ?? '')?.vector ?? { x: 0, y: -1 },
 		desired = moving ? velocity : facing;
-	const eligible = (direction: DirectionName) =>
-		dot(directionInfo(direction)!.vector, facing) >= -1e-8;
 	// Pending resources are distinct from confirmed coverage gaps. Keep a still-valid
 	// presentation rather than changing the actor to a fallback during a partial load.
 	if (a.loading && previous?.direction && !a.animations.get(base.requestedClip)?.has(intended!)) {
@@ -548,22 +581,15 @@ export function resolveLive(
 				)
 			);
 	}
-	for (const clip of options.riding || !moving ? idle : walk) {
-		// Default: a new character's standing views
-		const sequences = a.animations.get(clip),
-			directions = [...(sequences?.keys() ?? [])].filter(eligible);
-		const direction =
-			intended && directions.includes(intended)
-				? intended
-				: nearestDirection(
-						directions,
-						desired,
-						previous?.direction,
-						previous?.intendedDirection,
-						saved
-					);
-		if (direction) return withIssue(a, animated(base, sequences!.get(direction)!));
-	}
+	// Idle or Walk, turned to the nearest facing with art: the same choice every exported runtime makes (roleFacing).
+	const gait = roleFacing(
+		roleCandidates(a, options.riding || !moving ? idle : walk),
+		'gait',
+		desired,
+		intended,
+		[previous?.direction, previous?.intendedDirection, saved]
+	);
+	if (gait) return withIssue(a, animated(base, a.animations.get(gait.clip)!.get(gait.direction)!));
 	const artwork = [...a.stills.keys()],
 		declared = artwork.filter((direction) => a.directions.includes(direction));
 	const direction = nearestDirection(
@@ -574,6 +600,58 @@ export function resolveLive(
 		saved
 	);
 	return withIssue(a, direction ? still(a, base, direction) : base);
+}
+
+const derivedCache = new WeakMap<
+	PresentationAvailability,
+	Map<string, Map<DirectionName, BodySequence> | undefined>
+>();
+/** The availability with every derived clip in `clips` playable (derivedClips.ts): in each facing its source clip plays,
+ *  a sequence that draws the source's own frames (so every worn item shows) in the recipe's order and timing. Worked out
+ *  once per availability, never in the animation loop. */
+export function withDerivedClips(
+	a: PresentationAvailability,
+	clips: LiveClips
+): PresentationAvailability {
+	const ids = [...new Set(Object.values(clips).flat())].filter(
+		(id) => parseDerivedClipId(id) && !a.animations.has(id)
+	);
+	if (!ids.length) return a;
+	let cache = derivedCache.get(a);
+	if (!cache) derivedCache.set(a, (cache = new Map()));
+	const animations = new Map(a.animations);
+	for (const id of ids) {
+		if (!cache.has(id)) {
+			const parsed = parseDerivedClipId(id)!;
+			const source = a.animations.get(parsed.source);
+			const clip = source?.size ? deriveClip(a.project, id) : undefined;
+			const sequences = new Map<DirectionName, BodySequence>();
+			if (source && clip)
+				for (const [direction, sequence] of source) {
+					const frames = sourceFrames(clip, direction);
+					if (frames)
+						sequences.set(direction, {
+							clip: sequence.clip,
+							direction,
+							frames,
+							duration: timelineDuration(frames),
+							derived: id
+						});
+				}
+			cache.set(id, sequences.size ? sequences : undefined);
+		}
+		const sequences = cache.get(id);
+		if (sequences) animations.set(id, sequences);
+	}
+	return { ...a, animations };
+}
+
+/** A role's clips in fallback order, each with the facings it can play in (roleFacing's candidates). */
+export function roleCandidates(
+	a: Pick<PresentationAvailability, 'animations'>,
+	clips: readonly string[]
+): RoleCandidate[] {
+	return clips.map((clip) => ({ clip, directions: [...(a.animations.get(clip)?.keys() ?? [])] }));
 }
 
 /** The shown worn items besides the body. */
@@ -594,23 +672,27 @@ export function itemsHiddenIn(a: PresentationAvailability, items: Preset['items'
 	);
 }
 
-/** Exact south still for current-outfit thumbnails; never labels another facing as south. */
-export function southStill(a: PresentationAvailability): Presentation {
-	const base = initial(a, DEFAULT_MOVE, 'south');
-	const sequence =
-		a.animations.get(DEFAULT_MOVE)?.get('south') ??
-		a.animations.get('idle')?.get('south') ??
-		[...a.animations.values()].map((dirs) => dirs.get('south')).find(Boolean);
-	if (sequence)
-		return {
-			...base,
-			kind: 'still',
-			direction: 'south',
-			clip: sequence.clip,
-			cell: sequence.frames[0].cell
-		};
-	const pose = a.stills.get('south');
-	return pose ? { ...base, kind: 'still', direction: 'south', ...pose } : base;
+/** The still for character and outfit thumbnails: the Default (else Idle, else any move) pose in the most front-facing
+ *  view the character has, labeled with that view. */
+export function portraitStill(a: PresentationAvailability): Presentation {
+	for (const direction of PORTRAIT_FACINGS.filter((dir) => a.directions.includes(dir))) {
+		const base = initial(a, DEFAULT_MOVE, direction);
+		const sequence =
+			a.animations.get(DEFAULT_MOVE)?.get(direction) ??
+			a.animations.get('idle')?.get(direction) ??
+			[...a.animations.values()].map((dirs) => dirs.get(direction)).find(Boolean);
+		if (sequence)
+			return {
+				...base,
+				kind: 'still',
+				direction,
+				clip: sequence.clip,
+				cell: sequence.frames[0].cell
+			};
+		const pose = a.stills.get(direction);
+		if (pose) return { ...base, kind: 'still', direction, ...pose };
+	}
+	return initial(a, DEFAULT_MOVE, a.directions[0] ?? null);
 }
 
 export interface PlaybackClock {
@@ -669,9 +751,11 @@ export function advancePlayback(
 export interface RenderedPresentation {
 	image: Img | null;
 	frame: Frame;
-	/** The exact outfit and cell used for an ordinary composition, including facing fallback. */
-	composition?: { items: Preset['items']; cell: number };
+	/** The exact project, outfit and cell used for an ordinary composition, including facing fallback. */
+	composition?: { project: Project; items: Preset['items']; cell: number; stowed?: boolean };
 	hiddenItems: Item[];
+	/** Equipped held items the stowed view hides: they have no stowed look, or it cannot show in this view. */
+	stowHidden?: Item[];
 	issue: string | null;
 	notice?: PresentationNotice;
 	issueKey: string | null;
@@ -687,15 +771,49 @@ export function liveActionFallback(
 	mounted: boolean,
 	walk: Presentation,
 	action: Presentation,
-	walkClip: string
+	walkClip: string,
+	/** No clip plays the action in that facing: the body holds one pose, with nothing to swing above the legs. */
+	held = false
 ) {
 	if (!enabled) return 'disabled';
+	if (held) return 'held';
 	if (mounted) return 'mounted';
 	if (!grounded) return 'airborne';
 	if (!walk.moving || !walk.clip || walk.clip !== walkClip || walk.kind !== 'animation')
 		return 'not-walking';
-	if (walk.direction !== action.direction) return 'direction';
+	if (walk.direction !== action.direction && !backpedals(walk.direction, action.direction))
+		return 'direction';
 	return null;
+}
+
+/** An action facing away from the travel (more than a right angle) walks backward under it instead of facing the travel. */
+export function backpedals(travel: DirectionName | null, facing: DirectionName | null) {
+	const t = facingVector(travel),
+		f = facingVector(facing);
+	return !!t && !!f && t.x * f.x + t.y * f.y < -1e-6;
+}
+
+/** The legs under a layered action: the walk itself when it faces the action, or, facing away from the travel, the walk
+ *  in the action's facing played backward (a backpedal). Null when that facing has no walk art. */
+export function actionGait(
+	a: PresentationAvailability,
+	walk: Presentation,
+	facing: DirectionName
+): { pose: Presentation; backward: boolean } | null {
+	if (walk.direction === facing) return { pose: walk, backward: false };
+	if (!walk.clip || !backpedals(walk.direction, facing)) return null;
+	const pose = resolvePreview(a, { clip: walk.clip, direction: facing });
+	return pose.kind === 'animation' && pose.direction === facing && pose.sequence
+		? { pose: { ...pose, moving: true }, backward: true }
+		: null;
+}
+
+/** The cell `walk` shows at the gait clock's phase, played forward or backward. */
+export function gaitCell(walk: Presentation, clock: PlaybackClock, backward: boolean) {
+	if (!backward || !walk.sequence) return clock.cell;
+	const phase = clock.duration > 0 ? clock.elapsedMs / clock.duration : 0;
+	const { frames, duration } = walk.sequence;
+	return sampleTimeline(frames, ((1 - phase) * duration) % duration);
 }
 
 export function renderPresentation(
@@ -704,11 +822,11 @@ export function renderPresentation(
 	presentation: Presentation,
 	cell = presentation.cell,
 	fitFrame?: (items: Preset['items'], cells: readonly number[]) => Frame,
-	lower?: { pose: Presentation; cell: number; waist: number }
+	lower?: { pose: Presentation; cell: number; waist: number },
+	/** Held items draw their stowed look, or hide without one (the runtime's shownItems rule). */
+	stowed = false
 ): RenderedPresentation {
-	const p = a.project,
-		m = p.manifest,
-		frame = bakedFrame(m);
+	const frame = bakedFrame(a.project.manifest);
 	const result: RenderedPresentation = {
 		image: null,
 		frame,
@@ -725,16 +843,36 @@ export function renderPresentation(
 		presentation.kind === 'animation'
 			? presentation.sequence!.frames.map((f) => f.cell)
 			: [presentation.cell];
-	const on = equipped(m, items),
+	const actualCell = cells.includes(cell) ? cell : cells[0];
+	const current = a.fittingAt?.(items, `${clip}/${direction}/${actualCell}`);
+	const project = current?.project ?? a.project;
+	const complete = current?.complete ?? a.complete;
+	const selection = current?.items ?? items;
+	const m = project.manifest;
+	const on = equipped(m, selection),
 		hidden = hiddenSlots(m, on),
-		worn = shownItems(m, on);
-	const filtered = { ...items },
+		worn = shownItems(m, on, stowed);
+	const filtered = { ...selection },
 		loading = result.loadingItems,
 		mirrored = m.rig.directions.find((d) => d.id === direction)?.mirrorOf;
+	const stowHidden: Item[] = stowed
+		? on.filter(
+				(item) =>
+					item.id !== m.rig.baseItem &&
+					!hidden.has(item.slot) &&
+					isHeld(m, item) &&
+					!worn.some((look) => look.variantOf === item.id && look.stowed)
+			)
+		: [];
 	for (const item of worn) {
 		if (item.id === m.rig.baseItem) continue;
-		if (!a.complete(item, clip, direction, cells)) {
+		if (!complete(item, clip, direction, cells)) {
 			filtered[item.slot] = null;
+			if (item.stowed) {
+				const owner = m.items.find((entry) => entry.id === item.variantOf);
+				if (owner && !hidden.has(item.slot)) stowHidden.push(owner);
+				continue;
+			}
 			// a generating draft's cells are on their way, not missing
 			const pending = [
 				...new Set(
@@ -753,30 +891,53 @@ export function renderPresentation(
 			.map((entry) => `${entry.name} loading — ${entry.directions.map(directionLabel).join(', ')}`)
 			.join(' · ') || null;
 	result.frame = fitFrame?.(filtered, cells) ?? frame;
-	const actualCell = cells.includes(cell) ? cell : cells[0];
 	if (lower?.pose.direction && lower.pose.clip) {
 		const walk = { clip: lower.pose.clip, direction: lower.pose.direction, cell: lower.cell };
-		const layered = composeLayeredAction(
-			p,
-			filtered,
-			walk,
-			{ clip, direction, cell: actualCell },
-			lower.waist,
-			result.frame
-		);
-		result.image = layered.image;
-		result.frame = layered.frame;
-		result.attackLayered = !!layered.image;
-		result.attackFallback = layered.fallback ?? undefined;
+		const gait = a.fittingAt?.(items, `${walk.clip}/${walk.direction}/${walk.cell}`);
+		const gaitItems = gait?.items ?? items;
+		// The shared compositor uses a single outfit for both source cells. If the fitting
+		// selections differ, only the ordinary action pose can apply its own visibility rules.
+		if (
+			gaitItems !== selection &&
+			(Object.entries(selection).some(([slot, id]) => gaitItems[slot] !== id) ||
+				Object.entries(gaitItems).some(([slot, id]) => selection[slot] !== id))
+		) {
+			result.attackLayered = false;
+			result.attackFallback = 'fitting';
+		} else {
+			const layered = composeLayeredAction(
+				project,
+				filtered,
+				walk,
+				// The cells this sequence plays: an attack made from the walk's frames plays only a few of them.
+				{ clip, direction, cell: actualCell, cells },
+				lower.waist,
+				result.frame,
+				stowed
+			);
+			result.image = layered.image;
+			result.frame = layered.frame;
+			result.attackLayered = !!layered.image;
+			result.attackFallback = layered.fallback ?? undefined;
+		}
 	}
 	if (!result.image) {
-		result.image = composeCell(p, filtered, clip, direction, actualCell, result.frame);
-		result.composition = { items: filtered, cell: actualCell };
+		result.image = composeCell(
+			project,
+			filtered,
+			clip,
+			direction,
+			actualCell,
+			result.frame,
+			stowed
+		);
+		result.composition = { project, items: filtered, cell: actualCell, stowed };
 	}
+	if (stowHidden.length) result.stowHidden = stowHidden;
 	if (result.hiddenItems.length && !a.loading) {
 		// Missing in every view: naming the facing shown would read as if turning brought the items back.
 		const everywhere = result.hiddenItems.every((item) =>
-			m.rig.directions.every((d) => !a.complete(item, clip, d.id, cells))
+			m.rig.directions.every((d) => !complete(item, clip, d.id, cells))
 		);
 		result.notice = {
 			kind: 'hidden-items',

@@ -4,13 +4,12 @@ import { stableStringify } from '../lib/image/hash.ts';
 import { binaryAlpha } from '../lib/image/png.ts';
 import type { ImageReference } from '../lib/image/reference.ts';
 import { LocalizedError, message } from '../lib/message.ts';
-import { appearanceBatchScope } from '../lib/pixellab/activity.ts';
+import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 import { localizedPlanRestriction, planRestriction } from '../lib/pixellab/plans.ts';
-import { live, type JobRec } from '../lib/pixellab/queue.ts';
+import { live, requestIdentity, type JobRec } from '../lib/pixellab/queue.ts';
 import { cellHash } from '../lib/rig/rig.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import * as db from '../lib/store/db.ts';
-import { defaultCharacterExportId } from '../lib/store/identity.ts';
 import { freeItemName } from '../lib/equipment/copy.ts';
 import { loadProject, pngBlobs, saveItem, type StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
@@ -47,6 +46,10 @@ export interface AppearanceAttempt {
 	choice: AppearanceChoice;
 	model: StateGenerationModel;
 	plan: EditPlan;
+	/** The AI app's paid activity that bought this attempt; Studio's attempts use their own scopes. */
+	scope?: string;
+	/** Each batch's request hash when an AI app bought it in several requests, which share its paid scope. */
+	batchHashes?: string[];
 }
 
 export interface AppearanceReview {
@@ -112,13 +115,16 @@ function withEditLock<T>(target: AppearanceTarget, work: () => Promise<T>): Prom
 
 function updateAttempt(
 	target: AppearanceTarget,
-	change: (old: AppearanceAttempt | undefined) => AppearanceAttempt | undefined
+	change: (
+		old: AppearanceAttempt | undefined,
+		record: StoredProject
+	) => AppearanceAttempt | undefined
 ) {
 	return db.update<StoredProject>('projects', target.projectId, (record) => {
 		if (!record?.manifest) throw changed();
 		const edits = { ...record.appearanceEdits };
 		const key = targetKey(target);
-		const next = change(edits[key]);
+		const next = change(edits[key], record);
 		if (next) edits[key] = next;
 		else delete edits[key];
 		record.appearanceEdits = edits;
@@ -134,8 +140,9 @@ export async function generateAppearance(
 	choice: AppearanceChoice,
 	prompt: string,
 	description: string,
-	started: (attempt: AppearanceAttempt) => void,
-	reference?: ImageReference
+	started: (attempt: AppearanceAttempt) => void | Promise<void>,
+	reference?: ImageReference,
+	scope?: string
 ) {
 	return withEditLock(target, async () => {
 		const keyRevision = getKeyRevision();
@@ -168,13 +175,30 @@ export async function generateAppearance(
 			description,
 			choice,
 			model,
-			plan: quote
+			plan: quote,
+			...(scope && { scope }),
+			...(scope &&
+				requests.length > 1 && {
+					batchHashes: await Promise.all(
+						requests.map(async (request) => (await requestIdentity(request)).requestHash)
+					)
+				})
 		};
-		await updateAttempt(target, (before) => {
-			if (before) throw changed();
+		await updateAttempt(target, (before, record) => {
+			if (
+				before ||
+				(source.item &&
+					!record.manifest.items.some(
+						(item) =>
+							item.id === source.item!.id &&
+							item.slot === source.item!.slot &&
+							item.drawnFor === source.item!.drawnFor
+					))
+			)
+				throw changed();
 			return attempt;
 		});
-		started(attempt);
+		await started(attempt);
 		for (const [index, request] of requests.entries()) {
 			const current = await loadAppearance(attempt.target);
 			if (
@@ -190,22 +214,17 @@ export async function generateAppearance(
 				false,
 				true,
 				undefined,
-				appearanceBatchScope(id, index)
+				appearanceAttemptScope(attempt, index)
 			);
 		}
 	});
 }
 
-export async function readAppearance(
-	attempt: AppearanceAttempt,
-	source?: AppearanceSource | null
-): Promise<AppearanceReview> {
-	const ledger = await db.all<JobRec>('jobs');
-	const records: JobRec[] = [];
-	const views: AppearanceReview['views'] = [];
-	for (const [index, batch] of attempt.plan.batches.entries()) {
-		const matches = ledger.filter(
-			({ activityScope }) => activityScope === appearanceBatchScope(attempt.id, index)
+export function appearanceReceipts(attempt: AppearanceAttempt, ledger: readonly JobRec[]) {
+	return attempt.plan.batches.flatMap((batch, index) => {
+		const hash = attempt.batchHashes?.[index];
+		const matches = ledger.filter(({ activityScope, requestHash }) =>
+			hash ? requestHash === hash : activityScope === appearanceAttemptScope(attempt, index)
 		);
 		const [record] = matches;
 		if (
@@ -214,8 +233,18 @@ export async function readAppearance(
 			record.method !== 'POST' ||
 			record.endpoint !== attempt.plan.endpoint
 		)
-			continue;
-		records.push(record);
+			return [];
+		return [{ batch, record }];
+	});
+}
+
+export async function readAppearance(
+	attempt: AppearanceAttempt,
+	source?: AppearanceSource | null
+): Promise<AppearanceReview> {
+	const receipts = appearanceReceipts(attempt, await db.all<JobRec>('jobs'));
+	const views: AppearanceReview['views'] = [];
+	for (const { batch, record } of receipts) {
 		if (record.state !== 'done') continue;
 		try {
 			const images = await imagesOf(record);
@@ -241,8 +270,8 @@ export async function readAppearance(
 	}
 	return {
 		views,
-		records,
-		running: records.some((record) => live(record)),
+		records: receipts.map(({ record }) => record),
+		running: receipts.some(({ record }) => live(record)),
 		complete:
 			views.length === attempt.plan.batches.reduce((sum, batch) => sum + batch.facingIds.length, 0)
 	};
@@ -328,9 +357,10 @@ export async function saveAppearance(
 				id: publishedId,
 				savedAt: new Date().toISOString(),
 				creationSpec: receipt,
-				manifest: { ...copy.manifest, exportId: defaultCharacterExportId(publishedId, name) },
+				manifest: { ...copy.manifest },
 				origin: 'studio'
 			};
+			delete record.manifest.exportId;
 			await db.putCharacter(publishedId, record, await pngBlobs(copy.images));
 		}
 		await updateAttempt(target, (old) => (old?.id === attempt.id ? undefined : old));

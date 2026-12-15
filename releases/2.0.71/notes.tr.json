@@ -1,0 +1,33 @@
+{
+	"headline": "Daha akıllı ekipman, daha geniş içe aktarma, daha basit dışa aktarma",
+	"intro": "Karakterleriniz artık giydikleri ekipmanla daha fazla hareketi yönetebilir. Yeni araçlarla PixelLab çalışmalarınızı içe aktarabilir ve oyununuza aktarabilirsiniz.",
+	"highlights": [
+		{
+			"title": "Eksik karelerde ekipman eklem takip eder",
+			"text": "Bir hareket, Durum veya yön için karesi olmayan eşyalar artık gizlenmek yerine kendi yuvasının eklemini takip edebilir. Saç varsayılan olarak kafayı takip eder, tutulan eşyalar da sallanırken bütün kalır."
+		},
+		{
+			"title": "Özel animasyonu olmayan Saldırı ve Zıplama",
+			"text": "Oyun modunda Saldırı ve Zıplama artık Koşma, Yürüme ya da Bekleme hareketlerinizle çalışır. Böylece özel animasyonu olmayan karakterler de vurabilir ve zıplayabilir."
+		},
+		{
+			"title": "Ekipmanlı PixelLab karakterlerini içe aktarın",
+			"text": "PixelLab üzerinden içe aktarın artık her Durumun ekipmanını, kuklaya giydirilebilir katmanlar dahil, getirir ve eşyaları karakterinize yerleştirir. Böylece hareketler ve Durumlar bozulmaz."
+		},
+		{
+			"title": "Üzerinde dene ile tutulan eşyalar",
+			"text": "Yeni tasarımlar artık Ana el, Diğer el ve özel tutma yuvaları sunabilir. Böylece silahları ve kalkanları karakterinizin üzerinde deneyebilirsiniz."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Bir sayfa, menü ya da iletişim kutusu açıkken klavyeyle yürüme çalışmaya devam eder."
+		},
+		{
+			"text": "Oyun modu ayarları artık Otomatik seçeneğinin her eylem için gerçekte neyi oynattığını gösterir."
+		},
+		{
+			"text": "Başka bir karakter kendi kimliğini kullanırken geri yüklenen bir karakter yeni bir Dışa aktarma kimliği alır."
+		}
+	]
+}

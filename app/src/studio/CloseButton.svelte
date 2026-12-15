@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The one way out of a sheet or panel: an X at the logical end of its header, named Close (docs/design/2026-11-21-app-bars/plan.md).
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { X } from './icons.ts';
 	let {
 		onclick,
@@ -20,6 +20,7 @@
 <button
 	type="button"
 	class="bu-action btn plain icon surface-close"
+	data-trail="sheet.close"
 	data-variant="quiet"
 	aria-label={name}
 	aria-describedby={describedBy}

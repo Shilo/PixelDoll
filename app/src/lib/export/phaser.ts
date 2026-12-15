@@ -1,52 +1,11 @@
-// Phaser 3.80+ / 4 export (manifest-spec §6.4): one TexturePacker JSON-Hash atlas per sheet + PaperdollContainer.js.
+// Phaser 3.80+ / 4 export (manifest-spec §6.4): PaperdollContainer.js registers manifest grids as native atlases.
 import type { Manifest } from '../store/manifest.ts';
-import { CURRENT_FORMAT } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
-import { layerFrame } from '../compose/compose.ts';
 import { runtimeSources, runtimeTypes } from '../runtime/sources.ts';
-import { atlasName } from '../runtime/paths.js';
-
-export { atlasName };
-
-export function atlasJson(
-	m: Manifest,
-	itemId: string,
-	layerId: string,
-	anim: string,
-	part?: 'lower' | 'upper'
-) {
-	const { rig } = m;
-	const it = m.items.find((i) => i.id === itemId)!,
-		l = it.layers.find((x) => x.id === layerId)!,
-		{ w, h, x: px, y: py } = layerFrame(rig, l);
-	const a = rig.animations.find((x) => x.id === anim)!;
-	const frames: Record<string, unknown> = {};
-	rig.directions.forEach((d, r) => {
-		for (let c = 0; c < a.cells; c++)
-			frames[`${anim}_${d.id}_${c}`] = {
-				frame: { x: c * w, y: r * h, w, h },
-				rotated: false,
-				trimmed: false,
-				spriteSourceSize: { x: 0, y: 0, w, h },
-				sourceSize: { w, h },
-				pivot: { x: px / w, y: py / h } // per layer: oversize layers line up with the body by pivot
-			};
-	});
-	return {
-		frames,
-		meta: {
-			app: m.app,
-			version: m.format,
-			image: `../${part ? l.actionSheets?.[part]?.[anim] : (l.sourceSheets?.[anim] ?? l.sheets![anim])}`,
-			format: 'RGBA8888',
-			size: { w: a.cells * w, h: rig.directions.length * h },
-			scale: '1'
-		},
-		pixeldoll: { item: it.id, layer: l.id, slot: it.slot, role: l.role, z: l.z, anim } // -> texture.customData
-	};
-}
+import { generatedHeader } from '../repository.ts';
 
 export const PAPERDOLL_JS =
+	generatedHeader +
 	Object.values(runtimeSources).join('\n') +
 	'\n' +
 	`// PixelDoll runtime for Phaser 3.80+ and Phaser 4 (pixeldoll/3). No Phaser import: works with the global or a bundled Phaser.
@@ -63,6 +22,35 @@ const loads = new WeakMap();
 const available = (m, a) => m.rig.directions.filter((d) => !a.directions || a.directions.includes(d.id));
 // Match the size limit for recolorable sheets in the Phaser AE adapter.
 const MAX_SIDE = 16384;
+
+function gridAtlas(m, item, layer, clip, sheet) {
+  const { w, h, x, y } = layerFrame(m.rig, layer);
+  const frames = {};
+  // Every facing gets frames, even when the clip only plays in some directions. A mirrored facing the sheet does not
+  // store names its source's row, and sync() flips the sprite.
+  for (const dir of m.rig.directions) {
+    const { row } = sheetFacing(m, dir.id);
+    for (let cell = 0; cell < clip.cells; cell++)
+      frames[clip.id + '_' + dir.id + '_' + cell] = {
+        frame: { x: cell * w, y: row * h, w, h },
+        rotated: false,
+        trimmed: false,
+        spriteSourceSize: { x: 0, y: 0, w, h },
+        sourceSize: { w, h },
+        pivot: { x: x / w, y: y / h }
+      };
+  }
+  return {
+    frames,
+    // Keep customData.meta.image relative to the phaser folder as in earlier exports.
+    meta: {
+      app: m.app, version: m.format, image: '../' + sheet, format: 'RGBA8888',
+      size: { w: clip.cells * w, h: sheetRows(m).length * h }, scale: '1'
+    },
+    pixeldoll: { item: item.id, layer: layer.id, slot: item.slot, role: layer.role, z: layer.z, anim: clip.id }
+  };
+}
+
 async function asset(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error('PixelDoll: HTTP ' + response.status + ' loading ' + url);
@@ -81,7 +69,7 @@ async function exactPixels(url) {
   }
 }
 
-/** Loads manifest.json and every layer atlas, creates the body animations. Call from create() (it runs the loader). */
+/** Loads manifest.json and its sheets, registers layer atlases and creates the body animations. Call from create(). */
 export async function loadPaperdoll(scene, base) {
   base = new URL(base.endsWith('/') ? base : base + '/', document.baseURI).href;
   // Textures and animations are game-global: concurrent scenes must share the same load.
@@ -105,21 +93,24 @@ export async function loadPaperdoll(scene, base) {
     m._sources = {};
     const entries = [];
     for (const it of m.items) for (const l of it.layers) for (const a of m.rig.animations) {
-      const key = texKey(m, it.id, l.id, a.id), exact = it.materials.length > 0;
-      entries.push({ key, sheet: l.sourceSheets?.[a.id] ?? l.sheets[a.id], path: atlasName(it.id, l.id, a.id), exact });
+      const exact = it.materials.length > 0;
+      const add = (sheet, part) => {
+        const key = texKey(m, it.id, l.id, fragmentKey(a.id, part));
+        m._atlases[key] = gridAtlas(m, it, l, a, sheet);
+        entries.push({ key, sheet, exact });
+      };
+      add(ownValue(l.sourceSheets, a.id) ?? l.sheets[a.id], null);
       for (const part of ['lower', 'upper']) {
-        const sheet = l.actionSheets?.[part]?.[a.id];
-        if (sheet) entries.push({ key: texKey(m, it.id, l.id, fragmentKey(a.id, part)), sheet, path: part + '-' + atlasName(it.id, l.id, a.id), exact });
+        const sheet = ownValue(l.actionSheets?.[part], a.id);
+        if (sheet) add(sheet, part);
       }
     }
-    // Fetch all metadata and exact palette pixels before mutating Phaser's caches.
+    // Read exact palette pixels before mutating Phaser's caches.
     // Canvas readback rounds the RGB of translucent pixels, making exact lookups miss.
     const sheets = new Map();
-    await phase(Promise.all(entries.flatMap((e) => {
-      const atlas = json(base + 'phaser/' + e.path).then((data) => { m._atlases[e.key] = data; });
-      if (!e.exact) return [atlas];
+    await phase(Promise.all(entries.filter((e) => e.exact).map((e) => {
       if (!sheets.has(e.sheet)) sheets.set(e.sheet, exactPixels(base + e.sheet));
-      return [atlas, sheets.get(e.sheet).then((pixels) => { m._sources[e.key] = pixels; })];
+      return sheets.get(e.sheet).then((pixels) => { m._sources[e.key] = pixels; });
     })));
     queued = entries.filter((e) => !scene.textures.exists(e.key));
     if (queued.length) await phase(new Promise((resolve, reject) => {
@@ -160,6 +151,8 @@ export async function loadPaperdoll(scene, base) {
 }
 
 export class Paperdoll {
+  /** True plays attacks only in side profiles, as PixelDoll's Side-scroller does. */
+  sideScroller = false;
   constructor(scene, x, y, manifest, preset = manifest.presets[0] ?? { items: {}, variants: {} }) {
     const resolved = resolvePreset(manifest, preset);
     this.scene = scene;
@@ -170,6 +163,7 @@ export class Paperdoll {
     this.actionNodes = [];
     this.action = null;
     this.layerActions = false;
+    this.stowed = false;
     this.tickAction = (_time, delta) => {
       if (!this.action) return;
       this.action.elapsed += Math.max(0, delta);
@@ -185,7 +179,7 @@ export class Paperdoll {
         this.container.add(sprite);
       }
     }
-    const bodyNode = this.nodes.find((n) => n.slot.id === 'body' && n.role === 'fg');
+    const bodyNode = this.nodes.find((n) => n.slot.id === baseSlot(manifest) && n.role === 'fg');
     if (!bodyNode) throw new Error('PixelDoll: missing foreground body layer');
     this.body = bodyNode.sprite;
     for (const ev of ['animationstart', 'animationupdate', 'animationrepeat', 'animationrestart']) this.body.on(ev, () => this.sync());
@@ -195,9 +189,29 @@ export class Paperdoll {
     const move = this.m.rig.animations.find((a) => a.id === anim);
     if (!move || !available(this.m, move).some((d) => d.id === dir)) throw new Error('PixelDoll: unavailable move/direction ' + anim + '/' + dir);
     this.cancelAction();
-    this.anim = anim; this.dir = dir;
+    this.anim = anim; this.dir = dir; this.roleMoving = null;
     this.body.play(animKey(this.m, anim, dir), !restart);
     this.sync();
+  }
+
+  /** The clip and facing a Play mode action plays when asked to face dir, as Play mode picks them (see resolveRole in
+   *  the core), or null. */
+  resolveRole(role, dir) {
+    return resolveRole(this.m, role, dir, this.dir ?? null, this.roleIntended ?? null, !!this.sideScroller);
+  }
+  /** Plays resolveRole(role, dir) and returns it; throws before any change when the action has nothing to play. A gait
+   *  that keeps its clip keeps its progress through a turn, and starts over when it starts or stops moving. */
+  playRole(role, dir, restart = false) {
+    const pick = this.resolveRole(role, dir);
+    if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(dir));
+    const step = roleStep(role, pick.clip, this.anim, this.roleMoving);
+    if (step.turn && !restart && pick.direction !== this.dir) {
+      this.cancelAction();
+      this.setDirection(pick.direction);
+    } else this.play(pick.clip, pick.direction, restart || step.restart);
+    this.roleMoving = step.moving;
+    if (pick.intended) this.roleIntended = pick.intended;
+    return pick;
   }
 
   /** Turns the active move without restarting it: playlist entry, time, loop count and completion are kept. */
@@ -221,7 +235,7 @@ export class Paperdoll {
     const move = this.m.rig.animations.find((a) => a.id === anim);
     const walk = this.walkCell();
     return !!(move && walk && walk.direction === dir && available(this.m, move).some((d) => d.id === dir) &&
-      canExportLayerAction(this.m, this.equipped, walk.clip, dir, anim));
+      canExportLayerAction(this.m, this.equipped, walk.clip, dir, anim, this.stowed));
   }
   playAction(anim, dir) {
     const move = this.m.rig.animations.find((a) => a.id === anim);
@@ -242,7 +256,7 @@ export class Paperdoll {
   }
 
   equip(slot, itemId) {
-    if (slot === 'body' || !validEquipment(this.m, slot, itemId)) throw new Error('PixelDoll: invalid equipment for ' + slot);
+    if (slot === baseSlot(this.m) || !validEquipment(this.m, slot, itemId)) throw new Error('PixelDoll: invalid equipment for ' + slot);
     this.equipped[slot] = itemId; this.checkActionOutfit(); this.sync();
   }
 
@@ -255,10 +269,14 @@ export class Paperdoll {
 
   setVariants(variants) { this.variants = { ...variants }; this.sync(); }
 
+  /** On: held items draw their stowed looks (or hide when they have none). Equipment changes keep it. */
+  setStowed(on) { this.stowed = !!on; this.checkActionOutfit(); this.sync(); }
+  isStowed() { return this.stowed; }
+
   checkActionOutfit() {
     const action = this.action;
     if (action?.layered && action.lower)
-      action.layered = canExportLayerAction(this.m, this.equipped, action.lower.clip, action.dir, action.move.id);
+      action.layered = canExportLayerAction(this.m, this.equipped, action.lower.clip, action.dir, action.move.id, this.stowed);
   }
 
   /** @param {'lower' | 'upper' | null} [part] */
@@ -282,11 +300,16 @@ export class Paperdoll {
     return key;
   }
 
-  /** The item drawn in a slot: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it exists. */
+  /** The item drawn in a slot now: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
+   *  exists, "<item>@stowed" for a held item while stowed, and nothing while another worn item hides the slot or the playing clip and facing leave the item out
+   *  (export.omissions). */
   shown(slot) {
-    return shownItems(this.m, equipped(this.m, this.equipped)).find((item) => item.slot === slot)?.id;
+    const action = this.action;
+    const on = equipped(this.m, exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir, this.stowed));
+    return hiddenSlots(this.m, on).has(slot) ? undefined : shownItems(this.m, on, this.stowed).find((item) => item.slot === slot)?.id;
   }
 
+  /** The item and layer a node draws now (shown), or nothing. */
   layerOf(n) {
     const it = this.m.items.find((i) => i.id === this.shown(n.slot.id));
     return it && { item: it, layer: it.layers.find((l) => l.role === n.role) };
@@ -304,7 +327,7 @@ export class Paperdoll {
       const { move, dir, elapsed, layered } = action;
       if (layered) action.lower = holdActionWalk(action.lower, this.walkCell(), dir);
       const pose = { clip: move.id, direction: dir, cell: sampleTimeline(move.frames, elapsed, false) };
-      const draws = exportedActionDraws(this.m, this.equipped, pose, action.lower, layered);
+      const draws = exportedActionDraws(this.m, this.equipped, pose, action.lower, layered, this.stowed);
       for (const n of this.nodes) n.sprite.setVisible(false);
       draws.forEach((draw, order) => {
         let sprite = this.actionNodes[order];
@@ -316,7 +339,8 @@ export class Paperdoll {
         sprite.pdOrder = order;
         sprite.setTexture(this.texture(draw.item, draw.layer, draw.clip, draw.part), draw.clip + '_' + draw.direction + '_' + draw.cell);
         const { w, h, x, y } = layerFrame(this.m.rig, draw.layer);
-        sprite.setOrigin(x / w, y / h).setPosition(draw.point.x, draw.point.y).setVisible(true);
+        sprite.setOrigin(x / w, y / h).setPosition(draw.point.x, draw.point.y)
+          .setFlipX(sheetFacing(this.m, draw.direction).flipX).setVisible(true);
       });
       this.container.sort('pdOrder', (a, b) => a.pdOrder - b.pdOrder);
       return;
@@ -324,8 +348,10 @@ export class Paperdoll {
     const frame = this.body.anims.currentFrame;
     if (!frame) return;
     const name = frame.textureFrame, cell = +name.slice(name.lastIndexOf('_') + 1);
-    const draws = drawList(this.m, this.equipped, this.anim, this.dir, cell);
+    const draws = exportedDraws(this.m, this.equipped, this.anim, this.dir, cell, this.stowed);
+    const { flipX } = sheetFacing(this.m, this.dir);
     for (const n of this.nodes) {
+      n.sprite.setFlipX(flipX);
       const order = draws.findIndex((draw) => draw.slot.id === n.slot.id && draw.layer.role === n.role);
       const hit = draws[order];
       n.sprite.pdOrder = order < 0 ? draws.length : order;
@@ -341,35 +367,44 @@ export class Paperdoll {
 }
 `;
 
-export function phaserFiles(m: Manifest): OutFile[] {
-	const files: OutFile[] = [];
-	for (const it of m.items)
-		for (const l of it.layers)
-			for (const a of m.rig.animations) {
-				const path = atlasName(it.id, l.id, a.id);
-				files.push({
-					name: `phaser/${path}`,
-					data: JSON.stringify(atlasJson(m, it.id, l.id, a.id), null, 1) + '\n'
-				});
-				for (const part of ['lower', 'upper'] as const)
-					if (l.actionSheets?.[part]?.[a.id])
-						files.push({
-							name: `phaser/${part}-${path}`,
-							data: JSON.stringify(atlasJson(m, it.id, l.id, a.id, part), null, 1) + '\n'
-						});
-			}
-	files.push({ name: 'phaser/PaperdollContainer.js', data: PAPERDOLL_JS });
-	files.push({ name: 'phaser/types.d.ts', data: runtimeTypes });
-	const dir = `assets/${m.exportId ?? m.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}/`;
+export const phaserRuntime = {
+	revision: 22,
+	files: [
+		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
+		{ name: 'types.d.ts', data: runtimeTypes }
+	]
+};
+
+export function phaserFiles(m: Manifest, folder = false): OutFile[] {
+	const files: OutFile[] = folder
+		? []
+		: phaserRuntime.files.map((f) => ({ ...f, name: 'phaser/' + f.name }));
+	const dir = folder
+		? '<folder>/<character>/'
+		: `assets/${m.exportId ?? m.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}/`;
+	const runtime = folder ? '<folder>/pixeldoll-phaser/' : `${dir}phaser/`;
 	const initial = m.rig.animations.find((a) => (a.directions ?? m.rig.directions).length > 0);
 	files.push({
 		name: 'phaser/README.txt',
-		data: `1. Copy the whole export folder into your game's assets, e.g. ${dir}
+		data: `1. ${
+			folder
+				? `Keep the character at ${dir}, where <folder> is the path from the page (document.baseURI) to the
+   folder you picked in PixelDoll and <character> is this character's folder in it. If you picked the page's own
+   folder, leave out "<folder>/" everywhere below: '<character>/' and './pixeldoll-phaser/PaperdollContainer.js'.
+   The import in step 3 assumes the importing module sits beside the page; from another module, use its own relative
+   path to the same file (from src/main.js: '../<folder>/pixeldoll-phaser/PaperdollContainer.js').
+   In the import and the loadPaperdoll path, percent-encode folder names with spaces, #, ? or % (Characters #2
+   becomes Characters%20%232).
+   Its runtime is at ../pixeldoll-phaser/PaperdollContainer.js relative to this character folder. When copying the
+   character, copy pixeldoll-phaser too and keep them in the same parent folder.
+   Rebuild if you bundle the module, then reload a running game to pick up runtime changes.`
+				: `Copy the whole export folder into your game's assets, e.g. ${dir}`
+		}
 2. Game config: pixelArt: true, roundPixels: true (Phaser 4 defaults roundPixels to false).
    For exact Canvas pixels, position characters at integer coordinates and call scene.cameras.main.setRoundPixels(false).
    Phaser Canvas roundPixels expands each sprite by half a pixel; WebGL does not need this adjustment.
 3. In a scene (Phaser 3.80+ or 4):
-     import { loadPaperdoll, Paperdoll } from './${dir}phaser/PaperdollContainer.js'
+     import { loadPaperdoll, Paperdoll } from './${runtime}PaperdollContainer.js'
      async create() {
        const m = await loadPaperdoll(this, '${dir}')   // the folder with manifest.json
        const doll = new Paperdoll(this, 200, 150, m)
@@ -377,67 +412,37 @@ export function phaserFiles(m: Manifest): OutFile[] {
      }
 Switch outfits with doll.applyPreset(outfitId) (an id from manifest.json's presets, or a preset object); it replaces the equipped items and the color selections, so call setVariants after it to keep custom colors. Unknown outfit IDs throw without changing the doll.
 Phaser does not await an async create(): nothing may use the doll until loadPaperdoll resolves, so guard update() on it or create the doll in a scene that starts after loading. The loader path is relative to document.baseURI.
-Call setActionLayering(true) to enable moving attacks when the ZIP contains precut fragments (manifest.actionLayers). canLayerAction(move, direction) checks the whole action set and equipped gear. Invalid playAction calls throw without changing playback. playAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Read actionPlaying for completion. Calling play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
+Call setActionLayering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments (manifest.actionLayers). canLayerAction(move, direction) checks the whole action set and equipped gear. Invalid playAction calls throw without changing playback. playAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Read actionPlaying for completion. Calling play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
+doll.setStowed(true) puts held items away: each draws its stowed look (on the back) or hides when it has none. doll.isStowed() reads it; it starts off and equipment changes keep it. Attacking never changes it, as in Play mode: an attack played while stowed swings empty handed with the weapon on the back. Call setStowed(false) first if your game draws weapons to attack.
 
 play(anim, dir) preserves an active clip's progress, starts changed moves/directions at the beginning and replays a completed once-only clip. Pass true as the third argument to restart explicitly.
 doll.setDirection(dir) turns the active move (e.g. an aimed attack) while keeping its frame, time, loop position and completion; it emits no start or complete events. The current direction is a no-op; an unavailable direction or no active move throws before changing state.
-Invalid move/direction, equipment and outfit IDs throw before changing state. Equip an item with doll.equip(slot, itemId); null empties a non-body slot.
+doll.playRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (screen axes: x right, y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. { x: 0, y: 0 } keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns { clip, direction, intended } and throws before changing the doll when the action has nothing to play. Set doll.sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. doll.resolveRole(role, dir) returns the same choice without playing, for example to attack over the walk: const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction);
+Invalid move/direction, equipment and outfit IDs throw before changing state. Equip an item with doll.equip(slot, itemId); null empties any slot but the base.
 Recolor with doll.setVariants({ "<material-id>": "<variant-id>" }).
 setVariants replaces all explicit color selections. Omitted keys or null restore material defaults; an empty-string selection uses source colors. Linked materials follow their target's selection. Only variants listed in materials[].variants can be selected; an unknown material or variant id selects nothing.
 The loader decodes recolorable sheets from PNG bytes for exact source RGB matches, including translucent pixels. In Canvas and WebGL, the resulting palette textures preserve alpha and go through Phaser's normal texture upload.
 paletteMap returns only active source-RGB to target-RGB swaps; unselected colors are omitted.
 This module also exports the engine-neutral paper-doll API used inside PixelDoll itself, including composeCell, drawList, paletteMap and sampleTimeline.
-The adjacent types.d.ts supplies portable data types for checked JavaScript consumers; no TypeScript compilation is required.
+${folder ? 'types.d.ts, beside PaperdollContainer.js,' : 'The adjacent types.d.ts'} supplies portable data types for checked JavaScript consumers; no TypeScript compilation is required.
 Call doll.destroy() when removing a character. Palette textures are cached until Phaser game teardown.
 PaperdollContainer.js is an ES module and fetches manifest.json: serve the game over http (a dev server), not file://.
-Atlases: phaser/<length>-<item>_<length>-<layer>_<length>-<move>.json (TexturePacker hash), frames named <move>_<direction>_<frame>.
-`
+The loader reads the PNG grids listed in manifest.json and builds Phaser atlases in memory. Frame names use <move>_<direction>_<cell>.
+${folder ? 'The shared runtime also reads earlier linked Phaser character folders using their manifest sheet paths.\n' : ''}`
 	});
 	return files;
 }
 
 export function selfTest() {
-	const m = {
-		app: 'PixelDoll',
-		format: CURRENT_FORMAT,
-		rig: {
-			cell: { w: 64, h: 64 },
-			pivot: { x: 32, y: 60 },
-			directions: [{ id: 'south' }, { id: 'east' }],
-			animations: [{ id: 'walk', cells: 8 }]
-		},
-		items: [
-			{
-				id: 'base',
-				slot: 'body',
-				layers: [
-					{ id: 'main', role: 'fg', z: 10, sheets: { walk: 'layers/body/base/main/walk.png' } }
-				]
-			}
-		]
-	} as unknown as Manifest;
-	const j = atlasJson(m, 'base', 'main', 'walk');
-	const f = j.frames['walk_east_3'] as {
-		frame: { x: number; y: number };
-		pivot: { x: number; y: number };
-	};
+	const m = { name: 'Hero', rig: { animations: [], directions: [] } } as unknown as Manifest;
+	const names = phaserFiles(m).map((file) => file.name);
+	const linked = phaserFiles(m, true);
 	console.assert(
-		Object.keys(j.frames).length === 16 && f.frame.x === 192 && f.frame.y === 64,
-		'atlas: 16 frames, east row'
+		names.includes('phaser/PaperdollContainer.js') && names.includes('phaser/README.txt'),
+		'Phaser ZIP includes its runtime and guide'
 	);
 	console.assert(
-		f.pivot.x === 0.5 && f.pivot.y === 60 / 64 && j.meta.size.w === 512 && j.pixeldoll.z === 10,
-		'atlas: normalized pivot, size, customData'
-	);
-	Object.assign(m.items[0].layers[0], { cell: { w: 96, h: 96 }, pivot: { x: 48, y: 76 } });
-	const o = atlasJson(m, 'base', 'main', 'walk'),
-		g = o.frames['walk_east_3'] as typeof f & { frame: { w: number } };
-	console.assert(
-		g.frame.x === 288 &&
-			g.frame.y === 96 &&
-			g.frame.w === 96 &&
-			g.pivot.y === 76 / 96 &&
-			o.meta.size.h === 192,
-		'atlas: oversize layer rect + pivot'
+		linked.length === 1 && linked[0].name === 'phaser/README.txt',
+		'Phaser linked character includes the guide for its shared runtime'
 	);
 }

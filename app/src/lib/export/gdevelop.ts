@@ -3,6 +3,7 @@ import type { Manifest } from '../store/manifest.ts';
 import type { Img } from '../image/png.ts';
 import type { OutFile } from './generic.ts';
 import { layerFrame } from '../compose/compose.ts';
+import { ownValue, sheetFacing } from '../runtime/paperdoll.js';
 import { runtimeSources } from '../runtime/sources.ts';
 
 /** Stable character identity for a GDevelop library. */
@@ -29,14 +30,30 @@ ${Object.values(runtimeSources)
 	.replace(/^export /gm, '')}
   const resolved = resolvePreset(m, preset);
   const d = { x, y, z: 0, layer: '', m, scene, names, nodes: new Map(), textures: new Map(), destroyed: false,
-    equipped: resolved.items, variants: resolved.variants, elapsed: 0, action: null, layerActions: false };
+    equipped: resolved.items, variants: resolved.variants, elapsed: 0, action: null, layerActions: false, stowed: false };
   const available = (a) => a.directions ?? m.rig.directions.map((v) => v.id);
   d.play = (anim, dir, restart = false) => {
     const a = m.rig.animations.find((a) => a.id === anim);
     if (!a || !available(a).includes(dir)) throw new Error('PixelDoll: unavailable move/direction ' + anim + '/' + dir);
     d.action = null;
     if (restart || d.anim !== a || d.dir !== dir || (!a.loop && d.elapsed >= timelineDuration(a.frames))) d.elapsed = 0;
-    d.anim = a; d.dir = dir; d.sync(); return d;
+    d.anim = a; d.dir = dir; d.roleMoving = null; d.sync(); return d;
+  };
+  d.roleIntended = null;
+  d.roleMoving = null;
+  d.sideScroller = false; // true plays attacks only in side profiles, as PixelDoll's Side-scroller does
+  d.resolveRole = (role, dir) => resolveRole(m, role, dir, d.dir ?? null, d.roleIntended, d.sideScroller);
+  d.playRole = (role, dir, restart = false) => {
+    const pick = d.resolveRole(role, dir);
+    if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(dir));
+    const step = roleStep(role, pick.clip, d.anim?.id, d.roleMoving);
+    if (step.turn && !restart && pick.direction !== d.dir) {
+      d.action = null;
+      d.setDirection(pick.direction);
+    } else d.play(pick.clip, pick.direction, restart || step.restart);
+    d.roleMoving = step.moving;
+    if (pick.intended) d.roleIntended = pick.intended;
+    return pick;
   };
   // Keeps elapsed time, so the playlist entry, loop position and once-only completion carry over.
   d.setDirection = (dir) => {
@@ -50,7 +67,7 @@ ${Object.values(runtimeSources)
   d.canLayerAction = (anim, dir) => {
     const move = m.rig.animations.find((a) => a.id === anim);
     return !!(move && available(move).includes(dir) && d.anim && d.dir === dir &&
-      canExportLayerAction(m, d.equipped, d.anim.id, dir, anim));
+      canExportLayerAction(m, d.equipped, d.anim.id, dir, anim, d.stowed));
   };
   d.playAction = (anim, dir) => {
     const move = m.rig.animations.find((a) => a.id === anim);
@@ -63,13 +80,16 @@ ${Object.values(runtimeSources)
   const checkActionOutfit = () => {
     const action = d.action;
     if (action?.layered && action.lower)
-      action.layered = canExportLayerAction(m, d.equipped, action.lower.clip, action.dir, action.move.id);
+      action.layered = canExportLayerAction(m, d.equipped, action.lower.clip, action.dir, action.move.id, d.stowed);
   };
   d.equip = (slot, id) => {
-    if (slot === 'body' || !validEquipment(m, slot, id)) throw new Error('PixelDoll: invalid equipment for ' + slot);
+    if (slot === baseSlot(m) || !validEquipment(m, slot, id)) throw new Error('PixelDoll: invalid equipment for ' + slot);
     d.equipped[slot] = id; checkActionOutfit(); d.sync(); return d;
   };
   d.setVariants = (variants) => { d.variants = { ...variants }; d.sync(); return d; };
+  // On: held items draw their stowed looks (or hide when they have none). Equipment changes keep it.
+  d.setStowed = (on) => { d.stowed = !!on; checkActionOutfit(); d.sync(); return d; };
+  d.isStowed = () => d.stowed;
   d.applyPreset = (preset) => {
     const resolved = resolvePreset(m, preset);
     d.equipped = resolved.items; checkActionOutfit(); return d.setVariants(resolved.variants);
@@ -102,17 +122,22 @@ ${Object.values(runtimeSources)
     if (action?.layered) action.lower = holdActionWalk(action.lower, pose, action.dir);
     const draws = action ? exportedActionDraws(m, d.equipped,
       { clip: action.move.id, direction: action.dir, cell: sampleTimeline(action.move.frames, action.elapsed, false) },
-      action.lower, action.layered)
-      : drawList(m, d.equipped, a.id, d.dir, d.cell).map((draw) => ({ ...draw, ...pose, part: null, point: { x: 0, y: 0 } }));
+      action.lower, action.layered, d.stowed)
+      : exportedDraws(m, d.equipped, a.id, d.dir, d.cell, d.stowed).map((draw) => ({ ...draw, ...pose, part: null, point: { x: 0, y: 0 } }));
     for (const draw of draws) {
       const { item, layer: l, clip, direction, cell, part, point } = draw;
       const name = names[item.id][l.id], key = (part || '') + name;
       let node = d.nodes.get(key);
       if (!node) { node = scene.createObject(name); if (!node) throw new Error('PixelDoll: missing Sprite ' + name); d.nodes.set(key, node); }
       node.setLayer(d.layer); node.hide(false); node.setAnimationName(JSON.stringify(part ? [clip, direction, part] : [clip, direction])); node.setAnimationFrame(cell); node.pauseAnimation();
+      // A mirrored facing's frames are its source's cells; the Sprite flips them about its centered origin.
+      const { flipX } = sheetFacing(m, direction);
+      node.flipX(flipX);
       node.setPosition(d.x + point.x, d.y + point.y);
       node.updatePreRender(scene);
-      const ai = m.rig.animations.findIndex((v) => v.id === clip), row = m.rig.directions.findIndex((v) => v.id === direction);
+      // Textures come from the stored facing's resource, so a mirrored facing shares its recolored textures.
+      const shown = flipX ? m.rig.directions.find((v) => v.id === direction).mirrorOf : direction;
+      const ai = m.rig.animations.findIndex((v) => v.id === clip), row = m.rig.directions.findIndex((v) => v.id === shown);
       node.getRendererObject().texture = texture((part ? part + '_' : '') + name + '_' + ai + '_' + row + '_' + cell + '.png', paletteMap(m, item, d.variants));
       visible.push(node);
     }
@@ -169,7 +194,7 @@ export function gdevelopFiles(m: Manifest, sheets: Map<string, Img>): OutFile[] 
 			names[it.id][l.id] = name;
 			const animations: Record<string, unknown>[] = [];
 			for (const [ai, a] of m.rig.animations.entries()) {
-				const source = sheets.get(l.sourceSheets?.[a.id] ?? l.sheets![a.id]);
+				const source = sheets.get(ownValue(l.sourceSheets, a.id) ?? l.sheets![a.id]);
 				if (!source) throw new Error(`GDevelop: missing source sheet ${it.id}/${l.id}/${a.id}`);
 				for (const [row, dir] of m.rig.directions.entries()) {
 					const sprites: ReturnType<typeof frame>[] = [];
@@ -182,10 +207,12 @@ export function gdevelopFiles(m: Manifest, sheets: Map<string, Img>): OutFile[] 
 						centerPoint: { automatic: true, name: 'centre', x: 0, y: 0 },
 						customCollisionMask: []
 					});
+					// A mirrored facing the sheets do not store reuses its source's cells; the runtime flips the Sprite.
+					const stored = sheetFacing(m, dir.id).row;
 					const copyCell = (sheet: Img, cell: number) => {
 						const data = new Uint8ClampedArray(f.w * f.h * 4);
 						for (let y = 0; y < f.h; y++) {
-							const start = ((row * f.h + y) * sheet.w + cell * f.w) * 4;
+							const start = ((stored * f.h + y) * sheet.w + cell * f.w) * 4;
 							data.set(sheet.data.subarray(start, start + f.w * 4), y * f.w * 4);
 						}
 						return { w: f.w, h: f.h, data };
@@ -209,7 +236,7 @@ export function gdevelopFiles(m: Manifest, sheets: Map<string, Img>): OutFile[] 
 							metadata: ''
 						});
 						for (const part of ['lower', 'upper'] as const) {
-							const path = l.actionSheets?.[part]?.[a.id];
+							const path = ownValue(l.actionSheets?.[part], a.id);
 							if (!path) continue;
 							const fragment = sheets.get(path);
 							if (!fragment) throw new Error(`GDevelop: missing fragment ${path}`);
@@ -346,7 +373,16 @@ export function gdevelopFiles(m: Manifest, sheets: Map<string, Img>): OutFile[] 
 	files.push({ name: 'gdevelop/Paperdoll.js', data: eventCode + '\n' });
 	files.push({
 		name: 'gdevelop/README.txt',
-		data: `GDevelop 5.6.285+ native project\n\nOpen game.json in GDevelop, then Preview. Every item layer is a native Sprite object with registered individual PNG frames and a shared pivot origin. One JavaScript event drives exact frame timing and equipment; Paperdoll.js is a readable copy already embedded in the event (do not run it twice).\n\nExisting project: copy all Sprite objects from this scene, copy the PixelDoll JavaScript event into your destination scene, and copy images/ alongside its project file (preserve registered resource paths). GDevelop's object copy imports resources; check Resources for missing files before preview/export. Place the event before events using the controller. Keep all objects/resources, including unequipped items.\n\nIn a later JavaScript event:\n  const library = runtimeScene[${JSON.stringify(namespace)}];\n  const doll = library.dolls[0];\n  doll.x = 320; doll.y = 240; // position is the shared pivot\n  doll.play(moveId, directionId); // preserves active progress; true as third argument restarts\n  doll.setDirection(directionId); // turns the active move, keeping its progress\n  doll.equip(slotId, itemId); // null unequips; body is protected\n  doll.applyPreset(outfitId); // stored preset id or preset object\n  doll.setVariants({ "<material-id>": "<variant-id>" });\n  const second = library.create(400, 240); // independently equipped/recolored\n  doll.layer = ""; doll.z = 0; // scene layer and first consecutive layer z rank\n  doll.destroy();\n\nplay preserves active progress, starts changed moves/directions at the beginning and replays completed once-only clips. setDirection turns the active move (e.g. an aimed attack) and keeps its frame, time, loop position and completion; the current direction is a no-op. Invalid move/direction, equipment and outfit IDs, or setDirection without an active move, throw before changing state; null unequips non-body slots. setVariants replaces explicit selections: omitted keys or null restore material defaults, while an empty-string selection uses source colors. Linked materials follow the target selection.\n\nCall setActionLayering(true) to enable moving attacks when the ZIP contains precut fragments. canLayerAction(move, direction) checks the whole action set and equipped gear. Invalid playAction calls throw without changing playback. playAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Read actionPlaying for completion. Calling play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.\n\nThe embedded event updates every doll once per scene frame; do not call update again. Reserve enough consecutive z values for each doll's visible layers. Source palette pixels remain immutable; recolored PIXI textures belong to each doll and are released by destroy(). Native JavaScript events use GDevelop's PIXI renderer; 2D Canvas/WebGL texture rendering, exact RGB palette ramps, linked defaults, outfit colors, hides, baked tuck variants, per-cell z overrides and variable/repeated-frame timelines are preserved. Non-looping clips stop on their last frame.\n\nSprite collision masks cover individual layers; use a separate gameplay collision object for the character body. Native Sprite/resource/library identities include a stable 16-hex character key derived from its name and frozen base hash. Different characters with the same item IDs can coexist; importing the same name/base export again replaces that library. Create multiple doll instances with library.create(). Image filenames are short for Windows extraction. Generated Sprite names encode item/layer IDs to prevent user-name collisions. No extension installation or network request is needed.\n`
+		data: `GDevelop 5.6.285+ native project\n\nOpen game.json in GDevelop, then Preview. Every item layer is a native Sprite object with registered individual PNG frames and a shared pivot origin. One JavaScript event drives exact frame timing and equipment; Paperdoll.js is a readable copy already embedded in the event (do not run it twice). The shared manifest and layers/ grids also carry the artwork for portable integration.\n\nExisting project: copy all Sprite objects from this scene, copy the PixelDoll JavaScript event into your destination scene, and copy images/ alongside its project file (preserve registered resource paths). GDevelop's object copy imports resources; check Resources for missing files before preview/export. Place the event before events using the controller. Keep all objects/resources, including unequipped items.\n\nIn a later JavaScript event:\n  const library = runtimeScene[${JSON.stringify(namespace)}];\n  const doll = library.dolls[0];\n  doll.x = 320; doll.y = 240; // position is the shared pivot\n  doll.play(moveId, directionId); // preserves active progress; true as third argument restarts\n  doll.playRole("walk", directionId); // walks as Play mode does, turned to the nearest facing with art\n  doll.setDirection(directionId); // turns the active move, keeping its progress\n  doll.equip(slotId, itemId); // null unequips; the base is protected\n  doll.applyPreset(outfitId); // stored preset id or preset object\n  doll.setVariants({ "<material-id>": "<variant-id>" });\n  doll.setStowed(true); // held items draw their stowed looks, or hide without one; doll.isStowed() reads it\n  const second = library.create(400, 240); // independently equipped/recolored\n  doll.layer = ""; doll.z = 0; // scene layer and first consecutive layer z rank\n  doll.destroy();\n\nplay preserves active progress, starts changed moves/directions at the beginning and replays completed once-only clips. setDirection turns the active move (e.g. an aimed attack) and keeps its frame, time, loop position and completion; the current direction is a no-op. Invalid move/direction, equipment and outfit IDs, or setDirection without an active move, throw before changing state; null unequips any slot but the base. setVariants replaces explicit selections: omitted keys or null restore material defaults, while an empty-string selection uses source colors. Linked materials follow the target selection.\n\nplayRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (screen axes: x right, y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. { x: 0, y: 0 } keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns { clip, direction, intended } and throws before changing the doll when the action has nothing to play. Set doll.sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. resolveRole(role, dir) returns the same choice without playing, for example to attack over the walk: const hit = doll.resolveRole("attack", aim); if (hit) doll.playAction(hit.clip, hit.direction);\n\nCall setActionLayering(true) to enable moving attacks when the export contains precut fragments. canLayerAction(move, direction) checks the whole action set and equipped gear. Invalid playAction calls throw without changing playback. playAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Read actionPlaying for completion. Calling play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.\n\nsetStowed(true) puts held items away: each draws its stowed look (on the back) or hides when it has none. isStowed() reads it; it starts off and equipment changes keep it. Attacking never changes it, as in Play mode: an attack played while stowed swings empty handed with the weapon on the back. Call setStowed(false) first if your game draws weapons to attack.\n\nThe embedded event updates every doll once per scene frame; do not call update again. Reserve enough consecutive z values for each doll's visible layers. Source palette pixels remain immutable; recolored PIXI textures belong to each doll and are released by destroy(). Native JavaScript events use GDevelop's PIXI renderer; 2D Canvas/WebGL texture rendering, exact RGB palette ramps, linked defaults, outfit colors, hides, baked tuck variants, per-cell z overrides and variable/repeated-frame timelines are preserved. Non-looping clips stop on their last frame.\n\nSprite collision masks cover individual layers; use a separate gameplay collision object for the character body. Native Sprite/resource/library identities include a stable 16-hex character key derived from its name and frozen base hash. Different characters with the same item IDs can coexist; importing the same name/base export again replaces that library. Create multiple doll instances with library.create(). Image filenames are short so Windows can store them. Generated Sprite names encode item/layer IDs to prevent user-name collisions. No extension installation or network request is needed.\n${
+			m.export?.rows
+				? `\nMirrored facings (${m.rig.directions
+						.filter((d) => d.mirrorOf && !m.export!.rows!.includes(d.id))
+						.map((d) => `${d.id} from ${d.mirrorOf}`)
+						.join(
+							', '
+						)}) reuse their source facing's images, and the event flips the Sprite. The Sprite editor shows them unflipped, and editing one of those images changes both facings. Turn on Include mirrored frames in PixelDoll's Export settings for separate images per facing.\n`
+				: ''
+		}`
 	});
 	return files;
 }

@@ -124,6 +124,10 @@ test('slot context menus cancel the hold and preserve drag and scrolling toleran
 	vi.advanceTimersByTime(600);
 	expect(menu).not.toHaveBeenCalled();
 	expect(send(node, 'contextmenu').defaultPrevented).toBe(true);
+	expect(menu).not.toHaveBeenCalled();
+	// A real right-click starts a fresh mouse gesture after the swipe.
+	pointer('pointerdown', 20, 20, { button: 2 });
+	expect(send(node, 'contextmenu').defaultPrevented).toBe(true);
 	expect(menu).toHaveBeenCalledExactlyOnceWith(node);
 	menu.mockClear();
 	send(node, 'keydown', { key: 'F10', shiftKey: true });

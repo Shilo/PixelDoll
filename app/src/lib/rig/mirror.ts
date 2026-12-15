@@ -15,6 +15,19 @@ export const PAIRS: [DirectionName, DirectionName][] = [
 export const mirrorPartner = (dir: DirectionName) =>
 	PAIRS.find((pair) => pair.includes(dir))?.find((other) => other !== dir);
 
+/** `current` when the rig draws it as a flip of `requested` (or the reverse), so showing it keeps the same art; otherwise `requested`. */
+export const keepMirroredFacing = (
+	rig: Pick<Rig, 'directions'>,
+	requested: DirectionName,
+	current: DirectionName
+) =>
+	rig.directions.some(
+		({ id, mirrorOf }) =>
+			(id === current && mirrorOf === requested) || (id === requested && mirrorOf === current)
+	)
+		? current
+		: requested;
+
 export type DirMode = '4' | '8' | 'all';
 const PLANS: Record<'4' | '8', [DirectionName, DirectionName?][]> = {
 	'4': [['south'], ['east'], ['north'], ['west', 'east']],

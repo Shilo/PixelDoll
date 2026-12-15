@@ -1,0 +1,15 @@
+{
+	"name": "pixeldoll-desktop",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "node scripts/build.mjs",
+		"build:isolated": "node scripts/build.mjs --isolated",
+		"test:mcp": "node --test test/mcp.test.mjs",
+		"test:version": "node --test test/version.test.mjs test/release.test.mjs"
+	},
+	"devDependencies": {
+		"@modelcontextprotocol/sdk": "1.32.2",
+		"@tauri-apps/cli": "2.12.6"
+	}
+}

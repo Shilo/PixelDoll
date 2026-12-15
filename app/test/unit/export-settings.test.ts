@@ -17,6 +17,7 @@ import {
 	subscribeExportSettings,
 	type ExportSettings
 } from '../../src/lib/store/export-settings.ts';
+import { errorKey, errorText } from '../../src/lib/message.ts';
 import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import * as db from '../../src/lib/store/db.ts';
@@ -120,7 +121,8 @@ for (const engine of [
 				applyExportSettings(project.manifest, settings);
 				const result = await exportFiles(project, {
 					engines: [settings.engine],
-					baked: settings.dressedCharacterSheets
+					baked: settings.dressedCharacterSheets,
+					includeEditable: true
 				});
 				expect(result.errors).toEqual([]);
 				const files = new Map(result.entries.map((entry) => [entry.name, entry.data]));
@@ -133,11 +135,11 @@ for (const engine of [
 				expect(manifest.presets).toHaveLength(2);
 				expect(manifest.export.engines).toEqual([engine]);
 				expect(
-					JSON.parse(text('project.json')).manifest.rig.animations.map(
+					JSON.parse(text('.pixeldoll/project.json')).manifest.rig.animations.map(
 						(a: { loop: boolean }) => a.loop
 					)
 				).toEqual([false, true]);
-				expect([...files.keys()].filter((name) => name.startsWith('baked/'))).toHaveLength(
+				expect([...files.keys()].filter((name) => name.startsWith('outfits/'))).toHaveLength(
 					baked ? 4 : 0
 				);
 				expect([...files.keys()].some((name) => name.startsWith('layers/'))).toBe(true);
@@ -147,8 +149,8 @@ for (const engine of [
 				expect(imported.project.manifest.rig.animations.every((a) => a.loop)).toBe(true);
 				expect(database.update).not.toHaveBeenCalled();
 				if (engine === 'godot') {
-					expect(text('godot/body_main.tres')).toMatch(/"loop": false,\n"name": &"walk_south"/);
-					expect(text('godot/body_main.tres')).toMatch(/"loop": true,\n"name": &"death_south"/);
+					expect(text('godot/base_main.tres')).toMatch(/"loop": false,\n"name": &"walk_south"/);
+					expect(text('godot/base_main.tres')).toMatch(/"loop": true,\n"name": &"death_south"/);
 				}
 				if (engine === 'unity')
 					expect(
@@ -175,7 +177,12 @@ for (const engine of [
 
 test('global writes atomically patch latest settings, normalize case and persist independent tab choices', async () => {
 	const database = storedSettings();
-	expect(await readExportSettings()).toEqual(defaultExportSettings());
+	expect(await readExportSettings()).toEqual({
+		engine: 'generic',
+		dressedCharacterSheets: false,
+		actionLayers: false,
+		playOnce: []
+	});
 	expect(checkedSettings({ engine: 'godot', dressedCharacterSheets: true, playOnce: [] })).toEqual({
 		engine: 'godot',
 		dressedCharacterSheets: true,
@@ -184,7 +191,9 @@ test('global writes atomically patch latest settings, normalize case and persist
 	});
 	await Promise.all([
 		saveExportSetting({ engine: 'unity' }),
-		saveExportSetting({ dressedCharacterSheets: false }),
+		saveExportSetting({ dressedCharacterSheets: true }),
+		saveExportSetting({ directionStrips: true }),
+		saveExportSetting({ mirroredFrames: true }),
 		saveExportSetting({ actionLayers: true }),
 		saveExportSetting({ animation: ' Jump ', playOnce: true })
 	]);
@@ -193,13 +202,20 @@ test('global writes atomically patch latest settings, normalize case and persist
 	const committed = await saveExportSetting({ animation: 'JUMP', playOnce: false });
 	expect(committed).toEqual({
 		engine: 'unity',
-		dressedCharacterSheets: false,
+		dressedCharacterSheets: true,
+		directionStrips: true,
+		mirroredFrames: true,
 		actionLayers: true,
 		playOnce: ['jump-loop']
 	});
 	expect(await readExportSettings()).toEqual(committed);
 	committed.playOnce.push('changed-by-caller');
 	expect((await readExportSettings()).playOnce).toEqual(['jump-loop']);
+	await saveExportSetting({ directionStrips: false });
+	const disabled = await saveExportSetting({ mirroredFrames: false });
+	expect(disabled).not.toHaveProperty('directionStrips');
+	expect(disabled).not.toHaveProperty('mirroredFrames');
+	expect(await readExportSettings()).toEqual(disabled);
 	expect(database.records.size).toBe(1);
 	expect(
 		database.update.mock.calls.every(
@@ -314,6 +330,8 @@ test('invalid saved preferences and failed writes surface errors instead of sile
 		{ engine: 'missing', dressedCharacterSheets: true, playOnce: [] },
 		{ engine: 'godot', dressedCharacterSheets: 'false', playOnce: [] },
 		{ engine: 'godot', dressedCharacterSheets: true, actionLayers: 'true', playOnce: [] },
+		{ engine: 'godot', dressedCharacterSheets: true, directionStrips: 'true', playOnce: [] },
+		{ engine: 'godot', dressedCharacterSheets: true, mirroredFrames: 1, playOnce: [] },
 		{ engine: 'godot', dressedCharacterSheets: true, playOnce: ['Jump'] },
 		{ engine: 'godot', dressedCharacterSheets: true, playOnce: ['jump', 'jump'] },
 		{ engine: 'godot', dressedCharacterSheets: true, playOnce: ['jump/../walk'] },
@@ -347,7 +365,11 @@ test('explicit invalid-preference reset is scoped, atomic, failure-visible and p
 	const database = storedSettings({ engine: 'removed' });
 	const character = { manifest: { name: 'Untouched character' } };
 	database.records.set('rig-character', character);
-	await expect(readExportSettings()).rejects.toBeInstanceOf(InvalidExportSettings);
+	const invalid = await readExportSettings().catch((error: unknown) => error);
+	expect(invalid).toBeInstanceOf(InvalidExportSettings);
+	// Readers outside Export, such as the quick ZIP, show this guidance toward the explicit Reset.
+	expect(errorKey(invalid)).toBe('export.settings.resetRequired');
+	expect(errorText(invalid)).toContain('Reset export settings');
 	expect(await resetInvalidExportSettings()).toEqual(defaultExportSettings());
 	for (const playOnce of [Array(1), Array(2), [, 'walk']]) {
 		database.records.set(EXPORT_SETTINGS_KEY, {

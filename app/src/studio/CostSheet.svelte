@@ -3,22 +3,32 @@
 	// a plan's published price. Every input starts from the saved character and can be changed to plan another; nothing is
 	// saved or sent. Prices come from costEstimate.ts, which uses the Studio's own quotes.
 	import { tick } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import Sheet from './Sheet.svelte';
 	import NumberStepper from './NumberStepper.svelte';
 	import DirectionCompass from './DirectionCompass.svelte';
-	import { ChevronRight, RotateCcw } from './icons.ts';
-	import { ui, doc, store } from './state.svelte.ts';
+	import { Check, ChevronRight, Copy, RotateCcw } from './icons.ts';
+	import { ui, doc, store, toast } from './state.svelte.ts';
 	import { app } from '../lib/app.svelte.ts';
-	import { accountTier } from '../lib/pixellab/plans.ts';
+	import { accountTier, planRate, usdOf } from '../lib/pixellab/plans.ts';
+	import { recordedSpendUsd } from './displayCost.ts';
 	import { listProjects } from '../lib/store/project.ts';
-	import { recordedCost } from '../lib/store/generation.ts';
+	import { charactersRecordedCost, recordedCost } from '../lib/store/generation.ts';
 	import { openSource } from '../lib/dress/project.ts';
-	import { errorMessage } from '../lib/message.ts';
+	import { errorMessage, message } from '../lib/message.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { displayMove } from './displayMove.ts';
-	import { currentCreationSettings, currentItemDrawing } from './settingsDefaults.svelte.ts';
+	import { directionNames } from './directionKeys.ts';
+	import {
+		discordMarkdown,
+		type Block,
+		type Inline,
+		type ListItem
+	} from '../lib/markdown/discord.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { characterPrices, choiceLabel, modelName, pickerOption } from './modelPickers.ts';
+	import { costDefaults, currentCreationSettings } from './settingsDefaults.svelte.ts';
 	import { closeSettingsCost, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { characterDraftWithDefaults } from './creationSettings.ts';
 	import {
@@ -34,48 +44,36 @@
 	} from './characterConfig.ts';
 	import {
 		DEFAULT_RETRIES,
+		billingCyclesNeeded,
 		characterCost,
 		characterOf,
 		covers,
 		currentGens,
 		newCharacter,
-		planRate,
 		projectedUsd,
 		savingTips,
 		seedInputs,
-		spentUsd,
-		usdOf,
 		type CostCharacter,
 		type CostInputs,
 		type CostResult,
 		type Tip
 	} from './costEstimate.ts';
 	import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
-	import type { WhisperKey } from 'svelte-whisper';
+	import type { WhisperKey } from 'whisper-i18n/svelte';
 
 	const PAGE = 16;
 	/** A practical ceiling for typed counts, so the steppers always step; far above any real project. */
 	const MAX_COUNT = 9999;
 	const WEST: DirectionName[] = ['north-west', 'west', 'south-west'];
-	const MODEL_TEXT: Record<string, WhisperKey> = {
-		'skeleton-v3': 'moveSheet.models.skeletonV3',
-		v3: 'moveSheet.models.v3',
-		pixminimax: 'moveSheet.models.pixminimax',
-		import: 'costSheet.imported'
-	};
 	const nameOf = (projectId: string) =>
 		store.projects.find((p) => p.id === projectId)?.name ?? t('common.character');
-	const defaults = () => ({
-		moveModel: currentCreationSettings('moves').values.model,
-		itemDrawing: currentItemDrawing(),
-		stateModel: currentCreationSettings('states').values.model
-	});
 
 	// ---------- characters ----------
 	// Opened from a character menu, or from Settings for the open character.
 	const id = ui.costProject || doc.id;
 	let selected = $state(id);
 	let roster = $state.raw<CostCharacter[]>([]);
+	let rosterLoaded = $state(false);
 	let opened = $state.raw<CostCharacter | null>(null);
 	let error = $state<unknown>();
 	async function manifestOf(projectId: string): Promise<Manifest> {
@@ -89,10 +87,13 @@
 				characterOf(
 					rec.id,
 					rec.id === doc.id && store.project ? store.project.manifest : rec.manifest,
-					defaults()
+					costDefaults(),
+					!!rec.character?.id
 				)
 			);
-			opened = roster.find((c) => c.id === id) ?? characterOf(id, await manifestOf(id), defaults());
+			rosterLoaded = true;
+			opened =
+				roster.find((c) => c.id === id) ?? characterOf(id, await manifestOf(id), costDefaults());
 		} catch (e) {
 			error = e;
 		}
@@ -124,7 +125,7 @@
 				model: plan.model,
 				directions: facingOf(creation)
 			},
-			defaults()
+			costDefaults()
 		)
 	);
 	let scope = $state<'character' | 'all' | 'new'>('character');
@@ -157,14 +158,14 @@
 	// A pricing failure shows as an error with Reset, rather than leaving stale numbers on screen.
 	const priced = $derived.by(() => {
 		try {
-			const result = character && inputs ? characterCost(character, inputs) : null;
+			const result = character && inputs ? characterCost(character, inputs, rate.tier === 1) : null;
 			return {
 				result,
 				allResults:
 					scope === 'all'
 						? roster.map((c) => ({
 								c,
-								r: characterCost(c, { ...seedInputs(c), retries: allRetries })
+								r: characterCost(c, { ...seedInputs(c), retries: allRetries }, rate.tier === 1)
 							}))
 						: [],
 				tips: scope === 'all' || !character || !inputs ? [] : savingTips(character, inputs, rate),
@@ -189,18 +190,7 @@
 		scope === 'all' ? allResults.reduce((s, { r }) => s + r.toGo, 0) : (result?.toGo ?? 0) * planned
 	);
 	const spent = $derived(
-		scope === 'all'
-			? roster.reduce(
-					(s, c) => ({
-						generations: s.generations + c.spent.generations,
-						usd: s.usd + c.spent.usd,
-						unknown: s.unknown + c.spent.unknown,
-						calls: s.calls + c.spent.calls,
-						replaced: s.replaced + c.spent.replaced
-					}),
-					{ generations: 0, usd: 0, unknown: 0, calls: 0, replaced: 0 }
-				)
-			: character?.spent
+		scope === 'all' ? charactersRecordedCost(roster.map((c) => c.manifest)) : character?.spent
 	);
 	const tips = $derived<Tip[]>(priced.tips);
 	const edited = $derived(
@@ -224,6 +214,21 @@
 	const gens = (value: number) =>
 		t('generationDetails.gens', { value: formatNumber(value, { maximumFractionDigits: 2 }) });
 	const listUsd = (value: number) => usd(usdOf(value, rate));
+	const allowance = $derived(
+		t('costSheet.allowance', { count: rate.generations, n: formatNumber(rate.generations) })
+	);
+	const billingMonths = $derived(billingCyclesNeeded(toGo, rate));
+	const quota = $derived.by(() => {
+		const count = billingMonths;
+		if (count === 0) return t('costSheet.billingCycles.noWork');
+		if (tier === 0) return t('costSheet.billingCycles.paidOnly');
+		return t('costSheet.billingCycles.count', { count, n: formatNumber(count) });
+	});
+	const quotaNote = $derived(
+		tier > 0 && toGo > 0
+			? t('costSheet.billingCycles.basis', { remaining: gens(toGo), allowance })
+			: ''
+	);
 	// The headline is the end cost: money really spent plus the estimated work still to go.
 	const paid = $derived(spent ?? recordedCost([]));
 	const projected = $derived(projectedUsd(paid, toGo, rate));
@@ -253,6 +258,31 @@
 	});
 	/** Short facts shown together under a row name. */
 	const notes = (...parts: (string | false)[]) => parts.filter(Boolean).join(' · ');
+	const headlineEstimate = $derived(
+		notes(
+			range,
+			tier > 0 &&
+				billingMonths > 0 &&
+				t('costSheet.billingCycles.shortCount', {
+					count: billingMonths,
+					n: formatNumber(billingMonths)
+				})
+		)
+	);
+	const stateDetail = $derived(
+		inputs && result && inputs.states > 0
+			? notes(
+					t('costSheet.stateSetting', {
+						n: formatNumber(inputs.states),
+						route: choiceLabel(
+							'state',
+							result.states.route === 'managed' ? 'pro' : result.states.route
+						)
+					}),
+					result.states.assumed && t('costSheet.stateAssumed')
+				)
+			: formatNumber(0)
+	);
 	const moveName = (index: number) => {
 		const id = result!.move(index).id;
 		return id.startsWith('cost-move')
@@ -271,12 +301,6 @@
 						covered: formatNumber(covered),
 						n: formatNumber(moves)
 					});
-	const stateRoute = (route: string) =>
-		route === 'pixen'
-			? 'V3 (Pixen)'
-			: route === 'pro-flash'
-				? t('create.form.models.proFlash.label')
-				: t('create.form.models.pro.label');
 	const tipText = (tip: Tip) =>
 		tip.kind === 'mirror'
 			? t('costSheet.tips.mirror')
@@ -312,6 +336,7 @@
 	let coverageLimit = $state<Record<number, number>>({});
 	function choose(next: typeof scope) {
 		scope = next;
+		copied = false;
 		moveLimit = itemLimit = PAGE;
 		coverageLimit = {};
 	}
@@ -335,6 +360,279 @@
 			? [{ key: 'characters', label: 'costSheet.characters', min: 1 } as const, ...PER_CHARACTER]
 			: PER_CHARACTER
 	);
+	// ---------- report ----------
+	// The open tab as a Discord message: every number the sheet shows, with every move and item listed (runs of identical
+	// added ones as one line) rather than only the rows paged into view.
+	/** Parts of one line, joined like the sheet's notes. */
+	const parts = (...items: (Inline | false | undefined)[]): Inline[] =>
+		items
+			.filter((item): item is Inline => !!item)
+			.flatMap((item, i) => (i ? [' · ', item] : [item]));
+	const priceOf = (value: number): Inline[] => [{ bold: listUsd(value) }, ' · ', gens(value)];
+	const tierName = (n: number) =>
+		n === 0 ? t('costSheet.tierFree') : t('costSheet.tierN', { n: formatNumber(n) });
+	/** Consecutive rows that `same` groups, as [first, end) index ranges. */
+	function runs(count: number, same: (index: number) => boolean) {
+		const ranges: [number, number][] = [];
+		for (let start = 0; start < count;) {
+			let end = start + 1;
+			if (same(start)) while (end < count && same(end)) end++;
+			ranges.push([start, end]);
+			start = end;
+		}
+		return ranges;
+	}
+	const rangeName = (
+		key: 'costSheet.report.moveRange' | 'costSheet.report.itemRange',
+		[start, end]: [number, number]
+	) => t(key, { from: formatNumber(start + 1), to: formatNumber(end) });
+	function recordedLine(): ListItem[] {
+		if (!spent) return [];
+		return [
+			parts(
+				t('costSheet.recordedUsage'),
+				t('costSheet.savedArtworkOnly'),
+				!!spent.generations && t('characterWindow.generationValue', { n: formatNumber(rate.tier) }),
+				!!spent.unknown &&
+					t('costSheet.unpriced', { count: spent.unknown, n: formatNumber(spent.unknown) }),
+				spent.calls && spent.unknown === spent.calls
+					? t('apiPeek.state.costUnknown')
+					: [{ bold: recordedSpendUsd(spent, rate) }, ' · ', gens(spent.generations)]
+			)
+		];
+	}
+	function detailLines(): { lines: ListItem[]; notes: string[] } {
+		if (scope === 'all')
+			return {
+				lines: [
+					...allResults.map(({ c, r }) =>
+						parts(nameOf(c.id), [
+							{ bold: usd(projectedUsd(c.spent, r.toGo, rate)) },
+							' · ',
+							gens(c.spent.generations + r.toGo)
+						])
+					),
+					...recordedLine()
+				],
+				notes: []
+			};
+		if (!result || !inputs || !character) return { lines: [], notes: [] };
+		const r = result,
+			c = character,
+			input = inputs;
+		const moves = runs(input.moves, (i) => {
+			const row = r.move(i);
+			return row.added && row.id === 'cost-move';
+		}).map((run): ListItem => {
+			const row = r.move(run[0]),
+				n = run[1] - run[0];
+			return parts(
+				n > 1 ? rangeName('costSheet.report.moveRange', run) : moveName(run[0]),
+				t('costSheet.moveSetting', {
+					frames: formatNumber(row.frames),
+					model: row.model === 'import' ? t('costSheet.imported') : choiceLabel('move', row.model)
+				}),
+				priceOf(row.gens * n)
+			);
+		});
+		const generic = (i: number) => i >= c.items.length && !input.coverage[i];
+		const items = runs(input.items, generic).map((run): ListItem => {
+			const index = run[0],
+				row = r.item(index),
+				n = run[1] - run[0];
+			const text = parts(
+				n > 1 ? rangeName('costSheet.report.itemRange', run) : itemName(index),
+				coverageText(row.covered, input.moves),
+				row.held && t('costSheet.held'),
+				row.remake && t(row.inherited ? 'costSheet.copiedRemade' : 'costSheet.remade'),
+				priceOf(row.gens * n)
+			);
+			const narrowed = !!input.coverage[index] && row.covered > 0 && row.covered < input.moves;
+			if (!narrowed) return text;
+			// The shorter side of the selection, so a long move list stays exact without listing every move.
+			const fitted = row.covered * 2 <= input.moves;
+			const moves = Array.from({ length: input.moves }, (_, i) => i)
+				.filter((i) => covers(input.coverage[index], i) === fitted)
+				.map(moveName)
+				.join(', ');
+			return {
+				text,
+				items: [
+					fitted
+						? parts(t('costSheet.fitToMoves'), moves)
+						: t('costSheet.report.allMovesExcept', { moves })
+				]
+			};
+		});
+		return {
+			lines: [
+				...(scope === 'new' && planned > 1
+					? [
+							parts(
+								t('costSheet.perCharacter', { n: formatNumber(planned) }),
+								t('costSheet.ownItems'),
+								priceOf(r.toGo)
+							)
+						]
+					: []),
+				parts(
+					t(c.setup.kind === 'import' ? 'costSheet.setupRecorded' : 'costSheet.setup'),
+					t('costSheet.setupNote', {
+						frame: formatNumber(c.manifest.rig.cell.w),
+						drawn: formatNumber(r.drawn.length)
+					}),
+					priceOf(c.setup.kind === 'import' ? c.setup.gens : r.setup.gens)
+				),
+				{
+					text: parts(
+						t('costSheet.moves'),
+						t('costSheet.moveCount', { count: input.moves, n: formatNumber(input.moves) }),
+						priceOf(r.moves.gens)
+					),
+					items: moves
+				},
+				{
+					text: parts(
+						t('costSheet.items'),
+						t('costSheet.itemCount', { count: input.items, n: formatNumber(input.items) }),
+						priceOf(r.items.gens)
+					),
+					items: [
+						...items,
+						...(r.itemJointGens > 0
+							? [parts(t('costSheet.itemJointChecks'), priceOf(r.itemJointGens))]
+							: [])
+					]
+				},
+				parts(t('costSheet.states'), stateDetail, priceOf(r.states.gens)),
+				...(scope === 'new' ? [] : recordedLine())
+			],
+			notes: [
+				...(scope === 'new' ? [] : [t('costSheet.breakdownNote')]),
+				...(input.items > 0 ? [t('costSheet.itemEstimateNote')] : [])
+			]
+		};
+	}
+	function settingLines(): ListItem[] {
+		const lines: ListItem[] = [
+			parts(t('costSheet.tier'), tierName(tier), tier > 0 && allowance),
+			parts(
+				t('costSheet.retries'),
+				formatNumber(scope === 'all' ? allRetries : (inputs?.retries ?? DEFAULT_RETRIES))
+			)
+		];
+		if (scope === 'all' || !inputs || !result) return lines;
+		for (const { key, label } of counts)
+			lines.push(
+				parts(
+					t(label),
+					formatNumber(inputs[key]),
+					key === 'states' && t('costSheet.standingIncluded')
+				)
+			);
+		if (scope === 'new')
+			lines.push(
+				parts(
+					t('create.form.bodySize'),
+					t('moves.bodySize', { w: formatNumber(plan.body), h: formatNumber(plan.body) }),
+					t('costSheet.frameHint', { n: formatNumber(planFrame) })
+				),
+				parts(
+					t('modelPicker.title'),
+					choiceLabel('character', plan.model),
+					modelName(pickerOption('character', plan.model)!)
+				)
+			);
+		const direction = (id: DirectionName) => t(directionNames[id]);
+		lines.push({
+			text: parts(
+				t('common.directions'),
+				t('costSheet.directionCount', {
+					count: inputs.directions.length,
+					n: formatNumber(inputs.directions.length),
+					drawn: formatNumber(result.drawn.length)
+				})
+			),
+			items: inputs.directions.map((d) =>
+				d.mirrorOf
+					? t('moves.mirrorOf', { direction: direction(d.id), source: direction(d.mirrorOf) })
+					: direction(d.id)
+			)
+		});
+		return lines;
+	}
+	function report(): string {
+		const scopeName =
+			scope === 'all'
+				? t('costSheet.scopeAll')
+				: scope === 'new'
+					? t('costSheet.scopePlan')
+					: nameOf(selected);
+		const details = detailLines();
+		const blocks: Block[] = [
+			{ heading: parts(t('costSheet.title'), scopeName) },
+			{ paragraph: { bold: usd(projected) } },
+			{ paragraph: headlineEstimate },
+			{ subtext: basis },
+			...(scope === 'new'
+				? []
+				: [
+						{
+							paragraph: t('costSheet.spentToGo', {
+								current: listUsd(current),
+								spent: recordedSpendUsd(paid, rate),
+								toGo: listUsd(toGo)
+							})
+						}
+					]),
+			...(paid.generations
+				? [{ subtext: t('characterWindow.generationValue', { n: formatNumber(rate.tier) }) }]
+				: []),
+			...(paid.unknown
+				? [
+						{
+							subtext: t('costSheet.unpriced', {
+								count: paid.unknown,
+								n: formatNumber(paid.unknown)
+							})
+						}
+					]
+				: []),
+			{ heading: t('costSheet.report.settings'), level: 3 },
+			{ list: settingLines() },
+			...(tips.length
+				? [
+						{ heading: t('costSheet.report.tips'), level: 3 } as const,
+						{
+							list: tips.map((tip) =>
+								t('costSheet.tips.saving', { tip: tipText(tip), saving: usd(tip.saving) })
+							)
+						}
+					]
+				: []),
+			{ heading: t('costSheet.details'), level: 3 },
+			{ list: [parts(quota, quotaNote)] },
+			...details.notes.map((note) => ({ subtext: note })),
+			{ list: details.lines }
+		];
+		return discordMarkdown(blocks);
+	}
+	// Its confirmation ends when another tab opens, so it never vouches for a report that was not copied.
+	let copied = $state(false);
+	// All characters reads as an empty $0.00 estimate until the saved roster has loaded.
+	const copyable = $derived(!priced.failure && (scope !== 'all' || rosterLoaded));
+	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+	async function copyReport() {
+		try {
+			await navigator.clipboard.writeText(report());
+		} catch (e) {
+			toast(message('costSheet.copyReportFailed'), { tone: 'warning', error: e });
+			return;
+		}
+		copied = true;
+		clearTimeout(copiedTimer);
+		copiedTimer = setTimeout(() => (copied = false), 2000);
+	}
 </script>
 
 <Sheet
@@ -371,7 +669,7 @@
 			{/each}
 		</div>
 
-		{#if error}<p class="notice bad small" role="alert">
+		{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 				{displayMessage(errorMessage(error))}<ReportButton {error} />
 			</p>
 		{:else if !character && scope !== 'all'}<p class="muted" role="status">
@@ -380,43 +678,71 @@
 		{:else}
 			<!-- Reset keeps one place and stays mounted through a pricing error and its recovery. -->
 			<div class="headline">
-				{#if priced.failure}<p class="notice bad small" role="alert">
+				{#if priced.failure}<p
+						class="bu-notice"
+						data-size="compact"
+						data-tone="danger"
+						role="alert"
+					>
 						{priced.failure}<ReportButton error={priced.error} />
 					</p>
 				{:else}<p class="readout" role="status" aria-atomic="true">
 						<strong class="amount num">{usd(projected)}</strong>
-						<span class="faint small num">{range}</span>
+						<span class="faint small num">{headlineEstimate}</span>
 						<span class="faint small">{basis}</span>
 						{#if scope !== 'new'}<span class="spent small num"
 								>{t('costSheet.spentToGo', {
 									current: listUsd(current),
-									spent: usd(spentUsd(paid, rate)),
+									spent: recordedSpendUsd(paid, rate),
 									toGo: listUsd(toGo)
 								})}</span
 							>{/if}
+						{#if paid.generations}<span class="faint small"
+								>{t('characterWindow.generationValue', { n: formatNumber(rate.tier) })}</span
+							>{/if}
+						{#if paid.unknown}<span class="faint small"
+								>{t('costSheet.unpriced', {
+									count: paid.unknown,
+									n: formatNumber(paid.unknown)
+								})}</span
+							>{/if}
 					</p>{/if}
-				<!-- Always in place, so changing an input never moves the page; disabled until something differs. -->
-				<button
-					type="button"
-					class="bu-action btn plain icon reset"
-					data-variant="quiet"
-					aria-label={t('costSheet.resetEstimate')}
-					title={t('costSheet.resetEstimate')}
-					aria-disabled={!edited}
-					onclick={() => edited && reset()}><RotateCcw size={18} aria-hidden="true" /></button
-				>
+				<div class="headline-actions">
+					<button
+						type="button"
+						class="bu-action btn plain icon"
+						data-variant="quiet"
+						aria-label={t('costSheet.copyReport')}
+						title={t('costSheet.copyReport')}
+						data-trail="cost.copy"
+						aria-disabled={!copyable}
+						onclick={() => copyable && copyReport()}
+						>{#if copied}<Check size={18} aria-hidden="true" />{:else}<Copy
+								size={18}
+								aria-hidden="true"
+							/>{/if}</button
+					>
+					<!-- Always in place, so changing an input never moves the page; disabled until something differs. -->
+					<button
+						type="button"
+						class="bu-action btn plain icon"
+						data-variant="quiet"
+						aria-label={t('costSheet.resetEstimate')}
+						data-trail="cost.reset"
+						title={t('costSheet.resetEstimate')}
+						aria-disabled={!edited}
+						onclick={() => edited && reset()}><RotateCcw size={18} aria-hidden="true" /></button
+					>
+					<span class="copy-status" role="status">{copied ? t('costSheet.copiedReport') : ''}</span>
+				</div>
 			</div>
 
 			<div class="controls">
 				<label class="control">
-					<span
-						>{t('costSheet.tier')}<span class="faint small hint"
-							>{t('costSheet.allowance', {
-								count: rate.generations,
-								n: formatNumber(rate.generations)
-							})}</span
-						></span
-					>
+					<span>
+						{t('costSheet.tier')}
+						{#if tier > 0}<span class="faint small hint">{allowance}</span>{/if}
+					</span>
 					<select
 						class="bu-input tier"
 						value={tier}
@@ -447,7 +773,12 @@
 				{#if scope !== 'all' && inputs && result}
 					{#each counts as { key, label, min } (key)}
 						<div class="control">
-							<span id="cost-{key}">{t(label)}</span>
+							<span>
+								<span id="cost-{key}">{t(label)}</span>
+								{#if key === 'states'}<span class="faint small hint"
+										>{t('costSheet.standingIncluded')}</span
+									>{/if}
+							</span>
 							<div class="count">
 								<NumberStepper
 									value={inputs[key]}
@@ -531,6 +862,14 @@
 			<details class="disclosure details">
 				<summary><ChevronRight size={14} />{t('costSheet.details')}</summary>
 				<div class="receipt">
+					{#if !priced.failure && (scope === 'all' || result)}
+						<div class="line">
+							<div class="label">
+								<strong class="num">{quota}</strong>
+								{#if quotaNote}<span class="faint small">{quotaNote}</span>{/if}
+							</div>
+						</div>
+					{/if}
 					{#if scope === 'all'}
 						{#each allResults as { c, r } (c.id)}
 							<button
@@ -554,6 +893,11 @@
 						{/each}
 						{@render recorded()}
 					{:else if result && inputs && character}
+						<!-- The parts are priced from scratch with their retries; the total above is what was spent plus what is
+						     still to go, so the parts can add up to more than it. -->
+						{#if scope !== 'new'}<p class="faint small breakdown-note">
+								{t('costSheet.breakdownNote')}
+							</p>{/if}
 						{#if scope === 'new' && planned > 1}<div class="line">
 								<span class="label"
 									>{t('costSheet.perCharacter', { n: formatNumber(planned) })}<span
@@ -564,28 +908,41 @@
 								>
 							</div>{/if}
 						<!-- Model is an advanced choice in New character too, so the planner keeps it in Details. -->
-						{#if scope === 'new'}<label class="control">
-								<span>{t('create.form.model')}</span>
-								<select
-									class="bu-input tier"
+						{#if scope === 'new'}<div class="control model-control">
+								<label for="cost-character-model">{t('modelPicker.title')}</label>
+								<ModelPicker
+									picker="character"
+									id="cost-character-model"
 									value={plan.model}
-									onchange={(e) => chooseModel(e.currentTarget.value as CharacterModel)}
-								>
-									{#each MODEL_IDS as model (model)}<option value={model}
-											>{MODELS[model].label}</option
-										>{/each}
-								</select>
-							</label>{/if}
+									prices={characterPrices({ ...creation, body: plan.body }, true)}
+									alike
+									onpick={chooseModel}
+								/>
+							</div>{/if}
 						<div class="line">
 							<span class="label"
-								>{t('costSheet.setup')}<span class="faint small"
+								>{t(
+									character.setup.kind === 'import' ? 'costSheet.setupRecorded' : 'costSheet.setup'
+								)}<span class="faint small"
 									>{t('costSheet.setupNote', {
 										frame: formatNumber(character.manifest.rig.cell.w),
 										drawn: formatNumber(result.drawn.length)
 									})}</span
 								></span
-							>{@render cost(result.setup.gens)}
+							>{@render cost(
+								character.setup.kind === 'import' ? character.setup.gens : result.setup.gens
+							)}
 						</div>
+						{#if scope === 'character' && character.id === doc.id && character.id.startsWith('rig-') && character.setup.kind === 'import'}
+							<button
+								class="bu-action btn"
+								data-variant="quiet"
+								onclick={() => {
+									if (settingsNavigation.costOpen) closeSettingsCost();
+									ui.sheet = 'setup';
+								}}>{t('setup.title')}</button
+							>
+						{/if}
 						<details class="row-group">
 							<summary class="line"
 								><span class="label"
@@ -606,7 +963,10 @@
 												>{moveName(index)}<span class="faint small"
 													>{t('costSheet.moveSetting', {
 														frames: formatNumber(row.frames),
-														model: t(MODEL_TEXT[row.model])
+														model:
+															row.model === 'import'
+																? t('costSheet.imported')
+																: choiceLabel('move', row.model)
 													})}</span
 												></span
 											>{@render cost(row.gens)}</summary
@@ -645,6 +1005,9 @@
 								>{@render cost(result.items.gens)}</summary
 							>
 							<div class="rows">
+								{#if inputs.items > 0}<p class="faint small">
+										{t('costSheet.itemEstimateNote')}
+									</p>{/if}
 								{#each Array.from({ length: Math.min(inputs.items, itemLimit) }, (_, i) => i) as index (index)}
 									{@const row = result.item(index)}
 									{@const limit = Math.min(inputs.moves, coverageLimit[index] ?? PAGE)}
@@ -681,6 +1044,12 @@
 										</fieldset>
 									</details>
 								{:else}<p class="faint small">{t('costSheet.noItems')}</p>{/each}
+								{#if result.itemJointGens > 0}
+									<div class="line">
+										<span class="label">{t('costSheet.itemJointChecks')}</span>
+										{@render cost(result.itemJointGens)}
+									</div>
+								{/if}
 								{#if inputs.items > itemLimit}<button
 										type="button"
 										class="bu-action btn plain more"
@@ -690,17 +1059,7 @@
 						</details>
 						<div class="line">
 							<span class="label"
-								>{t('costSheet.states')}<span class="faint small"
-									>{notes(
-										t('costSheet.stateSetting', {
-											count: inputs.states,
-											n: formatNumber(inputs.states),
-											route: stateRoute(result.states.route)
-										}),
-										result.states.route === 'pro-flash' && t('costSheet.flashAsPro'),
-										result.states.assumed && t('costSheet.stateAssumed')
-									)}</span
-								></span
+								>{t('costSheet.states')}<span class="faint small">{stateDetail}</span></span
 							>{@render cost(result.states.gens)}
 						</div>
 						{#if scope !== 'new'}{@render recorded()}{/if}
@@ -722,20 +1081,29 @@
 				>{t('costSheet.recordedUsage')}<span class="faint small"
 					>{notes(
 						t('costSheet.savedArtworkOnly'),
+						!!spent.generations &&
+							t('characterWindow.generationValue', { n: formatNumber(rate.tier) }),
 						!!spent.unknown &&
 							t('costSheet.unpriced', { count: spent.unknown, n: formatNumber(spent.unknown) })
 					)}</span
 				></span
 			>
-			<span class="cost num"
-				>{usd(spentUsd(spent, rate))}<span class="faint small">{gens(spent.generations)}</span
-				></span
-			>
+			{#if spent.calls && spent.unknown === spent.calls}
+				<span class="cost">{t('apiPeek.state.costUnknown')}</span>
+			{:else}
+				<span class="cost num"
+					>{recordedSpendUsd(spent, rate)}<span class="faint small">{gens(spent.generations)}</span
+					></span
+				>
+			{/if}
 		</div>
 	{/if}
 {/snippet}
 
 <style>
+	.breakdown-note {
+		margin: 0 0 4px;
+	}
 	.cost-sheet {
 		display: grid;
 		gap: 14px;
@@ -773,10 +1141,9 @@
 		margin: 0;
 	}
 	.amount {
-		font-size: 2.75rem;
-		line-height: 1.08;
+		font-size: var(--fs-title);
+		line-height: 1.1;
 		font-weight: 600;
-		letter-spacing: -0.03em;
 		overflow-wrap: anywhere;
 	}
 	.spent {
@@ -848,10 +1215,18 @@
 		align-items: start;
 		gap: 8px;
 	}
-	.reset {
+	.headline-actions {
+		display: flex;
+		margin-inline-end: -10px;
+	}
+	.copy-status {
+		position: absolute;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.headline-actions > .btn {
 		width: 44px;
 		height: 44px;
-		margin-inline-end: -10px;
 	}
 	.details > summary {
 		min-height: var(--ctl-h);
@@ -882,6 +1257,11 @@
 	}
 	.link-row {
 		border-radius: 0;
+	}
+	.control.model-control {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
 	}
 	.label {
 		display: grid;

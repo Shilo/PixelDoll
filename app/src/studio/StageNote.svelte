@@ -2,40 +2,46 @@
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import Stage from './Stage.svelte';
 	import Sheet from './Sheet.svelte';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
 	import { sameMessage } from '../lib/message.ts';
 	import type { Item } from '../lib/store/manifest.ts';
 	// B10 (T1 P1-1): a worn item missing frames for the shown view would silently vanish there. Say so, with one action to fix it.
 	import { missingAt, moveDirs } from '../lib/dress/dress.ts';
-	import { itemMoveOffer, missingItemMoves, moveMinimumTier, unposedItemMoves } from './create.ts';
+	import { unposedItemMoves } from './create.ts';
+	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { extendable } from './movePricing.ts';
-	import { seeded } from './itemGeneration.ts';
+	import { fitMethodLabel, hasOtherWays, quickFitOffer } from './itemFitLabels.ts';
+	import { openerLabel } from './openerLabel.ts';
+	import SurfaceChevron from './SurfaceChevron.svelte';
+	import { redrawItem } from './redrawItem.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayDirectionInSentence } from './displayDirection.ts';
 	import {
+		activeStoredProject,
 		ui,
 		doc,
 		store,
 		isDemo,
 		moving,
-		queueMoves,
-		withKey,
-		openNewItem,
+		queueQuickFit,
+		toast,
+		openItemGeneration,
+		pendingMoves,
 		openCopyForSelf,
 		shared,
 		copyFromSource
 	} from './state.svelte.ts';
 	import { TriangleAlert } from './icons.ts';
-	import { app } from '../lib/app.svelte.ts';
-	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { movePlan } from './apiPlans.ts';
 
 	const m = $derived(store.project?.manifest);
+	const record = $derived(activeStoredProject());
 	const moveRefs = $derived(m?.rig.animations ?? []);
 	const anim = $derived(m?.rig.animations.find((a) => a.id === ui.anim));
 	const views = $derived(m && anim ? (ui.all ? moveDirs(m, anim.id) : [ui.dir]) : []);
@@ -45,19 +51,35 @@
 	});
 	const move = $derived(anim ? displayMove(anim.id, moveRefs) : '');
 	const names = $derived(
-		new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(
+		intl('ListFormat', { type: 'conjunction' }, getLocale()).format(
 			missing.map((item) => item.name)
 		)
 	);
+	const fitItems = $derived(
+		missing.filter((item) => !pendingMoves(doc.id, item.id).some((spec) => spec.id === anim?.id))
+	);
 	// The note describes the preview, but making frames completes the eligible views of the move.
-	const poseSpecs = $derived(
+	const poseOffer = $derived(
 		m && anim
-			? missing.flatMap((item) =>
-					missingItemMoves(m, item.id, currentItemDrawing(), 0, store.project?.images).filter(
-						(spec) => spec.id === anim.id
-					)
+			? quickFitOffer(
+					m,
+					fitItems.map((item) => item.id),
+					anim.id,
+					currentItemDrawing(),
+					{ redo: setupRedoMoves(record), images: store.project?.images, record }
 				)
-			: []
+			: null
+	);
+	const poseSpecs = $derived(poseOffer?.requested ?? []);
+	const hasWays = $derived(
+		m &&
+			anim &&
+			hasOtherWays(
+				m,
+				missing.map((item) => item.id),
+				anim.id,
+				{ images: store.project?.images, record }
+			)
 	);
 	const poseItems = $derived(new Set(poseSpecs.flatMap((spec) => spec.items)));
 	// An offer covers only the views it can make. A shown view that it leaves out (no rest joints, no design) still
@@ -83,15 +105,12 @@
 				})
 			: []
 	);
-	const poseOffer = $derived(
-		m && poseSpecs.length ? itemMoveOffer(m, poseSpecs, setupRedoMoves(store.exportRecord)) : null
-	);
 	// The move on stage was kept without poses where these items are missing: no offer for those items, only the way on.
 	// An offered item's own offer names the same views, so each sentence is shown once.
 	const unposedByItem = $derived(
 		m && anim
 			? missing.flatMap((item) =>
-					unposedItemMoves(m, item.id, currentItemDrawing(), setupRedoMoves(store.exportRecord))
+					unposedItemMoves(m, item.id, currentItemDrawing(), setupRedoMoves(record))
 						.filter((entry) => entry.move === anim.id)
 						.map((entry) => ({ id: item.id, note: entry.note }))
 				)
@@ -106,34 +125,34 @@
 	);
 	// Items the note neither offers nor explains, and items whose offer leaves out a shown view, get their own way on.
 	const otherMissing = $derived([
-		...missing.filter((item) => !poseItems.has(item.id) && !unposedIds.has(item.id)),
+		...fitItems.filter((item) => !poseItems.has(item.id) && !unposedIds.has(item.id)),
 		...partialItems
 	]);
 	const freeCopy = $derived(missing.find((i) => shared.free[i.id]));
 	const remake = $derived(otherMissing.find((i) => i.prompt));
 	const copyOnly = $derived(!!m && !!remake?.copiedFrom && !extendable(m, remake.id));
-	const poseTier = $derived(
-		m ? Math.max(0, ...(poseOffer?.specs ?? []).map((s) => moveMinimumTier(m, s))) : 0
-	);
-	const poseBlocked = $derived(
-		tierDecision(app.balance, { required: poseTier }).kind === 'required'
-	);
+	const poseAccess = $derived(itemOfferAccess(m, poseOffer?.specs ?? [], record));
+	const poseTier = $derived(poseAccess.minimumTier);
+	const poseBlocked = $derived(!!poseAccess.error);
 	const busy = $derived(
 		!!moving.spec &&
 			moving.projectId === doc.id &&
 			moving.spec.id === anim?.id &&
 			!moving.done &&
-			!moving.error
+			!moving.error &&
+			missing.some((item) => moving.spec?.items.includes(item.id)) &&
+			!poseSpecs.some((spec) => spec.items.every((id) => !moving.spec?.items.includes(id)))
 	);
 
 	function makePose() {
-		if (!poseOffer?.specs.length) return;
-		const projectId = doc.id;
-		const specs = seeded($state.snapshot(poseOffer.specs));
-		withKey(() => {
-			void queueMoves(projectId, specs);
-			ui.sheet = 'move';
-		}, poseTier);
+		if (!poseOffer?.specs.length || !anim || poseBlocked || ui.waitingForTab) {
+			toast(poseOffer?.error || poseAccess.error || t('common.unavailable'), {
+				tone: 'warning',
+				report: false
+			});
+			return;
+		}
+		queueQuickFit(doc.id, anim.id, poseOffer.specs, poseTier);
 	}
 </script>
 
@@ -151,7 +170,9 @@
 							scope: 'equipment-missing-move',
 							label: t('stageNote.labelMakeMissingEquipmentFrames'),
 							plan: m
-								? (poseOffer?.specs ?? []).flatMap((spec) => movePlan({ manifest: m }, spec))
+								? (poseOffer?.specs ?? []).flatMap((spec) =>
+										movePlan(record ?? { manifest: m }, spec)
+									)
 								: []
 						}
 					]
@@ -162,15 +183,17 @@
 		<Stage />
 		{#if missing.length}
 			<div class="stage-note" role="status">
-				<TriangleAlert size={14} />
-				<span
-					>{t(ui.all ? 'stageNote.missingFrames' : 'stageNote.missingFrameViews', {
-						names,
-						count: missing.length,
-						move,
-						direction: displayDirectionInSentence(ui.dir)
-					})}</span
-				>
+				<div class="stage-note-summary">
+					<TriangleAlert size={14} aria-hidden="true" />
+					<span
+						>{t(ui.all ? 'stageNote.missingFrames' : 'stageNote.missingFrameViews', {
+							names,
+							count: missing.length,
+							move,
+							direction: displayDirectionInSentence(ui.dir)
+						})}</span
+					>
+				</div>
 				{#if busy}
 					<button
 						class="bu-action btn sm"
@@ -196,18 +219,21 @@
 						>{t('itemPane.copyFrom', { name: freeCopy.copiedFrom.name })}
 						<span class="cost">{t('common.free')}</span></button
 					>
-				{:else if poseSpecs.length || unposedNotes.length || remake}
+				{:else if hasWays || unposedNotes.length || remake || poseOffer?.error}
 					{#if poseSpecs.length}
 						<span class="api-action"
 							><button
 								class="bu-action btn sm primary"
 								data-variant="primary"
-								disabled={(!!moving.spec && !moving.done) ||
-									!poseOffer?.specs.length ||
-									poseBlocked}
+								disabled={ui.waitingForTab || !poseOffer?.specs.length || poseBlocked}
 								aria-describedby={poseBlocked ? 'stage-pose-tier' : undefined}
 								onclick={makePose}
-								>{t('stageNote.makeMissingViews')}
+								>{t('itemGeneration.methodOnMove', {
+									move,
+									method: poseOffer?.specs.length
+										? fitMethodLabel(poseOffer, currentItemDrawing())
+										: t('itemGeneration.open')
+								})}
 								<span class="cost"
 									>{poseOffer?.gens == null
 										? t('common.unavailable')
@@ -218,7 +244,7 @@
 								></button
 							></span
 						>
-						{#if poseOffer?.error}<span role="status">{displayMessage(poseOffer.error)}</span>{/if}
+						{#if poseOffer?.reviewsInTurn}<span>{t('itemGeneration.reviewsInTurn')}</span>{/if}
 						{#each poseOffer?.unposed ?? [] as note, i (i)}<span>{displayNestedMessage(note)}</span
 							>{/each}
 						<PoseIssues issues={poseOffer?.poseIssues ?? []} />
@@ -228,6 +254,19 @@
 								feature={t('stageNote.makingMissingFrames')}
 							/>{/if}
 					{/if}
+					{#if poseOffer?.error}<span role="status">{displayMessage(poseOffer.error)}</span>
+					{:else if poseAccess.error && !poseTier}<span role="status">{poseAccess.error}</span>{/if}
+					{#if hasWays}<button
+							class="bu-action btn sm"
+							data-variant="outline"
+							onclick={() => {
+								ui.returnTo = null;
+								openItemGeneration(
+									anim!.id,
+									missing.map((item) => item.id)
+								);
+							}}>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
+						>{/if}
 					{#each unposedNotes as note, i (i)}<span>{displayNestedMessage(note)}</span>{/each}
 					{#if remake?.standing && !copyOnly}
 						<button
@@ -240,11 +279,8 @@
 						<button
 							class="bu-action btn sm"
 							data-variant="outline"
-							onclick={() =>
-								copyOnly
-									? openCopyForSelf(remake)
-									: openNewItem(remake.slot, { slot: remake.slot, prompt: remake.prompt })}
-							>{copyOnly ? t('itemMenu.remake') : t('stageNote.makeItAgain')}</button
+							onclick={() => (copyOnly ? openCopyForSelf(remake) : redrawItem(remake))}
+							>{copyOnly ? t('itemMenu.remake') : t('itemMenu.newVersion')}</button
 						>
 					{/if}
 				{/if}
@@ -252,3 +288,40 @@
 		{/if}
 	</div>
 </Sheet>
+
+<style>
+	.stage-note {
+		flex-wrap: wrap;
+		overflow-wrap: anywhere;
+	}
+	.stage-note-summary {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+	}
+	.stage-note-summary,
+	.stage-note > span:not(.api-action) {
+		flex-basis: 100%;
+		min-inline-size: 0;
+	}
+	.stage-note-summary :global(svg) {
+		flex: none;
+		align-self: center;
+	}
+	.stage-note .btn {
+		block-size: auto;
+		min-block-size: calc(var(--ctl-h) - 4px);
+		max-inline-size: 100%;
+		padding-block: 6px;
+		line-height: 1.3;
+		white-space: normal;
+	}
+	.stage-note .cost {
+		white-space: nowrap;
+	}
+	@media (pointer: coarse) {
+		.stage-note .btn {
+			min-block-size: 44px;
+		}
+	}
+</style>

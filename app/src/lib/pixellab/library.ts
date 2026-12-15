@@ -1,7 +1,9 @@
-// Read-only character library. The ZIP endpoint is public; never send an account token to an artwork URL.
-import { api, API_BASE } from './client.ts';
+// Read-only character library. The character ZIP is public; never send an account token to an artwork URL. Only the
+// equipment export, on the same fixed API origin, takes the token.
+import { api, ApiError, API_BASE } from './client.ts';
 import { MAX_ZIP_BYTES } from '../store/zip.ts';
 import { beginActivityCall, finishActivityCall, type ActivityContext } from './activity.ts';
+import { LocalizedError } from '../message.ts';
 
 export interface LibraryCharacter {
 	id: string;
@@ -31,6 +33,10 @@ export const listCharacters = (
 		{ label: 'Browse characters', background: false, ...context }
 	);
 
+export const isCharacterId = (value: unknown): value is string =>
+	typeof value === 'string' &&
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
 /** Accept only an ID or an actual PixelLab creator link, never arbitrary fetch destinations. */
 export function characterId(value: string): string {
 	let id = value.trim();
@@ -47,51 +53,69 @@ export function characterId(value: string): string {
 			...url.pathname.split('/'),
 			...url.hash.split(/[/?=&]/)
 		];
-		id =
-			candidates.find(
-				(s) => s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
-			) ?? '';
+		id = candidates.find(isCharacterId) ?? '';
 	}
-	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+	if (!isCharacterId(id))
 		throw new Error('Enter the character’s UUID from PixelLab or its creator link.');
 	return id;
 }
 
-export async function downloadCharacter(
-	id: string,
-	signal?: AbortSignal,
-	context: ActivityContext = {}
-): Promise<Uint8Array> {
-	const safe = characterId(id);
-	const timeout = AbortSignal.timeout(120_000);
-	const url = `${API_BASE}/characters/${safe}/zip`;
-	const activityId = beginActivityCall(
-		'GET',
-		url,
-		undefined,
-		{ label: 'Import character', background: false, ...context },
-		'download'
+/** Where a library preview may be: PixelLab's preview_url always names the south view, which a 2-direction (east/west)
+ *  character does not have, so its other standing views are tried after it. */
+export function previewUrls(url: string): string[] {
+	const view = /\/rotations\/(south|east|west|north)\.png$/,
+		named = URL.canParse(url) && new URL(url).pathname.match(view)?.[1];
+	if (!named) return [url];
+	return [named, ...['south', 'east', 'west', 'north'].filter((dir) => dir !== named)].map(
+		(dir) => {
+			const next = new URL(url);
+			next.pathname = next.pathname.replace(view, `/rotations/${dir}.png`);
+			return next.href;
+		}
 	);
+}
+
+/** The character's page on PixelLab. */
+export const pixelLabCharacterPage = (id: string) =>
+	`https://www.pixellab.ai/create-character/${characterId(id)}`;
+
+/** A ZIP download read in full, refused past the import limit and logged in Activity. */
+async function downloadZip(
+	url: string,
+	/** Only for the token-protected equipment export; the public ZIP sends no headers at all. */
+	headers: Record<string, string> | undefined,
+	signal: AbortSignal | undefined,
+	context: ActivityContext,
+	/** The error for a refused response (its status and text), or null when it means there is nothing to download. */
+	refused: (status: number, text: string) => Error | null
+): Promise<Uint8Array | null> {
+	const timeout = AbortSignal.timeout(120_000);
+	const activityId = beginActivityCall('GET', url, undefined, context, 'download');
 	let status: number | null = null;
 	try {
 		const response = await fetch(url, {
 			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
 			credentials: 'omit',
-			cache: 'no-store'
+			// A token must not follow an unexpected redirect; the public ZIP may be redirected as before.
+			redirect: headers ? 'error' : 'follow',
+			cache: 'no-store',
+			...(headers && { headers })
 		});
 		status = response.status;
-		if (!response.ok)
-			throw new Error(
-				response.status === 423
-					? 'PixelLab is still generating this character. Try importing again when it finishes.'
-					: response.status === 404
-						? 'PixelLab could not find this character.'
-						: `PixelLab export failed (${response.status}). Try again later.`
-			);
+		if (!response.ok) {
+			const error = refused(response.status, await response.text().catch(() => ''));
+			if (error) throw error;
+			finishActivityCall(activityId, status, true);
+			return null;
+		}
 		if (Number(response.headers.get('content-length')) > MAX_ZIP_BYTES)
-			throw new Error('This character ZIP exceeds the 64 MB import limit.');
+			throw new LocalizedError(
+				'This character ZIP exceeds the 64 MB import limit.',
+				'import.error.pixelLabTooLarge'
+			);
 		const reader = response.body?.getReader();
-		if (!reader) throw new Error('PixelLab returned an empty export.');
+		if (!reader)
+			throw new LocalizedError('PixelLab returned an empty export.', 'import.error.pixelLabEmpty');
 		const chunks: Uint8Array[] = [];
 		let size = 0;
 		try {
@@ -100,7 +124,10 @@ export async function downloadCharacter(
 				if (r.done) break;
 				size += r.value.length;
 				if (size > MAX_ZIP_BYTES)
-					throw new Error('This character ZIP exceeds the 64 MB import limit.');
+					throw new LocalizedError(
+						'This character ZIP exceeds the 64 MB import limit.',
+						'import.error.pixelLabTooLarge'
+					);
 				chunks.push(r.value);
 			}
 		} finally {
@@ -116,6 +143,137 @@ export async function downloadCharacter(
 		return bytes;
 	} catch (e) {
 		finishActivityCall(activityId, status, false);
+		throw e;
+	}
+}
+
+export async function downloadCharacter(
+	id: string,
+	signal?: AbortSignal,
+	context: ActivityContext = {}
+): Promise<Uint8Array> {
+	const safe = characterId(id);
+	return (await downloadZip(
+		`${API_BASE}/characters/${safe}/zip`,
+		undefined,
+		signal,
+		{ label: 'Import character', background: false, ...context },
+		(status) =>
+			status === 423
+				? new LocalizedError(
+						'PixelLab is still generating this character. Try importing again when it finishes.',
+						'import.error.pixelLabPending'
+					)
+				: status === 404
+					? new LocalizedError(
+							'PixelLab could not find this character.',
+							'import.error.pixelLabNotFound'
+						)
+					: status === 422
+						? new LocalizedError(
+								'PixelLab could not finish generating this character, so there is nothing to import.',
+								'import.error.pixelLabFailed'
+							)
+						: new LocalizedError(
+								`PixelLab export failed (${status}). Try again later.`,
+								'import.error.pixelLabExport',
+								{ status }
+							)
+	))!;
+}
+
+// PixelLab's whole answer to this account for another account's character (GET /characters/{id}, 403).
+const OTHERS_CHARACTER = /^you don['’]t have permission to view this character\.?$/i;
+
+/** Whether PixelLab says another account owns this character: its details answer 403 with exactly that refusal, where a
+ *  character that does not exist answers 404. Free; any other answer, or none before `timeout`, is no. */
+async function othersCharacter(
+	key: string,
+	id: string,
+	signal: AbortSignal | undefined,
+	timeout: AbortSignal,
+	context: ActivityContext
+) {
+	try {
+		await api(
+			key,
+			'GET',
+			`/characters/${id}`,
+			undefined,
+			signal ? AbortSignal.any([signal, timeout]) : timeout,
+			{ label: 'Check character owner', background: false, ...context }
+		);
+		return false;
+	} catch (e) {
+		if (signal?.aborted) throw e;
+		const detail = e instanceof ApiError && (e.body as { detail?: unknown } | null)?.detail;
+		return (
+			e instanceof ApiError &&
+			e.status === 403 &&
+			typeof detail === 'string' &&
+			OTHERS_CHARACTER.test(detail.trim())
+		);
+	}
+}
+
+/** One character state's equipment export (outfit.json with its bare body and every item as a layer), or null when it has
+ *  no equipment: PixelLab answers 404 for that, and the character itself was found by its ZIP first. Free; needs the
+ *  account's token, unlike the public character ZIP. */
+export async function downloadEquipment(
+	key: string,
+	id: string,
+	signal?: AbortSignal,
+	context: ActivityContext = {}
+): Promise<Uint8Array | null> {
+	const safe = characterId(id),
+		// The download and the check that may follow it share one time limit.
+		timeout = AbortSignal.timeout(120_000);
+	const detail = (text: string) => {
+		try {
+			const value: unknown = JSON.parse(text);
+			return typeof value === 'object' &&
+				value &&
+				'detail' in value &&
+				typeof value.detail === 'string'
+				? value.detail
+				: '';
+		} catch {
+			return ''; // Not JSON: an unrecognized answer, reported below as a failed download.
+		}
+	};
+	// PixelLab answers "Character <id> not found" both for another account's character and for one it does not have.
+	let unclear = false;
+	try {
+		return await downloadZip(
+			`${API_BASE}/characters/${safe}/equipment/export`,
+			{ authorization: `Bearer ${key}` },
+			signal ? AbortSignal.any([signal, timeout]) : timeout,
+			{ label: 'Import equipment', background: false, ...context },
+			(status, text) => {
+				if (status === 404 && /no equipment/i.test(detail(text))) return null;
+				if (status === 409 || status === 423)
+					return new LocalizedError(
+						'PixelLab is still making this character’s equipment. Try again when it finishes.',
+						'import.error.equipmentPending'
+					);
+				unclear =
+					status === 404 &&
+					detail(text).toLowerCase() === `character ${safe} not found`.toLowerCase();
+				return new LocalizedError(
+					`PixelLab’s equipment download failed (${status}). Try again later.`,
+					'import.error.equipmentExport',
+					{ status }
+				);
+			}
+		);
+	} catch (e) {
+		// Only the character's own answer tells them apart: another account is named only when PixelLab says so, within the
+		// download's time limit; anything else stays a failed download that can be tried again.
+		if (unclear && (await othersCharacter(key, safe, signal, timeout, context)))
+			throw new LocalizedError(
+				'Your PixelLab account doesn’t own this character, so any items and the moves drawn with them are left out.',
+				'import.error.equipmentNotYours'
+			);
 		throw e;
 	}
 }

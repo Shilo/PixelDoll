@@ -1,6 +1,6 @@
 // Paid output is never thrown away. A step that stops after PixelLab returned results says which step stopped and why, so a
 // review can show what was bought, reuse it through the queue's request cache and price only what is still missing.
-import type { WhisperKey, WhisperVars } from 'svelte-whisper';
+import type { WhisperKey, WhisperVars } from 'whisper-i18n/svelte';
 import { LocalizedError, type Message } from '../message.ts';
 import { sanitizeActivityValue } from './activity.ts';
 import { frameOrder } from './routes.ts';
@@ -25,6 +25,18 @@ export class PaidStepError extends LocalizedError {
 		key: WhisperKey,
 		vars: WhisperVars | undefined,
 		readonly paid: PaidStep
+	) {
+		super(english, key, vars);
+	}
+}
+
+/** A terminal request reached by the current run. Its receipt can explain the failure without changing recovery options. */
+export class RequestStoppedError extends LocalizedError {
+	constructor(
+		english: string,
+		key: WhisperKey,
+		vars: WhisperVars | undefined,
+		readonly recordId: string
 	) {
 		super(english, key, vars);
 	}

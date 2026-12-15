@@ -1,28 +1,66 @@
-# CI on every push and PR that changes what ships (check, unit tests, keyless browser tests, build + dist guard); on push to main also deploy app/dist to GitHub Pages.
+# CI on every push and PR that changes what ships (check, unit tests, keyless browser tests, build + dist guard).
+# Pushes to main deploy app/dist to GitHub Pages. Manual runs deploy only from main with deploy=true.
 # Enable Pages once: Settings > Pages > Source = "GitHub Actions". No secrets or env: the PixelLab key never touches CI.
 name: CI and Pages
+# Deploy requests get their own run name so the release script can tell them from check-only manual runs. GitHub uses
+# the usual commit-message name when this is empty.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy && 'Deploy release notes' || '' }}
 
 # The site is built from app/ alone. Keep these paths equal to SHIPPED in app/version.ts so every deploy bumps the version.
 # GitHub checks only a push's first 300 changed files against them, so push large docs-only sweeps apart from app/ changes.
 on:
   push:
-    branches: ['**'] # GitHub ignores `paths` for tag pushes, so tags would run everything
-    paths: [app/**, .github/workflows/pages.yml]
+    branches: ["**"] # GitHub ignores `paths` for tag pushes, so tags would run everything
+    paths: [app/**, services/**, .github/workflows/pages.yml]
   pull_request:
-    paths: [app/**, .github/workflows/pages.yml]
+    paths: [app/**, services/**, .github/workflows/pages.yml]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to GitHub Pages from main after CI passes
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 # A newer push to the same branch or PR supersedes its running checks; main always finishes so every deploy is tested.
-# Manual runs get their own group: they never deploy, so they must not replace a pending deployable push.
+# Manual checks, manual deploys and pushes have separate groups so their pending runs stay independent.
 concurrency:
-  group: ci-${{ github.event_name == 'workflow_dispatch' && 'manual-' || '' }}${{ github.ref }}
+  group: ci-${{ github.event_name == 'workflow_dispatch' && (inputs.deploy && 'manual-deploy-' || 'manual-') || '' }}${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  pixiful:
+    name: Resolve Pixiful main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      version: ${{ steps.source.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: app/scripts/pixiful-version.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - id: source
+        run: |
+          set -euo pipefail
+          head=$(git ls-remote --exit-code --heads https://github.com/Shilo/pixiful.git refs/heads/main)
+          read -r commit ref <<< "$head"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$ref" == refs/heads/main ]]
+          version=$(node app/scripts/pixiful-version.ts resolve "$commit")
+          echo "Resolved Pixiful ${version} at $commit"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: pixiful
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -36,25 +74,88 @@ jobs:
           filter: blob:none
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.1'
+          node-version: "24.22.1"
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - run: npm ci
+      - name: Install dependencies
+        env:
+          PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
+          PIXIFUL_RELEASE_VERSION: ${{ needs.pixiful.outputs.version }}
+        run: npm run pixiful:install # installs PIXIFUL_COMMIT; the committed lock keeps following main
       - run: npm run check
       - run: npm test
-      - run: npm run build
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - run: npm run build:pages
+      - name: Verify root build, Desktop, and browser tools
+        run: |
+          npx playwright install chromium --only-shell
+          node scripts/desktop-live-smoke.mjs
+          node scripts/browser-ai-smoke.mjs
+        timeout-minutes: 4
+      - if: vars.PIXELDOLL_OLDEST_WINDOWS_RELEASE != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-pages-candidate
+          path: app/dist
+          if-no-files-found: error
+          retention-days: 1
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
         uses: actions/configure-pages@v6
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
         uses: actions/upload-pages-artifact@v5
         with:
           path: app/dist
+
+  oldest-desktop:
+    name: Pages with oldest Windows installer
+    if: vars.PIXELDOLL_OLDEST_WINDOWS_RELEASE != ''
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            app/package-lock.json
+      - name: Resolve the baseline installer
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Set this to the supported floor at first release, and advance it when retiring old versions.
+          OLDEST_WINDOWS_RELEASE: ${{ vars.PIXELDOLL_OLDEST_WINDOWS_RELEASE }}
+        run: |
+          node --test desktop/test/pages-compatibility-baseline.test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node desktop/test/pages-compatibility-baseline.mjs
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-pages-candidate
+          path: app/dist
+      - run: npm ci
+        working-directory: app
+      - run: npm ci
+        working-directory: desktop
+      - name: Ensure WebView2 Runtime is installed
+        shell: pwsh
+        run: ./desktop/scripts/ensure-webview2.ps1
+      - name: Install the baseline and exercise MCP on candidate Pages
+        timeout-minutes: 4
+        shell: pwsh
+        env:
+          BASELINE_VERSION: ${{ steps.baseline.outputs.version }}
+        run: ./desktop/test/pages-compatibility-run.ps1
 
   # Sixteen one-worker shards on separate 4-vCPU runners, in parallel with build (Playwright's CI advice: shard, don't overload).
   # Benchmarked 2026-10-25: 16x1 = 147-151 s, 8x1 = 175-182 s, 8x2 = 128-200 s with a load flake (docs/testing/test-performance.md).
   # Shards are balanced by recorded test durations (scripts/e2e-shard.mjs), not by Playwright's equal-count --shard slices.
   e2e:
     name: e2e ${{ matrix.shard }}/16
+    needs: pixiful
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -72,10 +173,14 @@ jobs:
           filter: blob:none
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.1'
+          node-version: "24.22.1"
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - run: npm ci
+      - name: Install dependencies
+        env:
+          PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
+          PIXIFUL_RELEASE_VERSION: ${{ needs.pixiful.outputs.version }}
+        run: npm run pixiful:install # installs PIXIFUL_COMMIT; the committed lock keeps following main
       # Fails before any test runs unless every test has exactly one shard and Playwright selects exactly this one's tests.
       # The total comes from the matrix, so removing a shard entry reassigns its tests instead of dropping them.
       - name: e2e-shard
@@ -95,10 +200,16 @@ jobs:
           if-no-files-found: ignore
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, e2e]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)) &&
+      needs.build.result == 'success' && needs.e2e.result == 'success' &&
+      (vars.PIXELDOLL_OLDEST_WINDOWS_RELEASE == '' || needs.oldest-desktop.result == 'success') }}
+    needs: [build, e2e, oldest-desktop]
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
+      deployments: read
       pages: write
       id-token: write
     concurrency:
@@ -108,5 +219,44 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Deploy only forward: a build older than the live site (a slower run finishing after a newer one, or a release
+      # redeploy overtaken by a push) is skipped, so the site never rolls back. A pending deploy that a later one replaced
+      # is caught up by the next deploy, as before.
+      - name: Check the build moves the site forward
+        id: forward
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT_SHA: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # The live build is the newest deployment that ever succeeded with a page URL (a later deploy marks it inactive).
+          # This job's own record is not successful yet, so it never counts. Every lookup must succeed: an API error fails
+          # the job instead of letting an unchecked build through.
+          set -euo pipefail
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=100" --jq '.[].id')
+          live_sha=''
+          for id in $ids; do
+            statuses=$(gh api --paginate "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=100" --jq '.[] | select(.state == "success" and (.environment_url // "") != "") | .id')
+            if [[ -n "$statuses" ]]; then
+              live_sha=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id" --jq '.sha')
+              break
+            fi
+          done
+          status=identical
+          if [[ -n "$live_sha" && "$live_sha" != "$BUILT_SHA" ]]; then
+            if ! status=$(gh api "/repos/$GITHUB_REPOSITORY/compare/$live_sha...$BUILT_SHA" --jq '.status' 2> compare.err); then
+              # A live build with no common ancestor cannot be ordered against this one. Only the current tip of the
+              # default branch may replace it then; any other error still fails the job.
+              grep -q 'No common ancestor' compare.err || { cat compare.err >&2; exit 1; }
+              head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEFAULT_BRANCH" --jq '.sha')
+              status=$([[ "$head_sha" == "$BUILT_SHA" ]] && echo ahead || echo unrelated)
+            fi
+          fi
+          if [[ "$status" == ahead || "$status" == identical ]]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping Pages deploy: $BUILT_SHA is $status relative to the live $live_sha."
+          fi
       - id: deployment
+        if: steps.forward.outputs.deploy == 'true'
         uses: actions/deploy-pages@v5

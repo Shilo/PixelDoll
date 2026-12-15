@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import type { Img } from '../lib/image/png.ts';
@@ -17,13 +17,15 @@
 	import PromptLine from './PromptLine.svelte';
 	import Sheet from './Sheet.svelte';
 	import Sprite from './Sprite.svelte';
-	import { doc, store, ui } from './state.svelte.ts';
+	import { doc, store, ui, withStateHandoff } from './state.svelte.ts';
 	import {
+		asDrawn,
 		discardState,
 		hasStateContinuation,
 		pendingState,
 		quoteStateContinuation,
 		saveState,
+		savesWithoutViews,
 		type StateContinuationQuote,
 		type StateReview
 	} from './stateGeneration.ts';
@@ -69,13 +71,7 @@
 	const reviewed = $derived.by(() => {
 		const current = review;
 		if (!current || keepGrounded) return current;
-		return {
-			...current,
-			views: current.views.map((view) => ({
-				...view,
-				image: current.ungrounded[view.direction] ?? view.image
-			}))
-		};
+		return asDrawn(current);
 	});
 	let reviewHeading = $state<HTMLElement>();
 	let focusedReview = '';
@@ -93,10 +89,7 @@
 		return current.missing.filter((direction) => !named.has(direction));
 	});
 	// Saving now gives up views that could still be fetched or made, so the choice says so.
-	const withoutViews = $derived(
-		!!review &&
-			(review.unfetched.length > 0 || review.canceled.length > 0 || review.unmade.length > 0)
-	);
+	const withoutViews = $derived(!!review && savesWithoutViews(review));
 	// Mounted riding uses the State saved as `riding`, whatever prompt made it.
 	const reviewRiding = $derived(!!review?.riding || review?.id === RIDING_STATE);
 	const reviewSource = $derived(review && project && stateGenerationSource(project, review.source));
@@ -208,14 +201,17 @@
 	// Like the first run it carries on in the background: this sheet can close, and reloads the result when it settles.
 	function generateRemaining() {
 		const approved = continuation;
-		if (!approved || !attempt || busy) return;
-		continuation = null;
-		canContinue = false;
-		failure = '';
-		loadedFor = '';
-		// The run reads the whole result again when it settles.
-		review = null;
-		continueStateRun(approved, attempt.id);
+		if (!approved || !attempt || busy || ui.waitingForTab) return;
+		withStateHandoff(() => {
+			if (continuation !== approved || !attempt || busy) return;
+			continuation = null;
+			canContinue = false;
+			failure = '';
+			loadedFor = '';
+			// The run reads the whole result again when it settles.
+			review = null;
+			continueStateRun(approved, attempt.id);
+		});
 	}
 
 	function save() {
@@ -317,27 +313,47 @@
 					{/if}
 				</div>
 			{/if}
-			{#if blankViews.length}<p class="notice warn small" role="status">
+			{#if blankViews.length}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="status"
+				>
 					{t('stateGeneration.missingViews', { directions: displayDirectionList(blankViews) })}
 				</p>{/if}
-			{#if review.unfetched.length}<p class="notice warn small" role="status">
+			{#if review.unfetched.length}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="status"
+				>
 					{t('stateGeneration.unfetchedViews', {
 						directions: displayDirectionList(review.unfetched)
 					})}
 				</p>{/if}
-			{#if review.canceled.length}<p class="notice warn small" role="status">
+			{#if review.canceled.length}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="status"
+				>
 					{t('stateGeneration.canceledViews', {
 						directions: displayDirectionList(review.canceled)
 					})}
 				</p>{/if}
-			{#if review.unmade.length}<p class="notice warn small" role="status">
+			{#if review.unmade.length}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="status"
+				>
 					{t('stateGeneration.unmadeViews', {
 						directions: displayDirectionList(review.unmade)
 					})}
 				</p>{/if}
 			{#if continuation}
 				{@const { keptViews, remainingViews, cost } = continuation}
-				<div class="notice small" role="status">
+				<div class="bu-notice" data-size="compact" data-tone="neutral" role="status">
 					<p>
 						{t('stateGeneration.continueViews', {
 							kept: formatNumber(keptViews),
@@ -351,7 +367,7 @@
 			{#if review.description?.trim()}<PromptLine text={review.description.trim()} />{/if}
 			{#if reviewRiding}<p class="muted small">{t('stateGeneration.ridingCheck')}</p>{/if}
 			{#if !sourceCurrent}
-				<p class="notice warn small" role="status">
+				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 					{t(sourceFits ? 'stateGeneration.sourceChangedKeep' : 'stateGeneration.sourceChanged')}
 				</p>
 			{/if}
@@ -375,7 +391,12 @@
 					/>
 				</label>
 			{/if}
-			{#if confirmDiscard}<p class="notice warn small" role="status">
+			{#if confirmDiscard}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="status"
+				>
 					{t('stateGeneration.discardWarning')}
 				</p>{/if}
 		</div>
@@ -405,7 +426,7 @@
 				<p>{t('stateGeneration.continueIntro')}</p>
 				{#if continuation}
 					{@const { keptViews, remainingViews, cost } = continuation}
-					<div class="notice small" role="status">
+					<div class="bu-notice" data-size="compact" data-tone="neutral" role="status">
 						<p>
 							{t('stateGeneration.continueViews', {
 								kept: formatNumber(keptViews),
@@ -417,7 +438,12 @@
 					</div>
 				{/if}
 			{/if}
-			{#if confirmDiscard}<p class="notice warn small" role="status">
+			{#if confirmDiscard}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="status"
+				>
 					{t('stateGeneration.discardWarning')}
 				</p>{/if}
 		</div>
@@ -436,6 +462,7 @@
 				class="bu-btn"
 				data-variant="outline"
 				disabled={!!busy}
+				data-trail="stateReview.discard"
 				onclick={discard}
 				>{t(confirmDiscard ? 'stateGeneration.confirmDiscard' : 'common.discard')}</button
 			>
@@ -445,6 +472,7 @@
 					class="bu-btn"
 					data-variant="primary"
 					disabled={!!busy}
+					data-trail="stateReview.retry"
 					onclick={load}>{t('common.tryAgain')}</button
 				>{/if}
 			<!-- Views never sent are a separately priced choice; saving without them stays free. -->
@@ -452,13 +480,15 @@
 					type="button"
 					class="bu-btn"
 					data-variant="outline"
-					disabled={!!busy}
+					disabled={!!busy || ui.waitingForTab}
+					data-trail="stateReview.generateRemaining"
 					onclick={generateRemaining}>{t('stateGeneration.generateRemaining')}</button
 				>{:else if review?.unmade.length}<button
 					type="button"
 					class="bu-btn"
 					data-variant="outline"
 					disabled={!!busy}
+					data-trail="stateReview.checkRemainingCost"
 					onclick={checkContinuationCost}>{t('stateGeneration.checkRemainingCost')}</button
 				>{/if}
 			<button
@@ -466,6 +496,7 @@
 				class="bu-btn"
 				data-variant={review?.unfetched.length ? 'outline' : 'primary'}
 				disabled={!!busy || !sourceFits}
+				data-trail="stateReview.save"
 				onclick={save}>{t(withoutViews ? 'stateGeneration.saveWithout' : 'common.save')}</button
 			>
 		</div>
@@ -475,21 +506,39 @@
 {#snippet recoveryFooter()}
 	<div class="state-actions">
 		{#if discardable}
-			<button type="button" class="bu-btn" data-variant="outline" onclick={discard}
+			<button
+				type="button"
+				class="bu-btn"
+				data-variant="outline"
+				data-trail="stateReview.discard"
+				onclick={discard}
 				>{t(confirmDiscard ? 'stateGeneration.confirmDiscard' : 'common.discard')}</button
 			>
 		{/if}
 		{#if continuation}
-			<button type="button" class="bu-btn" data-variant="primary" onclick={generateRemaining}
-				>{t('stateGeneration.generateRemaining')}</button
+			<button
+				type="button"
+				class="bu-btn"
+				data-variant="primary"
+				disabled={ui.waitingForTab}
+				data-trail="stateReview.generateRemaining"
+				onclick={generateRemaining}>{t('stateGeneration.generateRemaining')}</button
 			>
 		{:else if canContinue}
-			<button type="button" class="bu-btn" data-variant="primary" onclick={checkContinuationCost}
-				>{t('stateGeneration.checkRemainingCost')}</button
+			<button
+				type="button"
+				class="bu-btn"
+				data-variant="primary"
+				data-trail="stateReview.checkRemainingCost"
+				onclick={checkContinuationCost}>{t('stateGeneration.checkRemainingCost')}</button
 			>
 		{:else}
-			<button type="button" class="bu-btn" data-variant="outline" onclick={load}
-				>{t('common.tryAgain')}</button
+			<button
+				type="button"
+				class="bu-btn"
+				data-variant="outline"
+				data-trail="stateReview.retry"
+				onclick={load}>{t('common.tryAgain')}</button
 			>
 		{/if}
 	</div>

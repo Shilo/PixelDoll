@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Every object menu's Rename… row. Like Move to Trash…, when `locked` gives a reason (the demo) it stays in its place,
 	// unavailable, with the reason underneath, so every menu ends the same way.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { Pencil } from './icons.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
@@ -9,8 +9,15 @@
 	let {
 		locked = '',
 		onclick,
-		class: className = ''
-	}: { locked?: string; onclick: () => void; class?: string } = $props();
+		class: className = '',
+		trail
+	}: {
+		locked?: string;
+		onclick: () => void;
+		class?: string;
+		/** Static name for the problem-report trail (a string literal, never data). */
+		trail?: string;
+	} = $props();
 	const reason = $props.id();
 </script>
 
@@ -18,6 +25,7 @@
 	class={['row', className]}
 	data-variant="quiet"
 	role="menuitem"
+	data-trail={trail}
 	aria-disabled={locked ? 'true' : undefined}
 	aria-describedby={locked ? reason : undefined}
 	onclick={() => {

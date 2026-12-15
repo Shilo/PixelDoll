@@ -1,0 +1,632 @@
+{
+	"total": 153,
+	"groups": [
+		{
+			"kind": "new",
+			"items": [
+				{
+					"sha": "b9b1f52b9f4dcbe14fa7e13f320ff76737cdfa1c",
+					"text": "Add consistent outfit and move context menus"
+				},
+				{
+					"sha": "196383d39400edf58a9b843504a4c728d456c87c",
+					"text": "Experience: Share zoom with playable views"
+				},
+				{
+					"sha": "851e568cd587b46e904eb5efef92aa32d38f33fc",
+					"text": "Studio: Wear shared items from any frame size or camera with a warning"
+				},
+				{
+					"sha": "054922400e4cd1510d3b0c600183b0e62d11d984",
+					"text": "Studio: Share items with the demo and wear unfitted shared items"
+				},
+				{
+					"sha": "816b8f5c0b729a1ab009e0e1dad7827e9b69d4be",
+					"text": "Experience: Make scene zoom absolute with a whole-multiple ladder"
+				},
+				{
+					"sha": "ee1991ba93be0897230e8828c20c57f6b98734c2",
+					"text": "Experience: Step zoom through shared levels on both screens"
+				},
+				{
+					"sha": "56e1646aae9a1887091b01893e99e0815cdb960c",
+					"text": "Export: Stop shipping CREDITS.txt"
+				},
+				{
+					"sha": "592322d103be76de00fb7ad6db86528204ee9890",
+					"text": "Show generation details and add advanced creation settings"
+				},
+				{
+					"sha": "64d5604e57c2f3b9414216ce6a321ee6d22f3a61",
+					"text": "Studio: Confirm deletions and item cancel in one concise alert"
+				},
+				{
+					"sha": "be1cffcc3c59c0c7c5af5d6437a6be4e4ede4d7b",
+					"text": "Experience: Wheel zooms the cast, zoom out past the background fit"
+				},
+				{
+					"sha": "7901134614b448ed3dedc2724628b0dd3df53e32",
+					"text": "Studio: Polish character list, item tiles and delete menus"
+				},
+				{
+					"sha": "74e181c7fc7273176b948b26677337d354d24ab4",
+					"text": "Add bounded scene camera zoom"
+				},
+				{
+					"sha": "ff585c145774df3ada618372d43eb53c82eba448",
+					"text": "Studio: Simplify item progress and add safe cancellation"
+				},
+				{
+					"sha": "82b3427adb75b815ccc96e86b6f45df98cfae10f",
+					"text": "Default new characters to white underwear"
+				},
+				{
+					"sha": "01783e203b8b735036ad4872d60705b3715bb239",
+					"text": "Studio: Add character actions and streamline creation menus"
+				},
+				{
+					"sha": "fda5686e1580f3cf673f84bf6d3c1fbcea1fa7d3",
+					"text": "Studio: Animate interruptible character carousel"
+				},
+				{
+					"sha": "a54eb963f55d229e1de8570453df3f43bb563ccf",
+					"text": "Studio: Add two-handed hand items and a make-one-for-the-other-hand row"
+				},
+				{
+					"sha": "fce1789186a32f37c49e9497c4c5bd0683d9de5a",
+					"text": "Studio: Use shared Bronze joystick materials"
+				},
+				{
+					"sha": "0a02f3c78073f573f0f072f6127f47e4cad597b0",
+					"text": "Studio: Redesign the touch movement joystick"
+				},
+				{
+					"sha": "527832ed7c90045f887d042c2e8982d60cea6b13",
+					"text": "Studio: Show a lineup of facings on wide Preview stages"
+				},
+				{
+					"sha": "1636a931a3db6f33337936a1265316e6f76734eb",
+					"text": "Studio: Fit 3 to 4 wardrobe items per row on desktop"
+				},
+				{
+					"sha": "5f777aaecb8c6cad9f5bd6f39fef72c1ca0ae082",
+					"text": "Studio: Ground the world, move identity to the top bar and add a continuous wardrobe"
+				},
+				{
+					"sha": "36ae0dc7445d86e1cd6b0e967e01c785c6081767",
+					"text": "Equipment: Show how shared items fit and re-fit hand items across pivots"
+				},
+				{
+					"sha": "27d5024ea522bab5da3ec7342e2fd282a89a4c36",
+					"text": "Equipment: Re-fit shared hand items to other characters for free"
+				},
+				{
+					"sha": "d89b1083a17b337c27530caac5eaf70321b626e0",
+					"text": "Studio: Share every item across characters by default"
+				},
+				{
+					"sha": "ee88e3c04102db7622a69580d27693c8da504ec8",
+					"text": "Studio: Split held items into Main hand and Off hand categories"
+				},
+				{
+					"sha": "fed6a60de4b66022a505b928d33c21f8a8af5fbf",
+					"text": "Items: Mark the held hand with a wrist dot instead of forcing a direction"
+				},
+				{
+					"sha": "143a1a03e5891e833b600820a647683dd14ec79c",
+					"text": "Export: Split the RPG Maker card into select and version menu"
+				},
+				{
+					"sha": "d79fec4ce9299e66f2f988f8f29b597aa49cce59",
+					"text": "Export: Fold RPG Maker XP into the RPG Maker card as a Version choice"
+				},
+				{
+					"sha": "7aab47fccccc96d04060a880bbe81ce995ef338a",
+					"text": "Export: Split RPG Maker export by layout and pick steps by leg lead"
+				},
+				{
+					"sha": "a9039a88c7ed7d80c08a6c799ff5468f9f921ac9",
+					"text": "Export: Add RPG Maker walking sheets"
+				},
+				{
+					"sha": "6af7bcc841e82e5d8d00f4b45a73573b03bc771c",
+					"text": "Items: Judge design details in the slash for items over the body"
+				},
+				{
+					"sha": "d1bef7c66969c9dc6ade69bd1cc1470fa1c7a480",
+					"text": "Items: Flag design details lost in posed item frames"
+				}
+			]
+		},
+		{
+			"kind": "improved",
+			"items": [
+				{
+					"sha": "39218a26cb6b5edda0c08168b4c2380c4640150b",
+					"text": "Studio: Repaint the stage only when its frame changes"
+				},
+				{
+					"sha": "48cc739f2dede8e145ced1ca53888098ccadd654",
+					"text": "Preload the startup chunks so the Studio mounts sooner"
+				}
+			]
+		},
+		{
+			"kind": "fixed",
+			"items": [
+				{
+					"sha": "88885fb19b574603e2fe64ee9c9bac627fd09fb3",
+					"text": "Experience: Unify standing-grounded sprite reflections"
+				},
+				{
+					"sha": "4079fdb9c35c389086059e93b9dd34bb3fec3b38",
+					"text": "Studio: Keep selectable list rows fixed height"
+				},
+				{
+					"sha": "fe673bd4b46421b03265a4ab03aaece93ae604d1",
+					"text": "Show loading indicators on pending toasts"
+				},
+				{
+					"sha": "9acd772c4db0d6305759b3951b8874e5b60ca5c5",
+					"text": "Studio: Align selectable list row heights"
+				},
+				{
+					"sha": "245494b841dffcc5d901b44b4d5142aeb408ea78",
+					"text": "Studio: Unify move and outfit list styling"
+				},
+				{
+					"sha": "b33fc82d22608f3b2460120f347364463a651ace",
+					"text": "Studio: Move the item tile options button to the top right"
+				},
+				{
+					"sha": "6dd1eadb20a9e12b19d75e1d26372628fb054432",
+					"text": "Studio: Show unselected demo facts and cache cropped thumbnails"
+				},
+				{
+					"sha": "0932c20870cc75e2cf87065d7633a29ab677ceca",
+					"text": "Experience: Stabilize centered preview zoom during resize"
+				},
+				{
+					"sha": "3064394cc69b26f79118b634cdf1d5c7e2582eee",
+					"text": "Experience: Increase live movement to three ground tiles per second"
+				},
+				{
+					"sha": "e154fa89937ee01ecb00065f2ad87f6aaa188a17",
+					"text": "Experience: Restore saved character without carousel transition"
+				},
+				{
+					"sha": "fd17449554f75f3c535729d0b1781e95202a27b1",
+					"text": "Experience: Center magnified art in usable scene space"
+				},
+				{
+					"sha": "a56801b9010b42c0900d9d89956bf0b80779ea64",
+					"text": "Studio: Fit the item tile options button inside its border, level with the check"
+				},
+				{
+					"sha": "0ec081ee32e42159093da2491fd76d4e8062905e",
+					"text": "Experience: Center zoom and preserve painted grounding"
+				},
+				{
+					"sha": "14ab0fa3f9cfb74b04f0cdeb610b37433ecfb36a",
+					"text": "Startup: Report a startup module that fails to load and offer Reload"
+				},
+				{
+					"sha": "4566ddd9fde408f0727117f0f837d1ee3e4e2d9e",
+					"text": "Pwa: Answer release files with verified bytes, not a clone's twin"
+				},
+				{
+					"sha": "92de54dcd330daa972d2db5b17d624b06ac1537b",
+					"text": "Runtime: Align cross-engine API contracts and portable exports"
+				},
+				{
+					"sha": "418ab6584ccf1e966ae0c99f5d76d887c9077016",
+					"text": "Experience: Keep each screen's fit exact so the default view is unchanged"
+				},
+				{
+					"sha": "c75d8fc800bb0e50172fc6be05918fada6b1b922",
+					"text": "Runtime: Share preview and exported layer ordering"
+				},
+				{
+					"sha": "98844aa7671fa95a1c9b76ddfbe23150417973eb",
+					"text": "Experience: Never drop a zoom level and keep a chosen scale as chosen"
+				},
+				{
+					"sha": "b25d65890b34dd6a82c0207aa230d7b6f3f95b27",
+					"text": "Experience: Give both screens one zoom ladder and ignore no-op steps"
+				},
+				{
+					"sha": "ec802da572236c3fe944dd0f0b30ece1f04bee05",
+					"text": "Experience: Settle pinches on the nearest stop without overriding a reset"
+				},
+				{
+					"sha": "fc3d4fb6bbd520c36786285e938e800d97d8eb96",
+					"text": "Experience: Share one zoom ladder across screens and keep fits exact"
+				},
+				{
+					"sha": "18a2ae592f09117ae74a498d7d0c50f91a93ef96",
+					"text": "Studio: Make the New character row a half-height borderless character row"
+				},
+				{
+					"sha": "a8a8f09aa25e1e26e2bc03703e9dac50311da630",
+					"text": "Studio: Level the item tile options glyph with the corner status icons"
+				},
+				{
+					"sha": "5d09c1bbea2559a3f94b219f9b7d0c0a60d33bee",
+					"text": "Studio: Put the item tile options button on the left edge and status on the right"
+				},
+				{
+					"sha": "c54c6de67da2ef49facb97a6c1b6eeb4c1178c2f",
+					"text": "Experience: Hide zoom controls whenever zoom reads 100%"
+				},
+				{
+					"sha": "c84082d831932f9e8076260d4b7973a8ef752387",
+					"text": "Studio: Start newly opened wardrobes at the top"
+				},
+				{
+					"sha": "194bb2f39c2d61c8917b8dc2337a612da60b56f5",
+					"text": "Studio: Align generation tiles and compact progress feedback"
+				},
+				{
+					"sha": "e546deb41615694dedd5d740502ee706cb86c436",
+					"text": "Runtime: Align export adapters and guard canonical synchronization"
+				},
+				{
+					"sha": "3d295b8e231afae2f1d032ab141588936139ce85",
+					"text": "Studio: Keep the animated selected character centered"
+				},
+				{
+					"sha": "01ae9842d906af5f0453d3529ffa90ce0be8c2d1",
+					"text": "Studio: Stabilize character switching and Customize activation"
+				},
+				{
+					"sha": "e35927316288f3dea3276907075cb4b928c131e6",
+					"text": "Studio: Skip repeated body splits and test loading across several characters"
+				},
+				{
+					"sha": "a03f81019e3ddfdddd33bef1dfea4d607f5135bb",
+					"text": "Studio: Drop thumbnails of deleted characters"
+				},
+				{
+					"sha": "0959df584db46e0f8b992bb8400afdfff52f7dc7",
+					"text": "Studio: List developer rigs without reading their dress state"
+				},
+				{
+					"sha": "2566867f17ad16290977f868eb7f24c3838bfbad",
+					"text": "Store: Let a load joining an abandoned cell read start its own"
+				},
+				{
+					"sha": "7d5dcc2437faa176db75c2c8a70a161e55104978",
+					"text": "Studio: Share in-flight frame reads and build the demo once"
+				},
+				{
+					"sha": "e1e150c2a09b766b941c324969e7b3fe7de6590e",
+					"text": "Studio: Decode character frames once and keep thumbnails current"
+				},
+				{
+					"sha": "80f33091b1bbe80072395e66225c0f86b5d35151",
+					"text": "Studio: Share character thumbnails and let scroll views keep the wheel"
+				},
+				{
+					"sha": "96798674f9c7920a86cc1776976452995e19db48",
+					"text": "Studio: Keep the Main hand for outfits and make worn-draft conflicts undoable"
+				},
+				{
+					"sha": "c08debf59f6f40470a70c53f46e5213162913534",
+					"text": "Studio: Center the selected character in the cast"
+				},
+				{
+					"sha": "800af71b96af11436a482f37ba1fe934aaff00f6",
+					"text": "Studio: Raise Preview floor rings conservatively"
+				},
+				{
+					"sha": "284d19f6c452a9f421078ae2be70eceb15aa849c",
+					"text": "Studio: Restyle the joystick in translucent bronze with a fitted groove"
+				},
+				{
+					"sha": "79a86750e66210eb5d1a6abaac5a6d89df79e441",
+					"text": "Studio: Draw the joystick in theme ink and keep the thumb inside"
+				},
+				{
+					"sha": "8677ec82a6973c47491fd24e852bdd0f1890384d",
+					"text": "Studio: Draw the joystick as an open ring with full-radius throw"
+				},
+				{
+					"sha": "d227da9e350fd1db989d8c2c4d5795234a5af043",
+					"text": "Studio: Anchor Preview facings and fit simplified controls"
+				},
+				{
+					"sha": "43fbc5714dcd2622280e97435653eec08a6737f4",
+					"text": "Studio: Harden facing lineup coverage and interaction"
+				},
+				{
+					"sha": "a032181e43f30958fc77465291896f4e72ed9785",
+					"text": "Studio: Lift a Preview lineup so its floor ring clears the playback bar"
+				},
+				{
+					"sha": "70c1a19c135cc68bf6bae8e34967b327580c13d7",
+					"text": "Studio: Put the selected facing at the lineup's focal slot"
+				},
+				{
+					"sha": "3549b48adc22323b26b13a9d6b67c2ef7f0cb691",
+					"text": "Studio: Keep the view tabs from shifting when switching views"
+				},
+				{
+					"sha": "a31e49bb75e37f7b2a637c8c21406dcbed3234ad",
+					"text": "Studio: Give the Customization panel tabs equal widths"
+				},
+				{
+					"sha": "d8a95741c99ab24e85af3c1f2f36dc2f5b6e2cbf",
+					"text": "Studio: Align tabs, rail and bottom edges, and let a lone item's Random re-roll colors"
+				},
+				{
+					"sha": "200af3e3a6bac8499b41975d8616e0f825f14798",
+					"text": "Studio: Keep the character size fixed when equipping and simplify tile status"
+				},
+				{
+					"sha": "bd639e5afce013aea34dfcebaa0afad5bded138a",
+					"text": "Studio: Show only fit notes on re-fit item details"
+				},
+				{
+					"sha": "26da3790a1b7d8be7288750f0a4c8fdd95d1710f",
+					"text": "Equipment: Let real hand items re-fit and copy a source's later frames for free"
+				},
+				{
+					"sha": "ec88c8241fbf39a94c284a8d3c5000dd0435d8fd",
+					"text": "Equipment: Tighten free re-fits, cache shared fits and move the shared row below New item"
+				},
+				{
+					"sha": "c61f9e4dbac3e2d30ae6be9434b18e3ead94c1cc",
+					"text": "Studio: Keep wardrobe draft selection per group and report unread saved work at startup"
+				},
+				{
+					"sha": "4b53d80126f2f66e7a7a2328ae86ae73c0c76445",
+					"text": "Queue: Reserve request input slots depth-first across object keys"
+				},
+				{
+					"sha": "8e8ade3ffdc8587ef1adb71349f349357b098ba0",
+					"text": "Items: Stop the gray-smudge check flagging gray shared by other views"
+				},
+				{
+					"sha": "2a497fa073014eb449ab7c5a7116da26bfc11a29",
+					"text": "Chroma: Stop despill from graying blue-gray steel on azure and blue keys"
+				},
+				{
+					"sha": "6f62e5dbfdb85cd7b891081638ec5d5c729e340f",
+					"text": "Queue: List request input hashes in request order"
+				},
+				{
+					"sha": "3925af399220eb92d67322848e13603a1ab23a49",
+					"text": "Chroma: Keep near-black item outlines tinted toward the key"
+				},
+				{
+					"sha": "9e668d01db4b96ac6eba1dfee7aa358da205ea39",
+					"text": "Studio: Let the starting character's thumbnail wait for the startup open"
+				},
+				{
+					"sha": "877e09af642f4a8ab60e9e692ca923495f0b1d73",
+					"text": "Demo: Download each demo file once per page load"
+				},
+				{
+					"sha": "990b703e36874b9d36f9c681080f63dae22bdf1d",
+					"text": "Store: Remove the drafts of outdated characters with them"
+				},
+				{
+					"sha": "3c89514c1344d91fef309fdc542f74563dfd58d3",
+					"text": "Items: Keep old checks unmeasured and drop two remaining compatibility leftovers"
+				},
+				{
+					"sha": "3cfadae7c1df117d75746559f18d1aea90a473b3",
+					"text": "Queue: Count a request settled twice once and keep policy-refusal usage in Activity"
+				},
+				{
+					"sha": "f712cc08de3b219ffd5385e4943cd65a47f50805",
+					"text": "Queue: Mark paid requests lost during submit as unknown cost"
+				},
+				{
+					"sha": "78e00191b868f9637944a3447e55273d15ed7f24",
+					"text": "Activity: Treat calls without final usage as unknown cost everywhere"
+				},
+				{
+					"sha": "3ac746dedc69a69e831ac45af42fe3902f1377c0",
+					"text": "Fit: Keep existing cells in extension candidates so reviews show no false gaps"
+				},
+				{
+					"sha": "c40f61db90935a4603f94a88cbb353d7eaea886d",
+					"text": "Address review findings in tests, engine harnesses and export notes"
+				},
+				{
+					"sha": "b7ce51486dc2cca38a263b2101ca3a5cff360dfb",
+					"text": "Dress: Report moves an item only partly covers as missing frames"
+				},
+				{
+					"sha": "28d94cfca295598810f075fd068a1006fa0be238",
+					"text": "Rig: Tell skeleton-v3 which arm passes in front of the body"
+				},
+				{
+					"sha": "6dfec7ba8d637a2c448d62ffe9f30e0101717166",
+					"text": "Moves: Accept PixelLab's unstripped start frame on described moves"
+				},
+				{
+					"sha": "2ea3fca4366b1af5af6e305108aace5c59a57cef",
+					"text": "Prompts: Trim hard-coded PixelLab wording that tests showed unneeded"
+				},
+				{
+					"sha": "3dae1bd31486d3f52da956e55845707d6ebcfda2",
+					"text": "Format: Keep the prompt popup unindented and scope formatting rules"
+				},
+				{
+					"sha": "90efbe3bb5e4cdbd6a318d0b0f8d3dda2a976d01",
+					"text": "Export: Ground RPG Maker walk frames and fix review findings"
+				},
+				{
+					"sha": "98ee30f5ead2368f2d83d7b3986c5845a82674b9",
+					"text": "Items: Describe held items without assuming a weapon"
+				},
+				{
+					"sha": "887b88f83522690cbb165c7b2cab9761a1a0eb59",
+					"text": "Export: Pick RPG Maker walk frames from the bare body without keypoints"
+				},
+				{
+					"sha": "be5f62a146155a69d49266461540011c3c4690de",
+					"text": "Items: Review ambiguous motion-based item changes"
+				},
+				{
+					"sha": "3a648ed31b7916c08e15ac58dd032ea669841392",
+					"text": "Items: Keep long hair in front of armor wider than the body"
+				},
+				{
+					"sha": "e74a161d2d937f508e58812499c18482f9b1e5aa",
+					"text": "Items: Preserve coherent leans across pelvic tilt"
+				},
+				{
+					"sha": "fcc64897e5a5e32985eae6062662e95b9c2cff4b",
+					"text": "Items: Require the lean about each hip on its own"
+				},
+				{
+					"sha": "22a381fca19fcb07b0bb95e94b1a92e2106689b5",
+					"text": "Items: Judge the knee lean against the hip threshold"
+				},
+				{
+					"sha": "0c684612c3df3cca0d60bd9f6b60a9f16bfcf04d",
+					"text": "Items: Answer the session counter-review findings"
+				},
+				{
+					"sha": "da386f1d329a59f5a29e6f407e05453dada94e92",
+					"text": "Items: Answer the post-bb830dfb counter-review findings"
+				},
+				{
+					"sha": "03251c40e4e31955bb719a0a5ded669371b05898",
+					"text": "Chroma: Keep thin dark straps over deep skin on the green key"
+				},
+				{
+					"sha": "2924b2a875dad992589831b9b93302b967e28fc4",
+					"text": "Studio: Reuse finished skeleton item frames after a save conflict"
+				},
+				{
+					"sha": "b2c58c1a866a11a48a5c9d492cc382efc46baea3",
+					"text": "Items: Pack repair grids into the cheapest priced layout"
+				},
+				{
+					"sha": "815dd4e4444f9aeaef5ea3ca3c419b3246df1741",
+					"text": "Studio: Keep finished views when one view of an item move fails"
+				},
+				{
+					"sha": "fa6a71aa03bd3ec70664c8cfefc249009b1fddf7",
+					"text": "Items: Price inpaint repair grids by their mean side"
+				},
+				{
+					"sha": "56204f347c6c2187cbabea4da2fa6004a7b27b56",
+					"text": "Chroma: Keep light thin items over darker skin in the outline guard"
+				},
+				{
+					"sha": "d1e5166922e5d41771e18d115c4b95fa8f41dcb4",
+					"text": "Items: Judge gray smudges across views and read item words more carefully"
+				},
+				{
+					"sha": "673b5df7c3fd43c52b0cdd50319cb8d4dfa59d74",
+					"text": "Items: Let a pack worn flat on the back be hidden in front views"
+				},
+				{
+					"sha": "ed0cf830dd1415653063573730b5e12938b403ad",
+					"text": "Studio: Keep every review draft's result when checks run together"
+				},
+				{
+					"sha": "f4161aa67809a0a9b9e1f791e050b6d27a78aa5b",
+					"text": "Studio: Name items from the description head and show the hand summary plainly"
+				},
+				{
+					"sha": "7e8f4451be8bd6af70e0bea0032433bd70273143",
+					"text": "Studio: Keep moves started before a character first opens from failing"
+				},
+				{
+					"sha": "9031f4e1dce5ee7036155f78647f79238ffe9832",
+					"text": "Items: Review hanging, waving and body-hidden held items instead of failing them"
+				},
+				{
+					"sha": "11cfd168f17ca2f9d5b71066adf08a031300fdf0",
+					"text": "Items: Classify walk vs action moves by whole words and decisive motion"
+				},
+				{
+					"sha": "f3c1d3cc3d8be53421a2bf38467b8004def91142",
+					"text": "Items: Measure item colors against the chroma key and retry with a safe key"
+				},
+				{
+					"sha": "d2d8abb321ea0dca85cf0a9c4e5c047267e94e18",
+					"text": "Items: Apply the held size floor while linking parts; count dark blotches in D1"
+				},
+				{
+					"sha": "6fde5f35279505c1143c41f88a76fe4222cc59de",
+					"text": "Items: Stop cleanup and D1 from rejecting real item parts"
+				},
+				{
+					"sha": "2988417925e1a3968cd320a471b7ba0b7e0e6752",
+					"text": "Rig: Reject malformed source motion timelines"
+				},
+				{
+					"sha": "7150f410f0fe9a2db7f5c89e6e11413d90540517",
+					"text": "Studio: Show retry price and accurate saved-item reasons"
+				},
+				{
+					"sha": "206f4a4f6b32c800a0f9e1705d3bdc335065899f",
+					"text": "Chroma: Keep green-leaning gear colors in despill"
+				},
+				{
+					"sha": "69b99adaea5dda869a268970f69918d929c1e3e9",
+					"text": "Items: Sign held-item direction, measure grip at pixel centers, scale repair disc"
+				},
+				{
+					"sha": "2e224c1c692bc498c0b5a526d76dcd39753346fc",
+					"text": "Items: Preserve color boundaries during automatic dye matching"
+				},
+				{
+					"sha": "5d854c1d8173b70331ba6ac5e68d6eafd1d51f37",
+					"text": "Items: Report standing palette drift per posed frame"
+				},
+				{
+					"sha": "0c2655d21cdcaab01ba6b9b37165ef80f0991d50",
+					"text": "Items: Isolate temporal cleanup by move and direction"
+				},
+				{
+					"sha": "422239f0f57ba30ee1dc89865af52b659ce1513a",
+					"text": "Export: Preserve combined body cuts across layer geometry"
+				},
+				{
+					"sha": "00e4cb1b0c88a6bfd6432f14af377e0fb467cd28",
+					"text": "Items: Honor body cuts in equipment diagnostics"
+				},
+				{
+					"sha": "4c715facf5c6ae430f9e13bb5e77014ba1ff9528",
+					"text": "Studio: Validate described motion before spending"
+				},
+				{
+					"sha": "56742473e68cc87938609536bc47d66bdfaf1042",
+					"text": "Items: Preserve equipment dyes and review continuity"
+				},
+				{
+					"sha": "47acaaaad89a3a3dd077802e6e2ef2e9c831e221",
+					"text": "Items: Recover completed anchored move artwork"
+				},
+				{
+					"sha": "96c774561be962fc2931c7d6afbd95e0a2f3ff41",
+					"text": "Items: Check weapon continuity in playback order"
+				},
+				{
+					"sha": "f31beea9f3e5237c3417d4e89ddc9958ff5b61a5",
+					"text": "Equipment: Match pose reservations to fit quotes"
+				},
+				{
+					"sha": "a2ffddb302ee1b0690914c3570d7325f3cb644f7",
+					"text": "Items: Register against visible mannequin pixels"
+				},
+				{
+					"sha": "14060112d291b5d8074905420074c3349ffe7440",
+					"text": "Studio: Identify equipment missing preview frames"
+				},
+				{
+					"sha": "c35bd66fe224633e39d1405cab9347235f3055fa",
+					"text": "Items: Fit eligible repairs within Tier 1"
+				}
+			]
+		}
+	]
+}

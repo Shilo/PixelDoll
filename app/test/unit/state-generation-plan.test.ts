@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
+import { makeImg } from '../../src/lib/image/png.ts';
 import { DIRECTIONS } from '../../src/lib/rig/rig.ts';
 import {
+	artworkSide,
+	managedStateCost,
 	planStateGeneration,
 	type StateGenerationInput
 } from '../../src/studio/stateGenerationPlan.ts';
@@ -62,6 +65,29 @@ test.each([
 		});
 	}
 );
+
+test('prices a managed State by its parent artwork, not its frame', () => {
+	// A 96 px frame holding a figure 38 px wide and 68 px tall: live, such a registered parent billed 10, not 25.
+	const image = makeImg(96, 96);
+	for (let y = 20; y < 88; y++)
+		for (let x = 30; x < 68; x++) image.data[(y * 96 + x) * 4 + 3] = 255;
+	expect(artworkSide([makeImg(96, 96), image])).toBe(68);
+	expect(managedStateCost(square(96), 68).maxGenerations).toBe(10);
+	expect(managedStateCost(square(96)).maxGenerations).toBe(25);
+	// Padded by 20%: 70 px of artwork is 84 px (10), 72 px is 86 px (15), 93 px is 112 px (15), 96 px is 115 px (25).
+	expect(
+		[70, 72, 93, 96].map((side) => managedStateCost(square(128), side).maxGenerations)
+	).toEqual([10, 15, 15, 25]);
+});
+
+test('prices an edit-images-v2 State sheet by its mean side, as receipts bill it', () => {
+	// Eight 96 px facings pack into one 384 x 192 sheet: mean side 288, which edit-images-v2 bills 15 (392 x 284 billed 15).
+	expect(pro(96, 8)).toMatchObject({
+		endpoint: '/edit-images-v2',
+		batches: [{ transport: 'sheet', canvas: { width: 384, height: 192 } }],
+		cost: { minGenerations: 10, maxGenerations: 15 }
+	});
+});
 
 test('prefers native cells until the reference uses a slot, then packs a full sheet', () => {
 	const cellSize = { width: 80, height: 81 };

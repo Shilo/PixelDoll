@@ -1,5 +1,6 @@
 import { DIRECTIONS, type DirectionName, type RigDirection, type Rig } from '../lib/rig/rig.ts';
 import { mirrorPartner } from '../lib/rig/mirror.ts';
+import { sideFacingAvailable, type SideFacingAngle } from '../lib/rig/sideFacing.ts';
 export { PAIRS } from '../lib/rig/mirror.ts';
 import { BASE_BODY, UNDERWEAR_BODY, isBaseBody } from './model.ts';
 import { LocalizedError, PreflightWarning, message, type Message } from '../lib/message.ts';
@@ -12,7 +13,6 @@ import {
 export const BODY_SIZES = [48, 64, 96, 128] as const;
 export const CREATE_STEPS: { id: string; label: Message }[] = [
 	{ id: 'draw', label: message('create.steps.draw') },
-	{ id: 'rest', label: message('create.steps.rest') },
 	{ id: 'save', label: message('create.steps.save') }
 ];
 export const TRAITS = {
@@ -118,6 +118,7 @@ export interface CharacterDraft {
 	view: NonNullable<Rig['view']>;
 	selected: DirectionName[];
 	mirrors: Mirrors;
+	sideFacingAngle?: SideFacingAngle;
 	seed: string;
 	/** Advanced: drawing model and V3 style guidance ('' = PixelLab's default). */
 	model?: CharacterModel;
@@ -161,7 +162,6 @@ export function characterReferenceIssue(
 }
 export interface ModelLimits {
 	label: string;
-	help: string;
 	/** Body sizes PixelDoll accepts for this model, in BODY_STEP steps (check the OpenAPI snapshot before widening). */
 	body: { min: number; max: number };
 	/** Whether the model takes V3's outline and detail hints. */
@@ -173,25 +173,21 @@ export const BODY_STEP = 4;
 export const MODELS: Record<CharacterModel, ModelLimits> = {
 	v3: {
 		label: 'V3',
-		help: 'Balanced proportions.',
 		body: { min: 32, max: 256 },
 		styleHints: true
 	},
 	pro: {
 		label: 'Pro',
-		help: 'Follows the prompt more closely, at several times the cost.',
 		body: { min: 32, max: 168 },
 		styleHints: false
 	},
 	'pro-flash': {
 		label: 'Pro Flash',
-		help: 'A chibi style with a big head and short legs, at about three times the cost.',
 		body: { min: 32, max: 256 },
 		styleHints: false
 	},
 	standard: {
 		label: 'Standard',
-		help: 'Draws eight views using a template or your front-facing sprite.',
 		body: { min: 32, max: 128 },
 		styleHints: true
 	}
@@ -397,6 +393,10 @@ export function facingOf(d: Pick<CharacterDraft, 'selected' | 'mirrors'>): RigDi
 		...(d.mirrors[id] ? { mirrorOf: d.mirrors[id] } : {})
 	}));
 }
+
+export const sideFacingAngleOf = (
+	d: Pick<CharacterDraft, 'selected' | 'view' | 'sideFacingAngle'>
+) => (sideFacingAvailable(d.view, d.selected) ? d.sideFacingAngle : undefined);
 /** Validate again before any paid request; saved drafts and imported settings are not trusted. */
 export function facingErrors(dirs: RigDirection[]): LocalizedError[] {
 	if (!dirs.length)
@@ -503,8 +503,10 @@ export function draftErrors(d: CharacterDraft): LocalizedError[] {
 					)
 				]
 			: []),
-		...(!d.prompt.trim()
-			? [new LocalizedError('Enter a character prompt.', 'create.config.errors.promptRequired')]
+		// The base body line alone is the untouched template and would buy a generic character nobody described; a reference
+		// image describes the look by itself.
+		...(!d.prompt.trim() || (!d.reference && isBaseBody(d.prompt))
+			? [new LocalizedError('Describe your character.', 'create.config.errors.promptRequired')]
 			: d.prompt.length > 2000
 				? [
 						new LocalizedError(

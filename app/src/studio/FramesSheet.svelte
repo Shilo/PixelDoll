@@ -1,7 +1,9 @@
 <script lang="ts">
+	import TabHandoff from './TabHandoff.svelte';
+	import { displayTabError, queueTabBlock } from './tabGuidance.svelte.ts';
 	// Fix frames: every frame of one item (or the body) in one move, as the PNG it downloads as. Download, edit anywhere,
 	// import, review what changed, then replace. Free and local; Undo in the toast and Restore originals here.
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import Sheet from './Sheet.svelte';
 	import Sprite from './Sprite.svelte';
@@ -13,7 +15,6 @@
 	import { formatList } from './displayDirectionProblem.ts';
 	import { displayMove } from './displayMove.ts';
 	import { downloadFrames } from './download.svelte.ts';
-	import { displayError } from '../lib/i18n.ts';
 	import { errorTranslation } from '../lib/message.ts';
 	import { Download, RotateCcw, TriangleAlert, Upload } from './icons.ts';
 	import {
@@ -32,6 +33,7 @@
 	import { applyPlan, editedCount, editedFrames, frameTile } from '../lib/frames/fix.ts';
 	import type { PreparedFrames } from '../lib/frames/save.ts';
 	import type { DirectionName, Project } from '../lib/store/manifest.ts';
+	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 
 	const p = $derived(store.project);
@@ -52,6 +54,7 @@
 	let prepared = $state.raw<PreparedFrames | null>(null);
 	let working = $state<'' | 'reading' | 'saving' | 'restoring'>('');
 	const busy = $derived(!!working);
+	const editOnCanvas = $derived(!demo && !blocked && !busy && !prepared);
 	let error = $state<unknown>(null);
 	let dragging = $state(false);
 	let confirmRestore = $state(false);
@@ -283,7 +286,7 @@
 				</div>
 			{:else}
 				{#if isBody && prepared.fitted.length && prepared.plan.changed.length}
-					<p class="notice warn small" role="status">
+					<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 						<TriangleAlert size={16} /><span
 							>{t('fixFrames.notes.fitted', { names: formatList(prepared.fitted) })}</span
 						>
@@ -315,14 +318,40 @@
 					>
 					{#each row.tiles as tile, c (c)}
 						{@const key = `${row.dir}/${c}`}
+						{@const intent =
+							editOnCanvas &&
+							unifiedFrameLaunchIntent(
+								p,
+								{
+									projectId: doc.id,
+									itemId: item.id,
+									clip: move.id,
+									facing: row.dir,
+									occurrence: move.frames.findIndex(({ cell }) => cell === c),
+									tool: 'move'
+								},
+								store.exportRecord
+							)}
 						{#if changed.has(key)}
 							<button
 								class="tile changed"
 								aria-pressed={selection?.dir === row.dir && selection.cell === c}
 								aria-label={t('fixFrames.changedFrame', frameName(row.dir, c))}
+								data-trail="frames.selectChanged"
 								onclick={() => (selected = key)}
 							>
 								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
+							</button>
+						{:else if intent}
+							<button
+								class="bu-action tile"
+								type="button"
+								aria-label={t('imageEditor.open', frameName(row.dir, c))}
+								onclick={(event) => launchUnifiedEditor(intent, event.currentTarget)}
+							>
+								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
+								{#if isBody && edited.has(key)}<i class="dot" title={t('fixFrames.editedByYou')}
+									></i>{/if}
 							</button>
 						{:else}
 							<span class="tile" class:mirror={!!row.mirror}>
@@ -428,11 +457,18 @@
 				{/if}
 				{#if dragging}<p class="drop-note" aria-live="polite">{t('fixFrames.release')}</p>{/if}
 			{/if}
-			{#if blocked && !demo}<p class="notice warn small" role="status">
-					{displayError(blocked)}
-				</p>{/if}
-			{#if error}<p class="notice bad small" role="alert">
-					{displayError(error)}<ReportButton {error} />
+			{#if blocked && !demo}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="status"
+				>
+					{displayTabError(blocked)}
+				</p>
+				{#if queueTabBlock(blocked)}<TabHandoff />{/if}
+			{/if}
+			{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+					{displayTabError(error)}<ReportButton {error} />
 				</p>{/if}
 		</div>
 		<input
@@ -452,6 +488,7 @@
 						class="bu-action btn primary"
 						data-variant="primary"
 						disabled={busy || !!blocked}
+						data-trail="frames.replace"
 						onclick={() => void replace()}
 						>{t('fixFrames.replace', {
 							count: prepared.plan.changed.length,
@@ -464,6 +501,7 @@
 						class="bu-action btn plain"
 						data-variant="quiet"
 						disabled={busy || demo || !!blocked}
+						data-trail="frames.restore"
 						onclick={() => (confirmRestore = true)}
 						><RotateCcw size={16} />{working === 'restoring'
 							? t('fixFrames.restoring')
@@ -477,6 +515,7 @@
 					class="bu-action btn"
 					data-variant="outline"
 					disabled={busy}
+					data-trail="frames.download"
 					onclick={() => void downloadFrames(item.id, move.id)}
 					><Download size={16} />{t(
 						item.layers.length > 1 ? 'fixFrames.downloadZip' : 'fixFrames.downloadPng'
@@ -486,6 +525,7 @@
 					class="bu-action btn primary"
 					data-variant="primary"
 					disabled={busy || demo || !!blocked}
+					data-trail="frames.import"
 					onclick={() => fileInput?.click()}
 					><Upload size={16} />{working === 'reading'
 						? t('fixFrames.reading')
@@ -501,6 +541,7 @@
 		title={t('fixFrames.restoreTitle', { count: restorable, n: formatNumber(restorable) })}
 		action={t('fixFrames.restoreAction')}
 		{busy}
+		backup={doc.id}
 		oncancel={() => (confirmRestore = false)}
 		onconfirm={() => void restore()}><p>{t('fixFrames.restoreBody', { name })}</p></ConfirmDialog
 	>
@@ -542,7 +583,7 @@
 	.num,
 	.dir,
 	.mirror-note {
-		font-size: 0.75rem;
+		font-size: 12px;
 		color: var(--text-2);
 		text-align: center;
 	}
@@ -556,7 +597,7 @@
 		place-items: center;
 		padding: 2px;
 		border: 1px solid transparent;
-		border-radius: 6px;
+		border-radius: 8px;
 		background: none;
 	}
 	.tile.mirror {
@@ -590,7 +631,7 @@
 		gap: 4px;
 	}
 	.compare figcaption {
-		font-size: 0.8rem;
+		font-size: 12px;
 	}
 	.notes {
 		list-style: none;

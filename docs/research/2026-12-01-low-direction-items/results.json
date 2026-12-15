@@ -1,0 +1,2506 @@
+[
+  {
+    "id": "single-hat-animation",
+    "mode": "single",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 83,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 187,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "hat", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "independent-hat-animation",
+    "mode": "independent",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 62,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 551,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 1,
+        "area": 552,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "hat", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "single-vest-animation",
+    "mode": "single",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 55,
+    "structural": true,
+    "cells": [
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 0,
+        "area": 152,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "vest", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "independent-vest-animation",
+    "mode": "independent",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 62,
+    "structural": true,
+    "cells": [
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 0,
+        "area": 194,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "vest",
+        "dir": "west",
+        "index": 1,
+        "area": 191,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "vest", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "single-boots-animation",
+    "mode": "single",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 55,
+    "structural": true,
+    "cells": [
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 0,
+        "area": 69,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "boots", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "independent-boots-animation",
+    "mode": "independent",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 62,
+    "structural": true,
+    "cells": [
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 0,
+        "area": 136,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "boots",
+        "dir": "west",
+        "index": 1,
+        "area": 137,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "boots", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "single-cape-animation",
+    "mode": "single",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 55,
+    "structural": true,
+    "cells": [
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 0,
+        "area": 213,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "cape", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "independent-cape-animation",
+    "mode": "independent",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 89,
+    "structural": true,
+    "cells": [
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 0,
+        "area": 265,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "cape",
+        "dir": "west",
+        "index": 1,
+        "area": 264,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "cape", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "single-badge-animation",
+    "mode": "single",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 61,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 93,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "badge", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "independent-badge-animation",
+    "mode": "independent",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 81,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 145,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "badge",
+        "dir": "west",
+        "index": 1,
+        "area": 150,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "badge", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "single-hood-animation",
+    "mode": "single",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 55,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hood",
+        "dir": "east",
+        "index": 0,
+        "area": 214,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "hood", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "independent-hood-animation",
+    "mode": "independent",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 55,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hood",
+        "dir": "east",
+        "index": 0,
+        "area": 555,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hood",
+        "dir": "west",
+        "index": 1,
+        "area": 556,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "hood", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "single-group-0-0-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 75,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 244,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.573,
+        "nearestMargin": 0.575
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 1,
+        "area": 246,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0,
+        "nearestMargin": 0.656
+      }
+    ],
+    "items": [
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-0-1-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 62,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 182,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.774,
+        "nearestMargin": 0.737
+      },
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 1,
+        "area": 93,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.898,
+        "nearestMargin": 0.533
+      }
+    ],
+    "items": [
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-0-2-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 68,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 223,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.673,
+        "nearestMargin": 0.657
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 1,
+        "area": 223,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0,
+        "nearestMargin": 0.747
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 2,
+        "area": 223,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0,
+        "nearestMargin": 0.9
+      },
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 3,
+        "area": 223,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0,
+        "nearestMargin": 0.979
+      }
+    ],
+    "items": [
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-1-0-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 61,
+    "structural": true,
+    "cells": [
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 0,
+        "area": 202,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.647,
+        "nearestMargin": 0.42
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 1,
+        "area": 213,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.739,
+        "nearestMargin": 0.7
+      }
+    ],
+    "items": [
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-1-1-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 61,
+    "structural": true,
+    "cells": [
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 0,
+        "area": 161,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.874,
+        "nearestMargin": 0.516
+      },
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 1,
+        "area": 106,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.686,
+        "nearestMargin": 0.258
+      }
+    ],
+    "items": [
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-1-2-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 61,
+    "structural": true,
+    "cells": [
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 0,
+        "area": 134,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.81,
+        "nearestMargin": 0.337
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 1,
+        "area": 189,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.88,
+        "nearestMargin": 0.824
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 2,
+        "area": 94,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.698,
+        "nearestMargin": 0.73
+      },
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 3,
+        "area": 152,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.637,
+        "nearestMargin": 0.503
+      }
+    ],
+    "items": [
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-2-0-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 61,
+    "structural": true,
+    "cells": [
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 0,
+        "area": 107,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.645,
+        "nearestMargin": 0.679
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 1,
+        "area": 221,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.714,
+        "nearestMargin": 0.711
+      }
+    ],
+    "items": [
+      {
+        "item": "boots",
+        "qa": "warn",
+        "flags": [],
+        "warnings": [
+          "G7 standing/east/0: 2 pixels touch the cell border; review framing"
+        ]
+      },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-2-1-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 68,
+    "structural": true,
+    "cells": [
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 0,
+        "area": 95,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.726,
+        "nearestMargin": 0.756
+      },
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 1,
+        "area": 82,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.768,
+        "nearestMargin": 0.458
+      }
+    ],
+    "items": [
+      {
+        "item": "boots",
+        "qa": "warn",
+        "flags": [],
+        "warnings": [
+          "G7 standing/east/0: 1 pixels touch the cell border; review framing"
+        ]
+      },
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-2-2-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 75,
+    "structural": true,
+    "cells": [
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 0,
+        "area": 84,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.821,
+        "nearestMargin": 0.861
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 1,
+        "area": 196,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.717,
+        "nearestMargin": 0.711
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 2,
+        "area": 151,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.918,
+        "nearestMargin": 0.516
+      },
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 3,
+        "area": 174,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.586,
+        "nearestMargin": 0.444
+      }
+    ],
+    "items": [
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-3-0-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 75,
+    "structural": true,
+    "cells": [
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 0,
+        "area": 220,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.705,
+        "nearestMargin": 0.672
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 1,
+        "area": 228,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.694,
+        "nearestMargin": 0.674
+      }
+    ],
+    "items": [
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-3-1-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 75,
+    "structural": true,
+    "cells": [
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 0,
+        "area": 197,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.822,
+        "nearestMargin": 0.769
+      },
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 1,
+        "area": 101,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.481,
+        "nearestMargin": 0.154
+      }
+    ],
+    "items": [
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-3-2-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 61,
+    "structural": true,
+    "cells": [
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 0,
+        "area": 184,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.764,
+        "nearestMargin": 0.681
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 1,
+        "area": 189,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.774,
+        "nearestMargin": 0.725
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 2,
+        "area": 157,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.907,
+        "nearestMargin": 0.511
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 3,
+        "area": 85,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.791,
+        "nearestMargin": 0.822
+      }
+    ],
+    "items": [
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      {
+        "item": "boots",
+        "qa": "warn",
+        "flags": [],
+        "warnings": [
+          "G7 standing/east/0: 1 pixels touch the cell border; review framing"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "single-group-4-0-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 82,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 85,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.798,
+        "nearestMargin": 0.536
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 1,
+        "area": 197,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.77,
+        "nearestMargin": 0.707
+      }
+    ],
+    "items": [
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-4-1-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 68,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 156,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.547,
+        "nearestMargin": 0.087
+      },
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 1,
+        "area": 192,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.716,
+        "nearestMargin": 0.626
+      }
+    ],
+    "items": [
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-group-4-2-shared",
+    "mode": "single",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 75,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 87,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.579,
+        "nearestMargin": 0.371
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 1,
+        "area": 190,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.737,
+        "nearestMargin": 0.709
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 2,
+        "area": 123,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.786,
+        "nearestMargin": 0.257
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 3,
+        "area": 83,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.831,
+        "nearestMargin": 0.866
+      }
+    ],
+    "items": [
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-0-0-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 68,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 568,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.793,
+        "nearestMargin": 0.627
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 1,
+        "area": 567,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.802,
+        "nearestMargin": 0.606
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 2,
+        "area": 258,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.668,
+        "nearestMargin": 0.391
+      },
+      {
+        "item": "vest",
+        "dir": "west",
+        "index": 3,
+        "area": 266,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.674,
+        "nearestMargin": 0.309
+      }
+    ],
+    "items": [
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-0-1-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 82,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 311,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.531,
+        "nearestMargin": 0.535
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 1,
+        "area": 312,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.537,
+        "nearestMargin": 0.513
+      },
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 2,
+        "area": 131,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.781,
+        "nearestMargin": 0.469
+      },
+      {
+        "item": "badge",
+        "dir": "west",
+        "index": 3,
+        "area": 137,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.794,
+        "nearestMargin": 0.461
+      }
+    ],
+    "items": [
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-0-2-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 75,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 506,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.858,
+        "nearestMargin": 0.683
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 1,
+        "area": 499,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.812,
+        "nearestMargin": 0.609
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 2,
+        "area": 203,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.838,
+        "nearestMargin": 0.426
+      },
+      {
+        "item": "vest",
+        "dir": "west",
+        "index": 3,
+        "area": 224,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.812,
+        "nearestMargin": 0.336
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 4,
+        "area": 153,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.773,
+        "nearestMargin": 0.805
+      },
+      {
+        "item": "boots",
+        "dir": "west",
+        "index": 5,
+        "area": 156,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.744,
+        "nearestMargin": 0.777
+      },
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 6,
+        "area": 270,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.777,
+        "nearestMargin": 0.604
+      },
+      {
+        "item": "cape",
+        "dir": "west",
+        "index": 7,
+        "area": 275,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.779,
+        "nearestMargin": 0.594
+      }
+    ],
+    "items": [
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-1-0-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 68,
+    "structural": true,
+    "cells": [
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 0,
+        "area": 256,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.692,
+        "nearestMargin": 0.383
+      },
+      {
+        "item": "vest",
+        "dir": "west",
+        "index": 1,
+        "area": 260,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.715,
+        "nearestMargin": 0.316
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 2,
+        "area": 463,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.722,
+        "nearestMargin": 0.6
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 3,
+        "area": 468,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.783,
+        "nearestMargin": 0.623
+      }
+    ],
+    "items": [
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-1-1-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 68,
+    "structural": true,
+    "cells": [
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 0,
+        "area": 260,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.675,
+        "nearestMargin": 0.356
+      },
+      {
+        "item": "vest",
+        "dir": "west",
+        "index": 1,
+        "area": 263,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.713,
+        "nearestMargin": 0.296
+      },
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 2,
+        "area": 206,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.64,
+        "nearestMargin": 0.362
+      },
+      {
+        "item": "badge",
+        "dir": "west",
+        "index": 3,
+        "area": 214,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.618,
+        "nearestMargin": 0.319
+      }
+    ],
+    "items": [
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-1-2-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 95,
+    "structural": true,
+    "cells": [
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 0,
+        "area": 235,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.737,
+        "nearestMargin": 0.362
+      },
+      {
+        "item": "vest",
+        "dir": "west",
+        "index": 1,
+        "area": 237,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.776,
+        "nearestMargin": 0.327
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 2,
+        "area": 449,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.585,
+        "nearestMargin": 0.516
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 3,
+        "area": 443,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.352,
+        "nearestMargin": 0.302
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 4,
+        "area": 125,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.838,
+        "nearestMargin": 0.879
+      },
+      {
+        "item": "boots",
+        "dir": "west",
+        "index": 5,
+        "area": 128,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.866,
+        "nearestMargin": 0.907
+      },
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 6,
+        "area": 273,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.793,
+        "nearestMargin": 0.619
+      },
+      {
+        "item": "cape",
+        "dir": "west",
+        "index": 7,
+        "area": 263,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.78,
+        "nearestMargin": 0.584
+      }
+    ],
+    "items": [
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-2-0-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 73,
+    "structural": true,
+    "cells": [
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 0,
+        "area": 137,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.87,
+        "nearestMargin": 0.903
+      },
+      {
+        "item": "boots",
+        "dir": "west",
+        "index": 1,
+        "area": 138,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.871,
+        "nearestMargin": 0.905
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 2,
+        "area": 489,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.593,
+        "nearestMargin": 0.521
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 3,
+        "area": 483,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.7,
+        "nearestMargin": 0.563
+      }
+    ],
+    "items": [
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-2-1-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 72,
+    "structural": true,
+    "cells": [
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 0,
+        "area": 131,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.867,
+        "nearestMargin": 0.908
+      },
+      {
+        "item": "boots",
+        "dir": "west",
+        "index": 1,
+        "area": 127,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.872,
+        "nearestMargin": 0.915
+      },
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 2,
+        "area": 134,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.766,
+        "nearestMargin": 0.406
+      },
+      {
+        "item": "badge",
+        "dir": "west",
+        "index": 3,
+        "area": 140,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.801,
+        "nearestMargin": 0.418
+      }
+    ],
+    "items": [
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-2-2-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 84,
+    "structural": true,
+    "cells": [
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 0,
+        "area": 142,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.891,
+        "nearestMargin": 0.942
+      },
+      {
+        "item": "boots",
+        "dir": "west",
+        "index": 1,
+        "area": 143,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.905,
+        "nearestMargin": 0.954
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 2,
+        "area": 522,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.664,
+        "nearestMargin": 0.554
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 3,
+        "area": 511,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.677,
+        "nearestMargin": 0.539
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 4,
+        "area": 232,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.725,
+        "nearestMargin": 0.381
+      },
+      {
+        "item": "vest",
+        "dir": "west",
+        "index": 5,
+        "area": 230,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.74,
+        "nearestMargin": 0.293
+      },
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 6,
+        "area": 264,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.883,
+        "nearestMargin": 0.69
+      },
+      {
+        "item": "cape",
+        "dir": "west",
+        "index": 7,
+        "area": 268,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.873,
+        "nearestMargin": 0.666
+      }
+    ],
+    "items": [
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-3-0-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 77,
+    "structural": true,
+    "cells": [
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 0,
+        "area": 289,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.828,
+        "nearestMargin": 0.684
+      },
+      {
+        "item": "cape",
+        "dir": "west",
+        "index": 1,
+        "area": 294,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.812,
+        "nearestMargin": 0.658
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 2,
+        "area": 493,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.587,
+        "nearestMargin": 0.521
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 3,
+        "area": 504,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.607,
+        "nearestMargin": 0.506
+      }
+    ],
+    "items": [
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-3-1-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 73,
+    "structural": true,
+    "cells": [
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 0,
+        "area": 295,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.75,
+        "nearestMargin": 0.655
+      },
+      {
+        "item": "cape",
+        "dir": "west",
+        "index": 1,
+        "area": 292,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.817,
+        "nearestMargin": 0.7
+      },
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 2,
+        "area": 161,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.729,
+        "nearestMargin": 0.398
+      },
+      {
+        "item": "badge",
+        "dir": "west",
+        "index": 3,
+        "area": 164,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.697,
+        "nearestMargin": 0.368
+      }
+    ],
+    "items": [
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-3-2-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 78,
+    "structural": true,
+    "cells": [
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 0,
+        "area": 288,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.767,
+        "nearestMargin": 0.666
+      },
+      {
+        "item": "cape",
+        "dir": "west",
+        "index": 1,
+        "area": 292,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.771,
+        "nearestMargin": 0.665
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 2,
+        "area": 540,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.751,
+        "nearestMargin": 0.622
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 3,
+        "area": 541,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.664,
+        "nearestMargin": 0.541
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 4,
+        "area": 206,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.826,
+        "nearestMargin": 0.408
+      },
+      {
+        "item": "vest",
+        "dir": "west",
+        "index": 5,
+        "area": 210,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.848,
+        "nearestMargin": 0.351
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 6,
+        "area": 147,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.899,
+        "nearestMargin": 0.956
+      },
+      {
+        "item": "boots",
+        "dir": "west",
+        "index": 7,
+        "area": 147,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.906,
+        "nearestMargin": 0.96
+      }
+    ],
+    "items": [
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-4-0-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 86,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 135,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.783,
+        "nearestMargin": 0.397
+      },
+      {
+        "item": "badge",
+        "dir": "west",
+        "index": 1,
+        "area": 134,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.786,
+        "nearestMargin": 0.395
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 2,
+        "area": 524,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.783,
+        "nearestMargin": 0.639
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 3,
+        "area": 506,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.766,
+        "nearestMargin": 0.589
+      }
+    ],
+    "items": [
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-4-1-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 68,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 158,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.793,
+        "nearestMargin": 0.429
+      },
+      {
+        "item": "badge",
+        "dir": "west",
+        "index": 1,
+        "area": 168,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.817,
+        "nearestMargin": 0.43
+      },
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 2,
+        "area": 231,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.81,
+        "nearestMargin": 0.56
+      },
+      {
+        "item": "cape",
+        "dir": "west",
+        "index": 3,
+        "area": 236,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.845,
+        "nearestMargin": 0.608
+      }
+    ],
+    "items": [
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-group-4-2-shared",
+    "mode": "independent",
+    "method": "shared",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 89,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 149,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.793,
+        "nearestMargin": 0.501
+      },
+      {
+        "item": "badge",
+        "dir": "west",
+        "index": 1,
+        "area": 151,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.781,
+        "nearestMargin": 0.485
+      },
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 2,
+        "area": 471,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.735,
+        "nearestMargin": 0.601
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 3,
+        "area": 481,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.655,
+        "nearestMargin": 0.517
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 4,
+        "area": 241,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.719,
+        "nearestMargin": 0.405
+      },
+      {
+        "item": "vest",
+        "dir": "west",
+        "index": 5,
+        "area": 244,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.747,
+        "nearestMargin": 0.307
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 6,
+        "area": 142,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.958,
+        "nearestMargin": 1.006
+      },
+      {
+        "item": "boots",
+        "dir": "west",
+        "index": 7,
+        "area": 140,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.965,
+        "nearestMargin": 1.003
+      }
+    ],
+    "items": [
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "control-4-hat-animation",
+    "mode": "control-4",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 62,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 497,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 1,
+        "area": 496,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "north",
+        "index": 2,
+        "area": 569,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "south",
+        "index": 3,
+        "area": 369,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "hat", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "control-8-hat-animation",
+    "mode": "control-8",
+    "method": "animation",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 76,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 533,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 1,
+        "area": 539,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "north",
+        "index": 2,
+        "area": 647,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "south",
+        "index": 3,
+        "area": 428,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "north-east",
+        "index": 4,
+        "area": 634,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "north-west",
+        "index": 5,
+        "area": 634,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "south-east",
+        "index": 6,
+        "area": 500,
+        "shifted": false,
+        "g2": false
+      },
+      {
+        "item": "hat",
+        "dir": "south-west",
+        "index": 7,
+        "area": 501,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "hat", "qa": "pass", "flags": [], "warnings": [] }]
+  },
+  {
+    "id": "single-colored-0-colored",
+    "mode": "single",
+    "method": "colored",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 62,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 236,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.762,
+        "nearestMargin": 0.701
+      },
+      {
+        "item": "hood",
+        "dir": "east",
+        "index": 1,
+        "area": 198,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hood",
+        "targetIoU": 0.791,
+        "nearestMargin": 0.673
+      }
+    ],
+    "items": [
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hood", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-colored-1-colored",
+    "mode": "single",
+    "method": "colored",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 62,
+    "structural": true,
+    "cells": [
+      {
+        "item": "cape",
+        "dir": "east",
+        "index": 0,
+        "area": 181,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "cape",
+        "targetIoU": 0.743,
+        "nearestMargin": 0.67
+      },
+      {
+        "item": "vest",
+        "dir": "east",
+        "index": 1,
+        "area": 153,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "vest",
+        "targetIoU": 0.883,
+        "nearestMargin": 0.5
+      }
+    ],
+    "items": [
+      { "item": "cape", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "vest", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-colored-2-colored",
+    "mode": "single",
+    "method": "colored",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 68,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 74,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.777,
+        "nearestMargin": 0.458
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 1,
+        "area": 376,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hood",
+        "targetIoU": 0.147,
+        "nearestMargin": 0.289
+      }
+    ],
+    "items": [
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] },
+      {
+        "item": "boots",
+        "qa": "warn",
+        "flags": [],
+        "warnings": [
+          "G2 standing/east/0: not measurable (0.0% of the body checked)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-colored-3-colored",
+    "mode": "independent",
+    "method": "colored",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 62,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 560,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.728,
+        "nearestMargin": 0.633
+      },
+      {
+        "item": "hat",
+        "dir": "west",
+        "index": 1,
+        "area": 566,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hat",
+        "targetIoU": 0.728,
+        "nearestMargin": 0.6
+      },
+      {
+        "item": "hood",
+        "dir": "east",
+        "index": 2,
+        "area": 621,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hood",
+        "targetIoU": 0.785,
+        "nearestMargin": 0.655
+      },
+      {
+        "item": "hood",
+        "dir": "west",
+        "index": 3,
+        "area": 616,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "hood",
+        "targetIoU": 0.828,
+        "nearestMargin": 0.716
+      }
+    ],
+    "items": [
+      { "item": "hat", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "hood", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "independent-colored-4-colored",
+    "mode": "independent",
+    "method": "colored",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 10 },
+    "seconds": 95,
+    "structural": true,
+    "cells": [
+      {
+        "item": "badge",
+        "dir": "east",
+        "index": 0,
+        "area": 137,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.831,
+        "nearestMargin": 0.495
+      },
+      {
+        "item": "badge",
+        "dir": "west",
+        "index": 1,
+        "area": 146,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "badge",
+        "targetIoU": 0.862,
+        "nearestMargin": 0.464
+      },
+      {
+        "item": "boots",
+        "dir": "east",
+        "index": 2,
+        "area": 128,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.886,
+        "nearestMargin": 0.932
+      },
+      {
+        "item": "boots",
+        "dir": "west",
+        "index": 3,
+        "area": 125,
+        "shifted": false,
+        "g2": false,
+        "nearestControl": "boots",
+        "targetIoU": 0.899,
+        "nearestMargin": 0.948
+      }
+    ],
+    "items": [
+      { "item": "badge", "qa": "pass", "flags": [], "warnings": [] },
+      { "item": "boots", "qa": "pass", "flags": [], "warnings": [] }
+    ]
+  },
+  {
+    "id": "single-hat-pixen-east",
+    "mode": "single",
+    "method": "pixen-east",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 1 },
+    "seconds": 509,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 530,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [
+      {
+        "item": "hat",
+        "qa": "warn",
+        "flags": [],
+        "warnings": [
+          "G2 standing/east/0: not measurable (0.0% of the body checked)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "single-hat-flash-east",
+    "mode": "single",
+    "method": "flash-east",
+    "status": "completed",
+    "usage": { "type": "generations", "generations": 5 },
+    "seconds": 509,
+    "structural": true,
+    "cells": [
+      {
+        "item": "hat",
+        "dir": "east",
+        "index": 0,
+        "area": 129,
+        "shifted": false,
+        "g2": false
+      }
+    ],
+    "items": [{ "item": "hat", "qa": "pass", "flags": [], "warnings": [] }]
+  }
+]

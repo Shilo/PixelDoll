@@ -68,11 +68,12 @@ async function projectSnapshot(page: Page, name: string) {
 }
 
 for (const tier of [3, 1] as const)
-	test(`rig setup fills Tier ${tier} capacity, waits for every measurement, and preserves frozen artwork`, async ({
+	test(`rig setup keeps joint checks at 3 on Tier ${tier}, waits for every measurement, and preserves frozen artwork`, async ({
 		page,
 		context
 	}, info) => {
-		const limit = tier === 3 ? 20 : 8,
+		// Joint checks stay at 3 in flight below either plan's capacity (ENDPOINT_LIMITS in src/lib/pixellab/capacity.ts).
+		const limit = Math.min(tier === 3 ? 20 : 8, 3),
 			name = `Concurrent setup Tier ${tier}`,
 			managedId = `managed-setup-tier-${tier}`;
 		const bytes = await fixture(name);
@@ -175,8 +176,12 @@ for (const tier of [3, 1] as const)
 				buffer: Buffer.from(bytes)
 			});
 			await page.getByRole('button', { name: 'Import character', exact: true }).click();
+			await expect(page.locator('.project-btn')).toContainText(name);
+			await page.locator('.project-btn').click();
+			await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 			const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-			await expect(setup).toContainText('41 unique body frames · 4.35 gens estimated');
+			await setup.locator('summary', { hasText: 'Details' }).click();
+			await expect(setup).toContainText('Joint checks before registration · 41');
 			const before = await projectSnapshot(page, name);
 			expect(before.ready).toBe(false);
 			if (tier === 3)
@@ -206,7 +211,7 @@ for (const tier of [3, 1] as const)
 			await connect
 				.getByLabel('Paste your Secret API key', { exact: true })
 				.fill('synthetic-setup-concurrency-key');
-			await connect.getByRole('checkbox', { name: 'Remember on this device', exact: true }).check();
+			await connect.getByRole('switch', { name: 'Remember on this device', exact: true }).check();
 			await connect.getByRole('button', { name: 'Connect', exact: true }).click();
 			await expect.poll(() => pending.size).toBe(limit);
 			expect(estimates).toBe(limit);
@@ -250,7 +255,9 @@ for (const tier of [3, 1] as const)
 			}
 			await activity.getByRole('button', { name: 'Close', exact: true }).click();
 			// A dress step made while setup runs survives the reload its finish makes.
-			await page.locator('.header-random').click();
+			await page.locator('.overview-head').hover();
+			await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).click();
+			await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
 			await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Random look');
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();

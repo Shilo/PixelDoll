@@ -1,10 +1,15 @@
 <script lang="ts">
-	import { onMount, tick, type Snippet } from 'svelte';
+	import '../lib/sync/cloud-copy.ts';
+	import { MODEL_NAMES, pickerSearch } from './modelPickers.ts';
+	import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import { revealSetting } from './settingsReveal.ts';
 	import { pwa } from '../lib/pwa.ts';
+	import Lazy from './Lazy.svelte';
 	import { getKeyRevision } from '../lib/app.svelte.ts';
 	import { isResettableSection, resetSettings, type ResetScope } from './resetSettings.ts';
 	import { settingsAtDefaults, watchCreationSettings } from './settingsDefaults.svelte.ts';
@@ -14,6 +19,7 @@
 	import {
 		Archive,
 		Clapperboard,
+		Cloud,
 		CodeXml,
 		Download,
 		Gamepad2,
@@ -48,6 +54,7 @@
 	import PixelLabSettings from './PixelLabSettings.svelte';
 	import LibrarySettings from './LibrarySettings.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
+	import AiAppsSetup from './AiAppsSetup.svelte';
 	import {
 		closeSettings,
 		settingsLabels,
@@ -55,6 +62,11 @@
 		takeSettingsReturnFocus,
 		type SettingsSection
 	} from './settingsNavigation.svelte.ts';
+	import Plug from '@lucide/svelte/icons/plug';
+	import { isDesktop } from '../lib/renderer.ts';
+	import { supportsProjectFolders } from '../lib/project-folder/support.ts';
+	import type { DesktopRendererBuild } from '../desktop/native.ts';
+	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -94,6 +106,17 @@
 	function setPanelSide(side: PanelSide) {
 		if (!setPanelSettings({ side })) toast(message('studioPanel.notSaved'), { tone: 'warning' });
 	}
+	async function loadDesktopAiSettings() {
+		const [{ default: HostedAiSettings }, { invoke }] = await Promise.all([
+			import('../desktop/ui/HostedAiSettings.svelte'),
+			import('../desktop/native.ts')
+		]);
+		const build = await invoke<DesktopRendererBuild & DesktopBuild>('desktop_build');
+		return { HostedAiSettings, build };
+	}
+	const mayLinkFolders =
+		!workspaceCopy &&
+		('showDirectoryPicker' in globalThis || 'brave' in navigator || supportsProjectFolders());
 	const sections = [
 		{
 			id: 'pixellab',
@@ -117,6 +140,23 @@
 				{ id: 'pixellab-website', label: 'settings.pixelLabWebsite' }
 			]
 		},
+		...(workspaceCopy
+			? []
+			: [
+					{
+						id: 'ai-apps',
+						label: 'aiApps.title',
+						icon: Plug,
+						entries: [
+							{
+								id: 'connect-ai-apps',
+								label: isDesktop() ? 'desktop.title' : 'aiApps.install',
+								terms: isDesktop() ? [] : (['aiApps.browserTools'] satisfies WhisperKey[]),
+								names: isDesktop() ? ['MCP'] : ['MCP', 'WebMCP', 'Claude Code', 'Codex']
+							}
+						]
+					} as const
+				]),
 		{
 			id: 'general',
 			label: settingsLabels.general,
@@ -210,8 +250,8 @@
 			entries: [
 				{
 					id: 'character-model',
-					label: 'create.form.model',
-					names: ['V3', 'Pro', 'Pro Flash', 'Standard']
+					label: 'modelPicker.title',
+					...pickerSearch('character')
 				},
 				{ id: 'body-size', label: 'create.form.bodySize' },
 				{ id: 'frame-size', label: 'create.form.frameSize' },
@@ -234,10 +274,26 @@
 			entries: [
 				{
 					id: 'move-model',
-					label: 'moveSheet.motionModel',
-					names: ['V3', 'PixMiniMax', 'Skeleton V3']
+					label: 'modelPicker.title',
+					...pickerSearch('move')
 				},
-				{ id: 'move-frames', label: 'moveSheet.frames', terms: ['creationSettings.automatic'] }
+				{ id: 'move-frames', label: 'moveSheet.frames', terms: ['creationSettings.automatic'] },
+				{
+					id: 'item-drawing',
+					label: 'modelPicker.itemMoveSettingsTitle',
+					terms: [
+						...pickerSearch('itemMove').terms,
+						'modelPicker.title',
+						'modelPicker.itemMoveSearch'
+					],
+					// Item rows also name the routes a choice can fall back to, such as Inpaint V3.
+					names: [
+						...new Set([
+							...pickerSearch('itemMove').names,
+							...Object.values(ITEM_FIT_ROUTES).map((route) => MODEL_NAMES[route.model])
+						])
+					]
+				}
 			]
 		},
 		{
@@ -247,8 +303,8 @@
 			entries: [
 				{
 					id: 'state-model',
-					label: 'create.form.model',
-					names: ['Pro', 'Pro Flash', 'V3', 'Pixen', 'V3 (Pixen)']
+					label: 'modelPicker.title',
+					...pickerSearch('state')
 				}
 			]
 		},
@@ -256,17 +312,7 @@
 			id: 'items',
 			label: settingsLabels.items,
 			icon: Layers2,
-			entries: [
-				{
-					id: 'item-method',
-					label: 'newItem.method',
-					terms: [
-						'creationSettings.automatic',
-						'generationDetails.method.skeletonPose',
-						'generationDetails.method.frameEditing'
-					]
-				}
-			]
+			entries: [{ id: 'item-model', label: 'modelPicker.title', ...pickerSearch('itemStanding') }]
 		},
 		{
 			id: 'export',
@@ -280,6 +326,16 @@
 				},
 				{ id: 'sheets', label: 'export.settings.dressed', terms: ['export.settings.dressedHint'] },
 				{
+					id: 'direction-strips',
+					label: 'export.settings.directionStrips',
+					terms: ['export.settings.directionStripsHint']
+				},
+				{
+					id: 'mirrored-frames',
+					label: 'export.settings.mirroredFrames',
+					terms: ['export.settings.mirroredFramesHint']
+				},
+				{
 					id: 'action-layers',
 					label: 'export.settings.actionLayers',
 					terms: ['export.settings.actionLayersHint']
@@ -289,7 +345,17 @@
 					label: 'export.settings.defaultTarget',
 					terms: ['export.settings.format', 'export.group.engines', 'export.settings.versionMenu'],
 					names: Object.values(exportFormatNames)
-				}
+				},
+				// Only where a folder can be linked, or in Brave, whose row explains how to allow it.
+				...(mayLinkFolders
+					? [
+							{
+								id: 'project-folder',
+								label: 'projectFolder.title' as WhisperKey,
+								terms: ['projectFolder.hint' as WhisperKey]
+							}
+						]
+					: [])
 			]
 		},
 		{
@@ -300,6 +366,25 @@
 				{ id: 'backup', label: 'librarySettings.backup' },
 				{ id: 'originals', label: 'librarySettings.originals' },
 				{ id: 'restore', label: 'librarySettings.restoreFromBackup' }
+			]
+		},
+		{
+			id: 'cloud',
+			label: settingsLabels.cloud,
+			icon: Cloud,
+			entries: [
+				{
+					id: 'cloud-sync',
+					label: 'cloudSync.title',
+					terms: [
+						'cloudSync.intro',
+						'github.teamLibrary',
+						'cloudSync.restore.title',
+						'cloudSync.import.title',
+						'librarySettings.backup'
+					],
+					names: ['Google Drive', 'Dropbox', 'GitHub']
+				}
 			]
 		},
 		{
@@ -331,25 +416,44 @@
 		id: SettingsSection;
 		label: WhisperKey;
 		icon: typeof Settings2;
-		entries: { id: string; label: WhisperKey; terms?: WhisperKey[]; names?: readonly string[] }[];
+		entries: readonly {
+			id: string;
+			label: WhisperKey;
+			terms?: WhisperKey[];
+			names?: readonly string[];
+		}[];
 	}[];
-	const available = sections.filter(
-		(section) =>
-			!workspaceCopy ||
-			(!isCreationSection(section.id) &&
-				!['pixellab', 'library', 'trash', 'developer'].includes(section.id))
+	const available = $derived(
+		sections.filter((section) => {
+			return (
+				!workspaceCopy ||
+				(!isCreationSection(section.id) &&
+					!['pixellab', 'library', 'cloud', 'trash', 'developer'].includes(section.id))
+			);
+		})
 	);
 	const groups: SettingsSection[][] = [
-		['pixellab'],
+		['pixellab', 'ai-apps'],
 		['general', 'audio', 'wardrobe', 'mount', 'live'],
 		['characters', 'moves', 'states', 'items'],
-		['export', 'library', 'trash'],
+		['export', 'library', 'cloud', 'trash'],
 		['developer', 'about']
 	];
-	const navigation = groups
-		.map((group) => available.filter(({ id }) => group.includes(id)))
-		.filter((group) => group.length);
+	const navigation = $derived(
+		groups
+			.map((group) => available.filter(({ id }) => group.includes(id)))
+			.filter((group) => group.length)
+	);
+	const loadCloudSync = () => import('./CloudSyncSettings.svelte');
+	let cloudLoadFailed = $state(false);
 	const canReset = $derived(!workspaceCopy && !settingsNavigation.fromExport);
+	const searchable = $derived(
+		available.flatMap((section) =>
+			section.entries
+				.filter((entry) => entry.id !== 'reset' || canReset)
+				.map((entry) => ({ section, entry }))
+		)
+	);
 	const wide = new MediaQuery('(min-width: 660px) and (min-height: 520px)');
 	const active = $derived(
 		available.find(
@@ -402,21 +506,40 @@
 	const matches = $derived.by(() => {
 		const locale = getLocale() || 'en';
 		const words = normalize(query.trim(), locale).split(/\s+/);
-		return available.flatMap((section) =>
-			section.entries.flatMap((entry) => {
-				if (entry.id === 'reset' && !canReset) return [];
-				const text = normalize(
-					[
-						...[entry.label, ...('terms' in entry ? (entry.terms ?? []) : [])].map((key) => t(key)),
-						...(entry.id === 'reset' ? [] : [t(section.label)]),
-						...(entry.id === 'about' && $pwa.enabled ? [t('versionRow.checkForUpdates')] : []),
-						...('names' in entry ? (entry.names ?? []) : [])
-					].join(' '),
-					locale
-				);
-				return words.every((word) => text.includes(word)) ? [{ section, entry }] : [];
-			})
-		);
+		return searchable.filter(({ section, entry }) => {
+			const text = normalize(
+				[
+					t(entry.label),
+					...('terms' in entry ? (entry.terms ?? []).map((key) => t(key)) : []),
+					...(entry.id === 'reset' ? [] : [t(section.label)]),
+					...(entry.id === 'about' && $pwa.enabled ? [t('versionRow.checkForUpdates')] : []),
+					...('names' in entry ? (entry.names ?? []) : [])
+				].join(' '),
+				locale
+			);
+			return words.every((word) => text.includes(word));
+		});
+	});
+
+	// openSettings(section, entry): bring that row into view once its page has rendered, then forget the request.
+	$effect(() => {
+		const request = settingsNavigation.reveal;
+		if (!request || !panel) return;
+		// Navigating elsewhere first cancels it, so it never pulls focus back later.
+		if (request.section !== settingsNavigation.section) {
+			settingsNavigation.reveal = null;
+			return;
+		}
+		const controller = new AbortController();
+		void revealSetting(panel, request.entry, controller.signal).then(() => {
+			if (settingsNavigation.reveal?.id === request.id) settingsNavigation.reveal = null;
+		});
+		// Leaving the page, closing Settings or a newer request stops this one before it can move focus.
+		return () => controller.abort();
+	});
+	// Typing a search is a new destination: forget a pending reveal.
+	$effect(() => {
+		if (query) untrack(() => (settingsNavigation.reveal = null));
 	});
 
 	async function show(section: SettingsSection | null, entry?: string) {
@@ -436,7 +559,8 @@
 		const row = entry && panel.querySelector<HTMLElement>(`[data-setting="${entry}"]`);
 		const target =
 			(row &&
-				(row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
+				(row.querySelector<HTMLElement>('[data-reveal-focus]') ||
+					row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
 					row.querySelector<HTMLElement>(
 						'button:not(:disabled), select:not(:disabled), input:not(:disabled)'
 					) ||
@@ -486,7 +610,7 @@
 			type="search"
 			readonly={busy || reviewingBackup}
 			aria-label={t('settings.search')}
-			placeholder={t('experience.placeholderSearch')}
+			placeholder={t('search.placeholder', { total: formatNumber(searchable.length) })}
 			bind:this={search}
 			bind:value={query}
 		/>
@@ -498,6 +622,7 @@
 						<button
 							class="row bu-action"
 							data-variant="quiet"
+							data-setting-section={section.id}
 							data-active={active?.id === section.id}
 							aria-current={active?.id === section.id ? 'page' : undefined}
 							disabled={busy}
@@ -536,6 +661,7 @@
 			{#each matches as { section, entry } (entry.id)}
 				<button
 					class="row bu-action search-result"
+					data-trail="settings.searchResult"
 					data-variant="quiet"
 					disabled={busy || (entry.id === 'reset' && settingsAtDefaults('all'))}
 					onclick={() => show(section.id, entry.id)}
@@ -620,6 +746,18 @@
 						></SettingsItemButton
 					>
 				{/if}
+			{:else if active.id === 'ai-apps'}
+				{#if !isDesktop()}
+					<AiAppsSetup disabled={busy} />
+				{:else}
+					{#await loadDesktopAiSettings() then { HostedAiSettings, build }}
+						<HostedAiSettings disabled={busy} {build} />
+					{:catch}
+						<p class="bu-muted" role="status">
+							{t('desktop.accessUnknown')}
+						</p>
+					{/await}
+				{/if}
 			{:else if active.id === 'audio'}
 				<AudioSettings />
 			{:else if active.id === 'wardrobe'}
@@ -647,7 +785,9 @@
 					>
 						<Download size={18} aria-hidden="true" />
 						<span class="export-character-label" aria-hidden="true"
-							>{beforeName}<bdi>{name}</bdi>{afterName}</span
+							><span class="export-character-words">{beforeName}</span><bdi>{name}</bdi><span
+								class="export-character-words">{afterName}</span
+							></span
 						>
 						<SurfaceChevron />
 					</SettingsItemButton>
@@ -655,6 +795,16 @@
 				{@render exportSettings(targetEntry)}
 			{:else if active.id === 'library'}
 				<LibrarySettings bind:busy={libraryBusy} bind:reviewing={reviewingBackup} />
+			{:else if active.id === 'cloud'}
+				<div data-setting="cloud-sync" role="group" aria-label={t('cloudSync.title')} tabindex="-1">
+					{#if cloudLoadFailed}
+						<SettingsItemButton onclick={() => (cloudLoadFailed = false)}
+							>{t('common.tryAgain')}</SettingsItemButton
+						>
+					{:else}
+						<Lazy load={loadCloudSync} sheet={false} onLoadError={() => (cloudLoadFailed = true)} />
+					{/if}
+				</div>
 			{:else if active.id === 'trash'}
 				<TrashSettings />
 			{:else if active.id === 'developer'}
@@ -734,18 +884,6 @@
 		display: grid;
 		gap: 8px;
 	}
-	:global(dialog.sheet.settings-sheet.center) {
-		width: min(640px, calc(100vw - 32px));
-		height: min(720px, calc(100dvh - 32px));
-	}
-	:global(dialog.settings-sheet.bottom) {
-		height: 100dvh;
-		max-height: 100dvh;
-	}
-	:global(dialog.settings-sheet.side) {
-		width: min(100%, 560px);
-		height: 100dvh;
-	}
 	.settings-content,
 	.settings-index,
 	.settings-panel {
@@ -764,7 +902,7 @@
 	}
 	.settings-heading {
 		margin: 0;
-		font-size: 1.125rem;
+		font-size: 18px;
 		font-weight: 600;
 	}
 	.settings-content :global(.row:not([popover] *)) {
@@ -781,6 +919,11 @@
 		min-inline-size: 0;
 		white-space: pre-wrap;
 	}
+	/* Only the character's name gives way (to an ellipsis); the words around it never break apart. */
+	.export-character-words {
+		flex: none;
+		white-space: pre;
+	}
 	.export-character-label bdi {
 		min-inline-size: 0;
 		overflow: hidden;
@@ -788,7 +931,7 @@
 		white-space: nowrap;
 	}
 	nav button[aria-current='page'] {
-		font-weight: 700;
+		font-weight: 600;
 	}
 	nav button :global(svg) {
 		flex: none;
@@ -822,12 +965,8 @@
 		}
 	}
 	@media (min-width: 660px) and (min-height: 520px) {
-		/* Two columns scroll on their own, so a long page never carries the index away. The page adds no height of its
-		   own, so the centered dialog grows to fit the whole index and stops at the window's sheet margin; a modal dialog is
-		   inset on every side, so auto would stretch it. */
-		:global(dialog.sheet.settings-sheet.center) {
-			height: fit-content;
-		}
+		/* Two columns scroll on their own, so a long page never carries the index away (the shared height is in
+		   studio.css, settings-size). */
 		:global(.sheet-body:has(> .settings-content)) {
 			padding: 0;
 			overflow: hidden;

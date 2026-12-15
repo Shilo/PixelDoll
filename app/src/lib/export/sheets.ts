@@ -15,6 +15,7 @@ import {
 	composeCell,
 	layerFrame,
 	over,
+	ownValue,
 	type Frame
 } from '../runtime/paperdoll.js';
 import type {
@@ -26,13 +27,41 @@ import type {
 	Preset,
 	Project
 } from '../store/manifest.ts';
-import { portablePathId } from './paths.ts';
+import { bakedSheetPath, portablePathId } from './paths.ts';
+import { fileStemHash } from '../runtime/paths.js';
 
 export const sheetPath = (
-	item: Pick<Item, 'id' | 'slot'>,
+	item: Pick<Item, 'id'>,
 	layer: Pick<Layer, 'id'>,
-	anim: string
-) => `layers/${[item.slot, item.id, layer.id, anim].map(portablePathId).join('/')}.png`;
+	clip: string,
+	kind?: 'source' | 'lower' | 'upper'
+) =>
+	`layers/${portablePathId(item.id)}/${portablePathId(clip)}${layer.id === 'bg' ? '.behind' : ''}${kind ? '.' + kind : ''}.png`;
+
+/** GameMaker names an imported sprite after its file name without the folder or `_stripN`, and sprite names are
+ *  project-wide, so the stem names the character, item, clip and direction. `taken` holds the stems already used in
+ *  this export: a stem that normalizes to one of them takes the first free `_2`, `_3`… suffix, in export order. A
+ *  short code from the exact character export ID ends the stem, so two characters in one game share a name only if
+ *  both their readable stems and their codes match, even when their IDs normalize alike (`fire-knight`, `fire_knight`)
+ *  or join alike (`knight` + `red_cape`, `knight_red` + `cape`). */
+export function stripPath(
+	character: string,
+	item: Pick<Item, 'id'>,
+	layer: Pick<Layer, 'id'>,
+	clip: string,
+	direction: DirectionName,
+	cells: number,
+	taken: Set<string>
+) {
+	const label = [character, item.id, clip, direction]
+		.map((part) => portablePathId(part, 48).replace(/[^a-z0-9_]/g, '_'))
+		.join('_');
+	const want = `${/^[a-z]/.test(label) ? label : `pd_${label}`}${layer.id === 'bg' ? '_behind' : ''}`;
+	let stem = want;
+	for (let n = 2; taken.has(stem); n++) stem = `${want}_${n}`;
+	taken.add(stem);
+	return `strips/${portablePathId(item.id)}/${stem}_${fileStemHash(character).slice(0, 4)}_strip${cells}.png`;
+}
 
 function grid(
 	p: Project,
@@ -58,9 +87,11 @@ export function bakedSheet(
 	p: Project,
 	items: Preset['items'],
 	anim: string,
-	f = bakedFrame(p.manifest)
+	f = bakedFrame(p.manifest),
+	/** The outfit each facing draws (the export's omissions), so a baked sheet hides partial gear as the runtimes do. */
+	outfit = (worn: Preset['items'], _dir: DirectionName) => worn
 ) {
-	return grid(p, anim, f, (d, i) => composeCell(p, items, anim, d, i, f));
+	return grid(p, anim, f, (d, i) => composeCell(p, outfit(items, d), anim, d, i, f));
 }
 
 export interface ActionSheetOptions {
@@ -109,11 +140,11 @@ export function actionSheets(p: Project, manifest: Manifest, options: ActionShee
 				layer.actionSheets ??= {};
 				const paths = (layer.actionSheets[part] ??= {});
 				if (!body) {
-					paths[clip] = layer.sourceSheets?.[clip] ?? layer.sheets![clip];
+					paths[clip] = ownValue(layer.sourceSheets, clip) ?? layer.sheets![clip];
 					continue;
 				}
 				const frame = layerFrame(rig, original);
-				const name = `action/${part}/${sheetPath(item, layer, clip)}`;
+				const name = sheetPath(item, layer, clip, part);
 				const sheet = grid(p, clip, frame, (dir, cell) => {
 					const pose = poses[dir][cell],
 						image = cellImg(p, original, clip, dir, cell);
@@ -132,12 +163,6 @@ export function actionSheets(p: Project, manifest: Manifest, options: ActionShee
 		manifest.items
 			.filter((item) => item.id === rig.baseItem || item.variantOf === rig.baseItem)
 			.map(({ id }) => id)
-	);
-	data.omissions = upper.flatMap(({ clip, checks }) =>
-		[...checks].flatMap(([direction, missing]) => {
-			const items = [...missing].filter((id) => !bodyIDs.has(id));
-			return items.length ? [{ clip, direction, items }] : [];
-		})
 	);
 	for (const walk of lower)
 		for (const attack of upper) {
@@ -180,12 +205,97 @@ export function actionSheets(p: Project, manifest: Manifest, options: ActionShee
 		}
 	if (!data.pairs.length) {
 		for (const item of manifest.items) for (const layer of item.layers) delete layer.actionSheets;
-		if (data.omissions.length)
-			manifest.actionLayers = { planes: [], pairs: [], omissions: data.omissions };
 		return [];
 	}
 	manifest.actionLayers = data;
 	return files;
+}
+
+/** A full grid (one row per rig direction) and the cell it is sliced into. */
+export interface SheetGrid {
+	image: Img;
+	cell: Frame;
+}
+
+/** Every grid an exported manifest references: layer, palette and action sheets, then baked outfit sheets. */
+export function manifestGrids(m: Manifest, files: Map<string, Img>): Map<string, SheetGrid> {
+	const grids = new Map<string, SheetGrid>();
+	const add = (path: string | undefined, cell: Frame) => {
+		const image = path && files.get(path);
+		if (path && image) grids.set(path, { image, cell });
+	};
+	for (const item of m.items)
+		for (const layer of item.layers) {
+			const cell = layerFrame(m.rig, layer);
+			for (const { id } of m.rig.animations)
+				for (const path of [
+					layer.sheets?.[id],
+					layer.sourceSheets?.[id],
+					layer.actionSheets?.lower?.[id],
+					layer.actionSheets?.upper?.[id]
+				])
+					add(path, cell);
+		}
+	const { bakedCell, bakedPivot } = m.export ?? {};
+	if (bakedCell && bakedPivot)
+		for (const id of m.export?.baked ?? [])
+			for (const anim of m.rig.animations)
+				add(bakedSheetPath(id, anim.id), { ...bakedCell, ...bakedPivot });
+	return grids;
+}
+
+/** True when every cell of `row` is the exact horizontal flip of the same cell in `source`. */
+function rowIsFlip({ image, cell }: SheetGrid, row: number, source: number): boolean {
+	const { w, h } = cell,
+		data = image.data;
+	for (let y = 0; y < h; y++) {
+		const a = (row * h + y) * image.w,
+			b = (source * h + y) * image.w;
+		for (let x = 0; x < image.w; x++) {
+			const left = x - (x % w),
+				mirror = left + w - 1 - (x % w);
+			for (let k = 0; k < 4; k++)
+				if (data[(a + x) * 4 + k] !== data[(b + mirror) * 4 + k]) return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * The rows a compact export stores, or undefined when every direction keeps its row. A mirrored direction is
+ * dropped only when every grid stores it as the exact per-cell flip of its source, and every cell is centered on its
+ * pivot, so a flip about the pivot draws the same pixels in every engine.
+ */
+export function compactRows(m: Manifest, grids: Iterable<SheetGrid>): DirectionName[] | undefined {
+	const all = [...grids];
+	const { directions } = m.rig;
+	if (all.some(({ cell }) => 2 * cell.x !== cell.w)) return undefined;
+	const index = (id: DirectionName) => directions.findIndex((d) => d.id === id);
+	const dropped = new Set(
+		directions
+			.filter(
+				({ id, mirrorOf }) =>
+					mirrorOf &&
+					index(mirrorOf) >= 0 &&
+					!directions[index(mirrorOf)].mirrorOf &&
+					all.every((grid) => rowIsFlip(grid, index(id), index(mirrorOf)))
+			)
+			.map(({ id }) => id)
+	);
+	return dropped.size
+		? directions.filter(({ id }) => !dropped.has(id)).map(({ id }) => id)
+		: undefined;
+}
+
+/** A grid with only the stored rows, top to bottom. */
+export function keepRows(m: Manifest, { image, cell }: SheetGrid, rows: DirectionName[]): Img {
+	const out = makeImg(image.w, rows.length * cell.h),
+		size = image.w * cell.h * 4;
+	rows.forEach((id, row) => {
+		const from = m.rig.directions.findIndex((d) => d.id === id);
+		out.data.set(image.data.subarray(from * size, (from + 1) * size), row * size);
+	});
+	return out;
 }
 
 /** One sheet row (= one direction) as a strip image. */
@@ -228,8 +338,7 @@ export function selfTest() {
 	);
 	console.assert(sheetRow(s, 1, 1).data.join() === s.data.slice(24, 48).join(), 'sheetRow');
 	console.assert(
-		sheetPath({ id: 'cape', slot: 'back' }, { id: 'bg' }, 'walk') ===
-			'layers/back/cape/bg/walk.png',
+		sheetPath({ id: 'cape' }, { id: 'bg' }, 'walk') === 'layers/cape/walk.behind.png',
 		'sheetPath'
 	);
 	const big = layerSheet(

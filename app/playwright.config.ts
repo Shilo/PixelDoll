@@ -53,6 +53,7 @@ export default defineConfig({
 				'studio.spec.ts',
 				'auth.spec.ts',
 				'export-picker.spec.ts',
+				'project-folder.spec.ts',
 				'characters.spec.ts',
 				'shared-equipment.spec.ts',
 				'crash-recovery.spec.ts',
@@ -63,7 +64,8 @@ export default defineConfig({
 				'experience-parity.spec.ts',
 				'scene-zoom.spec.ts',
 				'pwa.spec.ts',
-				'pwa-startup.spec.ts'
+				'pwa-startup.spec.ts',
+				'cloud-sync.spec.ts'
 			],
 			use: { baseURL, viewport: { width: 1440, height: 900 }, acceptDownloads: true }
 		},

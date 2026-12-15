@@ -1,7 +1,12 @@
 import { expect, test, vi } from 'vitest';
 import { CURRENT_FORMAT, type Manifest, type Slot } from '../../src/lib/store/manifest.ts';
-import { mergeSlotEdits, saveDress, saveSplit } from '../../src/lib/dress/project.ts';
-import { deleteItem, deleteItems, type StoredProject } from '../../src/lib/store/project.ts';
+import { dressOf, mergeSlotEdits, saveDress, saveSplit } from '../../src/lib/dress/project.ts';
+import {
+	deleteItem,
+	deleteItems,
+	repointItem,
+	type StoredProject
+} from '../../src/lib/store/project.ts';
 import { rigArtworkVersion } from '../../src/lib/rig/rig.ts';
 
 const { records } = vi.hoisted(() => ({ records: new Map<string, unknown>() }));
@@ -88,6 +93,55 @@ test('a delayed autosave preserves materials introduced by an accepted generatio
 	expect(saved.manifest.items.find((it) => it.id === 'hat')!.materials).toEqual(['hat_1']);
 });
 
+test('a stale outfit save keeps pulled item rules and carries its own hide and follow edits forward', async () => {
+	const live = record(),
+		stale = structuredClone(live.manifest);
+	stale.items[0].hides = ['hair'];
+	const rules = dressOf(stale).rules;
+	live.manifest.items[0].hides = ['gloves'];
+	live.manifest.items[1].hides = ['hair'];
+	live.manifest.items[0].follow = 'move';
+	records.set(live.id, live);
+	// The view deliberately overrides the hat's hide and joint-follow rules while dressing.
+	stale.items[1].hides = [];
+	stale.items[1].follow = 'turn';
+	const saved = await saveDress(
+		live.id,
+		stale,
+		{ items: { head: 'hat' }, variants: {} },
+		{
+			base: stale.slots,
+			rules
+		}
+	);
+	const stored = (records.get(live.id) as StoredProject).manifest.items;
+	expect(stored.map((it) => [it.hides, it.follow])).toEqual([
+		[['gloves'], 'move'],
+		[[], 'turn']
+	]);
+	expect(saved).toMatchObject({
+		rules: { base: { hides: ['gloves'], follow: 'move' }, hat: { hides: [], follow: 'turn' } }
+	});
+});
+
+test('a stale view changing one rule of an item keeps the change another tab made to its other rule', async () => {
+	const live = record(),
+		stale = structuredClone(live.manifest);
+	const rules = dressOf(stale).rules;
+	// Another tab saved new hide targets for the hat; this view only changes how it follows.
+	live.manifest.items[1].hides = ['hair'];
+	records.set(live.id, live);
+	stale.items[1].follow = 'move';
+	await saveDress(
+		live.id,
+		stale,
+		{ items: { head: 'hat' }, variants: {} },
+		{ base: stale.slots, rules }
+	);
+	const hat = (records.get(live.id) as StoredProject).manifest.items[1];
+	expect([hat.hides, hat.follow]).toEqual([['hair'], 'move']);
+});
+
 test('an autosave from before an item move cannot restore its old equipment key', async () => {
 	const live = record();
 	const hat = live.manifest.items.find(({ id }) => id === 'hat')!;
@@ -122,6 +176,45 @@ test('deleting equipment cleans current and saved outfits, and stale autosaves c
 	expect(saved.dress.current.items.head).toBeNull();
 	expect(saved.manifest.materials.map((mat) => mat.id)).toEqual(['base_1']);
 	expect(saved.dress.current.variants).toEqual({});
+});
+
+test('a redraw keeps outfits dressed: they move to the new item before the old one is deleted', async () => {
+	const live = record();
+	live.manifest.items.find(({ id }) => id === 'hat')!.slot = 'head';
+	live.manifest.items.push({
+		...live.manifest.items.find(({ id }) => id === 'hat')!,
+		id: 'hat_new',
+		materials: []
+	});
+	records.set(live.id, live);
+	await repointItem(live.id, 'hat', 'hat_new');
+	await deleteItem(live.id, 'hat');
+	const saved = records.get(live.id) as ReturnType<typeof record>;
+	expect(saved.manifest.presets[0].items.head).toBe('hat_new');
+	expect(saved.dress.current.items.head).toBe('hat_new');
+});
+
+test('saving colors from a stale tab preserves a concurrent move into an occupied slot', async () => {
+	const live = record();
+	const hat = live.manifest.items.find(({ id }) => id === 'hat')!;
+	hat.slot = 'head';
+	hat.hides = ['legs'];
+	live.manifest.items.push({ ...hat, id: 'pants', slot: 'legs', materials: [] });
+	live.dress.current.items = { head: 'hat', legs: 'pants' };
+	const before = structuredClone(live);
+	hat.slot = 'legs';
+	hat.hides = [];
+	live.dress.current.items = { head: null, legs: 'hat' };
+	records.set(live.id, live);
+	const saved = await saveDress(
+		live.id,
+		before.manifest,
+		{ items: before.dress.current.items, variants: { hat_1: 'red' } },
+		{ base: before.manifest.slots, presets: before.manifest.presets, current: before.dress.current }
+	);
+	expect(saved.current).toEqual({ items: { head: null, legs: 'hat' }, variants: { hat_1: 'red' } });
+	const stored = records.get(live.id) as StoredProject;
+	expect(stored.manifest.items.find(({ id }) => id === 'hat')?.hides).toEqual([]);
 });
 
 test('deleting several items is all or nothing: a missing item or a refused finish keeps every item', async () => {
@@ -358,6 +451,52 @@ test('a slot edit lands on the latest list: its own change wins, other tabs’ a
 	expect(saved.find((s) => s.id === 'head')!.wardrobeOrder).toBe(7);
 });
 
+test('a stale view’s autosave keeps the outfit and colors another client pulled in', async () => {
+	const live = record();
+	live.manifest.items.push({ id: 'beret', materials: ['beret_1'] } as never);
+	live.manifest.materials.push({
+		id: 'beret_1',
+		owner: 'beret',
+		label: 'Wool',
+		ramp: ['#445566'],
+		variants: {}
+	} as never);
+	// A pull landed a newer save: the worn hat changed and both colors changed with it.
+	live.dress.current = {
+		items: { head: 'beret' },
+		variants: { base_1: 'ivory', beret_1: 'red', hat_1: 'green' }
+	};
+	records.set(live.id, live);
+	// Studio A still shows what it last read; its own edit since then is only the body color.
+	const base = { items: { head: 'hat' }, variants: { base_1: 'ivory', hat_1: 'gold' } };
+	const saved = await saveDress(
+		live.id,
+		live.manifest,
+		{ items: { head: 'hat' }, variants: { base_1: 'navy', hat_1: 'gold' } },
+		{ base: live.manifest.slots, current: base }
+	);
+	const current = (records.get(live.id) as ReturnType<typeof record>).dress.current;
+	expect(current.items).toEqual({ head: 'beret' });
+	expect(current.variants).toEqual({ base_1: 'navy', beret_1: 'red', hat_1: 'green' });
+	expect(saved.current).toEqual(current);
+});
+
+test('a stale view’s own outfit change wins over what another client saved', async () => {
+	const live = record();
+	live.dress.current = { items: { head: 'hat' }, variants: { hat_1: 'green' } };
+	records.set(live.id, live);
+	const base = { items: { head: 'hat' }, variants: { hat_1: 'gold' } };
+	await saveDress(
+		live.id,
+		live.manifest,
+		{ items: { head: null }, variants: { hat_1: 'gold' } },
+		{ base: live.manifest.slots, current: base }
+	);
+	const current = (records.get(live.id) as ReturnType<typeof record>).dress.current;
+	expect(current.items).toEqual({ head: null });
+	expect(current.variants).toEqual({ hat_1: 'green' });
+});
+
 test('undoing Add category keeps it while an attempt there is pending, and an old undo never removes newer slots', () => {
 	const head = slot('head', 130),
 		brooch = slot('brooch', 55);
@@ -375,4 +514,30 @@ test('undoing Add category keeps it while an attempt there is pending, and an ol
 	expect(
 		ids(mergeSlotEdits([brooch, head], [brooch, pin, head], [slot('belt', 55), brooch, head]))
 	).toEqual(['belt', 'brooch', 'pin', 'head']);
+});
+
+test('an outfit save retains a remote palette repair and stores its new swatch', async () => {
+	const live = record();
+	const snapshot = structuredClone(live.manifest);
+	const oldMaterials = structuredClone(snapshot.materials);
+	const oldHat = snapshot.materials.find(({ owner }) => owner === 'hat')!;
+	const savedHat = live.manifest.materials.find(({ owner }) => owner === 'hat')!;
+	oldHat.variants.red = ['#aa0000'];
+	savedHat.ramp = ['#556677'];
+	savedHat.variants.blue = ['#334455'];
+	records.set(live.id, live);
+	await saveDress(
+		live.id,
+		snapshot,
+		{ items: { head: 'hat' }, variants: { hat_1: 'red' } },
+		{
+			base: snapshot.slots,
+			materials: oldMaterials
+		}
+	);
+	const saved = records.get(live.id) as StoredProject;
+	expect(saved.manifest.materials.find(({ owner }) => owner === 'hat')).toMatchObject({
+		ramp: ['#556677'],
+		variants: { red: ['#aa0000'], blue: ['#334455'] }
+	});
 });
