@@ -1101,7 +1101,7 @@
 			typing(e.target) ||
 			(k.startsWith('arrow') &&
 				e.target instanceof Element &&
-				e.target.closest(ARROW_GROUPS + ', [data-tile-nav]'))
+				e.target.closest(ARROW_GROUPS + ', [data-tile-nav] button.item-tile'))
 		)
 			return;
 		gameKey(e, k);
@@ -1121,7 +1121,7 @@
 			} else if (
 				modified ||
 				(k.length === 1 && !isGameKey(k)) ||
-				['tab', 'enter', 'escape', 'contextmenu'].includes(k)
+				['tab', 'enter', 'escape', 'contextmenu', 'home', 'end'].includes(k)
 			)
 				clicked = null;
 			return;

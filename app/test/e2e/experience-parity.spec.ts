@@ -2091,11 +2091,30 @@ test('movement keys steer through clicks on controls, from focused controls and 
 	await page.keyboard.up('a');
 	await stopped();
 	await tiles.nth(1).click();
+	// The stage notes the clicked control one frame after the click.
+	await page.evaluate(
+		() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+	);
 	const fromTile = await x();
 	await page.keyboard.down('ArrowRight');
 	await expect.poll(x).toBeGreaterThan(fromTile + 10);
 	await page.keyboard.up('ArrowRight');
+	await stopped();
 	await expect(tiles.nth(1)).toBeFocused();
+	// Home and End use the keyboard on the interface, so coming back to the clicked tile browses again.
+	await page.keyboard.press('Home');
+	await page.keyboard.press('ArrowRight');
+	await expect(tiles.nth(1)).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(tiles.first()).toBeFocused();
+	// A tile's More button does not browse, so its arrows still steer.
+	const more = page.getByRole('button', { name: 'More options for Steel helmet', exact: true });
+	await more.focus();
+	const fromMore = await x();
+	await page.keyboard.down('ArrowLeft');
+	await expect.poll(x).toBeLessThan(fromMore - 10);
+	await page.keyboard.up('ArrowLeft');
+	await expect(more).toBeFocused();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({
