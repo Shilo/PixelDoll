@@ -847,7 +847,7 @@
 	);
 	const matchingStates = $derived(
 		store.project && startingPose && startingPose !== 'uncertain'
-			? matchingMoveStates(store.project, startingPose, targetDirs)
+			? matchingMoveStates(store.project, startingPose, targetDirs, bodyFitting)
 			: []
 	);
 

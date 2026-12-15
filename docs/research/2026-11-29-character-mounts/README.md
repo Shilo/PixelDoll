@@ -1,5 +1,7 @@
 # Can a PixelDoll character serve as a mount?
 
+> **Status, 2026-12-15.** `main` has since added seat controls and saved Riding poses for the built-in mount. Linking two PixelDoll characters was continued in separate work that is not on `main` yet, so read the deferral below as this study's recommendation at the time.
+
 **Defer production character linking pending a matched asset and a portable pair.** The existing placement and layer passes can draw a grounded and airborne pair. A fixed South mask reproduces the authored owl still exactly. The authored East flight needs a changing mask or separate parts where the wings cross the rider. The free griffon or dragon demo with usable gear and movement, coverage across the promised facings, and paired engine parity are still open. The existing external-art scope already has a Godot host result and independent wardrobe evidence. That path has its own matched-turn and wardrobe review gates. [Character mount card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=321486928) · [External mounting card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=307653465) · [Owl pilot and Godot capture](../2026-11-25-owl-mount-pilot/README.md)
 
 ## Try the offline comparison

@@ -1,5 +1,7 @@
 # Two-part long hair
 
+> **Status, 2026-12-15.** `main` now makes hair follow the head by default and lets headwear show the full hair. Neither changes the splitter this study compares.
+
 **Keep one Hair item with the existing foreground and background passes and keep the current splitter as the default.** Per-pixel routing can correct an overlap that changing the depth of a whole pass cannot. A review control is worth testing if generated long hair repeatedly exhibits that failure. [Comparison viewer](index.html)
 
 ## Evidence

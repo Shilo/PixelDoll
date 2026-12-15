@@ -1,6 +1,7 @@
 import { DEFAULT_MOVE, type DirectionName, type RigAnimation } from '../lib/rig/rig.ts';
 import { stateClipBase } from '../lib/rig/poses.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
+import type { BodyFitting } from '../lib/frames/body-fit-record.ts';
 import type { Project } from '../lib/store/manifest.ts';
 import { clipNameId } from './clipName.ts';
 import { resolveMoveSource } from './moveSource.ts';
@@ -66,10 +67,12 @@ export function moveStartingPose(
 	if (ambiguousOpening.test(opening.replace(posePrefix, ''))) return 'uncertain';
 }
 
+// Start from accepts a State without fitted joints and measures them with the Move, so this does too.
 export function matchingMoveStates(
 	{ manifest, images }: Project,
 	pose: StartingPose,
-	directions: readonly DirectionName[]
+	directions: readonly DirectionName[],
+	fitting?: BodyFitting
 ): RigAnimation[] {
 	if (!directions.length) return [];
 	const { w, h } = manifest.rig.cell;
@@ -80,7 +83,7 @@ export function matchingMoveStates(
 			poseNamed(clip.name ?? stateClipBase(clip.id)) !== pose
 		)
 			return false;
-		const source = resolveMoveSource(manifest, { clip: clip.id }, directions);
+		const source = resolveMoveSource(manifest, { clip: clip.id }, directions, false, fitting);
 		return (
 			source &&
 			directions.every((direction) => {

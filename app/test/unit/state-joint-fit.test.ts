@@ -101,16 +101,17 @@ describe('move starting pose guidance', () => {
 		expect(moveStartingPose(prompt, builtIn)).toBe(expected);
 	});
 
-	test('only offers a matching State with fitted joints and art for all requested views', async () => {
+	test('offers a matching State with art for all requested views, fitted joints or not', async () => {
 		const project = await fixture();
 		const { manifest, images } = project;
 		const [, state] = manifest.rig.animations;
 		const cells = manifest.items[0].layers[0].cells!.glow;
 		const south = cells.south![0]!;
 		state.name = 'Seated';
-		state.sources = {
-			south: { route: 'skeleton-v3', reference: south, measured: [pose()], provenance: [] }
-		};
+		// Start from takes a State without joints and measures them with the Move.
+		expect(resolveMoveSource(manifest, { clip: state.id }, ['south', 'east'])).toBeUndefined();
+		expect(matchingMoveStates(project, 'sitting', ['south', 'east'])).toEqual([state]);
+		delete cells.east;
 		expect(matchingMoveStates(project, 'sitting', ['south', 'east'])).toEqual([]);
 		expect(matchingMoveStates(project, 'sitting', ['south'])).toEqual([state]);
 		expect(matchingMoveStates(project, 'riding', ['south'])).toEqual([]);

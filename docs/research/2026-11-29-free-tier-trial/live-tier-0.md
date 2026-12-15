@@ -1,5 +1,7 @@
 # Live Tier 0 generation verification
 
+> **Studio policy, 2026-12-15.** Studio now requires Tier 1 for `/animate-pixminimax`, following PixelLab's catalog. The PixMiniMax completion below is REST evidence for one account and does not open that route in Studio.
+
 On November 29, 2026, the live Studio checks used a worktree based on `19bce4ad0`. PixelDoll's Trial label describes the account's plan. A request may report generation usage or a USD charge. The test account's displayed subscription generation balance was exhausted and it had USD credits available. Live requests ran sequentially, with one submission per example. No model switched or retried automatically.
 
 | Public REST endpoint         | Tested workflow                                                                                                     | Result                                                                                                                                                  | Billing evidence                                                                                                                                        |

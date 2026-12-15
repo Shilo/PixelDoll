@@ -44,6 +44,7 @@ The [REST v2 Trial eligibility matrix](research/2026-11-29-free-tier-trial/tier-
 | Endpoint                                                    | Minimum tier |
 | ----------------------------------------------------------- | -----------: |
 | `/edit-animation-v2`, including standing and anchored edits |            1 |
+| `/animate-pixminimax`                                       |            1 |
 | `/transfer-outfit-v2`                                       |            1 |
 | `/inpaint-v3`, both sides at most 256 px                    |            1 |
 | `/inpaint-v3`, either side over 256 px, up to 512 px        |            2 |
@@ -70,7 +71,7 @@ PixelDoll checks the plan before creating new equipment or extending it with a n
 
 **Redraw item** uses `/edit-images-v2`. It uses a single square sheet through 512 px at native resolution, with an estimated 10, 15, or 25 generations depending on the sheet size. The provider can redraw any part of the submitted sheet. PixelDoll extracts equipment only within the local stencil and keeps the original body. Grip, alignment, or silhouette can still change inside the stencil, so a complete usable redraw always goes to comparison before it can replace the current facing. If billed in dollars, the corresponding estimates are $0.080, $0.115, and $0.150. The actual charge may differ.
 
-PixelDoll estimates Redraw and inpaint separately. Tier 2 live testing returned the quoted charges for an eight-frame 80 px worn item (240×240, 10 generations) and a padded 112 px held item (336×336, 15 generations) on both routes. Free and Tier 1 behavior was exercised with offline fixtures, not live credentials.
+PixelDoll estimates Redraw and inpaint separately. Tier 2 live testing returned the quoted charges for an eight-frame 80 px worn item (240×240, 10 generations) and a padded 112 px held item (336×336, 15 generations) on both routes. Tier 1 behavior was exercised with offline fixtures. On Trial, a Redraw-shaped request completed live and debited USD; see the [live Trial evidence](research/2026-11-29-free-tier-trial/live-tier-0.md).
 
 `TierNeed` and `tierDecision` are shared by UI and queue policy. Required takes precedence over recommended; recommendations never block or change queue requirements. A successful unknown account is not labeled Free or promised access. Missing or failed initial checks hold restricted queue requests until verification succeeds.
 

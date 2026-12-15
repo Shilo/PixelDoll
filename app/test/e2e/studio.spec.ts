@@ -10865,7 +10865,9 @@ test('stage makes all missing item views while explicit repair stays on the curr
 	) => {
 		await simulateRepairPlan(0);
 		await expect(repair).toBeDisabled();
-		await expect(redraw).toBeDisabled();
+		// Redraw uses the Pro image edit, which Trial accounts may run.
+		await expect(redraw).toBeEnabled();
+		await expect(redraw).toContainText(`~${redrawGens} gens`);
 		await expect(repair).toHaveAttribute('aria-describedby', /(^| )item-repair-tier( |$)/);
 		await expect(page.locator('#item-repair-tier')).toContainText('Tier 1 required');
 		for (const [tier, gens] of [

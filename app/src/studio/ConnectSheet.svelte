@@ -339,6 +339,9 @@
 		<TierNotice {minimumTier} feature={t('connectSheet.thisGeneration')} />
 		{#if fundingRevision !== undefined && purchase}
 			<p id={purchaseHint}><strong>{purchase.name}</strong></p>
+			{#if purchase.includesReference}<p class="small bu-muted" id={purchaseReference}>
+					{t('itemDrafts.referenceSent')}
+				</p>{/if}
 			<p class="bu-notice" data-size="compact" data-tone="warning" id={purchaseCost}>
 				{t('tierNotice.usdFunding')}
 			</p>
@@ -350,7 +353,7 @@
 					class="bu-action btn"
 					data-variant="primary"
 					bind:this={confirmFundingButton}
-					aria-describedby={`${purchaseHint} ${purchaseCost}`}
+					aria-describedby={purchaseDescription}
 					data-trail="connect.confirmFunding"
 					disabled={!!app.balanceError ||
 						tierDecision(app.balance, { required: minimumTier }).kind === 'required'}
