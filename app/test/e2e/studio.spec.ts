@@ -8903,18 +8903,13 @@ test('moves waiting behind another character’s failed move point to it', async
 		expect(Math.abs(center(cancelBox) - center(startNewBox))).toBeLessThan(1);
 		expect(Math.abs(center(cancelBox) - center(retryBox))).toBeLessThan(1);
 	}
-	await startNew.click();
-	await expect(
-		creationPanel(page, 'New move').getByRole('textbox', { name: 'Describe the motion' })
-	).toBeVisible();
-	await expect(sheet).toHaveCount(0);
-	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toHaveCount(0);
-
 	// New move's own notice opens the failed move too, not only the character that holds it.
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
-		await (await import(/* @vite-ignore */ path)).openProject('rig-waiting-fixture');
+		const s = await import(/* @vite-ignore */ path);
+		s.ui.sheet = null;
+		await s.openProject('rig-waiting-fixture');
 	});
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
@@ -8923,6 +8918,12 @@ test('moves waiting behind another character’s failed move point to it', async
 		.click();
 	await expect(page.locator('.project-btn')).toContainText('Failed mover');
 	await expect(retry).toBeVisible();
+	await startNew.click();
+	await expect(
+		creationPanel(page, 'New move').getByRole('textbox', { name: 'Describe the motion' })
+	).toBeVisible();
+	await expect(sheet).toHaveCount(0);
+	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toHaveCount(0);
 });
 
 test('a move rig setup skipped is marked in the Moves list to make again', async ({
