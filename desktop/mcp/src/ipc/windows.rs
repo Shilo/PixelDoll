@@ -9,7 +9,6 @@ use std::{
     },
     path::{Path, PathBuf},
     ptr::null_mut,
-    sync::atomic::{AtomicU32, Ordering},
 };
 
 use tokio::{
@@ -137,19 +136,17 @@ fn connect_named(name: &str, sid: &str, gui: &Path) -> Result<Option<Client>, Br
         return Err(BridgeError::Unauthorized);
     }
     authenticate(pid, gui, sid).map_err(|_| BridgeError::Unauthorized)?;
-    GUI_PROCESS.store(pid, Ordering::Relaxed);
     Ok(Some(stream))
 }
 
-/// The authenticated PixelDoll process this companion last reached.
-static GUI_PROCESS: AtomicU32 = AtomicU32::new(0);
-
 /// Lets PixelDoll bring a window it opens for this AI app, such as the folder dialog, to the front. Windows grants
 /// that only when this companion may itself set the foreground, typically because the AI app in front started it;
-/// otherwise the call fails and the window opens behind, as before.
-pub fn allow_foreground() {
-    let pid = GUI_PROCESS.load(Ordering::Relaxed);
-    if pid != 0 {
+/// otherwise the call fails and the window opens behind, as before. The process is read from this connection, which
+/// `connect` authenticated, so no other connection and no exited process can be granted.
+pub fn allow_foreground(stream: &Client) {
+    let mut pid = 0;
+    // SAFETY: the pipe is open and the output points to an initialized u32.
+    if unsafe { GetNamedPipeServerProcessId(stream.as_raw_handle(), &mut pid) } != 0 && pid != 0 {
         // SAFETY: AllowSetForegroundWindow takes a process ID and has no memory preconditions.
         unsafe { AllowSetForegroundWindow(pid) };
     }

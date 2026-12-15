@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
 	import { Maximize, Brush, PersonStanding } from './icons.ts';

@@ -74,7 +74,8 @@ export type Kind =
 	| 'setup'
 	| 'state'
 	| 'stateFit'
-	| 'appearance';
+	| 'appearance'
+	| 'stow';
 export type Outcome =
 	| 'waiting_approval'
 	| 'queued'
@@ -136,7 +137,8 @@ const kinds: readonly Kind[] = [
 	'setup',
 	'state',
 	'stateFit',
-	'appearance'
+	'appearance',
+	'stow'
 ];
 const outcomes: readonly Outcome[] = [
 	'waiting_approval',

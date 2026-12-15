@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { ExternalLink, RefreshCw } from '../../studio/icons.ts';
 	import SettingsItemButton from '../../studio/SettingsItemButton.svelte';
 	import { invoke, listenDesktop } from '../native.ts';

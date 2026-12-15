@@ -39,7 +39,7 @@ import { sha256 } from '../../src/lib/image/hash.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
-import type { EditAnimationV2, InpaintV3 } from '../../src/lib/pixellab/routes.ts';
+import type { EditAnimationV2, EditImagesV2, InpaintV3 } from '../../src/lib/pixellab/routes.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
 import { itemSheetCells, itemSheetLayout, itemSheetWindows } from '../../src/lib/items/items.ts';
 import { answer, FRAME, sheetCharacter } from '../fixtures/item-sheet.ts';
@@ -1522,6 +1522,135 @@ test('Settings saves creation choices across reload and resets them by scope', a
 	await assertChoices(false);
 });
 
+test('AI apps leads with a download and Open for this computer, and says why when it has none', async ({
+	page
+}, info) => {
+	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
+	const base = 'https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.2.0/';
+	const entry = (url: string, download: string) => ({
+		version: '1.2.0',
+		tag: 'desktop-v1.2.0',
+		url: base + url,
+		download: base + download,
+		signature: 'sig'
+	});
+	let feed: 'full' | 'broken' | 'missing' = 'broken';
+	await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+		feed === 'full'
+			? route.fulfill({
+					headers: { 'Access-Control-Allow-Origin': '*' },
+					json: {
+						schema: 1,
+						platforms: {
+							'windows-x86_64': entry(
+								'PixelDoll_1.2.0_x64-setup.exe',
+								'PixelDoll_1.2.0_x64-setup.exe'
+							),
+							'macos-aarch64': entry(
+								'PixelDoll_1.2.0_universal.app.tar.gz',
+								'PixelDoll_1.2.0_universal.dmg'
+							),
+							'macos-x86_64': entry(
+								'PixelDoll_1.2.0_universal.app.tar.gz',
+								'PixelDoll_1.2.0_universal.dmg'
+							),
+							'linux-x86_64': entry('PixelDoll_1.2.0_amd64.deb', 'PixelDoll_1.2.0_amd64.deb')
+						}
+					}
+				})
+			: route.fulfill({
+					status: feed === 'missing' ? 404 : 500,
+					headers: { 'Access-Control-Allow-Origin': '*' }
+				})
+	);
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.locale', 'en');
+		// Windows unless a step picks another system, whatever system runs the test.
+		const agent =
+			sessionStorage.getItem('test.userAgent') ??
+			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+		Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+	});
+	await openStudio(page, dev);
+	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	const openAiApps = async () => {
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page.getByRole('button', { name: 'Settings…', exact: true }).click();
+		await settings
+			.getByRole('navigation', { name: 'Settings', exact: true })
+			.getByRole('button', { name: 'AI apps', exact: true })
+			.click();
+	};
+	const closeSettings = () => page.keyboard.press('Escape');
+	const download = (name: string) => settings.getByRole('link', { name, exact: true });
+	const open = settings.getByRole('link', { name: 'Open PixelDoll Desktop', exact: true });
+
+	// A failed feed still offers Open to people who installed it, and retries in place.
+	await openAiApps();
+	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
+	await expect(open).toHaveAttribute('href', 'pixeldoll://open');
+	feed = 'full';
+	await settings.getByRole('button', { name: 'Try again', exact: true }).click();
+	const windows = download('Download for Windows');
+	await expect(windows).toHaveAttribute('href', base + 'PixelDoll_1.2.0_x64-setup.exe');
+	// Try again leaves while it checks; keyboard focus lands on the download that replaces it.
+	await expect(windows).toBeFocused();
+	await expect(windows).not.toHaveAttribute('target', /./);
+	await expect(settings.getByText('Version 1.2.0', { exact: true })).toBeVisible();
+	await expect(
+		settings.getByRole('link', { name: 'Other downloads', exact: true })
+	).toHaveAttribute('href', 'https://github.com/Shilo/PixelDoll/releases/tag/desktop-v1.2.0');
+	// The download and Open come first, right after the description, before the browser-tab option.
+	const order = await settings.locator('.ai-apps').evaluate((root) =>
+		[...root.querySelectorAll('p, a, label, button')]
+			.filter((el) => (el as HTMLElement).offsetParent)
+			.map((el) => el.textContent!.trim())
+			.filter(Boolean)
+	);
+	expect(order.slice(0, 3)).toEqual([
+		expect.stringContaining('connect to PixelDoll Desktop'),
+		expect.stringContaining('Download for Windows'),
+		expect.stringContaining('Open PixelDoll Desktop')
+	]);
+	await closeSettings();
+
+	// Each desktop system gets its own installer; a phone gets the list of systems and no download.
+	for (const [agent, name, file] of [
+		[
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+			'Download for Mac',
+			'PixelDoll_1.2.0_universal.dmg'
+		],
+		['Mozilla/5.0 (X11; Linux x86_64)', 'Download for Linux (.deb)', 'PixelDoll_1.2.0_amd64.deb'],
+		['Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile', '', '']
+	]) {
+		await page.evaluate((value) => sessionStorage.setItem('test.userAgent', value), agent);
+		await reloadStudio(page);
+		await openAiApps();
+		if (name) {
+			await expect(download(name)).toHaveAttribute('href', base + file);
+			await expect(open).toBeVisible();
+		} else {
+			await expect(
+				settings.getByText('PixelDoll Desktop runs on Windows, Mac and Linux computers.')
+			).toBeVisible();
+			await expect(settings.getByRole('link', { name: /^Download for/ })).toHaveCount(0);
+			await expect(open).toHaveCount(0);
+		}
+		await closeSettings();
+	}
+
+	// A feed without this system's installer fails like any other load, and Open stays for installed copies.
+	await page.evaluate(() => sessionStorage.removeItem('test.userAgent'));
+	feed = 'missing';
+	await reloadStudio(page);
+	await openAiApps();
+	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+	await expect(open).toBeVisible();
+	await expect(settings.getByRole('link', { name: 'Install help', exact: true })).toBeVisible();
+});
+
 test('Settings resets restore only their scope, keep work and the PixelLab key, and disable at defaults', async ({
 	page
 }, info) => {
@@ -1684,9 +1813,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		if (name === 'PixelLab')
 			await expect(settings.getByText(longPlan, { exact: true })).toBeVisible();
 		if (name === 'AI apps') {
-			await expect(settings.getByRole('button', { name: 'Install PixelDoll Desktop' })).toHaveCount(
-				0
-			);
+			await expect(settings.getByRole('link', { name: /^Download for/ })).toHaveCount(0);
 			await expect(
 				settings.getByText('Use PixelDoll to list my characters', { exact: false })
 			).toHaveCount(0);
@@ -6515,7 +6642,7 @@ test('a draft can be worn while it loads: landed views show, pending ones say lo
 	expect(await studio((s) => ({ items: { ...s.doc.items }, drafts: { ...s.doc.drafts } }))).toEqual(
 		{ items: before, drafts: { head: 'loading_helm' } }
 	);
-	const notes = page.locator('.world-loading-items');
+	const notes = page.locator('.stage-toast', { hasText: 'Loading helm loading' });
 	const coverage = page.getByRole('button', { name: '1 equipped item needs frames', exact: true });
 	await expect(page.locator('.world-stage')).toHaveAttribute('data-facing', 'south');
 	await expect(page.locator('.world-stage')).toHaveAttribute('data-lineup', /north/);
@@ -6528,21 +6655,17 @@ test('a draft can be worn while it loads: landed views show, pending ones say lo
 		await studio((s, d) => {
 			s.ui.dir = d;
 		}, dir);
-		await expect(notes).toHaveText('Loading helm loading: East, North');
-		await expect(page.locator('.world-coverage', { hasText: 'hidden' })).toHaveCount(0);
+		await expect(page.locator('.stage-toast', { hasText: 'hidden' })).toHaveCount(0);
 		await expect(coverage).toHaveCount(0);
 	}
 	await expect(page.locator('.gen')).toHaveCount(0);
 	await tile.click();
 	await expect(tile).toHaveAttribute('aria-pressed', 'false');
-	await expect(notes).toHaveCount(0);
 	await tile.click();
-	await expect(notes).toHaveText('Loading helm loading: East, North');
 	// finished with gaps: those views are missing (hidden and said so), no longer loading; Discard takes the draft off
 	await studio((s) => {
 		s.gens.find((g) => g.draft.spec.id === 'loading_helm').phase = 'review';
 	});
-	await expect(notes).toHaveCount(0);
 	await expect(coverage).toBeInViewport();
 	await coverage.click();
 	await expect(page.locator('#preview-coverage')).toContainText('Loading helm');
@@ -8214,7 +8337,11 @@ test('an accepted item failure shows the reported charge and saved job without a
 					id: 'offline-dress-failure',
 					status: 'failed',
 					usage: { type: 'usd', usd: 0 },
-					last_response: { code: 3006, error: 'Generation failed' }
+					// Code 5000 also marks load failures: only PixelLab's policy wording is a refusal (issue 25).
+					last_response: {
+						code: 5000,
+						error: 'Generation failed due to heavy load. Please try again in a moment.'
+					}
 				}
 			});
 		return route.abort();
@@ -8248,6 +8375,11 @@ test('an accepted item failure shows the reported charge and saved job without a
 			})
 		)
 		.toBe('failed');
+	// The failure toast names its way on: an explicit button opens the item review.
+	const failureToast = page.locator('.bu-toast-region');
+	await expect(failureToast).toContainText('Trouser fixture could not finish.');
+	await failureToast.getByRole('button', { name: 'Review item', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Item review', exact: true })).toBeVisible();
 	await reloadStudio(page);
 	await page.evaluate(async (id) => {
 		const path = '/src/studio/state.svelte.ts',
@@ -8256,8 +8388,41 @@ test('an accepted item failure shows the reported charge and saved job without a
 	}, id);
 	const review = page.locator('.gen');
 	await expect(review).toContainText('PixelLab accepted the request but could not finish it.');
+	await expect(review).not.toContainText('safety filter');
 	await expect(review).toContainText('PixelLab reported no charge for this attempt.');
 	await expect(review).toContainText('Generate again starts a new paid attempt.');
+	// Its report leaves the request out until the person ticks what to share; the preview and the link then carry it.
+	await review.getByRole('button', { name: /^Report this problem/ }).click();
+	const report = page.getByRole('dialog', { name: 'Report this problem', exact: true });
+	const preview = report.locator('pre');
+	await expect(preview).not.toContainText('tactical pants');
+	await expect(preview).not.toContainText('heavy load');
+	const shared = report.getByRole('group', { name: 'Add private details', exact: true });
+	await expect(shared.getByRole('checkbox')).toHaveCount(4);
+	for (const box of await shared.getByRole('checkbox').all()) await expect(box).not.toBeChecked();
+	await shared.getByRole('checkbox', { name: 'Prompt sent to PixelLab', exact: true }).check();
+	await shared.getByRole('checkbox', { name: 'Full error text', exact: true }).check();
+	await expect(preview).toContainText('Added by the reporter:');
+	await expect(preview).toContainText('tactical pants');
+	await expect(preview).toContainText('Generation failed due to heavy load.');
+	await expect(preview).not.toContainText('synthetic-dress-failure-key');
+	const link = await report.getByRole('link', { name: 'Open on GitHub' }).getAttribute('href');
+	expect(new URL(link!).searchParams.get('details')).toBe(
+		(await preview.textContent())!.split('Technical details\n')[1]
+	);
+	// Images cannot travel in the link: ticking them shows what to attach and saves them as files.
+	const images = shared.getByRole('checkbox', { name: /images? sent to PixelLab$/ });
+	await images.check();
+	await expect(
+		report.getByRole('list', { name: 'Images to attach' }).getByRole('img')
+	).not.toHaveCount(0);
+	const download = page.waitForEvent('download');
+	await report.getByRole('button', { name: /^Save \d+ images?$/ }).click();
+	expect((await download).suggestedFilename()).toMatch(
+		/^pixeldoll-report-images?(-1)?\.(png|zip)$/
+	);
+	await report.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(report).toHaveCount(0);
 	await page
 		.getByRole('dialog', { name: 'Item review', exact: true })
 		.locator('.sheet-head')
@@ -8267,7 +8432,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 	await savedCall.locator(':scope > summary').click();
 	await expect(
 		savedCall.getByText(
-			'Job offline-dress-failure failed: Generation failed (PixelLab code 3006)',
+			'Job offline-dress-failure failed: Generation failed due to heavy load. Please try again in a moment. (PixelLab code 5000)',
 			{
 				exact: true
 			}
@@ -10174,6 +10339,190 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	expect(errors).toEqual([]);
 });
 
+test('a Move menu makes a reviewed copy while keeping the original motion', async ({
+	page,
+	context
+}, info) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixellabApiKey', 'synthetic-move-copy-key');
+	});
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	await targetedRepairFixture(page, true);
+	const posts = await skeletonMoveApi(page, context, {});
+	const frames = () =>
+		page.evaluate(async () => {
+			const path = '/src/studio/state.svelte.ts';
+			const { store } = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+			const { items, rig } = store.project!.manifest;
+			return items.find(({ id }) => id === rig.baseItem)!.layers[0].cells;
+		});
+	const original = (await frames())!.walk;
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Make copy with new motion…', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Make copy with new motion', exact: true });
+	const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+	const description = dialog.getByRole('textbox', { name: 'Describe the motion', exact: true });
+	await expect(name).toHaveValue('Walk copy');
+	await expect(description).toHaveValue(/walk/i);
+	await expect(dialog.getByRole('group', { name: 'Directions to redraw' })).toHaveCount(0);
+	await dialog.getByRole('button', { name: /^Advanced/ }).click();
+	await modelPicker(dialog).selectOption('skeleton-v3');
+	await name.fill('Walk');
+	await expect(dialog.getByRole('button', { name: /^Generate / })).toBeDisabled();
+	await name.fill('Brisk walk copy');
+	const generate = dialog.getByRole('button', { name: /^Generate Brisk walk copy/ });
+	await expect(generate).toContainText('gens');
+	expect(posts).toEqual([]);
+	await generate.click();
+	await page.getByRole('button', { name: /Brisk walk copy.*Review/ }).click({ timeout: 45_000 });
+	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
+	await expect(review.getByRole('button', { name: 'Replace move', exact: true })).toHaveCount(0);
+	await review.getByRole('button', { name: 'Save move', exact: true }).click();
+	await expect.poll(async () => !!(await frames())?.['brisk-walk-copy']).toBe(true);
+	expect((await frames())!.walk).toEqual(original);
+});
+
+test('a State menu makes a reviewed copy while keeping the original pose', async ({
+	page,
+	context
+}, info) => {
+	const requests: EditImagesV2[] = [];
+	await context.route('https://api.pixellab.ai/**', async (route) => {
+		const path = new URL(route.request().url()).pathname;
+		if (path.endsWith('/balance'))
+			return route.fulfill({
+				json: {
+					subscription: {
+						type: 'generations',
+						status: 'active',
+						tier: 1,
+						generations: 100,
+						total: 100
+					}
+				}
+			});
+		if (path.endsWith('/edit-images-v2') && route.request().method() === 'POST') {
+			const index = requests.push(route.request().postDataJSON());
+			return route.fulfill({ status: 202, json: { background_job_id: `pose-variant-${index}` } });
+		}
+		const job = path.match(/\/background-jobs\/pose-variant-(\d+)$/);
+		if (job)
+			return route.fulfill({
+				json: {
+					id: `pose-variant-${job[1]}`,
+					status: 'completed',
+					created_at: '',
+					last_response: {
+						images: requests[Number(job[1]) - 1].edit_images.map(({ image }) => image)
+					},
+					usage: { type: 'generations', generations: 10 }
+				}
+			});
+		return route.fulfill({ status: 404, json: {} });
+	});
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	const original = await page.evaluate(async () => {
+		const studioPath = '/src/studio/state.svelte.ts';
+		const actionsPath = '/src/studio/moveActions.svelte.ts';
+		const sourcePath = '/src/studio/stateGenerationSource.ts';
+		const studio = (await import(studioPath)) as typeof import('../../src/studio/state.svelte.ts');
+		const actions = (await import(
+			actionsPath
+		)) as typeof import('../../src/studio/moveActions.svelte.ts');
+		const { stateGenerationSource } = (await import(
+			sourcePath
+		)) as typeof import('../../src/studio/stateGenerationSource.ts');
+		const projectId = await studio.copyDemo();
+		await studio.openProject(projectId);
+		const source = actions.stateCaptureSource(studio.store.project!.manifest, 'walk')!;
+		const id = actions.stateId('Saved pose');
+		await actions.captureState(projectId, 'walk', 4, id, source.version);
+		await studio.saveIdentity(projectId, { moveId: id }, 'Practice pose');
+		const project = studio.store.project!;
+		const pose = stateGenerationSource(project, { clip: id, frame: 0 })!;
+		const standing = stateGenerationSource(project, { clip: 'default', frame: 0 })!;
+		return {
+			id,
+			version: pose.version,
+			hashes: pose.views.map(({ hash }) => hash),
+			standingHashes: standing.views.map(({ hash }) => hash),
+			directions: pose.views.map(({ direction }) => direction)
+		};
+	});
+	await equipmentMode(page, 'States');
+	await page.getByRole('button', { name: 'More actions for Practice pose', exact: true }).click();
+	await expect(
+		page.getByRole('menuitem', { name: 'Make copy with new pose…', exact: true })
+	).toBeVisible();
+	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	await page.getByRole('button', { name: 'Move or state actions', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Make copy with new pose…', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Make copy with new pose', exact: true });
+	await expect(dialog.getByText('Practice pose', { exact: true })).toBeVisible();
+	await expect(dialog.getByRole('textbox', { name: 'State name', exact: true })).toHaveValue(
+		'Practice pose copy'
+	);
+	await dialog.getByRole('button', { name: 'Connect PixelLab', exact: true }).click();
+	await page.evaluate(async (id) => {
+		const studioPath = '/src/studio/state.svelte.ts';
+		const studio = (await import(studioPath)) as typeof import('../../src/studio/state.svelte.ts');
+		await studio.saveIdentity(studio.doc.id, { moveId: id }, 'Updated pose');
+	}, original.id);
+	await page.getByLabel('Paste your Secret API key').fill('test-only-pose-variant-key');
+	await page.getByRole('button', { name: 'Connect', exact: true }).click();
+	const generate = dialog.getByRole('button', { name: 'Generate state', exact: true });
+	await expect(dialog.getByText('Updated pose', { exact: true })).toBeVisible();
+	await expect(
+		dialog.getByRole('button', { name: 'Back to Updated pose', exact: true })
+	).toBeVisible();
+	await expect(generate).toBeDisabled();
+	await dialog.getByRole('button', { name: 'Reload source', exact: true }).click();
+	await expect(generate).toBeEnabled();
+	await expect(dialog).toContainText(/gens/);
+	expect(requests).toHaveLength(0);
+	await generate.click();
+	const pending = page.getByRole('button', { name: 'Practice pose copy Ready to review' });
+	await expect(pending).toBeVisible();
+	await pending.click();
+	const review = page.getByRole('dialog', { name: 'Practice pose copy', exact: true });
+	await review.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(
+		page.getByRole('button', { name: 'More actions for Practice pose copy', exact: true })
+	).toBeVisible();
+	expect(requests[0].description).toMatch(/^Redraw this pose/);
+	expect(original.hashes).not.toEqual(original.standingHashes);
+	expect(original.directions).toEqual(['south', 'east', 'north']);
+	const submittedHashes = await Promise.all(
+		requests.flatMap(({ edit_images }) =>
+			edit_images.map(async ({ image }) =>
+				cellHash(await decodePngBytes(base64ToBytes(image.base64)))
+			)
+		)
+	);
+	expect(submittedHashes).toEqual(original.hashes);
+	expect(
+		await page.evaluate(async (id) => {
+			const studioPath = '/src/studio/state.svelte.ts';
+			const sourcePath = '/src/studio/stateGenerationSource.ts';
+			const studio = (await import(
+				studioPath
+			)) as typeof import('../../src/studio/state.svelte.ts');
+			const { stateGenerationSource } = (await import(
+				sourcePath
+			)) as typeof import('../../src/studio/stateGenerationSource.ts');
+			return stateGenerationSource(studio.store.project!, { clip: id, frame: 0 })!.version;
+		}, original.id)
+	).toBe(original.version);
+});
+
 test('targeted move replacement names mirrored effects without offering a separate redraw', async ({
 	page
 }, info) => {
@@ -11729,7 +12078,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await expect(playback).toHaveCount(0);
 		await expect(tryOnHidden).toHaveCount(0);
 		await expect(
-			page.locator('.live-toast', { hasText: `Trying on ${batchName} 3` })
+			page.locator('.stage-toast', { hasText: `Trying on ${batchName} 3` })
 		).toBeVisible();
 		await expect(second).toHaveAttribute('aria-pressed', 'true');
 		await expect.poll(() => showsColor(blue)).toBe(true);
@@ -13715,7 +14064,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	// Live play names the hidden item in a toast, without buttons.
 	await expect(
-		page.locator('.live-toast', { hasText: /1 item hidden: missing Standing/ })
+		page.locator('.stage-toast', { hasText: /1 item hidden: missing Standing/ })
 	).toBeVisible();
 	// Walking plays Custom walk: a new message, so it shows too.
 	await page.evaluate(async () => {
@@ -13725,7 +14074,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 			e = await import(experiencePath);
 		e.experience.liveRoles[s.doc.id] = { ...e.experience.liveRoles[s.doc.id], walk: 'custom_walk' };
 	});
-	const hiddenToast = page.locator('.live-toast', {
+	const hiddenToast = page.locator('.stage-toast', {
 		hasText: /items hidden: missing Custom walk/
 	});
 	await page.locator('.world-stage').focus();
@@ -13735,7 +14084,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	} finally {
 		await page.keyboard.up('d');
 	}
-	await expect(page.locator('.live-toast').getByRole('button')).toHaveCount(0);
+	await expect(page.locator('.stage-toast').getByRole('button')).toHaveCount(0);
 	expect(posts).toEqual([]);
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(coverage).toBeVisible();
@@ -14963,8 +15312,12 @@ for (const kind of ['outfit', 'move'] as const) {
 		await trigger.click();
 		await expect(menu).toBeVisible();
 		await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-		// Moves group their opening rows apart from the rest; every menu sets Move to Trash apart.
-		await expect(menu.locator('hr')).toHaveCount(kind === 'outfit' ? 1 : 2);
+		// Moves group opening, copying, organizing and trash actions. Outfits only separate trash.
+		await expect(menu.locator('hr')).toHaveCount(kind === 'outfit' ? 1 : 3);
+		if (kind === 'move')
+			await expect(
+				menu.getByRole('menuitem', { name: 'Make copy with new motion…', exact: true })
+			).toBeVisible();
 		// The first action takes focus: View and edit for a move (as for characters and items), Rename for an outfit.
 		await expect(
 			menu.getByRole('menuitem', {
@@ -15655,6 +16008,52 @@ test('item details wears and takes off from its primary action', async ({ page }
 	await details.getByRole('button', { name: 'Take off', exact: true }).click();
 	await expect.poll(() => wornItem(page, 'head')).toBe(null);
 	await expect(details.getByRole('button', { name: 'Wear', exact: true })).toBeVisible();
+});
+
+test('the image editor speaks the language of PixelDoll and follows a change of it', async ({
+	page
+}, info) => {
+	await editableCopy(page, devBaseURL(info));
+	await pickItem(page, 'Red cape');
+	const cape = await selectedItemDetails(page);
+	await cape
+		.getByRole('button', { name: 'More options for Red cape facing South', exact: true })
+		.click();
+	await cape.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: /^Image editor/ })).toBeVisible();
+	// By tag: the name of the dialog around it changes with the language.
+	const editor = page.locator('pixiful-editor');
+	const words = editor.locator('.app');
+	await expect(words).toHaveAttribute('lang', 'en');
+	await expect(editor.getByRole('button', { name: 'Close Pixiful', exact: true })).toBeVisible();
+	const layers = () =>
+		editor.evaluate(async (node) =>
+			(await (node as import('pixiful').PixelEditorElement).getController())
+				.getState()
+				.layers.map(({ name }) => name)
+		);
+	const before = await layers();
+	const select = (id: string) =>
+		page.evaluate(async (locale) => {
+			const path = '/src/lib/i18n.ts';
+			return (await import(path)).selectLanguage(locale);
+		}, id);
+	// A change of language while the editor is open: both follow, and the editor stays open on the drawing.
+	expect(await select('ja')).toBe(true);
+	await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+	await expect(words).toHaveAttribute('lang', 'ja');
+	await expect(editor.getByRole('button', { name: 'Pixifulを閉じる', exact: true })).toBeVisible();
+	// PixelDoll names its layers in its own language; the drawing has the layers it had.
+	expect(await layers()).toHaveLength(before.length);
+	expect(await select('pt-BR')).toBe(true);
+	await expect(words).toHaveAttribute('lang', 'pt-BR');
+	// The editor keeps nothing of its own: the choice lives in PixelDoll's storage alone.
+	expect(
+		await page.evaluate(() => Object.keys(localStorage).filter((key) => /pixiful/i.test(key)))
+	).toEqual([]);
+	// An editor opened later starts in the language of the moment.
+	await editor.getByRole('button', { name: 'Fechar o Pixiful', exact: true }).click();
+	await expect(editor).toHaveCount(0);
 });
 
 test('item details names what hides an item and shows it again', async ({ page }, info) => {

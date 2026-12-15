@@ -31,13 +31,9 @@ export const returnedFromSignIn = signInCallback();
  *  link launched the app) or when the shell announces it. */
 async function followDesktopSignIn() {
 	// Loaded only on Desktop, so the startup bundle and this module's other readers stay free of the shell bridge.
-	const { DESKTOP_SIGN_IN_EVENT, desktopSignInSupported, invoke, listenDesktop } =
-		await import('../../desktop/native.ts');
+	const { DESKTOP_SIGN_IN_EVENT, invoke, listenDesktop } = await import('../../desktop/native.ts');
 	const take = () =>
-		desktopSignInSupported()
-			.then((supported) =>
-				supported ? invoke<string | null>('desktop_take_oauth_callback') : null
-			)
+		invoke<string | null>('desktop_take_oauth_callback')
 			.then(async (query) => {
 				if (query) await (await import('./client.ts')).finishDesktopSignIn(query);
 			})

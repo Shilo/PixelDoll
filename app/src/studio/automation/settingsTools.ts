@@ -3,7 +3,7 @@
 // folders, Cloud Sync or Developer mode, so an agent cannot widen its own authority. They live outside Studio history:
 // set them back or reset them with set_preferences reset.
 import { get as readStore } from 'svelte/store';
-import { getLocales } from 'svelte-whisper';
+import { getLocales } from 'whisper-i18n/svelte';
 import { languagePreference, selectLanguage } from '../../lib/i18n.ts';
 import { repository } from '../../lib/repository.ts';
 import { ISSUE_TEMPLATE } from '../../lib/report/report.ts';
@@ -55,9 +55,10 @@ import {
 } from '../promptSuggestions.svelte.ts';
 import { panelSettings, setPanelSettings } from '../experience/panelSettings.svelte.ts';
 import { showTipsAgain, tipsEnabled } from '../tips/tips.svelte.ts';
-import { applyRiderPose } from '../mountPreview.ts';
+import { applyRiderPose, setStowed } from '../mountPreview.ts';
 import { openSettings, openSettingsAccount } from '../settingsNavigation.svelte.ts';
-import { jobProblem, problemReport } from '../report.svelte.ts';
+import { jobProblem, linkDetailIds, problemReport } from '../report.svelte.ts';
+import type { PrivateDetailId } from '../../lib/report/private.ts';
 import { recentProblems } from '../shownProblems.ts';
 import { reportText, reportUrl } from '../../lib/report/report.ts';
 import { doc, isDemo, refreshShared, setTheme, showFrame, store, ui } from '../state.svelte.ts';
@@ -617,6 +618,9 @@ export const settingsTools: Record<string, ToolHandler> = {
 			if (args.playing !== undefined) ui.playing = args.playing as boolean;
 		}
 		if (args.allDirections !== undefined) ui.all = args.allDirections as boolean;
+		// Studio's Stow toggle (R): held items show put away on selection, in Preview and in Play. It is a saved
+		// preference, kept across characters and reloads.
+		const stowSaved = args.stowed === undefined || setStowed(args.stowed as boolean);
 		if (args.zoom !== undefined) {
 			// A multiple of the view's fit, kept within the bounds the zoom controls step through.
 			const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
@@ -637,6 +641,11 @@ export const settingsTools: Record<string, ToolHandler> = {
 				characterId: id,
 				mode,
 				direction: ui.dir,
+				stowed: experience.stowed,
+				...(!stowSaved && {
+					stowNotSaved:
+						'Stow changed, but this browser could not save it: it lasts until Studio reloads.'
+				}),
 				...(mode === 'preview' && {
 					clipId: ui.anim,
 					playing: ui.playing,
@@ -651,9 +660,12 @@ export const settingsTools: Record<string, ToolHandler> = {
 	},
 	async get_problem_report(args, signal): Promise<ToolResult> {
 		await ready(signal);
-		const note =
-			'Safe to share: it holds no key, prompts or artwork. Only the user files the issue.';
-		if (args.activityId === undefined && args.problemId === undefined)
+		if (args.activityId === undefined && args.problemId === undefined) {
+			if (Array.isArray(args.include) && args.include.length)
+				throw new AgentError(
+					'include needs problemId or activityId: the details belong to one report.',
+					'invalid'
+				);
 			return {
 				data: {
 					// Studio's general Report a problem: a blank issue form the user fills in.
@@ -666,7 +678,10 @@ export const settingsTools: Record<string, ToolHandler> = {
 					note: 'recent lists the problems Studio showed a Report button for in this tab, newest first. Pass problemId for its report.'
 				}
 			};
-		let report;
+		}
+		// Private details only when the user asked for them: they become public once the user files the issue.
+		const include = (Array.isArray(args.include) ? args.include : []) as PrivateDetailId[];
+		let problem;
 		if (args.problemId !== undefined) {
 			const shown = recentProblems().find(({ id }) => id === args.problemId);
 			if (!shown)
@@ -674,7 +689,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 					`No recent problem "${String(args.problemId)}". get_problem_report without arguments lists them.`,
 					'not_found'
 				);
-			report = problemReport(shown.problem);
+			problem = shown.problem;
 		} else {
 			const id = String(args.activityId);
 			const record = queue
@@ -689,9 +704,28 @@ export const settingsTools: Record<string, ToolHandler> = {
 					`No failed PixelLab request for "${id}". get_activity lists failed work.`,
 					'not_found'
 				);
-			report = problemReport(jobProblem(record));
+			problem = jobProblem(record);
 		}
-		return { data: { text: reportText(report), issueUrl: reportUrl(report), note } };
+		const canInclude = linkDetailIds(problem);
+		const missing = include.filter((id) => !canInclude.includes(id));
+		if (missing.length)
+			throw new AgentError(
+				`This report has no ${missing.join(', ')} to add. canInclude: ${canInclude.join(', ') || 'none'}.`,
+				'invalid'
+			);
+		const report = problemReport(problem, include);
+		return {
+			data: {
+				text: reportText(report),
+				issueUrl: reportUrl(report),
+				canInclude,
+				note: `${
+					include.length
+						? 'It includes the private details asked for, with any PixelLab key removed; they become public when the user files it.'
+						: 'Safe to share: it holds no key, prompts or artwork.'
+				}${canInclude.length && !include.length ? ' Only if the user asks, include adds canInclude details to help debug it.' : ''} Only the user files the issue.`
+			}
+		};
 	}
 };
 

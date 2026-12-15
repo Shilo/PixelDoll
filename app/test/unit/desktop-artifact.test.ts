@@ -21,6 +21,7 @@ const {
 	downloadMove,
 	downloadOutfit,
 	exportSource,
+	hasDesktopFeature,
 	isDesktop,
 	listed,
 	missingCoverage,
@@ -36,6 +37,7 @@ const {
 	downloadMove: vi.fn(),
 	downloadOutfit: vi.fn(),
 	exportSource: vi.fn(),
+	hasDesktopFeature: vi.fn(),
 	isDesktop: vi.fn(),
 	listed: vi.fn(),
 	missingCoverage: vi.fn(),
@@ -44,8 +46,13 @@ const {
 	view: { project: null as Project | null, items: {} }
 }));
 vi.mock('svelte', () => ({ mount, unmount }));
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key }));
-vi.mock('../../src/desktop/native.ts', () => ({ invoke, isDesktop }));
+vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key }));
+vi.mock('../../src/desktop/native.ts', () => ({ hasDesktopFeature, invoke, isDesktop }));
+vi.mock('../../src/lib/renderer.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/renderer.ts')>()),
+	hasDesktopFeature,
+	isDesktop
+}));
 vi.mock('../../src/desktop/ui/ArtifactSaveDialog.svelte', () => ({ default: {} }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadCharacterZip: download,
@@ -98,6 +105,7 @@ beforeEach(() => {
 	vi.stubGlobal('window', { isSecureContext: true, showSaveFilePicker: picker });
 	vi.stubGlobal('document', { body: {} });
 	isDesktop.mockReturnValue(true);
+	hasDesktopFeature.mockReturnValue(false);
 	invoke.mockResolvedValue(undefined);
 	mount.mockImplementation((_component, { props }) => {
 		prompt = props;
@@ -126,7 +134,6 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 		sha256: 'a'.repeat(64)
 	};
 	invoke
-		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder'] })
 		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 		.mockResolvedValueOnce(receipt);
 	const { signal } = new AbortController();
@@ -153,7 +160,6 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 	});
 	// A ZIP with notes names the item moves it has no frames for.
 	invoke
-		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder'] })
 		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 		.mockResolvedValueOnce(receipt);
 	missingCoverage.mockResolvedValueOnce({ missingCoverage: missing });
@@ -168,21 +174,12 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 });
 
 test('only a current Backup folder grant can approve a private ZIP write', async () => {
-	invoke.mockImplementation(async (command) => {
-		if (command === 'desktop_build')
-			return { rendererFeatures: ['agent-export-folder', 'agent-import-folder'] };
-		if (command === 'desktop_export_folder_status') return { id: 'ordinary', ready: true };
-		return null;
-	});
-	await expect(approvedBackupFolder()).rejects.toMatchObject({ code: 'unsupported' });
-	expect(invoke.mock.calls).toEqual([['desktop_build']]);
-
-	invoke.mockClear();
-	invoke.mockResolvedValueOnce({
-		rendererFeatures: ['agent-export-folder', 'agent-import-folder', 'agent-backup-folder']
-	});
+	// A ready export grant does not approve a backup write.
+	invoke.mockImplementation(async (command) =>
+		command === 'desktop_export_folder_status' ? { id: 'ordinary', ready: true } : null
+	);
 	await expect(approvedBackupFolder()).rejects.toMatchObject({ code: 'needs_user' });
-	expect(invoke.mock.calls).toEqual([['desktop_build'], ['desktop_backup_folder_status']]);
+	expect(invoke.mock.calls).toEqual([['desktop_backup_folder_status']]);
 });
 
 test('folder export recovers the original ZIP result without rebuilding the character', async () => {
@@ -196,7 +193,6 @@ test('folder export recovers the original ZIP result without rebuilding the char
 	};
 	const id = 'abc12345-67ab-4def-8012-123456789abc';
 	invoke
-		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-replay'] })
 		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 		.mockResolvedValueOnce(receipt);
 	const result = await exportCharacterToDestination(
@@ -230,7 +226,6 @@ test.each([
 	'folder export reports a terminal recovery failure for %s',
 	async (nativeError, code, message) => {
 		invoke
-			.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-replay'] })
 			.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 			.mockRejectedValueOnce(nativeError);
 		await expect(
@@ -253,7 +248,6 @@ test.each([
 	['export_publish_failed', 'failed', /was not saved.*same arguments and requestId/]
 ])('folder export reports the write outcome for %s', async (nativeError, code, message) => {
 	invoke
-		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-replay'] })
 		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 		.mockResolvedValueOnce(null)
 		.mockRejectedValueOnce(nativeError);
@@ -448,6 +442,61 @@ test('unsupported environments fail before building an export', async () => {
 	expect(download).not.toHaveBeenCalled();
 });
 
+test('a shell advertising native Save As saves through its dialog only where the webview has no picker', async () => {
+	hasDesktopFeature.mockImplementation((feature) => feature === 'native-save-as');
+	// Windows: the webview picker stays the route even when the shell could save natively.
+	const windows = exportZip();
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	chooseFile();
+	expect((await windows).data).toMatchObject({ filename: 'user-selected' });
+	expect(invoke).not.toHaveBeenCalledWith(
+		'desktop_save_artifact',
+		expect.anything(),
+		expect.anything()
+	);
+
+	// macOS and Linux: no picker, so the confirmed click hands the bytes to the shell's dialog.
+	vi.stubGlobal('window', { isSecureContext: true });
+	prompt = undefined;
+	invoke.mockImplementation(async (command) =>
+		command === 'desktop_save_artifact' ? { name: 'Hero.zip', sizeBytes: 4 } : undefined
+	);
+	const native = exportZip();
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	expect(invoke).not.toHaveBeenCalledWith(
+		'desktop_save_artifact',
+		expect.anything(),
+		expect.anything()
+	);
+	chooseFile();
+	expect((await native).data).toMatchObject({
+		result: 'saved',
+		filename: 'Hero.zip',
+		sizeBytes: 4,
+		delivery: 'verified'
+	});
+	expect(invoke).toHaveBeenCalledWith('desktop_save_artifact', archive.bytes, {
+		headers: { 'x-pixeldoll-filename': 'export.zip' }
+	});
+	expect(picker).toHaveBeenCalledOnce();
+
+	// Closing the shell's dialog is a cancel, and a name without the file type is a failure, not a save.
+	for (const [reply, code] of [
+		[() => Promise.resolve(null), 'canceled'],
+		[() => Promise.reject('save_wrong_type'), 'failed'],
+		[() => Promise.reject('save_busy'), 'busy']
+	] as const) {
+		prompt = undefined;
+		invoke.mockImplementation((command) =>
+			command === 'desktop_save_artifact' ? reply() : Promise.resolve(undefined)
+		);
+		const result = exportZip();
+		await vi.waitFor(() => expect(prompt).toBeDefined());
+		chooseFile();
+		await expect(result).rejects.toMatchObject({ code });
+	}
+});
+
 test('share encodes real PNG and GIF bytes from the studio fixture', async () => {
 	for (const [format, signature] of [
 		['png', [137, 80, 78, 71]],
@@ -496,13 +545,8 @@ test('item and Move ZIPs save to the approved folder and recover by requestId wi
 	const receipt = { filename: 'walk.zip', sizeBytes: 4, sha256: 'b'.repeat(64) };
 	const requestId = 'abc12345-67ab-4def-8012-123456789abc';
 	const request = { characterId: 'saved', clipId: 'walk', delivery: 'folder', requestId };
-	const features = { rendererFeatures: ['agent-export-folder', 'agent-export-replay'] };
 	const grant = { id: 'chosen-grant', name: 'Exports', ready: true };
-	invoke
-		.mockResolvedValueOnce(features)
-		.mockResolvedValueOnce(grant)
-		.mockResolvedValueOnce(null)
-		.mockResolvedValueOnce(receipt);
+	invoke.mockResolvedValueOnce(grant).mockResolvedValueOnce(null).mockResolvedValueOnce(receipt);
 	const signal = new AbortController().signal;
 	expect((await exportMoveToDestination(request, signal)).data).toEqual({
 		result: 'saved',
@@ -527,7 +571,6 @@ test('item and Move ZIPs save to the approved folder and recover by requestId wi
 	// The same id and arguments recover the saved ZIP; the fingerprint names the tool, so an item export cannot match it.
 	downloadMove.mockClear();
 	invoke
-		.mockResolvedValueOnce(features)
 		.mockResolvedValueOnce(grant)
 		.mockResolvedValueOnce({ ...receipt, recovery: false, hasNotes: false, replayed: true });
 	expect((await exportMoveToDestination(request, signal)).data).toMatchObject({
@@ -540,7 +583,7 @@ test('item and Move ZIPs save to the approved folder and recover by requestId wi
 		request: { id: requestId, fingerprint }
 	});
 	expect(downloadMove).not.toHaveBeenCalled();
-	invoke.mockResolvedValueOnce(features).mockResolvedValueOnce(grant).mockResolvedValueOnce(null);
+	invoke.mockResolvedValueOnce(grant).mockResolvedValueOnce(null);
 	await exportItemToDestination(
 		{ characterId: 'saved', itemId: 'walk', delivery: 'folder', requestId },
 		signal
@@ -555,7 +598,6 @@ test('item and Move ZIPs save to the approved folder and recover by requestId wi
 test('share saves a PNG sheet of every Move in every direction to the approved folder', async () => {
 	const receipt = { filename: 'sheet.png', sizeBytes: 8, sha256: 'c'.repeat(64) };
 	invoke
-		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-media'] })
 		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 		.mockResolvedValueOnce(receipt);
 	const result = await saveShareMedia(
@@ -577,27 +619,15 @@ test('share saves a PNG sheet of every Move in every direction to the approved f
 		/share\.allMoves.*stage\.allDirections.*\.png$/
 	);
 	expect(mount).not.toHaveBeenCalled();
-
-	// A desktop that cannot save images to the folder refuses before anything is drawn.
-	invoke.mockReset();
-	invoke.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder'] });
-	await expect(
-		saveShareMedia({ format: 'png', delivery: 'folder' }, new AbortController().signal)
-	).rejects.toMatchObject({ code: 'unsupported', message: expect.stringMatching(/picker/) });
 });
 
 test('original generations save to the approved folder, and say so when none are kept', async () => {
-	const features = { rendererFeatures: ['agent-export-folder', 'agent-export-replay'] };
 	const grant = { id: 'chosen-grant', name: 'Exports', ready: true };
 	const receipt = { filename: 'originals.zip', sizeBytes: 4, sha256: 'c'.repeat(64) };
 	const request = { delivery: 'folder', requestId: 'abc12345-67ab-4def-8012-123456789abc' };
 	const signal = new AbortController().signal;
 	originals.mockResolvedValueOnce({ bytes: archive.bytes, filename: 'originals.zip', without: 2 });
-	invoke
-		.mockResolvedValueOnce(features)
-		.mockResolvedValueOnce(grant)
-		.mockResolvedValueOnce(null)
-		.mockResolvedValueOnce(receipt);
+	invoke.mockResolvedValueOnce(grant).mockResolvedValueOnce(null).mockResolvedValueOnce(receipt);
 	expect((await exportOriginalGenerations(request, signal)).data).toMatchObject({
 		result: 'saved',
 		folder: 'Exports',
@@ -606,7 +636,7 @@ test('original generations save to the approved folder, and say so when none are
 		delivery: 'verified'
 	});
 	originals.mockResolvedValueOnce(null);
-	invoke.mockResolvedValueOnce(features).mockResolvedValueOnce(grant).mockResolvedValueOnce(null);
+	invoke.mockResolvedValueOnce(grant).mockResolvedValueOnce(null);
 	await expect(
 		exportOriginalGenerations(
 			{ ...request, requestId: 'abc12345-67ab-4def-8012-123456789abd' },

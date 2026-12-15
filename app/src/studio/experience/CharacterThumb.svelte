@@ -11,7 +11,7 @@
 		croppedThumbnail,
 		characterStill
 	} from './thumbnails.svelte.ts';
-	import { castStill, mountKey, mountedStill } from './castMount.ts';
+	import { castKey, castStill, castVariant } from './castMount.ts';
 	let {
 		id,
 		name,
@@ -23,7 +23,7 @@
 		name: string;
 		size?: number;
 		trim?: boolean;
-		/** The selection cast: rides the test mount while it shows. */
+		/** The selection cast: rides the test mount while it shows and puts held items away while Stow is on. */
 		mounted?: boolean;
 	} = $props();
 	const selected = $derived(id === doc.id);
@@ -31,8 +31,8 @@
 	// Before any character is open, the Studio is opening the last one: its thumbnail waits for that live project instead of
 	// decoding the same character again alongside it.
 	const starting = $derived(!doc.id && doc.loading);
-	// The cast's mount settings for this character; a read draws the mounted variant too while the mount shows.
-	const mount = $derived(mountKey(id));
+	// The cast's mount and Stow settings for this character; a read draws the cast variant too while either is on.
+	const castAs = $derived(castKey(id));
 	// The selected character follows live edits, and its last look is what it keeps once another one is selected.
 	const live = $derived.by(() => {
 		if (!selected) return null;
@@ -41,8 +41,8 @@
 		const bodyFitting = activeStoredProject(id)?.bodyFitting;
 		return {
 			...characterStill(project, doc.items, doc.rev, bodyFitting),
-			mount: mount
-				? { key: mount, still: mountedStill(id, project, doc.items, doc.rev, bodyFitting) }
+			cast: castAs
+				? { key: castAs, ...castVariant(id, project, doc.items, doc.rev, bodyFitting) }
 				: undefined
 		};
 	});
@@ -55,14 +55,14 @@
 	$effect(() => {
 		const key = id,
 			at = look,
-			// Only the cast waits for a mounted variant; other thumbnails show the plain still.
-			needs = mounted ? mount : '';
+			// Only the cast waits for its variant; other thumbnails show the plain still.
+			needs = mounted ? castAs : '';
 		// Only the starting character reads starting, so the others do not wait for it.
 		if (selected || (key === lastProject() && starting)) return;
 		const current = stills.get(key);
-		if (current?.look === at && (!needs || current.mount?.key === needs)) return;
+		if (current?.look === at && (!needs || current.cast?.key === needs)) return;
 		const last = newest.get(key);
-		// A read draws with the mount settings current when it finishes, so one running for this look suffices.
+		// A read draws with the cast settings current when it finishes, so one running for this look suffices.
 		if (last?.reading && last.look === at) return;
 		const request = { look: at, reading: true };
 		newest.set(key, request);
@@ -73,12 +73,12 @@
 				const project = recolor(r.project, outfit?.variants ?? {}),
 					items = outfit?.items ?? {},
 					// The settings now, not at the request: a change meanwhile must not label older art.
-					drawn = mountKey(key);
+					drawn = castKey(key);
 				stills.set(key, {
 					...characterStill(project, items, 0, r.record?.bodyFitting),
 					look: at,
-					mount: drawn
-						? { key: drawn, still: mountedStill(key, project, items, 0, r.record?.bodyFitting) }
+					cast: drawn
+						? { key: drawn, ...castVariant(key, project, items, 0, r.record?.bodyFitting) }
 						: undefined
 				});
 			})

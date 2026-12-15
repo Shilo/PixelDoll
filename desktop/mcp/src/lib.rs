@@ -8,7 +8,7 @@ use std::{io, path::PathBuf};
 
 pub use broker::{Broker, Call, Profile};
 pub use server::serve_stdio;
-pub use state::{is_enabled, set_enabled, state_directory};
+pub use state::{forget_site, is_enabled, set_enabled, state_directory};
 
 /// Hold a shared lease from companion startup through stdio and transport shutdown.
 /// The NSIS installer uses a matching exclusive open before replacing the native pair.
@@ -26,14 +26,27 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
         .open(lock)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
     ipc::platform::install_lease(exclusive)
 }
 
-/// Version of the desktop webview's dispatcher commands and payloads.
-pub const RENDERER_ABI: u32 = 3;
-pub const RENDERER_ABI_MIN: u32 = 3;
+/// The version of the desktop webview's dispatcher commands and payloads. Frozen: new behavior goes through renderer
+/// features, so a shell never stops working because the site changed. The number stays only as an emergency brake.
+pub const RENDERER_ABI: u32 = 1;
+
+/// What this shell can do beyond renderer ABI 1, as the page reads it from `desktop_build`. A shell adds a name here for
+/// each new native ability, and the site offers what depends on it only to shells that list it. A tool whose policy
+/// `requires` a feature missing here is refused, so a restriction a newer site adds fails closed on this shell.
+/// - `native-save-as`: `desktop_save_artifact` saves a ZIP, PNG or GIF through the OS save dialog, for webviews
+///   without the File System Access API (macOS and Linux).
+/// - `native-project-folder`: project folders link through the shell's own grants (`desktop_choose_project_folder`
+///   and the `desktop_project_folder_*` commands) where the webview has no folder picker.
+#[cfg(not(test))]
+pub const RENDERER_FEATURES: &[&str] = &["native-save-as", "native-project-folder"];
+/// The unit tests need one feature this shell has.
+#[cfg(test)]
+pub const RENDERER_FEATURES: &[&str] = &["a-feature-of-this-shell"];
 
 #[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -48,7 +61,9 @@ pub enum BridgeError {
         "The installed PixelDoll application could not be launched. Check the desktop installation."
     )]
     Launch,
-    #[error("PixelDoll did not become ready in time. Open the desktop app and try again.")]
+    #[error(
+        "PixelDoll did not become ready in time. Open the desktop app and try again. If PixelDoll asks for an update, install it first."
+    )]
     StartupTimeout,
     #[error(
         "PixelDoll disconnected during the call. Check its outcome with get_activity before retrying."
@@ -72,8 +87,16 @@ pub enum BridgeError {
     UnknownCall,
     #[error("PixelDoll could not access its private connection settings.")]
     State,
+    #[error(
+        "PixelDoll could not finish the call. Check its outcome with get_activity before retrying."
+    )]
+    Failed,
     #[error("PixelDoll could not open its private connection.")]
     Transport,
+    #[error(
+        "PixelDoll was updated while it was running. Quit PixelDoll, open it again, then restart this AI app's PixelDoll connection."
+    )]
+    Replaced,
     #[error("The PixelDoll MCP protocol could not start.")]
     Protocol,
 }
@@ -82,7 +105,7 @@ impl BridgeError {
     /// The agent error code Studio's tool errors use, so an agent reads one `{ error, code }` shape from both.
     pub fn code(&self) -> &'static str {
         match self {
-            Self::Disabled => "needs_user",
+            Self::Disabled | Self::Replaced => "needs_user",
             Self::Incompatible => "unsupported",
             Self::StartupTimeout => "not_ready",
             Self::Reloading | Self::Busy => "busy",
@@ -94,14 +117,11 @@ impl BridgeError {
             | Self::InvalidMessage
             | Self::UnknownCall
             | Self::State
+            | Self::Failed
             | Self::Transport
             | Self::Protocol => "failed",
         }
     }
-}
-
-fn allow_gui_foreground() {
-    ipc::platform::allow_foreground();
 }
 
 pub fn log_error(error: &BridgeError) {
@@ -109,7 +129,36 @@ pub fn log_error(error: &BridgeError) {
 }
 
 fn sibling(name: &str) -> io::Result<PathBuf> {
-    let mut path = std::env::current_exe()?.canonicalize()?;
+    let current = std::env::current_exe()?;
+    if replaced(&current) {
+        return Err(io::Error::other(REPLACED));
+    }
+    let mut path = current.canonicalize()?;
     path.set_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     Ok(path)
+}
+
+/// The message of an io::Error raised because a package manager replaced a running executable.
+const REPLACED: &str = "replaced while running";
+
+/// Linux names an executable that was deleted or replaced on disk after it started "<path> (deleted)". An upgrade of
+/// the Debian package does that to every running PixelDoll process: the old processes keep running, but their paths no
+/// longer match the installed files, so they cannot authenticate each other.
+fn replaced(path: &std::path::Path) -> bool {
+    cfg!(target_os = "linux") && path.to_string_lossy().ends_with(" (deleted)")
+}
+
+fn is_replaced(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.to_string() == REPLACED)
+}
+
+/// The bridge error for a failed launch: a replaced executable is reported as such, so the owner knows to restart.
+fn launch_error(error: io::Error) -> BridgeError {
+    if is_replaced(&error) {
+        BridgeError::Replaced
+    } else {
+        BridgeError::Launch
+    }
 }

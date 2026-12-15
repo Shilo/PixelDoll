@@ -1,6 +1,6 @@
 # PixelDoll brand exploration
 
-Exploratory logo mockups for review, not production assets. The [body-shape study source](p-body-shapes.mjs) is the current round. Earlier generators preserve the [open-right P](p-open-right.mjs), [connected P and negative figure](p-dual-construction.mjs), [P silhouette](p-person-silhouette.mjs), [two-color cutout](p-cutout-shapes.mjs), [six P and human variations](p-person.mjs), and [third-round concepts](round-three.mjs). The [icon reference search](icon-reference-research.md) records sources and risks. No app UI or favicon has been changed.
+The [final B03 Tall assets and usage guide](../../brand.md) supersede these exploratory mockups. The [body-shape study](p-body-shapes.mjs) and earlier generators preserve the [open-right P](p-open-right.mjs), [connected P and negative figure](p-dual-construction.mjs), [P silhouette](p-person-silhouette.mjs), [two-color cutout](p-cutout-shapes.mjs), [six P and human variations](p-person.mjs), and [third-round concepts](round-three.mjs). The [icon reference search](icon-reference-research.md) records sources and risks.
 
 Run a generator from the repository root with `node docs/design/branding/<name>.mjs` to create its SVG review board in this folder. Generated SVG and PNG previews stay local and are ignored by Git; the generator and design notes are the versioned source. Early hand-drawn concept, icon-family, and second-round boards are summarized below but kept local only.
 

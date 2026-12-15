@@ -35,7 +35,7 @@
 		Share2,
 		ChevronDown
 	} from './icons.ts';
-	import { getLocale, t } from 'svelte-whisper';
+	import { getLocale, t } from 'whisper-i18n/svelte';
 
 	let popover: HTMLElement;
 	let open = $state(false);

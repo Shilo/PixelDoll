@@ -1,7 +1,7 @@
 // An agent's inspection, preview, publish and management of the project folder the user linked for the open character.
 // The agent never picks a folder: request_project_folder asks the user in PixelDoll, whose click opens the picker or the
 // browser's permission prompt. Replacing conflicting files and unlinking need the user's approval in PixelDoll.
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import {
 	AgentError,
 	noOpenCharacter,
@@ -535,8 +535,6 @@ export function projectFolderQuestion(
 	return {
 		async form(signal) {
 			if (args.action === 'reconnect' || !isDesktop()) return;
-			const { nativeProjectFolders } = await import('../../desktop/projectFolder.ts');
-			if (!(await nativeProjectFolders())) return;
 			const id = await openCharacter(args, signal);
 			const found = await linkOf(id, signal);
 			if (found === 'unsupported') return;

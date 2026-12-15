@@ -1,6 +1,6 @@
-// pixeldoll_overview: the entry point on every transport. The guide is the same text Desktop sends as MCP server
-// instructions (desktop/mcp/src/server.rs reads instructions.md at build time).
-import instructions from './instructions.md?raw';
+// pixeldoll_overview: the entry point on every transport. It returns the full guide everywhere, because many AI apps ignore
+// or truncate MCP server instructions, which carry only what must hold before the first call (instructions.md).
+import guide from './guide.md?raw';
 import { app } from '../../lib/app.svelte.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
 import { accountTier } from '../../lib/pixellab/plans.ts';
@@ -23,7 +23,7 @@ import {
 	type ToolTransport
 } from './toolCatalog.ts';
 
-export const GUIDE = instructions.trim();
+export const GUIDE = guide.trim();
 const OVERVIEW_CHARACTERS = 10;
 const OVERVIEW_ITEMS = 10;
 
@@ -108,6 +108,9 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		...(has('set_play_role') && {
 			play: 'set_play_role characterId (alone reads the choices): role with clipId, ridingPose, walkWhileAttacking, waist -> render_frames playRole or mounted true to see it; render_play_sequence mode and steps (walk east, jump, attack) to see it play. set_view shows the user a move, direction, frame or a Play view (mode)'
 		}),
+		...(has('pose_equipment') && {
+			stow: `A held item put away on the back (Studio: Stow, R; its art is the Sheathed look). inspect_item stowedLook -> pose_equipment itemId, stowed true ${start} until saved -> render_frames stowed true. Without a look the item hides while stowed. A wrong view: edit_frame_pixels layer stow on the Standing frame (free), or fix redraw (paid). edit_item stowedLook remove takes it off. set_view stowed shows the user. Exports carry it; games call setStowed`
+		}),
 		...(has('edit_frame_pixels') && {
 			pixels:
 				'Free fixes before a paid redraw. read_frame_pixels (item or body, clipId, direction, frame) -> edit_frame_pixels with its revision (pixels in palette colors, or shift) or edit_rig_joints -> render_frames. Larger edits: export_frames -> edit the PNG -> replace_frames dryRun -> again with its revision; restore_frames undoes hand edits. Frame size: adjust_frame; directions and mirrors: edit_character_directions (dryRun first)'
@@ -143,6 +146,7 @@ const RECIPE_INDEX: Record<keyof ReturnType<typeof recipes>, string> = {
 	github: 'Connect a team library and publish to GitHub.',
 	folder: 'Connect and publish to a project folder.',
 	play: 'Choose roles and preview gameplay.',
+	stow: 'Draw and show held items put away on the back.',
 	pixels: 'Edit pixels, joints, frames and directions.',
 	import: 'Bring in characters, items, Moves or States.',
 	backup: 'Export, preview or restore library backups.',
@@ -243,8 +247,7 @@ export async function overview(
 			app: 'PixelDoll',
 			version: __APP_VERSION__,
 			transport,
-			// Desktop sends the same rules as MCP server instructions, which stay in context.
-			...(transport !== 'desktop' && { guide: GUIDE }),
+			guide: GUIDE,
 			connection: {
 				connected,
 				tier: accountTier(app.balance),

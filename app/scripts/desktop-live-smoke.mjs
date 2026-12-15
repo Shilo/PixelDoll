@@ -57,8 +57,8 @@ try {
 						switch (command) {
 							case 'desktop_build':
 								return Promise.resolve({
-									rendererAbiMin: 3,
-									rendererAbiMax: 3,
+									rendererAbiMin: 1,
+									rendererAbiMax: 1,
 									rendererGeneration: '1'
 								});
 							case 'desktop_next':
@@ -75,7 +75,7 @@ try {
 		await studio.goto(`${origin}/`);
 		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.tools?.length > 0);
 		const poll = await studio.evaluate(() => window.desktopSmokePoll);
-		assert.equal(poll.abi, 3);
+		assert.equal(poll.abi, 1);
 		assert.equal(poll.rendererGeneration, '1');
 		assert(poll.catalog.tools.some(({ name }) => name === 'render_frames'));
 		assert.equal(

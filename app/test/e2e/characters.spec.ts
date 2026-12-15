@@ -403,16 +403,23 @@ test.describe('first Studio render in French', () => {
 test.describe('first Studio render in Traditional Chinese', () => {
 	test.use({ locale: 'zh-TW', hasTouch: true });
 
-	test('falls back to English rather than Simplified Chinese', async ({ page }) => {
+	// A reader of Traditional Chinese reads Simplified far more easily than English, and nobody lists
+	// every variant of their language: with no Traditional catalog, Chinese is still Chinese.
+	test('shows Simplified Chinese rather than English', async ({ page }) => {
+		const chinese = JSON.parse(
+			await readFile(new URL('../../src/locales/zh-Hans.json', import.meta.url), 'utf8')
+		) as typeof import('../../src/locales/zh-Hans.json');
 		await page.setViewportSize({ width: 320, height: 640 });
 		await page.goto('/');
-		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-		const trigger = page.getByRole('button', { name: 'Language', exact: true });
-		await expect(trigger.getByText('English', { exact: true })).toBeVisible();
+		await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans');
+		await page.getByRole('button', { name: chinese.toolbar.moreOptions, exact: true }).click();
+		const trigger = page.getByRole('button', { name: chinese.language.label, exact: true });
+		await expect(trigger.getByText('简体中文', { exact: true })).toBeVisible();
 		await trigger.tap();
-		const picker = page.getByRole('group', { name: 'Language', exact: true });
-		await expect(picker.getByRole('button').first()).toHaveText('Auto (English)');
+		const picker = page.getByRole('group', { name: chinese.language.label, exact: true });
+		await expect(picker.getByRole('button').first()).toHaveText(
+			chinese.language.auto.replace('{language}', '简体中文')
+		);
 		await expect(picker.getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
 		await expect(picker.locator('.language-option > [lang]:first-child')).toHaveText([
 			'Bahasa Indonesia',

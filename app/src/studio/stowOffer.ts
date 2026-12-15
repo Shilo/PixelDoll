@@ -8,11 +8,13 @@ import { STANDING_ITEM_FLASH_MINIMUM_TIER } from '../lib/pixellab/plans.ts';
 import type { DirectionName, Item, ItemStow, Manifest, Project } from '../lib/store/manifest.ts';
 
 /** The price of drawing the look (one call, any number of facings), with where it hides or is placed only approximately
- *  (stowReach): the saved look's, else a full draw's, said beside the price before paying. */
+ *  (stowReach): the saved look's, else a full draw's, said beside the price before paying. `views` are the facings a look
+ *  is drawn in: those the saved look has art for, and the rest. */
 export type StowOffer =
 	| {
 			gens: number;
 			minimumTier: number;
+			views: { drawn: DirectionName[]; missing: DirectionName[] };
 			reach: { hidden: StowGap[]; approximate: string[] };
 	  }
 	| { error: Message | string };
@@ -31,16 +33,21 @@ export function stowOffer(p: Project, itemId: string): StowOffer {
 		const src = stowSource(p, itemId),
 			stow = p.manifest.items.find((entry) => entry.id === itemId)?.stow;
 		const facings = Object.entries(src.facings) as [DirectionName, { standing: string }][];
+		const has = ([dir, { standing }]: (typeof facings)[number]) =>
+			!!stow?.layer.cells?.[standing]?.[dir]?.[0];
+		const names = (list: typeof facings) => list.map(([dir]) => dir);
 		return {
 			gens: planStow(src).gens,
 			minimumTier: STANDING_ITEM_FLASH_MINIMUM_TIER,
+			views: {
+				drawn: names(facings.filter(has)),
+				missing: names(facings.filter((facing) => !has(facing)))
+			},
 			reach: stowReach(
 				p,
 				itemId,
 				Object.fromEntries(
-					facings
-						.filter(([dir, { standing }]) => !stow || stow.layer.cells?.[standing]?.[dir]?.[0])
-						.map(([dir, { standing }]) => [dir, standing])
+					(stow ? facings.filter(has) : facings).map(([dir, { standing }]) => [dir, standing])
 				)
 			)
 		};

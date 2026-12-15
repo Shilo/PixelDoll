@@ -772,7 +772,16 @@ async function observed(
 					? await (
 							await import('./appearancePlans.ts')
 						).appearanceOutcome(rec, activityId, receipt.targetId, jobs, active.has(activityId))
-					: undefined;
+					: kind === 'stow'
+						? (await import('./stowPlan.ts')).stowOutcome(
+								rec,
+								receipt.targetId,
+								jobs,
+								active.has(activityId),
+								finishedHere,
+								recorded
+							)
+						: undefined;
 	// Each fitted item is saved once every priced facing has its frames from this activity's requests.
 	const fitted = (receipt.price.items as {
 		itemId: string;
@@ -2154,6 +2163,9 @@ function handler(
 							error instanceof (await import('../../stateJointFit.ts')).StateJointsUnusable
 						)
 							requireReceipt(await saveReceipt(key, receipt, { facingGates: error.gates }));
+						// Studio's own stop of a stowed look says whether anything was sent, and how a drawn look is still saved free.
+						if (receipt.kind === 'stow' && error instanceof AgentError)
+							requireReceipt(await saveReceipt(key, receipt, { error: error.message }));
 						throw error;
 					}
 				} finally {
@@ -2288,6 +2300,7 @@ async function launchReviewedFit(
 }
 
 const poseEquipment = handler('equipment', equipmentPlan);
+const poseStowed = handler('stow', async (args) => (await import('./stowPlan.ts')).stowPlan(args));
 const poseEquipmentTool: ToolHandler = async (args, signal, session, clientName) => {
 	if (args.afterReview === undefined) return poseEquipment(args, signal, session, clientName);
 	const activityId = String(args.afterReview);
@@ -3794,7 +3807,9 @@ export const paidTools = {
 	add_move: handler('move', (args, signal) =>
 		args.importedMotion === undefined ? movePlan(args, signal) : importedMotionPlan(args, signal)
 	),
-	pose_equipment: poseEquipmentTool,
+	// stowed true is its own paid kind: a held item's stowed look, not frames on a Move.
+	pose_equipment: (args, ...rest) =>
+		(args.stowed === true ? poseStowed : poseEquipmentTool)(args, ...rest),
 	setup_character_rig: handler('setup', async (args, signal) =>
 		(await import('./setupPlan.ts')).setupRigPlan(args, signal)
 	),

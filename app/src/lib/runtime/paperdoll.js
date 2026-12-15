@@ -1058,6 +1058,9 @@ export function compositeAction(lower, upper, offset) {
 }
 
 /** @typedef {{clip: string, direction: DirectionName, cell: number}} DollActionCell */
+/** An action pose that may play only some of its clip's cells, such as an attack made from the walk's frames: `cells`
+ *  limits the seam and gear checks to them, as the export's precut pairs are limited to the clip it ships.
+ *  @typedef {DollActionCell & {cells?: readonly number[]}} DollActionPlay */
 
 /** @param {string} slot */
 export const actionLowerSlot = (slot) => slot === 'feet' || slot === 'legs' || slot === 'underwear';
@@ -1123,7 +1126,7 @@ export function actionGearComplete(project, item, clip, direction, cells) {
  * @param {Project} project
  * @param {Preset['items']} items
  * @param {DollActionCell} walk
- * @param {DollActionCell} action
+ * @param {DollActionPlay} action
  * @param {number} waist
  * @param {boolean} stowed
  */
@@ -1135,7 +1138,7 @@ function prepareActionSet(project, items, walk, action, waist, stowed) {
 	const cellsOf = (clip) =>
 		new Set(manifest.rig.animations.find(({ id }) => id === clip)?.frames.map(({ cell }) => cell));
 	const walkCells = cellsOf(walk.clip),
-		actionCells = cellsOf(action.clip);
+		actionCells = action.cells ? new Set(action.cells) : cellsOf(action.clip);
 	if (!walkCells.size || !actionCells.size) return { fallback: 'hip' };
 	/** @param {Item} item */
 	const isBody = (item) =>
@@ -1207,7 +1210,7 @@ function prepareActionSet(project, items, walk, action, waist, stowed) {
  * @param {Project} project
  * @param {Preset['items']} items
  * @param {DollActionCell} walk
- * @param {DollActionCell} action
+ * @param {DollActionPlay} action
  * @param {number} waist
  * @param {Frame} frame
  * @param {boolean} [stowed]
@@ -1223,6 +1226,7 @@ export function composeLayeredAction(project, items, walk, action, waist, frame,
 		walk.direction,
 		action.clip,
 		action.direction,
+		action.cells,
 		waist,
 		stowed,
 		Object.entries(items).sort()

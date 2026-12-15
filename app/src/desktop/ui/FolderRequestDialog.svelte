@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
 
 	// An AI app asks for a folder. Only the user's own click here opens the picker or the browser's permission prompt, so

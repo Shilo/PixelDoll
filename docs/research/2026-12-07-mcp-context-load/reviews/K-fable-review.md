@@ -610,3 +610,22 @@ Its reported checks: `npm run check`, unit tests, `cargo test` for the companion
 - One incident: a unit test overwrote the real `last-error.log` once. The test path no longer writes there.
 
 Outcome: accepted. Not pushed; the push waits for the owner.
+
+### Thin shell: what is left in the binaries moves to the site (`47d304902`, `9e785aa8a`, `d3484cff1`, `6dbd093af`, fixed in `f07a63fb0`)
+
+The owner's direction: Desktop is a shell, MCP behavior belongs on the site, and no heavy version forcing. These commits, on the local branch `feat/thin-shell`, remove the last compiled lists: which tools load up front, the named tool profiles and their app table, a call's time limit, and the one tool name that decided the foreground grant.
+
+Read: the four diffs by a second reviewer I briefed without my opinion, then findings 1 to 5 against the code by me, then the whole fix commit by me. I ran nothing. Reported by the other session after the fix: companion `cargo test` (52), shell `cargo test --release --features test-isolation` (49), app unit tests (5,684), `svelte-check`, `tsc`, and `npm run test:mcp` 2 of 2 on a fresh build.
+
+- T1, fixed: seconds as a time limit and a list of profile names had no feature flag. Shells built before `176c7302e` refuse a whole registration for a policy they cannot read, so the first tool to use either form would have emptied their tool list. The shell now advertises `tool-policy-2`, and Studio sends a shell without it only the forms it reads (`forOlderShell`). A unit test holds today's catalog to those forms.
+- T2, fixed: a profile counted as defined when the default or the app table named it, so a name no tool lists gave an app zero tools, and `auto`, `both` and `none` were accepted as names. A profile now exists only when a tool lists it; a default no tool lists becomes Full; the three words are reserved.
+- T3, fixed: a `list` the shell could not read left the tool unlisted but callable by name and through a proxy. It now refuses that tool, as any unreadable restriction does.
+- T4, fixed: past the limit of 8 profiles, Automatic reported a profile other than the one listed.
+- T5, fixed: two documents still said the foreground grant is only for folder access.
+- T6, fixed, not run in the window: Settings showed no selection for a stored profile the site no longer offers. It is now shown as a disabled option.
+- T7, fixed: the foreground grant ran on every call with the process ID of an earlier connection, so after a restart it could reach a reused ID. It now follows this call's own authenticated connection.
+- T8, fixed: a shell test asserted the site's five always-loaded names. It uses a fixture now.
+- T9, fixed: small wording and message errors. The Compact budget test now measures what an AI app receives.
+- Two notes left open, neither blocks: when no tool lists `full` either, the replaced default still lists nothing; and the grant reads a shared process ID that a concurrent 3-second poll can clear, so a window may sometimes open behind the AI app, as it did before these commits.
+
+Outcome: accepted. Not pushed; the push waits for the owner.

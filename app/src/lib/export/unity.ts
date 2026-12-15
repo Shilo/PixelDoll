@@ -7,7 +7,7 @@ import { portableAssetName } from './paths.ts';
 import { exportUnit } from '../rig/rig.ts';
 import { ownValue } from '../runtime/paperdoll.js';
 
-const UNITY_RUNTIME_REVISION = 11;
+const UNITY_RUNTIME_REVISION = 12;
 const UNITY_RUNTIME_FORMAT = 3;
 
 function exportId(m: Manifest): string {
@@ -406,8 +406,6 @@ namespace PixelDoll
                 Debug.LogWarning("PixelDoll: no clip for role/direction " + role + "/" + ask, this);
                 return false;
             }
-            // An attack takes stowed items back out first, as Play mode does.
-            if (RoleRule(role) == "attack") SetStowed(false);
             bool gait = RoleRule(role) == "gait";
             int moving = gait ? (role == "idle" ? 0 : 1) : -1;
             bool same = gait && clip == shownClip && roleMoving >= 0;
@@ -1370,7 +1368,7 @@ ${data.name}.controller and ${data.name}.prefab
 (Sorting Group + Paperdoll + one SpriteRenderer per slot/role and a hidden animation clock).
 Use the prefab (or a prefab variant), not sprites of the layer sheets: the importer slices those sheets itself.
 Runtime namespace: ${ns}. Paperdoll.Play(anim, dir, restart = false), PlayRole(role, dir, restart = false), ResolveRole(role, dir, out clip, out facing), Direction, SetDirection(dir), Equip(slot, itemId), ApplyPreset(presetId), SetVariant(materialId, variantName), SetStowed(on), IsStowed().
-SetStowed(true) puts held items away: each draws its stowed look on the back, or hides when it has none. It starts off, redraws at once without restarting playback, and Equip and ApplyPreset keep it. PlayRole with an attack role takes the items back out first (SetStowed(false)), as Play mode does; Play and PlayAction leave it to your game, so an attack played with them while stowed swings empty handed with the weapon on the back.
+SetStowed(true) puts held items away: each draws its stowed look on the back, or hides when it has none. It starts off, redraws at once without restarting playback, and Equip and ApplyPreset keep it. Attacking never changes it, as in Play mode: an attack played while stowed swings empty handed with the weapon on the back. Call SetStowed(false) first if your game draws weapons to attack.
 PlayRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (a Vector2, x right and y up): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. Vector2.zero keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It warns and returns false without changing playback when the action has nothing to play. Set sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. ResolveRole(role, dir, out clip, out facing) returns the same choice without playing, for example to attack over the walk: ResolveRole(role, aim, out clip, out facing), then PlayAction(clip, facing).
 Call SetActionLayering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments. CanLayerAction(move, direction) checks the whole action set and equipped gear. Invalid PlayAction calls warn and return an empty string without changing playback. PlayAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Read IsActionPlaying for completion. Calling Play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
 Play preserves an active clip's progress. Calling it again after the same non-looping clip completes replays that clip.

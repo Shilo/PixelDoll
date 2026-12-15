@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
-	import { formatDate, getLocale, t } from 'svelte-whisper';
+	import { formatDate, getLocale, t } from 'whisper-i18n/svelte';
 	import Sheet from './Sheet.svelte';
 	import ReleaseArticle from './ReleaseArticle.svelte';
 	import { ChevronRight } from './icons.ts';

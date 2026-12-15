@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import {
 		fetchReleaseChanges,
 		fetchReleaseNotes,

@@ -842,7 +842,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	await expect(
 		copy.getByRole('button', { name: 'Leather vest, missing some Walk frames' })
 	).toBeVisible();
-	const warning = copy.locator('.live-toast').filter({ hasText: /1 item hidden: missing / });
+	const warning = copy.locator('.stage-toast').filter({ hasText: /1 item hidden: missing / });
 	await copy.locator('.world-stage').focus();
 	await copy.keyboard.down('s');
 	try {

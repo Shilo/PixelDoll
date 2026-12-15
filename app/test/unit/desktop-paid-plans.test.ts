@@ -63,7 +63,7 @@ vi.mock('../../src/lib/image/reference.ts', async (original) => ({
 	readReference: vi.fn()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app }));
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/lib/i18n.ts', () => ({
 	displayNestedMessage: (value: string | { key: string }) =>
 		typeof value === 'string' ? value : value.key
@@ -105,6 +105,7 @@ const quoteOf = async (planned: Awaited<ReturnType<typeof movePlan>>) => {
 const launch = (kind: Receipt['kind']) => ({
 	revision: 9,
 	setTarget,
+	note: async () => {},
 	receipt: {
 		activityId,
 		kind,

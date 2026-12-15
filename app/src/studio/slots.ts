@@ -24,7 +24,7 @@ import { defaultFollowJoint } from '../lib/compose/follow.ts';
 import { hidesOf, oppositeHands } from '../lib/runtime/paperdoll.js';
 import { BASE_CLOTHES, UNDERWEAR_CLOTHES } from './model.ts';
 import { LocalizedError, message, type Message } from '../lib/message.ts';
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'whisper-i18n/svelte';
 
 /** The frozen character: never a Wardrobe category. */
 export const BASE_KEY = 'body';

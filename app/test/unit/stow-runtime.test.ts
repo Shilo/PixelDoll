@@ -280,7 +280,7 @@ test('stowing mid-clip in the JavaScript controller keeps the playing frame', as
 	expect(doll.cell).toBe(0);
 });
 
-test('playRole attacks draw stowed items in the JavaScript and GDevelop controllers; play stays raw', async () => {
+test('attacking never changes Stow in the JavaScript and GDevelop controllers', async () => {
 	const m = fixture();
 	m.export = {
 		roles: {
@@ -298,7 +298,7 @@ test('playRole attacks draw stowed items in the JavaScript and GDevelop controll
 	doll.play('slash', 'south');
 	expect(doll.isStowed()).toBe(true);
 	doll.playRole('attack', 'south');
-	expect(doll.isStowed()).toBe(false);
+	expect(doll.isStowed()).toBe(true);
 
 	const scene = {
 		createObject: () => ({
@@ -325,5 +325,5 @@ test('playRole attacks draw stowed items in the JavaScript and GDevelop controll
 	d.playRole('walk', 'south');
 	expect(d.isStowed()).toBe(true);
 	d.playRole('attack', 'south');
-	expect(d.isStowed()).toBe(false);
+	expect(d.isStowed()).toBe(true);
 });

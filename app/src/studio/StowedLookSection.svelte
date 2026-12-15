@@ -5,7 +5,7 @@
      offers a free retry. Copy names the toggle "Stow" and explains it in plain words
      ("sheathed", "put away") so each line comes at it from another angle. -->
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
 	import { followView } from '../lib/compose/follow.ts';
 	import { stowGaps, stowStale, stowView } from '../lib/compose/stow.ts';
@@ -27,7 +27,6 @@
 		retryStowedLook,
 		stowBusy,
 		stowDrawing,
-		stowFocus,
 		stowUnsaved
 	} from './stowLook.svelte.ts';
 	import { stowOffer } from './stowOffer.ts';
@@ -42,14 +41,6 @@
 
 	let { item }: { item: Item } = $props();
 	let open = $state(false);
-	let body = $state<HTMLElement>();
-	// The stage note's Add opens these details here.
-	$effect(() => {
-		if (stowFocus.item !== item.id) return;
-		stowFocus.item = '';
-		open = true;
-		requestAnimationFrame(() => body?.scrollIntoView({ block: 'nearest' }));
-	});
 
 	const CHECKS: Record<StowCheck, Parameters<typeof t>[0]> = {
 		detached: 'itemPane.stow.checks.detached',
@@ -57,6 +48,9 @@
 		palette: 'itemPane.stow.checks.palette',
 		frame: 'itemPane.stow.checks.frame'
 	};
+	/** The flags a facing shows. A look saved by an earlier version can hold a flag this one no longer knows. */
+	const known = (checks: readonly StowCheck[] = []) =>
+		checks.filter((check) => Object.hasOwn(CHECKS, check));
 	const stow = $derived(item.stow);
 	const drawing = $derived(stowDrawing(doc.id, item.id));
 	const busy = $derived(stowBusy(doc.id, item.id));
@@ -101,7 +95,7 @@
 		return !!stow && !!store.project && stowStale(store.project.manifest, item);
 	});
 	const blocked = $derived(tierDecision(app.balance, { required: tier }).kind === 'required');
-	const flagged = $derived(Object.values(stow?.checks ?? {}).some((list) => list?.length));
+	const flagged = $derived(Object.values(stow?.checks ?? {}).some((list) => known(list).length));
 	/** Each facing: the character's Standing with the look, as Play shows it stowed, or nothing when it is missing. */
 	const facings = $derived.by(() => {
 		void doc.rev;
@@ -117,7 +111,7 @@
 				const drawn = !!standing && !!stow.layer.cells?.[standing]?.[direction.id]?.[0];
 				return {
 					direction,
-					checks: stow.checks?.[direction.id] ?? [],
+					checks: known(stow.checks?.[direction.id]),
 					image:
 						drawn && standing
 							? composeCell(shown, { [item.slot]: item.id }, standing, direction.id, 0, frame, true)
@@ -169,7 +163,7 @@
 					: undefined}
 	bind:open
 >
-	<div class="window-body stow-body" data-testid="stowed-look" bind:this={body}>
+	<div class="window-body stow-body" data-testid="stowed-look">
 		<p class="muted small">{t('itemPane.stow.hint')}</p>
 		{#if stow}
 			<FacingStrip

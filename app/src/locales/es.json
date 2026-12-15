@@ -184,6 +184,7 @@
 		"mountPreviewPause": "Pausar vista previa de la montura",
 		"mount": "Montura",
 		"mountNotSaved": "El ajuste de montura cambió, pero este navegador no pudo guardarlo.",
+		"stowNotSaved": "Guardar cambió, pero este navegador no pudo guardarlo.",
 		"adjustSeat": "Ajustar asiento",
 		"seatFacing": "Orientación del asiento",
 		"seatNeedsCharacter": "Selecciona un personaje para ajustar su asiento.",
@@ -1164,7 +1165,7 @@
 			"other": "{n} problemas"
 		},
 		"workspaceCopyPixelLabOff": "Copia del espacio de trabajo · PixelLab desactivado",
-		"characterSelectionWASDOrArrowsSelectEnter": "Selección de personaje. WASD o flechas para elegir; Enter para personalizar; F muestra la montura; más y menos para el zoom.",
+		"characterSelectionWASDOrArrowsSelectEnter": "Selección de personaje. WASD o flechas para elegir; Enter para personalizar; F muestra la montura; R guarda; más y menos para el zoom.",
 		"previousCharacter": "Personaje anterior",
 		"nextCharacter": "Personaje siguiente",
 		"noMatchingCharacters": "No hay personajes que coincidan",
@@ -1199,14 +1200,14 @@
 				"one": "{count} objeto oculto: faltan fotogramas de {move}",
 				"other": "{count} objetos ocultos: faltan fotogramas de {move}"
 			},
-			"noMoveNothing": "Falta el movimiento {move}.",
+			"noMoveNothing": "Falta el movimiento {move}",
 			"noMoveStill": "Falta {move}. Se muestra {fallback}.",
 			"noMovePlays": "Falta {move}. Se reproduce {fallback}.",
-			"noFramesNothing": "Sin fotogramas hacia {direction} para {move}.",
+			"noFramesNothing": "Sin fotogramas hacia {direction} para {move}",
 			"noFramesStill": "Sin fotogramas hacia {direction} para {move}. Se muestra {fallback}.",
 			"noFramesPlays": "Sin fotogramas hacia {direction} para {move}. Se reproduce {fallback}.",
 			"noFramesFaces": "Sin fotogramas hacia {direction} para {move}. Mira hacia {fallback}.",
-			"undeclaredDirection": "El personaje no declara esta dirección",
+			"undeclaredDirection": "Dirección no declarada",
 			"hiddenItems": {
 				"one": "{count} objeto oculto: faltan fotogramas de {move} / {direction}",
 				"other": "{count} objetos ocultos: faltan fotogramas de {move} / {direction}"
@@ -1217,8 +1218,7 @@
 			"legsUnavailable": "Ocultar piernas no disponible",
 			"mountViewMissing": "Montura oculta: sin vista «{direction}»",
 			"mountHeight": "La montura requiere un personaje de 8 a 256 px",
-			"hiddenWhileStowed": "Oculto al envainar: {names}",
-			"takeOut": "Desenvainar"
+			"hiddenWhileStowed": "Oculto al envainar: {names}"
 		}
 	},
 	"zoomControls": {
@@ -1309,7 +1309,8 @@
 		"savedItemDraftsCouldNotBeRead": "No se pudieron leer los borradores de objetos guardados: {reason}. Recarga para intentarlo de nuevo.",
 		"thisCharacterOrItemChangedReopenIt": "Este personaje u objeto cambió. Vuelve a abrirlo y revisa el intento antes de generar.",
 		"theAttemptPriceChangedReviewTheCurrent": "El precio del intento cambió. Revisa la estimación actual antes de generar.",
-		"nameCouldNotFinishNoPaidRetry": "No se completó la generación de {name}. No se inició ningún reintento de pago. Abre su revisión para intentarlo de nuevo.",
+		"nameCouldNotFinishNoPaidRetry": "No se completó la generación de {name}. No se inició ningún reintento de pago.",
+		"reviewItem": "Revisar objeto",
 		"nameHasIssuesToReviewNoPaid": "{name} tiene problemas que revisar. No se inició ningún reintento de pago.",
 		"nameAcceptedAsIs": "{name} aceptado tal cual",
 		"nameKeptWithout": "{name} conservado sin {moves}. Seguirá oculto ahí hasta que se creen esos fotogramas.",
@@ -2426,7 +2427,7 @@
 		"keep": "Conservarlo",
 		"retryLabel": "Reintentar {name}",
 		"incomplete": "No se generaron algunos fotogramas. Hace falta un intento nuevo para poder conservar este objeto.",
-		"declined": "PixelLab rechazó este prompt. Prueba con otras palabras.",
+		"declined": "El filtro de seguridad de PixelLab rechazó este objeto. A veces rechaza objetos inofensivos.",
 		"canceledDetail": "Generación cancelada. Las generaciones ya usadas no se reembolsan.",
 		"providerFailed": "PixelLab aceptó la solicitud, pero no pudo terminarla.",
 		"providerFailedError": "PixelLab aceptó la solicitud, pero no pudo terminarla. {error}",
@@ -2912,7 +2913,7 @@
 			},
 			"progressLabel": "Generación de personaje en curso",
 			"standingFrame": "{name} de pie, {direction}",
-			"declined": "PixelLab rechazó esta descripción. Prueba con otras palabras.",
+			"declined": "El filtro de seguridad de PixelLab rechazó este personaje. A veces rechaza descripciones inofensivas.",
 			"time": "Tiempo estimado: unos {minutes} minutos más el tiempo en la cola de PixelLab. Las colas saturadas y las comprobaciones de calidad pueden tardar mucho más. Puedes ocultar este panel y seguir trabajando. Después de recargar, revisa Actividad por si alguna solicitud requiere atención.",
 			"feature": "Generación de personajes",
 			"saved": "Guardado en este dispositivo.",
@@ -3098,6 +3099,8 @@
 		"templateAccessDenied": "PixelLab no pudo abrir el personaje. Comprueba que siga existiendo y conecta la cuenta a la que pertenece.",
 		"templateChecking": "Comprobando el acceso al personaje en PixelLab…",
 		"describeMotion": "Describe el movimiento",
+		"copyMotion": "Hacer copia con nuevo movimiento",
+		"copyMotionHint": "Guarda una animación nueva basada en {move}.",
 		"motionOnly": "Describe solo el movimiento del cuerpo. Añade las armas y los accesorios como objetos.",
 		"motionModelHelp": "Skeleton V3 usa las mismas poses para el cuerpo y el equipo. V3 y PixMiniMax dibujan primero el cuerpo. Después, PixelDoll detecta las poses para el equipo.",
 		"frames": "Fotogramas",
@@ -3449,6 +3452,8 @@
 			"riding": "Montar"
 		},
 		"changeHint": "Describe qué cambiar. PixelLab cobra por esto.",
+		"copyPose": "Hacer copia con nueva pose",
+		"copyPoseHint": "Guarda un estado nuevo. Deja las instrucciones y la referencia en blanco para volver a dibujar la misma pose.",
 		"name": "Nombre del estado",
 		"noEquipment": "No se copia el equipo.",
 		"noCredits": "Gratis. No se envía nada a PixelLab.",
@@ -4000,6 +4005,26 @@
 		"actionLabelFor": "Informar de este problema: {name}",
 		"title": "Informar de este problema",
 		"intro": "Nunca incluye tus imágenes, prompts, nombres, archivos ni tu clave de PixelLab. Lo revisas en GitHub antes de publicarlo.",
+		"introDetails": "Deja fuera tus imágenes, prompts, nombres, archivos y tu clave de PixelLab, salvo que los añadas abajo. Lo revisas en GitHub antes de publicarlo.",
+		"details": {
+			"title": "Añadir datos privados",
+			"hint": "Todo lo que marques será público en GitHub. Tu clave de PixelLab siempre se elimina.",
+			"prompt": "Prompt enviado a PixelLab",
+			"settings": "Ajustes de la solicitud",
+			"error": "Texto completo del error",
+			"images": {
+				"one": "{count} imagen enviada a PixelLab",
+				"other": "{count} imágenes enviadas a PixelLab"
+			},
+			"imagesPreview": "Imágenes para adjuntar",
+			"imageAlt": "Imagen {number}",
+			"imagesHint": "Un enlace no puede llevar imágenes. Guárdalas y luego arrástralas al informe de GitHub.",
+			"saveImages": {
+				"one": "Guardar {count} imagen",
+				"other": "Guardar {count} imágenes"
+			},
+			"saveFailed": "No se pudieron guardar las imágenes. Inténtalo de nuevo."
+		},
 		"preview": "Vista previa del informe",
 		"copy": "Copiar informe",
 		"copied": "Copiado",
@@ -4049,7 +4074,7 @@
 			"credits": "Añade créditos en PixelLab y vuelve a intentarlo.",
 			"key": "Vuelve a conectar PixelLab con un token válido.",
 			"offline": "Revisa tu conexión y vuelve a intentarlo.",
-			"declined": "Vuelve a crearlo con otra descripción.",
+			"declined": "Primero vuelve a intentarlo. Si PixelLab sigue rechazándolo, cambia la descripción.",
 			"unexpected": "Infórmalo para que se pueda corregir. Lo que ya se pagó sigue en Actividad.",
 			"unfinished": "No se volvió a enviar. Revisa lo que cobró antes de intentarlo de nuevo.",
 			"unfinishedFree": "No se cobró nada y no se volvió a enviar. Puedes intentarlo de nuevo.",
@@ -4205,7 +4230,7 @@
 		"spaceKey": "Espacio",
 		"jumpKeysSide": "Espacio, W o ↑",
 		"noAttack": "Sin ataque asignado",
-		"noAttackDirection": "Sin fotogramas hacia {direction} para {move}.",
+		"noAttackDirection": "Sin fotogramas hacia {direction} para {move}",
 		"hintTopDown": "Mantén pulsado el ratón o usa WASD para moverte",
 		"hintSide": "Mantén pulsado el ratón o usa A/D para moverte, y W para saltar",
 		"hintTouch": "Arrastra para moverte",
@@ -4521,11 +4546,23 @@
 		"browserTools": "Usar IA en esta pestaña",
 		"browserConsent": "Los asistentes conectados pueden leer y editar esta biblioteca. Aprueba gastos solo para solicitudes que reconozcas en esta pestaña.",
 		"browserFailed": "La pestaña no pudo registrar las herramientas de IA. Desactiva y vuelve a activar el acceso.",
+		"browserSetup": "Para usar IA en una pestaña del navegador, pon WebMCP for testing en Enabled, no en Default, reinicia el navegador.",
+		"browserFlag": "Chrome o Brave: chrome://flags/#enable-webmcp-testing",
 		"browserExperimental": "Asistentes del navegador (experimentales)",
 		"title": "Aplicaciones de IA",
 		"desktop": "Las aplicaciones de IA como Claude Code y Codex se conectan a PixelDoll Desktop. Instálalo y configúralas en sus ajustes de Aplicaciones de IA.",
 		"library": "Desktop tiene su propia biblioteca. Lleva tus personajes con una copia de seguridad de la biblioteca.",
 		"install": "Instalar PixelDoll Desktop",
+		"downloadWindows": "Descargar para Windows",
+		"downloadMac": "Descargar para Mac",
+		"downloadLinux": "Descargar para Linux (.deb)",
+		"open": "Abrir PixelDoll Desktop",
+		"checking": "Buscando descargas de escritorio…",
+		"failed": "PixelDoll no pudo cargar las descargas de escritorio.",
+		"otherDownloads": "Otras descargas",
+		"installHelp": "Ayuda para instalar",
+		"desktopOnly": "PixelDoll Desktop funciona en computadoras con Windows, Mac y Linux.",
+		"version": "Versión {version}",
 		"tab": {
 			"one": "Esta pestaña ofrece {count} herramienta de PixelDoll a la IA de este navegador. Mantenla abierta mientras trabajas.",
 			"other": "Esta pestaña ofrece {count} herramientas de PixelDoll a la IA de este navegador. Mantenla abierta mientras trabajas."
@@ -4673,6 +4710,7 @@
 			"finishVariation": "Finalizar la prueba de «{candidate}» en la ranura {slot} para «{character}»",
 			"state": "Generar el estado «{state}» de «{character}»",
 			"stateFit": "Medir las articulaciones del estado «{state}» de «{character}»",
+			"stow": "Dibujar el aspecto envainado de «{item}» para «{character}»",
 			"appearance": "Crear una copia editada de «{name}» para «{character}»",
 			"enhance": "Mejorar un prompt con PixelLab",
 			"paidOption": "{option} para «{name}»"
@@ -4972,7 +5010,6 @@
 			"none": "No se encontraron personajes nuevos.",
 			"invalid": "Estos archivos no son una carpeta de PixelDoll descargada."
 		},
-		"desktopUpdateNeeded": "Actualiza PixelDoll Desktop para conectar Cloud Sync.",
 		"returnToDesktop": "Iniciaste sesión. Vuelve a PixelDoll Desktop para terminar de conectar Cloud Sync.",
 		"openDesktop": "Abrir PixelDoll"
 	}

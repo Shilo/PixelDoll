@@ -4,7 +4,7 @@
 	import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { formatNumber, getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { revealSetting } from './settingsReveal.ts';
@@ -64,6 +64,7 @@
 	} from './settingsNavigation.svelte.ts';
 	import Plug from '@lucide/svelte/icons/plug';
 	import { isDesktop } from '../lib/renderer.ts';
+	import { supportsProjectFolders } from '../lib/project-folder/support.ts';
 	import type { DesktopRendererBuild } from '../desktop/native.ts';
 	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
 	import { message } from '../lib/message.ts';
@@ -114,7 +115,8 @@
 		return { HostedAiSettings, build };
 	}
 	const mayLinkFolders =
-		!workspaceCopy && ('showDirectoryPicker' in globalThis || 'brave' in navigator);
+		!workspaceCopy &&
+		('showDirectoryPicker' in globalThis || 'brave' in navigator || supportsProjectFolders());
 	const sections = [
 		{
 			id: 'pixellab',
@@ -557,7 +559,8 @@
 		const row = entry && panel.querySelector<HTMLElement>(`[data-setting="${entry}"]`);
 		const target =
 			(row &&
-				(row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
+				(row.querySelector<HTMLElement>('[data-reveal-focus]') ||
+					row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
 					row.querySelector<HTMLElement>(
 						'button:not(:disabled), select:not(:disabled), input:not(:disabled)'
 					) ||

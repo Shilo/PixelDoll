@@ -3,7 +3,7 @@
 // argument or result carries it. Connecting a library and each commit need the user's approval in PixelDoll, as Studio
 // asks for its own review first.
 import { get as readStore } from 'svelte/store';
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import { message } from '../../lib/message.ts';
 import { EXPORT_ENGINES, type Engine } from '../../lib/store/manifest.ts';
 import type { GitHubApi, GitHubRepository } from '../../lib/sync/providers/github-api.ts';

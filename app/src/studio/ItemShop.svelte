@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import DemoCopyRow from './DemoCopyRow.svelte';
 	import { formDrafts, type NewLooksDraft } from './formDrafts.ts';
 	import ItemDrafts from './ItemDrafts.svelte';

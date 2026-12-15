@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { message } from '../lib/message.ts';
 	import { LayoutTemplate, Lock, UserRound, UsersRound } from './icons.ts';
 	import { characterName, doc, isDemo, refreshShared, store, toast } from './state.svelte.ts';

@@ -25,6 +25,7 @@ const s = vi.hoisted(() => ({
 		mode: 'preview',
 		testMount: false,
 		mountLegs: 'far',
+		stowed: false,
 		sceneZoom: null as number | null,
 		zoomFits: { studio: 2, preview: 2, topdown: 0, side: 0 }
 	},
@@ -32,6 +33,8 @@ const s = vi.hoisted(() => ({
 	showFrame: vi.fn(),
 	customize: vi.fn(),
 	setMode: vi.fn((mode: string) => (s.experience.mode = mode)),
+	stowSaved: true,
+	setStowed: vi.fn((on: boolean) => ((s.experience.stowed = on), s.stowSaved)),
 	resetSettings: vi.fn(async () => [] as string[]),
 	saveCreation: vi.fn(() => true),
 	saveExport: vi.fn(),
@@ -52,7 +55,7 @@ const s = vi.hoisted(() => ({
 	recentProblems: [] as { id: string; at: number; problem: object }[]
 }));
 
-vi.mock('svelte-whisper', () => ({ getLocales: () => ['en', 'de'] }));
+vi.mock('whisper-i18n/svelte', () => ({ getLocales: () => ['en', 'de'] }));
 vi.mock('../../src/lib/i18n.ts', async () => {
 	const { readable } = await import('svelte/store');
 	return { languagePreference: readable(undefined), selectLanguage: s.selectLanguage };
@@ -139,14 +142,23 @@ vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({
 	resetSuggestionLists: s.resetSuggestionLists,
 	updateSuggestions: s.updateSuggestions
 }));
-vi.mock('../../src/studio/mountPreview.ts', () => ({ applyRiderPose: vi.fn() }));
+vi.mock('../../src/studio/mountPreview.ts', () => ({
+	applyRiderPose: vi.fn(),
+	setStowed: s.setStowed
+}));
 vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
 	openSettings: s.openSettings,
 	openSettingsAccount: s.openSettingsAccount
 }));
 vi.mock('../../src/studio/report.svelte.ts', () => ({
 	jobProblem: () => ({}),
-	problemReport: () => ({ title: 't', problem: 'p', environment: 'e', details: 'd' })
+	linkDetailIds: () => ['prompt', 'error'],
+	problemReport: (_problem: unknown, include: string[] = []) => ({
+		title: 't',
+		problem: 'p',
+		environment: 'e',
+		details: include.length ? `d ${include.join(' ')}` : 'd'
+	})
 }));
 vi.mock('../../src/studio/shownProblems.ts', () => ({ recentProblems: () => s.recentProblems }));
 vi.mock('../../src/studio/wardrobeVisibility.svelte.ts', () => ({
@@ -486,6 +498,20 @@ test('set_view shows a frame of the open character in Preview', async () => {
 	await call('set_view', { characterId: 'rig-a', clipId: 'walk' });
 	expect(s.setMode).toHaveBeenCalledWith('preview');
 	s.experience.mode = 'preview';
+	// Studio's Stow toggle: held items show put away, and every answer says whether they are.
+	expect(kept.data).toMatchObject({ stowed: false });
+	const away = await call('set_view', { characterId: 'rig-a', stowed: true });
+	expect(s.setStowed).toHaveBeenCalledExactlyOnceWith(true);
+	expect(away.data).toMatchObject({ stowed: true });
+	expect(away.data).not.toHaveProperty('stowNotSaved');
+	// Stow is a saved preference: a browser that refuses the save still applies it, and the answer says so.
+	s.stowSaved = false;
+	const unsaved = await call('set_view', { characterId: 'rig-a', stowed: false });
+	expect(unsaved.data).toMatchObject({
+		stowed: false,
+		stowNotSaved: expect.stringContaining('could not save')
+	});
+	s.stowSaved = true;
 });
 
 test('get_problem_report lists the problems Studio showed a Report button for', async () => {
@@ -511,7 +537,24 @@ test('get_problem_report needs a failed request', async () => {
 	);
 	s.jobs = [{ id: 'job-1', activityScope: 'paid:a', state: 'failed' }];
 	const { data } = await call('get_problem_report', { activityId: 'paid:a' });
-	expect(data).toMatchObject({ text: expect.stringContaining('p') });
+	expect(data).toMatchObject({
+		text: expect.stringContaining('p'),
+		canInclude: ['prompt', 'error'],
+		note: expect.stringContaining('Only if the user asks')
+	});
+	// Private details only when asked for, and the note then says they become public.
+	const shared = await call('get_problem_report', { activityId: 'paid:a', include: ['prompt'] });
+	expect(shared.data).toMatchObject({
+		text: expect.stringContaining('d prompt'),
+		note: expect.stringContaining('become public')
+	});
+	// A detail the report does not offer, or include without a report, is refused rather than claimed.
+	await expect(
+		call('get_problem_report', { activityId: 'paid:a', include: ['settings'] })
+	).rejects.toThrow('canInclude: prompt, error');
+	await expect(call('get_problem_report', { include: ['prompt'] })).rejects.toThrow(
+		'include needs problemId or activityId'
+	);
 });
 
 const project = {
@@ -563,4 +606,9 @@ test('render_frames mounted shows each facing on the test mount', async () => {
 	});
 	expect(images).toHaveLength(1);
 	expect(images[0].page.rows[0].cells.every((cell) => cell.covered)).toBe(true);
+	expect(data).not.toHaveProperty('stowed');
+	// With Stow, the rider keeps the seat and the sheet says held items are put away.
+	const away = await renderMounted('fixture:s2', fixture, outfit, ['south'], 2, undefined, true);
+	expect(away.data).toMatchObject({ stowed: true, mounted: [{ direction: 'south' }] });
+	expect(away.images[0].label).toContain('(stowed)');
 });

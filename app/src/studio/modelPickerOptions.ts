@@ -1,5 +1,5 @@
 // Shared model picker descriptions for Studio and agent dry runs.
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'whisper-i18n/svelte';
 import type { StandingItemModel } from '../lib/items/items.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { CharacterModel } from './characterConfig.ts';

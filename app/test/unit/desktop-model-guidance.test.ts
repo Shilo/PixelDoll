@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Json } from '../../src/studio/automation/contract.ts';
 import type { Kind } from '../../src/studio/automation/paid/ledger.ts';
-import instructions from '../../src/studio/automation/instructions.md?raw';
+import guide from '../../src/studio/automation/guide.md?raw';
 import { modelGuidance } from '../../src/studio/automation/paid/modelGuidance.ts';
 import { STUDIO_ONLY } from '../../src/studio/automation/studioOnly.ts';
 
@@ -47,8 +47,8 @@ test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 	expect(price).toEqual(snapshot);
 });
 
-test('the instructions point to the overview for everything that is only in Studio', () => {
-	expect(instructions).toMatch(/pixeldoll_overview topic studioOnly lists it/);
+test('the guide points to the overview for everything that is only in Studio', () => {
+	expect(guide).toMatch(/pixeldoll_overview topic studioOnly lists it/);
 	// The list shrinks as Studio features gain tools; the instructions must still point to it while any remain.
 	expect(STUDIO_ONLY.length).toBeGreaterThan(0);
 });

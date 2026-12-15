@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { desktopVersion } from './version.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const app = join(desktop, '../app');
@@ -18,15 +19,15 @@ const node = (args, cwd, env) => run(process.execPath, args, cwd, env);
 const args = process.argv.slice(2);
 const isolated = args.includes('--isolated');
 const bundleArgs = args.filter((arg) => arg !== '--isolated');
-const { version } = JSON.parse(readFileSync(join(desktop, 'src-tauri/tauri.conf.json'), 'utf8'));
-if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
-	throw new Error('Expected a stable desktop package version in tauri.conf.json.');
-// Local installer fixtures can override the bundle version independently of the companion.
-const hasConfigOverride = bundleArgs.some((arg) => arg === '--config' || arg.startsWith('--config='));
-const companionEnv = {
-	...workspaceEnv,
-	PIXELDOLL_DESKTOP_VERSION: hasConfigOverride ? process.env.PIXELDOLL_DESKTOP_VERSION : version
-};
+// The package version comes from the commit count (scripts/version.mjs). A caller that builds a fixed version, like the
+// signed updater build or a local installer fixture, names it in PIXELDOLL_DESKTOP_VERSION.
+const version = process.env.PIXELDOLL_DESKTOP_VERSION || desktopVersion();
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
+	throw new Error(`Expected a stable desktop package version, not ${version}.`);
+console.log(
+	`PixelDoll Desktop ${version} (${process.env.PIXELDOLL_DESKTOP_VERSION ? 'PIXELDOLL_DESKTOP_VERSION' : 'commit count'})`
+);
+const companionEnv = { ...workspaceEnv, PIXELDOLL_DESKTOP_VERSION: version };
 const explicitTarget = bundleArgs.find((arg) => arg.startsWith('--target='))?.slice('--target='.length);
 const targetIndex = bundleArgs.indexOf('--target');
 const target =
@@ -53,24 +54,28 @@ if (isolated) {
 }
 
 const output = join(desktop, 'target', isolated ? 'mcp-isolated' : 'mcp');
-run('cargo', [
+// A universal Mac app needs a universal companion: Tauri bundles the sidecar named for the target it builds.
+const universal = target === 'universal-apple-darwin';
+const companionTargets = universal ? ['aarch64-apple-darwin', 'x86_64-apple-darwin'] : [target];
+for (const companionTarget of companionTargets) run('cargo', [
 	'build',
 	'--release',
 	'--locked',
 	'--manifest-path',
 	'mcp/Cargo.toml',
 	'--target',
-	target,
+	companionTarget,
 	'--target-dir',
 	output,
 	...(isolated ? ['--features', 'test-isolation'] : [])
 ], desktop, companionEnv);
 const bin = join(desktop, isolated ? 'bin-isolated' : 'bin');
 mkdirSync(bin, { recursive: true });
-copyFileSync(
-	join(output, target, 'release', `pixeldoll-mcp${suffix}`),
-	join(bin, `pixeldoll-mcp-${target}${suffix}`)
-);
+const companions = companionTargets.map((companionTarget) => join(output, companionTarget, 'release', `pixeldoll-mcp${suffix}`));
+// Tauri compiles a universal shell once per architecture, and each of those builds checks for its own sidecar.
+companionTargets.forEach((companionTarget, index) =>
+	copyFileSync(companions[index], join(bin, `pixeldoll-mcp-${companionTarget}${suffix}`)));
+if (universal) run('lipo', ['-create', '-output', join(bin, `pixeldoll-mcp-${target}`), ...companions]);
 
 const cli = join(desktop, 'node_modules/@tauri-apps/cli');
 const { bin: tauriBin } = JSON.parse(readFileSync(join(cli, 'package.json'), 'utf8'));
@@ -78,6 +83,9 @@ const tauriArgs = [
 	join(cli, tauriBin.tauri),
 	'build',
 	'--ci',
+	// First, so a caller's own --config (merged in order) still wins.
+	'--config',
+	JSON.stringify({ version }),
 	...(isolated
 		? ['--features', 'test-isolation', '--config', 'src-tauri/tauri.isolated.conf.json']
 		: []),

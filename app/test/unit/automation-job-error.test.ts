@@ -68,6 +68,13 @@ test('a PixelLab failure names its step, status and the gap-only retry, without 
 	expect(jobError('internal error (PixelLab code 7)')).toMatch(
 		/^provider: PixelLab reported the job failed \(code 7\)/
 	);
+	// Code 5000 is a refusal only in PixelLab's policy wording; a load failure keeps the gap-only retry (issue 25).
+	expect(jobError('Generation failed because it is against policy. (PixelLab code 5000)')).toMatch(
+		/^policy: .*try the same work again first/
+	);
+	expect(jobError('Generation failed due to heavy load. (PixelLab code 5000)')).toMatch(
+		/^provider: PixelLab reported the job failed \(code 5000\)/
+	);
 	expect(jobError('job not found (auto-deleted before results were saved)')).toMatch(
 		/^provider: .*may have been charged/
 	);

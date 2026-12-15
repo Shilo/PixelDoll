@@ -49,7 +49,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	prepareWorkspaceExport: mocks.prepareWorkspaceExport,
 	refreshRestoredLibrary: mocks.refreshRestoredLibrary
 }));
-vi.mock('svelte-whisper', () => ({
+vi.mock('whisper-i18n/svelte', () => ({
 	t: (_key: string, { name }: { name: string }) => `${name} (restored copy)`
 }));
 vi.mock(import('../../src/lib/store/db.ts'), async (original) => {

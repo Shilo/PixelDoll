@@ -6,7 +6,12 @@ import {
 	newest,
 	stills
 } from '../../src/studio/experience/thumbnails.svelte.ts';
-import { castStill, mountedStill } from '../../src/studio/experience/castMount.ts';
+import {
+	castLook,
+	castStill,
+	castVariant,
+	mountedStill
+} from '../../src/studio/experience/castMount.ts';
 import { experience } from '../../src/studio/experience/state.svelte.ts';
 
 // The experience module is a Svelte rune module; plain state is enough for this logic.
@@ -149,13 +154,13 @@ test('the selection cast rides the mount on its feet, at the standing size, only
 		expect(groundRow(mounted) - top(mounted.image!)).toBeGreaterThan(
 			groundRow(plain) - top(plain.image!)
 		);
-		stills.set('cast-test', { ...plain, look: '', mount: { key: '', still: mounted } });
+		stills.set('cast-test', { ...plain, look: '', cast: { key: '', still: mounted } });
 		expect(castStill('cast-test')).toBe(stills.get('cast-test')); // drawn with other settings
 		stills.set('cast-test', {
 			...plain,
 			look: '',
-			// Legs, Riding pose and the Live views Idle the rider falls back to.
-			mount: { key: JSON.stringify(['none', '', '']), still: mounted }
+			// Legs, Riding pose and the Live views Idle the rider falls back to, then Stow.
+			cast: { key: JSON.stringify([['none', '', ''], false]), still: mounted }
 		});
 		expect(castStill('cast-test')).toBe(mounted);
 		experience.mountLegs = 'both';
@@ -167,6 +172,50 @@ test('the selection cast rides the mount on its feet, at the standing size, only
 		stills.delete('cast-test');
 		experience.testMount = false;
 		experience.mountLegs = 'far';
+	}
+});
+
+test('the selection cast puts held items away while Stow is on, mounted or not; other thumbnails stay plain', async () => {
+	const project = await loadFixture(
+		async (path) =>
+			new Uint8Array(await readFile(new URL('../../public/fixtures/s2/' + path, import.meta.url)))
+	);
+	const items = project.manifest.presets[0].items;
+	const plain = characterStill(project, items);
+	try {
+		expect(castVariant('cast-stow', project, items)).toEqual({ still: null });
+		experience.stowed = true;
+		// The demo's sword has no stowed look, so it hides: the stowed still differs from the plain one.
+		const stowed = castVariant('cast-stow', project, items);
+		expect(stowed).toMatchObject({ stowed: true });
+		expect(stowed.mounted).toBeUndefined();
+		expect(stowed.still!.image).not.toEqual(plain.image);
+		expect(characterStill(project, items)).toBe(plain);
+		// Without a held item there is nothing to put away.
+		const held = new Set(
+			project.manifest.slots.filter((slot) => slot.class === 'held').map((slot) => slot.id)
+		);
+		const unarmed = Object.fromEntries(
+			Object.entries(items).filter(([slot]) => !held.has(slot))
+		) as typeof items;
+		expect(castVariant('cast-stow', project, unarmed)).toEqual({ still: null });
+		stills.set('cast-stow', {
+			...plain,
+			look: '',
+			cast: { key: JSON.stringify([false, true]), ...stowed }
+		});
+		expect(castStill('cast-stow')).toBe(stowed.still);
+		expect(castLook('cast-stow')?.stowed).toBe(true);
+		experience.testMount = true;
+		const ridden = castVariant('cast-stow', project, items);
+		expect(ridden).toMatchObject({ mounted: true, stowed: true });
+		experience.stowed = false;
+		expect(mountedStill('cast-stow', project, items)!.image).not.toEqual(ridden.still!.image);
+		expect(castStill('cast-stow')).toBe(stills.get('cast-stow'));
+	} finally {
+		stills.delete('cast-stow');
+		experience.stowed = false;
+		experience.testMount = false;
 	}
 });
 

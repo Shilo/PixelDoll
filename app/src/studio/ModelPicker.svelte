@@ -1,7 +1,7 @@
 <script lang="ts" generics="K extends Picker">
 	// The one AI model picker: every option names its practical use, with the real model muted beside it, what it is good
 	// and bad at, its price for the current job, and the Recommended and Lowest cost badges. Wording lives in modelPickers.ts.
-	import { t, type WhisperKey } from 'svelte-whisper';
+	import { t, type WhisperKey } from 'whisper-i18n/svelte';
 	import type { Method } from '../lib/items/items.ts';
 	import { Check, ChevronDown } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';

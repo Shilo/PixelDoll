@@ -304,7 +304,7 @@ frame, stowed)` (`presentation.ts:851`) and `dollPixels(..., stowed)` where a st
   `activity.titleStowCall`, `itemPane.stow.*`. The Stow verb per language: de Wegstecken, es/pt-BR Guardar, fr Ranger,
   id Simpan, ja しまう, ko 집어넣기, tr Kınına koy, zh-Hans 收起; Draw is the matching "draw the weapon" verb.
 - "Moves with" Back: Core data's `FOLLOW_JOINTS` and `slotsSheet.joints.back` / `itemPane.followJoint.back` exist in all
-  locales and svelte-whisper reports no missing keys; not checked in a browser this round.
+  locales and whisper-i18n reports no missing keys; not checked in a browser this round.
 - Not built this round (deviations):
   - **Edit image per facing.** The Image Editor (`lib/frames/unified-projection.ts`, `unified-save.ts`) addresses only
     `item.layers`; editing `item.stow.layer` needs a projection and save path for that layer (about five sites). Left
@@ -321,7 +321,7 @@ frame, stowed)` (`presentation.ts:851`) and `dollPixels(..., stowed)` where a st
   Pro Flash, facings shown, Redraw priced, Remove, nothing resent) and `experience-parity -g "Stow"` (R, Preview
   button, Draw, Play shares the flag, E unstows, R and the live button, reload resets; touch cluster tap).
 - Ran: `npm test -- stow.test live-actions locales stow-generate experience-presentation mount-legs body-fitting`
-  (all pass), svelte-check (only the M4.svelte error above), svelte-whisper (no missing keys). Written, not run to a
+  (all pass), svelte-check (only the M4.svelte error above), whisper-i18n (no missing keys). Written, not run to a
   result: `npm run e2e -- studio -g "stowed"` was stopped at the 30 min background limit with no output captured (its
   output was piped through `tail`; most likely queued behind another run), and `experience-parity -g "Stow"` was not
   started. Visual check on the dev server (incognito, demo): Preview bar Stow pressed, sword hidden, "Hidden while
@@ -956,6 +956,44 @@ Work list: review-r2-triage.md. Each finding was checked against the code before
   `npm run e2e -- experience-parity` 91 passed (a first attempt failed before tests in the Pixiful prebuild because it
   raced a dev server start doing the same install; rerun alone after `npm run predev` passed).
 
+## Stow saved like the mount, R on character selection
+
+- Owner request: R toggles Stow on character selection as F toggles the mount, and Stow persists across selection,
+  Preview, Top-down, Side-scroller, character switches and reloads, as the mount's show choice does. This replaces the
+  earlier view-state rule (never saved, a reload starts drawn) and Bug 2's reset on switching characters.
+- Storage: `stowed` is one more field of the mount's browser preference (`pixeldoll.mount`, `mountStorage.ts`), set by
+  `setStowedPreference` in `riderPose.ts` and applied with the other mount fields, so other tabs and workspace copies
+  follow it the same way. Mount's resets keep it (it is not a Mount setting). `setStowed` moved to `mountPreview.ts`
+  beside `showMount` and toasts `settings.stowNotSaved` when the browser refuses to save; the choice still applies.
+- Selection: `selectionKey` in `Experience.svelte` toggles on R with F's guards, only while the selected character holds
+  an item (the same rule as Preview's Stow button and the live views' R). The cast's variant (`castMount.ts castVariant`,
+  keyed by `castKey`, which adds Stow to the mount's key) draws held items put away, mounted or not; the cast marks it
+  with `data-stowed` beside `data-mounted`. Other thumbnails, outfit tiles and the try-on comparison stay unstowed.
+
+## Round 5: attacking keeps Stow; stowReach skips facings without body art
+
+- Owner rule: Stow is independent of combat. Attacking never draws a stowed weapon; with Stow on the attack plays with
+  the held item put away. Removed the unstow everywhere: Studio Play's attack path (`WorldStage.svelte`), the canonical
+  `roleStep` in `runtime/facing.js` (no `draw` field; `npm run runtime:sync`), and `playRole` in the JavaScript, Phaser,
+  Phaser AE and GDevelop controllers, Godot `play_role`/`_role_step` and Unity `PlayRole`. API and agent docs in every
+  export now say attacking never changes Stow and a game that draws weapons calls `setStowed(false)` itself. Runtime
+  revisions bumped (Godot 11, Phaser 21, Phaser AE 21, JavaScript 14, Unity 12) with new digest pins, and the ZIP goldens
+  re-pinned (AGENTS.md text changed in every export). intent.md, plan-v2.md, known-issues.md and the runtime doc follow.
+- Tests: stow-runtime's JavaScript and GDevelop `playRole('attack')` now keeps `isStowed()` true; experience-parity's
+  Stow test presses E in Top-down, waits for the Cross punch to play and checks Stow stays on with the notice shown.
+- Peer-review bug: `stowReach` and `stowView` counted a body facing as drawn when its cells are null (`missingCells`
+  reads an empty cell as drawn), so the demo copy's Cross punch east and north were named as hidden views though the
+  body has no art there. Both now share `bodyDrawn` (`hasCells` on the body plus no missing cell). The demo regression
+  test in stow.test.ts now asserts the body has no Cross punch east or north art, nothing hides there, reach equals the
+  view's hidden list, and `stowGaps` names no Cross punch.
+- Checks: prettier on changed files; `npm run check` passed; `npm test` 388 files, 5708 passed; `npm run e2e --
+experience-parity -g "Stow"` 2 passed (a first run failed on a new assertion of mine: the live views show the stow
+  notice as a toast, not `.world-stowed`, so the old "notice gone after attack" check was vacuous; removed);
+  `npm run e2e -- export-picker` 44 passed.
+- Live walkthrough with a real generation: walkthrough/r5/README.md. One edit-image-pro-flash job, $0.0317 of credits.
+  The local API (PIXELLAB_SECRET_DEV) could not be used: the CSP replace in vite.config.ts looks for
+  `connect-src 'self'`, but index.html now starts the directive with `ipc: http://ipc.localhost 'self'`.
+
 ## Upright stowed look (phase 2)
 
 - Replaced on-body generation with the isolated whole-item route: one Pro Flash text edit draws the held item alone and
@@ -971,3 +1009,14 @@ Work list: review-r2-triage.md. Each finding was checked against the code before
 - `vite.config.ts`: the agent key plugin's CSP rewrite matched `connect-src 'self'`, which the page's CSP no longer
   starts with, so a local `PIXELLAB_API_BASE` was blocked. It now inserts the origin after `connect-src`.
 - Live Studio check: [upright/live-studio/README.md](upright/live-studio/README.md).
+
+## Merged main (2026-12-14)
+
+- Main's Stow work since the branch point stays: Stow saved like the mount, R on selection, attacking keeps Stow, the
+  `bodyDrawn` guard, and the AI app tools. Those tools were written for the on-body route, so they now follow this one:
+  one request for the whole look, no "missing views only" price, and `fix: "redraw"` for any saved look, also one that
+  lacks a view, because a redraw replaces every view. `stowViews` is gone from receipts (a run draws every view or none).
+- `runStowedLook` and `saveUnsavedStowedLook` return whether a look was saved. A request that cannot be queued throws.
+- Runtime revisions: both sides had used JavaScript 14 and Phaser and Phaser AE 21 for other bytes, and main went on to
+  15 and 22, so the combined runtime is JavaScript 16, Phaser 23 and Phaser AE 23.
+- The details ignore flags a look from main's route can hold (`side`, `small`), which have no text here.

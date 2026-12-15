@@ -91,7 +91,7 @@ import {
 	ui
 } from './state.svelte.ts';
 import { timeAgo } from './timeAgo.ts';
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 
 export type FolderStatus =
 	| { kind: 'idle' }
@@ -1356,10 +1356,7 @@ export function releaseKeptFiles() {
 /** The folder the user picks: on Desktop, in the shell's own folder dialog, which needs no click and is never asked
  *  again; in a browser, in its picker, which must open straight from a click. Null when the user closed it. */
 async function pickFolder(): Promise<ProjectFolderHandle | null> {
-	if (isDesktop()) {
-		const native = await import('../desktop/projectFolder.ts');
-		if (await native.nativeProjectFolders()) return native.chooseNativeFolder();
-	}
+	if (isDesktop()) return (await import('../desktop/projectFolder.ts')).chooseNativeFolder();
 	try {
 		return await showDirectoryPicker({ ...RW, id: 'pixeldoll-project' });
 	} catch (error) {

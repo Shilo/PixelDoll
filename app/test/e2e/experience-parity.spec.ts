@@ -500,7 +500,7 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 	}
 });
 
-test('the PixelDoll mark shares the Customize back icon position', async ({ page }) => {
+test('the PixelDoll mark shares the Customize back icon inset and center', async ({ page }) => {
 	for (const [width, height] of [
 		[1440, 900],
 		[320, 568],
@@ -508,13 +508,19 @@ test('the PixelDoll mark shares the Customize back icon position', async ({ page
 	]) {
 		await page.setViewportSize({ width, height });
 		await landing(page);
-		const mark = page.locator('.app-mark svg');
+		const mark = page.locator('.identity img');
 		for (const theme of ['dark', 'light']) {
-			await page.evaluate(
-				(theme) => document.documentElement.setAttribute('data-theme', theme),
-				theme
+			await page.evaluate((value) => localStorage.setItem('pixeldoll.theme', value), theme);
+			await landing(page);
+			await expect(mark).toHaveAttribute('alt', 'PixelDoll');
+			await expect(mark).toHaveAttribute(
+				'src',
+				theme === 'dark' ? /brand\/inline\.svg/ : /brand\/inline-light\.svg/
 			);
-			await expect(page.locator('.brand-name')).toHaveText('PixelDoll');
+			await expect(mark).toHaveJSProperty('naturalWidth', 620);
+			const box = (await mark.boundingBox())!;
+			expect(box.width).toBeGreaterThanOrEqual(110);
+			expect(box.width / box.height).toBeCloseTo(620 / 176, 1);
 			// The version stays out of the bar and lives in the button's native tooltip with the About destination.
 			const identityTitle = await page.locator('.identity').getAttribute('title');
 			expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+/);
@@ -534,7 +540,7 @@ test('the PixelDoll mark shares the Customize back icon position', async ({ page
 		await expect(back).toBeVisible();
 		const backBox = (await back.boundingBox())!;
 		expect(markBox.x).toBeCloseTo(backBox.x, 0);
-		expect(markBox.y).toBeCloseTo(backBox.y, 0);
+		expect(markBox.y + markBox.height / 2).toBeCloseTo(backBox.y + backBox.height / 2, 0);
 	}
 });
 
@@ -802,7 +808,7 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.doc.rev++;
 	});
 	const notice = page.locator('.toast');
-	const coverageNote = page.locator('.live-toast').filter({ hasText: /1 item hidden: missing / });
+	const coverageNote = page.locator('.stage-toast').filter({ hasText: /1 item hidden: missing / });
 	const desktop = page.viewportSize()!;
 	for (const mode of ['Side-scroller', 'Top-down']) {
 		await page.setViewportSize(mode === 'Side-scroller' ? { width: 568, height: 320 } : desktop);
@@ -869,7 +875,7 @@ test('live views show a character error in the app toast, not the stage toasts',
 		expect(before).not.toBeNull();
 		await setError(text);
 		await expect(error).toBeVisible();
-		await expect(page.locator('.live-toast').filter({ hasText: text })).toHaveCount(0);
+		await expect(page.locator('.stage-toast').filter({ hasText: text })).toHaveCount(0);
 		expect(await panel.boundingBox()).toEqual(before);
 		await error.getByRole('button', { name: 'Dismiss notification' }).click();
 		await expect(error).toHaveCount(0);
@@ -1253,10 +1259,8 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await legMode('Both legs').check();
 	await closeMount();
 	await page.getByRole('button', { name: 'Face north', exact: true }).click();
-	await expect(page.locator('.world-notes')).toContainText('Leg hiding unavailable');
-	// Live play shows it as a toast like any other, without buttons.
-	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
-	const legToast = page.locator('.live-toast', { hasText: 'Leg hiding unavailable' });
+	// A stage toast like any other, without buttons.
+	const legToast = page.locator('.stage-toast', { hasText: 'Leg hiding unavailable' });
 	await expect(legToast).toBeVisible();
 	await expect(legToast.getByRole('button')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -1264,9 +1268,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await legMode('None').check();
 	await closeMount();
 	await selectPlaybackClip(page, 'cross-punch');
-	await expect(
-		page.locator('.world-notes, .preview-note').filter({ hasText: 'Test only' })
-	).toHaveCount(0);
+	await expect(page.locator('.world-notes').filter({ hasText: 'Test only' })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Mount preview', exact: true })).toHaveCount(0);
 	await expect(
 		page.getByRole('button', { name: 'Reveal covered parts (diagnostic)', exact: true })
@@ -1491,7 +1493,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(legMode('Far leg')).toBeChecked();
 	// After reload the bundled demo can fall back to its Walk artwork without the injected State.
 	await expect(riderPose).toHaveAccessibleName('Riding pose: Automatic: Walk');
-	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {} });
+	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {}, stowed: false });
 	// The bundled demo keeps its own seat edit even though its source artwork is read-only.
 	const facing = mountMenu.getByRole('combobox', { name: 'Seat direction', exact: true });
 	const adjust = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
@@ -3231,31 +3233,26 @@ async function pause(page: Page) {
 	if (await pauseButton.isVisible()) await pauseButton.click();
 }
 
-test('Stow: R and the buttons share one flag; Take out and a Play attack turn it off', async ({
+test('Stow: R and the buttons share one saved flag; Take out turns it off and attacking keeps it', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await customize(page);
-	// The demo wears a sword without a stowed look: stowed, it hides and the notice names it with Take out, and Add
-	// opens its details on the Stowed look section, where the price shows.
+	// The demo wears a sword without a stowed look: stowed, it hides and a stage toast names it, without buttons.
 	const stow = page.locator('.playback-stow');
 	await expect(stow).toHaveAccessibleName('Stow');
 	await expect(stow).toHaveAttribute('aria-pressed', 'false');
 	await world(page).focus();
 	await page.keyboard.press('r');
 	await expect(stow).toHaveAttribute('aria-pressed', 'true');
-	const note = page.locator('.world-stowed');
-	await expect(note).toContainText('Hidden while put away: Steel longsword');
-	await note.getByRole('button', { name: 'Add sheathed look', exact: true }).click();
-	await expect(page.getByTestId('stowed-look')).toBeVisible();
-	await page.keyboard.press('Escape');
-	await expect(page.getByTestId('stowed-look')).toHaveCount(0);
-	await note.getByRole('button', { name: 'Take out', exact: true }).click();
+	const note = page.locator('.stage-toast', { hasText: 'Hidden while put away: Steel longsword' });
+	await expect(note).toBeVisible();
+	await expect(note.getByRole('button')).toHaveCount(0);
+	await stow.click();
 	await expect(stow).toHaveAttribute('aria-pressed', 'false');
-	await expect(note).toHaveCount(0);
 	await stow.click();
 	await expect(stow).toHaveAttribute('aria-pressed', 'true');
-	// Play shares the flag; attacking draws the weapon and leaves Stow off.
+	// Play shares the flag; attacking never changes it: the attack plays with the weapon still put away.
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	const liveStow = page
 		.getByRole('group', { name: 'Game actions', exact: true })
@@ -3263,24 +3260,37 @@ test('Stow: R and the buttons share one flag; Take out and a Play attack turn it
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
 	await world(page).focus();
 	await page.keyboard.press('e');
-	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
-	await expect(note).toHaveCount(0);
-	await page.keyboard.press('r');
+	await expect(world(page)).toHaveAttribute('data-attack', /^cross-punch /);
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
-	await liveStow.click();
+	await page.keyboard.press('r');
 	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
-	// The flag is view state: a reload starts drawn.
 	await liveStow.click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	// Stow is saved like the mount: it stays on through a reload, Preview and another character.
 	await page.reload();
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
-	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'false');
-	// Another character opens drawn too.
-	await page.locator('.playback-stow').click();
 	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
-	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
+	// Character selection's cast shows it, and R there toggles the same flag, as F does the mount.
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	const hero = page.locator('.cast-character.chosen');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await selection(page).focus();
+	await page.keyboard.press('r');
+	await expect(hero).not.toHaveAttribute('data-stowed');
+	await page.keyboard.press('r');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	// The next character is stowed too, on selection and in the Side-scroller.
+	const copy = await hero.getAttribute('data-character-id');
+	await page.keyboard.press('d');
+	await expect(hero).not.toHaveAttribute('data-character-id', copy!);
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'Side-scroller', exact: true }).click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('phone More preserves Redo and closes after restoring a taken-off item state', async ({
@@ -3338,7 +3348,7 @@ test('selection search shows an honest zero-result state and preserves native ed
 }) => {
 	await landing(page);
 	const search = await revealCharacterSearch(page);
-	await expect(page.locator('.brand')).toContainText('PixelDoll');
+	await expect(page.locator('.identity img')).toHaveAttribute('alt', 'PixelDoll');
 	const identityTitle = await page.locator('.identity').getAttribute('title');
 	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+\nAbout$/);
 	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
@@ -4561,15 +4571,11 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				items.slice(1).map((item, i) => Math.round((item.left - items[i].right) * 100) / 100);
 			const header = document.querySelector<HTMLElement>('.experience-header')!;
 			const frame = header.getBoundingClientRect();
-			// The Characters identity is one button around the mark and the label, so its gap lives inside it.
-			const identity = document.querySelector<HTMLElement>('.identity');
-			const startItems = identity
-				? [...identity.children]
-				: [...document.querySelectorAll<HTMLElement>('.header-start > *')];
+			const startItems = [...document.querySelectorAll<HTMLElement>('.header-start > *')];
 			const firstItem = startItems.find(
 				(el) => el.getBoundingClientRect().width > 0 && !el.classList.contains('sr')
 			);
-			const firstIcon = firstItem?.querySelector<SVGElement>('svg');
+			const firstIcon = firstItem?.querySelector('svg, img');
 			const firstGlyph =
 				firstIcon && firstIcon.getBoundingClientRect().width > 0
 					? firstIcon.getBoundingClientRect()
@@ -4578,18 +4584,16 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				.filter((button) => button.getBoundingClientRect().width > 0)
 				.at(-1)!;
 			const lastGlyph = (lastButton.querySelector('svg') ?? lastButton).getBoundingClientRect();
-			const text = document.querySelector<HTMLElement>('.brand-name, .name-line .name-text');
-			const place = (node: HTMLElement | null) => {
-				if (!node) return null;
-				const box = node.getBoundingClientRect();
-				return box.width > 0 ? { left: box.left, top: box.top } : null;
-			};
+			const logo = header.querySelector('.identity img')?.getBoundingClientRect();
+			const name = header.querySelector('.name-line .name-text')?.getBoundingClientRect();
+			// The i stem starts at x=165 in the 620-unit inline artwork.
+			const textLeft = logo ? logo.left + (logo.width * 165) / 620 : name?.left;
 			return {
 				innerWidth,
 				header: { left: frame.left, right: frame.right },
 				firstGlyph: firstGlyph ? firstGlyph.left : null,
 				lastGlyph: lastGlyph.right,
-				text: place(text),
+				textLeft,
 				startGaps: gaps(boxes(startItems)),
 				actionGaps: gaps(boxes([...document.querySelectorAll<HTMLElement>('.header-actions > *')])),
 				globalGap: getComputedStyle(header.querySelector('.global-actions')!).gap
@@ -4603,60 +4607,30 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		expect(metrics.startGaps.every((value) => value === gapStart)).toBe(true);
 		expect(metrics.actionGaps.every((value) => value === gapActions)).toBe(true);
 		expect(metrics.globalGap).toBe(`${gapActions}px`);
-		return { text: metrics.text };
+		return metrics.textLeft;
 	};
-	const sameTextInset = (
-		brand: { text: { left: number; top: number } | null },
-		name: { text: { left: number; top: number } | null }
-	) => {
-		expect(brand.text).not.toBeNull();
-		expect(name.text!.left).toBeCloseTo(brand.text!.left, 1);
+	const sameTextInset = (brand: number | undefined, name: number | undefined) => {
+		expect(brand).toBeDefined();
+		expect(name).toBeCloseTo(brand!, 1);
 	};
-	const textStyle = (selector: string) =>
-		page.evaluate((selector) => {
-			const element = document.querySelector(selector);
-			if (!element) return null;
-			const style = getComputedStyle(element);
-			return [
-				style.fontFamily,
-				style.fontSize,
-				style.fontWeight,
-				style.lineHeight,
-				style.color
-			].join('|');
-		}, selector);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled();
-	// The Characters name starts where the name menu's does and is vertically centered on its own one line.
+	// The complete wordmark replaces the old separate glyph and live text.
 	const charactersText = await check(4, 4);
-	const brandStyle = await textStyle('.brand-name');
-	const identityCenter = await page.locator('.identity').evaluate((el) => {
-		const text = el.querySelector('.brand-name')!.getBoundingClientRect();
-		const button = el.getBoundingClientRect();
-		return Math.abs(text.top + text.height / 2 - (button.top + button.height / 2));
-	});
-	expect(identityCenter).toBeLessThanOrEqual(1);
-	// The identity is a standard quiet button: hover and press paint its surface, never its icon or text, and neither
-	// state moves anything. It opens About.
 	const identity = page.locator('.identity');
 	const identityBoxes = () =>
 		identity.evaluate((el) => {
-			const box = (node: Element) => {
-				const r = node.getBoundingClientRect();
-				return [r.x, r.y, r.width, r.height];
-			};
-			return {
-				button: box(el),
-				mark: box(el.querySelector('.app-mark')!),
-				text: box(el.querySelector('.brand-name')!)
-			};
+			const button = el.getBoundingClientRect();
+			const logo = el.querySelector('img')!.getBoundingClientRect();
+			return { button: button.toJSON(), logo: logo.toJSON() };
 		});
 	const identityColors = () =>
-		identity.evaluate((el) => [
-			getComputedStyle(el.querySelector('.app-mark')!).color,
-			getComputedStyle(el.querySelector('.brand-name')!).color
-		]);
+		identity.evaluate((el) => {
+			const img = el.querySelector('img')!;
+			const style = getComputedStyle(img);
+			return [img.currentSrc, style.filter, style.opacity];
+		});
 	const identityBackground = () => identity.evaluate((el) => getComputedStyle(el).backgroundColor);
 	const identityPress = () => identity.evaluate((el) => getComputedStyle(el).backgroundImage);
 	const hoverFill = await page.evaluate(() => {
@@ -4668,6 +4642,10 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		return fill;
 	});
 	const restingBoxes = await identityBoxes();
+	expect(restingBoxes.logo.y + restingBoxes.logo.height / 2).toBeCloseTo(
+		restingBoxes.button.y + restingBoxes.button.height / 2,
+		1
+	);
 	const restingColors = await identityColors();
 	expect(await identityBackground()).toBe('rgba(0, 0, 0, 0)');
 	await identity.hover();
@@ -4690,12 +4668,13 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await page.mouse.up();
 	expect(await identityPress()).toBe('none');
 	await identity.click();
-	await expect(page.locator('.about-details')).toContainText('PixelDoll');
+	await expect(
+		page.locator('.about-details').getByRole('img', { name: 'PixelDoll' })
+	).toHaveJSProperty('naturalWidth', 620);
 	await page.keyboard.press('Escape');
 	await expect(page.locator('.about-details')).toBeHidden();
 	await customize(page);
-	const nameStyle = await textStyle('.name-line .name-text');
-	expect(brandStyle).toEqual(nameStyle);
+	await expect(page.locator('.name-line .name-text')).toBeVisible();
 	// The name menu is a quiet button too: the same surface states, with its chevron and text unchanged.
 	const nameMenu = page.locator('.name-menu');
 	const nameMenuBoxes = () =>
@@ -4745,7 +4724,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await check(4, 4);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await landing(page);
-	// Phones touch their 44 px targets; the Characters label group keeps its own rhythm.
+	// The phone layout tightens the action row and scales the whole logo together.
 	const phoneText = await check(4, 0);
 	// The demo's (demo) tag takes its own line on a phone; an editable copy keeps both names one line.
 	await page.getByRole('button', { name: 'More actions for Adventurer (demo)' }).click();
@@ -4755,7 +4734,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await expect(page.locator('.name-menu .name-text')).toContainText('Adventurer copy');
 	sameTextInset(phoneText, await check(0, 0));
 	await page.setViewportSize({ width: 360, height: 800 });
-	// From 360 px down both labels drop their inset, so the icon and the text touch on both screens.
+	// On narrow phones the name menu loses its padding and the logo scales down to match.
 	const narrowName = await check(0, 0);
 	await page.locator('.header-back').click();
 	await expect(page.locator('.customize-action')).toBeEnabled();
@@ -4817,7 +4796,7 @@ test.describe('customization panel on compact touch screens', () => {
 		expect(Math.abs(jumpBox.x + jumpBox.width - (attackBox.x + attackBox.width))).toBeLessThan(0.5);
 		await stow.tap();
 		await expect(stow).toHaveAttribute('aria-pressed', 'true');
-		await expect(page.locator('.live-toast').filter({ hasText: 'Steel longsword' })).toBeVisible();
+		await expect(page.locator('.stage-toast').filter({ hasText: 'Steel longsword' })).toBeVisible();
 		// The smallest stage keeps Stow in the cluster, inside the screen, and More offers none in a live view.
 		await page.setViewportSize({ width: 320, height: 240 });
 		if ((await page.locator('.experience').getAttribute('class'))?.includes('panel-only'))
@@ -5579,7 +5558,7 @@ test.describe('Preview facing lineup', () => {
 		await expect(page.locator('.world-actors')).toHaveJSProperty('width', 1280);
 		const toolbar = page.getByRole('toolbar', { name: 'Preview controls' });
 		const baseline = (await toolbar.boundingBox())!;
-		const notice = page.locator('.preview-note');
+		const notice = page.locator('.stage-toast', { hasText: 'Missing mirror source' });
 		for (const mirrorOf of ['missing-facing-' + 'layout-fixture-'.repeat(16), undefined]) {
 			await page.evaluate(async (mirrorOf) => {
 				const path = '/src/studio/state.svelte.ts';
@@ -5589,9 +5568,14 @@ test.describe('Preview facing lineup', () => {
 			}, mirrorOf);
 			if (mirrorOf) {
 				await expect(notice).toContainText('Missing mirror source');
-				const box = (await notice.boundingBox())!;
-				expect(box.y + box.height).toBeLessThan(baseline.y);
-			} else await expect(notice).toHaveCount(0);
+				// Once it has slid into place.
+				await expect
+					.poll(async () => {
+						const box = (await notice.boundingBox())!;
+						return box.y + box.height;
+					})
+					.toBeLessThan(baseline.y);
+			} else await expect(notice).toHaveCount(0, { timeout: 10_000 }); // it fades on its own time
 			expect(await toolbar.boundingBox()).toEqual(baseline);
 		}
 	});
@@ -5915,7 +5899,7 @@ test.describe('Preview facing lineup', () => {
 			s.doc.rev++;
 		});
 		await expect(world(page)).toHaveAttribute('data-facing', 'south');
-		const note = page.locator('.preview-note');
+		const note = page.locator('.world-notes');
 		await expect(note).toContainText('missing Walk / North frames');
 		await expect(note).toContainText('missing Walk / East frames');
 		await expect
@@ -5933,9 +5917,7 @@ test.describe('Preview facing lineup', () => {
 			s.store.project!.manifest.items[1].pending = ['walk/north/0', 'walk/east/0'];
 			s.doc.rev++;
 		});
-		await expect(page.locator('.world-loading-items')).toContainText('Lineup hat loading');
-		await expect(page.locator('.world-loading-items')).toContainText('North, East');
-		await expect(note.filter({ hasText: 'missing Walk' })).toHaveCount(0);
+		await expect(note).toContainText('Lineup hat loading: North, East');
 	});
 
 	type Rig = [DirectionName, DirectionName?][];
@@ -6168,7 +6150,7 @@ test.describe('live views actions', () => {
 		const host = world(page);
 		await expect(host).toBeFocused();
 		await expect(
-			page.locator('.live-toast').getByText('WASD or hold click to move', { exact: true })
+			page.locator('.stage-toast').getByText('WASD or hold click to move', { exact: true })
 		).toBeVisible();
 		const bar = page.getByRole('group', { name: 'Game actions', exact: true });
 		const jump = bar.getByRole('button', { name: 'Jump', exact: true });

@@ -1,15 +1,37 @@
 name: Signed desktop update qualification
 
+# Builds two isolated installers signed by a key generated and destroyed in the run, then proves the real updater path:
+# feed check, download, signature, staging and each handoff. It names no environment, so it cannot reach the release
+# key. desktop-release.yml calls it on the commit it packages, and no version is signed unless it passes. It also runs
+# as an early warning on every main commit that changes the desktop version (desktop/scripts/version.mjs), and by hand.
 on:
   push:
-    branches: [qualification/signed-native-updater, qualification/signed-macos-updater]
+    branches: [main]
+    paths:
+      - desktop/**
+      - "!desktop/**/*.md"
+      - "!desktop/test/**"
+      - desktop/test/native-update.test.mjs
+      - .github/workflows/desktop-updater-qualification.yml
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Also qualify the macOS update (macOS is not shipped yet)
+        type: boolean
+        default: false
+
+concurrency:
+  # A called run takes the caller's workflow name, so a release's call and a push run on main never cancel each other.
+  group: desktop-updater-qualification-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   build:
-    if: github.repository == 'Shilo/pixeldoll-desktop-release-test' && github.ref_name == 'qualification/signed-native-updater'
+    if: github.repository == 'Shilo/PixelDoll'
     runs-on: windows-2025
     timeout-minutes: 35
     steps:
@@ -75,7 +97,7 @@ jobs:
           node --test desktop/test/native-update.test.mjs
 
   macos-build:
-    if: github.repository == 'Shilo/pixeldoll-desktop-release-test' && github.ref_name == 'qualification/signed-macos-updater'
+    if: github.repository == 'Shilo/PixelDoll' && github.event_name == 'workflow_dispatch' && inputs.macos
     runs-on: macos-15
     timeout-minutes: 25
     steps:

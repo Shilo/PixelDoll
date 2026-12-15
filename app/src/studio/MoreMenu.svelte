@@ -7,14 +7,15 @@
 	import LanguagePicker from './LanguagePicker.svelte';
 	import { openSettings, SETTINGS_KEYS } from './settingsNavigation.svelte.ts';
 	import KeyShortcut, { ariaShortcut } from './KeyShortcut.svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { repository } from '../lib/repository.ts';
 	import { browserModelContext, isDesktop } from '../lib/renderer.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import Plug from '@lucide/svelte/icons/plug';
 	import { popoverFocus } from './experience/focus.ts';
-	import { experience, setStowed } from './experience/state.svelte.ts';
+	import { experience } from './experience/state.svelte.ts';
+	import { setStowed } from './mountPreview.ts';
 	import { holdsItem } from './experience/presentation.ts';
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { showTipsAgain, tipsEnabled } from './tips/tips.svelte.ts';

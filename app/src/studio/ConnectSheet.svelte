@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { closeSettingsAccount, settingsNavigation } from './settingsNavigation.svelte.ts';
-	import { t, type WhisperKey } from 'svelte-whisper';
+	import { t, type WhisperKey } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { message } from '../lib/message.ts';
 	import { displayMessage } from '../lib/i18n.ts';

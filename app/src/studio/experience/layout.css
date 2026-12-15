@@ -1635,46 +1635,22 @@
 	max-width: min(420px, calc(100% - var(--stage-left) - var(--stage-right) - 2 * var(--edge)));
 	pointer-events: none;
 }
-.world-notes p {
-	margin: 0;
-}
-.world-coverage {
-	font-size: 13px;
-	color: var(--bu-muted);
-}
-/* Short screens fit live toasts into a strip beside the touch controls as plain lines, without the surface. */
-.short-layout .live-toast {
+/* Short screens fit stage toasts into a strip beside the touch controls as plain lines, without the surface. */
+.short-layout .stage-toast {
 	padding: 0;
 	border: 0;
 	background: none;
 }
-.short-layout .live-toast > :is(svg, .bu-notice-indicator) {
+.short-layout .stage-toast > :is(svg, .bu-notice-indicator) {
 	display: none;
 }
-.short-layout .live-toast .bu-small {
+.short-layout .stage-toast .bu-small {
 	font-size: 13px;
 	line-height: 1.2;
 }
-/* Short screens drop Preview's coverage notes and keep the newest two live toasts. */
-.short-layout .world-coverage,
-.short-layout .live-toast-row:nth-last-child(n + 3) {
+/* Short screens keep the newest two. */
+.short-layout .stage-toast-row:nth-last-child(n + 3) {
 	display: none;
-}
-.world-live-note {
-	overflow-wrap: anywhere;
-}
-.world-loading-items {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-.world-loading-items .spin {
-	flex: none;
-	animation: spin 1.2s linear infinite;
-}
-.world-hint {
-	max-width: 260px;
-	font-size: 14px;
 }
 .studio-app .world-stick {
 	z-index: 3;

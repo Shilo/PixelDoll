@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Suspicious imported joints a priced skeleton fit will follow: named before anything is bought.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { plainReasonMessage } from './model.ts';
 

@@ -1,4 +1,4 @@
-use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI, RENDERER_ABI_MIN};
+use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI, RENDERER_FEATURES};
 use pixeldoll_registration::{Registration, Status};
 use serde_json::Value;
 #[cfg(feature = "test-isolation")]
@@ -35,6 +35,8 @@ struct CloseRequest {
     id: u64,
     generation: u64,
     deadline: Instant,
+    /// Studio saved and the quit went ahead. Every accepted quit ends in an exit, which an uninstall started meanwhile
+    /// relies on; a quit path that accepts and then stays open would let that uninstall act on unsaved work.
     accepted: bool,
 }
 
@@ -46,11 +48,11 @@ pub fn desktop_build(app: AppHandle) -> Value {
     serde_json::json!({
         "version": app.package_info().version.to_string(),
         "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
-        "rendererAbiMin": RENDERER_ABI_MIN,
+        "rendererAbiMin": RENDERER_ABI,
         "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
-        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "agent-export-folder", "agent-export-replay", "agent-import-folder", "agent-backup-folder", "agent-export-media", "agent-backup-archive", "oauth-deep-link", "agent-elicitation", "agent-key-page", "native-project-folder", "agent-answer-routes", "live-tool-catalog"],
+        "rendererFeatures": RENDERER_FEATURES,
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })
@@ -178,6 +180,28 @@ impl Desktop {
                     .as_ref()
                     .is_some_and(|request| request.accepted || request.generation == generation)
             {
+                // A quit already under way, for example one waiting on an update install, takes an uninstall started
+                // meanwhile with it rather than dropping it. Only the page that saved counts: after a reload the new page
+                // never saved, so the uninstall is called off and the quit goes ahead as it would have.
+                let accepted = close
+                    .pending
+                    .as_ref()
+                    .filter(|request| request.accepted)
+                    .map(|request| request.generation);
+                drop(close);
+                if accepted == Some(generation) {
+                    crate::native_update::confirm_uninstall(app);
+                } else if accepted.is_some() {
+                    // An uninstall confirmed before the reload still goes ahead with the quit.
+                    #[cfg(any(target_os = "linux", target_os = "macos"))]
+                    if crate::uninstall::is_pending(app)
+                        && !crate::uninstall::confirmed_or_call_off(app)
+                    {
+                        eprintln!(
+                            "PixelDoll uninstall: called off, since the page that saved for this quit reloaded"
+                        );
+                    }
+                }
                 return;
             }
             // A page that never listens, such as one that failed to load, has no work to save and would never answer.
@@ -261,6 +285,8 @@ impl Desktop {
             let state = app.state::<Desktop>();
             state.close.lock().unwrap().prompting = false;
             if !quit {
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                crate::uninstall::cancel(&app);
                 return;
             }
             if state.renderer_generation() == generation {
@@ -383,10 +409,12 @@ pub(crate) fn test_root() -> std::io::Result<PathBuf> {
             std::io::Error::other("Set PIXELDOLL_DESKTOP_TEST_ROOT to a fixture directory")
         })?;
     let canonical_root = root.canonicalize()?;
-    if !std::env::current_exe()?
-        .canonicalize()?
-        .starts_with(&canonical_root)
-    {
+    let executable = std::env::current_exe()?.canonicalize()?;
+    // The Debian updater rehearsal installs its package, which always puts the binary in /usr/bin. Its state still lives
+    // under the fixture root.
+    let packaged =
+        cfg!(target_os = "linux") && executable.parent() == Some(std::path::Path::new("/usr/bin"));
+    if !packaged && !executable.starts_with(&canonical_root) {
         return Err(std::io::Error::other(
             "Stage both isolated executables under the fixture root",
         ));
@@ -412,7 +440,41 @@ pub fn test_profile() -> std::io::Result<PathBuf> {
     Ok(profile)
 }
 
+/// Whether this Mac copy runs from a place that does not last: a disk image, or a copy macOS translocated because it was
+/// opened from Downloads. AI apps would be set up with a companion path that disappears, so they are not set up, and the
+/// owner is asked to move PixelDoll to Applications.
+#[cfg(all(target_os = "macos", not(feature = "test-isolation")))]
+pub fn mac_install_is_temporary() -> bool {
+    let Ok(executable) = std::env::current_exe() else {
+        return false;
+    };
+    if executable
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
+    {
+        return true;
+    }
+    let Ok(path) = std::ffi::CString::new(executable.as_os_str().as_encoded_bytes()) else {
+        return false;
+    };
+    let mut volume = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: path is NUL-terminated and statfs writes only into the caller-owned buffer.
+    if unsafe { libc::statfs(path.as_ptr(), volume.as_mut_ptr()) } != 0 {
+        return false;
+    }
+    // SAFETY: statfs succeeded, so it initialized the buffer.
+    let flags = unsafe { volume.assume_init() }.f_flags;
+    flags & libc::MNT_RDONLY as u32 != 0
+}
+
 fn registration() -> Result<Registration, Box<dyn std::error::Error>> {
+    #[cfg(all(target_os = "macos", not(feature = "test-isolation")))]
+    if mac_install_is_temporary() {
+        return Err(
+            "PixelDoll runs from a disk image or a temporary copy. Move it to Applications first."
+                .into(),
+        );
+    }
     let executable = std::env::current_exe()?;
     #[cfg(unix)]
     let executable = executable.canonicalize()?;
@@ -493,6 +555,30 @@ pub async fn desktop_reply(
     match broker.reply(&id, value).await {
         Err(BridgeError::UnknownCall) => Ok(()),
         result => result,
+    }
+}
+
+/// Passes one notification from Studio to an AI app: to a running call of its, or to its connection. `false` when
+/// there was nowhere to send it (the call has ended, the connection is closed, AI access is off) or the connection
+/// has had as many as it takes for now. A notification is never a reply, so Studio does not send it again.
+#[tauri::command]
+pub async fn desktop_client_notify(
+    state: State<'_, Desktop>,
+    session: String,
+    call: Option<String>,
+    method: String,
+    params: Option<Value>,
+) -> Result<bool, BridgeError> {
+    let broker = state.broker.as_ref().ok_or(BridgeError::Transport)?;
+    match broker.client_notify(
+        &session,
+        call.as_deref(),
+        &method,
+        params.unwrap_or(Value::Null),
+    ) {
+        Ok(()) => Ok(true),
+        Err(BridgeError::UnknownCall | BridgeError::Busy | BridgeError::Disabled) => Ok(false),
+        Err(error) => Err(error),
     }
 }
 

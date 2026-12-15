@@ -2,7 +2,8 @@
 	// Settings › Cloud Sync: connect a provider, see whether saves reached the cloud, settle conflicts, restore an earlier
 	// version, recover from a downloaded copy, and leave. Loaded on demand, so the sync client stays out of startup.
 	import { onMount, tick } from 'svelte';
-	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import {
 		cloudSync,
 		conflicts as openConflicts,
@@ -180,7 +181,7 @@
 	function savedAgo(at: number) {
 		const seconds = Math.round((at - now) / 1000);
 		if (seconds > -60) return t('cloudSync.status.syncedJustNow');
-		const format = new Intl.RelativeTimeFormat(getLocale() || 'en', { numeric: 'auto' });
+		const format = intl('RelativeTimeFormat', { numeric: 'auto' }, getLocale());
 		const minutes = Math.round(seconds / 60);
 		const hours = Math.round(minutes / 60);
 		const time =

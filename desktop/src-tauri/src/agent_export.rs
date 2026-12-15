@@ -7,7 +7,10 @@ use std::{
     fs,
     io::{self, Read, Seek, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use tauri::{
     AppHandle, Manager, WebviewWindow, async_runtime,
@@ -384,8 +387,12 @@ fn stage_zip<T>(
         )
     })();
     drop(file);
-    if let Err(error) = dir.remove_file(&staged) {
-        eprintln!("PixelDoll could not remove an export staging file: {error}");
+    // A Save As publishes by renaming, which leaves nothing to remove.
+    match dir.remove_file(&staged) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            eprintln!("PixelDoll could not remove an export staging file: {error}");
+        }
+        _ => {}
     }
     result
 }
@@ -665,9 +672,181 @@ async fn write_zip(
     .await
 }
 
+const SAVE_FAILED: &str = "save_failed";
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedArtifact {
+    name: String,
+    size_bytes: u64,
+}
+
+/// One Save As dialog at a time: the page lets go of its prompt once the dialog opens.
+static SAVING: AtomicBool = AtomicBool::new(false);
+
+struct SaveTurn;
+
+impl SaveTurn {
+    fn take() -> Result<Self, &'static str> {
+        SAVING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| Self)
+            .map_err(|_| "save_busy")
+    }
+}
+
+impl Drop for SaveTurn {
+    fn drop(&mut self) {
+        SAVING.store(false, Ordering::Release);
+    }
+}
+
+/// The extension a saved file must keep: `.zip`, `.png` or `.gif`.
+fn saved_extension(kind: &str) -> &str {
+    &kind[kind.rfind('.').unwrap_or(0)..]
+}
+
+/// The folder and name the user chose in the save dialog, refused when the name lost its file type (a Linux dialog does
+/// not add it) or is a name PixelDoll would not write.
+fn save_target(chosen: &Path, kind: &str) -> Result<(PathBuf, String), &'static str> {
+    let name = chosen
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or(SAVE_FAILED)?;
+    let extension = saved_extension(kind);
+    if package_kind(name).map(saved_extension) != Some(extension) {
+        return Err("save_wrong_type");
+    }
+    let folder = chosen.parent().ok_or(SAVE_FAILED)?;
+    Ok((folder.to_path_buf(), name.to_owned()))
+}
+
+/// Writes `bytes` beside the chosen file, syncs and verifies them, then renames them over it: the dialog already asked
+/// before replacing a file, and a failed save leaves any earlier file as it was.
+fn save_into(dir: &Dir, name: &str, bytes: &[u8]) -> Result<SavedArtifact, &'static str> {
+    stage_zip(dir, name, bytes, |staged, delivery| {
+        dir.rename(staged, dir, name).map_err(|_| SAVE_FAILED)?;
+        Ok(SavedArtifact {
+            name: delivery.filename,
+            size_bytes: delivery.size_bytes,
+        })
+    })
+    .map_err(|error| match error {
+        "invalid_export_zip" | "export_verification_failed" => error,
+        _ => SAVE_FAILED,
+    })
+}
+
+/// Confirmed Save As for shells whose webview has no File System Access API (macOS and Linux): opens the OS save dialog
+/// for a ZIP, PNG or GIF the page sent and writes it where the user chose. Null when the user closed the dialog.
+#[tauri::command]
+pub async fn desktop_save_artifact(
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<Option<SavedArtifact>, &'static str> {
+    if window.label() != crate::MAIN {
+        return Err(SAVE_FAILED);
+    }
+    let filename = request
+        .headers()
+        .get("x-pixeldoll-filename")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| {
+            percent_encoding::percent_decode_str(value)
+                .decode_utf8()
+                .ok()
+        })
+        .ok_or("invalid_export_zip")?
+        .into_owned();
+    let bytes = package_bytes(request.body())?;
+    let kind = package_kind(&filename)
+        .filter(|kind| has_signature(kind, &bytes))
+        .ok_or("invalid_export_zip")?;
+    let turn = SaveTurn::take()?;
+    let extension = &saved_extension(kind)[1..];
+    let (send, receive) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_file_name(&filename)
+        .add_filter(extension.to_ascii_uppercase(), &[extension])
+        .save_file(move |chosen| {
+            let _ = send.send(chosen);
+        });
+    let Some(chosen) = receive.await.map_err(|_| SAVE_FAILED)? else {
+        return Ok(None);
+    };
+    let chosen = chosen.into_path().map_err(|_| SAVE_FAILED)?;
+    let saved = async_runtime::spawn_blocking(move || {
+        let (folder, name) = save_target(&chosen, kind)?;
+        let dir =
+            Dir::open_ambient_dir(folder, cap_std::ambient_authority()).map_err(|_| SAVE_FAILED)?;
+        save_into(&dir, &name, &bytes)
+    })
+    .await
+    .map_err(|_| SAVE_FAILED)?;
+    drop(turn);
+    saved.map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn save_as_keeps_the_file_type_and_refuses_names_pixeldoll_would_not_write() {
+        let folder = Path::new("/home/user/Games");
+        let (parent, name) = save_target(&folder.join("Hero.zip"), ".pixeldoll.zip").unwrap();
+        assert_eq!(parent, folder);
+        assert_eq!(name, "Hero.zip");
+        assert_eq!(
+            save_target(&folder.join("hero.PNG"), ".png").unwrap().1,
+            "hero.PNG"
+        );
+        for (chosen, kind) in [
+            ("Hero", ".zip"),
+            ("Hero.png", ".zip"),
+            ("Hero.zip", ".gif"),
+            ("CON.zip", ".zip"),
+            (".zip", ".zip"),
+            ("bad\u{202e}piz.zip", ".zip"),
+        ] {
+            assert_eq!(
+                save_target(&folder.join(chosen), kind).unwrap_err(),
+                "save_wrong_type",
+                "{chosen}"
+            );
+        }
+    }
+
+    #[test]
+    fn save_as_replaces_the_chosen_file_and_leaves_no_staging_file() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = Dir::open_ambient_dir(root.path(), cap_std::ambient_authority()).unwrap();
+        fs::write(root.path().join("Hero.zip"), b"old").unwrap();
+        let saved = save_into(&dir, "Hero.zip", b"PK\x03\x04new").unwrap();
+        assert_eq!(saved.name, "Hero.zip");
+        assert_eq!(saved.size_bytes, 7);
+        assert_eq!(
+            fs::read(root.path().join("Hero.zip")).unwrap(),
+            b"PK\x03\x04new"
+        );
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn save_as_refuses_bytes_that_are_not_the_named_type() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = Dir::open_ambient_dir(root.path(), cap_std::ambient_authority()).unwrap();
+        fs::write(root.path().join("Hero.png"), b"keep").unwrap();
+        assert_eq!(
+            save_into(&dir, "Hero.png", b"PK\x03\x04zip").unwrap_err(),
+            "invalid_export_zip"
+        );
+        assert_eq!(fs::read(root.path().join("Hero.png")).unwrap(), b"keep");
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    }
 
     fn write_zip(dir: &Dir, filename: &str, bytes: &[u8]) -> Result<Delivery, &'static str> {
         write_export(dir, filename, bytes, (false, false), None, None)

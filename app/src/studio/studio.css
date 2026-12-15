@@ -103,7 +103,8 @@ html[data-app='studio'] body {
 	flex: none;
 	display: block;
 }
-.studio-app a {
+/* Action-styled links own their color: the accent link color equals the primary fill, so letting it reach a primary link (for example through Chrome's visited-link or transition handling) hides its label. */
+.studio-app a:where(:not(.bu-action)) {
 	color: var(--accent-text);
 }
 

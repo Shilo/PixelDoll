@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ui } from './state.svelte.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import RichMessage from './RichMessage.svelte';
 	import { displayDirection } from './displayDirection.ts';
 	let {

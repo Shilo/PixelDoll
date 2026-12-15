@@ -1,13 +1,19 @@
 import { installApprovals } from './approvals.ts';
+import { clientNotify, reportProgress, wantsProgress } from './clientNotify.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
 import {
 	checkDesktopRendererAbi,
+	freezeInput,
+	holdReloadFence,
+	untilAborted,
 	IncompatibleDesktopRenderer,
 	invoke,
 	listenDesktop,
+	loadDesktopFeatures,
 	type DesktopRendererBuild
 } from './native.ts';
 import type { CallInput, HostSupport } from './hostQuestions.ts';
+import type { MethodArguments } from '../studio/automation/serverMethods.ts';
 import { desktopDispatcherFailure } from './studioWork.ts';
 
 interface Call {
@@ -18,6 +24,9 @@ interface Call {
 	arguments: unknown;
 	/** Set by the companion for an AI app that can answer questions in its own UI. */
 	input?: CallInput;
+	/** A protocol method other than a tool call, which Studio registered (serverMethods.ts). `name` is then empty and
+	 *  `arguments` holds the method's params and the AI app's protocol version. */
+	method?: string;
 }
 
 interface CloseRequest {
@@ -38,25 +47,31 @@ const notify: HostSupport['notify'] = async (notice) => {
 	return notify(notice);
 };
 
-async function respond(
-	call: Call,
-	signal: AbortSignal,
-	exportFolder: boolean,
-	shell: { elicitation: boolean; routes: boolean; pages: boolean }
-) {
-	// A shell without the one-time pages on 127.0.0.1 has nothing an AI app could open for the user.
-	if (!shell.pages && call.input)
-		call = {
-			...call,
-			input: { ...call.input, modes: call.input.modes.filter((mode) => mode !== 'url') }
-		};
+async function respond(call: Call, signal: AbortSignal) {
+	if (call.method !== undefined) {
+		const { answerMethod } = await import('../studio/automation/serverMethods.ts');
+		const value = await answerMethod(call.method, (call.arguments ?? {}) as MethodArguments, {
+			session: call.session,
+			signal,
+			...(call.input?.client !== undefined && { client: call.input.client }),
+			...(call.input?.profile !== undefined && { profile: call.input.profile }),
+			...(call.input?.request !== undefined && { request: call.input.request }),
+			notify: (method, params) =>
+				clientNotify({ session: call.session, call: call.id, method, ...(params && { params }) })
+		});
+		if (!signal.aborted) await invoke('desktop_reply', { id: call.id, value });
+		return;
+	}
 	const [{ mcpResult, mcpError }, { answerCall }] = await Promise.all([
 		import('./mcp-result.ts'),
 		import('./hostQuestions.ts')
 	]);
 	const run = async (signal: AbortSignal) => {
 		try {
-			const { callTool } = await import('../studio/automation/tools.ts');
+			const [{ callTool }, { toolProfile }] = await Promise.all([
+				import('../studio/automation/tools.ts'),
+				import('../studio/automation/toolCatalog.ts')
+			]);
 			return await mcpResult(
 				await callTool(
 					call.name,
@@ -65,8 +80,7 @@ async function respond(
 					call.session,
 					call.client_name,
 					'desktop',
-					exportFolder,
-					call.input?.profile
+					toolProfile(call.input?.profile)
 				),
 				{ name: call.name, arguments: call.arguments }
 			);
@@ -75,10 +89,14 @@ async function respond(
 		}
 	};
 	let value;
+	// An AI app that asked for progress hears that a long call is still running.
+	const quiet = wantsProgress(call.input?.request) ? reportProgress(call) : undefined;
 	try {
-		value = await answerCall(call, signal, run, { ...shell, preferences, notify });
+		value = await answerCall(call, signal, run, { preferences, notify });
 	} catch (error) {
 		value = mcpError(error);
+	} finally {
+		quiet?.();
 	}
 	if (!signal.aborted) await invoke('desktop_reply', { id: call.id, value });
 }
@@ -94,8 +112,13 @@ export function startDesktop() {
 		.then(({ listenForNotificationAnswers }) => listenForNotificationAnswers())
 		.catch((error) => console.warn('PixelDoll could not listen for notification answers.', error));
 	const openAiApps = async () => {
+		// Settings reads the shell's features once as it opens, and this can run before startup has read them. They load
+		// before the request is taken, so the request is never used up without Settings opening.
+		const [{ openSettings }] = await Promise.all([
+			import('../studio/settingsNavigation.svelte.ts'),
+			loadDesktopFeatures()
+		]);
 		if (closed || !(await invoke<boolean>('desktop_take_ai_apps_request'))) return;
-		const { openSettings } = await import('../studio/settingsNavigation.svelte.ts');
 		if (!closed) openSettings('ai-apps');
 	};
 	let unlistenSettings: (() => void) | undefined;
@@ -110,7 +133,7 @@ export function startDesktop() {
 		if (closed || preparingClose || preparedClose) return;
 		preparingClose = true;
 		const { rendererGeneration } = request;
-		let fenced = false;
+		let releaseFence: (() => Promise<void>) | undefined;
 		let locked = false;
 		let unlock: (() => void) | undefined;
 		try {
@@ -124,30 +147,20 @@ export function startDesktop() {
 				await invoke('desktop_close_response', { ...request, ready: false });
 				return;
 			}
-			await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
-			fenced = true;
+			releaseFence = await holdReloadFence(rendererGeneration);
 			if (closed) return;
 			// Freeze local input while checking and flushing the final set of changes.
-			const interactive = document.querySelectorAll<HTMLElement>(
-				'body:not([inert]), dialog[open]:not([inert])'
-			);
-			for (const element of interactive) element.inert = true;
+			const thaw = freezeInput();
 			unlock = () => {
 				if (locked) ui.sheetBusy = false;
-				for (const element of interactive) element.inert = false;
+				thaw();
 			};
 			const timeout = AbortSignal.timeout(7_000);
 			try {
-				await Promise.race([
-					prepareForUpdate(allowSettings),
-					new Promise<never>((_, reject) =>
-						timeout.addEventListener('abort', () => reject(timeout.reason), { once: true })
-					)
-				]);
+				await Promise.race([prepareForUpdate(allowSettings), untilAborted(timeout)]);
 			} catch (error) {
 				if (closed || timeout.aborted) return;
-				await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
-				fenced = false;
+				await releaseFence();
 				console.warn('PixelDoll could not save before closing.', error);
 				await invoke('desktop_close_response', { ...request, ready: false });
 				return;
@@ -166,7 +179,7 @@ export function startDesktop() {
 			preparingClose = false;
 			if (!preparedClose) {
 				unlock?.();
-				if (fenced) await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
+				await releaseFence?.();
 			}
 		}
 	};
@@ -215,7 +228,7 @@ export function startDesktop() {
 						.catch((error) =>
 							console.warn('PixelDoll could not listen for AI apps settings.', error)
 						);
-					const { locale } = await import('svelte-whisper');
+					const { locale } = await import('whisper-i18n/svelte');
 					if (closed) return;
 					unlistenLocale = locale.subscribe((value) => {
 						void invoke('desktop_set_locale', { locale: value }).catch((error) =>
@@ -261,6 +274,9 @@ export function startDesktop() {
 			),
 			import('../studio/automation/backupTools.ts').then(({ revokeBackupPlans }) =>
 				revokeBackupPlans(session)
+			),
+			import('../studio/automation/serverMethods.ts').then(({ sessionClosed }) =>
+				sessionClosed(session)
 			)
 		]);
 		for (const result of results) {
@@ -288,37 +304,32 @@ export function startDesktop() {
 						throw 'disconnected';
 					renderer = negotiated;
 				}
-				let catalog: unknown;
-				let snapshot: string | undefined;
-				if (firstPoll || renderer.liveToolCatalog) {
-					const [{ listTools, APP_PROFILES }, { default: instructions }] = await Promise.all([
-						import('../studio/automation/toolCatalog.ts'),
-						import('../studio/automation/instructions.md?raw')
-					]);
-					// The broker keeps the instructions for the companion's next handshake and lists tools per AI app from
-					// the profile table, so both change with a site deploy.
-					catalog = {
-						tools: listTools(
-							'desktop',
-							renderer.agentExportFolder,
-							renderer.agentExportReplay,
-							renderer.agentImportFolder,
-							renderer.agentBackupFolder,
-							renderer.signIn,
-							renderer.agentAnswerRoutes
-						),
-						instructions,
-						profiles: APP_PROFILES
-					};
-					snapshot = JSON.stringify(catalog);
-				}
+				const [
+					{ desktopRegistration, APP_PROFILES },
+					{ default: instructions },
+					{ serverRegistration }
+				] = await Promise.all([
+					import('../studio/automation/toolCatalog.ts'),
+					import('../studio/automation/instructions.md?raw'),
+					import('../studio/automation/serverMethods.ts')
+				]);
+				// The broker keeps the instructions for the companion's next handshake, lists tools per AI app from the
+				// profile table and passes on the protocol methods Studio registers, so all of it changes with a site
+				// deploy.
+				const catalog = {
+					tools: desktopRegistration(),
+					instructions,
+					profiles: APP_PROFILES,
+					...serverRegistration()
+				};
+				const snapshot = JSON.stringify(catalog);
 				if (closed) break;
 				call = await invoke<Call | null>('desktop_next', {
 					abi: renderer.abi,
 					rendererGeneration: renderer.rendererGeneration,
-					...(snapshot !== undefined && snapshot !== publishedCatalog ? { catalog } : {})
+					...(snapshot !== publishedCatalog ? { catalog } : {})
 				});
-				if (snapshot !== undefined) publishedCatalog = snapshot;
+				publishedCatalog = snapshot;
 			} catch (error) {
 				if (closed) break;
 				if (
@@ -356,22 +367,20 @@ export function startDesktop() {
 				continue;
 			}
 			if (active.size >= MAX_ACTIVE_CALLS) {
+				const busy = 'PixelDoll is busy. Try again shortly.';
 				void invoke('desktop_reply', {
 					id: call.id,
-					value: {
-						content: [{ type: 'text', text: 'PixelDoll is busy. Try again shortly.' }],
-						isError: true
-					}
+					// A protocol method is refused with a JSON-RPC error, a tool call with a tool error.
+					value:
+						call.method !== undefined
+							? { error: { code: -32603, message: busy } }
+							: { content: [{ type: 'text', text: busy }], isError: true }
 				}).catch(() => console.warn('PixelDoll could not reply to the MCP client.'));
 				continue;
 			}
 			const request = new AbortController();
 			active.set(call.id, request);
-			void respond(call, request.signal, renderer.agentExportFolder, {
-				elicitation: renderer.agentElicitation,
-				routes: renderer.agentAnswerRoutes,
-				pages: renderer.agentKeyPage
-			})
+			void respond(call, request.signal)
 				.catch(() => console.warn('PixelDoll could not reply to the MCP client.'))
 				.finally(() => active.delete(call.id));
 		}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { repository } from '../../lib/repository.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { supportsAgentFolder } from '../agentFolder.ts';
@@ -60,16 +60,12 @@
 			$desktopDispatcherFailure !== 'disconnected'}
 	/>
 	<SpendingSettings {disabled} />
-	{#if build.rendererFeatures?.includes('agent-elicitation')}
-		<AiAppAnswers {disabled} />
-	{/if}
-	{#if supportsAgentFolder(build.rendererFeatures?.includes('agent-import-folder'))}
+	<AiAppAnswers {disabled} />
+	{#if supportsAgentFolder(true)}
 		<AgentFolderSettings {disabled} />
 	{/if}
-	{#if !workspaceCopy && build.rendererFeatures?.includes('agent-export-folder')}
+	{#if !workspaceCopy}
 		<AgentFolderSettings {disabled} destination="export" />
-	{/if}
-	{#if !workspaceCopy && build.rendererFeatures?.includes('agent-backup-folder')}
 		<AgentFolderSettings {disabled} destination="backup" />
 	{/if}
 </div>

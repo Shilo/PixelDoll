@@ -32,7 +32,8 @@
 	import ItemActions from './ItemActions.svelte';
 	import ItemFitPicker from './ItemFitPicker.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import ReportButton from './ReportButton.svelte';
 	import { displayMessage, displayNestedMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
@@ -192,7 +193,7 @@
 		const values = parts.map((part) => (typeof part === 'number' ? number(part) : part));
 		return getLocale() === 'en' && values.length > 1
 			? values.slice(0, -1).join(', ') + ' and ' + values.at(-1)
-			: new Intl.ListFormat(getLocale()).format(values);
+			: intl('ListFormat', undefined, getLocale()).format(values);
 	};
 	const directionName = (id: string) => {
 		const direction = m?.rig.directions.find((entry) => entry.id === id);

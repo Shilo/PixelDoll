@@ -2,7 +2,8 @@
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import Stage from './Stage.svelte';
 	import Sheet from './Sheet.svelte';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
 	import { sameMessage } from '../lib/message.ts';
 	import type { Item } from '../lib/store/manifest.ts';
@@ -50,7 +51,7 @@
 	});
 	const move = $derived(anim ? displayMove(anim.id, moveRefs) : '');
 	const names = $derived(
-		new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(
+		intl('ListFormat', { type: 'conjunction' }, getLocale()).format(
 			missing.map((item) => item.name)
 		)
 	);

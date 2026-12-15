@@ -69,7 +69,7 @@
 		KeyRound,
 		TriangleAlert
 	} from './icons.ts';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import RichMessage from './RichMessage.svelte';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';

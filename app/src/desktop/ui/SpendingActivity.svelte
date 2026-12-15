@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { spendingChanged, spendingStatus, type SpendingAudit } from '../spending.ts';
 
 	let entries = $state<SpendingAudit[]>([]);

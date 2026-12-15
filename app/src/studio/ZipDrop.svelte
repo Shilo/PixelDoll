@@ -1,7 +1,7 @@
 <script lang="ts">
 	// An Import page's ZIP: the drop area with Choose ZIP, or (after one was read) just a Choose another ZIP button. The page
 	// itself takes drops anywhere on it.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { FileArchive } from './icons.ts';
 	import { preventFileNavigation } from './fileDrop.ts';
 	let {

@@ -15,7 +15,7 @@ import {
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
 import { automationEnabled, desktopStudioWorkPending, isDesktop } from '../lib/renderer.ts';
-import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'svelte-whisper';
+import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'whisper-i18n/svelte';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
@@ -40,7 +40,7 @@ import { splitBase } from '../lib/dress/regions.ts';
 import { retainSlotDirections } from '../lib/items/slots.ts';
 import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/relocate.ts';
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
-import { experience, setPanelOpen, setStowed } from './experience/state.svelte.ts';
+import { experience, setPanelOpen } from './experience/state.svelte.ts';
 import {
 	deriveMaterials,
 	randomOutfit,
@@ -414,6 +414,7 @@ export const ui = $state({
 	itemGenerationChosen: [] as string[],
 	itemGenerationRefit: false,
 	stateCaptureMove: '',
+	stateCaptureCopy: false,
 	stateReview: '', // token of the State attempt the review sheet shows
 	appearance: null as {
 		target: import('./appearanceSource.ts').AppearanceTarget;
@@ -424,6 +425,7 @@ export const ui = $state({
 		back?: 'item' | 'setup';
 	} | null,
 	redrawMove: '',
+	copyMove: '',
 	moveFormOpen: false,
 	get imageEditorIntent() {
 		return imageEditorIntent;
@@ -1465,8 +1467,6 @@ export async function openProject(
 				m.rig.animations.find((a) => a.id === 'walk') ??
 				m.rig.animations[0]
 			).id;
-		// Stow is a view of the open character: another one opens with its weapons in hand.
-		if (switched) setStowed(false);
 		if (switched || release) {
 			releaseCharacterView?.();
 			releaseCharacterView = release;
@@ -5319,9 +5319,11 @@ export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.grou
 	if (kind === 'items') openNewItem(itemGroup);
 	else if (kind === 'moves') {
 		ui.redrawMove = '';
+		ui.copyMove = '';
 		ui.sheet = 'move';
 	} else {
 		ui.stateCaptureMove = '';
+		ui.stateCaptureCopy = false;
 		ui.sheet = 'stateCapture';
 	}
 }
@@ -6493,7 +6495,8 @@ async function runGenOnce(
 			tone: 'danger',
 			report: false,
 			duration: 8000,
-			action: () => openGenerationReview(g.draft.spec.id)
+			action: () => openGenerationReview(g.draft.spec.id),
+			actionLabel: message('state.reviewItem')
 		});
 	if (g.phase !== 'review') return;
 	// Review is optional (round 10, changes D7): a clean draft saves itself; warned or failed ones wait with their badge.

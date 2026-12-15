@@ -9,7 +9,7 @@ export const folderRequest = (kind: 'export' | 'backup' | 'intake'): NextStep =>
 	why: 'Ask the user in PixelDoll to choose the folder. Add reason: one sentence on what you will save or read.',
 	args: { kind }
 });
-import { invoke, type DesktopRendererBuild } from './native.ts';
+import { invoke } from './native.ts';
 
 interface FolderStatus {
 	id: string;
@@ -50,33 +50,13 @@ interface BackupSummary {
 	hasOmissions: boolean;
 }
 
-/** `media`: the file is a PNG or GIF, which only newer desktop builds accept in the export folder. */
-export const approvedExportFolder = (replay = false, media = false) =>
-	approvedZipFolder('export', replay, media ? 'agent-export-media' : undefined);
-/** `archive`: an archived-data ZIP, which only newer desktop builds accept in the backup folder. */
-export const approvedBackupFolder = (archive = false) =>
-	approvedZipFolder('backup', false, archive ? 'agent-backup-archive' : undefined);
+export const approvedExportFolder = () => approvedZipFolder('export');
+export const approvedBackupFolder = () => approvedZipFolder('backup');
 
-async function approvedZipFolder(destination: Destination, replay: boolean, feature?: string) {
+async function approvedZipFolder(destination: Destination) {
 	if (workspaceCopy)
 		throw new AgentError(
 			`Approved ${destination} folders are unavailable in workspace copies.`,
-			'unsupported'
-		);
-	const build = await invoke<DesktopRendererBuild>('desktop_build');
-	if (!build.rendererFeatures?.includes(`agent-${destination}-folder`))
-		throw new AgentError(
-			`Update PixelDoll Desktop to use the approved ${destination} folder.`,
-			'unsupported'
-		);
-	if (replay && !build.rendererFeatures.includes('agent-export-replay'))
-		throw new AgentError(
-			'Update PixelDoll Desktop to recover ZIP exports by requestId.',
-			'unsupported'
-		);
-	if (feature && !build.rendererFeatures.includes(feature))
-		throw new AgentError(
-			`Update PixelDoll Desktop to save this file to the approved ${destination} folder, or use the picker.`,
 			'unsupported'
 		);
 	const status = await zipFolderStatus(destination);

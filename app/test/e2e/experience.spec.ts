@@ -283,12 +283,12 @@ for (const theme of ['dark', 'light'] as const)
 					'true'
 				);
 				await expect(
-					page.locator('.live-toast', { hasText: /to move/ }),
+					page.locator('.stage-toast', { hasText: /to move/ }),
 					'Live views name their movement controls on entry'
 				).toBeVisible();
 				if (size === 'phone') {
 					// The demo lacks Idle: its explanation must occupy usable world space.
-					const coverage = page.locator('.live-toast', { hasText: 'No Idle move' });
+					const coverage = page.locator('.stage-toast', { hasText: 'No Idle move' });
 					await expect(coverage).toBeVisible();
 					const note = (await coverage.boundingBox())!;
 					const views = (await modes(page).boundingBox())!;

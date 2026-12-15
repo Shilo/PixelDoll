@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import Sheet from './Sheet.svelte';
 	import Lazy from './Lazy.svelte';
 	import SettingsContent from './SettingsContent.svelte';

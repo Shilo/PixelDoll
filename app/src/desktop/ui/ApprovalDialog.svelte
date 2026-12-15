@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { refreshBalance } from '../../lib/app.svelte.ts';
 	import { displayNestedMessage } from '../../lib/i18n.ts';
 	import type { Approval } from '../../studio/automation/paid/approval.ts';

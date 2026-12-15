@@ -1,6 +1,6 @@
 // Edited copies of the base body or an item (Studio's "Make copy with new look"): one quote for every request it needs,
 // reviewed before it is saved as a new character or item. Studio's own appearance-edit code quotes, sends, reads, saves and discards.
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import type { ImageReference } from '../../../lib/image/reference.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';

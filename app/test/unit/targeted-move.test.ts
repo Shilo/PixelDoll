@@ -68,7 +68,7 @@ import type { Gen } from '../../src/studio/state.svelte.ts';
 import { bodyQualityNote } from '../../src/studio/model.ts';
 import { redoAfterSave, rigReady, setupRedoMoves, unposedView } from '../../src/lib/rig/setup.ts';
 // The i18n runtime needs the Svelte compiler; Japanese stands in for it here, as a key lookup with {name} variables.
-vi.mock('svelte-whisper', () => ({
+vi.mock('whisper-i18n/svelte', () => ({
 	getLocale: () => 'ja',
 	t: (key: string, vars: Record<string, unknown> = {}) =>
 		String(

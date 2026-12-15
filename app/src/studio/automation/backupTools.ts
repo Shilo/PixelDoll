@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import type { AgentZipCommit } from '../../desktop/agentFolder.ts';
 import { isDesktop } from '../../desktop/native.ts';
 import { app } from '../../lib/app.svelte.ts';
@@ -301,7 +301,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 			throw new AgentError('Folder delivery requires a UUID v4 requestId.', 'invalid');
 		const { approvedBackupFolder, recoverBackupZip, writeBackupZip } =
 			await import('../../desktop/agentExport.ts');
-		const grant = await approvedBackupFolder(archive !== undefined);
+		const grant = await approvedBackupFolder();
 		const request = {
 			id: requestId.toLowerCase(),
 			// Bind to the tool and delivery arguments, independent of the library snapshot.

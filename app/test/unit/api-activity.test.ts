@@ -145,6 +145,25 @@ test('the poll that reports a terminal job keeps its status and error for the ex
 		status: 'failed',
 		last_response: { code: 5000, error: 'content policy' }
 	});
+	// Live job shapes: the reason may sit in detail behind a generic error, and code 5000 also marks load failures.
+	const detailed = beginActivityCall('GET', '/background-jobs/detailed');
+	finishActivityCall(detailed, 200, true, {
+		status: 'failed',
+		last_response: {
+			code: 5000,
+			type: 'error',
+			error: 'Generation failed',
+			detail: 'Generation failed because it is against policy.'
+		}
+	});
+	const busy = beginActivityCall('GET', '/background-jobs/busy');
+	finishActivityCall(busy, 200, true, {
+		status: 'failed',
+		last_response: {
+			code: 5000,
+			error: 'Generation failed due to heavy load. Please try again in a moment.'
+		}
+	});
 	finishJob('done');
 	const calls = (JSON.parse(exportActivityJson()) as { calls: { job?: unknown }[] }).calls;
 	expect(calls.map((call) => call.job)).toEqual([
@@ -152,6 +171,18 @@ test('the poll that reports a terminal job keeps its status and error for the ex
 		undefined,
 		{ status: 'failed', error: 'Generation failed (PixelLab code 3006)', code: 3006 },
 		{ status: 'failed', error: 'content policy (PixelLab code 5000)', code: 5000, policy: true },
+		{
+			status: 'failed',
+			error: 'Generation failed because it is against policy. (PixelLab code 5000)',
+			code: 5000,
+			policy: true
+		},
+		{
+			status: 'failed',
+			error:
+				'Generation failed due to heavy load. Please try again in a moment. (PixelLab code 5000)',
+			code: 5000
+		},
 		{ status: 'completed' }
 	]);
 });
@@ -731,7 +762,7 @@ test('a policy refusal while processing keeps the usage it reports in live Activ
 	const poll = beginActivityCall('GET', 'https://api.pixellab.ai/v2/background-jobs/refused-job');
 	finishActivityCall(poll, 200, true, {
 		status: 'processing',
-		last_response: { code: 5000, error: 'refused' },
+		last_response: { code: 5000, error: 'Generation blocked by content policy.' },
 		usage: usage(0.25)
 	});
 	expect(snapshot().find((call) => call.id === sent)).toMatchObject({

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { chooseZipFolder, removeZipFolder, zipFolderStatus } from '../agentExport.ts';
 	import { agentFolderStatus, chooseAgentFolder, revokeAgentFolder } from '../agentFolder.ts';
 

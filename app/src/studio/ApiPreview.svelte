@@ -3,7 +3,7 @@
 	import { ImageOff } from './icons.ts';
 	import { beginActivityCall, finishActivityCall } from '../lib/pixellab/activity.ts';
 	import { previewUrls } from '../lib/pixellab/library.ts';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	let { src, activityScope }: { src: string; activityScope?: string } = $props();
 	let frame: HTMLSpanElement;
 	let source = $state<string | undefined>();

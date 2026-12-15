@@ -10,7 +10,8 @@
 </script>
 
 <script lang="ts">
-	import { formatNumber, formatPercent, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, formatPercent, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
 	// One continuous list of every equipment category with sticky headers, and a slot rail that follows and drives it.
@@ -229,7 +230,7 @@
 	}
 
 	const formatList = (parts: string[]) =>
-		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
+		intl('ListFormat', { type: 'unit' }, getLocale()).format(parts);
 	let list = $state<HTMLElement>();
 	let rail = $state<HTMLElement>();
 	let query = $state('');
@@ -1253,7 +1254,7 @@
 				label,
 				use,
 				'hideWardrobe',
-				new Intl.ListFormat(getLocale()).format(slotUseMessages(use).map(displayMessage)),
+				intl('ListFormat', undefined, getLocale()).format(slotUseMessages(use).map(displayMessage)),
 				use.stopped ? t('studioSlots.busy.dismissStopped') : ''
 			)
 		);

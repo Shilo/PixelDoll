@@ -1,4 +1,5 @@
-import { getLocale, t } from 'svelte-whisper';
+import { getLocale, t } from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 import { directionLabel } from '../../lib/rig/directions.ts';
 import { DIRECTIONS, type DirectionName } from '../../lib/rig/rig.ts';
 import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
@@ -75,7 +76,7 @@ export function displayLoadingItems(loading: RenderedPresentation['loadingItems'
 	return loading.map(({ name, directions }) =>
 		t('worldStage.notice.itemLoading', {
 			item: name,
-			directions: new Intl.ListFormat(getLocale() || 'en', { type: 'unit', style: 'short' }).format(
+			directions: intl('ListFormat', { type: 'unit', style: 'short' }, getLocale()).format(
 				directions.map(direction)
 			)
 		})

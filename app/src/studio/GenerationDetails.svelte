@@ -11,7 +11,7 @@
 		requestPromptOf
 	} from '../lib/store/generation.ts';
 	import { Check, ChevronRight, Copy } from './icons.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import { displayDate, displayMessage } from '../lib/i18n.ts';
 	import { displayCost, usdText } from './displayCost.ts';
 

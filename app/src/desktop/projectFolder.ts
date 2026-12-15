@@ -9,25 +9,7 @@ import {
 	UnsafePathError,
 	type FolderTarget
 } from '../lib/project-folder/target.ts';
-import { invoke, isDesktop, type DesktopRendererBuild } from './native.ts';
-
-export const NATIVE_PROJECT_FOLDER = 'native-project-folder';
-
-let supported: Promise<boolean> | undefined;
-
-/** Whether this desktop shell grants project folders natively. Older shells keep the browser folder picker. */
-export function nativeProjectFolders(): Promise<boolean> {
-	if (!isDesktop()) return Promise.resolve(false);
-	supported ??= invoke<DesktopRendererBuild>('desktop_build').then(
-		(build) => build.rendererFeatures?.includes(NATIVE_PROJECT_FOLDER) === true,
-		(error: unknown) => {
-			console.warn('PixelDoll could not check native project folders.', error);
-			supported = undefined;
-			return false;
-		}
-	);
-	return supported;
-}
+import { invoke } from './native.ts';
 
 /** Opens the OS folder dialog, or (`typed`) grants a folder the user typed in their AI app once the shell checked it.
  *  Null when the user closed the dialog. Rejects with the shell's error code, such as folder_path_not_found. */
