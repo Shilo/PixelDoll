@@ -28,6 +28,7 @@
 	import { queue } from '../lib/pixellab/queue.ts';
 	import Lazy from './Lazy.svelte';
 	import { closeUnifiedEditor, unifiedEditorLaunch } from './unifiedEditorLaunch.svelte.ts';
+	import { closeDrawing, drawing } from './drawing.svelte.ts';
 	import RenameSheet from './RenameSheet.svelte';
 	import DeleteSheet from './DeleteSheet.svelte';
 	import DirectionsSheet from './DirectionsSheet.svelte';
@@ -116,14 +117,18 @@
 		projectFolder: () => import('./ProjectFolderAuto.svelte')
 	};
 
-	// Studio prefetches the sheets above. The editor waits for an edit request.
-	async function loadImageEditor() {
+	const editorOpen = () => !!unifiedEditorLaunch.intent || !!drawing.request;
+
+	// Studio prefetches the sheets above. The Pixiful editors wait for an edit or drawing request.
+	async function loadEditor<T>(load: () => Promise<T>) {
 		if (!imageEditorLoaded) await prepareImageEditorImport();
-		const editor = await import('./UnifiedImageEditor.svelte');
+		const editor = await load();
 		imageEditorLoaded = true;
 		cacheImageEditorForOffline();
 		return editor;
 	}
+	const loadImageEditor = () => loadEditor(() => import('./UnifiedImageEditor.svelte'));
+	const loadDrawingEditor = () => loadEditor(() => import('./DrawingEditor.svelte'));
 
 	$effect(() => {
 		if (ui.sheet === 'gen' && (!genOf(ui.selected) || genOf(ui.selected)?.phase === 'running'))
@@ -261,7 +266,7 @@
 	// one playback clock for every visible sprite (D1 §3.6 rule 5)
 	$effect(() => {
 		const a = view.anim;
-		if (!a || !ui.playing || unifiedEditorLaunch.intent || activeItemVariationComparison()) return;
+		if (!a || !ui.playing || editorOpen() || activeItemVariationComparison()) return;
 		const t = setTimeout(() => ui.frame++, a.frames[ui.frame % a.frames.length].ms);
 		return () => clearTimeout(t);
 	});
@@ -322,7 +327,7 @@
 		if (restoringCharacter) return;
 		const studio = experience.screen === 'studio';
 		const sheet = sheetOpen();
-		const imageEditor = !!unifiedEditorLaunch.intent;
+		const imageEditor = editorOpen();
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
 		// closed must still reach the entry a refresh reopens.
 		const id = doc.id;
@@ -422,7 +427,7 @@
 	function onpop(event: PopStateEvent) {
 		if (
 			!imageEditorEntry &&
-			!unifiedEditorLaunch.intent &&
+			!editorOpen() &&
 			event.state?.historySession === historySession &&
 			event.state[imageEditorHistoryKey] === true
 		) {
@@ -432,13 +437,11 @@
 			history.back();
 			return;
 		}
-		if (
-			imageEditorEntry &&
-			unifiedEditorLaunch.intent &&
-			event.state?.[imageEditorHistoryKey] !== true
-		) {
+		if (imageEditorEntry && editorOpen() && event.state?.[imageEditorHistoryKey] !== true) {
 			imageEditorEntry = false;
-			if (document.querySelector('dialog.unified-image-editor:modal')) sheetBrowserBack();
+			if (document.querySelector('dialog:is(.unified-image-editor, .drawing-editor):modal'))
+				sheetBrowserBack();
+			else if (drawing.request) closeDrawing(false);
 			else closeUnifiedEditor();
 			syncViewHistory();
 			return;
@@ -502,7 +505,7 @@
 	});
 
 	function onkey(e: KeyboardEvent) {
-		if (unifiedEditorLaunch.intent) return;
+		if (editorOpen()) return;
 		// Like other apps, the settings shortcut works from anywhere, including text fields and other sheets.
 		if (isSettingsShortcut(e)) {
 			e.preventDefault();
@@ -665,6 +668,17 @@
 			close={closeUnifiedEditor}
 			onLoadError={closeUnifiedEditor}
 		/>
+	{/if}
+	{#if drawing.request}
+		{#key drawing.request}
+			<Lazy
+				load={loadDrawingEditor}
+				sheet={false}
+				request={drawing.request}
+				close={closeDrawing}
+				onLoadError={() => closeDrawing(false)}
+			/>
+		{/key}
 	{/if}
 	{#if reportDialog.report}{#key reportDialog.report}<ReportDialog
 				report={reportDialog.report}

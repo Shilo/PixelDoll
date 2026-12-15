@@ -143,6 +143,8 @@
 		takeImport
 	} from './state.svelte.ts';
 	import ImportMovesPane from './ImportMovesPane.svelte';
+	import DrawImportMenu from './DrawImportMenu.svelte';
+	import { canDraw, drawClip, drawOrImportOpener } from './drawing.svelte.ts';
 	import ImportFoot from './ImportFoot.svelte';
 	import { MoveImporter } from './moveImporter.svelte.ts';
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
@@ -152,7 +154,7 @@
 	import { displayDirection as directionLabel, displayDirectionShort } from './displayDirection.ts';
 	import { displayDirectionList } from './displayDirectionProblem.ts';
 	import { ANGLES } from './characterConfig.ts';
-	import { ArrowUp, Check, ChevronRight, Circle, CircleAlert, Import } from './icons.ts';
+	import { ArrowUp, Check, ChevronRight, Circle, CircleAlert } from './icons.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import { opaqueBox } from '../lib/rig/normalize.ts';
 	import { app } from '../lib/app.svelte.ts';
@@ -1964,8 +1966,12 @@
 	// A ZIP dropped while a move runs opens the form over it, as "Queue another move" does.
 	if (opening) ui.moveFormOpen = true;
 	let importing = $state(!!opening);
-	const importer = new MoveImporter();
+	// Pictures of the move, one per frame, open in the drawing surface to line up and finish there.
+	const importer = new MoveImporter(draw);
 	if (opening?.files) void importer.read(opening.files);
+	function draw(files: readonly File[] = []) {
+		void drawClip('move', action ? nice(action) : t('drawing.moveName'), files);
+	}
 	$effect(() => () => {
 		importer.gone = true;
 	});
@@ -2447,6 +2453,12 @@
 	{/if}
 {/snippet}
 
+{#snippet drawOrImport(id: string)}<DrawImportMenu
+		{id}
+		ondraw={() => draw()}
+		onimport={() => page(true)}
+	/>{/snippet}
+
 <Sheet
 	className={importPage ? 'importing' : ''}
 	title={importPage
@@ -2483,12 +2495,7 @@
 			? displayMove(ui.clip, store.project?.manifest.rig.animations ?? [])
 			: undefined}
 	opener={canImport && !importPage && !redrawTarget
-		? {
-				label: t('moveImport.import'),
-				icon: Import,
-				compact: true,
-				onclick: () => page(true)
-			}
+		? drawOrImportOpener(() => page(true), drawOrImport)
 		: undefined}
 	locked={importPage && importer.busy && !!importer.review}
 	onclose={() => (ui.sheet = null)}
@@ -2552,6 +2559,7 @@
 
 	{#if importPage}<ImportMovesPane
 			{importer}
+			art={canDraw() ? t('drawing.moveArt') : undefined}
 			onqueued={() => {
 				importing = false;
 				ui.moveFormOpen = false;

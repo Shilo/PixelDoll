@@ -19,7 +19,11 @@
 	import { generationWorkStatus } from './generationStatus.ts';
 	import GroupIcon from './GroupIcon.svelte';
 	import Help from './Help.svelte';
-	import { ArrowLeft, Ban, ChevronRight, Briefcase, Plus } from './icons.ts';
+	import { ArrowLeft, Ban, ChevronRight, Briefcase, ImagePlus, Plus } from './icons.ts';
+	import DrawImportMenu from './DrawImportMenu.svelte';
+	import PixelLabArtSheet from './PixelLabArtSheet.svelte';
+	import { ART_TYPES } from './artFile.ts';
+	import { canDraw, drawItem } from './drawing.svelte.ts';
 	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
 	import ItemTileProgress from './ItemTileProgress.svelte';
 	import {
@@ -65,7 +69,7 @@
 	import ShopTileMenu from './ShopTileMenu.svelte';
 	import Sprite from './Sprite.svelte';
 	import { slotLabel } from './slots.ts';
-	import { gens, store, toast, ui, view } from './state.svelte.ts';
+	import { gens, store, toast, ui, view, withKey } from './state.svelte.ts';
 	import Thumb from './Thumb.svelte';
 	import TileMarks, { sortMarks, type Mark } from './TileMarks.svelte';
 	import TileSelectionMark from './TileSelectionMark.svelte';
@@ -329,6 +333,13 @@
 				.kind === 'required'
 	);
 	const suggestedName = $derived(itemNameFrom(form.prompt) || label);
+	// Drawn or imported instead of previewed: a real item for this slot, worn at once.
+	let artInput = $state<HTMLInputElement>();
+	function draw(files: readonly File[] = []) {
+		void drawItem(slot, form.name.trim() || suggestedName, files);
+	}
+	// From PixelLab: its picker, after connecting when needed.
+	let pickingArt = $state(false);
 	const input: ItemVariationInput = $derived({
 		slot,
 		name: form.name.trim() || suggestedName,
@@ -1080,6 +1091,29 @@
 		{/each}
 	</div>
 {:else}
+	<!-- Outside the form: its own file field is the reference picture. -->
+	{#if canDraw()}
+		<input
+			hidden
+			type="file"
+			accept={ART_TYPES.join(',')}
+			multiple
+			aria-label={t('drawing.importImage')}
+			bind:this={artInput}
+			onchange={(event) => {
+				const files = Array.from(event.currentTarget.files ?? []);
+				event.currentTarget.value = '';
+				if (files.length) draw(files);
+			}}
+		/>
+		{#if pickingArt}<PixelLabArtSheet
+				onclose={() => (pickingArt = false)}
+				onpick={(files) => {
+					pickingArt = false;
+					draw(files);
+				}}
+			/>{/if}
+	{/if}
 	<form
 		id={createId}
 		{@attach shopEscape}
@@ -1098,6 +1132,23 @@
 				<ArrowLeft size={18} />
 			</button>
 			<h3 id={createId + '-title'} tabindex="-1">{t('itemDrafts.newPreviews')}</h3>
+			{#if canDraw()}
+				<button
+					type="button"
+					class="bu-action btn plain shop-tools"
+					data-variant="quiet"
+					aria-haspopup="menu"
+					popovertarget={createId + '-draw'}
+					data-trail="tryOn.yourArt"
+					><ImagePlus size={16} aria-hidden="true" /><span>{t('drawing.yourArt')}</span></button
+				>
+				<DrawImportMenu
+					id={createId + '-draw'}
+					ondraw={() => draw()}
+					onimport={() => artInput?.click()}
+					onpixellab={() => withKey(() => (pickingArt = true))}
+				/>
+			{/if}
 		</header>
 		<div class="draft-scroll create">
 			<p id={createId + '-description'} class="muted small">
@@ -1325,6 +1376,10 @@
 		margin: 0;
 		font-size: 1rem;
 		overflow-wrap: anywhere;
+	}
+	.shop-tools {
+		margin-inline-start: auto;
+		gap: 6px;
 	}
 	.shop-header button {
 		flex: none;

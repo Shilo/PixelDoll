@@ -18,6 +18,8 @@ export interface PwaFile {
 }
 export const studioMusicAsset = /^assets\/studio-ambient-[^/]+\.flac$/;
 const IMAGE_EDITOR_MODULE = /[\\/]src[\\/]studio[\\/]UnifiedImageEditor\.svelte$/;
+// The drawing surface is the same Pixiful editor in another frame: its files are cached with the image editor.
+const DRAWING_EDITOR_MODULE = /[\\/]src[\\/]studio[\\/]DrawingEditor\.svelte$/;
 const AUDIO_PLAYBACK_MODULE = /[\\/]src[\\/]studio[\\/]audioPlayback\.ts$/;
 const APP_SOURCE = fileURLToPath(new URL('./src/', import.meta.url)).replaceAll('\\', '/');
 /** Modules that exist only for the packaged or hosted desktop app, never for an ordinary browser. */
@@ -144,9 +146,13 @@ function imageEditorAssets(bundle: Rolldown.OutputBundle) {
 	const editor = chunks.find((chunk) => IMAGE_EDITOR_MODULE.test(chunk.facadeModuleId ?? ''));
 	if (!editor?.isDynamicEntry || editor.isEntry)
 		throw new Error('PWA: expected one dynamically imported image editor entry');
-	function visit(path: string, seen: Set<string>, stop?: string) {
+	const drawing = chunks.find((chunk) => DRAWING_EDITOR_MODULE.test(chunk.facadeModuleId ?? ''));
+	if (!drawing?.isDynamicEntry || drawing.isEntry)
+		throw new Error('PWA: expected one dynamically imported drawing editor entry');
+	const editors = [editor.fileName, drawing.fileName];
+	function visit(path: string, seen: Set<string>, stop: readonly string[] = []) {
 		const entry = bundle[path];
-		if (!entry || path === stop || seen.has(path)) return;
+		if (!entry || stop.includes(path) || seen.has(path)) return;
 		seen.add(path);
 		if (entry.type === 'chunk') {
 			for (const dependency of entry.imports) visit(dependency, seen, stop);
@@ -156,11 +162,15 @@ function imageEditorAssets(bundle: Rolldown.OutputBundle) {
 		for (const asset of entry.viteMetadata?.importedAssets ?? []) visit(asset, seen, stop);
 	}
 	const shared = new Set<string>();
-	for (const chunk of chunks) if (chunk.isEntry) visit(chunk.fileName, shared, editor.fileName);
-	if (chunks.some((chunk) => shared.has(chunk.fileName) && chunk.imports.includes(editor.fileName)))
-		throw new Error('PWA: the image editor is a static dependency of another app chunk');
+	for (const chunk of chunks) if (chunk.isEntry) visit(chunk.fileName, shared, editors);
+	if (
+		chunks.some(
+			(chunk) => shared.has(chunk.fileName) && editors.some((path) => chunk.imports.includes(path))
+		)
+	)
+		throw new Error('PWA: an image editor is a static dependency of another app chunk');
 	const editorOnly = new Set<string>();
-	visit(editor.fileName, editorOnly);
+	for (const path of editors) visit(path, editorOnly);
 	return new Set([...editorOnly].filter((path) => !shared.has(path)));
 }
 

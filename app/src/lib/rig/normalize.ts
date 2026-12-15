@@ -95,6 +95,7 @@ export function opaqueBox(im: Img): Box | null {
 			}
 	return x1 < 0 ? null : { x0, y0, x1, y1 };
 }
+export const hasPixels = (im: Img) => !!opaqueBox(im);
 
 /** Historical name: bottom silhouette edge in pixel-edge coords, not an estimate of foot contact or rotation origin. */
 export const feetY = (im: Img) => (opaqueBox(im)?.y1 ?? im.h - 1) + 1;

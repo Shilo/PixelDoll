@@ -6721,6 +6721,151 @@ test('a tab that is not running the generations still opens New item from an ite
 	await expect(second.getByRole('dialog', { name: 'Activity', exact: true })).toHaveCount(0);
 });
 
+test('New item’s Your art menu opens Import or the drawing surface, and each returns to the form', async ({
+	page
+}) => {
+	await editableCopy(page);
+	await newItem(page, 'Head');
+	const sheet = page.getByRole('dialog', { name: 'New item', exact: true });
+	const opener = sheet.getByRole('button', { name: 'Your art', exact: true });
+	await opener.click();
+	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
+	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
+	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
+	await items.getByRole('button', { name: 'Back to New item', exact: true }).click();
+	await expect(opener).toBeFocused();
+	await opener.click();
+	await page.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
+	const drawing = page.getByRole('dialog', { name: 'Draw Head', exact: true });
+	await expect(drawing.getByRole('application')).toBeVisible();
+	await drawing.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
+	await expect(sheet).toBeVisible();
+});
+
+test('New item’s From PixelLab opens a finished object in the drawing surface, without sending the token to its images', async ({
+	page,
+	context
+}) => {
+	const OBJECT = '123e4567-e89b-12d3-a456-426614174000';
+	const art = Buffer.from(
+		await encodePngBytes({ w: 4, h: 4, data: new Uint8ClampedArray(64).fill(200) })
+	);
+	const requests: string[] = [];
+	await context.route('https://*.pixellab.ai/**', async (route) => {
+		const request = route.request(),
+			url = new URL(request.url());
+		requests.push(`${request.method()} ${url.host}${url.pathname}`);
+		if (url.host === 'cdn.pixellab.ai') {
+			expect(request.headers().authorization).toBeUndefined();
+			return route.fulfill({ body: art, contentType: 'image/png' });
+		}
+		if (url.pathname === '/v2/balance')
+			return route.fulfill({
+				json: {
+					subscription: { type: 'generations', status: 'active', generations: 42, total: 100 },
+					credits: { usd: 1 }
+				}
+			});
+		if (url.pathname === '/v2/objects')
+			return route.fulfill({
+				json: {
+					total: 2,
+					objects: [
+						{
+							id: OBJECT,
+							name: 'Iron pot',
+							prompt: 'an iron pot',
+							size: { width: 4, height: 4 },
+							directions: 4,
+							created_at: '2026-12-01T00:00:00Z',
+							preview_url: 'https://cdn.pixellab.ai/objects/o/preview.png',
+							status: 'completed'
+						},
+						{
+							id: 'f0000000-0000-4000-8000-000000000000',
+							name: 'Still drawing',
+							prompt: 'a pot',
+							size: { width: 4, height: 4 },
+							directions: 1,
+							created_at: '2026-12-01T00:00:00Z',
+							status: 'processing'
+						}
+					]
+				}
+			});
+		if (url.pathname === `/v2/objects/${OBJECT}`)
+			return route.fulfill({
+				json: {
+					id: OBJECT,
+					rotation_urls: Object.fromEntries(
+						['south', 'east', 'north', 'west'].map((facing) => [
+							facing,
+							`https://cdn.pixellab.ai/objects/o/rotations/${facing}.png`
+						])
+					),
+					storage_urls: {}
+				}
+			});
+		return route.abort();
+	});
+	await page.addInitScript(() =>
+		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key')
+	);
+	await editableCopy(page);
+	await newItem(page, 'Head');
+	const sheet = page.getByRole('dialog', { name: 'New item', exact: true });
+	await sheet.getByRole('button', { name: 'Your art', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	const picker = page.getByRole('dialog', { name: 'Art from PixelLab', exact: true });
+	await expect(picker.getByRole('radio', { name: 'Objects', exact: true })).toBeChecked();
+	// Only finished objects are offered.
+	await expect(picker.getByRole('button', { name: /Still drawing/ })).toHaveCount(0);
+	await picker.getByRole('button', { name: 'Iron pot 4 directions', exact: true }).click();
+	const drawing = page.getByRole('dialog', { name: 'Draw Head', exact: true });
+	await expect(drawing.getByRole('application')).toBeVisible();
+	await expect(picker).toHaveCount(0);
+	expect(requests).toContain(`GET api.pixellab.ai/v2/objects/${OBJECT}`);
+	// A picture per facing the character draws.
+	expect(
+		requests.some((request) => request.startsWith('GET cdn.pixellab.ai/objects/o/rotations/'))
+	).toBe(true);
+	// Closing without saving returns to New item, not to the picker.
+	await drawing.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
+	await drawing
+		.getByRole('dialog', { name: 'Save changes before closing?' })
+		.getByRole('button', { name: "Don't save", exact: true })
+		.click();
+	await expect(sheet).toBeVisible();
+	await expect(picker).toHaveCount(0);
+});
+
+test('Changing a drawn move’s frame count is one Undo step that keeps the drawing', async ({
+	page
+}) => {
+	await editableCopy(page);
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
+	await sheet.getByRole('button', { name: 'Your art', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
+	const drawing = page.getByRole('dialog', { name: /^Draw the move / });
+	await expect(drawing.getByRole('application')).toBeVisible();
+	const frames = drawing.getByRole('combobox', { name: 'Frames', exact: true });
+	await expect(frames).toHaveValue('4');
+	await frames.selectOption('2');
+	await expect(frames).toHaveValue('2');
+	await drawing
+		.getByRole('button', { name: /^Undo\b/ })
+		.first()
+		.click();
+	await expect(frames).toHaveValue('4');
+	await drawing
+		.getByRole('button', { name: /^Redo\b/ })
+		.first()
+		.click();
+	await expect(frames).toHaveValue('2');
+});
+
 test('Create in a second tab takes the jobs from the idle first tab at once and preserves its draft', async ({
 	page,
 	context

@@ -22,7 +22,7 @@
 		profileOf,
 		shownCategories,
 		slotDef,
-		slotLabelMessage
+		slotLabel
 	} from './slots.ts';
 	import type { Manifest } from '../lib/store/manifest.ts';
 	import { untrack } from 'svelte';
@@ -59,10 +59,16 @@
 	import { SWATCHES } from '../lib/dress/dress.ts';
 	import { reviewItemStanding, type RigCtx } from '../lib/items/run.ts';
 	import { padOf, type Method } from '../lib/items/items.ts';
-	import { ChevronRight, Import, Info, Sparkles, TriangleAlert } from './icons.ts';
+	import { ChevronRight, Info, Sparkles, TriangleAlert } from './icons.ts';
 	import ImportItemsPane from './ImportItemsPane.svelte';
 	import ImportFoot from './ImportFoot.svelte';
 	import { ItemImporter } from './itemImporter.svelte.ts';
+	import DrawImportMenu from './DrawImportMenu.svelte';
+	import PixelLabArtSheet, {
+		resumeArtPicker,
+		takeArtPickerResume
+	} from './PixelLabArtSheet.svelte';
+	import { canDraw, drawItem, drawOrImportOpener } from './drawing.svelte.ts';
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
 	import type { SharedItem } from '../lib/equipment/shared.ts';
 	import { freeItemName } from '../lib/equipment/copy.ts';
@@ -335,8 +341,24 @@ ${name}` !== typedAtStart || reference !== openedReference
 	// Import: a page of this sheet (a ZIP dropped on the Wardrobe opens on it); Back keeps the form as it was.
 	const opening = variation ? undefined : takeImport('items');
 	let importing = $state(!!opening);
-	const importer = new ItemImporter();
+	// Pictures of the item open in the drawing surface, to line up on the character before it is added.
+	const importer = new ItemImporter(draw);
+	function draw(files: readonly File[] = []) {
+		void drawItem(slot, suggestedName || slotLabel(m, group), files);
+	}
 	if (opening?.files) void importer.read(opening.files);
+	// From PixelLab: its picker over this sheet. Connecting first replaces the sheet, which then opens again on it.
+	let pickingArt = $state(takeArtPickerResume() && !variation && !isDemo());
+	function fromPixelLab() {
+		if (!app.key || app.keyRejected) keepDraft(methodChoice);
+		withKey(() => {
+			if (ui.sheet === 'newitem') pickingArt = true;
+			else {
+				resumeArtPicker();
+				ui.sheet = 'newitem';
+			}
+		});
+	}
 	$effect(() => () => {
 		importer.gone = true;
 	});
@@ -427,6 +449,23 @@ ${name}` !== typedAtStart || reference !== openedReference
 			busy = false;
 		}
 	}
+	/** The form as it is, for the sheet to open with again after Connect replaces it. */
+	function keepDraft(method: Method | undefined) {
+		formDrafts.item = {
+			projectId: doc.id,
+			sourceGroup: ui.newItem.group,
+			sourcePrompt: ui.newItem.prompt,
+			...(ui.newItem.supersedes ? { sourceItem: ui.newItem.supersedes.id } : {}),
+			group,
+			slot,
+			prompt,
+			color,
+			name,
+			method,
+			model: modelChoice,
+			...(reference ? { reference } : {})
+		};
+	}
 	function go() {
 		if (variation) {
 			void finishDraft();
@@ -445,20 +484,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 			return;
 		}
 		busy = true;
-		formDrafts.item = {
-			projectId: doc.id,
-			sourceGroup: ui.newItem.group,
-			sourcePrompt: ui.newItem.prompt,
-			...(ui.newItem.supersedes ? { sourceItem: ui.newItem.supersedes.id } : {}),
-			group,
-			slot,
-			prompt,
-			color,
-			name,
-			method: plan.method,
-			model: modelChoice,
-			...(reference ? { reference } : {})
-		};
+		keepDraft(plan.method);
 		const consent = {
 			projectId: doc.id,
 			gens,
@@ -522,6 +548,13 @@ ${name}` !== typedAtStart || reference !== openedReference
 	/>
 {/snippet}
 
+{#snippet drawOrImport(id: string)}<DrawImportMenu
+		{id}
+		ondraw={() => draw()}
+		onimport={() => page(true)}
+		onpixellab={fromPixelLab}
+	/>{/snippet}
+
 <Sheet
 	title={variation
 		? t('itemDrafts.finish', { name: variation.offer.name })
@@ -535,7 +568,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 	backTo={t('newItem.title')}
 	opener={isDemo() || importing || variation
 		? undefined
-		: { label: t('moveImport.import'), icon: Import, compact: true, onclick: () => page(true) }}
+		: drawOrImportOpener(() => page(true), drawOrImport)}
 	locked={importing && importer.busy && !!importer.review}
 	footer={isDemo() ? undefined : importing ? (importer.ready ? importFoot : undefined) : foot}
 >
@@ -551,7 +584,11 @@ ${name}` !== typedAtStart || reference !== openedReference
 			/>{/if}
 	{/snippet}
 
-	{#if importing}<ImportItemsPane {importer} onmake={makeFrom} />{/if}
+	{#if importing}<ImportItemsPane
+			{importer}
+			art={canDraw() ? t('drawing.itemArt') : undefined}
+			onmake={makeFrom}
+		/>{/if}
 	{#if !isDemo()}<TierNotice id="new-item-tier" {minimumTier} feature={t('newItem.feature')} />{/if}
 	{#if isDemo()}
 		<div class="bu-notice" data-size="compact" data-tone="neutral">
@@ -798,6 +835,14 @@ ${name}` !== typedAtStart || reference !== openedReference
 		</div>
 	{/if}
 </Sheet>
+{#if pickingArt}<PixelLabArtSheet
+		overlay
+		onclose={() => (pickingArt = false)}
+		onpick={(files) => {
+			pickingArt = false;
+			draw(files);
+		}}
+	/>{/if}
 
 <style>
 	.copy-demo {

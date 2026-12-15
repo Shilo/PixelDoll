@@ -107,6 +107,7 @@ import {
 	editMoveIdentity,
 	editOutfitIdentity,
 	moveExportId,
+	newItemExportId,
 	projectItemExportIds,
 	withDefaultItemExportIds
 } from '../lib/store/identity.ts';
@@ -123,12 +124,13 @@ import type {
 } from '../lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
-import { insertSlotInLadder } from '../lib/items/slots.ts';
+import { insertSlotInLadder, slotLadder } from '../lib/items/slots.ts';
+import { handItem, type HandItemInput } from '../lib/handmade/item.ts';
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 import type { NewItemInput } from './itemRoute.ts';
 import type { ItemJointQuote } from './itemJointFit.ts';
-import { localizedAutomaticRepairError } from '../lib/items/items.ts';
+import { localizedAutomaticRepairError, putItem } from '../lib/items/items.ts';
 import type { Key } from '../lib/image/chroma.ts';
 import type {
 	BodyPaletteRepairPlan,
@@ -206,6 +208,7 @@ import {
 	acceptCopy,
 	copyMoreFrames,
 	freeFrames,
+	freeItemName,
 	installSharedSnapshot,
 	itemKey,
 	prepareSharedCopy,
@@ -5307,6 +5310,54 @@ export async function importItems(
 		}
 	}
 	return { added, skipped, failed, notes };
+}
+
+/** A hand-drawn item (lib/handmade/item.ts), added free to the character and put on, like an imported one. */
+export async function addHandItem(
+	projectId: string,
+	input: Omit<HandItemInput, 'id'>
+): Promise<{ item: Item; notes: Message[] }> {
+	if (shared.adding) throw new LocalizedError('Wait for the item being added.', 'itemImport.busy');
+	shared.adding = 'draw';
+	let item: Item;
+	try {
+		await flushSave();
+		const saved = await db.get<StoredProject>('projects', projectId);
+		if (!saved) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
+		const made = await handItem(saved.manifest, {
+			...input,
+			id: `gear-${crypto.randomUUID()}`
+		});
+		item = made.item;
+		await db.updateCharacter<StoredProject>(projectId, await pngBlobs(made.images), (rec) => {
+			if (!rec) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
+			if (stableStringify(rec.manifest.rig) !== stableStringify(saved.manifest.rig))
+				throw new LocalizedError(
+					'This character changed while you were drawing. Nothing was added; draw it again.',
+					'drawing.error.changed'
+				);
+			const own = rec.manifest.items.filter((it) => it.slot !== 'body' && !it.variantOf);
+			item.name = freeItemName(item.name, own);
+			rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
+			item.exportId = newItemExportId(rec.manifest.items, item);
+			putItem(rec.manifest, item, slotLadder(rec.manifest.rig));
+			rec.savedAt = new Date().toISOString();
+			return rec;
+		});
+	} finally {
+		shared.adding = '';
+	}
+	const notes: Message[] = [];
+	forgetFits();
+	await openProject(projectId, { quiet: true });
+	if (doc.id === projectId) {
+		const note = wear(item.id, true);
+		if (note) notes.push(note);
+		const shown = revealSlot(item.slot);
+		if (shown) notes.push(shown);
+	}
+	void refreshShared();
+	return { item, notes };
 }
 
 /** Where an import starts: the New item, New move or New State sheet opens on its Import page, reading a dropped ZIP. */

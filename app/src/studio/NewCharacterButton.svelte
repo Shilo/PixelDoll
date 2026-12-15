@@ -3,7 +3,8 @@
 	import { openerLabel } from './openerLabel.ts';
 	import { t } from 'whisper-i18n/svelte';
 	import { ui } from './state.svelte.ts';
-	import { Plus, FileArchive, Grid2x2, Cloud, Sparkles } from './icons.ts';
+	import { Plus, FileArchive, Grid2x2, Cloud, Sparkles, Brush } from './icons.ts';
+	import { drawNewCharacter } from './drawing.svelte.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { popoverFocus, rememberActivation } from './experience/focus.ts';
 	import { syncConfigured } from '../lib/sync/config.ts';
@@ -69,6 +70,20 @@
 				>{openerLabel(t('newCharacterButton.createFromScratch'))}</span
 			><SurfaceChevron /></button
 		>
+		<button
+			class="row bu-action"
+			data-variant="quiet"
+			role="menuitem"
+			data-trail="newCharacter.draw"
+			onclick={() => {
+				closeMenus();
+				drawNewCharacter();
+			}}
+			><Brush size={18} aria-hidden="true" /><span class="row-name"
+				>{openerLabel(t('drawing.drawNew'))}</span
+			><SurfaceChevron /></button
+		>
+		<hr class="bu-separator" />
 		<button
 			class="row bu-action"
 			data-variant="quiet"

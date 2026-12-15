@@ -1,0 +1,228 @@
+import { describe, expect, test } from 'vitest';
+import { changedFacings, withDrawnClip } from '../../src/lib/handmade/clip.ts';
+import {
+	facingFromName,
+	facingsOfFiles,
+	standingArchive
+} from '../../src/lib/handmade/character.ts';
+import { handItem } from '../../src/lib/handmade/item.ts';
+import { placeImage } from '../../src/lib/handmade/place.ts';
+import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { applyMoveImport, planMoveImport } from '../../src/lib/rig/moveImport.ts';
+import { LABELS } from '../../src/lib/rig/poses.ts';
+import { cellHash, type Keypoint } from '../../src/lib/rig/rig.ts';
+import { readCharacterZip } from '../../src/lib/store/import.ts';
+import { CURRENT_FORMAT, type Manifest, type Project } from '../../src/lib/store/manifest.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
+
+const SIZE = 32;
+
+function rect(x0: number, y0: number, x1: number, y1: number, rgb = [200, 150, 120], size = SIZE) {
+	const im = makeImg(size, size);
+	for (let y = y0; y <= y1; y++)
+		for (let x = x0; x <= x1; x++) im.data.set([...rgb, 255], (y * size + x) * 4);
+	return im;
+}
+const bodyArt = () => rect(12, 8, 19, 30);
+const joints = (): Keypoint[] => LABELS.map((label, i) => ({ label, x: 0.4 + i / 100, y: 0.5 }));
+
+/** South and East drawn, West mirrors East: Standing only. */
+async function hero(): Promise<Project> {
+	const stand = bodyArt();
+	const hash = await cellHash(stand);
+	const manifest: Manifest = {
+		format: CURRENT_FORMAT,
+		app: 'PixelDoll',
+		name: 'Hero',
+		rig: {
+			cell: { w: SIZE, h: SIZE },
+			pivot: { x: 16, y: 31 },
+			baseItem: 'base',
+			baseHash: hash,
+			directions: [{ id: 'south' }, { id: 'east' }, { id: 'west', mirrorOf: 'east' }],
+			rest: {
+				south: { image: hash, keypoints: joints() },
+				east: { image: hash, keypoints: joints() }
+			},
+			animations: [{ id: 'default', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] }]
+		},
+		slots: [{ id: 'body', z: 10, class: 'base' }],
+		items: [
+			{
+				id: 'base',
+				name: 'Body',
+				slot: 'body',
+				status: 'accepted',
+				mirror: 'generate',
+				materials: [],
+				prompt: '',
+				provenance: [],
+				baseHash: hash,
+				layers: [
+					{
+						id: 'main',
+						role: 'fg',
+						z: 10,
+						cells: { default: { south: [hash], east: [hash] } }
+					}
+				]
+			}
+		],
+		materials: [],
+		presets: []
+	};
+	return { manifest, images: new Map([[hash, stand]]) };
+}
+
+const record = (p: Project): StoredProject =>
+	({ id: 'hero', savedAt: '', manifest: p.manifest }) as StoredProject;
+
+describe('hand-drawn items', () => {
+	test('become an accepted Standing item in every drawn facing, a blank facing kept empty', async () => {
+		const { manifest } = await hero();
+		const hat = rect(12, 4, 19, 7, [40, 40, 200]);
+		const { item, images } = await handItem(manifest, {
+			id: 'gear-1',
+			name: 'Hat',
+			slot: 'head',
+			art: new Map([['south', hat]])
+		});
+		expect(item).toMatchObject({
+			id: 'gear-1',
+			name: 'Hat',
+			slot: 'head',
+			status: 'accepted',
+			baseHash: manifest.rig.baseHash,
+			coverage: ['default/south/0', 'default/east/0']
+		});
+		const [hash] = images.keys();
+		expect(item.layers.map((layer) => layer.cells!.default)).toEqual([
+			{ south: [hash], east: [null] }
+		]);
+	});
+
+	test('in a held slot, the drawing is in front and the behind piece starts empty', async () => {
+		const { manifest } = await hero();
+		const { item } = await handItem(manifest, {
+			id: 'gear-2',
+			name: 'Sword',
+			slot: 'main_hand',
+			art: new Map([['east', rect(20, 10, 22, 25)]])
+		});
+		expect(item.layers.map(({ id, role }) => [id, role])).toEqual([
+			['fg', 'fg'],
+			['bg', 'bg']
+		]);
+		expect(item.layers[1].cells!.default).toEqual({ south: [null], east: [null] });
+	});
+
+	test('nothing drawn is refused', async () => {
+		const { manifest } = await hero();
+		await expect(
+			handItem(manifest, { id: 'x', name: 'Hat', slot: 'head', art: new Map() })
+		).rejects.toMatchObject({ translation: { key: 'drawing.error.empty' } });
+	});
+});
+
+describe('hand-drawn moves and States', () => {
+	test('facings left as Standing or blank are left out', () => {
+		const stand = bodyArt();
+		const kept = changedFacings(
+			new Map([
+				['south', [stand, rect(12, 9, 19, 31)]],
+				['east', [stand, stand]],
+				['north', [makeImg(SIZE, SIZE), makeImg(SIZE, SIZE)]]
+			]),
+			() => stand
+		);
+		expect([...kept.keys()]).toEqual(['south']);
+	});
+
+	test('a drawn move joins its character through the free same-body import', async () => {
+		const project = await hero();
+		const frames = [rect(12, 9, 19, 31), rect(12, 8, 19, 30, [190, 140, 110])];
+		const imported = await withDrawnClip(record(project), project.images, {
+			id: 'hop',
+			name: 'Hop',
+			kind: 'move',
+			frames: new Map([['south', frames]])
+		});
+		const target = { record: { manifest: project.manifest }, images: project.images };
+		const plan = await planMoveImport(target, imported, {
+			label: (id) => id,
+			idOf: (name) => name.toLowerCase()
+		});
+		expect(plan.fit).toMatchObject({ same: true });
+		expect(plan.rows).toMatchObject([{ id: 'hop', action: 'add' }]);
+		const { record: next } = await applyMoveImport(target, plan, ['hop']);
+		const hop = next.manifest.rig.animations.find(({ id }) => id === 'hop');
+		expect(hop).toMatchObject({ name: 'Hop', kind: 'move', cells: 2, loop: true });
+		const cells = next.manifest.items[0].layers[0].cells!.hop!;
+		expect(Object.keys(cells)).toEqual(['south']);
+		expect(cells.south).toEqual(await Promise.all(frames.map(cellHash)));
+	});
+});
+
+describe('hand-drawn and imaged characters', () => {
+	test('facings are read from file names, longest first', () => {
+		expect(facingFromName('hero_south-east.png')).toBe('south-east');
+		expect(facingFromName('North West.png')).toBe('north-west');
+		expect(facingFromName('east.png')).toBe('east');
+		expect(facingFromName('Southeast.webp')).toBe('south-east');
+		expect(facingFromName('hero.png')).toBeUndefined();
+		expect(facingsOfFiles(['hero.png'])).toEqual(['south']);
+		expect(facingsOfFiles(['hero.png'], 'east')).toEqual(['east']);
+		expect(facingsOfFiles(['a-south.png', 'a-east.png'])).toEqual(['south', 'east']);
+		expect(() => facingsOfFiles(['a.png', 'b-east.png'])).toThrow(/Name each image/);
+		expect(() => facingsOfFiles(['south.png', 'hero south.png'])).toThrow(/one image for each/);
+	});
+
+	test('a drawn character is read back by the character import', async () => {
+		const views = new Map<'south' | 'east', Img>([
+			['south', rect(24, 16, 39, 59, [200, 150, 120], 64)],
+			['east', rect(26, 16, 37, 59, [200, 150, 120], 64)]
+		]);
+		const read = await readCharacterZip(await standingArchive('Knight', views, 'side'));
+		expect(read.project.manifest.name).toBe('Knight');
+		expect(read.project.manifest.rig.directions.map(({ id }) => id).sort()).toEqual([
+			'east',
+			'south'
+		]);
+	});
+});
+
+describe('placing an imported picture', () => {
+	test('centers or stands it in the frame, keeps a same-size picture where it is', () => {
+		const small = rect(0, 0, 3, 5, [9, 9, 9], 8);
+		const centered = placeImage(small, SIZE, SIZE, 'center');
+		const floor = placeImage(small, SIZE, SIZE, 'floor');
+		const box = (im: Img) => {
+			let top = Infinity,
+				left = Infinity;
+			for (let i = 3; i < im.data.length; i += 4)
+				if (im.data[i]) {
+					const p = (i - 3) / 4;
+					top = Math.min(top, Math.floor(p / im.w));
+					left = Math.min(left, p % im.w);
+				}
+			return { top, left };
+		};
+		expect(box(centered)).toEqual({ left: 14, top: 13 });
+		expect(box(floor)).toEqual({ left: 14, top: SIZE - 4 - 6 });
+		const same = bodyArt();
+		expect(placeImage(same, SIZE, SIZE, 'floor').data).toEqual(same.data);
+	});
+
+	test('a picture too large or blank is refused', () => {
+		expect(() => placeImage(rect(0, 0, 40, 40, [1, 2, 3], 48), SIZE, SIZE, 'center')).toThrow(
+			expect.objectContaining({
+				translation: expect.objectContaining({ key: 'drawing.error.tooLarge' })
+			})
+		);
+		expect(() => placeImage(makeImg(8, 8), SIZE, SIZE, 'center')).toThrow(
+			expect.objectContaining({
+				translation: expect.objectContaining({ key: 'reference.noArtwork' })
+			})
+		);
+	});
+});

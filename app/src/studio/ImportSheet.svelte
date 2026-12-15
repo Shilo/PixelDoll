@@ -9,6 +9,7 @@
 	import { facingOf, PRESETS, presetOf, type DirectionPreset } from './characterConfig.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import ApiPreview from './ApiPreview.svelte';
+	import LibraryList from './LibraryList.svelte';
 	import { libraryPlan, characterZipPlan, equipmentZipPlan } from './apiPlans.ts';
 	import Sprite from './Sprite.svelte';
 	import { app, getKeyRevision } from '../lib/app.svelte.ts';
@@ -44,7 +45,9 @@
 		type ImportedCharacter
 	} from '../lib/store/import.ts';
 	import { readEquippedCharacter } from '../lib/store/pixelLabEquipment.ts';
-	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
+	import { zipFileBytes } from './zipImport.ts';
+	import { ART_TYPES, isArtFile } from './artFile.ts';
+	import { imageCharacterZip, takeCharacterImport } from './drawing.svelte.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { firstUnifiedBodyFrame, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
@@ -60,15 +63,7 @@
 		withKey
 	} from './state.svelte.ts';
 	import { customize } from './experience/state.svelte.ts';
-	import {
-		ChevronLeft,
-		ChevronRight,
-		Download,
-		FileArchive,
-		Info,
-		KeyRound,
-		TriangleAlert
-	} from './icons.ts';
+	import { Download, FileArchive, Info, KeyRound, TriangleAlert } from './icons.ts';
 	import { t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import RichMessage from './RichMessage.svelte';
@@ -141,7 +136,15 @@
 		'import.error.chooseZipFile',
 		'import.error.oneAtATime',
 		'import.error.chooseZip',
-		'zip.tooLarge'
+		'zip.tooLarge',
+		// Plain images: a wrong choice of file, not a problem to report.
+		'reference.unsupported',
+		'reference.tooLarge',
+		'reference.unreadable',
+		'reference.noArtwork',
+		'drawing.error.tooLarge',
+		'drawing.error.nameFacings',
+		'drawing.error.duplicateFacings'
 	]);
 	function fail(e: unknown) {
 		error = e === undefined ? '' : errorMessage(e);
@@ -433,17 +436,9 @@
 		reset();
 		busy = true;
 		try {
-			if (files.length !== 1)
-				throw new LocalizedError('Choose one character ZIP at a time.', 'import.error.oneAtATime');
-			const file = files[0];
-			if (!/\.zip$/i.test(file.name))
-				throw new LocalizedError(
-					'Choose a ZIP file exported from PixelLab or PixelDoll.',
-					'import.error.chooseZip'
-				);
-			if (file.size > MAX_ZIP_BYTES)
-				throw new LocalizedError('Choose a ZIP smaller than 64 MB.', 'zip.tooLarge');
-			const data = new Uint8Array(await file.arrayBuffer());
+			const data = files.every(isArtFile)
+				? await imageCharacterZip(files)
+				: await zipFileBytes(files);
 			if (alive) await prepare(data, undefined, 'all');
 		} catch (e) {
 			if (alive) fail(e);
@@ -457,6 +452,19 @@
 		input.value = ''; // Choosing the same file after an error or reset must fire change again.
 		void importFiles(files);
 	}
+	// Opened on a character drawn in the drawing surface: previewed at once, with the facings and mirrors chosen for it.
+	const handed = untrack(() => source) === 'device' ? takeCharacterImport() : undefined;
+	if (handed)
+		void importFiles(handed.files).then(() => {
+			const chosen = handed.directions;
+			if (
+				prepared &&
+				chosen?.length &&
+				chosen.every(({ id, mirrorOf }) => originalIds.includes(mirrorOf ?? id)) &&
+				!importDirectionChoice(prepared.project, chosen).problem
+			)
+				setDirections(chosen);
+		});
 	async function fromPixelLab(value: string) {
 		if (busy) return;
 		reset();
@@ -634,7 +642,7 @@
 	className={prepared
 		? 'import-sheet import-review'
 		: source === 'pixellab' && app.key && !app.keyRejected
-			? 'import-sheet import-browse'
+			? 'import-sheet library-browse'
 			: 'import-sheet'}
 >
 	{#snippet developer()}
@@ -830,17 +838,19 @@
 					>{busy ? t('import.reading') : dragging ? t('import.release') : t('import.drop')}</strong
 				>
 				<span class="muted small">{t('import.dropNote')}</span>
+				<span class="muted small">{t('drawing.characterArt')}</span>
 				<button
 					class="bu-action btn"
 					data-variant="outline"
 					disabled={busy}
 					data-trail="import.chooseZip"
-					onclick={() => fileInput?.click()}>{t('import.chooseZip')}</button
+					onclick={() => fileInput?.click()}>{t('drawing.chooseFiles')}</button
 				>
 				<input
 					hidden
 					type="file"
-					accept=".zip,application/zip"
+					accept={['.zip,application/zip', ...ART_TYPES].join(',')}
+					multiple
 					aria-label={t('import.characterZip')}
 					bind:this={fileInput}
 					disabled={busy}
@@ -871,86 +881,33 @@
 						})}><KeyRound size={16} />{openerLabel(t('import.connect'))}<SurfaceChevron /></button
 				>
 			{:else}
-				<div class="library-head">
-					<span class="label">{t('import.libraryTitle')}</span><span class="api-action"
-						><button
-							class="bu-action btn plain small"
-							data-variant="quiet"
-							disabled={busy || loading}
-							data-trail="import.refresh"
-							onclick={() => load(offset)}>{t('import.refresh')}</button
-						></span
-					>
-				</div>
-				<div class="character-library" aria-label={t('import.libraryLabel')} aria-busy={loading}>
-					{#if libraryError}<p
-							class="bu-notice"
-							data-size="compact"
-							data-tone="danger"
-							role="alert"
-						>
-							<TriangleAlert size={16} /><span>{displayMessage(libraryError)}</span><ReportButton
-								error={libraryCause ?? libraryError}
-							/>
-						</p>{/if}
-					{#if loading}<p class="muted" role="status">{t('import.loadingCharacters')}</p>
-					{:else if !characters.length && !libraryError}<p class="faint">
-							{t('import.noCharacters')}
-						</p>{/if}
-					{#each characters as ch (ch.id)}
-						<div class="api-action library-entry">
-							<button
-								class="library-character"
-								disabled={busy || loading}
-								data-trail="import.pickCharacter"
-								onclick={() => fromPixelLab(ch.id)}
-							>
-								{#if ch.preview_url}{#key `${previewRevision}:${ch.preview_url}`}<ApiPreview
-											src={ch.preview_url}
-											activityScope={listScope(offset)}
-										/>{/key}{/if}
-								<span
-									><b>{ch.name || t('import.untitledCharacter')}</b><span class="faint small"
-										>{t('export.count.directions', { count: ch.directions })}</span
-									></span
-								>
-							</button>
-						</div>
-					{/each}
-				</div>
-				<div class="library-head">
-					<span class="api-action"
-						><button
-							class="bu-action btn icon page-button"
-							data-variant="outline"
-							aria-label={t('import.previousPage')}
-							data-trail="import.previousPage"
-							disabled={busy || loading || offset === 0}
-							onclick={() => load(Math.max(0, offset - 20))}><ChevronLeft size={18} /></button
-						></span
-					><span class="faint small"
-						>{characters.length
-							? t('import.libraryRange', {
-									start: offset + 1,
-									end: Math.min(offset + characters.length, total),
-									total
-								})
-							: loading
-								? t('common.loading')
-								: libraryError
-									? t('common.unavailable')
-									: t('import.libraryEmptyRange')}</span
-					><span class="api-action"
-						><button
-							class="bu-action btn icon page-button"
-							data-variant="outline"
-							aria-label={t('import.nextPage')}
-							data-trail="import.nextPage"
-							disabled={busy || loading || offset + characters.length >= total}
-							onclick={() => load(offset + 20)}><ChevronRight size={18} /></button
-						></span
-					>
-				</div>
+				<LibraryList
+					title={t('import.libraryTitle')}
+					label={t('import.libraryLabel')}
+					entries={characters.map((ch) => ({
+						...ch,
+						name: ch.name || t('import.untitledCharacter'),
+						detail: t('export.count.directions', { count: ch.directions })
+					}))}
+					{total}
+					{offset}
+					{loading}
+					error={libraryError}
+					cause={libraryCause}
+					loadingText={t('import.loadingCharacters')}
+					emptyText={t('import.noCharacters')}
+					disabled={busy}
+					trail="import.pickCharacter"
+					onload={load}
+					onpick={(ch) => fromPixelLab(ch.id)}
+				>
+					{#snippet preview(ch)}
+						{#if ch.preview_url}{#key `${previewRevision}:${ch.preview_url}`}<ApiPreview
+									src={ch.preview_url}
+									activityScope={listScope(offset)}
+								/>{/key}{/if}
+					{/snippet}
+				</LibraryList>
 			{/if}
 			<form
 				class="form direct-import"
@@ -1118,27 +1075,15 @@
 </Sheet>
 
 <style>
-	:global(dialog.sheet:is(.import-browse, .import-review).center) {
+	:global(dialog.sheet.import-review.center) {
 		height: calc(100dvh - 48px);
 	}
-	:global(dialog.sheet:is(.import-browse, .import-review).bottom) {
+	:global(dialog.sheet.import-review.bottom) {
 		height: calc(100dvh - 32px);
-	}
-	:global(.import-browse > .sheet-body) {
-		min-height: 0;
-	}
-	:global(.import-browse > .sheet-body > *) {
-		flex-shrink: 0;
 	}
 	:global(.import-sheet.bottom .import-note),
 	:global(.import-sheet.side .import-note) {
 		display: none;
-	}
-	.library-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
 	}
 	/* The buttons to press read like keys, not as part of the sentence. */
 	.steps code {
@@ -1147,24 +1092,6 @@
 		background: var(--stage);
 		font-family: var(--font-mono);
 		color: var(--bu-text);
-	}
-	.library-entry {
-		display: flex;
-	}
-	.library-entry > .library-character {
-		flex: 1;
-	}
-	.character-library {
-		display: grid;
-		align-content: start;
-		gap: 6px;
-		flex: 1 1 160px;
-		min-height: 160px;
-		overflow-y: auto;
-	}
-	.page-button {
-		min-width: 44px;
-		min-height: 44px;
 	}
 	.direct-import {
 		gap: 8px;
@@ -1186,34 +1113,6 @@
 	}
 	.direct-import-row .btn {
 		min-height: 44px;
-	}
-	.library-character {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 10px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
-		background: var(--bg-hover);
-		color: var(--text);
-		text-align: left;
-		cursor: pointer;
-		min-width: 0;
-	}
-	.library-character:hover {
-		border-color: var(--accent);
-	}
-	.library-character :global(img) {
-		width: 48px;
-		height: 48px;
-		object-fit: contain;
-		image-rendering: pixelated;
-	}
-	.library-character > span {
-		display: grid;
-		gap: 3px;
-		min-width: 0;
-		overflow-wrap: anywhere;
 	}
 	.import-preview {
 		display: grid;
