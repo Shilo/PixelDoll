@@ -94,3 +94,22 @@ export const formDrafts: {
 		loop?: boolean;
 	};
 } = { newLooks: new Map() };
+
+/** Each creator keeps one draft, so a form opened fresh is kept only once it differs from how it opened: visiting a
+ *  creator without changing anything must not replace the draft kept from another visit. */
+export function keepOnceChanged(restored: boolean) {
+	let kept = restored;
+	let opening: string | undefined;
+	const keep = (draft: object) => {
+		if (kept) return true;
+		const current = JSON.stringify(draft);
+		opening ??= current;
+		return (kept = current !== opening);
+	};
+	/** A value the screen fills in by itself after opening (a loaded reference, checked views) is part of how it
+	 *  opened: the next draft becomes the new starting point. */
+	keep.settle = () => {
+		if (!kept) opening = undefined;
+	};
+	return keep;
+}

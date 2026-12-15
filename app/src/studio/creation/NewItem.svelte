@@ -27,7 +27,7 @@
 	import { app, getKeyRevision } from '../../lib/app.svelte.ts';
 	import { tierDecision } from '../../lib/pixellab/plans.ts';
 	import { itemPlan } from '../apiPlans.ts';
-	import { formDrafts } from '../formDrafts.ts';
+	import { formDrafts, keepOnceChanged } from '../formDrafts.ts';
 	import { itemNameFrom, mirroredHandsNote, namesOffHandItem } from '../model.ts';
 	import {
 		baseClothesNote,
@@ -112,6 +112,8 @@
 	let busy = $state(false);
 	let reference = $state(saved?.reference);
 	let referenceLoading = $state(false);
+	// Kept for this session once it differs from how it opened, the attached first frame included.
+	const keep = keepOnceChanged(!!saved);
 	// Make copy for self opens with the item's first frame attached, read like a picked file so it is sized for this
 	// item's canvas.
 	const referenceFrom = !saved || saved.referencePending ? opened.referenceFrom : undefined;
@@ -138,6 +140,7 @@
 				toast(errorMessage(error), { tone: 'danger', error });
 			} finally {
 				referenceLoading = false;
+				keep.settle();
 			}
 		})();
 	}
@@ -145,7 +148,7 @@
 	// Kept for this session: Back, Connect and every other way out leave the input as it is.
 	let draft: typeof formDrafts.item;
 	$effect(() => {
-		formDrafts.item = draft = {
+		draft = {
 			projectId,
 			sourceGroup: opened.group,
 			sourcePrompt: opened.prompt,
@@ -162,6 +165,7 @@
 			...(referenceFrom && referenceLoading && !reference ? { referencePending: true } : {}),
 			advanced
 		};
+		if (keep(draft)) formDrafts.item = draft;
 	});
 
 	setupItemStage(() => slot);
@@ -354,6 +358,7 @@
 	async function make(i: NewItemInput, consent: NonNullable<Parameters<typeof startItem>[1]>) {
 		if (busy || experience.creation !== screen) return;
 		busy = true;
+		formDrafts.item = draft;
 		closeCreation();
 		// Failed to start: New item opens again with the input as it was.
 		const reopen = () => {

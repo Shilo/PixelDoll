@@ -657,7 +657,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	await looksHeader.getByRole('button', { name: 'New try on', exact: true }).click();
 	await looksForm.getByRole('slider', { name: 'How many looks?' }).press('Home');
 	await looksForm.getByRole('textbox', { name: 'What is this?' }).fill('Leather vest');
-	await looksForm.getByRole('button', { name: /^Create looks ·/ }).click();
+	await looksForm.getByRole('button', { name: 'Create looks', exact: true }).click();
 	await expect
 		.poll(() =>
 			copy.evaluate(async () => {

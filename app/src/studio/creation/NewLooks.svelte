@@ -54,11 +54,8 @@
 	const manifest = $derived(store.project?.manifest);
 	const slots = $derived(itemVariationSlots());
 	const shown = $derived(manifest ? shownCategories(manifest, busySlots(manifest)) : []);
-	const active = $derived(
-		slots.find((slot) => slot.key === form.category) ??
-			slots.find((slot) => slot.key === 'torso_inner') ??
-			slots[0]
-	);
+	const defaultSlot = $derived(slots.find((slot) => slot.key === 'torso_inner') ?? slots[0]);
+	const active = $derived(slots.find((slot) => slot.key === form.category) ?? defaultSlot);
 	const slot = $derived(active?.key ?? '');
 	setupItemStage(() => slot);
 	const handUnguided = $derived(!!slot && itemVariationHandUnguided(slot));
@@ -157,7 +154,7 @@
 
 	const slotName = $derived(displayMessage(slotLabelMessage(manifest, slot)));
 	const sections = $derived<CreationSection[]>([
-		{ id: 'slot', label: t('creation.slot'), value: slotName },
+		{ id: 'slot', label: t('creation.slot'), value: slotName, changed: slot !== defaultSlot?.key },
 		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
 		{
 			id: 'looks',
@@ -399,11 +396,8 @@
 		]}
 		blocker={blocker?.text}
 		caution={form.reference ? t('itemDrafts.referenceSent') : undefined}
-		label={form.creating
-			? t('common.preparing')
-			: quote
-				? t('itemDrafts.generateCost', { estimate })
-				: t('itemDrafts.generate')}
+		label={form.creating ? t('common.preparing') : t('itemDrafts.generate')}
+		estimate={quote && !form.creating ? estimate : undefined}
 		busy={preparing}
 		{compact}
 		onpress={create}

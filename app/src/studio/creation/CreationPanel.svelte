@@ -16,6 +16,7 @@
 		visibleInViewport
 	} from '../experience/focus.ts';
 	import { ChevronDown } from '../icons.ts';
+	import { isSubmitShortcut } from '../submitShortcut.ts';
 	let {
 		oninspect,
 		importShortcut,
@@ -80,6 +81,19 @@
 		);
 		return twins.find(visibleInViewport) ?? null;
 	};
+	// Ctrl or Cmd+Enter presses the paid action only while its price is in view. When the receipt scrolls with the
+	// fields and is out of view, the shortcut only brings it into view, so a held key cannot buy without the price shown.
+	let receiptNode = $state<HTMLElement>();
+	function revealPriceFirst(event: KeyboardEvent) {
+		if (!stacked || !body || !isSubmitShortcut(event)) return;
+		const action = receiptNode?.querySelector<HTMLElement>('[data-trail="creation.action"]');
+		if (!action) return;
+		const area = body.getBoundingClientRect();
+		const box = action.getBoundingClientRect();
+		if (box.top >= area.top && box.bottom <= area.bottom) return;
+		event.preventDefault();
+		action.scrollIntoView({ block: 'nearest' });
+	}
 	let fadeEnd = $state(false);
 	// While a jump scrolls, the index already shows its target, rather than every section the scroll passes.
 	let jumping = '';
@@ -241,6 +255,7 @@
 		bind:this={body}
 		bind:clientHeight={room}
 		onscroll={spy}
+		onkeydowncapture={revealPriceFirst}
 	>
 		<div
 			class={['creation-fields', { 'creation-page': !stacked, 'bu-edge-fade': !stacked, compact }]}
@@ -311,7 +326,9 @@
 				</section>
 			{/each}
 		</div>
-		<div class="receipt" bind:offsetHeight={receipt}>{@render footer?.()}</div>
+		<div class="receipt" bind:this={receiptNode} bind:offsetHeight={receipt}>
+			{@render footer?.()}
+		</div>
 	</div>
 {/if}
 

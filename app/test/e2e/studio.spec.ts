@@ -11398,8 +11398,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await expect(quantity).toBeInViewport();
 		await expect(looksLink).toHaveAttribute('aria-current', 'location');
 		await expect(quantity).toHaveAttribute('aria-valuetext', rememberedCount);
-		const createLooks = form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true });
+		const createLooks = form.getByRole('button', { name: 'Create looks', exact: true });
 		await expect(createLooks).toBeInViewport();
+		await expect(createLooks).toHaveText(/^Create looks\s*· ~10 gens$/);
 		if (rememberedCount === '16') {
 			const previous = page.viewportSize()!;
 			await page.setViewportSize({ width: 390, height: 780 });
@@ -13820,7 +13821,9 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await newItem(page, 'Main hand');
 	const newSheet = creationPanel(page, 'New item');
 	await newSheet.getByRole('textbox', { name: 'What is it?', exact: true }).fill('a steel sword');
-	await expect(newSheet).toContainText('Generate this item for each move separately in Details.');
+	await expect(newSheet).toContainText(
+		'This makes the standing design. Once you like it, generate it for each move from the item’s details.'
+	);
 	await newSheet.getByRole('button', { name: /^Advanced/ }).click();
 	await newSheet.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	const peek = page.getByRole('dialog', { name: 'API calls', exact: true });

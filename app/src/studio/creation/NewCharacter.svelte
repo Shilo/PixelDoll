@@ -836,12 +836,6 @@
 				</div>
 			{/if}
 		</div>
-		<TierNotice
-			{minimumTier}
-			recommendedTier={GENERATION_RECOMMENDATION.tier}
-			feature={t('create.sheet.feature')}
-			recommendation={GENERATION_RECOMMENDATION.reason}
-		/>
 		<div
 			class="field"
 			onfocusin={() => (describing = true)}
@@ -1281,6 +1275,7 @@
 			onclick: () => void showChoice(target)
 		}))}
 		note={receiptNote}
+		{alerts}
 		blocker={blocker?.text}
 		label={accepted.length ? t('create.sheet.createAnyway') : t('create.sheet.create')}
 		estimate={bodyError || !d.selected.length ? undefined : `~${gensRange}`}
@@ -1290,6 +1285,16 @@
 		{compact}
 		onpress={press}
 		onblocked={() => void showBlocker()}
+	/>
+{/snippet}
+
+{#snippet alerts()}
+	<TierNotice
+		id="{formId}-tier"
+		{minimumTier}
+		recommendedTier={GENERATION_RECOMMENDATION.tier}
+		feature={t('create.sheet.feature')}
+		recommendation={GENERATION_RECOMMENDATION.reason}
 	/>
 {/snippet}
 
@@ -1521,12 +1526,7 @@
 	.field[hidden] {
 		display: none;
 	}
-	.label {
-		font-size: 14px;
-		font-weight: 600;
-	}
 	.input {
-		width: 100%;
 		min-width: 0;
 	}
 	/* Tiles at least 80 px wide, as many as fit. */

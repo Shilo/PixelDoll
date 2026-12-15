@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { formDrafts } from '../formDrafts.ts';
+	import { formDrafts, keepOnceChanged } from '../formDrafts.ts';
 	// A copy has a fixed source. Keep the ordinary New state draft intact.
 	type StateDraft = NonNullable<typeof formDrafts.state> & { pinned?: string; copyStem?: string };
 	let copyDraft: StateDraft | undefined;
@@ -189,6 +189,7 @@
 
 	// Kept for this session: Back, Connect and every other way out leave the input as it is.
 	let draft: StateDraft;
+	const keep = keepOnceChanged(!!saved);
 	$effect(() => {
 		draft = {
 			projectId,
@@ -205,7 +206,7 @@
 			draft.pinned = pinned ?? undefined;
 			draft.copyStem = copyStem;
 			copyDraft = draft;
-		} else formDrafts.state = draft;
+		} else if (keep(draft)) formDrafts.state = draft;
 	});
 
 	// The free copy compares against the version seen when this source was chosen.

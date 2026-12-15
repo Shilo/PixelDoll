@@ -45,7 +45,7 @@
 		type MoveFrameReferences
 	} from '../moveAnimationOptions.ts';
 	import { movePlan } from '../apiPlans.ts';
-	import { formDrafts } from '../formDrafts.ts';
+	import { formDrafts, keepOnceChanged } from '../formDrafts.ts';
 	import * as db from '../../lib/store/db.ts';
 	import { stableStringify } from '../../lib/image/hash.ts';
 	import type { StoredProject } from '../../lib/store/project.ts';
@@ -305,6 +305,10 @@
 	};
 	const redrawFallbackModel: MoveAnimationModel = 'pixminimax';
 	const preferences = !draft && !redrawTarget ? openingCreationSettings('moves') : undefined;
+	// A kept input saves only a chosen model, so the automatic one still follows the move settings when it reopens.
+	const defaultModel = redrawTarget
+		? creationDefaults.moves.model
+		: (preferences ?? openingCreationSettings('moves')).model;
 	// Advanced starts open when a restored draft already changed something there, so no choice is hidden.
 	let advancedOpen = $state(
 		draft?.advancedOpen ??
@@ -613,7 +617,7 @@
 		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
 	const model = $derived.by(() => {
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
-		if (!replacing) return preferences?.model ?? creationDefaults.moves.model;
+		if (!replacing) return defaultModel;
 		const preferred =
 			keptFrames ??
 			(m && moveFrames(m, { action: describing ? undefined : action, frames: baseFrames }));
@@ -1120,8 +1124,9 @@
 
 	// Kept for this session: Back, Connect and every other way out leave the input as it is.
 	let keptDraft: typeof formDrafts.move;
+	const keep = keepOnceChanged(!!draft);
 	$effect(() => {
-		formDrafts.move = keptDraft = {
+		keptDraft = {
 			projectId,
 			redraw: redrawTarget,
 			copyOf,
@@ -1140,8 +1145,10 @@
 			source: chosen ? sourceSelection : undefined,
 			frameReferences: $state.snapshot(frameReferences),
 			loop: loopChoice,
-			animation: { model }
+			// Only a chosen model: the automatic one is worked out again from the input when the screen reopens.
+			...(modelChoice ? { animation: { model: modelChoice } } : {})
 		};
+		if (keep(keptDraft)) formDrafts.move = keptDraft;
 	});
 	/** The move is under way: back to Moves, where it shows its progress. */
 	function land(name: string, minutes: number, approved: typeof keptDraft) {
@@ -1219,6 +1226,8 @@
 		const needsConnection = !quotedKey || app.keyRejected;
 		const name = jobName(spec);
 		const approvedDraft = keptDraft;
+		// Kept even if unchanged since opening, so a start that fails can reopen it.
+		formDrafts.move = approvedDraft;
 		const inputStillApproved = () =>
 			experience.creation === opened &&
 			keptDraft === approvedDraft &&
@@ -1374,6 +1383,7 @@
 		if (!redrawChecks || !rec) return;
 		redrawChecks = false;
 		if (replacing) selectedDirs = untrack(() => redrawDirs(action));
+		keep.settle();
 	});
 	// Picking the applied template again lets the text stand as a custom move, keeping what was typed. The template the
 	// screen opened on was never picked, so pressing it just picks it.
@@ -2662,7 +2672,8 @@
 	.frame-value {
 		font-variant-numeric: tabular-nums;
 	}
-	@media (max-width: 459px) {
+	/* The panel, not the window, sets the room: narrow desktop panels need two rows too. */
+	@container (max-width: 380px) {
 		.frame-tabs.many-directions {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
