@@ -1793,6 +1793,33 @@ test('the Adventurer rides the bundled Griffin, flies and lands, and can switch 
 	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
 });
 
+test('recoloring a mount updates the character riding it', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await landing(page);
+	await page.keyboard.press('f');
+	const row = page.locator('.character-row').filter({ hasText: 'Griffin' });
+	await row.click();
+	// Neither demo's art has blue, so blue on the rider is the recolored mount under it.
+	const blue = () =>
+		page
+			.locator('.cast-character:not(.chosen) canvas.sprite')
+			.evaluate((canvas: HTMLCanvasElement) => {
+				const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+				let count = 0;
+				for (let i = 0; i < data.length; i += 4)
+					if (data[i + 3] && data[i + 2] > 120 && data[i + 2] > data[i] + 60) count++;
+				return count;
+			});
+	await expect.poll(blue).toBe(0);
+	await page.locator('.customize-action').click();
+	await page.getByRole('tab', { name: 'Colors', exact: true }).click();
+	await page.getByRole('button', { name: 'Character: Skin', exact: true }).click();
+	await page.getByRole('radio', { name: 'azure', exact: true }).click();
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	await expect.poll(blue, { timeout: 15_000 }).toBeGreaterThan(50);
+});
+
 test('imported move names remain readable, distinct and contained in Preview and Inspect at every screen size', async ({
 	page
 }) => {
