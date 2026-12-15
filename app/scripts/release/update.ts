@@ -2,7 +2,7 @@ import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { bannerPath, checkBanner, enlargeBanner, readBanner } from './banner.ts';
 import type { Changes } from './changes.ts';
-import { translations, type Claude } from './claude.ts';
+import { translations, type DeepSeek } from './deepseek.ts';
 import { readJson, readSource, writeIndex, writeJson, type Index } from './data.ts';
 import type { GitHub } from './github.ts';
 import { releaseMarkdown } from './markdown.ts';
@@ -22,6 +22,20 @@ type Updater = Pick<
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+export function editedVersions(folder: string, files: readonly string[]) {
+	const listed = new Set(
+		readJson<Index>(join(folder, 'index.json')).releases.map((entry) => entry.version)
+	);
+	const versions = files.flatMap(
+		(file) =>
+			/^releases\/(\d+\.\d+\.\d+)\/(?:notes\.[\w-]+\.json|banner\.png)$/.exec(file)?.[1] ?? []
+	);
+	if (files.includes('releases/banner.png'))
+		for (const version of listed)
+			if (!existsSync(join(folder, version, 'banner.png'))) versions.push(version);
+	return [...new Set(versions)].filter((version) => listed.has(version));
+}
+
 /**
  * Re-publishes an already published release from its folder, the single source for both the GitHub Release and the
  * app: edited English notes are checked and re-translated, an edited banner (its own, or the default one it shows)
@@ -31,7 +45,7 @@ export async function updateRelease(
 	github: Updater,
 	folder: string,
 	version: string,
-	claude: () => Claude
+	deepseek: () => DeepSeek
 ): Promise<boolean> {
 	const dir = join(folder, version);
 	const sourcePath = join(dir, 'source.json');
@@ -53,7 +67,7 @@ export async function updateRelease(
 
 	// Edited English notes replace every translation; edits made only to a translation are kept as they are.
 	if (!same(english, source.publishedEn ?? publicNotes(source.notes))) {
-		const translated = await translations(claude(), english);
+		const translated = await translations(deepseek(), english);
 		for (const file of readdirSync(dir).filter((name) => /^notes\.[\w-]+\.json$/.test(name))) {
 			const locale = file.slice('notes.'.length, -'.json'.length);
 			// A locale that could not be translated again falls back to English rather than showing stale text.

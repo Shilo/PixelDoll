@@ -46,6 +46,7 @@ vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
 }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({}));
 vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.fn() }));
+vi.mock('../../src/studio/experience/liveViews.ts', () => ({ exportPlayRoles: vi.fn() }));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.buildExport }));
 
 // Build stamps Vite defines for the app; the fingerprint of a publish includes them.

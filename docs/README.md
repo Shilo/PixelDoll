@@ -1,9 +1,25 @@
 # PixelDoll docs index
 
+[Brand assets](brand.md) includes the final PixelDoll logos, website examples and icon export instructions.
+
 Start with [architecture.md](architecture.md) (v1.3, current pipeline) and [manifest-spec.md](manifest-spec.md) (export
-format). Project state and decisions D1–D17: [PLAN.md](../PLAN.md). Open work: the [board](https://github.com/users/Shilo/projects/7); accepted limits: [known-issues.md](known-issues.md). Casual users: [user-guide.md](user-guide.md).
+format). Project decisions are in [PLAN.md](../PLAN.md). See the [board](https://github.com/users/Shilo/projects/7) for open
+work and [known issues](known-issues.md) for accepted limits.
+
+For the Studio workflow, see the [user guide](user-guide.md). For local setup, testing and deployment, see the
+[development guide](development.md).
+
+For Pixiful in Studio, see the [Image Editor design and integration principles](design/image-editor/README.md).
 
 The [shared JavaScript runtime and cross-engine API contract](architecture/javascript-runtime.md) documents canonical application/JavaScript behavior, native-port responsibilities and required parity checks. The [cross-engine audit](testing/cross-engine-api-contract-2026-11-12.md) records the challenged fixes and verification.
+
+For PixelDoll Desktop, see [installation and first use](user-guide.md#use-pixeldoll-desktop-with-ai-apps), [AI client setup](agent-integration.md), and [desktop and MCP architecture](architecture/desktop-mcp.md), with [what AI apps cannot do yet, and why](architecture/mcp-gaps.md).
+
+The [export style guide](architecture/export-style-guide.md) defines the character package layout, optional files and native entry points shared by ZIPs and linked project folders.
+
+[Problem reports](architecture/problem-reports.md) explains the public Report preview: its privacy contract, opt-in private details, link limits, MCP parity and tests.
+
+[Joint follow](architecture/joint-follow.md) explains how items without frames for a move follow their slot's joint in Play mode and every export.
 
 To diagnose and fix what a user reported (a Library backup with or without debugging details, a problem report, pasted errors), hand it to an agent with the [debug-user-report skill](../.agents/skills/debug-user-report/SKILL.md); see [how to use it](handoff/debug-user-report-skill.md#using-the-skill).
 
@@ -58,6 +74,11 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 ## Current review handoffs and research
 
+- [Holstering held items on the back](research/2026-12-07-weapon-holstering/README.md) researches how games stow weapons, tests generated back art and plans Stow; implemented (MVP), see its implementation log.
+- [Held Try on wording](research/2026-12-04-held-try-on-wording/README.md) tests held-specific fit and design wording for Main hand and Off hand looks against the current prompt and keeps the current prompt.
+- [Cost estimate receipts](research/2026-12-04-cost-estimate-receipts.md) prices every endpoint the Cost estimate uses against live charges and records the pricing rules and remaining gaps.
+- [Pro Flash standing items at every frame size](research/2026-12-04-pro-flash-sizes/README.md) benchmarks Pro Flash item designs at custom frame sizes against the presets and the current route, and allows them at every square frame of 32-256 px.
+- [Low-direction equipment cost](research/2026-12-01-low-direction-items/README.md) measures the standing item charge for one, two and more authored facings and tests separate equipment designs in shared paid requests.
 - [PixelDoll example games](research/2026-11-28-example-games.md) compares repository layouts and ranks 12 paper-doll game concepts, including four ways to use a land-and-flight mount. It recommends Guild Trials for a wardrobe-first pilot or Saddle Sprint for a mount-first pilot.
 - [Simplicity-first review of the whole app](handoff/simplicity-first-app-review.md): brief for a paired Claude and GPT session to review every surface for clutter, clarity and readability, using the practices from the [item details rework](design/2026-11-26-item-details/README.md), then make them permanent in the usability principles and AGENTS.md.
 - [Engine priority (2026-11-26)](research/2026-11-26-engine-priority.md) ranks Phaser (with Phaser AE as the default Phaser export), then Godot 4, then Unity 6 for PixelDoll's 2D, pixel-art and AI-built-game niche, from jam, itch.io, Steam and npm data.
@@ -67,6 +88,9 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 - [Template study](research/2026-11-24-template-study/README.md) ran the PixelLab mannequin templates through the Studio pipeline and blind-reviewed 34 of the 49. Walk, Run and a new Jump suggestion now use templates on registered characters; Hurt stays authored, and no kick, punch or slash template qualified.
 - [Mocap salvage study](research/2026-11-23-mocap-salvage/README.md) re-tested converted 3D clips against the Studio's authored tables, described moves and PixelLab templates in blind matched comparisons. Verdict: not salvageable; templates and authored tables win.
 - [State palette trial](research/2026-11-23-state-palette-trial/README.md) compares PixelLab's State palette options with the free save-time snap (335 generations) and recommends keeping only the snap.
+- [Local-first storage, cloud backup and cross-device sync](research/2026-11-22-storage-sync/README.md): repository assessment, library and provider comparisons, and a recommended design. The design keeps immutable content-addressed revisions and artwork packs in the user's own Dropbox or Drive folder, plus one heads file per device, with no server and no compare-and-swap. It includes a cross-reviewed proof of concept with 33 passing simulated sync tests and benchmarks. No production change; real-provider and phone tests are pending.
+- [Cloud Sync architecture](architecture/cloud-sync.md) and [provider decisions](research/2026-11-29-cloud-sync/README.md).
+- [Collaboration and sync destinations](research/2026-11-23-collaboration-sync/README.md): renaming Cloud Save to Cloud Sync, sync timing, GitHub team library, Export to GitHub, and an opt-in PixelDoll server (costs, reliability and speed of Cloudflare, Hetzner, Supabase and Firebase), which is parked because hosting user files brings legal duties. Brainstorming and research only, not a plan.
 - [Animation model default audit](research/2026-11-19-animation-model-audit.md) records a data-only 216-frame archival screen and the matched live protocol for Skeleton V3, PixMiniMax, and Text V3.
 - [PixelLab Character Creator states and animations](research/2026-11-18-character-creator-states.md) describes the website workflow, public endpoint lifecycle, and how PixelDoll currently imports and uses standing references.
 - [PixelDoll state authoring study](research/2026-11-18-pixeldoll-states/README.md) proposes reusable poses, shared playback, state-derived move generation and independent removal. It includes an interactive layout comparison and runtime probe.
@@ -100,7 +124,7 @@ Generated screenshots and prototype capture manifests remain local and ignored, 
 | [architecture.md](architecture.md)               | v1.3: allowed models (D8), rig contract, item pipeline (chroma mannequin + skeleton-posed keyframe, 96 px held items), slots and z ladder, color model, queue/storage/key, cost model, risks. |
 | [manifest-spec.md](manifest-spec.md)             | `pixeldoll/3` manifest: owner-local palettes, copied items, source sheets, invariants, ZIP layout and per-engine mapping.                                                                     |
 | [user-guide.md](user-guide.md)                   | The Studio in plain language.                                                                                                                                                                 |
-| [pixellab-plans.md](pixellab-plans.md)           | PixelDoll's plan checks, concurrency defaults, Free/Trial handling, and public PixelLab references.                                                                                         |
+| [pixellab-plans.md](pixellab-plans.md)           | PixelDoll's plan checks, concurrency defaults, Free/Trial handling, and public PixelLab references.                                                                                           |
 | [agent-instructions.md](agent-instructions.md)   | How to keep AGENTS.md short and effective: what belongs, how to word rules, how to verify an edit.                                                                                            |
 | [task-management.md](task-management.md)         | Automatic task tracking: rationale, accepted CLI limits, review findings and validation scope.                                                                                                |
 | [github-cli-workflow.md](github-cli-workflow.md) | Reuse saved GitHub CLI authorization, diagnose access failures, and request login or scopes only when needed.                                                                                 |

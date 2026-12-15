@@ -10,7 +10,7 @@ export interface Manifest {
 	rig: Rig;
 	materials: Material[];
 	slots: Slot[]; // array order = tie-break for equal z
-	items: Item[]; // includes the base (slot "body")
+	items: Item[]; // includes the base (saved slot "body", exported as "base")
 	presets: Preset[]; // presets[0] = default
 	export?: ExportInfo;
 	/** Precut, source-color layers and frame-pair registration, present in enabled engine exports. */
@@ -19,7 +19,6 @@ export interface Manifest {
 
 export interface ActionLayers {
 	planes: ActionPlane[];
-	omissions?: { clip: string; direction: DirectionName; items: string[] }[];
 	pairs: {
 		walk: string;
 		action: string;
@@ -56,6 +55,7 @@ export type SlotProfile =
 	| 'waist'
 	| 'torso_outer'
 	| 'shoulders'
+	| 'arm_acc'
 	| 'arms'
 	| 'neck'
 	| 'back'
@@ -92,7 +92,7 @@ export interface Slot {
 }
 
 export interface ZOverride {
-	layer: 'fg' | 'bg';
+	layer: LayerRole;
 	z: number;
 	dir?: DirectionName;
 	anim?: string;
@@ -111,8 +111,13 @@ export interface Item {
 	status: 'draft' | 'accepted' | 'stale';
 	mirror: 'flip' | 'generate';
 	hides?: string[];
+	/** Slots its slot's `clips` would tuck that this item shows whole instead (a crown over full hair). Off by default. */
+	untucks?: string[];
 	variantOf?: string; // B14 export only: baked "<item>~<under>" copy of item `variantOf` tucked under item `under` (slot.clips)
 	under?: string;
+	/** View and export only: the `<item>@stowed` variant of held item `variantOf`, drawn instead of it while the doll is
+	 *  stowed (docs/manifest-spec.md). It has no covers, so the tuck variant rule never picks it. */
+	stowed?: true;
 	/** Export-only body variant requiring every listed equipped item. Canonical owner stays `variantOf`. */
 	underAll?: string[];
 	materials: string[];
@@ -125,6 +130,9 @@ export interface Item {
 	dressed?: Partial<Record<DirectionName, Sha256>>; // skeleton-pose: dressed chroma keyframes
 	/** Standing clip bound to retained dressed references, including items made before rig setup. */
 	standing?: string;
+	/** Held items, saved projects only: the look drawn instead of the hand art while the character is stowed. Views and
+	 *  exports turn it into the `<item>@stowed` variant (compose/stow.ts); exported manifests never carry the field. */
+	stow?: ItemStow;
 	/** Base px this item hides per cell (ear tips under a hood), as sorted y * rig.cell.w + x indices; generated directions only
 	 *  (a mirrored direction flips its source). Studio clears them while the item is worn; exports bake each valid equipment combination. */
 	baseCut?: Record<string, Partial<Record<DirectionName, (number[] | null)[]>>>;
@@ -136,15 +144,30 @@ export interface Item {
 	 *  by compose or export. Keeping the earlier hashes here also keeps their pixels stored. */
 	frameEdits?: ItemFrameEdit[];
 	qa?: ItemQa; // not read by compose/export
-	/** The saved character this item was copied from without generating, and its item there; its provenance records that
-	 *  character's paid calls. */
-	copiedFrom?: { id: string; name: string; item?: string };
+	/** The source item and the length of the provenance copied with it, before fitting on this character. */
+	copiedFrom?: { id: string; name: string; item?: string; inheritedReceipts?: number };
 	/** A free approximate re-fit of the copied item onto this body: the frames whose checks failed, to look at (may be empty). */
 	refit?: RefitNote[];
 	/** A free copy of another body's item worn as drawn there, without fitting: its pixels are unchanged and keep their place in
 	 *  the frame, so it may float, clip or leave gaps. Lists what was approximated (may be empty). Never shared on, re-fitted or
 	 *  extended. */
 	unfitted?: UnfitNote[];
+}
+
+export type StowTargetId = 'back';
+
+export type StowCheck = 'side' | 'detached' | 'small' | 'length' | 'palette';
+
+export interface ItemStow {
+	target: StowTargetId;
+	/** Its own layer ID `stow`, so Undo history and other records keyed by layer ID never resolve to a hand layer. */
+	layer: Layer;
+	/** Facings whose checks flagged something, with the reasons. */
+	checks?: Partial<Record<DirectionName, StowCheck[]>>;
+	/** The held item's Standing cells (every layer) in the facing its sidecar showed when it was drawn (heldStanding):
+	 *  when the item no longer has them, the look was drawn from earlier art and is flagged (stowStale). */
+	from?: { dir: DirectionName; cells: (Sha256 | null)[] };
+	provenance: Provenance[];
 }
 
 export interface UnfitNote {
@@ -180,11 +203,11 @@ export interface ItemFrameEdit {
 	frames: {
 		dir: DirectionName;
 		cell: number;
-		layers: { id: 'main' | 'fg' | 'bg'; before: Sha256 | null; after: Sha256 | null }[];
+		layers: { id: Layer['id']; before: Sha256 | null; after: Sha256 | null }[];
 		cut: { before: number[] | null; after: number[] | null };
 		added?: true;
 		rest?: Sha256;
-		newRows?: ('main' | 'fg' | 'bg')[];
+		newRows?: Layer['id'][];
 	}[];
 }
 
@@ -249,11 +272,14 @@ export interface CellQa {
 	jointReview?: true; // posed on imported joints that look reversed or stretched (counted in jointReviewFrames)
 }
 
+export type LayerRole = 'fg' | 'bg' | 'stow_back';
+
 export interface Layer {
 	/** Source-ramp fragments in the original layer grid and pivot. */
 	actionSheets?: Partial<Record<'lower' | 'upper', Record<string, string>>>;
-	id: 'main' | 'fg' | 'bg';
-	role: 'fg' | 'bg';
+	/** `stow` only on an item's stowed look (`Item.stow.layer`). */
+	id: 'main' | 'fg' | 'bg' | 'stow';
+	role: LayerRole;
 	z: number;
 	cells?: Record<string, Partial<Record<DirectionName, (Sha256 | null)[]>>>; // project; null = transparent
 	sheets?: Record<string, string>; // export manifest; anim -> sheet path
@@ -290,6 +316,7 @@ export type Engine = (readonly [
 	'unity',
 	'phaser',
 	'phaser-ae',
+	'javascript',
 	'gdevelop',
 	'aseprite',
 	'rpg-maker',
@@ -298,13 +325,31 @@ export type Engine = (readonly [
 
 export interface ExportInfo {
 	exportedAt: string;
-	layout: 'pixeldoll-sheets/1';
+	layout: 'pixeldoll-sheets/4';
+	/** The directions stored as sheet rows, top to bottom, in rig order. A rig direction missing here has a stored
+	 *  `mirrorOf` source and is drawn from that row, flipped horizontally about the pivot. Absent: every rig direction
+	 *  has its own row. */
+	rows?: DirectionName[];
 	engines: Engine[];
 	pixelsPerUnit: number;
 	baked?: string[];
 	bakedCell?: { w: number; h: number }; // v1.3.1: baked composite cell = union of every exported layer around the pivot
 	bakedPivot?: { x: number; y: number };
+	/** Each Play mode action's clips in fallback order (the character's Play mode choices or Automatic detection, then
+	 *  their fallbacks), as public clip IDs, each with the facings Play mode can play it in. `resolveRole`/`playRole`
+	 *  turn an action to the nearest of those facings exactly as Play mode does. An absent action has no clip. */
+	roles?: Partial<Record<PlayRole, RoleCandidate[]>>;
+	/** Equipped gear a clip's facing leaves out, as Play mode hides gear with frames missing there: one row per clip and
+	 *  facing with any, listing exported item IDs (never the body). Runtimes drop them before hides and tucks. */
+	omissions?: { clip: string; direction: DirectionName; items: string[] }[];
 }
+
+export interface RoleCandidate {
+	clip: string;
+	directions: DirectionName[];
+}
+
+export type PlayRole = 'idle' | 'walk' | 'run' | 'attack' | 'jump' | 'attackUp' | 'attackDown';
 
 export interface Project {
 	manifest: Manifest;
@@ -336,6 +381,8 @@ export interface Keypoint {
 
 export interface RestView {
 	image: Sha256;
+	/** Original compass artwork retained for PixelLab's eight-view registration. */
+	registrationImage?: Sha256;
 	keypoints: Keypoint[];
 	registrationOnly?: true;
 }
@@ -415,6 +462,7 @@ export interface RigAnimation {
 export type AnchorTrack = Record<string, Partial<Record<DirectionName, [number, number][]>>>;
 
 export interface Rig {
+	sideFacingAngle?: 22.5 | 45;
 	view?: 'low top-down' | 'high top-down' | 'side';
 	template?: string;
 	cell: { w: number; h: number };

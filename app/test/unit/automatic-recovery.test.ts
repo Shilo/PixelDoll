@@ -1,22 +1,46 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { JobRec } from '../../src/lib/pixellab/queue.ts';
-import type { Req } from '../../src/lib/pixellab/routes.ts';
+import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
+import type { EditAnimationV2, InpaintV3, Req } from '../../src/lib/pixellab/routes.ts';
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../../src/lib/store/project.ts';
 import type { LocalizedError } from '../../src/lib/message.ts';
-import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
+import { base64ToBytes, bytesToBase64, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash, DIRECTIONS, type Keypoint } from '../../src/lib/rig/rig.ts';
 import { fromApi, LABELS } from '../../src/lib/rig/poses.ts';
+import { importedPoseIssues } from '../../src/lib/rig/pose-review.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { toChroma } from '../../src/lib/image/chroma.ts';
 import { over } from '../../src/lib/compose/compose.ts';
-import { HAND_MARK, itemRoute, packGrid, padImg } from '../../src/lib/items/items.ts';
+import {
+	cutGrid,
+	HAND_MARK,
+	itemPoseBatches,
+	itemRoute,
+	packGrid,
+	padImg,
+	padKeypoints,
+	registerTryOnFrame,
+	translate
+} from '../../src/lib/items/items.ts';
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
+import { requireSlot } from '../../src/lib/items/slots.ts';
+import {
+	assertItemVariantPlan,
+	defaultItemVariantCount,
+	planItemVariants,
+	itemVariantHandUnguided,
+	prepareRigSetupLooks,
+	quoteItemVariants,
+	shopInpaintGens
+} from '../../src/lib/items/variations.ts';
 import {
 	acceptItem,
+	draftItemVariant,
 	evaluateItem,
+	finishItemVariant,
 	gensOf,
 	gridRepairRequest,
 	isClean,
@@ -24,6 +48,7 @@ import {
 	poseItemClip,
 	rerollCall,
 	runItem,
+	standingItemVariantFinish,
 	SAVED_FRAMES_UNAVAILABLE,
 	type Draft,
 	type RigCtx
@@ -38,6 +63,7 @@ import {
 	type MoveSpec
 } from '../../src/studio/create.ts';
 import { moveEstimate } from '../../src/studio/movePricing.ts';
+import { clipItemOffer } from '../../src/studio/itemGeneration.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 const ledger = vi.hoisted(() => ({
@@ -49,9 +75,10 @@ const ledger = vi.hoisted(() => ({
 	next: 0,
 	enqueues: 0,
 	project: null as StoredProject | null,
-	output: null as null | ((req: Req) => Promise<Img[] | 'lost'>)
+	output: null as null | ((req: Req) => Promise<Img[] | 'lost' | { keypoints: Keypoint[] }>)
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
+	live: () => false,
 	requestIdentity: async (req: Req) => ({
 		requestHash: ledger.identities.get(JSON.stringify(req)) ?? 'never-sent'
 	}),
@@ -63,7 +90,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 			return () => ledger.listeners.delete(cb);
 		},
 		planBlocks: () => null,
-		async enqueue(req: Req, meta: { label: string }) {
+		async enqueue(req: Req, meta: { label: string; standingReview?: JobRec['standingReview'] }) {
 			ledger.enqueues++;
 			if (req.path === '/edit-animation-v2')
 				expect((req.body as { frames: unknown[] }).frames.length).toBeGreaterThanOrEqual(2);
@@ -73,7 +100,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 			const id = `automatic-${ledger.next++}`,
 				outputs = await ledger.output!(req),
 				results = [];
-			for (const [index, im] of (outputs === 'lost' ? [] : outputs).entries()) {
+			for (const [index, im] of (Array.isArray(outputs) ? outputs : []).entries()) {
 				const sha = `${id}-${index}`,
 					bytes = await encodePngBytes(im);
 				ledger.blobs.set(sha, new Blob([bytes as Uint8Array<ArrayBuffer>]));
@@ -99,6 +126,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 				params,
 				inputs,
 				requestHash: id,
+				standingReview: meta.standingReview,
 				state: outputs === 'lost' ? 'lost' : 'done',
 				attempts: 1,
 				nextAt: 0,
@@ -107,6 +135,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 				usd: 0,
 				jobs:
 					outputs === 'lost' ? [] : [{ id: `${id}-job`, done: true, status: 'completed', results }],
+				...(!Array.isArray(outputs) && outputs !== 'lost' ? { response: outputs } : {}),
 				...(outputs === 'lost' ? { gens: 0, costUnknown: true } : {})
 			} as JobRec;
 			ledger.identities.set(fingerprint, id);
@@ -121,6 +150,10 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 	get: async (_store: string, id: string) =>
 		ledger.project?.id === id ? structuredClone(ledger.project) : undefined,
 	getBlob: async (sha: string) => ledger.blobs.get(sha),
+	async update(_store: string, id: string, fn: (p: StoredProject | undefined) => StoredProject) {
+		ledger.project = fn(ledger.project?.id === id ? structuredClone(ledger.project) : undefined);
+		return structuredClone(ledger.project);
+	},
 	async updateCharacter(
 		_id: string,
 		blobs: Map<string, Blob>,
@@ -253,6 +286,7 @@ async function fixture(suspicious = false) {
 		items: [
 			{
 				id: 'base',
+				exportId: 'base',
 				name: 'Base',
 				slot: 'body',
 				prompt: '',
@@ -895,6 +929,650 @@ test('footwear observations retain the first result and cost with no automatic r
 	const count = ledger.enqueues;
 	await runItem(JSON.parse(JSON.stringify(draft)), f.ctx);
 	expect(ledger.enqueues).toBe(count);
+});
+
+function shopStanding(ctx: RigCtx, id = 'default') {
+	const { rig } = ctx.rec.manifest;
+	rig.animations.push({ id, cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
+	ctx.rec.manifest.items[0].layers[0].cells![id] = { south: [rig.rest!.south!.image] };
+}
+
+test('packs the maximum variation sheet at each tier even when the source pose has no saved joints', async () => {
+	const { ctx } = await fixture();
+	expect(quoteItemVariants(ctx, 'torso_inner', 64)).toBeNull();
+	shopStanding(ctx);
+	delete ctx.rec.skeletons;
+	for (const rest of Object.values(ctx.rec.manifest.rig.rest ?? {})) if (rest) rest.keypoints = [];
+	for (const clip of ctx.rec.manifest.rig.animations) delete clip.sources;
+
+	expect(quoteItemVariants(ctx, 'torso_inner', 64)).toMatchObject({
+		layout: { w: 256, h: 256, cols: 8 },
+		minimumTier: 1,
+		gens: 10
+	});
+	const { request, plan } = await planItemVariants(
+		ctx,
+		{ name: 'Shirts', slot: 'torso_inner', prompt: 'linen shirts', count: 256 },
+		29
+	);
+	expect(request.path).toBe('/inpaint-v3');
+	expect(plan).toMatchObject({ layout: { w: 512, h: 512, cols: 16 }, minimumTier: 2, gens: 25 });
+	const input = request.body as InpaintV3;
+	const mask = await decodePngBytes(base64ToBytes(input.mask_image.image.base64));
+	expect(mask.data.every((channel) => channel === 255)).toBe(true);
+	expect(input.description).toContain('16-column, 16-row sprite grid');
+	expect(quoteItemVariants(ctx, 'torso_inner', 257)).toBeNull();
+});
+
+test('Try on fits armor and pants to the mannequin at its original scale', async () => {
+	const { ctx } = await fixture();
+	shopStanding(ctx);
+	for (const [slot, count, fit] of [
+		['torso_inner', 64, 'Fit the garment to the existing shoulders and torso.'],
+		['legs', 3, 'Fit the waistband to the existing hips.'],
+		['head', 1, 'Center the design on the existing head']
+	] as const) {
+		const { request } = await planItemVariants(
+			ctx,
+			{ name: 'Look', slot, prompt: 'steel armor', count },
+			29
+		);
+		const { description } = request.body as InpaintV3 | EditAnimationV2;
+		expect(description).toContain(fit);
+		expect(description).toContain('original pixel scale');
+		expect(description).not.toContain('Vary the cut, proportions');
+	}
+});
+
+test('Try on dresses held slots, custom ones included, on the padded canvas with the wrist dot', async () => {
+	const { ctx } = await fixture();
+	shopStanding(ctx);
+	const m = ctx.rec.manifest;
+	m.slots.push({ ...requireSlot(m, 'main_hand'), id: 'custom_7', anchor: 'hand_l' });
+	const plan = (slot: string) =>
+		planItemVariants(ctx, { name: 'Sword', slot, prompt: 'a steel sword', count: 1 }, 29);
+	for (const [slot, hand] of [
+		['main_hand', 'right'],
+		['custom_7', 'left']
+	] as const) {
+		const { request, plan: saved } = await plan(slot);
+		const body = request.body as EditAnimationV2;
+		expect(saved.pad).toBe(16);
+		expect(body.frames[0].size).toEqual({ width: 64, height: 64 });
+		expect(body.description).toContain(
+			`character's ${hand} hand, the hand marked with a small red dot`
+		);
+		expect(await marked(request)).toBeGreaterThan(0);
+		expect(itemVariantHandUnguided(ctx, slot)).toBe(false);
+	}
+	expect(itemVariantHandUnguided(ctx, 'torso_inner')).toBe(false);
+	// The dot follows the requested joints the G8 grip review measures, not a measured pose that disagrees with them.
+	const dotAt = async () => {
+		const { request } = await plan('main_hand');
+		const im = await decodePngBytes(
+			base64ToBytes((request.body as EditAnimationV2).frames[0].image.base64)
+		);
+		return [...Array(im.w * im.h).keys()].filter((i) =>
+			HAND_MARK.every((v, c) => im.data[i * 4 + c] === v)
+		);
+	};
+	const requested = await dotAt();
+	const standing = m.rig.animations.find(({ id }) => id === 'default')!,
+		rest = m.rig.rest!.south!.keypoints;
+	standing.sources = {
+		south: {
+			keypoints: [rest],
+			measured: [rest.map((k) => (k.label === 'RIGHT ARM' ? { ...k, x: 1 - k.x } : k))]
+		}
+	} as typeof standing.sources;
+	expect(await dotAt()).toEqual(requested);
+	delete standing.sources;
+	// Sheets lock the body outside the marked hand, so the arm cannot move away from the grip.
+	const sheet = (
+		await planItemVariants(
+			ctx,
+			{ name: 'Sword', slot: 'main_hand', prompt: 'a steel sword', count: 3 },
+			29
+		)
+	).request.body as InpaintV3;
+	const [art, mask] = await Promise.all(
+		[sheet.inpainting_image, sheet.mask_image].map(({ image }) =>
+			decodePngBytes(base64ToBytes(image.base64))
+		)
+	);
+	const at = (im: Img, i: number) => im.data.subarray(i * 4, i * 4 + 4);
+	const dots: number[] = [],
+		body: number[] = [],
+		empty: number[] = [];
+	for (let i = 0; i < 64 * art.w; i++) {
+		if (i % art.w >= 64) continue;
+		if (HAND_MARK.every((v, c) => at(art, i)[c] === v)) dots.push(i);
+		else if (at(art, i)[3]) body.push(i);
+		else empty.push(i);
+	}
+	const near = (i: number) =>
+		dots.some(
+			(d) =>
+				Math.hypot((d % art.w) - (i % art.w), Math.floor(d / art.w) - Math.floor(i / art.w)) <= 4
+		);
+	expect(dots.length).toBeGreaterThan(0);
+	expect([...dots, ...empty].every((i) => at(mask, i)[0] === 255)).toBe(true);
+	const locked = body.filter((i) => !near(i));
+	expect(locked.length).toBeGreaterThan(0);
+	expect(locked.every((i) => at(mask, i)[0] === 0)).toBe(true);
+	// Without joints that place the wrist, the look keeps the hand wording alone and the form says so.
+	for (const rest of Object.values(m.rig.rest ?? {})) if (rest) rest.keypoints = [];
+	for (const clip of m.rig.animations) delete clip.sources;
+	delete ctx.rec.skeletons;
+	const { request } = await plan('main_hand');
+	expect((request.body as EditAnimationV2).description).toContain(
+		"held naturally in the character's right hand; exactly one held item"
+	);
+	expect(await marked(request)).toBe(0);
+	expect(itemVariantHandUnguided(ctx, 'main_hand')).toBe(true);
+});
+
+test('a held look finishes with the wrist dot only when its design was dressed with one', async () => {
+	const finishFor = async (denySouth: boolean) => {
+		const f = await fixture();
+		const { rig } = f.ctx.rec.manifest;
+		rig.directions.push({ id: 'east' });
+		rig.rest!.east = structuredClone(rig.rest!.south!);
+		shopStanding(f.ctx);
+		f.ctx.rec.manifest.items[0].layers[0].cells!.default.east = [rig.rest!.south!.image];
+		if (denySouth)
+			f.ctx.rec.bodyFitting = {
+				guideDenials: [{ key: 'default/south/0' }]
+			} as unknown as typeof f.ctx.rec.bodyFitting;
+		const { plan, request } = await planItemVariants(
+			f.ctx,
+			{ name: 'Sword', slot: 'main_hand', prompt: 'a steel sword', count: 1 },
+			29
+		);
+		const dressed = padImg(f.dressed, plan.pad);
+		ledger.output = async () => (request.body as EditAnimationV2).frames.map(() => dressed);
+		const preview = await queue.enqueue(request, { label: 'Held preview' });
+		preview.requestHash = plan.requestHash;
+		const draft = await finishItemVariant(
+			f.ctx,
+			await draftItemVariant(f.ctx, plan, preview.id, 0, 'held')
+		);
+		let finish: Req | undefined;
+		ledger.output = async (q) => {
+			finish = q;
+			throw new Error('stop before transport');
+		};
+		await runItem(draft, f.ctx).catch(() => undefined);
+		return finish!.body as EditAnimationV2;
+	};
+	expect((await finishFor(false)).description).toContain('the hand marked with a small red dot');
+	// A stale south guide left the design undotted, so the east view goes undotted with plain hand wording too.
+	const unmarked = (await finishFor(true)).description;
+	expect(unmarked).not.toContain('red dot');
+	expect(unmarked).toContain('held naturally');
+});
+
+test('Try on keeps front-facing capes behind the mannequin without giving rear views front instructions', async () => {
+	const { ctx } = await fixture();
+	shopStanding(ctx);
+	const planCape = async (count: number) => {
+		const { request } = await planItemVariants(
+			ctx,
+			{ name: 'Cape', slot: 'back', prompt: 'red cape', count },
+			29
+		);
+		return (request.body as InpaintV3 | EditAnimationV2).description;
+	};
+	for (const count of [1, 3]) {
+		expect(await planCape(count)).toContain('The gear hangs behind the torso and arms');
+	}
+	const rig = ctx.rec.manifest.rig;
+	rig.directions = [{ id: 'north' }];
+	const body = ctx.rec.manifest.items[0].layers[0];
+	body.cells!.default!.north = body.cells!.default!.south;
+	expect(await planCape(3)).not.toContain('Keep the original front of the character visible');
+	rig.view = 'side';
+	rig.directions = [{ id: 'east' }];
+	body.cells!.default!.east = body.cells!.default!.south;
+	rig.sideFacingAngle = 22.5;
+	expect(await planCape(1)).toContain('facing east with the slight turn toward the viewer');
+	rig.sideFacingAngle = 45;
+	expect(await planCape(1)).toContain('facing south-east (front three-quarter view)');
+	for (const count of [1, 3])
+		expect(await planCape(count)).toContain('The gear hangs behind the torso and arms');
+});
+
+test('Try on keeps intentionally wide gear, clipped cells and weak alignment evidence as returned', async () => {
+	const { ctx, dressed } = await fixture();
+	const base = ctx.project.images.get(ctx.rec.manifest.rig.baseHash)!;
+	const wide = structuredClone(dressed);
+	paint(wide, 5, 5, 20, 3, [225, 140, 20]);
+	expect(registerTryOnFrame(base, wide, 'green')).toBe(wide);
+	const againstSeam = translate(dressed, 2, -1);
+	paint(againstSeam, 31, 12, 1, 1, [225, 140, 20]);
+	expect(registerTryOnFrame(base, againstSeam, 'green')).toBe(againstSeam);
+	const tooCovered = makeImg(32, 32);
+	paint(tooCovered, 12, 9, 13, 17, [220, 80, 50]);
+	paint(tooCovered, 16, 6, 3, 3, [10, 210, 10]);
+	expect(registerTryOnFrame(base, tooCovered, 'green')).toBe(tooCovered);
+
+	const rectangle = makeImg(32, 32);
+	paint(rectangle, 10, 8, 10, 14, [170, 130, 90]);
+	const occluded = makeImg(32, 32);
+	paint(occluded, 11, 8, 10, 14, [220, 80, 50]);
+	paint(occluded, 18, 8, 2, 14, [10, 210, 10]);
+	expect(registerTryOnFrame(rectangle, occluded, 'green')).toBe(occluded);
+
+	const atFloor = makeImg(32, 32);
+	paint(atFloor, 12, 19, 8, 13, [10, 210, 10]);
+	expect(registerTryOnFrame(atFloor, translate(atFloor, 0, -1), 'green')).toEqual(atFloor);
+});
+
+test('referenced looks price a protected source cell and publish only the selected dressed frame', async () => {
+	const f = await fixture();
+	shopStanding(f.ctx);
+	ledger.project = structuredClone(f.ctx.rec);
+	const concept = makeImg(8, 8);
+	paint(concept, 0, 0, 8, 8, [225, 170, 20]);
+	const input = {
+		name: 'Robe',
+		slot: 'torso_inner',
+		prompt: f.item.prompt!,
+		reference: { base64: bytesToBase64(await encodePngBytes(concept)), width: 8, height: 8 }
+	};
+	const decoded = (base64: string) => decodePngBytes(base64ToBytes(base64));
+	const expectedReference = makeImg(32, 32);
+	paint(expectedReference, 12, 12, 8, 8, [225, 170, 20]);
+	expect(quoteItemVariants(f.ctx, input.slot, 63, true)).toMatchObject({
+		layout: { w: 256, h: 256, cols: 8 },
+		minimumTier: 1,
+		gens: 10,
+		referenceCell: true
+	});
+	expect(quoteItemVariants(f.ctx, input.slot, 64, true)).toBeNull();
+
+	for (const count of [1, 3, 6]) {
+		const { plan, request } = await planItemVariants(f.ctx, { ...input, count }, 29);
+		const quote = quoteItemVariants(f.ctx, input.slot, count, true)!;
+		expect(plan).toMatchObject({
+			endpoint: quote.endpoint,
+			layout: quote.layout,
+			gens: quote.gens,
+			minimumTier: quote.minimumTier,
+			referenceCell: true
+		});
+		expect(plan.spec.reference).toBeUndefined();
+		if (count === 1) {
+			const { frames, description } = request.body as EditAnimationV2;
+			expect(frames).toHaveLength(2);
+			expect(description).toContain('Frame 2 is the only target');
+			expect(await decoded(frames[0].image.base64)).toEqual(expectedReference);
+			ledger.output = async () => [expectedReference, translate(f.dressed, -2, 1)];
+		} else {
+			const { inpainting_image, mask_image } = request.body as InpaintV3;
+			const cols = count === 3 ? 2 : 3;
+			const total = cols * Math.ceil((count + 1) / cols);
+			expect(plan.layout).toEqual({ cols, w: cols * 32, h: (total / cols) * 32 });
+			const cells = cutGrid(await decoded(inpainting_image.image.base64), total, 32, 32, cols);
+			expect(cells[0]).toEqual(expectedReference);
+			const masks = cutGrid(await decoded(mask_image.image.base64), total, 32, 32, cols);
+			expect(masks.map(({ data }) => data[(16 * 32 + 16) * 4])).toEqual(
+				Array.from({ length: total }, (_, index) => (index > 0 && index <= count ? 255 : 0))
+			);
+			const grid = packGrid(
+				Array.from({ length: total }, (_, index) =>
+					index === 0
+						? expectedReference
+						: index === count
+							? translate(f.dressed, -2, 1)
+							: f.missing
+				),
+				Array<null>(total).fill(null),
+				cols
+			);
+			ledger.output = async () => [grid.image];
+		}
+		const receipt = await queue.enqueue(request, { label: 'Referenced previews' });
+		receipt.requestHash = plan.requestHash;
+		const candidate = await draftItemVariant(f.ctx, plan, receipt.id, count - 1, `robe-${count}`);
+		const draft = await finishItemVariant(f.ctx, candidate);
+		const result = await evaluateItem(draft, f.ctx);
+		const { item } = await acceptItem(draft, f.ctx, result);
+		expect(item.dressed?.south).toBe(await cellHash(f.dressed));
+	}
+	expect(ledger.enqueues).toBe(3);
+});
+
+test('Shop uses published rectangular prices and defaults to the most drafts in the cheapest accessible band', async () => {
+	for (const [w, h, gens] of [
+		[288, 232, 10],
+		[300, 224, 10],
+		[316, 212, 10],
+		[344, 192, 10],
+		[384, 309, 15],
+		[400, 298, 15],
+		[421, 282, 15],
+		[458, 256, 15],
+		[432, 240, 15],
+		[480, 270, 25]
+	]) {
+		expect(shopInpaintGens(w, h), `${w}×${h}`).toBe(gens);
+		expect(shopInpaintGens(h, w), `${h}×${w}`).toBe(gens);
+	}
+	expect(shopInpaintGens(360, 168)).toBe(10);
+	expect(shopInpaintGens(168, 360)).toBe(15);
+	expect(shopInpaintGens(512, 64)).toBe(15);
+	expect(shopInpaintGens(512, 128)).toBe(15);
+	expect(shopInpaintGens(448, 256)).toBe(25);
+
+	const { ctx } = await fixture();
+	shopStanding(ctx);
+	const { rig } = ctx.rec.manifest;
+	const slot = 'torso_inner';
+	const setCell = (w: number, h: number) => {
+		rig.cell = { w, h };
+		const body = makeImg(w, h);
+		paint(body, 0, 0, 1, 1, [180, 130, 100]);
+		ctx.project.images.set(rig.baseHash, body);
+	};
+	for (const [w, h, sheetWidth, sheetHeight] of [
+		[96, 232, 288, 232],
+		[232, 96, 232, 288]
+	]) {
+		setCell(w, h);
+		expect(quoteItemVariants(ctx, slot, 3)).toMatchObject({
+			layout: { w: sheetWidth, h: sheetHeight },
+			gens: 10,
+			minimumTier: 2
+		});
+	}
+	for (const [side, tierOneCount, tierTwoCount] of [
+		[64, 16, 16],
+		[80, 9, 9],
+		[92, 4, 6]
+	]) {
+		setCell(side, side);
+		const counts = quoteItemVariants(ctx, slot)!.counts;
+		if (side === 64) expect(counts).toEqual([1, 3, 6, 16, 25, 64]);
+		const choices = counts.map((count) => {
+			const { gens, minimumTier: tier } = quoteItemVariants(ctx, slot, count)!;
+			return { count, gens, tier };
+		});
+		const pro = quoteItemVariants(ctx, slot, 1, false, 'pro')!.gens;
+		expect(defaultItemVariantCount(choices, 1, pro), `${side} px on Tier 1`).toBe(tierOneCount);
+		expect(defaultItemVariantCount(choices, 2, pro), `${side} px on Tier 2`).toBe(tierTwoCount);
+		expect(choices.find(({ count }) => count === tierTwoCount)?.gens).toBe(10);
+	}
+});
+
+test('finishing one indexed variation preserves its selected pixels and buys only standing coverage', async () => {
+	const f = await fixture();
+	const manifest = f.ctx.rec.manifest,
+		rig = manifest.rig,
+		body = manifest.items[0].layers[0],
+		hash = rig.rest!.south!.image;
+	rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
+	rig.rest!.east = { image: hash, keypoints: [] };
+	for (const id of ['default', 'still-alias']) {
+		shopStanding(f.ctx, id);
+		body.cells![id]!.east = [hash];
+	}
+	const tintedRest = structuredClone(f.ctx.project.images.get(hash)!);
+	paint(tintedRest, 13, 4, 1, 1, [170, 120, 90]);
+	const tintedHash = await cellHash(tintedRest);
+	f.ctx.project.images.set(tintedHash, tintedRest);
+	body.cells!['still-alias'].south = [tintedHash];
+	const alias = rig.animations.find(({ id }) => id === 'still-alias')!;
+	alias.sources = {
+		south: { ...rig.animations[0].sources!.south!, motion: 'imported-rest', reference: hash }
+	};
+	body.cells!.walking!.east = [hash, null, hash];
+	body.cells!.walking!.west = [hash, hash, hash];
+	ledger.project = structuredClone(f.ctx.rec);
+	const { plan, request } = await planItemVariants(
+		f.ctx,
+		{ name: 'Variations', slot: 'torso_inner', prompt: f.item.prompt!, count: 3 },
+		28
+	);
+	expect(request.path).toBe('/inpaint-v3');
+	const input = request.body as InpaintV3;
+	expect(input).toMatchObject({
+		crop_to_mask: false,
+		inpainting_image: { size: { width: 64, height: 64 } },
+		mask_image: { size: { width: 64, height: 64 } }
+	});
+	expect(input.description).toMatch(/Top left: .+Top right: .+Bottom left:/);
+	const mask = await decodePngBytes(base64ToBytes(input.mask_image.image.base64));
+	const quadrants = cutGrid(mask, 4, 32, 32, 2);
+	expect(quadrants.map((cell) => [cell.data[0], cell.data[(16 * 32 + 16) * 4]])).toEqual([
+		[0, 255],
+		[0, 255],
+		[0, 255],
+		[0, 0]
+	]);
+	expect(quoteItemVariants(f.ctx, 'torso_inner', 3)).toMatchObject({
+		endpoint: '/inpaint-v3',
+		layout: { w: 64, h: 64, cols: 2 },
+		gens: 10,
+		minimumTier: 1
+	});
+	expect(quoteItemVariants(f.ctx, 'main_hand', 3)).toMatchObject({ endpoint: '/inpaint-v3' });
+	expect(plan).toMatchObject({
+		endpoint: '/inpaint-v3',
+		layout: { w: 64, h: 64, cols: 2 },
+		cell: 'default/south/0',
+		aliases: [
+			{ from: 'default/south/0', to: 'still-alias/south/0' },
+			{ from: 'default/east/0', to: 'still-alias/east/0' }
+		],
+		batches: [['default/east/0']],
+		gens: 10,
+		finishGens: 10
+	});
+
+	const grid = packGrid([f.missing, f.missing, f.dressed, f.missing], Array(4).fill(null), 2);
+	ledger.output = async () => [translate(grid.image, 2, -1)];
+	const receipt = await queue.enqueue(request, { label: 'Variation set' });
+	receipt.requestHash = plan.requestHash;
+	const first = await draftItemVariant(f.ctx, plan, receipt.id, 0, 'first'),
+		selected = await draftItemVariant(f.ctx, plan, receipt.id, 2, 'selected');
+	const area = (await evaluateItem(first, f.ctx)).cells[0].area;
+	const preview = await evaluateItem(selected, f.ctx);
+	const selection = preview.cells.find((cell) => cell.key === plan.cell)!;
+	expect(selection.area).toBeGreaterThan(area);
+	expect(selection.out).toEqual(f.dressed);
+	const oldPlan = { ...plan };
+	delete oldPlan.register;
+	const old = await draftItemVariant(f.ctx, oldPlan, receipt.id, 2, 'old');
+	expect((await evaluateItem(old, f.ctx)).cells[0].out).toEqual(translate(f.dressed, 2, -1));
+	const archivedReceipt = { ...structuredClone(receipt), params: {}, inputs: [] };
+	ledger.records.delete(receipt.id);
+	for (const cb of ledger.listeners) cb({ jobs: [...ledger.records.values()] });
+	const restored = await draftItemVariant(f.ctx, plan, receipt.id, 2, 'restored', archivedReceipt);
+	expect((await evaluateItem(restored, f.ctx)).cells[0].out).toEqual(f.dressed);
+	const beforeSetup = structuredClone(f.ctx.rec);
+	const batch = {
+		id: 'look',
+		input: { name: 'Variations', slot: plan.spec.slot, prompt: plan.spec.prompt, count: 3 },
+		plan,
+		receiptId: receipt.id,
+		savedSource: archivedReceipt,
+		finishes: {},
+		accepted: []
+	};
+	beforeSetup.itemVariations = {
+		live: batch,
+		archived: {
+			...batch,
+			id: 'archived',
+			directionSource: {
+				manifest: structuredClone(beforeSetup.manifest),
+				skeletons: beforeSetup.skeletons
+			}
+		}
+	};
+	const afterSetup = structuredClone(beforeSetup);
+	afterSetup.character = { id: 'new-registration', looks: '' };
+	afterSetup.manifest.rig.template = 'mannequin';
+	const changed = structuredClone(afterSetup);
+	changed.manifest.rig.pivot.x++;
+	(await prepareRigSetupLooks(beforeSetup, changed))(changed);
+	expect(changed.itemVariations!.live.plan.version).toBe(plan.version);
+	(await prepareRigSetupLooks(beforeSetup, afterSetup))(afterSetup);
+	for (const updated of Object.values(afterSetup.itemVariations!)) {
+		const rec = { ...afterSetup, ...updated.directionSource };
+		const ctx = { rec, project: { ...f.ctx.project, manifest: rec.manifest } };
+		await assertItemVariantPlan(rec, updated.plan);
+		const recovered = await draftItemVariant(
+			ctx,
+			updated.plan,
+			receipt.id,
+			2,
+			'recovered',
+			updated.savedSource
+		);
+		expect((await evaluateItem(recovered, ctx)).cells[0].out).toEqual(f.dressed);
+	}
+	expect(ledger.enqueues).toBe(1);
+	ledger.records.set(receipt.id, receipt);
+	for (const cb of ledger.listeners) cb({ jobs: [...ledger.records.values()] });
+
+	const full = await finishItemVariant(f.ctx, JSON.parse(JSON.stringify(selected)));
+	full.activityScope = 'item-variation:selected';
+	const admission = vi.fn((_callIndex: number) => ({
+		projectId: full.rigId,
+		admit: () => undefined
+	}));
+	ledger.output = async (req) =>
+		(req.body as EditAnimationV2).frames.map(() => translate(f.missing, -2, 1));
+	const enqueue = vi.spyOn(queue, 'enqueue');
+	const result = (await runItem(full, f.ctx, { admission }))!;
+	expect(admission.mock.calls).toEqual([[1]]);
+	expect(enqueue).toHaveBeenCalledWith(
+		expect.objectContaining({ path: '/edit-animation-v2' }),
+		expect.objectContaining({
+			tag: 'studio-item-variations',
+			activityScope: 'item-variation:selected:1',
+			projectAdmission: admission.mock.results[0].value
+		})
+	);
+	enqueue.mockRestore();
+	expect(ledger.enqueues).toBe(2);
+	const [anchor] = (ledger.requests[1].body as EditAnimationV2).frames;
+	expect((await decodePngBytes(base64ToBytes(anchor.image.base64))).data).toEqual(f.dressed.data);
+	expect(result.cells.find((cell) => cell.key === plan.cell)?.layer.data).toEqual(
+		selection.layer.data
+	);
+	expect(result.cells.find((cell) => cell.key === 'default/east/0')?.out).toEqual(f.missing);
+	const { item } = await acceptItem(full, f.ctx, result);
+	expect(item.dressed?.south).toBe(await cellHash(f.dressed));
+	expect(item.coverage).toEqual([
+		'default/south/0',
+		'default/east/0',
+		'still-alias/south/0',
+		'still-alias/east/0'
+	]);
+	const cell = item.layers[0].cells!.default!.south![0];
+	expect(cell).toBe(await cellHash(selection.layer));
+	expect(item.layers[0].cells!['still-alias']!.south![0]).toBe(cell);
+});
+
+test('Shop prices and recovers a single Flash look and keeps Pro V2 selectable', async () => {
+	const f = await fixture();
+	shopStanding(f.ctx);
+	ledger.project = structuredClone(f.ctx.rec);
+	const input = { name: 'Flash look', slot: 'torso_inner', prompt: 'gray suit', count: 1 };
+	const { plan, request } = await planItemVariants(f.ctx, input, 28);
+	expect(plan).toMatchObject({ endpoint: '/edit-image-pro-flash', gens: 5, minimumTier: 1 });
+	expect(request.body).toMatchObject({ method: 'text', seed: 28, no_background: true });
+	expect(request.body).not.toHaveProperty('frames');
+	expect(quoteItemVariants(f.ctx, input.slot, 1, false, 'pro')).toMatchObject({
+		endpoint: '/edit-animation-v2',
+		gens: 10
+	});
+	expect(quoteItemVariants(f.ctx, input.slot, 3, false, 'pro')).toBeNull();
+	expect(quoteItemVariants(f.ctx, input.slot, 1, true, 'pro-flash')).toBeNull();
+	ledger.output = async () => [f.dressed];
+	const receipt = await queue.enqueue(request, { label: input.name });
+	receipt.requestHash = plan.requestHash;
+	const draft = await draftItemVariant(f.ctx, plan, receipt.id, 0, 'flash');
+	expect(draft.spec.id).toBe('flash');
+	expect((await finishItemVariant(f.ctx, draft)).calls).toHaveLength(1);
+});
+
+test('older Shop previews can reuse a matching standing anchor and keep admitted finish receipts', async () => {
+	const f = await fixture();
+	shopStanding(f.ctx);
+	const { rig } = f.ctx.rec.manifest;
+	rig.directions.push({ id: 'east' });
+	f.ctx.rec.manifest.items[0].layers[0].cells!.default!.east = [rig.baseHash];
+	shopStanding(f.ctx, 'old-still');
+	f.ctx.rec.manifest.items[0].layers[0].cells!['old-still'].east = [rig.baseHash];
+	ledger.project = structuredClone(f.ctx.rec);
+	const { plan, request } = await planItemVariants(
+		f.ctx,
+		{ name: 'Variations', slot: 'torso_inner', prompt: f.item.prompt!, count: 1 },
+		28
+	);
+	// A stored preview may have used a motion frame and originally requested every move.
+	const legacy = {
+		...plan,
+		cell: 'walking/south/0' as const,
+		spec: {
+			...plan.spec,
+			anims: ['walking', 'old-still', 'default'],
+			standing: undefined,
+			clipDirs: {
+				...plan.spec.clipDirs,
+				walking: ['south' as const],
+				'old-still': ['east' as const]
+			}
+		}
+	};
+	ledger.output = async () => [f.dressed, f.dressed];
+	const preview = await queue.enqueue(request, { label: 'Purchased preview' });
+	preview.requestHash = legacy.requestHash;
+	const draft = await draftItemVariant(f.ctx, legacy, preview.id, 0, 'legacy');
+	const planned = await finishItemVariant(f.ctx, draft);
+	expect(planned.calls.map(({ cells }) => cells)).toEqual([
+		['walking/south/0'],
+		['default/east/0']
+	]);
+	expect(planned.spec.anims).toEqual(['default']);
+
+	ledger.output = async () => [f.dressed, f.dressed, f.dressed];
+	const admitted = await queue.enqueue(
+		{ ...request, body: { ...(request.body as EditAnimationV2), seed: 29 } },
+		{ label: 'Admitted legacy finish' }
+	);
+	draft.calls.push(
+		{
+			kind: 'edit',
+			cells: ['walking/south/1', 'old-still/east/0'],
+			seed: 29,
+			recId: admitted.id,
+			old: [],
+			rerolls: 0
+		},
+		{ kind: 'edit', cells: ['walking/south/2'], seed: 30, old: [], rerolls: 0 }
+	);
+	const resumed = await finishItemVariant(f.ctx, draft);
+	expect(resumed.variation?.plan).toEqual(draft.variation?.plan);
+	expect(resumed.calls[1]).toEqual(draft.calls[1]);
+	const result = (await runItem(resumed, f.ctx))!;
+	expect(ledger.enqueues).toBe(2);
+	const { item } = await acceptItem(resumed, f.ctx, result);
+	expect(item.coverage).toEqual(['default/south/0', 'default/east/0']);
+	expect(item.provenance.map(({ jobId }) => jobId)).toEqual([
+		`${preview.id}-job`,
+		`${admitted.id}-job`
+	]);
+	expect(item.dressed?.south).toBe(await cellHash(f.dressed));
+	// A fully admitted motion-only finish keeps its receipts without publishing if Standing is absent.
+	rig.animations = rig.animations.filter(({ id }) => id !== 'default' && id !== 'old-still');
+	expect(
+		standingItemVariantFinish(f.ctx, { ...draft, calls: draft.calls.slice(0, 2) })
+	).toBeUndefined();
 });
 
 test('an explicit pose reroll authorizes one additional batch and does not launch child retries', async () => {
@@ -2003,3 +2681,326 @@ test('a held dress keeps its hand wording and wrist dot on an unpadded 256 px ce
 	);
 	expect(await marked(req!)).toBe(0);
 });
+
+test('implicit standing equipment binds corrected joints through pose decoding and refuses a changed binding', async () => {
+	const { ctx, dressed } = await fixture();
+	const { rig } = ctx.rec.manifest;
+	const rest = rig.rest!.south!;
+	const poseSource = rig.animations[0].sources!.south!;
+	poseSource.keypoints = [
+		rest.keypoints,
+		rest.keypoints.map((point) => ({ ...point, x: point.x - 2 / 32 })),
+		rest.keypoints
+	];
+	rig.animations.push({ id: 'idle', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
+	ctx.rec.manifest.items[0].layers[0].cells!.idle = { south: [rest.image] };
+	const historical = structuredClone(rig);
+	const original = readStandingInput(ctx.rec, 'south');
+	if (original.status !== 'ready') throw new Error('The fixture needs measured standing joints');
+	const corrected = rest.keypoints.map((point) => ({ ...point, x: point.x + 2 / 32 }));
+	const revision = {
+		version: 1 as const,
+		id: 'correction',
+		parentId: null,
+		target: { projectId: ctx.rec.id, direction: 'south' as const },
+		image: original.stamp.image,
+		measurement: original.stamp.measurement,
+		before: [],
+		after: corrected.map(({ label, x, y }) => ({ label, x, y }))
+	};
+	const input: Parameters<typeof newDraft>[1] = {
+		name: 'Sword',
+		slot: 'main_hand',
+		prompt: 'steel sword',
+		key: 'green',
+		standing: 'idle',
+		anims: ['idle', 'walking'],
+		dirs: ['south']
+	};
+	ctx.rec.standingRevisions = { south: { ...revision, measurement: 'obsolete' } };
+	expect(() => newDraft(ctx, input)).toThrow('Reopen it and review the attempt');
+
+	ctx.rec.standingRevisions = { south: revision };
+	const draft = JSON.parse(JSON.stringify(newDraft(ctx, input))) as Draft;
+	ledger.project = structuredClone(ctx.rec);
+	ledger.project.standingRevisions = { south: { ...revision, id: 'replacement' } };
+	await expect(runItem(draft, ctx)).rejects.toThrow('Reopen it and review the attempt');
+	expect(ledger.enqueues).toBe(0);
+
+	ledger.project = structuredClone(ctx.rec);
+	const frames = Array.from({ length: 3 }, (_, i) => {
+		const frame = padImg(dressed, 16);
+		paint(frame, 35, 35, 8, 2, [200 + i, 145, 100]);
+		return frame;
+	});
+	ledger.output = async (request) => {
+		if (request.path === '/edit-animation-v2') return [frames[0], frames[0]];
+		expect(request.path).toBe('/animate-with-skeleton-v3');
+		expect(request.body).toMatchObject({
+			first_frame_keypoints: padKeypoints(corrected, rig.cell, 16),
+			keypoints: poseSource.keypoints!.map((points) => padKeypoints(points, rig.cell, 16))
+		});
+		return frames;
+	};
+	const result = (await runItem(draft, ctx))!;
+	expect(result.cells.find((cell) => cell.key === 'walking/south/0')?.out.data).toEqual(
+		frames[0].data
+	);
+	expect(ctx.rec.manifest.rig).toEqual(historical);
+
+	ledger.project.standingRevisions = { south: { ...revision, id: 'replacement' } };
+	await expect(acceptItem(draft, ctx, result)).rejects.toThrow('Reopen it and review the attempt');
+	expect(ledger.project.manifest.items.some((item) => item.id === draft.spec.id)).toBe(false);
+});
+
+function correctFitStanding(rec: StoredProject) {
+	const input = readStandingInput(rec, 'south');
+	if (input.status !== 'ready') throw new Error('Expected measured Standing');
+	const neck = input.points.find(({ label }) => label === 'NECK')!;
+	const revision = {
+		version: 1 as const,
+		id: 'fit-standing-correction',
+		parentId: null,
+		target: { projectId: rec.id, direction: 'south' as const },
+		image: input.stamp.image,
+		measurement: input.stamp.measurement,
+		before: [],
+		after: [{ ...neck, y: neck.y + 4 / rec.manifest.rig.cell.h }]
+	};
+	rec.standingRevisions = { south: revision };
+	return revision;
+}
+
+test('a reviewed short equipment fit uses corrected Standing and the original selected move source', async () => {
+	const { ctx, item, dressed } = await fixture();
+	const { rec } = ctx;
+	const { rig } = rec.manifest;
+	const source = rig.animations[0].sources!.south!;
+	source.referenceKeypoints = source.keypoints![1].map((point) => ({
+		...point,
+		x: point.x + 1 / 32
+	}));
+	const historical = structuredClone(source);
+	const measured = structuredClone(rec.skeletons);
+	const revision = correctFitStanding(rec);
+	const effective = readStandingInput(rec, 'south');
+	if (effective.status !== 'ready') throw new Error('Expected corrected Standing');
+	ledger.project = structuredClone(rec);
+	const spec: MoveSpec = {
+		id: 'walking',
+		frames: 3,
+		items: [item.id],
+		itemsOnly: true,
+		fitItem: true,
+		seed: 81
+	};
+	const unbound = reviewItemMove(rec.manifest, spec);
+	await expect(addMove(rec.id, unbound)).rejects.toThrow('Reopen it and review the attempt');
+	expect(ledger.enqueues).toBe(0);
+	const reviewed = reviewItemMove(rec.manifest, spec, [], rec);
+	expect(itemMoveReviewMatches(rec.manifest, reviewed, [], rec)).toBe(true);
+	ledger.output = async (req) => {
+		expect(req.body).toMatchObject({
+			first_frame_keypoints: effective.points,
+			keypoints: historical.keypoints
+		});
+		return [dressed, dressed, dressed];
+	};
+	await addMove(rec.id, reviewed);
+	expect([...ledger.records.values()][0].standingReview).toMatchObject({
+		kind: 'equipment',
+		projectId: rec.id,
+		facings: { south: { revisionId: revision.id } }
+	});
+	expect(ledger.project!.manifest.items[1].provenance.at(-1)?.itemPoseInputs).toContain(
+		revision.id
+	);
+	expect(ledger.project!.manifest.rig.animations[0].sources!.south).toEqual(historical);
+	expect(ledger.project!.skeletons).toEqual(measured);
+});
+
+test('an implicit grid fit uses corrected Standing and keeps current art if the head changes before save', async () => {
+	const { ctx, item, dressed } = await fixture(true);
+	const { rec } = ctx;
+	const baseline = await gridRepairRequest(ctx, item, 'walking', 'south', 1);
+	const revision = correctFitStanding(rec);
+	const effective = readStandingInput(rec, 'south');
+	if (effective.status !== 'ready') throw new Error('Expected corrected Standing');
+	const corrected = structuredClone(rec.manifest);
+	corrected.rig.rest!.south!.keypoints = effective.points;
+	const correctedCtx = { ...ctx, rec: { ...rec, manifest: corrected } };
+	const expected = await gridRepairRequest(correctedCtx, item, 'walking', 'south', 1);
+	const mask = (req: Req) => (req.body as { mask_image: unknown }).mask_image;
+	expect(mask(baseline)).not.toEqual(mask(expected));
+	const before = structuredClone(rec.manifest);
+	ledger.project = structuredClone(rec);
+	ledger.output = async (req) => {
+		expect(req.path).toBe('/inpaint-v3');
+		expect(mask(req)).toEqual(mask(expected));
+		ledger.project!.standingRevisions = { south: { ...revision, id: 'changed-during-fit' } };
+		const { width } = (req.body as { inpainting_image: { size: { width: number } } })
+			.inpainting_image.size;
+		return [packGrid(Array(4).fill(dressed), Array(4).fill(null), width / 32).image];
+	};
+	await expect(poseItemClip(ctx, item, 'walking')).rejects.toMatchObject({
+		translation: { key: 'itemRoute.errors.itemMoveSaveConflict' }
+	});
+	expect(ledger.requests).toHaveLength(1);
+	expect(ledger.project!.manifest).toEqual(before);
+});
+
+test('a long fit keeps the old receipt identity on unchanged Standing and binds each corrected batch', async () => {
+	const { ctx, item, rig } = await longMoveFixture();
+	const { rec } = ctx;
+	const plan = (record?: StoredProject) =>
+		itemPoseBatches(rec.manifest, item, 'walking', 18, ['south'], undefined, record);
+	const historical = plan();
+	const rest = structuredClone(rig.rest);
+	expect(plan(rec).map(({ inputs }) => inputs)).toEqual(historical.map(({ inputs }) => inputs));
+	const revision = correctFitStanding(rec);
+	const corrected = plan(rec);
+	expect(corrected).toHaveLength(2);
+	for (const [index, batch] of corrected.entries()) {
+		expect(batch.inputs).toContain(revision.id);
+		expect(batch.observed).toEqual(historical[index].observed);
+	}
+	expect(rig.rest).toEqual(rest);
+});
+
+test('a clip fit and API plan quote the same remaining batches for corrected Standing', async () => {
+	const f = await longMoveFixture();
+	const revision = correctFitStanding(f.ctx.rec);
+	ledger.project = structuredClone(f.ctx.rec);
+	let requests = 0;
+	ledger.output = async (req) =>
+		++requests === 1
+			? Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing)
+			: 'lost';
+	await expect(poseItemClip(f.ctx, f.item, 'walking')).rejects.toThrow();
+
+	const record = structuredClone(ledger.project!);
+	const quote = (rec: StoredProject) =>
+		clipItemOffer(rec.manifest, f.item.id, 'walking', 'skeleton', { record: rec });
+	const offer = quote(record)!;
+	const [approved] = offer.specs;
+	expect(offer.gens).toBe(3);
+	expect(approved.itemFitStanding?.[f.item.id].facings.south?.revisionId).toBe(revision.id);
+	expect(movePlan(record, approved).filter((call) => call.method === 'POST')).toMatchObject([
+		{ path: '/animate-with-skeleton-v3', label: expect.stringContaining('10–18'), generations: 3 }
+	]);
+	expect(itemMoveReviewMatches(record.manifest, approved, [], record)).toBe(true);
+
+	record.standingRevisions = { south: { ...revision, id: 'new-standing-head' } };
+	expect(quote(record)?.gens).toBe(6);
+	expect(itemMoveReviewMatches(record.manifest, approved, [], record)).toBe(false);
+	expect(ledger.requests).toHaveLength(2);
+});
+
+test.each(['unchanged', 'changed before admission', 'changed before save'] as const)(
+	'frozen move joint review uses effective Standing and its reviewed head (%s)',
+	async (scenario) => {
+		const { ctx, item } = await fixture();
+		const { rec } = ctx;
+		const { manifest } = rec;
+		const { rig } = manifest;
+		const [move] = rig.animations;
+		delete move.sources!.south;
+		delete rec.skeletons;
+		const rest = rig.rest!.south!;
+		const torso = rest.keypoints.filter(({ label }) => /SHOULDER|HIP/.test(label));
+		const measured = rest.keypoints.map(({ label, x, y }) => ({
+			label,
+			x: +(label === 'LEFT EAR' ? 19 / 32 : x).toFixed(4),
+			y: +(label === 'NECK' ? y + 1 / 32 : y).toFixed(4)
+		}));
+		rest.keypoints = rest.keypoints.map((point) =>
+			torso.includes(point) ? { ...point, x: 1 - point.x } : point
+		);
+		const input = readStandingInput(rec, 'south');
+		if (input.status !== 'ready') throw new Error('Expected measured Standing');
+		const revision = {
+			version: 1 as const,
+			id: 'standing-for-move-qa',
+			parentId: null,
+			target: { projectId: rec.id, direction: 'south' as const },
+			image: input.stamp.image,
+			measurement: input.stamp.measurement,
+			before: [],
+			after: torso
+		};
+		rec.standingRevisions = { south: revision };
+		const frozen = structuredClone(ctx.project.images.get(rest.image)!);
+		paint(frozen, 15, 14, 1, 1, [179, 129, 99]);
+		const hash = await cellHash(frozen);
+		ledger.blobs.set(
+			hash.slice(7),
+			new Blob([(await encodePngBytes(frozen)) as Uint8Array<ArrayBuffer>])
+		);
+		const track = manifest.items[0].layers[0].cells!.walking!;
+		track.south = Array(move.cells).fill(hash);
+		ledger.project = structuredClone(rec);
+		const [approved] = itemMoveOffer(
+			manifest,
+			[
+				{
+					id: move.id,
+					frames: move.cells,
+					items: [item.id],
+					dirs: ['south'],
+					itemsOnly: true,
+					fitItem: true,
+					itemMethod: 'grid',
+					measureItemJoints: true,
+					seed: 81
+				}
+			],
+			[],
+			rec
+		).specs;
+		expect(approved.itemJointStanding).toEqual({
+			south: { ...input.stamp, projectId: rec.id, direction: 'south', revisionId: revision.id }
+		});
+		const changeHead = () => {
+			ledger.project!.standingRevisions = { south: { ...revision, id: 'new-head' } };
+		};
+		ledger.output = async (request) => {
+			expect(request.path).toBe('/estimate-skeleton');
+			const { image } = request.body as { image: { base64: string } };
+			expect((await decodePngBytes(base64ToBytes(image.base64))).data).toEqual(frozen.data);
+			if (scenario === 'changed before save') changeHead();
+			return { keypoints: measured };
+		};
+		const stop = new Error('Stop after saving the frozen joints');
+		const attempt = addMove(rec.id, approved, (progress) => {
+			if (progress.step === 'items') throw stop;
+			if (scenario === 'changed before admission' && progress.step === 'joints') changeHead();
+		});
+		if (scenario === 'unchanged') {
+			await expect(attempt).rejects.toBe(stop);
+			const saved = ledger.project!;
+			const savedRig = saved.manifest.rig;
+			const source = savedRig.animations[0].sources!.south!;
+			const poses = Array(move.cells).fill(measured);
+			expect(source).toMatchObject({ reference: rest.image, keypoints: poses, measured: poses });
+			expect(saved.skeletons?.['walking/south/0']).toEqual(fromApi(measured, rig.cell));
+			expect(savedRig.rest).toEqual(rig.rest);
+			expect(importedPoseIssues(savedRig, { dirs: ['south'] })).not.toHaveLength(0);
+			const previewFit = (record?: StoredProject) =>
+				itemPoseBatches(saved.manifest, item, move.id, move.cells, ['south'], undefined, record);
+			expect(previewFit()).toMatchObject([{ kind: 'grid' }]);
+			expect(previewFit(saved)).toMatchObject([{ kind: 'pose' }]);
+			expect(saved.rigQa).toMatchObject({ clips: { 'walking/south': { warnings: [] } } });
+		} else {
+			await expect(attempt).rejects.toMatchObject({
+				translation: { key: 'moveSheet.checkpoint.changed' }
+			});
+			expect(ledger.project!.manifest).toEqual(rec.manifest);
+			expect(ledger.project!.skeletons).toBeUndefined();
+		}
+		expect(ledger.enqueues).toBe(scenario === 'changed before admission' ? 0 : 1);
+		if (scenario !== 'changed before admission')
+			expect([...ledger.records.values()][0].standingReview).toEqual(
+				approved.itemJointStanding?.south
+			);
+	}
+);

@@ -1,14 +1,20 @@
-import { layerFrame } from '../compose/compose.ts';
+import { cellImg, layerFrame } from '../compose/compose.ts';
 import { hasCells } from '../dress/dress.ts';
+import { replayable } from '../frames/history.ts';
 import type { Img } from '../image/png.ts';
+import { translate } from '../items/items.ts';
 import { retainItemQa } from '../items/qa-summary.ts';
-import { retainSlotDirections } from '../items/slots.ts';
+import { itemAnimationSlot, retainSlotDirections } from '../items/slots.ts';
 import { LocalizedError } from '../message.ts';
 import type { Item, Manifest, Project } from '../store/manifest.ts';
+import { artworkHashPattern, artworkRefs, itemArtLayers } from '../store/artwork.ts';
 import type { StoredProject } from '../store/project.ts';
+import { retainShopDirectionSource } from '../store/shop-batches.ts';
 import { centeredMirrorFrame, flipH, flipX, mirrorPartner } from './mirror.ts';
 import { opaqueBox } from './normalize.ts';
+import { retainMoveMetadata, retainMoves } from './moves.ts';
 import { flipSkeleton } from './skeleton.ts';
+import { isHorizontalFacing } from './sideFacing.ts';
 import {
 	ANCHORS,
 	baseHashOf,
@@ -27,6 +33,211 @@ export const directionLabel = (id: DirectionName) =>
 	id[0].toUpperCase() + id.slice(1).replace('-', ' ');
 
 const visibleCells = new WeakMap<Img, boolean>();
+
+/** Compare the visible pixels in frame coordinates. The placement is a suggestion even when
+ * the colors differ. Only exact matches are eligible for automatic reuse. */
+export function directionAlignment(source: Img, target: Img) {
+	const from = opaqueBox(source),
+		to = opaqueBox(target);
+	if (!from || !to || source.w !== target.w || source.h !== target.h) return;
+	const dx = to.x0 - from.x0,
+		dy = to.y0 - from.y0;
+	const compare = (dx: number, dy: number) => {
+		let different = 0;
+		let union = 0;
+		for (let y = Math.min(0, dy); y < Math.max(target.h, source.h + dy); y++) {
+			for (let x = Math.min(0, dx); x < Math.max(target.w, source.w + dx); x++) {
+				const sx = x - dx,
+					sy = y - dy;
+				const a = (sy * source.w + sx) * 4;
+				const b = (y * target.w + x) * 4;
+				const aa = sx >= 0 && sx < source.w && sy >= 0 && sy < source.h ? source.data[a + 3] : 0;
+				const ba = x >= 0 && x < target.w && y >= 0 && y < target.h ? target.data[b + 3] : 0;
+				if (!aa && !ba) continue;
+				union++;
+				if (
+					aa !== ba ||
+					source.data[a] !== target.data[b] ||
+					source.data[a + 1] !== target.data[b + 1] ||
+					source.data[a + 2] !== target.data[b + 2]
+				)
+					different++;
+			}
+		}
+		return { dx, dy, different, union };
+	};
+	let best = compare(dx, dy);
+	if (!best.different) return best;
+	// A stray outline pixel can move the bounding box without moving the body.
+	for (let y = dy - 1; y <= dy + 1; y++) {
+		for (let x = dx - 1; x <= dx + 1; x++) {
+			if (x === dx && y === dy) continue;
+			const candidate = compare(x, y);
+			const score = candidate.different * best.union - best.different * candidate.union;
+			if (
+				score < 0 ||
+				(score === 0 && Math.abs(x) + Math.abs(y) < Math.abs(best.dx) + Math.abs(best.dy))
+			)
+				best = candidate;
+		}
+	}
+	return best;
+}
+
+/** Small changes along the pixel outline can keep the same fit. A displaced interior cannot. */
+function standingOutlinesAlign(source: Img, target: Img, dx: number, dy: number) {
+	const opaque = (image: Img, x: number, y: number) =>
+		x >= 0 && y >= 0 && x < image.w && y < image.h && image.data[(y * image.w + x) * 4 + 3] > 0;
+	const outline = (image: Img, x: number, y: number) =>
+		!opaque(image, x - 1, y) ||
+		!opaque(image, x + 1, y) ||
+		!opaque(image, x, y - 1) ||
+		!opaque(image, x, y + 1);
+	const near = (image: Img, x: number, y: number) => {
+		for (let sy = y - 1; sy <= y + 1; sy++)
+			for (let sx = x - 1; sx <= x + 1; sx++) if (opaque(image, sx, sy)) return true;
+		return false;
+	};
+	for (let y = Math.min(0, dy); y < Math.max(target.h, source.h + dy); y++) {
+		for (let x = Math.min(0, dx); x < Math.max(target.w, source.w + dx); x++) {
+			const sx = x - dx;
+			const sy = y - dy;
+			const a = opaque(source, sx, sy);
+			const b = opaque(target, x, y);
+			if (
+				a !== b &&
+				!(a
+					? outline(source, sx, sy) && near(target, x, y)
+					: outline(target, x, y) && near(source, sx, sy))
+			)
+				return false;
+		}
+	}
+	return true;
+}
+
+/** Never cut through visible artwork. An empty layer stays empty. */
+export function translateDirectionArtwork(image: Img, dx: number, dy: number): Img | undefined {
+	if (!dx && !dy) return image;
+	const box = opaqueBox(image);
+	if (!box) return image;
+	if (box.x0 + dx < 0 || box.y0 + dy < 0 || box.x1 + dx >= image.w || box.y1 + dy >= image.h)
+		return;
+	return translate(image, dx, dy);
+}
+
+/** One standing fit. The caller chooses the destination and decides whether to apply the preview. */
+export async function fitStandingDirection(
+	source: Project,
+	item: Item,
+	from: DirectionName,
+	target: Project,
+	view: RigDirection,
+	clip = DEFAULT_MOVE
+) {
+	const sourceRig = source.manifest.rig,
+		targetRig = target.manifest.rig;
+	const sourceBody = source.manifest.items.find(({ id }) => id === sourceRig.baseItem)?.layers[0];
+	const targetBody = target.manifest.items.find(({ id }) => id === targetRig.baseItem)?.layers[0];
+	const slot = source.manifest.slots.find(({ id }) => id === item.slot);
+	if (
+		!sourceBody ||
+		!targetBody ||
+		!slot ||
+		itemAnimationSlot(source.manifest, item).class === 'held' ||
+		item.hides?.length ||
+		sourceRig.pivot.x !== targetRig.pivot.x ||
+		sourceRig.pivot.y !== targetRig.pivot.y ||
+		sourceRig.animations.find(({ id }) => id === clip)?.cells !== 1 ||
+		targetRig.animations.find(({ id }) => id === clip)?.cells !== 1
+	)
+		return;
+	const a = cellImg(source, sourceBody, clip, from, 0);
+	const b = cellImg(target, targetBody, clip, view.id, 0);
+	if (!a || !b) return;
+	const alignment = directionAlignment(a, b);
+	if (!alignment) return;
+	const { dx, dy } = alignment;
+	const authored = view.mirrorOf ?? view.id;
+	const mirroredSource = sourceRig.directions.find(({ id }) => id === from)?.mirrorOf;
+	const ownCut = item.baseCut?.[clip]?.[from];
+	const cut = (ownCut ?? item.baseCut?.[clip]?.[mirroredSource ?? from])?.[0];
+	const cutIndices: number[] = [];
+	for (const index of cut ?? []) {
+		const x = index % a.w;
+		const movedX = (mirroredSource && !ownCut ? flipX(x, a.w) : x) + dx;
+		const movedY = Math.floor(index / a.w) + dy;
+		if (movedX < 0 || movedX >= b.w || movedY < 0 || movedY >= b.h) return;
+		const originalX = mirroredSource && !ownCut ? flipX(x, a.w) : x;
+		const original = (Math.floor(index / a.w) * a.w + originalX) * 4;
+		const destination = (movedY * b.w + movedX) * 4;
+		if (!b.data[destination + 3]) continue;
+		if (
+			[0, 1, 2, 3].some((channel) => a.data[original + channel] !== b.data[destination + channel])
+		)
+			return;
+		cutIndices.push(movedY * b.w + (view.mirrorOf ? flipX(movedX, b.w) : movedX));
+	}
+	const images = new Map<Sha256, Img>();
+	const layers: Item['layers'] = [];
+	for (const layer of item.layers) {
+		const image = cellImg(source, layer, clip, from, 0);
+		let hash: Sha256 | null = null;
+		if (image) {
+			if (view.mirrorOf && !centeredMirrorFrame(targetRig, layerFrame(targetRig, layer))) return;
+			const moved = translateDirectionArtwork(image, dx, dy);
+			if (!moved) return;
+			const stored = view.mirrorOf ? flipH(moved) : moved;
+			hash = await cellHash(stored);
+			images.set(hash, stored);
+		}
+		layers.push({ ...layer, cells: { [clip]: { [authored]: [hash] } } });
+	}
+	if (!images.size) return;
+	return {
+		alignment,
+		alignedOutline: standingOutlinesAlign(a, b, dx, dy),
+		authored,
+		layers,
+		images,
+		cut: cutIndices.length ? cutIndices.sort((a, b) => a - b) : undefined
+	};
+}
+
+/** A linked view can display the same fit when the body and item frames share the rig's reflection. */
+export function standingFitMirrors(
+	project: Project,
+	clip: string,
+	authored: DirectionName,
+	layers: Item['layers']
+) {
+	const { rig, items } = project.manifest;
+	const mirrored = rig.directions.filter(({ mirrorOf }) => mirrorOf === authored);
+	if (!mirrored.length) return true;
+	const body = items.find(({ id }) => id === rig.baseItem)?.layers[0];
+	const source = body && cellImg(project, body, clip, authored, 0);
+	if (!source || !layers.every((layer) => centeredMirrorFrame(rig, layerFrame(rig, layer))))
+		return false;
+	const flipped = flipH(source);
+	return mirrored.every(({ id }) => {
+		const target = cellImg(project, body, clip, id, 0);
+		const alignment = target && directionAlignment(flipped, target);
+		return alignment?.dx === 0 && alignment.dy === 0 && alignment.different === 0;
+	});
+}
+
+export function addStandingDirectionFit(
+	item: Item,
+	fit: NonNullable<Awaited<ReturnType<typeof fitStandingDirection>>>,
+	clip = DEFAULT_MOVE
+) {
+	for (const [index, layer] of item.layers.entries())
+		((layer.cells ??= {})[clip] ??= {})[fit.authored] =
+			fit.layers[index].cells![clip][fit.authored];
+	const coverage = `${clip}/${fit.authored}/0` as const;
+	if (!(item.coverage ??= []).includes(coverage)) item.coverage.push(coverage);
+	if (fit.cut) ((item.baseCut ??= {})[clip] ??= {})[fit.authored] = [fit.cut];
+}
 
 export function directionArtwork(original: readonly RigDirection[], direction: RigDirection) {
 	const existing = original.find(({ id }) => id === direction.id);
@@ -71,12 +282,28 @@ export function editDirectionChoice(
 }
 
 export function directionProblemError(
-	{ manifest, images }: Project,
+	manifest: Manifest,
 	directions: readonly RigDirection[]
 ): LocalizedError | undefined {
 	if (!directions.length)
 		return new LocalizedError('Keep at least one direction.', 'directionProblem.keepOne');
 	const original = new Map(manifest.rig.directions.map((dir) => [dir.id, dir]));
+	const angle = manifest.rig.sideFacingAngle;
+	if (angle && directions.some(({ id }) => !isHorizontalFacing(id)))
+		return new LocalizedError(
+			'This facing angle supports east and west.',
+			'create.errors.facingAngleUnavailable'
+		);
+	if (
+		angle === 22.5 &&
+		directions.some(
+			({ id, mirrorOf }) => !mirrorOf && (!original.has(id) || original.get(id)?.mirrorOf)
+		)
+	)
+		return new LocalizedError(
+			'Keep the mirrored facing. It needs its own slight-turn artwork to be used independently.',
+			'directionProblem.slightTurnMirror'
+		);
 	if (new Set(directions.map(({ id }) => id)).size !== directions.length)
 		return new LocalizedError('A direction can only be used once.', 'directionProblem.duplicate');
 	for (const { id, mirrorOf } of directions) {
@@ -97,7 +324,6 @@ export function directionProblemError(
 				{ source: mirrorOf, mirror: id }
 			);
 	}
-	const base = manifest.items.find(({ id }) => id === manifest.rig.baseItem);
 	const artwork = directions.map((dir) => directionArtwork(manifest.rig.directions, dir));
 	if (
 		artwork.some(({ flip }) => flip) &&
@@ -111,42 +337,87 @@ export function directionProblemError(
 			'This character has an off-center layer that cannot be mirrored.',
 			'directionProblem.offCenterLayer'
 		);
-	const artworkDirs = artwork.map(({ id }) => id);
-	const empty = manifest.rig.animations.filter(
-		({ id }) => !artworkDirs.some((dir) => hasCells(manifest, base, id, dir))
-	);
+	const empty = movesWithoutArtwork(manifest, directions);
 	if (empty.length)
 		return new LocalizedError(
 			`Keep a direction with artwork for ${empty.map(({ id }) => id.replaceAll(/[-_]/g, ' ')).join(', ')}.`,
 			'directionProblem.moveArtwork',
 			{ moves: empty.map(({ id }) => id), moveIds: manifest.rig.animations.map(({ id }) => id) }
 		);
-	if (manifest.items.length > 1) {
-		const visible = (hash: Sha256) => {
-			const image = images.get(hash);
-			if (!image) return false;
-			const cached = visibleCells.get(image);
-			if (cached !== undefined) return cached;
-			const opaque = !!opaqueBox(image);
-			visibleCells.set(image, opaque);
-			return opaque;
-		};
-		const hasArtwork = (item: Item, views: readonly DirectionName[]) =>
-			views.some((dir) =>
-				manifest.rig.animations.some((move) => hasCells(manifest, item, move.id, dir, visible))
-			);
-		const stranded = manifest.items.filter(
-			(item) =>
-				item !== base && !hasArtwork(item, artworkDirs) && hasArtwork(item, [...original.keys()])
-		);
-		if (stranded.length)
-			return new LocalizedError(
-				`Keep a direction with artwork for ${stranded.map(({ name }) => name).join(', ')}, or move those items to the Trash first.`,
-				'directionProblem.equipmentArtwork',
-				{ items: stranded.map(({ name }) => name) }
-			);
-	}
 	return undefined;
+}
+
+/** Equipment whose last visible fitted frame would be removed or replaced. */
+export function itemsLosingArtwork(
+	{ manifest, images }: Project,
+	directions: readonly RigDirection[]
+): Item[] {
+	const original = manifest.rig.directions;
+	const originalIds = original.map(({ id }) => id);
+	const retained = directions.map((dir) => directionArtwork(original, dir).id);
+	const visible = (hash: Sha256) => {
+		const image = images.get(hash);
+		if (!image) return false;
+		const cached = visibleCells.get(image);
+		if (cached !== undefined) return cached;
+		const opaque = !!opaqueBox(image);
+		visibleCells.set(image, opaque);
+		return opaque;
+	};
+	const hasArtwork = (item: Item, views: readonly DirectionName[]) =>
+		views.some((dir) =>
+			manifest.rig.animations.some((move) => hasCells(manifest, item, move.id, dir, visible))
+		);
+	return manifest.items.filter(
+		(item) =>
+			item.slot !== 'body' &&
+			!item.variantOf &&
+			!hasArtwork(item, retained) &&
+			hasArtwork(item, originalIds)
+	);
+}
+
+/** Moves whose base has no artwork in any of `directions`, counting a mirror as its source's artwork. */
+export function movesWithoutArtwork(manifest: Manifest, directions: readonly RigDirection[]) {
+	const base = manifest.items.find(({ id }) => id === manifest.rig.baseItem);
+	const artworkDirs = directions.map((dir) => directionArtwork(manifest.rig.directions, dir).id);
+	return manifest.rig.animations.filter(
+		({ id }) => !artworkDirs.some((dir) => hasCells(manifest, base, id, dir))
+	);
+}
+
+/** An import leaves out the moves that have no artwork in the chosen directions instead of refusing the choice: a
+ *  side-scroller import of a character whose PixelLab moves were made only for south keeps its standing views. The
+ *  standing move is never left out, so a choice without any of its views still reports the problem. */
+export function importDirectionChoice(project: Project, directions: readonly RigDirection[]) {
+	const { manifest } = project;
+	const leftOut = movesWithoutArtwork(manifest, directions).filter(({ id }) => id !== DEFAULT_MOVE);
+	const kept = leftOut.length
+		? {
+				...project,
+				manifest: {
+					...manifest,
+					rig: {
+						...manifest.rig,
+						animations: manifest.rig.animations.filter((move) => !leftOut.includes(move))
+					}
+				}
+			}
+		: project;
+	const problem = directionProblemError(kept.manifest, directions);
+	const lostItems = problem ? [] : itemsLosingArtwork(kept, directions).map(({ name }) => name);
+	return {
+		problem:
+			problem ??
+			(lostItems.length
+				? new LocalizedError(
+						`Keep a direction with artwork for ${lostItems.join(', ')}.`,
+						'directionProblem.equipmentArtwork',
+						{ items: lostItems }
+					)
+				: undefined),
+		leftOut: leftOut.map(({ id }) => id)
+	};
 }
 
 function pruneDirections<T>(
@@ -180,16 +451,20 @@ function keepStandingReferences(manifest: Manifest, retained: Set<DirectionName>
 	}
 }
 
-type DirectionData = Pick<StoredProject, 'manifest' | 'skeletons' | 'rigQa' | 'moveRecovery'>;
+type DirectionData = Pick<
+	StoredProject,
+	'manifest' | 'skeletons' | 'rigQa' | 'moveRecovery' | 'itemVariations'
+>;
 
 export async function configureDirections<Data extends DirectionData>(
 	record: Data,
 	directions: RigDirection[],
 	images: Project['images']
 ): Promise<{ record: Data; newImages: Map<Sha256, Img> }> {
-	const problem = directionProblemError({ manifest: record.manifest, images }, directions);
+	const problem = directionProblemError(record.manifest, directions);
 	if (problem) throw problem;
 	const result = structuredClone(record);
+	retainShopDirectionSource(result.itemVariations, record);
 	const { manifest } = result;
 	const original = record.manifest.rig;
 	const { rig } = manifest;
@@ -230,6 +505,7 @@ export async function configureDirections<Data extends DirectionData>(
 		} else {
 			(rig.rest ??= {})[id] = {
 				...rest,
+				registrationImage: original.rest?.[id]?.registrationImage,
 				image: flipRig ? await flipImage(rest.image) : rest.image,
 				keypoints: flipRig ? flipPose(rest.keypoints) : structuredClone(rest.keypoints)
 			};
@@ -344,8 +620,14 @@ function pruneCharacterDirections(
 	const { manifest } = result;
 	const { rig } = manifest;
 	const keep = new Set(directions.map(({ id }) => id));
+	const unchangedMirrors = new Set(
+		directions.flatMap(({ id, mirrorOf }) =>
+			mirrorOf && !changed.has(id) && !changed.has(mirrorOf) ? [id] : []
+		)
+	);
 	const keepKey = (key: string) => keep.has(key.split('/')[1] as DirectionName);
 	const keepQa = (key: string) => keepKey(key) && !changed.has(key.split('/')[1] as DirectionName);
+	const directionsChanged = changed.size > 0 || keep.size !== rig.directions.length;
 	rig.directions = directions.map((dir) => ({ ...dir }));
 	for (const move of rig.animations) {
 		pruneDirections(move.sources, keep);
@@ -360,10 +642,22 @@ function pruneCharacterDirections(
 		for (const row of Object.values(track)) pruneDirections(row, keep);
 	manifest.slots = retainSlotDirections(manifest.slots, rig.directions);
 	for (const item of manifest.items) {
-		for (const layer of item.layers)
+		for (const layer of itemArtLayers(item)) {
 			for (const row of Object.values(layer.cells ?? {})) pruneDirections(row, keep);
+			if (!layer.independentMirrors) continue;
+			layer.independentMirrors = Object.fromEntries(
+				Object.entries(layer.independentMirrors).filter(([key]) =>
+					unchangedMirrors.has(key.split('/')[1] as DirectionName)
+				)
+			);
+			if (!Object.keys(layer.independentMirrors).length) delete layer.independentMirrors;
+		}
 		for (const row of Object.values(item.baseCut ?? {})) pruneDirections(row, keep);
 		pruneDirections(item.dressed, keep);
+		if (item.stow?.checks) {
+			pruneDirections(item.stow.checks, keep);
+			if (!Object.keys(item.stow.checks).length) delete item.stow.checks;
+		}
 		for (const key of ['coverage', 'pending'] as const)
 			if (item[key]) item[key] = item[key].filter(keepKey);
 		item.mirror = directions.some(({ mirrorOf }) => mirrorOf) ? 'flip' : 'generate';
@@ -372,6 +666,24 @@ function pruneCharacterDirections(
 		if (item.unfitted) item.unfitted = item.unfitted.filter(({ dir }) => !dir || keepQa(`/${dir}`));
 		if (item.paletteRepairs)
 			item.paletteRepairs = item.paletteRepairs.filter(({ dir }) => keepQa(`/${dir}`));
+		if (item.slot !== 'body' && directionsChanged && item.frameEdits) {
+			// Rebuilt rows can still match the old hashes. Restoring just the source of a rebuilt
+			// stored mirror could also leave the pair out of sync.
+			item.frameEdits = item.frameEdits.filter(replayable).flatMap((edit) => {
+				const frames = edit.frames.filter(({ dir, cell }) => {
+					if (!keepQa(`/${dir}`)) return false;
+					const rebuilt = directions.find(
+						({ id, mirrorOf }) => mirrorOf === dir && !unchangedMirrors.has(id)
+					);
+					return (
+						!rebuilt ||
+						!item.layers.some(({ cells }) => cells?.[edit.anim]?.[rebuilt.id]?.[cell] !== undefined)
+					);
+				});
+				return frames.length ? [{ ...edit, frames }] : [];
+			});
+			if (!item.frameEdits.length) delete item.frameEdits;
+		}
 		retainItemQa(item, keepQa);
 	}
 	for (const key of Object.keys(result.skeletons ?? {}))
@@ -400,6 +712,15 @@ export async function configureImportedDirections(
 	directions: RigDirection[],
 	extra: Pick<StoredProject, 'skeletons' | 'rigQa'> = {}
 ) {
+	const { problem, leftOut } = importDirectionChoice(project, directions);
+	if (problem) throw problem;
+	if (leftOut.length) {
+		const keep = new Set(
+			project.manifest.rig.animations.map(({ id }) => id).filter((id) => !leftOut.includes(id))
+		);
+		project = { ...project, manifest: await retainMoves(project.manifest, keep) };
+		extra = retainMoveMetadata(extra, keep);
+	}
 	const { record, newImages } = await configureDirections(
 		{ manifest: project.manifest, ...extra },
 		directions,
@@ -407,16 +728,10 @@ export async function configureImportedDirections(
 	);
 	const { manifest, ...metadata } = record;
 	const images = new Map<string, Img>();
-	const add = (hash: Sha256 | null | undefined) => {
-		if (hash && !images.has(hash))
-			images.set(hash, newImages.get(hash) ?? project.images.get(hash)!);
-	};
-	for (const rest of Object.values(manifest.rig.rest ?? {})) add(rest?.image);
-	for (const item of manifest.items) {
-		for (const hash of Object.values(item.dressed ?? {})) add(hash);
-		for (const layer of item.layers)
-			for (const rows of Object.values(layer.cells ?? {}))
-				for (const row of Object.values(rows)) for (const hash of row ?? []) add(hash);
+	for (const [hash] of artworkRefs(manifest)) {
+		if (typeof hash !== 'string' || !artworkHashPattern.test(hash) || images.has(hash)) continue;
+		const image = newImages.get(hash as Sha256) ?? project.images.get(hash);
+		if (image) images.set(hash, image);
 	}
 	return { manifest, images, metadata };
 }

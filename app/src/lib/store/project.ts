@@ -1,25 +1,55 @@
 // IndexedDB project records: projects/rig-<unique id> = { id, savedAt, manifest, skeletons, rigQa }.
 // Cell PNGs live in `blobs` keyed by the RGBA sha256 hex (without "sha256:"). M3 adds accepted items to the same record.
+import { validStow } from '../compose/stow.ts';
 import { decodePng, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { copyMissingArtwork } from './workspace-mode.ts';
+import type { BodyFitting } from '../frames/body-fit-record.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
-import { pinnedArtwork } from '../rig/rig.ts';
+import type { StandingRevision } from '../rig/standing-revision.ts';
+import { pinnedArtwork, type DirectionName } from '../rig/rig.ts';
 import * as db from './db.ts';
 import type { Item, Manifest, Preset, Project, Sha256, Slot } from './manifest.ts';
 import { supportedFormat } from './manifest.ts';
+import { itemArtLayers } from './artwork.ts';
 import { putItem } from '../items/items.ts';
-import { defaultCharacterExportId, newItemExportId } from './identity.ts';
+import {
+	savedCharacterExportId,
+	newItemExportId,
+	restoredItemExportId,
+	withDefaultItemExportIds
+} from './identity.ts';
 import { stableStringify } from '../image/hash.ts';
 import { retainItemMoves } from '../rig/moves.ts';
+import { RECENTLY_DELETED_PREFIX } from './recently-deleted.ts';
+
+export const keptMoveReceiptKey = (activityId: string) => `studio-kept-move:${activityId}`;
+export interface KeptMoveReceipt {
+	characterId: string;
+	moveId: string;
+	reviewId: string;
+}
 
 export interface StoredProject {
 	id: string;
 	savedAt: string;
 	creationSpec?: string; // internal creation-attempt fingerprint; never exported or used as clone identity
+	setupReceipt?: string; // internal receipt written with the rig so a restored attempt can finish without republishing it
 	moveReviews?: Record<string, import('../../studio/replaceMove.ts').MoveCandidate>;
 	/** Unsaved State attempts by token. */
 	stateGenerations?: Record<string, import('../../studio/stateGeneration.ts').StateAttempt>;
+	itemVariations?: Record<
+		string,
+		import('../../studio/itemVariations.svelte.ts').StoredVariationBatch
+	>;
+	directionVersions?: {
+		manifest: Manifest;
+		skeletons?: Record<string, Skeleton>;
+		savedAt: string;
+		standingRevisions?: StoredProject['standingRevisions'];
+	}[];
+	/** The current Trash entry for each archived Shop folder. */
+	shopTrashFolders?: Record<string, string>;
 	appearanceEdits?: Record<string, import('../../studio/appearanceEdit.ts').AppearanceAttempt>;
 	managedStates?: Record<string, string>;
 	moveRecovery?: {
@@ -30,8 +60,11 @@ export interface StoredProject {
 	}; // internal atomic body-publication receipt; never exported
 	manifest: Manifest;
 	skeletons?: Record<string, Skeleton>; // cell key -> keypoints (mirrored cells flipped)
+	/** Internal accepted Standing calibration heads, keyed by drawn facing. */
+	standingRevisions?: Partial<Record<DirectionName, StandingRevision>>;
+	bodyFitting?: BodyFitting;
 	rigQa?: unknown;
-	character?: { id: string; looks: string };
+	character?: { id: string; looks: string; verifyStanding?: true };
 	/** Set by a restore: the backup's character ID and content fingerprint, so restoring that backup again can tell an
 	 *  untouched copy (skipped) from one edited since (explained before another copy is added). */
 	restoredFrom?: RestoredFrom;
@@ -136,8 +169,18 @@ export async function loadProject(
 	const rec = await db.get<StoredProject>('projects', id);
 	signal?.throwIfAborted();
 	if (!rec) throw new ProjectNotFoundError(`project ${id} not found`);
+	return loadProjectRecord(rec, signal, { allowMissingImages });
+}
+
+export async function loadProjectRecord(
+	rec: StoredProject,
+	signal?: AbortSignal,
+	{ allowMissingImages = false } = {}
+): Promise<{ rec: StoredProject; project: Project; missingImages?: number }> {
+	const { id } = rec;
 	if (!supportedFormat(rec.manifest?.format)) throw new Error(OUTDATED);
-	rec.manifest.exportId ??= defaultCharacterExportId(id);
+	rec.manifest.exportId = savedCharacterExportId(id, rec.manifest.name, rec.manifest.exportId);
+	rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
 	const images = new Map<string, Img>();
 	const missing = new Set<string>();
 	let damagedTrack = false;
@@ -163,12 +206,28 @@ export async function loadProject(
 	for (const v of Object.values(rec.manifest.rig.rest ?? {})) await add(v?.image, 'rest view');
 	for (const hash of pinnedArtwork(rec.manifest.rig)) await add(hash, 'move source');
 	for (const it of rec.manifest.items) {
+		// A damaged stowed look is optional art: it is left out (hidden while stowed) instead of failing the character.
+		if (it.stow !== undefined && !validStow(it.stow)) {
+			console.warn(`Left out a damaged stowed look of ${it.id}`);
+			delete it.stow;
+		}
+		// So is one whose images cannot be read.
+		if (it.stow)
+			try {
+				for (const dirs of Object.values(it.stow.layer.cells ?? {}))
+					for (const cells of Object.values(dirs ?? {}))
+						for (const h of Array.isArray(cells) ? cells : []) await add(h, `${it.id} stowed look`);
+			} catch (error) {
+				if (signal?.aborted) throw error;
+				console.warn(`Left out a stowed look of ${it.id} whose images could not be read`, error);
+				delete it.stow;
+			}
 		for (const h of Object.values(it.dressed ?? {})) await add(h, `${it.id} dressed view`);
 		if (allowMissingImages && !Array.isArray(it.layers)) {
 			damagedTrack = true;
 			continue;
 		}
-		for (const l of it.layers)
+		for (const l of itemArtLayers(it))
 			for (const dirs of Object.values(l.cells ?? {}))
 				for (const cells of Object.values(dirs ?? {})) {
 					if (allowMissingImages && cells != null && !Array.isArray(cells)) {
@@ -198,25 +257,28 @@ export async function saveItem(
 	ladder: Slot[],
 	check?: (rec: StoredProject) => void,
 	stored?: Parameters<typeof db.updateCharacter>[3],
-	encoded?: Map<string, Blob>
+	encoded?: Map<string, Blob>,
+	checkpoint?: db.CharacterCheckpoint
 ): Promise<void> {
 	await db.updateCharacter<StoredProject>(
 		id,
 		encoded ?? (await pngBlobs(images)),
 		(rec) => {
 			if (!rec) throw new Error(`project ${id} not found`);
+			rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
 			check?.(rec);
 			const previous = rec.manifest.items.find((entry) => entry.id === item.id);
 			const next = {
 				...item,
 				name: previous?.name ?? item.name,
-				exportId: previous ? previous.exportId : newItemExportId(rec.manifest.items, item.id)
+				exportId: previous?.exportId ?? newItemExportId(rec.manifest.items, item)
 			};
 			putItem(rec.manifest, next, ladder);
 			rec.savedAt = new Date().toISOString();
 			return rec;
 		},
-		stored
+		stored,
+		checkpoint
 	);
 }
 
@@ -253,24 +315,35 @@ export type DressedRecord = StoredProject & {
 };
 
 /** Remove items with their materials (links to them dropped), outfit entries and color choices. The base is never removed. */
-function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
-	const m = rec.manifest;
+export function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
+	removeManifestItems(rec.manifest, itemIds, rec.dress?.current);
+	rec.savedAt = new Date().toISOString();
+}
+
+export function removeManifestItems(
+	m: Manifest,
+	itemIds: ReadonlySet<string>,
+	current?: Pick<Preset, 'items' | 'variants'>
+) {
 	const materials = new Set(m.materials.filter((x) => itemIds.has(x.owner)).map((x) => x.id));
 	m.items = m.items.filter((i) => i.id === m.rig.baseItem || !itemIds.has(i.id));
 	m.materials = m.materials.filter((x) => !materials.has(x.id));
 	for (const mat of m.materials) if (mat.linkTo && materials.has(mat.linkTo)) delete mat.linkTo;
-	for (const preset of [...m.presets, ...(rec.dress?.current ? [rec.dress.current] : [])]) {
+	for (const preset of [...m.presets, ...(current ? [current] : [])]) {
 		for (const slot of Object.keys(preset.items))
 			if (itemIds.has(preset.items[slot]!)) preset.items[slot] = null;
 		for (const material of materials) delete preset.variants[material];
 	}
-	rec.savedAt = new Date().toISOString();
 }
 
 /** Point outfits and the current look at a replacement item, so removing the old one keeps them dressed. */
 export async function repointItem(id: string, from: string, to: string) {
+	let replaced = false;
 	await db.update<DressedRecord>('projects', id, (rec) => {
 		if (!rec) throw new Error(`project ${id} not found`);
+		const source = rec.manifest.items.find((item) => item.id === from);
+		const target = rec.manifest.items.find((item) => item.id === to);
+		if (!source || !target || source.slot !== target.slot) return rec;
 		for (const preset of [
 			...rec.manifest.presets,
 			...(rec.dress?.current ? [rec.dress.current] : [])
@@ -278,12 +351,13 @@ export async function repointItem(id: string, from: string, to: string) {
 			for (const slot of Object.keys(preset.items))
 				if (preset.items[slot] === from) preset.items[slot] = to;
 		rec.savedAt = new Date().toISOString();
+		replaced = true;
 		return rec;
 	});
+	return replaced;
 }
 
-/** What a deletion keeps for a restore: the entry, and any old entries it pushes past the cap. */
-export type KeptDeletion<T> = { key: string; entry: T; prune?: readonly string[] };
+export type KeptDeletion<T> = { key: string; entry: T };
 
 const kept = <T>(out: KeptDeletion<T> | undefined) =>
 	out && { key: out.key, record: out.entry as unknown };
@@ -295,12 +369,13 @@ const kept = <T>(out: KeptDeletion<T> | undefined) =>
 export function restoreRemoved(
 	rec: DressedRecord,
 	before: DressedRecord,
-	scope: { itemIds: readonly string[]; slot?: string }
+	scope: { itemIds: readonly string[]; slot?: string; preserveCurrent?: boolean }
 ): {
 	items: number;
 	outfits: number;
 	skipped: number;
 	worn: { slot: string; item: string }[];
+	variants: Preset['variants'];
 	refused: 'geometry' | '';
 } {
 	const m = rec.manifest,
@@ -313,7 +388,14 @@ export function restoreRemoved(
 		stableStringify(m.rig.pivot) !== stableStringify(b.rig.pivot) ||
 		stableStringify(m.rig.directions) !== stableStringify(b.rig.directions)
 	)
-		return { items: 0, outfits: 0, skipped: wanted.length, worn: [], refused: 'geometry' };
+		return {
+			items: 0,
+			outfits: 0,
+			skipped: wanted.length,
+			worn: [],
+			variants: {},
+			refused: 'geometry'
+		};
 	// The category first: its definition, its place in the ladder, and the references other categories had to it.
 	const categories = new Set<string>(
 		scope.slot ? [scope.slot] : wanted.map((id) => b.items.find((it) => it.id === id)!.slot)
@@ -326,7 +408,7 @@ export function restoreRemoved(
 		// Its own visibility comes back as it was: a category that had items and was hidden stays hidden.
 		m.slots.splice(at, 0, structuredClone(from));
 	}
-	for (const slot of m.slots) {
+	for (const slot of scope.preserveCurrent ? [] : m.slots) {
 		const was = b.slots.find((s) => s.id === slot.id);
 		if (!was) continue;
 		for (const field of ['hides', 'clips'] as const) {
@@ -337,13 +419,14 @@ export function restoreRemoved(
 		}
 	}
 	// A category can also be hidden by an item, and the delete stripped those edges from the other items.
-	for (const item of m.items) {
+	for (const item of scope.preserveCurrent ? [] : m.items) {
 		const was = b.items.find((it) => it.id === item.id);
-		if (!was?.hides?.length) continue;
-		const back = was.hides.filter(
-			(key) => categories.has(key) && !(item.hides ?? []).includes(key)
-		);
-		if (back.length) item.hides = [...(item.hides ?? []), ...back];
+		for (const field of ['hides', 'untucks'] as const) {
+			const back = (was?.[field] ?? []).filter(
+				(key) => categories.has(key) && !(item[field] ?? []).includes(key)
+			);
+			if (back.length) item[field] = [...(item[field] ?? []), ...back];
+		}
 	}
 	// The items, at the place they held, with an export ID nothing here uses.
 	let items = 0,
@@ -360,8 +443,7 @@ export function restoreRemoved(
 			continue;
 		}
 		const copy = structuredClone(item);
-		if (copy.exportId && m.items.some((it) => it.exportId === copy.exportId))
-			copy.exportId = newItemExportId(m.items, id);
+		if (!copy.variantOf) copy.exportId = restoredItemExportId(m.items, copy);
 		const at = b.items.findIndex((it) => it.id === id);
 		m.items.splice(Math.min(at, m.items.length), 0, copy);
 		// Frames for a move deleted since this item are dead weight: meet the moves the character still has.
@@ -377,7 +459,7 @@ export function restoreRemoved(
 		m.materials.push(structuredClone(mat));
 	}
 	const present = new Set(m.materials.map((x) => x.id));
-	for (const mat of m.materials) {
+	for (const mat of scope.preserveCurrent ? [] : m.materials) {
 		const was = b.materials.find((x) => x.id === mat.id);
 		if (was?.linkTo && !mat.linkTo && present.has(was.linkTo)) mat.linkTo = was.linkTo;
 	}
@@ -387,13 +469,16 @@ export function restoreRemoved(
 	type Outfit = Pick<Preset, 'items' | 'variants'>;
 	let outfits = 0,
 		worn: { slot: string; item: string }[] = [];
-	const presets: [Outfit | undefined, Outfit | undefined][] = [
-		...m.presets.map((preset): [Outfit | undefined, Outfit] => [
-			b.presets.find((x) => x.id === preset.id),
-			preset
-		]),
-		[wasCurrent, nowCurrent]
-	];
+	const variants: Preset['variants'] = {};
+	const presets: [Outfit | undefined, Outfit | undefined][] = scope.preserveCurrent
+		? []
+		: [
+				...m.presets.map((preset): [Outfit | undefined, Outfit] => [
+					b.presets.find((x) => x.id === preset.id),
+					preset
+				]),
+				[wasCurrent, nowCurrent]
+			];
 	for (const [was, now] of presets) {
 		if (!now) continue;
 		let changed = false;
@@ -416,20 +501,20 @@ export function restoreRemoved(
 			const variant = was?.variants[mat.id];
 			if (variant != null) {
 				now.variants[mat.id] = variant;
+				if (now === nowCurrent) variants[mat.id] = variant;
 				changed = true;
 			}
 		}
 		if (changed) outfits++;
 	}
 	rec.savedAt = new Date().toISOString();
-	return { items, outfits, skipped, worn, refused: '' };
+	return { items, outfits, skipped, worn, variants, refused: '' };
 }
 
 export async function deleteItem<T>(
 	id: string,
 	itemId: string,
-	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined,
-	prune?: readonly string[]
+	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
@@ -449,8 +534,7 @@ export async function deleteItem<T>(
 					keptOut = out.entry;
 					return kept(out);
 				}
-			: undefined,
-		prune
+			: undefined
 	);
 	return keptOut;
 }
@@ -461,15 +545,16 @@ export async function deleteItem<T>(
 export async function deleteItems<T>(
 	id: string,
 	itemIds: readonly string[],
-	finish: (rec: DressedRecord) => void,
+	finish: (rec: DressedRecord, related: db.RelatedRecord) => void,
 	keep?: (rec: DressedRecord) => KeptDeletion<T>,
-	prune?: readonly string[]
+	relatedKeys: readonly string[] = [],
+	checkWrite?: db.CharacterRemovalGuard
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
 		'projects',
 		id,
-		(rec) => {
+		(rec, related) => {
 			if (!rec) throw new Error(`project ${id} not found`);
 			const m = rec.manifest,
 				saved = new Set(m.items.map((i) => i.id));
@@ -478,19 +563,21 @@ export async function deleteItems<T>(
 					'Its items changed meanwhile. Review it again before moving it to the Trash.'
 				);
 			removeItems(rec, new Set(itemIds));
-			finish(rec);
+			finish(rec, related);
 			return rec;
 		},
-		[],
+		relatedKeys,
 		keep
-			? (previous) => {
+			? (previous, trash) => {
+					checkWrite?.(previous, trash);
 					if (!previous) return undefined;
 					const out = keep(previous);
 					keptOut = out.entry;
 					return kept(out);
 				}
 			: undefined,
-		prune
+		[],
+		checkWrite ? RECENTLY_DELETED_PREFIX : undefined
 	);
 	return keptOut;
 }

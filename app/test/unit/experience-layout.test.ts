@@ -7,9 +7,13 @@ import {
 	layout,
 	liveFeetY,
 	liveFrame,
+	liveNoteRoom,
+	liveNotesBeside,
 	liveRoom,
+	PLAYBACK_BUTTON,
 	placeWorld,
-	ringRise
+	ringRise,
+	TOUCH_CLUSTER_WIDTH
 } from '../../src/studio/experience/geometry.ts';
 import { worldArt } from '../../src/studio/experience/config.ts';
 import { projection } from '../../src/studio/experience/ground.ts';
@@ -355,6 +359,47 @@ test('panel disclosure frees the reserved area, and left docking mirrors the sce
 	expect(placeWorld(phone, worldArt('dark'), phone.feet, 100).coverBottom).toBe(phone.h);
 	expect(layout(320, 300, 'studio').panelOnly).toBe(true);
 	expect(layout(320, 300, 'studio', 0, false).panelOnly).toBe(false);
+});
+
+test('an extra playback button (Stow) makes the bar compact sooner instead of wrapping', () => {
+	// 800×600 leaves a 468 px stage beside the panel: the usual bar fits, one more button would wrap it.
+	const usual = layout(800, 600, 'studio');
+	expect(usual.stage.r - usual.stage.l).toBe(468);
+	expect(usual.compactPlayback).toBe(false);
+	expect(layout(800, 600, 'studio', 0, true, 'right', true, PLAYBACK_BUTTON).compactPlayback).toBe(
+		true
+	);
+	expect(layout(1280, 720, 'studio', 0, true, 'right', true, PLAYBACK_BUTTON).compactPlayback).toBe(
+		false
+	);
+});
+
+test('touch Stow takes no room from the live notes; the mouse bar’s does', () => {
+	// The live stage room as Experience.svelte passes it to WorldStage.
+	const room = (w: number, h: number) => {
+		const g = layout(w, h, 'studio', 0, false);
+		return g.stage.r - g.stage.l - 2 * g.edge;
+	};
+	// Stow's slot is on the arc inside the cluster's box, so even 320×240 keeps the notes beside a cluster with Stow.
+	for (const [w, h] of [
+		[320, 240],
+		[360, 780],
+		[390, 844],
+		[844, 390]
+	] as const) {
+		expect(liveNoteRoom(room(w, h), true, true), `${w}x${h}`).toBe(
+			liveNoteRoom(room(w, h), true, false)
+		);
+		expect(liveNotesBeside(room(w, h), true, true), `${w}x${h}`).toBe(true);
+	}
+	// The mouse bar's Stow is one more button; on the smallest stage it moves the notes above the bar.
+	expect(liveNotesBeside(room(320, 240), false, true)).toBe(false);
+	// A cluster shrunk for a short stage leaves the notes that much more room.
+	expect(liveNoteRoom(room(320, 240), true, true, 0.75)).toBe(
+		liveNoteRoom(room(320, 240), true, true) +
+			TOUCH_CLUSTER_WIDTH -
+			Math.ceil(TOUCH_CLUSTER_WIDTH * 0.75)
+	);
 });
 
 describe('live view framing', () => {

@@ -1,16 +1,34 @@
 <script lang="ts">
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import {
 		displayDirection,
 		displayDirectionInSentence,
 		displayDirectionShort
 	} from './displayDirection.ts';
 	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
+	import { followView } from '../lib/compose/follow.ts';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import type { DirectionName } from '../lib/store/manifest.ts';
 	import Sprite from './Sprite.svelte';
-	import { ui, doc, store, view, stepPreviewFrame } from './state.svelte.ts';
+	import PreviewActions from './PreviewActions.svelte';
+	import SpritePreview from './SpritePreview.svelte';
+	import {
+		ui,
+		doc,
+		store,
+		view,
+		stepPreviewFrame,
+		framesBlocked,
+		pausePreview
+	} from './state.svelte.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { displayMove } from './displayMove.ts';
+	import {
+		standingPreviewIntent,
+		unifiedCompositeFrameIntent
+	} from './unifiedEditorLaunch.svelte.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import {
 		ChevronDown,
@@ -18,6 +36,8 @@
 		ChevronRight,
 		Grid2x2,
 		Image,
+		Maximize,
+		Ellipsis,
 		Minus,
 		Pause,
 		Play,
@@ -159,16 +179,71 @@
 					name,
 					move,
 					facing,
-					items: locale === 'en' ? wearing.join(', ') : new Intl.ListFormat(locale).format(wearing)
+					items:
+						locale === 'en'
+							? wearing.join(', ')
+							: intl('ListFormat', undefined, locale).format(wearing)
 				})
 			: t('stage.characterFacing', { name, move, facing });
 	};
+	// Shown as Play mode and exports draw it: joint follow fills item gaps. Editing intents keep the authored project.
+	const drawn = $derived(view.project && followView(view.project));
 	const cellImg = (d: DirectionName) =>
-		view.project && view.anim
-			? composeCell(view.project, view.items, ui.anim, d, view.cell, frame)
-			: null;
+		drawn && view.anim ? composeCell(drawn, view.items, ui.anim, d, view.cell, frame) : null;
+	let actions: PreviewActions;
+	const inspectedIntent = $derived.by(() => {
+		const project = store.project;
+		const preview = view.project;
+		const items = view.items;
+		const savedItems = { ...doc.items };
+		const projectId = doc.id;
+		const clip = ui.anim;
+		const record = store.exportRecord;
+		if (!project || !preview || framesBlocked()) return () => undefined;
+		const cache = new Map<string, UnifiedEditorIntent | undefined>();
+		return (facing: DirectionName, occurrence: number) => {
+			const key = `${facing}/${occurrence}`;
+			if (!cache.has(key))
+				cache.set(
+					key,
+					unifiedCompositeFrameIntent(
+						project,
+						{ project: preview, items, savedItems },
+						{ projectId, clip, facing, occurrence, tool: 'pencil' },
+						record
+					) ??
+						// Standing body pixels are read-only, so a body-only Standing preview offers its joints.
+						(clip === DEFAULT_MOVE
+							? standingPreviewIntent(project, projectId, facing, record)
+							: undefined)
+				);
+			return cache.get(key);
+		};
+	});
+	const occurrence = $derived(view.anim?.frames.length ? ui.frame % view.anim.frames.length : 0);
+	let enlarged = $state<{ facing: DirectionName; occurrence: number; clip: string }>();
+	let resumePlayback: (() => void) | undefined;
+	$effect(() => () => resumePlayback?.());
+
+	function enlarge(facing: DirectionName, occurrence: number, clip: string) {
+		resumePlayback = pausePreview();
+		enlarged = { facing, occurrence, clip };
+	}
+
+	const enlargedImage = $derived.by(() => {
+		const open = enlarged;
+		const project = drawn;
+		if (!open || !project) return null;
+		const cell = project.manifest.rig.animations.find(({ id }) => id === open.clip)?.frames[
+			open.occurrence
+		]?.cell;
+		return cell === undefined
+			? null
+			: composeCell(project, view.items, open.clip, open.facing, cell, frame);
+	});
 </script>
 
+<PreviewActions bind:this={actions} />
 <div
 	class="stage"
 	bind:this={box}
@@ -187,25 +262,7 @@
 					{#each grid as d, i (i)}
 						{#if d}
 							<figure>
-								<button
-									class="bu-action btn plain"
-									data-variant="quiet"
-									style="height:auto;padding:0"
-									onclick={() => {
-										ui.dir = d.id;
-										ui.all = false;
-									}}
-									aria-label={t('stage.showIdOnly', { id: displayDirectionInSentence(d.id) })}
-								>
-									<Sprite
-										img={cellImg(d.id)}
-										{k}
-										w={cellW}
-										h={cellH}
-										checker={ui.bg === 'checker'}
-										label={label(d.id)}
-									/>
-								</button>
+								{@render artwork(d.id)}
 								<figcaption>
 									{d.mirrorOf
 										? t('stage.mirroredDirection', { direction: displayDirection(d.id) })
@@ -218,14 +275,7 @@
 					{/each}
 				</div>
 			{:else}
-				<Sprite
-					img={cellImg(ui.dir)}
-					{k}
-					w={cellW}
-					h={cellH}
-					checker={ui.bg === 'checker'}
-					label={label(ui.dir)}
-				/>
+				{@render artwork(ui.dir)}
 			{/if}
 		</div>
 
@@ -330,6 +380,7 @@
 				title={t('stage.titleAllDirections0')}
 				onclick={() => (ui.all = !ui.all)}><Grid2x2 size={16} /></button
 			>
+
 			{#if !phone}
 				<span class="bar-sep" aria-hidden="true"></span>
 				<button
@@ -371,7 +422,74 @@
 	{/if}
 </div>
 
+{#snippet artwork(facing: DirectionName)}
+	{@const art = cellImg(facing)}
+	{@const intent = art ? inspectedIntent(facing, occurrence) : undefined}
+	{@const title = t('itemPane.labelNameFacingId', {
+		name: displayMove(ui.anim, moveRefs),
+		id: displayDirection(facing)
+	})}
+	<button
+		type="button"
+		class="bu-action btn plain art-preview"
+		data-variant="quiet"
+		disabled={!art}
+		aria-haspopup={intent ? 'menu' : 'dialog'}
+		aria-label={intent
+			? t('wardrobe.moreOptionsForName', { name: title })
+			: t('itemPane.openSprite', { title })}
+		onclick={(event) => {
+			const clip = ui.anim;
+			const shown = occurrence;
+			actions.show(event.currentTarget, {
+				label: t('wardrobe.moreOptionsForName', { name: title }),
+				enlarge: () => enlarge(facing, shown, clip),
+				intent,
+				facing,
+				pause: pausePreview
+			});
+		}}
+	>
+		<Sprite img={art} {k} w={cellW} h={cellH} checker={ui.bg === 'checker'} label={label(facing)} />
+		{#if art}<span class="art-affordance" aria-hidden="true">
+				{#if intent}<Ellipsis size={14} />{:else}<Maximize size={14} />{/if}
+			</span>{/if}
+	</button>
+{/snippet}
+
+{#if enlarged}
+	<SpritePreview
+		title={displayMove(enlarged.clip, moveRefs)}
+		views={[
+			{ id: enlarged.facing, label: displayDirection(enlarged.facing), frames: [enlargedImage] }
+		]}
+		edit={enlarged.clip === ui.anim && inspectedIntent(enlarged.facing, enlarged.occurrence)
+			? (facing) =>
+					enlarged && facing === enlarged.facing
+						? inspectedIntent(enlarged.facing, enlarged.occurrence)
+						: undefined
+			: undefined}
+		onclose={() => {
+			enlarged = undefined;
+			resumePlayback?.();
+			resumePlayback = undefined;
+		}}
+	/>
+{/if}
+
 <style>
+	.art-preview {
+		position: relative;
+		height: auto;
+		padding: 0;
+	}
+	.art-affordance {
+		position: absolute;
+		inset-block-start: 6px;
+		inset-inline-end: 6px;
+		pointer-events: none;
+	}
+
 	.canvas-bar {
 		width: max-content;
 		flex-wrap: wrap;

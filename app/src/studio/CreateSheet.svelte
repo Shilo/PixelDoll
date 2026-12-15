@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { characterRange } from './modelPickers.ts';
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
-	import { GENERATION_RECOMMENDATION } from '../lib/pixellab/plans.ts';
-	import { showUsdFunding } from '../lib/app.svelte.ts';
+	import { GENERATION_RECOMMENDATION, tierDecision } from '../lib/pixellab/plans.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
 	import { customize } from './experience/state.svelte.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { routes } from '../lib/pixellab/routes.ts';
+	import { queue } from '../lib/pixellab/queue.ts';
 	import { characterEnhanceInput } from './enhanceCharacter.ts';
 	import { createPlan } from './apiPlans.ts';
 	import { formDrafts } from './formDrafts.ts';
@@ -17,6 +17,7 @@
 	import type { Project } from '../lib/store/manifest.ts';
 	import type { ClipQa } from '../lib/rig/clips.ts';
 	import {
+		createMinimumTier,
 		reviewCreateResults,
 		type CreatePaidOption,
 		type CreatePaidReview,
@@ -35,15 +36,18 @@
 		freshSeed,
 		newCharacterDraft,
 		draftTyped,
+		sideFacingAngleOf,
 		styleOf
 	} from './characterConfig.ts';
-	import { nameFrom, bodyQualityNote as plain } from './model.ts';
+	import { bodyQualityNote as plain } from './model.ts';
 	import {
 		ui,
 		creates,
 		generationPurchase,
 		createPresentation,
 		startCreate,
+		studioRetrySpec,
+		createRetrySpec,
 		discardCreate,
 		openProject,
 		withKey,
@@ -54,9 +58,9 @@
 	import { displayMove } from './displayMove.ts';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { PreflightWarning, errorText, message } from '../lib/message.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
-	const policyDecline = /\b5000\b|policy/i;
+	import { POLICY_TEXT } from '../lib/pixellab/client.ts';
 	const opening = createPresentation.id
 		? newCharacterDraft()
 		: characterDraftWithDefaults(openingCreationSettings('characters'));
@@ -121,21 +125,30 @@
 					}
 				}
 			: {}),
-		name:
-			d.name.trim() ||
-			(d.details ? nameFrom(d.details) : d.kind !== 'Not set' ? d.kind : 'My character'),
+		name: d.name.trim() || t('creationSettings.character'),
+		...(!d.name.trim() && { unnamed: true }),
 		seed: d.seed ? Number(d.seed) : 0,
 		size: d.body || 0,
 		frame: frameSize,
 		view: d.view,
 		directions: facingOf(d),
+		sideFacingAngle: sideFacingAngleOf(d),
 		exactPrompt: true,
 		...styleOf(d)
 	});
+	const minimumTier = $derived(createMinimumTier(creating?.spec ?? formSpec));
+	const tierBlocked = $derived(
+		tierDecision(app.balance, { required: minimumTier }).kind === 'required'
+	);
 	const est = $derived(estimate(creating?.spec ?? formSpec));
-	const range = $derived(characterRange(est.gens, est.maxGens));
-	const lo = $derived(range.min),
-		hi = $derived(range.max);
+	const cost = $derived(
+		est.gens === est.maxGens
+			? message('generationDetails.gens', { value: formatNumber(est.gens) })
+			: message('create.sheet.gensRange', {
+					lo: formatNumber(est.gens),
+					hi: formatNumber(est.maxGens)
+				})
+	);
 	function connectEnhance(target: 'details' | 'prompt') {
 		const draft = $state.snapshot(d);
 		delete draft.enhanceOnConnect;
@@ -199,15 +212,25 @@
 			active = false;
 		};
 	});
+	$effect(() => {
+		const ids = paid?.running;
+		if (!ids?.length) return;
+		let active = true;
+		void Promise.allSettled(ids.map((id) => queue.settled(id))).then(() => {
+			if (active) paidReads++;
+		});
+		return () => (active = false);
+	});
 	function choosePaid(option: CreatePaidOption) {
 		if (!creating) return;
 		const id = creating.id,
 			spec = $state.snapshot(option.spec);
 		const go = () => {
 			if (creates.some((attempt) => attempt.id === id && attempt.error && !attempt.running))
-				void startCreate(spec, true, id);
+				void startCreate(option.paid ? studioRetrySpec(spec) : spec, true, id);
 		};
-		if (option.paid) withKey(go, 0, generationPurchase(spec.name, option.gens));
+		if (option.paid)
+			withKey(go, createMinimumTier(spec), generationPurchase(spec.name, option.gens));
 		else go();
 	}
 	let frame = $state(0);
@@ -218,7 +241,8 @@
 	const k = $derived(Math.max(1, Math.floor(ui.dpr * (ui.size === 'compact' ? 1.25 : 2))));
 
 	function go() {
-		if (createPresentation.id || errors.length || enhancing || referenceLoading) return;
+		if (createPresentation.id || errors.length || enhancing || referenceLoading || tierBlocked)
+			return;
 		formDrafts.character = $state.snapshot(d);
 		const spec = {
 			...$state.snapshot(formSpec),
@@ -230,16 +254,14 @@
 				formDrafts.character = undefined;
 				void startCreate(spec, true);
 			},
-			0,
+			createMinimumTier(spec),
 			{
 				name: spec.name,
-				estimate: message('create.sheet.gensRange', { lo: formatNumber(lo), hi: formatNumber(hi) })
+				estimate: cost
 			}
 		);
 	}
-	const gensRange = $derived(
-		t('create.sheet.gensRange', { lo: formatNumber(lo), hi: formatNumber(hi) })
-	);
+	const gensRange = $derived(displayMessage(cost));
 	async function open() {
 		const id = creating?.projectId;
 		if (!id) return;
@@ -385,7 +407,7 @@
 			{/if}
 			{#if creating.error}
 				<ProblemNotice
-					error={policyDecline.test(errorText(creating.error))
+					error={POLICY_TEXT.test(errorText(creating.error))
 						? message('create.sheet.declined')
 						: creating.error}
 					report={{ area: 'New character', error: creating.error }}
@@ -413,7 +435,7 @@
 		</div>
 	{:else}
 		<TierNotice
-			minimumTier={0}
+			{minimumTier}
 			recommendedTier={GENERATION_RECOMMENDATION.tier}
 			feature={t('create.sheet.feature')}
 			recommendation={GENERATION_RECOMMENDATION.reason}
@@ -433,8 +455,8 @@
 			<button
 				class="bu-action btn primary lg"
 				data-variant="primary"
-				data-trail="create.startDressing"
-				onclick={open}>{t('create.sheet.startDressing')}</button
+				data-trail="create.openCharacter"
+				onclick={open}>{t('create.sheet.openCharacter')}</button
 			>
 		{:else if creating?.error}
 			{#if showUsdFunding()}<span class="foot-note" id={fundingId}
@@ -475,12 +497,7 @@
 							onclick={() => {
 								if (!creating) return;
 								const id = creating.id;
-								const spec = {
-									...$state.snapshot(creating.spec),
-									approvedRecovery: undefined,
-									projectId: undefined,
-									seed: freshSeed()
-								};
+								const spec = createRetrySpec($state.snapshot(creating.spec));
 								withKey(
 									() => {
 										if (
@@ -490,13 +507,10 @@
 										)
 											void startCreate(spec, true, id);
 									},
-									0,
+									createMinimumTier(spec),
 									{
 										name: spec.name,
-										estimate: message('create.sheet.gensRange', {
-											lo: formatNumber(lo),
-											hi: formatNumber(hi)
-										})
+										estimate: cost
 									}
 								);
 							}}
@@ -529,7 +543,7 @@
 						: showUsdFunding()
 							? `${costId} ${fundingId}`
 							: costId}
-					disabled={!!errors.length || enhancing || referenceLoading}
+					disabled={!!errors.length || enhancing || referenceLoading || tierBlocked}
 					data-trail="create.generate"
 					onclick={go}
 					>{accepted.length ? t('create.sheet.createAnyway') : t('create.sheet.create')}

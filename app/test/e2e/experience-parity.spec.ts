@@ -62,6 +62,20 @@ test('anchored popovers point at their triggers on all four sides', async ({ pag
 				point.matrixTransform(transform)
 			);
 			const side = node.getAttribute('data-side');
+			const fill = node
+				.querySelector<SVGPathElement>('.bu-popover-arrow path:first-child')!
+				.getBBox();
+			const base = new DOMPoint(fill.x + fill.width / 2, fill.y + fill.height).matrixTransform(
+				transform
+			);
+			const overlap =
+				side === 'bottom'
+					? base.y - panel.top
+					: side === 'top'
+						? panel.bottom - base.y
+						: side === 'right'
+							? base.x - panel.left
+							: panel.right - base.x;
 			const border =
 				side === 'bottom'
 					? panel.top + 0.5
@@ -78,12 +92,14 @@ test('anchored popovers point at their triggers on all four sides', async ({ pag
 				pointer: pointer.toJSON(),
 				delta: Math.abs(pointerCenter - triggerCenter),
 				seam,
+				overlap,
 				hidden: node.hasAttribute('data-arrow-hidden')
 			};
 		}, triggerSelector);
 		expect(geometry.hidden).toBe(false);
 		expect(geometry.delta).toBeLessThanOrEqual(12);
 		expect(geometry.seam).toBeLessThanOrEqual(1);
+		expect(geometry.overlap, 'The arrow fill stays within the panel rim').toBeLessThanOrEqual(1.05);
 		if (side === 'bottom')
 			expect(geometry.pointer.bottom).toBeLessThanOrEqual(geometry.panel.top + 4);
 		if (side === 'top')
@@ -484,7 +500,7 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 	}
 });
 
-test('the PixelDoll mark shares the Customize back icon position', async ({ page }) => {
+test('the PixelDoll mark shares the Customize back icon inset and center', async ({ page }) => {
 	for (const [width, height] of [
 		[1440, 900],
 		[320, 568],
@@ -492,13 +508,19 @@ test('the PixelDoll mark shares the Customize back icon position', async ({ page
 	]) {
 		await page.setViewportSize({ width, height });
 		await landing(page);
-		const mark = page.locator('.app-mark svg');
+		const mark = page.locator('.identity img');
 		for (const theme of ['dark', 'light']) {
-			await page.evaluate(
-				(theme) => document.documentElement.setAttribute('data-theme', theme),
-				theme
+			await page.evaluate((value) => localStorage.setItem('pixeldoll.theme', value), theme);
+			await landing(page);
+			await expect(mark).toHaveAttribute('alt', 'PixelDoll');
+			await expect(mark).toHaveAttribute(
+				'src',
+				theme === 'dark' ? /brand\/inline\.svg/ : /brand\/inline-light\.svg/
 			);
-			await expect(page.locator('.brand-name')).toHaveText('PixelDoll');
+			await expect(mark).toHaveJSProperty('naturalWidth', 620);
+			const box = (await mark.boundingBox())!;
+			expect(box.width).toBeGreaterThanOrEqual(110);
+			expect(box.width / box.height).toBeCloseTo(620 / 176, 1);
 			// The version stays out of the bar and lives in the button's native tooltip with the About destination.
 			const identityTitle = await page.locator('.identity').getAttribute('title');
 			expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+/);
@@ -518,7 +540,7 @@ test('the PixelDoll mark shares the Customize back icon position', async ({ page
 		await expect(back).toBeVisible();
 		const backBox = (await back.boundingBox())!;
 		expect(markBox.x).toBeCloseTo(backBox.x, 0);
-		expect(markBox.y).toBeCloseTo(backBox.y, 0);
+		expect(markBox.y + markBox.height / 2).toBeCloseTo(backBox.y + backBox.height / 2, 0);
 	}
 });
 
@@ -622,7 +644,8 @@ test('full screen stays reachable from the header or More on narrow and landscap
 			if (studio) await page.locator('.customize-action').click();
 			const toggle = page.getByRole('button', { name: 'Enter full screen', exact: true });
 			const more = page.getByRole('button', { name: 'More options', exact: true });
-			if (!(await toggle.isVisible())) await more.click();
+			const headerAction = page.locator('[data-trail="toolbar.fullscreen"]');
+			if (!(await headerAction.isVisible())) await more.click();
 			await expect(toggle).toBeInViewport();
 			const box = (await toggle.boundingBox())!;
 			expect(box.width).toBeGreaterThanOrEqual(44);
@@ -634,8 +657,10 @@ test('full screen stays reachable from the header or More on narrow and landscap
 				.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement))
 				.toBe(true);
 			const exit = page.getByRole('button', { name: 'Exit full screen', exact: true });
-			if (!(await exit.isVisible())) await more.click();
+			// Fullscreen enters before the button label updates. Choose its placement independently.
+			if (!(await headerAction.isVisible())) await more.click();
 			await exit.click();
+			await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
 			if (studio) await page.locator('.header-back').click();
 		}
 	}
@@ -783,9 +808,7 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.doc.rev++;
 	});
 	const notice = page.locator('.toast');
-	const coverageNote = page
-		.locator('.world-live-note')
-		.filter({ hasText: '1 item hidden (missing frames)' });
+	const coverageNote = page.locator('.stage-toast').filter({ hasText: /1 item hidden: missing / });
 	const desktop = page.viewportSize()!;
 	for (const mode of ['Side-scroller', 'Top-down']) {
 		await page.setViewportSize(mode === 'Side-scroller' ? { width: 568, height: 320 } : desktop);
@@ -810,7 +833,7 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.toast('Could not save your work.', { tone: 'danger' });
 	});
 	await expect(notice.getByRole('alert')).toContainText('Could not save your work.');
-	// The demo has no Idle or stored rest image, so stopping uses a still pose.
+	// The demo has no Idle or stored rest image, so stopping shows Standing.
 	await expect(world(page)).toHaveAttribute('data-presentation', 'still');
 	await notice.getByRole('button', { name: 'Dismiss notification' }).click();
 	await expect(notice.locator('[data-tone]')).toHaveAttribute('data-tone', 'warning');
@@ -829,35 +852,34 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 	await expect(notice).toHaveCount(0);
 });
 
-test('live view notices stay above the phone panel without moving it', async ({ page }, info) => {
+test('live views show a character error in the app toast, not the stage toasts', async ({
+	page
+}, info) => {
 	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(dev);
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await page.locator('.customize-action').click();
 	const panel = page.locator('.sheet-layout .equipment-rail');
-	const error = page.getByRole('alert').filter({ hasText: 'Could not open this character.' });
+	const text = 'Could not open this character.';
+	const error = page.locator('.toast').filter({ hasText: text });
+	const setError = (value: string) =>
+		page.evaluate(async (value) => {
+			const path = '/src/studio/state.svelte.ts';
+			const { doc } = await import(path);
+			doc.error = value;
+		}, value);
 	for (const mode of ['Top-down', 'Side-scroller']) {
 		await modes(page).getByRole('button', { name: mode, exact: true }).click();
 		const before = await panel.boundingBox();
 		expect(before).not.toBeNull();
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts';
-			const { doc } = await import(path);
-			doc.error = 'Could not open this character. '.repeat(8);
-		});
+		await setError(text);
 		await expect(error).toBeVisible();
-		const box = (await error.boundingBox())!;
-		expect(box.x).toBe(16);
-		expect(box.y + box.height).toBeLessThan(before!.y);
+		await expect(page.locator('.stage-toast').filter({ hasText: text })).toHaveCount(0);
 		expect(await panel.boundingBox()).toEqual(before);
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts';
-			const { doc } = await import(path);
-			doc.error = '';
-		});
+		await error.getByRole('button', { name: 'Dismiss notification' }).click();
 		await expect(error).toHaveCount(0);
-		expect(await panel.boundingBox()).toEqual(before);
+		await setError('');
 	}
 });
 
@@ -876,8 +898,11 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 	await expect(world(page)).toHaveAttribute('data-facing', 'west');
 	for (const mode of ['Preview', 'Top-down', 'Side-scroller']) {
 		await page.getByRole('button', { name: mode, exact: true }).click();
-		await page.getByRole('button', { name: 'Random look', exact: true }).click();
-		await expect(world(page)).toBeFocused();
+		// A dress step to undo, made with Equipped's Random look; the bar's history keeps the world's focus.
+		await page.locator('.overview-head').hover();
+		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
+		await world(page).focus();
 		await page.keyboard.down('a');
 		await expect(world(page)).toHaveAttribute('data-facing', 'west');
 		await page.keyboard.up('a');
@@ -887,10 +912,6 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 		await expect(world(page)).toBeFocused();
 	}
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
-	const random = page.getByRole('button', { name: 'Random look', exact: true });
-	await random.focus();
-	await page.keyboard.press('Enter');
-	await expect(random).toBeFocused();
 	// The prompt moved into the name menu, which Escape closes before the world leaves for Characters.
 	await page.locator('.name-menu').click();
 	const menu = page.locator('#project-menu');
@@ -1121,12 +1142,10 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await page.keyboard.press('Escape');
 	await expect(toggle).toHaveAccessibleName('Mount settings');
 	await expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
-	// Mount settings sits right of Inspect. While music plays, Audio sits immediately before Random look.
+	// Mount settings sits right of Inspect. While music plays, Audio sits immediately before Share.
 	await expect(page.locator('.playback-bar .playback-inspect + .test-mount-toggle')).toHaveCount(1);
 	await expect(
-		page.locator(
-			'.header-actions > .header-undo + .header-redo + .header-audio + .header-random + .header-share'
-		)
+		page.locator('.header-actions > .header-undo + .header-redo + .header-audio + .header-share')
 	).toHaveCount(1);
 	// F shows and hides the mount in Preview too.
 	await world(page).focus();
@@ -1240,14 +1259,16 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await legMode('Both legs').check();
 	await closeMount();
 	await page.getByRole('button', { name: 'Face north', exact: true }).click();
-	await expect(page.locator('.world-notes')).toContainText('Leg hiding unavailable');
+	// A stage toast like any other, without buttons.
+	const legToast = page.locator('.stage-toast', { hasText: 'Leg hiding unavailable' });
+	await expect(legToast).toBeVisible();
+	await expect(legToast.getByRole('button')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();
 	await legMode('None').check();
 	await closeMount();
 	await selectPlaybackClip(page, 'cross-punch');
-	await expect(
-		page.locator('.world-notes, .preview-note').filter({ hasText: 'Test only' })
-	).toHaveCount(0);
+	await expect(page.locator('.world-notes').filter({ hasText: 'Test only' })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Mount preview', exact: true })).toHaveCount(0);
 	await expect(
 		page.getByRole('button', { name: 'Reveal covered parts (diagnostic)', exact: true })
@@ -1360,9 +1381,12 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await riderPose.click();
 	const poseMenu = page.getByRole('menu', { name: 'Riding pose', exact: true });
 	await expect(poseMenu).toBeVisible();
-	await expect(
-		poseMenu.getByRole('menuitemradio', { name: 'Automatic', exact: true })
-	).toBeChecked();
+	// Like Play mode's pickers, the Automatic row names the clip it plays.
+	const automaticPose = poseMenu.getByRole('menuitemradio', {
+		name: 'Automatic: Sidesaddle',
+		exact: true
+	});
+	await expect(automaticPose).toBeChecked();
 	// Moves sit left of States in the shared picker, and both are available as the pose.
 	const poseMoves = poseMenu.getByRole('group', { name: 'Moves', exact: true });
 	const poseStates = poseMenu.getByRole('group', { name: 'States', exact: true });
@@ -1373,6 +1397,10 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(world(page)).toHaveAttribute('data-clip', 'riding');
 	await expect(world(page)).toHaveAttribute('data-mount-legs', 'none');
 	await expect(legMode('Far leg')).toBeDisabled();
+	// A chosen pose still shows what Automatic would play instead.
+	await riderPose.click();
+	await expect(automaticPose).not.toBeChecked();
+	await page.keyboard.press('Escape');
 	// A Move is a Riding pose too: it plays while mounted and keeps the Hide leg setting.
 	await riderPose.click();
 	await poseMenu.locator('[value="walk"]').click();
@@ -1465,7 +1493,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(legMode('Far leg')).toBeChecked();
 	// After reload the bundled demo can fall back to its Walk artwork without the injected State.
 	await expect(riderPose).toHaveAccessibleName('Riding pose: Automatic: Walk');
-	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {} });
+	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {}, stowed: false });
 	// The bundled demo keeps its own seat edit even though its source artwork is read-only.
 	const facing = mountMenu.getByRole('combobox', { name: 'Seat direction', exact: true });
 	const adjust = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
@@ -1759,9 +1787,6 @@ test('imported move names remain readable, distinct and contained in Preview and
 	await expect(
 		importing.getByRole('img', { name: 'Character import preview', exact: true })
 	).toBeVisible();
-	await importing
-		.getByRole('switch', { name: 'Set up the pose rig next (recommended)', exact: true })
-		.uncheck();
 	await importing.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(importing).toBeHidden();
 	const move = playbackPicker(page);
@@ -1931,7 +1956,7 @@ test('resizing stops held live input without teleporting, while a view change re
 	await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
 });
 
-test('a held keyboard walk continues through a click on a control and ends when a menu takes the keyboard', async ({
+test('movement keys steer through clicks on controls, from focused controls and under a menu or sheet', async ({
 	page
 }) => {
 	await landing(page);
@@ -1978,15 +2003,73 @@ test('a held keyboard walk continues through a click on a control and ends when 
 	await colors.click({ button: 'right' });
 	await stopped();
 	await page.keyboard.up('ArrowRight');
-	// A menu needs the keyboard itself: the walk ends there too.
+	// A menu takes focus, but held and new movement keys still steer the world under it; its arrows stay its own.
 	await world(page).focus();
 	await page.keyboard.down('d');
 	const again = await x();
 	await expect.poll(x).toBeGreaterThan(again + 10);
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	const menu = page.locator('#experience-options');
+	await expect(menu).toBeVisible();
 	await expect(world(page)).not.toBeFocused();
-	await stopped();
+	const underMenu = await x();
+	await expect.poll(x).toBeGreaterThan(underMenu + 10);
 	await page.keyboard.up('d');
+	await stopped();
+	await page.keyboard.down('a');
+	const left = await x();
+	await expect.poll(x).toBeLessThan(left - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	// A sheet opened during a walk keeps the world running for the keyboard too. The walk heads left, away from the
+	// world's right edge that the walks above reached.
+	await world(page).focus();
+	await page.keyboard.down('a');
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeVisible();
+	const underSheet = await x();
+	await expect.poll(x).toBeLessThan(underSheet - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
+	// Standing still, a clicked control keeps focus, and movement keys on it steer, even a tab list's arrows.
+	const wardrobe = page
+		.getByRole('tablist', { name: 'Customization panels' })
+		.getByRole('tab', { name: 'Wardrobe', exact: true });
+	await wardrobe.click();
+	await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+	await expect(wardrobe).toBeFocused();
+	await page.keyboard.down('ArrowRight');
+	const clicked = await x();
+	await expect.poll(x).toBeGreaterThan(clicked + 10);
+	await page.keyboard.up('ArrowRight');
+	await stopped();
+	await expect(wardrobe).toBeFocused();
+	await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+	// A control the keyboard focused keeps focus, and movement keys still steer.
+	const exportButton = page.getByRole('button', { name: 'Export', exact: true });
+	await exportButton.focus();
+	await page.keyboard.down('a');
+	const focused = await x();
+	await expect.poll(x).toBeLessThan(focused - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await expect(exportButton).toBeFocused();
+	// The game's keys come first: Space jumps and Shift sprints instead of acting on the focused button.
+	await page.keyboard.down('Space');
+	await expect
+		.poll(async () => Number(await world(page).getAttribute('data-jump')))
+		.toBeGreaterThan(0);
+	await page.keyboard.up('Space');
+	await page.keyboard.down('Shift');
+	await expect(world(page)).toHaveAttribute('data-sprint', 'true');
+	await page.keyboard.up('Shift');
+	await expect(world(page)).toHaveAttribute('data-sprint', '');
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
+	await expect(exportButton).toBeFocused();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({
@@ -2916,6 +2999,7 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const exportDialog = page.getByRole('dialog', { name: 'Export', exact: true });
 	await exportDialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).click();
+	await exportDialog.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = exportDialog.getByRole('button', { name: /^Download ZIP/ });
 	await expect(download).toBeEnabled({ timeout: 30_000 });
 	const downloaded = page.waitForEvent('download');
@@ -2937,9 +3021,6 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 			dialog.getByRole('img', { name: 'Character import preview', exact: true })
 		).toBeVisible();
 		await dialog.getByLabel('Character name', { exact: true }).fill(`Wheel character ${copy + 1}`);
-		await dialog
-			.getByRole('switch', { name: 'Set up the pose rig next (recommended)', exact: true })
-			.uncheck();
 		await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
 		await expect(page.locator('.name-menu .name-text')).toHaveText(`Wheel character ${copy + 1}`, {
 			timeout: 30_000
@@ -3152,6 +3233,66 @@ async function pause(page: Page) {
 	if (await pauseButton.isVisible()) await pauseButton.click();
 }
 
+test('Stow: R and the buttons share one saved flag; Take out turns it off and attacking keeps it', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await customize(page);
+	// The demo wears a sword without a stowed look: stowed, it hides and a stage toast names it, without buttons.
+	const stow = page.locator('.playback-stow');
+	await expect(stow).toHaveAccessibleName('Stow');
+	await expect(stow).toHaveAttribute('aria-pressed', 'false');
+	await world(page).focus();
+	await page.keyboard.press('r');
+	await expect(stow).toHaveAttribute('aria-pressed', 'true');
+	const note = page.locator('.stage-toast', { hasText: 'Hidden while put away: Steel longsword' });
+	await expect(note).toBeVisible();
+	await expect(note.getByRole('button')).toHaveCount(0);
+	await stow.click();
+	await expect(stow).toHaveAttribute('aria-pressed', 'false');
+	await stow.click();
+	await expect(stow).toHaveAttribute('aria-pressed', 'true');
+	// Play shares the flag; attacking never changes it: the attack plays with the weapon still put away.
+	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	const liveStow = page
+		.getByRole('group', { name: 'Game actions', exact: true })
+		.getByRole('button', { name: 'Stow', exact: true });
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	await world(page).focus();
+	await page.keyboard.press('e');
+	await expect(world(page)).toHaveAttribute('data-attack', /^cross-punch /);
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('r');
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
+	await liveStow.click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	// Stow is saved like the mount: it stays on through a reload, Preview and another character.
+	await page.reload();
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
+	// Character selection's cast shows it, and R there toggles the same flag, as F does the mount.
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	const hero = page.locator('.cast-character.chosen');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await selection(page).focus();
+	await page.keyboard.press('r');
+	await expect(hero).not.toHaveAttribute('data-stowed');
+	await page.keyboard.press('r');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	// The next character is stowed too, on selection and in the Side-scroller.
+	const copy = await hero.getAttribute('data-character-id');
+	await page.keyboard.press('d');
+	await expect(hero).not.toHaveAttribute('data-character-id', copy!);
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'Side-scroller', exact: true }).click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('phone More preserves Redo and closes after restoring a taken-off item state', async ({
 	page
 }) => {
@@ -3207,11 +3348,9 @@ test('selection search shows an honest zero-result state and preserves native ed
 }) => {
 	await landing(page);
 	const search = await revealCharacterSearch(page);
-	await expect(page.locator('.brand')).toContainText('PixelDoll');
+	await expect(page.locator('.identity img')).toHaveAttribute('alt', 'PixelDoll');
 	const identityTitle = await page.locator('.identity').getAttribute('title');
-	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+ · Pre-release/);
-	expect(identityTitle).toContain('\n');
-	expect(identityTitle).toContain('About');
+	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+\nAbout$/);
 	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
 	await search.fill('There is no such saved character');
 	await expect(page.locator('.character-row')).toHaveCount(0);
@@ -3747,13 +3886,76 @@ for (const screen of [
 						expect(treatment, 'the joystick has one edge without a halo, keyline or shadow').toBe(
 							'none'
 						);
+					// The side rail steers only along x; a finger below it re-baselines its lift lane, so the rail
+					// follows it down with the thumb on it (joystick.ts JoystickLift).
 					if (side) {
-						near(m.thumb.y, start.y);
-						near(m.base.y, start.y);
+						near(m.thumb.y, finger.y);
+						near(m.base.y, finger.y);
 					} else near(m.thumb.y, finger.y);
 					if (side) {
 						await expect.poll(async () => (await position())[0]).toBeLessThan(-2);
 						expect((await position())[1]).toBe(0);
+						// Sliding up out of the rail lifts the thumb into its lane: the character jumps, the Jump
+						// button lights, and the rail keeps steering west (joystick.ts JoystickLift).
+						const lane = Math.ceil(travel * 0.6);
+						// Every takeoff while the thumb is up: a height that rises again after falling.
+						await world(page).evaluate((host) => {
+							const heights: number[] = [];
+							(window as unknown as { takeoffs: () => number }).takeoffs = () =>
+								heights.filter(
+									(h, i) => i > 1 && h > heights[i - 1]! && heights[i - 1]! < heights[i - 2]!
+								).length;
+							new MutationObserver(() => heights.push(Number(host.dataset.jump || 0))).observe(
+								host,
+								{
+									attributeFilter: ['data-jump']
+								}
+							);
+						});
+						const takeoffs = () =>
+							page.evaluate(() => (window as unknown as { takeoffs: () => number }).takeoffs());
+						for (let rise = 4; rise <= lane + 12; rise += 4)
+							await press('move', finger.x, finger.y - rise);
+						await expect(page.locator('.world-stick')).toContainClass('lifted');
+						const roof = await page.evaluate(() => {
+							const stick = document.querySelector('.world-stick')!.getBoundingClientRect(),
+								thumb = document
+									.querySelector('.world-stick .joystick-thumb')!
+									.getBoundingClientRect(),
+								roof = document
+									.querySelector('.world-stick .joystick-roof')!
+									.getBoundingClientRect();
+							return {
+								stick: stick.top,
+								climb: stick.top + stick.height / 2 - (thumb.top + thumb.height / 2),
+								thumb: thumb.top,
+								top: roof.top,
+								bottom: roof.bottom
+							};
+						});
+						// The lane stands on the rail's top edge, and a finger past it holds the thumb a full lane up.
+						near(roof.bottom, roof.stick);
+						near(roof.climb, Math.round(travel * 0.6));
+						expect(roof.thumb, 'the lifted thumb sits inside the lane').toBeGreaterThanOrEqual(
+							roof.top
+						);
+						await expect(page.getByRole('button', { name: 'Jump', exact: true })).toHaveAttribute(
+							'data-active',
+							''
+						);
+						await expect
+							.poll(async () => Number(await world(page).getAttribute('data-jump')))
+							.toBeGreaterThan(0.1);
+						const steering = (await position())[0];
+						await expect.poll(async () => (await position())[0]).toBeLessThan(steering - 2);
+						// Held up in the lane, it jumps again on every landing like a held Jump button.
+						await expect.poll(takeoffs).toBeGreaterThanOrEqual(1);
+						await press('move', finger.x, finger.y);
+						await expect(page.locator('.world-stick')).not.toContainClass('lifted');
+						await expect(world(page)).toHaveAttribute('data-jump', '0.000');
+						await expect(
+							page.getByRole('button', { name: 'Jump', exact: true })
+						).not.toHaveAttribute('data-active');
 					} else
 						await expect
 							.poll(async () => {
@@ -3779,7 +3981,7 @@ for (const screen of [
 		});
 	});
 
-test('category Random is one named undo step and Random look stays reachable on a 320 px phone', async ({
+test('category menu Random is one named undo step and Equipped keeps Random look reachable on a 320 px phone', async ({
 	page
 }) => {
 	// Not about onboarding: the first-visit tips are already done.
@@ -3796,16 +3998,33 @@ test('category Random is one named undo step and Random look stays reachable on 
 	const undo = page.locator('.header-undo'),
 		redo = page.locator('.header-redo');
 	await expect(undo).toBeDisabled();
-	await page.getByRole('button', { name: 'Random head item', exact: true }).click();
+	const slotMenu = page.locator('#slot-menu');
+	await page.locator('[data-slot-button="head"]').hover();
+	await page.getByRole('button', { name: 'More actions for Head', exact: true }).click();
+	await slotMenu.getByRole('menuitem', { name: 'Random head item', exact: true }).click();
+	await expect(slotMenu).toBeVisible();
 	await expect(undo).toHaveAccessibleName('Undo Random head item');
+	await page.keyboard.press('Escape');
 	await undo.click();
 	await expect(undo).toBeDisabled();
 	await expect(redo).toHaveAccessibleName('Redo Random head item');
-	// The demo wears its only body item: Random keeps it and re-rolls its colors, as one named undo step.
-	const bodyRandom = page.getByRole('button', { name: 'Random body item', exact: true });
+	// The demo wears its only body item, so only the color roll is available.
+	await page.locator('[data-slot-button="torso_inner"]').hover();
+	await page.getByRole('button', { name: 'More actions for Body', exact: true }).click();
+	await expect(
+		slotMenu.getByRole('menuitem', { name: 'Random body item', exact: true })
+	).toBeDisabled();
+	const bodyRandom = slotMenu.getByRole('menuitem', {
+		name: 'Random body item and color',
+		exact: true
+	});
 	await expect(bodyRandom).toBeEnabled();
 	await bodyRandom.click();
-	await expect(undo).toHaveAccessibleName('Undo Random body item');
+	await expect(undo).toHaveAccessibleName('Undo Random body item and color');
+	await expect(bodyRandom).toBeFocused();
+	await bodyRandom.press('Enter');
+	await expect(bodyRandom).toBeFocused();
+	await page.keyboard.press('Escape');
 	await expect(
 		page
 			.locator('.equipment-scroll')
@@ -3824,22 +4043,56 @@ test('category Random is one named undo step and Random look stays reachable on 
 	await expect(saveLook).toBeFocused();
 	await equipmentMode(page, 'Wardrobe');
 
+	const equippedCount = page.locator('.overview-head .bu-section-count > [aria-hidden="true"]');
+	await expect(equippedCount).toBeVisible();
+	await expect(equippedCount).toHaveText('5');
 	// Phones move lower-frequency actions into More, so the character name stays whole.
 	for (const width of [390, 320]) {
 		await page.setViewportSize({ width, height: 568 });
+		await page.mouse.move(0, 0);
+		// The Try on tabs give up the visible count before their labels, so phone panels keep the spoken count only.
+		await expect(equippedCount).toBeHidden();
+		await expect(equippedCount).toHaveText('5');
+		await expect(page.locator('.overview-head .bu-section-count .sr')).toHaveText('5 items worn');
+		await expect(
+			page.getByRole('button', { name: 'More actions for Head', exact: true })
+		).toHaveCSS('pointer-events', 'auto');
+		await expect(page.getByRole('button', { name: 'New head item', exact: true })).toHaveCSS(
+			'pointer-events',
+			'auto'
+		);
 		await expect
 			.poll(() =>
 				page.locator('.name-line .name-text').evaluate((h) => h.scrollWidth <= h.clientWidth)
 			)
 			.toBe(true);
 	}
-	await expect(page.locator('.header-random')).toBeHidden();
-	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page
+		.locator('#wardrobe-list')
+		.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
+	const equippedMore = page.getByRole('button', { name: 'More actions for Equipped', exact: true });
+	await page.mouse.move(0, 0);
+	await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
+	const moreOptions = page.getByRole('button', { name: 'More options', exact: true });
 	const menu = page.locator('#experience-options');
-	await menu.getByRole('button', { name: 'Random look', exact: true }).click();
-	await expect(menu).toBeHidden();
-	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(menu.getByRole('button', { name: 'Undo Random look', exact: true })).toBeEnabled();
+	await equippedMore.click();
+	await page.getByRole('menuitem', { name: 'Take off all', exact: true }).click();
+	await expect(equippedCount).toHaveCount(0);
+	await moreOptions.click();
+	await menu.getByRole('button', { name: /^Undo Take off/ }).click();
+	await expect(equippedCount).toHaveText('5');
+	await expect(page.locator('.overview-head .bu-section-count .sr')).toHaveText('5 items worn');
+	await equippedMore.click();
+	await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
+	const randomColors = page.getByRole('menuitem', { name: 'Random look and colors', exact: true });
+	await expect(randomColors).toBeVisible();
+	await randomColors.click();
+	await expect(randomColors).toBeFocused();
+	await page.keyboard.press('Escape');
+	await moreOptions.click();
+	await expect(
+		menu.getByRole('button', { name: 'Undo Random look and colors', exact: true })
+	).toBeEnabled();
 	await page.keyboard.press('Escape');
 });
 
@@ -3961,27 +4214,35 @@ test('leaving a live view clears its sky so Preview never shows a stale one', as
 	await expect.poll(painted).toBe(false);
 });
 
-test('translated State and Move tabs do not overlap on a 320px phone', async ({ page }) => {
-	await page.setViewportSize({ width: 320, height: 568 });
-	await page.addInitScript(() => localStorage.setItem('pixeldoll.locale', 'tr'));
-	await page.goto('/');
-	await page.locator('.customize-action').click();
-	const labels = page.locator('.equipment-modes [role="tab"] .bu-tab-label');
-	await expect(labels).toHaveCount(5);
-	const boxes = await labels.evaluateAll((elements) =>
-		elements.map((element) => {
-			const range = document.createRange();
-			range.selectNodeContents(element);
-			return range.getBoundingClientRect().toJSON();
-		})
-	);
-	for (const [index, box] of boxes.entries()) {
-		expect(box.left).toBeGreaterThanOrEqual(16);
-		expect(box.right).toBeLessThanOrEqual(304);
-		for (const next of boxes.slice(index + 1))
-			expect(box.right <= next.left || box.bottom <= next.top).toBe(true);
-	}
-});
+for (const locale of ['pt-BR', 'tr'])
+	test(`translated customization tabs fit one row on a 320px phone (${locale})`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await page.addInitScript(
+			(language) => localStorage.setItem('pixeldoll.locale', language),
+			locale
+		);
+		await page.goto('/');
+		await page.locator('.customize-action').click();
+		const labels = page.locator('.equipment-modes [role="tab"] .bu-tab-label');
+		await expect(labels).toHaveCount(5);
+		const boxes = await labels.evaluateAll((elements) =>
+			elements.map((element) => {
+				const range = document.createRange();
+				range.selectNodeContents(element);
+				return range.getBoundingClientRect().toJSON();
+			})
+		);
+		for (const [index, box] of boxes.entries()) {
+			expect(box.left).toBeGreaterThanOrEqual(16);
+			expect(box.right).toBeLessThanOrEqual(304);
+			for (const next of boxes.slice(index + 1)) {
+				expect(box.right).toBeLessThanOrEqual(next.left);
+				expect(box.top).toBe(next.top);
+			}
+		}
+	});
 
 test('a 320px bar keeps Export and the panel toggle reachable for a long name', async ({
 	page
@@ -4048,8 +4309,14 @@ test('a 320px bar keeps Export and the panel toggle reachable for a long name', 
 test('Moves stays in place, disabled with its reason, in the live views', async ({ page }) => {
 	await customize(page);
 	const tabs = page.getByRole('tablist', { name: 'Customization panels' });
+	const equipped = page.locator('.equipped-section');
+	const equippedTab = equipped.getByRole('tab', { name: 'Equipped', exact: true });
+	const equippedMore = equipped.getByRole('button', { name: 'More actions for Equipped' });
+	const slotGrid = equipped.getByRole('list', { name: 'Equipped', exact: true });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
 	const states = tabs.getByRole('tab', { name: 'States', exact: true });
+	const tryOn = page.getByRole('tab', { name: 'Try on', exact: true });
+	await expect(tryOn).toBeVisible();
 	const before = (await moves.boundingBox())!;
 	const views = page.getByRole('group', { name: 'Character view', exact: true });
 	for (const view of ['Top-down', 'Side-scroller']) {
@@ -4063,11 +4330,22 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await moves.click({ force: true });
 		await expect(moves).toHaveAttribute('aria-selected', 'false');
 		await expect(page.locator('.toast')).toContainText('Moves are picked in Preview');
-		// Arrow keys (which select) skip it.
+		// Arrow keys (which select) skip it. The tab list keeps its arrows when the keyboard focused it; after a click in a
+		// live view they steer the character.
 		const outfits = tabs.getByRole('tab', { name: 'Outfits', exact: true });
-		await outfits.click();
+		await outfits.focus();
 		await page.keyboard.press('ArrowRight');
 		await expect(tabs.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
+		// Wardrobe keeps the same Equipped and Try on header in every view.
+		await expect(tryOn).toBeVisible();
+		// Revealing the Equipped actions leaves the tabs and first row in place.
+		await page.mouse.move(0, 0);
+		await expect(equippedMore).toHaveCSS('pointer-events', 'none');
+		const resting = [await equippedTab.boundingBox(), await slotGrid.boundingBox()];
+		await equippedTab.hover();
+		await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
+		expect([await equippedTab.boundingBox(), await slotGrid.boundingBox()]).toEqual(resting);
+
 		// Tab still reaches it, so keyboard and screen reader users get its reason, and arrows step on from it without
 		// selecting it.
 		await outfits.click();
@@ -4085,6 +4363,8 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	await expect(page.locator('.world-notes')).not.toContainText('missing —');
 	await views.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(moves).not.toHaveAttribute('aria-disabled', 'true');
+	await tabs.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await expect(tryOn).toBeVisible();
 });
 
 test('customization panel docks on either side, gives the stage its width back and resets on reload', async ({
@@ -4291,15 +4571,11 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				items.slice(1).map((item, i) => Math.round((item.left - items[i].right) * 100) / 100);
 			const header = document.querySelector<HTMLElement>('.experience-header')!;
 			const frame = header.getBoundingClientRect();
-			// The Characters identity is one button around the mark and the label, so its gap lives inside it.
-			const identity = document.querySelector<HTMLElement>('.identity');
-			const startItems = identity
-				? [...identity.children]
-				: [...document.querySelectorAll<HTMLElement>('.header-start > *')];
+			const startItems = [...document.querySelectorAll<HTMLElement>('.header-start > *')];
 			const firstItem = startItems.find(
 				(el) => el.getBoundingClientRect().width > 0 && !el.classList.contains('sr')
 			);
-			const firstIcon = firstItem?.querySelector<SVGElement>('svg');
+			const firstIcon = firstItem?.querySelector('svg, img');
 			const firstGlyph =
 				firstIcon && firstIcon.getBoundingClientRect().width > 0
 					? firstIcon.getBoundingClientRect()
@@ -4308,18 +4584,16 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				.filter((button) => button.getBoundingClientRect().width > 0)
 				.at(-1)!;
 			const lastGlyph = (lastButton.querySelector('svg') ?? lastButton).getBoundingClientRect();
-			const text = document.querySelector<HTMLElement>('.brand-name, .name-line .name-text');
-			const place = (node: HTMLElement | null) => {
-				if (!node) return null;
-				const box = node.getBoundingClientRect();
-				return box.width > 0 ? { left: box.left, top: box.top } : null;
-			};
+			const logo = header.querySelector('.identity img')?.getBoundingClientRect();
+			const name = header.querySelector('.name-line .name-text')?.getBoundingClientRect();
+			// The i stem starts at x=165 in the 620-unit inline artwork.
+			const textLeft = logo ? logo.left + (logo.width * 165) / 620 : name?.left;
 			return {
 				innerWidth,
 				header: { left: frame.left, right: frame.right },
 				firstGlyph: firstGlyph ? firstGlyph.left : null,
 				lastGlyph: lastGlyph.right,
-				text: place(text),
+				textLeft,
 				startGaps: gaps(boxes(startItems)),
 				actionGaps: gaps(boxes([...document.querySelectorAll<HTMLElement>('.header-actions > *')])),
 				globalGap: getComputedStyle(header.querySelector('.global-actions')!).gap
@@ -4333,60 +4607,30 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		expect(metrics.startGaps.every((value) => value === gapStart)).toBe(true);
 		expect(metrics.actionGaps.every((value) => value === gapActions)).toBe(true);
 		expect(metrics.globalGap).toBe(`${gapActions}px`);
-		return { text: metrics.text };
+		return metrics.textLeft;
 	};
-	const sameTextInset = (
-		brand: { text: { left: number; top: number } | null },
-		name: { text: { left: number; top: number } | null }
-	) => {
-		expect(brand.text).not.toBeNull();
-		expect(name.text!.left).toBeCloseTo(brand.text!.left, 1);
+	const sameTextInset = (brand: number | undefined, name: number | undefined) => {
+		expect(brand).toBeDefined();
+		expect(name).toBeCloseTo(brand!, 1);
 	};
-	const textStyle = (selector: string) =>
-		page.evaluate((selector) => {
-			const element = document.querySelector(selector);
-			if (!element) return null;
-			const style = getComputedStyle(element);
-			return [
-				style.fontFamily,
-				style.fontSize,
-				style.fontWeight,
-				style.lineHeight,
-				style.color
-			].join('|');
-		}, selector);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled();
-	// The Characters name starts where the name menu's does and is vertically centered on its own one line.
+	// The complete wordmark replaces the old separate glyph and live text.
 	const charactersText = await check(4, 4);
-	const brandStyle = await textStyle('.brand-name');
-	const identityCenter = await page.locator('.identity').evaluate((el) => {
-		const text = el.querySelector('.brand-name')!.getBoundingClientRect();
-		const button = el.getBoundingClientRect();
-		return Math.abs(text.top + text.height / 2 - (button.top + button.height / 2));
-	});
-	expect(identityCenter).toBeLessThanOrEqual(1);
-	// The identity is a standard quiet button: hover and press paint its surface, never its icon or text, and neither
-	// state moves anything. It opens About.
 	const identity = page.locator('.identity');
 	const identityBoxes = () =>
 		identity.evaluate((el) => {
-			const box = (node: Element) => {
-				const r = node.getBoundingClientRect();
-				return [r.x, r.y, r.width, r.height];
-			};
-			return {
-				button: box(el),
-				mark: box(el.querySelector('.app-mark')!),
-				text: box(el.querySelector('.brand-name')!)
-			};
+			const button = el.getBoundingClientRect();
+			const logo = el.querySelector('img')!.getBoundingClientRect();
+			return { button: button.toJSON(), logo: logo.toJSON() };
 		});
 	const identityColors = () =>
-		identity.evaluate((el) => [
-			getComputedStyle(el.querySelector('.app-mark')!).color,
-			getComputedStyle(el.querySelector('.brand-name')!).color
-		]);
+		identity.evaluate((el) => {
+			const img = el.querySelector('img')!;
+			const style = getComputedStyle(img);
+			return [img.currentSrc, style.filter, style.opacity];
+		});
 	const identityBackground = () => identity.evaluate((el) => getComputedStyle(el).backgroundColor);
 	const identityPress = () => identity.evaluate((el) => getComputedStyle(el).backgroundImage);
 	const hoverFill = await page.evaluate(() => {
@@ -4398,6 +4642,10 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		return fill;
 	});
 	const restingBoxes = await identityBoxes();
+	expect(restingBoxes.logo.y + restingBoxes.logo.height / 2).toBeCloseTo(
+		restingBoxes.button.y + restingBoxes.button.height / 2,
+		1
+	);
 	const restingColors = await identityColors();
 	expect(await identityBackground()).toBe('rgba(0, 0, 0, 0)');
 	await identity.hover();
@@ -4420,12 +4668,13 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await page.mouse.up();
 	expect(await identityPress()).toBe('none');
 	await identity.click();
-	await expect(page.locator('.about-details')).toContainText('PixelDoll');
+	await expect(
+		page.locator('.about-details').getByRole('img', { name: 'PixelDoll' })
+	).toHaveJSProperty('naturalWidth', 620);
 	await page.keyboard.press('Escape');
 	await expect(page.locator('.about-details')).toBeHidden();
 	await customize(page);
-	const nameStyle = await textStyle('.name-line .name-text');
-	expect(brandStyle).toEqual(nameStyle);
+	await expect(page.locator('.name-line .name-text')).toBeVisible();
 	// The name menu is a quiet button too: the same surface states, with its chevron and text unchanged.
 	const nameMenu = page.locator('.name-menu');
 	const nameMenuBoxes = () =>
@@ -4475,7 +4724,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await check(4, 4);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await landing(page);
-	// Phones touch their 44 px targets; the Characters label group keeps its own rhythm.
+	// The phone layout tightens the action row and scales the whole logo together.
 	const phoneText = await check(4, 0);
 	// The demo's (demo) tag takes its own line on a phone; an editable copy keeps both names one line.
 	await page.getByRole('button', { name: 'More actions for Adventurer (demo)' }).click();
@@ -4485,7 +4734,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await expect(page.locator('.name-menu .name-text')).toContainText('Adventurer copy');
 	sameTextInset(phoneText, await check(0, 0));
 	await page.setViewportSize({ width: 360, height: 800 });
-	// From 360 px down both labels drop their inset, so the icon and the text touch on both screens.
+	// On narrow phones the name menu loses its padding and the logo scales down to match.
 	const narrowName = await check(0, 0);
 	await page.locator('.header-back').click();
 	await expect(page.locator('.customize-action')).toBeEnabled();
@@ -4516,6 +4765,52 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 
 test.describe('customization panel on compact touch screens', () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+	test('Stow sits in the touch action cluster and toggles by tap', async ({ page }) => {
+		await customize(page);
+		await page
+			.getByRole('group', { name: 'Character view', exact: true })
+			.getByRole('button', { name: 'Top-down' })
+			.tap();
+		const stow = page.locator('.game-touch').getByRole('button', { name: 'Stow', exact: true });
+		await expect(stow).toBeVisible();
+		await expect(stow).toHaveAttribute('aria-pressed', 'false');
+		// The last slot on the arc around the Attack stick: Mount's size and distance, past Mount toward the lower left,
+		// its bottom on the stick's bottom, as Jump's right edge is on the stick's right.
+		const cluster = page.locator('.game-touch');
+		const [attackBox, jumpBox, mountBox, stowBox] = await Promise.all(
+			['Attack', 'Jump', 'Mount', 'Stow'].map(
+				async (name) => (await cluster.getByRole('button', { name, exact: true }).boundingBox())!
+			)
+		);
+		const center = (b: typeof attackBox) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+		const [attack, mount, stowAt] = [attackBox, mountBox, stowBox].map(center);
+		const distance = (b: { x: number; y: number }) => Math.hypot(b.x - attack.x, b.y - attack.y);
+		expect(stowBox.width).toBeCloseTo(mountBox.width, 0);
+		expect(distance(stowAt)).toBeCloseTo(distance(mount), 0);
+		expect(stowAt.x).toBeLessThan(mount.x);
+		expect(stowAt.y).toBeGreaterThan(mount.y);
+		expect(Math.abs(stowBox.y + stowBox.height - (attackBox.y + attackBox.height))).toBeLessThan(
+			0.5
+		);
+		expect(Math.abs(jumpBox.x + jumpBox.width - (attackBox.x + attackBox.width))).toBeLessThan(0.5);
+		await stow.tap();
+		await expect(stow).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.locator('.stage-toast').filter({ hasText: 'Steel longsword' })).toBeVisible();
+		// The smallest stage keeps Stow in the cluster, inside the screen, and More offers none in a live view.
+		await page.setViewportSize({ width: 320, height: 240 });
+		if ((await page.locator('.experience').getAttribute('class'))?.includes('panel-only'))
+			await page.locator('#customization-toggle').tap();
+		await expect(stow).toBeVisible();
+		const small = (await stow.boundingBox())!;
+		expect(small.x).toBeGreaterThanOrEqual(0);
+		expect(small.y + small.height).toBeLessThanOrEqual(240);
+		await page.getByRole('button', { name: 'More options', exact: true }).tap();
+		await expect(page.locator('[data-trail="more.stow"]')).toBeHidden();
+		await page.keyboard.press('Escape');
+		await stow.tap();
+		await expect(stow).toHaveAttribute('aria-pressed', 'false');
+	});
 
 	test('the panel tabs still activate by tap and by click', async ({ page }) => {
 		await customize(page);
@@ -4725,8 +5020,10 @@ test.describe('customization panel on compact touch screens', () => {
 			});
 			await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
 			await expect(rail).toBeVisible();
-			// A downward pull from the tab row closes it and gives its height back to the stage.
-			await drag({ x, y }, { x, y: y + 90 });
+			// A downward pull past a third of the sheet closes it and gives its height back to the stage. Pulls in these
+			// tests go past a third, as a slow release would, so they never rely on the harness delivering a fling.
+			const past = (await rail.boundingBox())!.height / 3 + 24;
+			await drag({ x, y }, { x, y: y + past });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			expect((await stage.boundingBox())!.height).toBeGreaterThan(before.height);
@@ -4740,7 +5037,7 @@ test.describe('customization panel on compact touch screens', () => {
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
-				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + 90 }
+				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + past }
 			);
 			await expect(rail).toBeHidden();
 			// A finger on the live stage belongs to the joystick: dragging it never closes the panel.
@@ -4789,12 +5086,25 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 	await expect(rail).toBeVisible();
 	await pull(row.x + 30, 0, 90);
 	await expect(rail).toBeVisible();
-	// A pull right closes it, and its own click never selects the tab under the release.
+	// The panel follows a held pull, and a slow release short of half its width springs back without a tab click.
 	const colors = rail.getByRole('tab', { name: 'Colors' });
 	const colorsBox = (await colors.boundingBox())!;
+	const railX = (await rail.boundingBox())!.x;
 	await page.mouse.move(colorsBox.x + 8, y);
 	await page.mouse.down();
-	await page.mouse.move(colorsBox.x + 78, y, { steps: 4 });
+	// It tracks the pointer from the 8px slop on, without a jump.
+	await page.mouse.move(colorsBox.x + 96, y, { steps: 8 });
+	await expect.poll(async () => (await rail.boundingBox())!.x).toBeCloseTo(railX + 80, 0);
+	await page.waitForTimeout(200);
+	await page.mouse.up();
+	await expect.poll(async () => (await rail.boundingBox())!.x).toBeCloseTo(railX, 0);
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(colors).toHaveAttribute('aria-selected', 'false');
+	// A pull right past a third of the panel closes it, and its own click never selects the tab under the release.
+	const past = (await rail.boundingBox())!.width / 3 + 24;
+	await page.mouse.move(colorsBox.x + 8, y);
+	await page.mouse.down();
+	await page.mouse.move(colorsBox.x + 8 + past, y, { steps: 4 });
 	await page.mouse.up();
 	await expect(rail).toBeHidden();
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -4819,7 +5129,7 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 	const statesBox = (await states.boundingBox())!;
 	await page.mouse.move(statesBox.x + statesBox.width - 10, y);
 	await page.mouse.down();
-	await page.mouse.move(statesBox.x + statesBox.width - 70, y, { steps: 4 });
+	await page.mouse.move(statesBox.x + statesBox.width - 10 - past, y, { steps: 4 });
 	await page.mouse.up();
 	await expect(rail).toBeHidden();
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -4865,7 +5175,9 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			// Right dock: a leftward pull leaves it open, a rightward pull closes it.
 			await drag({ x: row.x + 30, y }, { x: row.x - 60, y });
 			await expect(rail).toBeVisible();
-			await drag({ x: row.x + 30, y }, { x: row.x + 130, y });
+			// Closing pulls go past a third of the panel, so they never rely on the harness delivering a fling.
+			const past = (await rail.boundingBox())!.width / 3 + 24;
+			await drag({ x: row.x + 30, y }, { x: row.x + 30 + past, y });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			// Left dock: the mirror image.
@@ -4882,7 +5194,7 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			y = row.y + row.height / 2;
 			await drag({ x: row.x + row.width - 30, y }, { x: row.x + row.width + 60, y });
 			await expect(rail).toBeVisible();
-			await drag({ x: row.x + row.width - 10, y }, { x: row.x + row.width - 70, y });
+			await drag({ x: row.x + row.width - 10, y }, { x: row.x + row.width - 10 - past, y });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			// Portrait keeps the sheet, whatever the dock setting, and still pulls down.
@@ -4892,7 +5204,10 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
-				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + 90 }
+				{
+					x: grip.x + grip.width / 2,
+					y: grip.y + grip.height / 2 + (await rail.boundingBox())!.height / 3 + 24
+				}
 			);
 			await expect(rail).toBeHidden();
 		} finally {
@@ -5243,7 +5558,7 @@ test.describe('Preview facing lineup', () => {
 		await expect(page.locator('.world-actors')).toHaveJSProperty('width', 1280);
 		const toolbar = page.getByRole('toolbar', { name: 'Preview controls' });
 		const baseline = (await toolbar.boundingBox())!;
-		const notice = page.locator('.preview-note');
+		const notice = page.locator('.stage-toast', { hasText: 'Missing mirror source' });
 		for (const mirrorOf of ['missing-facing-' + 'layout-fixture-'.repeat(16), undefined]) {
 			await page.evaluate(async (mirrorOf) => {
 				const path = '/src/studio/state.svelte.ts';
@@ -5253,9 +5568,14 @@ test.describe('Preview facing lineup', () => {
 			}, mirrorOf);
 			if (mirrorOf) {
 				await expect(notice).toContainText('Missing mirror source');
-				const box = (await notice.boundingBox())!;
-				expect(box.y + box.height).toBeLessThan(baseline.y);
-			} else await expect(notice).toHaveCount(0);
+				// Once it has slid into place.
+				await expect
+					.poll(async () => {
+						const box = (await notice.boundingBox())!;
+						return box.y + box.height;
+					})
+					.toBeLessThan(baseline.y);
+			} else await expect(notice).toHaveCount(0, { timeout: 10_000 }); // it fades on its own time
 			expect(await toolbar.boundingBox()).toEqual(baseline);
 		}
 	});
@@ -5579,7 +5899,7 @@ test.describe('Preview facing lineup', () => {
 			s.doc.rev++;
 		});
 		await expect(world(page)).toHaveAttribute('data-facing', 'south');
-		const note = page.locator('.preview-note');
+		const note = page.locator('.world-notes');
 		await expect(note).toContainText('missing Walk / North frames');
 		await expect(note).toContainText('missing Walk / East frames');
 		await expect
@@ -5597,9 +5917,7 @@ test.describe('Preview facing lineup', () => {
 			s.store.project!.manifest.items[1].pending = ['walk/north/0', 'walk/east/0'];
 			s.doc.rev++;
 		});
-		await expect(page.locator('.world-loading-items')).toContainText('Lineup hat loading');
-		await expect(page.locator('.world-loading-items')).toContainText('North, East');
-		await expect(note.filter({ hasText: 'missing Walk' })).toHaveCount(0);
+		await expect(note).toContainText('Lineup hat loading: North, East');
 	});
 
 	type Rig = [DirectionName, DirectionName?][];
@@ -5831,17 +6149,26 @@ test.describe('live views actions', () => {
 		await modes(page).getByRole('button', { name: 'Top-down', exact: true }).click();
 		const host = world(page);
 		await expect(host).toBeFocused();
-		await expect(page.locator('.world-hint')).toHaveText('WASD or hold click to move');
+		await expect(
+			page.locator('.stage-toast').getByText('WASD or hold click to move', { exact: true })
+		).toBeVisible();
 		const bar = page.getByRole('group', { name: 'Game actions', exact: true });
 		const jump = bar.getByRole('button', { name: 'Jump', exact: true });
 		const mount = bar.getByRole('button', { name: 'Mount', exact: true });
 		const sprint = bar.getByRole('button', { name: 'Sprint', exact: true });
-		// Attack first, then Jump, Sprint and Mount, docked at the stage's lower right beside the side panel.
+		// Attack first, then Jump, Sprint and Mount, docked at the stage's lower right beside the side panel; the demo holds a
+		// sword, so Stow follows.
 		expect(
 			await bar
 				.getByRole('button')
 				.evaluateAll((buttons) => buttons.map((b) => b.getAttribute('title')))
-		).toEqual(['Attack (E or right-click)', 'Jump (Space)', 'Sprint (Shift)', 'Mount (F)']);
+		).toEqual([
+			'Attack (E or right-click)',
+			'Jump (Space)',
+			'Sprint (Shift)',
+			'Mount (F)',
+			'Stow (R)'
+		]);
 		const docked = await page.evaluate(() => {
 			const bar = document.querySelector('.game-bar')!.getBoundingClientRect();
 			const panel = document.querySelector('.equipment-rail')!.getBoundingClientRect();
@@ -5855,9 +6182,32 @@ test.describe('live views actions', () => {
 		await jumped(page, () => page.keyboard.press('Space'));
 		await jumped(page, () => jump.click());
 		await expect(host).toBeFocused();
-		// Held Space jumps again on every landing until it is let go.
+		// Held Space jumps again on every landing until it is let go, and shows the Jump button pressed meanwhile.
 		await record(page);
 		await page.keyboard.down('Space');
+		await expect(jump).toHaveAttribute('data-active', '');
+		await expect
+			.poll(async () => {
+				const heights = (await shown(page)).map((s) => s.jump);
+				return heights.filter((h, i) => i > 0 && h > 0 && heights[i - 1] === 0).length;
+			})
+			.toBeGreaterThanOrEqual(2);
+		await page.keyboard.up('Space');
+		await expect(jump).not.toHaveAttribute('data-active');
+		await expect(host).toHaveAttribute('data-jump', '0.000');
+		// Side-scroller has no up to walk, so W and Up jump there too, without moving.
+		await modes(page).getByRole('button', { name: 'Side-scroller', exact: true }).click();
+		await expect(host).toBeFocused();
+		await expect(jump).toHaveAttribute('aria-keyshortcuts', 'Space W ArrowUp');
+		await expect(jump).toHaveAttribute('title', 'Jump (Space, W or ↑)');
+		await jumped(page, () => page.keyboard.press('w'));
+		await jumped(page, () => page.keyboard.press('ArrowUp'));
+		await expect(host).toHaveAttribute('data-position', '0.00,0.00');
+		// Each jump key holds on its own: letting go of W keeps a held Space jumping on every landing.
+		await page.keyboard.down('Space');
+		await page.keyboard.down('w');
+		await page.keyboard.up('w');
+		await record(page);
 		await expect
 			.poll(async () => {
 				const heights = (await shown(page)).map((s) => s.jump);
@@ -5866,11 +6216,16 @@ test.describe('live views actions', () => {
 			.toBeGreaterThanOrEqual(2);
 		await page.keyboard.up('Space');
 		await expect(host).toHaveAttribute('data-jump', '0.000');
+		await modes(page).getByRole('button', { name: 'Top-down', exact: true }).click();
+		await expect(host).toBeFocused();
+		await expect(jump).toHaveAttribute('aria-keyshortcuts', 'Space');
 		// Shift sprints while held; the Sprint button toggles it.
 		await page.keyboard.down('Shift');
 		await expect(host).toHaveAttribute('data-sprint', 'true');
+		await expect(sprint).toHaveAttribute('data-active', '');
 		await page.keyboard.up('Shift');
 		await expect(host).toHaveAttribute('data-sprint', '');
+		await expect(sprint).not.toHaveAttribute('data-active');
 		await sprint.click();
 		await expect(sprint).toHaveAttribute('aria-pressed', 'true');
 		await expect(host).toHaveAttribute('data-sprint', 'true');
@@ -5886,13 +6241,17 @@ test.describe('live views actions', () => {
 		await expect(mount).toHaveAttribute('aria-pressed', 'false');
 		await expect(host).not.toHaveAttribute('data-mount');
 		await expect(host).toBeFocused();
-		// E attacks once along the facing; Automatic plays the demo's Cross punch.
+		// E attacks once along the facing; Automatic plays the demo's Cross punch. Held, it shows Attack pressed.
+		const attack = bar.getByRole('button', { name: 'Attack', exact: true });
+		await page.keyboard.down('e');
+		await expect(attack).toHaveAttribute('data-active', '');
+		await page.keyboard.up('e');
+		await expect(attack).not.toHaveAttribute('data-active');
+		await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
 		await attacked(page, 'south', () => page.keyboard.press('e'));
 		await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
 		// The Attack button attacks along the facing, like E.
-		await attacked(page, 'south', () =>
-			bar.getByRole('button', { name: 'Attack', exact: true }).click()
-		);
+		await attacked(page, 'south', () => attack.click());
 		// A left click walks to the floor point and stops there.
 		const [ax, ay] = (await host.getAttribute('data-scene-anchor'))!.split(',').map(Number);
 		await page.mouse.click(ax + 240, ay - 20);
@@ -5941,16 +6300,22 @@ test.describe('live views actions', () => {
 			[ax, ay - 300]
 		);
 		expect(west, 'open stage west of the character').not.toBeNull();
-		await page.mouse.click(west!, ay - 300, { button: 'right' });
+		await page.mouse.move(west!, ay - 300);
+		await page.mouse.down({ button: 'right' });
+		await expect(attack, 'a held right press shows Attack pressed').toHaveAttribute(
+			'data-active',
+			''
+		);
+		await page.mouse.up({ button: 'right' });
+		await expect(attack).not.toHaveAttribute('data-active');
 		await expect(page.locator('body'), 'the stage right press opens no menu').toHaveAttribute(
 			'data-menu',
 			'true'
 		);
-		// Above and west of the body: no south art within 90°, and never the walk's east facing.
-		await expect(host).toHaveAttribute('data-attack', /^missing (west|north-west)$/);
-		await expect(page.locator('.world-notes')).toContainText(
-			/No (west|northwest|north-west) frames for Cross punch\./i
-		);
+		// Above and west of the body: Cross punch has no art within 90°, so the attack is made from the walk's own frames
+		// (derivedClips.ts) facing the aim, never the walk's east facing, and nothing is refused.
+		await expect(host).toHaveAttribute('data-attack', /^walk (west|north)$/);
+		await expect(page.locator('.world-notes')).not.toContainText(/frames for Cross punch/i);
 		await expect(page.locator('.toast')).toHaveCount(0);
 		// Chorded buttons: walking to a left-press point continues while the right button aims and attacks.
 		await page.mouse.move(ax + 300, ay - 20);
@@ -6119,6 +6484,38 @@ test.describe('live views actions', () => {
 			}
 		};
 		await attackFrame('true', '');
+		// Walking north while the cursor aims south, the swing faces south over the south walk played backward.
+		const [ax, ay] = (await host.getAttribute('data-scene-anchor'))!.split(',').map(Number);
+		await page.keyboard.down('w');
+		try {
+			await expect(host).toHaveAttribute('data-facing', 'north');
+			await host.evaluate((element) => {
+				const legs: string[] = [];
+				(window as unknown as { legs: string[] }).legs = legs;
+				new MutationObserver(() => {
+					if (element.dataset.attackLegs && element.dataset.attackLegs !== legs.at(-1))
+						legs.push(element.dataset.attackLegs);
+				}).observe(element, { attributeFilter: ['data-attack-legs'] });
+			});
+			const north = Number((await host.getAttribute('data-position'))!.split(',')[1]);
+			await page.mouse.move(ax, ay + 160);
+			await page.mouse.down({ button: 'right' });
+			try {
+				await expect(host).toHaveAttribute('data-attack', 'cross-punch south');
+				await expect(host).toHaveAttribute('data-attack-layered', 'true');
+				await expect(host).toHaveAttribute('data-attack-legs', /^south backward \d+$/);
+				await expect
+					.poll(() => page.evaluate(() => (window as unknown as { legs: string[] }).legs.length))
+					.toBeGreaterThan(2);
+			} finally {
+				await page.mouse.up({ button: 'right' });
+			}
+			expect(Number((await host.getAttribute('data-position'))!.split(',')[1])).toBeGreaterThan(
+				north
+			);
+		} finally {
+			await page.keyboard.up('w');
+		}
 		const hat = page.getByRole('button', { name: /^Wizard hat(,|$)/ });
 		await expect(hat).toHaveAttribute('aria-pressed', 'false');
 		await hat.evaluate((button) => {
@@ -6244,10 +6641,16 @@ test.describe('live views actions', () => {
 		const open = () => settings.getByRole('button', { name: 'Play mode', exact: true }).click();
 		await open();
 		await expect(
-			settings.getByText('Animations your character uses in Top-down and Side-scroller.')
+			settings.getByText(
+				'Animations your character uses in Top-down, Side-scroller and exported games.'
+			)
 		).toBeVisible();
 		const attack = settings.getByRole('button', { name: /^Attack: / });
 		await expect(attack).toHaveAccessibleName('Attack: Automatic: Cross punch');
+		// The demo has no Jump: Automatic names the Walk it makes one from, as Play mode plays it.
+		await expect(settings.getByRole('button', { name: /^Jump: / })).toHaveAccessibleName(
+			'Jump: Automatic: Walk, as a jump'
+		);
 		await attack.click();
 		await page.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
 		await expect(attack).toHaveAccessibleName('Attack: Walk');
@@ -6321,6 +6724,21 @@ test.describe('live views actions', () => {
 			expect(boxes.Jump.y).toBeLessThan(boxes.Attack.y);
 			expect(boxes.Sprint.x).toBeLessThan(boxes.Attack.x);
 			expect(boxes.Mount.x).toBeLessThan(boxes.Sprint.x);
+			// A keyboard held beside the touch controls shows its action pressed on them too.
+			await host.focus();
+			for (const [key, name] of [
+				['e', 'Attack'],
+				['Space', 'Jump'],
+				['Shift', 'Sprint']
+			] as const) {
+				const button = actions.getByRole('button', { name, exact: true });
+				await page.keyboard.down(key);
+				await expect(button).toHaveAttribute('data-active', '');
+				await page.keyboard.up(key);
+				await expect(button).not.toHaveAttribute('data-active');
+			}
+			await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
+			await expect(host).toHaveAttribute('data-jump', '0.000');
 			// An open world point on the stage's right half: movement starts on either side now.
 			const point = await page.evaluate(() => {
 				for (let y = innerHeight * 0.35; y > 40; y -= 8)
@@ -6377,7 +6795,7 @@ test.describe('live views actions', () => {
 					beforeAttack + 1
 				);
 				await expect(page.locator('.stick-control-held')).toBeVisible();
-				await expect(host).toHaveAttribute('data-attack', /^(cross-punch|missing) /);
+				await expect(host).toHaveAttribute('data-attack', /^(cross-punch|walk) /);
 				// Dragged down, it aims south: the demo's south punch.
 				await attacked(page, 'south', async () => {
 					await touch('touchMove', [

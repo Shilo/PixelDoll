@@ -16,6 +16,7 @@
 	import { listSources, openSource, saveDress } from '../lib/dress/project.ts';
 	import type {
 		DirectionName,
+		LayerRole,
 		Manifest,
 		Material,
 		Preset,
@@ -250,7 +251,7 @@
 	}
 
 	// ---- z overrides (sparse, on the slot) ----
-	function setZ(slotId: string, role: 'fg' | 'bg', z: number) {
+	function setZ(slotId: string, role: LayerRole, z: number) {
 		const s = m!.slots.find((x) => x.id === slotId)!;
 		const o: ZOverride = {
 			layer: role,

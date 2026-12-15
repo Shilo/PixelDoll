@@ -1,12 +1,15 @@
 <script lang="ts">
-	// Every facing of what a View and edit window shows, in one seamless strip: each facing opens it full size, a facing with
-	// no frames shows a missing-image icon in place, and one corner glyph marks the whole strip as openable.
-	import { t } from 'svelte-whisper';
+	// One seamless strip for every facing. Editing actions are attached to the exact thumbnail, and
+	// a missing image still opens the original viewer for the same facing. With `editLabel`, the strip has no viewer:
+	// every facing opens the image editor itself, which `onopen` launches.
+	import { t } from 'whisper-i18n/svelte';
 	import type { Img } from '../lib/image/png.ts';
 	import type { RigDirection } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
-	import { ImageOff, Maximize } from './icons.ts';
+	import { Brush, Ellipsis, ImageOff, Maximize } from './icons.ts';
 	import Sprite from './Sprite.svelte';
+	import PreviewActions from './PreviewActions.svelte';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 
 	let {
 		label,
@@ -14,10 +17,15 @@
 		image,
 		drawn,
 		name,
+		artLabel,
 		tile,
 		k,
 		empty,
-		onopen
+		onopen,
+		edit,
+		editLabel,
+		flag,
+		pause
 	}: {
 		/** The strip's accessible name. */
 		label: string;
@@ -27,12 +35,34 @@
 		drawn: (direction: RigDirection) => boolean;
 		/** What is shown, for each facing's accessible name. */
 		name: string;
+		/** A facing's art name in place of "{name} facing {id}". */
+		artLabel?: (direction: RigDirection['id']) => string;
 		tile: number;
 		k: number;
 		/** Said in place of the strip when there are no facings to show. */
 		empty: string;
-		onopen: (direction: RigDirection['id']) => void;
+		onopen: (direction: RigDirection['id']) => () => void;
+		edit?: (direction: RigDirection['id']) => UnifiedEditorIntent | undefined;
+		/** Each facing's accessible name when `onopen` opens the image editor rather than a viewer. */
+		editLabel?: (direction: RigDirection['id']) => string;
+		/** A short warning under a facing's name, such as a check that flagged it. */
+		flag?: (direction: RigDirection['id']) => string | undefined;
+		pause?: () => () => void;
 	} = $props();
+	let actions: PreviewActions;
+	const entries = $derived(
+		directions.map((direction) => {
+			const has = drawn(direction);
+			const art = image(direction);
+			return {
+				direction,
+				has,
+				art,
+				intent: has && art ? edit?.(direction.id) : undefined,
+				warning: flag?.(direction.id)
+			};
+		})
+	);
 </script>
 
 <section class="facing-strip" aria-label={label}>
@@ -41,19 +71,33 @@
 		style:--cols={Math.min(4, directions.length || 1)}
 		style:--tile="{tile}px"
 	>
-		{#each directions as direction (direction.id)}
-			{@const has = drawn(direction)}
-			{@const art = image(direction)}
-			{@const title = t('itemPane.labelNameFacingId', { name, id: displayDirection(direction.id) })}
+		{#each entries as { direction, has, art, intent, warning } (direction.id)}
+			{@const title =
+				artLabel?.(direction.id) ??
+				t('itemPane.labelNameFacingId', { name, id: displayDirection(direction.id) })}
+			{@const more = t('wardrobe.moreOptionsForName', { name: title })}
 			<button
 				class="window-view bu-action"
 				data-variant="quiet"
 				data-missing={!has || undefined}
-				aria-haspopup="dialog"
-				aria-label={has
-					? t('itemPane.openSprite', { title })
-					: t('itemPane.openMissingView', { direction: displayDirection(direction.id) })}
-				onclick={() => onopen(direction.id)}
+				data-edit={editLabel ? '' : undefined}
+				aria-haspopup={intent ? 'menu' : 'dialog'}
+				aria-label={editLabel
+					? editLabel(direction.id)
+					: has
+						? intent
+							? more
+							: t('itemPane.openSprite', { title })
+						: t('itemPane.openMissingView', { direction: displayDirection(direction.id) })}
+				title={editLabel ? t('imageEditor.unified.open') : undefined}
+				onclick={(event) =>
+					actions.show(event.currentTarget, {
+						label: more,
+						enlarge: onopen(direction.id),
+						intent,
+						facing: direction.id,
+						pause
+					})}
 			>
 				<span class="view-art" aria-hidden="true">
 					{#if has && art}<Sprite img={art} {k} limit={tile} label={title} />{:else}<span
@@ -62,13 +106,17 @@
 						>{/if}
 				</span>
 				<span class="view-caption">{displayDirection(direction.id)}</span>
+				{#if warning}<span class="view-flag">{warning}</span>{/if}
 			</button>
 		{/each}
 		{#if directions.length}<span class="view-enlarge" aria-hidden="true"
-				><Maximize size={14} /></span
+				>{#if editLabel}<Brush size={14} />{:else if entries.some(({ intent }) => intent)}<Ellipsis
+						size={14}
+					/>{:else}<Maximize size={14} />{/if}</span
 			>{:else}<p class="muted small preview-empty">{empty}</p>{/if}
 	</div>
 </section>
+<PreviewActions bind:this={actions} />
 
 <style>
 	.facing-strip {
@@ -99,6 +147,9 @@
 		color: var(--text-2);
 		cursor: zoom-in;
 	}
+	.window-view:is([aria-haspopup='menu'], [data-edit]) {
+		cursor: pointer;
+	}
 	/* Inside the strip, so its clipped corners keep the whole ring. */
 	.window-view:focus-visible {
 		outline-offset: -2px;
@@ -114,8 +165,7 @@
 		height: var(--tile, 64px);
 		transition: transform var(--dur);
 	}
-	/* One glyph for the strip, docked in its corner: any facing opens full size. Not a control; it lights up while a
-	   facing is hovered or focused. */
+	/* A decorative affordance for the strip. Each facing has its own button. */
 	.view-enlarge {
 		position: absolute;
 		inset-block-start: 8px;
@@ -136,6 +186,12 @@
 	}
 	.window-view[data-missing] .view-caption {
 		color: var(--warn);
+	}
+	.view-flag {
+		max-width: 100%;
+		color: var(--warn);
+		overflow-wrap: anywhere;
+		text-align: center;
 	}
 	.view-caption {
 		max-width: 100%;

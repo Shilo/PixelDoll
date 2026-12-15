@@ -2142,9 +2142,6 @@ test('native eight-direction starter pack reviews exact frames, exports evidence
 	await expect(
 		page.getByRole('img', { name: 'Character import preview', exact: true })
 	).toBeVisible();
-	await page
-		.getByRole('switch', { name: 'Set up the pose rig next (recommended)', exact: true })
-		.uncheck();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(
 		page.getByRole('heading', {

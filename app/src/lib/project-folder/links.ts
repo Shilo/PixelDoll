@@ -1,12 +1,13 @@
 // Linked project folders, one per character, and PixelDoll's trusted record of what it wrote into each, in their own small
 // database. Kept apart from the library so the feature can be absent, fail or be cleared without touching saved
 // characters, so backups never carry a device's folder handle, and so nothing in the user's folder can claim ownership.
+import { isFolderHandle, type ProjectFolderHandle } from './folder.ts';
 import { PENDING, type FolderRecord, type PlanAction } from './plan.ts';
 import type { Engine } from '../store/manifest.ts';
 
 export interface FolderLink {
 	characterId: string;
-	handle: FileSystemDirectoryHandle;
+	handle: ProjectFolderHandle;
 	/** The picked folder, the same for every link to it (found with isSameEntry when linking), so the characters there
 	 *  share one trusted record and one lock for their engine's runtime. */
 	destinationId: string;
@@ -35,13 +36,25 @@ const FILES = 'files';
 /** Every folder ever linked, by id, kept after its links go, so the shared runtime's record and revision floor stay tied
  *  to that folder when it is picked again. */
 const DESTINATIONS = 'destinations';
+const AGENT_DB = 'pixeldoll-agent-folders';
+const AGENT_ACCESS = 'agent-access';
+const AGENT_GRANT = 'approved-folder';
 
-function open(): Promise<IDBDatabase> {
+export interface AgentFolderGrant {
+	id: string;
+	handle: FileSystemDirectoryHandle;
+}
+
+function open(agentAccess = false): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
 		if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB is unavailable'));
-		const request = indexedDB.open(DB, 3);
+		const request = agentAccess ? indexedDB.open(AGENT_DB, 1) : indexedDB.open(DB, 3);
 		request.onupgradeneeded = () => {
 			const db = request.result;
+			if (agentAccess) {
+				db.createObjectStore(AGENT_ACCESS);
+				return;
+			}
 			if (!db.objectStoreNames.contains(STORE))
 				db.createObjectStore(STORE, { keyPath: 'characterId' });
 			if (!db.objectStoreNames.contains(FILES))
@@ -72,7 +85,7 @@ async function run<T>(
 	work: (store: IDBObjectStore) => IDBRequest,
 	name = STORE
 ): Promise<T> {
-	const db = await open();
+	const db = await open(name === AGENT_ACCESS);
 	try {
 		return await new Promise<T>((resolve, reject) => {
 			const tx = db.transaction(name, mode);
@@ -85,6 +98,14 @@ async function run<T>(
 	}
 }
 
+// The desktop AI grant has no character link and never enters the library database.
+export const getAgentFolderGrant = () =>
+	run<AgentFolderGrant | undefined>('readonly', (s) => s.get(AGENT_GRANT), AGENT_ACCESS);
+export const saveAgentFolderGrant = (grant: AgentFolderGrant) =>
+	run<void>('readwrite', (s) => s.put(grant, AGENT_GRANT), AGENT_ACCESS);
+export const deleteAgentFolderGrant = () =>
+	run<void>('readwrite', (s) => s.delete(AGENT_GRANT), AGENT_ACCESS);
+
 const isLink = (value: unknown): value is FolderLink => {
 	const v = value as Partial<FolderLink> | undefined;
 	return (
@@ -95,7 +116,7 @@ const isLink = (value: unknown): value is FolderLink => {
 		typeof v.engine === 'string' &&
 		typeof v.auto === 'boolean' &&
 		typeof v.linkedAt === 'string' &&
-		typeof (v.handle as FileSystemDirectoryHandle | undefined)?.getDirectoryHandle === 'function'
+		isFolderHandle(v.handle)
 	);
 };
 
@@ -347,7 +368,7 @@ export function raiseFloor(key: string, revision: number): Promise<number> {
 
 export interface Destination {
 	id: string;
-	handle: FileSystemDirectoryHandle;
+	handle: ProjectFolderHandle;
 	/** A Unity character was linked here: its runtime may be in the folder even without a record of writing it. */
 	unity?: boolean;
 }
@@ -358,7 +379,7 @@ export const allDestinations = () =>
 		values.filter(
 			(v): v is Destination =>
 				typeof (v as Partial<Destination> | undefined)?.id === 'string' &&
-				typeof (v as Partial<Destination>).handle?.getDirectoryHandle === 'function'
+				isFolderHandle((v as Partial<Destination>).handle)
 		)
 	);
 

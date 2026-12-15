@@ -1,0 +1,103 @@
+// The only Cloud Sync code in the startup bundle: decide whether to load the rest (client.ts) at all, and clear Cloud
+// Sync's own data with Delete local work.
+import { isDesktop } from '../renderer.ts';
+
+/** Sync's own IndexedDB database (core/store.ts). */
+export const SYNC_DATABASE = 'pixeldoll-sync';
+
+/** Set while this device is connected, so startup can skip loading sync code for everyone else. A hint only: the
+ *  sign-in itself lives in IndexedDB "pixeldoll-sync". */
+export const CONNECTED_HINT = 'pixeldoll.cloudSync';
+export const CLOUD_SYNC_USED = 'pixeldoll.cloudSyncUsed';
+
+export function connectedHint() {
+	try {
+		return localStorage.getItem(CONNECTED_HINT) === '1';
+	} catch {
+		return false;
+	}
+}
+
+function signInCallback() {
+	if (typeof location === 'undefined') return false;
+	const { searchParams } = new URL(location.href);
+	return searchParams.has('state') && (searchParams.has('code') || searchParams.has('error'));
+}
+
+/** A provider just sent the browser back from its sign-in page. Read at startup, before the sign-in clears the URL. */
+export const returnedFromSignIn = signInCallback();
+
+/** Desktop: the shell keeps a sign-in that came back through pixeldoll://oauth until Studio takes it, at startup (the
+ *  link launched the app) or when the shell announces it. */
+async function followDesktopSignIn() {
+	// Loaded only on Desktop, so the startup bundle and this module's other readers stay free of the shell bridge.
+	const { DESKTOP_SIGN_IN_EVENT, invoke, listenDesktop } = await import('../../desktop/native.ts');
+	const take = () =>
+		invoke<string | null>('desktop_take_oauth_callback')
+			.then(async (query) => {
+				if (query) await (await import('./client.ts')).finishDesktopSignIn(query);
+			})
+			.catch((error: unknown) => console.error('Cloud Sync sign-in could not finish', error));
+	listenDesktop(DESKTOP_SIGN_IN_EVENT, () => void take()).catch((error: unknown) =>
+		console.error('Cloud Sync could not follow Desktop sign-ins', error)
+	);
+	void take();
+}
+
+/** Load Cloud Sync after first paint and follow a connection made in another tab. */
+export function startCloudSync() {
+	if (isDesktop())
+		followDesktopSignIn().catch((error: unknown) =>
+			console.error('Cloud Sync could not follow Desktop sign-ins', error)
+		);
+	if (connectedHint() || returnedFromSignIn) {
+		loadCloudSync();
+		return;
+	}
+	const connectedElsewhere = (event: StorageEvent) => {
+		if (event.key !== CONNECTED_HINT || event.newValue !== '1') return;
+		removeEventListener('storage', connectedElsewhere);
+		loadCloudSync();
+	};
+	addEventListener('storage', connectedElsewhere);
+}
+
+function loadCloudSync() {
+	requestAnimationFrame(() =>
+		setTimeout(() =>
+			import('./client.ts')
+				.then((client) => client.start())
+				.catch((error) => console.error('Cloud Sync could not start', error))
+		)
+	);
+}
+
+/** Delete local work also removes this device's sign-in and sync state: the next connect starts like a new device. */
+export function deleteSyncData(): Promise<void> {
+	try {
+		localStorage.removeItem(CONNECTED_HINT);
+	} catch {
+		// Storage blocked: the hint was never set.
+	}
+	return new Promise((resolve, reject) => {
+		const request = indexedDB.deleteDatabase(SYNC_DATABASE);
+		request.onsuccess = () => resolve();
+		request.onerror = () => reject(request.error);
+		// An open connection closes itself on versionchange (store.ts), so a block only delays the deletion.
+		request.onblocked = () => resolve();
+	});
+}
+
+/** Set by the Studio: whether a character may be written now (it is not open with edits still waiting to be saved), what
+ *  to refresh after sync wrote characters, and whether Cloud Sync needs the user (a quiet cue on the Settings opener). */
+export const studioHooks = {
+	mayWrite: (_id: string) => true,
+	applied: (_ids: string[]) => {},
+	restoredLocalDeletions: (_names: string[]) => {},
+	attention: (_needed: boolean) => {},
+	connected: (_value: boolean) => {},
+	signInContextMissing: () => {},
+	dropboxSignInFailed: () => {},
+	/** A sign-in Desktop started came back to this browser: offer the pixeldoll:// address that returns it to the app. */
+	returnToDesktop: (_link: string) => {}
+};

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { showUsdFunding } from '../lib/app.svelte.ts';
 
 	// The priced submit row under an item picker, with an optional way to leave without spending.

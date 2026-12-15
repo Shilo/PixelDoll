@@ -7,15 +7,19 @@
 		label,
 		size = 56,
 		pressed,
+		active = false,
 		onactivate,
 		onrelease,
 		children
 	}: {
 		label: string;
-		/** Outer diameter in CSS px; at least 44 for a reliable thumb target. */
+		/** Outer diameter in CSS px. Keep it 44 or more where the screen allows: the touch cluster goes smaller only on stages
+		 *  too short for it (actionArc.ts actionScale), where a smaller button beats one under the header. */
 		size?: number;
 		/** A toggle's state, such as Mount; omit for a momentary action such as Jump. */
 		pressed?: boolean;
+		/** Shown pressed while another control performs this action, such as Jump while the Move stick lifts. */
+		active?: boolean;
 		onactivate: () => void;
 		/** For an action that lasts while held, such as Jump repeating on each landing. */
 		onrelease?: () => void;
@@ -26,10 +30,11 @@
 <button
 	type="button"
 	class="touch-action bu-gesture-track"
-	style:--touch-action-size="{Math.max(44, size)}px"
+	style:--touch-action-size="{size}px"
 	tabindex="-1"
 	aria-label={label}
 	aria-pressed={pressed}
+	data-active={active ? '' : undefined}
 	{@attach gameAction(() => onactivate(), onrelease && (() => onrelease()))}
 >
 	{@render children()}
@@ -59,7 +64,8 @@
 		block-size: 45%;
 	}
 	/* Touchdown uses the joystick thumb material until the finger lifts. */
-	.touch-action:global([data-pressed]) {
+	.touch-action:global([data-pressed]),
+	.touch-action[data-active] {
 		border-color: var(--bu-accent);
 		color: var(--bu-accent);
 		scale: 0.92;
@@ -67,7 +73,8 @@
 	}
 	/* Here the thumb is solid accent, so an accent icon would vanish. */
 	@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-		.touch-action:global([data-pressed]) {
+		.touch-action:global([data-pressed]),
+		.touch-action[data-active] {
 			color: var(--bu-on-accent);
 		}
 	}

@@ -39,6 +39,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({ openSettings: vi.fn() }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({}));
 vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.fn() }));
+vi.mock('../../src/studio/experience/liveViews.ts', () => ({ exportPlayRoles: vi.fn() }));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.buildExport }));
 vi.mock('../../src/lib/store/export-settings.ts', () => ({ readExportSettings: async () => ({}) }));
 
@@ -192,7 +193,7 @@ async function linkedStudio() {
 
 it('requires approval to recreate a placeholder deleted during its first write', async () => {
 	const { disk, link, stage } = destination('hero');
-	const target = directoryTarget(link.handle, [link.subfolder]);
+	const target = directoryTarget(link.handle as FileSystemDirectoryHandle, [link.subfolder]);
 	const written: Record<string, string> = {};
 	const publish = () =>
 		publishFiles(target, files({ [sprite]: 'first export' }), {

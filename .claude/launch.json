@@ -99,10 +99,13 @@
     },
     {
       "name": "app-dev-5207",
-      "runtimeExecutable": "node",
+      "runtimeExecutable": "npm",
       "runtimeArgs": [
-        "app/node_modules/vite/bin/vite.js",
+        "--prefix",
         "app",
+        "run",
+        "dev",
+        "--",
         "--host",
         "127.0.0.1",
         "--port",

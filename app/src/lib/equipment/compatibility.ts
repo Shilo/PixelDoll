@@ -7,6 +7,7 @@ import type { Img } from '../image/png.ts';
 import { cellHash, cellKey, type DirectionName, type Sha256 } from '../rig/rig.ts';
 import { stableStringify } from '../image/hash.ts';
 import { canPose, SLOTS, slotLadder } from '../items/items.ts';
+import { savedProfile } from '../items/slots.ts';
 import type { CellKey, Item, Layer, Manifest, Slot } from '../store/manifest.ts';
 
 export interface CellMatch {
@@ -61,7 +62,9 @@ const slotOf = (m: Manifest, id: string) =>
 	m.slots.find((s) => s.id === id) ?? SLOTS.find((s) => s.id === id);
 /** Same behavior: the item needs the same attachment and generation profile, not the same label or browsing order. */
 const sameMeaning = (a: Slot, b: Slot) =>
-	a.class === b.class && a.anchor === b.anchor && (a.profile ?? a.id) === (b.profile ?? b.id);
+	a.class === b.class &&
+	a.anchor === b.anchor &&
+	savedProfile(a.profile ?? a.id) === savedProfile(b.profile ?? b.id);
 /** The target draws the slot like the source: same class, anchor and behavior profile. A custom slot the target lacks is
  *  adoptable (see copySlotPlan), so it is compatible before the item is added there. */
 export const sameSlot = (source: Manifest, target: Manifest, id: string) => {

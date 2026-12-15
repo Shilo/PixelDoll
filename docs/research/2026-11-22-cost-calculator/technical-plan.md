@@ -1,5 +1,10 @@
 # Cost estimate sheet: technical plan
 
+## Current planner decisions
+
+- Show **1 billing month** (or the applicable count) beside the generation estimate. Details shows how many billing months the work fits into, the remaining generations, and the selected paid tier's published monthly allowance. The copied report includes both. The calculation uses a full allowance per month. Calendar timing would require the user's available balance, renewal date, and processing time. Free / Trial has a separate daily refill policy and tool restrictions, so its Tier 1 price fallback supplies no quota estimate.
+- Label the stepper **Additional states** and initialize a new character at zero. Standing is part of character artwork. The stepper budgets the States beyond it and seeds existing characters from their saved additional States.
+
 November 22, 2026 · branch `claude/pixellab-cost-calculator-e4bedd` at `646c8bdc6` · Phase 1 (investigation only, no app code changed). Implements [implementation-plan.md](implementation-plan.md); the [plan corrections](#plan-corrections-and-risks) at the end need a decision before Phase 2. Line numbers are at this revision; paths start at `app/src/`.
 
 ## Files

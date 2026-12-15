@@ -10,8 +10,7 @@
 	import ReferenceField from './ReferenceField.svelte';
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
-	import { app } from '../lib/app.svelte.ts';
-	import { message } from '../lib/message.ts';
+	import { app, getKeyRevision } from '../lib/app.svelte.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { itemPlan } from './apiPlans.ts';
@@ -29,14 +28,27 @@
 	import { untrack } from 'svelte';
 	import { handSide } from '../lib/compose/compose.ts';
 	import { referenceKey } from '../lib/image/chroma.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
 	import { itemMethod, itemRoute, newItemSpec, type NewItemInput } from './itemRoute.ts';
+	import { openingCreationSettings } from './creationSettings.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { MODEL_NAMES, standingModelPrice } from './modelPickers.ts';
+	import {
+		finishItemVariation,
+		itemVariationBatches,
+		itemVariationFinishQuote
+	} from './itemVariations.svelte.ts';
+	import { quoteItemJoints, type ItemJointQuote } from './itemJointFit.ts';
 	import {
 		ui,
 		doc,
 		store,
 		isDemo,
 		startItem,
+		wearDraft,
+		gens as itemGenerations,
 		withKey,
+		generationPurchase,
 		copyDemo,
 		busySlots,
 		takeImport,
@@ -44,11 +56,9 @@
 	} from './state.svelte.ts';
 	import { encodePng } from '../lib/image/png.ts';
 	import { readReference } from '../lib/image/reference.ts';
-	import * as db from '../lib/store/db.ts';
 	import { SWATCHES } from '../lib/dress/dress.ts';
-	import type { RigCtx } from '../lib/items/run.ts';
-	import { padOf } from '../lib/items/items.ts';
-	import { rigReady } from '../lib/rig/setup.ts';
+	import { reviewItemStanding, type RigCtx } from '../lib/items/run.ts';
+	import { padOf, type Method } from '../lib/items/items.ts';
 	import { ChevronRight, Import, Info, Sparkles, TriangleAlert } from './icons.ts';
 	import ImportItemsPane from './ImportItemsPane.svelte';
 	import ImportFoot from './ImportFoot.svelte';
@@ -59,12 +69,25 @@
 	import { displayDirectionInSentence } from './displayDirection.ts';
 	import { displaySwatch } from './displaySwatch.ts';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { formatNumber, getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 
+	const variation = untrack(() => ui.newItem.variation);
+	const openedProject = untrack(() => doc.id);
+	let finishOffer = $state(variation?.offer);
+	let finishNotice = $state('');
+	const candidate = $derived(
+		variation &&
+			itemVariationBatches()
+				.find((batch) => batch.id === variation.batchId)
+				?.candidates.find((draft) => draft.id === variation.candidateId)
+	);
 	const draft =
+		!variation &&
 		formDrafts.item?.projectId === doc.id &&
 		formDrafts.item.sourceGroup === ui.newItem.group &&
-		!ui.newItem.prompt
+		formDrafts.item.sourcePrompt === ui.newItem.prompt &&
+		formDrafts.item.sourceItem === ui.newItem.supersedes?.id
 			? formDrafts.item
 			: undefined;
 	if (draft) formDrafts.item = undefined;
@@ -81,6 +104,10 @@
 	let prompt = $state(draft?.prompt ?? ui.newItem.prompt);
 	let color = $state(draft?.color ?? '');
 	let name = $state(draft?.name ?? ui.newItem.name);
+	let methodChoice = $state<Method | undefined>(draft?.method);
+	const savedModel = openingCreationSettings('items').model;
+	let modelChoice = $state(draft?.model);
+	let advanced = $state(!!draft?.method || (draft?.model ?? savedModel) !== 'automatic');
 	let busy = $state(false);
 	let reference = $state(draft?.reference);
 	/** The reference the sheet opened with (a draft's, or Make copy for self's), which closing does not lose. */
@@ -99,7 +126,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 	// item's canvas.
 	const referenceFrom = untrack(() => (draft ? undefined : ui.newItem.referenceFrom));
 	/** Redraw: the item this one replaces once kept, while it stays in the same category. */
-	const supersedes = untrack(() => (draft ? undefined : ui.newItem.supersedes));
+	const supersedes = untrack(() => ui.newItem.supersedes);
 	const supersedeSlot = untrack(() => ui.newItem.slot);
 	const redrawRoute = untrack(() => ui.newItem.redrawRoute);
 	if (referenceFrom) {
@@ -142,12 +169,12 @@ ${name}` !== typedAtStart || reference !== openedReference
 			: {}),
 		...(reference?.keyCollisions ? { key: referenceKey(fullPrompt, reference.keyCollisions) } : {})
 	});
-	// the project record (skeletons decide the route); pixels are not needed for the plan
-	let rec = $state.raw<RigCtx['rec'] | null>(null);
-	$effect(() => {
-		if (!isDemo()) void db.get<RigCtx['rec']>('projects', doc.id).then((r) => (rec = r ?? null));
-	});
-	const context = $derived(m && rec ? ({ rec: { ...rec, manifest: m } } as RigCtx) : null);
+	const rec = $derived(store.exportRecord?.id === doc.id ? store.exportRecord : undefined);
+	const context = $derived<RigCtx | null>(
+		store.project && rec
+			? { rec: { ...rec, manifest: store.project.manifest }, project: store.project }
+			: null
+	);
 	const automatic = $derived.by(() => {
 		if (!context) return null;
 		try {
@@ -156,36 +183,120 @@ ${name}` !== typedAtStart || reference !== openedReference
 			return null;
 		}
 	});
+	const canFit = $derived.by(() => {
+		if (!context) return false;
+		try {
+			return itemMethod(context, { ...newItemSpec(context, input), method: 'skel' }) === 'skel';
+		} catch {
+			return false;
+		}
+	});
+	const requestedMethod = $derived(
+		methodChoice ??
+			(replacing && redrawRoute === 'ea2-anchor'
+				? 'anchor'
+				: replacing && redrawRoute === 'skeleton-pose'
+					? 'skel'
+					: undefined)
+	);
 	const plannedInput = $derived<NewItemInput>({
 		...input,
-		...(replacing && redrawRoute === 'ea2-anchor'
-			? { method: 'anchor' as const }
-			: replacing && redrawRoute === 'skeleton-pose' && automatic === 'skel'
-				? { method: 'skel' as const }
-				: {})
+		...(requestedMethod ? { method: requestedMethod } : {})
 	});
-	const planned = $derived.by(() => {
+	function modelPlan(choice: NewItemInput['model']) {
+		if (variation) return { plan: null, error: '' };
 		try {
 			return {
-				plan: context ? itemRoute.plan(context.rec.manifest.rig, context, plannedInput) : null,
+				plan: context
+					? itemRoute.plan(context.rec.manifest.rig, context, { ...plannedInput, model: choice })
+					: null,
 				error: ''
 			};
 		} catch (error) {
 			return { plan: null, error: displayError(error) };
 		}
-	});
+	}
+	const automaticRoute = $derived(modelPlan('automatic'));
+	const flash = $derived(modelPlan('pro-flash'));
+	const pro = $derived(modelPlan('pro'));
+	const savedModelUnavailable = $derived(!modelChoice && savedModel === 'pro-flash' && !flash.plan);
+	const model = $derived(modelChoice ?? (savedModelUnavailable ? 'automatic' : savedModel));
+	const planned = $derived(
+		model === 'automatic' ? automaticRoute : model === 'pro-flash' ? flash : pro
+	);
 	const plan = $derived(planned.plan);
+	const automaticModel = $derived(
+		automaticRoute.plan &&
+			(automaticRoute.plan.model === 'pro-flash' ? MODEL_NAMES.proFlash : MODEL_NAMES.pro)
+	);
+	const jointHashes = $derived(plan?.jointViews.map(({ hash }) => hash).join(',') ?? '');
+	let jointQuote = $state.raw<{ hashes: string; quote?: ItemJointQuote; error?: unknown }>();
+	$effect(() => {
+		const project = store.project;
+		const hashes = jointHashes;
+		if (!project || !hashes) return;
+		let obsolete = false;
+		void quoteItemJoints(
+			project,
+			hashes.split(',') as ItemJointQuote['checks'][number]['hash'][]
+		).then(
+			(quote) => {
+				if (!obsolete) jointQuote = { hashes, quote };
+			},
+			(error: unknown) => {
+				if (!obsolete) jointQuote = { hashes, error };
+			}
+		);
+		return () => {
+			obsolete = true;
+			jointQuote = undefined;
+		};
+	});
+	const joints = $derived(
+		jointHashes && jointQuote?.hashes === jointHashes ? jointQuote : undefined
+	);
+	function priceFor(candidate: typeof plan) {
+		if (candidate?.jointViews.length && !joints?.quote) return { kind: 'pending' } as const;
+		return standingModelPrice(
+			candidate ? +(candidate.gens + (joints?.quote?.generations ?? 0)).toFixed(2) : undefined
+		);
+	}
+	const modelPrices = $derived({
+		automatic: priceFor(automaticRoute.plan),
+		'pro-flash': priceFor(flash.plan),
+		pro: priceFor(pro.plan)
+	});
+	const jointsStopped = $derived(joints?.quote?.checks.some(({ status }) => status === 'stopped'));
+	const gens = $derived(
+		plan && (!jointHashes || joints?.quote)
+			? +(plan.gens + (joints?.quote?.generations ?? 0)).toFixed(2)
+			: undefined
+	);
+	const minimumTier = $derived(finishOffer?.tier ?? plan?.minimumTier ?? 0);
 	const tierBlocked = $derived(
-		tierDecision(app.balance, { required: plan?.minimumTier ?? 0 }).kind === 'required'
+		tierDecision(app.balance, { required: minimumTier }).kind === 'required'
+	);
+	const canFinish = $derived(
+		!!finishOffer &&
+			!tierBlocked &&
+			!busy &&
+			(candidate?.phase === 'preview' ||
+				(candidate?.phase === 'complete' && finishOffer.gens === 0))
 	);
 	const canMake = $derived(
-		!!prompt.trim() && !busy && !referenceLoading && !!plan?.calls && !tierBlocked
+		!!prompt.trim() &&
+			!busy &&
+			!referenceLoading &&
+			!!plan?.calls &&
+			gens !== undefined &&
+			!tierBlocked &&
+			!jointsStopped
 	);
 	const referenceMax = $derived.by(() => {
 		if (!m) return { width: 256, height: 256 };
 		const pad = padOf(
 			slotDef(m, slot) ?? slot,
-			plannedInput.method ?? automatic ?? undefined,
+			plan?.method ?? requestedMethod ?? automatic ?? undefined,
 			m.rig.cell
 		);
 		return {
@@ -216,13 +327,13 @@ ${name}` !== typedAtStart || reference !== openedReference
 	const handNote = $derived(
 		m
 			? mirroredHandsNote(m.rig, t, displayDirectionInSentence, (parts) =>
-					new Intl.ListFormat(getLocale()).format(parts)
+					intl('ListFormat', undefined, getLocale()).format(parts)
 				)
 			: ''
 	);
 
 	// Import: a page of this sheet (a ZIP dropped on the Wardrobe opens on it); Back keeps the form as it was.
-	const opening = takeImport('items');
+	const opening = variation ? undefined : takeImport('items');
 	let importing = $state(!!opening);
 	const importer = new ItemImporter();
 	if (opening?.files) void importer.read(opening.files);
@@ -249,13 +360,27 @@ ${name}` !== typedAtStart || reference !== openedReference
 		document.querySelector<HTMLElement>('dialog.sheet[open] .sheet-body textarea')?.focus();
 	}
 
-	async function make(i: typeof input, consent?: Parameters<typeof startItem>[1]) {
-		formDrafts.item = undefined;
+	async function make(i: NewItemInput, consent: NonNullable<Parameters<typeof startItem>[1]>) {
 		busy = true;
+		const wearNew = ui.newItem.wear;
 		try {
 			ui.sheet = null;
-			await startItem(i, consent);
-			ui.tab = 'wardrobe';
+			const id = await startItem(i, {
+				...consent,
+				keyRevision: consent.keyRevision ?? getKeyRevision()
+			});
+			if (id) {
+				formDrafts.item = undefined;
+				// Started from Wardrobe's Equipped: the new item goes on as it generates, unless its slot already wears a
+				// draft (this one, worn meanwhile, or another chosen since).
+				const slot = itemGenerations.find((g) => g.draft.spec.id === id)?.draft.spec.slot;
+				if (wearNew && slot && !doc.drafts[slot]) wearDraft(id);
+				ui.tab = 'wardrobe';
+				ui.tryOnCharacter = '';
+			} else if (doc.id === consent.projectId && !ui.sheet) ui.sheet = 'newitem';
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+			if (doc.id === consent.projectId && !ui.sheet) ui.sheet = 'newitem';
 		} finally {
 			busy = false;
 		}
@@ -268,25 +393,81 @@ ${name}` !== typedAtStart || reference !== openedReference
 			busy = false;
 		}
 	}
+	async function finishDraft() {
+		if (!variation || !canFinish || !finishOffer) return;
+		const { batchId, candidateId } = variation;
+		const keyRevision = getKeyRevision();
+		const stillReviewing = () =>
+			ui.sheet === 'newitem' &&
+			doc.id === openedProject &&
+			ui.newItem.variation?.batchId === batchId &&
+			ui.newItem.variation.candidateId === candidateId;
+		busy = true;
+		finishNotice = '';
+		try {
+			const fresh = await itemVariationFinishQuote(batchId, candidateId);
+			if (!stillReviewing()) return;
+			if (getKeyRevision() !== keyRevision) {
+				finishNotice = t('connectSheet.connectionChanged');
+				return;
+			}
+			if (!fresh || stableStringify(fresh) !== stableStringify(finishOffer)) {
+				finishOffer = fresh ?? undefined;
+				finishNotice = t(
+					fresh ? 'state.theAttemptPriceChangedReviewTheCurrent' : 'itemDrafts.finishUnavailable'
+				);
+				return;
+			}
+			await finishItemVariation(batchId, candidateId, fresh, () => {
+				if (stillReviewing()) ui.sheet = null;
+			});
+		} catch (error) {
+			if (stillReviewing()) finishNotice = displayError(error);
+		} finally {
+			busy = false;
+		}
+	}
 	function go() {
-		if (!canMake || !plan || !m) return;
+		if (variation) {
+			void finishDraft();
+			return;
+		}
+		if (!canMake || !plan || !m || !context || gens === undefined) return;
+		const i = { ...$state.snapshot(plannedInput), method: plan.method, model };
+		let standingInputs: ReturnType<typeof reviewItemStanding>;
+		try {
+			standingInputs = reviewItemStanding(context.rec, {
+				...newItemSpec(context, i),
+				method: i.method
+			});
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+			return;
+		}
 		busy = true;
 		formDrafts.item = {
 			projectId: doc.id,
 			sourceGroup: ui.newItem.group,
+			sourcePrompt: ui.newItem.prompt,
+			...(ui.newItem.supersedes ? { sourceItem: ui.newItem.supersedes.id } : {}),
 			group,
 			slot,
 			prompt,
 			color,
 			name,
+			method: plan.method,
+			model: modelChoice,
 			...(reference ? { reference } : {})
 		};
-		const i = $state.snapshot(plannedInput);
-		const consent = { projectId: doc.id, gens: plan.gens, rig: JSON.stringify(m.rig) };
-		withKey(() => void make(i, consent), plan.minimumTier, {
-			name: i.name,
-			estimate: message('generationDetails.gens', { value: formatNumber(plan.gens) })
-		});
+		const consent = {
+			projectId: doc.id,
+			gens,
+			standingInputs,
+			rig: JSON.stringify(m.rig),
+			...(app.key && !app.keyRejected ? { keyRevision: getKeyRevision() } : {}),
+			...(joints?.quote ? { joints: joints.quote } : {})
+		};
+		withKey(() => void make(i, consent), plan.minimumTier, generationPurchase(i.name, gens));
 	}
 	function promptKeydown(event: KeyboardEvent) {
 		if (
@@ -312,13 +493,24 @@ ${name}` !== typedAtStart || reference !== openedReference
 		><button
 			class="bu-action btn primary lg"
 			data-variant="primary"
-			disabled={!canMake}
+			disabled={variation ? !canFinish : !canMake}
 			aria-describedby={tierBlocked ? 'new-item-tier' : undefined}
 			data-trail="newItem.make"
 			onclick={go}
-			>{t('newItem.make')}
-			<span class="cost">{t('moves.estimate', { gens: plan ? formatNumber(plan.gens) : '–' })}</span
-			></button
+			>{#if variation}
+				{#if finishOffer?.gens === 0}{t('itemDrafts.keep')}{:else}
+					{t('itemDrafts.finishShort', {
+						estimate: t('moves.estimate', {
+							gens: finishOffer ? formatNumber(finishOffer.gens) : '–'
+						})
+					})}
+				{/if}
+			{:else}
+				{t('newItem.make')}
+				<span class="cost"
+					>{t('moves.estimate', { gens: gens === undefined ? '–' : formatNumber(gens) })}</span
+				>
+			{/if}</button
 		></span
 	>
 {/snippet}
@@ -331,31 +523,36 @@ ${name}` !== typedAtStart || reference !== openedReference
 {/snippet}
 
 <Sheet
-	title={importing ? t('itemImport.title') : t('newItem.title')}
+	title={variation
+		? t('itemDrafts.finish', { name: variation.offer.name })
+		: importing
+			? t('itemImport.title')
+			: t('newItem.title')}
 	className={importing ? 'importing' : ''}
 	{dirty}
 	onclose={() => (ui.sheet = null)}
 	back={importing ? () => page(false) : undefined}
 	backTo={t('newItem.title')}
-	opener={isDemo() || importing
+	opener={isDemo() || importing || variation
 		? undefined
-		: { label: t('itemImport.title'), icon: Import, iconOnly: true, onclick: () => page(true) }}
+		: { label: t('moveImport.import'), icon: Import, compact: true, onclick: () => page(true) }}
 	locked={importing && importer.busy && !!importer.review}
 	footer={isDemo() ? undefined : importing ? (importer.ready ? importFoot : undefined) : foot}
 >
 	{#snippet developer()}
-		{#if !importing}<ApiPeek
+		{#if !importing && !variation}<ApiPeek
 				targets={[
 					{
 						scope: 'item-make',
 						label: t('newItem.makeLabel'),
-						plan: itemPlan(context, plannedInput)
+						plan: itemPlan(context, { ...plannedInput, model }, joints?.quote)
 					}
 				]}
 			/>{/if}
 	{/snippet}
 
 	{#if importing}<ImportItemsPane {importer} onmake={makeFrom} />{/if}
+	{#if !isDemo()}<TierNotice id="new-item-tier" {minimumTier} feature={t('newItem.feature')} />{/if}
 	{#if isDemo()}
 		<div class="bu-notice" data-size="compact" data-tone="neutral">
 			<Sparkles size={16} />
@@ -380,27 +577,64 @@ ${name}` !== typedAtStart || reference !== openedReference
 				<span class:copy-hidden={!busy}>{t('common.copying')}</span>
 			</button>
 		</div>
+	{:else if variation}
+		<div class="form">
+			<p class="muted small">{t('itemDrafts.preserve')}</p>
+			<div class="field">
+				<SlotPicker
+					manifest={m}
+					categories={all}
+					{shown}
+					value={group}
+					label={t('newItem.where')}
+					disabled
+					onselect={(key) => (group = key)}
+				/>
+			</div>
+			<details class="disclosure">
+				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
+				<div class="field">
+					<span class="label">{t('newItem.drawing')}</span>
+					<span>{t('newItem.direct')}</span>
+				</div>
+			</details>
+			{#if finishNotice}
+				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+					{finishNotice}
+				</p>
+			{/if}
+			{#if candidate?.warning}<p class="bu-notice" data-size="compact" data-tone="warning">
+					<TriangleAlert size={16} /><span>{t('studioModel.health.look')}</span>
+				</p>{/if}
+		</div>
 	{:else}
-		<TierNotice
-			id="new-item-tier"
-			minimumTier={plan?.minimumTier ?? 0}
-			feature={t('newItem.feature')}
-		/>
 		<PoseIssues issues={plan?.poseIssues ?? []} />
 		{#if replacing}<p class="small bu-muted">
 				{t('newItem.replaces', { name: replacing.name })}
 			</p>{/if}
-		{#if rec && !rigReady(rec)}<p class="bu-notice" data-size="compact" data-tone="neutral">
-				<TriangleAlert size={16} /><span>{t('newItem.needsSetup')}</span><button
-					class="bu-action btn small"
-					data-variant="outline"
-					data-trail="newItem.setup"
-					onclick={() => (ui.sheet = 'setup')}
-					>{openerLabel(t('setup.title'))}<SurfaceChevron /></button
+		{#if savedModelUnavailable && automaticRoute.plan}
+			<p class="faint small" role="status">
+				{t('creationSettings.fallback', {
+					setting: t('modelPicker.title'),
+					value: t('modelPicker.itemStanding.automatic')
+				})}
+			</p>
+		{/if}
+		{#if joints?.quote?.generations}
+			<p id="new-item-joint-cost" class="faint small">
+				{t('newItem.jointChecks', { gens: formatNumber(joints.quote.generations) })}
+			</p>
+		{/if}
+		{#if planned.error || joints?.error || jointsStopped}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="alert"
+			>
+				<TriangleAlert size={16} /><span
+					>{planned.error ||
+						(joints?.error ? displayError(joints.error) : t('newItem.jointsUnavailable'))}</span
 				>
-			</p>{/if}
-		{#if planned.error}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
-				<TriangleAlert size={16} /><span>{planned.error}</span>
 			</p>{/if}
 		<div class="form">
 			<p class="muted small">
@@ -504,9 +738,40 @@ ${name}` !== typedAtStart || reference !== openedReference
 			<p class="faint small">
 				{t('newItem.checksNote')}
 			</p>
-			<details class="disclosure">
+			<details class="disclosure" bind:open={advanced}>
 				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
 				<div>
+					{#if canFit || requestedMethod === 'skel'}
+						<div class="field">
+							<label for="new-item-method" class="label">{t('newItem.drawing')}</label>
+							<select
+								id="new-item-method"
+								class="bu-select input"
+								value={requestedMethod ?? automatic ?? 'anchor'}
+								disabled={busy}
+								aria-describedby={joints?.quote?.generations ? 'new-item-joint-cost' : undefined}
+								onchange={(event) => (methodChoice = event.currentTarget.value as Method)}
+							>
+								<option value="anchor">{t('newItem.direct')}</option>
+								<option value="skel" disabled={!canFit}>{t('newItem.skeleton')}</option>
+							</select>
+						</div>
+					{/if}
+					<label for="new-item-model" class="label">{t('modelPicker.title')}</label>
+					<ModelPicker
+						picker="itemStanding"
+						id="new-item-model"
+						placement="top-start"
+						value={model}
+						prices={modelPrices}
+						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
+						unavailable={flash.plan ? undefined : { 'pro-flash': flash.error }}
+						disabled={busy}
+						onpick={(next) => (modelChoice = next)}
+					/>
+					{#if model === 'pro-flash' && !flash.plan}
+						<p class="faint small">{t('modelPicker.itemStanding.choose')}</p>
+					{/if}
 					<label class="field"
 						><span class="label small">{t('common.name')}</span><input
 							class="bu-input input"
@@ -519,13 +784,13 @@ ${name}` !== typedAtStart || reference !== openedReference
 								? t('newItem.planCanvas', {
 										calls: formatNumber(plan.calls, { useGrouping: false }),
 										cells: formatNumber(plan.cells, { useGrouping: false }),
-										route: t('newItem.routeLabel'),
+										route: t(plan.method === 'skel' ? 'newItem.skeleton' : 'newItem.direct'),
 										cell: formatNumber(plan.cell, { useGrouping: false })
 									})
 								: t('newItem.plan', {
 										calls: formatNumber(plan.calls, { useGrouping: false }),
 										cells: formatNumber(plan.cells, { useGrouping: false }),
-										route: t('newItem.routeLabel')
+										route: t(plan.method === 'skel' ? 'newItem.skeleton' : 'newItem.direct')
 									})}
 						</p>{/if}
 				</div>

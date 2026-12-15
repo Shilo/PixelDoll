@@ -13,11 +13,13 @@ import {
 
 /** Capture actual activation; WebKit pointer clicks need not focus a button. */
 let trigger: HTMLElement | null = null;
-export function rememberActivation(event: Event) {
+export function rememberActivation(event: Event | HTMLElement) {
 	const target =
-		event.target instanceof Element
-			? event.target.closest<HTMLElement>('button,a,[role=button]')
-			: null;
+		event instanceof HTMLElement
+			? event
+			: event.target instanceof Element
+				? event.target.closest<HTMLElement>('button,a,[role=button]')
+				: null;
 	if (!target) return;
 	const popover = target.closest<HTMLElement>('[popover]');
 	// A popover shared by many invokers (the per-tile item menu) answers to the one that opened it.
@@ -29,7 +31,7 @@ export function rememberActivation(event: Event) {
 export function openingTrigger(): HTMLElement | null {
 	return trigger?.isConnected ? trigger : (document.activeElement as HTMLElement | null);
 }
-function visibleInViewport(target: HTMLElement | null): target is HTMLElement {
+export function visibleInViewport(target: HTMLElement | null | undefined): target is HTMLElement {
 	if (
 		!target?.isConnected ||
 		!target.getClientRects().length ||
@@ -245,6 +247,10 @@ export function popoverFocus(
 		}
 	}
 }
+
+/** Controls whose arrow keys move between their options or rows (Studio.svelte's T2 handler). */
+export const ARROW_GROUPS =
+	'[role=tablist], [role=radiogroup], .seg[role=group], [role=menu], [data-arrows]';
 
 /** Arrow keys, Home and End move focus through a menu's enabled items in DOM order. */
 export function navigateMenu(menu: HTMLElement, event: KeyboardEvent) {

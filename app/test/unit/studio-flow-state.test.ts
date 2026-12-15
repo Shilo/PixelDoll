@@ -2,9 +2,11 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { MoveSpec, Progress } from '../../src/studio/create.ts';
 import type { RepairReview } from '../../src/lib/items/run.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import type { Gen } from '../../src/studio/state.svelte.ts';
 import { message } from '../../src/lib/message.ts';
 import { characterFacts } from '../../src/studio/model.ts';
 import { readFileSync } from 'node:fs';
@@ -28,9 +30,11 @@ const mocks = vi.hoisted(() => ({
 	get: vi.fn(),
 	del: vi.fn(),
 	update: vi.fn(),
+	commitDrafts: vi.fn<() => Promise<void>>(),
 	clear: vi.fn(),
 	subscribe: vi.fn(),
 	handoff: vi.fn(),
+	savedWorkNeedsKey: vi.fn(),
 	all: vi.fn(),
 	cancelScoped: vi.fn(),
 	observe: vi.fn(),
@@ -40,7 +44,9 @@ const mocks = vi.hoisted(() => ({
 	playAudioCue: vi.fn()
 }));
 const ledger = vi.hoisted(() => ({ jobs: [] as JobRec[] }));
-const mockAccount = vi.hoisted(() => ({ key: '', balance: null as Balance | null }));
+const mockAccount = vi.hoisted(() => ({ key: '', balance: null as Balance | null, revision: 0 }));
+const mockQueueKey = vi.hoisted(() => ({ current: 'synthetic-queue-key' }));
+const ownershipYield = vi.hoisted(() => Symbol('test queue ownership yielded'));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({ playAudioCue: mocks.playAudioCue }));
 vi.mock('../../src/studio/create.ts', () => ({
 	createCharacter: mocks.create,
@@ -91,17 +97,29 @@ vi.mock('../../src/lib/store/db.ts', async (original) => ({
 	put: mocks.put,
 	get: mocks.get,
 	del: mocks.del,
+	deleteProjectRecords: async (select: (values: readonly unknown[]) => Iterable<string>) => {
+		const keys = select(await mocks.all('projects'));
+		await Promise.all([...keys].map((key) => mocks.del('projects', key)));
+	},
 	update: mocks.update,
 	all: mocks.all
 }));
-vi.mock('../../src/lib/app.svelte.ts', () => ({ app: mockAccount }));
+vi.mock('../../src/lib/app.svelte.ts', () => ({
+	app: mockAccount,
+	getKeyRevision: () => mockAccount.revision
+}));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	live: (r?: JobRec) => !!r && ['queued', 'submitting', 'running'].includes(r.state),
+	queueOwnershipYield: ownershipYield,
 	queue: {
 		role: 'leader',
+		get key() {
+			return mockQueueKey.current;
+		},
 		snapshot: () => ({ jobs: ledger.jobs }),
 		subscribe: mocks.subscribe,
 		requestHandoff: mocks.handoff,
+		setSavedWorkNeedsKey: mocks.savedWorkNeedsKey,
 		idle: () => true,
 		clearFinished: mocks.clear,
 		observeScope: mocks.observe,
@@ -126,14 +144,44 @@ beforeAll(async () => {
 	await import('../../src/studio/state.svelte.ts');
 	vi.unstubAllGlobals();
 });
+const DRAFTS_KEY = 'studio-drafts';
+type DraftRecord = { id: string; gens: Gen[] };
+let draftStorage: { record?: DraftRecord; commits: DraftRecord[] };
+const draftsSaved = () => draftStorage.commits;
+
 beforeEach(() => {
 	vi.resetModules();
 	Object.values(mocks).forEach((m) => m.mockReset());
+	ledger.jobs = [];
 	mockAccount.key = '';
 	mockAccount.balance = null;
+	mockAccount.revision = 0;
+	mockQueueKey.current = 'synthetic-queue-key';
 	mocks.put.mockResolvedValue(undefined);
-	mocks.get.mockResolvedValue(undefined);
+	const storage: typeof draftStorage = { commits: [] };
+	draftStorage = storage;
+	mocks.get.mockImplementation(async (_store, key) =>
+		key === DRAFTS_KEY ? structuredClone(storage.record) : undefined
+	);
+	mocks.commitDrafts.mockResolvedValue(undefined);
+	let draftTransaction = Promise.resolve();
 	mocks.update.mockImplementation(async (store, key, change, _relatedKeys, preserve) => {
+		if (store === 'projects' && key === DRAFTS_KEY) {
+			// Read the last committed record and publish the cloned write only after the transaction succeeds.
+			const write = draftTransaction.then(async () => {
+				const saved: DraftRecord = change(structuredClone(storage.record), () => undefined);
+				const snapshot = structuredClone(saved);
+				await mocks.commitDrafts();
+				storage.record = snapshot;
+				storage.commits.push(snapshot);
+				return saved;
+			});
+			draftTransaction = write.then(
+				() => undefined,
+				() => undefined
+			);
+			return write;
+		}
 		if (!preserve) return;
 		const previous = await mocks.get(store, key);
 		const archived = preserve(previous);
@@ -146,6 +194,82 @@ beforeEach(() => {
 	mocks.clear.mockResolvedValue(0);
 	mocks.all.mockResolvedValue([]);
 	stubGlobals();
+});
+
+test('the Studio owner keeps ownership until startup has restored saved work', async () => {
+	const state = await import('../../src/studio/state.svelte.ts');
+	const { queue } = await import('../../src/lib/pixellab/queue.ts');
+	state.startupBegan();
+	expect(queue.canYield()).toBe(false);
+	expect(queue.canYieldToConnected()).toBe(false);
+	state.startupResumed();
+	expect(queue.canYield()).toBe(true);
+	expect(queue.canYieldToConnected()).toBe(true);
+});
+
+test('a failed queue recovery explains why update and local deletion are unavailable', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	const notify = mocks.subscribe.mock.calls.at(-1)![0];
+	notify({ role: 'follower', recovering: false, recoveryFailed: true });
+	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.loadFailed' });
+	expect(s.localWorkDeletionBlocked()).toMatchObject({
+		translation: { key: 'state.update.loadFailed' }
+	});
+});
+
+test('desktop spending waits for the saved queue to finish recovering', async () => {
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+	try {
+		const s = await import('../../src/studio/state.svelte.ts');
+		s.doc.loading = false;
+		expect(s.paidStudioReady()).toBe(false);
+		s.startupResumed();
+		expect(s.paidStudioReady()).toBe(true);
+		const notify = mocks.subscribe.mock.calls.at(-1)![0];
+		notify({ role: 'follower', recovering: true, recoveryFailed: false });
+		expect(s.paidStudioReady()).toBe(false);
+		notify({ role: 'follower', recovering: false, recoveryFailed: false });
+		expect(s.paidStudioReady()).toBe(true);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+test('an image editor opened directly from the stage blocks a PixelDoll reload', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { launchUnifiedEditor } = await import('../../src/studio/unifiedEditorLaunch.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	expect(s.ui.sheet).toBeNull();
+	expect(s.updateBlocked()).toBe('');
+
+	expect(
+		launchUnifiedEditor({
+			projectId: 'rig-editor',
+			itemId: 'body',
+			clip: 'walk',
+			facing: 'south',
+			occurrence: 0,
+			tool: 'pencil'
+		})
+	).toBe(true);
+	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
+	await expect(s.prepareForUpdate()).rejects.toMatchObject({
+		translation: { key: 'state.update.openPanel' }
+	});
+});
+
+test('the keyless Studio owner keeps a generation approval while Connect is open', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { queue } = await import('../../src/lib/pixellab/queue.ts');
+	s.startupResumed();
+	s.withKey(vi.fn());
+	expect(s.ui.sheet).toBe('connect');
+	expect(queue.canYieldToConnected()).toBe(false);
+	s.clearPendingConnection();
+	expect(queue.canYieldToConnected()).toBe(true);
 });
 afterEach(() => vi.unstubAllGlobals());
 test('a review draft whose frames cannot be read says so and reads them again for free', async () => {
@@ -257,7 +381,8 @@ test('a failed review write leaves the paid candidate available and a cache-only
 		spec: { itemReview, reuseItemFrames: true },
 		error: expect.stringContaining('without another charge')
 	});
-	await state.resolveRepairReview(false);
+	// It reports the saved decision, so an AI app's accept_or_delete_item_fix can tell the user.
+	expect(await state.resolveRepairReview(false)).toBe(true);
 	expect(state.moving.done).toBe(true);
 	expect(mocks.move).toHaveBeenCalledOnce();
 	expect(mocks.applyRepair).not.toHaveBeenCalled();
@@ -276,11 +401,11 @@ test('a committed repair survives a failed move handoff without offering to keep
 	mocks.repairApplied.mockResolvedValue(true);
 	await state.resumeMove();
 	expect(state.moving.repairApplied).toBe(true);
-	await state.resolveRepairReview(false);
+	expect(await state.resolveRepairReview(false)).toBe(false);
 	expect(errorTranslation(state.moving.error)).toEqual(message('repairReview.alreadySaved'));
 	expect(errorText(state.moving.error)).toContain('already saved');
 	expect(mocks.del).not.toHaveBeenCalled();
-	await state.resolveRepairReview(true);
+	expect(await state.resolveRepairReview(true)).toBe(true);
 	expect(state.moving.done).toBe(true);
 	expect(mocks.move).not.toHaveBeenCalled();
 	expect(mocks.applyRepair).not.toHaveBeenCalled();
@@ -330,13 +455,17 @@ test.each(['create', 'move', 'setup'] as const)(
 					})
 				: kind === 'move'
 					? s.startMove('project', { id: 'cast', action: 'cast', frames: 8, items: [], seed })
-					: s.startSetup({
-							projectId: 'project',
-							baseHash: 'sha256:' + 'a'.repeat(64),
-							restAnim: 'idle',
-							looks: 'body',
-							seed
-						});
+					: s.startSetup(
+							{
+								projectId: 'project',
+								baseHash: 'sha256:' + 'a'.repeat(64),
+								restAnim: 'idle',
+								looks: 'body',
+								seed
+							},
+							true,
+							s.settingUp.spec ?? undefined
+						);
 		const initial = start(1);
 		const state = stateOf();
 		await vi.waitFor(() => expect(callbacks).toHaveLength(1));
@@ -554,6 +683,23 @@ test.each(['failed', 'running'] as const)(
 	}
 );
 
+test('an interrupted MCP setup waits for fresh approval after reload', async () => {
+	const state = await import('../../src/studio/state.svelte.ts');
+	const spec = { projectId: 'rig-fixture', activityScope: 'paid:setup-approval', seed: 1 };
+	mocks.get.mockImplementation(async (_store, id) =>
+		id === 'studio-setup'
+			? { spec, status: 'running', requestText: state.REQUEST_TEXT }
+			: { id: spec.projectId }
+	);
+	await state.resumeSetup();
+	expect(state.settingUp.spec).toEqual(spec);
+	expect(state.settingUp.error).toMatchObject({
+		translation: message('generation.outcome.setupStopped')
+	});
+	expect(mocks.setup).not.toHaveBeenCalled();
+	expect(state.studioRetrySpec(spec).activityScope).toBeUndefined();
+});
+
 test.each(['read the character', 'remove the stale setup'])(
 	'keeps setup available for review without restarting if storage cannot %s',
 	async (operation) => {
@@ -637,12 +783,20 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 					};
 	const stateOf = (s: typeof import('../../src/studio/state.svelte.ts')) =>
 		kind === 'create' ? s.creates[0] : kind === 'move' ? s.moving : s.settingUp;
-	const start = (s: typeof import('../../src/studio/state.svelte.ts'), next = spec) =>
+	const start = (
+		s: typeof import('../../src/studio/state.svelte.ts'),
+		next: typeof spec & { activityScope?: string } = spec,
+		retry = false
+	) =>
 		kind === 'create'
 			? s.startCreate(next as Parameters<typeof s.startCreate>[0])
 			: kind === 'move'
 				? s.startMove('project', next as Parameters<typeof s.startMove>[1])
-				: s.startSetup(next as Parameters<typeof s.startSetup>[0]);
+				: s.startSetup(
+						next as Parameters<typeof s.startSetup>[0],
+						true,
+						retry ? (s.settingUp.spec ?? undefined) : undefined
+					);
 	const resume = (s: typeof import('../../src/studio/state.svelte.ts')) =>
 		kind === 'create' ? s.resumeCreate() : kind === 'move' ? s.resumeMove() : s.resumeSetup();
 
@@ -656,7 +810,8 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		mocks.all.mockImplementation(async () => [...records.values()]);
 		mocks[kind].mockRejectedValue(new Error('Known terminal failure'));
 		const first = await import('../../src/studio/state.svelte.ts');
-		await start(first);
+		const activityScope = 'paid:expired-grant';
+		await start(first, { ...spec, activityScope });
 		const failed = structuredClone(records.get(key));
 		expect(failed).toMatchObject({ status: 'failed', error: 'Known terminal failure', spec });
 		expect(stateOf(first).error).toBe('Known terminal failure');
@@ -678,14 +833,22 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			error: 'Known terminal failure',
 			progress: null
 		});
+		expect(stateOf(restored).spec?.activityScope).toBe(activityScope);
 		const { queue } = await import('../../src/lib/pixellab/queue.ts');
 		expect(queue.canYield()).toBe(false);
 		await expect(restored.prepareForUpdate()).resolves.toBeUndefined();
 		const retry = pending<string>();
+		if (kind === 'setup') {
+			await start(restored, { ...failed.spec, seed: 99, projectId: 'rig-another' });
+			expect(mocks.setup).not.toHaveBeenCalled();
+			expect(records.get(key)).toEqual(failed);
+		}
 		mocks[kind].mockReturnValueOnce(retry.promise);
-		const running = start(restored, { ...failed.spec, seed: 2 });
+		const fresh = { ...failed.spec, seed: 2 };
+		const running = start(restored, restored.studioRetrySpec(fresh), true);
 		await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
 		expect(records.get(key)).toMatchObject({ status: 'running', spec: { seed: 2 } });
+		expect(records.get(key).spec.activityScope).toMatch(new RegExp(`^${kind}:2:`));
 		expect(records.get(key).error).toBeUndefined();
 		expect(stateOf(restored).error).toBe('');
 		retry.reject(new Error('Explicit retry stopped'));
@@ -698,7 +861,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			const s = await import('../../src/studio/state.svelte.ts');
 			const record = {
 				id: key,
-				spec,
+				spec: kind === 'setup' ? spec : { ...spec, activityScope: 'paid:interrupted' },
 				projectId: 'project',
 				requestText: s.REQUEST_TEXT,
 				...(status ? { status } : {})
@@ -709,6 +872,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			mocks[kind].mockReturnValue(wait.promise);
 			await resume(s);
 			await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
+			if (kind !== 'setup') expect(stateOf(s).spec?.activityScope).toBe('paid:interrupted');
 			if (kind === 'move') expect(mocks.move.mock.calls[0][1]).not.toHaveProperty('poseStyle');
 			wait.reject(new Error('Interrupted recovery stopped'));
 			await vi.waitFor(() => expect(stateOf(s).error).toBe('Interrupted recovery stopped'));
@@ -762,7 +926,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			await expect(s.prepareForUpdate()).rejects.toThrow('could not confirm');
 			mocks.put.mockResolvedValue(undefined);
 			mocks[kind].mockRejectedValue(new Error('Retry entered'));
-			await start(s);
+			await start(s, spec, true);
 			expect(mocks[kind]).toHaveBeenCalledTimes(2);
 		}
 	);
@@ -788,6 +952,70 @@ const recoverySpec = {
 	poseStyle: 'visible-side-v1' as const
 };
 
+test('dismissing a stopped Move leaves queued work and pending provider jobs alone', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const projectId = 'rig-a';
+	const activityScope = 'paid:stopped';
+	const spec = { ...recoverySpec, activityScope };
+	const otherMove = { projectId: 'rig-b', spec: recoverySpec };
+	Object.assign(s.moving, { projectId, spec, error: 'Stopped', queued: [otherMove] });
+	const saved = { projectId, spec, status: 'failed' };
+	const commit = vi.fn(async (_key: string, matches: (value: unknown) => boolean) => {
+		expect(matches(saved)).toBe(true);
+		expect(matches({ ...saved, status: 'running', requestText: -1 })).toBe(true);
+		expect(matches({ ...saved, queued: [otherMove] })).toBe(false);
+	});
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(false);
+	expect(s.moving.queued).toEqual([otherMove]);
+	s.moving.queued = [];
+	expect(commit).not.toHaveBeenCalled();
+	// Like Studio's Discard, late provider jobs do not block dismissal: they keep running in the queue.
+	const pending = { id: 'pending', state: 'running', activityScope } as JobRec;
+	ledger.jobs = [pending];
+
+	commit.mockRejectedValueOnce(new Error('Storage full'));
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).rejects.toThrow(
+		'Storage full'
+	);
+	expect(s.moving.spec).toEqual(spec);
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(true);
+	expect(s.moving.spec).toBeNull();
+	expect(ledger.jobs).toEqual([pending]);
+	ledger.jobs = [];
+	expect(mocks.move).not.toHaveBeenCalled();
+});
+
+test('stopped Move details distinguish saved partial results and related provider jobs', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { LocalizedError } = await import('../../src/lib/message.ts');
+	const activityScope = 'paid:stopped';
+	Object.assign(s.moving, {
+		spec: { ...recoverySpec, activityScope },
+		error: new LocalizedError('Saved working views', 'create.errors.partialPoseSaved')
+	});
+	const lost = { id: 'lost', method: 'POST', state: 'lost', activityScope } as JobRec;
+	const unrelated = { id: 'other', state: 'running', activityScope: 'paid:other' } as JobRec;
+	expect(s.stoppedMoveDetails([lost, unrelated])).toEqual({
+		partialResultSaved: true,
+		repairReviewPending: false,
+		hasPendingJobs: false,
+		mayHaveUnknownCharge: true
+	});
+	expect(s.stoppedMoveDetails([{ ...lost, state: 'running' }])).toMatchObject({
+		hasPendingJobs: true,
+		mayHaveUnknownCharge: false
+	});
+	s.moving.error = new LocalizedError('Saved working views', 'create.errors.partialSaved');
+	expect(s.stoppedMoveDetails([]).partialResultSaved).toBe(true);
+	s.moving.spec = { ...recoverySpec };
+	expect(s.stoppedMoveDetails([unrelated])).toMatchObject({
+		hasPendingJobs: null,
+		mayHaveUnknownCharge: null
+	});
+	s.moving.spec = null;
+	s.moving.error = '';
+});
+
 test('a fresh attempt of a failed move waits while one of its requests is still at PixelLab', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const failed = { ...recoverySpec, activityScope: 'move:2438:attempt' };
@@ -806,7 +1034,24 @@ test('a fresh attempt of a failed move waits while one of its requests is still 
 	ledger.jobs = [];
 });
 
+test('an AI move retains its paid scope after the last assistant chat closes', async () => {
+	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
+	const chat = beginAssistantSession();
+	const s = await import('../../src/studio/state.svelte.ts');
+	const spec = { ...recoverySpec, activityScope: 'paid:closed-chat' };
+	mocks.move.mockResolvedValue({ warnings: [] });
+	chat.close();
+	await s.startMove('project', spec);
+	expect(mocks.move).toHaveBeenCalledWith(
+		'project',
+		expect.objectContaining({ activityScope: 'paid:closed-chat' }),
+		expect.anything()
+	);
+});
+
 test('explicit joint-check recovery preserves the body identity and persists one reviewed intent before work', async () => {
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+	const paidSpec = { ...recoverySpec, activityScope: 'paid:expired-fixture' };
 	const persisted = pending<void>();
 	mocks.put.mockImplementationOnce(() => persisted.promise);
 	mocks.recovery.mockResolvedValue(recoveryPlan);
@@ -814,11 +1059,11 @@ test('explicit joint-check recovery preserves the body identity and persists one
 	const s = await import('../../src/studio/state.svelte.ts');
 	Object.assign(s.moving, {
 		projectId: 'project',
-		spec: structuredClone(recoverySpec),
+		spec: structuredClone(paidSpec),
 		error: 'Unknown joint check',
 		done: false
 	});
-	const run = s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan);
+	const run = s.retryMoveMeasurements('project', structuredClone(paidSpec), recoveryPlan);
 	await vi.waitFor(() => expect(mocks.put).toHaveBeenCalledOnce());
 	expect(mocks.move).not.toHaveBeenCalled();
 	const stored = mocks.put.mock.calls[0][2];
@@ -833,6 +1078,7 @@ test('explicit joint-check recovery preserves the body identity and persists one
 			}
 		}
 	});
+	expect(stored.spec.activityScope).toMatch(/^move:2438:/);
 	expect(stored.spec.measurementRecovery.id).toMatch(/^[a-f0-9-]{36}$/);
 	expect(s.moving.error).toBe('');
 	persisted.resolve();
@@ -1073,6 +1319,39 @@ test('Keep saves only the reviewed cached body with its exact seed and refuses a
 	});
 	expect(s.moving.done).toBe(true);
 	expect(s.moving.warnings).toEqual(['slash/east: silhouette bottom differs']);
+});
+
+test('a paid-scope cache recovery finishes before a new Studio Move can enter its queue', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const spec = { ...recoverySpec, activityScope: 'paid:recover' };
+	const review = { qaHash: 'c'.repeat(64), rigVersion: 'rig-fingerprint' };
+	mocks.keep.mockResolvedValue(review);
+	let finish!: (result: { warnings: string[] }) => void;
+	mocks.move.mockResolvedValue({ warnings: [] }).mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				finish = resolve;
+			})
+	);
+	Object.assign(s.moving, {
+		projectId: 'project',
+		spec,
+		error: 'Stopped',
+		done: false,
+		queued: []
+	});
+	const keeping = s.keepMoveBody('project', structuredClone(spec), review);
+	await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+	const waiting = s.queueMoves('another-project', [{ ...recoverySpec, itemsOnly: true }]);
+	try {
+		await Promise.resolve();
+		expect(s.moving.queued).toEqual([]);
+		expect(mocks.move).toHaveBeenCalledOnce();
+	} finally {
+		finish({ warnings: [] });
+		await Promise.all([keeping, waiting]);
+	}
+	expect(mocks.move.mock.calls.map(([id]) => id)).toEqual(['project', 'another-project']);
 });
 
 const palettePlan = {
@@ -1378,9 +1657,12 @@ test('free item palette refresh preserves the outfit, selected view and inspecto
 	s.ui.anim = 'slash';
 	s.ui.dir = 'west';
 	s.ui.frame = 3;
-	const project = { manifest: { name: 'Refreshed palette' }, images: new Map() };
+	const project = {
+		manifest: { ...fixtureManifest(), name: 'Refreshed palette' },
+		images: new Map()
+	};
 	mocks.match.mockResolvedValue(undefined);
-	mocks.load.mockResolvedValue({ project });
+	mocks.load.mockResolvedValue({ project, rec: { manifest: project.manifest } });
 	await s.matchItemPalette('project', 'sword', 'slash', 'west', itemColorPlan);
 	expect(mocks.match).toHaveBeenCalledWith(
 		'project',
@@ -1417,8 +1699,8 @@ test('free item palette cannot replace a newer pending navigation even while the
 });
 
 test('free item palette applies only the newest refresh when two item corrections complete close together', async () => {
-	const older = pending<{ project: any }>(),
-		newer = pending<{ project: any }>();
+	const older = pending<{ project: any; rec?: { manifest: unknown } }>(),
+		newer = pending<{ project: any; rec: { manifest: unknown } }>();
 	mocks.match.mockResolvedValue(undefined);
 	mocks.load.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
 	const s = await import('../../src/studio/state.svelte.ts');
@@ -1427,10 +1709,15 @@ test('free item palette applies only the newest refresh when two item correction
 	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
 	const second = s.matchItemPalette('project', 'second-item', 'slash', 'west', itemColorPlan);
 	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
-	const currentProject = { manifest: { name: 'Both corrections' }, images: new Map() };
-	newer.resolve({ project: currentProject });
+	const currentProject = {
+		manifest: { ...fixtureManifest(), name: 'Both corrections' },
+		images: new Map()
+	};
+	newer.resolve({ project: currentProject, rec: { manifest: currentProject.manifest } });
 	await second;
-	older.resolve({ project: { manifest: { name: 'Older snapshot' }, images: new Map() } });
+	older.resolve({
+		project: { manifest: { ...fixtureManifest(), name: 'Older snapshot' }, images: new Map() }
+	});
 	await first;
 	expect(s.store.project).toBe(currentProject);
 });
@@ -1442,9 +1729,10 @@ test('a palette refresh re-reads export preferences saved after its project read
 	s.doc.id = 'project';
 	s.store.project = structuredClone(original);
 	mocks.match.mockResolvedValue(undefined);
-	mocks.load
-		.mockReturnValueOnce(first.promise)
-		.mockImplementationOnce(async () => ({ project: structuredClone(s.store.project) }));
+	mocks.load.mockReturnValueOnce(first.promise).mockImplementationOnce(async () => {
+		const project = structuredClone(s.store.project!);
+		return { project, rec: { manifest: project.manifest } };
+	});
 	const refreshing = s.matchItemPalette('project', 'sword', 'walk', 'south', itemColorPlan);
 	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 	s.store.project.manifest.rig.animations[0].loop = false;
@@ -1512,17 +1800,45 @@ test('concurrent item starts claim distinct draft ids while the item pipeline lo
 	expect(new Set(ids).size).toBe(2);
 	// Each start also runs its draft (the mocked queue cannot submit, so both end failed); let that finish inside the test.
 	await vi.waitFor(() => expect(s.gens.map((g) => g.phase)).toEqual(['failed', 'failed']));
-	await vi.waitFor(() =>
-		expect(
-			mocks.put.mock.calls.filter(([, key]) => key === 'studio-drafts').length
-		).toBeGreaterThanOrEqual(4)
-	);
+	await vi.waitFor(() => expect(draftsSaved().length).toBeGreaterThanOrEqual(4));
+	expect(
+		draftsSaved()
+			.at(-1)
+			?.gens.map((g) => g.draft.spec.id)
+	).toEqual(ids);
 });
 
 const fixtureManifest = () =>
 	JSON.parse(
 		readFileSync(new URL('../../public/fixtures/s2/fixture.json', import.meta.url), 'utf8')
 	);
+
+test('an AI item draft retains its paid scope if the last chat closes while loading', async () => {
+	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
+	const { reviewItemStanding } = await import('../../src/lib/items/run.ts');
+	const { itemRoute, newItemSpec } = await import('../../src/studio/itemRoute.ts');
+	const project = await equipmentFixture();
+	const rec = { id: 'project', manifest: project.manifest } as StoredProject;
+	const ctx = { rec, project };
+	const loaded = pending<typeof ctx>();
+	mocks.load.mockReturnValue(loaded.promise);
+	const s = await import('../../src/studio/state.svelte.ts');
+	s.doc.id = rec.id;
+	const input = { name: 'Hat', slot: 'head', prompt: 'a hat', method: 'anchor' } as const;
+	const chat = beginAssistantSession();
+	const starting = s.startItem(input, {
+		projectId: rec.id,
+		gens: itemRoute.plan(rec.manifest.rig, ctx, input).gens,
+		standingInputs: reviewItemStanding(rec, newItemSpec(ctx, input)),
+		paidScope: 'paid:closed-chat'
+	});
+	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalled());
+	chat.close();
+	loaded.resolve(ctx);
+	expect(await starting).toBeTypeOf('string');
+	expect(s.gens[0]?.draft.activityScope).toBe('paid:closed-chat');
+	await vi.waitFor(() => expect(s.gens[0]?.phase).toBe('failed'));
+});
 
 test.each(['same character', 'another character', 'another selection'])(
 	'standing preview after draft persistence respects %s',
@@ -1531,13 +1847,9 @@ test.each(['same character', 'another character', 'another selection'])(
 			held = pending<void>(),
 			storing = pending<void>();
 		mocks.load.mockResolvedValue({ rec: { id: 'project', manifest: project.manifest }, project });
-		let first = true;
-		mocks.put.mockImplementation(async (_store, key) => {
-			if (key === 'studio-drafts' && first) {
-				first = false;
-				storing.resolve();
-				await held.promise;
-			}
+		mocks.commitDrafts.mockImplementationOnce(() => {
+			storing.resolve();
+			return held.promise;
 		});
 		const s = await import('../../src/studio/state.svelte.ts');
 		s.doc.id = 'project';
@@ -1676,8 +1988,6 @@ test('a step back to the default look saves the default order', async () => {
 	// Leave no save pending for the tests that follow.
 	await s.flushSave();
 });
-
-const draftsSaved = () => mocks.put.mock.calls.filter(([, key]) => key === 'studio-drafts');
 
 describe('undo history', () => {
 	/** Saved records in memory, written through the same db calls the Studio uses. */
@@ -1957,13 +2267,18 @@ describe('undo history', () => {
 		gate.land!();
 		await redoing;
 		expect(labels()).toEqual([[hat(), frame], []]);
-		// An Undo landing while a Trash update replaced the stacks (no action of the person) still joins Redo.
+		// A Trash refresh that removes no steps keeps their identities while Undo is saving.
 		gate = held();
 		const undoing = s.undo();
 		await vi.waitFor(() => expect(gate.land).toBeDefined());
+		const stacks = [s.doc.undo, s.doc.redo];
+		expect(s.historyBusy()).toBe(true);
 		await s.refreshRecentlyDeleted();
+		expect(s.doc.undo).toBe(stacks[0]);
+		expect(s.doc.redo).toBe(stacks[1]);
 		gate.land!();
 		await undoing;
+		expect(s.historyBusy()).toBe(false);
 		expect(labels()).toEqual([[hat()], [frame]]);
 		// An Undo landing after a new action, which cleared Redo, joins neither.
 		await s.redo();
@@ -2083,6 +2398,40 @@ describe('undo history', () => {
 		expect(s.doc.undo).toEqual([]);
 	});
 
+	test('a quiet reload restores an interrupted outfit save alongside newer saved equipment', async () => {
+		const { s, saved } = await opened('rig-a');
+		const { dressOf } = await import('../../src/lib/dress/project.ts');
+		const pending = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => pending.get(key) ?? null,
+			setItem: (key: string, value: string) => pending.set(key, value),
+			removeItem: (key: string) => pending.delete(key)
+		});
+		const record = saved.get('rig-a');
+		const initial = structuredClone(record.dress.current);
+		const key = 'pixeldoll.unsaved.rig-a';
+		pending.set(
+			key,
+			JSON.stringify({
+				...dressOf(record.manifest, {
+					...initial,
+					items: { ...initial.items, head: 'hat_wizard' }
+				}),
+				outfitBase: initial
+			})
+		);
+		record.dress.current.items.back = 'cape_red';
+
+		await s.openProject('rig-a', { quiet: true });
+
+		expect(s.doc.items).toMatchObject({ head: 'hat_wizard', back: 'cape_red' });
+		expect(saved.get('rig-a').dress.current.items).toMatchObject({
+			head: 'hat_wizard',
+			back: 'cape_red'
+		});
+		expect(pending.has(key)).toBe(false);
+	});
+
 	test('a dress step made before Adjust frame still undoes and redoes over the changed frame', async () => {
 		const { s, saved } = await opened('rig-a');
 		s.wear('hat_wizard');
@@ -2124,10 +2473,62 @@ describe('undo history', () => {
 		expect(opened2).toEqual(before);
 	});
 
+	test('a mount seat write checks the stored rig and preserves offsets for other facings', async () => {
+		const { s, saved } = await opened('rig-a');
+		const original = { south: { x: 2, y: -1 }, north: { x: -1, y: 3 } };
+		saved.get('rig-a').manifest.rig.mountSeatOffsets = original;
+		const change = [{ facing: 'south' as const, before: original.south, after: { x: 0, y: 0 } }];
+		await expect(
+			s.saveMountSeatOffsets('rig-a', change, (rig) => {
+				expect(rig?.mountSeatOffsets).toEqual(original);
+				throw new Error('Edit canceled');
+			})
+		).rejects.toThrow('Edit canceled');
+		expect(saved.get('rig-a').manifest.rig.mountSeatOffsets).toEqual(original);
+		await expect(s.saveMountSeatOffsets('rig-a', change)).resolves.toEqual({
+			north: original.north
+		});
+		expect(saved.get('rig-a').manifest.rig.mountSeatOffsets).toEqual({ north: original.north });
+	});
+
+	test('setting handedness keeps the target worn, saves its rule and adds only one history step', async () => {
+		const { s, saved } = await opened('rig-a');
+		const { manifest } = s.store.project!;
+		const sword = manifest.items.find(({ slot }) => slot === 'main_hand')!;
+		const hand = manifest.slots.find(({ id }) => id === 'main_hand')!;
+		manifest.slots.push({ ...hand, id: 'off_hand', anchor: 'hand_l', hides: [] });
+		manifest.items.push({ ...sword, id: 'shield', slot: 'off_hand', hides: [] });
+		s.toggleTwoHanded(sword.id, false);
+		s.wear(sword.id);
+		s.wear('shield');
+		const historyLength = s.doc.undo.length;
+		expect(s.doc.items.off_hand).toBe('shield');
+		expect(s.toggleTwoHanded(sword.id, true)).toBe(true);
+		expect(s.toggleTwoHanded(sword.id, true)).toBe(false);
+		expect(s.doc.items).toMatchObject({ main_hand: sword.id, off_hand: null });
+		expect(s.doc.undo).toHaveLength(historyLength + 1);
+		await s.flushSave();
+		expect(itemIn(saved.get('rig-a'), sword.id).hides).toContain('off_hand');
+	});
+
 	test('a rename is a step that writes back only over the name it set', async () => {
 		const { s, saved } = await opened('rig-a');
+		await expect(
+			s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Unsaved hat', undefined, () => {
+				throw new Error('Edit canceled');
+			})
+		).rejects.toThrow('Edit canceled');
+		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Wizard hat');
+		expect(s.doc.undo).toEqual([]);
 		await s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Pointy hat');
 		expect(s.doc.undo.map((step) => step.label)).toEqual([message('renameSheet.titleRenameItem')]);
+		await expect(
+			s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Pointy hat')
+		).resolves.toMatchObject({
+			name: 'Pointy hat',
+			changed: false
+		});
+		expect(s.doc.undo).toHaveLength(1);
 		await s.undo();
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Wizard hat');
 		expect(s.store.project!.manifest.items.find((i) => i.id === 'hat_wizard')!.name).toBe(
@@ -2141,6 +2542,32 @@ describe('undo history', () => {
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Other hat');
 		expect(s.ui.toast).toEqual(message('history.changed'));
 		expect(s.doc.undo).toEqual([]);
+	});
+
+	test('an unchanged clip identity reports the effective Export ID without an undo step', async () => {
+		const { s } = await opened('rig-a');
+		await expect(s.saveIdentity('rig-a', { moveId: 'walk' }, undefined, 'walk')).resolves.toEqual({
+			name: 'walk',
+			exportId: 'walk',
+			changed: false
+		});
+		expect(s.doc.undo).toHaveLength(0);
+	});
+
+	test('undo and redo restore the body name while preserving its reserved export ID', async () => {
+		const { s, saved } = await opened('rig-a');
+		const body = () => itemIn(saved.get('rig-a'), 'base');
+		const original = body().name;
+		const target = { itemId: 'base' };
+		await s.saveIdentity('rig-a', target, 'Renamed body');
+		expect(body()).toMatchObject({ name: 'Renamed body', exportId: 'base' });
+		await s.undo();
+		expect(body()).toMatchObject({ name: original, exportId: 'base' });
+		await s.redo();
+		expect(body()).toMatchObject({ name: 'Renamed body', exportId: 'base' });
+		await expect(s.saveIdentity('rig-a', target, undefined, 'other')).rejects.toThrow(
+			'The body always uses the export ID base.'
+		);
 	});
 
 	test('a changed move description is a step that Undo and Redo write back', async () => {
@@ -2157,19 +2584,42 @@ describe('undo history', () => {
 
 	test('moving an item to another category is a step that Undo moves back and Redo moves again', async () => {
 		const { s, saved } = await opened('rig-a');
-		const m = s.store.project!.manifest,
-			item = m.items.find((entry) => s.itemSlotTargets(m, entry).length)!,
-			from = item.slot,
-			to = s.itemSlotTargets(m, item)[0].key;
+		const rig = saved.get('rig-a');
+		const from = 'head',
+			to = 'torso_inner';
+		const occupied = { [from]: 'hat_wizard', [to]: 'vest_leather' };
+		rig.dress.current.items = { ...occupied };
+		rig.manifest.presets = [
+			{ id: 'occupied', name: 'Occupied', items: { ...occupied }, variants: {} }
+		];
+		itemIn(rig, 'hat_wizard').hides = [to];
+		await s.openProject('rig-a');
+		const item = itemIn(rig, 'hat_wizard');
+		const selections = () => saved.get('rig-a').dress.current.items;
+		const preset = () => saved.get('rig-a').manifest.presets[0].items;
 		expect(await s.moveItemToSlot(item.id, to)).toBe(true);
+		expect(selections()).toMatchObject({ [from]: null, [to]: item.id });
+		expect(preset()).toMatchObject({ [from]: null, [to]: 'vest_leather' });
+		expect(s.ui.toast).toEqual(
+			expect.arrayContaining([
+				message('wardrobe.moveItemTookOff', { names: itemIn(rig, 'vest_leather').name })
+			])
+		);
+		expect(itemIn(saved.get('rig-a'), item.id).hides).toEqual([]);
 		expect(s.doc.undo.map((step) => step.label)).toEqual([
 			message('history.moveItem', { name: item.name })
 		]);
 		await s.undo();
 		expect(itemIn(saved.get('rig-a'), item.id).slot).toBe(from);
+		expect(itemIn(saved.get('rig-a'), item.id).hides).toEqual([to]);
+		expect(selections()).toMatchObject(occupied);
+		expect(s.doc.items).toMatchObject(occupied);
+		expect(preset()).toMatchObject(occupied);
 		expect(s.doc.redo).toHaveLength(1);
 		await s.redo();
 		expect(itemIn(saved.get('rig-a'), item.id).slot).toBe(to);
+		expect(selections()).toMatchObject({ [from]: null, [to]: item.id });
+		expect(preset()).toMatchObject({ [from]: null, [to]: 'vest_leather' });
 		expect(s.doc.undo).toHaveLength(1);
 		// Being made again for now (a draft): the step waits rather than going.
 		itemIn(saved.get('rig-a'), item.id).status = 'draft';
@@ -2265,7 +2715,11 @@ test('Try again keeps the draft when Connect is closed without a key', async () 
 	expect(draftsSaved()).toHaveLength(0);
 });
 
+const finishedJob = (id: string): JobRec => ({ id, state: 'done', createdAt: 0 }) as JobRec;
+
 test('Clear finished waits for the stored drafts, so their records are kept', async () => {
+	const job = finishedJob('paid-call');
+	ledger.jobs = [job];
 	const stored = pending<unknown>();
 	mocks.get.mockImplementation(async (_store, key) =>
 		key === 'studio-drafts' ? stored.promise : undefined
@@ -2292,11 +2746,19 @@ test('Clear finished waits for the stored drafts, so their records are kept', as
 	});
 	await cleared;
 	expect(mocks.clear).toHaveBeenCalled();
-	for (const [keep] of mocks.clear.mock.calls)
-		expect(keep({ id: 'paid-call', createdAt: 0 })).toBe(true);
+	for (const [keep] of mocks.clear.mock.calls) expect(keep(job)).toBe(true);
 });
 
 test('Clear finished keeps all batches for pending State reviews, but not saved attempts', async () => {
+	const record = (activityScope: string): JobRec => ({
+		...finishedJob(activityScope),
+		tag: 'studio-state',
+		activityScope
+	});
+	const first = record('state:pending:0'),
+		second = record('state:pending:1'),
+		saved = record('state:saved:0');
+	ledger.jobs = [first, second, saved];
 	mocks.all.mockResolvedValue([
 		{
 			id: 'rig-pending',
@@ -2307,15 +2769,82 @@ test('Clear finished keeps all batches for pending State reviews, but not saved 
 	const s = await import('../../src/studio/state.svelte.ts');
 	await s.cleanUp(0, false);
 	const [[keep]] = mocks.clear.mock.calls;
-	const record = (activityScope: string) => ({
-		id: activityScope,
-		tag: 'studio-state',
-		activityScope,
-		createdAt: 0
+	expect(keep(first)).toBe(true);
+	expect(keep(second)).toBe(true);
+	expect(keep(saved)).toBe(false);
+});
+
+test('Clear finished preserves Shop jobs for recoverable Trash entries and jobs admitted during cleanup', async () => {
+	const receipt = finishedJob('shop-receipt'),
+		finish = finishedJob('shop-finish'),
+		replaced = finishedJob('shop-replaced-finish'),
+		unreferenced = finishedJob('shop-discarded'),
+		newPurchase = finishedJob('shop-new-purchase'),
+		draftReceipt = finishedJob('shop-trashed-draft'),
+		folderReceipt = finishedJob('shop-trashed-folder'),
+		oldReceipt = finishedJob('shop-expired-folder');
+	ledger.jobs = [receipt, finish, replaced, unreferenced, draftReceipt, folderReceipt, oldReceipt];
+	const character = {
+		id: 'recently-deleted:shop',
+		version: 1,
+		kind: 'character',
+		projectId: 'rig-shop',
+		lineageId: 'rig-shop',
+		name: 'Shop character',
+		context: '',
+		deletedAt: new Date().toISOString(),
+		scope: {},
+		before: {
+			id: 'rig-shop',
+			manifest: fixtureManifest(),
+			itemVariations: {
+				batch: {
+					receiptId: receipt.id,
+					finishes: { hat: { draft: { calls: [{ recId: finish.id, old: [replaced.id] }] } } }
+				}
+			}
+		}
+	};
+	const archived = (id: string, kind: 'shop-draft' | 'shop-folder', receiptId: string) => ({
+		...character,
+		id: `recently-deleted:${kind}:${id}`,
+		kind,
+		scope: { shopBatchId: id, shopCandidateIds: [`draft_${id}_0`], shopArt: 'art' },
+		before: {
+			...character.before,
+			itemVariations: {
+				[id]: {
+					id,
+					receiptId,
+					input: { slot: 'head', count: 1 },
+					plan: { rigId: character.projectId, count: 1, spec: { slot: 'head' } },
+					accepted: [],
+					finishes: {}
+				}
+			}
+		}
 	});
-	expect(keep(record('state:pending:0'))).toBe(true);
-	expect(keep(record('state:pending:1'))).toBe(true);
-	expect(keep(record('state:saved:0'))).toBe(false);
+	mocks.all.mockResolvedValue([
+		character,
+		archived('draft', 'shop-draft', draftReceipt.id),
+		archived('folder', 'shop-folder', folderReceipt.id),
+		{ ...archived('expired', 'shop-folder', oldReceipt.id), deletedAt: '2020-01-01T00:00:00.000Z' }
+	]);
+	mocks.clear.mockImplementationOnce(async () => {
+		ledger.jobs.push(newPurchase);
+		return 0;
+	});
+	const s = await import('../../src/studio/state.svelte.ts');
+	await s.cleanUp(0, false);
+	const [[keep]] = mocks.clear.mock.calls;
+	expect(ledger.jobs.filter(keep)).toEqual([
+		receipt,
+		finish,
+		replaced,
+		draftReceipt,
+		folderReceipt,
+		newPurchase
+	]);
 });
 
 test('a failed read of the stored drafts is reported and a new item cannot overwrite them', async () => {
@@ -2374,6 +2903,40 @@ describe('move queue', () => {
 		});
 		return records;
 	}
+
+	test('promotion recovers a stopped move even when saved item drafts are unreadable', async () => {
+		const { queue } = await import('../../src/lib/pixellab/queue.ts');
+		queue.role = 'follower';
+		try {
+			const s = await import('../../src/studio/state.svelte.ts');
+			s.startupBegan();
+			mocks.get.mockImplementation(async (_store, id) => {
+				if (id === 'studio-drafts') throw new Error('Unreadable item drafts');
+				if (id === 'studio-move')
+					return {
+						projectId: 'project',
+						spec: idle,
+						status: 'failed',
+						requestText: s.REQUEST_TEXT
+					};
+			});
+			await expect(s.loadGens()).rejects.toThrow('Unreadable item drafts');
+			await s.resumeMove();
+			s.startupResumed();
+			expect(s.moving.spec).toBeNull();
+
+			queue.role = 'leader';
+			mocks.subscribe.mock.calls.at(-1)![0]({ role: 'leader' });
+			await vi.waitFor(() => expect(s.moving.spec).toMatchObject(idle));
+			expect(mocks.move).not.toHaveBeenCalled();
+			expect(queue.canYield()).toBe(false);
+			const action = vi.fn();
+			s.withKey(action);
+			expect(action).not.toHaveBeenCalled();
+		} finally {
+			queue.role = 'leader';
+		}
+	});
 
 	test('queued moves run one at a time in order, and the waiting ones are saved with the running move', async () => {
 		const records = storage(),
@@ -2814,6 +3377,147 @@ describe('move queue', () => {
 		directions: [{ id: 'south' as const }]
 	};
 
+	test.each([false, true])(
+		'keyless recovery defers saved flows and preserves only valid Connect approvals (Forget: %s)',
+		async (forget) => {
+			const s = await import('../../src/studio/state.svelte.ts');
+			const { queue } = await import('../../src/lib/pixellab/queue.ts');
+			const records = storage();
+			const running = { status: 'running', requestText: s.REQUEST_TEXT };
+			records.set('studio-create:rig-a', { ...running, id: 'studio-create:rig-a', spec: specA });
+			records.set('studio-move', {
+				...running,
+				id: 'studio-move',
+				projectId: 'project',
+				spec: idle
+			});
+			records.set('studio-setup', {
+				...running,
+				id: 'studio-setup',
+				spec: { projectId: 'project', seed: 2 }
+			});
+			mocks.all.mockImplementation(async () => [...records.values()]);
+			for (const flow of [mocks.create, mocks.move, mocks.setup])
+				flow.mockReturnValue(new Promise(() => {}));
+			mockQueueKey.current = '';
+			s.startupBegan();
+			await s.loadGens();
+			await s.resumeCreate();
+			await s.resumeMove();
+			await s.resumeSetup();
+			s.startupResumed();
+			for (const flow of [mocks.create, mocks.move, mocks.setup])
+				expect(flow).not.toHaveBeenCalled();
+			expect(queue.canYield()).toBe(false);
+			expect(queue.canYieldToConnected()).toBe(true);
+			expect(mocks.savedWorkNeedsKey).toHaveBeenCalledWith(true);
+			const approved = vi.fn();
+			const purchase = s.generationPurchase('Adventurer', 5);
+			s.withKey(approved, 1, purchase);
+			expect(s.ui.sheet).toBe('connect');
+			expect(s.pendingConnectionPurchase()).toBe(purchase);
+			expect(s.pendingConnectionMinimumTier()).toBe(1);
+			const deferredRead = pending<unknown[]>();
+			mocks.all.mockReturnValueOnce(deferredRead.promise);
+			mockAccount.key = 'synthetic-queue-key';
+			mockQueueKey.current = 'synthetic-queue-key';
+			const notify = mocks.subscribe.mock.calls.at(-1)![0];
+			notify({ role: 'leader' });
+			s.connected();
+			expect(s.ui.sheet).toBe('connect');
+			expect(approved).not.toHaveBeenCalled();
+			if (forget) {
+				mockAccount.key = '';
+				mockQueueKey.current = '';
+				mockAccount.revision++;
+				notify({ role: 'leader' });
+				expect(s.pendingConnectionPurchase()).toBeUndefined();
+				expect(s.pendingConnectionMinimumTier()).toBeNull();
+				mockAccount.key = mockQueueKey.current = 'unverified-replacement';
+				mockAccount.revision++;
+				notify({ role: 'leader' });
+			}
+			deferredRead.resolve([...records.values()]);
+			await vi.waitFor(() => {
+				for (const flow of [mocks.create, mocks.move, mocks.setup])
+					expect(flow).toHaveBeenCalledOnce();
+				expect(approved).toHaveBeenCalledTimes(forget ? 0 : 1);
+			});
+			expect(s.ui.sheet).toBe(forget ? 'connect' : null);
+			mockQueueKey.current = '';
+			expect(queue.canYieldToConnected()).toBe(false);
+			expect(mocks.savedWorkNeedsKey).toHaveBeenLastCalledWith(false);
+		}
+	);
+
+	test('a published Setup resumes its local cleanup without a key', async () => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const records = storage();
+		const scope = 'setup:2:approved';
+		records.set('rig-setup', { setupReceipt: scope });
+		records.set('studio-setup', {
+			id: 'studio-setup',
+			status: 'running',
+			requestText: s.REQUEST_TEXT,
+			spec: { projectId: 'rig-setup', seed: 2, activityScope: scope }
+		});
+		mockQueueKey.current = '';
+		mocks.setup.mockResolvedValue(undefined);
+		await s.resumeSetup();
+		await vi.waitFor(() => expect(records.has('studio-setup')).toBe(false));
+		expect(mocks.setup).toHaveBeenCalledOnce();
+		expect(mocks.savedWorkNeedsKey).not.toHaveBeenCalled();
+	});
+
+	test.each([
+		{ items: ['coat'], itemsOnly: true, reuseItemFrames: true },
+		{ measurementRecovery: { keep: true } }
+	])('a saved-frame Move resumes without a key (%o)', async (savedOnly) => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const records = storage();
+		records.set('studio-move', {
+			id: 'studio-move',
+			status: 'running',
+			requestText: s.REQUEST_TEXT,
+			projectId: 'project',
+			spec: { ...idle, ...savedOnly }
+		});
+		mockQueueKey.current = '';
+		mocks.move.mockReturnValue(new Promise(() => {}));
+		await s.resumeMove();
+		await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+		expect(mocks.savedWorkNeedsKey).not.toHaveBeenCalled();
+	});
+
+	test('a keyless saved-frame Move leaves its paid successor for a connected tab', async () => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { queue } = await import('../../src/lib/pixellab/queue.ts');
+		const records = storage();
+		records.set('studio-move', {
+			id: 'studio-move',
+			status: 'running',
+			requestText: s.REQUEST_TEXT,
+			projectId: 'project',
+			spec: { ...idle, items: ['coat'], itemsOnly: true, reuseItemFrames: true },
+			queued: [{ projectId: 'project', spec: walk }]
+		});
+		mocks.move.mockResolvedValueOnce(done).mockReturnValue(new Promise(() => {}));
+		mockQueueKey.current = '';
+		s.startupBegan();
+		await s.loadGens();
+		await s.resumeMove();
+		s.startupResumed();
+		await vi.waitFor(() => expect(mocks.savedWorkNeedsKey).toHaveBeenCalledWith(true));
+		expect(mocks.move.mock.calls.map(([, spec]) => spec.id)).toEqual(['idle']);
+		expect(records.get('studio-move')).toMatchObject({ spec: { id: 'walk' }, status: 'running' });
+		expect(queue.canYieldToConnected()).toBe(true);
+		mockQueueKey.current = 'synthetic-queue-key';
+		mocks.subscribe.mock.calls.at(-1)![0]({ role: 'leader' });
+		await vi.waitFor(() => {
+			expect(mocks.move.mock.calls.map(([, spec]) => spec.id)).toEqual(['idle', 'walk']);
+		});
+	});
+
 	test('records an earlier version saved stay exactly as stored at startup and never resume', async () => {
 		const records = storage();
 		const { REQUEST_TEXT } = await import('../../src/studio/state.svelte.ts');
@@ -2925,14 +3629,49 @@ describe('move queue', () => {
 		}
 	});
 
+	test('a State waits in its own form and cannot submit from the follower tab', async () => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { queue } = await import('../../src/lib/pixellab/queue.ts');
+		const run = vi.fn(async () => 'started');
+		queue.role = 'follower';
+		vi.useFakeTimers();
+		try {
+			s.ui.sheet = 'stateCapture';
+			s.withStateHandoff(run);
+			await expect(s.withPaidStateOwnership(run)).rejects.toMatchObject({
+				translation: { key: 'stateGeneration.changed' }
+			});
+			await vi.advanceTimersByTimeAsync(1600);
+			expect(s.ui.sheet).toBe('stateCapture');
+			expect(mocks.handoff).toHaveBeenLastCalledWith(true);
+			s.ui.sheet = null;
+			expect(mocks.handoff).toHaveBeenLastCalledWith(false);
+			queue.role = 'leader';
+			s.startupResumed();
+			expect(run).not.toHaveBeenCalled();
+			await expect(s.withPaidStateOwnership(run)).resolves.toBe('started');
+			expect(run).toHaveBeenCalledOnce();
+		} finally {
+			queue.role = 'leader';
+			vi.useRealTimers();
+		}
+	});
+
 	test('a tab that leads before its drafts loaded runs a waiting click only after the startup resumes', async () => {
 		const records = storage();
 		mocks.create.mockReturnValue(new Promise(() => {}));
 		const { REQUEST_TEXT } = await import('../../src/studio/state.svelte.ts');
 		vi.resetModules();
-		const drafts = pending<undefined>();
+		const drafts = pending<{ gens: ReturnType<typeof draftGen>[] }>();
+		const earlier = draftGen('earlier', 'rig-a', 'failed');
+		const latest = draftGen('latest', 'rig-a', 'failed');
+		let draftReads = 0;
 		mocks.get.mockImplementation(async (_store, id) =>
-			id === 'studio-drafts' ? drafts.promise : structuredClone(records.get(id))
+			id === 'studio-drafts'
+				? ++draftReads === 1
+					? drafts.promise
+					: { gens: [earlier, latest] }
+				: structuredClone(records.get(id))
 		);
 		const { app } = (await import('../../src/lib/app.svelte.ts')) as unknown as {
 			app: { key: string };
@@ -2960,8 +3699,9 @@ describe('move queue', () => {
 			});
 			queue.role = 'leader';
 			notify({ role: 'leader' }); // the other tab closed
-			drafts.resolve(undefined);
+			drafts.resolve({ gens: [earlier] });
 			await loaded;
+			expect(s.gens.map((g) => g.draft.spec.id)).toEqual(['earlier', 'latest']);
 			notify({ role: 'leader' }); // a later queue update
 			expect(ran).toBe(0);
 			await s.resumeCreate();
@@ -3029,6 +3769,163 @@ describe('move queue', () => {
 		);
 		await queued;
 	});
+
+	describe('paid starts an AI app queued', () => {
+		const paid = (id: string) => ({ ...walk, id, activityScope: 'paid:a' });
+		async function behindIdle() {
+			const records = storage(),
+				running = pending<typeof done>();
+			mocks.move.mockReturnValueOnce(running.promise);
+			const s = await import('../../src/studio/state.svelte.ts');
+			const first = s.queueMoves('project', [idle]);
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+			return { records, s, first, finish: () => running.resolve(done) };
+		}
+
+		test('they wait behind running work, are checked at their turn and settle when their last Move ends', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			const last = pending<typeof done>();
+			mocks.move.mockResolvedValueOnce(done).mockReturnValueOnce(last.promise);
+			const settled = vi.fn();
+			const turn = vi.fn(async () => {
+				// Its Moves are out of the queue while the AI app checks its quote.
+				expect(s.moving.queued).toEqual([]);
+				return true;
+			});
+			await expect(
+				s.queueMoves('project', [paid('walk'), paid('jump')], { turn, settled })
+			).resolves.toBe(true);
+			expect(turn).not.toHaveBeenCalled();
+			expect(records.get('studio-move').queued).toHaveLength(2);
+			finish();
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(3));
+			expect(turn).toHaveBeenCalledOnce();
+			expect(mocks.move.mock.calls.slice(1).map((call) => call[1].id)).toEqual(['walk', 'jump']);
+			expect(settled).not.toHaveBeenCalled();
+			last.resolve(done);
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+		});
+
+		test('a turn that declines drops their Moves and the queue goes on', async () => {
+			const { s, first, finish } = await behindIdle();
+			mocks.move.mockResolvedValueOnce(done);
+			const settled = vi.fn();
+			await s.queueMoves('project', [paid('walk')], { turn: async () => false, settled });
+			await s.queueMoves('project', [{ ...walk, id: 'run' }]);
+			finish();
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+			expect(mocks.move).toHaveBeenCalledTimes(2);
+			expect(mocks.move.mock.calls[1][1]).toMatchObject({ id: 'run' });
+			expect(s.moving.queued).toEqual([]);
+		});
+
+		test('one of their Moves that stops ends the start: its other Moves leave and the rest stay held', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			mocks.move.mockRejectedValueOnce(new Error('Walk failed'));
+			const settled = vi.fn();
+			await s.queueMoves('project', [paid('walk'), paid('jump')], {
+				turn: async () => true,
+				settled
+			});
+			await s.queueMoves('project', [{ ...walk, id: 'run' }]);
+			finish();
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+			expect(mocks.move).toHaveBeenCalledTimes(2);
+			expect(s.stoppedMove()).toBe(true);
+			const run = [{ projectId: 'project', spec: { ...walk, id: 'run' } }];
+			expect(s.moving.queued).toEqual(run);
+			expect(records.get('studio-move')).toMatchObject({ status: 'failed', queued: run });
+		});
+
+		test('a waiting start can be canceled once, taking its Moves out of the queue', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			const turn = vi.fn(async () => true),
+				settled = vi.fn();
+			await s.queueMoves('project', [paid('walk')], { turn, settled });
+			await expect(s.cancelQueuedPaidMoves('paid:a')).resolves.toBe(true);
+			await expect(s.cancelQueuedPaidMoves('paid:a')).resolves.toBe(false);
+			expect(settled).toHaveBeenCalledOnce();
+			expect(s.moving.queued).toEqual([]);
+			expect(records.get('studio-move').queued).toEqual([]);
+			finish();
+			await first;
+			expect(turn).not.toHaveBeenCalled();
+			expect(mocks.move).toHaveBeenCalledOnce();
+		});
+
+		test('between Moves the stored record never runs a waiting paid Move after a reload', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			mocks.move.mockResolvedValueOnce(done);
+			const checked = pending<boolean>(),
+				settled = vi.fn();
+			const turn = vi.fn(() => checked.promise);
+			await s.queueMoves('project', [paid('walk')], { turn, settled });
+			await s.queueMoves('project', [{ ...walk, id: 'run' }]);
+			finish();
+			await vi.waitFor(() => expect(turn).toHaveBeenCalledOnce());
+			// A reload now starts the user's own Move; the paid one is dropped with its approval.
+			expect(records.get('studio-move')).toMatchObject({
+				spec: { id: 'run' },
+				status: 'running',
+				queued: [{ spec: { id: 'walk', activityScope: 'paid:a' } }]
+			});
+			checked.resolve(false);
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+			expect(mocks.move.mock.calls[1][1]).toMatchObject({ id: 'run' });
+		});
+
+		test('an admitted start whose Moves wait behind other work is canceled before they run', async () => {
+			const { s, first, finish } = await behindIdle();
+			const other = pending<typeof done>();
+			mocks.move.mockReturnValueOnce(other.promise);
+			const settled = vi.fn();
+			let run: Promise<boolean> | undefined;
+			await s.queueMoves('project', [paid('walk')], {
+				// Other work starts while the AI app checks its quote, so its admitted Move waits at the front.
+				turn: async () => {
+					run = s.queueMoves('project', [{ ...walk, id: 'run' }]);
+					await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(2));
+					return true;
+				},
+				settled
+			});
+			finish();
+			// Out of the queue during its turn, then back at the front once admitted.
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(2));
+			await vi.waitFor(() =>
+				expect(s.moving.queued).toEqual([{ projectId: 'project', spec: paid('walk') }])
+			);
+			await expect(s.cancelQueuedPaidMoves('paid:a')).resolves.toBe(true);
+			expect(settled).toHaveBeenCalledOnce();
+			expect(s.moving.queued).toEqual([]);
+			other.resolve(done);
+			await run;
+			await first;
+			expect(mocks.move).toHaveBeenCalledTimes(2);
+		});
+
+		test('a reload drops them unstarted: their spending approval ended with the page', async () => {
+			const records = storage();
+			const kept = [{ projectId: 'project', spec: { ...walk, id: 'run' } }];
+			records.set('studio-move', {
+				id: 'studio-move',
+				spec: idle,
+				projectId: 'project',
+				status: 'failed',
+				error: 'Idle failed',
+				queued: [{ projectId: 'project', spec: paid('walk') }, ...kept]
+			});
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const s = await import('../../src/studio/state.svelte.ts');
+			await s.resumeMove();
+			expect(s.moving.queued).toEqual(kept);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('AI app queued'));
+		});
+	});
 });
 
 type GenOf<S> = S extends { gens: (infer G)[] } ? G : never;
@@ -3051,6 +3948,20 @@ const draftGen = (id: string, rigId: string, phase = 'running') => ({
 	input: { name: 'New helm', slot: 'head', prompt: 'a new helm' },
 	phase,
 	status: ''
+});
+
+test('a cloud deletion removes archived drafts from Activity without clearing other drafts', async () => {
+	const state = await import('../../src/studio/state.svelte.ts');
+	const { studioHooks } = await import('../../src/lib/sync/connection.ts');
+	const archived = draftGen('archived', 'rig-deleted', 'failed') as unknown as Gen;
+	const retained = draftGen('retained', 'rig-other', 'failed') as unknown as Gen;
+	draftStorage.record = { id: DRAFTS_KEY, gens: [archived, retained] };
+	await state.loadGens();
+	expect(state.gens).toHaveLength(2);
+
+	draftStorage.record = { id: DRAFTS_KEY, gens: [retained] };
+	studioHooks.applied(['rig-deleted']);
+	await vi.waitFor(() => expect(state.gens.map((g) => g.draft.spec.id)).toEqual(['retained']));
 });
 
 test('a worn draft overlays the outfit but never reaches autosave, undo or saved outfits; a saved item and discard clear it', async () => {
@@ -3091,6 +4002,29 @@ test('a worn draft overlays the outfit but never reaches autosave, undo or saved
 	s.gens.push(draftGen('other_rig', 'rig-other') as unknown as GenOf<typeof s>);
 	s.wearDraft('other_rig'); // drafts of another character cannot be worn here
 	expect(s.doc.drafts).toEqual({});
+});
+
+test('a saved draft goes on when the user wore it, or when an AI app asked for it and it takes nothing off', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	s.doc.id = 'rig-a';
+	s.doc.drafts = {};
+	s.doc.items = { body: 'base', head: 'hat_wizard' };
+	const saved = (activityScope?: string, supersedes?: string) => ({
+		draft: { rigId: 'rig-a', spec: { id: 'new' }, ...(activityScope && { activityScope }) },
+		input: { supersedes }
+	});
+	// A Studio draft is worn only when the user wore it, as before.
+	expect(s.savedDraftWorn(saved(), 'back')).toBe(false);
+	s.doc.drafts = { back: 'new' };
+	expect(s.savedDraftWorn(saved(), 'back')).toBe(true);
+	s.doc.drafts = {};
+	// An AI app's item goes on an empty slot or in place of the item it replaces, never over another one.
+	expect(s.savedDraftWorn(saved('paid:1'), 'back')).toBe(true);
+	expect(s.savedDraftWorn(saved('paid:1'), 'head')).toBe(false);
+	expect(s.savedDraftWorn(saved('paid:1', 'hat_wizard'), 'head')).toBe(true);
+	// Another character is open: nothing to put it on.
+	s.doc.id = 'rig-b';
+	expect(s.savedDraftWorn(saved('paid:1'), 'back')).toBe(false);
 });
 
 describe('accepted draft publication', () => {
@@ -3158,6 +4092,7 @@ describe('accepted draft publication', () => {
 			s.wearDraft(id);
 			return g;
 		});
+		draftStorage.record = { id: DRAFTS_KEY, gens: structuredClone(drafts) };
 		return { s, project, saved, drafts, accept };
 	}
 
@@ -3198,20 +4133,18 @@ describe('accepted draft publication', () => {
 				mocks.put.mock.calls.filter(([, key]) => key === 'dress-fixture:acceptance').at(-1)![2]
 					.current.items
 			).toMatchObject({ head: 'new_hat', back: 'new_cape' });
-			expect(
-				draftsSaved().map(([, , snapshot]) =>
-					snapshot.gens.map((g: GenOf<typeof s>) => g.draft.spec.id)
-				)
-			).toEqual([['new_cape'], []]);
+			expect(draftsSaved().map((snapshot) => snapshot.gens.map((g) => g.draft.spec.id))).toEqual([
+				['new_cape'],
+				[]
+			]);
 		}
 	);
 
 	test('failed draft-ledger persistence keeps the saved draft visible and later snapshots exclude it', async () => {
 		const { s, project, saved, drafts, accept } = await setup();
-		mocks.put.mockImplementationOnce(async () => {
-			throw new Error('Draft ledger unavailable');
-		});
+		mocks.commitDrafts.mockRejectedValueOnce(new Error('Draft ledger unavailable'));
 		await expect(s.acceptGen(drafts[0], true)).rejects.toThrow('Draft ledger unavailable');
+		expect(draftsSaved()).toHaveLength(0);
 		expect(drafts[0].draft.acceptedAt).toBeTypeOf('string');
 		expect(saved.manifest.items.some((i) => i.id === 'new_hat')).toBe(true);
 		expect(s.store.project).toBe(project);
@@ -3223,7 +4156,7 @@ describe('accepted draft publication', () => {
 		expect(mocks.source).not.toHaveBeenCalled();
 		// An independent draft action must not repersist the accepted one while its preview remains in memory.
 		expect(await s.discardGen(drafts[1])).toBe(true);
-		expect(draftsSaved().at(-1)![2].gens).toEqual([]);
+		expect(draftsSaved().at(-1)?.gens).toEqual([]);
 		expect(s.gens).toEqual([drafts[0]]);
 		expect(await s.acceptGen(drafts[0], true)).toBe(true);
 		expect(s.gens).toHaveLength(0);
@@ -3232,6 +4165,86 @@ describe('accepted draft publication', () => {
 		expect(accept).toHaveBeenCalledTimes(2);
 	});
 });
+
+test.each(['make', 'retry'] as const)(
+	'Connect refuses a changed Standing calibration before %s can start',
+	async (action) => {
+		const project = await equipmentFixture();
+		const { LABELS } = await import('../../src/lib/rig/poses.ts');
+		const { readStandingInput } = await import('../../src/lib/rig/standing-input.ts');
+		const { newItemSpec, itemRoute } = await import('../../src/studio/itemRoute.ts');
+		const { reviewItemStanding } = await import('../../src/lib/items/run.ts');
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { rig } = project.manifest;
+		const body = project.manifest.items[0];
+		const standingCells = body.layers[0].cells!.rest!;
+		const image = standingCells.south![0]!;
+		const keypoints = LABELS.map((label) => ({ label, x: 0.5, y: 0.5 }));
+		rig.rest = { south: { image, keypoints } };
+		if (action === 'make') {
+			rig.directions.push({ id: 'east' });
+			standingCells.east = [image];
+		}
+		const rec = {
+			id: 'project',
+			manifest: project.manifest,
+			origin: 'studio' as const,
+			savedAt: new Date().toISOString()
+		};
+		const current = readStandingInput(rec, 'south');
+		if (current.status !== 'ready') throw new Error('The fixture needs measured Standing joints');
+		const fresh: import('../../src/lib/store/project.ts').StoredProject = {
+			...rec,
+			standingRevisions: {
+				south: {
+					version: 1,
+					id: 'new-review',
+					parentId: null,
+					target: { projectId: rec.id, direction: 'south' },
+					image,
+					measurement: current.stamp.measurement,
+					before: [],
+					after: [{ label: 'NOSE', x: 0.6, y: 0.5 }]
+				}
+			}
+		};
+		mocks.load.mockResolvedValue({ rec: fresh, project });
+		s.doc.id = rec.id;
+		const input = { name: 'Hat', slot: 'head', prompt: 'a hat', method: 'skel' as const };
+		const ctx = { rec, project };
+		const plan = itemRoute.plan(rig, ctx, input);
+		if (action === 'make') {
+			const outcome = pending<unknown>();
+			const standingInputs = reviewItemStanding(rec, newItemSpec(ctx, input));
+			expect(standingInputs).toMatchObject({ south: current, east: null });
+			expect(plan.jointViews).toEqual([{ direction: 'east', hash: image }]);
+			s.withKey(() => {
+				void s
+					.startItem(input, { projectId: rec.id, gens: plan.gens, standingInputs })
+					.then(outcome.resolve, outcome.reject);
+			});
+			expect(s.ui.sheet).toBe('connect');
+			s.connected();
+			await expect(outcome.promise).rejects.toMatchObject({
+				translation: { key: 'state.thisCharacterOrItemChangedReopenIt' }
+			});
+			expect(s.gens).toHaveLength(0);
+		} else {
+			const draft = itemRoute.draft(ctx, input, []);
+			const stopped: GenOf<typeof s> = { draft, input, phase: 'failed', status: '' };
+			s.gens.push(stopped);
+			s.retryGen(stopped, plan.gens);
+			expect(s.ui.sheet).toBe('connect');
+			s.connected();
+			await vi.waitFor(() =>
+				expect(s.ui.toast).toEqual(message('state.thisCharacterOrItemChangedReopenIt'))
+			);
+			expect(s.gens).toEqual([stopped]);
+		}
+		expect(draftsSaved()).toHaveLength(0);
+		expect(mocks.updateCharacter).not.toHaveBeenCalled();
+	}
+);
 
 describe('optional review', () => {
 	const clean = {
@@ -3259,7 +4272,14 @@ describe('optional review', () => {
 		});
 		vi.doMock('../../src/studio/itemRoute.ts', () => ({
 			itemRoute: {
-				plan: () => ({ gens: price(), calls: 1, cells: 1, minutes: 1, minimumTier: 1 }),
+				plan: () => ({
+					gens: price(),
+					calls: 1,
+					cells: 1,
+					minutes: 1,
+					minimumTier: 1,
+					jointViews: []
+				}),
 				draft: (
 					ctx: { rec: { id: string } },
 					input: { name: string; slot: string },
@@ -3298,6 +4318,55 @@ describe('optional review', () => {
 		vi.doUnmock('../../src/lib/dress/dress.ts');
 	});
 
+	test('a yielding tab suspends its item runner and can cancel the restored draft', async () => {
+		const started = pending<{ signal?: AbortSignal; persist?: () => Promise<unknown> }>();
+		const finish = pending<null>();
+		routeMock((_draft, _character, hooks) => {
+			started.resolve(hooks);
+			return finish.promise;
+		});
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { queue } = await import('../../src/lib/pixellab/queue.ts');
+		const draft = {
+			...draftGen('transferring_item', 'rig-a'),
+			requestText: s.REQUEST_TEXT
+		};
+		Object.assign(draft.draft, { calls: [{ recId: 'unsent-item-call' }] });
+		mocks.load.mockResolvedValue({});
+		mocks.get.mockImplementation(async (_store, key) =>
+			key === 'studio-drafts' ? { gens: [structuredClone(draft)] } : undefined
+		);
+		await s.loadGens();
+		const original = s.gens[0];
+		const hooks = await started.promise;
+		const notify = mocks.subscribe.mock.calls.at(-1)![0];
+		queue.role = 'follower';
+		try {
+			notify({ role: 'follower' });
+			expect(hooks.signal?.reason).toBe(ownershipYield);
+			expect(() => hooks.persist?.()).toThrow();
+			expect(draftsSaved()).toEqual([]);
+			queue.role = 'leader';
+			notify({ role: 'leader' });
+			await expect(s.cancelGen(original)).rejects.toMatchObject({
+				translation: { key: 'tabGuidance.checking' }
+			});
+			await vi.waitFor(() => expect(s.gens[0]).not.toBe(original));
+			await vi.waitFor(() => expect(s.editRecoveryBlock()).toBe(''));
+			const cancel = s.cancelGen(s.gens[0]);
+			const [, cancelSignal] = mocks.observe.mock.calls.at(-1)!;
+			expect(cancelSignal.aborted).toBe(true);
+			expect(cancelSignal).not.toBe(hooks.signal);
+			finish.resolve(null);
+			await expect(cancel).resolves.toBe(true);
+			expect(mocks.cancelScoped).toHaveBeenCalledWith('unsent-item-call');
+			expect(draftsSaved()).toHaveLength(1);
+		} finally {
+			finish.resolve(null);
+			queue.role = 'leader';
+		}
+	});
+
 	test('another draft cannot save cancellation as complete before its ledger writes commit', async () => {
 		const hooks: import('../../src/lib/items/run.ts').RunHooks[] = [];
 		routeMock((_draft, _ctx, hook) => {
@@ -3317,6 +4386,10 @@ describe('optional review', () => {
 		other.draft.spec.id = 'other-draft';
 		other.phase = 'failed';
 		state.gens.push(other);
+		draftStorage.record = {
+			id: DRAFTS_KEY,
+			gens: [...draftStorage.record!.gens, structuredClone(other)]
+		};
 		generation.draft.calls.push({
 			recId: 'cancel-record',
 			old: [],
@@ -3329,19 +4402,17 @@ describe('optional review', () => {
 		const cancel = state.cancelGen(generation);
 		const failure = expect(cancel).rejects.toThrow('Ledger unavailable');
 		await vi.waitFor(() => expect(mocks.cancelScoped).toHaveBeenCalled());
-		let snapshot: { gens: { phase: string; canceled?: boolean }[] } | undefined;
-		mocks.put.mockImplementation(async (_store, key, value) => {
-			if (key === 'studio-drafts') snapshot = structuredClone(value);
-		});
 		await state.discardGen(other);
-		expect(snapshot!.gens[0]).toMatchObject({ phase: 'running' });
-		expect(snapshot!.gens[0].canceled).toBeUndefined();
+		const snapshot = draftsSaved().at(-1)!;
+		expect(snapshot.gens.map((g) => g.draft.spec.id)).toEqual([generation.draft.spec.id]);
+		expect(snapshot.gens[0]).toMatchObject({ phase: 'running' });
+		expect(snapshot.gens[0].canceled).toBeUndefined();
 		write.reject(new Error('Ledger unavailable'));
 		await failure;
 		expect(generation.cancelSaveFailed).toBe(true);
 		mocks.cancelScoped.mockResolvedValue(undefined);
 		expect(await state.cancelGen(generation)).toBe(true);
-		expect(snapshot!.gens[0]).toMatchObject({ phase: 'failed', canceled: true });
+		expect(draftsSaved().at(-1)?.gens[0]).toMatchObject({ phase: 'failed', canceled: true });
 	});
 
 	test('a re-roll claims the draft at once, and replaces a cancel whose save failed', async () => {
@@ -3369,11 +4440,8 @@ describe('optional review', () => {
 			kind: 'dress'
 		});
 		mocks.cancelScoped.mockResolvedValue(undefined);
-		mocks.put.mockImplementation(async (_store, key) => {
-			if (key === 'studio-drafts') throw new Error('Drafts unavailable');
-		});
+		mocks.commitDrafts.mockRejectedValueOnce(new Error('Drafts unavailable'));
 		await expect(state.cancelGen(generation)).rejects.toThrow('Drafts unavailable');
-		mocks.put.mockResolvedValue(undefined);
 		expect(generation).toMatchObject({ phase: 'failed', canceled: true, cancelSaveFailed: true });
 		const loading = pending<typeof ctx>(),
 			loads = mocks.load.mock.calls.length;
@@ -3389,6 +4457,64 @@ describe('optional review', () => {
 		expect(generation.phase).toBe('running');
 	});
 
+	test('an approved manual re-roll retires the paid scope and preserves reusable records', async () => {
+		const run = vi.fn(async () => null);
+		routeMock(run);
+		const manifest = fixtureManifest();
+		mocks.load.mockResolvedValue({ rec: { id: 'project', manifest } });
+		mockAccount.key = 'key';
+		vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+		try {
+			const state = await import('../../src/studio/state.svelte.ts');
+			const { rerollFailed } = await import('../../src/lib/items/run.ts');
+			const first: (typeof state.gens)[number] = {
+				input: { name: 'Helm', slot: 'head', prompt: 'a helm' },
+				phase: 'failed',
+				status: '',
+				draft: {
+					rigId: 'project',
+					activityScope: 'paid:original',
+					spec: { id: 'helm', name: 'Helm', slot: 'head', anims: ['walk'] },
+					log: [],
+					calls: [
+						{ seed: 1, recId: 'finished', cells: ['walk/south/0'], rerolls: 0, old: [] },
+						{ seed: 2, recId: 'failed', cells: ['walk/north/0'], rerolls: 0, old: [] }
+					]
+				} as unknown as (typeof state.gens)[number]['draft']
+			};
+			state.gens.push(first);
+			const previous = first.draft;
+			const { gens } = rerollFailed(previous, [1], manifest.rig);
+			state.rerollGen(first, [1], gens + 1, 0);
+			await vi.waitFor(() => expect(state.settlingGen('helm')).toBe(false));
+			expect(first.draft).toBe(previous);
+			expect(run).not.toHaveBeenCalled();
+
+			state.rerollGen(first, [1], gens, 0);
+			await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+			expect(first.draft.activityScope).toBeUndefined();
+			expect(first.draft.calls[0].recId).toBe('finished');
+			expect(first.draft.calls[1]).toMatchObject({ recId: undefined, old: ['failed'], rerolls: 1 });
+			expect(previous.activityScope).toBe('paid:original');
+			expect(previous.calls[1].recId).toBe('failed');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	test('a draft review decision refuses a re-roll that finished during validation', async () => {
+		const state = await import('../../src/studio/state.svelte.ts');
+		const gen = draftGen('helm', 'project', 'review') as unknown as GenOf<typeof state>;
+		state.gens.push(gen);
+		const expected = { draft: gen.draft, phase: gen.phase };
+		gen.draft = structuredClone(gen.draft);
+		await expect(state.acceptGen(gen, false, undefined, true, expected)).resolves.toBe(false);
+		await expect(state.discardGen(gen, expected)).resolves.toBe(false);
+		expect(state.gens).toEqual([gen]);
+		expect(mocks.load).not.toHaveBeenCalled();
+		expect(mocks.put).not.toHaveBeenCalled();
+	});
+
 	test('a clean draft saves itself in place: the worn slot keeps it, the view stays and wearing it is one undo step', async () => {
 		const done = pending<typeof clean>(),
 			accept = routeMock(() => done.promise);
@@ -3400,8 +4526,11 @@ describe('optional review', () => {
 			id: 'helm0',
 			name: 'New helm'
 		});
-		mocks.update.mockImplementation(async (_store, _id, update) =>
-			update({ id: 'project', manifest: structuredClone(saved) })
+		const update = mocks.update.getMockImplementation()!;
+		mocks.update.mockImplementation(async (...args) =>
+			args[1] === 'project'
+				? args[2]({ id: 'project', manifest: structuredClone(saved) })
+				: update(...args)
 		);
 		mocks.source.mockResolvedValue({
 			project: { manifest: saved, images: new Map() },
@@ -3878,6 +5007,49 @@ describe('optional review', () => {
 		}
 	});
 
+	test('Cloud Sync invalidates a stale read of the character that is opening', async () => {
+		routeMock(async () => null);
+		const first = pending<unknown>();
+		const stale = opened();
+		const latest = opened();
+		latest.project.manifest.name = 'Renamed on the phone';
+		mocks.source.mockReturnValueOnce(first.promise).mockResolvedValueOnce(latest);
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { studioHooks } = await import('../../src/lib/sync/connection.ts');
+		s.doc.id = 'previous';
+		const opening = s.openProject('next');
+		await vi.waitFor(() => expect(mocks.source).toHaveBeenCalledOnce());
+		studioHooks.applied(['next']);
+		first.resolve(stale);
+		await opening;
+		expect(s.doc.id).toBe('next');
+		expect(s.store.project?.manifest.name).toBe('Renamed on the phone');
+	});
+
+	test('a background item save invalidates a stale character read without canceling the switch', async () => {
+		const first = pending<unknown>();
+		const stale = opened();
+		const latest = opened();
+		latest.project.manifest.items.push({
+			...latest.project.manifest.items[0],
+			id: 'shop-hat',
+			slot: 'head',
+			name: 'Shop hat'
+		});
+		mocks.source.mockReturnValueOnce(first.promise).mockResolvedValueOnce(latest);
+		const s = await import('../../src/studio/state.svelte.ts');
+		s.doc.id = 'previous';
+		const opening = s.openProject('next');
+		await vi.waitFor(() => expect(mocks.source).toHaveBeenCalledOnce());
+		await s.syncStoredProject('next');
+		first.resolve(stale);
+		await opening;
+		expect(s.doc.id).toBe('next');
+		expect(s.store.project?.manifest.items).toContainEqual(
+			expect.objectContaining({ id: 'shop-hat' })
+		);
+	});
+
 	test('an unreadable record after another tab changed this character keeps it open and says so', async () => {
 		routeMock(async () => null);
 		vi.stubGlobal('addEventListener', vi.fn());
@@ -3922,6 +5094,9 @@ describe('optional review', () => {
 		await s.openProject('fixture:s2');
 		expect(s.doc.id).toBe('fixture:s2');
 		expect(s.ui.toast).toMatchObject({ key: 'state.demoOutfitsUnread' });
+		const onSaved = vi.fn();
+		await expect(s.savePreset('Unavailable save', onSaved)).resolves.toBe(false);
+		expect(onSaved).not.toHaveBeenCalled();
 		s.setVariant('any-material', 'azure');
 		await s.flushSave();
 		const dressWrites = [...mocks.put.mock.calls, ...mocks.update.mock.calls].filter(
@@ -3967,6 +5142,11 @@ test('notifications preserve description-only calls, optional titles and persist
 		expect(s.ui.toastTone).toBe('info');
 		vi.advanceTimersByTime(3999);
 		expect(s.ui.toast).toBe('Saved changes');
+		vi.advanceTimersByTime(1);
+		expect(s.ui.toast).toBe('');
+		s.toast('Check your connection.', { tone: 'warning' });
+		vi.advanceTimersByTime(7999);
+		expect(s.ui.toast).toBe('Check your connection.');
 		vi.advanceTimersByTime(1);
 		expect(s.ui.toast).toBe('');
 		s.toast('Could not save', { tone: 'danger' });
@@ -4367,13 +5547,14 @@ test('category Random switches to another item of that category in its own slot,
 	s.store.project = { manifest: fixtureManifest(), images: new Map() };
 	s.doc.id = 'fixture:s2';
 	s.doc.items = { body: 'base', head: 'helmet_steel', torso_inner: 'vest_leather' };
-	s.doc.variants = {};
+	s.doc.variants = { hat_wizard_1: 'azure', helmet_steel_1: 'crimson' };
 	s.doc.undo = [];
 	// Head holds a helmet (worn) and a wizard hat: only the hat is a choice.
 	expect(s.groupRandomChoices('head').map((i) => i.id)).toEqual(['hat_wizard']);
 	s.randomizeGroup('head');
 	expect(mocks.playAudioCue.mock.calls).toEqual([['recolor']]);
 	expect(s.doc.items).toEqual({ body: 'base', head: 'hat_wizard', torso_inner: 'vest_leather' });
+	expect(s.doc.variants).toEqual({ hat_wizard_1: 'azure', helmet_steel_1: 'crimson' });
 	expect(s.ui.selected).toBe('hat_wizard');
 	expect(s.doc.undo.map((u) => u.label)).toEqual([message('history.randomItem', { name: 'head' })]);
 	// The visible category name is used for the permanent torso_inner key.
@@ -4383,7 +5564,7 @@ test('category Random switches to another item of that category in its own slot,
 	expect(s.doc.undo.at(-1)!.label).toEqual(message('history.randomItem', { name: 'body' }));
 });
 
-test('category Random re-rolls the colors when the only item of that category is already worn', async () => {
+test('only category Random with color can re-roll the sole worn item', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const manifest = fixtureManifest();
 	manifest.materials = [
@@ -4394,23 +5575,55 @@ test('category Random re-rolls the colors when the only item of that category is
 	s.doc.items = { body: 'base', back: 'cape_red' };
 	s.doc.variants = { cloth: 'crimson' };
 	s.doc.undo = [];
-	expect(s.groupRandomChoices('back').map((i) => i.id)).toEqual(['cape_red']);
+	expect(s.groupRandomChoices('back')).toEqual([]);
 	s.randomizeGroup('back');
+	expect(s.doc.undo).toHaveLength(0);
+	expect(s.doc.variants.cloth).toBe('crimson');
+	expect(s.groupRandomChoices('back', true).map((i) => i.id)).toEqual(['cape_red']);
+	s.randomizeGroup('back', true);
 	expect(mocks.playAudioCue.mock.calls).toEqual([['recolor']]);
 	expect(s.doc.items).toEqual({ body: 'base', back: 'cape_red' });
 	expect(s.doc.variants.cloth).toBeDefined();
 	expect(s.doc.variants.cloth).not.toBe('crimson');
-	expect(s.doc.undo.map((u) => u.label)).toEqual([message('history.randomItem', { name: 'back' })]);
+	expect(s.doc.undo.map((u) => u.label)).toEqual([
+		message('wardrobe.randomLowerItemAndColor', { lower: 'back' })
+	]);
 	// Without colors to change, or with no items at all, there is nothing to randomize.
 	s.store.project!.manifest.materials = [];
-	expect(s.groupRandomChoices('back')).toEqual([]);
-	expect(s.groupRandomChoices('face_acc')).toEqual([]);
+	expect(s.groupRandomChoices('back', true)).toEqual([]);
+	expect(s.groupRandomChoices('face_acc', true)).toEqual([]);
 });
 
-test('Random look plays a single recolor cue', async () => {
+test('Random look keeps dyes and Random look and colors changes equipped dyes in one undo step', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
-	s.store.project = { manifest: fixtureManifest(), images: new Map() };
+	const manifest: Manifest = fixtureManifest();
+	manifest.materials = [
+		{ id: 'bodyColor', owner: 'base', label: 'Body', ramp: ['#303030', '#606060'], variants: {} },
+		{
+			id: 'hatColor',
+			owner: 'hat_wizard',
+			label: 'Hat',
+			ramp: ['#303030', '#606060'],
+			variants: {}
+		}
+	];
+	manifest.items.find(({ id }) => id === 'base')!.materials = ['bodyColor'];
+	manifest.items.find(({ id }) => id === 'hat_wizard')!.materials = ['hatColor'];
+	s.store.project = { manifest, images: new Map() };
 	s.doc.id = 'fixture:s2';
+	s.doc.items = { body: 'base', head: 'hat_wizard' };
+	s.doc.variants = { bodyColor: 'mint', hatColor: 'azure' };
+	s.doc.undo = [];
+	vi.spyOn(Math, 'random').mockReturnValue(0);
 	s.randomize();
+	expect(s.doc.items.head).toBeNull();
+	expect(s.doc.variants).toEqual({ bodyColor: 'mint', hatColor: 'azure' });
 	expect(mocks.playAudioCue.mock.calls).toEqual([['recolor']]);
+	s.randomize(true);
+	expect(s.doc.variants.bodyColor).not.toBe('mint');
+	expect(s.doc.variants.hatColor).toBe('azure');
+	expect(s.doc.undo.map((step) => step.label)).toEqual([
+		message('common.randomLook'),
+		message('wardrobe.randomLookAndColors')
+	]);
 });

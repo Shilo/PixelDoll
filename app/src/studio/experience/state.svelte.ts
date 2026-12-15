@@ -19,6 +19,11 @@ export const experience = $state({
 	panelClosing: false,
 	playbackHeight: 0,
 	testMount: saved.show,
+	showEquippedItems: true,
+	/** Stow: held items draw their stowed look (or hide without one) in character selection's cast, Preview and Play. A
+	 *  browser preference saved with the mount's (riderPose.ts setStowedPreference), never undone, synced or put in outfits
+	 *  or thumbnails; it stays on while no held item is equipped and across characters, like the mount. */
+	stowed: saved.stowed,
 	mountLegs: saved.legs as MountLegMode,
 	/** The Riding pose per character ID; a character without one rides with Ride or Standing. */
 	ridingPoses: saved.poses,
@@ -78,7 +83,9 @@ export function panelIsOpen() {
 export function experienceLayout(
 	width: number,
 	height: number,
-	panelReserved = panelIsOpen() || experience.panelClosing
+	panelReserved = panelIsOpen() || experience.panelClosing,
+	showPlayback = true,
+	playbackExtra = 0
 ) {
 	return layout(
 		width,
@@ -86,6 +93,8 @@ export function experienceLayout(
 		experience.screen,
 		experience.mode === 'preview' ? experience.playbackHeight : 0,
 		panelReserved,
-		panelSettings.side
+		panelSettings.side,
+		showPlayback,
+		playbackExtra
 	);
 }

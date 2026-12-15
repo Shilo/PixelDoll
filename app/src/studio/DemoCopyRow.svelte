@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { message } from '../lib/message.ts';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { copyDemo, doc, openProject, toast, ui } from './state.svelte.ts';
 	import { Copy } from './icons.ts';
 	let {
@@ -39,7 +39,7 @@
 		data-variant="quiet"
 		data-trail="demo.editCopy"
 		role={menuItem ? 'menuitem' : undefined}
-		disabled={busy}
+		disabled={busy || (doc.id === id && doc.loading)}
 		onclick={editCopy}
 	>
 		<Copy size={18} aria-hidden="true" /><span class="row-name">{t('demoCopyRow.editACopy')}</span>

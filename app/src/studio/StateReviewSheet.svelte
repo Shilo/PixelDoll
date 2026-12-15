@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import type { Img } from '../lib/image/png.ts';
@@ -17,13 +17,15 @@
 	import PromptLine from './PromptLine.svelte';
 	import Sheet from './Sheet.svelte';
 	import Sprite from './Sprite.svelte';
-	import { doc, store, ui } from './state.svelte.ts';
+	import { doc, store, ui, withStateHandoff } from './state.svelte.ts';
 	import {
+		asDrawn,
 		discardState,
 		hasStateContinuation,
 		pendingState,
 		quoteStateContinuation,
 		saveState,
+		savesWithoutViews,
 		type StateContinuationQuote,
 		type StateReview
 	} from './stateGeneration.ts';
@@ -69,13 +71,7 @@
 	const reviewed = $derived.by(() => {
 		const current = review;
 		if (!current || keepGrounded) return current;
-		return {
-			...current,
-			views: current.views.map((view) => ({
-				...view,
-				image: current.ungrounded[view.direction] ?? view.image
-			}))
-		};
+		return asDrawn(current);
 	});
 	let reviewHeading = $state<HTMLElement>();
 	let focusedReview = '';
@@ -93,10 +89,7 @@
 		return current.missing.filter((direction) => !named.has(direction));
 	});
 	// Saving now gives up views that could still be fetched or made, so the choice says so.
-	const withoutViews = $derived(
-		!!review &&
-			(review.unfetched.length > 0 || review.canceled.length > 0 || review.unmade.length > 0)
-	);
+	const withoutViews = $derived(!!review && savesWithoutViews(review));
 	// Mounted riding uses the State saved as `riding`, whatever prompt made it.
 	const reviewRiding = $derived(!!review?.riding || review?.id === RIDING_STATE);
 	const reviewSource = $derived(review && project && stateGenerationSource(project, review.source));
@@ -208,14 +201,17 @@
 	// Like the first run it carries on in the background: this sheet can close, and reloads the result when it settles.
 	function generateRemaining() {
 		const approved = continuation;
-		if (!approved || !attempt || busy) return;
-		continuation = null;
-		canContinue = false;
-		failure = '';
-		loadedFor = '';
-		// The run reads the whole result again when it settles.
-		review = null;
-		continueStateRun(approved, attempt.id);
+		if (!approved || !attempt || busy || ui.waitingForTab) return;
+		withStateHandoff(() => {
+			if (continuation !== approved || !attempt || busy) return;
+			continuation = null;
+			canContinue = false;
+			failure = '';
+			loadedFor = '';
+			// The run reads the whole result again when it settles.
+			review = null;
+			continueStateRun(approved, attempt.id);
+		});
 	}
 
 	function save() {
@@ -484,7 +480,7 @@
 					type="button"
 					class="bu-btn"
 					data-variant="outline"
-					disabled={!!busy}
+					disabled={!!busy || ui.waitingForTab}
 					data-trail="stateReview.generateRemaining"
 					onclick={generateRemaining}>{t('stateGeneration.generateRemaining')}</button
 				>{:else if review?.unmade.length}<button
@@ -524,6 +520,7 @@
 				type="button"
 				class="bu-btn"
 				data-variant="primary"
+				disabled={ui.waitingForTab}
 				data-trail="stateReview.generateRemaining"
 				onclick={generateRemaining}>{t('stateGeneration.generateRemaining')}</button
 			>

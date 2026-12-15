@@ -43,7 +43,7 @@ export class UnsafePathError extends Error {
 	}
 }
 
-import { reservedPathSegment } from '../export/paths.ts';
+import { windowsDeviceName } from '../export/paths.ts';
 
 // eslint-disable-next-line no-control-regex
 const BAD = /[\u0000-\u001f<>:"\\|?*]/;
@@ -60,7 +60,7 @@ export function pathParts(path: string): string[] {
 				part === '..' ||
 				BAD.test(part) ||
 				/[. ]$/.test(part) ||
-				reservedPathSegment(part)
+				windowsDeviceName(part)
 		)
 	)
 		throw new UnsafePathError(path);

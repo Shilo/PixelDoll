@@ -1,4 +1,3 @@
-import { atlasName } from '../../src/lib/export/phaser.ts';
 import { expect, test } from 'vitest';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
@@ -11,6 +10,7 @@ import { readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import type { Manifest, Project } from '../../src/lib/store/manifest.ts';
 import { expectBytes } from './pixels.ts';
+import { flipH, sheetFacing } from '../../src/lib/runtime/paperdoll.js';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 async function source(): Promise<Project> {
@@ -92,7 +92,8 @@ test('all engine exports preserve body and equipment palettes, tuck masks, mirro
 		before = structuredClone(p.manifest);
 	const exported = await exportFiles(p, {
 		engines: ['generic', 'godot', 'unity', 'phaser', 'aseprite'],
-		baked: true
+		baked: true,
+		includeEditable: true
 	});
 	expect(exported.errors).toEqual([]);
 	expect(p.manifest).toEqual(before);
@@ -109,37 +110,55 @@ test('all engine exports preserve body and equipment palettes, tuck masks, mirro
 				0,
 				bakedFrame(p.manifest)
 			);
-			const baked = await decodePngBytes(files.get(`baked/${preset.id}/idle.png`)!);
-			const row = p.manifest.rig.directions.findIndex((d) => d.id === dir);
-			expectBytes(baked.data.slice(row * 64 * 64 * 4, (row + 1) * 64 * 64 * 4), expected.data, dir);
+			const baked = await decodePngBytes(files.get(`outfits/${preset.id}/idle.png`)!);
+			const { row, flipX } = sheetFacing(m, dir);
+			const cell = {
+				w: 64,
+				h: 64,
+				data: baked.data.slice(row * 64 * 64 * 4, (row + 1) * 64 * 64 * 4)
+			};
+			expectBytes((flipX ? flipH(cell) : cell).data, expected.data, dir);
 		}
-	const overlay = m.items.find((it) => it.id === m.presets[0].items.body)!;
-	expect(overlay.slot).toBe('body');
-	expect(m.items.filter((it) => it.slot === 'body')).toHaveLength(1);
+	const overlay = m.items.find((it) => it.id === m.presets[0].items.base)!;
+	expect(overlay.slot).toBe('base');
+	expect(m.items.filter((it) => it.slot === 'base')).toHaveLength(1);
 	expect(text.decode(files.get(`godot/${overlay.id}_main.tres`))).toContain(
 		overlay.layers[0].sheets!.idle
 	);
 	const unity = JSON.parse(text.decode(files.get('unity/pixeldoll_unity.json')));
-	expect(unity.preset).toContainEqual({ slot: 'body', item: overlay.id });
+	expect(unity.preset).toContainEqual({ slot: 'base', item: overlay.id });
 	expect(unity.items.find((it: { id: string }) => it.id === overlay.id)).toBeTruthy();
-	const phaser = JSON.parse(
-		text.decode(files.get(`phaser/${atlasName(overlay.id, 'main', 'idle')}`))
-	);
-	expect(phaser.frames.idle_west_0.pivot).toEqual({ x: 0.5, y: 60 / 64 });
+	const layer = overlay.layers[0];
+	expect(layer.pivot).toEqual({ x: 32, y: 60 });
+	expect(layer.cell).toEqual({ w: 64, h: 64 });
+	// South, east and west, with west stored once as east's row.
+	expect(m.export?.rows).toEqual(['south', 'east']);
+	expect(await decodePngBytes(files.get(layer.sheets!.idle)!)).toMatchObject({
+		w: 64,
+		h: 128
+	});
+	expect(files.has('phaser/PaperdollContainer.js')).toBe(true);
+	expect([...files.keys()].filter((name) => /^phaser\/.*\.json$/.test(name))).toEqual([]);
 	const ase = await readAseprite(files.get('aseprite/Colored.aseprite')!);
-	expect(ase.layers.find((l) => l.name === 'body.base')!.visible).toBe(true);
-	const flat = makeImg(ase.w, ase.h);
-	for (const cel of [...ase.frames[0].cels].sort((a, b) => a.layer + a.z - (b.layer + b.z)))
-		if (ase.layers[cel.layer].visible && cel.img) over(flat, cel.img, cel.x, cel.y);
-	expect(flat).toEqual(
-		composeCell(
-			recolor(p, p.manifest.presets[0].variants),
-			p.manifest.presets[0].items,
-			'idle',
-			'south',
-			0
-		)
-	);
+	expect(ase.layers.find((l) => l.name === 'base.base')!.visible).toBe(true);
+	// Aseprite keeps a real frame for every view, the mirrored west included.
+	for (const dir of ['south', 'west'] as const) {
+		const tag = ase.tags.find((t) => t.name === `idle_${dir}`)!;
+		const flat = makeImg(ase.w, ase.h);
+		for (const cel of [...ase.frames[tag.from].cels].sort(
+			(a, b) => a.layer + a.z - (b.layer + b.z)
+		))
+			if (ase.layers[cel.layer].visible && cel.img) over(flat, cel.img, cel.x, cel.y);
+		expect(flat, dir).toEqual(
+			composeCell(
+				recolor(p, p.manifest.presets[0].variants),
+				p.manifest.presets[0].items,
+				'idle',
+				dir,
+				0
+			)
+		);
+	}
 	expect((await readCharacterZip(await zip(exported.entries))).project.manifest).toEqual(before);
 	const again = await exportFiles(p, { engines: ['generic'], baked: false });
 	const m2 = JSON.parse(

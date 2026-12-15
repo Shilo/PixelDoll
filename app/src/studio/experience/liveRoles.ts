@@ -1,9 +1,11 @@
 // Which State or Move each Live Views action plays (docs/design/live-view-controls-plan.md). Pure: the saved choices
-// live in liveSettings.ts. Exports and generation never read these; they only drive Top-down and Side-scroller.
+// live in liveSettings.ts. They drive Top-down and Side-scroller, and exports carry the same chains as export.roles
+// (liveViews.ts exportPlayRoles) for every runtime to play; generation never reads them.
 import { clipKind } from '../../lib/runtime/timeline.js';
 import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
-import type { RigAnimation } from '../../lib/store/manifest.ts';
+import { derivedClipId } from '../../lib/rig/derivedClips.ts';
+import type { PlayRole, RigAnimation } from '../../lib/store/manifest.ts';
 
 export const LIVE_ROLES = [
 	'idle',
@@ -13,37 +15,63 @@ export const LIVE_ROLES = [
 	'jump',
 	'attackUp',
 	'attackDown'
-] as const;
-export type LiveRole = (typeof LIVE_ROLES)[number];
+] as const satisfies readonly PlayRole[];
+export type LiveRole = PlayRole;
 /** The saved choice per role; a missing role plays its Automatic clip. */
 export type LiveRoleChoices = Partial<Record<LiveRole, string>>;
 
-/** Whole words in a Move's ID that name an action, tried after its exact ID. Idle and Walk keep their exact IDs only, so
- * a character's existing walk never changes to a "walk-attack". Run names only a sustained gait, never a dash. */
-const ROLE_WORDS: Record<'run' | 'attack' | 'jump', readonly string[]> = {
-	run: ['run', 'running', 'sprint', 'sprinting'],
-	attack: ['attack', 'slash', 'punch', 'strike', 'stab', 'swing', 'kick', 'shoot', 'cast'],
-	jump: ['jump', 'jumping', 'leap', 'hop']
+/** Words in a clip's ID or name that name an action; a trailing * also matches any word starting with it ("walk*" takes
+ * "walking" and "walkcycle"). Stab matches whole so "stable" never attacks. Run names only a sustained gait, never a
+ * dash. */
+const ROLE_WORDS: Record<Exclude<LiveRole, 'attackUp' | 'attackDown'>, readonly string[]> = {
+	idle: ['idl*', 'breath*'],
+	walk: ['walk*', 'stroll*'],
+	run: ['run*', 'jog*', 'sprint*'],
+	attack: [
+		'attack*',
+		'slash*',
+		'punch*',
+		'strik*',
+		'stab',
+		'stabs',
+		'stabbing',
+		'swing*',
+		'kick*',
+		'shoot*',
+		'cast*',
+		'thrust*'
+	],
+	jump: ['jump*', 'leap*', 'hop*']
 };
+const names = (words: readonly string[]) => (word: string) =>
+	words.some((w) => (w.endsWith('*') ? word.startsWith(w.slice(0, -1)) : word === w));
+const namesAction = names([...ROLE_WORDS.attack, ...ROLE_WORDS.jump]);
 
 /**
- * The clip Automatic plays for a role: the clip with the role's own ID, then for Run, Attack and Jump the first Move whose ID
- * names it, in the character's order. Attack up and down have none: they fall back to Attack.
+ * The clip Automatic plays for a role. Moves are searched first, then States (a State is one held pose, so any Move
+ * reads better): in each, the clip with the role's own ID, then the first whose ID or name has one of the role's words,
+ * in the character's order. Idle, Walk and Run skip clips that also name an attack or jump, so a "walk-attack" never
+ * stands in for the walk. Standing is never picked: it is the last fallback. Attack up and down have none: they fall
+ * back to Attack.
  */
 export function automaticClip(
 	animations: readonly RigAnimation[],
 	role: LiveRole
 ): string | undefined {
 	if (role === 'attackUp' || role === 'attackDown') return undefined;
-	if (animations.some((clip) => clip.id === role)) return role;
-	if (role === 'idle' || role === 'walk') return undefined;
-	const words = ROLE_WORDS[role];
-	return animations.find(
-		(clip) =>
-			clip.id !== DEFAULT_MOVE &&
-			clipKind(clip) === 'move' &&
-			moveWords(clip.id).some((word) => words.includes(word))
-	)?.id;
+	const namesRole = names(ROLE_WORDS[role]);
+	const gait = role !== 'attack' && role !== 'jump';
+	const find = (kind: 'move' | 'state') => {
+		const clips = animations.filter((clip) => clip.id !== DEFAULT_MOVE && clipKind(clip) === kind);
+		return (
+			clips.find((clip) => clip.id === role) ??
+			clips.find((clip) => {
+				const words = [...moveWords(clip.id), ...moveWords(clip.name ?? '')];
+				return words.some(namesRole) && !(gait && words.some(namesAction));
+			})
+		)?.id;
+	};
+	return find('move') ?? find('state');
 }
 
 /** A saved choice counts only while that clip exists, so a trashed clip plays Automatic until it is restored. */
@@ -62,14 +90,18 @@ export interface LiveClips {
 	walk: string[];
 	/** Sprinting; falls back to Walk, played faster. */
 	run: string[];
-	/** Empty when the character has no clip for the action. */
+	/** Its own clip, then each Run clip but Standing made into an attack (derivedClips.ts). Past the last, the body holds
+	 *  its pose for the attack's length. */
 	attack: string[];
+	/** Its own clip, then each Run clip but Standing made into a jump. Past the last, the body holds its pose in the air. */
 	jump: string[];
 	attackUp: string[];
 	attackDown: string[];
 }
 
-/** Idle falls back to Standing, Walk to Idle, Run to Walk; Attack up and down fall back to Attack. */
+/** Idle falls back to Standing, Walk to Idle, Run to Walk. Attack and Jump fall back to Run's clips (Run, then Walk and
+ *  Idle), each made into an attack or jump from its own frames; past those the body holds whatever pose it shows, which
+ *  reads better than snapping to Standing. Attack up and down fall back to Attack. */
 export function liveClips(
 	animations: readonly RigAnimation[],
 	choices?: LiveRoleChoices
@@ -80,14 +112,18 @@ export function liveClips(
 		...new Set(clips.filter((clip): clip is string => !!clip))
 	];
 	const idle = chain(pick('idle') ?? 'idle', DEFAULT_MOVE);
-	const attack = chain(pick('attack'));
 	const walk = chain(pick('walk') ?? 'walk', ...idle);
+	// Run's own clip first: its stride is wider and more forceful than a walk's, and a run has a real airborne phase.
+	const gaits = chain(pick('run'), ...walk);
+	// Standing has one pose, so an attack or jump made from it is a held pose: holding the current one reads better.
+	const moving = gaits.filter((clip) => clip !== DEFAULT_MOVE);
+	const attack = chain(pick('attack'), ...moving.map((clip) => derivedClipId(clip, 'attack')));
 	return {
 		idle,
 		walk,
-		run: chain(pick('run'), ...walk),
+		run: gaits,
 		attack,
-		jump: chain(pick('jump')),
+		jump: chain(pick('jump'), ...moving.map((clip) => derivedClipId(clip, 'jump'))),
 		attackUp: chain(pick('attackUp'), ...attack),
 		attackDown: chain(pick('attackDown'), ...attack)
 	};

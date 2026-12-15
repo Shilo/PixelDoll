@@ -1,0 +1,1668 @@
+{
+	"total": 412,
+	"groups": [
+		{
+			"kind": "new",
+			"items": [
+				{
+					"sha": "2fb98bb699c7cc37ae7e24b571c749b9c2745c33",
+					"text": "Studio: Open the image editor in PixelDoll's language and follow a change of it"
+				},
+				{
+					"sha": "fd611218a55748194855c83f74f21864bd2c2b2a",
+					"text": "Mcp: Tell method handlers when an AI app's connection closes"
+				},
+				{
+					"sha": "3e6961056d68fc4621372391b3892ee3abc97d38",
+					"text": "Mcp: Report progress on long Desktop calls and give methods a notify"
+				},
+				{
+					"sha": "3dae2de3c3e4d464312533537c844fa92765de53",
+					"text": "Desktop: Let the site answer MCP methods and match the shell's ABI 1"
+				},
+				{
+					"sha": "93e79cb58f368b8f132aaafcec06d6799c0891da",
+					"text": "Mcp: Show Stow on the mount and in Play sequences, and report its save"
+				},
+				{
+					"sha": "726e705f72cc9c92e0532e0c32dc7860a9ab9b86",
+					"text": "Mcp: Keep held items stowed when render_frames shows an attack"
+				},
+				{
+					"sha": "a66dcdeadb324b7eca525c98bc1d79e298ad5d05",
+					"text": "Mcp: Let AI apps draw, show, edit and remove stowed looks"
+				},
+				{
+					"sha": "6477bb115d22c4c81de0bf19ab54237a09b9aee1",
+					"text": "Stow: Keep Stow saved, toggle it with R on selection, attack stowed"
+				},
+				{
+					"sha": "afb2b72e62725751da477237bf6786f5bfd12175",
+					"text": "Studio: Use the stage toasts in Preview too"
+				},
+				{
+					"sha": "863fc2bea5af6506969c5bf84aff5a4ac71ece9e",
+					"text": "Mcp: Keep server instructions to the first-call rules and serve the guide everywhere"
+				},
+				{
+					"sha": "6b0a055aff96b22eb3805f87cf96901b8b30f5f3",
+					"text": "Mcp: Serve instructions and tool-list defaults from the site"
+				},
+				{
+					"sha": "8e57a0aa077b767e1cf28ef581f021976b7f3938",
+					"text": "Studio: Show solid brand marks for Google Drive, Dropbox and GitHub"
+				},
+				{
+					"sha": "fc1fe7aea624e3d4091af64e4746e7dc1fa785ef",
+					"text": "Studio: Mark From PixelLab with a pixel grid"
+				},
+				{
+					"sha": "1fb3d84bf3e0a97ee74ebbb2160004196724bd1b",
+					"text": "Studio: Walk backward when attacking away from the travel"
+				},
+				{
+					"sha": "ca7fc323f0c477185456e0c1d039230fe083a9cf",
+					"text": "Studio: Offer Cloud Sync in Add character"
+				},
+				{
+					"sha": "f86967d0b760b521cb484d316661e49b3e903046",
+					"text": "Desktop: Name what Automatic chose in the AI app tools setting"
+				},
+				{
+					"sha": "9696a21d28add92ce840f0cd646a1cd251a6e63c",
+					"text": "Mcp: Start paid work in one call without a requestId or dry run"
+				},
+				{
+					"sha": "882ae185f1c3dc602eef5580275c00cf52b6dcd2",
+					"text": "Studio: Try on looks while walking in the live views"
+				},
+				{
+					"sha": "3a5be5486c0949cdfbe14accd0e22d294ebfffac",
+					"text": "Studio: Show Equipped and Try on tabs in every view"
+				},
+				{
+					"sha": "83a6a365e459592d52d9e5c109e2e24325ebb807",
+					"text": "Studio: Show thumbnails on moves and States ready to review"
+				},
+				{
+					"sha": "1599e44dd627eb55e1c9bea01aeae242200a0593",
+					"text": "Studio: Stack live view notices as timed toasts with one action"
+				},
+				{
+					"sha": "4c0551fbed023dcf97b1517ddc2dc66580b0858d",
+					"text": "Studio: Make the panel follow the pointer when dragged shut"
+				},
+				{
+					"sha": "06fd1846743a19b8184df1a7ba0662eb38a2fe11",
+					"text": "Mcp: Split mixed-risk tools and merge duplicates, keeping old names as aliases"
+				},
+				{
+					"sha": "4cebf9082e6004da9ec0678d11437d00f4e186de",
+					"text": "Desktop: Choose each AI app's tool profile in Settings"
+				},
+				{
+					"sha": "e2eb101f5cf0227b6f040cc9c7338b53868e89d9",
+					"text": "Mcp: Compact proxies, proxy hints and a one-tool overview lookup"
+				},
+				{
+					"sha": "a83364ef0b3c373d5975568e58b49bb81c470cb5",
+					"text": "Mcp: Raise the control approval inside the decision that needs it"
+				},
+				{
+					"sha": "eca97631d94a873dcf1bf0f29216cb91d6eacbc5",
+					"text": "Mcp: Wait longer per call and answer budgets in the same call"
+				},
+				{
+					"sha": "946fe94c26f579f91f84ccdf0073b99f64e666e8",
+					"text": "Mcp: Price additions to a saved character and set follow in one call"
+				},
+				{
+					"sha": "d6f8744fc260e1816e83f6bdee204eabe18cbabd",
+					"text": "Mcp: Lead descriptions with the work and stop steering to dry runs"
+				},
+				{
+					"sha": "00c0839bff25af6d05a51561411d52055ed845b0",
+					"text": "Mcp: Leave default fields and repeated text out of replies"
+				},
+				{
+					"sha": "1f54e152a21cfd12fb72d7a3d00bbb898e7e080f",
+					"text": "Mcp: Send one next step per reply, plus a real fork"
+				},
+				{
+					"sha": "d958775cae451a13978c68c245ce77bdf3859ebc",
+					"text": "Mcp: Wait quietly after two unanswered spending prompts"
+				},
+				{
+					"sha": "4d26324331f87b9ac9c71ce021d75d8023742524",
+					"text": "Mcp: Ask approval only for team library removals and restores"
+				},
+				{
+					"sha": "3c871dbab1f6a47bc9b7ac7ebb1f9f7fa2c1ab2f",
+					"text": "Mcp: Ground a session in one overview call"
+				},
+				{
+					"sha": "572f7dbb71f04d43c0f03ec1e37df092c21e8db9",
+					"text": "Mcp: List slot and item ids in the character summary"
+				},
+				{
+					"sha": "6160d880d3677e4dd5606bc1bc92efa0f7671845",
+					"text": "Mcp: Cache the tool list and cap input schema size"
+				},
+				{
+					"sha": "902aa8b8c4daea49f5adf8557d912917d24702bb",
+					"text": "Mcp: Point agents at resume_queue and name every tool in a recipe"
+				},
+				{
+					"sha": "584d231bcca81bc180580d75ea567021d70b1d6c",
+					"text": "Mcp: Chain paid generation through review"
+				},
+				{
+					"sha": "cead18e2186aae411e9e0ec6cba5d1f7a1441fd4",
+					"text": "Mcp: Start paid work in one call"
+				},
+				{
+					"sha": "fb617d8eabc3df52dc3bfd51f3e5b4ba23bc5c78",
+					"text": "Mcp: Expose Studio prompt enhancement"
+				},
+				{
+					"sha": "e1c18b91d9b72382db013e142f054943da9cdbb2",
+					"text": "Desktop: Answer approvals by notification or in chat when the AI app cannot ask"
+				},
+				{
+					"sha": "0079408ad82032900291583bf2595ded110ac863",
+					"text": "Automation: Answer the in-app assistant's approvals in its chat and pause WebMCP agents for the user"
+				},
+				{
+					"sha": "72a5d05c75ac349b0f1a26f25165089d0d93cb52",
+					"text": "Desktop: Grant project folders natively so AI apps can link them without a click"
+				},
+				{
+					"sha": "18c8931d18ffd5e8ef3e9185dd5bd2e31eda5818",
+					"text": "Desktop: Connect PixelLab and Cloud Sync from the AI app through one-time pages on 127.0.0.1"
+				},
+				{
+					"sha": "de30273f7e25f37acd7ecd512db6862e9e02d979",
+					"text": "Desktop: Ask approvals and folder access in the AI app through MCP elicitation"
+				},
+				{
+					"sha": "2acd8b44c449480962050509dcc49f01c668ef92",
+					"text": "Mcp: Folder and tab requests, Activity Clear, updates, originals and settings for AI apps"
+				},
+				{
+					"sha": "547f037b75a1fa9e7042d9493e165bdbe4cd3927",
+					"text": "Mcp: Render scripted Play sequences and show Play views with set_view"
+				},
+				{
+					"sha": "2e08222a42f816524fdcd8fc7deea58e84340a88",
+					"text": "Mcp: Imported motion, PixelLab State choices and equipment, item edit source Move, per-item stopped review, and Move frames from images"
+				},
+				{
+					"sha": "a9fc28e7242fc708412a088240b3addf2fe7850a",
+					"text": "Mcp: Buy States and edited copies in several requests, continue a stopped State"
+				},
+				{
+					"sha": "76969f86044a93d3c80f7cba9ddbff5a30a07542",
+					"text": "Mcp: Cloud copy management, Cloud Recovery, team library and GitHub export for AI apps"
+				},
+				{
+					"sha": "34ebcccdea75f3de147bdb154f4acb96b234f151",
+					"text": "Sync: Desktop Cloud Sync sign-in through pixeldoll:// and connect_cloud_sync for AI apps"
+				},
+				{
+					"sha": "88a02967a44584fd15af95e1af10d8a635bc6949",
+					"text": "Mcp: Let AI apps ask the user to connect, replace or forget the PixelLab key"
+				},
+				{
+					"sha": "3cee65af095b27994146824ea2f315859af8eae6",
+					"text": "Mcp: Queue paid moves and poses behind running move work"
+				},
+				{
+					"sha": "361184460e5c638058d75e7fef0b22ae6a5118a2",
+					"text": "Mcp: Cloud Sync status, sync and approved choices, and project folder management"
+				},
+				{
+					"sha": "e7f61a0979269d55998fb5da20c3ad3fe052091b",
+					"text": "Mcp: Export options, folder delivery, ZIP import plans and backup choices"
+				},
+				{
+					"sha": "a7283f7de17feead1e404e586b96cff47225ff1f",
+					"text": "Mcp: Edit frames, pixels, joints and directions without PixelLab"
+				},
+				{
+					"sha": "8f41423761ae4a0552468bfd451d1127f3bfa1fa",
+					"text": "Mcp: Account status, cost planning, preferences and Play views for agents"
+				},
+				{
+					"sha": "c1e006e552c8c4fc345d1adda46044f3e2c03322",
+					"text": "Mcp: Edit the body or an item as a reviewed copy"
+				},
+				{
+					"sha": "86417c0c18e162a5292e9741b3e691123a31903f",
+					"text": "Mcp: Review failed paid attempts and choose their ways on"
+				},
+				{
+					"sha": "903d02574d7d5a8d2eb54dcb01b13d26f38fa304",
+					"text": "Mcp: Expose Studio's creation and posing inputs to agents"
+				},
+				{
+					"sha": "5dbbaa5c2c3797ec96eb8fccbf25e37a8c71f355",
+					"text": "Mcp: Add wardrobe organization and free item fixes"
+				},
+				{
+					"sha": "5166440eb2b37ee4d6220decef1665959534f89c",
+					"text": "Mcp: Complete Trash parity with bulk trash, every restore kind and delete forever"
+				},
+				{
+					"sha": "71cbf6e49ce7f9430f831b6ef082ec28d66fa317",
+					"text": "Mcp: Raise the tool catalog cap to 256 KiB for full Studio parity"
+				},
+				{
+					"sha": "a1c3aacc9916984de948b467099fcdb63e2483e5",
+					"text": "Mcp: Return an activityId from calls that wait for the user"
+				},
+				{
+					"sha": "1c30bb7d4a89cbf904c22839c59e029688a9a37b",
+					"text": "Desktop: Add an irreversible-action approval kind"
+				},
+				{
+					"sha": "3a68837ea39f03b655dd359ebe5f7a79b869cdde",
+					"text": "Mcp: List every unshipped Studio family in studioOnly"
+				},
+				{
+					"sha": "31887b7ebb884037a6df93cf2c1a010d2d1f3589",
+					"text": "Mcp: Mark the mutating tools whose repeat changes nothing as idempotent"
+				},
+				{
+					"sha": "07c18443974b305f90b13149150fd1d8cf639e81",
+					"text": "Mcp: Give every error a code and a default next step"
+				},
+				{
+					"sha": "787ec456e1af1bcbdc12da8fc05be4877711f3dc",
+					"text": "Mcp: Require a UUID v4 requestId on every paid start"
+				},
+				{
+					"sha": "efc383af0afe5218a36dbe2359be309578a82238",
+					"text": "Mcp: Validate pattern, minItems and uniqueItems in tool input"
+				},
+				{
+					"sha": "0d9fe837b37cf82beaedfb6d6217166ae23a2ced",
+					"text": "Mcp: Disclose in an item quote that posing on saved moves is extra"
+				},
+				{
+					"sha": "d2d02446e1a4d93a382bcec16b61ffa690fd6979",
+					"text": "Mcp: Decide item fix reviews over MCP and fix round-1 review findings"
+				},
+				{
+					"sha": "f6800767038e61135c10c002db7e4b982df46ebc",
+					"text": "Mcp: Buy a saved State's joint measurement with fit_state_joints"
+				},
+				{
+					"sha": "8960feffa4f8133dc40dba04f00b516477a8240f",
+					"text": "Mcp: Generate paid States with create_state and review them before saving"
+				},
+				{
+					"sha": "aa648228f8e4b2de67af5ef04fd49a1b8f5488a3",
+					"text": "Mcp: Choose the character model and fix saved item frames"
+				},
+				{
+					"sha": "56cbd16d0c86897e14a9587ecbc82067fc01af21",
+					"text": "Mcp: Show which item each color belongs to and add a recolor recipe"
+				},
+				{
+					"sha": "4238acee8beef3eb70fc5f4438bfbbe3c74b4aee",
+					"text": "Mcp: State what stays in Studio up front from one shared list"
+				},
+				{
+					"sha": "8adc56a0110d95aa2ec39d9edf98105fe5853433",
+					"text": "Mcp: Name the approved folder in folder export and backup results"
+				},
+				{
+					"sha": "7c1223c36389004b0be466825e528ade73b92302",
+					"text": "Mcp: Make the PixelDoll workflow discoverable for small models"
+				},
+				{
+					"sha": "e965523f56a3f5f9d97077bd627169dc287eaba8",
+					"text": "Mcp: Make review, recovery and delivery verifiable"
+				},
+				{
+					"sha": "8eb19009ea45d29d54a6aa8c047576e503fd0f9a",
+					"text": "Mcp: Recommend Move and Try On models for the actual job"
+				},
+				{
+					"sha": "e6df4897f7171213675291191abd3fbf3ce634db",
+					"text": "Mcp: Explain PixelLab model routes in dry runs"
+				},
+				{
+					"sha": "82b7d78f3ba876c45fa4babdae87edb67a25e44a",
+					"text": "Studio: Introduce AI apps after saving a character"
+				},
+				{
+					"sha": "9601e003d6bbd6fff592d4e5095b46faf8502fdf",
+					"text": "Desktop: Deliver library backups to an approved folder"
+				},
+				{
+					"sha": "62b284cbdbaf73016eac273cfb11be5a3f88e6cc",
+					"text": "Mcp: Bind project folder publishes to saved previews"
+				},
+				{
+					"sha": "197993d43f2c4aebb034860a33324b706dfd18cc",
+					"text": "Mcp: Report retained stopped equipment attribution"
+				},
+				{
+					"sha": "8c23a89baceb2fe2eb8e55349212615f37c25ca3",
+					"text": "Stop remaining paid operation submissions"
+				},
+				{
+					"sha": "810d2f0dba12a31e78dff26b2e29460f0206a21b",
+					"text": "Mcp: Preview linked project folder publishes"
+				},
+				{
+					"sha": "8482536c77daefd27190402bbfe19cfe10f5520c",
+					"text": "Mcp: Review stopped equipment coverage"
+				},
+				{
+					"sha": "883a51ea09105f2056914cf6afd80d044791d560",
+					"text": "Mcp: Restore backups from the approved folder"
+				},
+				{
+					"sha": "cbcbfc8a8024ba1f2bfd98f5895457a32346aad9",
+					"text": "Mcp: Set joint follow for wardrobe items"
+				},
+				{
+					"sha": "099564f39e5d7ae9ff7a0ecdccead293b51f611d",
+					"text": "Mcp: Save reviewed cached body frames without spending"
+				},
+				{
+					"sha": "33211a83cc8dbf5cb70a110bc9b9537f043d80c4",
+					"text": "Mcp: Review cached body frames from a stopped Move"
+				},
+				{
+					"sha": "74df2262188388fb5c5fb8804fd56f804fd56c6d",
+					"text": "Mcp: Choose the contents of each character ZIP"
+				},
+				{
+					"sha": "2066f94fd0e03d76ef976b3d0073993aae6ba11e",
+					"text": "Mcp: Inspect and adjust Wardrobe layer order"
+				},
+				{
+					"sha": "9dd85b93552a7bb6413af93c9d2f170bc8ab2997",
+					"text": "Mcp: Set saved held item handedness"
+				},
+				{
+					"sha": "a79c2274959a753a9ede522f07176023e14d5e0d",
+					"text": "Mcp: Guard Undo and Redo with inspected history steps"
+				},
+				{
+					"sha": "b6bc87e60134fce220b3be9121b1b170de75da0a",
+					"text": "Mcp: Dismiss a stopped Move with its paid receipt"
+				},
+				{
+					"sha": "8647db1f3854ddc3a657ac66e3239ff708f60390",
+					"text": "Mcp: Report stopped Move recovery details"
+				},
+				{
+					"sha": "2bc18353e80063fc81b80b2fa6b567b64a03e7c7",
+					"text": "Mcp: Adjust saved mount seat offsets"
+				},
+				{
+					"sha": "fa454fcfb92946b4abfdc0c25ae4b0dd3db9b792",
+					"text": "Mcp: Set Play mode clip roles for Studio and exports"
+				},
+				{
+					"sha": "6a6dc4f22af80d78d27b8b614b3c7d4dfb739ea9",
+					"text": "Mcp: Quote and set up a saved character rig"
+				},
+				{
+					"sha": "7733f9fe1de2e75b49d8cb34d138e0cab069383d",
+					"text": "Mcp: Expose saved rig setup readiness in character inspection"
+				},
+				{
+					"sha": "dce19d758767b56aab8ae1d33be3988dbeb3e466",
+					"text": "Mcp: Move saved outfits to local Trash"
+				},
+				{
+					"sha": "0e5683227998853a9d849b0e155fdc4f5cb1d0e9",
+					"text": "Mcp: Move a saved Move or State to local Trash"
+				},
+				{
+					"sha": "8c2dd3ebf2db71e65a9d0e333b1c3db2ba586716",
+					"text": "Mcp: Move a saved Wardrobe item to local Trash"
+				},
+				{
+					"sha": "8a42c574ebb38ec482d3c834576a6729b462a7b6",
+					"text": "Mcp: Restore saved assets from Trash"
+				},
+				{
+					"sha": "165d6351543f6d4dcae63b4d92fd3245e9b03985",
+					"text": "Mcp: Move characters to Trash without evicting recoverable entries"
+				},
+				{
+					"sha": "dd46dfd0c1bc8027529dc960310213f92dc234d7",
+					"text": "Mcp: List Trash and restore deleted characters"
+				},
+				{
+					"sha": "4fa5b6267d51e56b5bcba1f2d60e5f81b7e7ba12",
+					"text": "Mcp: Edit saved names and export IDs"
+				},
+				{
+					"sha": "81676c142113ae9be0f287448e831d7ac39f5b59",
+					"text": "Mcp: Start Moves from quoted saved poses"
+				},
+				{
+					"sha": "35b0f8bbff10272b5285bf34e1a4e417a6dfa963",
+					"text": "Mcp: Capture a saved frame as a State"
+				},
+				{
+					"sha": "f4fd02ba6cb847d5f5f2af4463d77f6ac04e6731",
+					"text": "Mcp: Use approved ZIP references for character creation"
+				},
+				{
+					"sha": "b75ca8f728483c1bffab016266869ca4ac4e994d",
+					"text": "Mcp: Cancel owned operations before provider submission"
+				},
+				{
+					"sha": "76acf666f67796299ec1867ae94a0ac89f23fb33",
+					"text": "Mcp: Read approved ZIPs through the native desktop shell"
+				},
+				{
+					"sha": "6208aa5b3645e5e6ac6cc75d57488766adc6aba4",
+					"text": "Mcp: Recover verified ZIP exports by request ID"
+				},
+				{
+					"sha": "ff8a44fdfefe0241d3551512d551e93d2620a180",
+					"text": "Mcp: Recover completed ZIP imports by request ID"
+				},
+				{
+					"sha": "39a738774ae4ce80cde592f21549a739fe9c4ad4",
+					"text": "Mcp: Verify ZIP exports to an approved desktop folder"
+				},
+				{
+					"sha": "a281f92f31394497c2999835b12db6a1accb0e1e",
+					"text": "Mcp: Select Wardrobe items when importing character ZIPs"
+				},
+				{
+					"sha": "976a80c46ab72b05378aac2c0267a69e36bbe99a",
+					"text": "Mcp: Inspect and selectively import PixelLab ZIP States"
+				},
+				{
+					"sha": "ad6c5869783979ada7b6e4cda0100897bb303bf0",
+					"text": "Mcp: Import ZIPs from an approved desktop folder"
+				},
+				{
+					"sha": "00742e91366fa11e21e27979120ace447e675bf0",
+					"text": "Mcp: Export a saved outfit without changing the active look"
+				},
+				{
+					"sha": "53200df76e0cdc8fb4a0009f7b5c837e547151bd",
+					"text": "Desktop: Simplify AI setup and save Studio before closing"
+				},
+				{
+					"sha": "9a3181a168897d1c1ffe4f7fd61f896497371fe4",
+					"text": "Studio: Isolate direct assistant tool sessions"
+				},
+				{
+					"sha": "49caa5bb299d990c2c28a6d033be5e4a20db4341",
+					"text": "Desktop: Host AI apps settings in Studio"
+				},
+				{
+					"sha": "c766baf9eeb58fe29421893a13efaa837324fc61",
+					"text": "Settings: Guide people to AI apps setup"
+				},
+				{
+					"sha": "b7db5fe589735b8320a5d662173aaaf3cee819cf",
+					"text": "Web: Make browser AI tools opt-in per browser"
+				},
+				{
+					"sha": "e191ee02bf338e02b1f681c97bd466ff5125142d",
+					"text": "Studio: Prepare a user-picked character reference"
+				},
+				{
+					"sha": "cc5601d5087df21716296ce45b7d909c72c06136",
+					"text": "Desktop: Install verified updates on idle quit"
+				},
+				{
+					"sha": "28f0462281f801cd5523ccb548c0f233de577d3b",
+					"text": "Desktop: Stage signed Windows updates for a safe restart"
+				},
+				{
+					"sha": "bac3c9c9bf342ce38236d4dab8af5e9075ec8a10",
+					"text": "Desktop: Reserve and audit automatic spending grants"
+				},
+				{
+					"sha": "9e382a3fb41cbe94665718815127a5578580e5c2",
+					"text": "Desktop: Add AI spending approval controls"
+				},
+				{
+					"sha": "fc26602fc01d17767e7b335bfec1d026babe552e",
+					"text": "Desktop: Use the shared Studio website build"
+				},
+				{
+					"sha": "d386cf0f57a2b1b3a4c0c69f2edf5e846b990559",
+					"text": "Desktop: Harden hosted Studio recovery and verification"
+				},
+				{
+					"sha": "86d076b19a1264e1053a8644603584bc52099552",
+					"text": "Desktop: Run Studio from the live Pages deployment"
+				},
+				{
+					"sha": "9148abf6a28236f3af967bcbc739e3454236e70e",
+					"text": "Desktop: Show package versions and check for updates"
+				},
+				{
+					"sha": "6e583fb3c6dd24ca1155d84664bfe035517f4a96",
+					"text": "Mcp: Import, save, publish, and restore Studio assets"
+				},
+				{
+					"sha": "22ca9cb291a6005a9689c899b45d0f737f5b6204",
+					"text": "Mcp: Authorize and track Try On generation"
+				},
+				{
+					"sha": "110ab96814c9e466eaa98268099a242281f1f1bb",
+					"text": "Desktop: Add PixelDoll with local MCP"
+				},
+				{
+					"sha": "71847971cc9677e858df17eda6b53530d343d708",
+					"text": "Editor: Generate with PixelDoll's PixelLab connection in the image editor"
+				},
+				{
+					"sha": "84498a417c9b77c33af5d5ab13338fd384284ca5",
+					"text": "Stow: Stow held items on the back with a generated sheathed look"
+				},
+				{
+					"sha": "343f14b621842afd17e21444b319a93e8f001c5b",
+					"text": "Studio: Rename the editor action to Edit image and show it as a viewer icon"
+				},
+				{
+					"sha": "7f618b656097f55ab478559d7996eb2dcdbbc1ba",
+					"text": "Studio: Open artwork in the image editor from context menus"
+				},
+				{
+					"sha": "874d5a3090e25a0795f2dfe7d30e88d6bc7cfcf8",
+					"text": "Editor: Include PixelDoll build details in Help copy"
+				},
+				{
+					"sha": "078a57c3a34f82fbc890f8f9b30854083a383283",
+					"text": "Editor: Preview and download the displayed frame"
+				},
+				{
+					"sha": "d7a71277c12e591ebcb76513694bce92c070ff14",
+					"text": "Ui: Promote Cloud Sync in the compact reminder"
+				},
+				{
+					"sha": "041dc8948d55440108270220faad85b75d69e067",
+					"text": "Ui: Compact the Cloud Sync backup reminder"
+				},
+				{
+					"sha": "c055a3267838c2c4f976fad7e7613cf2e5cdd36b",
+					"text": "Ui: Unify backup choices in library notices"
+				},
+				{
+					"sha": "2f60e8c8118af3ba986806b63fea3867e37c0ad1",
+					"text": "Editor: Ship stable Pixiful updates with PixelDoll"
+				},
+				{
+					"sha": "c3c8a2e1fdc02d8e22a87bc5de468f54b970e70b",
+					"text": "Editor: Surface unseen recoverable PixelDoll drafts"
+				},
+				{
+					"sha": "1a180ed7b54d8f301203059cf18c171e2c0ec7e4",
+					"text": "Editor: Show recoverable PixelDoll drafts and previews"
+				},
+				{
+					"sha": "c1bc44948eff8091b4e26d9253e66f0895b13afa",
+					"text": "Cloud-sync: Recover deleted characters and parts"
+				},
+				{
+					"sha": "fa05e69b990458a96df6da1e561add0806258d32",
+					"text": "Cloud-sync: Offer Dropbox during development access"
+				},
+				{
+					"sha": "570894026f2d7b29b17eba047666fd2726a0243e",
+					"text": "Cloud-sync: Use one persistent setup toast"
+				},
+				{
+					"sha": "67eb8065d7082e3cc5308aa40d71f4dac0bf7f7c",
+					"text": "Cloud-sync: Open an opt-in Dropbox pilot"
+				},
+				{
+					"sha": "3f5a552e04ec854d42ee04b275051aa212312f27",
+					"text": "Cloud-sync: Enable Google Drive and GitHub sign-in"
+				},
+				{
+					"sha": "068cbe83c65ffef4af1c797aa077c34a7dacb9b3",
+					"text": "Studio: Estimate months of plan allowance"
+				},
+				{
+					"sha": "b2e548cad42b8354c3105d3ea38b17a8d82bbefd",
+					"text": "Studio: Restore native tools in the Image Editor"
+				},
+				{
+					"sha": "db2da5e0451e8b7b9f672720c91f2c454922b171",
+					"text": "Github: Clarify team sync and review export commits"
+				},
+				{
+					"sha": "f79fcc60c58165eaa6e4e6ed9d7cb3fbf2a8cf77",
+					"text": "Cloud-sync: Show activity and confirmed upload progress"
+				}
+			]
+		},
+		{
+			"kind": "improved",
+			"items": [
+				{
+					"sha": "b6041e3e5991b69a9132f8dd48125cb4aab4a1d6",
+					"text": "Mcp: Compact automation results and activity polling"
+				},
+				{
+					"sha": "89aee18fb0b2760bb5ef136824819a0fb4541015",
+					"text": "Mcp: Trim tool discovery and refresh live catalogs"
+				},
+				{
+					"sha": "5c449f9a3dc808fefc7c3ce4b0730d085d9636a9",
+					"text": "Editor: Defer Pixiful until the first edit"
+				},
+				{
+					"sha": "22ba00433c32d1d6ed5c348e3b642c5dc0f48c47",
+					"text": "Sync: Batch version history artwork checks"
+				},
+				{
+					"sha": "7b8d20758c304eabaf1c6f9d43274f0349ec46c0",
+					"text": "Cloud-sync: Prefetch Drive item IDs during restore"
+				},
+				{
+					"sha": "2561e6ff5f8d1ac2d20679ad3ca523faaa1b3fb2",
+					"text": "Cloud-sync: Reduce GitHub export requests"
+				},
+				{
+					"sha": "a6216594041d92b28029b8acf69ab81a52f48a93",
+					"text": "Cloud-sync: Speed up restore and show download activity"
+				},
+				{
+					"sha": "8b24904a9021dadf979cd9f3a2df120ad710fb42",
+					"text": "Cloud-sync: Reserve Google Drive file IDs in batches"
+				}
+			]
+		},
+		{
+			"kind": "fixed",
+			"items": [
+				{
+					"sha": "cd80f5fe2cf0e3ec36b9aaed54ded79054ffad42",
+					"text": "Mcp: Keep progress growing across the calls of one request"
+				},
+				{
+					"sha": "3d2c69a6c82194784985990c0db2ef9a4ab20123",
+					"text": "Desktop: Name the AI app for a protocol method and guard all shell code"
+				},
+				{
+					"sha": "9e08ad79e8878ca1c3634b08df5dbc1e05a17e32",
+					"text": "Mcp: Price a complete stowed look as the redraw it is"
+				},
+				{
+					"sha": "186a93371b9aae24fe7b17182b3bc793563a5eaf",
+					"text": "Mcp: Close the review of the stowed look tools"
+				},
+				{
+					"sha": "d7b891578e20fe1f11000721fe12307b0c77e98b",
+					"text": "Desktop: Accept renderer ABI 2 through 3 and freeze the range"
+				},
+				{
+					"sha": "9c0d69c7cd30f99d51808af92412e605ac556242",
+					"text": "Web: Require the WebMCP flag to be set to Enabled"
+				},
+				{
+					"sha": "3f2c6ca56786e3ce061ed1d057a955a31e879bb7",
+					"text": "Export: Layer walk-built attacks over the walking legs in exports"
+				},
+				{
+					"sha": "3bb48f04e368fe7a2941e68af8f5e51a776f9a22",
+					"text": "Mcp: Keep tools listed when a newer site registers more"
+				},
+				{
+					"sha": "7543c9be75797b602bb8a0ae6c2e39e29b33d109",
+					"text": "Studio: Split walk-built attacks over the walking legs"
+				},
+				{
+					"sha": "d389637565b2d1525ddc730d20e8c9f6976f0ec3",
+					"text": "Studio: Name the editor action Open in image editor"
+				},
+				{
+					"sha": "0d3481d2faf6625662406f880801ab17c4c6df33",
+					"text": "Mcp: Refuse a move held by a stopped rig setup without waiting"
+				},
+				{
+					"sha": "e4009d6f6c35f223c6e6472d9334c5e0f539e464",
+					"text": "Studio: Name Standing when a missing move shows the still pose"
+				},
+				{
+					"sha": "f64c4e8f8a13ca41499ea9623f5c7d0973d404d6",
+					"text": "Items: Keep saved and followed held items whole in front of worn gear"
+				},
+				{
+					"sha": "42706b20be3b23dc0a326107496704f427b92270",
+					"text": "Items: Keep held items crossing the body whole in front of worn gear"
+				},
+				{
+					"sha": "07a48ee02d77466f74956954a1dd58b5b06d9614",
+					"text": "Studio: Tell other tabs when a move review or repair is resolved"
+				},
+				{
+					"sha": "03e61d17848fc07ff1a4fc6556f39ea607393cb6",
+					"text": "Studio: Show another tab's finished moves in a follower tab"
+				},
+				{
+					"sha": "62ae5a831a715ea7bdb4d31767b182bbea610e3b",
+					"text": "Studio: Give Play mode hotkeys priority over focused controls"
+				},
+				{
+					"sha": "b624ffc8bca61ff530fc181da089fa85a9a1175e",
+					"text": "Build: Keep node_modules intact when a Pixiful update meets a running server"
+				},
+				{
+					"sha": "104c32cdd0b3a47d44019d561d4e7d9b77ce5f04",
+					"text": "Studio: Steer Play mode with WASD and arrows after clicking a control"
+				},
+				{
+					"sha": "b26178c18d69b75c8593f6b419f2f9991b6a9fb6",
+					"text": "Studio: Keep a mirrored facing when trying on looks"
+				},
+				{
+					"sha": "ef658a496e079af44b5022e27e665d76817ecddc",
+					"text": "Mcp: Close the final review's proxy, duplicate-start and doc gaps"
+				},
+				{
+					"sha": "9541931222985b58787cf9d8f7748948d4163ac3",
+					"text": "Mcp: Give blocked frame edits their agent wording and way on"
+				},
+				{
+					"sha": "41883950a4b4f457ee925987263032b268164f4f",
+					"text": "Mcp: Keep a waiting budget request from stalling other calls"
+				},
+				{
+					"sha": "5b8332c5f53a186c5167c41496320464c86e7a16",
+					"text": "Mcp: Let a lost identical start be bought again after a reviewed quote"
+				},
+				{
+					"sha": "ec8a0461fb63d77211a5900aa51c2e775b8a7969",
+					"text": "Mcp: Keep empty list results and drop stale timeout wording"
+				},
+				{
+					"sha": "55ac1e5d1fe5f76f81a6b2f9594d463b0971d581",
+					"text": "Mcp: Return a pending reply when a decision's control prompt waits"
+				},
+				{
+					"sha": "378d184ae321ca60a7ff89b135697107376c9d88",
+					"text": "Mcp: Keep quiet approvals in the AI app and refuse any running identical start"
+				},
+				{
+					"sha": "6c1922398fe762975574cd470663fd2ede4291a4",
+					"text": "Mcp: Never rebuy a running start whose reply was lost"
+				},
+				{
+					"sha": "517b1fd2c3938094e4bafb652111004d59238b3e",
+					"text": "Mcp: Sharpen next steps for pauses, balance and the open demo"
+				},
+				{
+					"sha": "aac36f7d4495b9eb7e7bbdc3cad71003e78fd9fd",
+					"text": "Mcp: Move a canceled page prompt to the window instead of refusing"
+				},
+				{
+					"sha": "92b72e418cba456405db1c21dc1f92743b53b47d",
+					"text": "Mcp: Give two dead-end refusals a way out"
+				},
+				{
+					"sha": "5c71ff07e9ef8e70030755146759f661bf5d35b7",
+					"text": "Mcp: Lead server instructions with the workflow and one lost-reply rule"
+				},
+				{
+					"sha": "3d54d381183b2223055ad7f797284fa873c6c5c5",
+					"text": "Mcp: Count only explicit spending denials toward the lockout"
+				},
+				{
+					"sha": "ce550bde643f5a753ae66a1f1265811e9d8056bd",
+					"text": "Mcp: Honor Standing review before chained fitting"
+				},
+				{
+					"sha": "d5067bc7d5ad3872ac4ab96a180658f2f94e9407",
+					"text": "Mcp: Preserve paid Enhance receipts and guard repeats"
+				},
+				{
+					"sha": "96ca17ce1ba02c0a5c3b19f29e3e24652c4dbf20",
+					"text": "Mcp: Settle and recover paid start approvals"
+				},
+				{
+					"sha": "92ec5aac075f7825554e12ff4596d2ea95749c83",
+					"text": "Mcp: Report only followed work as running and point stale hints at inspect_character sections"
+				},
+				{
+					"sha": "86501a5d5b305f5116ba79243743d66aaa0194dc",
+					"text": "Mcp: Preserve workflow details in concise responses"
+				},
+				{
+					"sha": "795a96c63c78b1767cc892757ba31acc28074df0",
+					"text": "Automation: Keep a call asked in the AI app open past the two-second grace"
+				},
+				{
+					"sha": "eaeb894b9494486b2373e461e090960966ef2c41",
+					"text": "Desktop: Rename the key page event off the dev key marker and grant its commands to isolated builds"
+				},
+				{
+					"sha": "bb5705f2a5ff2add9e5677dfb72348295bb5887c",
+					"text": "Sync: Load the Desktop bridge lazily so the web build has no static Desktop import"
+				},
+				{
+					"sha": "0d500e5fef95cfda33da9ece979e0d86151ae38b",
+					"text": "Mcp: Paid work already sending keeps its approval when a newer budget is approved"
+				},
+				{
+					"sha": "03fb485aaf387f9208283be65a6a54a1848673e1",
+					"text": "Mcp: Settle continued equipment runs, carry queued starts into new budgets, drop unapproved paid Moves"
+				},
+				{
+					"sha": "5a471a44d033a6aca131bae4d25e5a673a28fb2d",
+					"text": "Mcp: A clip lookup miss points to review_state for a State still in review"
+				},
+				{
+					"sha": "7f6216591aecfceec3c36b51d2c20bf07a0121a2",
+					"text": "Mcp: Unlink only the approved folder, default frame ZIPs to the approved folder, approve synced category deletes"
+				},
+				{
+					"sha": "18f7dcbdb13615c4b8569b320f15e61df4f6ddef",
+					"text": "Mcp: Say a requestId must be a UUID v4 from the dry run"
+				},
+				{
+					"sha": "a53fadb1637dcbaabd32382c9b6de0c955835058",
+					"text": "Mcp: Take off a saved item even when a worn draft previews its slot"
+				},
+				{
+					"sha": "9d51372afa557f9b6fccdc634e01e71b78dfba31",
+					"text": "Mcp: Point a reused requestId at a new dry run instead of a repeat"
+				},
+				{
+					"sha": "7fb6c04e95de7992490d824af8f8afb134cdaad7",
+					"text": "Mcp: Look up the id a not_found refusal quotes, not the character"
+				},
+				{
+					"sha": "4eec79c178cef4371137c6e3c2773f0476fbe957",
+					"text": "Mcp: Release the tool queue while an interaction waits for the user"
+				},
+				{
+					"sha": "ade4cd1c7b16cb618e5e3bcd81ee0f8ca61e8f89",
+					"text": "Mcp: Satisfy strict types in the interaction timer and MCP tests"
+				},
+				{
+					"sha": "0957d561904eb9eb8fa38d844212e5aa16739f19",
+					"text": "Mcp: Type the Try On look lookup and error next-step ids"
+				},
+				{
+					"sha": "ad7bf2edc0a1fb3ddbe7c1470b6ec03703197dc0",
+					"text": "Mcp: Tell agents what to call instead of where to look in Studio"
+				},
+				{
+					"sha": "60e5b0a0596321a94e32e2a9f4bf51c5e1adc671",
+					"text": "Mcp: Fix live-journey stumbles in outfits, Try On and add_move"
+				},
+				{
+					"sha": "14023f75c4e0e29423b48dd12fb53c4400097044",
+					"text": "Mcp: Refuse a Move or pose start while a rig setup is unfinished, as Studio does"
+				},
+				{
+					"sha": "6ff2d571f6cff49fd69c9cc4df22ea26bed354aa",
+					"text": "Mcp: Let AI apps dismiss a stopped rig setup that holds its character"
+				},
+				{
+					"sha": "34a7c4e1fa1c581b54289e5ecebcdbb63e5ffd1d",
+					"text": "Mcp: Say when a settled operation's charge is still pending"
+				},
+				{
+					"sha": "40577c6c16f436692a1ba2f5df11f2a980b81122",
+					"text": "Mcp: Return the unspent reservation when a paid operation settles"
+				},
+				{
+					"sha": "f045703ac4d851c55eacc7fb62b56d73dbe93524",
+					"text": "Mcp: Price while a move runs and name the move a refused start waits on"
+				},
+				{
+					"sha": "369aa57e2ff3ced551d4495595dac8a5133b69dd",
+					"text": "Mcp: Report items joint follow covers as covered, not missing"
+				},
+				{
+					"sha": "5d3001410098c0364cdfc20fdd521aca2c39e832",
+					"text": "Mcp: Correct recovery guidance from the second ranger live run"
+				},
+				{
+					"sha": "2cea98d8b0ebe6dde56bf7e7c0f5eb5b30080173",
+					"text": "Pricing: Quote joint checks at their USD-credit ceiling"
+				},
+				{
+					"sha": "e0e507a848eb720ed5ee4f528ec2fabcb02aa007",
+					"text": "Mcp: Steer agents away from wasted spend found in the ranger live run"
+				},
+				{
+					"sha": "c0aa2d29430734a0268c82df2d556cef5694b197",
+					"text": "Mcp: Scale the get_activity wait hint to the work's expected minutes"
+				},
+				{
+					"sha": "8ae5a94c51a2971eb41fcc302e5fdf728bb9a503",
+					"text": "Queue: Requeue capacity refusals of agent-approved work and cap joint checks at 3"
+				},
+				{
+					"sha": "773582862de61fffbb45a6ed42104b617f537648",
+					"text": "Mcp: Name the failing check per facing when a State joint fit saves nothing"
+				},
+				{
+					"sha": "55f05696c6e76474ae67e686ca354804a562809d",
+					"text": "Mcp: Let a stopped Move be reviewed, kept or dismissed while late jobs run, as in Studio"
+				},
+				{
+					"sha": "4a9429f4763cc2331ebadac9dfa5a9c02e5dd9c1",
+					"text": "Mcp: Name frame, joint and character-change job failures with their step and recovery tool"
+				},
+				{
+					"sha": "8780d4463a057d7236338050ba7b4cba93b56680",
+					"text": "Mcp: Let a reconnected app take over paid work waiting in review"
+				},
+				{
+					"sha": "1f44f5f12fa2f3d7766542607d40d14b6297e3a6",
+					"text": "Mcp: Fix round-2 review findings for the agent journey"
+				},
+				{
+					"sha": "9741a15244df5720c62c3c752ead07c020b1465a",
+					"text": "Mcp: Flag a set_color hex that barely changes the material"
+				},
+				{
+					"sha": "35debe765d9589b6a64f781daa4ec23ae4d61503",
+					"text": "Mcp: Save an export without delivery to the approved folder"
+				},
+				{
+					"sha": "932c6cb61d22dbd6f10d6ada2dd7b8e1073e7aec",
+					"text": "Mcp: Let create_item pose warnings be reviewed and accepted like Studio"
+				},
+				{
+					"sha": "b490a45b849ded71ea202164be8d0140c9556e73",
+					"text": "Mcp: Make refusals name the next call instead of dead ends"
+				},
+				{
+					"sha": "5f3ad255dadf08a6f4f10ab923a97059597462d9",
+					"text": "Mcp: Make budget waits, denials, expiry and shortfalls explicit"
+				},
+				{
+					"sha": "f7e22a834f4b88f3ecff7f0532ef6dd6c17080bc",
+					"text": "Mcp: Pass real ids in next steps and leave the export engine to the user"
+				},
+				{
+					"sha": "96f000476f23afc228f39ff4ecb8f8ad19ff9204",
+					"text": "Mcp: Type the logged tool failure detail as text"
+				},
+				{
+					"sha": "5f6aea3d08892269fa7fd898a5daf9c01ee030b8",
+					"text": "Mcp: Keep paid item outcomes and control hints consistent and resolve saved drafts in inspect_item"
+				},
+				{
+					"sha": "914d38afcadf41011b54b11644d1f039aa13b1f6",
+					"text": "Mcp: Offer a fresh requestId when a priced request already finished"
+				},
+				{
+					"sha": "f8e9f16979811169e8a2f467e3a3e6ff18bee915",
+					"text": "Mcp: Limit export coverage hints to worn items, newest first, and price them only by dry run"
+				},
+				{
+					"sha": "617350a124d5e835708a9d8a5c95d78a585759d7",
+					"text": "Mcp: Name unnamed agent items after their description like Studio does"
+				},
+				{
+					"sha": "efb0b5942951ac451bfe773b5c058d7cb8c6f45e",
+					"text": "Mcp: Report an approval prompt that could not open instead of a user denial"
+				},
+				{
+					"sha": "5f4b3c39b91bf21c080cd43f13370a3fc12b9def",
+					"text": "Mcp: Keep charge certainty in other connections' receipt views"
+				},
+				{
+					"sha": "784b52dc87fb1ed210bf35230abcc379b5640668",
+					"text": "Mcp: Keep earlier connections' work private, owned and recoverable"
+				},
+				{
+					"sha": "98102fa5cb31207722bd35af3b03573a95e68858",
+					"text": "Mcp: Quote USD-credit accounts at catalog credit prices, not plan value"
+				},
+				{
+					"sha": "7e2429e5e4042b0404ed5d8927939821b2149cc7",
+					"text": "Mcp: Keep reconnected agents from double spending and guide them to real ids"
+				},
+				{
+					"sha": "bb737010f803b2f00800c640e5a7e2c5ecbab54b",
+					"text": "Mcp: Make next hints follow real results and require delivered art for review"
+				},
+				{
+					"sha": "e73619c6f48942e4682f07059a11c04d2aac9c3a",
+					"text": "Mcp: Limit operation control to stopped work and bound repeat requests"
+				},
+				{
+					"sha": "14a33864d81c1495c75fead79292321f6a1a351c",
+					"text": "Mcp: State Try On look limits without blaming the category"
+				},
+				{
+					"sha": "fde77bd2a6fc6c125dd8c8c7f7a63fd482fe28fa",
+					"text": "Mcp: Disclose unverified linked reads and keep the chosen model in redraw corrections"
+				},
+				{
+					"sha": "bb6d7f297066dd230f87476b9089915a8a9c6c3f",
+					"text": "Mcp: Replay a re-priced paid retry and type the warnings refusal"
+				},
+				{
+					"sha": "a6598f90ae5b64b4963dd6574059ed33e75fd06a",
+					"text": "Mcp: Pin every paid start to its reviewed quote"
+				},
+				{
+					"sha": "8d61f401d6ebbeb517a6659ef42975d10156b8d3",
+					"text": "Mcp: Distinguish weapon motion from gear fitting"
+				},
+				{
+					"sha": "0d0e9ebe346963ef286257998ac26bab013ae7ea",
+					"text": "Mcp: Clarify model limits and verify AI apps discovery"
+				},
+				{
+					"sha": "900007e74a3bcaf4b52d8ad194e523481cf5bddb",
+					"text": "Desktop: Keep backup metadata out of character receipts"
+				},
+				{
+					"sha": "96488321da5f515d21b77d0089d109ed291aade3",
+					"text": "Mcp: Preserve read-only folder previews and publish bookkeeping"
+				},
+				{
+					"sha": "1237b0b73dbc80348ae90f16ea0b54dae63d6a48",
+					"text": "Mcp: Recognize the merged Image Editor fitting guard"
+				},
+				{
+					"sha": "39914029e5ea5c4adfb55e888af20f2d2bcbef87",
+					"text": "Mcp: Include the cost cap in warned equipment quotes"
+				},
+				{
+					"sha": "701602669d94185e908469a789af44194d5d7212",
+					"text": "Mcp: Recheck equipment quotes before starting work"
+				},
+				{
+					"sha": "c479daa08a3f5602a9134f5e16bb929b79e6e931",
+					"text": "Mcp: Require exact equipment pose quotes"
+				},
+				{
+					"sha": "54d0735e2131cec59f8564b81d85ea661f75fe4a",
+					"text": "Mcp: Bound recovery of paid stop confirmations"
+				},
+				{
+					"sha": "a06d293bd59e2653f81d54f1e6876e60344975f8",
+					"text": "Reconcile paid operation stops on completion"
+				},
+				{
+					"sha": "9dc95c6af7e6993c5e77089232bcec2a37970a76",
+					"text": "Mcp: Reject project-folder plans overtaken by edits"
+				},
+				{
+					"sha": "2f131034ebaa7c0efbe70b1b2063dcc2c772db83",
+					"text": "Mcp: Align stopped equipment review with saved and live evidence"
+				},
+				{
+					"sha": "69f8fa167f77bf674988243282e1f2c1b966d381",
+					"text": "Mcp: Preserve cancellation after a failed backup grant check"
+				},
+				{
+					"sha": "b4086f4929dd3ff105591705520df1876b77cc41",
+					"text": "Mcp: Guide retries after approved backup read failures"
+				},
+				{
+					"sha": "60ee2a7fd5c6cfef5b1faf97550b6f0ee6852854",
+					"text": "Mcp: Report unconfirmed Wardrobe follow edits truthfully"
+				},
+				{
+					"sha": "ff3294c24ccef24cbf31c6293b00a076a89c5feb",
+					"text": "Mcp: Preserve kept Move receipts across later library edits"
+				},
+				{
+					"sha": "396c4e82c8855b1b64438b0ef4a5e7d0957f56c0",
+					"text": "Mcp: Page stopped Move review by the frames delivered"
+				},
+				{
+					"sha": "a20a5ca51369f7960783779815e0087f4a096bf9",
+					"text": "Recovery: Keep cached managed Move frames offline"
+				},
+				{
+					"sha": "23b40e7a4558c6b7203f7bfcab74ef7d3510d8c8",
+					"text": "Mcp: Report layer visibility and playback facing accurately"
+				},
+				{
+					"sha": "04d00c8970b6c0e4625aa2d7f6ce24e04c39a32f",
+					"text": "Mcp: Keep handedness results truthful after a character switch"
+				},
+				{
+					"sha": "31f9ac6fca8a1d475f2d9255dbaba1813fa6159a",
+					"text": "Mcp: Confirm the handedness and outfit saved by Studio"
+				},
+				{
+					"sha": "3dbd045cfad829d14d1d9f8d07aca4be9af43c53",
+					"text": "Mcp: Keep history guards stable through quiet refreshes"
+				},
+				{
+					"sha": "c9bea7e04b9c3d5edb729e8c6003518bcffed419",
+					"text": "Mcp: Clarify dismissal blockers and verify durable removal"
+				},
+				{
+					"sha": "f01148543a5ca919847b8cec3ceab29c66facec5",
+					"text": "Mcp: Keep unlinked stopped jobs out of polling"
+				},
+				{
+					"sha": "508e8435cbb1553f2ef3c7e2a6538afcadbce4ca",
+					"text": "Mcp: Distinguish stopped Move evidence from unknowns"
+				},
+				{
+					"sha": "a7bfb7c6fa2c260bf6cec9af29662a20f5e1f040",
+					"text": "Mcp: Expose every saved mount seat adjustment"
+				},
+				{
+					"sha": "3c549b7a0184f95f56efe52c11d172b3a0082270",
+					"text": "Mcp: Retry Play preferences and report playable export candidates"
+				},
+				{
+					"sha": "e40e1955c9afac4aea807e80e0ea52b23d24829e",
+					"text": "Mcp: Preserve setup recovery and late admission reasons"
+				},
+				{
+					"sha": "d135750ef211fc64b020733d459af0fb559df2f8",
+					"text": "Mcp: Inspect readiness from the unmodified saved rig"
+				},
+				{
+					"sha": "47b63d20a52895db734c7aac406c03e72c0ffa5c",
+					"text": "Mcp: Report missing saved outfits before Trash constraints"
+				},
+				{
+					"sha": "3114713ce90377dafa049219d8a7a4c451f5431b",
+					"text": "Mcp: Report actionable clip removal blockers"
+				},
+				{
+					"sha": "a8c5fecc8c9b97684a36f140baf53359f7ca71fa",
+					"text": "Mcp: Reuse Studio Wardrobe Trash and its item-scoped checks"
+				},
+				{
+					"sha": "37827b4c78b61fbebf45fbdc48b0862ed9aae9fa",
+					"text": "Mcp: Preserve incomplete Trash entries and guide restore retries"
+				},
+				{
+					"sha": "b35d02ba8d2b8afe808e120b220b1cdc5991c001",
+					"text": "Mcp: Type saved Trash asset results as JSON"
+				},
+				{
+					"sha": "921551b5a535e3046ac8ef263834039933217fff",
+					"text": "Mcp: Keep character Trash moves local and verify capacity"
+				},
+				{
+					"sha": "fca29f0ed3dd7dcab175d59bef9417abf0cbacf2",
+					"text": "Mcp: Distinguish blocked Trash restores from unavailable entries"
+				},
+				{
+					"sha": "4db5c978f2ab5090c2698dadfe3b05efa2caf9bd",
+					"text": "Mcp: Report effective identities and no-op edits"
+				},
+				{
+					"sha": "d3cc208d63ee2468a841dfc625f82c42f2d4a080",
+					"text": "Mcp: Align saved Move source choices with Studio"
+				},
+				{
+					"sha": "cccf338213f9913f5b393555394d4e6d038ee8c5",
+					"text": "Mcp: Clarify State capture frames and retry outcomes"
+				},
+				{
+					"sha": "876f9d455139098f506d5c316ca0403379b59c2b",
+					"text": "Mcp: Clarify and validate approved reference inputs"
+				},
+				{
+					"sha": "56eebb5eafe4bede547a306fa373da7be3445299",
+					"text": "Mcp: Await durable queue cancellation before confirming"
+				},
+				{
+					"sha": "1fc2fc199a7fbbaac72b410d2fbb0434e278bba1",
+					"text": "Mcp: Preserve pending scheduler cancellation writes"
+				},
+				{
+					"sha": "2999b5e3d1c74451c27fb9311dc68b39cd06dc65",
+					"text": "Mcp: Settle canceled paid work while the queue is paused"
+				},
+				{
+					"sha": "c52ab14936803dae1cadf17d7165a3e37c0809ec",
+					"text": "Mcp: Distinguish Move admission from stale quotes"
+				},
+				{
+					"sha": "d0b562f2e19134e038ac79a098c1297df2c43bac",
+					"text": "Mcp: Refuse stopped Move admission before claiming a receipt"
+				},
+				{
+					"sha": "c92cb76b053339d7f6a41eadcc4ec1d846794e4b",
+					"text": "Mcp: Report stopped Moves before quoting paid work"
+				},
+				{
+					"sha": "4f2dd539709bb1e909c217632368c447e2ee307d",
+					"text": "Mcp: Keep ZIP imports revocable before saving"
+				},
+				{
+					"sha": "7d23c2cdd654003c5c8428b498b4bf25838effd7",
+					"text": "Mcp: Keep native ZIP intake revocable during reads"
+				},
+				{
+					"sha": "79e0ef1f70c923f869ef391e512f18d2bf7952bd",
+					"text": "Mcp: Distinguish uncertain ZIP publication outcomes"
+				},
+				{
+					"sha": "e81031855c0ebe5854f867eea995803ec399c221",
+					"text": "Mcp: Recover cleanly after a ZIP publication failure"
+				},
+				{
+					"sha": "da58be21a8fa559e80854e9968b02ed2b5336038",
+					"text": "Mcp: Narrow optional export catalog properties"
+				},
+				{
+					"sha": "3df47818ed0e043b31317027f1500b5873f17f85",
+					"text": "Mcp: Honor deletion and coalesce ZIP import retries"
+				},
+				{
+					"sha": "ca4e6d40aef934f4cf06e1cbe79c84abaffccd08",
+					"text": "Mcp: Keep export revocation independent of folder status"
+				},
+				{
+					"sha": "d482e3fe66877467c3d0c0d2fc5ada76f8909b0e",
+					"text": "Mcp: Keep verified exports responsive and non-overwriting"
+				},
+				{
+					"sha": "f7ef85264dccc0a64d5277267920ee188f3d8681",
+					"text": "Mcp: Keep source colors for unavailable linked colorways"
+				},
+				{
+					"sha": "92ec5cc1bbb844f673659e2a2201207aa26d8904",
+					"text": "Mcp: Preserve linked outfit colors in selective ZIP imports"
+				},
+				{
+					"sha": "996fbe15389509d676160fba083f8cc2c33de74e",
+					"text": "Mcp: Make invalid ZIP State choices actionable"
+				},
+				{
+					"sha": "587e4012418cf11fdfe85351080de5ead9732c61",
+					"text": "Mcp: Report ZIP State compatibility for the selected standing art"
+				},
+				{
+					"sha": "140292cef820a206b7a114cb82ffb68efa2381ab",
+					"text": "Mcp: Type ZIP inspection replies as tool results"
+				},
+				{
+					"sha": "aa443455ff26c6d68e745057c5768ed00ff5da49",
+					"text": "Mcp: Clarify folder permission recovery"
+				},
+				{
+					"sha": "a01252c6a970b9781179dfa7c038daefefad59fb",
+					"text": "Mcp: Reconnect and isolate approved folder grants"
+				},
+				{
+					"sha": "a50236652060d7f318f1c7e721642d11547a3d0d",
+					"text": "Mcp: Report approvals and committed move decisions accurately"
+				},
+				{
+					"sha": "3226c4e5506ec2056d55643646bb4c71865ced6a",
+					"text": "Mcp: Reopen the receipt for a restored Try On batch"
+				},
+				{
+					"sha": "f2b42dcc9bb827896637fa335c03a16b5f7d95fa",
+					"text": "Mcp: Reconcile temporarily hidden equipment and restored Try On looks"
+				},
+				{
+					"sha": "54072fa595f3ec022383ea93282f9df9350ca477",
+					"text": "Mcp: Report outfit previews and paid receipts accurately"
+				},
+				{
+					"sha": "deac8471f67515ae3133a4e14953f27b85cb0cba",
+					"text": "Mcp: Explain recovery for paid requests without an ID"
+				},
+				{
+					"sha": "3f951abe810138d39b02c347802bdfe5a6ad72f1",
+					"text": "Mcp: Align engine exports with Studio"
+				},
+				{
+					"sha": "bd22bb642380233c310c833e0f32bca09f780166",
+					"text": "Desktop: Address AI, quit, and Pages release review"
+				},
+				{
+					"sha": "e70b9c2daf5cc066cf81ef47b380ee2150490bfe",
+					"text": "Mcp: Report the outfit after save reconciliation"
+				},
+				{
+					"sha": "404933898041ee9fdbb45993f47785244dfe33ce",
+					"text": "Desktop: Restart for signed updates without a second prompt"
+				},
+				{
+					"sha": "2b0d9296124547a8c63174f3d193d1b99725289c",
+					"text": "Pwa: Keep optional desktop warming out of update activation"
+				},
+				{
+					"sha": "e98257b8acb82b9f3db448241705f3dda4b3197b",
+					"text": "Export: Pass scoped ZIP options through the shared builder"
+				},
+				{
+					"sha": "ca7e7c807eb0141f3a1393931005ccdeaf4db0b7",
+					"text": "Webmcp: Isolate copied consent and filter discovery"
+				},
+				{
+					"sha": "181da2e62ebd78d042b0438b0b4ceef3ee77eeab",
+					"text": "Studio: Retain paid approval scopes through asynchronous starts"
+				},
+				{
+					"sha": "d667312d58b9e7eb6fac16959dd3d9fa9986be1b",
+					"text": "Settings: Clarify AI apps setup and browser support"
+				},
+				{
+					"sha": "13e843d154f6c64861a70bf4b2a94d3d2ab79796",
+					"text": "Web: Keep browser consent in the initiating tab"
+				},
+				{
+					"sha": "635ece267fbdee3a35b6f7ef5572bd3ecaff8aec",
+					"text": "Web: Bind each generation approval to one browser call"
+				},
+				{
+					"sha": "6593b51843b5b52969c4f5c616118f20a917e752",
+					"text": "Desktop: Localize prompts and refresh tray revocation"
+				},
+				{
+					"sha": "57625e323196508878e57680337ef5b5e8e2f6a2",
+					"text": "Desktop: Refresh installed settings when the update offer changes"
+				},
+				{
+					"sha": "31ead3078972ff77fb25fd7fa31bacf5fd9932c1",
+					"text": "Desktop: Authorize and fence the signed installer handoff"
+				},
+				{
+					"sha": "ea5bd399d097efc86f98cb564029db51eb61ba21",
+					"text": "Desktop: Prepare signing builds with complete source history"
+				},
+				{
+					"sha": "4ba638ae7d9d4cd784d27824359a13f6a9591707",
+					"text": "Desktop: Commit spending approval and consent together"
+				},
+				{
+					"sha": "24d69d22ceb3cdbbab5dd194ddf07b50678a18e9",
+					"text": "Desktop: Keep spending approval copy and meters clear"
+				},
+				{
+					"sha": "aa21f0a17f2b919ef91a3a7150ae97d9b774714b",
+					"text": "Desktop: Keep Studio usable through native failures"
+				},
+				{
+					"sha": "83fdebeb2a66086b8bf96819c79dd47b3d3fe37d",
+					"text": "Web: Preserve recovery when startup modules fail"
+				},
+				{
+					"sha": "b706832f3fcb740867b3daad90f8359a085c00a2",
+					"text": "Desktop: Keep MCP sessions across Studio site updates"
+				},
+				{
+					"sha": "9df6817d4e1487dff2517b96e7e61a472f9c320b",
+					"text": "Pwa: Support the update helper without a desktop build flag"
+				},
+				{
+					"sha": "5cf18334e0f50fc99d93218380202f5c811c23b1",
+					"text": "Desktop: Fence replies to delivered MCP calls"
+				},
+				{
+					"sha": "8cbfd63a15154d6eb366e8e9593fd6676c1404fe",
+					"text": "Desktop: Keep setup feedback with its app"
+				},
+				{
+					"sha": "7fcb8f7592acfd575e531623da48dceb480c639a",
+					"text": "Desktop: Remove all owned profiles for a selected app"
+				},
+				{
+					"sha": "ef6c79f40de3102c0e344b305ce89d4e30a08633",
+					"text": "Desktop: Separate AI access from individual app setup"
+				},
+				{
+					"sha": "0a9487297b5dfc51a3dcc2b840df33e3840d97df",
+					"text": "Desktop: Make AI app connections discoverable in Settings"
+				},
+				{
+					"sha": "d6da8e868752468c8c7aa8e00e485b85225b133d",
+					"text": "Desktop: Show when downloads reach disk"
+				},
+				{
+					"sha": "2105a21e27a0dad24712d38d55b09d7eb25e0eb7",
+					"text": "Mcp: Explain alternatives to unsupported file operations"
+				},
+				{
+					"sha": "b65bbe5ce951cff3f9aebe84cead6d8411dc3d08",
+					"text": "Mcp: Use shared PixelLab pricing after main merge"
+				},
+				{
+					"sha": "00393905c40225f0118485bd8250eaa531981824",
+					"text": "Mcp: Clarify file approvals and candidate identities"
+				},
+				{
+					"sha": "3e21fa0229cf88691e050cecbef4784f8951a64c",
+					"text": "Mcp: Wait for the complete Try On finish"
+				},
+				{
+					"sha": "2b269234ea1899c742c0650cd71e3a10098a151d",
+					"text": "Mcp: Fence request identity and canceled downloads"
+				},
+				{
+					"sha": "ae156d2fbad1b8211a801401774254d9688eabfd",
+					"text": "Mcp: Identify approval requesters and report competing prompts"
+				},
+				{
+					"sha": "62431fd7d416a8121934a1c964730c2cbc55455d",
+					"text": "Mcp: Reconcile wardrobe previews and support engine ZIPs"
+				},
+				{
+					"sha": "e73bbaaea0f0f6c359135563a51051a4363e9b4e",
+					"text": "Mcp: Support Node imports of the PixelLab queue"
+				},
+				{
+					"sha": "7e7f9a3d1f7a739746bf70b6dd863bb26fe09aae",
+					"text": "Mcp: Keep unserializable receipts out of tool results"
+				},
+				{
+					"sha": "f6ba96527923f37111aaac904767012207bf48f8",
+					"text": "Mcp: Bound inspection and preserve damaged receipts"
+				},
+				{
+					"sha": "80aa400547ab896191dc26480227268ad0cec298",
+					"text": "Web: Exclude desktop automation from the dev module graph"
+				},
+				{
+					"sha": "b7145f284be817765ba3ad3bc60e4a5c90aec3df",
+					"text": "Desktop: Harden MCP session and receipt lifecycle"
+				},
+				{
+					"sha": "8df50f46937140d062f54021fb275d323ceec37f",
+					"text": "Editor: Settle Generate's Sign in when Connect doesn't open"
+				},
+				{
+					"sha": "36b6c11cf42d9b406e4d2c6646163362bd8e3100",
+					"text": "Editor: Keep PixelLab's own description in the editor's Generate"
+				},
+				{
+					"sha": "94799e69277d748306033f95340ec612fd8b3d10",
+					"text": "Editor: Offer standing joints from Standing previews"
+				},
+				{
+					"sha": "df8a5d37d941cf4d991766545ec217facbe1d9c7",
+					"text": "About: Reserve two-line height for the update button"
+				},
+				{
+					"sha": "0e7a6f835fc14ecc6a02a8db74c245f43a188515",
+					"text": "Editor: Avoid reloading dev previews on first edit"
+				},
+				{
+					"sha": "338c93e46bee6acb3b9f46dd8e36daea5e3c8f44",
+					"text": "Editor: Copy concise build identities"
+				},
+				{
+					"sha": "e8c41ddfaf59536d96f8850e929bacf7e4505675",
+					"text": "Editor: Stamp the numeric Pixiful source version"
+				},
+				{
+					"sha": "8e882f3b3c8d66f11f489cd94a251b1e73d27900",
+					"text": "Studio: Refresh characters changed while opening"
+				},
+				{
+					"sha": "7709fbaa2594b5040807988e554166c54b9ebd86",
+					"text": "Sync: Verify artwork in bounded batches"
+				},
+				{
+					"sha": "52170089bb5c38ba46f424208c265710eacb2bc2",
+					"text": "Ui: Keep cloud reminder actions reachable in short windows"
+				},
+				{
+					"sha": "016c2a8b220862fa5eed8ab680388cc10cd2c9c5",
+					"text": "Ui: Keep the backup reminder close clear of scene zoom"
+				},
+				{
+					"sha": "10eecd73ae467da6fbddd640183c29147189592c",
+					"text": "Ui: Keep the character scene reachable behind backup notices"
+				},
+				{
+					"sha": "b07e2985e8def03b4b5013041b927a0530ef22d0",
+					"text": "Ui: Make both backup notice icons match"
+				},
+				{
+					"sha": "542a0c2ede91756b45e9c5a87092365bc225937f",
+					"text": "Studio: Remove the prerelease backup reminder"
+				},
+				{
+					"sha": "a72e6100b0d2296e14d83828678e1bf6357ecdf4",
+					"text": "Cloud-sync: Distinguish missing Drive roots from retired heads"
+				},
+				{
+					"sha": "bf69bbb8516a1b6223456a55a679350d9c13b2e9",
+					"text": "Cloud-sync: Recheck alternate Drive heads by file id"
+				},
+				{
+					"sha": "87b430156b764d3ab1dcf8a08d43201265e504c6",
+					"text": "Cloud-sync: Verify omitted recovery participants"
+				},
+				{
+					"sha": "e27669c04b35376747716c1c314de369f5a3915d",
+					"text": "Cloud-sync: Isolate recovery snapshots and recheck device heads"
+				},
+				{
+					"sha": "68135f0450334f9b22df0d9bb3cd47045d6f443a",
+					"text": "Cloud-sync: Break the setup label at the feature name"
+				},
+				{
+					"sha": "7bcabebc72a28f635b710fb7658d3e963137093a",
+					"text": "Cloud-sync: Separate the icon from the full setup label"
+				},
+				{
+					"sha": "d415433645c16dbe26b5a8a089642f7323546cbf",
+					"text": "Cloud-sync: Center actions in equal-width columns"
+				},
+				{
+					"sha": "f95fbd335070cdfe3e2141ae26576211f537b584",
+					"text": "Cloud-sync: Align reminder actions and verify dismissal"
+				},
+				{
+					"sha": "21f1cab3e97b90293fda6253cf0f2186d1e79a56",
+					"text": "Cloud-sync: Explain backup and cross-device sync"
+				},
+				{
+					"sha": "1f60131544bb6077abcf0d5ddbcf8998206b2829",
+					"text": "Cloud-sync: Reopen storage after an unexpected browser close"
+				},
+				{
+					"sha": "b2d1e3c9fe6089e40e5afd8316dd1997f1ae2709",
+					"text": "Cloud-sync: Recover sign-in returned to a different browser context"
+				},
+				{
+					"sha": "18bf0ebcd313a4e8a460d7926014c3b3e4f04faf",
+					"text": "Studio: Simplify billing month estimates"
+				},
+				{
+					"sha": "f64bb7a9bf83c9251398e1163b387de8456024b4",
+					"text": "Cloud-sync: Preflight the verified GitHub upload limit"
+				},
+				{
+					"sha": "b7a9379eec7866ffd61b81fb28dd75e8ecc9887e",
+					"text": "Cloud-sync: Pause when browser locks are unavailable"
+				},
+				{
+					"sha": "3fccbb089f4b79419cafeac0262fea152300d678",
+					"text": "Studio: Wait for the demo to load before copying"
+				},
+				{
+					"sha": "090ab60aa4472a5883959004962b5f8a99d54aa0",
+					"text": "Cloud-sync: Repair missing files before publishing a revision"
+				},
+				{
+					"sha": "c36c5462b1979190100e09c8fcd93900626d4c07",
+					"text": "Cloud-sync: Recover an unreadable device heads file"
+				},
+				{
+					"sha": "6241de99d4588848b18f26b3f1be092a98f8d837",
+					"text": "Cloud-sync: Recover libraries across split Drive folders"
+				},
+				{
+					"sha": "a01a010c58204d08c4f6c98bc3a8b95f94371b53",
+					"text": "Cloud-sync: Use acknowledged Drive folders during search lag"
+				},
+				{
+					"sha": "074365de6beb8f9e37d1bdf7a60b35498118a7b6",
+					"text": "Cloud-sync: Preserve outfit edits across dress resets"
+				},
+				{
+					"sha": "877af341ac1c8e3b157538733504aeb6e0768956",
+					"text": "Cloud-sync: Preserve concurrent independent outfit edits"
+				},
+				{
+					"sha": "96d337e07a583e41f1bb1224cb3dd034e197a6e6",
+					"text": "Github: Keep files only another export wrote out of a takeover's record"
+				},
+				{
+					"sha": "9cbb0430a2bce205ad41d4cb06169480d1359f6e",
+					"text": "Github: Adopt an approved takeover's matching and unchanged files"
+				},
+				{
+					"sha": "e5c50750bd2ae2e127e6091e7e14f63696904e97",
+					"text": "Github: Reserve the export record's file name and prove blocked paths never commit"
+				},
+				{
+					"sha": "8a7a53622c0b300de001c49795bd6341a9b184ae",
+					"text": "Github: Let a character take over its own earlier export folder with approval"
+				},
+				{
+					"sha": "f07af355ebc93a7c422237d9b657869d98bb7d15",
+					"text": "Github: Treat executable inventories, executable files and empty folders as changes others made"
+				},
+				{
+					"sha": "ea98879ac3a69b1137c8f9b980c8634e137430d5",
+					"text": "Github: Keep the user's files in GitHub export folders"
+				},
+				{
+					"sha": "626adb5dd3927bb5bf49eb355e528b9a827da464",
+					"text": "Sync: Surface shared character Export IDs and give Keep both copies a free one"
+				},
+				{
+					"sha": "25ce097f490cc2d7ae76108af5b8f54069bce59e",
+					"text": "Cloud-sync: Protect GitHub export destinations across recovery and sign-in"
+				},
+				{
+					"sha": "8e7a0d71b6ce11b2580e379074d463de45fa7bfd",
+					"text": "Cloud-sync: Clarify read-only conflict notice"
+				},
+				{
+					"sha": "8572dacc4daf9344e577b9ced2c4f341b82224e1",
+					"text": "Cloud-sync: Use standard buttons in GitHub export"
+				},
+				{
+					"sha": "4fc36563d14aad5d0cdeb736b681373998a6f320",
+					"text": "Cloud-sync: Enable redirect rejection in token worker"
+				},
+				{
+					"sha": "c4f18e3ce7aab3371581864cb2a483374508d5c1",
+					"text": "Cloud-sync: Guard provider pilot against split Drive folders and native sign-in"
+				}
+			]
+		}
+	]
+}

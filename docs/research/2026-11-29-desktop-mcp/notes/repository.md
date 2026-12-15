@@ -1,0 +1,9 @@
+# Repository constraints
+
+The default build inventories every emitted file in the PWA worker. A runtime guard on its own can still add files to precache. Keep the desktop graph outside the default build, including indirect imports and translations. Record required and optional inventories, startup references, and raw and gzip file sizes. Builds carry a random UUID and Git-derived version and commit, so isolate those variables when comparing outputs. [Vite configuration](../../../../app/vite.config.ts) · [PWA inventory](../../../../app/pwa-build.ts) · [Worker](../../../../app/pwa-worker.js)
+
+The Windows spike qualified a stable secure origin and persistent IndexedDB without persistent-storage permission. Use one desktop profile and the existing database, queue, and export facades. Coordinate concurrent calls through Studio rather than duplicating persistence. Use one native instance so two clients share the same app state. Confirm interruption and recovery and a mocked job running through the hidden window. [Windows spike](../../2026-11-25-desktop-shell/README.md) · [App architecture](../../../architecture.md) · [Runtime contract](../../../architecture/javascript-runtime.md)
+
+Studio keeps its key in the webview, with opt-in persistence. Forget and replacement use credential-free notifications. The desktop bundle must exclude the agent dev credential path. Keep the estimate and approval close to each paid action, leave unknown outcomes visible, and keep ambiguous paid POSTs out of retry loops. [Credential contract](../../../shared-token-security.md) · [Dev key contract](../../../handoff/agent-dev-token-handling.md) · [Usability](../../../usability-principles.md)
+
+The docs track inventoried 473 Markdown files, read the priority sources, and searched the rest for cross-cutting constraints. It did not review every line of the inventory. [Testing guide](../../../testing/test-performance.md)

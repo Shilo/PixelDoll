@@ -42,6 +42,7 @@ export type LucideSlotIcon =
 	| 'shirt'
 	| 'jacket'
 	| 'hand'
+	| 'biceps-flexed'
 	| 'backpack'
 	| 'sword'
 	| 'shield'
@@ -88,6 +89,7 @@ export const SLOT_ICONS: Record<SlotIcon, SlotIconArt> = {
 		'M2 11c0 1.7 1.3 3 3 3h7'
 	),
 	arms: 'hand',
+	arm_acc: 'biceps-flexed',
 	// Two sloping pads joined by a neck curve: shoulder armor with no torso below it.
 	shoulders: path(
 		'M2 18c0-3 2-7 6-8l2 4c-2 1-3 2-3 4z',

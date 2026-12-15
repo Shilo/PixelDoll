@@ -5,11 +5,6 @@
 	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
 	import { live, queue } from '../lib/pixellab/queue.ts';
 	import {
-		availableGaps,
-		draftMinimumTier,
-		failedCalls,
-		finishedPart,
-		rerollFailed,
 		failsOf,
 		gensOf,
 		usdOf,
@@ -24,8 +19,7 @@
 	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import Sprite from './Sprite.svelte';
-	import { moveName, plainReasonMessage } from './model.ts';
-	import { directionNames } from './directionKeys.ts';
+	import { plainReasonMessage } from './model.ts';
 	import { displayMove } from './displayMove.ts';
 	import { slotLabelMessage } from './slots.ts';
 	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
@@ -35,7 +29,6 @@
 		generationCallOutcome,
 		generationErrorMessage,
 		generationProblemKind,
-		rerollLeads,
 		generationLogMessage
 	} from './generationStatus.ts';
 	import {
@@ -52,7 +45,8 @@
 		type Gen
 	} from './state.svelte.ts';
 	import PaidReview from './PaidReview.svelte';
-	import type { PaidOption, PaidReview as PaidReviewData } from '../lib/pixellab/paid-results.ts';
+	import type { PaidOption } from '../lib/pixellab/paid-results.ts';
+	import { draftPaidReview, type DraftPaidReview } from './draftPaidReview.ts';
 	import { message } from '../lib/message.ts';
 	import { CircleAlert, CircleCheck, ChevronRight, LoaderCircle, TriangleAlert } from './icons.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
@@ -60,7 +54,7 @@
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { usdText } from './displayCost.ts';
 	import { displayKey } from './displayKey.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { jobProblem } from './report.svelte.ts';
 
@@ -71,7 +65,7 @@
 	const spentUnknown = $derived(unknownCostsOf(g.draft, $queue.jobs));
 	const outcome = $derived(generationCallOutcome(g, $queue.jobs));
 	const providerFailed = $derived(outcome?.record.jobs.some((job) => job.failedAtProvider));
-	const policy = $derived(outcome?.record.jobs.some((job) => job.policy || job.errorCode === 5000));
+	const policy = $derived(outcome?.record.jobs.some((job) => job.policy));
 	const error = $derived(
 		displayNestedMessage(generationErrorMessage(g, $queue.jobs, outcomeFormatters) ?? '')
 	);
@@ -82,7 +76,7 @@
 					message('generation.outcome.noFrames'))
 	);
 	const kind = $derived(policy ? 'declined' : generationProblemKind(g, $queue.jobs, failure));
-	// A bug, a choice to change first, a repeat decline or a possible charge: the paid retry is offered, never promoted.
+	// A bug, a choice to change first or a possible charge: the paid retry is offered, never promoted.
 	const retryLeads = $derived(paidRetryLeads(kind));
 	const unsettledCost = $derived(
 		draftQueueIds(g.draft).some((id) => !$queue.jobs.some((job) => job.id === id && !live(job)))
@@ -167,7 +161,7 @@
 		};
 	});
 	// What a stopped draft already bought stays usable: re-roll only its failed calls, or keep the frames that finished.
-	let paid = $state.raw<(PaidReviewData & { calls: number[]; tier: number }) | null>(null);
+	let paid = $state.raw<DraftPaidReview | null>(null);
 	// Reading the paid results failed: the ways on stay one free Try again away instead of silently disappearing.
 	let paidUnread = $state(false),
 		paidReads = $state(0);
@@ -194,90 +188,14 @@
 		if (stopped)
 			void loadProject(draft.rigId)
 				.then((ctx) => {
-					const rig = ctx.rec.manifest.rig,
-						calls = failedCalls(draft, result ?? null),
-						reroll = calls.length ? rerollFailed(draft, calls, rig) : undefined,
-						finished =
-							result && incompleteCoverage(draft, rig, result) && finishedPart(draft, rig, result),
-						gaps = result ? availableGaps(draft, rig, result) : undefined,
-						// Keeping the available frames is offered when it keeps more than the finished moves would.
-						available =
-							!!gaps?.length &&
-							(!finished ||
-								!!result?.cells.some(
-									(cell) => !finished.spec.anims.includes(cell.key.split('/')[0])
-								));
-					const options: PaidOption[] = [
-						...(reroll
-							? [
-									{
-										id: 'reroll-calls' as const,
-										label: message('genCard.rerollFailed'),
-										detail: message('genCard.rerollFailedDetail'),
-										gens: reroll.gens,
-										paid: reroll.gens > 0,
-										primary:
-											retryLeads &&
-											rerollLeads(
-												draft.calls.map((call) => call.recId),
-												calls,
-												$queue.jobs
-											)
-									}
-								]
-							: []),
-						...(available
-							? [
-									{
-										id: 'keep-available' as const,
-										label: message('genCard.keepAvailable'),
-										detail: message('genCard.keepAvailableDetail', {
-											views: gaps!.map((gap) =>
-												message('genCard.missingFrames', {
-													move: moveName(gap.anim, rig.animations),
-													direction: message(directionNames[gap.dir]),
-													missing: gap.missing,
-													total: gap.total
-												})
-											)
-										}),
-										gens: 0,
-										paid: false
-									}
-								]
-							: finished
-								? [
-										{
-											id: 'keep-finished' as const,
-											label: message('genCard.keepFinished'),
-											detail: message('genCard.keepFinishedDetail'),
-											gens: 0,
-											paid: false
-										}
-									]
-								: [])
-					];
-					// Free first: a keep of what was paid for leads, and the paid re-roll follows it.
-					const keep = options.find((option) => !option.paid && option.id !== 'reroll-calls');
-					if (keep)
-						options.splice(
-							0,
-							options.length,
-							{ ...keep, primary: true },
-							...options
-								.filter((option) => option !== keep)
-								.map((option) => ({ ...option, primary: false }))
-						);
-					if (current && options.length)
-						paid = {
-							views: [],
-							spent: +gensOf(draft, $queue.jobs).toFixed(2),
-							spentUnknown: unknownCostsOf(draft, $queue.jobs) > 0,
-							recordIds: draft.calls.flatMap((c) => (c.recId ? [c.recId] : [])),
-							options,
-							calls,
-							tier: reroll ? draftMinimumTier(reroll.draft, rig) : 0
-						};
+					const review = draftPaidReview(
+						draft,
+						result,
+						ctx.rec.manifest.rig,
+						$queue.jobs,
+						retryLeads
+					);
+					if (current && review) paid = review;
 				})
 				.catch((error: unknown) => {
 					console.error('item review', error);
@@ -513,7 +431,10 @@
 							phase: g.phase
 						},
 						// A request's failure time is known only when this tab saw it settle; otherwise its trail runs up to Report.
-						...(outcome && { failedAt: jobProblem(outcome.record).failedAt })
+						...(outcome && {
+							failedAt: jobProblem(outcome.record).failedAt,
+							job: outcome.record
+						})
 					}}
 				/>{/if}
 			{#if providerFailed && !g.canceled}

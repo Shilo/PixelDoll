@@ -16,7 +16,13 @@ const source = {
 	commits: [],
 	notes: emptyNotes
 } satisfies Source;
-const draft = { id: 1, draft: true, tag_name: 'v1.2.3', upload_url: '' } satisfies Release;
+const draft = {
+	id: 1,
+	draft: true,
+	tag_name: 'v1.2.3',
+	target_commitish: source.sha,
+	upload_url: ''
+} satisfies Release;
 const pixel = (shade: number) =>
 	encodePngBytes({ w: 1, h: 1, data: Uint8ClampedArray.from([shade, shade, shade, 255]) });
 const banner = new Uint8Array(await pixel(200));
@@ -86,6 +92,14 @@ it('fails before writing when the release tag points at a different build', asyn
 	github.tagCommit.mockResolvedValue(source.previousSha);
 	await expect(publish(github)).rejects.toThrow(/expected/);
 	expect(github.createDraft).not.toHaveBeenCalled();
+});
+
+it('refuses an untagged draft targeting another build before changing assets or publishing', async () => {
+	const github = fakeGitHub();
+	github.release.mockResolvedValue({ ...draft, target_commitish: source.previousSha });
+	await expect(publish(github)).rejects.toThrow(/not a draft targeting/);
+	expect(github.uploadAsset).not.toHaveBeenCalled();
+	expect(github.publish).not.toHaveBeenCalled();
 });
 
 it('retries a draft with an interrupted upload, checking the uploaded asset before publishing', async () => {

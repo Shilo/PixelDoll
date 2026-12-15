@@ -535,3 +535,20 @@ describe('saved data from earlier versions', () => {
 			).rejects.toMatchObject({ translation: { key: 'incompatible.error.invalid' } });
 	});
 });
+
+test('a stowed look whose image cannot be read is left out, and the character still opens', async () => {
+	const f = fixture(),
+		lost = `sha256:${'3'.repeat(56)}${fixtures.toString(16).padStart(8, '0')}` as Sha256;
+	f.record.manifest.items[0].stow = {
+		target: 'back',
+		layer: { id: 'stow', role: 'stow_back', z: 0, cells: { walk: { south: [lost] } } },
+		provenance: []
+	};
+	f.getBlob.mockImplementation(async (hash: string) =>
+		hash === lost.slice(7) ? undefined : f.blob
+	);
+	vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+	const { project } = await loadProject(f.record.id);
+	expect(project.manifest.items[0].stow).toBeUndefined();
+	expect(project.images.has(f.first)).toBe(true);
+});

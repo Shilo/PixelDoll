@@ -4,15 +4,50 @@
 	// whose context holds and whose control is whole on screen and not under another layer. See
 	// docs/design/onboarding.md.
 	import { untrack } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
+	import { isDesktop } from '../../lib/renderer.ts';
+	import { canRemindAboutCloudSync } from '../cloudSyncReminder.svelte.ts';
 	import { doc, ui } from '../state.svelte.ts';
 	import { experience } from '../experience/state.svelte.ts';
 	import Tip from './Tip.svelte';
-	import { catalog, outfitKey, outfitNow, visit, type TipSpec } from './catalog.svelte.ts';
+	import {
+		aiAppsTipContext,
+		catalog,
+		outfitKey,
+		outfitNow,
+		revealTarget,
+		visit,
+		type TipSpec
+	} from './catalog.svelte.ts';
 	import { completeTip, tipDone, tips, tipsEnabled, TIP_IDS } from './tips.svelte.ts';
 	import { coveredByLayer, fullyVisible } from './visibility.ts';
 
 	const pending = $derived(TIP_IDS.some((id) => !tipDone(id)));
+	const checkDesktopAiAccess = $derived(isDesktop() && !tipDone('ai-apps') && aiAppsTipContext());
+
+	$effect(() => {
+		if (!checkDesktopAiAccess) return;
+		let current = true;
+		let stop: (() => void) | undefined;
+		void import('../../desktop/native.ts')
+			.then(async ({ invoke, listenDesktop }) => {
+				if (!current) return;
+				let changed = false;
+				stop = await listenDesktop<boolean>('pixeldoll-ai-access-changed', (enabled) => {
+					changed = true;
+					if (current) visit.desktopAiAccess = enabled;
+				});
+				if (!current) return stop();
+				const enabled = await invoke<boolean>('desktop_enabled');
+				if (current && !changed) visit.desktopAiAccess = enabled;
+			})
+			.catch((error) => console.warn('PixelDoll could not check AI access for tips.', error));
+		return () => {
+			current = false;
+			visit.desktopAiAccess = null;
+			stop?.();
+		};
+	});
 
 	// Arrivals on Characters, so a tip can wait for the next one.
 	let screen: string | undefined;
@@ -20,6 +55,10 @@
 		const now = experience.screen;
 		if (now === 'characters' && screen !== 'characters') untrack(() => visit.charactersEntry++);
 		screen = now;
+	});
+	$effect(() => {
+		if (experience.screen === 'characters' && canRemindAboutCloudSync())
+			visit.cloudReminderEntry = visit.charactersEntry;
 	});
 	// When the Customize tip ends during this visit, the New character tip waits for the next arrival on Characters.
 	let customizeWasDone = untrack(() => tipDone('customize'));
@@ -41,11 +80,12 @@
 	});
 
 	// Each tip is done the moment its action shows in app state: on a change to true, so tips asked for again are not
-	// consumed by a state that already held (an open sheet, an existing character).
+	// consumed by a state that already held (an open sheet, an existing character), and neither is one the page starts
+	// in (a refresh that reopens Customize has not opened it).
 	for (const spec of catalog) {
 		if (!spec.doneWhen) continue;
 		const check = spec.doneWhen;
-		let before: boolean | undefined;
+		let before = untrack(() => tipsEnabled && check());
 		$effect(() => {
 			const now = tipsEnabled && check();
 			if (now && !before) completeTip(spec.id);
@@ -124,15 +164,17 @@
 	});
 
 	/** Where the person is: closing a tip keeps the others away until this changes. */
+	const panel = () =>
+		ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id ? 'wardrobe-try-on' : ui.tab;
 	const context = () =>
-		`${experience.screen}|${experience.mode}|${ui.tab}|${ui.sheet}|${doc.id}|${tips.request}`;
+		`${experience.screen}|${experience.mode}|${panel()}|${ui.sheet}|${doc.id}|${tips.request}`;
 	let quietIn = $state<string | null>(null);
 
 	/** Counts arrivals on a screen and tab, so a one-per-visit tip can wait for the next one. */
 	let arrival = $state(0);
 	let place = '';
 	$effect(() => {
-		const now = `${experience.screen}|${ui.tab}|${doc.id}`;
+		const now = `${experience.screen}|${panel()}|${doc.id}`;
 		if (now === place) return;
 		place = now;
 		untrack(() => arrival++);
@@ -150,7 +192,11 @@
 			if (spec.onePerVisit && spent === `${arrival}|${tips.request}` && shown?.spec !== spec)
 				continue;
 			const anchor = spec.anchor();
-			if (anchor && fullyVisible(anchor, spec.reveal) && !coveredByLayer(anchor))
+			if (
+				anchor &&
+				fullyVisible(revealTarget(spec, anchor), spec.reveal) &&
+				!coveredByLayer(anchor)
+			)
 				ready.push({ spec, anchor });
 		}
 		// The tip on screen stays while it still applies; otherwise the first in catalog order shows.
@@ -183,6 +229,10 @@
 			anchor={current.anchor}
 			title={t(current.spec.title)}
 			body={t(current.spec.body(current.anchor))}
+			action={current.spec.action && {
+				label: t(current.spec.action.label),
+				run: current.spec.action.run
+			}}
 			placement={current.spec.placement}
 			fallbacks={current.spec.fallbacks}
 			reveal={current.spec.reveal}

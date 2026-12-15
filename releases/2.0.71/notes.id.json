@@ -1,0 +1,33 @@
+{
+	"headline": "Gear yang lebih pintar, impor yang lebih luas, ekspor yang lebih sederhana",
+	"intro": "Karakter Anda kini bisa menangani lebih banyak gerakan dengan perlengkapan yang sudah dikenakannya, dan alat baru membantu Anda mengimpor karya PixelLab serta mengirimkannya ke game Anda.",
+	"highlights": [
+		{
+			"title": "Perlengkapan mengikuti sendi pada frame yang hilang",
+			"text": "Item yang tidak punya frame untuk gerakan, Keadaan, atau arah hadap kini bisa mengikuti sendi slot-nya alih-alih tersembunyi. Rambut mengikuti kepala secara default, dan item yang dipegang tetap utuh saat berayun."
+		},
+		{
+			"title": "Serangan dan Melompat tanpa klip sendiri",
+			"text": "Di Mode bermain, Serangan dan Melompat kini memakai gerakan Berlari, Berjalan, atau Diam Anda, sehingga karakter tanpa klip khusus tetap bisa menyerang dan melompat."
+		},
+		{
+			"title": "Impor karakter PixelLab dengan perlengkapan",
+			"text": "Impor dari PixelLab kini membawa perlengkapan setiap Keadaan, termasuk layer muñeco-style, dan menempatkan item pada karakter Anda agar gerakan dan Keadaan tetap utuh."
+		},
+		{
+			"title": "Coba pakai untuk item yang dipegang",
+			"text": "Desain baru kini bisa menyediakan slot Tangan utama, Tangan sekunder, dan slot pegangan kustom, sehingga Anda bisa mencoba senjata dan perisai pada karakter Anda."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Berjalan dengan keyboard tetap berfungsi saat lembar, menu, atau dialog terbuka."
+		},
+		{
+			"text": "Pengaturan Mode bermain kini menyebutkan apa yang sebenarnya diputar Otomatis untuk setiap aksi."
+		},
+		{
+			"text": "Karakter yang dipulihkan mendapat ID ekspor baru ketika karakter lain sudah memilikinya."
+		}
+	]
+}

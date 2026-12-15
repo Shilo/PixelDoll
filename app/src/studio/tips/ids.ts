@@ -6,8 +6,10 @@ export const TIP_IDS = [
 	'gear',
 	'export',
 	'add-item',
+	'add-drafts',
 	'generate-items',
 	'add-move',
-	'add-state'
+	'add-state',
+	'ai-apps'
 ] as const;
 export type TipId = (typeof TIP_IDS)[number];

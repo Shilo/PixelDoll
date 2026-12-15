@@ -1,5 +1,8 @@
 <script lang="ts">
+	import '../lib/sync/cloud-copy.ts';
+	import { SYNC_CONFIG } from '../lib/sync/config.ts';
 	import { exportActionLayering } from './exportLayering.ts';
+	import { exportPlayRoles } from './experience/liveViews.ts';
 	import { MediaQuery } from 'svelte/reactivity';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import { CURRENT_OUTFIT_ID } from '../lib/store/identity.ts';
@@ -19,12 +22,16 @@
 	import { tick, untrack } from 'svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { buildExport } from '../lib/export/build.ts';
+	import { exportZipFilename } from '../lib/export/download-filename.ts';
+	import { projectBodyFittingForExport } from '../lib/export/body-fitting.ts';
+	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
 	import { ROWS as RPG_ROWS, walkMoves } from '../lib/export/rpg-maker.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { coverageGaps, missingFrames, moveDirs } from '../lib/dress/dress.ts';
-	import { listProjects, type StoredProject } from '../lib/store/project.ts';
+	import { followView } from '../lib/compose/follow.ts';
+	import { listProjects, readStoredImage, type StoredProject } from '../lib/store/project.ts';
 	import {
 		exportAnimationCatalog,
 		InvalidAnimationNames,
@@ -38,13 +45,23 @@
 		type ExportSettings
 	} from '../lib/store/export-settings.ts';
 	import type { DirectionName, Engine } from '../lib/store/manifest.ts';
-	import { ui, doc, store, toast, currentLook } from './state.svelte.ts';
+	import {
+		ui,
+		doc,
+		store,
+		toast,
+		lookWithSharedPreviews,
+		characterExportIdHolder,
+		openRename
+	} from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
-	import { ChevronRight, Download, Settings2, TriangleAlert } from './icons.ts';
+	import { ChevronRight, CodeXml, Download, Github, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
-	import { getLocale, t } from 'svelte-whisper';
+	import { getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
+	import { formatList } from './displayDirectionProblem.ts';
 	import ReportButton from './ReportButton.svelte';
-	import type { WhisperKey } from 'svelte-whisper';
+	import type { WhisperKey } from 'whisper-i18n/svelte';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { clipCounts } from './model.ts';
 	import { message, type Message } from '../lib/message.ts';
@@ -53,7 +70,11 @@
 	import { slotLabelMessage } from './slots.ts';
 	import RichMessage from './RichMessage.svelte';
 	import ProjectFolderButton from './ProjectFolderButton.svelte';
+	import Lazy from './Lazy.svelte';
+	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import type { ZipEntry } from '../lib/store/zip.ts';
 	import ProjectFolderSetting from './ProjectFolderSetting.svelte';
+	import { takeGitHubExport, type GitHubExportChoices } from './githubExportResume.ts';
 	let {
 		embedded = false,
 		onSaving,
@@ -172,6 +193,12 @@
 					name: exportFormatNames['rpg-maker'],
 					sub: 'export.target.rpgMaker.sub',
 					detail: 'export.target.rpgMaker.detail'
+				},
+				{
+					id: 'javascript',
+					name: exportFormatNames.javascript,
+					sub: 'export.target.javascript.sub',
+					detail: 'export.target.javascript.detail'
 				}
 			]
 		},
@@ -198,8 +225,18 @@
 	const OTHER_ENGINES = ENGINES.filter((target) => target.id !== DEFAULT_EXPORT_ENGINE);
 	let preferences = $state.raw<ExportSettings | null>(null);
 	let savedProjects = $state.raw<StoredProject[]>([]);
-	let formatChoice = $state<Engine | null>(null);
+	let resumeGitHub = takeGitHubExport(doc.id);
+	let formatChoice = $state<Engine | null>(resumeGitHub?.engine ?? null);
 	const engine = $derived(formatChoice ?? preferences?.engine ?? DEFAULT_EXPORT_ENGINE);
+	/** Formats whose runtime plays the character's Play mode animations (playRole). */
+	const PLAY_ROLE_ENGINES = new Set<Engine>([
+		'javascript',
+		'phaser',
+		'phaser-ae',
+		'godot',
+		'unity',
+		'gdevelop'
+	]);
 	const supportsActionLayers = $derived(ACTION_LAYER_ENGINES.includes(engine));
 	const actionLayers = $derived(preferences?.actionLayers ?? false);
 	const selected = $derived(
@@ -255,7 +292,9 @@
 	let result = $state.raw<{
 		zip: Uint8Array | null;
 		fileId?: string;
+		downloadName?: string;
 		files: string[];
+		entries?: readonly ZipEntry[];
 		warnings: string[];
 		warningMessages?: Map<string, Message>;
 		appearanceNotes: { text: string; display: Message }[];
@@ -270,11 +309,37 @@
 		/** The exception behind a failed preparation, for Report. */
 		cause?: unknown;
 	} | null>(null);
+	let githubExport = $state.raw<{
+		entries: readonly ZipEntry[];
+		fileId: string;
+		format: string;
+		resume: GitHubExportChoices;
+		walkChanged: boolean;
+	}>();
+	const loadGitHubExport = () => import('./PublishGitHub.svelte');
 	let busy = $state(false);
 	let attempt = $state(0);
-	const m = $derived(store.project?.manifest);
+	let includeEditable = $state(resumeGitHub?.includeEditable === true);
+	const exportView = $derived(store.project && lookWithSharedPreviews(store.project));
+	const m = $derived(exportView?.project.manifest);
+	/** Another saved character exports under this one's Export ID: both can't go in the same game. */
+	const sharedExportId = $derived(
+		!!characterExportIdHolder(
+			doc.id,
+			store.projects.find((entry) => entry.id === doc.id && !entry.demo)?.exportId
+		)
+	);
+	const sharedNames = $derived(
+		exportView
+			? [
+					...new Set(
+						usedOutfitItems(exportView.project.manifest, exportView.look).map(({ name }) => name)
+					)
+				]
+			: []
+	);
 	const moveRefs = $derived(m?.rig.animations ?? []);
-	const baked = $derived(preferences?.dressedCharacterSheets ?? true);
+	const baked = $derived(preferences?.dressedCharacterSheets ?? false);
 	const catalog = $derived.by(() => {
 		if (!preferences || !ready) return { names: [], warningMessages: [] };
 		const others = savedProjects.filter((p) => p.id !== doc.id).map((p) => p.manifest);
@@ -312,7 +377,7 @@
 	// RPG Maker sheets are always dressed composites, whatever the setting says
 	const rpg = $derived(engine === 'rpg-maker' || engine === 'rpg-maker-xp');
 	// The walk an RPG Maker sheet steps through, chosen for this export only; the first eligible walk until one is picked
-	let walkChoice = $state<string>();
+	let walkChoice = $state<string | undefined>(resumeGitHub?.walk);
 	const walks = $derived(rpg && m ? walkMoves(m) : []);
 	const rpgWalk = $derived((walks.find((move) => move.id === walkChoice) ?? walks[0])?.id);
 	const outfitSummary = $derived(
@@ -322,10 +387,26 @@
 				? t('export.outfits.saved')
 				: t('export.outfits.current')
 	);
-	const items = $derived(m ? m.items.filter((i) => i.slot !== 'body') : []);
+	const fittingWarnings = $derived(
+		result?.warnings.filter(
+			(warning) =>
+				result?.warningMessages?.get(warning)?.key === 'export.warnings.pendingBodyFitting'
+		) ?? []
+	);
+	const engineManifest = $derived(
+		m && projectBodyFittingForExport(m, store.exportRecord?.bodyFitting).manifest
+	);
+	const items = $derived(
+		engineManifest && exportView
+			? [
+					...engineManifest.items.filter((i) => i.slot !== 'body' && !outfitOnlyItem(i)),
+					...usedOutfitItems(engineManifest, exportView.look)
+				]
+			: []
+	);
 	// Studio also flags saved reviews whose findings cannot be attributed to exact artwork in this package.
 	const reviewItems = $derived(
-		(m?.items ?? [])
+		(engineManifest?.items ?? [])
 			.filter((item) => item.designWarnings?.length || (item.qa && item.qa.status !== 'pass'))
 			.map((item) => item.name)
 	);
@@ -339,7 +420,7 @@
 	function noteValue(value: unknown): unknown {
 		if (Array.isArray(value))
 			// A comma list in each language ("a, b" in English), as these notes read before localization
-			return new Intl.ListFormat(getLocale() || 'en', { type: 'unit', style: 'short' }).format(
+			return intl('ListFormat', { type: 'unit', style: 'short' }, getLocale()).format(
 				value.map((entry) => String(noteValue(entry)))
 			);
 		if (typeof value !== 'object' || value === null) return value;
@@ -523,7 +604,10 @@
 	// The layered export supplies its own coverage notes. RPG Maker needs the Studio estimate for the selected
 	// standing and walking views, since it bakes only parts of those clips.
 	const gaps = $derived.by(() => {
-		if (!m || !rpg) return [];
+		if (!engineManifest || !rpg || !exportView) return [];
+		// Gear that follows its joint fills its gaps in the sheets, as the export bakes it (joint-follow.md).
+		// Shared preview copies keep their images in the export view's project.
+		const m = followView({ ...exportView.project, manifest: engineManifest }).manifest;
 		const out: Message[] = [],
 			walk = rpgWalk;
 		const facing = (key: string) => {
@@ -536,9 +620,12 @@
 		};
 		// RPG Maker draws only the outfits it exports (current look and saved outfits), so an item none of them wears is not in a sheet
 		const worn = new Set(
-			[doc.items, ...outfits.map((x) => x.items)].flatMap((o) => Object.values(o))
+			[exportView?.look.items ?? doc.items, ...outfits.map((x) => x.items)].flatMap((o) =>
+				Object.values(o)
+			)
 		);
-		for (const it of items.filter((i) => worn.has(i.id))) {
+		for (const authored of items.filter((i) => worn.has(i.id))) {
+			const it = m.items.find((i) => i.id === authored.id) ?? authored;
 			const whole: string[] = [];
 			for (const g of coverageGaps(m, it).filter(used)) {
 				const [move, dir] = g.split('/') as [string, DirectionName],
@@ -566,20 +653,22 @@
 		void attempt;
 		const e = engine,
 			b = baked,
+			editable = includeEditable,
 			w = rpgWalk,
-			p = store.project;
+			prepared = exportView;
 		const rec = store.exportRecord,
 			exportPreferences = preferences;
-		if (!p || !ready || saving) return;
+		if (!prepared || !ready || saving) return;
 		busy = true;
 		result = null;
-		const look = currentLook(p.manifest);
+		const { project: p, look } = prepared;
 		const snapshot = { ...p, manifest: structuredClone(p.manifest) };
 		const actionLayering = exportActionLayering(
 			doc.id,
 			snapshot.manifest.rig.animations,
 			actionLayers && supportsActionLayers
 		);
+		const roles = exportPlayRoles(doc.id, snapshot);
 		let stale = false;
 		void (async () => {
 			const qa = rec?.rigQa as { clips?: Record<string, { fails?: unknown }> } | undefined;
@@ -604,21 +693,29 @@
 				...(await buildExport(snapshot, {
 					engine: e,
 					baked: b,
+					includeEditable: editable,
+					directionStrips: exportPreferences?.directionStrips,
+					mirroredFrames: exportPreferences?.mirroredFrames,
 					look,
 					settings: exportPreferences!,
 					projectData: editableData(rec),
+					readFrameArtwork: rec && readStoredImage,
 					rpgWalk: w,
-					actionLayering
+					actionLayering,
+					roles
 				})),
 				rigIssues
 			};
 		})()
 			.then((r) => {
 				if (stale) return;
+				// Repository publishing only needs engine assets. The editable source stays in the ZIP.
 				result = {
 					zip: r.zip,
 					fileId: characterZipId(snapshot.manifest),
+					downloadName: snapshot.manifest.name,
 					files: r.entries.map((x) => x.name),
+					entries: r.kind === 'requested' ? (r.withoutEditable ?? r.entries) : undefined,
 					warnings: r.warnings,
 					warningMessages: r.kind === 'failed' ? undefined : r.warningMessages,
 					appearanceNotes: r.kind === 'requested' ? (r.appearanceNotes ?? []) : [],
@@ -661,6 +758,22 @@
 	});
 	const kb = $derived(result?.zip ? Math.max(1, Math.round(result.zip.length / 1024)) : null);
 	const pendingExport = $derived((busy && ready) || saving || refreshing);
+	function commitToGitHub(destination?: GitHubExportChoices) {
+		if (!result?.entries || !result.fileId) return;
+		githubExport = {
+			entries: result.entries,
+			fileId: result.fileId,
+			format: engine,
+			resume: { ...destination, character: doc.id, engine, includeEditable, walk: rpgWalk },
+			walkChanged: rpg && !!destination?.walk && destination.walk !== rpgWalk
+		};
+	}
+	$effect(() => {
+		if (!resumeGitHub || pendingExport || !ready || !result) return;
+		const destination = resumeGitHub;
+		resumeGitHub = undefined;
+		if (result.kind === 'requested') untrack(() => commitToGitHub(destination));
+	});
 	const hasNotes = $derived(
 		!!(
 			reviewItems.length ||
@@ -674,12 +787,10 @@
 		result ? (result.problemMessage ? displayMessage(result.problemMessage) : result.problem) : ''
 	);
 	function download() {
-		if (!result?.zip || !result.fileId || busy || saving || refreshing || !ready) return;
-		const name = result.fileId;
-		const filename =
-			result.kind === 'recovery'
-				? `${name}-recovered-artwork.zip`
-				: `${name}-${engine}.pixeldoll.zip`;
+		if (!result?.zip || result.downloadName === undefined || busy || saving || refreshing || !ready)
+			return;
+		const name = result.downloadName;
+		const filename = exportZipFilename([name], result.kind === 'recovery', engine);
 		try {
 			saveZip(result.zip, filename);
 		} catch (error) {
@@ -721,17 +832,24 @@
 					? t('export.sheet.sourceOnly')
 					: result?.kind === 'failed'
 						? t('export.sheet.noZip')
-						: hasNotes
-							? ''
-							: t(
-									'export.sheet.free'
-								)}{#if ready && !pendingExport && result?.kind !== 'recovery' && result?.kind !== 'failed' && hasNotes}<span
+						: ''}{#if ready && !pendingExport && result?.kind !== 'recovery' && result?.kind !== 'failed' && hasNotes}<span
 				>{t('export.sheet.readyNotes')}
 				<button type="button" class="btn link notes-link" onclick={showNotes}
 					>{t('export.sheet.seeNotes')}</button
 				></span
 			>{/if}</span
 	>
+	{#if !workspaceCopy && SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint && result?.kind === 'requested'}
+		<button
+			type="button"
+			class="bu-action btn lg"
+			data-variant="outline"
+			disabled={pendingExport || !ready}
+			onclick={() => commitToGitHub()}
+		>
+			<Github size={16} />{t('github.commit')}
+		</button>
+	{/if}
 	{#if ready && !pendingExport && result?.kind === 'failed' && result.retryable}
 		<button
 			class="bu-action btn primary lg"
@@ -859,6 +977,40 @@
 			</p>
 		</div>
 		<hr class="bu-separator export-divider" />
+		<div class="export-dressed" data-setting="direction-strips" tabindex="-1">
+			<label class="check">
+				<input
+					type="checkbox"
+					checked={preferences?.directionStrips ?? false}
+					disabled={saving || !ready}
+					aria-describedby="export-strips-description"
+					onchange={(e) =>
+						changeSetting(e.currentTarget, { directionStrips: e.currentTarget.checked })}
+				/>
+				<span class="settings-label">{t('export.settings.directionStrips')}</span>
+			</label>
+			<p class="bu-muted settings-description" id="export-strips-description">
+				{t('export.settings.directionStripsHint')}
+			</p>
+		</div>
+		<hr class="bu-separator export-divider" />
+		<div class="export-dressed" data-setting="mirrored-frames" tabindex="-1">
+			<label class="check">
+				<input
+					type="checkbox"
+					checked={preferences?.mirroredFrames ?? false}
+					disabled={saving || !ready}
+					aria-describedby="export-mirrored-description"
+					onchange={(e) =>
+						changeSetting(e.currentTarget, { mirroredFrames: e.currentTarget.checked })}
+				/>
+				<span class="settings-label">{t('export.settings.mirroredFrames')}</span>
+			</label>
+			<p class="bu-muted settings-description" id="export-mirrored-description">
+				{t('export.settings.mirroredFramesHint')}
+			</p>
+		</div>
+		<hr class="bu-separator export-divider" />
 		<div class="export-dressed" data-setting="action-layers" tabindex="-1">
 			<label class="check">
 				<input
@@ -948,11 +1100,15 @@
 									{#each group.targets as e (e.id)}
 										{#snippet target()}
 											<label class="export-target">
-												<span
-													class="target-icon"
-													aria-hidden="true"
-													style:mask-image={`url("${assetUrl(`icons/exports/${e.id === 'phaser-ae' ? 'phaser' : e.id}.svg`)}")`}
-												></span>
+												{#if e.id === 'javascript'}
+													<CodeXml class="target-code-icon" size={24} aria-hidden="true" />
+												{:else}
+													<span
+														class="target-icon"
+														aria-hidden="true"
+														style:mask-image={`url("${assetUrl(`icons/exports/${e.id === 'phaser-ae' ? 'phaser' : e.id}.svg`)}")`}
+													></span>
+												{/if}
 												<span class="target-label"
 													><span class="engine-name">{e.name}</span><span class="engine-sub"
 														>{t(e.sub)}</span
@@ -1004,8 +1160,21 @@
 								key="export.sheet.description"
 								vars={{ detail: t(selected.detail) }}
 								slots={{ name: engineName }}
-							/>
+							/>{#if PLAY_ROLE_ENGINES.has(engine)}
+								{' '}{t('export.sheet.playModeNote')}{/if}
 						</p>{/if}
+					{#if sharedExportId}
+						<div class="bu-notice export-id-notice" data-size="compact" data-tone="neutral">
+							<span>{t('renameSheet.characterIdConflict')}</span>
+							<button
+								type="button"
+								class="bu-btn"
+								data-variant="outline"
+								data-trail="export.rename"
+								onclick={() => openRename(doc.id, { back: 'export' })}>{t('toolbar.rename')}</button
+							>
+						</div>
+					{/if}
 					{#if walks.length > 1}<label class="field"
 							><span class="label small">{t('export.settings.walkMove')}</span><select
 								class="bu-input input"
@@ -1016,6 +1185,20 @@
 									>{/each}</select
 							></label
 						>{/if}
+					<div class="export-dressed">
+						<label class="check">
+							<input
+								type="checkbox"
+								bind:checked={includeEditable}
+								disabled={!ready}
+								aria-describedby="export-editable-description"
+							/>
+							<span class="settings-label">{t('export.sheet.editableSource')}</span>
+						</label>
+						<p class="bu-muted settings-description" id="export-editable-description">
+							{t('export.sheet.editableSourceHint')}
+						</p>
+					</div>
 					<!-- Optional and separate from downloading: its own heading, after the formats it publishes. -->
 					<ProjectFolderButton onopen={() => openSettings('export', 'project-folder')} />
 					{#if ready && !pendingExport && (result?.kind === 'recovery' || result?.kind === 'failed')}
@@ -1041,6 +1224,15 @@
 						</p>
 					{/if}
 					{#if m && result?.kind === 'requested'}
+						{#if fittingWarnings.length}
+							<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+								<TriangleAlert size={14} aria-hidden="true" />
+								<span>{fittingWarnings.map(displayWarning).join(' ')}</span>
+							</p>
+						{/if}
+						{#if sharedNames.length}<p class="bu-notice" data-size="compact" data-tone="info">
+								{t('export.includesShared', { names: formatList(sharedNames) })}
+							</p>{/if}
 						{#if rpg}<p class="muted">
 								{outfits.length
 									? t('export.summary.rpgOutfits', {
@@ -1179,6 +1371,16 @@
 			{/if}
 		{/key}
 	</Sheet>
+{/if}
+
+{#if githubExport}
+	<Lazy
+		load={loadGitHubExport}
+		sheet={false}
+		{...githubExport}
+		onclose={() => (githubExport = undefined)}
+		onLoadError={() => (githubExport = undefined)}
+	/>
 {/if}
 
 <style>
@@ -1330,6 +1532,10 @@
 		mask-repeat: no-repeat;
 		color: var(--text-2);
 	}
+	.export-target :global(.target-code-icon) {
+		color: var(--text-2);
+		justify-self: center;
+	}
 	.target-label {
 		display: flex;
 		flex-direction: column;
@@ -1350,6 +1556,15 @@
 	.export-description {
 		margin: 0;
 		min-height: 3em;
+	}
+	.export-id-notice {
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.export-id-notice > span {
+		flex: 1 1 16em;
 	}
 	@media (max-width: 420px) {
 		.export-target {

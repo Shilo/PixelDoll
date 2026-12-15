@@ -1,0 +1,162 @@
+{
+  "T1": {
+    "status": "completed",
+    "note": "sword, text only, three facings in one call",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 5,
+    "before": {
+      "usd": 13.7461183341143,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-07T23:33:22.759Z",
+    "params": {
+      "image": "[input-chroma-sheet.png 96x64]",
+      "method": "text",
+      "description": "This image shows the same pixel-art character three times, side by side: facing the viewer (left), in side view facing right (middle), and seen from behind (right). Add only a straight steel sword with a gray blade, a small gold crossguard and a short dark grip, stowed on the character's back in all three views: the bare blade strapped diagonally across the back, hilt up behind the right shoulder, blade pointing down toward the left hip. It is the same sword in every view. From the front most of it is hidden behind the body. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 13.7228442574942,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdSpent": 0.0233,
+    "usage": {
+      "type": "usd",
+      "usd": 0.02327407662010193
+    },
+    "size": "96x64",
+    "responseKeys": [
+      "seed",
+      "type",
+      "model",
+      "width",
+      "action",
+      "height",
+      "images",
+      "prompt",
+      "status",
+      "asset_id",
+      "image_id",
+      "job_kind",
+      "progress",
+      "image_url",
+      "billing_usage",
+      "generation_id",
+      "billing_charged",
+      "original_images",
+      "source_image_id",
+      "creator_image_saved",
+      "generation_started_at"
+    ]
+  },
+  "T2": {
+    "status": "completed",
+    "note": "sword, reference image of the held sword plus text, three facings in one call",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 5,
+    "before": {
+      "usd": 13.7228442574942,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-07T23:34:00.386Z",
+    "params": {
+      "image": "[input-chroma-sheet.png 96x64]",
+      "method": "reference",
+      "reference_image": "[input-ref-sword.png]",
+      "description": "This image shows the same pixel-art character three times, side by side: facing the viewer (left), in side view facing right (middle), and seen from behind (right). Add only the sword from the reference image (same blade, crossguard, grip and colors), stowed on the character's back in all three views: the bare blade strapped diagonally across the back, hilt up behind the right shoulder, blade pointing down toward the left hip. It is the same sword in every view. From the front most of it is hidden behind the body. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 13.6989941807401,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdSpent": 0.0239,
+    "usage": {
+      "type": "usd",
+      "usd": 0.02385007675404019
+    },
+    "size": "96x64",
+    "responseKeys": [
+      "seed",
+      "type",
+      "model",
+      "width",
+      "action",
+      "height",
+      "images",
+      "prompt",
+      "status",
+      "asset_id",
+      "image_id",
+      "job_kind",
+      "progress",
+      "image_url",
+      "billing_usage",
+      "generation_id",
+      "billing_charged",
+      "original_images",
+      "source_image_id",
+      "creator_image_saved",
+      "generation_started_at"
+    ]
+  },
+  "T3": {
+    "status": "completed",
+    "note": "bow, text only, three facings in one call",
+    "endpoint": "/edit-image-pro-flash",
+    "quote": 5,
+    "before": {
+      "usd": 13.6989941807401,
+      "generations": 0,
+      "total": 10000
+    },
+    "sent": "2026-12-07T23:34:34.789Z",
+    "params": {
+      "image": "[input-chroma-sheet.png 96x64]",
+      "method": "text",
+      "description": "This image shows the same pixel-art character three times, side by side: facing the viewer (left), in side view facing right (middle), and seen from behind (right). Add only a simple curved brown wooden bow with a thin light string, slung on the character's back in all three views: carried diagonally across the back with the string against the back, upper limb behind the right shoulder. It is the same bow in every view. From the front most of it is hidden behind the body. The bright green mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.",
+      "seed": 7,
+      "no_background": true
+    },
+    "after": {
+      "usd": 13.6758827381091,
+      "generations": 0,
+      "total": 10000
+    },
+    "usdSpent": 0.0231,
+    "usage": {
+      "type": "usd",
+      "usd": 0.023111442630979754
+    },
+    "size": "96x64",
+    "responseKeys": [
+      "seed",
+      "type",
+      "model",
+      "width",
+      "action",
+      "height",
+      "images",
+      "prompt",
+      "status",
+      "asset_id",
+      "image_id",
+      "job_kind",
+      "progress",
+      "image_url",
+      "billing_usage",
+      "generation_id",
+      "billing_charged",
+      "original_images",
+      "source_image_id",
+      "creator_image_saved",
+      "generation_started_at"
+    ]
+  }
+}

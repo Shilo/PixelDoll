@@ -1,4 +1,4 @@
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import { app } from '../lib/app.svelte.ts';
 import { displayError } from '../lib/i18n.ts';
 import { tierDecision } from '../lib/pixellab/plans.ts';
@@ -8,10 +8,13 @@ import { moveMinimumTier, type MoveSpec } from './create.ts';
 /** The plan tier the chosen requests need, and why they cannot start on this plan. */
 export function itemOfferAccess(
 	m: Manifest | undefined,
-	specs: MoveSpec[]
+	specs: readonly MoveSpec[],
+	record?: Parameters<typeof moveMinimumTier>[2]
 ): { minimumTier: number; error: string } {
 	try {
-		const minimumTier = m ? Math.max(0, ...specs.map((spec) => moveMinimumTier(m, spec))) : 0;
+		const minimumTier = m
+			? Math.max(0, ...specs.map((spec) => moveMinimumTier(m, spec, record)))
+			: 0;
 		return {
 			minimumTier,
 			error:

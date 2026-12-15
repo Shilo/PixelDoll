@@ -22,7 +22,8 @@ export const parseSkeleton = (
 export const flipSkeleton = (s: Skeleton, w: number): Skeleton =>
 	Object.fromEntries(Object.entries(s).map(([l, k]) => [l, { ...k, x: w - k.x }]));
 
-const SOURCES: Record<AnchorId, string[]> = {
+/** The PixelLab skeleton labels each anchor averages. */
+export const ANCHOR_LABELS: Record<AnchorId, string[]> = {
 	head: ['NOSE', 'LEFT EYE', 'RIGHT EYE', 'LEFT EAR', 'RIGHT EAR'],
 	neck: ['NECK'],
 	hand_r: ['RIGHT ARM'], // "ARM" = wrist end of the arm chain
@@ -33,7 +34,7 @@ const SOURCES: Record<AnchorId, string[]> = {
 };
 export function anchorsOf(s: Skeleton): Anchors {
 	const out: Anchors = {};
-	for (const [id, labels] of Object.entries(SOURCES) as [AnchorId, string[]][]) {
+	for (const [id, labels] of Object.entries(ANCHOR_LABELS) as [AnchorId, string[]][]) {
 		const ks = labels.map((l) => s[l]).filter(Boolean);
 		if (ks.length)
 			out[id] = [

@@ -1,17 +1,23 @@
-import type { Manifest } from '../store/manifest.ts';
-import type { Item } from '../store/manifest.ts';
+import type { CellKey, Item, Manifest } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import { retainItemQa } from '../items/qa-summary.ts';
 import { baseHashOf, storedCellHashes } from './rig.ts';
 import { stableStringify } from '../image/hash.ts';
 import { assignNewClipExportId } from '../store/identity.ts';
+import { itemArtLayers } from '../store/artwork.ts';
 
 /** Drop every row of one item that belongs to a clip `ids` does not keep. A restored item uses this to meet the moves the
  *  character still has, instead of bringing back frames for moves deleted since. */
 export function retainItemMoves(item: Item, ids: ReadonlySet<string>): void {
-	for (const layer of item.layers)
+	for (const layer of itemArtLayers(item)) {
 		for (const key of ['cells', 'sheets', 'sourceSheets'] as const)
 			for (const id of Object.keys(layer[key] ?? {})) if (!ids.has(id)) delete layer[key]![id];
+		const marks = layer.independentMirrors;
+		if (!marks) continue;
+		for (const key of Object.keys(marks) as CellKey[])
+			if (!ids.has(key.split('/')[0])) delete marks[key];
+		if (!Object.keys(marks).length) delete layer.independentMirrors;
+	}
 	for (const id of Object.keys(item.baseCut ?? {})) if (!ids.has(id)) delete item.baseCut![id];
 	for (const key of ['coverage', 'pending'] as const)
 		if (item[key]) item[key] = item[key].filter((cell) => ids.has(cell.split('/')[0]));
@@ -62,7 +68,7 @@ export async function restoreMove(
 		return 'geometry';
 	// This move's rows for an item that is itself deleted cannot be placed: it must come back first, or they would be lost.
 	const owns = (item: (typeof b.items)[number]) =>
-		item.layers.some(
+		itemArtLayers(item).some(
 			(layer) => layer.cells?.[moveId] || layer.sheets?.[moveId] || layer.sourceSheets?.[moveId]
 		) ||
 		!!item.baseCut?.[moveId] ||
@@ -96,15 +102,28 @@ export async function restoreMove(
 	for (const item of m.items) {
 		const was = b.items.find((i) => i.id === item.id);
 		if (!was) continue;
-		for (const layer of item.layers) {
-			// Layers are matched by ID: a layer added since must not receive rows meant for another one.
-			const old = was.layers.find((entry) => entry.id === layer.id);
+		// Layers are matched by ID: a layer added since must not receive rows meant for another one. A stowed look's layer
+		// is matched only to the stowed look's layer, since it reuses a hand layer's ID.
+		const pairs = item.layers.map(
+			(layer) => [layer, was.layers.find((entry) => entry.id === layer.id)] as const
+		);
+		if (item.stow && was.stow) pairs.push([item.stow.layer, was.stow.layer]);
+		for (const [layer, old] of pairs) {
 			if (!old) continue;
 			for (const key of ['cells', 'sheets', 'sourceSheets'] as const) {
 				const saved = old[key]?.[moveId];
 				if (saved === undefined || layer[key]?.[moveId] !== undefined) continue;
 				const target = (layer[key] ??= {}) as Record<string, unknown>;
 				target[moveId] = structuredClone(saved);
+				if (key !== 'cells' || !old.independentMirrors) continue;
+				for (const { id: facing, mirrorOf } of m.rig.directions) {
+					if (!mirrorOf) continue;
+					layer.cells?.[moveId]?.[facing]?.forEach((hash, index) => {
+						const cell: CellKey = `${moveId}/${facing}/${index}`;
+						if (index < clip.cells && hash !== undefined && old.independentMirrors?.[cell] === hash)
+							(layer.independentMirrors ??= {})[cell] = hash;
+					});
+				}
 			}
 		}
 		const cut = was.baseCut?.[moveId];

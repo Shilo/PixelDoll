@@ -1,7 +1,9 @@
 <script lang="ts">
+	import TabHandoff from './TabHandoff.svelte';
+	import { displayTabError, queueTabBlock } from './tabGuidance.svelte.ts';
 	// Fix frames: every frame of one item (or the body) in one move, as the PNG it downloads as. Download, edit anywhere,
 	// import, review what changed, then replace. Free and local; Undo in the toast and Restore originals here.
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import Sheet from './Sheet.svelte';
 	import Sprite from './Sprite.svelte';
@@ -13,7 +15,6 @@
 	import { formatList } from './displayDirectionProblem.ts';
 	import { displayMove } from './displayMove.ts';
 	import { downloadFrames } from './download.svelte.ts';
-	import { displayError } from '../lib/i18n.ts';
 	import { errorTranslation } from '../lib/message.ts';
 	import { Download, RotateCcw, TriangleAlert, Upload } from './icons.ts';
 	import {
@@ -32,6 +33,7 @@
 	import { applyPlan, editedCount, editedFrames, frameTile } from '../lib/frames/fix.ts';
 	import type { PreparedFrames } from '../lib/frames/save.ts';
 	import type { DirectionName, Project } from '../lib/store/manifest.ts';
+	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 
 	const p = $derived(store.project);
@@ -52,6 +54,7 @@
 	let prepared = $state.raw<PreparedFrames | null>(null);
 	let working = $state<'' | 'reading' | 'saving' | 'restoring'>('');
 	const busy = $derived(!!working);
+	const editOnCanvas = $derived(!demo && !blocked && !busy && !prepared);
 	let error = $state<unknown>(null);
 	let dragging = $state(false);
 	let confirmRestore = $state(false);
@@ -315,6 +318,20 @@
 					>
 					{#each row.tiles as tile, c (c)}
 						{@const key = `${row.dir}/${c}`}
+						{@const intent =
+							editOnCanvas &&
+							unifiedFrameLaunchIntent(
+								p,
+								{
+									projectId: doc.id,
+									itemId: item.id,
+									clip: move.id,
+									facing: row.dir,
+									occurrence: move.frames.findIndex(({ cell }) => cell === c),
+									tool: 'move'
+								},
+								store.exportRecord
+							)}
 						{#if changed.has(key)}
 							<button
 								class="tile changed"
@@ -324,6 +341,17 @@
 								onclick={() => (selected = key)}
 							>
 								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
+							</button>
+						{:else if intent}
+							<button
+								class="bu-action tile"
+								type="button"
+								aria-label={t('imageEditor.open', frameName(row.dir, c))}
+								onclick={(event) => launchUnifiedEditor(intent, event.currentTarget)}
+							>
+								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
+								{#if isBody && edited.has(key)}<i class="dot" title={t('fixFrames.editedByYou')}
+									></i>{/if}
 							</button>
 						{:else}
 							<span class="tile" class:mirror={!!row.mirror}>
@@ -435,10 +463,12 @@
 					data-tone="warning"
 					role="status"
 				>
-					{displayError(blocked)}
-				</p>{/if}
+					{displayTabError(blocked)}
+				</p>
+				{#if queueTabBlock(blocked)}<TabHandoff />{/if}
+			{/if}
 			{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-					{displayError(error)}<ReportButton {error} />
+					{displayTabError(error)}<ReportButton {error} />
 				</p>{/if}
 		</div>
 		<input
@@ -511,6 +541,7 @@
 		title={t('fixFrames.restoreTitle', { count: restorable, n: formatNumber(restorable) })}
 		action={t('fixFrames.restoreAction')}
 		{busy}
+		backup={doc.id}
 		oncancel={() => (confirmRestore = false)}
 		onconfirm={() => void restore()}><p>{t('fixFrames.restoreBody', { name })}</p></ConfirmDialog
 	>

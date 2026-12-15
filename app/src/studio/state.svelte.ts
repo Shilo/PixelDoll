@@ -2,6 +2,7 @@
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
 import type { Snippet } from 'svelte';
+import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import {
 	errorMessage,
@@ -13,13 +14,19 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
-import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper';
+import { automationEnabled, desktopStudioWorkPending, isDesktop } from '../lib/renderer.ts';
+import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'whisper-i18n/svelte';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
+	applyItemRules,
 	dressOf,
+	ruleEdits,
+	itemRules,
 	archiveFixtureDress,
 	mergeSlotEdits,
+	mergeOutfitEdits,
+	mergeMaterialEdits,
 	openSource,
 	openFixture,
 	reconcileItemSlots,
@@ -43,6 +50,7 @@ import {
 	storeVariants
 } from '../lib/dress/dress.ts';
 import {
+	bakedFrame,
 	composeCell,
 	cellImg,
 	drawList,
@@ -65,42 +73,48 @@ import {
 	ProjectNotFoundError,
 	readStoredImage,
 	repointItem,
+	saveItem,
+	withItem,
 	type BeforeWrite,
 	type DressedRecord,
 	type StoredProject
 } from '../lib/store/project.ts';
 import * as db from '../lib/store/db.ts';
 import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+import type { ExactFittingReceipt } from '../lib/frames/body-fit-record.ts';
+import type { BodySaveChange } from '../lib/frames/body-save.ts';
+import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 import {
-	deleteForever as discardDeleted,
 	deletedEntry,
-	keysToPrune,
+	lineageOf,
 	listEntries,
 	pruneKeys,
 	readDeleted,
 	readEntry,
-	restoreCharacter,
-	restoreMoveEntry,
-	restoreOutfitEntry,
-	restoreParts,
 	draftCallIds,
 	quotaError,
 	type RecentlyDeleted
 } from '../lib/store/recently-deleted.ts';
 import { incompatibleKind } from '../lib/store/incompatible.ts';
+import { lookArtworkRefs } from '../lib/store/backup-looks.ts';
 import { artworkRefs } from '../lib/store/workspace.ts';
 import { sameClipName } from './clipName.ts';
+import { stowArtVersion } from './stowOffer.ts';
 import {
 	CURRENT_OUTFIT_ID,
-	defaultCharacterExportId,
+	savedCharacterExportId,
 	editIdentity,
 	editMoveIdentity,
-	editOutfitIdentity
+	editOutfitIdentity,
+	moveExportId,
+	projectItemExportIds,
+	withDefaultItemExportIds
 } from '../lib/store/identity.ts';
 import type {
 	CellKey,
 	DirectionName,
 	Item,
+	ItemStow,
 	Manifest,
 	Preset,
 	Project,
@@ -109,11 +123,11 @@ import type {
 } from '../lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
-import { loadDrafts } from '../lib/items/drafts.ts';
 import { insertSlotInLadder } from '../lib/items/slots.ts';
-import { app } from '../lib/app.svelte.ts';
+import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 import type { NewItemInput } from './itemRoute.ts';
+import type { ItemJointQuote } from './itemJointFit.ts';
 import { localizedAutomaticRepairError } from '../lib/items/items.ts';
 import type { Key } from '../lib/image/chroma.ts';
 import type {
@@ -160,12 +174,12 @@ import {
 	slotUseMessages,
 	type SlotUse
 } from './slots.ts';
-import { live, queue, type JobRec } from '../lib/pixellab/queue.ts';
+import { live, queue, queueOwnershipYield, type JobRec } from '../lib/pixellab/queue.ts';
 import { itemJobs } from './itemJobs.ts';
 import { mirroredMove, type ElsewhereMove } from './elsewhereMove.ts';
-import { appearanceBatchScope, stateBatchScope } from '../lib/pixellab/activity.ts';
+import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 import { appearanceReviewHold } from './appearanceSource.ts';
-import { stateAttempts } from './stateRecovery.ts';
+import { attemptBatchScope, stateAttempts } from './stateRecovery.ts';
 import {
 	activityStateMessage,
 	isGenerationCancellation,
@@ -175,6 +189,12 @@ import {
 } from './generationStatus.ts';
 import { copyPreferences, workspaceCopy, workspaceKeys as K } from '../lib/store/workspace-mode.ts';
 import { deleteLocalWork } from '../lib/store/local-work.ts';
+import { deleteSyncData, studioHooks } from '../lib/sync/connection.ts';
+import {
+	holdCharacterView,
+	UNSAVED_DRESS_PREFIX,
+	unsavedDressKey
+} from '../lib/sync/character-view.ts';
 import type { SetupSpec } from './setup.ts';
 import {
 	forgetFits,
@@ -182,13 +202,25 @@ import {
 	type BundledSource,
 	type SharedItem
 } from '../lib/equipment/shared.ts';
-import { acceptCopy, copyMoreFrames, freeFrames, itemKey } from '../lib/equipment/copy.ts';
-import { demoItemsShown } from './wardrobeVisibility.svelte.ts';
+import {
+	acceptCopy,
+	copyMoreFrames,
+	freeFrames,
+	installSharedSnapshot,
+	itemKey,
+	prepareSharedCopy,
+	projectWithSharedCopies,
+	sharedCopyBlobs,
+	type SharedCopy
+} from '../lib/equipment/copy.ts';
+import { outfitOnlyItem, pruneOutfitItems } from '../lib/equipment/outfit-items.ts';
+import { demoItemsShown, sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { knownErrorName, onceShown, type Problem } from '../lib/report/report.ts';
 import { track } from '../lib/report/trail.ts';
 import { captureProblem } from './problemCapture.svelte.ts';
 import type { FramesFile, PreparedFrames } from '../lib/frames/save.ts';
+import { restoreFrameEdit } from '../lib/frames/restore-frame-edit.ts';
 import { mountSeatOffset, validMountSeatOffset } from '../lib/rig/riderSeat.ts';
 import type { Img } from '../lib/image/png.ts';
 import { stableStringify } from '../lib/image/hash.ts';
@@ -198,6 +230,7 @@ import {
 	DIRECTIONS,
 	type MountSeatOffset,
 	type MountSeatOffsets,
+	type Rig,
 	type Sha256
 } from '../lib/rig/rig.ts';
 import {
@@ -206,9 +239,12 @@ import {
 	frameFacts,
 	makeRoom,
 	reframeCharacter,
+	standingRoom,
 	type FrameChange
 } from '../lib/rig/reframe.ts';
 import { forgetRidingPose, syncRiderPose } from './experience/riderPose.ts';
+import { freshSeed } from './characterConfig.ts';
+import { moveLooks } from './appearanceDescription.ts';
 import { forgetLiveChoices } from './experience/liveViews.ts';
 import { clearDebugLog, recordDebug } from '../lib/debug/log.ts';
 
@@ -348,6 +384,7 @@ const sizeNow = (): Size => {
 };
 
 let panel = $state<SheetId>(null);
+let imageEditorIntent = $state.raw<UnifiedEditorIntent>();
 export const createPresentation = $state({ id: '' });
 /** A sheet opened over New character (from More, Connect, Activity...) steps Back to it; its X leaves both. The
  *  creator keeps its draft in formDrafts and the attempt it was presenting. */
@@ -367,6 +404,7 @@ export const ui = $state({
 	dpr: devicePixelRatio || 1,
 	theme: (lsGet(K.theme) === 'light' ? 'light' : 'dark') as 'light' | 'dark',
 	tab: 'wardrobe' as 'wardrobe' | 'colors' | 'outfits' | 'states' | 'moves', // phone
+	tryOnCharacter: '',
 	colorsFocus: null as { project: string; item: string } | null, // one Recolor shortcut to a section
 	group: 'head', // a Wardrobe category: its slot key
 	wardrobeOpenRevision: 0,
@@ -376,6 +414,7 @@ export const ui = $state({
 	itemGenerationChosen: [] as string[],
 	itemGenerationRefit: false,
 	stateCaptureMove: '',
+	stateCaptureCopy: false,
 	stateReview: '', // token of the State attempt the review sheet shows
 	appearance: null as {
 		target: import('./appearanceSource.ts').AppearanceTarget;
@@ -386,15 +425,23 @@ export const ui = $state({
 		back?: 'item' | 'setup';
 	} | null,
 	redrawMove: '',
+	copyMove: '',
 	moveFormOpen: false,
+	get imageEditorIntent() {
+		return imageEditorIntent;
+	},
+	set imageEditorIntent(intent: UnifiedEditorIntent | undefined) {
+		imageEditorIntent = intent;
+	},
 	get sheet(): SheetId {
 		return panel;
 	},
 	set sheet(next: SheetId) {
 		if (
-			(panel === 'create' || panel === 'moveReview' || panel === 'itemGeneration') &&
-			next !== 'activity' &&
-			afterTakeOver
+			afterTakeOver &&
+			((handoffPanel && handoffPanel === panel && next !== panel) ||
+				((panel === 'create' || panel === 'moveReview' || panel === 'itemGeneration') &&
+					next !== 'activity'))
 		)
 			cancelWaitingForTab();
 		if (panel === 'move' && next !== 'move') ui.moveFormOpen = false;
@@ -434,6 +481,15 @@ export const ui = $state({
 		redrawRoute?: Item['route'];
 		/** The item the new one replaces once kept, named in the form. */
 		supersedes?: { id: string; name: string };
+		/** Wear the new item as it generates (started from Wardrobe's Equipped). */
+		wear?: boolean;
+		variation?: {
+			batchId: string;
+			candidateId: string;
+			offer: NonNullable<
+				Awaited<ReturnType<typeof import('./itemVariations.svelte.ts').itemVariationFinishQuote>>
+			>;
+		};
 	},
 	anim: '',
 	dir: 'south' as DirectionName,
@@ -454,24 +510,52 @@ export const ui = $state({
 	toastProblem: null as Problem | null,
 	waitingForTab: false // a spending action waits for the other tab that runs the jobs
 });
-type ConnectionPurchase = { name: string; estimate: Message };
+type ConnectionPurchase = { name: string; estimate: Message; includesReference?: boolean };
 export function generationPurchase(name: string, gens: number): ConnectionPurchase {
 	return {
 		name,
 		estimate: message('generationDetails.gens', { value: formatNumber(gens) })
 	};
 }
-let afterConnect: {
+let afterConnect = $state.raw<{
 	run: () => void;
 	minimumTier: number;
 	purchase?: ConnectionPurchase;
-} | null = null;
+} | null>(null);
 let afterTakeOver: (() => void) | null = null;
+let handoffPanel: SheetId = null;
 let waitingNotice: ReturnType<typeof setTimeout> | undefined;
 /** How long a click waits for an idle tab to hand over the jobs before Activity explains the wait: a handoff takes well
  *  under a second, so most clicks simply continue. */
 const HANDOFF_GRACE_MS = 1500;
 let identityChannel: BroadcastChannel | undefined;
+
+/** A deletion, restore or Cloud Sync write changed the library: re-read the lists. When it touched the open character's
+ *  record, re-read it quietly so a stale outfit or outfit list is never saved over it; if it is gone, switch away instead
+ *  of reporting that it could not be opened. */
+function libraryChangedHere(projectIds: readonly string[]) {
+	// An open may have read the previous record before Cloud Sync committed the new one.
+	if (projectIds.includes(opening)) openingIdentityRevision++;
+	void refreshProjects();
+	void refreshRecentlyDeleted();
+	const projectId = doc.id;
+	if (projectIds.includes(projectId) && viewing(projectId))
+		void db.get<StoredProject>('projects', projectId).then(
+			async (record) => {
+				if (!viewing(projectId)) return;
+				if (record?.manifest) await openProject(projectId, { quiet: true });
+				else if (doc.id === projectId) {
+					await refreshProjects();
+					await openProject(store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO);
+				}
+			},
+			(error: unknown) => {
+				// An unreadable record is not a deleted one: stay on this character and say so.
+				console.error('library change', error);
+				toast(message('state.characterRereadFailed'), { tone: 'danger', error });
+			}
+		);
+}
 
 export function initUi() {
 	const channel =
@@ -488,25 +572,14 @@ export function initUi() {
 			// A deletion or restore here: re-read the lists another tab changed. The entry and the record were written together,
 			// so this only has to show their new state.
 			if (data?.libraryChanged === true) {
-				void refreshProjects();
-				void refreshRecentlyDeleted();
-				// A restore or delete touched this character's record: re-read it quietly so a stale outfit or outfit list is
-				// never saved over it. If it is gone, switch away instead of reporting that it could not be opened.
-				if (typeof data.projectId === 'string' && data.projectId === doc.id)
-					void db.get<StoredProject>('projects', data.projectId).then(
-						async (record) => {
-							if (record?.manifest) await openProject(data.projectId, { quiet: true });
-							else if (doc.id === data.projectId) {
-								await refreshProjects();
-								await openProject(store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO);
-							}
-						},
-						(error: unknown) => {
-							// An unreadable record is not a deleted one: stay on this character and say so.
-							console.error('library change', error);
-							toast(message('state.characterRereadFailed'), { tone: 'danger', error });
-						}
-					);
+				libraryChangedHere(
+					Array.isArray(data.projectIds)
+						? data.projectIds
+						: typeof data.projectId === 'string'
+							? [data.projectId]
+							: []
+				);
+				if (Array.isArray(data.projectIds)) refreshSyncedDrafts(data.projectIds);
 				return;
 			}
 			if (
@@ -751,23 +824,46 @@ export function toast(
 /** Only the queue-leader tab drives generations. A spending action `waits` and runs once this tab takes over the jobs and
  *  has resumed the old leader's work: an idle leader tab hands them over at once, so the click just continues. Activity
  *  opens (above any open native modal) only when the other tab keeps them, to explain the wait; leaving it cancels. */
-const follower = (waits?: () => void) => {
+const follower = (
+	waits?: () => void,
+	onWait = () => {
+		ui.sheet = 'activity';
+	}
+) => {
 	if (queue.role !== 'follower') return false;
 	clearTimeout(waitingNotice);
+	handoffPanel = null;
 	afterTakeOver = waits ?? null;
 	ui.waitingForTab = !!waits;
 	queue.requestHandoff(!!waits);
 	if (!waits) ui.sheet = 'activity';
 	else
 		waitingNotice = setTimeout(() => {
-			if (afterTakeOver === waits) ui.sheet = 'activity';
+			if (afterTakeOver === waits) onWait();
 		}, HANDOFF_GRACE_MS);
 	return true;
 };
+export function withStateHandoff(run: () => void) {
+	if (reportEditRecovery()) return;
+	if (
+		follower(run, () =>
+			toast(ownerGuidance(displayMessage(message('activity.waitingTitle'))), { report: false })
+		)
+	) {
+		handoffPanel = ui.sheet;
+		return;
+	}
+	run();
+}
 /** Run the waiting click: only in the lead, after takeOver resumed the stored create, move and setup (so it queues behind
  *  them instead of overwriting them). */
 function runWaiting() {
-	if (!afterTakeOver || queue.role === 'follower' || !resumedHere) return;
+	if (connectionReadyRevision !== undefined) {
+		if (connectionReadyRevision !== getKeyRevision() || !app.key || app.keyRejected)
+			clearPendingConnection();
+		else if (editRecoveryBlock() !== 'tabGuidance.checking') connected();
+	}
+	if (!afterTakeOver || queue.role === 'follower' || !resumedHere || editRecoveryBlock()) return;
 	const run = afterTakeOver;
 	cancelWaitingForTab();
 	run();
@@ -775,6 +871,7 @@ function runWaiting() {
 export function cancelWaitingForTab() {
 	clearTimeout(waitingNotice);
 	afterTakeOver = null;
+	handoffPanel = null;
 	ui.waitingForTab = false;
 	queue.requestHandoff(false);
 }
@@ -794,32 +891,40 @@ function allowsTier(minimumTier: number): boolean {
 	return true;
 }
 export function withKey(fn: () => void, minimumTier = 0, purchase?: ConnectionPurchase) {
+	if (reportEditRecovery()) return;
 	if (moveReviewPublishing) {
 		toast(message('directionsSheet.waitForGeneration'), { tone: 'warning', report: false });
 		return;
 	}
 	if (follower(() => withKey(fn, minimumTier, purchase))) return;
 	if (app.key && !app.keyRejected && !allowsTier(minimumTier)) {
-		afterConnect = null;
+		clearPendingConnection();
 		return;
 	}
 	if (app.key && !app.keyRejected) return fn();
+	connectionReadyRevision = undefined;
 	afterConnect = { run: fn, minimumTier, purchase };
 	ui.sheet = 'connect';
 }
+let connectionReadyRevision: number | undefined;
 export function connected() {
+	if (afterConnect && editRecoveryBlock() === 'tabGuidance.checking') {
+		connectionReadyRevision = getKeyRevision();
+		return;
+	}
 	const f = afterConnect;
-	afterConnect = null;
+	clearPendingConnection();
 	// Connected from New character's More: back to it, as its Back would.
 	if (canReturnToCreator()) returnToCreator();
 	else ui.sheet = null;
-	if (f && allowsTier(f.minimumTier)) f.run();
+	if (f && !reportEditRecovery() && allowsTier(f.minimumTier)) f.run();
 }
 export const pendingConnectionMinimumTier = () => afterConnect?.minimumTier ?? null;
 export const pendingConnectionPurchase = () => afterConnect?.purchase;
 /** Closing Connect cancels its spending action, including when the balance request is still in flight. */
 export function clearPendingConnection() {
 	afterConnect = null;
+	connectionReadyRevision = undefined;
 }
 
 // ---------- project + outfit ----------
@@ -846,6 +951,11 @@ class Store {
 	resultsUnread = $state.raw<Record<string, true>>({});
 }
 export const store = new Store();
+
+export function activeStoredProject(projectId = doc.id) {
+	const record = store.exportRecord;
+	return doc.id === projectId && record?.id === projectId ? record : undefined;
+}
 /** Entries in Recently deleted, newest first: one per deletion, each restorable after a reload. */
 class DeletedList {
 	entries = $state.raw<RecentlyDeleted[]>([]);
@@ -857,13 +967,14 @@ class DeletedList {
 	loadCause = $state.raw<unknown>();
 }
 export const deleted = new DeletedList();
-/** An undo or redo step: the dress state to go back to, and the slot definitions (JSON) right after the step, so applying
- *  it reverts only the step's own slot changes (mergeSlotEdits) and keeps slots changed since by other steps or tabs. */
+/** An undo or redo step: the dress state to go back to, and the slot definitions (JSON) and item rules right after the step,
+ *  so applying it reverts only its own changes to slots and item rules. */
 export interface UndoStep {
 	label: Message;
 	/** The dress state to go back to. A delete step has none: it names its recovery entry instead. */
 	snap?: string;
 	from?: string;
+	rulesFrom?: string;
 	/** A deleted entry Undo puts back exactly, instead of replaying a dress snapshot. */
 	trash?: string;
 	/** A change to the saved record (artwork, names, the move description, an item's category) that Undo and Redo write
@@ -910,12 +1021,173 @@ export function openAppearance(projectId: string, itemId?: string, back?: 'item'
 	ui.sheet = 'appearance';
 }
 
+class SharedPreviews {
+	slots = $state.raw<Record<string, { entry: SharedItem; copy: SharedCopy }>>({});
+	pending = $state.raw<Record<string, string>>({});
+}
+export const sharedPreviews = new SharedPreviews();
+const previewRequests = new Map<string, { attempt: number; done: Promise<void> }>();
+let previewSequence = 0;
+
+function cancelPendingPreview(slot: string) {
+	previewRequests.delete(slot);
+	if (sharedPreviews.pending[slot]) {
+		const { [slot]: _pending, ...rest } = sharedPreviews.pending;
+		sharedPreviews.pending = rest;
+	}
+}
+
+export function discardSharedPreview(slot: string) {
+	cancelPendingPreview(slot);
+	if (!sharedPreviews.slots[slot]) return;
+	const { [slot]: _removed, ...rest } = sharedPreviews.slots;
+	sharedPreviews.slots = rest;
+}
+
+function discardSharedPreviews() {
+	previewRequests.clear();
+	sharedPreviews.pending = {};
+	sharedPreviews.slots = {};
+}
+
+function preparedOffer(entry: SharedItem, target: Manifest) {
+	return prepareSharedCopy(
+		entry.sourceId,
+		entry.source,
+		entry.item,
+		entry.variants,
+		target,
+		entry.images
+	);
+}
+
+export function previewShared(entry: SharedItem) {
+	const slot = entry.item.slot;
+	const key = sharedKey(entry);
+	if (sharedPreviews.pending[slot] === key) return previewRequests.get(slot)?.done;
+	const active = sharedPreviews.slots[slot];
+	if (active && sharedKey(active.entry) === key) {
+		cancelPendingPreview(slot);
+		return;
+	}
+	const project = store.project,
+		id = doc.id,
+		request = openRequest;
+	if (!project || !viewing(id) || shared.adding || sharedItemsHidden(id)) return;
+	const attempt = ++previewSequence;
+	sharedPreviews.pending = { ...sharedPreviews.pending, [slot]: key };
+	const done = preparePreview(entry, project.manifest, id, request, attempt);
+	previewRequests.set(slot, { attempt, done });
+	return done;
+}
+
+async function preparePreview(
+	entry: SharedItem,
+	manifest: Manifest,
+	id: string,
+	request: number,
+	attempt: number
+) {
+	const slot = entry.item.slot;
+	try {
+		const copy = await preparedOffer(entry, manifest);
+		if (
+			request !== openRequest ||
+			!viewing(id) ||
+			attempt !== previewRequests.get(slot)?.attempt ||
+			sharedItemsHidden(id)
+		)
+			return;
+		if (!copy) {
+			ui.selected = sharedKey(entry);
+			return;
+		}
+		// Validate against the currently open character as other tabs can update the target.
+		const target = store.project;
+		if (!target) return;
+		installSharedSnapshot({ ...target.manifest }, copy);
+		delete doc.drafts[slot];
+		const { [slot]: _replaced, ...rest } = sharedPreviews.slots;
+		sharedPreviews.slots = { ...rest, [slot]: { entry, copy } };
+		const project = view.project,
+			m = project?.manifest;
+		if (project) displaceSharedPreviews(slot, { ...doc.items, [slot]: copy.item.id });
+		const shown =
+			project && experience.mode === 'preview' ? wearClip(project, copy.item, ui.anim) : undefined;
+		if (shown) {
+			ui.anim = shown;
+			ui.frame = 0;
+		}
+		if (m && experience.mode === 'preview' && missingFrames(m, copy.item, ui.anim, ui.dir).length) {
+			const facing = m.rig.directions.find(
+				(d) => !missingFrames(m, copy.item, ui.anim, d.id).length
+			);
+			if (facing) ui.dir = facing.id;
+		}
+		playAudioCue('equip');
+	} catch (error) {
+		if (viewing(id) && attempt === previewRequests.get(slot)?.attempt)
+			toast(message('wardrobe.sharedPreviewFailed', { reason: errorMessage(error) }), {
+				error,
+				tone: 'danger'
+			});
+	} finally {
+		if (previewRequests.get(slot)?.attempt === attempt) cancelPendingPreview(slot);
+	}
+}
+
+const previewCopies = () => Object.values(sharedPreviews.slots).map(({ copy }) => copy);
+const newestPreviewHand = (m: Manifest) =>
+	Object.keys(sharedPreviews.slots)
+		.reverse()
+		.find((slot) => handSide(m, slot));
+
+/** The newest hand selection wins, including against the transient equipment in the other hand. */
+function displaceSharedPreviews(slot: string, worn: Preset['items']) {
+	const m = view.project?.manifest;
+	if (!m || !handSide(m, slot) || !worn[slot]) return;
+	const previews = previewCopies();
+	const previewItems = Object.fromEntries(previews.map(({ item }) => [item.slot, item.id]));
+	const items = settleHands(m, { ...worn, ...previewItems, [slot]: worn[slot] }, slot).items;
+	for (const { item } of previews)
+		if (item.slot !== slot && !items[item.slot]) discardSharedPreview(item.slot);
+}
+
+/** An explicit download or Save outfit captures the worn shared art, skipping dress previews hidden by a hand conflict. */
+export function lookWithSharedPreviews(project: Project) {
+	const copies = previewCopies();
+	if (!copies.length) return { project, look: currentLook(project.manifest), copies };
+	const expanded = projectWithSharedCopies(project, copies, true);
+	const items = settleHands(
+		expanded.manifest,
+		{
+			...$state.snapshot(doc.items),
+			...Object.fromEntries(copies.map(({ item }) => [item.slot, item.id]))
+		},
+		newestPreviewHand(expanded.manifest)
+	).items;
+	const used = copies.filter(({ item }) => items[item.slot] === item.id);
+	const finalProject =
+		used.length === copies.length ? expanded : projectWithSharedCopies(project, used, true);
+	return {
+		project: finalProject,
+		look: lookOf(finalProject.manifest, items, $state.snapshot(doc.variants)),
+		copies: used
+	};
+}
+
 /** What the stage shows: the project with the selected color variants swapped in (exact ramp swap) and the worn drafts' current
  *  previews, the outfit with those drafts on, and the playing cell. */
 class View {
-	recolored = $derived.by(() => {
+	withPreviews = $derived.by(() => {
 		void doc.rev;
-		const p = store.project,
+		return store.project && projectWithSharedCopies(store.project, previewCopies());
+	});
+	recolored = $derived.by(() => {
+		// A manifest edit is announced by doc.rev, and withPreviews returns the unchanged project object when no shared
+		// copy is shown, so the derived value alone would not wake this one.
+		void doc.rev;
+		const p = this.withPreviews,
 			preview = doc.colorPreview;
 		if (!p) return null;
 		const variants = $state.snapshot(doc.variants);
@@ -925,12 +1197,16 @@ class View {
 	// a worn draft is never invisible: a draft in the other hand shows instead of a two-handed item (display only)
 	items = $derived.by(() => {
 		const m = this.project?.manifest,
-			on = { ...doc.items, ...doc.drafts };
+			on = {
+				...doc.items,
+				...Object.fromEntries(previewCopies().map(({ item }) => [item.slot, item.id])),
+				...doc.drafts
+			};
 		return m
 			? settleHands(
 					m,
 					on,
-					Object.keys(doc.drafts).find((s) => handSide(m, s))
+					Object.keys(doc.drafts).find((s) => handSide(m, s)) ?? newestPreviewHand(m)
 				).items
 			: on;
 	});
@@ -966,7 +1242,7 @@ function savedProjectRef(p: StoredProject): ProjectRef {
 	return {
 		id: p.id,
 		name: p.manifest.name,
-		exportId: p.manifest.exportId ?? defaultCharacterExportId(p.id),
+		exportId: savedCharacterExportId(p.id, p.manifest.name, p.manifest.exportId),
 		demo: false,
 		dev: p.origin === 'dev',
 		savedAt: p.savedAt,
@@ -990,6 +1266,8 @@ function syncProjectRef(p: StoredProject) {
  *  only opening it reloads the record. The summary is not work the save depends on, so a read failure is logged, never
  *  reported as a failed save. */
 export async function syncStoredProject(id: string) {
+	// The pending open may have read its record before the background save committed.
+	if (opening === id) openingIdentityRevision++;
 	const record = await db.get<StoredProject>('projects', id).catch((error: unknown) => {
 		console.error('saved character summary', error);
 		return undefined;
@@ -1034,7 +1312,10 @@ export async function refreshProjects(): Promise<boolean> {
 	if (listed && !workspaceCopy)
 		try {
 			for (const k of Object.keys(localStorage))
-				if (k.startsWith(UNSAVED) && !store.projects.some((p) => k === UNSAVED + p.id))
+				if (
+					k.startsWith(UNSAVED_DRESS_PREFIX) &&
+					!store.projects.some((p) => k === unsavedDressKey(p.id))
+				)
 					localStorage.removeItem(k);
 		} catch {
 			/* storage blocked */
@@ -1064,6 +1345,8 @@ let openRequest = 0,
 	openingIdentityRevision = 0,
 	opening = $state(''); // opening: the character the newest open is loading ('' when it finished)
 export const openingProjectId = () => opening;
+let releaseCharacterView: (() => void) | undefined;
+
 /** keep.wear: equip that item (Keep it). keep.quiet: reload the open character in place (a draft saved itself): the view, the
  *  selection and undo stay, and the stage does not show loading. */
 export async function openProject(
@@ -1080,7 +1363,18 @@ export async function openProject(
 	if (request !== openRequest) return;
 	if (!quiet) doc.loading = true;
 	doc.error = '';
+	let release: (() => void) | undefined;
 	try {
+		// Keep the previous view protected through its final flush. If a remote delete already holds the lock for
+		// the next view, wait for it and then read IndexedDB before showing an editable character.
+		if (
+			!workspaceCopy &&
+			id.startsWith('rig-') &&
+			navigator.locks &&
+			(id !== doc.id || !releaseCharacterView)
+		)
+			release = await holdCharacterView(id);
+		if (request !== openRequest) return;
 		const identityRevision = openingIdentityRevision;
 		const { r, split } = await readCharacter(id);
 		if (request !== openRequest) return;
@@ -1092,18 +1386,54 @@ export async function openProject(
 		// Outfit edits and explicit metadata changes made during a reload are newer than its read.
 		if (openingIdentityRevision !== identityRevision) return openProject(id, keep);
 		if (id === doc.id && (edits !== seen || doc.rev !== revision)) return openProject(id, keep);
+		// A failed final save must survive the view switch just as it would survive a tab close. A deliberate
+		// local deletion has already removed the character from the list, so it needs no pending outfit.
+		if (id !== doc.id && releaseCharacterView && store.projects.some((p) => p.id === doc.id))
+			keepUnsaved();
 		const m = r.project.manifest;
 		const pr = r.current ?? m.presets[0] ?? { items: {}, variants: {} };
 		const savedSlots = structuredClone(m.slots),
-			savedPresets = structuredClone(m.presets);
-		const unsaved = takeUnsaved(id, m),
-			current = unsaved ?? pr; // replace, never merge: a reset or removal deletes keys
-		if (!quiet) {
+			savedPresets = structuredClone(m.presets),
+			savedRules = structuredClone(itemRules(m.items)),
+			savedMaterials = structuredClone(m.materials);
+		const unsaved = takeUnsaved(id, m);
+		// Recover the snapshot's edits over the saved outfit, including on a quiet Cloud Sync reload.
+		const current = unsaved?.base
+			? mergeOutfitEdits(unsaved.base, unsaved.current, pr)
+			: (unsaved?.current ?? pr);
+		if (!quiet || unsaved) {
 			doc.items = { ...current.items };
 			reconcileItemSlots(doc.items, new Map(m.items.map((it) => [it.id, it.slot])));
 			doc.variants = { ...current.variants };
-		} // in place: keep the live outfit
-		if (id !== doc.id) doc.drafts = {};
+		} else {
+			const before = { ...doc.items };
+			if (dressBase?.id === id) adoptOutfit(pr, dressBase.current);
+			if (
+				m.items.some((item) => {
+					const oldSlot = itemById(item.id)?.slot;
+					return oldSlot !== undefined && oldSlot !== item.slot;
+				})
+			) {
+				reconcileItemSlots(doc.items, new Map(m.items.map((item) => [item.id, item.slot])));
+				for (const slot of Object.keys({ ...before, ...doc.items })) {
+					if ((before[slot] ?? null) === (doc.items[slot] ?? null)) continue;
+					delete doc.drafts[slot];
+					discardSharedPreview(slot);
+				}
+			}
+		}
+		if (id !== doc.id) {
+			doc.drafts = {};
+			discardSharedPreviews();
+		} else {
+			for (const [slot, { copy }] of Object.entries(sharedPreviews.slots)) {
+				try {
+					installSharedSnapshot({ ...m }, copy);
+				} catch {
+					discardSharedPreview(slot);
+				}
+			}
+		}
 		doc.colorPreview = null;
 		// Items put on by this open (Keep it, an accepted worn draft) are replayed below as one undoable edit, which also says
 		// what a two-handed item took off.
@@ -1137,11 +1467,23 @@ export async function openProject(
 				m.rig.animations.find((a) => a.id === 'walk') ??
 				m.rig.animations[0]
 			).id;
+		if (switched || release) {
+			releaseCharacterView?.();
+			releaseCharacterView = release;
+			release = undefined;
+		}
 		doc.id = id;
 		if (r.dressUnread && dressUnread !== id)
 			toast(message('state.demoOutfitsUnread'), { tone: 'danger' });
 		dressUnread = r.dressUnread ? id : '';
-		slotBase = { id, slots: savedSlots, presets: savedPresets };
+		dressBase = {
+			id,
+			slots: savedSlots,
+			presets: savedPresets,
+			rules: savedRules,
+			materials: savedMaterials,
+			current: pr
+		};
 		if (!m.rig.directions.some((d) => d.id === ui.dir)) ui.dir = m.rig.directions[0].id;
 		if (!quiet) ui.frame = 0;
 		store.project = r.project;
@@ -1209,6 +1551,7 @@ export async function openProject(
 			if (!keep?.restore) return openProject(DEMO);
 		}
 	} finally {
+		release?.();
 		if (request === openRequest) {
 			doc.loading = false;
 			opening = '';
@@ -1233,6 +1576,10 @@ const viewing = (id: string) => doc.id === id && (!opening || opening === id);
 export async function refreshCharacterDirections(id: string): Promise<boolean> {
 	const reload = viewing(id);
 	if (reload) await openProject(id, { quiet: true });
+	if (viewing(id) && Object.keys(store.exportRecord?.itemVariations ?? {}).length) {
+		const { refreshItemVariations } = await import('./itemVariations.svelte.ts');
+		await refreshItemVariations(id);
+	}
 	const listed = await refreshProjects();
 	return listed && (!reload || doc.id === id || !!opening);
 }
@@ -1246,9 +1593,11 @@ const snap = () =>
 		})
 	);
 const slotsNow = () => JSON.stringify(store.project!.manifest.slots);
+const rulesNow = () => JSON.stringify(itemRules(store.project!.manifest.items));
 /** Apply an undo or redo step. A slot the step removes stays while it holds items or item attempts (an attempt's own
  *  definition must not disappear under it), and the person is told. */
 function restore(e: UndoStep) {
+	discardSharedPreviews();
 	const d = JSON.parse(e.snap!) as DressState,
 		m = store.project!.manifest;
 	const keep = busySlots(m),
@@ -1263,6 +1612,7 @@ function restore(e: UndoStep) {
 		)
 	);
 	d.presets = d.presets.filter((preset) => !trashed.has(preset.id));
+	d.rules = e.rulesFrom ? ruleEdits(JSON.parse(e.rulesFrom), d.rules) : {};
 	applyDress(m, d);
 	doc.items = { ...d.current!.items };
 	// An item deleted for good since the snapshot (its Trash entry gone, or another tab) is not worn as a dangling id.
@@ -1287,7 +1637,7 @@ export function commit(
 	if (!o.keepRedo) clearRedo(doc.id);
 	const before = { ...doc.items };
 	fn();
-	doc.undo = [...doc.undo.slice(-99), { ...step, from: slotsNow() }];
+	doc.undo = [...doc.undo.slice(-99), { ...step, from: slotsNow(), rulesFrom: rulesNow() }];
 	const changed = Object.keys(doc.items).filter(
 		(s) =>
 			handSide(store.project!.manifest, s) &&
@@ -1299,6 +1649,7 @@ export function commit(
 		doc.items,
 		o.keepHand ?? (changed.length === 1 ? changed[0] : undefined)
 	);
+	for (const slot of changed) displaceSharedPreviews(slot, doc.items);
 	let note: Message | undefined;
 	if (hands.removed) {
 		doc.items = hands.items;
@@ -1310,6 +1661,8 @@ export function commit(
 				: message('state.tookOffForTwoHanded', { names, name: hands.by!.name });
 		if (!o.quiet) toast(note);
 	}
+	for (const slot of Object.keys(sharedPreviews.slots))
+		if ((doc.items[slot] ?? null) !== (before[slot] ?? null)) discardSharedPreview(slot);
 	// a saved item put on or taken off a slot replaces the draft worn there
 	for (const slot of Object.keys(doc.drafts))
 		if ((doc.items[slot] ?? null) !== (before[slot] ?? null)) delete doc.drafts[slot];
@@ -1325,35 +1678,41 @@ function bump() {
 }
 /** A delete is undone by its recovery entry, not by a dress snapshot: it is the last step, so every older step is only
  *  reachable after the thing is back. Redo is cleared rather than replaying a deletion. */
-export async function undo() {
+export async function undo(onApplied?: () => void) {
 	const e = doc.undo.at(-1);
 	if (!e || waitForStep()) return;
 	if (e.trash) {
 		const id = doc.id;
 		// The step stays on its stack while the restore runs; a restore drops it (dropTrashSteps), a refusal keeps it.
 		await whileStepping(async () => {
-			if (await restoreDeleted(e.trash!)) historyOf(id).redo = [];
+			if (await restoreDeleted(e.trash!)) {
+				historyOf(id).redo = [];
+				onApplied?.();
+			}
 		});
 		return;
 	}
-	if (e.edit) return applyEdit(e, false);
+	if (e.edit) return applyEdit(e, false, onApplied);
 	const back = snap();
 	doc.undo = doc.undo.slice(0, -1);
 	restore(e);
-	doc.redo = [...doc.redo, { label: e.label, snap: back, from: slotsNow() }];
+	doc.redo = [...doc.redo, { label: e.label, snap: back, from: slotsNow(), rulesFrom: rulesNow() }];
+	onApplied?.();
 }
-export async function redo() {
+export async function redo(onApplied?: () => void) {
 	const e = doc.redo.at(-1);
 	if (!e || waitForStep()) return;
-	if (e.edit) return applyEdit(e, true);
+	if (e.edit) return applyEdit(e, true, onApplied);
 	if (!e.snap) return;
 	const back = snap();
 	doc.redo = doc.redo.slice(0, -1);
 	restore(e);
-	doc.undo = [...doc.undo, { label: e.label, snap: back, from: slotsNow() }];
+	doc.undo = [...doc.undo, { label: e.label, snap: back, from: slotsNow(), rulesFrom: rulesNow() }];
+	onApplied?.();
 }
 /** A step that writes the saved record is running: the next Undo or Redo waits for it instead of overtaking it. */
 let stepping = false;
+export const historyBusy = () => stepping;
 /** True, and says so, while a step is still being written: a write that never finishes must not leave Undo silently dead. */
 function waitForStep() {
 	if (stepping) toast(message('history.busy'), { tone: 'warning' });
@@ -1403,7 +1762,7 @@ function clearRedo(id: string) {
  *  the write lands, so a write that fails or never finishes never loses it. A finished Redo always rejoins Undo; a finished
  *  Undo joins Redo unless a new action cleared Redo meanwhile. The history is the character's own, also when another
  *  character was opened meanwhile. */
-function applyEdit(e: UndoStep, redoing: boolean) {
+function applyEdit(e: UndoStep, redoing: boolean, onApplied?: () => void) {
 	const id = doc.id,
 		[from, to] = redoing ? (['redo', 'undo'] as const) : (['undo', 'redo'] as const),
 		clears = redoClears.get(id) ?? 0;
@@ -1413,6 +1772,7 @@ function applyEdit(e: UndoStep, redoing: boolean) {
 			without(id, from, e)();
 			const history = historyOf(id);
 			if (redoing || (redoClears.get(id) ?? 0) === clears) history[to] = [...history[to], e];
+			onApplied?.();
 		},
 		without(id, from, e)
 	);
@@ -1539,7 +1899,12 @@ const historyChanged = () =>
 		'This step was removed from the history: the character changed since, so it can no longer be undone or redone.',
 		'history.changed'
 	);
-type ArtworkAction = 'change the frame of' | 'change directions for' | 'replace body frames of';
+type ArtworkAction =
+	| 'change the frame of'
+	| 'change directions for'
+	| 'replace body frames of'
+	| 'calibrate'
+	| 'restore';
 /** Why the edit `action` names cannot be written again now: the same checks as the edit itself. */
 const artworkBlocked = (action: ArtworkAction, id: string) =>
 	action === 'change the frame of'
@@ -1562,16 +1927,17 @@ export async function prepareArtworkStep(
 		action?: ArtworkAction;
 		itemId?: string;
 	},
-	written: Map<string, Blob>
+	written: ReadonlyMap<string, Blob>
 ): Promise<UndoStep | undefined> {
 	const { projectId, before, after, action, itemId } = o;
 	// The artwork itself, not every hash-like string (a body hash or rig version names no stored image).
 	const refs = (r: StoredProject) =>
-			new Set(
-				[...artworkRefs(r.manifest)].flatMap(([hash]) =>
+			new Set([
+				...[...artworkRefs(r.manifest)].flatMap(([hash]) =>
 					typeof hash === 'string' && hash.startsWith('sha256:') ? [hash.slice(7)] : []
-				)
-			),
+				),
+				...[...lookArtworkRefs(r)].map(([hash]) => hash)
+			]),
 		a = refs(before),
 		b = refs(after),
 		keys = [...a, ...b].filter((key) => a.has(key) !== b.has(key));
@@ -1597,7 +1963,16 @@ export async function prepareArtworkStep(
 			if (action) {
 				const current = db.asLoaded(await db.get<StoredProject>('projects', projectId));
 				if (!current?.manifest || artworkOf(current) !== artworkOf(expect)) throw historyChanged();
-				await db.saveIdleCharacter(current, withLiveParts(target, expect, current), blobs, action);
+				const blocked = artworkBlocked(action, projectId);
+				if (blocked) throw blocked;
+				await duringCharacterEdit(async () => {
+					const replacement = withLiveParts(target, expect, current);
+					if (action === 'calibrate') {
+						const restored = await restoreFrameEdit(current, replacement, blobs);
+						if (restored === 'active-work') throw standingSaveHeld();
+						if (restored === 'conflict') throw historyChanged();
+					} else await db.saveIdleCharacter(current, replacement, blobs, action);
+				});
 			} else
 				await db.updateCharacter<StoredProject>(projectId, blobs, (stored) => {
 					const current = db.asLoaded(stored);
@@ -1649,22 +2024,46 @@ export async function prepareWorkspaceExport() {
 		);
 }
 
+export const hasUnsavedCharacterEdits = () => !!pendingSave || edits !== savedEdits;
+export const characterEditRevision = () => edits;
+
 export async function refreshRestoredLibrary() {
 	identityChannel?.postMessage({ libraryRestored: true });
 	await refreshProjects();
 }
-/** The slot definitions the open character's view continues from (its open or last save): a save writes only the slot
- *  changes made since, so a stale tab's routine save never undoes another tab's category changes. */
-let slotBase: { id: string; slots: Slot[]; presets: Preset[] } | null = null;
-/** Save the dress state with the view's slot changes since slotBase, then continue from what was saved: other tabs' slot
- *  changes come into the view, and its own changes made meanwhile stay to be saved next. */
+/** The last saved slot definitions, outfits, item rules and current outfit this view continues from. */
+let dressBase:
+	| ({ id: string } & Pick<DressState, 'slots' | 'presets' | 'rules' | 'materials'> & {
+				current: Outfit;
+			})
+	| null = null;
+/** Bring a saved outfit into the live one: a quiet reload or a landed save keeps the outfit in view, but a slot or color it
+ *  had not changed since `seen` (what that view last read or saved) may have been replaced by a pull, a restore or another
+ *  tab. Drafts are a display-only overlay and keep their place over the saved outfit. */
+function adoptOutfit(
+	theirs: Pick<Preset, 'items' | 'variants'>,
+	seen: Pick<Preset, 'items' | 'variants'>
+) {
+	for (const slot of new Set([...Object.keys(seen.items), ...Object.keys(theirs.items)])) {
+		if ((doc.items[slot] ?? null) !== (seen.items[slot] ?? null)) continue;
+		doc.items[slot] = theirs.items[slot] ?? null;
+	}
+	for (const id of new Set([...Object.keys(seen.variants), ...Object.keys(theirs.variants)])) {
+		if ((doc.variants[id] ?? null) !== (seen.variants[id] ?? null)) continue;
+		const value = theirs.variants[id];
+		if (value) doc.variants[id] = value;
+		else delete doc.variants[id];
+	}
+}
+/** Save the view's edits over the latest record, then bring its changes into the view alongside newer local edits. */
 async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 	// The view's slots now: a save that finished after this one was scheduled may have brought in others' changes.
 	const here = doc.id === id && store.project ? store.project.manifest : m,
 		mine = structuredClone(here.slots),
-		base = slotBase?.id === id ? slotBase.slots : mine,
+		baseline = dressBase?.id === id ? dressBase : undefined,
+		base = baseline?.slots ?? mine,
 		minePresets = structuredClone(here.presets),
-		presetBase = slotBase?.id === id ? slotBase.presets : undefined;
+		mineMaterials = structuredClone(m.materials);
 	const keep = new Set(gens.filter((g) => g.draft.rigId === id).map((g) => g.input.slot));
 	if (base.some((s) => !mine.some((x) => x.id === s.id))) {
 		// A removal (an undone or deleted empty category) also spares slots that attempts saved by other tabs use. Unreadable:
@@ -1676,22 +2075,42 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 			for (const s of base) keep.add(s.id);
 		}
 	}
+	const mineRules = structuredClone(itemRules(m.items));
 	const saved = await saveDress(id, { ...m, slots: mine, presets: minePresets }, cur, {
 		base,
 		keep,
-		presets: presetBase
+		presets: baseline?.presets,
+		rules: baseline?.rules ?? mineRules,
+		current: baseline?.current,
+		materials: baseline?.materials
 	});
 	if (doc.id !== id || !store.project) return;
 	const live = store.project.manifest,
 		next = mergeSlotEdits(mine, live.slots, saved.slots, busySlots(live)),
-		presets = mergePresetEdits(minePresets, live.presets, saved.presets);
-	slotBase = { id, slots: saved.slots, presets: saved.presets };
+		presets = mergePresetEdits(minePresets, live.presets, saved.presets),
+		owners = new Set(live.items.map((item) => item.id)),
+		savedMaterials = saved.materials.filter((mat) => owners.has(mat.owner)),
+		materials = mergeMaterialEdits(mineMaterials, live.materials, savedMaterials),
+		liveRules = itemRules(live.items),
+		pendingRules = ruleEdits(mineRules, liveRules);
+	applyItemRules(live.items, saved.rules);
+	// A follower may still show an item's old category. Track the rules as applied to this view
+	// so filtering out its own category never becomes an edit on the next save.
+	const savedRules = Object.fromEntries(
+		Object.entries(itemRules(live.items)).filter(([id]) => Object.hasOwn(saved.rules, id))
+	);
+	dressBase = { id, ...saved, materials: savedMaterials, rules: { ...mineRules, ...savedRules } };
+	// Take back the saved slot and color values this view left unchanged (a pull, restore or another tab may have replaced
+	// them): the view then shows what is saved, and its next autosave never writes the stale values back.
+	adoptOutfit(saved.current, cur);
+	applyItemRules(live.items, pendingRules);
 	if (
+		stableStringify(liveRules) !== stableStringify(itemRules(live.items)) ||
 		stableStringify(next) !== stableStringify(live.slots) ||
-		stableStringify(presets) !== stableStringify(live.presets)
+		stableStringify(presets) !== stableStringify(live.presets) ||
+		stableStringify(materials) !== stableStringify(live.materials)
 	) {
-		live.slots = next;
-		live.presets = presets;
+		applyDress(live, { ...dressOf(live), slots: next, presets, materials });
 		bump();
 	}
 }
@@ -1704,16 +2123,21 @@ function save() {
 	const id = doc.id,
 		m = store.project?.manifest;
 	if (!m || dressUnread === id) return;
-	const n = ++edits,
-		cur = { items: $state.snapshot(doc.items), variants: $state.snapshot(doc.variants) };
+	const n = ++edits;
+	// Both maps contain only strings or null, so a shallow copy detaches the outfit from the live view.
+	const snapshot = () => ({ items: { ...doc.items }, variants: { ...doc.variants } });
+	const scheduled = snapshot();
 	pendingSave = async () => {
-		storeVariants(m, cur.variants);
+		// An earlier queued save may have adopted cloud changes since this one was scheduled.
+		const manifest = doc.id === id ? (store.project?.manifest ?? m) : m;
+		const cur = doc.id === id ? snapshot() : scheduled;
+		storeVariants(manifest, cur.variants);
 		try {
-			await saveSlotsAndDress(id, m, cur);
+			await saveSlotsAndDress(id, manifest, cur);
 			doc.saved = Date.now();
 			if (n === edits) {
 				savedEdits = n;
-				lsSet(unsavedKey(id), null);
+				lsSet(unsavedDressKey(id), null);
 			}
 		} catch (e) {
 			console.error('autosave', e);
@@ -1727,45 +2151,90 @@ function save() {
 }
 
 // IndexedDB writes started while a page unloads may never finish, so the unsaved dress state (the undo snapshot: outfit,
-// colors, saved outfits, layer order, hides) also goes to localStorage (synchronous) until a save lands; openProject
+// colors, saved outfits, layer order, item rules) also goes to localStorage (synchronous) until a save lands; openProject
 // re-applies it with applyDress and saves it.
-const UNSAVED = 'pixeldoll.unsaved.',
-	unsavedKey = (id: string) => UNSAVED + id;
 function keepUnsaved() {
 	// While another character loads, doc and store.project still describe this one, so its snapshot stays consistent.
 	if (edits === savedEdits || !doc.id || !store.project) return;
 	try {
-		const base = slotBase?.id === doc.id ? slotBase : undefined;
+		const base = dressBase?.id === doc.id ? dressBase : undefined;
 		lsSet(
-			unsavedKey(doc.id),
-			JSON.stringify({ ...JSON.parse(snap()), slotBase: base?.slots, presetBase: base?.presets })
+			unsavedDressKey(doc.id),
+			JSON.stringify({
+				...JSON.parse(snap()),
+				slotBase: base?.slots,
+				presetBase: base?.presets,
+				ruleBase: base?.rules,
+				outfitBase: base?.current,
+				materialBase: base?.materials
+			})
 		);
 	} catch (e) {
 		console.error('unsaved snapshot', e);
 	}
 }
-function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'> | null {
+function takeUnsaved(
+	id: string,
+	m: Manifest
+): { current: Pick<Preset, 'items' | 'variants'>; base?: Outfit } | null {
+	const key = unsavedDressKey(id),
+		raw = lsGet(key);
+	if (raw === null) return null;
+	const discard = () => {
+		// Another tab may have written a new snapshot while this one was opening.
+		if (lsGet(key) === raw) lsSet(key, null);
+		return null;
+	};
+	let d:
+		| (DressState & {
+				slotBase?: Slot[];
+				presetBase?: Preset[];
+				ruleBase?: DressState['rules'];
+				outfitBase?: Outfit;
+				materialBase?: DressState['materials'];
+		  })
+		| null;
 	try {
-		const d = JSON.parse(lsGet(unsavedKey(id)) ?? 'null') as
-			(DressState & { slotBase?: Slot[]; presetBase?: Preset[] }) | null;
-		// Validate the whole shape first: applyDress changes the manifest in place, so a bad snapshot must not half-apply.
-		const obj = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
-		const current = d?.current;
-		if (
-			d?.format !== CURRENT_FORMAT ||
-			!current ||
-			!obj(current) ||
-			!obj(current.items) ||
-			!obj(current.variants) ||
-			!Array.isArray(d.itemIds) ||
-			!Array.isArray(d.materials) ||
-			!Array.isArray(d.presets) ||
-			!Array.isArray(d.slots) ||
-			(d.slotBase != null && !Array.isArray(d.slotBase)) ||
-			(d.presetBase != null && !Array.isArray(d.presetBase)) ||
-			(d.hides != null && !obj(d.hides))
-		)
-			return null;
+		d = JSON.parse(raw);
+	} catch {
+		return discard();
+	}
+	// Validate before applyDress changes the manifest in place.
+	const obj = (v: unknown): v is Record<string, unknown> =>
+			typeof v === 'object' && v !== null && !Array.isArray(v),
+		ids = (v: unknown) =>
+			Array.isArray(v) && v.every((entry) => obj(entry) && typeof entry.id === 'string'),
+		preset = (v: unknown) => obj(v) && obj(v.items) && obj(v.variants),
+		rulesValid = (v: unknown) =>
+			obj(v) &&
+			Object.values(v).every(
+				(rule) =>
+					obj(rule) &&
+					(!Object.hasOwn(rule, 'hides') || rule.hides === null || Array.isArray(rule.hides)) &&
+					(!Object.hasOwn(rule, 'follow') ||
+						rule.follow === null ||
+						['off', 'move', 'turn'].includes(rule.follow as string))
+			),
+		current = d?.current;
+	if (
+		d?.format !== CURRENT_FORMAT ||
+		!current ||
+		!preset(current) ||
+		!Array.isArray(d.itemIds) ||
+		!Array.isArray(d.materials) ||
+		!d.materials.every((mat) => obj(mat) && typeof mat.owner === 'string') ||
+		!ids(d.presets) ||
+		!d.presets.every(preset) ||
+		!ids(d.slots) ||
+		(d.slotBase != null && !ids(d.slotBase)) ||
+		(d.presetBase != null && (!ids(d.presetBase) || !d.presetBase.every(preset))) ||
+		(d.rules != null && !rulesValid(d.rules)) ||
+		(d.ruleBase != null && !rulesValid(d.ruleBase)) ||
+		(d.outfitBase != null && !preset(d.outfitBase)) ||
+		(d.materialBase != null && !ids(d.materialBase))
+	)
+		return discard();
+	try {
 		// Only the slot changes the unsaved view made are carried onto the saved ones (none without its starting point).
 		const keep = new Set([
 			...m.items.map((it) => it.slot),
@@ -1774,17 +2243,25 @@ function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'
 		const slots = d.slotBase ? mergeSlotEdits(d.slotBase, d.slots, m.slots, keep) : m.slots;
 		// Likewise only its outfit changes: an outfit moved to the Trash or restored since stays that way.
 		const presets = d.presetBase ? mergePresetEdits(d.presetBase, d.presets, m.presets) : m.presets;
-		applyDress(m, { ...d, slots, presets }); // keeps items added since and never revives removed ones
+		const rules = d.ruleBase && d.rules ? ruleEdits(d.ruleBase, d.rules) : {};
+		const materials = d.materialBase
+			? mergeMaterialEdits(d.materialBase, d.materials, m.materials)
+			: m.materials;
+		applyDress(m, { ...d, slots, presets, rules, materials });
 		// An item deleted since (another tab) is dropped rather than worn as a dangling id.
 		return {
-			items: Object.fromEntries(
-				Object.entries(current.items).filter(
-					([, it]) => it == null || m.items.some((i) => i.id === it)
-				)
-			),
-			variants: { ...current.variants }
+			current: {
+				items: Object.fromEntries(
+					Object.entries(current.items).filter(
+						([, it]) => it == null || m.items.some((i) => i.id === it)
+					)
+				),
+				variants: { ...current.variants }
+			},
+			base: d.outfitBase
 		};
-	} catch {
+	} catch (error) {
+		console.error('restore unsaved snapshot', error);
 		return null;
 	}
 }
@@ -1810,7 +2287,29 @@ const DELETE_GENERATION_BLOCK = new LocalizedError(
 );
 
 let characterJobsPending = $state(false),
-	characterJobsInOtherTab = $state(false);
+	characterJobsInOtherTab = $state(false),
+	queueLedgerRecovering = $state(false),
+	queueRecoveryFailed = $state(false);
+
+export function editRecoveryBlock() {
+	if (
+		takeOverFailed ||
+		draftRecoveryFailed ||
+		queueRecoveryFailed ||
+		(!workspaceCopy && studioStartup === 'failed')
+	)
+		return 'state.update.loadFailed';
+	if (takeOverRunning || queueLedgerRecovering || (!workspaceCopy && studioStartup === 'loading'))
+		return 'tabGuidance.checking';
+	return '';
+}
+
+function reportEditRecovery(): boolean {
+	const recovery = editRecoveryBlock();
+	if (!recovery) return false;
+	toast(message(recovery), { tone: 'warning', report: false });
+	return true;
+}
 
 /** Running work can write to any character, so it holds them all. Stopped work waits for the user and holds only its own
  *  character: a failed move or setup must not lock every other character until it is found and dismissed. */
@@ -1843,7 +2342,8 @@ function characterEditBlocked(
 		| 'change directions for'
 		| 'fix frames of'
 		| 'change the frame of'
-		| 'import moves into',
+		| 'import moves into'
+		| 'change the PixelLab link for',
 	id: string,
 	stoppedMove = false
 ): LocalizedError | '' {
@@ -1851,6 +2351,14 @@ function characterEditBlocked(
 		return new LocalizedError(
 			'Wait for the character to finish loading.',
 			'state.waitForCharacter'
+		);
+	const recovery = editRecoveryBlock();
+	if (recovery)
+		return new LocalizedError(
+			recovery === 'tabGuidance.checking'
+				? 'Checking for saved work in this tab.'
+				: 'PixelDoll could not finish loading your saved work.',
+			recovery
 		);
 	if (characterJobsInOtherTab)
 		return action === 'delete move'
@@ -1885,11 +2393,26 @@ function characterEditBlocked(
 									'Finish or dismiss pending generation work before importing moves.',
 									'state.finishBeforeMoveImport'
 								)
-							: new LocalizedError(
-									'Finish or dismiss pending generation work before changing directions.',
-									'state.finishBeforeDirectionRemoval'
-								);
+							: action === 'change the PixelLab link for'
+								? pixelLabLinkBusy()
+								: new LocalizedError(
+										'Finish or dismiss pending generation work before changing directions.',
+										'state.finishBeforeDirectionRemoval'
+									);
 	return '';
+}
+
+const pixelLabLinkBusy = () =>
+	new LocalizedError(
+		'Finish pending generation before changing the PixelLab link.',
+		'setup.pixelLabLinkBusy'
+	);
+
+export function pixelLabLinkBlocked(id: string) {
+	return (
+		characterEditBlocked('change the PixelLab link for', id) ||
+		(paidStates ? pixelLabLinkBusy() : '')
+	);
 }
 
 export function deletionBlocked(
@@ -1953,7 +2476,8 @@ function moveReviewHold(reviews: StoredProject['moveReviews']): LocalizedError |
 }
 /** Adjust frame: move the whole character up or down and change its frame (free and lossless), as one history step that
  *  its notice's Undo also reverses. `stoppedMove`: chosen from this character's stopped move review, which continues on the
- *  result. */
+ *  result. `crop`: the user reviewed and confirmed the artwork this cuts off (lib/rig/reframe.ts frameClips); it is saved
+ *  only with its undo step. */
 export async function adjustCharacter(
 	id: string,
 	change: FrameChange,
@@ -1961,8 +2485,15 @@ export async function adjustCharacter(
 		stoppedMove = false,
 		quiet = false,
 		expect,
-		continuing
-	}: { stoppedMove?: boolean; quiet?: boolean; expect?: StoredProject; continuing?: MoveSpec } = {}
+		continuing,
+		crop = false
+	}: {
+		stoppedMove?: boolean;
+		quiet?: boolean;
+		expect?: StoredProject;
+		continuing?: MoveSpec;
+		crop?: boolean;
+	} = {}
 ): Promise<void> {
 	const blocked = () => {
 		const reason = frameEditsBlocked(id, stoppedMove);
@@ -1989,7 +2520,8 @@ export async function adjustCharacter(
 		rec,
 		project.images,
 		change,
-		readStoredImage
+		readStoredImage,
+		{ crop }
 	);
 	const blobs = await pngBlobs(newImages);
 	const step = await prepareArtworkStep(
@@ -2002,9 +2534,16 @@ export async function adjustCharacter(
 		},
 		blobs
 	);
+	if (crop && !step)
+		throw new LocalizedError(
+			'This crop cannot be undone right now, so nothing was cut.',
+			'adjustFrame.errors.cropUndo'
+		);
 	if (continuing) await (await createFlow()).assertReframedMoveReplay(next, continuing);
 	blocked();
-	await db.saveIdleCharacter(rec, next, blobs, 'change the frame of', stoppedMove);
+	await duringCharacterEdit(() =>
+		db.saveIdleCharacter(rec, next, blobs, 'change the frame of', stoppedMove)
+	);
 	recordArtworkStep(id, step);
 	await refreshCharacterDirections(id);
 	// Without a step, its notice already said the change was saved but cannot be undone.
@@ -2018,10 +2557,18 @@ export async function adjustCharacter(
 	);
 }
 /** Make room for moves (lib/rig/reframe.ts makeRoom) and save it like Adjust frame; says why when nothing can or need change. */
-export async function makeRoomFor(id: string): Promise<void> {
+export async function makeRoomFor(id: string, starts: Sha256[] = []): Promise<void> {
 	await flushSave();
 	const { rec, project } = await loadProject(id);
-	const plan = makeRoom(await frameFacts(rec, project.images, readStoredImage));
+	const facts = await frameFacts(rec, project.images, readStoredImage);
+	if (starts.length) {
+		const views = starts.flatMap((hash) => {
+			const image = project.images.get(hash);
+			return image ? [image] : [];
+		});
+		facts.room = standingRoom(views, facts.size) ?? facts.room;
+	}
+	const plan = makeRoom(facts);
 	if (plan.limit)
 		throw new LocalizedError(
 			`Even a ${plan.size} px frame cannot give this character room for moves.`,
@@ -2080,11 +2627,13 @@ export async function importMoves(
 	);
 	const blobs = await pngBlobs(images);
 	blocked();
-	await db.saveIdleCharacter(
-		rec,
-		{ ...rec, ...record, savedAt: new Date().toISOString() },
-		blobs,
-		'import moves into'
+	await duringCharacterEdit(() =>
+		db.saveIdleCharacter(
+			rec,
+			{ ...rec, ...record, savedAt: new Date().toISOString() },
+			blobs,
+			'import moves into'
+		)
 	);
 	notifyLibraryChanged(id);
 	await refreshCharacterDirections(id);
@@ -2092,6 +2641,22 @@ export async function importMoves(
 }
 function generationSettled() {
 	return !afterConnect && activeGenerationSettled();
+}
+let paidStates = $state(0);
+export async function withPaidStateOwnership<T>(run: () => Promise<T>): Promise<T> {
+	const recovery = editRecoveryBlock();
+	if (recovery) throw new LocalizedError('Saved work is not ready in this tab.', recovery);
+	if (queue.role === 'follower')
+		throw new LocalizedError(
+			'The source or quote changed. Check the cost again before generating.',
+			'stateGeneration.changed'
+		);
+	paidStates++;
+	try {
+		return await run();
+	} finally {
+		paidStates--;
+	}
 }
 function activeGenerationSettled() {
 	return (
@@ -2102,8 +2667,10 @@ function activeGenerationSettled() {
 		!moveRunning &&
 		!moveReviewPublishing &&
 		!setupRunning &&
-		!takeOverRunning &&
+		!deferredPaidFlows.size &&
+		!editRecoveryBlock() &&
 		!itemStarting &&
+		!paidStates &&
 		!runningGens.size
 	);
 }
@@ -2125,24 +2692,52 @@ function workIdle() {
 		!heldSetup()
 	);
 }
-queue.canYield = workIdle;
+let editingCharacter = 0;
+export async function duringCharacterEdit<T>(write: () => Promise<T>): Promise<T> {
+	editingCharacter++;
+	try {
+		return await write();
+	} finally {
+		editingCharacter--;
+	}
+}
+queue.canYieldToConnected = () =>
+	!afterConnect &&
+	!editingCharacter &&
+	!itemStarting &&
+	!paidStates &&
+	!settling.size &&
+	!creates.some((run) => run.running) &&
+	!moveRunning &&
+	!moveReviewPublishing &&
+	!setupRunning &&
+	!editRecoveryBlock() &&
+	!ui.sheetBusy;
+queue.canYield = () => queue.canYieldToConnected() && workIdle();
 
-/** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
- *  says nothing about unsaved forms or local writes. */
-function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
-	if (studioStartup === 'failed')
+function savedWorkLoadBlocker(): LocalizedError | undefined {
+	const recovery = editRecoveryBlock();
+	if (recovery === 'state.update.loadFailed' || studioStartup === 'failed')
 		return new LocalizedError(
 			'PixelDoll could not finish loading your saved work.',
 			'state.update.loadFailed'
 		);
-	if (studioStartup === 'loading' || doc.loading)
+	if (studioStartup !== 'ready' || doc.loading || recovery)
 		return new LocalizedError(
 			'Wait for your character and saved work to finish loading.',
 			'state.update.loading'
 		);
+}
+
+/** Why an update (or another reload, such as a Cloud Sync sign-in) cannot reload this tab now, with English for logs
+ *  and a translation for display. An idle queue alone says nothing about unsaved forms or local writes. */
+export function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined | Error {
+	const load = savedWorkLoadBlocker();
+	if (load) return load;
 	// Standalone About has no editable form. Export and a suspended creator still own their work.
 	if (
 		ui.sheetBusy ||
+		ui.imageEditorIntent ||
 		ui.settingsOverlay ||
 		ui.releaseOverlay ||
 		(ui.sheet && !(allowAbout?.() && ui.sheet === 'settings' && !canReturnToCreator()))
@@ -2161,6 +2756,11 @@ function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
 			'Finish or dismiss pending generation work in Activity before updating.',
 			'state.update.activity'
 		);
+	if (isDesktop() && desktopStudioWorkPending())
+		return new LocalizedError(
+			'Wait for connected AI apps to finish their changes, then try updating again.',
+			'desktop.aiAccessWorkPending'
+		);
 	if (
 		!generationSettled() ||
 		creates.some((run) => !run.projectId && !run.error) ||
@@ -2174,8 +2774,12 @@ function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
 			'state.update.processing'
 		);
 }
-export function updateBlocked(allowAbout?: () => boolean): Message | '' {
-	return updateBlocker(allowAbout)?.translation ?? '';
+export function updateBlocked(allowAbout?: () => boolean): Message | '' | string {
+	if (isDesktop()) {
+		const blocker = updateBlocker(allowAbout);
+		return blocker ? errorMessage(blocker) : '';
+	}
+	return (updateBlocker(allowAbout) as LocalizedError | undefined)?.translation ?? '';
 }
 
 /** A halted flow can survive a reload only if the current failure and any queued moves actually reached storage. */
@@ -2269,11 +2873,8 @@ export async function prepareForUpdate(allowAbout?: () => boolean): Promise<void
 /** Why this tab cannot delete its local work now: generation work here could write deleted work back. Other tabs and
  *  saved jobs are checked when the deletion runs. */
 export function localWorkDeletionBlocked(): LocalizedError | '' {
-	if (studioStartup !== 'ready' || doc.loading)
-		return new LocalizedError(
-			'Wait for your character and saved work to finish loading.',
-			'state.update.loading'
-		);
+	const load = savedWorkLoadBlocker();
+	if (load) return load;
 	return !workIdle() || ui.waitingForTab || moving.resolvingRepair
 		? new LocalizedError(
 				'Finish or dismiss pending generation work before deleting local work. Nothing was deleted.',
@@ -2296,6 +2897,7 @@ export async function deleteLocalWorkAndReload(): Promise<void> {
 	blocked();
 	await deleteLocalWork();
 	await clearDebugLog().catch((error: unknown) => console.warn('clear debug log', error));
+	await deleteSyncData();
 	// Stop resumes and unload snapshots: the deleted work must not come back from this tab's memory.
 	hmrReloading = true;
 	clearTimeout(saveT);
@@ -2303,7 +2905,7 @@ export async function deleteLocalWorkAndReload(): Promise<void> {
 	savedEdits = edits;
 	try {
 		for (const key of Object.keys(localStorage))
-			if (key.startsWith(UNSAVED)) localStorage.removeItem(key);
+			if (key.startsWith(UNSAVED_DRESS_PREFIX)) localStorage.removeItem(key);
 		localStorage.removeItem(K.last);
 	} catch {
 		/* storage blocked: the next listing drops snapshots of deleted characters */
@@ -2318,23 +2920,35 @@ export function notifyLibraryChanged(projectId?: string) {
 	identityChannel?.postMessage({ libraryChanged: true, projectId });
 }
 
+/** Cloud Sync writes a character only while it is not open here with edits still waiting to be saved, and then this tab
+ *  and the others re-read it like a restore from another tab. */
+studioHooks.mayWrite = (id) => doc.id !== id || !hasUnsavedCharacterEdits();
+studioHooks.applied = (ids) => {
+	identityChannel?.postMessage({ libraryChanged: true, projectIds: ids });
+	libraryChangedHere(ids);
+	refreshSyncedDrafts(ids);
+};
+
 /** Read Recently deleted again, oldest entries past the cap or the 30 days removed. */
 export async function refreshRecentlyDeleted(): Promise<void> {
 	try {
-		const values = await db.all<unknown>('projects');
-		const stale = pruneKeys(values, Date.now(), 0);
-		// Pruning is permanent too: forget the pose of every entry that leaves.
-		for (const value of values)
-			if (stale.includes((value as { id?: string })?.id ?? '')) {
-				const gone = readEntry(value);
-				if (gone) forgetPose(gone);
-			}
+		let stale: string[] = [];
+		let removed: RecentlyDeleted[] = [];
+		let retained: RecentlyDeleted[] = [];
+		await db.deleteProjectRecords((values) => {
+			const now = Date.now();
+			stale = pruneKeys(values, now);
+			const keys = new Set(stale);
+			removed = values.flatMap((value) => {
+				const entry = readEntry(value);
+				return entry && keys.has(entry.id) ? [entry] : [];
+			});
+			retained = listEntries(values, now).filter((entry) => !keys.has(entry.id));
+			return stale;
+		});
+		for (const entry of removed) forgetPose(entry);
 		dropTrashSteps(stale);
-		await Promise.all(stale.map((key) => db.del('projects', key)));
-		deleted.entries = listEntries(
-			values.filter((value) => !stale.includes((value as { id?: string })?.id ?? '')),
-			Date.now()
-		);
+		deleted.entries = retained;
 		deleted.ready = true;
 		deleted.loadFailed = false;
 	} catch (error) {
@@ -2350,29 +2964,68 @@ export async function refreshRecentlyDeleted(): Promise<void> {
 /** Drop recovery steps that name entries which no longer exist: a restore through the toast or Trash, or a permanent delete. */
 function dropTrashSteps(keys: Iterable<string>) {
 	const gone = new Set(keys);
+	if (!gone.size) return;
 	for (const history of [doc, ...histories.values()]) {
-		history.undo = history.undo.filter((step) => !step.trash || !gone.has(step.trash));
-		history.redo = history.redo.filter((step) => !step.trash || !gone.has(step.trash));
+		for (const side of ['undo', 'redo'] as const) {
+			const kept = history[side].filter((step) => !step.trash || !gone.has(step.trash));
+			if (kept.length !== history[side].length) history[side] = kept;
+		}
 	}
 }
 
-async function restoreDeletedEntry(id: string): Promise<boolean> {
+async function restoreDeletedEntry(
+	id: string,
+	onError?: (text: Message | string, cause: unknown) => void,
+	guard?:
+		| { kind: 'character'; check: () => void }
+		| { kind: 'asset'; check: (entry: RecentlyDeleted, current?: StoredProject) => void }
+) {
 	try {
-		const entry =
-			deleted.entries.find((e) => e.id === id) ?? (await readDeleted()).find((e) => e.id === id);
+		const entry = guard
+			? readEntry(await db.get<unknown>('projects', id))
+			: (deleted.entries.find((e) => e.id === id) ??
+				(await readDeleted()).find((e) => e.id === id));
 		if (!entry)
 			throw new LocalizedError(
 				'That deleted item is no longer available.',
 				'recentlyDeleted.errors.gone'
 			);
+		if (guard?.kind === 'character' && entry.kind !== 'character')
+			throw new LocalizedError(
+				'Choose a character entry from Trash.',
+				'recentlyDeleted.errors.wrongKind'
+			);
+		const checkAsset =
+			guard?.kind === 'asset'
+				? (fresh: RecentlyDeleted, current?: StoredProject) => {
+						if (fresh.kind !== entry.kind)
+							throw new LocalizedError(
+								'That deleted item is no longer available.',
+								'recentlyDeleted.errors.gone'
+							);
+						guard.check(fresh, current);
+					}
+				: undefined;
+		checkAsset?.(entry);
+		const {
+			restoreCharacter,
+			restoreMoveEntry,
+			restoreOutfitEntry,
+			restoreParts,
+			restoreShopEntry
+		} = await import('../lib/store/trash-recovery.ts');
 		// The live outfit and slot edits are newer than the record: save them before the restore reads and writes it.
 		await flushSave();
 		if (entry.kind !== 'character') {
 			// A child entry needs its character: say so by name when that character is waiting in the list.
 			const live = await db.get<StoredProject>('projects', entry.projectId).catch(() => undefined);
-			if (!live?.manifest) {
+			if (!live?.manifest || (checkAsset && lineageOf(live) !== entry.lineageId)) {
 				const parent = (await readDeleted()).find(
-					(e) => e.kind === 'character' && e.lineageId === entry.lineageId
+					(e) =>
+						e.kind === 'character' &&
+						e.projectId === entry.projectId &&
+						e.lineageId === entry.lineageId &&
+						!e.retainedAfterRevival
 				);
 				throw parent
 					? new LocalizedError(
@@ -2382,14 +3035,27 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 					: new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 			}
 		}
+		if (entry.kind === 'shop-draft' || entry.kind === 'shop-folder') {
+			const { refreshShopAfterTrash } = await import('./itemVariations.svelte.ts');
+			const out = await restoreShopEntry(id);
+			await refreshShopAfterTrash(out.projectId);
+			await refreshRecentlyDeleted();
+			toast(message('recentlyDeleted.restored', { name: out.name }), { tone: 'success' });
+			return { kind: entry.kind, characterId: out.projectId, name: out.name };
+		}
 		if (entry.kind === 'outfit') {
-			const out = await restoreOutfitEntry(id);
+			const out = await restoreOutfitEntry(id, checkAsset);
 			syncOutfitSteps(out.projectId, out.preset.id, out.preset);
 			await refreshRecentlyDeleted();
 			notifyLibraryChanged(out.projectId);
 			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
 			toast(message('recentlyDeleted.restored', { name: out.name }), { tone: 'success' });
-			return true;
+			return {
+				kind: entry.kind,
+				characterId: out.projectId,
+				name: out.name,
+				outfitId: out.preset.id
+			};
 		}
 		if (entry.kind === 'move') {
 			// The same work that blocks deleting a move can overwrite it while a restore lands.
@@ -2400,32 +3066,41 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 					'Finish or discard this character’s item drafts before restoring a move.',
 					'moveRemoval.resolveDrafts'
 				);
-			const out = await restoreMoveEntry(id);
+			const out = await duringCharacterEdit(() => restoreMoveEntry(id, checkAsset));
 			await refreshRecentlyDeleted();
 			notifyLibraryChanged(out.projectId);
 			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
 			toast(message('recentlyDeleted.restored', { name: out.name }), { tone: 'success' });
-			return true;
+			return { kind: entry.kind, characterId: out.projectId, name: out.name, clipId: out.clipId };
 		}
 		if (entry.kind !== 'character') {
-			const out = await restoreParts(id);
-			await refreshRecentlyDeleted();
-			notifyLibraryChanged(out.projectId);
-			if (doc.id === out.projectId) {
-				await openProject(out.projectId, { quiet: true });
-				// A quiet open keeps the live outfit: wear what the restore put back, where nothing newer holds the slot.
+			const out = await restoreParts(id, checkAsset);
+			const savedParts = out.items || entry.kind === 'category';
+			if (savedParts && viewing(out.projectId)) await openProject(out.projectId, { quiet: true });
+			if (savedParts && viewing(out.projectId)) {
+				// The quiet reload preserves the live outfit. Restore only the choices this transaction recovered.
 				let changed = false;
 				for (const { slot, item } of out.worn)
-					if (!doc.items[slot]) {
+					if (!doc.items[slot] && itemById(item)) {
 						doc.items[slot] = item;
 						delete doc.drafts[slot];
 						changed = true;
 					}
-				if (changed) {
-					bump();
-					save();
-				}
+				for (const [material, variant] of Object.entries(out.variants))
+					if (doc.variants[material] == null) {
+						doc.variants[material] = variant;
+						changed = true;
+					}
+				// The restore already saved these choices. Saving this view could overwrite another tab's changes.
+				if (changed) bump();
 			}
+			if (entry.scope.shopLooks) {
+				const { refreshShopAfterTrash } = await import('./itemVariations.svelte.ts');
+				await refreshShopAfterTrash(out.projectId);
+			}
+			await refreshRecentlyDeleted();
+			if (!entry.scope.shopLooks || entry.scope.itemIds?.length)
+				notifyLibraryChanged(out.projectId);
 			toast(
 				message(out.skipped ? 'recentlyDeleted.restoredPartly' : 'recentlyDeleted.restored', {
 					name: out.name,
@@ -2433,10 +3108,18 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 				}),
 				{ tone: 'success' }
 			);
-			return true;
+			return {
+				kind: entry.kind,
+				characterId: out.projectId,
+				name: out.name,
+				itemsRestored: out.items,
+				outfitsUpdated: out.outfits,
+				skipped: out.skipped
+			};
 		}
 		const out = await restoreCharacter(id, {
-			copyName: (name) => displayMessage(message('librarySettings.restoredName', { name }))
+			copyName: (name) => displayMessage(message('librarySettings.restoredName', { name })),
+			checkWrite: guard?.kind === 'character' ? guard.check : undefined
 		});
 		await refreshProjects();
 		await refreshRecentlyDeleted();
@@ -2459,38 +3142,63 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 			),
 			{ tone: 'success' }
 		);
-		return true;
+		return out;
 	} catch (error) {
-		toast(errorTranslation(error) ?? errorMessage(error), { tone: 'danger', error });
+		const text = queueTabBlock(error)
+			? displayTabError(error)
+			: (errorTranslation(error) ?? errorMessage(error));
+		if (onError) onError(text, error);
+		else toast(text, { tone: 'danger', error });
 		return false;
 	}
 }
 
-/** Delete one entry for good. Its artwork goes with it when the queue is idle, which is when a sweep is safe. */
-/** Keys a new entry pushes out, forgetting their riding poses first: these entries are removed by the delete's own transaction. */
-export async function keysToPruneAndForget(): Promise<string[]> {
-	const values = await db.all<unknown>('projects');
-	const keys = pruneKeys(values);
-	const gone = new Set(keys);
-	for (const value of values) {
-		if (!gone.has((value as { id?: string })?.id ?? '')) continue;
-		const entry = readEntry(value);
-		if (entry) forgetPose(entry);
-	}
-	return keys;
+export async function restoreDeleted(
+	id: string,
+	onError?: (text: Message | string, cause: unknown) => void
+): Promise<boolean> {
+	const restored = await restoreDeletedEntry(id, onError);
+	if (restored) dropTrashSteps([id]);
+	return !!restored;
 }
 
-export async function restoreDeleted(id: string): Promise<boolean> {
-	const restored = await restoreDeletedEntry(id);
-	if (restored) dropTrashSteps([id]);
+/** Restore and report the exact saved character, including a copy under a new ID after a collision. */
+export async function restoreDeletedCharacter(id: string, checkWrite: () => void) {
+	const restored = await restoreDeletedEntry(
+		id,
+		(_text, error) => {
+			throw error;
+		},
+		{ kind: 'character', check: checkWrite }
+	);
+	if (!restored || !('id' in restored))
+		throw new Error('Character restore returned no saved result.');
+	dropTrashSteps([id]);
+	return restored;
+}
+
+export async function restoreDeletedAsset(
+	id: string,
+	check: (entry: RecentlyDeleted, current?: StoredProject) => void
+) {
+	const restored = await restoreDeletedEntry(
+		id,
+		(_text, error) => {
+			throw error;
+		},
+		{ kind: 'asset', check }
+	);
+	if (!restored || !('kind' in restored))
+		throw new Error('Asset restore returned no saved result.');
+	dropTrashSteps([id]);
 	return restored;
 }
 
 export async function deleteDeletedForever(id: string): Promise<void> {
+	const { deleteForever } = await import('../lib/store/trash-recovery.ts');
 	// Forgetting the riding pose belongs here, not on the recoverable delete: a restore keeps it, a permanent one does not.
-	const entry = readEntry(await db.get<unknown>('projects', id).catch(() => undefined));
+	const entry = await deleteForever(id);
 	if (entry) forgetPose(entry);
-	await discardDeleted(id);
 	dropTrashSteps([id]);
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(id);
@@ -2508,7 +3216,7 @@ function forgetPose(entry: RecentlyDeleted) {
 	}
 }
 
-export async function removeProject(id = doc.id): Promise<void> {
+export async function removeProject(id = doc.id, checkWrite?: db.CharacterRemovalGuard) {
 	const reason = deletionBlocked(id);
 	if (reason) throw reason;
 	const request = openRequest,
@@ -2517,22 +3225,28 @@ export async function removeProject(id = doc.id): Promise<void> {
 			store.projects.find((p) => p.id === id)?.name ??
 			'Character';
 	await flushSave();
-	// Entries this deletion pushes past the cap go in its own transaction, so the list never outgrows it.
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
-		kept = await db.deleteCharacter<RecentlyDeleted>(id, (record, drafts) => {
-			if (Object.keys(record.appearanceEdits ?? {}).length) throw appearanceReviewHold();
-			const entry = deletedEntry({
-				kind: 'character',
-				record,
-				name: record.manifest.name || name,
-				context: '',
-				scope: {},
-				drafts
-			});
-			return { key: entry.id, entry, prune };
-		});
+		kept = await duringCharacterEdit(() =>
+			db.deleteCharacter<RecentlyDeleted>(
+				id,
+				(record, drafts) => {
+					const blocked = deletionBlocked(id);
+					if (blocked) throw blocked;
+					if (Object.keys(record.appearanceEdits ?? {}).length) throw appearanceReviewHold();
+					const entry = deletedEntry({
+						kind: 'character',
+						record,
+						name: record.manifest.name || name,
+						context: '',
+						scope: {},
+						drafts
+					});
+					return { key: entry.id, entry };
+				},
+				checkWrite
+			)
+		);
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
@@ -2561,6 +3275,7 @@ export async function removeProject(id = doc.id): Promise<void> {
 			actionLabel: message('common.undo'),
 			action: () => void restoreDeleted(kept!.id)
 		});
+	return kept;
 }
 
 // ---- edits ----
@@ -2575,14 +3290,22 @@ export function showStanding() {
 export function wear(id: string, quiet = false): Message | undefined {
 	const it = itemById(id);
 	if (!it) return;
-	const on = doc.items[it.slot] === id && !doc.drafts[it.slot];
+	const hadPreview = !!sharedPreviews.slots[it.slot];
+	const displayed = Object.keys(sharedPreviews.slots).length
+		? view.items[it.slot] === id
+		: doc.items[it.slot] === id && !doc.drafts[it.slot];
+	if (hadPreview || sharedPreviews.pending[it.slot]) discardSharedPreview(it.slot);
+	const on = displayed && !hadPreview;
 	const hadDraft = !!doc.drafts[it.slot];
 	delete doc.drafts[it.slot]; // a saved item put on or taken off replaces the draft worn in its slot
 	ui.selected = id;
 	// Put on while Preview shows a move it has no frames for: it would be worn and invisible, so Preview shows one that has
 	// them (the Wear row of the tile's menu names it).
 	const m = store.project?.manifest,
-		shown = !on && m && experience.mode === 'preview' ? wearClip(m, it, ui.anim) : undefined;
+		shown =
+			!on && store.project && experience.mode === 'preview'
+				? wearClip(store.project, it, ui.anim)
+				: undefined;
 	if (shown) {
 		ui.anim = shown;
 		ui.frame = 0;
@@ -2602,18 +3325,26 @@ export function wear(id: string, quiet = false): Message | undefined {
 				{ quiet }
 			)
 		: undefined;
-	if (!quiet && (changed || hadDraft)) playAudioCue(on ? 'unequip' : 'equip');
+	if (!on) displaceSharedPreviews(it.slot, doc.items);
+	if (!quiet && (changed || hadDraft || hadPreview || !displayed))
+		playAudioCue(on ? 'unequip' : 'equip');
 	return note;
 }
 export function clearSlots(slots: string[]) {
-	const hadDraft = slots.some((s) => doc.drafts[s]);
-	for (const s of slots) delete doc.drafts[s];
+	const hadDraft = slots.some((s) => doc.drafts[s] || sharedPreviews.slots[s]);
+	for (const s of slots) {
+		delete doc.drafts[s];
+		if (sharedPreviews.slots[s] || sharedPreviews.pending[s]) discardSharedPreview(s);
+	}
 	const hadItem = slots.some((s) => doc.items[s]);
 	if (hadItem)
 		commit(message('history.takeOff'), () => {
 			for (const s of slots) doc.items[s] = null;
 		});
 	if (hadItem || hadDraft) playAudioCue('unequip');
+}
+export function reconcileWornPreview(slot: string) {
+	displaceSharedPreviews(slot, doc.items);
 }
 export function setVariant(matId: string, name: string | null) {
 	const changed = (doc.variants[matId] ?? null) !== name;
@@ -2651,32 +3382,42 @@ export function resetColors(matIds?: string[], label = message('history.resetCol
 	if (changed && store.project) playAudioCue('recolor');
 }
 /** Items a category's Random can switch to: every item of the category except the one worn now. */
-export function groupRandomChoices(groupId: string) {
+export function groupRandomChoices(groupId: string, withColors = false) {
 	const m = store.project?.manifest;
 	if (!m) return [];
-	const items = m.items.filter((i) => i.slot === groupId),
+	const items = m.items.filter((i) => i.slot === groupId && !outfitOnlyItem(i)),
 		others = items.filter((i) => doc.items[i.slot] !== i.id);
-	if (others.length) return others;
+	if (others.length || !withColors) return others;
 	// Nothing else to switch to: the worn item stays and only its colors re-roll (when it has any).
-	return items.filter((i) => m.materials.some((x) => x.owner === i.id));
+	return items.filter((i) => m.materials.some((x) => x.owner === i.id && !x.linkTo));
 }
-/** Category Random: a different item of that category, worn in its own slot, with new colors; when the worn item is the
- *  only one, just its colors re-roll. One undo step. */
-export function randomizeGroup(groupId: string) {
+/** Equip a different item in this category, optionally changing its colors in the same undo step. */
+export function randomizeGroup(groupId: string, withColors = false) {
 	const m = store.project?.manifest,
-		choices = groupRandomChoices(groupId);
+		choices = groupRandomChoices(groupId, withColors);
 	if (!m || !choices.length) return;
 	const it = choices[Math.floor(Math.random() * choices.length)];
+	discardSharedPreview(groupId);
 	const wearing = doc.items[it.slot] !== it.id;
-	const variants = randomVariants(
-		m,
-		m.materials.filter((x) => x.owner === it.id),
-		Math.random,
-		1,
-		doc.variants
-	);
+	const variants = withColors
+		? randomVariants(
+				m,
+				m.materials.filter((x) => x.owner === it.id),
+				Math.random,
+				1,
+				doc.variants
+			)
+		: {};
 	const recolored = Object.entries(variants).some(([id, color]) => doc.variants[id] !== color);
-	commit(message('history.randomItem', { name: slotLabel(m, groupId).toLowerCase() }), () => {
+	const locale = getLocale();
+	const lower =
+		!locale || locale === 'en'
+			? slotLabel(m, groupId).toLowerCase()
+			: displayMessage(slotLabelMessage(m, groupId));
+	const label = withColors
+		? message('wardrobe.randomLowerItemAndColor', { lower })
+		: message('history.randomItem', { name: lower });
+	commit(label, () => {
 		doc.items[it.slot] = it.id;
 		Object.assign(doc.variants, variants);
 	});
@@ -2751,18 +3492,28 @@ function wearLook(m: Manifest, items: Preset['items'], variants: Preset['variant
 	]);
 }
 
-export function randomize() {
+export function randomize(withColors = false) {
+	discardSharedPreviews();
 	const manifest = store.project?.manifest;
 	if (!manifest) return;
-	const r = randomOutfit(manifest);
+	const r = randomOutfit(
+		{ ...manifest, items: manifest.items.filter((item) => !outfitOnlyItem(item)) },
+		Math.random,
+		withColors
+	);
+	const items = { ...r.items, body: manifest.rig.baseItem };
 	commit(
-		message('common.randomLook'),
-		() => wearLook(manifest, { ...r.items, body: manifest.rig.baseItem }, r.variants),
+		withColors ? message('wardrobe.randomLookAndColors') : message('common.randomLook'),
+		() => {
+			if (withColors) wearLook(manifest, items, r.variants);
+			else doc.items = items;
+		},
 		{ keepHand: 'main_hand', quiet: true }
 	);
 	playAudioCue('recolor');
 }
 export function applyPreset(p: Preset) {
+	discardSharedPreviews();
 	const m = store.project?.manifest;
 	if (!m) return;
 	commit(message('history.wear', { name: p.name }), () => wearLook(m, { ...p.items }, p.variants), {
@@ -2774,8 +3525,7 @@ export function applyPreset(p: Preset) {
 		ui.frame = 0;
 	}
 }
-export function savePreset(name: string) {
-	const m = store.project!.manifest;
+function namedPreset(m: Manifest, name: string, look: Pick<Preset, 'items' | 'variants'>): Preset {
 	// Never replaces a saved outfit (a repeated or non-Latin name, a default name after a deletion); 'current' is the export's live look.
 	const base =
 		name
@@ -2785,10 +3535,115 @@ export function savePreset(name: string) {
 	let id = base;
 	for (let n = 2; id === CURRENT_OUTFIT_ID || m.presets.some((p) => p.id === id); n++)
 		id = `${base}-${n}`;
-	commit(message('history.saveOutfit'), () => {
-		const pr: Preset = { id, name, ...currentLook(m) };
-		m.presets = [...m.presets, pr];
-	});
+	return { id, name, ...look };
+}
+
+export async function savePreset(
+	name: string,
+	onSaved?: (outfitId: string, characterId: string) => void
+) {
+	const p = store.project;
+	if (!p) return false;
+	const snapshot = lookWithSharedPreviews(p);
+	if (!snapshot.copies.length) {
+		if (onSaved && dressUnread === doc.id) return false;
+		commit(message('history.saveOutfit'), () => {
+			p.manifest.presets = [
+				...p.manifest.presets,
+				namedPreset(p.manifest, name, currentLook(p.manifest))
+			];
+			onSaved?.(p.manifest.presets.at(-1)!.id, doc.id);
+		});
+		return true;
+	}
+	const initialId = doc.id;
+	try {
+		const hand = newestPreviewHand(snapshot.project.manifest);
+		let id = initialId,
+			copies = snapshot.copies,
+			look = snapshot.look;
+		if (isDemo()) {
+			const entries = Object.values(sharedPreviews.slots).filter(({ copy }) =>
+				copies.includes(copy)
+			);
+			id = await copyDemo();
+			const target = store.project;
+			if (!viewing(id) || !target) return false;
+			copies = await Promise.all(
+				entries.map(async ({ entry }) => {
+					const copy = await preparedOffer(entry, target.manifest);
+					if (!copy)
+						throw new LocalizedError(
+							'This item can no longer be worn here.',
+							'wardrobe.sharedPreviewUnavailable'
+						);
+					return copy;
+				})
+			);
+			const project = projectWithSharedCopies(target, copies, true);
+			look = lookOf(
+				project.manifest,
+				settleHands(
+					project.manifest,
+					{
+						...snapshot.look.items,
+						...Object.fromEntries(copies.map(({ item }) => [item.slot, item.id]))
+					},
+					hand
+				).items,
+				snapshot.look.variants
+			);
+		}
+		const blobs = await sharedCopyBlobs(copies);
+		await prepareWorkspaceExport();
+		if (!viewing(id)) return false;
+		let saved: Preset;
+		await db.updateCharacter<StoredProject>(id, blobs, (record) => {
+			if (!record) throw new Error('This character was removed.');
+			const m = record.manifest;
+			for (const copy of copies) installSharedSnapshot(m, copy, true);
+			const items = { ...look.items };
+			reconcileItemSlots(items, new Map(m.items.map((item) => [item.id, item.slot])));
+			saved = namedPreset(m, name, lookOf(m, items, look.variants));
+			m.presets = [...m.presets, saved];
+			record.savedAt = new Date().toISOString();
+			return record;
+		});
+		pushStep(id, {
+			label: message('history.saveOutfit'),
+			edit: async (redo) => {
+				await prepareWorkspaceExport();
+				await db.updateCharacter<StoredProject>(id, redo ? blobs : new Map(), (record) => {
+					if (!record) throw historyChanged();
+					const m = record.manifest;
+					const existing = m.presets.find((preset) => preset.id === saved.id);
+					if (redo ? !!existing : stableStringify(existing) !== stableStringify(saved))
+						throw historyChanged();
+					if (redo) {
+						for (const copy of copies) installSharedSnapshot(m, copy, true);
+						m.presets = [...m.presets, saved];
+					} else {
+						m.presets = m.presets.filter((preset) => preset.id !== saved.id);
+						pruneOutfitItems(m, (record as DressedRecord).dress?.current);
+					}
+					record.savedAt = new Date().toISOString();
+					return record;
+				});
+				notifyLibraryChanged(id);
+				if (viewing(id)) await openProject(id, { quiet: true });
+			}
+		});
+		notifyLibraryChanged(id);
+		if (viewing(id)) await openProject(id, { quiet: true });
+		onSaved?.(saved!.id, id);
+		return true;
+	} catch (error) {
+		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
+			error,
+			tone: 'danger'
+		});
+		return false;
+	}
 }
 export const sameOutfit = (p: Preset) => {
 	// an outfit saved before one of its hand items became two-handed is worn with the Main hand kept
@@ -2816,15 +3671,51 @@ export function toggleHide(itemId: string, slot: string) {
 	);
 }
 
+/** Show a slot this item's slot would tuck in full under it (a crown over full hair). Off by default: the slot is tucked. */
+export function toggleUntuck(itemId: string, slot: string) {
+	const m = store.project!.manifest,
+		it = itemById(itemId)!;
+	const whole = !!it.untucks?.includes(slot);
+	commit(
+		message(whole ? 'history.trimUnder' : 'history.showWholeUnder', { name: slotLabel(m, slot) }),
+		() => {
+			const next = whole
+				? it.untucks!.filter((target) => target !== slot)
+				: [...(it.untucks ?? []), slot];
+			if (next.length) it.untucks = next;
+			else delete it.untucks;
+		},
+		{ keepHand: it.slot }
+	);
+}
+
+/** How the item shows in a move without its frames (joint-follow.md); undefined returns to its category's default. */
+export function setFollow(itemId: string, mode: Item['follow']) {
+	const it = itemById(itemId)!;
+	if (it.follow === mode) return;
+	commit(
+		message('history.missingFrames', { name: it.name }),
+		() => {
+			if (mode) it.follow = mode;
+			else delete it.follow;
+		},
+		{ keepHand: it.slot }
+	);
+}
+
 const hideTargets = (m: Manifest, it: Item) =>
 	it.hides ?? m.slots.find((s) => s.id === it.slot)?.hides ?? [];
 
 const withoutHide = (m: Manifest, it: Item, slot: string) =>
 	hideTargets(m, it).filter((target) => !handHides(m, it.slot, [target]).includes(slot));
 
-export function itemHiders(slot: string) {
-	const m = store.project!.manifest;
-	const worn = equipped(m, doc.items);
+/** The worn items that hide `slot`: in the open outfit, or in `items` of manifest `m` (another character's look). */
+export function itemHiders(
+	slot: string,
+	m: Manifest = store.project!.manifest,
+	items: Preset['items'] = doc.items
+) {
+	const worn = equipped(m, items);
 	if (!hiddenSlots(m, worn).has(slot)) return [];
 	const candidates = worn.filter((it) => it.slot !== slot && hidesOf(m, it).includes(slot));
 	if (candidates.length < 2) return candidates;
@@ -2855,13 +3746,14 @@ export const otherHandOf = (m: Manifest, slot: string) => {
 };
 /** A two-handed item takes both hands: it hides the other hand while worn (the same rule as a hood hiding hair). Turning it
  *  off removes every other-hand target, so no custom held slot stays hidden. */
-export function toggleTwoHanded(itemId: string) {
+export function toggleTwoHanded(itemId: string, enabled?: boolean) {
 	const m = store.project!.manifest,
 		it = itemById(itemId),
 		target = it && otherHandOf(m, it.slot);
-	if (!it || !target) return;
-	const both = twoHanded(m, it),
-		cur = it.hides ?? m.slots.find((s) => s.id === it.slot)?.hides ?? [],
+	if (!it || !target) return false;
+	const both = twoHanded(m, it);
+	if (both === enabled) return false;
+	const cur = it.hides ?? m.slots.find((s) => s.id === it.slot)?.hides ?? [],
 		others = new Set([target, ...oppositeHands(m, it.slot)]);
 	commit(
 		message(both ? 'history.oneHanded' : 'itemMenu.twoHanded'),
@@ -2872,11 +3764,12 @@ export function toggleTwoHanded(itemId: string) {
 		},
 		{ keepHand: it.slot }
 	);
+	return true;
 }
 
 /** The project with the item worn. An unworn item is placed as if it were worn, even when a worn item hides its category,
  *  so its order can be set and seen before it is worn. The manifest is lent only for this draw: saved hides stay as they are. */
-function placedOutfit(p: Project, itemId: string) {
+export function placedOutfit(p: Project, itemId: string) {
 	const m = p.manifest,
 		it = m.items.find((entry) => entry.id === itemId);
 	if (!it) return null;
@@ -2903,19 +3796,21 @@ export function placedOutfitFrames(itemId: string, animId = ui.anim): Img[][] {
 	const placed = p && anim?.frames.length ? placedOutfit(p, itemId) : null;
 	if (!p || !placed || !anim) return [];
 	const dirs = p.manifest.rig.directions;
+	const manifest = placed.project.manifest;
+	const bounds = bakedFrame({ ...manifest, items: equipped(manifest, placed.items) });
 	const byCell = new Map<number, Img[]>();
 	for (const { cell } of anim.frames)
 		if (!byCell.has(cell))
 			byCell.set(
 				cell,
-				dirs.map((dir) => composeCell(placed.project, placed.items, animId, dir.id, cell))
+				dirs.map((dir) => composeCell(placed.project, placed.items, animId, dir.id, cell, bounds))
 			);
 	const cropped = cropAll(anim.frames.flatMap(({ cell }) => byCell.get(cell)!));
 	return anim.frames.map((_, index) =>
 		cropped.slice(index * dirs.length, (index + 1) * dirs.length)
 	);
 }
-type Crossing = { draw: Draw; back: boolean; frame: number };
+type Crossing = { draw: Draw; back: boolean; frame: number; facing: DirectionName };
 /** The item's front layer among the other layers of the shown move, judged in every facing a step would change (all of
  *  them, or only `dir`) and every cell: the real composite (per-cell depths, body cuts and tucking count) with the item
  *  placed in each gap between the other layers. A layer counts when the gaps on its two sides draw differently, so steps
@@ -3002,7 +3897,8 @@ function buildLayerStack(
 		return {
 			draw,
 			back: draw.layer.role === 'bg',
-			frame: anim.frames.findIndex((frame) => frame.cell === views[v].cell)
+			frame: anim.frames.findIndex((frame) => frame.cell === views[v].cell),
+			facing: views[v].facing
 		};
 	};
 	const overlapping = others.map((_, k) => firstChange(k) >= 0);
@@ -3065,7 +3961,8 @@ export function itemLayerNeighbors(
 			name: crossing.draw.item.name,
 			slot: crossing.draw.item.slot,
 			back: crossing.back,
-			frame: crossing.frame
+			frame: crossing.frame,
+			facing: crossing.facing
 		};
 	return { behind: named(place?.behind), ahead: named(place?.ahead) };
 }
@@ -3159,10 +4056,17 @@ async function refreshSaved(projectId: string, request: number) {
 		if (doc.rev !== revision) continue;
 		store.project = fresh.project;
 		store.exportRecord = fresh.rec;
-		slotBase = {
+		const manifest = fresh.project.manifest;
+		const current = (fresh.rec as DressedRecord).dress?.current ??
+			manifest.presets[0] ?? { items: {}, variants: {} };
+		if (dressBase?.id === projectId) adoptOutfit(current, dressBase.current);
+		dressBase = {
 			id: projectId,
-			slots: structuredClone(fresh.project.manifest.slots),
-			presets: structuredClone(fresh.project.manifest.presets)
+			slots: structuredClone(manifest.slots),
+			presets: structuredClone(manifest.presets),
+			rules: structuredClone(itemRules(manifest.items)),
+			materials: structuredClone(manifest.materials),
+			current
 		};
 		doc.rev++;
 		return;
@@ -3172,7 +4076,8 @@ async function refreshSaved(projectId: string, request: number) {
 /** Save all changed facings together, leaving any untouched facings from other tabs alone. */
 export async function saveMountSeatOffsets(
 	id: string,
-	changes: readonly { facing: DirectionName; before: MountSeatOffset; after: MountSeatOffset }[]
+	changes: readonly { facing: DirectionName; before: MountSeatOffset; after: MountSeatOffset }[],
+	checkWrite?: (storedRig?: Rig) => void
 ) {
 	const request = openRequest;
 	const changed = new LocalizedError(
@@ -3213,6 +4118,7 @@ export async function saveMountSeatOffsets(
 				'projects',
 				key,
 				(record) => {
+					checkWrite?.();
 					const current = record?.format === CURRENT_FORMAT ? record : fallback;
 					return {
 						id: key,
@@ -3235,12 +4141,13 @@ export async function saveMountSeatOffsets(
 		store.projects = store.projects.map((ref) =>
 			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
 		);
-		return;
+		return saved.mountSeatOffsets;
 	}
 	const record = await db
 		.update<StoredProject>('projects', id, (record) => {
 			if (doc.id !== id || request !== openRequest || record?.origin !== 'studio') throw changed;
 			const { rig } = record.manifest;
+			checkWrite?.(rig);
 			const offsets = updateOffsets(rig.mountSeatOffsets);
 			if (offsets) rig.mountSeatOffsets = offsets;
 			else delete rig.mountSeatOffsets;
@@ -3257,6 +4164,7 @@ export async function saveMountSeatOffsets(
 	} catch (error) {
 		toast(errorMessage(error), { tone: 'danger', error });
 	}
+	return record.manifest.rig.mountSeatOffsets;
 }
 /** Free, explicit correction of one saved item view; keep the open outfit and inspector selection. */
 export async function matchItemPalette(
@@ -3271,6 +4179,69 @@ export async function matchItemPalette(
 	await withItemStep(projectId, itemId, message('itemPane.matchItemColors'), async (beforeWrite) =>
 		(await itemRun()).matchItemColors(projectId, itemId, anim, dir, reviewed, beforeWrite)
 	);
+	await refreshSaved(projectId, request);
+}
+
+/** Save a held item's stowed look (`stow`, a function of the saved one, or none to remove it) with its new cell images
+ *  as one undoable item edit. The rest of the item is taken as saved now, so a rename made while it was generating
+ *  stays. With `drawnFrom` (stowArtVersion when the look was ordered), a look drawn from art that has changed since is
+ *  refused. */
+export async function saveStowedLook(
+	projectId: string,
+	itemId: string,
+	stow: ItemStow | undefined | ((saved: ItemStow | undefined) => ItemStow),
+	images: Map<Sha256, Img>,
+	label: Message,
+	drawnFrom?: string
+) {
+	const request = openRequest;
+	await flushSave();
+	await withItemStep(projectId, itemId, label, async (beforeWrite) => {
+		const { rec } = await loadProject(projectId);
+		const item = rec.manifest.items.find((entry) => entry.id === itemId);
+		if (!item)
+			throw new LocalizedError(
+				'This item or move no longer exists.',
+				'fixFrames.errors.targetGone'
+			);
+		// Only the held art it was drawn from must be as read; a rename, an exportId or a stowed look edit meanwhile is kept
+		// (a function merges the look with the saved one, read here).
+		if (drawnFrom !== undefined && stowArtVersion(rec.manifest, item) !== drawnFrom)
+			throw new LocalizedError(
+				'This item changed while its stowed look was drawing.',
+				'itemPane.stow.errors.artChanged',
+				{ name: item.name }
+			);
+		const version = (m: Manifest, entry: Item | undefined) =>
+			stableStringify([stowArtVersion(m, entry), entry?.stow]);
+		const read = version(rec.manifest, item);
+		const look = typeof stow === 'function' ? stow(item.stow) : stow;
+		const next: Item = { ...item };
+		if (look) next.stow = look;
+		else delete next.stow;
+		const blobs = await pngBlobs(images);
+		await beforeWrite({ before: rec, after: withItem(rec, next) }, blobs);
+		await saveItem(
+			projectId,
+			next,
+			images,
+			[],
+			(current) => {
+				if (
+					version(
+						current.manifest,
+						current.manifest.items.find((entry) => entry.id === itemId)
+					) !== read
+				)
+					throw new LocalizedError(
+						'This item changed while saving. Try again.',
+						'itemPane.stow.errors.saveChanged'
+					);
+			},
+			undefined,
+			blobs
+		);
+	});
 	await refreshSaved(projectId, request);
 }
 
@@ -3291,9 +4262,15 @@ export function openFrames(itemId = '', anim = '', back?: 'item' | 'clip') {
 		anim || (m.rig.animations.some((a) => a.id === ui.anim) ? ui.anim : m.rig.animations[0].id);
 	ui.sheet = 'frames';
 }
-export function framesBlocked(): LocalizedError | '' {
-	if (!doc.id.startsWith('rig-')) return '';
-	return characterEditBlocked('fix frames of', doc.id);
+export function pausePreview() {
+	const playing = ui.playing;
+	ui.playing = false;
+	return () => (ui.playing = playing);
+}
+
+export function framesBlocked(projectId = doc.id): LocalizedError | '' {
+	if (!projectId.startsWith('rig-')) return '';
+	return characterEditBlocked('fix frames of', projectId);
 }
 export async function prepareFrames(
 	projectId: string,
@@ -3334,15 +4311,24 @@ async function withItemStep<T>(
 }
 /** Save a reviewed import as one history step, which the notice's Undo also reverses. `name` is how the sheet calls the
  *  target. */
-export async function replaceFrames(prepared: PreparedFrames, name: string) {
+export async function replaceFrames(
+	prepared: PreparedFrames,
+	name: string,
+	onCommitted?: () => void
+) {
 	const request = openRequest,
 		{ projectId, plan } = prepared;
-	const { step } = await withItemStep(
-		projectId,
-		plan.itemId,
-		message('fixFrames.title'),
-		async (beforeWrite) => (await framesModule()).saveFrames(prepared, beforeWrite)
+	assertSetupIdle(projectId);
+	const blocked = characterEditBlocked('fix frames of', projectId);
+	if (blocked) throw blocked;
+	const { step } = await duringCharacterEdit(() =>
+		withItemStep(projectId, plan.itemId, message('fixFrames.title'), async (beforeWrite) => {
+			const frames = await framesModule();
+			assertSetupIdle(projectId);
+			return frames.saveFrames(prepared, beforeWrite);
+		})
 	);
+	onCommitted?.();
 	await refreshSaved(projectId, request);
 	if (step)
 		toast(message('fixFrames.replaced', { count: plan.changed.length, name }), {
@@ -3352,9 +4338,111 @@ export async function replaceFrames(prepared: PreparedFrames, name: string) {
 			actionLabel: message('fixFrames.undo')
 		});
 }
+const standingSaveHeld = () =>
+	new LocalizedError(
+		'Wait for the current generation work to finish before fixing frames.',
+		'state.finishBeforeFixFrames'
+	);
+
+/** Workspace copies allow body-frame editing without a PixelLab key. */
+export const bodyEditorEnabled = () => workspaceCopy && !app.key;
+
+export const bodyFittingReviewEnabled = () => !workspaceCopy || bodyEditorEnabled();
+
+function assertBodyEditorAccess(enabled = bodyEditorEnabled) {
+	if (!enabled())
+		throw new LocalizedError(
+			'Could not save these frames. Nothing was changed. Try again.',
+			'fixFrames.errors.saveFailed'
+		);
+}
+
+function assertBodyEditorTarget(projectId: string, request: number, enabled = bodyEditorEnabled) {
+	if (doc.id !== projectId || request !== openRequest)
+		throw new LocalizedError('This item or move no longer exists.', 'fixFrames.errors.targetGone');
+	assertBodyEditorAccess(enabled);
+	const blocked = framesBlocked();
+	if (blocked) throw blocked;
+	assertSetupIdle(projectId);
+}
+
+async function recordBodyEditorStep(
+	projectId: string,
+	{ before, after, blobs }: BodySaveChange,
+	label: Message,
+	notice: Message,
+	enabled = bodyEditorEnabled
+) {
+	const step = await prepareArtworkStep(
+		{ projectId, label, before, after, action: 'calibrate' },
+		blobs
+	);
+	const apply = step?.edit;
+	if (step && apply)
+		step.edit = (redo) => {
+			assertBodyEditorAccess(enabled);
+			return apply(redo);
+		};
+	recordArtworkStep(projectId, step);
+	if (step)
+		toast(notice, {
+			tone: 'success',
+			duration: 10000,
+			action: () => undoStep(projectId, step),
+			actionLabel: message('fixFrames.undo')
+		});
+}
+
+export async function finishUnifiedFrameSave(
+	projectId: string,
+	{ before, after, blobs }: BodySaveChange
+) {
+	const request = openRequest;
+	const step = await prepareArtworkStep(
+		{ projectId, label: message('history.frameEdit'), before, after, action: 'calibrate' },
+		blobs
+	);
+	recordArtworkStep(projectId, step);
+	await refreshSaved(projectId, request);
+}
+
+export async function saveEditorFittingReview(
+	baseline: StoredProject,
+	images: Project['images'],
+	receipt: ExactFittingReceipt
+) {
+	const { id: projectId } = baseline;
+	const request = openRequest;
+	const changed = () =>
+		new LocalizedError(
+			'This fitting changed. Open the review again.',
+			'imageEditor.fitting.changed'
+		);
+	await flushSave();
+	assertBodyEditorTarget(projectId, request, bodyFittingReviewEnabled);
+	const { prepareBodyFittingReviewSave } =
+		await import('../lib/frames/body-fitting-review-save.ts');
+	const prepared = await prepareBodyFittingReviewSave(baseline, images, receipt);
+	if (prepared.status !== 'ready') throw changed();
+	assertBodyEditorTarget(projectId, request, bodyFittingReviewEnabled);
+	const result = await prepared.publish();
+	if (result.status === 'active-work') throw standingSaveHeld();
+	if (result.status !== 'applied' && result.status !== 'already-applied') throw changed();
+	if (result.status === 'applied')
+		await recordBodyEditorStep(
+			projectId,
+			result.change,
+			message('imageEditor.fitting.review'),
+			message('imageEditor.fitting.saved'),
+			bodyFittingReviewEnabled
+		);
+	await refreshSaved(projectId, request);
+}
+
 /** Put a State saved before States were matched to the body's colors onto those colors: free and local, one history step
- *  that the notice's Undo (or Restore originals in Fix frames) reverses. `name` is how the Studio shows the State. */
-export async function matchStateColors(anim: string, name: string) {
+ *  that the notice's Undo (or Restore originals in Fix frames) reverses. `name` is how the Studio shows the State. Returns
+ *  whether it changed the State; `rethrow` throws a failure instead of showing it, for a caller that reports it. */
+export async function matchStateColors(anim: string, name: string, { rethrow = false } = {}) {
 	const projectId = doc.id,
 		request = openRequest;
 	try {
@@ -3362,7 +4450,7 @@ export async function matchStateColors(anim: string, name: string) {
 		const prepared = await (await framesModule()).prepareStateColorMatch(projectId, anim);
 		if (!prepared) {
 			toast(message('stateColors.alreadyMatched', { name }));
-			return;
+			return false;
 		}
 		const { step } = await withItemStep(
 			projectId,
@@ -3378,33 +4466,42 @@ export async function matchStateColors(anim: string, name: string) {
 				action: () => undoStep(projectId, step),
 				actionLabel: message('fixFrames.undo')
 			});
+		return true;
 	} catch (error) {
+		if (rethrow) throw error;
 		console.error('match state colors', error);
 		toast(errorTranslation(error) ?? message('fixFrames.errors.saveFailed'), {
 			tone: 'danger',
 			error
 		});
+		return false;
 	}
 }
-/** Restore every edited frame of an item, as one history step. */
-export async function restoreFrames(projectId: string, itemId: string) {
+/** Restore every edited frame of an item, as one history step. Returns how many frames it restored; `rethrow` throws a
+ *  failure instead of showing it, for a caller that reports it. */
+export async function restoreFrames(projectId: string, itemId: string, { rethrow = false } = {}) {
 	const request = openRequest;
 	try {
 		await flushSave();
-		const { result: count, step } = await withItemStep(
-			projectId,
-			itemId,
-			message('history.restoreOriginals'),
-			async (beforeWrite) => (await framesModule()).restoreFrames(projectId, itemId, beforeWrite)
+		assertSetupIdle(projectId);
+		const blocked = characterEditBlocked('fix frames of', projectId);
+		if (blocked) throw blocked;
+		const { result: count, step } = await duringCharacterEdit(() =>
+			withItemStep(projectId, itemId, message('history.restoreOriginals'), async (beforeWrite) =>
+				(await framesModule()).restoreFrames(projectId, itemId, beforeWrite)
+			)
 		);
 		await refreshSaved(projectId, request);
 		if (step) toast(message('fixFrames.restored', { count }), { tone: 'success' });
+		return count;
 	} catch (error) {
+		if (rethrow) throw error;
 		console.error('fix frames', error);
 		toast(errorTranslation(error) ?? message('fixFrames.errors.saveFailed'), {
 			tone: 'danger',
 			error
 		});
+		return 0;
 	}
 }
 
@@ -3413,30 +4510,29 @@ async function trashStoredItem(
 	projectId: string,
 	itemId: string,
 	name: string,
-	beforeToast?: () => void
+	beforeToast?: () => void,
+	expectedSlot?: string
 ) {
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
+	const shifted = expectedSlot ? historyChanged() : undefined;
 	try {
-		kept = await deleteItem<RecentlyDeleted>(
-			projectId,
-			itemId,
-			(rec) => {
-				if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
-				// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
-				if (!rec.manifest.items.some((item) => item.id === itemId)) return undefined;
-				const entry = deletedEntry({
-					kind: 'items',
-					record: rec,
-					name,
-					context: rec.manifest.name,
-					scope: { itemIds: [itemId] }
-				});
-				return { key: entry.id, entry, prune };
-			},
-			prune
-		);
+		kept = await deleteItem<RecentlyDeleted>(projectId, itemId, (rec) => {
+			if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
+			// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
+			const live = rec.manifest.items.find((item) => item.id === itemId);
+			if (shifted && live?.slot !== expectedSlot) throw shifted;
+			if (!live) return undefined;
+			const entry = deletedEntry({
+				kind: 'items',
+				record: rec,
+				name,
+				context: rec.manifest.name,
+				scope: { itemIds: [itemId] }
+			});
+			return { key: entry.id, entry };
+		});
 	} catch (error) {
+		if (shifted && error === shifted) return undefined;
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
 	}
@@ -3452,16 +4548,23 @@ async function trashStoredItem(
 		});
 	return kept;
 }
-export async function removeItem(itemId: string) {
+export async function removeItem(itemId: string, expectedSlot?: string) {
 	const it = itemById(itemId);
 	if (!it || isDemo()) return;
 	const projectId = doc.id,
 		request = openRequest;
 	await flushSave();
 	// The deleted item cannot be inspected any more: close its pane first, so the notice that offers Undo is on screen.
-	const kept = await trashStoredItem(projectId, itemId, it.name, () => {
-		if (ui.sheet === 'item' && ui.selected === itemId) ui.sheet = null;
-	});
+	const kept = await trashStoredItem(
+		projectId,
+		itemId,
+		it.name,
+		() => {
+			if (ui.sheet === 'item' && ui.selected === itemId) ui.sheet = null;
+		},
+		expectedSlot
+	);
+	if (expectedSlot && !kept) return;
 	if (doc.id === projectId && request === openRequest) {
 		// Quietly: the delete stays undoable, and only the slot it held is cleared from the live outfit.
 		await openProject(projectId, { quiet: true });
@@ -3473,7 +4576,182 @@ export async function removeItem(itemId: string) {
 	}
 }
 
+export async function trashWardrobeSelection(
+	ids: readonly string[],
+	looks: ReadonlyMap<string, string[]>,
+	checkWrite?: db.CharacterRemovalGuard
+) {
+	const projectId = doc.id;
+	const request = openRequest;
+	const m = store.project?.manifest;
+	const initialDress = (record: StoredProject) => {
+		const preset = record.manifest.presets[0];
+		return { current: { items: { ...preset?.items }, variants: { ...preset?.variants } } };
+	};
+	const changed = () =>
+		new LocalizedError('The selection changed. Review it and try again.', 'bulkEdit.changed');
+	const items = ids.map((id) => itemById(id));
+	if (
+		(!ids.length && !looks.size) ||
+		isDemo() ||
+		!m ||
+		(!checkWrite && items.some((item) => !item || outfitOnlyItem(item)))
+	)
+		throw changed();
+	const startingEdits = edits;
+	await flushSave();
+	if (savedEdits < startingEdits)
+		throw new LocalizedError(
+			'Your latest changes could not be saved. Resolve the storage error, then try again.',
+			'history.saveFailed'
+		);
+	const stillCurrent = () => doc.id === projectId && request === openRequest;
+	if (!stillCurrent()) throw changed();
+	const shop = looks.size ? await import('./itemVariations.svelte.ts') : undefined;
+	const prepared = new Map(
+		await Promise.all(
+			[...looks].map(
+				async ([batch, ids]) => [batch, await shop!.prepareTrashItemVariations(batch, ids)] as const
+			)
+		)
+	);
+	if (!stillCurrent()) throw changed();
+	const count = ids.length + [...looks.values()].reduce((sum, group) => sum + group.length, 0);
+	let entry: RecentlyDeleted | undefined;
+	try {
+		entry = await deleteItems<RecentlyDeleted>(
+			projectId,
+			ids,
+			(rec, related) => {
+				const moves = related<QueuedMove & { queued?: QueuedMove[] }>(MOVE_KEY);
+				if (
+					!stillCurrent() ||
+					characterItemJobs(projectId, queue.snapshot().jobs).some(({ item }) =>
+						ids.includes(item)
+					) ||
+					[moves, ...(moves?.queued ?? [])].some(
+						(move) =>
+							move?.projectId === projectId && move.spec?.items?.some((id) => ids.includes(id))
+					)
+				)
+					throw changed();
+				if (!rec.dress?.current) rec.dress = initialDress(rec);
+				for (const group of prepared.values()) group.remove(rec);
+			},
+			(rec) => {
+				if (ids.some((id) => rec.appearanceEdits?.[id])) throw appearanceReviewHold();
+				if (
+					ids.some(
+						(id) =>
+							pendingMoves(projectId, id).length ||
+							!rec.manifest.items.some((item) => item.id === id && !outfitOnlyItem(item))
+					)
+				)
+					throw changed();
+				const entry = deletedEntry({
+					kind: 'items',
+					record: rec.dress?.current ? rec : { ...rec, dress: initialDress(rec) },
+					name:
+						count === 1
+							? (rec.manifest.items.find((item) => item.id === ids[0])?.name ??
+								[...prepared.values()][0].name)
+							: displayMessage(message('bulkEdit.itemCount', { count, n: formatNumber(count) })),
+					context: rec.manifest.name,
+					scope: {
+						itemIds: [...ids],
+						...(prepared.size
+							? {
+									shopLooks: Object.fromEntries(
+										[...prepared].map(([batch, group]) => [batch, group.looks])
+									)
+								}
+							: {})
+					}
+				});
+				return { key: entry.id, entry };
+			},
+			[MOVE_KEY],
+			checkWrite
+		);
+	} catch (error) {
+		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
+		throw error;
+	}
+	if (entry && viewing(projectId)) {
+		if (ids.length) await openProject(projectId, { quiet: true });
+		const current = store.exportRecord as DressedRecord | undefined;
+		// The transaction already stored this outfit. A second save could overwrite a newer outfit in another tab.
+		if (viewing(projectId) && current?.id === projectId) {
+			for (const [slot, worn] of Object.entries(doc.items))
+				if (worn && ids.includes(worn) && !itemById(worn))
+					doc.items[slot] = current.dress?.current?.items[slot] ?? null;
+			pushRecovery(message('history.deleteItem', { name: entry.name }), entry.id);
+		}
+	}
+	await shop?.refreshShopAfterTrash(projectId);
+	await refreshRecentlyDeleted();
+	if (ids.length) notifyLibraryChanged(projectId);
+	if (entry) {
+		const id = entry.id;
+		toast(message('state.removedName', { name: entry.name }), {
+			duration: 10000,
+			actionLabel: message('common.undo'),
+			action: () => void restoreDeleted(id)
+		});
+	}
+	return entry;
+}
+
 let relocating = $state(false);
+
+type RelocatedSelections = {
+	before: Preset['items'];
+	after: Preset['items'];
+};
+
+function relocationChanges(before: Preset['items'], after: Preset['items']) {
+	const slots = Object.keys({ ...before, ...after }).filter((slot) => before[slot] !== after[slot]);
+	const pick = (items: Preset['items']) =>
+		Object.fromEntries(
+			slots.filter((slot) => Object.hasOwn(items, slot)).map((slot) => [slot, items[slot]])
+		);
+	return { before: pick(before), after: pick(after) };
+}
+
+function applyRelocatedSelections(
+	items: Preset['items'],
+	change: RelocatedSelections,
+	redo: boolean,
+	manifest?: Manifest
+) {
+	const [from, to] = redo ? [change.before, change.after] : [change.after, change.before];
+	const slots = Object.keys({ ...from, ...to });
+	if (slots.some((slot) => (items[slot] ?? null) !== (from[slot] ?? null))) {
+		if (manifest) throw historyChanged();
+		return false;
+	}
+	if (
+		manifest &&
+		Object.entries(to).some(
+			([slot, id]) => id && !manifest.items.some((item) => item.id === id && item.slot === slot)
+		)
+	)
+		throw historyChanged();
+	for (const slot of slots) {
+		if (Object.hasOwn(to, slot)) items[slot] = to[slot];
+		else delete items[slot];
+	}
+	return true;
+}
+
+type RelocationSettings = Pick<Item, 'hides' | 'untucks' | 'twoHandedOutsideSlot'>;
+type RelocationHistory = {
+	redo: boolean;
+	current: RelocatedSelections;
+	presets: Map<string, RelocatedSelections>;
+	before: RelocationSettings;
+	after: RelocationSettings;
+};
 
 export function itemSlotTargets(manifest: Manifest, item: Item) {
 	if (isDemo() || relocating || !canRelocateItem(manifest, item)) return [];
@@ -3483,18 +4761,26 @@ export function itemSlotTargets(manifest: Manifest, item: Item) {
 	});
 }
 
-/** Move a saved item to another category, as one history step unless Undo or Redo is the one moving it back
- *  (`history: false`): then every refusal throws why instead of returning false, for the step to report it. */
+/** Move saved equipment and its selections atomically. A history replay throws refusals for Undo/Redo to report. */
 export async function moveItemToSlot(
 	itemId: string,
 	targetId: string,
-	{ showDestination = false, history = true } = {}
+	{
+		showDestination = false,
+		replay,
+		rethrow = false
+	}: {
+		showDestination?: boolean;
+		replay?: RelocationHistory;
+		/** Throw a refusal or failure instead of showing it, for a caller that reports it (AI apps). */
+		rethrow?: boolean;
+	} = {}
 ): Promise<boolean> {
 	const item = itemById(itemId),
 		projectId = doc.id,
 		request = openRequest;
 	const refuse = (why: () => LocalizedError) => {
-		if (history) return false;
+		if (!replay && !rethrow) return false;
 		throw why();
 	};
 	if (!item || isDemo()) return refuse(historyChanged);
@@ -3528,6 +4814,9 @@ export async function moveItemToSlot(
 						'history.saveFailed'
 					)
 			);
+		const localSlots = structuredClone(store.project!.manifest.slots);
+		const localPresets = structuredClone(store.project!.manifest.presets);
+		let move!: Omit<RelocationHistory, 'redo'>;
 		const record = await db.update<DressedRecord>(
 			'projects',
 			projectId,
@@ -3558,6 +4847,7 @@ export async function moveItemToSlot(
 					target = manifest && slotDef(manifest, targetId),
 					current =
 						rec?.dress?.current ?? (manifest?.presets[0] && structuredClone(manifest.presets[0]));
+				if (rec?.appearanceEdits?.[itemId]) throw appearanceReviewHold();
 				// Being made or waiting for review is temporary: the move (or its Undo) can run once the item is saved.
 				if (live && (live.status !== 'accepted' || live.pending?.length))
 					throw new LocalizedError(
@@ -3570,17 +4860,60 @@ export async function moveItemToSlot(
 					!live ||
 					live.slot !== item.slot ||
 					!target ||
-					!relocateItem(manifest, live, target)
+					!canRelocateItem(manifest, live, target)
 				)
 					throw new LocalizedError(
 						'The item or slot changed. Try again.',
 						'wardrobe.itemMoveChanged'
 					);
-				if (
-					current &&
-					relocateWornItem(current.items, itemId, item.slot, targetId, { replace: true })
-				)
-					rec.dress = { current: { items: current.items, variants: current.variants } };
+				const settings = ({ hides, untucks, twoHandedOutsideSlot }: Item): RelocationSettings => ({
+					hides,
+					untucks,
+					twoHandedOutsideSlot
+				});
+				const before = settings(live);
+				const presets = new Map(manifest.presets.map((outfit) => [outfit.id, { ...outfit.items }]));
+				const moved = relocateItem(manifest, live, target)!;
+				if (replay) {
+					const [from, to] = replay.redo
+						? [replay.before, replay.after]
+						: [replay.after, replay.before];
+					if (stableStringify(before) !== stableStringify(from)) throw historyChanged();
+					Object.assign(moved, to);
+				}
+				for (const outfit of manifest.presets) {
+					const change = replay?.presets.get(outfit.id);
+					if (change) {
+						outfit.items = { ...presets.get(outfit.id)! };
+						applyRelocatedSelections(outfit.items, change, replay!.redo, manifest);
+					} else if (outfit.items[targetId] === itemId) {
+						outfit.items = settleHands(manifest, outfit.items, targetId).items;
+					}
+				}
+				const currentBefore = { ...current?.items };
+				if (current) {
+					let changed = false;
+					if (replay)
+						applyRelocatedSelections(current.items, replay.current, replay.redo, manifest);
+					if (relocateWornItem(current.items, itemId, item.slot, targetId, { replace: true })) {
+						current.items = settleHands(manifest, current.items, targetId).items;
+						changed = true;
+					}
+					if (changed || replay) rec.dress = { current };
+				}
+				move = {
+					before,
+					after: settings(moved),
+					current: relocationChanges(currentBefore, current?.items ?? {}),
+					presets: new Map(
+						manifest.presets.flatMap((outfit) => {
+							const change = relocationChanges(presets.get(outfit.id)!, outfit.items);
+							return Object.keys({ ...change.before, ...change.after }).length
+								? [[outfit.id, change]]
+								: [];
+						})
+					)
+				};
 				rec.savedAt = new Date().toISOString();
 				return rec;
 			},
@@ -3588,44 +4921,71 @@ export async function moveItemToSlot(
 		);
 		if (doc.id === projectId && openRequest === request && store.project) {
 			const manifest = store.project.manifest,
-				moved = record.manifest.items.find((entry) => entry.id === itemId)!,
-				target = record.manifest.slots.find((slot) => slot.id === targetId)!;
+				moved = record.manifest.items.find((entry) => entry.id === itemId)!;
 			manifest.items = manifest.items.map((entry) => (entry.id === itemId ? moved : entry));
-			if (!manifest.slots.some((slot) => slot.id === targetId))
-				insertSlotInLadder(manifest.slots, target, record.manifest.slots);
+			manifest.slots = mergeSlotEdits(
+				localSlots,
+				manifest.slots,
+				record.manifest.slots,
+				busySlots(manifest)
+			);
+			manifest.presets = mergePresetEdits(localPresets, manifest.presets, record.manifest.presets);
 			for (const outfit of manifest.presets)
 				relocateWornItem(outfit.items, itemId, item.slot, targetId);
-			if (relocateWornItem(doc.items, itemId, item.slot, targetId, { replace: true }))
-				delete doc.drafts[targetId];
-			for (const step of [...doc.undo, ...doc.redo]) {
-				// A delete step holds a recovery entry, not a dress snapshot: relocating an item cannot touch it.
-				if (!step.snap) continue;
-				const dress = JSON.parse(step.snap) as DressState;
-				for (const outfit of [...dress.presets, ...(dress.current ? [dress.current] : [])])
-					relocateWornItem(outfit.items, itemId, item.slot, targetId);
-				step.snap = JSON.stringify(dress);
+			const before = { ...doc.items };
+			if (
+				!applyRelocatedSelections(doc.items, move.current, true) &&
+				relocateWornItem(doc.items, itemId, item.slot, targetId, { replace: true })
+			)
+				doc.items = settleHands(manifest, doc.items, targetId).items;
+			for (const slot of Object.keys({ ...before, ...doc.items })) {
+				if ((before[slot] ?? null) === (doc.items[slot] ?? null)) continue;
+				delete doc.drafts[slot];
+				discardSharedPreview(slot);
 			}
+			dressBase = {
+				id: projectId,
+				slots: structuredClone(record.manifest.slots),
+				presets: structuredClone(record.manifest.presets),
+				rules: structuredClone(itemRules(record.manifest.items)),
+				materials: structuredClone(record.manifest.materials),
+				current: structuredClone(
+					record.dress?.current ?? record.manifest.presets[0] ?? { items: {}, variants: {} }
+				)
+			};
 			store.exportRecord = record;
 			if (showDestination) ui.group = targetId;
 			bump();
 			if (edits !== startingEdits) save();
+			void refreshShared();
 			// Moving it back runs the same checks, so a busy or changed category refuses the step and says why.
-			if (history)
+			if (!replay)
 				pushStep(projectId, {
 					label: message('history.moveItem', { name: item.name }),
-					edit: (redo) => moveItemToSlot(itemId, redo ? targetId : item.slot, { history: false })
+					edit: (redo) =>
+						moveItemToSlot(itemId, redo ? targetId : item.slot, { replay: { ...move, redo } })
 				});
 		}
-		toast(
+		notifyLibraryChanged(projectId);
+		const displaced = new Set(Object.values(move.current.before));
+		for (const id of Object.values(move.current.after)) displaced.delete(id);
+		displaced.delete(itemId);
+		const names = record.manifest.items
+			.filter(({ id }) => displaced.has(id))
+			.map(({ name }) => name);
+		const notices: Message[] = [
 			message('wardrobe.itemMoved', {
 				name: item.name,
 				label: slotLabelMessage(record.manifest, targetId)
 			})
-		);
+		];
+		if (names.length)
+			notices.push(message('wardrobe.moveItemTookOff', { names: names.join(', ') }));
+		toast(notices.length === 1 ? notices[0] : notices);
 		return true;
 	});
 	const handled = work.catch((error: unknown) => {
-		if (!history) throw error;
+		if (replay || rethrow) throw error;
 		const reason = errorMessage(error);
 		if (typeof reason !== 'string' && reason.key === 'wardrobe.itemMoveBusy')
 			toast(reason, {
@@ -3760,25 +5120,101 @@ function refreshSharedSoon() {
 	clearTimeout(sharedSoon);
 	sharedSoon = setTimeout(() => void refreshShared(), 1500);
 }
-/** Free: wear a copy when the bodies match, a re-fitted copy of a held item to check, or else a copy as drawn for the other
- *  body. An item to make new (or one that turns out not to fit after all) is selected instead, so the wardrobe offers to make
- *  it for this character; so is any item on the demo, which offers to copy itself first. The tile stays busy until the list
- *  no longer offers what was added. */
-export async function addShared(entry: SharedItem) {
+export async function addShared(entry: SharedItem, assertPreview?: () => void) {
+	assertPreview?.();
 	if (shared.adding) return;
-	const key = sharedKey(entry);
-	if (entry.fit === 'remake') {
-		ui.selected = key;
-		return;
-	}
 	if (isDemo()) return copyDemoAndAdd(entry);
+	const id = doc.id,
+		slot = entry.item.slot,
+		key = sharedKey(entry);
+	let preview = sharedPreviews.slots[slot];
+	if (!preview || sharedKey(preview.entry) !== key) {
+		await previewShared(entry);
+		preview = sharedPreviews.slots[slot];
+	}
+	if (shared.adding || !preview || sharedKey(preview.entry) !== key || !viewing(id)) return;
+	const request = openRequest;
+	const selected = preview;
 	shared.adding = key;
 	try {
-		await addEntry(entry);
+		const blobs = await sharedCopyBlobs([preview.copy]);
+		await prepareWorkspaceExport();
+		if (request !== openRequest || !viewing(id)) return;
+		const { copy } = preview;
+		let item = copy.item;
+		await db.updateCharacter<StoredProject>(id, blobs, (record) => {
+			assertPreview?.();
+			if (!record) throw new Error('This character was removed.');
+			const existing = record.manifest.items.find(
+				(it) =>
+					!outfitOnlyItem(it) &&
+					it.status === 'accepted' &&
+					it.copiedFrom?.id === copy.item.copiedFrom?.id &&
+					itemKey(it, id) === itemKey(copy.item, id)
+			);
+			item = existing ?? installSharedSnapshot(record.manifest, copy);
+			record.savedAt = new Date().toISOString();
+			return record;
+		});
+		notifyLibraryChanged(id);
+		if (assertPreview && (request !== openRequest || !viewing(id))) return item;
+		if (request !== openRequest || !viewing(id)) return;
+		const stillWorn = sharedPreviews.slots[slot] === selected;
+		if (stillWorn) discardSharedPreview(slot);
+		const sequence = previewSequence;
+		const savedWear = doc.items[slot];
+		await openProject(id, { quiet: true });
+		if (viewing(id) && stillWorn && previewSequence === sequence && doc.items[slot] === savedWear)
+			announceSharedKeep(entry, item);
+		void refreshShared();
+		if (assertPreview || viewing(id)) return item;
+	} catch (error) {
+		if (assertPreview) throw error;
+		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
+			error,
+			tone: 'danger'
+		});
 	} finally {
 		shared.adding = '';
 	}
 }
+
+function announceSharedKeep(entry: SharedItem, item: Item, openedDemoCopy = false) {
+	const projectId = doc.id;
+	const note = doc.id === projectId ? wear(item.id, true) : undefined,
+		shown = doc.id === projectId ? revealSlot(item.slot) : undefined;
+	const sourceFrame = entry.source.rig.cell;
+	const targetFrame = store.project?.manifest.rig.cell;
+	const status = message(
+		item.unfitted
+			? sourceFrame.w === targetFrame?.w && sourceFrame.h === targetFrame.h
+				? 'state.wearingUnfitted'
+				: 'state.wearingUnfittedAtSize'
+			: item.refit
+				? 'state.fittedItem'
+				: 'state.copiedSharedItem',
+		{ name: item.name, sourceName: entry.sourceName, size: pixelSize(sourceFrame) }
+	);
+	const notices = openedDemoCopy ? [message('state.openedDemoCopy'), status] : [status];
+	// A stowed look stays with the body it was drawn on (copies drop it).
+	if (entry.item.stow) notices.push(message('state.copyNoStowedLook'));
+	if (doc.id === projectId && store.project) {
+		const manifest = store.project.manifest;
+		const gaps = missingMoves(manifest, item);
+		if (gaps.length) {
+			const ids = manifest.rig.animations;
+			notices.push(
+				gaps.length === 1
+					? message('state.copyMissingOneMove', { move: displayMove(gaps[0], ids) })
+					: message('state.copyMissingFrames', { moves: gaps.map((id) => displayMove(id, ids)) })
+			);
+		}
+	}
+	if (note) notices.push(note);
+	if (shown) notices.push(shown);
+	toast(notices, item.unfitted ? { tone: 'warning' } : undefined);
+}
+
 /** addShared's work, run while the caller holds `shared.adding`. `lead` opens its toast (what happened first). */
 async function addEntry(entry: SharedItem, openedDemoCopy = false) {
 	const key = sharedKey(entry),
@@ -3809,36 +5245,7 @@ async function addEntry(entry: SharedItem, openedDemoCopy = false) {
 			return;
 		}
 		await openProject(projectId, { quiet: true });
-		const note = doc.id === projectId ? wear(item.id, true) : undefined,
-			shown = doc.id === projectId ? revealSlot(item.slot) : undefined;
-		const sourceFrame = entry.source.rig.cell;
-		const targetFrame = store.project?.manifest.rig.cell;
-		const status = message(
-			item.unfitted
-				? sourceFrame.w === targetFrame?.w && sourceFrame.h === targetFrame.h
-					? 'state.wearingUnfitted'
-					: 'state.wearingUnfittedAtSize'
-				: item.refit
-					? 'state.fittedItem'
-					: 'state.copiedSharedItem',
-			{ name: item.name, sourceName: entry.sourceName, size: pixelSize(sourceFrame) }
-		);
-		const notices = openedDemoCopy ? [message('state.openedDemoCopy'), status] : [status];
-		if (doc.id === projectId && store.project) {
-			const manifest = store.project.manifest;
-			const gaps = missingMoves(manifest, item);
-			if (gaps.length) {
-				const ids = manifest.rig.animations;
-				notices.push(
-					gaps.length === 1
-						? message('state.copyMissingOneMove', { move: displayMove(gaps[0], ids) })
-						: message('state.copyMissingFrames', { moves: gaps.map((id) => displayMove(id, ids)) })
-				);
-			}
-		}
-		if (note) notices.push(note);
-		if (shown) notices.push(shown);
-		toast(notices, item.unfitted ? { tone: 'warning' } : undefined);
+		if (viewing(projectId)) announceSharedKeep(entry, item, openedDemoCopy);
 		await refreshShared();
 	} catch (e) {
 		toast(
@@ -3907,14 +5314,16 @@ export async function importItems(
 /** Where an import starts: the New item, New move or New State sheet opens on its Import page, reading a dropped ZIP. */
 export type ImportKind = 'items' | 'moves' | 'states';
 let importOpening: { kind: ImportKind; projectId: string; files?: File[] } | undefined;
-export function openImport(kind: ImportKind, files?: File[]) {
+export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.group) {
 	importOpening = { kind, projectId: doc.id, files };
-	if (kind === 'items') openNewItem(ui.group);
+	if (kind === 'items') openNewItem(itemGroup);
 	else if (kind === 'moves') {
 		ui.redrawMove = '';
+		ui.copyMove = '';
 		ui.sheet = 'move';
 	} else {
 		ui.stateCaptureMove = '';
+		ui.stateCaptureCopy = false;
 		ui.sheet = 'stateCapture';
 	}
 }
@@ -3926,10 +5335,11 @@ export function takeImport(kind: ImportKind): { files?: File[] } | undefined {
 	return opening?.kind === kind && opening.projectId === doc.id && !isDemo() ? opening : undefined;
 }
 
-/** Free: an exact copy takes the frames its source item gained since (moves added there), into the same item. */
-export async function copyFromSource(itemId: string) {
+/** Free: an exact copy takes the frames its source item gained since (moves added there), into the same item. Returns how
+ *  many frames it copied. `rethrow` throws a failure instead of showing it, for a caller that reports it (AI apps). */
+export async function copyFromSource(itemId: string, { rethrow = false } = {}) {
 	const it = itemById(itemId);
-	if (isDemo() || !it?.copiedFrom || shared.adding) return;
+	if (isDemo() || !it?.copiedFrom || shared.adding) return 0;
 	const projectId = doc.id,
 		request = openRequest,
 		from = it.copiedFrom.name;
@@ -3937,13 +5347,15 @@ export async function copyFromSource(itemId: string) {
 	try {
 		await flushSave();
 		const n = await copyMoreFrames(projectId, itemId);
-		if (doc.id !== projectId || request !== openRequest) return;
+		if (doc.id !== projectId || request !== openRequest) return n;
 		if (n) {
 			await openProject(projectId, { quiet: true });
 			toast(message('state.copiedMoreFrames', { count: n, name: it.name, from }));
 		} else toast(message('state.fromHasNoMoreFramesOfName', { from, name: it.name }));
 		await refreshShared();
+		return n;
 	} catch (e) {
+		if (rethrow) throw e;
 		toast(
 			message('state.couldNotCopyFramesOfNameReason', {
 				name: it.name,
@@ -3951,35 +5363,44 @@ export async function copyFromSource(itemId: string) {
 			}),
 			{ tone: 'danger' }
 		);
+		return 0;
 	} finally {
 		shared.adding = '';
 	}
 }
 
-/** Free: an item takes the standing frames it lacks from its own saved designs. Nothing is generated. */
-export async function restoreFromDesign(itemId: string) {
+/** Free: an item takes the standing frames it lacks from its own saved designs. Nothing is generated. Returns the restored
+ *  views ("move/direction"). `rethrow` throws a failure instead of showing it, for a caller that reports it (AI apps). */
+export async function restoreFromDesign(itemId: string, { rethrow = false } = {}) {
 	const it = itemById(itemId);
-	if (isDemo() || !it || shared.adding) return;
+	if (isDemo() || !it || shared.adding) return [];
 	const projectId = doc.id,
 		request = openRequest;
 	shared.adding = itemId;
 	try {
 		await flushSave();
 		let views: string[] = [],
+			failure: unknown,
 			failed = false;
 		try {
 			views = await (await itemRun()).restoreStandingViews(projectId, itemId);
 		} catch (e) {
 			failed = true;
-			toast(message('state.restoreFailed', { name: it.name, reason: errorMessage(e) }), {
-				error: e,
-				tone: 'danger'
-			});
+			failure = e;
+			if (!rethrow)
+				toast(message('state.restoreFailed', { name: it.name, reason: errorMessage(e) }), {
+					error: e,
+					tone: 'danger'
+				});
 		}
-		if (doc.id !== projectId || request !== openRequest) return;
+		if (doc.id !== projectId || request !== openRequest) {
+			if (failed && rethrow) throw failure;
+			return views;
+		}
 		// After a failure too: one of several standing moves may have been saved before it.
 		if (views.length || failed) await openProject(projectId, { quiet: true });
-		if (doc.id !== projectId) return; // another character was opened meanwhile: nothing here is about it
+		if (failed && rethrow) throw failure;
+		if (doc.id !== projectId) return views; // another character was opened meanwhile: nothing here is about it
 		if (views.length) {
 			// Show what came back: the standing move, facing the first restored view.
 			[ui.anim, ui.dir] = views[0].split('/') as [string, DirectionName];
@@ -4001,11 +5422,14 @@ export async function restoreFromDesign(itemId: string) {
 			);
 		} else if (!failed) toast(message('state.noStandingToRestore', { name: it.name }));
 		await refreshShared();
+		return views;
 	} catch (e) {
+		if (rethrow) throw e;
 		toast(message('state.restoreFinishFailed', { name: it.name, reason: errorMessage(e) }), {
 			error: e,
 			tone: 'danger'
 		});
+		return [];
 	} finally {
 		shared.adding = '';
 	}
@@ -4080,9 +5504,16 @@ export type RenameOf = {
 	itemId?: string;
 	outfitId?: string;
 	moveId?: string;
-	/** The window Rename returns to (Back and after saving): an item's or a character's. */
-	back?: 'item' | 'details' | 'clip';
+	/** The window Rename returns to (Back and after saving): an item's, a character's or Export. */
+	back?: 'item' | 'details' | 'clip' | 'export';
 };
+
+/** Another saved character using this Export ID. That is allowed, as each game takes one, but the two clash in the same
+ *  game. Cloud Sync can bring one in from another device, and Rename and Import allow one. */
+export const characterExportIdHolder = (projectId: string, exportId: string | undefined) =>
+	exportId === undefined
+		? undefined
+		: store.projects.find((entry) => entry.id !== projectId && entry.exportId === exportId);
 
 /** Saved characters only, except outfits: a demo's outfits are part of its saved dress-up state. */
 export function openRename(projectId: string, of: RenameOf = {}) {
@@ -4136,6 +5567,13 @@ async function writeIdentity(
 				'This saved character is no longer available.',
 				'directionsSheet.characterUnavailable'
 			);
+		if (of.itemId) rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
+		else if (!of.moveId)
+			rec.manifest.exportId = savedCharacterExportId(
+				projectId,
+				rec.manifest.name,
+				rec.manifest.exportId
+			);
 		edit(rec.manifest);
 		return rec;
 	});
@@ -4143,6 +5581,7 @@ async function writeIdentity(
 	applySavedIdentity(projectId, of, request, updated.manifest!);
 	identityChannel?.postMessage({ projectId, ...of });
 	await refreshProjects();
+	return updated.manifest!;
 }
 /** Rename a character, item or move, or change its export ID, as one history step. Its Undo and Redo write the saved record
  *  only while it still holds the other side, so a newer rename (here or in another tab) is never overwritten. */
@@ -4150,18 +5589,31 @@ export async function saveIdentity(
 	projectId: string,
 	of: Pick<RenameOf, 'itemId' | 'moveId'>,
 	name: string | undefined,
-	exportId?: string
+	exportId?: string,
+	checkWrite?: () => void
 ) {
 	if (projectId.startsWith('fixture:')) return;
 	const sides: { from?: Identity; to?: Identity } = {};
-	await writeIdentity(projectId, of, (m) => {
+	const manifest = await writeIdentity(projectId, of, (m) => {
+		checkWrite?.();
 		sides.from = identityOf(m, of);
 		if (of.moveId) editMoveIdentity(m, of.moveId, name, exportId);
 		else editIdentity(m, projectId, of.itemId, name, exportId);
 		sides.to = identityOf(m, of);
 	});
 	const { from, to } = sides;
-	if (!from || !to || stableStringify(from) === stableStringify(to)) return;
+	if (!from || !to) return;
+	const clip = of.moveId && manifest.rig.animations.find(({ id }) => id === of.moveId);
+	const result = {
+		name: to.name ?? of.moveId ?? null,
+		exportId: clip
+			? moveExportId(clip, manifest.rig.animations)
+			: of.itemId
+				? (projectItemExportIds(manifest.items, manifest.rig.baseItem).get(of.itemId) ?? null)
+				: savedCharacterExportId(projectId, manifest.name, manifest.exportId),
+		changed: stableStringify(from) !== stableStringify(to)
+	};
+	if (!result.changed) return result;
 	pushStep(projectId, {
 		label: message(
 			of.moveId
@@ -4170,13 +5622,15 @@ export async function saveIdentity(
 					? 'renameSheet.titleRenameItem'
 					: 'renameSheet.titleRenameCharacter'
 		),
-		edit: (redo) =>
-			writeIdentity(projectId, of, (m) => {
+		edit: async (redo) => {
+			await writeIdentity(projectId, of, (m) => {
 				const [expect, target] = redo ? [from, to] : [to, from];
 				if (stableStringify(identityOf(m, of)) !== stableStringify(expect)) throw historyChanged();
 				putIdentity(m, projectId, of, target);
-			})
+			});
+		}
 	});
+	return result;
 }
 
 /** Save the description new moves use, as one history step that writes back only over the text it replaced. */
@@ -4252,8 +5706,8 @@ const STOPPED = GENERATION_STOPPED;
 const SETUP_STOPPED = 'Setup stopped. Review Activity before trying again.';
 const REPAIR_REVIEW_RECOVERY =
 	'The review could not be saved. Use saved frames to recover it without another charge.';
-const halted = (r: { status?: string; requestText?: number }) =>
-	r.status === 'failed' || r.status === 'review' || r.requestText !== REQUEST_TEXT;
+const halted = (r: { status?: string; requestText?: number }, requestText = REQUEST_TEXT) =>
+	r.status === 'failed' || r.status === 'review' || r.requestText !== requestText;
 export interface Gen {
 	draft: Draft;
 	input: NewItemInput;
@@ -4267,11 +5721,55 @@ export interface Gen {
 export const gens = $state<Gen[]>([]);
 const GENS_KEY = 'studio-drafts'; // projects store, no `manifest` -> ignored by project listings
 // A saved draft stays visible until the accepted project is published, but must not resume after a reload.
-const saveGens = () =>
-	db.put('projects', GENS_KEY, {
-		id: GENS_KEY,
-		gens: $state.snapshot(gens).filter((g) => !g.draft.acceptedAt)
-	});
+/** Save the drafts this operation touched. A synced character revival may have restored other drafts meanwhile. */
+function saveGens(
+	ids: readonly string[],
+	fresh?: string,
+	redraw?: { projectId: string; input: NewItemInput }
+) {
+	const changed = new Set(ids);
+	const next = new Map<string, Gen>();
+	for (const g of $state.snapshot(gens)) {
+		const id = g.draft.spec.id;
+		// Retry removing an accepted draft if its earlier ledger write failed.
+		if (g.draft.acceptedAt) changed.add(id);
+		else if (changed.has(id)) next.set(id, g);
+	}
+	return db.update<{ id: string; gens: Gen[] }>(
+		'projects',
+		GENS_KEY,
+		(saved, related) => {
+			if (redraw) assertRedrawSlot(related<StoredProject>(redraw.projectId), redraw.input);
+			const live = new Map((saved?.gens ?? []).map((g) => [g.draft.spec.id, g]));
+			if (fresh && live.has(fresh))
+				throw new LocalizedError(
+					'This character or item changed. Reopen it and try again.',
+					'state.thisCharacterOrItemChangedReopenIt'
+				);
+			for (const id of changed) {
+				const g = next.get(id);
+				if (g) live.set(id, g);
+				else live.delete(id);
+			}
+			return { id: GENS_KEY, gens: [...live.values()] };
+		},
+		redraw ? [redraw.projectId] : []
+	);
+}
+
+function assertRedrawSlot(record: StoredProject | undefined, input: NewItemInput) {
+	if (!input.supersedes) return;
+	if (
+		!record?.manifest.items.some(
+			({ id, slot, status }) =>
+				id === input.supersedes && slot === input.slot && status === 'accepted'
+		)
+	)
+		throw new LocalizedError(
+			'This character or item changed. Reopen it and try again.',
+			'state.thisCharacterOrItemChangedReopenIt'
+		);
+}
 
 // One runner per draft: a second runItem on the same draft (e.g. the Studio remounting and loading the drafts again)
 // re-rolls calls twice and pays twice (seen live). Drafts load once per page.
@@ -4281,17 +5779,26 @@ const saveGens = () =>
 const runningGens = new SvelteSet<string>();
 const generationControllers = new Map<string, AbortController>();
 const generationRuns = new Map<string, Promise<void>>();
+export const paidItemCompletion = (id: string) => generationRuns.get(id);
 const cancellationRequested = new Set<string>();
 let loading: Promise<void> | null = null,
 	gensReady = false,
 	driving = false,
 	takingOver = false,
-	takeOverRunning = false,
 	resumedHere = false,
 	mirrored = '',
 	mirrorAt = 0;
+let takeOverRunning = $state(false);
+let takeOverFailed = $state(false);
+let draftRecoveryFailed = $state(false);
+const deferredPaidFlows = new SvelteSet<'create' | 'move' | 'setup'>();
 let itemStarting = $state(0);
-let studioStartup = $state<'loading' | 'ready' | 'failed'>('loading');
+let studioStartup = $state<'unmounted' | 'loading' | 'ready' | 'failed'>('unmounted');
+export function startupBegan() {
+	studioStartup = 'loading';
+}
+export const paidStudioReady = () =>
+	automationEnabled() && !hmrReloading && !savedWorkLoadBlocker();
 // A failed read rejects: an empty list would let the next save overwrite the stored drafts and cleanUp prune their records.
 const readGens = async () =>
 	uniqueBy(
@@ -4306,6 +5813,36 @@ function setGens(list: Gen[]) {
 	gens.splice(0, gens.length, ...uniq);
 	takeOffGone();
 }
+/** Refresh drafts moved to or from Trash by cloud sync without replacing unrelated in-memory edits. */
+function refreshSyncedDrafts(projectIds: readonly string[]) {
+	if (!gensReady) return;
+	void readGens()
+		.then(async (saved) => {
+			const savedIds = new Set(saved.map((g) => g.draft.spec.id));
+			const candidates = new Set(
+				gens.filter((g) => projectIds.includes(g.draft.rigId) && !savedIds.has(g.draft.spec.id))
+			);
+			const missing = new Set(
+				(
+					await Promise.all(
+						projectIds.map(async (id) =>
+							(await db.get<StoredProject>('projects', id)) ? undefined : id
+						)
+					)
+				).filter(Boolean)
+			);
+			const retained = gens.filter((g) => !candidates.has(g) || !missing.has(g.draft.rigId));
+			const known = new Set(retained.map((g) => g.draft.spec.id));
+			const added = saved.filter(
+				(g) => projectIds.includes(g.draft.rigId) && !known.has(g.draft.spec.id)
+			);
+			if (!added.length && retained.length === gens.length) return;
+			setGens([...retained, ...added]);
+			for (const g of gens)
+				if (g.phase === 'review' && !store.results[g.draft.spec.id]) void readGenReview(g);
+		})
+		.catch((error: unknown) => console.error('cloud sync draft refresh', error));
+}
 /** A worn draft that failed or is gone (saved or discarded in another tab) comes off, so the item under it shows again. */
 function takeOffGone() {
 	for (const [slot, id] of Object.entries(doc.drafts))
@@ -4315,7 +5852,15 @@ function takeOffGone() {
 export function loadGens(): Promise<void> {
 	if (hmrReloading) return Promise.resolve();
 	return (loading ??= (async () => {
-		setGens(await readGens());
+		try {
+			const wasFollower = queue.role === 'follower';
+			const drafts = await readGens();
+			// The previous owner could have written another draft before releasing the queue lock.
+			setGens(wasFollower && queue.role !== 'follower' ? await readGens() : drafts);
+		} catch (error) {
+			draftRecoveryFailed = true;
+			throw error;
+		}
 		gensReady = true;
 		if (queue.role !== 'follower') drive();
 		else {
@@ -4330,7 +5875,7 @@ function drive() {
 	const outdated = gens.filter((g) => g.phase === 'running' && g.requestText !== REQUEST_TEXT);
 	for (const g of outdated) Object.assign(g, { phase: 'failed', status: '', error: STOPPED });
 	takeOffGone();
-	if (outdated.length) void saveGens();
+	if (outdated.length) void saveGens(outdated.map((g) => g.draft.spec.id));
 	for (const g of gens)
 		if (g.phase === 'running') void runGen(g);
 		else if (g.phase === 'review') void readGenReview(g);
@@ -4361,21 +5906,44 @@ export async function mirrorElsewhereMove() {
 		console.error('move mirror', error); // keep the last mirror; a later read tries again
 		return;
 	}
-	if (read === elsewhereRead) elsewhereMove.current = mirroredMove(raw);
+	if (read !== elsewhereRead) return;
+	const before = elsewhereMove.current,
+		next = mirroredMove(raw);
+	elsewhereMove.current = next;
+	// The leading tab saved the move's outcome (a new move, its items, a review or a partial save) to the character. It
+	// announces that too, but a message can be missed and an earlier release did not send one: re-read the character, or
+	// the move vanishes here until it is reopened.
+	if (before?.projectId.startsWith('rig-') && (!next || mirroredRun(next) !== mirroredRun(before)))
+		libraryChangedHere([before.projectId]);
 }
+const mirroredRun = (move: ElsewhereMove) =>
+	`${move.projectId}/${move.spec.id}/${move.spec.activityScope ?? move.spec.seed}`;
 queue.subscribe((s) => {
 	characterJobsPending = !queue.idle();
 	characterJobsInOtherTab = s.role === 'follower';
-	// This tab handed the jobs to another (only ever while idle): mirror its drafts again, and resume again when it leads.
-	if (s.role === 'follower' && driving)
-		driving = takingOver = resumedHere = createResumed = moveResumed = setupResumed = false;
+	queueLedgerRecovering = s.recovering;
+	queueRecoveryFailed = s.recoveryFailed;
+	if (s.recoveryFailed && afterTakeOver) {
+		cancelWaitingForTab();
+		toast(message('state.update.loadFailed'), { tone: 'danger' });
+	}
+	if (s.role === 'follower') {
+		deferredPaidFlows.clear();
+		if (driving)
+			driving = takingOver = resumedHere = createResumed = moveResumed = setupResumed = false;
+		// A keyless owner can hand over existing receipts while an item runner is waiting for them.
+		for (const controller of generationControllers.values()) controller.abort(queueOwnershipYield);
+	}
+	void resumeDeferredPaidFlows();
 	runWaiting();
-	if (!gensReady || driving) return;
+	if (driving) return;
 	if (s.role !== 'follower') {
+		if (!gensReady && (!draftRecoveryFailed || studioStartup !== 'ready')) return;
 		clearElsewhereMove();
 		void takeOver();
 		return;
 	}
+	if (!gensReady) return;
 	if (Date.now() - mirrorAt < 2000) return;
 	mirrorAt = Date.now();
 	void mirrorElsewhereMove();
@@ -4394,24 +5962,74 @@ queue.subscribe((s) => {
 async function takeOver() {
 	if (driving || takingOver) return;
 	takingOver = takeOverRunning = true;
+	takeOverFailed = false;
 	clearElsewhereMove(); // this tab now runs the stored move itself (resumeMove below)
 	try {
-		const list = await readGens();
-		if (driving) return; // startup drove first; its own resumes follow and call startupResumed
-		setGens(list);
-		drive();
+		if (!draftRecoveryFailed) {
+			const list = await readGens().catch((error: unknown) => {
+				draftRecoveryFailed = true;
+				cancelWaitingForTab();
+				toast(message('state.savedItemDraftsCouldNotBeRead', { reason: errorMessage(error) }), {
+					error,
+					tone: 'danger'
+				});
+			});
+			if (driving) return; // startup drove first; its own resumes follow and call startupResumed
+			if (list) {
+				setGens(list);
+				drive();
+			}
+		}
 		await resumeCreate();
 		await resumeMove();
 		await resumeSetup();
 		resumedHere = true;
 	} catch (e) {
-		cancelWaitingForTab(); // never run a click on top of work this tab could not resume
-		toast(message('state.thisTabCouldNotTakeOverThe', { reason: errorMessage(e) }), {
-			error: e,
-			tone: 'danger'
-		});
+		failTakeOver(e);
 	} finally {
 		takeOverRunning = false;
+	}
+	void resumeDeferredPaidFlows();
+	runWaiting();
+}
+
+function failTakeOver(error: unknown) {
+	takeOverFailed = true;
+	cancelWaitingForTab();
+	toast(message('state.thisTabCouldNotTakeOverThe', { reason: errorMessage(error) }), {
+		error,
+		tone: 'danger'
+	});
+}
+
+/** Allow a connected follower to take over before starting a runner whose next paid step needs a key. */
+function deferKeylessFlow(flow: 'create' | 'move' | 'setup'): boolean {
+	if (queue.role !== 'leader' || queue.key) return false;
+	deferredPaidFlows.add(flow);
+	queue.setSavedWorkNeedsKey(true);
+	return true;
+}
+
+async function resumeDeferredPaidFlows() {
+	if (
+		!deferredPaidFlows.size ||
+		!queue.key ||
+		queue.role === 'follower' ||
+		studioStartup !== 'ready' ||
+		takeOverRunning ||
+		takeOverFailed
+	)
+		return;
+	takeOverRunning = true;
+	try {
+		if (deferredPaidFlows.has('create')) await resumeCreate();
+		if (deferredPaidFlows.has('move')) await resumeMove();
+		if (deferredPaidFlows.has('setup')) await resumeSetup();
+	} catch (error) {
+		failTakeOver(error);
+	} finally {
+		takeOverRunning = false;
+		if (!deferredPaidFlows.size) queue.setSavedWorkNeedsKey(false);
 	}
 	runWaiting();
 }
@@ -4419,14 +6037,49 @@ async function takeOver() {
 export function startupResumed() {
 	studioStartup = 'ready';
 	if (queue.role !== 'follower') {
+		if (draftRecoveryFailed) void takeOver();
 		resumedHere = true;
 		announceStoppedWork();
 	}
+	void resumeDeferredPaidFlows();
 	runWaiting();
 }
 /** Stopped item drafts, moves, setups and new characters: each waits for the user and blocks related edits. */
 /** A failed move or item job that holds the queue (it counts as stopped work once). */
 export const stoppedMove = () => !!heldMove() && !!moving.error && !moveRunning;
+const savedPartialMove = (error: unknown) =>
+	error instanceof LocalizedError &&
+	(error.translation.key === 'create.errors.partialPoseSaved' ||
+		error.translation.key === 'create.errors.partialSavedRetry');
+
+export function stoppedMoveDetails(jobs: readonly JobRec[]) {
+	const scope = moving.spec?.activityScope;
+	const recIds = moving.progress?.recIds;
+	const related = jobs.filter(
+		(job) => recIds?.includes(job.id) || (scope && job.activityScope === scope)
+	);
+	const key = moving.error instanceof LocalizedError ? moving.error.translation.key : '';
+	const unknownCharge = related.some(
+		(job) => job.method === 'POST' && (job.costUnknown || job.state === 'lost')
+	);
+	return {
+		partialResultSaved:
+			key === 'create.errors.partialPoseSaved' || key.startsWith('create.errors.partialSaved'),
+		repairReviewPending: !!moving.repairReview,
+		hasPendingJobs: related.some(live) || (scope ? false : null),
+		mayHaveUnknownCharge: unknownCharge || (scope?.startsWith('paid:') ? false : null)
+	};
+}
+
+export const moveInProgress = () => moveRunning || moveReviewPublishing || !!moveDismissal;
+export const moveWorkBlock = () =>
+	stoppedMove()
+		? 'stopped_work'
+		: moveInProgress()
+			? 'busy'
+			: moving.repairReview
+				? 'move_review'
+				: undefined;
 export const stoppedWork = () =>
 	gens.filter((g) => g.phase === 'failed').length +
 	(stoppedMove() ? 1 : 0) +
@@ -4457,10 +6110,15 @@ interface ItemAttemptConsent {
 	projectId: string;
 	gens: number;
 	rig?: string;
+	keyRevision?: number;
+	joints?: ItemJointQuote;
+	standingInputs?: Draft['standingInputs'];
 	replaces?: { id: string; reviewed: string };
+	paidScope?: string;
+	explicitReview?: true;
 }
 export async function startItem(input: NewItemInput, consent?: ItemAttemptConsent) {
-	if (hmrReloading) return;
+	if (hmrReloading) return false;
 	if (relocating) {
 		const request = openRequest;
 		await saving;
@@ -4469,12 +6127,12 @@ export async function startItem(input: NewItemInput, consent?: ItemAttemptConsen
 				tone: 'warning',
 				report: false
 			});
-			return;
+			return false;
 		}
 	}
 	itemStarting++; // counted from the click, before the draft exists, so this tab keeps the jobs meanwhile
 	try {
-		await startItemDraft(input, consent);
+		return await startItemDraft(input, consent);
 	} finally {
 		itemStarting--;
 	}
@@ -4489,7 +6147,7 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 			error: e,
 			tone: 'danger'
 		});
-		return;
+		return false;
 	}
 	// A hidden category is shown before its first attempt, and a new custom category is saved before generation reads it.
 	if (doc.id === projectId) {
@@ -4497,16 +6155,23 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		if (shown) toast(shown);
 	}
 	await flushSave();
-	const ctx = await loadProject(projectId),
-		route = await itemFlow();
+	const routes = await lazy(() => import('./itemRoute.ts'));
+	const route = routes.itemRoute;
+	const { assertItemStanding, reviewItemStanding, ItemStandingChangedError } =
+		await import('../lib/items/run.ts');
+	let ctx = await loadProject(projectId);
+	assertRedrawSlot(ctx.rec, input);
 	// Taking over another tab rehydrates drafts. Match reviewed content, not the old in-memory object.
 	const replaced = consent?.replaces && gens.find((g) => g.draft.spec.id === consent.replaces!.id);
 	if (
 		doc.id !== projectId ||
+		(consent?.keyRevision !== undefined && consent.keyRevision !== getKeyRevision()) ||
 		(consent?.rig && JSON.stringify(ctx.rec.manifest.rig) !== consent.rig) ||
 		(consent?.replaces &&
 			(!replaced ||
 				replaced.phase === 'running' ||
+				settling.has(replaced.draft.spec.id) ||
+				replaced.draft.acceptedAt ||
 				stableStringify({ draft: replaced.draft, input: replaced.input, phase: replaced.phase }) !==
 					consent.replaces.reviewed ||
 				stableStringify({ ...replaced.input, ...(input.key ? { key: input.key } : {}) }) !==
@@ -4517,26 +6182,70 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 			tone: 'warning',
 			report: false
 		});
-		return;
+		return false;
 	}
 	const plan = route.plan(ctx.rec.manifest.rig, ctx, input);
-	if (consent && (!Number.isFinite(consent.gens) || plan.gens !== consent.gens)) {
+	let standingInputs = consent?.standingInputs;
+	if (replaced) {
+		assertItemStanding(replaced.draft, ctx.rec);
+	} else if (consent) {
+		const reviewed = reviewItemStanding(ctx.rec, {
+			...routes.newItemSpec(ctx, input),
+			method: plan.method
+		});
+		if (stableStringify(standingInputs) !== stableStringify(reviewed))
+			throw new ItemStandingChangedError();
+	}
+	if (
+		consent &&
+		(!Number.isFinite(consent.gens) ||
+			+(plan.gens + (consent.joints?.generations ?? 0)).toFixed(2) !== consent.gens)
+	) {
 		toast(message('state.theAttemptPriceChangedReviewTheCurrent'), {
 			tone: 'warning',
 			report: false
 		});
-		return;
+		return false;
 	}
-	if (!allowsTier(plan.minimumTier)) return;
+	if (!allowsTier(plan.minimumTier)) return false;
+	if (plan.jointViews.length) {
+		if (!consent?.joints)
+			throw new LocalizedError(
+				'The source or quote changed. Check the cost again before generating.',
+				'stateGeneration.changed'
+			);
+		({ ctx, standingInputs } = await fitItemStanding(
+			ctx,
+			input,
+			plan,
+			consent.joints,
+			consent.keyRevision
+		));
+		const fitted = route.plan(ctx.rec.manifest.rig, ctx, input);
+		if (fitted.jointViews.length || fitted.gens !== plan.gens || fitted.method !== plan.method)
+			throw new LocalizedError(
+				'The source or quote changed. Check the cost again before generating.',
+				'stateGeneration.changed'
+			);
+	}
 	const taken = gens.map((g) => g.draft.spec.id); // read and claimed with no await between: concurrent starts get distinct ids
+	const draft = route.draft(ctx, input, taken);
+	if (replaced) {
+		if (draft.standingInputs)
+			assertItemStanding({ ...draft, standingInputs: replaced.draft.standingInputs }, ctx.rec);
+	} else if (consent && stableStringify(draft.standingInputs) !== stableStringify(standingInputs)) {
+		throw new ItemStandingChangedError();
+	}
 	// The runner and the list must share a proxy so mutations persist and identity checks recognize this draft.
 	const g = $state<Gen>({
-		draft: route.draft(ctx, input, taken),
+		draft,
 		input,
 		phase: 'running',
 		status: GENERATION_PHASES.starting,
 		requestText: REQUEST_TEXT
 	});
+	if (consent?.paidScope) g.draft.activityScope = consent.paidScope;
+	if (consent?.explicitReview) g.draft.explicitReview = true;
 	const index = replaced ? gens.indexOf(replaced) : -1;
 	if (replaced) gens.splice(index, 1, g);
 	else gens.push(g);
@@ -4544,7 +6253,13 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 	ui.selected = `gen:${g.draft.spec.id}`;
 	ui.group = input.slot;
 	try {
-		await saveGens();
+		const next = g.draft.spec.id,
+			previous = replaced?.draft.spec.id;
+		await saveGens(
+			previous ? [previous, next] : [next],
+			next === previous ? undefined : next,
+			input.supersedes ? { projectId, input } : undefined
+		);
 	} catch (error) {
 		const nextIndex = gens.indexOf(g);
 		if (nextIndex >= 0) {
@@ -4561,10 +6276,143 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 	if (replaced && doc.drafts[replaced.draft.spec.slot] === replaced.draft.spec.id)
 		delete doc.drafts[replaced.draft.spec.slot];
 	void runGen(g, ctx, true);
+	return g.draft.spec.id;
+}
+
+async function fitItemStanding(
+	ctx: Awaited<ReturnType<typeof loadProject>>,
+	input: NewItemInput,
+	plan: ReturnType<Awaited<ReturnType<typeof itemFlow>>['plan']>,
+	quote: ItemJointQuote,
+	approvedRevision?: number
+) {
+	const projectId = ctx.rec.id;
+	let selection = openRequest;
+	const keyRevision = approvedRevision ?? getKeyRevision();
+	const changed = () =>
+		new LocalizedError(
+			'The source or quote changed. Check the cost again before generating.',
+			'stateGeneration.changed'
+		);
+	const unavailable = () =>
+		new LocalizedError(
+			'The standing joints could not be found. Choose Direct edit to make the item.',
+			'newItem.jointsUnavailable'
+		);
+	const verify = () => {
+		if (
+			doc.id !== projectId ||
+			selection !== openRequest ||
+			!app.key ||
+			app.keyRejected ||
+			keyRevision !== getKeyRevision() ||
+			queue.role === 'follower'
+		)
+			throw changed();
+	};
+	verify();
+	const { applyStandingItemJoints, itemJointImage, measureItemJoints } =
+		await import('./itemJointFit.ts');
+	const { newItemSpec } = await import('./itemRoute.ts');
+	const { itemReferenceFrame, reviewItemStanding } = await import('../lib/items/run.ts');
+	const spec = { ...newItemSpec(ctx, input), method: plan.method };
+	const standingReview = (rec: StoredProject) => reviewItemStanding(rec, spec);
+	const version = (rec: StoredProject) =>
+		stableStringify({
+			rig: rec.manifest.rig,
+			body: rec.manifest.items.find((item) => item.id === rec.manifest.rig.baseItem)?.layers,
+			slot: rec.manifest.slots.find((slot) => slot.id === spec.slot),
+			standingInputs: standingReview(rec)
+		});
+	const approved = version(ctx.rec);
+	const verifyRecord = (record: StoredProject | undefined) => {
+		verify();
+		if (!record || version(record) !== approved) throw changed();
+		return record;
+	};
+	const hashes = plan.jointViews.map(({ hash }) => hash);
+	const base = ctx.rec.manifest.items.find((item) => item.id === ctx.rec.manifest.rig.baseItem);
+	const artwork = new Set(hashes);
+	for (const direction of spec.dirs) {
+		const active = base?.layers[0]?.cells?.[spec.standing!]?.[direction]?.[0];
+		const rest = ctx.rec.manifest.rig.rest?.[direction]?.image;
+		if (!active) throw changed();
+		artwork.add(active);
+		if (rest) artwork.add(rest);
+	}
+	await Promise.all(
+		[...artwork].map(async (hash) => {
+			await itemJointImage(ctx.project, hash);
+			if (!(await db.getBlob(hash.slice(7)))) throw changed();
+		})
+	);
+	if (quote.checks.some(({ status }) => status === 'stopped')) throw unavailable();
+	if (input.reference) {
+		const { w, h } = ctx.rec.manifest.rig.cell;
+		await itemReferenceFrame(input.reference, { w: plan.cell ?? w, h: plan.cell ?? h });
+	}
+	if (quote.generations) {
+		await refreshBalance();
+		verify();
+		if (app.balanceError)
+			throw new LocalizedError(
+				'PixelLab could not confirm the account. Check your connection and try again.',
+				'stateGeneration.connect'
+			);
+		if (!allowsTier(plan.minimumTier)) throw changed();
+	}
+	verifyRecord(await db.get<StoredProject>('projects', projectId));
+	const measured = await measureItemJoints(
+		ctx.project,
+		hashes,
+		quote,
+		`item-fit:${projectId}:${spec.standing}`,
+		verify,
+		undefined,
+		true,
+		{
+			projectId,
+			admit: (record) => {
+				assertRedrawSlot(record, input);
+				verifyRecord(record);
+			}
+		}
+	);
+	const fits = plan.jointViews.flatMap((view) => {
+		const joint = measured.get(view.hash);
+		return joint ? [{ ...view, ...joint }] : [];
+	});
+	// The approved fitting can fill missing views. Pin exactly what this transaction saves.
+	let fittedVersion = approved;
+	if (fits.length) {
+		await flushSave();
+		await db.updateCharacter<StoredProject>(
+			projectId,
+			new Map(),
+			(record) => {
+				const rec = verifyRecord(record);
+				rec.savedAt = new Date().toISOString();
+				const fitted = applyStandingItemJoints(rec, spec.standing!, fits);
+				fittedVersion = version(fitted);
+				return fitted;
+			},
+			{ keys: [...artwork].map((hash) => hash.slice(7)), missing: changed }
+		);
+		verify();
+		const reloading = openProject(projectId, { quiet: true });
+		selection = openRequest;
+		await reloading;
+	}
+	if (fits.length !== plan.jointViews.length) throw unavailable();
+	const fitted = await loadProject(projectId);
+	verify();
+	if (version(fitted.rec) !== fittedVersion) throw changed();
+	return { ctx: fitted, standingInputs: standingReview(fitted.rec) };
 }
 async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, announce = false) {
 	const id = g.draft.spec.id;
 	if (
+		queue.role === 'follower' ||
 		runningGens.has(id) ||
 		cancellationRequested.has(id) ||
 		g.canceled ||
@@ -4583,6 +6431,11 @@ async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, ann
 		runningGens.delete(id);
 		generationControllers.delete(id);
 		generationRuns.delete(id);
+		// A rapid return to ownership can load the replacement draft before this runner has exited.
+		if (controller.signal.reason === queueOwnershipYield && driving) {
+			const restored = gens.find((draft) => draft !== g && draft.draft.spec.id === id);
+			if (restored) void runGen(restored);
+		}
 	}
 }
 async function runGenOnce(
@@ -4593,9 +6446,14 @@ async function runGenOnce(
 ) {
 	g.phase = 'running';
 	g.error = undefined;
+	const persist = () => {
+		signal.throwIfAborted();
+		return duringCharacterEdit(() => saveGens([g.draft.spec.id]));
+	};
 	// a draft saved or discarded meanwhile keeps no result: a late preview must not bring it back
 	const result = (r: ItemResult | null) => {
-		if (gens.includes(g)) store.results = { ...store.results, [g.draft.spec.id]: r };
+		if (!signal.aborted && gens.includes(g))
+			store.results = { ...store.results, [g.draft.spec.id]: r };
 	};
 	try {
 		ctx ??= await loadProject(g.draft.rigId);
@@ -4606,7 +6464,7 @@ async function runGenOnce(
 			status: (s) =>
 				(g.status =
 					s === 'design call' ? GENERATION_PHASES.designing : GENERATION_PHASES.addingMoves),
-			persist: saveGens,
+			persist,
 			result
 		});
 		if (!gens.includes(g) || signal?.aborted) return;
@@ -4626,7 +6484,8 @@ async function runGenOnce(
 		g.error = errorMessage(e);
 	}
 	takeOffGone();
-	await saveGens();
+	await persist();
+	if (signal.aborted) return;
 	if (announce && !signal.aborted && gens.includes(g)) {
 		if (g.phase === 'review') playAudioCue('item');
 		else if (!isGenerationCancellation(g.error)) playAudioCue('failure');
@@ -4636,12 +6495,14 @@ async function runGenOnce(
 			tone: 'danger',
 			report: false,
 			duration: 8000,
-			action: () => openGenerationReview(g.draft.spec.id)
+			action: () => openGenerationReview(g.draft.spec.id),
+			actionLabel: message('state.reviewItem')
 		});
 	if (g.phase !== 'review') return;
 	// Review is optional (round 10, changes D7): a clean draft saves itself; warned or failed ones wait with their badge.
 	const res = store.results[g.draft.spec.id];
-	if (res && (await itemRun()).isClean(res) && (await autoSave(g))) return;
+	const clean = res && (await itemRun()).isClean(res);
+	if (signal.aborted || (clean && (g.draft.explicitReview || (await autoSave(g))))) return;
 	toast(message('state.nameHasIssuesToReviewNoPaid', { name: g.input.name }), {
 		tone: 'warning',
 		report: false,
@@ -4656,6 +6517,7 @@ export async function openGenerationReview(id: string) {
 	if (!gens.includes(g) || doc.id !== g.draft.rigId) return;
 	ui.sheet = 'gen';
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	ui.group = g.input.slot;
 	ui.selected = `gen:${id}`;
 }
@@ -4666,6 +6528,7 @@ export async function openDraft(g: Gen) {
 	if (!gens.includes(g) || doc.id !== g.draft.rigId) return;
 	ui.sheet = null;
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	setPanelOpen(true);
 	ui.group = g.input.slot;
 	ui.selected = `gen:${g.draft.spec.id}`;
@@ -4703,6 +6566,10 @@ export async function openPendingWork(
 	if (move !== undefined && !moving.error && (flows || ours(move))) return openFlow('move', move);
 	if (setup !== undefined && !settingUp.error && (flows || ours(setup)))
 		return openFlow('setup', setup);
+	if (deferredPaidFlows.size && !queue.key && queue.role !== 'follower') {
+		ui.sheet = 'connect';
+		return;
+	}
 	ui.sheet = 'activity';
 }
 export async function acceptItemIssues(
@@ -4732,6 +6599,7 @@ export async function openItemReview(projectId: string, itemId: string, anim?: s
 	ui.selected = item.id;
 	ui.group = item.slot;
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	if (anim) {
 		ui.anim = anim;
 		ui.frame = 0;
@@ -4746,13 +6614,14 @@ async function autoSave(g: Gen): Promise<boolean> {
 			...message('generation.outcome.notSavedAutomatically', { reason: errorMessage(e) }),
 			text: `not saved automatically: ${errorText(e)}`
 		});
-		await saveGens();
+		await saveGens([g.draft.spec.id]);
 		return false;
 	}
 }
 /** Read a review draft's paid frames again. A failed read is recorded, never left as "Checking the frames" forever. */
 export async function readGenReview(g: Gen) {
 	const id = g.draft.spec.id;
+	const expected = { draft: g.draft, phase: g.phase };
 	const { [id]: _, ...unread } = store.resultsUnread;
 	store.resultsUnread = unread;
 	try {
@@ -4760,9 +6629,11 @@ export async function readGenReview(g: Gen) {
 		// Spread after the await: concurrent evaluations (every review draft after a reload) otherwise overwrite each other's
 		// results, leaving a card on "Checking the frames" forever (2026-11-07 live test).
 		const result = await (await itemRun()).evaluateItem(g.draft, ctx);
+		if (expected.phase === 'review' && !draftDecisionCurrent(g, expected)) return;
 		store.results = { ...store.results, [id]: result };
 	} catch (error) {
 		console.error('item review frames', error);
+		if (expected.phase === 'review' && !draftDecisionCurrent(g, expected)) return;
 		store.resultsUnread = { ...store.resultsUnread, [id]: true };
 	}
 }
@@ -4773,9 +6644,13 @@ export function wearDraft(id: string) {
 	const g = gens.find((x) => x.draft.spec.id === id);
 	if (!g || g.draft.rigId !== doc.id) return;
 	const slot = g.draft.spec.slot;
+	if (sharedPreviews.slots[slot] || sharedPreviews.pending[slot]) discardSharedPreview(slot);
 	const on = doc.drafts[slot] === id;
 	if (on) delete doc.drafts[slot];
-	else doc.drafts[slot] = id;
+	else {
+		doc.drafts[slot] = id;
+		displaceSharedPreviews(slot, { ...doc.items, ...doc.drafts });
+	}
 	ui.selected = `gen:${id}`;
 	playAudioCue(on ? 'unequip' : 'equip');
 }
@@ -4831,20 +6706,45 @@ function withDrafts(p: Project): Project {
 // Keep it / Discard in flight for a draft: the other click is ignored (R6 P1-6: Discard during Keep it, then
 // splice(indexOf(g) = -1) removed an unrelated, still-running draft).
 const settling = new SvelteSet<string>();
+type DraftDecision = Pick<Gen, 'draft' | 'phase'>;
+const draftDecisionCurrent = (g: Gen, expected: DraftDecision) =>
+	gens.includes(g) &&
+	g.draft === expected.draft &&
+	g.phase === expected.phase &&
+	!g.draft.acceptedAt &&
+	!g.cancelSaveFailed;
 const drop = (g: Gen) => {
 	const i = gens.findIndex((x) => x.draft.spec.id === g.draft.spec.id);
 	if (i >= 0) gens.splice(i, 1);
 };
 /** Keep it (or `auto`: a clean draft saving itself). Keep it wears the item; a saved draft keeps the slot it was worn in (same id)
  *  and reloads the open character in place. True when saved. */
+/** Whether a saved draft goes on the open character: a Studio draft when the user wore it, and an item an AI app asked
+ *  for when that takes nothing else off (its slot is empty or holds the item it replaces). */
+export function savedDraftWorn(
+	g: {
+		draft: Pick<Draft, 'rigId' | 'activityScope'> & { spec: { id: string } };
+		input: { supersedes?: string };
+	},
+	slot: string
+) {
+	if (doc.drafts[slot] === g.draft.spec.id) return true;
+	if (!g.draft.activityScope || doc.id !== g.draft.rigId) return false;
+	const shown = doc.items[slot];
+	return !shown || shown === g.input.supersedes;
+}
+
 export async function acceptGen(
 	g: Gen,
 	auto = false,
-	keep?: 'finished' | 'available'
+	keep?: 'finished' | 'available',
+	guardNavigation?: boolean,
+	expected?: DraftDecision
 ): Promise<boolean> {
 	const id = g.draft.spec.id;
 	// A background auto-save never pops Activity open in a follower tab; the draft stays ready to review there.
 	if ((auto ? queue.role === 'follower' : follower()) || settling.has(id)) return false;
+	if (expected && !draftDecisionCurrent(g, expected)) return false;
 	settling.add(id);
 	try {
 		const ctx = await loadProject(g.draft.rigId);
@@ -4872,10 +6772,10 @@ export async function acceptGen(
 			keep === 'available'
 		);
 		if (part) g.draft.acceptedAt = part.acceptedAt;
-		const worn = doc.drafts[item.slot] === id;
-		await saveGens();
+		const worn = savedDraftWorn(g, item.slot);
+		await saveGens([g.draft.spec.id]);
 		// a draft saving itself never cancels the open of another character the user just started
-		if (auto ? viewing(g.draft.rigId) : doc.id === g.draft.rigId) {
+		if (auto || guardNavigation ? viewing(g.draft.rigId) : doc.id === g.draft.rigId) {
 			if (ui.selected === `gen:${id}`) ui.selected = item.id;
 			await openProject(
 				doc.id,
@@ -4884,12 +6784,19 @@ export async function acceptGen(
 		} else if (!viewing(g.draft.rigId)) void syncStoredProject(g.draft.rigId);
 		// A redraw replaces the item it was made for: outfits move to the new one and the old one goes to Trash (undoable).
 		const old = g.input.supersedes,
-			replaced = old && old !== item.id && ctx.rec.manifest.items.find((it) => it.id === old);
-		if (replaced) {
-			await repointItem(g.draft.rigId, replaced.id, item.id);
+			replaced =
+				old &&
+				old !== item.id &&
+				ctx.rec.manifest.items.find((it) => it.id === old && it.slot === item.slot);
+		if (replaced && (await repointItem(g.draft.rigId, replaced.id, item.id))) {
 			// The open character updates its live outfit too; a closed one changes only in its stored record.
-			if (doc.id === g.draft.rigId && itemById(replaced.id)) await removeItem(replaced.id);
-			else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name);
+			if (
+				doc.id === g.draft.rigId &&
+				itemById(replaced.id) &&
+				(!guardNavigation || viewing(g.draft.rigId))
+			)
+				await removeItem(replaced.id, item.slot);
+			else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name, undefined, item.slot);
 		}
 		if (doc.id !== g.draft.rigId) {
 			drop(g);
@@ -4906,17 +6813,21 @@ export async function acceptGen(
 	}
 }
 export async function cancelGen(g: Gen): Promise<boolean> {
+	const recovery = editRecoveryBlock();
+	if (recovery) throw new LocalizedError('Saved work is not ready in this tab.', recovery);
 	const id = g.draft.spec.id;
 	if (queue.role === 'follower')
 		throw new LocalizedError(
 			'Cancel this item in the tab that is generating it. This tab has not stopped the generation.',
 			'state.cancelThisItemInTheTabThat'
 		);
-	if (settling.has(id) || (g.phase !== 'running' && !g.canceled)) return false;
+	if (!gens.includes(g) || settling.has(id) || (g.phase !== 'running' && !g.canceled)) return false;
 	settling.add(id);
 	cancellationRequested.add(id);
 	try {
-		const controller = generationControllers.get(id) ?? new AbortController();
+		const previous = generationControllers.get(id);
+		const controller =
+			previous && previous.signal.reason !== queueOwnershipYield ? previous : new AbortController();
 		for (const call of g.draft.calls)
 			if (call.recId) queue.observeScope(call.recId, controller.signal);
 		controller.abort();
@@ -4931,7 +6842,7 @@ export async function cancelGen(g: Gen): Promise<boolean> {
 		g.error =
 			'Canceled. Generations already used are not refunded. Requests already sent may still finish and charge. Review Activity for their outcomes.';
 		takeOffGone();
-		await saveGens();
+		await saveGens([g.draft.spec.id]);
 		cancellationRequested.delete(id);
 		return true;
 	} catch (error) {
@@ -4941,15 +6852,16 @@ export async function cancelGen(g: Gen): Promise<boolean> {
 		settling.delete(id);
 	}
 }
-export async function discardGen(g: Gen): Promise<boolean> {
+export async function discardGen(g: Gen, expected?: DraftDecision): Promise<boolean> {
 	const id = g.draft.spec.id;
 	if (follower() || settling.has(id)) return false;
+	if (expected && !draftDecisionCurrent(g, expected)) return false;
 	settling.add(id);
 	try {
 		drop(g);
 		ui.selected = '';
 		if (doc.drafts[g.draft.spec.slot] === id) delete doc.drafts[g.draft.spec.slot];
-		await saveGens();
+		await saveGens([g.draft.spec.id]);
 		return true;
 	} finally {
 		settling.delete(id);
@@ -4962,7 +6874,34 @@ export function retryGen(
 	key?: Key,
 	minimumTier = requestTier({ method: 'POST', endpoint: '/edit-animation-v2', params: null })
 ) {
+	const retry = retryDraft(g, reviewedGens, key);
+	withKey(
+		() =>
+			void retry()
+				.then((draftId) => {
+					if (draftId === 'changed')
+						toast(message('state.thisCharacterOrItemChangedReopenIt'), {
+							tone: 'warning',
+							report: false
+						});
+				})
+				.catch((error) =>
+					toast(
+						error instanceof Error || (typeof error === 'string' && error)
+							? errorMessage(error)
+							: message('state.thisRetryCouldNotStartExistingArtwork'),
+						{ tone: 'danger' }
+					)
+				),
+		minimumTier
+	); // closing Connect keeps the draft
+}
+/** Generate again for a stopped draft, bound now to the draft and price reviewed: a new attempt replaces it. The returned
+ *  start gives the new draft's id, false when Studio refused it, or 'changed' when the character or item changed.
+ *  `paidScope`: the AI app's paid activity it is billed to. */
+export function retryDraft(g: Gen, reviewedGens: number, key?: Key) {
 	const input = { ...structuredClone($state.snapshot(g.input)), ...(key ? { key } : {}) };
+	const reviewedDraft = structuredClone($state.snapshot(g.draft));
 	const consent = {
 		projectId: g.draft.rigId,
 		gens: reviewedGens,
@@ -4971,72 +6910,89 @@ export function retryGen(
 			: {}),
 		replaces: {
 			id: g.draft.spec.id,
-			reviewed: stableStringify($state.snapshot({ draft: g.draft, input: g.input, phase: g.phase }))
+			reviewed: stableStringify({
+				draft: reviewedDraft,
+				input: $state.snapshot(g.input),
+				phase: g.phase
+			})
 		}
 	};
-	withKey(
-		() =>
-			void startItem(input, consent).catch((error) =>
-				toast(
-					error instanceof Error || (typeof error === 'string' && error)
-						? errorMessage(error)
-						: message('state.thisRetryCouldNotStartExistingArtwork'),
-					{ tone: 'danger' }
-				)
-			),
-		minimumTier
-	); // closing Connect keeps the draft
+	return async (paidScope?: string, keyRevision?: number) => {
+		const { assertItemStanding, ItemStandingChangedError } = await import('../lib/items/run.ts');
+		const { rec } = await loadProject(consent.projectId);
+		try {
+			assertItemStanding(reviewedDraft, rec);
+		} catch (error) {
+			if (!(error instanceof ItemStandingChangedError)) throw error;
+			return 'changed' as const;
+		}
+		return startItem(input, { ...consent, ...(paidScope && { paidScope, keyRevision }) });
+	};
 }
-
 /** Re-roll only the failed calls of a stopped draft at the reviewed price; every other completed call is reused. */
 export function rerollGen(g: Gen, calls: number[], reviewedGens: number, minimumTier: number) {
 	withKey(() => {
-		const id = g.draft.spec.id;
-		if (
-			follower() ||
-			settling.has(id) ||
-			runningGens.has(id) ||
-			g.phase === 'running' ||
-			!gens.includes(g)
-		)
-			return;
-		// Claimed before the first await: a second click finds it taken instead of buying the failed calls again with new seeds.
-		settling.add(id);
-		void (async () => {
-			try {
-				const { rec } = await loadProject(g.draft.rigId);
-				const next = (await itemRun()).rerollFailed(
-					$state.snapshot(g.draft) as Draft,
-					calls,
-					rec.manifest.rig
-				);
-				if (next.gens !== reviewedGens) {
+		void rerollDraft(g, calls, reviewedGens)
+			.then((outcome) => {
+				if (outcome === 'priceChanged')
 					toast(message('state.rerollPriceChanged'), { tone: 'warning', report: false });
-					return;
-				}
-				const before = {
-					draft: g.draft,
-					phase: g.phase,
-					status: g.status,
-					error: g.error,
-					canceled: g.canceled
-				};
-				Object.assign(g, { draft: next.draft, phase: 'running', status: '', error: undefined });
-				g.canceled = false;
-				try {
-					await saveGens();
-				} catch (error) {
-					Object.assign(g, before); // nothing was bought: the draft stays stopped, ready to re-roll again
-					throw error;
-				}
-				// An explicit re-roll replaces an earlier cancel whose save failed; that cancel no longer holds the draft.
-				cancellationRequested.delete(id);
-			} finally {
-				settling.delete(id);
-			}
-			if (g.phase === 'running') void runGen(g, undefined, true);
-		})().catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }));
+			})
+			.catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }));
 	}, minimumTier);
+}
+/** The re-roll behind rerollGen, resolving once its run started (paidItemCompletion follows it). `scope`: the AI app's
+ *  paid activity it is billed to; a Studio re-roll is a new, user-approved purchase without one. */
+export async function rerollDraft(
+	g: Gen,
+	calls: number[],
+	reviewedGens: number,
+	scope?: string
+): Promise<'started' | 'priceChanged' | 'busy'> {
+	const id = g.draft.spec.id;
+	if (
+		follower() ||
+		settling.has(id) ||
+		runningGens.has(id) ||
+		g.phase === 'running' ||
+		!gens.includes(g)
+	)
+		return 'busy';
+	// Claimed before the first await: a second click finds it taken instead of buying the failed calls again with new seeds.
+	settling.add(id);
+	try {
+		const { rec } = await loadProject(g.draft.rigId);
+		const next = (await itemRun()).rerollFailed(
+			$state.snapshot(g.draft) as Draft,
+			calls,
+			rec.manifest.rig
+		);
+		if (next.gens !== reviewedGens) return 'priceChanged';
+		// This is a new purchase. The old receipt still owns its original job records.
+		if (scope) next.draft.activityScope = scope;
+		else if (next.draft.activityScope?.startsWith('paid:')) delete next.draft.activityScope;
+		const before = {
+			draft: g.draft,
+			phase: g.phase,
+			status: g.status,
+			error: g.error,
+			canceled: g.canceled
+		};
+		Object.assign(g, { draft: next.draft, phase: 'running', status: '', error: undefined });
+		g.canceled = false;
+		try {
+			await saveGens([g.draft.spec.id]);
+		} catch (error) {
+			Object.assign(g, before); // nothing was bought: the draft stays stopped, ready to re-roll again
+			throw error;
+		}
+		// An explicit re-roll replaces an earlier cancel whose save failed; that cancel no longer holds the draft.
+		cancellationRequested.delete(id);
+	} finally {
+		settling.delete(id);
+	}
+	// A cancel while it was saving leaves it stopped (TypeScript still narrows phase from the check above).
+	if ((g.phase as Gen['phase']) === 'running') void runGen(g, undefined, true);
+	return 'started';
 }
 /** Saving, canceling or re-rolling this draft has started and not finished: its paid choices wait. */
 export const settlingGen = (id: string) => settling.has(id);
@@ -5052,11 +7008,29 @@ const FLOW_TAGS = ['studio-base', 'studio-rig', 'studio-move', 'studio-setup', '
 export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number; blobs: number }> {
 	if (queue.role === 'follower') return { jobs: 0, blobs: 0 };
 	await loadGens(); // before the drafts load, `gens` is empty and their records would look unreferenced
-	const drafts = [...gens.map((g) => g.draft), ...(await loadDrafts())];
-	const refs = new Set(drafts.flatMap((d) => d.calls.flatMap((c) => [c.recId, ...c.old])));
+	const now = Date.now();
+	// Shop claims publish the job and its project reference atomically. Collect the deletion candidates first so a
+	// later claim cannot be pruned using a projects snapshot that predates it.
+	const candidates = new Set(
+		queue
+			.snapshot()
+			.jobs.filter((job) => !live(job))
+			.map((job) => job.id)
+	);
+	// Read durable drafts and Trash together: a revival can move the only reference between them.
 	const projects = await db.all<unknown>('projects');
+	const idOf = (value: unknown) => (value as { id?: string } | undefined)?.id;
+	const studio = projects.find((r) => idOf(r) === GENS_KEY) as { gens: Gen[] } | undefined;
+	const dev = projects.find((r) => idOf(r) === 'm3-drafts') as { drafts: Draft[] } | undefined;
+	const drafts = [
+		...gens.map((g) => g.draft),
+		...(studio?.gens ?? []).map((g) => g.draft),
+		...(dev?.drafts ?? [])
+	].filter((d) => Array.isArray(d?.calls));
+	const refs = new Set(drafts.flatMap((d) => d.calls.flatMap((c) => [c.recId, ...c.old])));
+	const entries = listEntries(projects, now);
 	// A deleted character keeps its drafts in its entry: those paid results must survive until the entry goes.
-	for (const entry of listEntries(projects)) for (const id of draftCallIds(entry)) refs.add(id);
+	for (const entry of entries) for (const id of draftCallIds(entry)) refs.add(id);
 	const flow = !!(
 		heldCreate() ||
 		moving.spec ||
@@ -5065,25 +7039,49 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(await db.get('projects', MOVE_KEY)) ||
 		(await db.get('projects', SETUP_KEY))
 	);
-	const cutoff = Date.now() - maxAge;
+	const shopArchives = entries.filter((entry) => entry.before.itemVariations);
+	for (const project of [...projects, ...shopArchives.map((entry) => entry.before)])
+		for (const batch of Object.values(
+			(project as Partial<StoredProject> | null)?.itemVariations ?? {}
+		)) {
+			refs.add(batch.receiptId);
+			for (const attempt of Object.values(batch.finishes))
+				for (const call of attempt.draft.calls) {
+					refs.add(call.recId);
+					for (const id of call.old) refs.add(id);
+				}
+		}
+	const cutoff = now - maxAge;
 	const stateScopes = new Set(
 		projects.flatMap((value) =>
 			stateAttempts(value as StoredProject).flatMap((attempt) =>
-				attempt.plan.batches.map((_, index) => stateBatchScope(attempt.token, index))
+				attempt.plan.batches.map((_, index) => attemptBatchScope(attempt, index))
 			)
 		)
 	);
 	const appearanceScopes = new Set(
 		projects.flatMap((value) =>
 			Object.values((value as Partial<StoredProject> | undefined)?.appearanceEdits ?? {}).flatMap(
-				(attempt) => attempt.plan.batches.map((_, index) => appearanceBatchScope(attempt.id, index))
+				(attempt) => attempt.plan.batches.map((_, index) => appearanceAttemptScope(attempt, index))
 			)
 		)
 	);
+	// An AI app's attempt in several requests knows its batches by request hash (attemptBatchRecords).
+	const batchHashes = new Set(
+		projects.flatMap((value) => [
+			...stateAttempts(value as StoredProject).flatMap((attempt) => attempt.batchHashes ?? []),
+			...Object.values(
+				(value as Partial<StoredProject> | undefined)?.appearanceEdits ?? {}
+			).flatMap((attempt) => attempt.batchHashes ?? [])
+		])
+	);
 	const jobs = await queue.clearFinished(
 		(r) =>
+			!candidates.has(r.id) ||
 			refs.has(r.id) ||
 			(r.tag === 'studio-state' && !!r.activityScope && stateScopes.has(r.activityScope)) ||
+			((r.tag === 'studio-state' || r.tag === 'studio-appearance') &&
+				batchHashes.has(r.requestHash)) ||
 			(r.tag === 'studio-appearance' &&
 				!!r.activityScope &&
 				appearanceScopes.has(r.activityScope)) ||
@@ -5103,7 +7101,9 @@ export function openNewItem(
 		name?: string;
 		referenceFrom?: Img;
 		supersedes?: { id: string; name: string };
+		wear?: boolean;
 		redrawRoute?: Item['route'];
+		variation?: typeof ui.newItem.variation;
 	}
 ) {
 	ui.newItem = {
@@ -5113,7 +7113,9 @@ export function openNewItem(
 		name: prefill?.name ?? '',
 		...(prefill?.referenceFrom ? { referenceFrom: prefill.referenceFrom } : {}),
 		...(prefill?.supersedes ? { supersedes: prefill.supersedes } : {}),
-		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {})
+		...(prefill?.wear ? { wear: true } : {}),
+		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {}),
+		...(prefill?.variation ? { variation: prefill.variation } : {})
 	};
 	ui.sheet = 'newitem';
 }
@@ -5290,7 +7292,6 @@ export async function deleteSlot(key: string, items = 0): Promise<Message | stri
 		return message('state.categoryItemsGettingMoves', { label });
 	if (isDemo()) return message('slotsSheet.demoDeleteLocked');
 	const definition = JSON.stringify(m.slots.find((s) => s.id === key));
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
 		kept = await deleteItems<RecentlyDeleted>(
@@ -5320,9 +7321,8 @@ export async function deleteSlot(key: string, items = 0): Promise<Message | stri
 					context: rec.manifest.name,
 					scope: { itemIds: owned, slot: key }
 				});
-				return { key: entry.id, entry, prune };
-			},
-			prune
+				return { key: entry.id, entry };
+			}
 		);
 	} catch (e) {
 		if ((e as DOMException)?.name === 'QuotaExceededError')
@@ -5473,11 +7473,24 @@ async function persistFlowFailure(
 }
 
 // ---------- create character ----------
+/** An explicitly approved Studio retry buys work independently of the AI app's original grant. */
+export function studioRetrySpec<T extends { activityScope?: string }>(spec: T): T {
+	return spec.activityScope?.startsWith('paid:') ? { ...spec, activityScope: undefined } : spec;
+}
+/** Generate again for a failed creation: a new seed and character, with none of the stopped attempt's recovery. */
+export const createRetrySpec = (spec: CreateSpec): CreateSpec => ({
+	...studioRetrySpec(spec),
+	approvedRecovery: undefined,
+	projectId: undefined,
+	seed: freshSeed()
+});
+
 // Persist the inspector identity with the resumable spec. A new seed starts a distinct run.
 function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	spec: T,
 	kind: string
 ): T {
+	if (spec.activityScope?.startsWith('paid:')) return { ...spec };
 	const prefix = `${kind}:${spec.seed}:`;
 	return {
 		...spec,
@@ -5498,6 +7511,8 @@ interface CreateAttempt {
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
+// Older tabs cannot interpret the angle. Keep them from automatically resuming this paid draft as a profile.
+const createRequestText = (spec: CreateSpec) => REQUEST_TEXT + (spec.sideFacingAngle ? 1 : 0);
 async function readCreateDrafts() {
 	return (await db.all<FlowDraft<CreateSpec> & { id: string }>('projects')).filter(
 		(record) =>
@@ -5529,8 +7544,15 @@ export function reviewFailedCreate(id: string) {
 	createPresentation.id = id;
 }
 const canDriveCreate = () => !hmrReloading && queue.role !== 'follower';
-export async function startCreate(input: CreateSpec, present = false, attemptId?: string) {
+export async function startCreate(
+	input: CreateSpec,
+	present = false,
+	attemptId?: string,
+	publishedOnly = false,
+	reuseOnly = false
+) {
 	if (!canDriveCreate()) return;
+	const revision = queue.credentialRevision;
 	// A new creation fixes its placement now (absent when 0, like other defaults); a resumed one keeps the lift its
 	// registration was sent with.
 	const lift = input.projectId || !input.frame ? input.lift : canvasLift(input.size, input.frame);
@@ -5560,7 +7582,7 @@ export async function startCreate(input: CreateSpec, present = false, attemptId?
 			id: key,
 			spec,
 			status: 'running',
-			requestText: REQUEST_TEXT
+			requestText: createRequestText(spec)
 		});
 		const flow = await createFlow();
 		if (!current()) return;
@@ -5571,7 +7593,11 @@ export async function startCreate(input: CreateSpec, present = false, attemptId?
 			},
 			(views) => {
 				if (current() && !callbacksDone) run.views = views;
-			}
+			},
+			undefined,
+			publishedOnly,
+			reuseOnly,
+			revision
 		);
 		if (!current()) return;
 		callbacksDone = true;
@@ -5625,11 +7651,12 @@ function refreshAfterCreate() {
 	createRefresh = refresh.catch(() => false);
 	return refresh;
 }
-let createResumed = false,
-	createRestoring = false;
+let createResumed = false;
+let createRestoring = $state(false);
 export async function resumeCreate() {
 	if (!canDriveCreate() || createResumed || createRestoring) return;
 	createRestoring = true;
+	deferredPaidFlows.delete('create');
 	try {
 		const records = await readCreateDrafts();
 		if (!canDriveCreate()) return;
@@ -5637,8 +7664,22 @@ export async function resumeCreate() {
 		for (const record of records) {
 			const id = record.id.slice(db.CREATE_DRAFT_PREFIX.length);
 			if (creates.some((run) => run.id === id)) continue;
-			if (!halted(record)) void startCreate(record.spec, false, id);
-			else {
+			if (!halted(record, createRequestText(record.spec))) {
+				const projectId = queue.role === 'leader' && !queue.key ? record.spec.projectId : undefined;
+				// The Create pipeline checks the exact publication receipt before it can request anything.
+				const published =
+					projectId && (await db.get<StoredProject>('projects', projectId))?.creationSpec;
+				if (!canDriveCreate()) return;
+				if (!published && deferKeylessFlow('create')) createResumed = false;
+				else
+					void startCreate(
+						record.spec,
+						false,
+						id,
+						!!published,
+						record.spec.sideFacingAngle === 22.5
+					);
+			} else {
 				const run = addCreate(id, record.spec);
 				run.progress = record.progress ?? null;
 				run.error = restoredFlowError(record, STOPPED);
@@ -5686,21 +7727,30 @@ export const moving = $state({
 	resolvingRepair: false
 });
 const MOVE_KEY = 'studio-move';
+type SavedMove = FlowDraft<MoveSpec> & {
+	projectId: string;
+	queued?: QueuedMove[];
+	repairReview?: RepairReview;
+};
 let moveRunning = $state(false),
 	moveReviewPublishing = $state(false),
 	moveRevision = 0;
+let moveDismissal = $state<Promise<boolean> | undefined>();
+let cachedMoveRun: Promise<void> | undefined;
 /** The stored move record without its queue (null: the current move is finished or dismissed). */
 let moveRecord: object | null = null,
 	moveWrites: Promise<unknown> = Promise.resolve();
 /** The only writer of the stored move: writes run in order and each reads the live queue when it runs, so a move queued at any
- *  time is kept and an older record never comes back. Between moves the first waiting one is stored as running (a reload
- *  starts it). */
+ *  time is kept and an older record never comes back. Between moves the first waiting one a reload may start is stored as
+ *  running (a reload starts it). A paid Move an AI app queued is never that one: it sent nothing, and a reload drops it
+ *  with its approval (resumeMove) instead of running it unapproved, where it would fail and hold the queue. */
 function storeMove(record = moveRecord) {
 	moveRecord = record;
 	const write = moveWrites.then(() => {
-		const queued = $state.snapshot(moving.queued),
-			[next, ...rest] = queued;
+		const queued = $state.snapshot(moving.queued);
 		if (moveRecord) return db.put('projects', MOVE_KEY, { ...moveRecord, queued });
+		const next = queued.find(({ spec }) => survivesReload(spec)),
+			rest = queued.filter((entry) => entry !== next);
 		return next
 			? db.put('projects', MOVE_KEY, {
 					id: MOVE_KEY,
@@ -5715,28 +7765,172 @@ function storeMove(record = moveRecord) {
 	moveWrites = write.catch(() => {}); // ordering only: each caller handles its own write's error
 	return write;
 }
+/** A paid start an AI app queued behind running move work. Its spending approval lives in this page only, so the
+ *  registration does too: a reloaded page drops its Moves unstarted (resumeMove). */
+export interface PaidMoveWork {
+	/** Its first Move reached the front, with its Moves out of the queue: true starts them, false drops them. */
+	turn: () => Promise<boolean>;
+	/** Its Moves ended: the last one finished or one stopped (the rest are dropped, as a paid start stops), or they left
+	 *  the queue unstarted. Called once. */
+	settled: () => void;
+}
+/** `runs`: its Moves that started running, so a start that startMove refused is told apart. `launched`: one of its Moves
+ *  left the queue for startMove. */
+const paidMoves = new Map<
+	string,
+	{ work: PaidMoveWork; admitted: boolean; turning: boolean; launched: boolean; runs: number }
+>();
+const paidScopeOf = (spec: MoveSpec) =>
+	spec.activityScope && paidMoves.has(spec.activityScope) ? spec.activityScope : undefined;
+
+/** Ends a queued paid start once: its Moves still waiting leave the queue unstarted. */
+async function settlePaidMoves(scope: string) {
+	const entry = paidMoves.get(scope);
+	if (!entry) return;
+	paidMoves.delete(scope);
+	const rest = moving.queued.filter((q) => q.spec.activityScope !== scope);
+	const dropped = rest.length !== moving.queued.length;
+	if (dropped) moving.queued = rest;
+	entry.work.settled();
+	if (dropped) await storeMove();
+}
+
+/** Cancels a paid start none of whose Moves has started: still waiting, or admitted and waiting at the front behind other
+ *  work. False while its turn is checked (the check ends it) or once a Move started: its run is stopped like running work. */
+export async function cancelQueuedPaidMoves(scope: string) {
+	const entry = paidMoves.get(scope);
+	if (!entry || entry.turning || entry.launched) return false;
+	await settlePaidMoves(scope);
+	return true;
+}
+
 /** Queue moves behind the current one; start the first now when nothing is pending. A failed move holds the queue until it
- * is retried (the queue continues) or dismissed (the queue is dropped). */
-export async function queueMoves(projectId: string, specs: MoveSpec[]) {
-	if (hmrReloading || !specs.length) return;
-	const added = specs.map((spec) => {
-		const entry = $state<QueuedMove>({ projectId, spec });
-		localQueuedMoves.add(entry);
-		return entry;
+ * is retried (the queue continues) or dismissed (the queue is dropped). `paid`: an AI app's paid start, whose Moves share
+ * one paid activity scope; false when they were not queued. */
+export async function queueMoves(projectId: string, specs: MoveSpec[], paid?: PaidMoveWork) {
+	if (hmrReloading || !specs.length) return false;
+	if (reportEditRecovery()) return false;
+	const scope = paid && specs[0].activityScope;
+	if (
+		paid &&
+		(!scope?.startsWith('paid:') ||
+			paidMoves.has(scope) ||
+			specs.some((spec) => spec.activityScope !== scope))
+	)
+		throw new Error('A paid queued start needs one unused paid activity scope.');
+	const ownsQueue = () => {
+		if (queue.role !== 'follower') return true;
+		toast(ownerGuidance(displayMessage(message('state.manageMovesInOtherTab'))), {
+			tone: 'warning',
+			report: false
+		});
+		return false;
+	};
+	if (!ownsQueue()) return false;
+	return duringCharacterEdit(async () => {
+		if (specs.some((spec) => !spec.itemsOnly && spec.appearance === undefined)) {
+			const rec = await db.get<StoredProject>('projects', projectId);
+			if (rec) {
+				specs = specs.map((spec) =>
+					spec.itemsOnly ? spec : { ...spec, appearance: moveLooks(rec, spec) }
+				);
+			}
+		}
+		// Finish removing the stopped record before putting a new Move behind it.
+		if (moveDismissal) await moveDismissal.catch(() => {}); // the dismissal caller handles its write error
+		// A cached recovery must finish before an independently requested Move enters the paid queue.
+		while (cachedMoveRun) await cachedMoveRun;
+		if (hmrReloading || !ownsQueue()) return false;
+		const added = specs.map((spec) => {
+			const entry = $state<QueuedMove>({ projectId, spec });
+			if (!paid) localQueuedMoves.add(entry);
+			return entry;
+		});
+		moving.queued = [...moving.queued, ...added];
+		const waits = moveRunning || (moving.spec && !moving.done);
+		if (paid && scope) {
+			paidMoves.set(scope, {
+				work: paid,
+				admitted: false,
+				turning: false,
+				launched: false,
+				runs: 0
+			});
+			try {
+				await storeMove();
+			} catch (error) {
+				paidMoves.delete(scope);
+				moving.queued = moving.queued.filter((q) => !added.includes(q));
+				throw error;
+			}
+			// The AI app's call returns once its Moves are queued; they start in the background like any queued Move.
+			if (!waits) void startQueuedMove();
+			return true;
+		}
+		if (waits) {
+			await storeMove();
+			return true;
+		}
+		await startQueuedMove();
+		return true;
 	});
-	moving.queued = [...moving.queued, ...added];
-	if (moveRunning || (moving.spec && !moving.done)) {
-		await storeMove();
-		return;
-	}
-	await startQueuedMove();
 }
 
 async function startQueuedMove() {
-	const [next, ...rest] = moving.queued;
-	moving.queued = rest;
+	const next = moving.queued[0];
+	if (!next || queue.role === 'follower') return;
+	if (queue.role === 'leader' && !queue.key && !savedMoveOnly(next.spec)) {
+		await duringCharacterEdit(async () => {
+			await storeMove(null);
+			if (deferKeylessFlow('move')) moveResumed = false;
+		});
+		if (!queue.key || moving.queued[0] !== next) return;
+	}
+	const scope = paidScopeOf(next.spec),
+		paid = scope ? paidMoves.get(scope) : undefined;
+	if (scope && paid && !paid.admitted) {
+		// Its Moves leave the queue while the AI app checks its quote, so the check sees Studio as these Moves will run in it.
+		const own = moving.queued.filter((q) => q.spec.activityScope === scope);
+		moving.queued = moving.queued.filter((q) => q.spec.activityScope !== scope);
+		paid.turning = true;
+		let start = false;
+		try {
+			start = await paid.work.turn();
+		} catch (error) {
+			await settlePaidMoves(scope);
+			throw error;
+		} finally {
+			paid.turning = false;
+		}
+		// Declined, or settled meanwhile: its Moves stay out of the queue and the next waiting one starts.
+		if (!start || paidMoves.get(scope) !== paid) {
+			await settlePaidMoves(scope);
+			await storeMove();
+			if (!moveInProgress() && !moving.repairReview && (moving.done || !moving.spec))
+				await startQueuedMove();
+			return;
+		}
+		paid.admitted = true;
+		// Other work started while it checked: its Moves wait at the front, already approved.
+		if (moveInProgress() || moving.repairReview || (moving.spec && !moving.done)) {
+			moving.queued = [...own, ...moving.queued];
+			return;
+		}
+		moving.queued = [...own.slice(1), ...moving.queued];
+	} else moving.queued = moving.queued.slice(1);
+	const runs = paid?.runs;
+	if (paid) paid.launched = true;
 	await startMove(next.projectId, next.spec, localQueuedMoves.has(next));
+	// startMove refused it without running it: the paid start ends, its other Moves unstarted.
+	if (scope && paid && paidMoves.get(scope) === paid && paid.runs === runs)
+		await settlePaidMoves(scope);
 }
+
+const savedMoveOnly = (spec: MoveSpec) => spec.reuseItemFrames || spec.measurementRecovery?.keep;
+/** Whether a queued Move outlives a reload: a paid one an AI app queued never sent anything, and its spending approval
+ *  ends with the page that queued it. */
+const survivesReload = (spec: MoveSpec) =>
+	!spec.activityScope?.startsWith('paid:') || !!savedMoveOnly(spec);
 
 export async function refreshMoveReviews(projectId: string) {
 	const record = await db.get<StoredProject>('projects', projectId);
@@ -5792,6 +7986,11 @@ export function queueQuickFit(
 			});
 			return;
 		}
+		const {
+			rec,
+			project: { manifest, images }
+		} = await loadProject(projectId);
+		if (doc.id !== projectId || !store.project) return;
 		if (
 			pendingMoves(projectId).some(
 				(spec) => spec.id === clip && spec.items.some((id) => ids.includes(id))
@@ -5800,21 +7999,23 @@ export function queueQuickFit(
 			toast(message('moveSheet.alreadyQueued', { move }), { tone: 'warning', report: false });
 			return;
 		}
-		const { manifest, images } = store.project;
 		const fresh = quickFitOffer(manifest, ids, clip, currentItemDrawing(), {
-			redo: setupRedoMoves(store.exportRecord),
-			images
+			redo: setupRedoMoves(rec),
+			images,
+			record: rec
 		});
-		const access = itemOfferAccess(manifest, fresh?.specs ?? []);
+		const access = itemOfferAccess(manifest, fresh?.specs ?? [], rec);
 		if (
 			!fresh ||
 			fingerprint(fresh.specs) !== approved ||
 			access.minimumTier !== minimumTier ||
 			access.error
 		) {
+			await openProject(projectId, { quiet: true });
+			if (doc.id !== projectId) return;
 			ui.returnTo = null;
 			openItemGeneration(clip, ids);
-			toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+			toast(fresh?.error || message('stateGeneration.changed'), { tone: 'warning', report: false });
 			return;
 		}
 		ui.sheet = 'move';
@@ -5831,6 +8032,8 @@ export function queueQuickFit(
 }
 
 export function moveReviewBlocked(projectId: string) {
+	const recovery = editRecoveryBlock();
+	if (recovery) return recovery;
 	if (characterJobsInOtherTab) return 'state.manageMovesInOtherTab';
 	if (workHolds(projectId)) return 'directionsSheet.waitForGeneration';
 	return '';
@@ -5846,6 +8049,7 @@ export async function saveReviewedMove(
 	moveReviewPublishing = true;
 	try {
 		const input = await (await createFlow()).resolveMoveCandidate(projectId, candidate, accept);
+		notifyLibraryChanged(projectId); // other tabs drop the review row and show an accepted move
 		// Accepting a reviewed move saves the character even when another one is open here.
 		if (accept && !viewing(projectId)) await syncStoredProject(projectId);
 		return input;
@@ -5905,9 +8109,26 @@ export async function pendingBodyMoveName(projectId: string, id: string) {
 	);
 }
 
-export async function startMove(projectId: string, spec: MoveSpec, announce = true) {
+export async function startMove(
+	projectId: string,
+	spec: MoveSpec,
+	announce = true,
+	admit?: (changedWhileSaving?: boolean) => void
+) {
 	if (hmrReloading) return;
-	if (relocating) await saving;
+	if (relocating) {
+		const revision = moveRevision;
+		await saving;
+		if (revision !== moveRevision) {
+			admit?.(true);
+			toast(message('state.theCharacterChangedMeanwhileTryAgain'), {
+				tone: 'warning',
+				report: false
+			});
+			return;
+		}
+	}
+	admit?.();
 	if (moving.repairReview) {
 		toast(message('repairReview.finishFirst'), {
 			tone: 'warning',
@@ -5917,10 +8138,13 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		return;
 	}
 	if (spec.reuseItemFrames && queue.role === 'follower') {
-		toast(message('state.useSavedFramesInTheTabThat'), { tone: 'warning', report: false });
+		toast(ownerGuidance(displayMessage(message('state.useSavedFramesInTheTabThat'))), {
+			tone: 'warning',
+			report: false
+		});
 		return;
 	}
-	if (moveRunning || moveReviewPublishing) {
+	if (moveInProgress()) {
 		toast(message('state.anotherMoveIsStillBeingAddedSo'), {
 			tone: 'warning',
 			report: false,
@@ -5946,6 +8170,13 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 	}
 	spec = withActivityScope($state.snapshot(spec), 'move'); // queued specs are reactive proxies, which storage cannot clone
 	moveRunning = true;
+	const paidScope = paidScopeOf(spec);
+	if (paidScope) paidMoves.get(paidScope)!.runs++;
+	let releaseCachedMove: (() => void) | undefined;
+	if (spec.measurementRecovery?.keep && spec.activityScope?.startsWith('paid:'))
+		cachedMoveRun = new Promise<void>((resolve) => {
+			releaseCachedMove = resolve;
+		});
 	const revision = ++moveRevision,
 		current = () =>
 			revision === moveRevision &&
@@ -5962,9 +8193,23 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		warnings: []
 	});
 	try {
-		if (spec.itemReview || spec.reviewedMoveItems) {
+		if (!spec.itemsOnly && spec.approvedStartImages && spec.appearance === undefined) {
+			const rec = await db.get<StoredProject>('projects', projectId);
+			if (rec) {
+				spec.appearance = moveLooks(rec);
+				if (current() && moving.spec) moving.spec.appearance = spec.appearance;
+			}
+		}
+		if (
+			spec.itemReview ||
+			spec.reviewedMoveItems ||
+			spec.itemPoseApproval ||
+			spec.itemFitStanding
+		) {
 			const { rec } = await loadProject(projectId);
-			if (!(await createFlow()).itemMoveReviewMatches(rec.manifest, spec)) {
+			if (
+				!(await createFlow()).itemMoveReviewMatches(rec.manifest, spec, setupRedoMoves(rec), rec)
+			) {
 				throw new LocalizedError(
 					'This character, item or price changed. Reopen the item and review its current estimate before generating. No paid request was made.',
 					'create.errors.characterItemPriceChanged'
@@ -6064,6 +8309,7 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		moving.qualityDirs = result.qualityDirs ?? [];
 		moving.done = true;
 		await storeMove(null); // the next waiting move replaces this record in one write, so a reload between moves keeps the queue
+		notifyLibraryChanged(projectId); // other tabs showing this character re-read its new move, items or review
 		if (!current()) return;
 		if (result.moveReview) {
 			const id = result.moveReview;
@@ -6142,13 +8388,8 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				if (announce && !(e instanceof LoadError) && !isGenerationCancellation(e))
 					playAudioCue('failure');
 			}
-			if (
-				current() &&
-				spec.itemPoseApproval &&
-				e instanceof LocalizedError &&
-				(e.translation.key === 'create.errors.partialPoseSaved' ||
-					e.translation.key === 'create.errors.partialSavedRetry')
-			) {
+			if (current() && spec.itemPoseApproval && savedPartialMove(e)) {
+				notifyLibraryChanged(projectId);
 				if (viewing(projectId)) await openProject(projectId, { quiet: true });
 				else await syncStoredProject(projectId);
 			}
@@ -6163,17 +8404,60 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		}
 	} finally {
 		if (revision === moveRevision) moveRunning = false;
+		if (releaseCachedMove) {
+			cachedMoveRun = undefined;
+			releaseCachedMove();
+		}
+		// A queued paid start ends with its last Move, or when one stops or waits for review: the rest would run under an
+		// approval it closes.
+		if (
+			paidScope &&
+			!(
+				revision === moveRevision &&
+				moving.done &&
+				moving.queued.some((q) => q.spec.activityScope === paidScope)
+			)
+		)
+			await settlePaidMoves(paidScope);
 	}
 	// the live queue after the finish steps: a move queued while this one finished is never left behind
 	if (revision === moveRevision && moving.done && moving.queued.length) {
 		await startQueuedMove();
 	}
 }
+/** A reviewed way on for a stopped move. Make room adjusts the frame first (free; the stopped move waits for it), then the
+ *  same move continues with `spec`. Throws moveSheet.checkpoint.changed when the move stopped being this one meanwhile. */
+export async function continueStoppedMove(
+	projectId: string,
+	spec: MoveSpec,
+	stillStopped: () => boolean,
+	change?: FrameChange,
+	reviewed?: StoredProject
+) {
+	const changed = () =>
+		new LocalizedError(
+			'The character or move changed. Reopen the review before continuing.',
+			'moveSheet.checkpoint.changed'
+		);
+	if (!stillStopped()) throw changed();
+	if (change) {
+		await adjustCharacter(projectId, change, {
+			stoppedMove: true,
+			quiet: true,
+			expect: reviewed,
+			continuing: spec
+		});
+		if (!stillStopped()) throw changed();
+	}
+	await startMove(projectId, spec);
+}
 /** Explicit consent to reuse cached body frames or retry only the reviewed checks, keeping the original body identity. */
 export async function retryMoveMeasurements(
 	projectId: string,
 	spec: MoveSpec,
-	reviewed: MeasurementRecoveryPlan
+	reviewed: MeasurementRecoveryPlan,
+	/** The AI app's paid activity the checks are billed to; a Studio retry is its own approved purchase. */
+	paidScope?: string
 ) {
 	const pending = JSON.stringify($state.snapshot(spec));
 	const unchanged = () =>
@@ -6218,6 +8502,9 @@ export async function retryMoveMeasurements(
 	}
 	const next = {
 		...$state.snapshot(spec),
+		// This is a new purchase approved in Studio. Reviewed receipts still bind the recovered work.
+		activityScope:
+			paidScope ?? (spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope),
 		moveReplay: undefined,
 		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
 		measurementRecovery: {
@@ -6237,11 +8524,17 @@ export async function retryMoveMeasurements(
 }
 /** Explicit consent to save the reviewed cached body frames with their warnings. Body only and cache-only: no PixelLab
  * request, no equipment poses; those stay separate priced choices afterward. */
-export async function keepMoveBody(projectId: string, spec: MoveSpec, reviewed: KeepBodyPlan) {
+export async function keepMoveBody(
+	projectId: string,
+	spec: MoveSpec,
+	reviewed: Pick<KeepBodyPlan, 'qaHash'> & Partial<Pick<KeepBodyPlan, 'rigVersion'>>,
+	admit?: (changedWhileSaving?: boolean) => void
+) {
 	const pending = JSON.stringify($state.snapshot(spec));
 	const unchanged = () =>
 		!hmrReloading &&
-		!moveRunning &&
+		!moveInProgress() &&
+		!moving.repairReview &&
 		moving.projectId === projectId &&
 		!!moving.error &&
 		!moving.done &&
@@ -6257,34 +8550,41 @@ export async function keepMoveBody(projectId: string, spec: MoveSpec, reviewed: 
 		!unchanged() ||
 		!current ||
 		current.qaHash !== reviewed.qaHash ||
-		current.rigVersion !== reviewed.rigVersion
+		(reviewed.rigVersion !== undefined && current.rigVersion !== reviewed.rigVersion)
 	)
 		throw new LocalizedError(
 			'These body frames or their quality checks changed. Review them again. Nothing was saved.',
 			'state.theseBodyFramesOrTheirQualityChecks'
 		);
-	await startMove(projectId, {
-		...$state.snapshot(spec),
-		items: [],
-		moveReplay: undefined,
-		recoveryQuote: undefined,
-		reviewBeforePublish: undefined,
-		reuseItemFrames: undefined,
-		itemReview: undefined,
-		measurementRecovery: {
-			id: crypto.randomUUID(),
-			recordIds: [],
-			checkHashes: [],
-			rigVersion: current.rigVersion,
-			keep: { qaHash: current.qaHash }
-		}
-	});
+	await startMove(
+		projectId,
+		{
+			...$state.snapshot(spec),
+			items: [],
+			moveReplay: undefined,
+			recoveryQuote: undefined,
+			reviewBeforePublish: undefined,
+			reuseItemFrames: undefined,
+			itemReview: undefined,
+			measurementRecovery: {
+				id: crypto.randomUUID(),
+				recordIds: [],
+				checkHashes: [],
+				rigVersion: current.rigVersion,
+				keep: { qaHash: current.qaHash }
+			}
+		},
+		true,
+		admit
+	);
 }
 /** Explicit bounded color cleanup on the reviewed cached body; all paid measurements still use the changed PNGs. */
 export async function matchMoveBodyColors(
 	projectId: string,
 	spec: MoveSpec,
-	reviewed: BodyPaletteRepairPlan
+	reviewed: BodyPaletteRepairPlan,
+	/** As retryMoveMeasurements. */
+	paidScope?: string
 ) {
 	const pending = JSON.stringify($state.snapshot(spec));
 	const unchanged = () =>
@@ -6325,6 +8625,8 @@ export async function matchMoveBodyColors(
 	}
 	await startMove(projectId, {
 		...$state.snapshot(spec),
+		activityScope:
+			paidScope ?? (spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope),
 		measurementRecovery: undefined,
 		moveReplay: undefined,
 		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
@@ -6338,23 +8640,17 @@ export async function matchMoveBodyColors(
 }
 let moveResumed = false;
 export async function resumeMove() {
-	if (hmrReloading || moveResumed || queue.role === 'follower') return;
+	const ownsQueue = () => !hmrReloading && queue.role !== 'follower';
+	if (moveResumed || !ownsQueue()) return;
 	moveResumed = true;
+	deferredPaidFlows.delete('move');
 	// An unreadable record is not an empty one: fail startup or takeover visibly instead of resuming as if no move were saved,
 	// and stay unresumed so a later resume reads it again.
-	const r = await db
-		.get<
-			FlowDraft<MoveSpec> & {
-				projectId: string;
-				queued?: QueuedMove[];
-				repairReview?: RepairReview;
-			}
-		>('projects', MOVE_KEY)
-		.catch((error: unknown) => {
-			moveResumed = false;
-			throw error;
-		});
-	if (!r?.spec || (moving.spec && !moving.done)) return;
+	const r = await db.get<SavedMove>('projects', MOVE_KEY).catch((error: unknown) => {
+		moveResumed = false;
+		throw error;
+	});
+	if (!r?.spec || !ownsQueue() || (moving.spec && !moving.done)) return;
 	// A move whose character is gone can never be opened to retry or dismiss. Moves queued behind it wait for a decision.
 	if (
 		r.projectId?.startsWith('rig-') &&
@@ -6362,6 +8658,7 @@ export async function resumeMove() {
 		!(await db.get('projects', r.projectId).catch(() => true))
 	) {
 		try {
+			if (!ownsQueue()) return;
 			await db.del('projects', MOVE_KEY);
 			console.warn('Removed saved move with no character to resume.');
 			return;
@@ -6369,9 +8666,6 @@ export async function resumeMove() {
 			console.error('Could not remove a saved move with no character', error); // kept and shown as stopped
 		}
 	}
-	const { queued, ...record } = r;
-	moving.queued = queued ?? [];
-	moveRecord = record; // a halted move keeps its stored record while moves are queued behind it
 	let applied = false,
 		repairError: string | LocalizedError = '';
 	if (r.repairReview) {
@@ -6381,6 +8675,17 @@ export async function resumeMove() {
 			repairError = error instanceof LocalizedError ? error : errorText(error);
 		}
 	}
+	if (!ownsQueue()) return;
+	if (!halted(r) && !savedMoveOnly(r.spec) && deferKeylessFlow('move')) {
+		moveResumed = false;
+		return;
+	}
+	const { queued, ...record } = r;
+	const kept = (queued ?? []).filter(({ spec }) => survivesReload(spec));
+	if (kept.length !== (queued ?? []).length)
+		console.warn('Removed Moves an AI app queued: their spending approval ended with the page.');
+	moving.queued = kept;
+	moveRecord = record; // a halted move keeps its stored record while moves are queued behind it
 	if (halted(r))
 		Object.assign(moving, {
 			spec: r.spec,
@@ -6395,9 +8700,10 @@ export async function resumeMove() {
 	else void startMove(r.projectId, r.spec, false);
 }
 
-/** `keepFailed`: an item sheet's review also keeps the views that failed a check (unselected by default). */
+/** `keepFailed`: an item sheet's review also keeps the views that failed a check (unselected by default). Resolves true
+ *  once the decision is saved; Moves queued behind the review then start without being awaited. */
 export async function resolveRepairReview(useRepair: boolean, keepFailed = false) {
-	if (moveRunning || !moving.repairReview || queue.role === 'follower') return;
+	if (moveRunning || !moving.repairReview || queue.role === 'follower') return false;
 	const projectId = moving.projectId,
 		review = $state.snapshot(moving.repairReview),
 		record = moveRecord;
@@ -6424,6 +8730,7 @@ export async function resolveRepairReview(useRepair: boolean, keepFailed = false
 		moving.repairReview = null;
 		moving.repairApplied = false;
 		moving.done = true;
+		if (useRepair) notifyLibraryChanged(projectId);
 		if (useRepair && viewing(projectId)) await openProject(projectId, { quiet: true });
 		else if (useRepair) await syncStoredProject(projectId);
 		toast(useRepair ? message('repairReview.saved') : message('repairReview.kept'));
@@ -6433,15 +8740,12 @@ export async function resolveRepairReview(useRepair: boolean, keepFailed = false
 	} finally {
 		moveRunning = moving.resolvingRepair = false;
 	}
-	if (moving.done && moving.queued.length) {
-		await startQueuedMove();
-	}
+	const decided = moving.done && !moving.repairReview;
+	if (decided && moving.queued.length) void startQueuedMove();
+	return decided;
 }
-/** Drops the failed or finished move and the moves queued for the same character; other characters' queued moves go on. */
-export async function dismissMove() {
-	if (moveRunning) return;
+function clearMove(queued: QueuedMove[]) {
 	moveRevision++;
-	const others = moving.queued.filter((q) => q.projectId !== moving.projectId);
 	Object.assign(moving, {
 		spec: null,
 		projectId: '',
@@ -6451,8 +8755,68 @@ export async function dismissMove() {
 		warnings: [],
 		repairReview: null,
 		repairApplied: false,
-		queued: others
+		queued
 	});
+	// Paid starts an AI app queued that left with the cleared Moves end unstarted.
+	for (const [scope, entry] of paidMoves)
+		if (!entry.turning && !queued.some((q) => q.spec.activityScope === scope))
+			void settlePaidMoves(scope);
+}
+
+/** Dismiss only the recorded stopped run; the receipt and the removal share one transaction. */
+export async function dismissStoppedMove(
+	projectId: string,
+	scope: string,
+	commit: (key: string, matches: (saved: unknown) => boolean) => Promise<void>
+) {
+	if (moveDismissal) {
+		await moveDismissal.catch(() => {}); // the first caller handles the error
+		return false;
+	}
+	const spec = moving.spec;
+	const eligible = () =>
+		!hmrReloading &&
+		queue.role !== 'follower' &&
+		moving.spec === spec &&
+		moving.projectId === projectId &&
+		spec?.activityScope === scope &&
+		stoppedMove() &&
+		!moveReviewPublishing &&
+		!moving.repairReview &&
+		!moving.queued.length;
+	moveDismissal = duringCharacterEdit(async () => {
+		await moveWrites;
+		if (!eligible()) return false;
+		await commit(MOVE_KEY, (saved) => {
+			const record = saved as SavedMove | undefined;
+			return (
+				eligible() &&
+				!!record &&
+				halted(record) &&
+				record.status !== 'review' &&
+				record.projectId === projectId &&
+				record.spec?.activityScope === scope &&
+				!record.queued?.length &&
+				!record.repairReview
+			);
+		});
+		moveRecord = null;
+		clearMove([]);
+		return true;
+	});
+	try {
+		return await moveDismissal;
+	} finally {
+		moveDismissal = undefined;
+	}
+}
+
+/** Drops the failed or finished move and the moves queued for the same character; other characters' queued moves go on. */
+export async function dismissMove() {
+	const spec = moving.spec;
+	if (moveDismissal) await moveDismissal.catch(() => {}); // the first caller handles the error
+	if (moveRunning || moving.spec !== spec) return;
+	clearMove(moving.queued.filter((q) => q.projectId !== moving.projectId));
 	await storeMove(null);
 	// others stay queued until one starts: a move started meanwhile (e.g. an item repair) takes them up when it finishes
 	if (moveRunning || moving.spec || !moving.queued.length) return;
@@ -6472,11 +8836,17 @@ let setupRunning = $state(false),
 	setupResumed = false,
 	setupRecovering = false,
 	setupRevision = 0;
-/** A setup (perhaps one resumed from a closed tab) runs here, so another cannot start yet. */
-export const setupBusy = () => setupRunning;
-export async function startSetup(spec: SetupSpec, announce = true) {
+export function setupWorkBlock(): 'running' | 'stopped' | undefined {
+	if (setupRecovering || setupRunning) return 'running';
+	if (heldSetup()) return settingUp.error ? 'stopped' : 'running';
+}
+export function assertSetupIdle(projectId: string) {
+	if (settingUp.spec?.projectId === projectId && !settingUp.done && !settingUp.error)
+		throw new LocalizedError('Wait for setup to finish.', 'directionsSheet.waitForGeneration');
+}
+export async function startSetup(spec: SetupSpec, announce = true, retryOf?: SetupSpec) {
 	if (hmrReloading) return;
-	if (setupRunning) {
+	if (setupRunning || (heldSetup() && (!settingUp.error || settingUp.spec !== retryOf))) {
 		toast(message('state.anotherRigSetupIsStillRunningSo'), {
 			tone: 'warning',
 			report: false,
@@ -6516,6 +8886,13 @@ export async function startSetup(spec: SetupSpec, announce = true) {
 		if (announce && current()) playAudioCue('success');
 	} catch (e) {
 		if (current()) {
+			if (settingUp.done) {
+				toast(message('state.couldNotSaveReason', { reason: errorMessage(e) }), {
+					tone: 'warning',
+					error: e
+				});
+				return;
+			}
 			failed = true;
 			settingUp.error = e instanceof LocalizedError ? e : errorText(e);
 			const error = await persistFlowFailure(
@@ -6543,6 +8920,7 @@ export async function startSetup(spec: SetupSpec, announce = true) {
 export async function resumeSetup() {
 	if (hmrReloading || setupResumed || queue.role === 'follower') return;
 	setupResumed = true;
+	deferredPaidFlows.delete('setup');
 	const revision = setupRevision;
 	const current = () => revision === setupRevision && queue.role !== 'follower';
 	setupRecovering = true;
@@ -6556,18 +8934,23 @@ export async function resumeSetup() {
 			});
 		if (!rec?.spec || !current() || (settingUp.spec && !settingUp.done)) return;
 		const { projectId } = rec.spec;
-		let needsReview = halted(rec);
+		let needsReview = halted(rec) || rec.spec.activityScope?.startsWith('paid:') === true;
+		let published = false;
 		try {
+			const project =
+				typeof projectId === 'string' && projectId.startsWith('rig-')
+					? await db.get<StoredProject>('projects', projectId)
+					: undefined;
 			const missing =
-				typeof projectId !== 'string' ||
-				!projectId ||
-				(projectId.startsWith('rig-') && !(await db.get<StoredProject>('projects', projectId)));
+				typeof projectId !== 'string' || !projectId || (projectId.startsWith('rig-') && !project);
 			if (!current()) return;
 			if (missing) {
 				await db.del('projects', SETUP_KEY);
 				console.warn('Removed saved setup with no character to resume.');
 				return;
 			}
+			published = !!rec.spec.activityScope && project?.setupReceipt === rec.spec.activityScope;
+			if (published) needsReview = false;
 		} catch (error) {
 			console.error('Could not check or remove stale character setup', error);
 			needsReview = true;
@@ -6581,10 +8964,19 @@ export async function resumeSetup() {
 				done: false,
 				warnings: []
 			});
+		else if (!published && deferKeylessFlow('setup')) setupResumed = false;
 		else void startSetup(rec.spec, false);
 	} finally {
 		setupRecovering = false;
 	}
+}
+/** The stopped setup that holds its character until it is retried or dismissed. */
+export const stoppedSetup = () => (setupWorkBlock() === 'stopped' ? settingUp.spec : null);
+/** Dismisses only the recorded stopped setup, so the AI app that owns its receipt can clear it without Studio. */
+export async function dismissStoppedSetup(projectId: string, scope: string) {
+	const spec = stoppedSetup();
+	if (spec?.projectId !== projectId || spec.activityScope !== scope) return false;
+	return dismissSetup();
 }
 export async function dismissSetup() {
 	if (setupRunning || (!settingUp.done && queue.role === 'follower')) return false;

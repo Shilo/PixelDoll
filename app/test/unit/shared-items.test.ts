@@ -1,19 +1,29 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { equipmentFixture, bodyOnly } from './equipment-fixture.ts';
-import { acceptCopy, flipper, freeItemName, prepareCopy } from '../../src/lib/equipment/copy.ts';
+import {
+	acceptCopy,
+	flipper,
+	freeItemName,
+	installSharedSnapshot,
+	prepareCopy,
+	prepareSharedCopy
+} from '../../src/lib/equipment/copy.ts';
 import { assessCopy } from '../../src/lib/equipment/compatibility.ts';
 import { forgetFits, listShared } from '../../src/lib/equipment/shared.ts';
 import { loadProject, type StoredProject } from '../../src/lib/store/project.ts';
-import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { itemExportId, moveExportId } from '../../src/lib/store/identity.ts';
+import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
+import { characterRecordedCost } from '../../src/lib/store/generation.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { composeCell } from '../../src/lib/compose/compose.ts';
 import * as core from '../../src/lib/runtime/paperdoll.js';
 import { PAPERDOLL_JS } from '../../src/lib/export/phaser.ts';
 import { decodePng } from '../../src/lib/image/png.ts';
 import { recolor } from '../../src/lib/dress/dress.ts';
-import type { Item, Preset, Project } from '../../src/lib/store/manifest.ts';
+import type { Item, Manifest, Preset, Project } from '../../src/lib/store/manifest.ts';
 import { healthOf, unfitText } from '../../src/studio/model.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
@@ -73,6 +83,30 @@ const hatOf = (p: Project) => p.manifest.items.find((it) => it.id === 'hat')!;
 const worn = (p: Project, items: Preset['items'], variants: Preset['variants'] = {}) =>
 	composeCell(recolor(p, variants), items, 'rest', 'south', 0);
 
+test('a shared preview does not write and rechecks a new category name before keeping it', async () => {
+	const source = await equipmentFixture();
+	const target = bodyOnly(await equipmentFixture());
+	const head = source.manifest.slots.find(({ id }) => id === 'head')!;
+	const slot = { ...head, id: 'custom-crown', label: 'Crowns', origin: 'head' as const };
+	source.manifest.slots.push(slot);
+	const hat = hatOf(source);
+	hat.slot = slot.id;
+	const copy = await prepareSharedCopy(
+		'rig-source',
+		source.manifest,
+		hat,
+		{},
+		target.manifest,
+		source.images
+	);
+	expect(copy).not.toBeNull();
+	expect(memory.writes).toBe(0);
+	expect(target.manifest.items.some(({ slot: id }) => id === slot.id)).toBe(false);
+	target.manifest.slots.push({ ...slot, id: 'same-label' });
+	expect(() => installSharedSnapshot(target.manifest, copy!)).toThrow(/already called Crowns/);
+	expect(target.manifest.items.some(({ slot: id }) => id === slot.id)).toBe(false);
+});
+
 test('other characters’ finished items are listed once, without this character’s own duplicates', async () => {
 	const target = named(await equipmentFixture(), 'Target');
 	await store('rig-target', target);
@@ -125,6 +159,16 @@ test('promptless items with the same local ID are distinct unless they share a c
 
 test('an identical body copies the item pixel for pixel, as an independent item with its own colors', async () => {
 	const source = named(await equipmentFixture(), 'Knight');
+	const receipt = {
+		endpoint: '/edit-animation-v2',
+		requestHash: 'sha256:source-hat' as const,
+		params: {},
+		seed: 1,
+		createdAt: '2026-11-01T00:00:00.000Z',
+		produced: [],
+		usage: { generations: 10 }
+	};
+	hatOf(source).provenance = [receipt];
 	await store('rig-source', source, {
 		dress: { current: { items: { body: 'base', head: 'hat' }, variants: { hat: 'blue' } } }
 	});
@@ -141,6 +185,16 @@ test('an identical body copies the item pixel for pixel, as an independent item 
 	]);
 	expect(item.coverage).toEqual(['rest/south/0']);
 	expect(item.baseHash).toBe(m.rig.baseHash);
+	expect(item.copiedFrom?.inheritedReceipts).toBe(1);
+	expect(characterRecordedCost(m).generations).toBe(0);
+	m.items
+		.find((it) => it.id === item.id)!
+		.provenance.push({
+			...receipt,
+			requestHash: 'sha256:target-fit',
+			usage: { generations: 3 }
+		});
+	expect(characterRecordedCost(m).generations).toBe(3);
 	// The source's current colors are the copy's defaults: no outfit selection needed.
 	expect(worn(copied.project, { body: 'base', head: item.id })).toEqual(
 		worn(source, { body: 'base', head: 'hat' }, { hat: 'blue' })
@@ -570,7 +624,12 @@ test('the bundled demo shares its items: listed from memory, and a copy writes t
 	const { items } = await listShared('rig-target', target.manifest, undefined, [bundled]);
 	expect(items.map((x) => [x.sourceId, x.fit])).toEqual([['fixture:demo', 'copy']]);
 	const item = (await acceptCopy('fixture:demo', 'hat', 'rig-target', bundled))!;
-	expect(item.copiedFrom).toEqual({ id: 'fixture:demo', name: 'Adventurer', item: 'hat' });
+	expect(item.copiedFrom).toEqual({
+		id: 'fixture:demo',
+		name: 'Adventurer',
+		item: 'hat',
+		inheritedReceipts: hatOf(demo).provenance.length
+	});
 	expect(memory.blobs.has(item.layers[0].cells!.rest!.south![0]!.slice(7))).toBe(true);
 	const copied = await loadProject('rig-target');
 	expect(worn(copied.project, { body: 'base', head: item.id })).toEqual(
@@ -602,7 +661,13 @@ test('an imported ZIP lists only its own items, and a name in use is kept as “
 	}))!;
 	const name = hatOf(target).name;
 	expect(item.name).toBe(`${name} 2`);
-	expect(item.copiedFrom).toEqual({ id: 'zip:friend', name: 'Friend', item: 'hat' });
+	expect(item.exportId).toBe(`${itemExportId(hatOf(target))}_2`);
+	expect(item.copiedFrom).toEqual({
+		id: 'zip:friend',
+		name: 'Friend',
+		item: 'hat',
+		inheritedReceipts: hatOf(zip).provenance.length
+	});
 	expect(freeItemName(`${name} 2`, [...target.manifest.items, item])).toBe(`${name} 3`);
 });
 
@@ -640,18 +705,45 @@ test('the exported runtime equips an unfitted copy and draws it exactly as the a
 	await store('rig-giant', giant);
 	const item = (await acceptCopy('rig-source', 'hat', 'rig-giant'))!;
 	const app = (await loadProject('rig-giant')).project;
-	const out = await exportFiles(app, { engines: ['phaser'], baked: false });
+	const out = await exportFiles(app, { engines: ['phaser'], baked: false, includeEditable: true });
 	expect(out.errors).toEqual([]);
-	// The game loads the exported editable project: its manifest and its cells.
 	const file = (name: string) => out.entries.find((e) => e.name === name)!.data;
+	const manifest: Manifest = JSON.parse(new TextDecoder().decode(file('manifest.json')));
+	const exportId = itemExportId(item);
+	const exportedItem = manifest.items.find(({ id }) => id === exportId)!;
+	expect(core.validEquipment(manifest, 'head', exportId)).toBe(true);
+	const layer = item.layers[0];
+	const { w, h } = core.layerFrame(app.manifest.rig, layer);
+	for (const [clip, path] of Object.entries(exportedItem.layers[0].sheets!)) {
+		const grid = await decodePngBytes(file(path));
+		const moves = app.manifest.rig.animations;
+		const { id: savedClip, cells } = moves.find((move) => moveExportId(move, moves) === clip)!;
+		// North mirrors south, so the sheet stores south's row once and readers flip it.
+		expect({ w: grid.w, h: grid.h }).toEqual({ w: cells * w, h });
+		for (const { id: dir } of manifest.rig.directions)
+			for (let cell = 0; cell < cells; cell++) {
+				const expected = core.cellImg(app, layer, savedClip, dir, cell) ?? makeImg(w, h);
+				const { row, flipX } = core.sheetFacing(manifest, dir);
+				const pixels = makeImg(w, h);
+				for (let y = 0; y < h; y++) {
+					const start = ((row * h + y) * grid.w + cell * w) * 4;
+					pixels.data.set(grid.data.subarray(start, start + w * 4), y * w * 4);
+				}
+				expect(flipX ? flipH(pixels) : pixels).toEqual(expected);
+			}
+	}
+
+	// The separate editable copy preserves the saved representation for a PixelDoll round-trip.
 	const exported: Project = {
-		manifest: JSON.parse(new TextDecoder().decode(file('project.json'))).manifest,
+		manifest: JSON.parse(new TextDecoder().decode(file('.pixeldoll/project.json'))).manifest,
 		images: new Map()
 	};
 	for (const h of new Set([hash, ...item.layers[0].cells!.rest!.south!.filter((x) => !!x)]))
 		exported.images.set(
 			h!,
-			await decodePng(new Blob([file(`cells/${h!.slice(7)}.png`) as Uint8Array<ArrayBuffer>]))
+			await decodePng(
+				new Blob([file(`.pixeldoll/cells/${h!.slice(7)}.png`) as Uint8Array<ArrayBuffer>])
+			)
 		);
 	const runtime = new Function(
 		PAPERDOLL_JS.replace(/^export /gm, '') + '\nreturn { composeCell, bakedFrame, validEquipment };'

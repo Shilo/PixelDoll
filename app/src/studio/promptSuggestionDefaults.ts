@@ -1,4 +1,4 @@
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'whisper-i18n/svelte';
 import type { SlotProfile } from '../lib/store/manifest.ts';
 import { moveTemplatePrompt } from './moveAnimationOptions.ts';
 
@@ -140,6 +140,23 @@ export const promptSuggestionDefaults: Record<SuggestionListKey, readonly Sugges
 		{ id: 'arms.leatherGloves', titleKey: 'studioSlots.ideas.arms.0', prompt: 'leather gloves' },
 		{ id: 'arms.ironGauntlets', titleKey: 'studioSlots.ideas.arms.1', prompt: 'iron gauntlets' },
 		{ id: 'arms.clothWraps', titleKey: 'studioSlots.ideas.arms.2', prompt: 'cloth wraps' }
+	],
+	'item.arm_acc': [
+		{
+			id: 'arm_acc.leatherBracers',
+			titleKey: 'studioSlots.ideas.arm_acc.0',
+			prompt: 'leather bracers'
+		},
+		{
+			id: 'arm_acc.steelVambraces',
+			titleKey: 'studioSlots.ideas.arm_acc.1',
+			prompt: 'steel vambraces'
+		},
+		{
+			id: 'arm_acc.clothArmWraps',
+			titleKey: 'studioSlots.ideas.arm_acc.2',
+			prompt: 'cloth arm wraps'
+		}
 	],
 	'item.legs': [
 		{ id: 'legs.brownTrousers', titleKey: 'studioSlots.ideas.legs.0', prompt: 'brown trousers' },

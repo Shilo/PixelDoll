@@ -1,7 +1,7 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
-	import { openerLabel } from './openerLabel.ts';
 	// Add a move: an authored action (raw skeleton-v3 keypoints from the rest pose, S3) or a described one (pixminimax motion,
 	// re-rendered through raw skeleton-v3).
 	import { MediaQuery } from 'svelte/reactivity';
@@ -44,11 +44,21 @@
 	import { stableStringify } from '../lib/image/hash.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
 	import type { DirectionName } from '../lib/store/manifest.ts';
-	import { queue } from '../lib/pixellab/queue.ts';
-	import { DEFAULT_MOVE, DIRECTIONS } from '../lib/rig/rig.ts';
+	import { clipKeypoints } from '../lib/items/items.ts';
+	import { setupRedoMoves } from '../lib/rig/setup.ts';
+	import { captureSubmitCredential, live, queue } from '../lib/pixellab/queue.ts';
+	import { RequestStoppedError } from '../lib/pixellab/paid-results.ts';
+	import { standingRegistrationPlan, standingRegistrationSeed } from './moveRegistration.ts';
+	import { DEFAULT_MOVE, DIRECTIONS, type RigAnimation } from '../lib/rig/rig.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
+	import { flipH } from '../lib/rig/mirror.ts';
 	import { lastPlaybackCell, playbackClips } from '../lib/runtime/timeline.js';
 	import {
+		moveReferenceView,
+		moveStartImages,
+		moveStandingInputs,
+		moveStandingInputsMatch,
+		moveStartMatches,
 		moveSourceMatches,
 		moveSourceMissingViews,
 		resolveMoveSource,
@@ -56,6 +66,7 @@
 	} from './moveSource.ts';
 	import { matchingMoveStates, moveStartingPose } from './moveStartingPose.ts';
 	import { clipNameId, sameClipName } from './clipName.ts';
+	import { stateCaptureNameIssue } from './moveActions.svelte.ts';
 	import { stateAttempts } from './stateRecovery.ts';
 	import {
 		isGeneratedState,
@@ -70,14 +81,15 @@
 		b64,
 		bodyMoveIssue,
 		partialMoveFrameIssue,
-		longItemPose,
+		reviewItemFitStanding,
 		reviewItemMove,
-		resolveMoveMotionSource,
-		moveRigReady,
 		reservedMove,
 		reviewMoveRecovery,
 		reviewMoveResults,
+		moveStartChanged,
+		savedItemFramesUsable,
 		movePreflightWarnings,
+		moveStartUploads,
 		skeletonMoveReview,
 		moveMinimumTier,
 		type MovePaidOption,
@@ -88,17 +100,24 @@
 		type MeasurementRecoveryPlan
 	} from './create.ts';
 	import {
+		EST,
 		builtInMotion,
-		fixedPoses,
+		dirsToCheckStart,
 		moveFrames,
 		moveMotionFrames,
 		moveTemplate,
+		partialMoveTemplateIssue,
+		redrawModelFitsSource,
+		retainedTemplateRoutes,
 		isAuthoredAction,
 		itemFitEstimate,
-		moveEstimate
+		moveEstimate,
+		STANDING_REGISTRATION_GENS
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
+	import { managedMoveAccess, type ManagedMoveAccess } from './pixelLabCharacterLink.ts';
 	import {
+		activeStoredProject,
 		ui,
 		doc,
 		store,
@@ -106,19 +125,22 @@
 		moving,
 		settingUp,
 		startMove,
+		studioRetrySpec,
 		queueMoves,
 		keepMoveBody,
 		matchMoveBodyColors,
+		continueStoppedMove,
 		retryMoveMeasurements,
 		resolveRepairReview,
 		dismissMove,
 		frameEditsBlocked,
-		adjustCharacter,
+		duringCharacterEdit,
 		makeRoomFor,
 		toast,
 		openProject,
 		pendingMoves,
 		withKey,
+		withStateHandoff,
 		generationPurchase,
 		takeImport
 	} from './state.svelte.ts';
@@ -126,9 +148,9 @@
 	import ImportFoot from './ImportFoot.svelte';
 	import { MoveImporter } from './moveImporter.svelte.ts';
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
-	import { bodyQualityNote, displayMoveJob, plainReasonMessage } from './model.ts';
+	import { bodyQualityNote, displayMoveJob, moveLabel, plainReasonMessage } from './model.ts';
 	import { displayMove } from './displayMove.ts';
-	import { affectedMoveDirections, moveCandidateInput } from './replaceMove.ts';
+	import { affectedMoveDirections, moveCandidateMatches } from './replaceMove.ts';
 	import { displayDirection as directionLabel, displayDirectionShort } from './displayDirection.ts';
 	import { displayDirectionList } from './displayDirectionProblem.ts';
 	import { ANGLES } from './characterConfig.ts';
@@ -148,7 +170,7 @@
 		type Message
 	} from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
-	import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { requestFailure } from './problemSummary.ts';
@@ -196,7 +218,8 @@
 			current = false;
 		};
 	});
-	const ok = $derived(!!m && moveRigReady(rec ? { ...rec, manifest: m } : null));
+	const ok = $derived(!!m && !!rec && recFor === doc.id);
+	const bodyFitting = $derived(recFor === doc.id ? rec?.bodyFitting : undefined);
 	const sourceClips = $derived(playbackClips(m?.rig.animations ?? []));
 	const have = $derived(new Set(sourceClips.filter((a) => a.kind === 'move').map((a) => a.key)));
 	const stateIds = $derived(
@@ -213,32 +236,97 @@
 		promptSuggestions('move').filter(({ action }) => !action || options.includes(action))
 	);
 	const redrawTarget = untrack(() => ui.redrawMove);
+	const copyTarget = untrack(() => ui.copyMove);
+	ui.copyMove = '';
+	const savedDraft = formDrafts.move?.projectId === doc.id ? formDrafts.move : undefined;
 	const draft =
-		!redrawTarget && formDrafts.move?.projectId === doc.id ? formDrafts.move : undefined;
+		!redrawTarget && !copyTarget && (!savedDraft?.copyOf || savedDraft.reopen)
+			? savedDraft
+			: undefined;
 	if (draft && !draft.regeneration) formDrafts.move = undefined;
+	const copyOf = copyTarget || draft?.copyOf;
+	const copyBack = !!copyOf && (draft?.copyBack ?? untrack(() => ui.returnTo === 'clip'));
+	if (copyBack && copyOf && draft?.reopen) {
+		ui.clip = copyOf;
+		ui.returnTo = 'clip';
+	}
+	const copySource = $derived(m?.rig.animations.find(({ id }) => id === copyOf));
+	const initialCopy = untrack(() => copySource);
+	function suggestedCopyName(source: string) {
+		const root =
+			(clipNameId(moveLabel(source, m?.rig.animations)) || source).slice(0, 48) + '-copy';
+		const reserved = [
+			...pendingIds,
+			...Object.keys(store.moveReviews),
+			...stateAttempts(rec).map(({ id }) => id)
+		];
+		let id = root;
+		for (let suffix = 2; m && stateCaptureNameIssue(m, id, reserved); suffix++)
+			id = `${root}-${suffix}`;
+		return moveLabel(id);
+	}
+	const initialCopyName =
+		draft?.copyName ?? (copyOf ? untrack(() => suggestedCopyName(copyOf)) : '');
+	let copyName = $state(initialCopyName);
 	let sourceId = $state<string | undefined>(draft?.source?.clip);
 	let sourceCell = $state<number | undefined>(draft?.source?.cell);
-	const sourceClip = $derived(
-		sourceClips.find(({ key }) => key === (sourceId ?? DEFAULT_MOVE))?.clip
+	const hasStanding = $derived.by(
+		() =>
+			!!m &&
+			!!targetDirs.length &&
+			targetDirs.every((direction) => {
+				const source = moveReferenceView(m, {}, direction);
+				const image = source && store.project?.images.get(source.image);
+				return image && opaqueBox(image);
+			})
 	);
+	const fallbackSource = $derived.by(() => {
+		const manifest = m;
+		const images = store.project?.images;
+		if (sourceId !== undefined || hasStanding || staleStanding || !manifest || !images) return;
+		for (const { key, clip } of sourceClips)
+			for (const cell of new Set(clip?.frames.map(({ cell }) => cell) ?? [])) {
+				const source = resolveMoveSource(
+					manifest,
+					{ clip: key, cell },
+					targetDirs,
+					false,
+					bodyFitting
+				);
+				if (
+					source &&
+					targetDirs.every((direction) => {
+						const view = source.views[direction];
+						const image = view && images.get(view.image);
+						return !!image && !!opaqueBox(image);
+					})
+				)
+					return source;
+			}
+	});
+	const selectedSource = $derived(sourceId ?? fallbackSource?.clip ?? DEFAULT_MOVE);
+	const sourceClip = $derived(sourceClips.find(({ key }) => key === selectedSource)?.clip);
 	// Standing stays offered even when an import has rest views but no Standing clip.
 	const startClips = $derived(
-		sourceClips.some(({ key }) => key === DEFAULT_MOVE)
+		!hasStanding || sourceClips.some(({ key }) => key === DEFAULT_MOVE)
 			? sourceClips
 			: [{ id: 'standing', key: DEFAULT_MOVE, kind: 'state' as const }, ...sourceClips]
 	);
 	const sourceFrames = $derived([...new Set(sourceClip?.frames.map(({ cell }) => cell) ?? [])]);
-	const startCell = $derived(sourceCell ?? (sourceClip && lastPlaybackCell(sourceClip)));
+	const selectedCell = $derived(sourceCell ?? fallbackSource?.cell);
+	const startCell = $derived(selectedCell ?? (sourceClip && lastPlaybackCell(sourceClip)));
 	// Standing without a clip is the saved rest views themselves.
 	const restArt = (direction: DirectionName) => {
-		const hash = store.project?.manifest.rig.rest?.[direction]?.image;
-		return (hash && store.project?.images.get(hash)) || null;
+		const mirror = m?.rig.directions.find(({ id }) => id === direction)?.mirrorOf;
+		const hash = m && moveReferenceView(m, {}, mirror ?? direction)?.image;
+		const art = hash && store.project?.images.get(hash);
+		return art ? (mirror ? flipH(art) : art) : null;
 	};
 	// Every facing the start frame has, mirrored ones included, for the shared turning preview.
 	const startPreviews = $derived.by(() => {
 		const project = store.project;
-		const clip = sourceId ?? DEFAULT_MOVE;
-		const rest = !sourceClip && clip === DEFAULT_MOVE;
+		const clip = selectedSource;
+		const rest = clip === DEFAULT_MOVE;
 		if (!project || (startCell === undefined && !rest)) return [];
 		return project.manifest.rig.directions
 			.map(({ id }) => ({
@@ -294,32 +382,47 @@
 		draft?.frameChoice === undefined ? draft?.animation?.frameCount : draft.frameChoice
 	);
 	let action = $state(
-		draft?.action ?? untrack(() => suggestions.find((entry) => entry.action)?.action) ?? ''
+		draft?.action ??
+			(copyOf ? '' : (untrack(() => suggestions.find((entry) => entry.action)?.action) ?? ''))
 	);
 	let replaceSelected = $state(draft?.replace ?? false);
-	let text = $state(draft?.text ?? untrack(() => templateText(action)));
+	let text = $state(
+		draft?.text ??
+			(initialCopy
+				? savedMotionPrompt(initialCopy.sources, initialCopy.id) ||
+					initialCopy.source?.action_description ||
+					moveTemplatePrompt(initialCopy.id, initialCopy.moveLoop ?? initialCopy.loop)
+				: untrack(() => templateText(action)))
+	);
 	// Only text the user typed counts as unsaved: a chosen template or a loaded move prompt does not.
 	let textTyped = $state(false);
 	// A template opened on its customized prompt counts as picked, as if its pill had been pressed.
 	let templatePicked = $state(
 		!!draft?.action || untrack(() => !!action && text !== moveTemplatePrompt(action))
 	);
-	// The three common templates have pills of their own; Advanced offers the qualified ones that have none and that
-	// this character does not already own.
+	// Advanced includes a qualified template when no pill offers its original motion.
 	const pickerTemplates = $derived(
 		Object.entries(MOVE_TEMPLATES).filter(
 			([key]) =>
-				!suggestions.some((entry) => entry.action === key) && !have.has(key) && !stateIds.has(key)
+				!suggestions.some(
+					(entry) => entry.action === key && entry.prompt === moveTemplatePrompt(key)
+				) &&
+				!have.has(key) &&
+				!stateIds.has(key)
 		)
 	);
 	// The chosen template keeps a pill of its own, so an edited prompt can show it as described and pressing it again
 	// releases the move, exactly like a suggestion.
 	const shownSuggestions = $derived(
-		action && pickerTemplates.some(([key]) => key === action)
+		action &&
+			pickerTemplates.some(([key]) => key === action) &&
+			!suggestions.some((entry) => entry.action === action)
 			? [...suggestions, { id: action, title: displayMove(action), prompt: text.trim(), action }]
 			: suggestions
 	);
-	let loopChoice = $state<boolean | undefined>(draft?.loop);
+	let loopChoice = $state<boolean | undefined>(
+		draft?.loop ?? initialCopy?.moveLoop ?? initialCopy?.loop
+	);
 	let frameReferences = $state<MoveFrameReferences<PickedReference>>(draft?.frameReferences ?? {});
 	let referenceDirection = $state<DirectionName>();
 	let frameTabWidths = $state<Partial<Record<DirectionName, number>>>({});
@@ -329,7 +432,7 @@
 	let confirm = $state.raw<{ kind: 'start' | 'loop'; accept: () => void }>();
 	let loopChange = 0;
 	let customStartAcknowledged = false;
-	const replacing = $derived(replaceSelected && have.has(action));
+	const replacing = $derived(!copyOf && replaceSelected && have.has(action));
 	const savedMove = $derived(m?.rig.animations.find((a) => a.id === action));
 	const looping = $derived(
 		loopChoice ??
@@ -356,12 +459,31 @@
 			n++;
 		return `move-${n}`;
 	};
+	const copyId = $derived(clipNameId(copyName));
+	const copyNameIssue = $derived(
+		copyOf &&
+			m &&
+			stateCaptureNameIssue(m, copyId, [
+				...pendingIds,
+				...Object.keys(store.moveReviews),
+				...stateAttempts(rec).map(({ id }) => id)
+			])
+	);
 	const id = $derived(
-		((replaceSelected || templatePicked || text.trim() === moveTemplatePrompt(action, looping)) &&
-			action) ||
-			(text.trim() &&
-				(clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(0, 24) ||
-					freeMoveId()))
+		copyOf
+			? text.trim()
+				? copyId
+				: ''
+			: ((replaceSelected ||
+					templatePicked ||
+					text.trim() === moveTemplatePrompt(action, looping)) &&
+					action) ||
+					(text.trim() &&
+						(clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(
+							0,
+							24
+						) ||
+							freeMoveId()))
 	);
 	const availableDirs = $derived(
 		m?.rig.directions.filter((d) => !d.mirrorOf).map((d) => d.id) ?? []
@@ -370,16 +492,35 @@
 	const targetDirs = $derived(
 		replacing ? availableDirs.filter((d) => selectedDirs.includes(d)) : availableDirs
 	);
-	const sourceSelection = $derived(
-		sourceId === undefined ? undefined : { clip: sourceId, cell: sourceCell }
+	const standingInputs = $derived(
+		rec && recFor === doc.id ? moveStandingInputs(rec, {}, targetDirs) : undefined
 	);
-	const explicitFrame = $derived(sourceSelection && sourceId !== DEFAULT_MOVE);
+	const staleStanding = $derived(
+		!!rec &&
+			!!standingInputs &&
+			!moveStandingInputsMatch(rec, { approvedStandingInputs: standingInputs }, targetDirs)
+	);
+	const sourceSelection = $derived(
+		sourceId === undefined && !fallbackSource
+			? undefined
+			: { clip: selectedSource, cell: selectedCell }
+	);
+	const explicitFrame = $derived(sourceSelection && selectedSource !== DEFAULT_MOVE);
 	const startFrom = $derived(
-		m && explicitFrame && sourceSelection
-			? resolveMoveSource(m, sourceSelection, targetDirs)
-			: m && !sourceSelection && replacing
-				? savedReplacementSource(m, action, targetDirs)
-				: undefined
+		m
+			? ((sourceId === undefined && (copyOf || replacing)
+					? savedReplacementSource(m, copyOf || action, targetDirs)
+					: undefined) ??
+					(explicitFrame && sourceSelection
+						? resolveMoveSource(
+								m,
+								{ ...sourceSelection, cell: startCell },
+								targetDirs,
+								false,
+								bodyFitting
+							)
+						: undefined))
+			: undefined
 	);
 	let fitBusy = $state(false);
 	let fitQuote = $state.raw<StateJointFitQuote | null>(null);
@@ -387,7 +528,6 @@
 	let fitError = $state<Message | string | null>(null);
 	const fitLifetime = new AbortController();
 	onDestroy(() => fitLifetime.abort());
-	const offersFit = $derived(!startFrom && isGeneratedState(sourceClip));
 
 	function selectSource(clip: string) {
 		sourceId = clip;
@@ -412,13 +552,10 @@
 
 	function checkFitCost() {
 		const projectId = doc.id;
-		const stateId = sourceId;
+		const stateId = selectedSource;
 		if (!stateId || fitBusy) return;
 		if (!app.key || app.keyRejected) {
-			rememberMoveForm(projectId);
-			withKey(() => {
-				if (doc.id === projectId) ui.sheet = 'move';
-			});
+			connectForMove(projectId);
 			return;
 		}
 		void fitAction(async () => {
@@ -428,10 +565,13 @@
 
 	function measureFit() {
 		const quote = fitQuote;
-		if (!quote || fitBusy) return;
-		fitQuote = null;
-		void fitAction(async () => {
-			fitReview = await measureStateJoints(quote, fitLifetime.signal);
+		if (!quote || fitBusy || ui.waitingForTab) return;
+		withStateHandoff(() => {
+			if (fitQuote !== quote || fitBusy || fitLifetime.signal.aborted) return;
+			fitQuote = null;
+			void fitAction(async () => {
+				fitReview = await measureStateJoints(quote, fitLifetime.signal);
+			});
 		});
 	}
 
@@ -454,7 +594,7 @@
 	const frameReference = $derived(frameDirection ? frameReferences[frameDirection] : undefined);
 	// What a move starts from when no Start frame is uploaded: the chosen saved frame, else standing.
 	const sourceStart = (direction: DirectionName) =>
-		(startFrom?.views[direction] ?? m?.rig.rest?.[direction])?.image;
+		m && moveReferenceView(m, { startFrom }, direction)?.image;
 	const standingImage = $derived.by(() => {
 		const hash = frameDirection && sourceStart(frameDirection);
 		return hash ? (store.project?.images.get(hash) ?? null) : null;
@@ -478,7 +618,7 @@
 	const fitsKept = (option: MoveAnimationModel) =>
 		keptFrames === undefined || moveFrameCounts(option, canvas).includes(keptFrames);
 	const fitsSource = (option: MoveAnimationModel) =>
-		option !== 'skeleton-v3' || !startFrom || (!describing && isAuthoredAction(action));
+		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
 	const model = $derived.by(() => {
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
 		if (!replacing) return preferences?.model ?? creationDefaults.moves.model;
@@ -496,6 +636,14 @@
 			: (moveModels.find((option) => fitsSource(option) && fitsPreferred(option)) ??
 					redrawFallbackModel);
 	});
+	const offersFit = $derived(
+		model === 'skeleton-v3' &&
+			isGeneratedState(sourceClip) &&
+			m &&
+			sourceSelection &&
+			!Object.values(startFrom?.views ?? {}).some((view) => view?.guideInvalidated) &&
+			!resolveMoveSource(m, sourceSelection, targetDirs, true, bodyFitting)
+	);
 	const usesSavedFrames = $derived(!replacing && describing && frameChoice === undefined);
 	// Model-valid counts for this character's actual canvas; the same object prices and submits the move.
 	function framesFor(option: MoveAnimationModel) {
@@ -556,46 +704,34 @@
 			: {})
 	});
 	const animationOptions = $derived(animationFor(model, chosenFrameCount));
-	// What the core resolves with no explicit count, so the Default label matches the price and the request.
-	const defaultFrames = $derived(
-		m
-			? moveFrames(m, {
-					action: describing ? undefined : action,
-					frames: baseFrames,
-					animation: { model }
-				})
-			: baseFrames
-	);
-	const shownFrames = $derived(userFrameCount ?? defaultFrames);
 	let managedMotion = $state<{
 		id: string;
 		key: string;
-		source?: MoveSpec['motionSource'];
+		access?: ManagedMoveAccess;
 		error?: string;
 		/** The probe's own failure, for Report. */
 		cause?: unknown;
 	}>();
 	let motionProbe = $state(0);
-	const managedMotionId = $derived(
-		(describing || !isAuthoredAction(action) || !!MOVE_TEMPLATES[action]) &&
-			!startFrom &&
-			!draft?.skeletonRetry &&
-			!targetDirs.some((direction) => frameReferences[direction]?.start)
+	const templateStartBlocked = $derived(
+		!!startFrom || targetDirs.some((direction) => !!frameReferences[direction]?.start)
+	);
+	const standingMotionId = $derived(
+		!templateStartBlocked && rec?.manifest.rig.sideFacingAngle !== 22.5
 			? rec?.character?.id
+			: undefined
+	);
+	const managedMotionId = $derived(
+		(describing || !isAuthoredAction(action) || !!MOVE_TEMPLATES[action]) && !draft?.skeletonRetry
+			? standingMotionId
 			: undefined
 	);
 	const managedFor = (option: MoveAnimationModel) =>
 		option === 'skeleton-v3' ? managedMotionId : undefined;
 	const managedId = $derived(managedFor(model));
-	// The Advanced picker asks whether this character can run a template before any is chosen. Its availability also
-	// mirrors the route's own rules: no start frame and no uploaded start, which the picker cannot grant.
-	const templateStartBlocked = $derived(
-		!!startFrom || targetDirs.some((direction) => !!frameReferences[direction]?.start)
-	);
+	// Check access for the picker even when the selected pill uses local poses and needs no PixelLab character.
 	const templateAccessId = $derived(
-		model === 'skeleton-v3' && advancedOpen && !replacing && !templateStartBlocked
-			? rec?.character?.id
-			: undefined
+		model === 'skeleton-v3' && advancedOpen && !replacing ? standingMotionId : undefined
 	);
 	// The open Model list prices Skeleton V3 too, which needs the same free motion check.
 	let pricingModels = $state(false);
@@ -603,17 +739,19 @@
 		const id =
 			managedId ?? templateAccessId ?? (pricingModels ? managedFor('skeleton-v3') : undefined);
 		const key = app.key;
+		const project = store.project;
+		const character = rec?.character;
 		void motionProbe;
 		// Nothing may keep claiming the character's motion once its key or the character itself is gone.
-		if (!id || !key || app.keyRejected) {
+		if (!id || !key || app.keyRejected || !project || character?.id !== id) {
 			managedMotion = undefined;
 			return;
 		}
 		const controller = new AbortController();
 		managedMotion = undefined;
-		void resolveMoveMotionSource(key, id, controller.signal).then(
-			(source) => {
-				if (!controller.signal.aborted) managedMotion = { id, key, source };
+		void managedMoveAccess(key, character, project, controller.signal).then(
+			(access) => {
+				if (!controller.signal.aborted) managedMotion = { id, key, access };
 			},
 			(error: unknown) => {
 				if (!controller.signal.aborted)
@@ -626,18 +764,38 @@
 		managedMotion?.id === managed && managedMotion?.key === app.key ? managedMotion : undefined;
 	const motionAccess = $derived(accessFor(managedId));
 	const templateAccess = $derived(accessFor(templateAccessId));
-	// A template runs only on the character PixelLab registered, with no start frame of its own.
-	const templatesAvailable = $derived(templateAccess?.source === 'managed');
-	// The reason, once the record and the probe can give one; a pending check says nothing yet.
-	const templatesBlocked = $derived(
-		recFor === doc.id &&
-			(!rec?.character?.id ||
-				templateStartBlocked ||
-				(!!templateAccess && templateAccess.source !== 'managed'))
+	const templateFits = (access: ManagedMoveAccess | undefined) =>
+		access?.source === 'managed' &&
+		targetDirs.length > 0 &&
+		targetDirs.every((direction) => access.templateDirections.includes(direction));
+	const registrationPlan = $derived(
+		rec &&
+			store.project &&
+			!rec.character?.id &&
+			!replacing &&
+			!draftRegeneration &&
+			!templateStartBlocked
+			? standingRegistrationPlan(rec, store.project, targetDirs)
+			: undefined
 	);
-	const templateNote = $derived(
-		templateAccess?.error ? 'error' : templatesBlocked ? 'blocked' : undefined
+	const templatesAvailable = $derived(!!registrationPlan || templateFits(templateAccess?.access));
+	const templateError = $derived(
+		templateAccess?.error ??
+			(templateAccess?.access?.templateError
+				? displayError(templateAccess.access.templateError)
+				: undefined)
 	);
+	const templateNote = $derived.by(() => {
+		if (recFor !== doc.id || !advancedOpen || templatesAvailable || templateError) return;
+		if (rec?.manifest.rig.sideFacingAngle === 22.5)
+			return 'moveSheet.templateUnavailableSlightTurn';
+		if (templateStartBlocked) return 'moveSheet.templateNeedsStanding';
+		if (!standingMotionId) return;
+		if (!app.key || app.keyRejected) return 'moveSheet.templateConnect';
+		if (templateAccess?.access?.source === 'standalone') return 'moveSheet.templateAccessDenied';
+		if (templateAccess?.access) return 'moveSheet.templateScope';
+		return 'moveSheet.templateChecking';
+	});
 	const advancedNote = $derived(
 		[
 			choiceLabel('move', model),
@@ -655,21 +813,15 @@
 	// Redrawing some views of a saved move keeps that move's route: when its kept views were not drawn by a PixelLab
 	// template, the redrawn views take the described route too, so one move never mixes two motions.
 	const keepsDescribedRoute = $derived(
-		replacing &&
-			targetDirs.length !== availableDirs.length &&
-			!!MOVE_TEMPLATES[action] &&
-			!Object.values(savedMove?.sources ?? {}).some((source) =>
-				source?.motion?.startsWith('managed-skeleton-v3:')
-			)
+		replacing && m && retainedTemplateRoutes(m, id, targetDirs).includes(null)
 	);
 	const motionFor = (option: MoveAnimationModel, animation = animationFor(option)) => {
 		const managed = managedFor(option);
+		const access = accessFor(managed)?.access;
 		const spec = {
 			id,
 			motionSource:
-				managed && app.key && !app.keyRejected
-					? accessFor(managed)?.source
-					: ('standalone' as const),
+				managed && app.key && !app.keyRejected ? access?.source : ('standalone' as const),
 			action: describing ? undefined : action,
 			text: text.trim(),
 			frames: baseFrames,
@@ -677,8 +829,12 @@
 			animation,
 			startFrom
 		};
+		if (registrationPlan && templatePicked && moveTemplate({ ...spec, motionSource: 'managed' }))
+			return { ...spec, motionSource: 'managed' as const };
 		// Only when the template would take over the redrawn views; any other route already matches the kept ones.
-		return keepsDescribedRoute && moveTemplate(spec) ? { ...spec, action: undefined } : spec;
+		return moveTemplate(spec) && (keepsDescribedRoute || (access && !templateFits(access)))
+			? { ...spec, action: undefined }
+			: spec;
 	};
 	const motion = $derived(motionFor(model, animationOptions));
 	const startingPose = $derived(
@@ -701,10 +857,21 @@
 		startField?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.focus();
 	}
 
+	const selectedRegistration = $derived(
+		motion.motionSource === 'managed' && moveTemplate(motion) ? registrationPlan : undefined
+	);
+	// Resolve the same route as the request, without an explicit count.
+	const defaultFrames = $derived(m ? moveFrames(m, motionFor(model, { model })) : baseFrames);
+	const shownFrames = $derived(userFrameCount ?? defaultFrames);
 	// The picker shows a template only while that template is the route, so editing the prompt or passing its frame
 	// count leaves the field empty and picking the same template again works.
 	const pickerValue = $derived(
-		action && moveTemplate(motion) && pickerTemplates.some(([key]) => key === action) ? action : ''
+		templatesAvailable &&
+			action &&
+			moveTemplate(motion) &&
+			pickerTemplates.some(([key]) => key === action)
+			? action
+			: ''
 	);
 	const regeneration = $derived(draftRegeneration?.id === id ? draftRegeneration : undefined);
 	const skeletonRetry = draft?.skeletonRetry;
@@ -713,7 +880,7 @@
 	const suggestionRoute = $derived.by(() => {
 		if (!action || skeletonRetry) return undefined;
 		if (describing) return 'described';
-		if (managedId && !motionAccess?.source) return undefined;
+		if (managedId && app.key && !app.keyRejected && !motionAccess?.access) return undefined;
 		return builtInMotion(motion) ? 'built-in' : 'described';
 	});
 	// The pill says which route it has in a tooltip and to screen readers; its fill and dashes carry it in the form.
@@ -727,6 +894,9 @@
 			: undefined
 	);
 	function motionIssueFor(option: MoveAnimationModel, motion: ReturnType<typeof motionFor>) {
+		const manifest = m;
+		if (copyOf && !copySource) return t('moveSheet.changedDuringEdit');
+		if (copyNameIssue) return t(copyNameIssue);
 		if (action && replaceSelected !== have.has(action)) return t('moveSheet.changedDuringEdit');
 		if (Object.hasOwn(store.moveReviews, id) && !regeneration)
 			return t('moveSheet.checkpoint.ready', { move: nice(id) });
@@ -738,7 +908,9 @@
 			suggestions.some((entry) => entry.action === id)
 		)
 			return t('moveSheet.duplicateOption', { move: nice(id) });
-		if (!m || !id) return '';
+		if (!manifest || !id) return '';
+		const templateIssue = partialMoveTemplateIssue(manifest, motion, targetDirs);
+		if (templateIssue) return displayError(templateIssue);
 		if (
 			(!replacing && have.has(id)) ||
 			(!have.has(id) &&
@@ -747,11 +919,21 @@
 		)
 			return t('moveSheet.duplicateOption', { move: nice(id) });
 		if (explicitFrame && !startFrom) {
-			const gaps = sourceSelection ? moveSourceMissingViews(m, sourceSelection, targetDirs) : [];
+			const gaps = sourceSelection
+				? moveSourceMissingViews(manifest, sourceSelection, targetDirs)
+				: [];
 			return gaps.length
 				? t('moveSheet.startFrom.missingViews', { directions: displayDirectionList(gaps) })
 				: t('moveSheet.startFrom.unavailable');
 		}
+		if (!motion.startFrom && staleStanding) return t('moveSheet.startFrom.changed');
+		const missing = targetDirs.filter((direction) => {
+			const source = moveReferenceView(manifest, motion, direction);
+			const image = source && store.project?.images.get(source.image);
+			return !image || !opaqueBox(image);
+		});
+		if (missing.length)
+			return t('moveSheet.startFrom.missingViews', { directions: displayDirectionList(missing) });
 		if (
 			skeletonRetry &&
 			(!regeneration ||
@@ -768,20 +950,66 @@
 		)
 			return t('moveSheet.checkpoint.changed');
 		return (
-			bodyMoveIssue(m, motion) ||
-			(replacing && targetDirs.length ? partialMoveFrameIssue(m, motion, targetDirs.length) : '')
+			bodyMoveIssue(manifest, motion) ||
+			(replacing && targetDirs.length
+				? partialMoveFrameIssue(manifest, motion, targetDirs.length)
+				: '')
 		);
 	}
 	const motionIssue = $derived(motionIssueFor(model, motion));
+	const uploadedStarts = $derived(
+		targetDirs.flatMap((direction) => {
+			const start = motion.animation.references?.[direction]?.start;
+			return start ? [[direction, start] as const] : [];
+		})
+	);
+	let checkedUploads = $state.raw<{
+		input: typeof uploadedStarts;
+		images?: Awaited<ReturnType<typeof moveStartUploads>>;
+		error?: Message | string;
+	}>();
+	$effect(() => {
+		const input = uploadedStarts,
+			manifest = m,
+			dirs = targetDirs;
+		if (!manifest || !input.length) return;
+		let stale = false;
+		const references = Object.fromEntries(
+			input.map(([direction, start]) => [direction, { start }])
+		);
+		void moveStartUploads(manifest, { animation: { model: 'skeleton-v3', references }, dirs }).then(
+			(images) => {
+				if (!stale) checkedUploads = { input, images };
+			},
+			(error: unknown) => {
+				if (!stale) checkedUploads = { input, error: errorMessage(error) };
+			}
+		);
+		return () => {
+			stale = true;
+		};
+	});
+	const uploadIssue = $derived(
+		uploadedStarts.length && checkedUploads?.input === uploadedStarts
+			? checkedUploads.error
+			: undefined
+	);
+	const checkingUploads = $derived(
+		!!uploadedStarts.length && checkedUploads?.input !== uploadedStarts
+	);
 	// App-side warnings never block a request PixelLab would take: Generate move anyway records them as accepted with the move.
 	const preflight = $derived(
-		m && store.project && id && !motionIssue
-			? movePreflightWarnings(store.project, {
-					...motion,
-					items: [],
-					seed: 0,
-					...(replacing ? { dirs: [...targetDirs] } : {})
-				})
+		m && store.project && id && targetDirs.length && !motionIssue
+			? movePreflightWarnings(
+					store.project,
+					{
+						...motion,
+						items: [],
+						seed: 0,
+						...(replacing ? { dirs: [...targetDirs] } : {})
+					},
+					checkedUploads?.input === uploadedStarts ? checkedUploads.images : undefined
+				)
 			: []
 	);
 	// Null while the form cannot price a move; undefined while the managed motion check is still running.
@@ -799,6 +1027,7 @@
 		return moveEstimate(m, { ...motion, items: [], dirs: targetDirs });
 	}
 	const formEstimate = $derived(estimateFor(model, motion) ?? null);
+	const startChecks = $derived(m ? dirsToCheckStart(m, { ...motion, dirs: targetDirs }) : []);
 	function modelPrice(option: MoveAnimationModel): OptionPrice | undefined {
 		// Like Generate, a managed character's Skeleton V3 price waits for a connection to check its motion.
 		if (managedFor(option) && (!app.key || app.keyRejected)) return { kind: 'connect' };
@@ -826,21 +1055,32 @@
 	const itemFit = $derived.by(() => {
 		if (!m || !id || !targetDirs.length || !formEstimate || !worn.length) return;
 		try {
-			return itemFitEstimate(
-				m,
-				{ id, frames: formEstimate.frames },
-				targetDirs,
-				worn,
-				currentItemDrawing()
-			);
+			return {
+				estimate: itemFitEstimate(
+					m,
+					{ id, frames: formEstimate.frames },
+					targetDirs,
+					worn,
+					currentItemDrawing(),
+					activeStoredProject()
+				)
+			};
 		} catch (error) {
-			console.warn('Could not estimate equipment fitting.', error);
+			return { error: displayError(error) };
 		}
 	});
 	const dirs = $derived(targetDirs.length);
-	const specAccess = (spec: MoveSpec | undefined, manifest = m) => {
+	const specAccess = (
+		spec: MoveSpec | undefined,
+		record: StoredProject | null | undefined = activeStoredProject()
+	) => {
+		const manifest = record?.manifest ?? (record === null ? undefined : m);
 		try {
-			return { tier: manifest && spec ? moveMinimumTier(manifest, spec) : 0, error: '' };
+			if (record && spec?.itemsOnly) reviewItemFitStanding(record, spec);
+			return {
+				tier: manifest && spec ? moveMinimumTier(manifest, spec, record ?? undefined) : 0,
+				error: ''
+			};
 		} catch (error) {
 			return { tier: 0, error: displayError(error) };
 		}
@@ -896,32 +1136,22 @@
 	const redrawing = $derived(sheetRedraw || maskedRedraw);
 	// Only a failed attempt has saved frames to recover; a finished or accepted one is already saved.
 	const savedItemFrames = $derived(
-		!!moving.error &&
-			!moving.done &&
-			!!moving.spec &&
-			!!moving.spec.itemsOnly &&
-			!moving.spec.replace &&
-			(moving.spec.itemMethod === 'grid' || moving.spec.itemMethod === 'sheet'
-				? !!moving.spec.itemReview &&
-					!(
-						[
-							'itemRoute.errors.invalidItemGridSheet',
-							'itemRoute.errors.invalidItemGridLayout',
-							'itemRoute.errors.savedFramesUnavailable',
-							'itemRoute.errors.itemSheetChanged',
-							'itemRoute.errors.itemSheetNoView'
-						] as const
-					).some((key) => key === errorKey(moving.error)) &&
-					$queue.jobs.some(
-						(job) =>
-							job.activityScope === moving.spec?.activityScope &&
-							job.endpoint === (sheetRedraw ? '/edit-images-v2' : '/inpaint-v3') &&
-							job.state === 'done'
-					)
-				: !moving.spec.itemReview &&
-					(errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflict' ||
-						errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflictAlso'))
+		!!moving.error && !moving.done && savedItemFramesUsable(moving.spec, moving.error, $queue.jobs)
 	);
+	const repriceItemRetry = (spec: MoveSpec) =>
+		spec.itemsOnly && (!spec.itemMethod || spec.itemMethod === 'grid');
+	const reviewItemRetry = (record: StoredProject, spec: MoveSpec) => {
+		const { manifest } = record;
+		const measured =
+			spec.measureItemJoints &&
+			spec.dirs?.every((dir) => clipKeypoints(manifest.rig, spec.id, dir));
+		return reviewItemMove(
+			manifest,
+			measured ? { ...spec, measureItemJoints: undefined } : spec,
+			setupRedoMoves(record),
+			record
+		);
+	};
 	const retryQuote = $derived.by((): { spec?: MoveSpec; error?: string } => {
 		if (!moving.spec) return {};
 		const spec = {
@@ -933,38 +1163,80 @@
 			moveReplay: undefined,
 			itemPoseApproval: undefined
 		};
-		if (!longItemPose(spec)) return { spec };
+		if (!repriceItemRetry(spec)) return { spec };
+		// A replacement with a new seed cannot reuse the previous replacement's saved batches.
+		if (spec.replaceItemFrames) spec.seed = 0;
 		if (
 			recFor !== moving.projectId ||
 			recAttempt.failure !== moving.error ||
-			recAttempt.seed !== spec.seed
+			recAttempt.seed !== moving.spec.seed
 		)
 			return {};
 		if (!rec) return { error: recError };
 		try {
-			return { spec: reviewItemMove(rec.manifest, spec) };
+			return { spec: reviewItemRetry(rec, spec) };
 		} catch (error) {
 			return { error: displayError(error) };
 		}
 	});
 	const retrySpec = $derived(retryQuote.spec);
+	const resumeRegistration = $derived(
+		!!retrySpec?.templateRegistration && (recFor !== moving.projectId || !rec?.character?.id)
+	);
+	const registrationReceipt = $derived.by(() => {
+		if (!resumeRegistration) return;
+		const error = moving.error;
+		const failure =
+			error instanceof RequestStoppedError
+				? $queue.jobs.find((job) => job.id === error.recordId)
+				: undefined;
+		return failure?.endpoint === '/create-character-v3'
+			? failure
+			: $queue.jobs.find(
+					(job) =>
+						(job.activityScope === retrySpec?.templateRegistration?.scope ||
+							(moving.progress?.step === 'register' && moving.progress.recIds.includes(job.id))) &&
+						job.endpoint === '/create-character-v3'
+				);
+	});
+	const unusableRegistration = $derived(
+		!!registrationReceipt &&
+			!live(registrationReceipt) &&
+			(registrationReceipt.state !== 'done' ||
+				!(registrationReceipt.response as { character_id?: string } | undefined)?.character_id)
+	);
 	const retryAccess = $derived(
-		retryQuote.error ? { tier: 0, error: retryQuote.error } : specAccess(retrySpec, rec?.manifest)
+		retryQuote.error
+			? { tier: 0, error: retryQuote.error }
+			: specAccess(retrySpec, rec?.id === moving.projectId ? rec : null)
 	);
 	const retryPlan = $derived(
-		moving.error && retrySpec && !retryAccess.error
-			? movePlan(rec, { ...retrySpec, seed: undefined })
+		moving.error && retrySpec && !retryAccess.error && !resumeRegistration
+			? movePlan(
+					rec?.id === moving.projectId ? rec : null,
+					repriceItemRetry(retrySpec) ? retrySpec : { ...retrySpec, seed: undefined }
+				)
 			: []
 	);
 	const retryTier = $derived(retryAccess.tier);
-	const recoveryAccess = $derived(specAccess(moving.spec ?? undefined));
+	const recoveryAccess = $derived(
+		specAccess(
+			moving.spec ?? undefined,
+			rec?.id === moving.projectId ? rec : (activeStoredProject(moving.projectId) ?? null)
+		)
+	);
 	const recoveryTier = $derived(recoveryAccess.tier);
 	const retryGens = $derived(
-		Math.ceil(
-			retrySpec && longItemPose(retrySpec)
-				? (retrySpec.itemReview?.gens ?? 0)
-				: retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0)
-		)
+		resumeRegistration && retrySpec?.templateRegistration
+			? +(
+					retrySpec.templateRegistration.moveGens +
+					(registrationReceipt && !unusableRegistration ? 0 : STANDING_REGISTRATION_GENS)
+				).toFixed(2)
+			: Math.ceil(
+					retrySpec && repriceItemRetry(retrySpec)
+						? (retrySpec.itemReview?.gens ?? 0)
+						: retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0)
+				)
 	);
 	const ownQueued = $derived(moving.queued.filter((q) => q.projectId === moving.projectId));
 	// Another character's failed move holds every new move until its attempt is resolved.
@@ -976,11 +1248,13 @@
 	);
 	const steps = $derived(
 		MOVE_STEPS.filter((step) =>
-			step.id === 'items'
-				? !!moving.spec?.items.length
-				: step.id === 'joints'
-					? !!moving.spec?.measureItemJoints
-					: !moving.spec?.itemsOnly
+			step.id === 'register'
+				? !!moving.spec?.templateRegistration
+				: step.id === 'items'
+					? !!moving.spec?.items.length
+					: step.id === 'joints'
+						? !!moving.spec?.measureItemJoints
+						: !moving.spec?.itemsOnly
 		)
 	);
 	const stepIx = $derived(steps.findIndex((step) => step.id === moving.progress?.step));
@@ -1024,6 +1298,10 @@
 	const hasFrameRecovery = $derived(
 		!!(savedItemFrames && !recoveryAccess.error) || !!(recovery || colorRepair || keep)
 	);
+	const changeStart = $derived(moveStartChanged(moving.error));
+	const visiblePaidReview = $derived(
+		paid && changeStart ? { ...paid, options: paid.options.filter((option) => !option.paid) } : paid
+	);
 	// A free way on (keep, recover or resume what was paid for) leads, so the paid Generate again is secondary to it.
 	const freeWayOn = $derived(hasFrameRecovery || !!paid?.options.some((option) => !option.paid));
 	const keepK = $derived(Math.max(1, Math.floor(ui.dpr * (ui.size === 'compact' ? 1 : 1.5))));
@@ -1044,7 +1322,14 @@
 		recoveryError = '';
 		recoveryUnavailable = [];
 		recoveryChecking = false;
-		if (mine && error && spec && !moving.done && spec.itemMethod !== 'grid') {
+		if (
+			mine &&
+			error &&
+			spec &&
+			!moving.done &&
+			!resumeRegistration &&
+			spec.itemMethod !== 'grid'
+		) {
 			recoveryChecking = true;
 			paidLoading = true;
 			void reviewMoveRecovery(projectId, spec)
@@ -1056,18 +1341,18 @@
 					recoveryUnavailable = review.unavailableMessages ?? [];
 				})
 				.catch((error: unknown) => {
-					if (current) recoveryError = errorMessage(error);
+					console.error('move frame recovery', error);
+					if (current && !changeStart) paidUnread = true;
 				})
 				.finally(() => {
 					if (current) recoveryChecking = false;
 				});
 			void reviewMoveResults(projectId, spec)
 				.then((results) => {
-					if (!current) return;
-					paid = results ?? null;
+					if (current) paid = results ?? null;
 				})
 				.catch((error: unknown) => {
-					console.error('move review', error);
+					console.error('move paid results', error);
 					if (current) paidUnread = true;
 				})
 				.finally(() => {
@@ -1104,7 +1389,9 @@
 
 	// A new seed while a reviewed request is still at PixelLab would buy that view again before its result is known.
 	const paidRunning = $derived(
-		paidLoading || !!paid?.views.some((view) => view.state === 'running')
+		paidLoading ||
+			!!paid?.views.some((view) => view.state === 'running') ||
+			!!(registrationReceipt && live(registrationReceipt))
 	);
 	/** A reviewed way on keeps the move's seed, so completed requests are reused; only a paid one needs the key. Make room
 	 *  adjusts the frame first (free; this stopped move waits for it) and then continues the same move. */
@@ -1132,24 +1419,10 @@
 		const go = () => {
 			if (!stillStopped()) return reopen();
 			ui.sheet = 'move';
-			void (async () => {
-				if (change) {
-					try {
-						await adjustCharacter(projectId, change, {
-							stoppedMove: true,
-							quiet: true,
-							expect: reviewed,
-							continuing: spec
-						});
-					} catch (error) {
-						// Changed since this review (another tab): the planned change and its price no longer apply.
-						showChangedRecovery(error);
-						return;
-					}
-					if (!stillStopped()) return reopen();
-				}
-				await startMove(projectId, spec);
-			})();
+			// A change since this review (another tab) means the planned frame change and its price no longer apply.
+			void continueStoppedMove(projectId, spec, stillStopped, change, reviewed).catch((error) =>
+				errorKey(error) === 'moveSheet.checkpoint.changed' ? reopen() : showChangedRecovery(error)
+			);
 		};
 		if (option.paid) withKey(go, 0, generationPurchase(jobName(spec), option.gens));
 		else go();
@@ -1159,29 +1432,81 @@
 		if (
 			!prior ||
 			!retrySpec ||
-			(longItemPose(retrySpec) && !retryGens) ||
+			(repriceItemRetry(retrySpec) && !retryGens) ||
 			paidRunning ||
 			retryAccess.error ||
 			tierBlocked(retryTier)
 		)
 			return;
 		const projectId = moving.projectId;
-		const spec = {
-			...$state.snapshot(retrySpec),
+		const approved = $state.snapshot(retrySpec);
+		const tier = retryTier;
+		const registerAgain = unusableRegistration;
+		const quote = retryGens;
+		const quotedKey = app.key;
+		if (registerAgain && (!quotedKey || app.keyRejected)) {
+			withKey(() => {
+				if (moving.spec === prior && moving.projectId === projectId) ui.sheet = 'move';
+			}, retryTier);
+			return;
+		}
+		const spec: MoveSpec = {
+			...studioRetrySpec(approved),
+			templateRegistration: resumeRegistration ? retrySpec.templateRegistration : undefined,
 			attempt: undefined,
-			seed: 1 + Math.floor(Math.random() * 1_000_000)
+			seed:
+				resumeRegistration && !registerAgain
+					? prior.seed
+					: 1 + Math.floor(Math.random() * 1_000_000)
+		};
+		if (registerAgain && spec.templateRegistration) {
+			const scope = `move:${spec.seed}:${crypto.randomUUID()}`;
+			spec.activityScope = scope;
+			spec.templateRegistration = {
+				...spec.templateRegistration,
+				scope,
+				seed: (spec.templateRegistration.seed + 1) & 0x7fffffff
+			};
+		}
+		const stillStopped = () =>
+			moving.spec === prior && moving.projectId === projectId && !!moving.error && !moving.done;
+		const confirm = async () => {
+			if (registerAgain) spec.templateCredential = await captureSubmitCredential(quotedKey);
+			if (
+				(registerAgain && (app.key !== quotedKey || app.keyRejected)) ||
+				!stillStopped() ||
+				retryGens !== quote ||
+				unusableRegistration !== registerAgain ||
+				paidRunning
+			) {
+				toast(message('genCard.estimateFailed'), { tone: 'warning' });
+				return;
+			}
+			if (repriceItemRetry(approved)) {
+				const latest = await db.get<StoredProject>('projects', projectId);
+				if (!stillStopped() || !latest)
+					return toast(message('moveSheet.checkpoint.changed'), { tone: 'warning' });
+				const current = reviewItemRetry(latest, spec);
+				const access = specAccess(current, latest);
+				if (
+					stableStringify(current.itemFitStanding) !== stableStringify(approved.itemFitStanding) ||
+					stableStringify(current.itemReview) !== stableStringify(approved.itemReview) ||
+					access.tier !== tier ||
+					access.error ||
+					paidRunning
+				) {
+					rec = latest;
+					if (doc.id === projectId) ui.sheet = 'move';
+					return toast(message('moveSheet.checkpoint.changed'), { tone: 'warning' });
+				}
+			}
+			ui.sheet = 'move';
+			await startMove(projectId, spec);
 		};
 		withKey(
-			() => {
-				if (moving.spec !== prior || moving.projectId !== projectId || !moving.error) {
-					toast(message('genCard.estimateFailed'), { tone: 'warning' });
-					return;
-				}
-				void startMove(projectId, spec);
-				ui.sheet = 'move';
-			},
-			retryTier,
-			retryGens ? generationPurchase(jobName(spec), retryGens) : undefined
+			() => void confirm().catch(showChangedRecovery),
+			tier,
+			quote ? generationPurchase(jobName(spec), quote) : undefined
 		);
 	}
 	// Make room from the room warning: free; the form keeps every choice and its warnings are checked again.
@@ -1191,7 +1516,8 @@
 		enlarging = true;
 		enlargeError = undefined;
 		try {
-			await makeRoomFor(doc.id);
+			const starts = m && moveStartImages(m, motion, targetDirs);
+			await makeRoomFor(doc.id, Object.values(starts ?? {}));
 		} catch (error) {
 			enlargeError = error;
 		} finally {
@@ -1214,6 +1540,9 @@
 	function rememberMoveForm(projectId: string) {
 		formDrafts.move = {
 			projectId,
+			copyOf,
+			copyName: copyOf ? copyName : undefined,
+			copyBack,
 			advancedOpen,
 			savedCustomFrames,
 			frameChoice,
@@ -1229,6 +1558,14 @@
 			loop: loopChoice,
 			animation: { model }
 		};
+	}
+	function connectForMove(projectId = doc.id) {
+		rememberMoveForm(projectId);
+		withKey(() => {
+			if (doc.id !== projectId || formDrafts.move?.projectId !== projectId) return;
+			formDrafts.move.reopen = true;
+			ui.sheet = 'move';
+		});
 	}
 
 	function go() {
@@ -1282,7 +1619,8 @@
 			);
 			return;
 		}
-		if (!formEstimate || addAccess.error) return;
+		if (!m || !rec || !ok || !formEstimate || addAccess.error || checkingUploads || uploadIssue)
+			return;
 		if (
 			model === 'skeleton-v3' &&
 			!customStartAcknowledged &&
@@ -1298,23 +1636,30 @@
 			reviewRegeneration: regeneration,
 			poseStyle: 'visible-side-v1' as const,
 			seed: 1 + Math.floor(Math.random() * 1_000_000),
+			approvedStartChecks: startChecks,
+			approvedStartImages: moveStartImages(m, motion, targetDirs),
+			approvedStandingInputs: motion.startFrom ? undefined : standingInputs,
 			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
 			...(preflight.length ? { acceptedWarnings: preflight.map((warning) => warning.id) } : {})
 		};
-		rememberMoveForm(projectId);
+		// Fitting Standing can change an automatic preset's frame count. A resumed request keeps the quoted count.
+		if (spec.motionSource === 'standalone' && startChecks.length && spec.animation)
+			spec.animation = { ...spec.animation, frameCount: moveFrames(m, spec) };
 		const needsManagedQuote = !!managedId;
-		if (needsManagedQuote && (!app.key || app.keyRejected)) {
-			withKey(() => {
-				if (doc.id !== projectId || formDrafts.move?.projectId !== projectId) return;
-				formDrafts.move.reopen = true;
-				ui.sheet = 'move';
-			});
+		const registration = selectedRegistration;
+		if ((needsManagedQuote || registration) && (!app.key || app.keyRejected)) {
+			connectForMove(projectId);
 			return;
 		}
+		rememberMoveForm(projectId);
 		const estimate = formEstimate;
+		const totalGens = registration
+			? +(estimate.gens + STANDING_REGISTRATION_GENS).toFixed(2)
+			: Math.ceil(estimate.gens);
 		const minimumTier = addTier;
 		const approvedDirs = [...targetDirs];
 		const quotedKey = app.key;
+		const quotedCharacter = standingMotionId;
 		const needsConnection = !quotedKey || app.keyRejected;
 		const confirm = async () => {
 			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
@@ -1323,11 +1668,35 @@
 				toast(message('genCard.estimateFailed'), { tone: 'warning' });
 				return;
 			}
+			const latest = await db.get<StoredProject>('projects', projectId);
+			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
+				return;
+			if (copyOf && latest) {
+				if (!latest.manifest.rig.animations.some(({ id }) => id === copyOf))
+					throw new LocalizedError(
+						'The original move is unavailable.',
+						'moveSheet.changedDuringEdit'
+					);
+				const issue = stateCaptureNameIssue(latest.manifest, spec.id, [
+					...Object.keys(latest.moveReviews ?? {}),
+					...stateAttempts(latest).map(({ id }) => id)
+				]);
+				if (issue) throw new LocalizedError('The copy name is unavailable.', issue);
+			}
+			if (
+				!latest ||
+				!moveStartMatches(latest, spec, approvedDirs) ||
+				(spec.startFrom &&
+					!moveSourceMatches(latest.manifest, spec.startFrom, approvedDirs, latest.bodyFitting))
+			) {
+				if (formDrafts.move?.projectId === projectId) formDrafts.move.reopen = true;
+				ui.sheet = 'move';
+				toast(message('moveSheet.startFrom.changed'), { tone: 'warning', report: false });
+				return;
+			}
 			if (needsConnection && !spec.reviewRegeneration) {
-				const current = store.project?.manifest;
+				const current = latest.manifest;
 				if (
-					!current ||
-					(spec.startFrom && !moveSourceMatches(current, spec.startFrom, approvedDirs)) ||
 					stableStringify(moveEstimate(current, { ...spec, dirs: approvedDirs })) !==
 						stableStringify(estimate) ||
 					moveMinimumTier(current, spec) !== minimumTier
@@ -1339,17 +1708,13 @@
 				}
 			}
 			if (spec.reviewRegeneration) {
-				const latest = await db.get<StoredProject>('projects', projectId);
-				const candidate = latest?.moveReviews?.[spec.id];
-				const nextEstimate = latest && moveEstimate(latest.manifest, spec);
+				const candidate = latest.moveReviews?.[spec.id];
+				const nextEstimate = moveEstimate(latest.manifest, spec);
 				if (
-					!latest ||
 					!candidate ||
-					doc.id !== projectId ||
 					candidate.spec.seed !== spec.reviewRegeneration.seed ||
 					candidate.spec.activityScope !== spec.reviewRegeneration.activityScope ||
-					moveCandidateInput(latest, spec.id) !== candidate.input ||
-					(spec.startFrom && !moveSourceMatches(latest.manifest, spec.startFrom, approvedDirs)) ||
+					!moveCandidateMatches(latest, candidate) ||
 					(skeletonRetry &&
 						stableStringify(
 							skeletonMoveReview(latest, candidate.spec, undefined, [], candidate)
@@ -1363,32 +1728,61 @@
 					return;
 				}
 			}
+			if (spec.motionSource === 'managed' && moveTemplate(spec)) {
+				if (!quotedKey || app.key !== quotedKey) throw new Error(t('connectSheet.reconnect'));
+				const [credential, registrationSeed] = await Promise.all([
+					captureSubmitCredential(quotedKey),
+					registration && standingRegistrationSeed(projectId, registration.requestInput)
+				]);
+				if (
+					doc.id !== projectId ||
+					app.key !== quotedKey ||
+					app.keyRejected ||
+					pendingMoves(projectId).some((entry) => entry.id === spec.id)
+				)
+					return;
+				spec.templateCredential = credential;
+				spec.templateCharacterId = quotedCharacter;
+				if (registration && registrationSeed !== undefined) {
+					const scope = `move:${spec.seed}:${crypto.randomUUID()}`;
+					spec.activityScope = scope;
+					spec.templateRegistration = {
+						input: registration.input,
+						moveGens: estimate.gens,
+						scope,
+						seed: registrationSeed
+					};
+				}
+			}
 			formDrafts.move = undefined;
 			ui.moveFormOpen = false;
-			void queueMoves(projectId, [spec]);
-			ui.sheet = 'move';
+			if (copyOf) {
+				ui.tab = 'moves';
+				ui.sheet = null;
+			} else ui.sheet = 'move';
+			void queueMoves(projectId, [spec]).catch((error: unknown) =>
+				toast(errorMessage(error), { tone: 'warning', error })
+			);
 		};
 		withKey(
 			() =>
-				void confirm().catch((error: unknown) =>
+				void duringCharacterEdit(confirm).catch((error: unknown) =>
 					toast(errorMessage(error), { tone: 'warning', error })
 				),
 			minimumTier,
-			generationPurchase(jobName(spec), Math.ceil(estimate.gens))
+			generationPurchase(jobName(spec), totalGens)
 		);
+	}
+	function savedMotionPrompt(sources: RigAnimation['sources'], id: string) {
+		return Object.values(sources ?? {})
+			.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
+			.find((prompt) => prompt && prompt !== id);
 	}
 	function chooseAction(next: string) {
 		templatePicked = !!next;
 		const replace = have.has(next);
-		const nextText = replace
-			? m?.rig.animations.find((clip) => clip.id === next)?.sources
-			: undefined;
-		const savedPrompt =
-			nextText &&
-			Object.values(nextText)
-				.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
-				.find((prompt) => prompt && prompt !== next);
 		const clip = m?.rig.animations.find((entry) => entry.id === next);
+		const savedPrompt = replace ? savedMotionPrompt(clip?.sources, next) : undefined;
 		const prompt = savedPrompt || moveTemplatePrompt(next, clip?.moveLoop ?? clip?.loop);
 		if (action === next && replaceSelected === replace) {
 			// The same move keeps its Loop choice, so its text follows it.
@@ -1418,6 +1812,7 @@
 		ui.moveFormOpen = true;
 		if (untrack(() => have.has(redrawTarget))) chooseAction(redrawTarget);
 	}
+	if (copyOf) ui.moveFormOpen = true;
 	// The character's quality checks load after the sheet opens; pick the failed views once they arrive.
 	let redrawChecks = !!redrawTarget;
 	$effect(() => {
@@ -1622,6 +2017,38 @@
 		};
 	}
 	function leaveFailedMove(close: boolean) {
+		const spec = moving.spec;
+		if (!close && changeStart && spec) {
+			chooseAction(spec.action ?? (spec.replace ? spec.id : ''));
+			replaceSelected = !!spec.replace;
+			text = spec.text ?? templateText(action);
+			modelChoice = spec.animation?.model ?? 'skeleton-v3';
+			frameChoice = spec.animation ? (spec.animation.frameCount ?? null) : spec.frames;
+			loopChoice = spec.animation?.loop;
+			selectedDirs = [...(spec.dirs ?? availableDirs)];
+			sourceId = spec.startFrom?.replacement ? undefined : spec.startFrom?.clip;
+			sourceCell = spec.startFrom?.cell;
+			frameReferences = {};
+			customStartAcknowledged = false;
+			for (const direction of availableDirs) {
+				const frames = spec.animation?.references?.[direction];
+				if (!frames) continue;
+				for (const kind of ['start', 'end'] as const) {
+					const image = frames[kind];
+					if (image === undefined) continue;
+					changeFrame(
+						direction,
+						kind,
+						image && {
+							...image,
+							name: t(kind === 'start' ? 'moveSheet.startFrame' : 'moveSheet.endFrame'),
+							previewBox: `0 0 ${image.width} ${image.height}`
+						}
+					);
+				}
+			}
+			advancedOpen = true;
+		}
 		void dismissMove().catch((error) =>
 			toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
 				error,
@@ -1750,7 +2177,8 @@
 						: t('moveSheet.review.useRepaired')}</button
 		>
 	{:else if progress && moving.error}
-		{@const retryMayUseUsd = !!retryGens && !tierBlocked(retryTier) && showUsdFunding()}
+		{@const retryMayUseUsd =
+			!changeStart && !!retryGens && !tierBlocked(retryTier) && showUsdFunding()}
 		{#if retryMayUseUsd}<span class="foot-note" id="move-retry-funding"
 				>{t('tierNotice.usdFunding')}</span
 			>{/if}
@@ -1767,30 +2195,37 @@
 						class="bu-action btn"
 						data-variant="outline"
 						data-trail="move.newSetup"
-						onclick={() => leaveFailedMove(false)}>{t('moveSheet.newSetup')}</button
+						onclick={() => leaveFailedMove(false)}
+						>{t(changeStart ? 'moveSheet.changeStart' : 'moveSheet.newSetup')}</button
 					>
 				{/if}
-				<span class="api-action"
-					><button
-						class={['bu-action btn', { primary: !freeWayOn }]}
-						data-variant={freeWayOn ? 'outline' : 'primary'}
-						disabled={!retrySpec ||
-							(longItemPose(retrySpec) && !retryGens) ||
-							!!retryAccess.error ||
-							tierBlocked(retryTier) ||
-							paidRunning}
-						aria-describedby={tierBlocked(retryTier)
-							? 'move-retry-tier'
-							: retryMayUseUsd
-								? 'move-retry-funding'
-								: undefined}
-						data-trail="move.retry"
-						onclick={generateMoveAgain}
-						>{t('common.generateAgain')}{#if retryGens}
-							<span class="cost">{t('moves.estimate', { gens: formatNumber(retryGens) })}</span
-							>{/if}</button
-					></span
-				>
+				{#if !changeStart}<span class="api-action"
+						><button
+							class={['bu-action btn', { primary: !freeWayOn }]}
+							data-variant={freeWayOn ? 'outline' : 'primary'}
+							disabled={!retrySpec ||
+								(repriceItemRetry(retrySpec) && !retryGens) ||
+								!!retryAccess.error ||
+								tierBlocked(retryTier) ||
+								paidRunning}
+							aria-describedby={tierBlocked(retryTier)
+								? 'move-retry-tier'
+								: retryMayUseUsd
+									? 'move-retry-funding'
+									: undefined}
+							data-trail="move.retry"
+							onclick={generateMoveAgain}
+							>{t(
+								unusableRegistration
+									? 'setup.newRegistration'
+									: resumeRegistration
+										? 'common.tryAgain'
+										: 'common.generateAgain'
+							)}{#if retryGens}
+								<span class="cost">{t('moves.estimate', { gens: formatNumber(retryGens) })}</span
+								>{/if}</button
+						></span
+					>{/if}
 			</div>
 		</div>
 		<!-- new seed re-rolls body + item poses (R6 P2-7) -->
@@ -1808,7 +2243,9 @@
 		{@const funding = !!est && !tierBlocked(requiredTier) && showUsdFunding()}
 		{@const replace = review ? review.replace : replacing}
 		{@const move = review?.id ?? id}
-		{@const needsConnection = !review && managedId && (!app.key || app.keyRejected)}
+		{@const needsConnection =
+			!review && (managedId || selectedRegistration) && (!app.key || app.keyRejected)}
+		{@const showStartChecks = est && !needsConnection && startChecks.length > 0 && !review}
 		{#if est && !needsConnection}
 			<span class="foot-note move-cost-note">
 				<span>
@@ -1816,6 +2253,14 @@
 				</span>
 				{#if funding}
 					<span id={`${advancedId}-funding`}>{t('tierNotice.usdFunding')}</span>
+				{/if}
+				{#if showStartChecks}<span id={`${advancedId}-start-joint-checks`}>
+						{t('moveSheet.startingJointChecks', { gens: formatNumber(startChecks.length * EST) })}
+					</span>{/if}
+				{#if selectedRegistration}
+					<span id={`${advancedId}-registration-cost`}>
+						{t('moveSheet.registrationCost', { gens: formatNumber(STANDING_REGISTRATION_GENS) })}
+					</span>
 				{/if}
 			</span>
 		{/if}
@@ -1825,16 +2270,21 @@
 				data-variant="primary"
 				disabled={fitBusy ||
 					!est ||
+					checkingUploads ||
+					!!uploadIssue ||
 					startLoading ||
 					endLoading ||
 					(!review && !!addAccess.error) ||
-					(!!settingUp.spec && !settingUp.done) ||
+					(!!settingUp.spec && !settingUp.done && !settingUp.error) ||
 					(!needsConnection && tierBlocked(requiredTier))}
-				aria-describedby={tierBlocked(requiredTier)
-					? 'move-action-tier'
-					: funding
-						? `${advancedId}-funding`
-						: undefined}
+				aria-describedby={[
+					tierBlocked(requiredTier) ? 'move-action-tier' : '',
+					funding && !needsConnection ? `${advancedId}-funding` : '',
+					showStartChecks ? `${advancedId}-start-joint-checks` : '',
+					selectedRegistration && !needsConnection ? `${advancedId}-registration-cost` : ''
+				]
+					.filter(Boolean)
+					.join(' ') || undefined}
 				data-trail="move.generate"
 				onclick={go}
 				><span>
@@ -1849,24 +2299,30 @@
 									? 'moveSheet.checkpoint.generateAnyway'
 									: 'moveSheet.checkpoint.generate',
 						// Names the move once one is chosen or under review; a custom prompt is just "move".
-						{ move: review || replace || action ? nice(move) : t('moveSheet.submit.move') }
+						{
+							move: review || replace || action || copyOf ? nice(move) : t('moveSheet.submit.move')
+						}
 					)}
 					{#if needsConnection}<span class="cost">{t('toolbar.connectPixelLab2')}</span>
 					{:else if est}<span class="cost">
 							{t('moves.estimate', {
-								gens: formatNumber(Math.ceil(est.gens))
+								gens: formatNumber(
+									selectedRegistration
+										? +(est.gens + STANDING_REGISTRATION_GENS).toFixed(2)
+										: Math.ceil(est.gens)
+								)
 							})}
 						</span>{/if}</span
 				></button
 			></span
 		>
-		{#if itemFit?.gens}<p class="muted small">
+		{#if itemFit?.estimate?.gens}<p class="muted small">
 				{t('itemGeneration.wornEstimate', {
-					count: itemFit.count,
-					n: formatNumber(itemFit.count),
-					gens: formatNumber(itemFit.gens)
+					count: itemFit.estimate.count,
+					n: formatNumber(itemFit.estimate.count),
+					gens: formatNumber(itemFit.estimate.gens)
 				})}
-			</p>{/if}
+			</p>{:else if itemFit?.error}<p class="muted small">{itemFit.error}</p>{/if}
 	{/if}
 {/snippet}
 
@@ -1908,7 +2364,7 @@
 				class="bu-select input"
 				value={pickerValue}
 				disabled={!templatesAvailable}
-				aria-describedby={templateNote ? `${advancedId}-template-note` : undefined}
+				aria-describedby={templateNote || templateError ? `${advancedId}-template-note` : undefined}
 				onchange={(event) => chooseTemplate(event.currentTarget.value)}
 			>
 				<option value="">{t('moveSheet.chooseTemplate')}</option>
@@ -1918,7 +2374,7 @@
 					>
 				{/each}
 			</select>
-			{#if templateNote === 'error'}
+			{#if templateError}
 				<p
 					class="bu-notice"
 					data-size="compact"
@@ -1926,12 +2382,29 @@
 					id={`${advancedId}-template-note`}
 					role="status"
 				>
-					<CircleAlert size={14} />{templateAccess?.error}
+					<CircleAlert size={14} />{templateError}
 				</p>
-			{:else if templateNote === 'blocked'}
-				<p class="faint small" id={`${advancedId}-template-note`} role="status">
-					{t('moveSheet.templateUnavailable')}
+				{#if !motionAccess?.error}
+					<button class="bu-action" type="button" data-variant="quiet" onclick={() => motionProbe++}
+						>{t('common.tryAgain')}</button
+					>
+				{/if}
+			{:else if templateNote}
+				<p class="muted small" id={`${advancedId}-template-note`} role="status">
+					{t(templateNote)}
 				</p>
+				{#if templateNote === 'moveSheet.templateConnect'}
+					<button
+						class="bu-action template-recovery"
+						type="button"
+						data-variant="outline"
+						aria-describedby={`${advancedId}-template-note`}
+						onclick={() => connectForMove()}
+					>
+						{t('toolbar.connectPixelLab2')}
+						<ChevronRight size={16} aria-hidden="true" />
+					</button>
+				{/if}
 			{/if}
 		</div>
 	{/if}
@@ -2109,7 +2582,9 @@
 						? t('moveSheet.redraw', { move: nice(progress ? (moving.spec?.id ?? action) : action) })
 						: progress && moving.spec?.itemsOnly
 							? t('moveSheet.itemsTitle', { move: nice(moving.spec.id) })
-							: t('moves.add')}
+							: copyOf && !progress
+								? t('moveSheet.copyMotion')
+								: t('moves.add')}
 	back={importPage
 		? () => page(false)
 		: skeletonReview
@@ -2124,11 +2599,11 @@
 		: ui.returnTo === 'clip'
 			? displayMove(ui.clip, store.project?.manifest.rig.animations ?? [])
 			: undefined}
-	opener={canImport && !importPage && !redrawTarget
+	opener={canImport && !importPage && !redrawTarget && !copyOf
 		? {
-				label: t('moveImport.importMoves'),
+				label: t('moveImport.import'),
 				icon: Import,
-				iconOnly: true,
+				compact: true,
 				onclick: () => page(true)
 			}
 		: undefined}
@@ -2137,7 +2612,11 @@
 	exitNote={progress && !moving.done && !moving.error && !repairReview
 		? 'sheet-exit-note'
 		: undefined}
-	dirty={ok && !progress && !skeletonReview && !repairReview && textTyped && !!text.trim()}
+	dirty={ok &&
+		!progress &&
+		!skeletonReview &&
+		!repairReview &&
+		((textTyped && !!text.trim()) || copyName !== initialCopyName)}
 	footer={importPage
 		? importer.ready
 			? importFoot
@@ -2156,7 +2635,10 @@
 								{
 									scope: 'move-progress',
 									label: t('moveSheet.progressLabel'),
-									plan: moving.spec && !recoveryAccess.error ? movePlan(rec, moving.spec) : [],
+									plan:
+										moving.spec && !recoveryAccess.error && rec?.id === moving.projectId
+											? movePlan(rec, moving.spec)
+											: [],
 									activityScope: moving.spec?.activityScope
 								},
 								...(moving.error && !moving.done
@@ -2177,7 +2659,11 @@
 														items: [],
 														poseStyle: 'visible-side-v1',
 														...(replacing ? { dirs: [...targetDirs] } : {})
-													}
+													},
+											selectedRegistration && {
+												looks: selectedRegistration.looks,
+												directions: selectedRegistration.views.size
+											}
 										)
 									}
 								]
@@ -2306,8 +2792,8 @@
 			{#if moving.error}<ProblemNotice error={moving.error} />{/if}
 			{#if queue.role === 'follower'}<p class="bu-notice" data-size="compact" data-tone="neutral">
 					{redrawing
-						? t('moveSheet.review.redrawInManagingTab')
-						: t('moveSheet.review.repairInManagingTab')}
+						? ownerGuidance(t('moveSheet.review.redrawInManagingTab'))
+						: ownerGuidance(t('moveSheet.review.repairInManagingTab'))}
 				</p>{/if}
 			{#if moving.queued.length}<p class="muted small">
 					{t('moveSheet.review.resumesQueue')}
@@ -2385,6 +2871,14 @@
 							})
 						})}
 					</p>{/if}{/if}
+			{#if moving.error && registrationReceipt?.gens && registrationReceipt.id !== failedRecord?.id}
+				<p class="muted small">
+					{t('paidReview.spent', { gens: formatNumber(registrationReceipt.gens) })}
+				</p>
+			{/if}
+			{#if moving.error && unusableRegistration}
+				<p class="muted small">{t('moveSheet.registrationStopped')}</p>
+			{/if}
 			{#if moving.error}
 				{#if retryAccess.error || recoveryAccess.error}<p
 						class="bu-notice"
@@ -2416,8 +2910,8 @@
 			{#if recoveryChecking}<p class="muted small" role="status">
 					{t('moveSheet.checkingCached')}
 				</p>{/if}
-			{#if paid && moving.spec && (paid.options.length || paid.views.some((view) => view.state !== 'ready'))}<PaidReview
-					review={paid}
+			{#if visiblePaidReview && moving.spec && (visiblePaidReview.options.length || visiblePaidReview.views.some((view) => view.state !== 'ready'))}<PaidReview
+					review={visiblePaidReview}
 					name={nice(moving.spec.id)}
 					onchoose={choosePaid}
 				/>{/if}
@@ -2581,18 +3075,11 @@
 		</div>
 	{:else if !isDemo() && !ok && recFor !== doc.id}
 		<!-- Still reading the character: no setup notice flashes before readiness is known. -->
-	{:else if isDemo() || !ok}
+	{:else if isDemo()}
 		<p class="bu-notice" data-size="compact" data-tone="neutral">
-			<CircleAlert size={14} />{isDemo() ? t('moveSheet.demo') : t('moveSheet.needsSetup')}
+			<CircleAlert size={14} />{t('moveSheet.demo')}
 		</p>
-		{#if !isDemo()}<button
-				class="bu-action btn primary"
-				data-variant="primary"
-				data-trail="move.setup"
-				onclick={() => (ui.sheet = 'setup')}
-				>{openerLabel(t('setup.title'))}<SurfaceChevron /></button
-			>{/if}
-	{:else}
+	{:else if ok}
 		<div class="form move-form" class:redraw-form={replacing} class:split={showAdvanced}>
 			<div class="move-main">
 				{#if frameFallback}
@@ -2607,20 +3094,21 @@
 					<PlaybackPicker
 						clips={startClips}
 						moveRefs={m?.rig.animations ?? []}
-						selected={startFrom?.replacement ? '' : (sourceId ?? DEFAULT_MOVE)}
+						selected={startFrom?.replacement ? '' : selectedSource}
 						field={t('moveSheet.startFrom.label')}
 						valueLabel={startFrom?.replacement ? t('moveSheet.startFrom.savedSource') : undefined}
 						disabled={fitBusy}
 						thumbnail={(key) =>
 							store.project &&
-							(bodyClipThumbnail(store.project, key, ui.dir) ??
-								(key === DEFAULT_MOVE ? restArt(ui.dir) : null))}
+							(key === DEFAULT_MOVE
+								? restArt(ui.dir)
+								: bodyClipThumbnail(store.project, key, ui.dir))}
 						onselect={selectSource}
 					/>
 					{#if !startFrom?.replacement}
 						<SourcePreview
 							previews={startPreviews}
-							source={nice(sourceId ?? DEFAULT_MOVE)}
+							source={nice(selectedSource)}
 							frame={Math.max(0, sourceFrames.indexOf(startCell ?? -1))}
 							frames={sourceFrames.length}
 							disabled={fitBusy}
@@ -2744,6 +3232,18 @@
 					{/if}
 				</div>
 				<div class="move-edit">
+					{#if copyOf}
+						<label class="field">
+							<span class="label">{t('common.name')}</span>
+							<input
+								class="bu-input input"
+								bind:value={copyName}
+								maxlength="64"
+								aria-invalid={!!copyNameIssue}
+							/>
+						</label>
+						<p class="faint small">{t('moveSheet.copyMotionHint', { move: nice(copyOf) })}</p>
+					{/if}
 					<div class="field">
 						<label class="label" for="move-description"
 							>{replacing
@@ -2951,6 +3451,13 @@
 							<CircleAlert size={14} />{displayError(reservedMove(id, replacing))}
 						</p>{:else if motionIssue}<p class="bu-notice" data-size="compact" data-tone="warning">
 							<CircleAlert size={14} />{displayError(motionIssue)}
+						</p>{:else if uploadIssue}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="alert"
+						>
+							<CircleAlert size={14} />{displayMessage(uploadIssue)}
 						</p>{:else if preflight.length}{#each preflight as warning (warning.id)}<p
 								class="bu-notice"
 								data-size="compact"
@@ -2958,7 +3465,7 @@
 							>
 								<CircleAlert size={14} />{displayError(warning)}
 							</p>
-							{#if warning.id === 'frame-room-move'}
+							{#if warning.id === 'frame-room-move' && !uploadedStarts.length}
 								<button
 									class="bu-action btn"
 									data-variant="outline"
@@ -3007,7 +3514,7 @@
 											? t('moveSheet.pipeline.template', {
 													template: moveTemplate(motion)!.template
 												})
-											: fixedPoses(motion)
+											: builtInMotion(motion)
 												? t('moveSheet.pipeline.authored')
 												: t('moveSheet.pipeline.described'),
 										affectedMirrors
@@ -3055,6 +3562,13 @@
 {/if}
 
 <style>
+	.template-recovery {
+		min-block-size: 44px;
+		justify-self: start;
+		text-align: start;
+		gap: 8px;
+	}
+
 	.move-main,
 	.move-start,
 	.move-edit,

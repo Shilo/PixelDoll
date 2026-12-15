@@ -8,20 +8,35 @@ import {
 	run,
 	type Progress
 } from './create.ts';
-import { attachImportedRig, rigReady, setupPlan, type SetupPlan } from '../lib/rig/setup.ts';
-import { DEFAULT_MOVE, DIRECTIONS, cellHash, type Keypoint, type Sha256 } from '../lib/rig/rig.ts';
+import {
+	attachImportedRig,
+	rigReady,
+	setupPlan,
+	setupStandingAlias,
+	type SetupPlan
+} from '../lib/rig/setup.ts';
+import {
+	DEFAULT_MOVE,
+	DIRECTIONS,
+	cellHash,
+	rigArtworkVersion,
+	type Keypoint
+} from '../lib/rig/rig.ts';
 import { retainMoveChoices } from '../lib/store/identity.ts';
 import { skeletonInput } from '../lib/rig/estimate.ts';
 import { png, routes } from '../lib/pixellab/routes.ts';
 import { PLAN_JOB_LIMITS } from '../lib/pixellab/plans.ts';
 import { queue, requestIdentity } from '../lib/pixellab/queue.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
-import type { Provenance } from '../lib/store/manifest.ts';
+import type { Project, Provenance } from '../lib/store/manifest.ts';
 import { encodePngBytes } from '../lib/image/pngraw.ts';
+import { sha256, stableStringify } from '../lib/image/hash.ts';
 import * as db from '../lib/store/db.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { moveName, type MoveRef } from './model.ts';
-import { EST } from './movePricing.ts';
+import { EST, STANDING_REGISTRATION_GENS } from './movePricing.ts';
+import { prepareRigSetupLooks } from '../lib/items/variations.ts';
+import { standingRegistrationRequest } from './moveRegistration.ts';
 
 /** Move names in the user's words for setup's messages. */
 const moveWordsOf = (project: { manifest: { rig: { animations: MoveRef[] } } }) => (id: string) =>
@@ -38,8 +53,40 @@ export interface SetupSpec {
 	baseHash: string;
 	restAnim: string;
 	looks: string;
+	looksBaseline?: string | null;
 	seed: number;
+	inputs?: string;
+	approvedArtwork?: string;
+	approvedGens?: number;
 	activityScope?: string;
+}
+
+export async function setupInputs(plan: SetupPlan): Promise<string> {
+	const views = await Promise.all(DIRECTIONS.map((d) => plan.rest[d] && cellHash(plan.rest[d])));
+	return sha256(
+		stableStringify([plan.restAnim, plan.reconnect, views, [...plan.frames.keys()].sort()])
+	);
+}
+
+export const setupArtwork = (record: StoredProject) =>
+	sha256(rigArtworkVersion(record.manifest.rig, record.character));
+
+async function approvedSetupPlan(saved: Awaited<ReturnType<typeof loadProject>>, spec: SetupSpec) {
+	if (
+		saved.rec.manifest.rig.baseHash !== spec.baseHash ||
+		(spec.approvedArtwork && (await setupArtwork(saved.rec)) !== spec.approvedArtwork)
+	)
+		throw new LocalizedError(
+			'The body changed since setup started. Start setup again for the current frames.',
+			'setup.errors.bodyChanged'
+		);
+	const plan = await savedSetupPlan(saved, spec.restAnim);
+	if (spec.inputs && spec.inputs !== (await setupInputs(plan)))
+		throw new LocalizedError(
+			'The character changed since setup was reviewed.',
+			'setup.errors.bodyChanged'
+		);
+	return plan;
 }
 export const SETUP_STEPS = [
 	{ id: 'joints', label: message('setup.steps.joints') },
@@ -56,21 +103,15 @@ async function registration(
 ) {
 	const directions =
 		plan.registrationDirections === 8 ? DIRECTIONS : (['south', 'east', 'north', 'west'] as const);
-	const direction_images = Object.fromEntries(
-		await Promise.all(
-			directions.filter((d) => d !== 'south').map(async (d) => [d, png(await b64(plan.rest[d]!))])
-		)
+	const views = new Map(
+		directions.map((d) => {
+			const original = d !== 'south' && project.manifest.rig.rest?.[d]?.registrationImage;
+			const image = original ? project.images.get(original) : plan.rest[d];
+			if (!image) throw new Error(`Missing standing registration artwork for ${d}.`);
+			return [d, image] as const;
+		})
 	);
-	return routes.createCharacterV3({
-		description: spec.looks.trim(),
-		reference_image: png(await b64(plan.rest.south!)),
-		direction_images,
-		n_directions: plan.registrationDirections,
-		view: project.manifest.rig.view,
-		template_id: 'mannequin',
-		no_background: true,
-		seed: spec.seed
-	});
+	return standingRegistrationRequest(views, spec.looks, project.manifest.rig.view, spec.seed);
 }
 /** Request hashes the queue already completed: a setup reuses them instead of buying them again. */
 const completed = () =>
@@ -81,25 +122,64 @@ const completed = () =>
 			.map((job) => job.requestHash)
 	);
 /** Joint checks `plan` still buys: one for each frame with no completed check. */
-async function jointCheckGens(plan: SetupPlan, done: Set<string>): Promise<number> {
-	let gens = 0;
+async function jointChecks(plan: SetupPlan, done: Set<string>): Promise<number> {
+	let checks = 0;
 	for (const image of plan.frames.values()) {
 		const check = routes.estimateSkeleton(png(await b64(skeletonInput(image).image)));
-		if (!done.has((await requestIdentity(check)).requestHash)) gens += EST;
+		if (done.has((await requestIdentity(check)).requestHash)) continue;
+		const previous = await latestOutcome(check);
+		if (previous && previous.state !== 'done')
+			throw new LocalizedError(
+				'A joint check stopped at PixelLab. Review it in Activity before trying setup again.',
+				'setup.errors.checkStopped'
+			);
+		checks++;
 	}
-	return gens;
+	return checks;
 }
 /** API-free: what resuming this stopped setup still buys, priced from the request cache: a joint check for each frame with
  *  no completed check, and the registration when it has none. Completed requests are reused, never bought again. */
 export async function setupResumeGens(spec: SetupSpec): Promise<number> {
 	const saved = await loadProject(spec.projectId),
 		{ project } = saved;
-	const plan = await savedSetupPlan(saved, spec.restAnim),
-		done = completed();
-	let gens = await jointCheckGens(plan, done);
+	return setupRemainingGens(project, await approvedSetupPlan(saved, spec), spec);
+}
+
+async function setupRemainingGens(project: Project, plan: SetupPlan, spec: SetupSpec) {
+	const done = completed();
+	let gens = (await jointChecks(plan, done)) * EST;
 	if (!done.has((await requestIdentity(await registration(project, plan, spec))).requestHash))
-		gens += 0.25;
+		gens += STANDING_REGISTRATION_GENS;
 	return +gens.toFixed(2);
+}
+
+async function requiredSetupHashes(project: Project, plan: SetupPlan): Promise<Set<string>> {
+	const { items, rig } = project.manifest;
+	const layer = items.find((i) => i.id === rig.baseItem)?.layers[0];
+	const standing = rig.animations.find(({ id }) => id === plan.restAnim);
+	const rows = rig.directions.flatMap(({ id, mirrorOf }) => {
+		if (mirrorOf) return [];
+		const cells = layer?.cells?.[plan.restAnim]?.[id] ?? [];
+		const alias = standing && setupStandingAlias(project, standing, id, cells[0]);
+		return alias ? [alias] : plan.restAnim === DEFAULT_MOVE ? cells : cells.slice(0, 1);
+	});
+	const views = await Promise.all(Object.values(plan.rest).map((image) => cellHash(image!)));
+	return new Set([...views, ...rows.filter((hash) => hash != null)]);
+}
+
+/** An alternate must remove the failed image from both registration and the required anchor frames. */
+export async function setupRecoveryChoices(project: Project, choices: string[], hashes: string[]) {
+	const plans = await Promise.allSettled(
+		choices.map(async (id) => ({
+			id,
+			required: await requiredSetupHashes(project, await setupPlan(project, id))
+		}))
+	);
+	return plans.flatMap((result) =>
+		result.status === 'fulfilled' && !hashes.some((hash) => result.value.required.has(hash))
+			? [result.value.id]
+			: []
+	);
 }
 /** API-free: true when this setup's registration already finished without a usable character (or stopped), so retrying the
  *  same seed would only replay it. A new seed then buys one new registration (0.25 gen); every joint check is reused. */
@@ -108,7 +188,7 @@ export async function setupRegistrationStuck(spec: SetupSpec): Promise<boolean> 
 		{ project } = saved;
 	if (project.manifest.rig.baseHash !== spec.baseHash || !spec.looks.trim()) return false;
 	const latest = await latestOutcome(
-		await registration(project, await savedSetupPlan(saved, spec.restAnim), spec)
+		await registration(project, await approvedSetupPlan(saved, spec), spec)
 	);
 	return (
 		!!latest &&
@@ -119,12 +199,14 @@ export async function setupRegistrationStuck(spec: SetupSpec): Promise<boolean> 
 
 /** API-free: what a new setup would charge now. Completed joint checks are reused; the registration always sends, as a new
  *  setup has a new seed. */
-export async function setupGens(plan: SetupPlan): Promise<number> {
-	return +((await jointCheckGens(plan, completed())) + 0.25).toFixed(2);
+/** What a setup buys: its joint checks (counted apart, as USD credits bill them at their own rate) and registration. */
+export async function setupQuote(plan: SetupPlan): Promise<{ gens: number; checks: number }> {
+	const checks = await jointChecks(plan, completed());
+	return { gens: +(checks * EST + STANDING_REGISTRATION_GENS).toFixed(2), checks };
 }
+export const setupGens = async (plan: SetupPlan) => (await setupQuote(plan)).gens;
 
-/** New moves describe the character with this text and never use the registration, so changing it is free. `check` may
- *  refuse the saved text it replaces. Returns that text. */
+/** Edit the local generation description without registering again. Returns the previous text for undo. */
 export async function saveLooks(
 	projectId: string,
 	looks: string,
@@ -132,14 +214,14 @@ export async function saveLooks(
 ): Promise<string> {
 	let previous = '';
 	await db.update<StoredProject>('projects', projectId, (rec) => {
-		if (!rec?.character)
+		if (!rec)
 			throw new LocalizedError(
 				'This saved character is no longer available.',
 				'directionsSheet.characterUnavailable'
 			);
-		check?.(rec.character.looks);
-		previous = rec.character.looks;
-		rec.character = { ...rec.character, looks: looks.trim() };
+		previous = rec.character?.looks ?? '';
+		check?.(previous);
+		rec.character = { ...rec.character, id: rec.character?.id ?? '', looks: looks.trim() };
 		return rec;
 	});
 	return previous;
@@ -185,20 +267,57 @@ async function reconnect(
 ): Promise<void> {
 	const { id, record } = await register(saved, plan, spec, progress);
 	progress({ step: 'check', done: 0, total: 1, recIds: [] });
+	const rig = { ...saved.rec.manifest.rig, template: 'mannequin' as const };
+	delete rig.artOffset;
+	const updateLooks = await prepareRigSetupLooks(saved.rec, {
+		...saved.rec,
+		character: { id, looks: spec.looks },
+		manifest: { ...saved.rec.manifest, rig }
+	});
 	await db.updateCharacter(spec.projectId, new Map(), (current: StoredProject | undefined) => {
-		if (!current || current.manifest.rig.baseHash !== spec.baseHash)
-			throw new LocalizedError(
-				'The character changed during setup. Its current work has been kept.',
-				'setup.errors.characterChanged'
-			);
+		if (current && setupPublished(current, spec)) return current;
+		assertSetupUnchanged(current, saved.rec);
 		const rig = current.manifest.rig;
 		rig.template = 'mannequin';
 		delete rig.artOffset;
 		current.manifest.items.find((i) => i.id === rig.baseItem)!.provenance.push(record);
-		current.character = { id, looks: spec.looks.trim() };
+		publishRegistration(current, saved.rec, id, spec);
+		updateLooks(current);
 		current.savedAt = new Date().toISOString();
 		return current;
 	});
+}
+
+function setupPublished(rec: StoredProject, spec: SetupSpec) {
+	return !!spec.activityScope && rec.setupReceipt === spec.activityScope;
+}
+
+function assertSetupUnchanged(
+	current: StoredProject | undefined,
+	initial: StoredProject
+): asserts current is StoredProject {
+	if (
+		!current ||
+		rigArtworkVersion(current.manifest.rig, current.character) !==
+			rigArtworkVersion(initial.manifest.rig, initial.character)
+	)
+		throw new LocalizedError(
+			'The character changed during setup. Its current work has been kept.',
+			'setup.errors.characterChanged'
+		);
+}
+
+function publishRegistration(
+	current: StoredProject,
+	initial: StoredProject,
+	id: string,
+	spec: SetupSpec
+) {
+	const looks = current.character?.looks ?? null;
+	const baseline =
+		spec.looksBaseline === undefined ? (initial.character?.looks ?? null) : spec.looksBaseline;
+	current.character = { id, looks: looks === baseline ? spec.looks.trim() : (looks ?? '') };
+	current.setupReceipt = spec.activityScope;
 }
 
 export async function setupCharacter(
@@ -207,44 +326,38 @@ export async function setupCharacter(
 ): Promise<void> {
 	const saved = await loadProject(spec.projectId),
 		{ rec, project } = saved;
-	if (rec.manifest.rig.baseHash !== spec.baseHash)
-		throw new LocalizedError(
-			'The body changed since setup started. Start setup again for the current frames.',
-			'setup.errors.bodyChanged'
-		);
+	if (setupPublished(rec, spec)) return;
 	if (!spec.looks.trim())
 		throw new LocalizedError(
 			'Describe the character’s existing appearance first.',
 			'setup.errors.looksRequired'
 		);
-	const plan = await savedSetupPlan(saved, spec.restAnim);
+	const plan = await approvedSetupPlan(saved, spec);
+	if (
+		spec.approvedGens !== undefined &&
+		(await setupRemainingGens(project, plan, spec)) > spec.approvedGens
+	)
+		throw new LocalizedError(
+			'The setup price changed. Review the new estimate before continuing.',
+			'setup.errors.priceChanged'
+		);
 	if (plan.reconnect) return reconnect(saved, plan, spec, progress);
-	const measured = new Map<string, Keypoint[]>(),
-		provenance: Provenance[] = [];
-	if (!plan.frames.size)
+	if (!plan.frames.size && !plan.known?.size)
 		throw new LocalizedError(
 			'No body frames are available for rig setup. Existing artwork is unchanged.',
 			'setup.errors.noFrames'
 		);
+	const measured = new Map<string, Keypoint[]>(),
+		provenance: Provenance[] = [];
 	let done = 0;
 	progress({ step: 'joints', done, total: plan.frames.size, recIds: [] });
 	const frames = [...plan.frames],
 		observations: Provenance[] = new Array(frames.length),
 		// A standing view, the standing move's first frame or a Default frame without joints stops setup; any other frame only
 		// skips its move (attachImportedRig).
-		standingViews = new Set(Object.values(plan.rest)),
-		layer = project.manifest.items.find((i) => i.id === project.manifest.rig.baseItem)?.layers[0],
-		required = (move: string) =>
-			Object.values(layer?.cells?.[move] ?? {}).flatMap((cells) =>
-				(move === DEFAULT_MOVE ? (cells ?? []) : (cells ?? []).slice(0, 1)).filter(
-					(hash): hash is Sha256 => !!hash
-				)
-			),
-		standingHashes = new Set<string>([
-			...(await Promise.all(Object.values(plan.rest).map((im) => cellHash(im!)))),
-			...required(plan.restAnim),
-			...required(DEFAULT_MOVE)
-		]);
+		standingHashes = await requiredSetupHashes(project, plan),
+		standingViews = new Set(Object.values(plan.rest));
+	const failedStanding = new Set<string>();
 	let next = 0,
 		failure: { error: unknown } | undefined;
 	// Bound prepared work by the largest supported plan; the shared queue applies the actual account and busy-account limits.
@@ -258,11 +371,13 @@ export async function setupCharacter(
 						[hash, im] = frames[index];
 					try {
 						const k = await joints(im, true, undefined, spec.activityScope);
-						if (!k && (standingViews.has(im) || standingHashes.has(hash)))
+						if (!k && (standingHashes.has(hash) || standingViews.has(im))) {
+							failedStanding.add(hash);
 							throw new LocalizedError(
-								'PixelLab could not find all 18 valid joints on a standing frame. Existing artwork is unchanged; redraw that frame in Fix frames or choose a clearer standing view, then resume setup.',
+								'PixelLab could not find all 18 valid joints on a standing frame.',
 								'setup.errors.jointsMissing'
 							);
+						}
 						if (failure) return;
 						const request = routes.estimateSkeleton(png(await b64(skeletonInput(im).image)));
 						if (failure) return;
@@ -288,17 +403,30 @@ export async function setupCharacter(
 			}
 		)
 	);
-	if (failure) throw failure.error;
+	if (failure) {
+		const { error } = failure;
+		if (error instanceof LocalizedError && error.translation.key === 'setup.errors.jointsMissing')
+			throw new LocalizedError(error.message, error.translation.key, {
+				hashes: [...failedStanding]
+			});
+		throw error;
+	}
 	provenance.push(...observations);
 	const { id, record } = await register(saved, plan, spec, progress);
 	provenance.push(record);
 	progress({ step: 'check', done: 0, total: 1, recIds: [] });
-	const result = await attachImportedRig(project, plan, measured, provenance);
+	const result = await attachImportedRig(project, plan, measured, provenance, rec);
 	// Persist the registration template used above: future fitting must distinguish a set-up mannequin from artwork whose
 	// template is still unknown.
 	result.manifest.rig.template = 'mannequin';
 	// PixelLab now holds exactly these standing views: managed motion needs no Adjust frame offset any more.
 	delete result.manifest.rig.artOffset;
+	const updateLooks = await prepareRigSetupLooks(rec, {
+		...rec,
+		character: { id, looks: spec.looks },
+		manifest: result.manifest,
+		skeletons: result.skeletons
+	});
 	// A single transaction publishes new rest blobs and metadata together; current outfits/items are retained.
 	const blobs = new Map<string, Blob>();
 	for (const rest of Object.values(result.manifest.rig.rest ?? {}))
@@ -315,11 +443,8 @@ export async function setupCharacter(
 			);
 		}
 	await db.updateCharacter(spec.projectId, blobs, (current: StoredProject | undefined) => {
-		if (!current || current.manifest.rig.baseHash !== spec.baseHash)
-			throw new LocalizedError(
-				'The character changed during setup. Its current work has been kept.',
-				'setup.errors.characterChanged'
-			);
+		if (current && setupPublished(current, spec)) return current;
+		assertSetupUnchanged(current, rec);
 		retainMoveChoices(result.manifest.rig, current.manifest.rig);
 		current.manifest.rig = result.manifest.rig;
 		current.manifest.items.find((i) => i.id === current.manifest.rig.baseItem)!.provenance =
@@ -334,8 +459,9 @@ export async function setupCharacter(
 			)
 				item.route = prepared.route;
 		}
-		current.character = { id, looks: spec.looks.trim() };
+		publishRegistration(current, rec, id, spec);
 		current.skeletons = result.skeletons;
+		updateLooks(current);
 		current.rigQa = result.rigQa;
 		current.savedAt = new Date().toISOString();
 		return current;

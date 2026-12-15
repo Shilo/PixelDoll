@@ -15,6 +15,8 @@ export function exportActionLayering(
 	return {
 		waist: layering.waist,
 		walk: clips.walk.slice(0, 1),
+		// Attacks made from a gait's frames (derivedClips.ts) layer too, as in Play mode: export.ts maps them to the clips
+		// it ships for them.
 		attacks: [...clips.attack, ...clips.attackUp, ...clips.attackDown]
 	};
 }

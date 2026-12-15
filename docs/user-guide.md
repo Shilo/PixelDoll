@@ -3,6 +3,32 @@
 PixelDoll makes a pixel-art character you can dress up. Every hat, top or weapon is its own layer, so your game can swap
 them at runtime. The pictures are drawn by [PixelLab](https://pixellab.ai) using your PixelLab account.
 
+## Install PixelDoll Desktop
+
+PixelDoll Desktop is available for Windows x64, macOS 14 or later (Apple silicon and Intel) and 64-bit Debian-based Linux (tested on Ubuntu 22.04 and 24.04; other distributions need WebKitGTK 4.1). Download the file for your computer from [PixelDoll on GitHub](https://github.com/Shilo/PixelDoll/releases) and verify it against `SHA256SUMS` from the same release before you open it.
+
+- **Windows:** download the setup `.exe` and check it with `Get-FileHash -Algorithm SHA256` in PowerShell. Open the unsigned installer. If SmartScreen shows **Windows protected your PC**, select **More info**, then **Run anyway** if Windows offers it. If Smart App Control or your organization's policy blocks the installer, use PixelDoll in your browser. [Microsoft SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+- **macOS:** download the `.dmg` and check it with `shasum -a 256` in Terminal. Open it and drag PixelDoll to **Applications**. PixelDoll is not notarized, so the first time you open it macOS says it cannot check the app. Choose **Done**, open **System Settings > Privacy & Security**, choose **Open Anyway** next to PixelDoll and confirm. A Mac managed by an organization may not offer **Open Anyway**. [Apple's guidance](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
+- **Linux:** download the `.deb`, check it with `sha256sum --ignore-missing -c SHA256SUMS`, and install it with `sudo apt install ./` followed by the file name.
+
+## Use PixelDoll Desktop with AI apps
+
+After [installing PixelDoll](#install-pixeldoll-desktop), open it from the Start menu, Applications folder or your app launcher.
+
+1. Open **Settings > AI apps**. Choose **Add** for the app you want. For manual setup, choose **Set up**, follow the instructions, and turn on **Allow AI apps to access PixelDoll**.
+2. Reload the client's MCP configuration or start a fresh session. Ask, “Use PixelDoll to list my characters and show me a preview of the demo.” The desktop connection is designed to open PixelDoll on demand, including when its window is closed. [Client setup and troubleshooting](agent-integration.md)
+3. For generation, connect your PixelLab key in desktop PixelDoll and review the spending request there. If the AI app loses its connection during a job, check PixelDoll **Activity** before asking it to retry. A request already sent to PixelLab may finish and charge your account.
+
+Desktop PixelDoll has its own local library. To bring over characters from the website or PWA, export a Library backup there and restore it in the desktop app. Connected apps can read and edit the desktop library and may send tool results, including previews, to their AI provider. [Library backups](#library-backups)
+
+To let connected AI apps spend without asking each time, turn on **Auto-approve future requests** in **Settings > AI apps** or when approving a request. The default is 100 gens per day. Enter 0 for no daily limit.
+
+PixelDoll Desktop stages signed native updates in the background and applies them on a safe quit or launch. Choose **Restart to update** to apply one sooner. On Linux, installing an update asks for an administrator password. If no password prompt can appear, PixelDoll offers the new package from About instead. Website updates reload Studio in the same window. If the built-in updater is unavailable, download the new installer from About. Quit PixelDoll and close connected AI apps before installing. On Windows, choose **Update in place and keep MCP connections** when offered.
+
+For phone access, first try a PixelDoll tool on the desktop host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
+
+To stop access immediately, use **Turn off AI access** in the tray or turn off **Allow AI apps to access PixelDoll** in Settings. Setup stays in each app. To remove an app’s setup, choose **Remove** or delete the entry you added by hand, then restart that app. Closing the Studio window keeps PixelDoll in the tray while access is on. To uninstall, back up the characters you want to keep first. On Windows, uninstall **PixelDoll** from **Settings > Apps > Installed apps**. On macOS, choose **Uninstall PixelDoll…** from PixelDoll's menu bar icon; PixelDoll then moves to the Trash. On Linux, choose **Uninstall PixelDoll…** from the tray icon or the launcher, then run `sudo apt remove pixel-doll` to finish. If PixelDoll or an AI app using it is still running, setup and uninstall ask before closing it. PixelDoll saves your work first, or asks you if it cannot, and connected AI apps lose PixelDoll until they reconnect. If uninstall warns that AI app setup may remain, remove the `pixeldoll` entry from the affected clients and restart them. **Delete app data** keeps MCP configuration recovery backups. [Desktop verification status](known-issues.md#desktop-app-and-mcp) · [Recovery backup locations](research/2026-11-29-desktop-mcp/installer-qualification.md#what-delete-app-data-retains)
+
 ## Try the demo
 
 The app opens to **Characters**, including the bundled demo and characters saved on this device. Choose **Customize** to dress the selected character. Clicking an already-selected character also opens customization. The demo needs no account: you can dress it, recolor it, save outfits and export it. Creating characters and items requires a PixelLab key.
@@ -23,8 +49,8 @@ Open **More options → Connect PixelLab**, or the account entry in the characte
 - The key is only sent to PixelLab.
 - Each tab keeps its own key in memory. Closing that tab forgets it unless you check **Remember on this device**.
   **Forget key** clears the key in open PixelDoll tabs and removes the saved key.
-- Remembered keys are shared with PixelLab Backpack on the same website. Open or reload either app to use the saved key;
-  **Forget key** removes the shared saved key for both apps.
+- A key remembered on [pixeldoll.app](https://pixeldoll.app/) is available to PixelDoll tabs at that address. Connect separately
+  on other sites.
 - The account and Activity views show your balance and usage.
 
 ## What "gens" cost
@@ -100,9 +126,10 @@ Hover a title on desktop, or tap it on mobile, for help. **Enhance** uses the V3
 and camera; the same button becomes **Undo**. It never runs automatically during creation. A failed or stale response keeps
 your text, and no enhancement is automatically retried.
 
-Every model creates all eight original views. PixelDoll pads and registers them, keeps the selected views and derives the
-selected mirrors. The standing views appear in the creator as soon as they are drawn; they all arrive together. Asymmetric details change sides in a mirrored view; use an independent view
-when that matters. A result that does not fit the chosen frame stops with a size error instead of silently cropping it.
+Every model draws eight originals. PixelDoll fits them to the frame and saves them in Characters along with the selected
+views and mirrors. **Open character** lets you inspect the result and start using it. Asymmetric details switch sides in
+mirrored views. Choose independent views when that matters. If the artwork overflows the frame, use the recovery review
+to adjust the placement or frame size with the paid draw.
 
 Underwear is part of the base, not a removable item, and may show through open clothing. **Nude** requests plain bare skin
 with nothing worn instead. These are generation instructions, not a guarantee of coverage; review the generated character.
@@ -110,12 +137,10 @@ with nothing worn instead. These are generation instructions, not a guarantee of
 Keep this tab open while PixelLab responds; you can keep dressing existing characters. After reopening, PixelDoll can resume requests with a
 known job ID and reuse saved results. If a submitted request has an unknown outcome, generation stops for review in
 **Activity**; it is never automatically sent again. **Try again** starts a new paid attempt and may incur additional charges.
-When creation is done, press **Start dressing up** to dress Standing or open **Moves → Add a move** and pick
-**Idle**, **Walk**, or another move. Each move shows its own estimate before you queue it.
-**Standing** is the character's protected State: one still frame per facing and the default source for new Moves.
-It appears in **States**, in the footer picker and in Share. Share starts on **Standing** when available. Its
-picker also lets you share an individual State or Move, **All states**, **All moves**, or **Everything**.
-Runtime exports identify Standing as `standing`.
+Use **Open character** to make an item, move, or State. Direct item edits, image-based moves, and ordinary States can
+start from the artwork. Skeleton fits and guided poses include the missing joint checks in the action's estimate and save
+the results for reuse. Choose **Set up character…** from the character name menu to fit saved poses and connect the
+standing views to PixelLab for templates.
 
 ## Use items from your other characters
 
@@ -125,8 +150,8 @@ item as that character wears it, with its name only, and a people icon saying it
 this character already has (same slot and description) are not repeated, nor items it is making right now; when several
 characters have the same item, the one that fits this character best is listed. Fitted free items come first, then free
 items not fitted to this body. Nothing needs saving, and showing them never spends anything. Every tile has a ⋮ menu: it
-explains each of the tile's icons (which character the item is from, how it fits, any moves it hides in), wears it, and
-offers **Make one for <this character>…** (priced in **New item** before anything is generated).
+explains where the item is from, how it fits, and which moves lack frames. It also offers **Add to Wardrobe** and
+**Make one for <this character>…** (priced in **New item** before anything is generated).
 
 A tile's icons sit in its top-left corner, up to four to a row, in this order, and each explains itself on hover:
 
@@ -137,22 +162,19 @@ A tile's icons sit in its top-left corner, up to four to a row, in this order, a
 | No-entry, red           | Can't be worn here (its tile dims)                                    |
 | Puzzle piece, amber     | Not fitted to this body                                               |
 | Warning triangle, amber | Check the fit, the item needs a look, or it was made for another body |
-| Clapperboard, amber     | Missing frames in some moves; it hides there                          |
+| Clapperboard, amber     | Missing frames in some moves that it can't follow; it hides there     |
 | Crossed-out eye, grey   | Hidden by another worn item (its tile dims)                           |
 
-- **Same body** (an editable copy of the same character, or a re-import): no fit icon. Tapping it adds an exact
-  copy and wears it, for free: "Copied <item> from <character>. No generations used." The copy is an ordinary item of
-  this character with its own colors, starting from the colors the other character wears. Undo takes it off again;
-  **Remove** in its details deletes it. Its details say the source calls were made for the other character and copied
-  here for free.
-- **Main hand and Off hand on a different body:** the tile shows the warning triangle when both characters have the same
-  frame size, camera and views and share the item's moves. Tapping it adds a free copy moved to this character's hand in
-  every frame: "Fitted <item> from <character> for free. Check it in each move." When some frames fit less well, its
-  details mark it **Needs a look** and list them; tap one to show that frame on the stage. **Make one for <this
-  character>** in its details makes a version for this body.
-- **Any other body, frame size, camera or moves:** the tile shows the puzzle piece.
-  Tapping it still wears the item, for free, drawn as it was for the other body: "Wearing <item> as drawn for
-  <character>. It may not line up with this body. No generations used." Its pixels are never scaled or moved: on the
+Click, right-click, tap, or long-press a shared item to preview it and open its menu. The tile says
+**Preview only** while it is on. Choose another item or **Empty** to replace it or clear the slot. Previews clear when you
+switch characters or reload. Choose **Add to Wardrobe** in the item menu to keep an independent item with its own colors
+and settings. Both previewing and adding are free.
+
+- **Same body**: the preview uses the original artwork and colors.
+- **Main hand and Off hand on a different body**: when the frame size, camera, views and moves match, PixelDoll can fit
+  the item to the target hand for free. Check the fit across moves before keeping it.
+- **Any other body, frame size, camera or moves**: the preview shows the item as drawn for the source character. Its pixels are never scaled or moved.
+  On the
   same frame size they keep their place in the frame; on another size the item keeps its own canvas, centered and
   standing on the same ground. A move with another frame count is spread over this character's frames, a move the item
   lacks uses one of the same kind (any walk for a walk), and a standing move shows the item's standing frame. Anywhere else
@@ -164,8 +186,7 @@ A tile's icons sit in its top-left corner, up to four to a row, in this order, a
 - **Can't be worn:** only an item that would show in no frame here (it has no art for any of this character's moves and
   views) or could not be exported here (wider than 256 px) says so with the red no-entry icon; tapping it opens its ⋮ menu
   with **Make one for <this character>…**.
-- **On the demo:** the demo never changes, so tapping a tile saves an editable copy of the demo on this device (or
-  opens the copy made before) and wears the item there: "Opened your editable copy of the demo. …" Nothing is generated.
+- **On the demo:** preview items directly. Adding one to Wardrobe or saving it with an outfit opens an editable copy of the demo.
   Bundled demo items are hidden on saved characters by default. To browse them, open **More options → Wardrobe settings → Hide shared items** and turn off **Adventurer (Demo)**. You can also change this preference while choosing a character or from the shirt button on the New character screen. It is saved in your browser. The demo's own gear and any items you have already copied stay unchanged.
 
 A copy with the same standing views as its source gets moves added later like any item (a missing-frames notice with a
@@ -184,14 +205,15 @@ Press **Import** on the Characters screen or choose the character menu → **Imp
 
 Supported ZIP layouts:
 
-| Layout                        | What it needs                                                                                                                           |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Current PixelLab export       | `metadata.json` with its state/frame paths, plus those PNGs. State folders and frame filenames can vary because the metadata maps them. |
-| Older PixelLab frame export   | `metadata.json`, `rotations/<direction>.png`, and optional `animations/<move>/<direction>/frame_<number>.png`.                          |
-| Current PixelDoll export      | Editable `project.json` and original `cells/` images, alongside any engine files. This is PixelDoll's documented open format.           |
-| Older PixelDoll engine export | PixelDoll `manifest.json` and its referenced spritesheets. An arbitrary game-engine ZIP without that manifest is not supported.         |
+| Layout                             | What it needs                                                                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Current PixelLab export            | `metadata.json` with its state/frame paths, plus those PNGs. State folders and frame filenames can vary because the metadata maps them.                                         |
+| Older PixelLab frame export        | `metadata.json`, `rotations/<direction>.png`, and optional `animations/<move>/<direction>/frame_<number>.png`.                                                                  |
+| PixelLab paper-doll download       | The website's layered download of a paper-doll character: `layers/paperdoll.json` with its base and slot layer PNGs.                                                            |
+| PixelLab equipment export          | The API's equipment download of a paper-doll character: `outfit.json` with its `bare/` body and each item's layer PNGs under `items/`.                                          |
+| PixelDoll ZIP with editable source | The ZIP contains an editable project and its original cells. Turn on **Include PixelDoll project** in Export, or use a character, item, move or outfit menu's **Download ZIP**. |
 
-These layouts may sit inside enclosing folders. Several candidate enclosing character folders are refused rather than guessed. For a PixelLab character with multiple states, choose the **Standing pose**. Device ZIPs and PixelLab link or library imports select all available Moves and compatible States by default. Uncheck anything you don't want. Moves keep their source state's appearance, including any clothes or hair. States containing only standing artwork add no invented animations.
+These layouts may sit inside enclosing folders. Several candidate enclosing character folders are refused rather than guessed. For a PixelLab character with multiple states, choose the **Standing pose**. Device ZIPs and PixelLab link or library imports select all available Moves and compatible States by default. A state drawn at another size or camera view can't add its moves to this character, so it starts unchecked with a note; import it as its own character instead. Uncheck anything you don't want. Moves keep their source state's appearance, including any clothes or hair. States containing only standing artwork add no invented animations.
 
 **Also import as States** controls which compatible sibling artwork comes in as stills, independently of its Moves. Review the artwork before importing: baked-in equipment stays on the body and cannot be swapped like a PixelDoll item.
 
@@ -199,23 +221,25 @@ Arbitrary PNG folders, unrelated JSON formats, standalone spritesheets and custo
 
 **Cancel** closes the import before saving, including while a ZIP downloads or is being prepared. Pending reads are aborted where possible; late results cannot open a preview. Once **Import character** starts saving the local copy, Cancel is visibly disabled until that save finishes.
 
-Imports keep their supplied directions and mirror settings by default. Open **Directions** in the import review and use the compass arrows to keep or skip views. Use the mirror button next to **W** to flip East into West. Turn it off before importing to keep original West artwork if supplied. If the ZIP only has East or West is already mirrored in the ZIP, turning mirroring off keeps the flipped West frames as an independent view.
+Imports keep their supplied directions and mirror settings by default. Open **Directions** in the import review and use the compass arrows to keep or skip views. Use the mirror button next to **W** to flip East into West. Turn it off before importing to keep original West artwork if supplied. If the ZIP only has East or West is already mirrored in the ZIP, turning mirroring off keeps the flipped West frames as an independent view. For a side-scroller, choose **Side-scroller 2** (East with a mirrored West) or keep East and West as two original views. Moves that have no artwork in the views you keep, such as a move PixelLab made only facing south, are left out of the import, and the review lists them.
 
 After import or creation, open the character's **⋯ → Directions…** to use the same compass. Turning a saved mirror off keeps its visible frames and equipment as independent artwork. Turning a mirror on and saving replaces that view's previous frames; download a backup first if you want to keep the original artwork. None of these direction changes spends PixelLab credits.
 
-Artwork uses a shared square canvas, at least 64 px and up to 256 px. Larger transparent padding can be cropped only when no visible pixels are lost; artwork is never rescaled. Existing clothes and hair in a PixelLab character are part of its base and cannot be removed as separate items. Standalone PNGs are not supported because they do not describe the direction and animation layout.
+Artwork uses a shared square canvas, at least 64 px and up to 256 px. Larger transparent padding can be cropped only when no visible pixels are lost; artwork is never rescaled. Existing clothes and hair in a PixelLab character are part of its base and cannot be removed as separate items, because PixelLab's character API and its character ZIP only contain composited artwork.
+
+When you are connected, a character picked in **Import from PixelLab** also brings the equipment of every State it imports: PixelDoll downloads it free with your token and adds every item as a separate layer, on the standing views, State poses and every move it was drawn on. The standing State's outfit is worn as on PixelLab. PixelLab draws each State's gear separately: a piece with the same slot and the same name in two States becomes one item with each State's drawing; any other piece comes in as an item of its own, not worn, with the State's name added if its name is taken. A move only the equipment has comes in too. If that download fails, the character still comes in without its items, and **Try again** fetches them. If only another State's download fails or doesn't fit, only that State's items are left out, with a note. Without a connection, or for a character another PixelLab account made (PixelLab shares equipment only with its maker), only the body comes in. A paper doll's equipment ZIP (the website's **Export → Equipment spritesheets (ZIP)** or the API's equipment export) also imports on its own from this device, or adds its items to a character with **Import items**. Its base body becomes the character, and every slot variant becomes a wearable item in a matching category, drawn in PixelLab's order. The **Outfit** preset wears what the download shows the character wearing, and a headwear that PixelLab draws over whole hair (a crown) comes in with **Show all of Hair under it** turned on; **Base** shows the bare body. Only the base pose is imported, and a variant without artwork in the download is left out with a note. Standalone PNGs are not supported because they do not describe the direction and animation layout.
 
 If a move has different frame counts by direction, those direction groups appear as separate moves so no frames are dropped or repeated. Missing directions stay unavailable. PixelLab ZIPs do not provide playback speed, so imported animation frames default to 100 ms. Move names display spaces instead of underscores or hyphens; distinct moves remain separate even when their readable names match.
 
 For a saved character, open its menu and choose **Directions…**. Turn off views on the compass, then choose **Review removal** to see what will be deleted. You can download a backup before confirming. This removes playable views from all moves and equipment, but keeps any original standing references needed for pose setup. Keep artwork for each move and item, and keep the original partner for any mirror you keep. This does not generate new views or replace artwork on saved characters.
 
-Leave **Set up the pose rig next** checked to prepare imported artwork for the same equipment and move pipeline used by created characters. You can also choose character menu → **Set up character…** later. Review the existing appearance and standing reference, then check the estimated price before starting. Setup finds joints on every unique body frame (0.1 gen each) and connects the supplied standing views to your current PixelLab account (0.25 gen). It keeps existing pixels, layers, colors and outfits intact. Saved standing views stay fixed to preserve existing equipment alignment.
+Imports open directly in Customize. Items, Moves, and States that can check missing joints include the cost in their generation estimate. For optional full setup, open the character name menu and choose **Set up character…**. Setup finds missing joints (0.1 gen per unique check) and registers the standing views with your PixelLab account (0.25 gen). It keeps existing pixels, layers, colors, and outfits intact. The Cost estimate lists recorded setup spend.
 
 Each character has its own fitted equipment layers. Imported and created characters use the same tools to make those layers, and can [use items from your other characters](#use-items-from-your-other-characters) when their bodies match.
 
-Setup supports square 32–256 px humanoid frames with all four cardinal views or saved original views for reconnection. Missing views and empty frames are reported before spending. Little space above the head produces a warning about tall hair or hats, without rejecting a contained body. Imported clothes and hair remain part of the base, and must be described as such. After setup, new equipment uses the shared chroma-key, skeleton posing, quality checks and oversize weapon pipeline; new moves use the existing appearance and camera view. Original clips retain their measured joints; pose adherence is unavailable because those frames have no original requested pose to compare against.
+Setup supports square 32–256 px humanoid frames with all four cardinal views or saved original views for reconnection. Missing views and empty frames are reported before spending. Little space above the head produces a warning about tall hair or hats, without rejecting a contained body. Clothes and hair baked into an imported base remain part of it, and must be described as such. After setup, new equipment uses the shared chroma-key, skeleton posing, quality checks and oversize weapon pipeline; new moves use the existing appearance and camera view. Original clips retain their measured joints; pose adherence is unavailable because those frames have no original requested pose to compare against.
 
-New PixelDoll exports include an editable copy with their original rig, equipment keyframes, layers, colors and outfits. Older exports restore their sheets and outfits; setup can recover the body pose rig, but equipment without its original dressed reference must be made again before it can follow future moves. Unknown or failed setup requests stop for review in **Activity** instead of being sent again after reload.
+Editable PixelDoll ZIPs carry the original rig, equipment keyframes, layers, colors and outfits. If a ZIP contains only game assets, export again with **Include PixelDoll project** to reopen it in Studio. Unknown or failed setup requests stop for review in **Activity** instead of being sent again after reload.
 
 ## Delete a character
 
@@ -260,6 +284,24 @@ as a reference, including characters with only two or diagonal views. This can c
 price is shown before spending. If a character has no identifiable complete standing move, creation stops before spending
 and asks for standing views. Missing item frames stay hidden in preview and empty in exports, with a notice.
 
+### Try on looks
+
+In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. Pick a category and describe
+the item. You can attach a reference image to guide the design. The slider shows how many looks you’ll get and what
+they’ll cost. A 64 × 64 character starts with 16 looks for about 10 gens without a reference. Your description
+supplies the name unless you enter one under **Advanced**.
+
+The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
+or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.
+Bring either back from **Settings → Trash**. If both are there, restore the suitcase first.
+
+Use **Random look** to try a look from any group. **Take off** restores the saved outfit. To make another group,
+use **+** in the Try on header.
+
+Choose **Add to Wardrobe** for your favorite. If PixelDoll needs to draw other standing angles, you’ll see the cost
+before you commit. You can add the look to moves and other States from the saved item in Wardrobe. If the standing
+angles are ready, **Add to Wardrobe · Free** saves it right away. The other looks stay in the suitcase.
+
 ### While it generates
 
 The item's card fills in as PixelLab answers with its standing views, with a spinner on the
@@ -294,7 +336,12 @@ compare the weapon on the original body: removing the model's temporary body col
 - **Details** in an item's ⋮ menu opens the item window. Pick a move and facing at the top; tap any facing to see it full
   size. **Moves & States** draws the item for missing moves (tick several to generate them together), **Quality** shows
   what the checks found and fixes one view, and **Outfit** sets its layer order and which categories it hides while worn,
-  with a preview of the outfit beside them. Its own ⋮ has Recolor, Rename, Create a variant and Move to Trash.
+  with a preview of the outfit beside them. Headwear trims the hair under it to what hangs below its edge; turn on
+  **Show all of Hair under it** for a crown or circlet that should leave the hair whole. Its own ⋮ has Recolor, Rename, Create a variant and Move to Trash.
+- **Moves without an item's frames:** instead of hiding there, an item can show its Standing frame moved with its joint
+  (**Follow**), and held items also turn with the forearm. Weapons, shields, headwear, hair, face and neck accessories and
+  back items follow by default; set **Hide** or **Follow** under **Moves & States** in Details. Followed frames are approximate
+  and exported as they look in Play mode; generate the move for exact frames. A move without joints still hides the item.
 - **Undo** and **Redo** are in the toolbar (Ctrl+Z, Ctrl+Shift+Z). Besides dressing, they cover renames, moving an item to
   another slot, the move description, Adjust frame, Directions, Fix frames and Match item colors. Each character keeps its
   own history while the page is open. A step that something newer has changed since (in this tab or another) is refused
@@ -344,6 +391,8 @@ In **States**, choose **Add a state...**. **New** edits your Standing artwork wi
 
 If a local edit finishes some batches before the rest enter the queue, reopen **New** and choose **Check remaining cost** when offered. Use the original PixelLab key. **Generate remaining views** keeps the completed views and sends only views that haven't been queued. PixelDoll won't offer this option when it can't verify which requests were sent.
 
+Choose **⋮ → Make copy with new pose…** on a saved State to use that pose as the source for a new one. Leave the instructions and reference empty to redraw the same pose, or describe a change. Check the estimate, generate, and review the result before saving. For Standing artwork, use the character's **Make copy with new look…** action.
+
 Choose **From Move** to save a frame without spending credits. A Move's **More actions → Create State from...** opens the same tab with that Move selected. The preview rotates through the available facings of the last saved playback frame. Use the arrows to change frames without restarting the rotation, or click the preview to pause or resume. Single-frame Moves show a still preview. Changing the source resets the suggested State name. Name the State and save it. Studio switches to **States** and previews the new pose. Equipment isn't copied or borrowed from Standing. Deleting a State removes its own frames and fits, not finished Moves that used it. Generic runtime exports include both States and Moves; engine formats limited to specific animations may omit additional States.
 
 **Generate move** buys only the character's motion. In **Review move**, play or step through the new frames and check
@@ -352,6 +401,8 @@ item picker opens with nothing selected. Each item has its own estimate, and the
 Click **Animate** with the selected count to request those frames, or **Done** to finish without spending more.
 Items you leave out stay hidden in that move until you make them. A worn item without
 frames for the current move shows a note on the stage with **Make it** and its price.
+
+Choose **⋮ → Make copy with new motion…** on a saved Move to start with its motion prompt and its saved starting frame when available. Give the copy a name, adjust the motion, and review the generation before saving it as a separate Move. To replace directions on the original, open **View and edit… → Frames & quality → Redraw**.
 
 **Queue another move** lets you set up the next move while one is running. Moves run one at a time. Completed reviews
 stay in **Moves**, even after reloading, and don't hold up the queue. If a move fails, the queue waits: **Try again**
@@ -412,14 +463,88 @@ usage. Your browser may warn you before leaving while jobs are in progress. This
 Unreadable ZIPs cannot be opened. Backups are limited to 64 MB, 5,000 files, and additional artwork and record limits;
 for larger libraries, export individual character ZIPs. Uncommitted edits outside the current character are not included.
 
+### Keep library backups in a synced folder
+
+1. Choose **Back up library** and save or move the downloaded ZIP into a folder shared by
+   [Syncthing](https://syncthing.net/) or another file sync tool. Give each backup a distinct date or time in its filename
+   so it stays separate from older copies.
+2. On the other device, wait for the ZIP to finish syncing. In PixelDoll, choose **Settings → Library → Restore from backup**
+   and review what will be added before confirming.
+
+Share the ZIPs only with devices you trust. Keep another copy outside the synced folder because deletions can spread to
+every device, including [receive-only Syncthing folders](https://docs.syncthing.net/users/foldertypes.html#receive-only-folder).
+
+Use **[Project folder](#publish-to-a-project-folder)** to keep exported game assets up to date in a local folder, including
+one managed by a file sync tool. For automatic syncing of the editable PixelDoll library, use [Cloud Sync](#cloud-sync).
+
+## Cloud Sync
+
+Cloud Sync keeps a copy of your saved characters in Google Drive, Dropbox, or a private GitHub team library. It is
+optional. PixelDoll saves on your device and syncs while the app is open.
+
+Cloud Sync sign-in is available in the browser and installed PWA. To move characters between PixelDoll Desktop and your browser library, use a Library backup.
+
+1. Choose **Settings → Cloud Sync → Connect Google Drive** (or **Connect Dropbox**).
+2. Sign in on Google's or Dropbox's own page and allow access. PixelDoll can use only its own folder: **PixelDoll** in
+   Google Drive, or **Apps/PixelDoll** in Dropbox.
+3. Back in PixelDoll, your library uploads by itself. On another device, connect the same account and it downloads.
+
+If browser storage was cleared, open **More options → Settings → Cloud Sync** and reconnect the same account or team
+repository. You can also use **Import a downloaded copy** there.
+
+With PixelDoll open, saved edits usually sync after five seconds. It checks for remote changes on open and then
+every one to five minutes, depending on activity. Offline work syncs when you return online. If the same item was
+changed on two devices, the section shows **Needs your attention**. Choose **Keep this one**, **Keep the other** or
+**Keep both**. A saved edit wins over a concurrent deletion. **Restore an earlier version** lists earlier saves with
+available artwork for a character in your library. For characters deleted on this device, use Trash while the entry is
+available. A remote deletion waits while the character is open in another tab on this device.
+
+**Disconnect this device** stops syncing here and keeps the cloud copy. To withdraw access from every device, open
+**Manage connected apps** and remove PixelDoll in your provider account. **Delete cloud copy** removes the Cloud Sync files
+from the active cloud folder. Your provider applies its own retention rules. Work on your devices stays. Other connected
+devices may upload it again. If you ever lose
+access to the connection, download the PixelDoll folder from your cloud storage and use **Import a downloaded copy**.
+Drafts, PixelLab keys, settings and the generation history stay on each device. See the
+[privacy policy](https://pixeldoll.app/privacy.html).
+
+### GitHub
+
+Choose a private dedicated GitHub repository in **Settings → Cloud Sync → GitHub team library**. Install the PixelDoll GitHub App only on the repositories you intend to use. Confirm the destination before connecting. Existing local characters can be uploaded to the team library when you have write access. Read-only access downloads the library and keeps your edits on this device. A teammate with write access can resolve team conflicts, restore earlier versions, and rebuild a missing library after confirming the repository. Use separate browser profiles to keep a personal library and a team library separate. The first upload can take several minutes for a large library. To remove it, disconnect all collaborators and remove the PixelDoll App's access to the repository before deleting the `pixeldoll-sync` directory in GitHub. Earlier copies remain in Git history. To recover from a repository ZIP, choose **Import a downloaded copy** in Cloud Sync. After disconnecting the team library, **Sign out of GitHub** removes this browser's GitHub grant. Keep the grant to continue exporting to GitHub.
+
+Connect GitHub once in **Settings → Cloud Sync**. From **Export**, choose the desired game format and **Commit to GitHub**. Select a repository, branch and folder, then review the destination. The commit contains the game export files. Choose **Include PixelDoll project** to add the editable project to a downloaded ZIP. If the folder exists, the new export replaces its contents. A protected target can use a pull request, and GitHub handles review and merge. The Project folder and Download ZIP destinations are also available.
+
 ## Export
 
-Press **Export** (toolbar), choose an **Export format**, and download the zip. **Engines and frameworks** lists Godot, Unity,
-Phaser, GDevelop and RPG Maker; **Assets** lists Aseprite and PNG + JSON. Export is
-free and runs on your device. Turn on **Include dressed character sheets** to get a ready-made sheet per outfit.
+Open **Export** from the toolbar or **More options**, choose an **Export format**, and download the ZIP.
+**Engines and frameworks** lists Godot, Unity, Phaser, GDevelop, RPG Maker and JavaScript. **Assets** lists Aseprite and PNG + JSON.
+Export is free and runs on your device. Select **Include PixelDoll project** when you want to import the ZIP back into PixelDoll later.
+In **Settings → Export**, **Include direction strips** adds horizontal PNGs to PNG + JSON ZIPs and linked project folders for importers such as GameMaker.
+In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
+Linked project folders publish the same character asset paths and omit editable PixelDoll source.
+
+A layered ZIP holds `manifest.json`, a `README.txt` quick start, `AGENTS.md` for AI coding agents and these folders:
+
+- `layers/<item>/<move>.png`: one sheet per item and move. Rows are facing directions and columns are frames.
+  `layers/base/` is the character's body, and a part drawn behind the body ends in `.behind.png`.
+- `outfits/<outfit>/<move>.png`: the finished character per outfit, with **Include dressed character sheets**.
+- `strips/<item>/`: one PNG per direction row, with **Include direction strips**. GameMaker names sprites after these
+  files, such as `knight_red_cape_walk_south_c6e2_strip6.png`; the short code before `_strip6` belongs to the
+  character, so several characters can share one GameMaker project.
+- `.pixeldoll/`: the editable copy, with **Include PixelDoll project**.
+- A folder for the chosen engine, such as `godot/` or `unity/`.
+
+Folder and file names use the **Export ID** of each character, item, outfit and move, which starts as a readable form of
+its name. Change it in **Rename**; a game that already uses the old ID needs the new one. The body is always `base`,
+so an item you name Base exports as `base_2`. The downloaded ZIP is named after the display name, such as
+`Jorge.pixeldoll.zip`.
+
+Shared equipment used in the current look or a saved outfit ships with the ZIP.
+The Export sheet lists that artwork. Saving a look keeps the previewed artwork with the outfit so it can be worn after the
+source is removed. Save an outfit or add the item to Wardrobe to include it in linked project updates.
+Unused shared offers stay out of the export. Layered exports also include saved wardrobe items for equipment swaps.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
-`Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
+`README.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
 facing to inspect.
 If the selected format cannot be built, or the export is too large, **Download artwork ZIP** saves the source PNGs
 PixelDoll can read, along with a frame list. It does not include full alignment or game settings and is not a game-ready
@@ -429,10 +554,21 @@ Each format ZIP has a `README.txt` with a quick start for that engine. Copy the 
 the PNG files go into the characters folder).
 
 Godot includes a native scene, animation resources and an equipment runtime. Unity includes an Editor importer that creates
-a layered prefab, sliced sprites and animation assets; follow its package requirements before importing. Phaser includes
-native atlas data and a Container runtime. GDevelop includes an editable project with registered Sprite frames and an embedded
+a layered prefab, sliced sprites and animation assets. Follow its package requirements before importing.
+GDevelop includes an editable project with registered Sprite frames and an embedded
 controller event: open `gdevelop/game.json` and Preview, or follow its README to copy the objects and event into your project.
 These integrations keep the layers synchronized and expose equipment and outfit controls.
+
+Use the version button on the **Phaser** card to choose your integration:
+
+- **3 & 4** includes shared PNG sheets and a Container runtime that builds atlases in memory for Phaser 3.80 or later and Phaser 4. Serve your game over HTTP.
+  Follow `phaser/README.txt` to load the character.
+- **AE** is the default. It includes layer sheets and a runtime for Phaser Game Agent projects. Follow
+  `phaser-ae/README.txt` to register the assets in `game/manifest.json` and load the character.
+- **JavaScript:** Serve the exported files over HTTP and open `javascript/example.html`. Import `javascript/paperdoll.mjs`
+  in your game for equipment, palettes and playback with any renderer. See `javascript/README.txt` for the API.
+
+### Try the runtime in Godot
 
 To try the bundled Adventurer in a blank Godot 4 project, extract its Godot ZIP into `res://characters/Adventurer/`.
 Attach this script to the root of a new Node2D scene and run it with **Run Current Scene** (F6).
@@ -450,7 +586,45 @@ func _ready():
 ```
 
 Change `"sword_steel"` to `""` and run the scene again to see the same walk with an empty main hand. For your own export,
-look up the IDs in `manifest.json`.
+look up the IDs in `manifest.json`. Use nearest-neighbor texture filtering and place sprites at whole-pixel positions
+to keep the art crisp.
+
+![A helmet-and-sword outfit in four directions during a slash animation rendered in Godot 4](media/godot-render-slash.png)
+
+_A separate Adventurer outfit playing Slash in Godot._
+
+To support attacking while walking, turn on **Moving attack layers** in Export for a supported engine, then enable
+layered playback in your game. See the [action-layer runtime options](architecture/javascript-runtime.md#one-shot-actions-over-a-loop)
+for the API and artwork requirements. The runtime layers only over a walk playing in the attack's facing, with
+matching art and no blocking gear. Your game decides the rest, such as whether the character is grounded, unmounted
+and actually moving.
+
+### Play your Play mode animations in a game
+
+The **Play mode** settings in Top-down and Side-scroller choose which animation the character uses to stand, walk, run,
+jump and attack. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop and JavaScript carry those choices, so the game
+can play an action the same way Play mode does, with the same code. Ask for the action and a direction or the
+movement itself:
+
+```gdscript
+doll.play_role("walk", "north-east")
+doll.play_role("walk", input_vector)
+doll.play_role("idle", Vector2.ZERO)
+```
+
+The runtime uses your choice, or its fallback when the character has no such animation (Run uses Walk, for example),
+and turns to the nearest view that has art, so a character with only east and west views walks east when asked for
+north-east. For a side-scroller, turn on `side_scroller` so attacks show only side views, as the Side-scroller does.
+The other engines use `playRole` and `sideScroller` (`PlayRole` in Unity). Play mode's run speed, jump timing and
+mounts stay in PixelDoll. Each export's README and AGENTS.md give the details.
+
+Ask for an attack again in a new facing and it starts over. To steer an attack played with `play_role` without losing
+its progress, resolve the role and turn with `set_direction` when the pick is the clip already playing; a different clip
+starts over. An attack played over the walk with `play_action` keeps the facing it started with. Gear that
+lacks art for part of a clip in a facing is hidden for that whole clip in that facing, so it never blinks, and it shows
+again where it is complete.
+
+### Export finished sheets or editable artwork
 
 RPG Maker has no equipment layers, so it gets one finished walking sheet per outfit (current look and saved outfits), at your
 character's own size: the standing view and the walk steps picked from your walk move. Choose **RPG Maker**; it uses **Standard**
@@ -468,12 +642,35 @@ those rules to preserve the paperdoll; importing images alone does not reproduce
 sheets are useful when your game does not need to swap equipment. See the [2026 target review](research/export-targets-2026-10-23.md)
 for why there are dedicated exports for these engines and when more would be useful.
 
+### Publish to a project folder
+
+On supported desktop browsers such as Chrome or Edge, open **Export** and choose your engine or asset format first.
+Then open **Project folder → Choose folder…** and grant access to your game's asset folder. You can also reach
+**Project folder** under **Settings → Export**. Linking publishes the selected format into a character subfolder.
+With **Update automatically** on, saved changes publish there as you work. Follow any engine-specific steps shown
+under **Project folder** to bring those updates into your game.
+
+In PixelDoll Desktop on Windows, **Choose folder…** opens the system folder window. Desktop remembers that folder
+across restarts, so it never asks you to Reconnect. An AI app can also ask you to link one: answer in the AI app by
+opening the folder window or typing the folder's full path.
+
+If files change outside PixelDoll, open **Review** to see which files need attention before publishing. Download a ZIP
+on browsers without folder access.
+
+Publishing keeps existing files. Turning off a file option stops publishing those files. Copies already on disk stay
+there, including older strips, sheets or editable copies. To reopen the current character in PixelDoll, download a ZIP
+with **Include PixelDoll project**.
+
 ## Good to know
 
 - **Activity** (toolbar) lists running jobs with **Stop** and **Cancel**, and your balance.
 - **Report a problem:** **More options > Help > Report a problem** opens the public GitHub issue form in a new tab.
   A GitHub account is required to post. PixelDoll does not send app data or add anything to your clipboard or report.
   Describe what happened and how to reproduce it, but leave out API keys and private information.
+- **Report** beside an error previews a public report with only app, browser and error facts. Under **Add private
+  details** you can tick what would help with that error, such as the prompt, request settings, full error text or images
+  sent to PixelLab; nothing private is added unless you tick it, and your PixelLab key is always removed. Images cannot
+  travel in the link: save them and drag them into the GitHub issue.
 - Failed character creation, moves and setup stay stopped after reload. Open their progress sheet to review the error;
   use the explicit retry/resume action or dismiss it. Reloading does not retry a recorded failure.
 - With PixelDoll open in two tabs, one tab runs the jobs (the other shows "Other tab" beside Activity). Keys are not passed between tabs.

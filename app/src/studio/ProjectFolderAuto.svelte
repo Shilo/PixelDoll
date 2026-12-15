@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Renders nothing: watches the open character and, when it has a linked folder with automatic updates, republishes a
-	// moment after each change. Mounted only in browsers that can write folders.
+	// moment after each change. Mounted only where folders may be written; loading a link checks support first.
 	import { untrack } from 'svelte';
 	import { subscribeExportSettings } from '../lib/store/export-settings.ts';
 	import {

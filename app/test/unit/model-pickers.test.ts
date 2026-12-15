@@ -9,7 +9,7 @@ import {
 	type OptionPrice
 } from '../../src/studio/modelPickers.ts';
 
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 
 const en = JSON.parse(readFileSync(new URL('../../src/locales/en.json', import.meta.url), 'utf8'));
 const lookup = (key: string) =>
@@ -39,8 +39,9 @@ test('each picker lists its Recommended choice first, and it is the choice new w
 		state: creationDefaults.states.model,
 		// Copy with new look always opens on Pro (openAppearance).
 		look: 'pro',
-		itemMove: creationDefaults.moves.itemDrawing
-	};
+		itemMove: creationDefaults.moves.itemDrawing,
+		itemStanding: creationDefaults.items.model
+	} satisfies Record<keyof typeof PICKERS, string>;
 	for (const [name, picker] of Object.entries(PICKERS)) {
 		expect(picker.options[0].recommended, name).toBe(true);
 		expect(picker.options[0].id, name).toBe(defaults[name as keyof typeof defaults]);
@@ -62,7 +63,7 @@ test('Lowest cost marks only a clearly cheaper choice for the same job, never a 
 	]);
 	expect(lowestCost({ a: priced(2, 3), b: priced(1, 2), c: priced(13, 26) }, ids)).toEqual([]);
 	expect(lowestCost({ a: priced(1, 9), b: priced(2, 3) }, ['a', 'b'], true)).toEqual([]);
-	// Character tops round up to 5 like the Create button, so they may tie.
+	// Equal ceilings still leave the lower base price useful for comparable estimates.
 	expect(lowestCost({ a: priced(2, 5), b: priced(1, 5), c: priced(13, 30) }, ids, true)).toEqual([
 		'b'
 	]);

@@ -103,7 +103,8 @@ html[data-app='studio'] body {
 	flex: none;
 	display: block;
 }
-.studio-app a {
+/* Action-styled links own their color: the accent link color equals the primary fill, so letting it reach a primary link (for example through Chrome's visited-link or transition handling) hides its label. */
+.studio-app a:where(:not(.bu-action)) {
 	color: var(--accent-text);
 }
 
@@ -576,11 +577,6 @@ dialog select option {
 	line-height: 1.3;
 	color: var(--text);
 }
-.mat {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
 .swatches {
 	display: flex;
 	flex-wrap: wrap;
@@ -880,7 +876,8 @@ dialog select option {
 	min-width: 0;
 	width: auto;
 }
-.panel-list:has(> .outfits) {
+/* Give outlines room inside the scroll box while keeping the rows aligned with the tabs. */
+.panel-list:has(> :is(.outfits, .clip-panel)) {
 	margin-left: -5px;
 	padding-left: 5px;
 }
@@ -1241,8 +1238,7 @@ dialog.sheet.side::backdrop {
 	outline: none;
 }
 /* Full 44px targets in every header, whatever the control height. */
-.btn.icon.surface-close,
-.btn.icon.surface-opener {
+.btn.icon.surface-close {
 	flex: none;
 	width: 44px;
 	height: 44px;
@@ -1258,6 +1254,32 @@ dialog.sheet.side::backdrop {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+.sheet-head-paired {
+	/* Back and the opener each keep their 44 px target, with the sheet-start gap between them. */
+	grid-template-columns: minmax(92px, 1fr) minmax(0, auto) minmax(92px, 1fr);
+}
+.surface-opener[data-compact] {
+	position: relative;
+	flex: none;
+	gap: 6px;
+	max-width: none;
+	padding-inline: 8px;
+}
+.surface-opener[data-compact] .surface-back-label {
+	flex: none;
+	white-space: nowrap;
+}
+.sheet-head-paired .surface-back:not(.surface-opener) {
+	flex-shrink: 0;
+}
+.surface-back[data-icon-only] {
+	width: 44px;
+	padding-inline: 0;
+}
+.surface-back[data-icon-only] .surface-back-label {
+	position: absolute;
+	visibility: hidden;
 }
 @media (max-width: 420px) {
 	.surface-back:not(.surface-opener) {
@@ -1446,6 +1468,11 @@ dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
 	display: grid;
 	place-items: center;
 	overflow: hidden;
+}
+.item-tile > .color-tile-dot {
+	position: absolute;
+	inset-block-start: 6px;
+	inset-inline-end: 6px;
 }
 .tile-name {
 	font-size: var(--fs-sm);

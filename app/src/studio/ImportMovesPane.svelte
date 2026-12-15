@@ -1,21 +1,23 @@
 <script lang="ts">
 	import { showUsdFunding } from '../lib/app.svelte.ts';
+	import TabHandoff from './TabHandoff.svelte';
+	import { displayTabError, displayTabMessage, queueTabBlock } from './tabGuidance.svelte.ts';
 	// The Import page of New move and New State (moveImporter.svelte.ts holds its state): the ZIP's moves and States with what
 	// importing each does here. The sheet renders the footer (ImportFoot).
 	import Sprite from './Sprite.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import ZipDrop from './ZipDrop.svelte';
-	import { formatNumber, t } from 'svelte-whisper';
-	import { displayError, displayNestedMessage } from '../lib/i18n.ts';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
+	import { displayError } from '../lib/i18n.ts';
 	import { message } from '../lib/message.ts';
 	import type { MoveImportRow } from '../lib/rig/moveImport.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { croppedBacking } from './experience/thumbnails.svelte.ts';
 	import { displayMove } from './displayMove.ts';
-	import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
-	import { genDirs, moveEstimate } from './movePricing.ts';
-	import { moveMinimumTier, movePreflightWarnings, moveRigReady, type MoveSpec } from './create.ts';
-	import { formatList } from './displayDirectionProblem.ts';
+	import { moveEstimate } from './movePricing.ts';
+	import { moveMinimumTier } from './create.ts';
+	import { importedMotionOffer } from './importedMotion.ts';
+	import { displayDirectionList, formatList } from './displayDirectionProblem.ts';
 	import { importableMove as importable, type MoveImporter } from './moveImporter.svelte.ts';
 	import {
 		doc,
@@ -60,78 +62,57 @@
 			.map((item) => item.id);
 	}
 
-	/** The paid Add a move request that redraws this body in an imported move's motion. */
-	function motionSpec(row: MoveImportRow): MoveSpec | undefined {
-		if (!review || !row.poses) return;
-		const m = review.rec.manifest,
-			clip = review.clips.find((entry) => entry.id === row.id),
-			n = Object.values(row.poses)[0]?.length ?? 0;
-		return {
-			id: row.targetId,
-			poses: row.poses,
-			frames: n,
-			animation: {
-				model: 'skeleton-v3',
-				frameCount: defaultMoveFrameCount('skeleton-v3', m.rig.cell.w, n),
-				loop: clip?.moveLoop ?? clip?.loop ?? true
-			},
-			items: [],
-			reviewBeforePublish: true,
-			seed: 1 + Math.floor(Math.random() * 1_000_000),
-			approvedDirs: genDirs(m)
-		};
-	}
+	/** Import's "Use motion" (importedMotion.ts): its price, or why it cannot be bought. */
 	function motionOffer(row: MoveImportRow) {
-		const spec = motionSpec(row);
-		if (!spec || !review) return;
+		if (!review) return;
 		try {
-			if (!moveRigReady(review.rec)) return { spec, error: t('create.errors.setUpRigFirst') };
 			// App-side warnings (too little frame room) are shown here; choosing the button generates past them, as
 			// "Generate anyway" does in New move.
-			const warnings =
-				store.project && doc.id === review.projectId
-					? movePreflightWarnings(store.project, spec)
-					: [];
-			if (warnings.length) spec.acceptedWarnings = warnings.map((warning) => warning.id);
-			return {
-				spec,
-				warnings,
-				frames: spec.animation!.frameCount!,
-				gens: moveEstimate(review.rec.manifest, spec).gens,
-				tier: moveMinimumTier(review.rec.manifest, spec)
-			};
+			const offer = importedMotionOffer(
+				review.rec.manifest,
+				row,
+				review.clips,
+				store.project && doc.id === review.projectId ? store.project : undefined
+			);
+			if (!offer) return;
+			if (offer.missing)
+				return {
+					error: t('moveSheet.startFrom.missingViews', {
+						directions: displayDirectionList(offer.missing)
+					})
+				};
+			const { spec, warnings, frames, gens, tier } = offer;
+			return { spec, warnings, frames, gens, tier };
 		} catch (e) {
-			return { spec, error: displayError(e) };
+			return { error: displayError(e) };
 		}
 	}
 	function useMotion(row: MoveImportRow) {
 		const offer = motionOffer(row);
-		if (!offer || offer.error || offer.gens == null || !review) return;
+		if (!offer?.spec || !review) return;
+		const { spec, gens, tier } = offer;
 		const { projectId, rec, files } = review;
 		const entry = ui.sheet === 'stateCapture' ? 'states' : 'moves';
 		withKey(
 			() => {
 				const current = store.project?.manifest;
-				if (
-					doc.id !== projectId ||
-					pendingMoves(projectId).some((spec) => spec.id === offer.spec.id)
-				)
+				if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
 					return;
 				if (
 					!current ||
 					current.rig.baseHash !== rec.manifest.rig.baseHash ||
-					moveEstimate(current, offer.spec).gens !== offer.gens ||
-					moveMinimumTier(current, offer.spec) !== offer.tier
+					moveEstimate(current, spec).gens !== gens ||
+					moveMinimumTier(current, spec) !== tier
 				) {
 					openImport(entry, files);
 					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 					return;
 				}
-				void queueMoves(projectId, [offer.spec]);
+				void queueMoves(projectId, [spec]);
 				onqueued();
 			},
-			offer.tier,
-			generationPurchase(row.targetName ?? label(row), Math.ceil(offer.gens))
+			tier,
+			generationPurchase(row.targetName ?? label(row), Math.ceil(gens))
 		);
 	}
 </script>
@@ -268,11 +249,13 @@
 				data-tone="warning"
 				role="status"
 			>
-				{displayError(importer.blocked)}
-			</p>{/if}
+				{displayTabError(importer.blocked)}
+			</p>
+			{#if queueTabBlock(importer.blocked)}<TabHandoff />{/if}
+		{/if}
 	{/if}
 	{#if importer.error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-			{displayNestedMessage(importer.error)}{#if importer.cause}<ReportButton
+			{displayTabMessage(importer.error)}{#if importer.cause}<ReportButton
 					error={importer.cause}
 				/>{/if}
 		</p>{/if}

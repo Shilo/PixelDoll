@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { Queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
+import { captureSubmitCredential, Queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import {
 	activityRequest,
 	beginActivityCall,
@@ -22,6 +22,49 @@ beforeEach(() => clearActivity());
 afterEach(() => {
 	vi.unstubAllGlobals();
 	clearActivity();
+});
+
+test('a persisted move registration approval only admits purchases on the reviewed key', async () => {
+	const saved = vi.fn();
+	const q = new Queue({ locks: null, online: () => false, put: saved });
+	const reviewed = 'synthetic-reviewed-key';
+	const approvedCredential = await captureSubmitCredential(reviewed);
+	const request = { method: 'POST', path: '/create-character-v3', body: { seed: 1 } } as const;
+	q.setKey('synthetic-different-key');
+	await expect(q.enqueue(request, { approvedCredential })).rejects.toThrow(
+		'Reconnect the original PixelLab account'
+	);
+	expect(saved).not.toHaveBeenCalled();
+	q.setKey(reviewed);
+	const queued = await q.enqueue(request, { approvedCredential });
+	expect(queued.submitCredential).toEqual(approvedCredential);
+	expect(JSON.stringify(queued)).not.toContain(reviewed);
+});
+
+test('the same registration request is reusable across move attempts only on its paying key', async () => {
+	const q = new Queue({ locks: null, online: () => false, put: vi.fn() });
+	const request = { method: 'POST', path: '/create-character-v3', body: { seed: 19 } } as const;
+	const firstKey = 'synthetic-first-key';
+	q.setKey(firstKey);
+	const first = await q.enqueue(request, {
+		activityScope: 'first-move',
+		approvedCredential: await captureSubmitCredential(firstKey),
+		reuseAcrossScopesForCredential: true
+	});
+	const second = await q.enqueue(request, {
+		activityScope: 'another-move',
+		approvedCredential: await captureSubmitCredential(firstKey),
+		reuseAcrossScopesForCredential: true
+	});
+	expect(second.id).toBe(first.id);
+	const otherKey = 'synthetic-other-key';
+	q.setKey(otherKey);
+	const distinct = await q.enqueue(request, {
+		activityScope: 'different-account',
+		approvedCredential: await captureSubmitCredential(otherKey),
+		reuseAcrossScopesForCredential: true
+	});
+	expect(distinct.id).not.toBe(first.id);
 });
 
 async function fixture(pendingPoll = false) {

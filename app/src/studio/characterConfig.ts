@@ -1,5 +1,6 @@
 import { DIRECTIONS, type DirectionName, type RigDirection, type Rig } from '../lib/rig/rig.ts';
 import { mirrorPartner } from '../lib/rig/mirror.ts';
+import { sideFacingAvailable, type SideFacingAngle } from '../lib/rig/sideFacing.ts';
 export { PAIRS } from '../lib/rig/mirror.ts';
 import { BASE_BODY, UNDERWEAR_BODY, isBaseBody } from './model.ts';
 import { LocalizedError, PreflightWarning, message, type Message } from '../lib/message.ts';
@@ -12,7 +13,6 @@ import {
 export const BODY_SIZES = [48, 64, 96, 128] as const;
 export const CREATE_STEPS: { id: string; label: Message }[] = [
 	{ id: 'draw', label: message('create.steps.draw') },
-	{ id: 'rest', label: message('create.steps.rest') },
 	{ id: 'save', label: message('create.steps.save') }
 ];
 export const TRAITS = {
@@ -118,6 +118,7 @@ export interface CharacterDraft {
 	view: NonNullable<Rig['view']>;
 	selected: DirectionName[];
 	mirrors: Mirrors;
+	sideFacingAngle?: SideFacingAngle;
 	seed: string;
 	/** Advanced: drawing model and V3 style guidance ('' = PixelLab's default). */
 	model?: CharacterModel;
@@ -392,6 +393,10 @@ export function facingOf(d: Pick<CharacterDraft, 'selected' | 'mirrors'>): RigDi
 		...(d.mirrors[id] ? { mirrorOf: d.mirrors[id] } : {})
 	}));
 }
+
+export const sideFacingAngleOf = (
+	d: Pick<CharacterDraft, 'selected' | 'view' | 'sideFacingAngle'>
+) => (sideFacingAvailable(d.view, d.selected) ? d.sideFacingAngle : undefined);
 /** Validate again before any paid request; saved drafts and imported settings are not trusted. */
 export function facingErrors(dirs: RigDirection[]): LocalizedError[] {
 	if (!dirs.length)

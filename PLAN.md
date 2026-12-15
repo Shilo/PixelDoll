@@ -28,7 +28,9 @@ visual, touch and new-generation quality limits. No paid generations were used f
   Held items use a 96 px oversize layer sharing the body pivot. Fallback per clip: Pro `inpaint-v3` packed masked grid.
 - **Studio:** look A, dark default + light switch, Lucide, responsive desktop/tablet/phone/landscape. Wardrobe, stage,
   inspector, exact palette recolor (incl. Shirt/Shorts/Skin), outfits, undo/redo, create character, new item, add a move,
-  export, activity, offline pause, cross-tab queue lock, worker-driven polling. Dev-only pages `#/m1…#/m5` are excluded
+  export, activity, offline pause, cross-tab queue lock, worker-driven polling. Blocked edit dialogs identify the queue-owning tab
+  when its title is available and offer an explicit handoff. The edit stays open and requires its own confirmation after recovery.
+  Local-work deletion still requires all other storage users to close. Dev-only pages `#/m1…#/m5` are excluded
   from production.
 - **Exports verified pixel-identical:** Godot 4.7.1, Phaser 3.80/3.90/4.2.1, Aseprite CLI. Unity compiles only.
 - **Quality evidence:** full item coverage (hair, cape, chest, trousers, boots, helmet, sword × idle/walk/slash/hurt × 4
@@ -77,19 +79,19 @@ visual, touch and new-generation quality limits. No paid generations were used f
 Open work is the [PixelDoll board](https://github.com/users/Shilo/projects/7): Ready (approved, in priority order) → Progress → Done; deferred ideas wait in Later; dropped cards are archived.
 Releases: bump `app/package.json`, annotated tag `vX.Y.Z`, `gh release create`; CI deploys `main`.
 
-## Frame Editor planning (2026-10-23)
+## Image Editor planning (2026-10-23)
 
-The [unified Frame Editor plan](docs/design/frame-editor/README.md) defines a separate full-screen tool embedded in
+The [unified Image Editor plan](docs/design/image-editor/README.md) defines a separate full-screen tool embedded in
 PixelDoll for both body and equipment frames: alignment, Draw/Erase, detected joints and desired-pose drafts, one
 recoverable editing session and explicit reviewed Save/return. It replaces the earlier equipment-only planning boundary.
-Implementation has not started in this task. The [delivery sequence](docs/design/frame-editor/delivery-plan.md) begins
+Implementation has not started in this task. The [delivery sequence](docs/design/image-editor/delivery-plan.md) begins
 with offline UX/data spikes, then revisions/history/portable recovery, the shared screen and a coherent local editor
 including body edits. Paid pose candidates remain a later qualified capability in that same screen. Research, precise
 body/gear safety contracts and reviewer agreement are linked from the plan; existing audits remain historical evidence.
 
 ## Decisions log
 
-- D1 (2026-10-20): Browser calls PixelLab REST v2 directly with the user's token (CORS verified). No backend, ever.
+- D1 (2026-10-20): Browser calls PixelLab REST v2 directly with the user's token (CORS verified). No backend, ever (except D34's stateless OAuth token endpoint).
 - D2 (2026-10-20): ~~Same-canvas edit + local diff extraction~~ — superseded by D3; the diff extractor is a fallback only.
 - D3 (2026-10-21): Item layers come from a chroma mannequin (recolored frozen base) extracted by color key (S2).
 - D4 (2026-10-21): Base generated at 48 px and padded to a 64 px cell (never rescaled); 56 px is an option.
@@ -101,7 +103,8 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 - D8 (2026-10-21, user): Allowed models only — characters `create-character-v3` (Pro Flash alternative); animations
   `v3`, `pixminimax`, `skeleton-v3`; skeleton `estimate-skeleton` + v3. Pro is for editing only (`edit-animation-v2`,
   `inpaint-v3`, …), never for creating from scratch. Banned: `template`/`pro` animation modes, `create-character-pro`,
-  4/8-direction standard routes, legacy `animate-with-skeleton`, `edit-images-v2` for automatic layers. Amended by D28–D30.
+  4/8-direction standard routes, legacy `animate-with-skeleton`, `edit-images-v2` for automatic layers. Amended by D28–D30;
+  superseded by D35.
 - D9 (2026-10-21, user): UI look A only (no pixel fonts/icons), dark by default with a persisted light switch, Lucide
   icons, system font. Theming + "Paper" theme deferred.
 - D10 (2026-10-21): Shirt/shorts regions are kept color-disjoint by a 1/255 blue-channel parity nudge (invisible); upgrade
@@ -119,10 +122,10 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 - D16 (2026-10-22, professional audit): New character forms default to independent directions. Mirrored economy is
   optional with an explicit held-hand warning; missing policy in historical drafts/specs retains mirrored behavior.
   Existing frozen projects are not regenerated or silently converted.
-- D17 (2026-10-23, user scope and team planning): Plan one embedded full-screen Frame Editor for body and equipment,
+- D17 (2026-10-23, user scope and team planning): Plan one embedded full-screen Image Editor for body and equipment,
   with visible target/frame/tool choices, local pixel/alignment/joint edits, durable drafts and explicit revision-safe
   saving. Body edits require fitting review rather than a permanent lock or automatic paid refit. No implementation,
-  dependency change or API spend is included in this planning decision. See the [canonical package](docs/design/frame-editor/README.md).
+  dependency change or API spend is included in this planning decision. See the [canonical package](docs/design/image-editor/README.md).
 - D18 (2026-10-24, user): `transfer-outfit-v2` is allowed for reference-image dressing (it was only superseded as a per-clip
   design lock), because items from a concept image are planned. Judge external ideas by output quality, not by the model list.
   See the [external pipeline review](docs/research/paperdoll-py-asset-review-2026-10-24.md).
@@ -214,8 +217,33 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
   items for a move, add a move and add a state on own characters only. No welcome screen, slideshow or tour. The tips
   system (`app/src/studio/tips/`) observes app state read-only; the app never reports to it. **Show tips again** (Help
   and Settings > Appearance) resets them in place ([record](docs/design/onboarding.md)).
+- D34 (2026-11-22, user): narrows D1's "no backend" for cloud sync. Google gives browser-only apps 1-hour tokens and
+  no refresh token, so Drive sync may use one stateless OAuth token endpoint (a free-tier serverless function). It
+  holds the Google and GitHub App client secrets and only exchanges codes and refreshes tokens. It stores and logs nothing (it sees
+  refresh tokens only in transit); refresh tokens persist on the device only, and files go browser to provider
+  directly. Everything else stays client-side. When it ships, update the "no backend" statements in PRODUCT.md,
+  README.md and docs/architecture.md. Rationale and limits: docs/research/2026-11-22-storage-sync/README.md.
+- D35 (2026-12-07, user): supersedes D8. The allowed-model list only guided setting up the core pipeline; any PixelLab
+  endpoint may now be called, checked against docs/research/pixellab/ first. Paid-call rules (consent, no auto-resend) still apply.
 
 ## Progressive equipment generation (2026-11-03)
+
+Character import opens the saved artwork directly. Optional pose setup is available from the character name menu.
+Setup prepares reusable joints and registers
+standing images for PixelLab's managed features. Image-based states, existing artwork and gear, and export can be used
+without that preparation. For registration, an explicit horizontal mirror can supply a missing facing from its drawn
+counterpart. Saved originals take precedence, and the mirrored view needs no separate joint check.
+
+New move opens on an imported character as soon as it has suitable starting artwork. PixMiniMax and V3 use that art
+directly. Skeleton V3 reuses existing starting joints or includes checks for the missing starting views in the Move
+price. All three models still check the output frames for equipment fitting. Existing clips require no measurements
+to generate a different clip. PixelLab registration remains useful for managed templates and stays available in the
+character menu.
+
+The Adventurer copy uses Walk frame 0 as Standing. The original standing rotations in archive commit `1f95029` differ
+from those cells in all three drawn facings. The archive's separate per-frame measurements match all 30 bundled body
+frames after padding. Applying them offline through `attachImportedRig` produced a ready local rig with all layer cell
+hashes intact. These measurements can equip a future demo copy with a pose rig before any account registration.
 
 New item purchases cover only a complete standing pose, regardless of the character's existing moves. Saved rest pixels
 or standing provenance identify that pose; Idle and Walk names are not required. Verified one-frame aliases share the
@@ -236,6 +264,12 @@ move can cost the same or more than the former combined initial plan, which coul
 animation, quality retry, or substitute static item is introduced.
 
 ## Advanced move generation
+
+Full character setup is optional for Moves and States. Setup uses the saved Standing artwork by default and offers another
+reference when Standing is missing or its joint check fails. The per-Move **Start from** choice applies to that Move alone.
+Skeleton V3 quotes the starting joint checks it needs and keeps authored target poses unless the user supplies a custom start
+image. Later setup reuses exact measurements and preserves fitted Move poses. The **Existing appearance** description is
+freely editable in **View and edit** and is saved with in-progress requests that use it.
 
 Default new moves to Skeleton V3. Keep PixMiniMax and V3 available in Advanced, with only frame counts supported by the
 selected model and canvas. Saved frame counts apply to custom moves; templates keep their authored counts unless the

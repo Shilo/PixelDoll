@@ -1,19 +1,22 @@
 <script lang="ts">
 	// An Import page's ZIP: the drop area with Choose ZIP, or (after one was read) just a Choose another ZIP button. The page
 	// itself takes drops anywhere on it.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { FileArchive } from './icons.ts';
 	import { preventFileNavigation } from './fileDrop.ts';
 	let {
 		busy,
 		dragging,
 		intro,
+		drop = t('moveImport.drop'),
 		compact = false,
 		onfiles
 	}: {
 		busy: boolean;
 		dragging: boolean;
 		intro: string;
+		/** What the drop area asks for, when it takes more than a PixelDoll ZIP. */
+		drop?: string;
 		compact?: boolean;
 		onfiles: (files: File[]) => void;
 	} = $props();
@@ -46,7 +49,7 @@
 	>
 		<FileArchive size={32} />
 		<strong aria-live="polite"
-			>{busy ? t('import.reading') : dragging ? t('import.release') : t('moveImport.drop')}</strong
+			>{busy ? t('import.reading') : dragging ? t('import.release') : drop}</strong
 		>
 		<span class="muted small">{intro}</span>
 		<button

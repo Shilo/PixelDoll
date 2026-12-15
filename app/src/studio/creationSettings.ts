@@ -14,6 +14,7 @@ import {
 import { moveFrameCounts, type MoveAnimationModel } from './moveAnimationOptions.ts';
 import type { StateGenerationModel } from './stateGenerationPlan.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
+import { standingItemModels, type StandingItemModel } from '../lib/items/items.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { planStateGeneration, type StateGenerationInput } from './stateGenerationPlan.ts';
 
@@ -45,7 +46,7 @@ export type CreationSettings = {
 	};
 	moves: { model: MoveAnimationModel; frames: 'auto' | number; itemDrawing: ItemDrawing };
 	states: { model: StateGenerationModel };
-	items: Record<string, never>;
+	items: { model: StandingItemModel };
 };
 
 const character = newCharacterDraft();
@@ -61,7 +62,7 @@ export const creationDefaults: Readonly<{
 	},
 	moves: { model: 'skeleton-v3', frames: 'auto', itemDrawing: 'skeleton' },
 	states: { model: 'pro' },
-	items: {}
+	items: { model: 'automatic' }
 };
 
 export const isCreationSection = (section: string | null): section is CreationSection =>
@@ -96,7 +97,7 @@ export function validCreationSettings(section: CreationSection, value: unknown):
 		case 'states':
 			return stateModels.includes((value as CreationSettings['states']).model);
 		case 'items':
-			return true;
+			return standingItemModels.includes((value as CreationSettings['items']).model);
 	}
 }
 
@@ -105,7 +106,6 @@ export function readCreationSettings<Section extends CreationSection>(
 	section: Section
 ) {
 	const raw = storage.getItem(creationSettingsKey(section));
-	if (section === 'items') return { values: creationDefaults[section], valid: true };
 	if (raw === null) return { values: creationDefaults[section], valid: true };
 	let value: unknown;
 	try {

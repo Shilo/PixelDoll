@@ -27,6 +27,7 @@ import { wearClip } from '../../src/studio/model.ts';
 import { itemJobs } from '../../src/studio/itemJobs.ts';
 import type { MoveSpec } from '../../src/studio/create.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { applyStandingItemJoints, quoteItemJoints } from '../../src/studio/itemJointFit.ts';
 
 async function fixture(names: [string, number][] = [], dirs: DirectionName[] = ['south']) {
 	const project = await equipmentFixture(),
@@ -93,9 +94,9 @@ test.each([0, 1, 40])(
 		expect(draft.spec).toMatchObject({ ...scope, method: 'skel' });
 		expect(draft.calls.map((c) => c.kind)).toEqual(['dress']);
 		const calls = itemPlan(ctx, input).filter((c) => c.method === 'POST');
-		expect(calls.map((c) => c.path)).toEqual(['/edit-animation-v2']);
-		expect(calls.reduce((sum, c) => sum + c.generations!, 0)).toBe(10);
-		expect(itemRoute.plan(ctx.rec.manifest.rig, ctx, input).gens).toBe(10);
+		expect(calls.map((c) => c.path)).toEqual(['/edit-image-pro-flash']);
+		expect(calls.reduce((sum, c) => sum + c.generations!, 0)).toBe(5);
+		expect(itemRoute.plan(ctx.rec.manifest.rig, ctx, input).gens).toBe(5);
 		expect(itemRoute.plan(ctx.rec.manifest.rig, ctx, input).minimumTier).toBe(1);
 		expect(missingItemMoves(ctx.rec.manifest, 'hat', 'anchor').map((s) => s.id)).toEqual(
 			Array.from({ length: count }, (_, i) => `custom_action_${i}`)
@@ -278,6 +279,65 @@ test('verified standing aliases share one paid dress and do not require source k
 	]);
 });
 
+test('standing gear fits only missing drawn views and reuses exact saved joints without changing art', async () => {
+	const ctx = await fixture([], ['south', 'east', 'north']);
+	const { rig, items } = ctx.rec.manifest;
+	rig.directions[2].mirrorOf = 'east';
+	const standing = rig.animations[0].id;
+	const { image: hash, keypoints } = rig.rest!.east!;
+	const registrationImage = rig.rest!.south!.image;
+	rig.rest!.east = { image: hash, keypoints: [], registrationImage };
+	const hat = { slot: 'head', name: 'Helmet', prompt: 'steel helmet' };
+	const sword = { slot: 'main_hand', name: 'Sword', prompt: 'long steel sword' };
+	expect(itemRoute.plan(rig, ctx, hat)).toMatchObject({
+		method: 'anchor',
+		jointViews: []
+	});
+	expect(itemRoute.plan(rig, ctx, sword)).toMatchObject({
+		method: 'skel',
+		cell: 96,
+		jointViews: [{ direction: 'east', hash }]
+	});
+	expect(itemRoute.plan(rig, ctx, { ...sword, method: 'anchor' })).toMatchObject({
+		method: 'anchor',
+		jointViews: []
+	});
+	const quote = await quoteItemJoints(ctx.project, [hash, hash], []);
+	expect(quote.generations).toBe(0.1);
+	const originalLayers = structuredClone(items.map(({ layers }) => layers));
+	const originalPivot = { ...rig.pivot };
+	const rec = applyStandingItemJoints(ctx.rec, standing, [
+		{
+			direction: 'east',
+			hash,
+			keypoints,
+			record: {
+				id: 'standing-fit',
+				label: 'Standing joint check',
+				method: 'POST',
+				state: 'done',
+				requestHash: quote.checks[0].requestHash,
+				endpoint: '/estimate-skeleton',
+				params: {},
+				inputs: [],
+				jobs: [],
+				gens: 0.1,
+				usd: 0,
+				attempts: 1,
+				nextAt: 0,
+				createdAt: 0
+			} satisfies JobRec
+		}
+	]);
+	expect(items.map(({ layers }) => layers)).toEqual(originalLayers);
+	expect(rig.pivot).toEqual(originalPivot);
+	expect(rig.rest?.east).toEqual({ image: hash, keypoints, registrationImage });
+	expect(rec.skeletons?.[`${standing}/north/0`]).toBeDefined();
+	expect(rec.character).toBeUndefined();
+	expect(itemRoute.plan(rig, ctx, sword).jointViews).toEqual([]);
+	expect(itemRoute.draft(ctx, sword, []).spec.method).toBe('skel');
+});
+
 test('local garment-region color processing preserves verified standing identity but never adopts an unrelated still', async () => {
 	const ctx = await fixture(),
 		m = ctx.rec.manifest,
@@ -383,14 +443,27 @@ test('Wear shows a dimmed item where it is drawn: Standing first, else the first
 	const ctx = await fixture([['spell_charge', 3]]),
 		m = ctx.rec.manifest,
 		hat = m.items[1];
-	expect(wearClip(m, hat, 'still-custom')).toBeUndefined();
-	expect(wearClip(m, hat, 'spell_charge')).toBe('still-custom');
+	// A hat follows the head by default, so it shows in a move without its frames.
+	expect(
+		wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')
+	).toBeUndefined();
+	hat.follow = 'off';
+	expect(
+		wearClip({ manifest: m, images: ctx.project.images }, hat, 'still-custom')
+	).toBeUndefined();
+	expect(wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')).toBe(
+		'still-custom'
+	);
 	m.rig.animations.push({ ...m.rig.animations[0], id: 'default' });
 	hat.layers[0].cells!.default = { south: [null] };
 	hat.coverage!.push('default/south/0');
-	expect(wearClip(m, hat, 'spell_charge')).toBe('default');
+	expect(wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')).toBe(
+		'default'
+	);
 	hat.coverage = [];
-	expect(wearClip(m, hat, 'spell_charge')).toBeUndefined();
+	expect(
+		wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')
+	).toBeUndefined();
 });
 
 test('item jobs report each item on its move: the one drawing with its share done, the rest queued', () => {

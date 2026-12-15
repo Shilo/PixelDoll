@@ -133,7 +133,7 @@ Publish separate support/validation coverage for source size, frame size, camera
 
 ### Mirroring is a production choice, not a free correctness guarantee
 
-Mirrored asymmetric gear changes visual handedness. A frame editor cannot resolve this across all actions by changing one cel. Show the source relationship and scope before an edit. Prefer independent direction generation where handedness matters, subject to the existing allowed-model policy and explicit cost.
+Mirrored asymmetric gear changes visual handedness. A image editor cannot resolve this across all actions by changing one cel. Show the source relationship and scope before an edit. Prefer independent direction generation where handedness matters, subject to the existing allowed-model policy and explicit cost.
 
 Never propagate a painted patch to different poses by default. Even a rigid hat's apparent movement can include projection and occlusion; cloth, hair and weapons are less safe. Optional multi-cell operations need an explicit selection and diff preview.
 

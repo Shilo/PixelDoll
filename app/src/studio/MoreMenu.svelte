@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownerTabTitle } from './tabGuidance.svelte.ts';
 	// The More menu: one instance at a time, in the top bar or in the New character screen's own bar while that
 	// screen covers it (a modal makes everything outside it inert), so Full screen and More are always in reach.
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -6,12 +7,17 @@
 	import LanguagePicker from './LanguagePicker.svelte';
 	import { openSettings, SETTINGS_KEYS } from './settingsNavigation.svelte.ts';
 	import KeyShortcut, { ariaShortcut } from './KeyShortcut.svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { repository } from '../lib/repository.ts';
+	import { browserModelContext, isDesktop } from '../lib/renderer.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import Plug from '@lucide/svelte/icons/plug';
 	import { popoverFocus } from './experience/focus.ts';
 	import { experience } from './experience/state.svelte.ts';
+	import { setStowed } from './mountPreview.ts';
+	import { holdsItem } from './experience/presentation.ts';
+	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { showTipsAgain, tipsEnabled } from './tips/tips.svelte.ts';
 	import DemoCopyRow from './DemoCopyRow.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -31,7 +37,8 @@
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
-	import { ui, doc, store, undo, redo, randomize } from './state.svelte.ts';
+	import { cloudSyncNeedsAttention } from './cloudSyncAttention.svelte.ts';
+	import { ui, doc, store, undo, redo, view } from './state.svelte.ts';
 	import {
 		Archive,
 		MonitorDown,
@@ -48,10 +55,10 @@
 		Redo2,
 		Undo2,
 		Activity,
-		Dices,
 		Download,
 		Grid2x2,
 		PawPrint,
+		Backpack,
 		Shirt
 	} from './icons.ts';
 
@@ -98,16 +105,6 @@
 		<hr />
 		<!-- Character actions: demo editing and actions moved from the toolbar on smaller screens. -->
 		{#if studio}<DemoCopyRow id={doc.id} close={closeOptions} menuItem={false} />{/if}
-		{#if studio}<button
-				class="row bu-action mobile-random"
-				data-trail="more.randomLook"
-				data-variant="quiet"
-				disabled={!m}
-				onclick={() => {
-					closeOptions();
-					randomize();
-				}}><Dices size={18} /><span class="row-name">{t('common.randomLook')}</span></button
-			>{/if}
 		{#if studio}<button
 				class="row bu-action mobile-undo"
 				data-trail="more.undo"
@@ -156,7 +153,7 @@
 		{#if studio}<FullscreenButton row onactivate={closeOptions} />{/if}
 		{#if studio && hasEnabledAudio()}<AudioSettingsButton row onactivate={closeOptions} />{/if}
 		<!-- Narrow phones move Inspect here from the playback bar so its controls keep full-size targets. -->
-		{#if studio && experience.mode === 'preview'}<button
+		{#if studio && experience.mode === 'preview' && !activeItemVariationComparison()}<button
 				class="row bu-action mobile-inspect"
 				data-trail="more.inspect"
 				data-variant="quiet"
@@ -183,6 +180,17 @@
 					>{openerLabel(t('toolbar.mountSettings'))}</span
 				><SurfaceChevron /></button
 			>{/if}
+		<!-- Compact Preview bars move Stow here. A try-on comparison always shows the hand look, so Stow is not offered there. -->
+		{#if studio && !activeItemVariationComparison() && experience.mode === 'preview' && view.project && holdsItem(view.project.manifest, view.items)}<button
+				class="row bu-action mobile-stow"
+				data-trail="more.stow"
+				data-variant="quiet"
+				aria-pressed={experience.stowed}
+				onclick={() => {
+					closeOptions();
+					setStowed(!experience.stowed);
+				}}><Backpack size={18} /><span class="row-name">{t('liveViews.stow')}</span></button
+			>{/if}
 		{#if studio}<hr class={{ 'mobile-sep': !doc.id.startsWith('fixture:') }} />{/if}
 		<button
 			class="row bu-action"
@@ -196,8 +204,28 @@
 			}}
 			><Settings2 size={18} aria-hidden="true" /><span class="row-name"
 				>{openerLabel(t('export.sheet.settings'))}</span
-			><KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron /></button
+			>{#if cloudSyncNeedsAttention()}<span class="attention-dot" aria-hidden="true"></span><span
+					class="sr">{t('cloudSync.attention')}</span
+				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
+			/></button
 		>
+		{#if !workspaceCopy && (isDesktop() || browserModelContext())}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				data-ai-apps-help
+				data-trail="more.aiApps"
+				aria-haspopup="dialog"
+				onclick={() => {
+					closeOptions();
+					openSettings('ai-apps');
+				}}
+			>
+				<Plug size={18} aria-hidden="true" />
+				<span class="row-name">{t('aiApps.title')}</span>
+				<SurfaceChevron />
+			</button>
+		{/if}
 		<LanguagePicker />
 		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>
 			{#snippet icon()}<Shirt size={18} aria-hidden="true" />{/snippet}
@@ -221,8 +249,12 @@
 				ui.sheet = 'activity';
 			}}
 			><Activity size={18} /><span class="row-name">{openerLabel(t('activity.title'))}</span
-			>{#if $queue.role === 'follower'}<span class="small">{t('toolbar.otherTab')}</span
-				>{/if}{#if activityStatus.stopped}<span class="badge danger"
+			>{#if $queue.role === 'follower'}
+				{@const title = ownerTabTitle()}
+				<span class="faint small"
+					>{title ? t('toolbar.tabTitle', { title }) : t('toolbar.otherTab')}</span
+				>
+			{/if}{#if activityStatus.stopped}<span class="badge danger"
 					>{formatNumber(activityStatus.stopped)}</span
 				>{:else if activityStatus.active}<span class="badge accent"
 					>{formatNumber(activityStatus.active)}</span
@@ -373,6 +405,13 @@
 </div>
 
 <style>
+	.attention-dot {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--bu-accent);
+	}
 	@container (max-width: 300px) {
 		.wardrobe-status {
 			display: none;

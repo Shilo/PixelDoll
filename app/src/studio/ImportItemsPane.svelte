@@ -5,7 +5,7 @@
 	import SharedThumb from './SharedThumb.svelte';
 	import ZipDrop from './ZipDrop.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
 	import { freeItemName } from '../lib/equipment/copy.ts';
 	import type { SharedItem } from '../lib/equipment/shared.ts';
@@ -47,6 +47,7 @@
 		{busy}
 		dragging={importer.dragging}
 		intro={t('itemImport.intro')}
+		drop={t('itemImport.drop')}
 		compact={!!review}
 		onfiles={(files) => void importer.read(files)}
 	/>

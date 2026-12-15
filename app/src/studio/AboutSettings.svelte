@@ -1,8 +1,11 @@
 <script lang="ts">
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import AffiliationNotice from './AffiliationNotice.svelte';
+	import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 	import { onMount } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
+	import { appBuildDetails, appCommitUrl, appVersion } from '../lib/app-build.ts';
+	import PixelDollLogo from './PixelDollLogo.svelte';
 	import { message } from '../lib/message.ts';
 	import { repository } from '../lib/repository.ts';
 	import {
@@ -17,24 +20,28 @@
 	import { checkForUpdate, pwa, requestUpdate } from '../lib/pwa.ts';
 	import { updateNotice } from './updateNotice.svelte.ts';
 	import PendingIndicator from './PendingIndicator.svelte';
-	import { PRE_RELEASE } from './previewNotice.ts';
 	import { toast } from './state.svelte.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
+	import { isDesktop } from '../lib/renderer.ts';
+	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
+	import type { DesktopRendererBuild } from '../desktop/native.ts';
+	let desktopBuild = $state.raw<DesktopBuild & DesktopRendererBuild>();
+	onMount(() => {
+		if (!isDesktop() || workspaceCopy) return;
+		void import('../desktop/native.ts')
+			.then(({ invoke }) => invoke<DesktopBuild & DesktopRendererBuild>('desktop_build'))
+			.then((build) => (desktopBuild = build))
+			.catch(() => console.warn('PixelDoll desktop version is unavailable.'));
+	});
 
-	const hasCommit = /^[a-f0-9]{7,40}$/i.test(__APP_COMMIT__);
-	const commitUrl = `${repository}/commit/${__APP_COMMIT__}`;
+	const pixiful = `Pixiful ${pixifulVersion}`;
 	const id = $props.id();
 	const externalHint = `${id}-external`;
 	const statusId = `${id}-update-status`;
-	const modeKey = import.meta.env.DEV
-		? 'versionRow.development'
-		: PRE_RELEASE
-			? 'versionRow.preRelease'
-			: undefined;
-	const version = $derived(t('toolbar.version', { version: __APP_VERSION__ }));
-	const mode = $derived(modeKey ? t(modeKey) : undefined);
+	const version = $derived(t('toolbar.version', { version: appVersion }));
+	const mode = $derived(import.meta.env.DEV ? t('versionRow.development') : undefined);
 	const ready = $derived($pwa.ready ? $pwa.available : null);
 	const checking = $derived($pwa.checking && !ready);
 	const updateAction = $derived(
@@ -66,7 +73,11 @@
 	async function copyDetails() {
 		try {
 			await navigator.clipboard.writeText(
-				['PixelDoll', version, mode, repository, hasCommit ? commitUrl : undefined]
+				[
+					appBuildDetails,
+					desktopBuild ? t('desktop.desktopVersion', { version: desktopBuild.version }) : undefined,
+					pixifulVersionDetails
+				]
 					.filter(Boolean)
 					.join('\n')
 			);
@@ -77,15 +88,40 @@
 	}
 </script>
 
-<div class="about-details" data-setting="about" tabindex="-1">
-	<div class="build-summary">
-		<strong>PixelDoll</strong>
-		<span class="bu-muted">{version}</span>
-		{#if mode}<span class="bu-muted">{mode}</span>{/if}
+<div class="about-details">
+	<div class="about-header">
+		<div class="build-summary">
+			<PixelDollLogo />
+			{#if desktopBuild}
+				<span class="bu-muted"
+					>{t('desktop.desktopVersion', { version: desktopBuild.version })}</span
+				>
+				<span class="bu-muted">{t('desktop.studioVersion', { version: appVersion })}</span>
+			{:else}
+				<span class="bu-muted">{version}</span>
+			{/if}
+			{#if mode}<span class="bu-muted">{mode}</span>{/if}
+			<span class="bu-muted">{pixiful}</span>
+		</div>
+		<button
+			type="button"
+			class="bu-action btn plain icon"
+			data-variant="quiet"
+			aria-label={t('versionRow.copyDetails')}
+			title={t('versionRow.copyDetails')}
+			onclick={copyDetails}
+		>
+			<Copy size={18} aria-hidden="true" />
+		</button>
 	</div>
 	<p class="settings-description about-description">{t('versionRow.description')}</p>
 	<AffiliationNotice />
-	<div class="about-actions">
+	<div class="about-actions" data-setting="about" tabindex="-1">
+		{#if desktopBuild && (!desktopBuild.testIsolation || desktopBuild.nativeUpdater)}
+			{#await import('../desktop/ui/DesktopUpdate.svelte') then { default: DesktopUpdate }}
+				<DesktopUpdate build={desktopBuild} />
+			{/await}
+		{/if}
 		{#if $pwa.enabled}
 			<SettingsItemButton
 				aria-labelledby={statusId + '-action'}
@@ -103,7 +139,11 @@
 				{/if}
 				<span class="update-label">
 					<span id={statusId + '-action'}>{updateAction}</span>
-					{#if updateStatus}<span id={statusId} class="bu-muted bu-small">{updateStatus}</span>{/if}
+					<span
+						id={statusId}
+						class="bu-muted bu-small"
+						aria-hidden={updateStatus ? undefined : 'true'}>{updateStatus || '\u00a0'}</span
+					>
 				</span>
 			</SettingsItemButton>
 			<span class="sr" role="status"
@@ -130,10 +170,10 @@
 			<span class="bu-muted">{new URL(repository).pathname.slice(1)}</span>
 			<ExternalLink size={16} aria-hidden="true" />
 		</SettingsItemButton>
-		{#if hasCommit}
+		{#if appCommitUrl}
 			<SettingsItemButton
 				aria-describedby={externalHint}
-				onclick={() => window.open(commitUrl, '_blank', 'noopener,noreferrer')}
+				onclick={() => window.open(appCommitUrl, '_blank', 'noopener,noreferrer')}
 			>
 				<GitCommitHorizontal size={18} aria-hidden="true" />
 				<span class="row-name">{t('versionRow.viewCommit')}</span>
@@ -142,17 +182,25 @@
 			</SettingsItemButton>
 		{/if}
 		<span id={externalHint} hidden>{t('noticeLink.opensInANewTab')}</span>
-		<SettingsItemButton onclick={copyDetails}>
-			<Copy size={18} aria-hidden="true" />{t('versionRow.copyDetails')}
-		</SettingsItemButton>
 	</div>
 </div>
 
 <style>
+	.about-header {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: start;
+		gap: 8px;
+		margin-block-end: 12px;
+	}
+	.about-header > .btn {
+		inline-size: 44px;
+		block-size: 44px;
+	}
 	.build-summary {
 		display: grid;
 		gap: 4px;
-		margin-block-end: 12px;
+		overflow-wrap: anywhere;
 	}
 	.about-actions {
 		display: grid;

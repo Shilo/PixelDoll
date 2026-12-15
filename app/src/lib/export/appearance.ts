@@ -75,7 +75,7 @@ export function acceptedAppearanceNotes(
 		if (!exportedItems.has(item.id) || !hasAppearanceReview(item)) continue;
 		const slot = exported.slots.find(({ id }) => id === item.slot);
 		const expectedHand =
-			slot?.class === 'held' ? (slot.anchor === 'hand_l' ? 'l' : 'r') : undefined;
+			!item.drawnFor && slot?.class === 'held' ? (slot.anchor === 'hand_l' ? 'l' : 'r') : undefined;
 		const edited = new Set(
 			editedHistory(p.manifest, item).map(({ anim, latest }) =>
 				cellKey({ anim, direction: latest.dir, cell: latest.cell })

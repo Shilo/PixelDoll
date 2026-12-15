@@ -4,7 +4,7 @@
 	// centered title, header tools, then the X at the end. A footer exists only for a commit, primary action last.
 	import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 	import type { Component, Snippet } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { WORLDS } from './experience/config.ts';
 	import { ui, canReturnToCreator, returnToCreator } from './state.svelte.ts';
 	import Toast from './Toast.svelte';
@@ -51,7 +51,7 @@
 		/** Back drops the pane's unsaved state (`dirty`), so it asks first like the X. */
 		backDiscards?: boolean;
 		/** A sibling page this sheet opens (Export's Settings), in Back's place at the start. */
-		opener?: { label: string; icon: Component; onclick: () => void; iconOnly?: boolean };
+		opener?: { label: string; icon: Component; onclick: () => void; compact?: boolean };
 		/** The id of a note about what leaving does (work that keeps running), read with the exit control. */
 		exitNote?: string;
 		/** The sheet Back returns to, when it is another sheet (names it "Back to …"). */
@@ -157,6 +157,8 @@
 		if (!unmounting && !locked) onclose();
 	}}
 	oncancel={(e) => {
+		// A file input inside fires a bubbling cancel when its picker is closed; only Escape on the dialog closes it.
+		if (e.target !== e.currentTarget) return;
 		e.preventDefault();
 		requestClose();
 	}}

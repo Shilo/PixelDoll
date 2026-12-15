@@ -2,17 +2,32 @@
 import type { Img } from '../image/png.ts';
 import { DIRECTIONS, exportUnit, validateRig } from '../rig/rig.ts';
 import { centeredMirrorFrame } from '../rig/mirror.ts';
-import type { Engine, Item, Manifest, Preset, Project } from '../store/manifest.ts';
+import type {
+	DirectionName,
+	Engine,
+	ExportInfo,
+	Item,
+	Layer,
+	LayerRole,
+	Manifest,
+	PlayRole,
+	Preset,
+	Project,
+	RoleCandidate
+} from '../store/manifest.ts';
 import { mountSeatOffset, reviewedSeatPoint, riderSeatOffset } from '../rig/riderSeat.ts';
-import { CURRENT_FORMAT } from '../store/manifest.ts';
-import { behaviorOf, SLOTS } from '../items/slots.ts';
-import { bakedSheet, layerSheet, sheetPath, sheetRow } from './sheets.ts';
+import { CURRENT_FORMAT, SHEET_LAYOUT } from '../store/manifest.ts';
+import { behaviorOf, exportSlotName, savedProfile, SLOTS } from '../items/slots.ts';
+import { bakedSheet, layerSheet, sheetPath, sheetRow, stripPath } from './sheets.ts';
+import { defaultCharacterExportId } from '../store/identity.ts';
 import { moveDirs, recolor, storeVariants, variantOf, variantRampOf } from '../dress/dress.ts';
 import { bakedFrame, layerFrame, tuckedId, variantCovers } from '../compose/compose.ts';
 import { validFrameEdits, validPaletteRepairs } from '../dress/item-palette.ts';
-import { resolvePreset } from '../runtime/paperdoll.js';
+import { exportOutfit, layerCell, missingCells, resolvePreset } from '../runtime/paperdoll.js';
 import { bakedSheetPath, portablePathId } from './paths.ts';
 import { message, type Message } from '../message.ts';
+import { detachExportPalettes } from './palette-projection.ts';
+import { STOW_ROLES, stowedId } from '../compose/stow.ts';
 
 export type OutFile = { name: string; data: string | Img | Uint8Array };
 const nativeDepth = (z: number) => Number.isInteger(z) && z >= -2147483648 && z <= 2147483647;
@@ -46,9 +61,12 @@ const validCut = (m: Manifest, cut: NonNullable<Item['baseCut']>) =>
 			)
 		);
 	});
-export function validate(p: Project): string[] {
+/** `exported`: the manifest after projectExportIdentity, whose categories carry their export names. */
+export function validate(p: Project, { exported = false } = {}): string[] {
 	const m = p.manifest,
 		e = validateRig(m.rig);
+	// Saved characters key Base as body; exports name it after its English label.
+	const baseKey = exported ? exportSlotName('body') : 'body';
 	if (m.format !== CURRENT_FORMAT) e.push(`unsupported manifest format: ${m.format}`);
 	for (const preset of m.presets) {
 		try {
@@ -80,7 +98,7 @@ export function validate(p: Project): string[] {
 		}
 	}
 	// Built-in keys are valid hide/clip targets even when a project has no item for them yet.
-	for (const builtin of SLOTS) slotIds.add(builtin.id);
+	for (const builtin of SLOTS) slotIds.add(exported ? exportSlotName(builtin.id) : builtin.id);
 	const itemIds = new Set<string>();
 	for (const it of m.items) {
 		const covers = Array.isArray(it.underAll) ? it.underAll : it.under ? [it.under] : [];
@@ -91,13 +109,25 @@ export function validate(p: Project): string[] {
 			covers.length > 0 &&
 			covers.every((cover) => typeof cover === 'string' && id.test(cover)) &&
 			(!combined ||
-				(it.slot === 'body' &&
+				(it.slot === baseKey &&
 					!it.under &&
 					covers.length >= 2 &&
 					new Set(covers).size === covers.length &&
 					covers.join('~') === [...covers].sort().join('~'))) &&
 			it.id === tuckedId(it.variantOf, covers);
-		if (!id.test(it.id) && !variant) e.push(`item id "${it.id}" is invalid`);
+		// A stowed look ships as "<item>@stowed": no covers, one stow layer (compose/stow.ts), of a held item that is shipped.
+		const owner = it.stowed === true ? m.items.find((o) => o.id === it.variantOf) : undefined;
+		const stowed =
+			it.stowed === true &&
+			!!it.variantOf &&
+			id.test(it.variantOf) &&
+			!covers.length &&
+			it.id === stowedId(it.variantOf) &&
+			!!owner &&
+			!owner.variantOf &&
+			m.slots.find((s) => s.id === owner.slot)?.class === 'held';
+		if (it.stowed !== undefined && !stowed) e.push(`${it.id}: invalid stowed variant`);
+		if (!id.test(it.id) && !variant && !stowed) e.push(`item id "${it.id}" is invalid`);
 		if ((it.underAll !== undefined || it.under !== undefined) && !variant)
 			e.push(`${it.id}: invalid covering equipment requirements`);
 		if (itemIds.has(it.id)) e.push(`duplicate item id ${it.id}`);
@@ -125,10 +155,10 @@ export function validate(p: Project): string[] {
 		for (const f of a.frames)
 			if (!Number.isInteger(f.cell)) e.push(`${a.id}: frame cell ${f.cell} must be an integer`);
 	}
-	const bodies = m.items.filter((i) => i.slot === 'body' && !i.variantOf);
+	const bodies = m.items.filter((i) => i.slot === baseKey && !i.variantOf);
 	if (bodies.length !== 1 || bodies[0].id !== m.rig.baseItem)
-		e.push('exactly one item in slot "body" must be rig.baseItem');
-	for (const variant of m.items.filter((i) => i.slot === 'body' && i.variantOf)) {
+		e.push(`exactly one item in slot "${baseKey}" must be rig.baseItem`);
+	for (const variant of m.items.filter((i) => i.slot === baseKey && i.variantOf)) {
 		const required = Array.isArray(variant.underAll)
 			? variantCovers(variant)
 			: variant.under
@@ -143,9 +173,9 @@ export function validate(p: Project): string[] {
 				(cover) =>
 					!cover ||
 					cover.variantOf ||
-					cover.slot === 'body' ||
+					cover.slot === baseKey ||
 					cover.baseHash !== m.rig.baseHash ||
-					!(cover.baseCut || m.slots.find((s) => s.id === cover.slot)?.clips?.includes('body'))
+					!(cover.baseCut || m.slots.find((s) => s.id === cover.slot)?.clips?.includes(baseKey))
 			) ||
 			new Set(covers.map((cover) => cover?.slot)).size !== covers.length ||
 			variant.baseHash !== m.rig.baseHash
@@ -174,8 +204,12 @@ export function validate(p: Project): string[] {
 						e.push(`${slot.id}: zOverrides[${index}] must be an object`);
 						continue;
 					}
-					if (override.layer !== 'fg' && override.layer !== 'bg')
-						e.push(`${slot.id}: zOverrides[${index}] layer must be fg or bg`);
+					if (
+						override.layer !== 'fg' &&
+						override.layer !== 'bg' &&
+						!STOW_ROLES.includes(override.layer)
+					)
+						e.push(`${slot.id}: zOverrides[${index}] layer must be fg, bg or a stow role`);
 					if (!nativeDepth(override.z))
 						e.push(
 							`${slot.id}: zOverrides[${index}] depth must be a finite integer in the signed 32-bit range`
@@ -215,13 +249,16 @@ export function validate(p: Project): string[] {
 		}
 		if (slot.label !== undefined && typeof slot.label !== 'string')
 			e.push(`${slot.id}: label must be text`);
-		if (slot.origin !== undefined) {
-			if (typeof slot.origin !== 'string' || !SLOTS.some((builtin) => builtin.id === slot.origin))
+		if (!exported && slot.origin !== undefined) {
+			if (
+				typeof slot.origin !== 'string' ||
+				!SLOTS.some((builtin) => builtin.id === savedProfile(slot.origin))
+			)
 				e.push(`${slot.id}: origin must name a supported built-in slot profile`);
-			else if (slot.id !== 'body' && slot.origin === 'body')
+			else if (slot.id !== baseKey && slot.origin === 'body')
 				e.push(`${slot.id}: only the Base slot can originate from body`);
 		}
-		if (slot.profile !== undefined) {
+		if (!exported && slot.profile !== undefined) {
 			if (typeof slot.profile !== 'string') e.push(`${slot.id}: profile must be text`);
 			else {
 				try {
@@ -233,10 +270,10 @@ export function validate(p: Project): string[] {
 						`${slot.id}: behavior profile "${slot.profile}" is not supported; choose a built-in slot profile`
 					);
 				}
-				if (slot.profile === 'body' && slot.id !== 'body')
+				if (slot.profile === 'body' && slot.id !== baseKey)
 					e.push(`${slot.id}: profile body is reserved for the Base slot`);
 			}
-		} else
+		} else if (!exported)
 			try {
 				const resolved = behaviorOf(slot);
 				if (resolved !== 'accessory' && !SLOTS.some((builtin) => builtin.id === resolved))
@@ -293,14 +330,21 @@ export function validate(p: Project): string[] {
 			e.push(`${mat.id}: unknown linked material ${mat.linkTo}`);
 	const mirrored = m.rig.directions.some((d) => d.mirrorOf);
 	for (const it of m.items) {
+		const roles: readonly LayerRole[] = it.stowed ? STOW_ROLES : ['fg', 'bg'];
 		const single =
-			it.layers.length === 1 && it.layers[0].id === 'main' && it.layers[0].role === 'fg';
+			it.layers.length === 1 &&
+			it.layers[0].id === 'main' &&
+			(it.stowed ? roles.includes(it.layers[0].role) : it.layers[0].role === 'fg');
 		const split =
 			it.layers.length === 2 &&
 			it.layers.some((l) => l.id === 'fg' && l.role === 'fg') &&
 			it.layers.some((l) => l.id === 'bg' && l.role === 'bg');
-		if (!single && !split)
-			e.push(`${it.id}: layers must be one main foreground layer or an fg/background bg pair`);
+		if (!single && (!split || it.stowed))
+			e.push(
+				it.stowed
+					? `${it.id}: a stowed variant has one main stow layer`
+					: `${it.id}: layers must be one main foreground layer or an fg/background bg pair`
+			);
 		for (const id of it.materials) {
 			const mat = m.materials.find((x) => x.id === id);
 			if (!mat || (mat.owner !== it.id && mat.owner !== it.variantOf))
@@ -311,7 +355,7 @@ export function validate(p: Project): string[] {
 			if (!nativeDepth(l.z))
 				e.push(`${it.id}.${l.id}: layer depth must be a finite integer in the signed 32-bit range`);
 			const f = layerFrame(m.rig, l);
-			if (!['main', 'fg', 'bg'].includes(l.id) || !['fg', 'bg'].includes(l.role))
+			if (!['main', 'fg', 'bg'].includes(l.id) || !roles.includes(l.role))
 				e.push(`${it.id}: invalid layer id or role`);
 			if (
 				![f.w, f.h, f.x, f.y].every(Number.isInteger) ||
@@ -363,13 +407,83 @@ export interface ManifestOptions {
 	baked: boolean;
 	pixelsPerUnit?: number;
 	exportedAt?: string;
+	/** Each Play mode action's clips (public IDs) in fallback order with their playable facings; see `playRoles`. */
+	roles?: Partial<Record<PlayRole, readonly RoleCandidate[]>>;
+}
+
+/** Each action's candidates that this export includes, limited to facings the exported clip has. */
+function playRoles(
+	m: Manifest,
+	candidates: ManifestOptions['roles']
+): ExportInfo['roles'] | undefined {
+	const roles: NonNullable<ExportInfo['roles']> = {};
+	for (const [role, list] of Object.entries(candidates ?? {}) as [
+		PlayRole,
+		readonly RoleCandidate[]
+	][]) {
+		const kept = list.flatMap(({ clip, directions }) => {
+			const exported = m.rig.animations.find((a) => a.id === clip && a.frames.length);
+			const facings = directions.filter((dir) => exported?.directions?.includes(dir));
+			return facings.length ? [{ clip, directions: facings }] : [];
+		});
+		if (kept.length) roles[role] = kept;
+	}
+	return Object.keys(roles).length ? roles : undefined;
+}
+
+/** Gear an exported clip leaves out in a facing: `missing` of its `count` frames are incomplete there. */
+export type GearGap = {
+	item: Item;
+	clip: string;
+	direction: DirectionName;
+	missing: number;
+	count: number;
+};
+
+/** The gear each exported clip's facing leaves out, as Play mode hides gear missing any of the clip's frames there
+ *  (itemComplete), for manifest.json's export.omissions. The body and its variants always show. `gaps` lists the same
+ *  gaps per source item (tuck variants share their item's) for the export notes. */
+function playOmissions(
+	p: Project,
+	m: Manifest
+): { rows: NonNullable<ExportInfo['omissions']>; gaps: GearGap[] } {
+	const exported = new Set(m.items.map(({ id }) => id));
+	const gear = p.manifest.items.filter(
+		(item) =>
+			exported.has(item.id) && item.id !== m.rig.baseItem && item.variantOf !== m.rig.baseItem
+	);
+	const cell = (layer: Layer, clip: string, direction: DirectionName, index: number) =>
+		layerCell(p, layer, clip, direction, index);
+	const rows: NonNullable<ExportInfo['omissions']> = [],
+		gaps: GearGap[] = [];
+	for (const clip of m.rig.animations) {
+		const cells = [...new Set(clip.frames.map((frame) => frame.cell))];
+		if (!cells.length) continue;
+		for (const direction of clip.directions ?? []) {
+			const items: string[] = [];
+			for (const item of gear) {
+				const missing = missingCells(p.manifest, item, clip.id, direction, cells, cell).length;
+				if (!missing) continue;
+				items.push(item.id);
+				if (!item.variantOf)
+					gaps.push({ item, clip: clip.id, direction, missing, count: cells.length });
+			}
+			if (items.length) rows.push({ clip: clip.id, direction, items });
+		}
+	}
+	return { rows, gaps };
 }
 
 /** project manifest -> exported manifest.json: cells dropped, sheet paths added, stale items excluded. */
 export function exportManifest(
 	p: Project,
 	o: ManifestOptions
-): { manifest: Manifest; warnings: string[]; warningMessages: Map<string, Message> } {
+): {
+	manifest: Manifest;
+	warnings: string[];
+	warningMessages: Map<string, Message>;
+	gaps: GearGap[];
+} {
 	const src = p.manifest,
 		warnings: string[] = [],
 		warningMessages = new Map<string, Message>();
@@ -405,6 +519,12 @@ export function exportManifest(
 		return exported;
 	});
 	const m: Manifest = structuredClone({ ...src, items, slots, export: undefined });
+	for (const item of m.items) {
+		delete item.copiedFrom;
+		delete item.drawnFor;
+		delete item.twoHandedOutsideSlot;
+		delete item.follow;
+	}
 	if (src.rig.mountSeatOffsets) {
 		const offsets = Object.fromEntries(
 			DIRECTIONS.flatMap((id) => {
@@ -418,27 +538,7 @@ export function exportManifest(
 	// Export is also a public API: do not depend on the Studio having materialized procedural swatches first.
 	storeVariants(m, {}, ...m.presets.map((pr) => pr.variants));
 	// A palette link can target a stale item. Freeze its resolved selections before dropping the excluded owner's metadata.
-	const detached = m.materials
-		.filter(
-			(mat) =>
-				ids.has(mat.owner) &&
-				mat.linkTo &&
-				!ids.has(m.materials.find((other) => other.id === mat.linkTo)?.owner ?? '')
-		)
-		.map((mat) => ({
-			mat,
-			baseline: variantOf(m, {}, mat.id),
-			selections: m.presets.map((pr) => variantOf(m, pr.variants, mat.id))
-		}));
-	for (const { mat, baseline, selections } of detached) {
-		delete mat.linkTo;
-		delete mat.defaultVariant;
-		if (baseline) mat.defaultVariant = baseline;
-		m.presets.forEach((pr, i) => {
-			if (selections[i]) pr.variants[mat.id] = selections[i];
-			else delete pr.variants[mat.id];
-		});
-	}
+	detachExportPalettes(m, ids);
 	const materialIds = new Set(m.items.flatMap((it) => it.materials));
 	for (const id of materialIds) {
 		const linked = m.materials.find((mat) => mat.id === id)?.linkTo;
@@ -452,10 +552,11 @@ export function exportManifest(
 		for (const l of it.layers) {
 			const f = layerFrame(m.rig, l);
 			delete l.cells;
+			delete l.independentMirrors;
 			l.sheets = Object.fromEntries(m.rig.animations.map((a) => [a.id, sheetPath(it, l, a.id)]));
 			if (it.materials.some((id) => variantOf(m, {}, id)))
 				l.sourceSheets = Object.fromEntries(
-					m.rig.animations.map((a) => [a.id, `sources/${sheetPath(it, l, a.id)}`])
+					m.rig.animations.map((a) => [a.id, sheetPath(it, l, a.id, 'source')])
 				);
 			else delete l.sourceSheets;
 			Object.assign(l, { cell: { w: f.w, h: f.h }, pivot: { x: f.x, y: f.y } }); // explicit in manifest.json: readers never default
@@ -464,6 +565,7 @@ export function exportManifest(
 		for (const s in pr.items) if (pr.items[s] && !ids.has(pr.items[s]!)) pr.items[s] = null;
 	// B10: the views each move has (the base has frames there); the other rows of its sheets are empty
 	for (const [index, a] of m.rig.animations.entries()) {
+		delete a.jointObservations;
 		const directions = moveDirs(src, a.id);
 		Object.assign(a, { directions });
 		const sourceClip = src.rig.animations[index];
@@ -484,9 +586,11 @@ export function exportManifest(
 			);
 		}
 	}
+	const roles = playRoles(m, o.roles);
+	const { rows: omissions, gaps } = playOmissions(p, m);
 	m.export = {
 		exportedAt: o.exportedAt ?? new Date().toISOString(),
-		layout: 'pixeldoll-sheets/1',
+		layout: SHEET_LAYOUT,
 		engines: o.engines,
 		pixelsPerUnit: o.pixelsPerUnit ?? exportUnit(m.rig),
 		...(o.baked
@@ -495,87 +599,16 @@ export function exportManifest(
 					bakedCell: { w, h },
 					bakedPivot: { x, y }
 				}))(bakedFrame(m))
-			: {})
+			: {}),
+		...(roles ? { roles } : {}),
+		...(omissions.length ? { omissions } : {})
 	};
-	return { manifest: m, warnings, warningMessages };
+	return { manifest: m, warnings, warningMessages, gaps };
 }
 
-const ENGINE_START: Record<string, string> = {
-	godot:
-		'Godot 4: copy this folder into your project and instance godot/Paperdoll.tscn (see godot/README.txt).',
-	unity:
-		'Unity 6: copy this folder under Assets/; the importer builds a prefab in unity/Generated/ (see unity/README.txt).',
-	phaser:
-		'Phaser 3.80+ / 4: copy this folder into your assets and use phaser/PaperdollContainer.js (see phaser/README.txt).',
-	'phaser-ae':
-		'Phaser AE: copy this folder into the game folder and use phaser-ae/paperdoll.js (see phaser-ae/README.txt).',
-	gdevelop:
-		'GDevelop: open gdevelop/game.json for an editable Sprite project with a paperdoll controller (see gdevelop/README.txt).',
-	aseprite:
-		'Aseprite 1.3+ / zero code: open aseprite/<name>.aseprite, one layer per item (see aseprite/README.txt).',
-	generic:
-		'Any engine: one PNG strip per layer, move and direction in generic/ (see generic/README.txt).'
-};
-
-/** Root README.txt: what is in the folder and how to start (T1 P2-6). */
-export function readme(m: Manifest, runtimePath?: string): string {
-	const moves = m.rig.animations.map((a) => {
-		const d = (a as { directions?: string[] }).directions;
-		return `${a.id} (${a.cells} frames${d && d.length < m.rig.directions.length ? `, ${d.join(' + ')} only` : ''})`;
-	});
-	return `${m.name}: a paperdoll character exported by PixelDoll (${m.format}).
-
-Quick start
-${
-	runtimePath
-		? `  Follow ${m.export!.engines[0]}/README.txt to add the character to your game.
-  The runtime is at ${runtimePath}. When copying this character, copy ${runtimePath.split('/')[1]} too
-  and keep them in the same parent folder.`
-		: (m.export?.engines ?? []).map((e) => `  ${ENGINE_START[e] ?? e}`).join('\n')
-}
-
-What is inside
-  manifest.json   rig (cell ${m.rig.cell.w}x${m.rig.cell.h}, pivot ${m.rig.pivot.x},${m.rig.pivot.y}), moves, slots, items, materials and outfits
-  layers/         one sheet per item layer and move: layers/<slot>/<item>/<layer>/<move>.png
-                  rows = directions (${m.rig.directions.map((d) => d.id).join(', ')}), columns = frames${
-										m.export?.baked
-											? `
-  baked/          the finished character per outfit: baked/<outfit>/<move>.png`
-											: ''
-									}
-  project.json    editable character for importing back into PixelDoll
-  cells/          original frame and rest images for the editable copy
-
-Path segments derived from IDs prefix Windows device names (con, prn, aux, nul, com0-com9,
-lpt0-lpt9) with an underscore, case-insensitively. IDs in manifest.json stay unchanged.
-For example, outfit aux and move con use baked/_aux/_con.png. Layer sheets have explicit manifest paths.
-
-${
-	m.materials.length && m.materials.some((mat) => Object.keys(mat.variants ?? {}).length)
-		? `Outfit colors are exact palette swaps (materials[].ramp and variants, presets[].variants); the runtimes swap them
-while the character plays, so a game can change them.`
-		: `This character ships no named color variants, so every sheet already carries its final colors and there is nothing
-to recolor at runtime. Do not call the recolor API with invented material or variant ids.`
-}
-
-Moves: ${moves.join(', ')}.
-Outfits: ${m.presets
-		.map((p, i) => `${p.name} (${p.id})${i === 0 ? ' starts the character' : ''}`)
-		.join(', ')}.
-An item id containing ~ is a baked tuck variant (for example hair under a hat): the runtime applies it automatically when
-the covering item is worn, and the equipment API refuses it if you equip it yourself (each engine reference says whether
-that throws or returns an error).
-A move lists the directions it has in rig.animations[].directions; its other sheet rows are empty.
-Pixel art: use nearest-neighbor filtering and whole-pixel positions.
-`;
-}
-
-/** Layer sheets (all engines need them) + README + manifest. */
-export function coreFiles(p: Project, m: Manifest, runtimePath?: string): OutFile[] {
-	const files: OutFile[] = [
-		{ name: 'README.txt', data: readme(m, runtimePath) },
-		{ name: 'manifest.json', data: JSON.stringify(m, null, 2) + '\n' }
-	];
+/** Runtime manifest and layer grids, with original palette pixels as needed. */
+export function coreFiles(p: Project, m: Manifest): OutFile[] {
+	const files: OutFile[] = [{ name: 'manifest.json', data: JSON.stringify(m, null, 2) + '\n' }];
 	const byId = new Map(p.manifest.items.map((i) => [i.id, i]));
 	const defaults = recolor(p, {});
 	for (const it of m.items)
@@ -593,8 +626,7 @@ export function coreFiles(p: Project, m: Manifest, runtimePath?: string): OutFil
 	return files;
 }
 
-/** generic/<item>_<layer>/<anim>_<dir>_strip<N>.png and baked/<preset>/<anim>.png (reuses the layer sheets already built).
- * Canonical layer sheets render approved defaults; sourceSheets retain source ramps. Baked sheets apply each preset. */
+/** Optional direction strips and flattened outfit grids. Strips reuse the default-color layer grids. */
 export function genericFiles(
 	p: Project,
 	m: Manifest,
@@ -603,41 +635,27 @@ export function genericFiles(
 ): OutFile[] {
 	const files: OutFile[] = [];
 	const { rig } = m;
+	const character = m.exportId ?? defaultCharacterExportId(m.name);
+	const stripStems = new Set<string>();
 	if (o.strips)
 		for (const it of m.items)
 			for (const l of it.layers)
 				for (const a of rig.animations)
 					rig.directions.forEach((d, r) => {
+						// Reserve the name even for an empty strip, so editing artwork never moves a _2 suffix.
+						const name = stripPath(character, it, l, a.id, d.id, a.cells, stripStems);
 						const strip = sheetRow(sheets.get(l.sheets![a.id])!, r, layerFrame(rig, l).h);
-						if (strip.data.some((v, i) => i % 4 === 3 && v))
-							files.push({
-								name: `generic/${portablePathId(`${it.id}_${l.id}`)}/${a.id}_${d.id}_strip${a.cells}.png`,
-								data: strip
-							}); // no empty strips
+						if (strip.data.some((v, i) => i % 4 === 3 && v)) files.push({ name, data: strip }); // no empty strips
 					});
-	if (o.strips)
-		files.push({
-			name: 'generic/README.txt',
-			data: `One PNG strip per item layer, move and direction: <item>_<layer>/<move>_<direction>_strip<frames>.png.
-Frames sit left to right, each one cell of the layer (manifest.json items[].layers[].cell); columns are zero-based source cell indices.
-Play rig.animations[].frames in order: use each entry's cell column for ms milliseconds, including repeated indices. Repeat only when loop is true.
-The _stripN suffix lets GameMaker split the image on import; it does not encode the playlist, frame durations or origin.
-Place every layer at character position minus layers[].pivot; oversize layers have their own cell and pivot.
-The base is always worn. Resolve slot hiding, tucked variants (variantOf/under) and z order (layers[].z, slots[].zOverrides) from manifest.json.
-A strip a move does not have (rig.animations[].directions) or an item has no frames for is left out. Mirrored rows are already flipped.
-These strips and layers/ render approved default colorways. To recolor, start from sourceSheets when present (otherwise sheets),
-replace each item's material ramp by the selected variant ramp, and follow linkTo/defaultVariant. All outfit ramps are stored in materials[].variants.
-Baked sheets in baked/ apply the outfit's colors and layer visibility; their cell and pivot are export.bakedCell and export.bakedPivot.
-Use nearest-neighbor filtering, whole-pixel positions and straight RGBA alpha. This is a PNG + JSON interchange format; engine playback needs integration.
-`
-		});
 	const bf = bakedFrame(m);
 	if (o.baked)
 		for (const pr of m.presets)
 			for (const a of rig.animations)
 				files.push({
 					name: bakedSheetPath(pr.id, a.id),
-					data: bakedSheet(outfitProject(p, m, pr), pr.items, a.id, bf)
+					data: bakedSheet(outfitProject(p, m, pr), pr.items, a.id, bf, (items, dir) =>
+						exportOutfit(m, items, a.id, dir)
+					)
 				});
 	return files;
 }
@@ -745,8 +763,7 @@ export function selfTest() {
 		'stale item excluded and unequipped'
 	);
 	console.assert(
-		!m.items[0].layers[0].cells &&
-			m.items[0].layers[0].sheets!.walk === 'layers/body/base/main/walk.png',
+		!m.items[0].layers[0].cells && m.items[0].layers[0].sheets!.walk === 'layers/base/walk.png',
 		'cells -> sheets'
 	);
 	console.assert(
@@ -756,9 +773,8 @@ export function selfTest() {
 		'export info, source untouched'
 	);
 	console.assert(
-		(m.rig.animations[0] as { directions?: string[] }).directions!.length === 0 &&
-			readme(m).includes('Quick start'),
-		'move directions (empty base = none) + README'
+		(m.rig.animations[0] as { directions?: string[] }).directions!.length === 0,
+		'move directions (empty base = none)'
 	);
 	console.assert(
 		m.items[0].layers[0].cell!.w === 64 &&

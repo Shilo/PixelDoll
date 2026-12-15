@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import CircleHelp from '@lucide/svelte/icons/circle-help';
+	import { TriangleAlert } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { showPopoverWhenFree } from './showPopover';
 	let {
 		title,
 		text,
 		iconOnly = false,
+		warning = false,
 		tooltipId
-	}: { title: string; text: string; iconOnly?: boolean; tooltipId?: string } = $props();
+	}: {
+		title: string;
+		text: string;
+		iconOnly?: boolean;
+		warning?: boolean;
+		tooltipId?: string;
+	} = $props();
 	const generatedId = $props.id();
 	const id = $derived(tooltipId ?? generatedId);
 	let button: HTMLButtonElement;
@@ -77,6 +85,7 @@
 	type="button"
 	class="help-title"
 	class:icon-only={iconOnly}
+	class:warning
 	aria-label={iconOnly ? title : undefined}
 	aria-describedby={open ? id : undefined}
 	onpointerenter={(e) => {
@@ -91,7 +100,12 @@
 	onblur={hide}
 	onclick={show}
 >
-	{#if !iconOnly}{title}{/if}<CircleHelp size={iconOnly ? 17 : 13} aria-hidden="true" />
+	{#if !iconOnly}{title}{/if}
+	{#if warning}
+		<TriangleAlert size={17} aria-hidden="true" />
+	{:else}
+		<CircleHelp size={iconOnly ? 17 : 13} aria-hidden="true" />
+	{/if}
 </button>
 <div
 	bind:this={tip}
@@ -123,6 +137,13 @@
 	}
 	.help-title :global(svg) {
 		color: var(--text-3);
+	}
+	.help-title.warning {
+		min-inline-size: 44px;
+		min-block-size: 44px;
+	}
+	.help-title.warning :global(svg) {
+		color: var(--warn);
 	}
 	.help-title.icon-only {
 		flex: none;

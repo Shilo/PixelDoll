@@ -114,8 +114,7 @@ async function setup(page: Page) {
 	return { sheet, submit, posted };
 }
 
-/** Creation plans no animation: per-direction motion and render requests belong to "Add idle + walk", whose source mapping
- * for every facing plan is checked in test/unit/character-option-matrix.test.ts. */
+/** Creation plans one artwork draw. Per-direction preparation belongs to the later action that needs it. */
 async function plannedCreation(page: Page, sheet: Locator) {
 	await sheet
 		.locator('.sheet-head')
@@ -128,17 +127,9 @@ async function plannedCreation(page: Page, sheet: Locator) {
 		calls: PlanCall[];
 	};
 	expect(plan.format).toBe('pixeldoll-calls/1');
-	expect(
-		plan.calls.filter(
-			(call) =>
-				call.path === '/animate-with-skeleton-v3' ||
-				call.path === '/characters/animations' ||
-				call.path === '/estimate-skeleton'
-		)
-	).toEqual([]);
-	expect(
-		plan.calls.filter((call) => call.path === '/create-character-v3')[1].body?.n_directions
-	).toBe(8);
+	const purchases = plan.calls.filter((call) => call.method === 'POST');
+	expect(purchases.map((call) => call.path)).toEqual(['/create-character-v3']);
+	expect(purchases[0].body).not.toHaveProperty('direction_images');
 	await peek.getByRole('button', { name: 'Close API calls', exact: true }).click();
 }
 

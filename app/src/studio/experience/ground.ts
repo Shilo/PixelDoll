@@ -1,5 +1,5 @@
 import { MOTION, WORLDS, type WorldMode, type WorldTheme } from './config.ts';
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'whisper-i18n/svelte';
 import { zoomPoint, type SceneCamera } from './zoom.ts';
 
 export interface Point {

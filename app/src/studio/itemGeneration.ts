@@ -1,3 +1,4 @@
+import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 import { hasCompleteCells, moveDirs } from '../lib/dress/dress.ts';
 import type { DirectionName, Item, Manifest } from '../lib/store/manifest.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
@@ -20,7 +21,7 @@ export function clipItemCoverage(
 ): { drawn: number; total: number } | null {
 	const dirs = moveDirs(m, clipId);
 	if (!dirs.length) return null;
-	const items = m.items.filter((it) => it.id !== m.rig.baseItem);
+	const items = m.items.filter((it) => it.id !== m.rig.baseItem && !outfitOnlyItem(it));
 	return {
 		drawn: items.filter((it) => drawnFor(m, it, clipId, dirs)).length,
 		total: items.length
@@ -31,7 +32,9 @@ export function clipItemCoverage(
 export function clipMissingItems(m: Manifest, clipId: string): Item[] {
 	const dirs = moveDirs(m, clipId);
 	return dirs.length
-		? m.items.filter((it) => it.id !== m.rig.baseItem && !drawnFor(m, it, clipId, dirs))
+		? m.items.filter(
+				(it) => it.id !== m.rig.baseItem && !outfitOnlyItem(it) && !drawnFor(m, it, clipId, dirs)
+			)
 		: [];
 }
 
@@ -51,6 +54,7 @@ export function clipItemOffer(
 		redo?: readonly string[];
 		/** The loaded frames, so a sheet can be measured and offered (missingItemMoves). */
 		images?: ReadonlyMap<string, Img>;
+		record?: Parameters<typeof itemMoveOffer>[3];
 	} = {}
 ) {
 	const specs = missingItemMoves(
@@ -69,7 +73,7 @@ export function clipItemOffer(
 		...spec,
 		...(options.reviewedMoveItems ? { reviewedMoveItems: true } : {})
 	}));
-	return specs.length ? itemMoveOffer(m, specs, options.redo) : null;
+	return specs.length ? itemMoveOffer(m, specs, options.redo, options.record) : null;
 }
 
 export type FitOffer = ReturnType<typeof clipItemOffer>;

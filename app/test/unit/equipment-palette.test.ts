@@ -177,7 +177,8 @@ test('default colorway survives old outfits; canonical sheets render it and sour
 	);
 	const result = await exportFiles(p, {
 		engines: ['generic', 'godot', 'phaser', 'unity', 'aseprite'],
-		baked: true
+		baked: true,
+		includeEditable: true
 	});
 	expect(result.errors).toEqual([]);
 	const files = new Map(result.entries.map((e) => [e.name, e.data]));
@@ -223,7 +224,8 @@ test('two roles with equal rendered defaults keep distinct raw source ownership 
 	item.materials.push('a_detail');
 	const exported = await exportFiles(p, {
 		engines: ['generic', 'godot', 'unity', 'phaser', 'aseprite'],
-		baked: true
+		baked: true,
+		includeEditable: true
 	});
 	expect(exported.errors).toEqual([]);
 	const restored = (await readCharacterZip(await zip(exported.entries))).project,

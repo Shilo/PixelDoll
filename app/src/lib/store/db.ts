@@ -2,6 +2,7 @@
 import { sha256, stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import type { StoredProject } from './project.ts';
+import type { JobRec } from '../pixellab/queue.ts';
 import {
 	blobReferences,
 	CREATE_DRAFT_PREFIX,
@@ -9,7 +10,13 @@ import {
 	RETAINED_ARCHIVE_PREFIX
 } from './incompatible.ts';
 import { workspaceCopy } from './workspace-mode.ts';
-import { defaultCharacterExportId } from './identity.ts';
+import {
+	defaultCharacterExportId,
+	savedCharacterExportId,
+	withDefaultItemExportIds
+} from './identity.ts';
+import { characterDeletion } from './character-deletion.ts';
+import { connectedHint } from '../sync/connection.ts';
 
 export { CREATE_DRAFT_PREFIX };
 export type StoreName = 'projects' | 'blobs' | 'jobs';
@@ -42,7 +49,12 @@ function openDatabase(name: string): Promise<IDBDatabase> {
 		}; // another page's version change (a fence) is never blocked
 		r.onerror = () => rej(r.error);
 		r.onblocked = () =>
-			rej(new Error('storage is held by an older PixelDoll tab; close it and reload'));
+			rej(
+				new LocalizedError(
+					'Close the older PixelDoll tabs or windows, then reload this one.',
+					'tabGuidance.storageBlocked'
+				)
+			);
 	});
 }
 
@@ -74,10 +86,12 @@ interface Fence {
 	/** Forget the connection a refused version change closed. */
 	reset(): void;
 }
+export const storagePresenceLock = 'pixeldoll-storage';
+export const storageDeletionLock = 'pixeldoll-storage-delete';
 const storage: Fence = {
 	name: DB,
-	lock: 'pixeldoll-storage',
-	intent: 'pixeldoll-storage-delete',
+	lock: storagePresenceLock,
+	intent: storageDeletionLock,
 	sealed: false,
 	connection: () => open(),
 	reset: () => (dbp = null)
@@ -114,9 +128,14 @@ const sealedError = () =>
 		'Local work was deleted. Reload PixelDoll to continue.',
 		'librarySettings.deleteWork.sealed'
 	);
+/** Fires after a write that may change saved characters commits in this tab: Cloud Sync syncs a few seconds later. */
+export const projectWrites = new EventTarget();
 function writable(database: IDBDatabase, stores: StoreName | StoreName[]) {
 	if (storage.sealed) throw sealedError();
-	return database.transaction(stores, 'readwrite');
+	const t = database.transaction(stores, 'readwrite');
+	if (stores.includes('projects'))
+		t.addEventListener('complete', () => projectWrites.dispatchEvent(new Event('write')));
+	return t;
 }
 
 async function tx<T>(
@@ -150,6 +169,35 @@ export const all = async <T>(s: StoreName) =>
 	copy
 		? (structuredClone([...copy[s].values()]) as T[])
 		: tx<T[]>(s, 'readonly', (o) => o.getAll());
+
+/** Select and remove related records together so a concurrent restore cannot move them between the read and delete. */
+export async function deleteProjectRecords(
+	select: (values: readonly unknown[]) => Iterable<string>
+) {
+	if (copy) {
+		const keys = [...select(structuredClone([...copy.projects.values()]))];
+		for (const key of keys) copy.projects.delete(key);
+		return;
+	}
+	const database = await open();
+	await new Promise<void>((resolve, reject) => {
+		const transaction = writable(database, 'projects');
+		const projects = transaction.objectStore('projects');
+		const records = projects.getAll();
+		let failure: unknown;
+		records.onsuccess = () => {
+			try {
+				for (const key of select(records.result)) projects.delete(key);
+			} catch (error) {
+				failure = error;
+				transaction.abort();
+			}
+		};
+		transaction.oncomplete = () => resolve();
+		transaction.onabort = () => reject(failure ?? transaction.error);
+	});
+}
+
 export const clear = async (s: StoreName) => {
 	if (copy) copy[s].clear();
 	else await tx(s, 'readwrite', (o) => o.clear());
@@ -206,7 +254,11 @@ export async function readDebugSnapshot() {
 
 export async function readWorkspaceSnapshot(
 	select: (key: string, value: unknown) => boolean,
-	references: (records: Map<string, unknown>) => ReadonlyMap<string, unknown>
+	references: (
+		records: Map<string, unknown>,
+		jobs?: ReadonlyMap<string, JobRec>
+	) => ReadonlyMap<string, unknown>,
+	includeJobs = false
 ) {
 	const db = await open();
 	return new Promise<{
@@ -214,7 +266,11 @@ export async function readWorkspaceSnapshot(
 		blobs: Map<string, Blob>;
 		retainedIds: string[];
 	}>((resolve, reject) => {
-		const transaction = db.transaction(['projects', 'blobs'], 'readonly');
+		const transaction = db.transaction(
+			includeJobs ? ['projects', 'blobs', 'jobs'] : ['projects', 'blobs'],
+			'readonly'
+		);
+		const ledger = includeJobs ? transaction.objectStore('jobs').getAll() : undefined;
 		const projects = new Map<string, unknown>();
 		const blobs = new Map<string, Blob>();
 		const retainedIds: string[] = [];
@@ -231,7 +287,8 @@ export async function readWorkspaceSnapshot(
 					row.continue();
 				} else {
 					const images = transaction.objectStore('blobs');
-					for (const hash of references(projects).keys()) {
+					const jobs = new Map<string, JobRec>((ledger?.result ?? []).map((job) => [job?.id, job]));
+					for (const hash of references(projects, jobs).keys()) {
 						const image = images.get(hash);
 						image.onsuccess = () => {
 							if (image.result instanceof Blob) blobs.set(hash, image.result);
@@ -248,30 +305,87 @@ export async function readWorkspaceSnapshot(
 	});
 }
 
+export const ZIP_IMPORT_RECEIPT_PREFIX = 'mcp-zip-import:';
+
 /** Encoding happens before this transaction, so garbage collection cannot sweep an import's partial blob writes. */
 export async function putCharacter(
 	id: string,
 	record: unknown,
-	blobs: Map<string, Blob>
+	blobs: Map<string, Blob>,
+	exportName?: string,
+	beforeCommit?: () => void,
+	receipt?: { key: string; value: unknown }
 ): Promise<void> {
 	if (copy) {
 		if (copy.projects.has(id)) throw new Error('This character already exists.');
-		const saved = structuredClone(record);
+		if (receipt && copy.projects.has(receipt.key))
+			throw new Error('This import already completed.');
+		const saved = structuredClone(
+			withNewCharacterIdentity(record, copy.projects.values(), exportName)
+		);
+		const savedReceipt = receipt && structuredClone(receipt.value);
+		beforeCommit?.();
 		for (const [hash, blob] of blobs) copy.blobs.set(hash, blob);
 		copy.projects.set(id, saved);
+		if (receipt) copy.projects.set(receipt.key, savedReceipt);
 		return;
 	}
 	const db = await open();
-	return new Promise((res, rej) => {
+	return new Promise((resolve, reject) => {
 		const t = writable(db, ['projects', 'blobs']);
-		for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
-		t.objectStore('projects').add(record, id);
-		let error: DOMException | null = null;
-		t.oncomplete = () => res();
-		// A refused add reports on its request before the transaction aborts (t.error is still null then).
+		const projects = t.objectStore('projects');
+		const peers = projects.getAll(IDBKeyRange.bound('rig-', 'rig.', false, true));
+		let error: unknown;
+		peers.onsuccess = () => {
+			try {
+				const saved = withNewCharacterIdentity(record, peers.result, exportName);
+				beforeCommit?.();
+				for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
+				projects.add(saved, id);
+				if (receipt) projects.add(receipt.value, receipt.key);
+			} catch (cause) {
+				error = cause;
+				t.abort();
+			}
+		};
+		t.oncomplete = () => resolve();
 		t.onerror = (event) => (error ??= (event.target as IDBRequest).error);
-		t.onabort = () => rej(error ?? t.error);
+		t.onabort = () => reject(error ?? t.error);
 	});
+}
+
+export function libraryCharacterExportIds(records: Iterable<unknown>): Set<string> {
+	const ids = new Set<string>();
+	for (const value of records) {
+		const record = value as StoredProject | undefined;
+		if (
+			typeof record?.id === 'string' &&
+			record.id.startsWith('rig-') &&
+			typeof record.manifest?.name === 'string'
+		)
+			ids.add(savedCharacterExportId(record.id, record.manifest.name, record.manifest.exportId));
+	}
+	return ids;
+}
+
+function withNewCharacterIdentity(
+	record: unknown,
+	records: Iterable<unknown>,
+	exportName?: string
+) {
+	const value = record as StoredProject | undefined;
+	if (typeof value?.manifest?.name !== 'string') return record;
+	const manifest = value.manifest;
+	return {
+		...value,
+		manifest: {
+			...manifest,
+			...(Array.isArray(manifest.items) && { items: withDefaultItemExportIds(manifest.items) }),
+			exportId:
+				manifest.exportId ??
+				defaultCharacterExportId(exportName ?? manifest.name, libraryCharacterExportIds(records))
+		}
+	};
 }
 
 export interface CharacterSnapshot {
@@ -279,10 +393,13 @@ export interface CharacterSnapshot {
 	records: Map<string, unknown>;
 	/** Which of the asked hashes have a stored blob. */
 	stored: Set<string>;
+	/** Optional ledger snapshot for comparing completed looks beside the characters that own them. */
+	jobs?: ReadonlyMap<string, JobRec>;
 }
 
 /** One consistent read of every saved character and of which `hashes` are stored. */
-export const readCharacters = (hashes: readonly string[]) => characterBatch(hashes);
+export const readCharacters = (hashes: readonly string[], includeJobs = false) =>
+	characterBatch(hashes, undefined, undefined, includeJobs);
 
 /** Read as readCharacters does, then add what `add` returns in the same transaction: a restore decides against exactly what it
  *  writes beside. Nothing is overwritten (an existing record or blob key aborts), `add` may throw to abort, and any failure,
@@ -291,13 +408,15 @@ export const readCharacters = (hashes: readonly string[]) => characterBatch(hash
 export const addCharacters = (
 	hashes: readonly string[],
 	add: (snapshot: CharacterSnapshot) => { records: Map<string, unknown>; blobs: Map<string, Blob> },
-	opaque: ReadonlyMap<string, { id: string; data: Uint8Array }> = new Map()
-) => characterBatch(hashes, add, opaque);
+	opaque: ReadonlyMap<string, { id: string; data: Uint8Array }> = new Map(),
+	includeJobs = false
+) => characterBatch(hashes, add, opaque, includeJobs);
 
 async function characterBatch(
 	hashes: readonly string[],
 	add?: Parameters<typeof addCharacters>[1],
-	opaque: Parameters<typeof addCharacters>[2] = new Map()
+	opaque: Parameters<typeof addCharacters>[2] = new Map(),
+	includeJobs = false
 ): Promise<CharacterSnapshot> {
 	if (copy) {
 		if (opaque.size) throw new Error('Cannot retain archives in a backup copy.');
@@ -306,7 +425,11 @@ async function characterBatch(
 				.filter(([key]) => key.startsWith('rig-'))
 				.map(([key, value]) => [key, structuredClone(value)])
 		);
-		const snapshot = { records, stored: new Set(hashes.filter((hash) => copy!.blobs.has(hash))) };
+		const snapshot = {
+			records,
+			stored: new Set(hashes.filter((hash) => copy!.blobs.has(hash))),
+			...(includeJobs && { jobs: new Map(copy.jobs as Map<string, JobRec>) })
+		};
 		if (add) {
 			const out = add(snapshot);
 			for (const id of out.records.keys())
@@ -318,7 +441,9 @@ async function characterBatch(
 	}
 	const db = await open();
 	return new Promise((resolve, reject) => {
-		const t = add ? writable(db, ['projects', 'blobs']) : db.transaction(['projects', 'blobs']),
+		const stores: StoreName[] = includeJobs ? ['projects', 'blobs', 'jobs'] : ['projects', 'blobs'];
+		const t = add ? writable(db, stores) : db.transaction(stores),
+			ledger = includeJobs ? t.objectStore('jobs').getAll() : undefined,
 			projects = t.objectStore('projects'),
 			images = t.objectStore('blobs'),
 			range = IDBKeyRange.bound('rig-', 'rig.', false, true),
@@ -335,6 +460,7 @@ async function characterBatch(
 					snapshot.records.set(String(key), values.result[index])
 				);
 				for (const [hash, count] of counts) if (count.result) snapshot.stored.add(hash);
+				if (ledger) snapshot.jobs = new Map(ledger.result.map((job) => [job?.id, job]));
 				if (!add) return;
 				const out = add(snapshot);
 				for (const [hash, blob] of out.blobs)
@@ -369,20 +495,36 @@ async function characterBatch(
 	});
 }
 
-/** Publish a completed rig without a gap between new image blobs and their project references. `stored`: blobs the record
- *  references that are already stored; they are checked in the same transaction, so a concurrent cleanup cannot sweep them
- *  between the check and the write. */
+export interface CharacterCheckpoint {
+	readonly key: string;
+	/** Synchronous read-modify-write against the side record as it exists at commit. */
+	readonly update: (record: unknown) => unknown;
+}
+
+interface RequiredCharacterBlobs {
+	keys: Iterable<string>;
+	missing: (key: string) => Error;
+}
+
+/** Publish a completed rig without a gap between new image blobs and their project references. Check any required stored
+ *  blobs and update the checkpoint's side record in the same transaction. */
 export async function updateCharacter<T>(
 	id: string,
 	blobs: Map<string, Blob>,
 	fn: (record: T | undefined) => T,
-	stored?: { keys: Iterable<string>; missing: (key: string) => Error }
+	stored?: RequiredCharacterBlobs,
+	checkpoint?: CharacterCheckpoint
 ): Promise<void> {
+	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
 	if (copy) {
 		for (const key of stored?.keys ?? []) if (!copy.blobs.has(key)) throw stored!.missing(key);
 		const saved = structuredClone(fn(structuredClone(copy.projects.get(id)) as T | undefined));
+		const side =
+			checkpoint &&
+			structuredClone(checkpoint.update(structuredClone(copy.projects.get(checkpoint.key))));
 		for (const [hash, blob] of blobs) copy.blobs.set(hash, blob);
 		copy.projects.set(id, saved);
+		if (checkpoint) copy.projects.set(checkpoint.key, side);
 		return;
 	}
 	const db = await open();
@@ -390,23 +532,27 @@ export async function updateCharacter<T>(
 		const t = writable(db, ['projects', 'blobs']),
 			projects = t.objectStore('projects'),
 			read = projects.get(id),
+			side = checkpoint && projects.get(checkpoint.key),
 			keys = [...(stored?.keys ?? [])];
 		let error: unknown,
-			pending = keys.length + 1,
+			pending = keys.length + (side ? 2 : 1),
 			missing: string | undefined;
 		const write = () => {
 			if (--pending) return;
 			try {
 				if (missing) throw stored!.missing(missing);
 				const record = fn(read.result);
+				const nextSide = checkpoint?.update(side?.result);
 				for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
 				projects.put(record, id);
+				if (checkpoint) projects.put(nextSide, checkpoint.key);
 			} catch (e) {
 				error = e;
 				t.abort();
 			}
 		};
 		read.onsuccess = write;
+		if (side) side.onsuccess = write;
 		for (const key of keys) {
 			const count = t.objectStore('blobs').count(key);
 			count.onsuccess = () => {
@@ -415,7 +561,8 @@ export async function updateCharacter<T>(
 			};
 		}
 		t.oncomplete = () => res();
-		t.onerror = t.onabort = () => rej(error ?? t.error);
+		t.onerror = (event) => (error ??= (event.target as IDBRequest).error);
+		t.onabort = () => rej(error ?? t.error);
 	});
 }
 
@@ -478,58 +625,87 @@ type IdleAction =
 	| 'change directions for'
 	| 'replace body frames of'
 	| 'change the frame of'
-	| 'import moves into';
+	| 'import moves into'
+	| 'calibrate';
+
+export class IdleCharacterWorkError extends Error {}
 
 export async function editIdleCharacter(
 	id: string,
 	action: IdleAction,
+	/** Return false before making any project writes to decline publication of the blobs and checkpoint. */
 	edit: (
 		projects: { delete(key: string): void; put(value: unknown, key: string): void },
 		records: any[]
-	) => void,
+	) => void | false,
 	blobs?: Map<string, Blob>,
 	/** Adjust frame from a stopped move's review: that failed move of this character waits for the resize and continues on
 	 *  it, so it does not hold the edit. Any other stopped or running work still does. */
-	stoppedMove = false
+	stoppedMove = false,
+	checkpoint?: CharacterCheckpoint,
+	stored?: RequiredCharacterBlobs
 ): Promise<void> {
 	if (!id.startsWith('rig-')) throw new Error(`You can only ${action} a saved character.`);
+	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
+	// Stopped work waits for the user and holds only its own character.
+	const holds = (r: FlowRecord) =>
+		runningFlow(r) ||
+		r.projectId === id ||
+		r.spec?.projectId === id ||
+		!!r.queued?.some((queued) => queued.projectId === id);
+	const waits = (r: { id?: string; status?: string; projectId?: string; queued?: unknown[] }) =>
+		stoppedMove &&
+		r.id === 'studio-move' &&
+		r.status === 'failed' &&
+		r.projectId === id &&
+		!r.queued?.length;
 	if (copy) {
+		for (const key of stored?.keys ?? []) if (!copy.blobs.has(key)) throw stored!.missing(key);
 		const projects = new Map(copy.projects);
-		edit(
-			{
-				delete: (key) => projects.delete(key),
-				put: (value, key) => projects.set(key, structuredClone(value))
-			},
-			[...projects.values()]
-		);
+		const records = [...projects.values()];
+		if (action === 'calibrate' && generationWork(records, [...copy.jobs.values()], holds))
+			throw new IdleCharacterWorkError();
+		if (
+			edit(
+				{
+					delete: (key) => projects.delete(key),
+					put: (value, key) => projects.set(key, structuredClone(value))
+				},
+				records
+			) === false
+		)
+			return;
+		if (checkpoint)
+			projects.set(
+				checkpoint.key,
+				structuredClone(checkpoint.update(structuredClone(copy.projects.get(checkpoint.key))))
+			);
 		for (const [hash, blob] of blobs ?? []) copy.blobs.set(hash, blob);
 		copy.projects = projects;
 		return;
 	}
 	const db = await open();
 	return new Promise((res, rej) => {
-		const t = writable(db, blobs?.size ? ['projects', 'jobs', 'blobs'] : ['projects', 'jobs']),
+		const required = [...(stored?.keys ?? [])];
+		const t = writable(
+				db,
+				blobs?.size || required.length ? ['projects', 'jobs', 'blobs'] : ['projects', 'jobs']
+			),
 			projects = t.objectStore('projects');
 		const records = projects.getAll(),
+			side = checkpoint && projects.get(checkpoint.key),
 			jobs = t.objectStore('jobs').getAll();
-		let error: unknown;
-		jobs.onsuccess = () => {
-			// Stopped work waits for the user and holds only its own character.
-			const holds = (r: FlowRecord) =>
-				runningFlow(r) ||
-				r.projectId === id ||
-				r.spec?.projectId === id ||
-				!!r.queued?.some((queued) => queued.projectId === id);
-			const waits = (r: { id?: string; status?: string; projectId?: string; queued?: unknown[] }) =>
-				stoppedMove &&
-				r.id === 'studio-move' &&
-				r.status === 'failed' &&
-				r.projectId === id &&
-				!r.queued?.length;
+		let error: unknown,
+			missing: string | undefined,
+			pending = required.length + 1;
+		const write = () => {
+			if (--pending) return;
 			try {
+				if (missing) throw stored!.missing(missing);
 				if (
 					generationWork(records.result, jobs.result, (record) => holds(record) && !waits(record))
-				)
+				) {
+					if (action === 'calibrate') throw new IdleCharacterWorkError();
 					throw action === 'delete'
 						? new LocalizedError(
 								'Finish or dismiss pending generation work before moving a character to the Trash.',
@@ -559,17 +735,33 @@ export async function editIdleCharacter(
 												'Finish or dismiss pending generation work before changing directions.',
 												'state.finishBeforeDirectionRemoval'
 											);
-				edit(projects, records.result);
+				}
+				if (edit(projects, records.result) === false) return;
+				if (checkpoint) projects.put(checkpoint.update(side?.result), checkpoint.key);
 				for (const [hash, blob] of blobs ?? []) t.objectStore('blobs').put(blob, hash);
 			} catch (failure) {
 				error = failure;
 				t.abort();
 			}
 		};
+		jobs.onsuccess = write;
+		for (const key of required) {
+			const count = t.objectStore('blobs').count(key);
+			count.onsuccess = () => {
+				if (!count.result) missing ??= key;
+				write();
+			};
+		}
 		t.oncomplete = () => res();
-		t.onerror = t.onabort = () => rej(error ?? t.error);
+		t.onerror = (event) => (error ??= (event.target as IDBRequest).error);
+		t.onabort = () => rej(error ?? t.error);
 	});
 }
+
+export type CharacterRemovalGuard = (
+	record: StoredProject | undefined,
+	records: readonly unknown[]
+) => void;
 
 /** Delete a local character and its drafts atomically, refusing work that could later write it back. Shared blobs stay.
  *  `keep` receives the record and drafts just before they are removed, and returns the recovery entry to write in the same
@@ -579,18 +771,23 @@ export async function deleteCharacter<T>(
 	keep?: (
 		record: StoredProject,
 		drafts: { list: 'gens' | 'drafts'; entry: unknown }[]
-	) => { key: string; entry: T; prune?: readonly string[] }
+	) => { key: string; entry: T },
+	checkWrite?: CharacterRemovalGuard
 ): Promise<T | undefined> {
 	let kept: T | undefined;
 	await editIdleCharacter(id, 'delete', (projects, records) => {
 		const record = records.find((r) => r?.id === id) as StoredProject | undefined;
+		checkWrite?.(record, records);
 		if (record && keep) {
 			const out = keep(
 				record,
 				records.flatMap((r) => takenDrafts(r, id))
 			);
 			projects.put(out.entry, out.key);
-			for (const gone of out.prune ?? []) if (gone !== out.key) projects.delete(gone);
+			if (record.origin === 'studio' && connectedHint()) {
+				const deletion = characterDeletion(id);
+				projects.put(deletion, deletion.id);
+			}
 			kept = out.entry;
 		}
 		projects.delete(id);
@@ -607,9 +804,15 @@ export async function saveIdleCharacter(
 	original: StoredProject,
 	next: StoredProject,
 	blobs: Map<string, Blob>,
-	action: Exclude<IdleAction, 'delete'>,
+	action: Exclude<IdleAction, 'delete' | 'calibrate'>,
 	stoppedMove = false
 ): Promise<void> {
+	// These legacy writers cannot rebind review evidence to changed artwork or geometry.
+	if (original.bodyFitting && action !== 'restore')
+		throw new LocalizedError(
+			'This change would invalidate the saved body fitting review.',
+			'imageEditor.fittingChangeBlocked'
+		);
 	const { id } = original;
 	const version = stableStringify(original);
 	const frames = action === 'replace body frames of',
@@ -619,7 +822,19 @@ export async function saveIdleCharacter(
 		id,
 		action,
 		(projects, records) => {
-			if (records.some((record) => withoutCharacters(record, new Set([id]))))
+			const current = asLoaded(records.find((record) => record?.id === id));
+			const pendingLooks = Object.entries(current?.itemVariations ?? {});
+			const hasShopDrafts =
+				action !== 'restore' &&
+				pendingLooks.some(([id, batch]) => {
+					const retained = next.itemVariations?.[id];
+					return (
+						action !== 'change directions for' ||
+						!retained ||
+						(!batch.directionSource && !retained.directionSource)
+					);
+				});
+			if (hasShopDrafts || records.some((record) => withoutCharacters(record, new Set([id]))))
 				throw frames
 					? new LocalizedError(
 							'Keep or dismiss this character’s item drafts before replacing body frames.',
@@ -635,10 +850,11 @@ export async function saveIdleCharacter(
 									'Keep or dismiss this character’s item drafts before importing moves.',
 									'moveImport.errors.resolveDrafts'
 								)
-							: new Error(
-									'Keep or dismiss this character’s item drafts before changing directions.'
+							: new LocalizedError(
+									'Keep or dismiss this character’s item drafts before changing directions.',
+									'directionsSheet.resolveDrafts'
 								);
-			if (stableStringify(asLoaded(records.find((record) => record?.id === id))) !== version)
+			if (stableStringify(current) !== version)
 				throw frames
 					? new LocalizedError(
 							'These frames changed since your review. Import the file again.',
@@ -666,15 +882,25 @@ export async function saveIdleCharacter(
 
 /** A stored record as loadProject returns it: callers compare their loaded copy, which gains a default export id. */
 export function asLoaded(record: StoredProject | undefined): StoredProject | undefined {
-	if (!record?.manifest || record.manifest.exportId) return record;
+	if (!record?.manifest) return record;
+	const items = withDefaultItemExportIds(record.manifest.items);
+	const exportId = savedCharacterExportId(
+		record.id,
+		record.manifest.name,
+		record.manifest.exportId
+	);
+	if (items === record.manifest.items && exportId === record.manifest.exportId) return record;
 	return {
 		...record,
-		manifest: { ...record.manifest, exportId: defaultCharacterExportId(record.id) }
+		manifest: { ...record.manifest, items, exportId }
 	};
 }
 
-type RelatedRecord = <R>(key: string) => R | undefined;
-type PreserveRecord<T> = (previous: T | undefined) => { key: string; record: unknown } | undefined;
+export type RelatedRecord = <R>(key: string) => R | undefined;
+type PreserveRecord<T> = (
+	previous: T | undefined,
+	relatedRecords: readonly unknown[]
+) => { key: string; record: unknown } | undefined;
 
 export function update<T>(
 	s: StoreName,
@@ -682,8 +908,10 @@ export function update<T>(
 	fn: (v: T | undefined, related: RelatedRecord) => T,
 	relatedKeys: readonly string[],
 	preserve?: PreserveRecord<T>,
-	/** Keys removed in the same transaction: a recovery entry a restore consumes, or entries a delete prunes. */
-	consume?: readonly string[]
+	/** Recovery entries consumed by the same transaction as the restore. */
+	consume?: readonly string[],
+	/** Give the preservation check the stored records under this key prefix. */
+	preservePrefix?: string
 ): Promise<T>;
 export function update<T>(s: StoreName, key: string, fn: (v: T | undefined) => T): Promise<T>;
 /** Atomic read-modify-write: get + put in ONE readwrite transaction, so concurrent writers (another accept, autosave, another
@@ -695,17 +923,23 @@ export async function update<T>(
 	fn: (v: T | undefined, related: RelatedRecord) => T,
 	relatedKeys: readonly string[] = [],
 	preserve?: PreserveRecord<T>,
-	consume: readonly string[] = []
+	consume: readonly string[] = [],
+	preservePrefix?: string
 ): Promise<T> {
-	const archiveOf = (previous: T | undefined) => {
-		const archive = preserve?.(previous);
+	const archiveOf = (previous: T | undefined, relatedRecords: readonly unknown[]) => {
+		const archive = preserve?.(previous, relatedRecords);
 		if (archive?.key === key) throw new DOMException('Key already exists.', 'ConstraintError');
 		return archive;
 	};
 	if (copy) {
 		const records = copy[s];
 		const previous = structuredClone(records.get(key)) as T | undefined;
-		const archived = archiveOf(previous);
+		const matching = preservePrefix
+			? [...records]
+					.filter(([key]) => key.startsWith(preservePrefix))
+					.map(([, value]) => structuredClone(value))
+			: [];
+		const archived = archiveOf(previous, matching);
 		const saved = archived && structuredClone(archived.record);
 		const result = fn(previous, <R>(related: string) =>
 			relatedKeys.includes(related)
@@ -730,10 +964,13 @@ export async function update<T>(
 			related = new Map(
 				[...new Set(relatedKeys)].map((relatedKey) => [relatedKey, o.get(relatedKey)])
 			);
+		const matching = preservePrefix
+			? o.getAll(IDBKeyRange.bound(preservePrefix, `${preservePrefix}\uffff`))
+			: undefined;
 		let out: T, err: unknown;
 		const write = () => {
 			try {
-				const archived = archiveOf(g.result as T | undefined);
+				const archived = archiveOf(g.result as T | undefined, matching?.result ?? []);
 				if (archived) o.add(archived.record, archived.key);
 				out = fn(
 					g.result as T | undefined,
@@ -746,37 +983,69 @@ export async function update<T>(
 				t.abort();
 			}
 		};
-		(related.size ? [...related.values()].at(-1)! : g).onsuccess = write;
+		(matching ?? [...related.values()].at(-1) ?? g).onsuccess = write;
 		t.oncomplete = () => res(out);
 		t.onerror = (event) => (err ??= (event.target as IDBRequest).error);
 		t.onabort = () => rej(err ?? t.error);
 	});
 }
 
+export interface JobProjectAdmission<T> {
+	projectId: string;
+	/** Checks a new claim and optionally updates the project in the same transaction as the job insert. */
+	admit: (
+		project: StoredProject | undefined,
+		jobs: readonly T[],
+		candidate: T
+	) => StoredProject | void;
+}
+
 /** Atomically claim one ledger record. Selection runs against the latest jobs in the same transaction as insert;
- * returning an existing record never rewrites it. The callback must be synchronous and may throw to abort. */
+ * returning an existing record never rewrites it. Callbacks must be synchronous and may throw to abort. */
 export async function claimJob<T extends { id: string }>(
 	record: T,
-	chooseExisting: (records: T[]) => T | undefined
+	chooseExisting: (records: T[]) => T | undefined,
+	admission?: JobProjectAdmission<T>
 ): Promise<T> {
 	if (copy) {
-		const existing = chooseExisting(structuredClone([...copy.jobs.values()]) as T[]);
+		const records = structuredClone([...copy.jobs.values()]) as T[];
+		const existing = chooseExisting(records);
 		if (existing) return existing;
 		if (copy.jobs.has(record.id)) throw new DOMException('Job already exists.', 'ConstraintError');
-		copy.jobs.set(record.id, structuredClone(record));
+		const next = admission?.admit(
+			structuredClone(copy.projects.get(admission.projectId)) as StoredProject | undefined,
+			records,
+			record
+		);
+		const job = structuredClone(record);
+		if (next && admission) copy.projects.set(admission.projectId, structuredClone(next));
+		copy.jobs.set(record.id, job);
 		return record;
 	}
 	const database = await open();
 	return new Promise((resolve, reject) => {
-		const transaction = writable(database, 'jobs'),
+		const transaction = writable(database, admission ? ['jobs', 'projects'] : 'jobs'),
 			jobs = transaction.objectStore('jobs'),
-			read = jobs.getAll();
+			read = jobs.getAll(),
+			projects = admission && transaction.objectStore('projects'),
+			project = admission && projects?.get(admission.projectId);
 		let result: T, error: unknown;
-		read.onsuccess = () => {
+		(project ?? read).onsuccess = () => {
 			try {
-				const existing = chooseExisting(read.result as T[]);
+				const records = read.result as T[];
+				const existing = chooseExisting(records);
 				result = existing ?? record;
-				if (!existing) jobs.add(record, record.id);
+				if (!existing) {
+					if (admission && projects && project) {
+						const next = admission.admit(
+							project.result as StoredProject | undefined,
+							records,
+							record
+						);
+						if (next) projects.put(next, admission.projectId);
+					}
+					jobs.add(record, record.id);
+				}
 			} catch (e) {
 				error = e;
 				transaction.abort();
@@ -1139,6 +1408,19 @@ export async function selfTest() {
 		console.assert(
 			seen.stored.has(image) && seen.records.has(added) && seen.records.has(taken),
 			'db addCharacters writes records and blobs together'
+		);
+		await Promise.all([del('projects', taken), del('projects', added)]);
+		// A fixed word ends the name: a trailing number is a suffix the next alias replaces, so a random UUID group of only
+		// digits would make the second alias jorge_…_2 instead of first_2.
+		const name = `Jórge ${crypto.randomUUID().slice(0, 23)} copy`;
+		await Promise.all(
+			[taken, added].map((id) => putCharacter(id, { id, manifest: { name } }, new Map()))
+		);
+		const aliases = libraryCharacterExportIds((await readCharacters([])).records.values());
+		const first = defaultCharacterExportId(name);
+		console.assert(
+			aliases.has(first) && aliases.has(`${first}_2`),
+			'db concurrent character inserts reserve different aliases'
 		);
 	} finally {
 		await Promise.all([

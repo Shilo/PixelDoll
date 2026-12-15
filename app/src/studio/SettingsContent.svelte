@@ -1,13 +1,15 @@
 <script lang="ts">
+	import '../lib/sync/cloud-copy.ts';
 	import { MODEL_NAMES, pickerSearch } from './modelPickers.ts';
 	import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { formatNumber, getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { revealSetting } from './settingsReveal.ts';
 	import { pwa } from '../lib/pwa.ts';
+	import Lazy from './Lazy.svelte';
 	import { getKeyRevision } from '../lib/app.svelte.ts';
 	import { isResettableSection, resetSettings, type ResetScope } from './resetSettings.ts';
 	import { settingsAtDefaults, watchCreationSettings } from './settingsDefaults.svelte.ts';
@@ -17,6 +19,7 @@
 	import {
 		Archive,
 		Clapperboard,
+		Cloud,
 		CodeXml,
 		Download,
 		Gamepad2,
@@ -51,6 +54,7 @@
 	import PixelLabSettings from './PixelLabSettings.svelte';
 	import LibrarySettings from './LibrarySettings.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
+	import AiAppsSetup from './AiAppsSetup.svelte';
 	import {
 		closeSettings,
 		settingsLabels,
@@ -58,6 +62,11 @@
 		takeSettingsReturnFocus,
 		type SettingsSection
 	} from './settingsNavigation.svelte.ts';
+	import Plug from '@lucide/svelte/icons/plug';
+	import { isDesktop } from '../lib/renderer.ts';
+	import { supportsProjectFolders } from '../lib/project-folder/support.ts';
+	import type { DesktopRendererBuild } from '../desktop/native.ts';
+	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -97,8 +106,17 @@
 	function setPanelSide(side: PanelSide) {
 		if (!setPanelSettings({ side })) toast(message('studioPanel.notSaved'), { tone: 'warning' });
 	}
+	async function loadDesktopAiSettings() {
+		const [{ default: HostedAiSettings }, { invoke }] = await Promise.all([
+			import('../desktop/ui/HostedAiSettings.svelte'),
+			import('../desktop/native.ts')
+		]);
+		const build = await invoke<DesktopRendererBuild & DesktopBuild>('desktop_build');
+		return { HostedAiSettings, build };
+	}
 	const mayLinkFolders =
-		!workspaceCopy && ('showDirectoryPicker' in globalThis || 'brave' in navigator);
+		!workspaceCopy &&
+		('showDirectoryPicker' in globalThis || 'brave' in navigator || supportsProjectFolders());
 	const sections = [
 		{
 			id: 'pixellab',
@@ -122,6 +140,23 @@
 				{ id: 'pixellab-website', label: 'settings.pixelLabWebsite' }
 			]
 		},
+		...(workspaceCopy
+			? []
+			: [
+					{
+						id: 'ai-apps',
+						label: 'aiApps.title',
+						icon: Plug,
+						entries: [
+							{
+								id: 'connect-ai-apps',
+								label: isDesktop() ? 'desktop.title' : 'aiApps.install',
+								terms: isDesktop() ? [] : (['aiApps.browserTools'] satisfies WhisperKey[]),
+								names: isDesktop() ? ['MCP'] : ['MCP', 'WebMCP', 'Claude Code', 'Codex']
+							}
+						]
+					} as const
+				]),
 		{
 			id: 'general',
 			label: settingsLabels.general,
@@ -277,7 +312,7 @@
 			id: 'items',
 			label: settingsLabels.items,
 			icon: Layers2,
-			entries: []
+			entries: [{ id: 'item-model', label: 'modelPicker.title', ...pickerSearch('itemStanding') }]
 		},
 		{
 			id: 'export',
@@ -290,6 +325,16 @@
 					terms: ['export.settings.playOnceHint']
 				},
 				{ id: 'sheets', label: 'export.settings.dressed', terms: ['export.settings.dressedHint'] },
+				{
+					id: 'direction-strips',
+					label: 'export.settings.directionStrips',
+					terms: ['export.settings.directionStripsHint']
+				},
+				{
+					id: 'mirrored-frames',
+					label: 'export.settings.mirroredFrames',
+					terms: ['export.settings.mirroredFramesHint']
+				},
 				{
 					id: 'action-layers',
 					label: 'export.settings.actionLayers',
@@ -324,6 +369,25 @@
 			]
 		},
 		{
+			id: 'cloud',
+			label: settingsLabels.cloud,
+			icon: Cloud,
+			entries: [
+				{
+					id: 'cloud-sync',
+					label: 'cloudSync.title',
+					terms: [
+						'cloudSync.intro',
+						'github.teamLibrary',
+						'cloudSync.restore.title',
+						'cloudSync.import.title',
+						'librarySettings.backup'
+					],
+					names: ['Google Drive', 'Dropbox', 'GitHub']
+				}
+			]
+		},
+		{
 			id: 'trash',
 			label: settingsLabels.trash,
 			icon: Trash,
@@ -352,24 +416,36 @@
 		id: SettingsSection;
 		label: WhisperKey;
 		icon: typeof Settings2;
-		entries: { id: string; label: WhisperKey; terms?: WhisperKey[]; names?: readonly string[] }[];
+		entries: readonly {
+			id: string;
+			label: WhisperKey;
+			terms?: WhisperKey[];
+			names?: readonly string[];
+		}[];
 	}[];
-	const available = sections.filter(
-		(section) =>
-			!workspaceCopy ||
-			(!isCreationSection(section.id) &&
-				!['pixellab', 'library', 'trash', 'developer'].includes(section.id))
+	const available = $derived(
+		sections.filter((section) => {
+			return (
+				!workspaceCopy ||
+				(!isCreationSection(section.id) &&
+					!['pixellab', 'library', 'cloud', 'trash', 'developer'].includes(section.id))
+			);
+		})
 	);
 	const groups: SettingsSection[][] = [
-		['pixellab'],
+		['pixellab', 'ai-apps'],
 		['general', 'audio', 'wardrobe', 'mount', 'live'],
 		['characters', 'moves', 'states', 'items'],
-		['export', 'library', 'trash'],
+		['export', 'library', 'cloud', 'trash'],
 		['developer', 'about']
 	];
-	const navigation = groups
-		.map((group) => available.filter(({ id }) => group.includes(id)))
-		.filter((group) => group.length);
+	const navigation = $derived(
+		groups
+			.map((group) => available.filter(({ id }) => group.includes(id)))
+			.filter((group) => group.length)
+	);
+	const loadCloudSync = () => import('./CloudSyncSettings.svelte');
+	let cloudLoadFailed = $state(false);
 	const canReset = $derived(!workspaceCopy && !settingsNavigation.fromExport);
 	const searchable = $derived(
 		available.flatMap((section) =>
@@ -433,7 +509,8 @@
 		return searchable.filter(({ section, entry }) => {
 			const text = normalize(
 				[
-					...[entry.label, ...('terms' in entry ? (entry.terms ?? []) : [])].map((key) => t(key)),
+					t(entry.label),
+					...('terms' in entry ? (entry.terms ?? []).map((key) => t(key)) : []),
 					...(entry.id === 'reset' ? [] : [t(section.label)]),
 					...(entry.id === 'about' && $pwa.enabled ? [t('versionRow.checkForUpdates')] : []),
 					...('names' in entry ? (entry.names ?? []) : [])
@@ -482,7 +559,8 @@
 		const row = entry && panel.querySelector<HTMLElement>(`[data-setting="${entry}"]`);
 		const target =
 			(row &&
-				(row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
+				(row.querySelector<HTMLElement>('[data-reveal-focus]') ||
+					row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
 					row.querySelector<HTMLElement>(
 						'button:not(:disabled), select:not(:disabled), input:not(:disabled)'
 					) ||
@@ -668,6 +746,18 @@
 						></SettingsItemButton
 					>
 				{/if}
+			{:else if active.id === 'ai-apps'}
+				{#if !isDesktop()}
+					<AiAppsSetup disabled={busy} />
+				{:else}
+					{#await loadDesktopAiSettings() then { HostedAiSettings, build }}
+						<HostedAiSettings disabled={busy} {build} />
+					{:catch}
+						<p class="bu-muted" role="status">
+							{t('desktop.accessUnknown')}
+						</p>
+					{/await}
+				{/if}
 			{:else if active.id === 'audio'}
 				<AudioSettings />
 			{:else if active.id === 'wardrobe'}
@@ -705,6 +795,16 @@
 				{@render exportSettings(targetEntry)}
 			{:else if active.id === 'library'}
 				<LibrarySettings bind:busy={libraryBusy} bind:reviewing={reviewingBackup} />
+			{:else if active.id === 'cloud'}
+				<div data-setting="cloud-sync" role="group" aria-label={t('cloudSync.title')} tabindex="-1">
+					{#if cloudLoadFailed}
+						<SettingsItemButton onclick={() => (cloudLoadFailed = false)}
+							>{t('common.tryAgain')}</SettingsItemButton
+						>
+					{:else}
+						<Lazy load={loadCloudSync} sheet={false} onLoadError={() => (cloudLoadFailed = true)} />
+					{/if}
+				</div>
 			{:else if active.id === 'trash'}
 				<TrashSettings />
 			{:else if active.id === 'developer'}

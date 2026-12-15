@@ -24,11 +24,15 @@ Evidence tags: **[S1]–[S4]** live spikes, **[M1]–[M5]** mockup reports, **[R
    waits for an optional Keep it / Try again / Discard review [D26, supersedes D7's mandatory review].
 4. **Correct engine output**: Godot 4.7 and Phaser 3.80/3.90/4.1 render pixel-identical to PixelDoll's compositor ([current evidence](testing/cross-engine-api-contract-2026-11-12.md));
    Unity has native Editor, standalone player and GPU checks ([evidence](testing/cross-engine-api-contract-2026-11-12.md)).
-5. **Fully client-side** on GitHub Pages; the browser calls `https://api.pixellab.ai/v2` with the user's key [D1].
+5. **Fully client-side** on GitHub Pages; the browser calls `https://api.pixellab.ai/v2` with the user's key [D1]. Optional
+   Cloud Sync uses one stateless token endpoint (services/sync-token) for Google and GitHub sign-in. The browser sends files directly to Google Drive, Dropbox or GitHub
+   [D34]; see [architecture/cloud-sync.md](architecture/cloud-sync.md).
 
 **Non-goals (v1)**: layers from character states; body-shape axis (one base per project, items bound by `baseHash`); bones/IK at runtime (skeletons are a *generation* tool, not an export feature); semi-transparent VFX; backend.
 
 ## 2. Allowed models [D8, S4]
+
+Superseded by PLAN.md D35: any PixelLab endpoint may now be called. The table records the original core pipeline.
 
 | Purpose | Allowed | Banned |
 |---|---|---|
@@ -92,12 +96,14 @@ Body output keeps all normalized components, including detached details. Binary-
 
 ### 3.3 Creation: Default first, moves on demand [D26]
 
-`createCharacter` (`studio/create.ts`) makes only the draw (`create-character-v3`), the padded re-import (0.25) and the free
-`GET /characters/{id}` rest keypoints (0.1 `estimate-skeleton` per missing reference), then publishes a rig whose only move is
-`default`: one cell per direction, the rest view itself, `motion: 'imported-rest'`, posed by its rest keypoints. No animation
-or estimate calls run at creation: about 2.25 gens up to a 90 px body (3.25 up to 128 px) and 3–5 minutes. The standing views stream into
-the creator as soon as the draw is normalized (`onViews`). The animation workflow and every PixelLab request body are
-unchanged: skeleton-v3 is deferred for replacement ([review §15–§17](research/generation-pipeline-review-2026-10-25.md)).
+`createCharacter` (`studio/create.ts`) issues one artwork request and validates the normalized views before publishing.
+It saves all eight originals and a one-cell Standing State (`default`) that binds the selected views to those originals.
+The character starts without measured joints or a registration ID. A 48 or 64 px text V3 draw costs an estimated 2 gens.
+
+Direct drawing routes start from the saved pixels. Items with skeleton fitting, Skeleton V3 moves, and Guided Riding
+check the exact source views their route needs. Missing measurements are included in the quote and the shared queue
+reuses their exact receipts. Standalone and local routes remain available before registration. **Set up character…**
+combines work on the saved character and can register the standing views for PixelLab templates.
 
 Each submission has a separate `studio-create:<attempt>` record. Closing the creator leaves the job running and releases
 the sheet's association with it. Characters shows progress inline, Activity handles recovery, and completed characters
@@ -361,7 +367,16 @@ move to fg, so armor wider than the body no longer covers the outer edge of stra
 hidden px in east and north went to 0; south keeps 16 px of back hair between arm and torso, 4 to 5 px from the strand, behind the
 armor). Farther hair, such as a back mass beside the shoulders, stays bg, so pauldrons, collars, beards and an upright staff still
 cover it. Short hair that ends above the neck keeps the plain split, and the demo fixture (no stored keypoints) is unchanged. Hair
-items saved before 2026-11-07 keep their stored split until a move is regenerated. Compose and export as built in M4/M5:
+items saved before 2026-11-07 keep their stored split until a move is regenerated. Held items (any `held` slot): every
+piece of the item with a pixel on the body moves to fg whole, its off-body pixels included, because the back layer draws under
+every worn layer and trousers, robes or armor wider than the body cut a bat or blade drawn across the legs (2026-12-07); pieces
+with no pixel on the body (drawn behind it or beside it) stay bg. Try on looks are split again on every read, and `followView`
+(`app/src/lib/compose/follow.ts`) reads every stored held cell the same way (`frontHeldPieces`) for Play mode, previews and
+exports, so items saved earlier and followed frames match; a frame that still holds a Fix frames edit keeps the split the user
+drew. Accepted limits: one front pixel is enough to bring a piece forward, so a stray pixel on the outline, or a far-hand grip
+over the body, puts the rest of that piece over near-side gear too, and from behind (north) a sword whose grip crosses the body
+draws over a cape hem as its front half already did; a piece the fingers cut off from the rest (a knob below a fully covered
+grip) stays behind. Compose and export as built in M4/M5:
 draw list by resolved z (cell > anim > dir overrides), ties by slot order, bg before fg, item id. Export: manifest-spec §5–§6.
 
 ### 4.7 Streaming, worn drafts and optional review [D26]
@@ -408,6 +423,7 @@ See the [slot implementation contract](design/2026-11-16-slot-system/plan.md) fo
 | `torso_outer` | worn | neck | 60 | — | — |
 | `shoulders` | worn | neck | 65 | — | — |
 | `arms` | worn | hand | 70 | — | — |
+| `arm_acc` | worn | hand | 72 | — | — |
 | `neck` | worn | neck | 80 | — | — |
 | `back` | worn | neck | 90 | 4 | — |
 | `facial_hair` | head | head | 100 | — | — |
@@ -453,13 +469,18 @@ only as a comparison/engine option. Export: source-ramp sheets + `materials` (+ 
   their minimum tier before their first paid request and remain queued until eligible. Count remote jobs rather than requests. The leader shares
   capacity and cooldown with other tabs. Proven capacity refusals (429 or the narrowly validated no-jobs-started response) apply a
   queue-wide jittered backoff up to 60 s, honoring longer exposed `Retry-After` values; after waiting, single in-flight
-  probes refill the account ceiling. Accepted jobs keep polling. Initial balance detection gates submission; periodic
+  probes refill the account ceiling. Agent-approved POSTs wait the same way inside their approval, since a refusal
+  charged nothing; 401 and 402 stay terminal for them. `/estimate-skeleton` never has more than 3 requests in flight.
+  Accepted jobs keep polling. Initial balance detection gates submission; periodic
   refreshes do not interrupt work using a known ceiling. Cooldowns survive reload and first connection.
   Paid retry requires a documented 429 refusal. Generic 423/503/529, network uncertainty and ambiguous 5xx responses leave
   a paid POST `lost` ("may have run, check pixellab.ai"), never automatically resent. Accepted background-job identifiers
   override every error classification, including 401/402, and remain in the ledger without paid resubmission. Ordinary
   auth/credit refusals without accepted-job evidence leave submission waiting for the current credential to recover.
-  Policy `code 5000` and ordinary validation errors are terminal. Verify managed-animation `res.directions`.
+  Policy refusals and ordinary validation errors are terminal. A refusal is `code 5000` with PixelLab's text naming the
+  policy (`isPolicy`); the same code also marks load and inference failures, which are reported as unfinished. In a live
+  test a refused item passed unchanged on its next seed (issue 25), so Generate again leads after a refusal.
+  Verify managed-animation `res.directions`.
 - **HTTP deadlines:** synchronous `POST /estimate-skeleton` permits 600 s; other API calls permit 120 s. These are bounded
   client policies, not provider SLAs. Record the submission timestamp at HTTP invocation so synchronous wait duration is
   visible. Poll known background-job IDs instead of resubmitting them; result downloads back off and give up after

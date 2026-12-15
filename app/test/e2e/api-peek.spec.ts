@@ -162,6 +162,8 @@ test('request preview follows the current character draft and copying never subm
 		.getByRole('button', { name: 'Inspect API calls', exact: true })
 		.click();
 	await expect(peek(page)).toBeVisible();
+	await expect(peek(page).locator('summary', { hasText: '/create-character-v3' })).toHaveCount(1);
+	await expect(peek(page).locator('summary', { hasText: '/estimate-skeleton' })).toHaveCount(0);
 	const character = peek(page)
 		.locator('details')
 		.filter({ has: page.locator('summary', { hasText: '/create-character-v3' }) })
@@ -1008,7 +1010,7 @@ for (const sameUrl of [false, true])
 			failPreview = 'http';
 			await page.getByRole('button', { name: 'Refresh', exact: true }).click();
 			await expect(
-				page.getByText('Preview unavailable. Refresh to retry.', { exact: true })
+				page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
 			).toBeVisible();
 			await expect(image).toBeHidden();
 			failPreview = false;
@@ -1020,12 +1022,12 @@ for (const sameUrl of [false, true])
 				)
 				.toBe(1);
 			await expect(
-				page.getByText('Preview unavailable. Refresh to retry.', { exact: true })
+				page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
 			).toHaveCount(0);
 			failPreview = 'image';
 			await page.getByRole('button', { name: 'Refresh', exact: true }).click();
 			await expect(
-				page.getByText('Preview unavailable. Refresh to retry.', { exact: true })
+				page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
 			).toBeVisible();
 			await expect(image).toBeHidden();
 			failPreview = false;

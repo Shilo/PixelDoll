@@ -134,10 +134,14 @@ test('move estimate prices each actual item canvas with only its matching direct
 	const dirs = ['south', 'east', 'north', 'west'],
 		dressed = Object.fromEntries(dirs.map((d) => [d, 'sha256:reference']));
 	const m = {
-		rig: { cell: { w: 64, h: 64 }, directions: dirs.map((id) => ({ id })) },
+		rig: {
+			cell: { w: 64, h: 64 },
+			pivot: { x: 32, y: 56 },
+			directions: dirs.map((id) => ({ id }))
+		},
 		items: [
 			{ id: 'small', layers: [{}], dressed },
-			{ id: 'sword', layers: [{ cell: { w: 96, h: 96 } }], dressed }
+			{ id: 'sword', layers: [{ cell: { w: 96, h: 96 }, pivot: { x: 48, y: 72 } }], dressed }
 		]
 	} as unknown as Manifest;
 	expect(

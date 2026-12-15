@@ -10,11 +10,12 @@
 </script>
 
 <script lang="ts">
+	import { displayTabError, queueTabBlock } from './tabGuidance.svelte.ts';
 	// A move's or State's View and edit window, laid out like an item's and a character's: the character as dressed now in
 	// every facing of it (the first frame; any facing opens it playing), then Frames & Quality, Items and About, each tool
 	// beside what it changes. Its footer shows it on the stage.
 	import { untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ObjectWindow from './ObjectWindow.svelte';
 	import { rowOf, selectedTab, successorFocus } from './experience/focus.ts';
 	import WindowSection from './WindowSection.svelte';
@@ -24,17 +25,24 @@
 	import TrashDialog from './TrashDialog.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
 	import {
+		clipEditIntent,
+		launchUnifiedEditor,
+		unifiedCompositeFrameIntent
+	} from './unifiedEditorLaunch.svelte.ts';
+	import {
 		ui,
 		doc,
 		store,
 		view,
 		isDemo,
+		framesBlocked,
 		openFrames,
 		openItemGeneration,
 		openPendingWork,
 		blockedByWork
 	} from './state.svelte.ts';
-	import { composeCell } from '../lib/compose/compose.ts';
+	import { bakedFrame, composeCell, equipped } from '../lib/compose/compose.ts';
+	import { followView } from '../lib/compose/follow.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import { clipItemCoverage, clipMissingItems } from './itemGeneration.ts';
 	import { savedClipItemGeneration } from './savedClipItemGeneration.ts';
@@ -46,7 +54,7 @@
 	import { cropAll } from './model.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayDirection } from './displayDirection.ts';
-	import { displayError, displayNestedMessage } from '../lib/i18n.ts';
+	import { displayNestedMessage } from '../lib/i18n.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import type { RigDirection } from '../lib/store/manifest.ts';
 	import {
@@ -54,6 +62,8 @@
 		TriangleAlert,
 		Footprints,
 		Grid2x2,
+		Brush,
+		PersonStanding,
 		Image,
 		Plus,
 		RefreshCw,
@@ -100,11 +110,14 @@
 	// ---------- preview: the character as dressed now, every facing, one shared crop ----------
 	const rows = $derived.by((): Img[][] => {
 		void doc.rev;
-		const project = view.project;
+		// Shown as Play mode and exports draw it: joint follow fills item gaps.
+		const project = view.project && followView(view.project);
 		if (!project || !clip || !m) return [];
+		const items = view.items;
+		const bounds = bakedFrame({ ...project.manifest, items: equipped(project.manifest, items) });
 		const cells = clip.frames.flatMap((frame) =>
 			m.rig.directions.map((direction) =>
-				composeCell(project, view.items, clip.id, direction.id, frame.cell)
+				composeCell(project, items, clip.id, direction.id, frame.cell, bounds)
 			)
 		);
 		const cropped = cropAll(cells),
@@ -123,6 +136,21 @@
 			clip?.frames.some((frame) => bodyAt(direction, frame.cell))
 		) ?? []
 	);
+	function firstEditIntent(tool: 'pencil' | 'joints') {
+		if (!base || doc.id !== projectId) return;
+		return clipEditIntent(base.id, id, { facing: ui.dir, frame: ui.frame, clip: ui.anim }, tool);
+	}
+	function viewerEditIntent(facing: string, occurrence: number) {
+		if (doc.id !== projectId || !view.project || framesBlocked()) return;
+		return unifiedCompositeFrameIntent(
+			store.project,
+			{ project: view.project, items: view.items, savedItems: doc.items },
+			{ projectId, clip: id, facing, occurrence, tool: 'pencil' },
+			store.exportRecord
+		);
+	}
+	const frameIntent = $derived(firstEditIntent('pencil'));
+	const jointsIntent = $derived(firstEditIntent('joints'));
 	const strip = $derived(rows[0] ?? []);
 	const k = $derived(
 		strip.length
@@ -251,7 +279,8 @@
 				{tile}
 				{k}
 				empty={t('itemPane.previewUnavailable')}
-				onopen={(direction) => (viewerView = direction)}
+				onopen={(direction) => () => (viewerView = direction)}
+				edit={isDemo() ? undefined : (facing) => viewerEditIntent(facing, 0)}
 			/>
 			<div class="window-sections">
 				<WindowSection
@@ -266,6 +295,30 @@
 				>
 					<div class="window-body">
 						<div class="tool-list">
+							{#if frameIntent}
+								<ToolRow
+									icon={Brush}
+									label={t('imageEditor.unified.open')}
+									aside=""
+									opens
+									trail="clipWindow.unifiedBody"
+									onclick={() => frameIntent && launchUnifiedEditor(frameIntent)}
+								/>
+							{/if}
+							{#if jointsIntent}
+								<ToolRow
+									icon={PersonStanding}
+									label={t('imageEditor.unified.editJoints')}
+									detail={t('fixFrames.frameLabel', {
+										dir: displayDirection(jointsIntent.facing),
+										n: formatNumber(jointsIntent.occurrence + 1)
+									})}
+									aside=""
+									opens
+									trail="clipWindow.unifiedJoints"
+									onclick={() => jointsIntent && launchUnifiedEditor(jointsIntent)}
+								/>
+							{/if}
 							<div class="tool-slot" data-tool="frames">
 								<ToolRow
 									{...{
@@ -403,6 +456,7 @@
 			views={viewerViews}
 			view={viewerView}
 			durations={clip.frames.map((frame) => frame.ms)}
+			edit={isDemo() ? undefined : viewerEditIntent}
 			onclose={() => (viewerView = null)}
 		/>
 	{/if}
@@ -412,7 +466,8 @@
 			body={t(
 				kind === 'state' ? 'savedActions.removeState' : 'savedActions.thisRemovesTheMoveFromTheBody'
 			)}
-			locked={displayError(lock)}
+			locked={displayTabError(lock)}
+			allowHandoff={queueTabBlock(lock)}
 			onlocked={blockedByWork(lock)
 				? () =>
 						void openPendingWork({

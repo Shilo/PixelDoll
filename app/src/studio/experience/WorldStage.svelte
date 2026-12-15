@@ -1,11 +1,15 @@
 <script lang="ts">
-	import { t, type WhisperKey } from 'svelte-whisper';
+	import { t, type WhisperKey } from 'whisper-i18n/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { displayNestedMessage } from '../../lib/i18n.ts';
-	import MissingItemsFit from '../MissingItemsFit.svelte';
+	import { unifiedEditorLaunch } from '../unifiedEditorLaunch.svelte.ts';
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
-	import { ui, doc, view, toast, stepPreviewFrame } from '../state.svelte.ts';
+	import StageToasts from './StageToasts.svelte';
+	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
+	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
+	import { followView } from '../../lib/compose/follow.ts';
+	import { stowView } from '../../lib/compose/stow.ts';
 	import type { Ground, RenderOptions } from './ground.ts';
 	import { MOTION, WORLDS, worldArt } from './config.ts';
 	import {
@@ -21,16 +25,25 @@
 		type Layout,
 		liveFeetY,
 		liveFrame,
+		liveNoteRoom,
+		liveNotesBeside,
 		liveRoom,
 		placeWorld,
 		ringRadius
 	} from './geometry.ts';
+	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
-	import { LoaderCircle } from '../icons.ts';
+	import { ArrowBigUp } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
-	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
-	import { bakedFrame, unionFrame, type Frame } from '../../lib/compose/compose.ts';
+	import type { DirectionName, Item, Project } from '../../lib/store/manifest.ts';
+	import {
+		bakedFrame,
+		composeCell,
+		settleHands,
+		unionFrame,
+		type Frame
+	} from '../../lib/compose/compose.ts';
 	import { paintedFrame, reachFrame, actorScale, previewBounds, framePosition } from './bounds.ts';
 	import { inspectionLineup, planLineup, slideLineup } from './lineup.ts';
 	import {
@@ -53,14 +66,15 @@
 		type MountViewResult
 	} from './mounts.ts';
 	import type { Img } from '../../lib/image/png.ts';
+	import { addMockupLayer } from '../variationMockup.svelte.ts';
 	import { splitMountedRider } from './mountLegs.ts';
 	import { activeRiderPose, legsKept } from './riderPose.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
-	import { showMount } from '../mountPreview.ts';
-	import { resolveAttack, type AttackFailure } from './attack.ts';
-	import { LiveActions } from './liveActions.ts';
-	import { airborne, JUMP, jumpReflection } from './jump.ts';
+	import { setStowed, showMount } from '../mountPreview.ts';
+	import type { AttackFailure } from './attack.ts';
+	import { mountFacing, PlayStep } from './playStep.ts';
+	import { JUMP, jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
 	import { displayMove } from '../displayMove.ts';
 	import { mountPlacement } from './mountPlacement.ts';
@@ -72,20 +86,20 @@
 	import {
 		buildPresentation,
 		resolvePreview,
-		resolveLive,
+		withDerivedClips,
 		renderPresentation,
-		liveActionFallback,
-		advancePlayback,
-		livePlaybackDelta,
+		holdsItem,
 		RIDE_MOVE,
 		RIDING_STATE,
 		type Presentation
 	} from './presentation.ts';
 	import { displayLoadingItems, displayPresentationNotice } from './displayPresentation.ts';
+	import { formatList } from '../displayDirectionProblem.ts';
 	import {
 		IDLE,
 		Joystick,
 		joystickTravel,
+		type JoystickLift,
 		type JoystickSize,
 		type JoystickSnapshot
 	} from '../../lib/input/joystick.ts';
@@ -94,16 +108,17 @@
 		directionInfo,
 		keyboardVector,
 		nearestDirection,
-		integrateMovement,
-		attackTravelScale,
-		travelSpeed,
-		travelDelta,
 		unit,
 		MOVEMENT_KEYS,
+		pressedKey,
 		type Vector
 	} from './movement.ts';
+	import { ARROW_GROUPS } from './focus.ts';
 	let {
 		missing = $bindable(null),
+		fitting,
+		tryOn,
+		emptySlot,
 		place,
 		inputLayout,
 		panelFit,
@@ -114,6 +129,20 @@
 		oncharacteractions
 	}: {
 		missing: { clip: string; direction: DirectionName; items: Item[] } | null;
+		fitting?:
+			| { direction: DirectionName; layer: Img | null }
+			| {
+					direction: DirectionName;
+					clip: string;
+					cell: number;
+					slot: string;
+					item?: string;
+					solo?: boolean;
+					project: Project;
+			  };
+		/** A Try on look worn in the live views: it plays every move like worn gear (joint follow included). */
+		tryOn?: { slot: string; item: string; project: Project };
+		emptySlot?: string;
 		place: Layout;
 		inputLayout: Layout;
 		panelFit?: { open: Layout; closed: Layout };
@@ -123,8 +152,23 @@
 		onmode: (mode: WorldMode) => void;
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
+	const previewItems = $derived(emptySlot ? { ...view.items, [emptySlot]: null } : view.items);
+	/** The Stow toggle shows only while a held item is equipped, and not while trying on (a Preview comparison or a live
+	 *  Try on look), which always composes the hand look; the flag itself stays (experience.stowed). */
+	const stowable = $derived(
+		!!view.project &&
+			holdsItem(view.project.manifest, view.items) &&
+			!(fitting && 'project' in fitting) &&
+			!tryOn
+	);
+	/** Whether the stage draws the stowed look now. */
+	const stowShown = $derived(stowable && experience.stowed);
 	let note = $state('');
 	let liveHidden = $state.raw<LiveHidden>(null);
+	/** Held items the stowed view hides: no stowed look, or none in this view. */
+	let stowNote = $state('');
+	/** The character and view the notes above were last drawn for. */
+	let notesFor = $state('');
 	let host: HTMLDivElement,
 		canvas: HTMLCanvasElement,
 		floor: HTMLCanvasElement,
@@ -134,21 +178,42 @@
 	let pad: Joystick | null = null,
 		padSize = $state.raw<JoystickSize>(MOTION.joystick.regular),
 		stick = $state.raw(IDLE);
+	/** The Side-scroller Move rail's lift lane in whole CSS px for a stick of this travel (JoystickLift), so its edges land
+	 *  on pixels. */
+	const liftLane = (travel: number): JoystickLift => {
+		const { enter, exit, guard } = MOTION.joystick.lift;
+		return {
+			enter: Math.round(travel * enter),
+			exit: Math.round(travel * exit),
+			...(guard && { guard })
+		};
+	};
 	// The touch Attack stick's aim while held (GameControls.svelte), in ground coordinates.
 	let stickAim: Vector = { x: 0, y: 0 };
 	// Sprint: the Sprint toggle, or either Shift key held (by physical key, so releasing one keeps the other's sprint).
 	let sprintOn = $state(false);
 	const shifts = new Set<string>();
-	// Attack and jump timing, stepped by the scene (liveActions.ts).
-	const actions = new LiveActions();
+	// Attack, Jump and Shift held by any input (keys, mouse, buttons, sticks), so every on-screen control shows its press.
+	const held = $state({ attack: false, jump: false, shift: false });
+	// Jump keys held, by physical key (Space, and W or Up in Side-scroller), so releasing one keeps another's jumps.
+	const jumpKeys = new Set<string>();
+	// The Move stick's lift is holding a jump (steer). Letting go of every held input drops it, so a thumb still up in the
+	// lane takes the jump again on its next move instead of showing a lit lane that no longer jumps.
+	let liftJumping = false;
+	// Travel, attack and jump timing, stepped by the scene (playStep.ts).
+	const play = new PlayStep(),
+		actions = play.actions;
 	// The last input that pressed the stage: touch shows thumb buttons, a mouse the icon bar.
 	let touchInput = $state(matchMedia('(pointer: coarse)').matches);
-	// Share the bottom edge with the live controls when there is room for readable text beside them.
-	const noteRoom = $derived(stageRoom - (touchInput ? 204 : 196));
-	const notesAboveControls = $derived(noteRoom < 80);
 	const liveView = $derived(experience.mode !== 'preview');
-	const touchControlsHeight =
-		MOTION.actions.stick.base + MOTION.actions.gap + MOTION.actions.buttons.jump.size;
+	// The touch cluster shrinks on stages too short for it, so it stays below the header and the view tabs.
+	const clusterScale = $derived(actionScale(place.stage.b - place.stage.t));
+	// Share the bottom edge with the live controls when there is room for readable text beside them.
+	const noteRoom = $derived(liveNoteRoom(stageRoom, touchInput, stowable, clusterScale));
+	const notesAboveControls = $derived(
+		!liveNotesBeside(stageRoom, touchInput, stowable, clusterScale)
+	);
+	const touchControlsHeight = $derived(actionBox(scaledActions(clusterScale)).height);
 	// Mouse travel: a left press sets a floor destination; while right is held the cursor only aims.
 	let destination: Vector | null = null,
 		mouse = { left: false, right: false },
@@ -164,9 +229,14 @@
 	let sceneOptions: RenderOptions | null = null;
 	const secondaryTouches = new Map<number, { button: HTMLButtonElement; x: number; y: number }>();
 	let consumedTouch: { x: number; y: number; until: number } | null = null;
-	const availability = $derived.by(() => {
+	const bodyAvailability = $derived.by(() => {
 		void doc.rev;
-		return view.project ? buildPresentation(view.project, { loading: doc.loading }) : null;
+		return view.project
+			? buildPresentation(view.project, {
+					loading: doc.loading,
+					bodyFitting: activeStoredProject()?.bodyFitting
+				})
+			: null;
 	});
 	const bodyBounds = $derived.by(() => {
 		void doc.rev;
@@ -185,6 +255,52 @@
 	const mountVisible = $derived(experience.testMount);
 	// The saved Idle, Walk, Attack and Jump of the open character (Live views settings).
 	const roles = $derived(currentLiveClips(doc.id, view.project?.manifest.rig.animations ?? []));
+	// Attack and Jump fall back to Walk's clips made into an attack or jump (derivedClips.ts), playable here like any clip.
+	const availability = $derived(bodyAvailability && withDerivedClips(bodyAvailability, roles));
+	// The live views draw a Try on look through the same presentation as worn gear, so it walks, follows its joint and
+	// hides exactly where it would once kept.
+	// One merged project per look, so joint follow (cached per project) is not redone for the whole character on
+	// unrelated updates.
+	const tryOnLook = $derived.by(() => {
+		if (!tryOn || !view.project) return null;
+		const { project, candidate } = withCandidate(view.project, tryOn);
+		return candidate ? { project, candidate, slot: tryOn.slot } : null;
+	});
+	const tryOnView = $derived.by(() => {
+		void doc.rev;
+		if (!tryOnLook) return null;
+		const { project, candidate, slot } = tryOnLook;
+		const built = buildPresentation(project, {
+			loading: doc.loading,
+			bodyFitting: activeStoredProject()?.bodyFitting
+		});
+		return {
+			availability: withDerivedClips(built, roles),
+			items: settleHands(project.manifest, { ...previewItems, [slot]: candidate.id }, slot).items,
+			name: candidate.name
+		};
+	});
+	/** The character with a Try on candidate added beside its own items, its images merged in. */
+	function withCandidate(base: Project, look: { slot: string; item?: string; project: Project }) {
+		const candidate = look.project.manifest.items.find((entry) => entry.id === look.item);
+		if (!candidate) return { project: base, candidate };
+		return {
+			candidate,
+			project: {
+				manifest: {
+					...base.manifest,
+					slots: base.manifest.slots.some((slot) => slot.id === look.slot)
+						? base.manifest.slots
+						: look.project.manifest.slots,
+					items: [...base.manifest.items, candidate]
+				},
+				images: new Map([...look.project.images, ...base.images]),
+				layerImages: look.project.layerImages
+					? new Map([...(base.layerImages ?? []), ...look.project.layerImages])
+					: base.layerImages
+			}
+		};
+	}
 	const riderPose = $derived(activeRiderPose(doc.id, view.project?.manifest));
 	// A State is drawn seated: cutting legs by standing or estimated joints would cut the wrong pixels.
 	const legMode = (clip: string | null) =>
@@ -242,8 +358,11 @@
 		const p = view.project;
 		if (experience.mode === 'preview' || !p) return null;
 		const frames = [grounding?.reach ?? reachFrame(p)];
+		// A tried-on look reaches like a kept one would.
+		if (tryOnLook)
+			frames.push(paintedFrame(tryOnLook.project, { [tryOnLook.slot]: tryOnLook.candidate.id }));
 		// Each mounted pose sits the rider on its own contact: the shown clip and the Attack and Jump it may play.
-		if (!mountVisible || !availability) return frames[0];
+		if (!mountVisible || !availability) return unionFrame(frames);
 		const mountFacings = availability.directions.filter(mountSupportsFacing);
 		const clips = [
 			...new Set([
@@ -300,7 +419,17 @@
 		const project = view.project;
 		return new Map(
 			(availability?.directions ?? []).map((direction) => {
-				const frame = project ? paintedFrame(project, view.items, direction) : null;
+				const frame = tryOnView
+					? paintedFrame(tryOnLook!.project, tryOnView.items, direction)
+					: project
+						? paintedFrame(
+								stowShown ? stowView(followView(project)) : project,
+								view.items,
+								direction,
+								undefined,
+								stowShown
+							)
+						: null;
 				const origin = grounding?.facings.get(direction);
 				return [
 					direction,
@@ -356,16 +485,13 @@
 			: null
 	);
 	const keys = new Set<string>();
-	let position: Vector = { x: 0, y: 0 },
-		camera: Vector = { x: 0, y: 0 },
-		previous: Presentation | undefined;
 	let hasMoved = false;
 	// Preview's latest fit, so input reads the shared zoom as it is now rather than as the last frame drew it.
 	let previewFit = 0;
-	let clock: ReturnType<typeof advancePlayback> | undefined;
 	const reportedDiagnostics = new Set<string>();
-	let attackNote = $state(''),
-		attackNoteUntil = 0;
+	let attackNote = $state('');
+	// The failure last sent to the app's toast in this character and view.
+	let reportedFailure = '';
 	function release() {
 		endMove();
 	}
@@ -373,12 +499,14 @@
 		const id = stick.pointerId;
 		if (id !== null && host?.hasPointerCapture(id)) host.releasePointerCapture(id);
 		pad = null;
-		stick = IDLE;
+		steer(IDLE);
 		secondaryTouches.clear();
 	}
 	/** Lost focus, a sheet or a cancel: held attacks and mouse travel stop; a playing attack or jump finishes. */
 	function letGo() {
 		actions.letGo();
+		jumpKeys.clear();
+		liftJumping = false;
 		mouse = { left: false, right: false };
 		mouseOwned = false;
 		menuClaim = 'none';
@@ -388,20 +516,18 @@
 	let reset = () => {
 		interruptions++;
 		keys.clear();
+		jumpKeys.clear();
 		shifts.clear();
 		clearHover();
 		release();
 		letGo();
-		actions.reset();
+		play.reset();
 		actorAt = null;
-		position = { x: 0, y: 0 };
-		camera = { x: 0, y: 0 };
-		previous = undefined;
-		clock = undefined;
 		reportedDiagnostics.clear();
 		attackNote = '';
-		attackNoteUntil = 0;
+		reportedFailure = '';
 		note = '';
+		stowNote = '';
 		missing = null;
 		liveHidden = null;
 		hasMoved = false;
@@ -420,21 +546,56 @@
 					direction: failure.direction ? displayDirectionInSentence(failure.direction) : ''
 				});
 	}
-	// Live views briefly name their movement controls, as in the approved prototype; moving or 6.5s dismisses it.
-	let hint = $state(false);
+	// What the stage reports now, in every view. Each message shows once per character and view, then fades (stageToasts.ts);
+	// messages that come up together stack in this order. Only the live views name their controls and the look tried on.
+	const session = $derived(`${doc.id} ${experience.mode}`);
+	const messages = $derived.by(() => {
+		// Until the stage draws this character and view, its notes are still the last one's.
+		if (notesFor !== session) return [];
+		const scene = rendererWarning === 'worldStage.sceneUnavailable';
+		return [
+			liveView &&
+				(touchInput
+					? t('liveViews.hintTouch')
+					: experience.mode === 'side'
+						? t('liveViews.hintSide')
+						: t('liveViews.hintTopDown')),
+			liveView && tryOnView && t('itemDrafts.tryingOnName', { name: tryOnView.name }),
+			mountIssue,
+			liveHidden &&
+				t('worldStage.notice.hiddenItemsInMove', {
+					count: liveHidden.items.length,
+					move: displayMove(liveHidden.clip, view.project?.manifest.rig.animations ?? [])
+				}),
+			stowNote,
+			...note.split('\n'),
+			loadingNote,
+			attackNote,
+			rendererWarning && !scene ? t(rendererWarning) : ''
+		].filter((text): text is string => !!text);
+	});
+	// Failures are not stage notes: they show in the app's toast, once per character and view. A character that failed to open
+	// already says so there, so its error does not replace that toast.
 	$effect(() => {
+		// After reset (above), which forgets the last failure for a new character or view.
 		void doc.id;
-		const live = experience.mode !== 'preview';
-		hint = live;
-		if (!live) return;
-		const t = setTimeout(() => (hint = false), 6500);
-		return () => clearTimeout(t);
+		void experience.mode;
+		const opening = !!doc.error;
+		const failure = doc.error
+			? displayNestedMessage(doc.error)
+			: rendererWarning === 'worldStage.sceneUnavailable'
+				? t(rendererWarning)
+				: '';
+		untrack(() => {
+			if (!failure || failure === reportedFailure) return;
+			reportedFailure = failure;
+			if (!(opening && ui.toast && ui.toastTone === 'danger')) toast(failure, { tone: 'danger' });
+		});
 	});
 	$effect(() => {
 		void doc.rev;
 		reportedDiagnostics.clear();
 		attackNote = '';
-		attackNoteUntil = 0;
 	});
 	// The top-down and side-scroller renderer stays out of the startup bundle until a live view first opens.
 	let scene: typeof import('./ground.ts') | undefined,
@@ -455,8 +616,9 @@
 			);
 	});
 	$effect(() => {
-		if (ui.sheet) {
-			keys.clear();
+		if (unifiedEditorLaunch.intent) untrack(stop);
+		else if (ui.sheet) {
+			// Held movement keys carry on under the sheet (elsewhereKey); presses and stick input end.
 			release();
 			letGo();
 		}
@@ -464,6 +626,7 @@
 	function previewFacing() {
 		if (
 			experience.mode !== 'preview' ||
+			(fitting && 'project' in fitting) ||
 			!availability ||
 			ui.sheet ||
 			document.activeElement !== host
@@ -473,26 +636,47 @@
 		if (direction) ui.dir = direction;
 	}
 	function keyup(e: KeyboardEvent) {
-		const k = e.key.toLowerCase();
+		const k = pressedKey(e);
+		if (!k) return;
 		keys.delete(k);
-		if (k === 'e') actions.release('key');
-		if (k === ' ') actions.releaseJump('key');
-		if (k === 'shift') shifts.delete(e.code);
+		(Object.hasOwn(ACTION_KEYS, k) ? ACTION_KEYS[k].release : undefined)?.(e);
+		if (jumpKeys.delete(e.code)) {
+			// The jump had this key: a focused button must not take its release as a click (Space).
+			e.preventDefault();
+			if (!jumpKeys.size) actions.releaseJump('key');
+		}
 		previewFacing();
 	}
 	/** E attacks where the character travels, or along its facing while it stands. */
 	const keyAim = () => travel;
 	const playing = () => experience.mode !== 'preview' && !ui.sheet;
-	/** Jumps now and on every landing while the source (Space, the Jump button) is held. */
-	function jump(source: 'key' | 'button') {
+	/** Up is free in Side-scroller, so W and Up jump there like Space; elsewhere they move. */
+	const jumpKey = (k: string) =>
+		experience.mode !== 'preview' &&
+		(k === ' ' || (experience.mode === 'side' && (k === 'w' || k === 'arrowup')));
+	/** Jumps now and on every landing while the source (a jump key, the Jump button, the Move stick's lift) is held. */
+	function jump(source: 'key' | 'button' | 'stick') {
 		if (!playing()) return;
 		actions.holdJump(source);
-		if (source === 'button') playAudioCue('press');
+		if (source !== 'key') playAudioCue('press');
+	}
+	/** The touch Move stick's every change. In Side-scroller, lifting its thumb into the lane above the rail jumps, and
+	 *  holding it there jumps again on each landing, like the Jump button (joystick.ts JoystickLift). */
+	function steer(next: JoystickSnapshot) {
+		if (next.lifted !== liftJumping) {
+			liftJumping = next.lifted;
+			if (next.lifted) jump('stick');
+			else actions.releaseJump('stick');
+		}
+		stick = next;
 	}
 	/** An attack along the travel or facing, repeating while the Attack button is held. */
+	function attack(source: string, aim: () => Vector) {
+		actions.hold(source, aim);
+	}
 	function attackButton() {
 		if (!playing()) return;
-		actions.hold('button', keyAim);
+		attack('button', keyAim);
 		playAudioCue('press');
 	}
 	/** The touch Attack stick: attacks at once along the facing, then wherever the stick points while it is held. */
@@ -504,7 +688,7 @@
 		touchInput = true;
 		stickAim = { x: snapshot.value.x, y: -snapshot.value.y };
 		if (!playing()) return;
-		if (!actions.holds('stick')) actions.hold('stick', () => stickAim);
+		if (!actions.holds('stick')) attack('stick', () => stickAim);
 		if (starting) playAudioCue('press');
 	}
 	/** F and the Mount action, in every view; the live views mount only on the floor. */
@@ -514,16 +698,20 @@
 		return true;
 	}
 	function key(e: KeyboardEvent) {
-		if (e.target !== host || ui.sheet || e.ctrlKey || e.metaKey || e.altKey || e.isComposing)
+		if (
+			e.defaultPrevented ||
+			e.target !== host ||
+			ui.sheet ||
+			e.ctrlKey ||
+			e.metaKey ||
+			e.altKey ||
+			e.isComposing
+		)
 			return;
 		const k = e.key.toLowerCase();
 		if (k === 'escape' && document.fullscreenElement) return;
-		if (MOVEMENT_KEYS.has(k)) {
-			e.preventDefault();
-			if (e.repeat && !keys.has(k)) return;
-			keys.add(k);
-			previewFacing();
-		} else if (!e.repeat && ['1', '2', '3'].includes(k)) {
+		if (gameKey(e, k)) return;
+		if (!e.repeat && ['1', '2', '3'].includes(k)) {
 			e.preventDefault();
 			onmode((['preview', 'topdown', 'side'] as const)[Number(k) - 1]);
 		} else if (!e.repeat && (k === 'escape' || k === 'backspace')) {
@@ -531,24 +719,72 @@
 			const popover = document.querySelector<HTMLElement>('[popover]:popover-open');
 			if (popover) popover.hidePopover();
 			else characters();
-		} else if (k === 'shift') {
-			if (experience.mode !== 'preview') shifts.add(e.code);
-		} else if (k === ' ' && experience.mode !== 'preview') {
-			e.preventDefault();
-			if (!e.repeat) jump('key');
-		} else if (k === 'f') {
-			e.preventDefault();
-			if (!e.repeat) toggleMount();
-		} else if (k === 'e' && experience.mode !== 'preview') {
-			e.preventDefault();
-			if (!e.repeat) actions.hold('key', keyAim);
 		} else if (!e.repeat && k === ' ' && experience.mode === 'preview') {
 			e.preventDefault();
-			ui.playing = !ui.playing;
+			if (!(fitting && 'project' in fitting)) ui.playing = !ui.playing;
 		} else if ((k === ',' || k === '.') && experience.mode === 'preview') {
 			e.preventDefault();
-			stepPreviewFrame(k === '.' ? 1 : -1);
+			if (!(fitting && 'project' in fitting)) stepPreviewFrame(k === '.' ? 1 : -1);
 		}
+	}
+	type ActionKey = {
+		/** Preview has this key too; the rest act only in the live views. */
+		preview?: true;
+		press(e: KeyboardEvent): void;
+		release?(e: KeyboardEvent): void;
+	};
+	/** The game's keys beyond movement (MOVEMENT_KEYS) and jumps (jumpKey), each described once. The stage, focused
+	 *  controls (elsewhereKey, heldElsewhere) and key releases all read it, so a new game key goes here only. */
+	const ACTION_KEYS: Record<string, ActionKey> = {
+		shift: { press: (e) => shifts.add(e.code), release: (e) => shifts.delete(e.code) },
+		e: {
+			press(e) {
+				e.preventDefault();
+				if (!e.repeat) actions.hold('key', keyAim);
+			},
+			release: () => actions.release('key')
+		},
+		f: {
+			preview: true,
+			press(e) {
+				e.preventDefault();
+				if (!e.repeat) toggleMount();
+			}
+		},
+		r: {
+			preview: true,
+			press(e) {
+				e.preventDefault();
+				if (!e.repeat && stowable) setStowed(!experience.stowed);
+			}
+		}
+	};
+	function actionKey(k: string) {
+		const action = Object.hasOwn(ACTION_KEYS, k) ? ACTION_KEYS[k] : undefined;
+		return action && (action.preview || experience.mode !== 'preview') ? action : undefined;
+	}
+	/** Whether `k` plays the game in the current view rather than acting on the interface. */
+	const isGameKey = (k: string) => jumpKey(k) || MOVEMENT_KEYS.has(k) || !!actionKey(k);
+	/** The game's own keys, from the stage or, in the live views, from any focused control (elsewhereKey): movement,
+	 *  jumps and ACTION_KEYS. Returns whether `k` is one of them. */
+	function gameKey(e: KeyboardEvent, k: string) {
+		if (jumpKey(k)) {
+			e.preventDefault();
+			if (!e.repeat && !jumpKeys.has(e.code)) {
+				jumpKeys.add(e.code);
+				jump('key');
+			}
+		} else if (MOVEMENT_KEYS.has(k)) {
+			e.preventDefault();
+			if (e.repeat && !keys.has(k)) return true;
+			keys.add(k);
+			previewFacing();
+		} else {
+			const action = actionKey(k);
+			if (!action) return false;
+			action.press(e);
+		}
+		return true;
 	}
 	type HitBox = { l: number; r: number; t: number; b: number };
 	// Preview facings also use these bounds for left-click selection.
@@ -579,7 +815,7 @@
 			return;
 		host.focus({ preventScroll: true });
 		touchInput = e.pointerType !== 'mouse';
-		const direction = picked(e);
+		const direction = fitting && 'project' in fitting ? undefined : picked(e);
 		if (experience.mode === 'preview' && e.pointerType === 'touch') {
 			pendingTap = e.isPrimary
 				? { pointerId: e.pointerId, x: e.clientX, y: e.clientY, direction }
@@ -599,26 +835,31 @@
 		host.setPointerCapture(e.pointerId);
 		const { regular, compact, compactQuery, deadZone } = MOTION.joystick;
 		padSize = matchMedia(compactQuery).matches ? compact : regular;
+		const side = experience.mode === 'side',
+			travel = joystickTravel(padSize);
 		pad = new Joystick({
-			axis: experience.mode === 'side' ? 'x' : 'xy',
-			travel: joystickTravel(padSize),
+			axis: side ? 'x' : 'xy',
+			travel,
 			deadZone,
-			follow: true
+			follow: true,
+			lift: side ? liftLane(travel) : undefined
 		});
-		stick = pad.begin(e.pointerId, { x: e.clientX, y: e.clientY });
+		steer(pad.begin(e.pointerId, { x: e.clientX, y: e.clientY }));
 	}
 	/** The floor point under the cursor; a press on the character itself stops mouse travel. */
 	function setDestination(e: { clientX: number; clientY: number }) {
 		const near = actorAt && Math.hypot(e.clientX - actorAt.x, e.clientY - actorAt.y) <= actorAt.r;
 		const point =
 			!near && scene && sceneOptions
-				? scene.unproject({ x: e.clientX, y: e.clientY }, sceneOptions, position.y)
+				? scene.unproject({ x: e.clientX, y: e.clientY }, sceneOptions, play.position.y)
 				: null;
 		// A point the character already stands on is no destination, so a held press at its feet never jitters there.
 		destination =
 			point &&
-			Math.hypot(point.x - position.x, experience.mode === 'side' ? 0 : point.y - position.y) >
-				MOTION.arrival
+			Math.hypot(
+				point.x - play.position.x,
+				experience.mode === 'side' ? 0 : point.y - play.position.y
+			) > MOTION.arrival
 				? point
 				: null;
 	}
@@ -632,9 +873,11 @@
 		// the screen direction, since aiming up or down there picks Attack up or Attack down.
 		const floor =
 			experience.mode === 'topdown' && scene && sceneOptions
-				? scene.unproject(cursor, sceneOptions, position.y)
+				? scene.unproject(cursor, sceneOptions, play.position.y)
 				: null;
-		return floor ? { x: floor.x - position.x, y: floor.y - position.y } : { x: dx, y: dy };
+		return floor
+			? { x: floor.x - play.position.x, y: floor.y - play.position.y }
+			: { x: dx, y: dy };
 	}
 	/**
 	 * Mouse buttons by their held state, since a second button pressed or released during the first sends a move, not a
@@ -652,7 +895,7 @@
 			if (right) {
 				menuClaim = 'held';
 				menuUsed = false;
-				actions.hold('mouse', mouseAim);
+				attack('mouse', mouseAim);
 			} else {
 				// A menu still to come opens on this release; one already suppressed on the press is done.
 				menuClaim = menuUsed ? 'none' : 'released';
@@ -701,7 +944,12 @@
 			} else if (mouseOwned) mouseButtons(e);
 			else cursor = { x: e.clientX, y: e.clientY };
 		}
-		if (pad) stick = pad.move(e.pointerId, { x: e.clientX, y: e.clientY });
+		if (pad) {
+			const next = pad.move(e.pointerId, { x: e.clientX, y: e.clientY });
+			// Invalid input cancels the stick: end the press too, or the dead pad would refuse every new one.
+			if (!pad.pressed && stick.pointerId === e.pointerId) endMove();
+			else steer(next);
+		}
 	}
 	function up(e: PointerEvent) {
 		if (pendingTap?.pointerId === e.pointerId) {
@@ -711,6 +959,7 @@
 				e.type === 'pointerup' &&
 				Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 8 &&
 				tap.direction &&
+				!(fitting && 'project' in fitting) &&
 				picked(e) === tap.direction
 			)
 				ui.dir = tap.direction;
@@ -720,6 +969,8 @@
 			else if (mouse.left || mouse.right) letGo();
 		}
 		if (stick.pointerId !== e.pointerId) return;
+		// A flick can reach the lane only in its last event: count where the finger let go before ending.
+		if (pad && e.type === 'pointerup') steer(pad.move(e.pointerId, { x: e.clientX, y: e.clientY }));
 		endMove();
 	}
 	/** Bumped when held input is interrupted, so held game controls (the Attack stick, a held Jump) let go too. */
@@ -738,11 +989,16 @@
 	);
 	// A walk held on the keyboard continues through a plain mouse click on a control outside the stage (a wardrobe tile,
 	// a tab). The click takes focus; while it does (`handoff`), movement keys stay the stage's, and one frame after the
-	// button is released the stage takes focus back, so the held keys and the next ones still move the character.
-	// Whatever needs the keyboard, or can keep a key release from the page, ends the walk instead: a field, a menu, a
-	// dialog, another key, another mouse button (a native menu, autoscroll), a touch or pen press (a long press).
+	// button is released the stage takes focus back, so the held keys and the next ones still move the character. A
+	// sheet, menu or dialog the click opens keeps focus, and elsewhereKey steers with the keys instead. Whatever needs the
+	// keyboard, or can keep a key release from the page, ends the walk: a field, another key, another mouse button (a
+	// native menu, autoscroll), a touch or pen press (a long press).
+	// Standing still, a plain click leaves focus on the control (so Tab continues from it), but movement keys pressed on
+	// that control (`clicked`), arrows included, still steer, until the keyboard is used on the interface.
 	let handoff = false,
-		handback = 0;
+		handback = 0,
+		clicking: Node | null = null,
+		clicked: Element | null = null;
 	// Let go of held presses before the stage moves under them (the panel opening or closing). A pre-effect runs
 	// synchronously while the component initializes, so the first run only records the bounds; the teardown drops a
 	// pending focus handback when the stage unmounts.
@@ -758,18 +1014,21 @@
 	function pressOutside(e: PointerEvent) {
 		cancelAnimationFrame(handback);
 		handoff = false;
+		clicking = null;
+		clicked = null;
 		// A touch used to enter a live view should show the thumb controls before the first press on the stage.
 		if (experience.mode !== 'preview' || e.pointerType === 'touch' || e.pointerType === 'pen')
 			touchInput = e.pointerType !== 'mouse';
 		if (
 			experience.mode === 'preview' ||
-			!keys.size ||
 			ui.sheet ||
 			!(e.target instanceof Node) ||
 			host?.contains(e.target)
 		)
 			return;
-		if (e.pointerType === 'mouse' && e.button === 0 && !typing(e.target)) handoff = true;
+		const plain = e.pointerType === 'mouse' && e.button === 0 && !typing(e.target);
+		if (!keys.size) clicking = plain ? e.target : null;
+		else if (plain) handoff = true;
 		else keys.clear();
 	}
 	/** Suppress the browser menu for claimed attacks. A menu opened any other way ends a keyboard walk. */
@@ -799,36 +1058,79 @@
 			endWalk();
 	}
 	function pressEnded() {
+		if (clicking) {
+			const pressed = clicking;
+			clicking = null;
+			// The control's own click follows this event. Focus it moved elsewhere (a menu's first row) keeps its keys.
+			cancelAnimationFrame(handback);
+			handback = requestAnimationFrame(() => {
+				const focused = document.activeElement;
+				clicked =
+					focused && focused !== document.body && focused.contains(pressed) ? focused : null;
+			});
+			return;
+		}
 		if (!handoff) return;
 		// The control's own click follows this event: the keys stay the stage's until it has run.
 		cancelAnimationFrame(handback);
 		handback = requestAnimationFrame(() => {
 			handoff = false;
 			if (document.activeElement === host) return;
-			if (
-				ui.sheet ||
-				experience.mode === 'preview' ||
-				typing(document.activeElement) ||
-				document.querySelector('[popover]:popover-open, dialog[open]')
-			)
-				keys.clear();
-			else host?.focus({ preventScroll: true });
+			if (experience.mode === 'preview' || typing(document.activeElement)) keys.clear();
+			else if (!popupOpen()) host?.focus({ preventScroll: true });
 		});
 	}
-	/** Keys pressed while the click holds focus. Movement keys, held or new, are the stage's and never reach the clicked
-	 *  control (an arrow would move its tab or scroll its list). Any other key is the keyboard used on the interface. */
-	function heldElsewhere(e: KeyboardEvent) {
-		if (!handoff || e.target === host) return;
-		const k = e.key.toLowerCase();
-		if (MOVEMENT_KEYS.has(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-			e.preventDefault();
-			e.stopImmediatePropagation();
-			if (!e.repeat || keys.has(k)) keys.add(k);
-		} else if (
+	const popupOpen = () =>
+		!!ui.sheet || !!document.querySelector('[popover]:popover-open, dialog[open]');
+	/** In a live view the game's keys come first, whatever has focus: movement keys steer even under a sheet, menu or
+	 *  dialog, and the other game keys (Space, ACTION_KEYS) play while none is open, instead of pressing the focused
+	 *  button. A field keeps every key, and a tab list, menu or other arrow group reached with the keyboard keeps
+	 *  its arrows. Controls that handle a key themselves prevent its default first, so this listens in the bubbling
+	 *  phase. */
+	function elsewhereKey(e: KeyboardEvent) {
+		const k = pressedKey(e);
+		if (
+			!(MOVEMENT_KEYS.has(k) || (!popupOpen() && isGameKey(k))) ||
+			e.defaultPrevented ||
+			experience.mode === 'preview' ||
 			e.ctrlKey ||
 			e.metaKey ||
 			e.altKey ||
-			k.length === 1 ||
+			e.isComposing ||
+			(e.target === host && !ui.sheet) ||
+			typing(e.target) ||
+			(k.startsWith('arrow') && e.target instanceof Element && e.target.closest(ARROW_GROUPS))
+		)
+			return;
+		gameKey(e, k);
+	}
+	/** Keys pressed while a click holds focus. Movement keys, held or new, are the stage's and never reach the clicked
+	 *  control (an arrow would move its tab or scroll its list). Any other key is the keyboard used on the interface. */
+	function heldElsewhere(e: KeyboardEvent) {
+		const k = pressedKey(e);
+		if (!k || e.target === host) return;
+		const modified = e.ctrlKey || e.metaKey || e.altKey;
+		if (!handoff) {
+			if (!clicked || e.target !== clicked || experience.mode === 'preview') return;
+			if (MOVEMENT_KEYS.has(k) && !modified && !e.isComposing) {
+				// Before the clicked control (a tab list's arrows) or Studio's arrow groups act on it.
+				e.stopImmediatePropagation();
+				gameKey(e, k);
+			} else if (
+				modified ||
+				(k.length === 1 && !isGameKey(k)) ||
+				['tab', 'enter', 'escape', 'contextmenu'].includes(k)
+			)
+				clicked = null;
+			return;
+		}
+		// Game keys play on (elsewhereKey takes the ones that are not movement).
+		if (MOVEMENT_KEYS.has(k) && !modified) {
+			e.stopImmediatePropagation();
+			gameKey(e, k);
+		} else if (
+			modified ||
+			(k.length === 1 && !isGameKey(k)) ||
 			['tab', 'enter', 'escape', 'contextmenu'].includes(k)
 		)
 			// A key that acts on the interface (not a lock, media or input-method key): the keyboard is in use there.
@@ -911,10 +1213,10 @@
 		) => {
 			const p = resolvePreview(a, { clip: ui.anim, direction }),
 				cell = p.kind === 'animation' ? playing : p.cell,
-				key = JSON.stringify([p.kind, p.clip, cell, view.items, doc.rev]);
+				key = JSON.stringify([p.kind, p.clip, cell, previewItems, doc.rev, stowShown]);
 			const cached = companions.get(direction);
 			if (cached?.key === key && cached.availability === a) return cached;
-			const result = renderPresentation(a, view.items, p, cell),
+			const result = renderPresentation(a, previewItems, p, cell, undefined, undefined, stowShown),
 				image = result.image;
 			let canvas = cached?.canvas ?? null;
 			if (image) {
@@ -957,7 +1259,8 @@
 			presentation: Presentation,
 			mounted: ReturnType<typeof mountedPresentation>,
 			result: ReturnType<typeof renderPresentation>,
-			source: HTMLCanvasElement
+			source: HTMLCanvasElement,
+			project = available.project
 		) => {
 			let legs: ReturnType<typeof splitMountedRider> | null = null;
 			if (mounted?.view && result.image && presentation.clip && presentation.direction) {
@@ -973,7 +1276,7 @@
 					legs = cached.result;
 				} else {
 					legs = splitMountedRider(
-						available.project,
+						project,
 						result.image,
 						result.frame,
 						clip,
@@ -991,6 +1294,8 @@
 			}
 			return { mounted, source: legs ? mountCanvas(legs.image) : source, legs };
 		};
+		let paintedFitting: typeof fitting;
+		let paintedProject: Project | undefined;
 		const drawActor = (
 			actor: ReturnType<typeof prepareActor>,
 			left: number,
@@ -1029,16 +1334,14 @@
 			lastProject: unknown,
 			cameraStamp = '',
 			imageCache: ReturnType<typeof renderPresentation> | null = null;
-		let layeredAttack: typeof actions.attack;
-		let attackLower: { pose: Presentation; cell: number; waist: number } | undefined;
-		let attackLayerFallback = 'no-action';
 		const animate = (now: number) => {
 			// Sample the rail before drawing so the actor and backdrop use this frame's stage bounds.
 			onframe?.();
 			const dt = Math.min(50, now - last);
 			last = now;
 			picks = [];
-			const a = availability,
+			const a = tryOnView?.availability ?? availability,
+				shownItems = tryOnView?.items ?? previewItems,
 				dpr = devicePixelRatio || 1;
 			const width = innerWidth,
 				height = innerHeight;
@@ -1058,6 +1361,8 @@
 			// The feet sit just above the playback bar in every view; only a Preview lineup lifts them to clear its ring.
 			const anchor = { x: place.feet.x, y: place.feet.y };
 			const live = experience.mode !== 'preview';
+			const fittingPose = fitting && 'project' in fitting ? fitting : undefined;
+			const stageDirection = fittingPose?.direction ?? ui.dir;
 			const room = heroRoom(place);
 			const inspecting = !live && experience.sceneZoom !== null;
 			const sliding =
@@ -1067,16 +1372,20 @@
 			// Preview fills a wide stage with a lineup of facings; the live views keep one moving actor.
 			const fittedRow =
 				!live && fitFrame ? (sliding?.lineup ?? previewLineup(place, fitFrame, dpr, room)) : null;
-			const row =
-				inspecting && fittedRow && fitFrame
-					? inspectionLineup({
-							available: lineupDirections,
-							selected: ui.dir,
-							body: fitFrame,
-							reach: reach ?? fitFrame,
-							scale: fittedRow.scale
-						})
-					: fittedRow;
+			// Try on draws one actor in the same slot and scale as the selected Preview facing.
+			const framingRow =
+				fitting && !fittingPose
+					? undefined
+					: inspecting && fittedRow && fitFrame
+						? inspectionLineup({
+								available: lineupDirections,
+								selected: ui.dir,
+								body: fitFrame,
+								reach: reach ?? fitFrame,
+								scale: fittedRow.scale
+							})
+						: fittedRow;
+			const row = fitting ? undefined : framingRow;
 			// The live views stand the body at the stage's middle with its whole reach in view: every wardrobe item (worn
 			// or not, so dressing never reframes the scene), the mount and the jump's apex (geometry.ts liveFrame).
 			const standing = bodyBounds?.facings.get(ui.dir)?.standingHeight ?? fitFrame?.h ?? 0;
@@ -1089,7 +1398,7 @@
 					}
 				: null;
 			const fit =
-				row?.scale ??
+				framingRow?.scale ??
 				(fitFrame
 					? liveReach
 						? // Never larger than Preview's own fit of the body, unless Preview has no room at all (a squat window).
@@ -1147,7 +1456,7 @@
 			};
 			// Use the selected facing, not a lineup's center: even-count lineups place it away from the middle.
 			const focus = {
-				x: anchor.x + (row?.offsets[row.facings.indexOf(ui.dir)] ?? 0),
+				x: anchor.x + (framingRow?.offsets[framingRow.facings.indexOf(ui.dir)] ?? 0),
 				y: anchor.y
 			};
 			// The selected facing's fit in CSS px per art px; the shared zoom is absolute (zoom.ts).
@@ -1201,8 +1510,8 @@
 					? cameraFramePosition(frame, point, scale, zoom, dpr)
 					: framePosition(frame, point, scale, dpr);
 			const horizontal = { ...clearance, t: -Infinity, b: Infinity };
-			const visibleFacings = (row?.facings ?? [ui.dir]).filter((direction) => {
-				if (direction === ui.dir || !inspecting) return true;
+			const visibleFacings = (row?.facings ?? [stageDirection]).filter((direction) => {
+				if (direction === stageDirection || !inspecting) return true;
 				const box =
 					mountedReach.get(direction) ??
 					shownReach.get(direction) ??
@@ -1257,11 +1566,11 @@
 			host.dataset.sceneMax = String(shared.max);
 			// A press on the stage that has not been dragged yet steers nothing: the keyboard keeps the walk.
 			const sprinting = live && (sprintOn || shifts.size > 0);
-			const baseSpeed =
-				travelSpeed(experience.mode === 'side' ? 'side' : 'topdown', mountVisible) *
-				(sprinting ? MOTION.sprintMultiplier : 1);
-			// Resolve a new action before movement so the shown frame and travel use the same rate.
-			const paused = !!ui.sheet || document.hidden;
+			held.attack = live && actions.holding;
+			held.jump = live && actions.jumping;
+			held.shift = live && shifts.size > 0;
+			// The live views keep running under a sheet: held keys still walk there (elsewhereKey).
+			const paused = document.hidden;
 			let velocity =
 				stick.origin && (stick.value.x || stick.value.y)
 					? { x: stick.value.x, y: -stick.value.y }
@@ -1274,102 +1583,73 @@
 			const goal =
 				destination && live
 					? {
-							x: destination.x - position.x,
-							y: experience.mode === 'side' ? 0 : destination.y - position.y
+							x: destination.x - play.position.x,
+							y: experience.mode === 'side' ? 0 : destination.y - play.position.y
 						}
 					: null;
 			if (goal) velocity = unit(goal);
-			if (paused) velocity = { x: 0, y: 0 };
-			// Locomotion never remembers the action facing. Mount travel is resolved from this pose.
-			const loco =
+			// Try on shows its still in place of the action.
+			const still: Presentation | undefined =
+				fittingPose && a
+					? {
+							kind: 'still',
+							moving: false,
+							requestedClip: fittingPose.clip,
+							intendedDirection: fittingPose.direction,
+							direction: fittingPose.direction,
+							clip: fittingPose.clip,
+							cell: fittingPose.cell,
+							issue: null,
+							issueKey: null,
+							loading: a.loading
+						}
+					: undefined;
+			const step =
 				live && a
-					? resolveLive(a, {
-							velocity,
-							// Sprinting plays Run, or Walk faster (livePlaybackDelta scales Walk with the speed).
-							clips: { idle: roles.idle, walk: sprinting ? roles.run : roles.walk },
-							riding: mountVisible,
-							riderPose,
-							items: view.items,
-							previous,
-							defaultDirection:
-								experience.mode === 'side'
-									? (nearestDirection(a.directions, { x: 1, y: 0 }, ui.dir) ?? undefined)
-									: ui.dir
-						})
+					? play.advance(
+							{
+								availability: a,
+								roles,
+								side: experience.mode === 'side',
+								mounted: mountVisible,
+								riderPose,
+								items: shownItems,
+								layering: currentLiveLayering(doc.id),
+								facing: ui.dir
+							},
+							{
+								velocity,
+								goal,
+								sprinting,
+								paused,
+								// Zoomed in, each world unit spans more of the screen, so the camera leads closer to the actor
+								// and a steady walk drifts no further on screen than at the fit.
+								cameraLead: 1 - (1 - MOTION.cameraLead) / Math.max(1, magnification),
+								pose: still
+							},
+							dt
+						)
 					: null;
-			if (loco && a && !paused) {
-				if (attackNoteUntil && now >= attackNoteUntil) {
-					attackNote = '';
-					attackNoteUntil = 0;
-				}
-				const request = actions.step(dt);
-				if (request) {
-					const choice = resolveAttack(a, roles, request, {
-						side: experience.mode === 'side',
-						facing: loco.direction
-					});
+			const loco = step?.loco ?? null;
+			if (step) {
+				velocity = step.velocity;
+				if (step.arrived) destination = null;
+				const choice = step.attack;
+				if (choice) {
 					host.dataset.attack =
 						'sequence' in choice
 							? `${choice.sequence.clip} ${choice.sequence.direction}`
 							: `missing ${choice.failure.kind === 'no-direction' ? (choice.failure.direction ?? '') : ''}`;
 					if ('sequence' in choice) {
-						actions.start(choice.sequence, choice.sector);
 						attackNote = '';
-						attackNoteUntil = 0;
 					} else {
-						actions.refused();
 						attackNote = describeAttackGap(choice.failure);
-						attackNoteUntil = now + 4000;
 					}
 				}
-				// A held attack turns with its aim mid-swing and carries on from the same frame. An aim it has no art for,
-				// or a centered one, keeps the facing it has; once let go, the swing finishes where it was last aimed.
-				const swing = actions.attack,
-					aim = actions.heldAim();
-				if (swing && aim && (aim.x || aim.y)) {
-					const turned = resolveAttack(a, roles, aim, {
-						side: experience.mode === 'side',
-						facing: swing.sequence.direction,
-						sector: swing.sector
-					});
-					if ('sequence' in turned && turned.sequence !== swing.sequence) {
-						actions.turn(turned.sequence, turned.sector);
-						host.dataset.attack = `${turned.sequence.clip} ${turned.sequence.direction}`;
-					}
-				}
-			}
-			const attackClip = actions.attack?.sequence.clip;
-			const attackScale = attackTravelScale({
-				attacking: !!attackClip,
-				grounded: actions.grounded,
-				mounted: mountVisible,
-				ridingPose: [attackClip, loco?.clip].some(
-					(clip) => !!clip && (clip === riderPose || clip === RIDE_MOVE || clip === RIDING_STATE)
-				)
-			});
-			const speed = baseSpeed * attackScale;
-			const travelRate = speed / MOTION.walkSpeed.topdown;
-			host.dataset.attackTravelScale = String(attackScale);
-			if (goal && !paused) {
-				const reach = (speed * dt) / 1000;
-				if (reach > 0 && Math.hypot(goal.x, goal.y) <= reach) {
-					velocity = { x: goal.x / reach, y: goal.y / reach };
-					destination = null;
-				}
-			}
+				if (step.turned) host.dataset.attack = `${step.turned.clip} ${step.turned.direction}`;
+			} else if (paused) velocity = { x: 0, y: 0 };
+			host.dataset.attackTravelScale = String(step?.attackScale ?? 1);
 			travel = velocity;
-			if (live)
-				({ position, camera } = integrateMovement(
-					position,
-					camera,
-					velocity,
-					dt / 1000,
-					speed,
-					MOTION.cameraResponse,
-					// Zoomed in, each world unit spans more of the screen, so the camera leads closer to the actor and
-					// a steady walk drifts no further on screen than at the fit.
-					1 - (1 - MOTION.cameraLead) / Math.max(1, magnification)
-				));
 			const options: RenderOptions = (sceneOptions = {
 				width,
 				height,
@@ -1377,7 +1657,7 @@
 				theme: ui.theme,
 				mode: experience.mode,
 				anchor,
-				camera,
+				camera: play.camera,
 				eye: backdrop.eye,
 				zoom: live
 					? {
@@ -1449,80 +1729,81 @@
 			experience.mountLegIssue = '';
 			delete host.dataset.mountLegIssue;
 			if (a) {
-				let p = loco ?? resolvePreview(a, { clip: ui.anim, direction: ui.dir }),
-					actionCell: number | null = null;
-				if (loco) {
-					const flying = airborne(actions.jump);
-					// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
-					const flight =
-						flying && loco.direction
-							? roles.jump.map((clip) => a.animations.get(clip)?.get(loco.direction!)).find(Boolean)
-							: undefined;
-					const shown = actions.attack?.sequence ?? flight;
-					if (shown) {
-						p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });
-						actionCell = actions.attack ? actions.attackCell() : actions.jumpCell(shown);
-					}
-					// Without Jump art the body holds its pose in the air and resumes its gait on landing.
-					// Walk standing in for Run (no Run art in this facing) still steps with the faster ground speed.
-					const gait =
-						sprinting && loco.clip === roles.walk[0] ? { ...loco, requestedClip: loco.clip } : loco;
-					clock = advancePlayback(
-						loco,
-						clock,
-						flying && !flight ? 0 : livePlaybackDelta(gait, velocity, dt, travelRate, roles.walk[0])
+				const p: Presentation =
+					still ??
+					step?.presentation ??
+					resolvePreview(
+						a,
+						fitting
+							? { clip: 'walk', direction: fitting.direction }
+							: { clip: ui.anim, direction: ui.dir }
 					);
-				}
+				const actionCell = step?.actionCell ?? null;
 				experience.presentation = p.kind;
-				const cell = live
-					? (actionCell ?? clock?.cell ?? p.cell)
-					: p.kind === 'animation'
-						? view.cell
-						: p.cell;
-				if (layeredAttack !== actions.attack) {
-					layeredAttack = actions.attack;
-					const layering = currentLiveLayering(doc.id);
-					const fallback =
-						actions.attack && loco && clock
-							? liveActionFallback(
-									layering.on,
-									actions.grounded,
-									mountVisible,
-									loco,
-									p,
-									roles.walk[0]
-								)
-							: 'no-action';
-					attackLayerFallback = fallback ?? '';
-					attackLower =
-						!fallback && loco && clock
-							? { pose: loco, cell: clock.cell, waist: layering.waist }
-							: undefined;
-				}
-				if (
-					attackLower &&
-					loco?.moving &&
-					loco.clip === attackLower.pose.clip &&
-					loco.direction === attackLower.pose.direction &&
-					clock
-				)
-					attackLower.cell = clock.cell;
-				const lower = attackLower;
+				const cell = fitting
+					? 'cell' in fitting
+						? fitting.cell
+						: 0
+					: step
+						? step.cell
+						: p.kind === 'animation'
+							? view.cell
+							: p.cell;
+				const lower = step?.lower;
 				const nextKey = JSON.stringify([
 					p.kind,
 					p.clip,
 					p.direction,
 					cell,
-					view.items,
+					shownItems,
 					doc.rev,
+					stowShown,
+					fitting?.direction,
 					lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
 				]);
-				if (lastProject !== a || nextKey !== renderKey) {
-					imageCache = renderPresentation(a, view.items, p, cell, undefined, lower);
-					if (lower && !imageCache.attackLayered) {
-						attackLayerFallback = imageCache.attackFallback ?? '';
-						attackLower = undefined;
-					}
+				if (lastProject !== a || nextKey !== renderKey || fitting !== paintedFitting) {
+					paintedFitting = fitting;
+					paintedProject = undefined;
+					imageCache = renderPresentation(a, shownItems, p, cell, undefined, lower, stowShown);
+					if (fittingPose) {
+						const { project, candidate } = withCandidate(a.project, fittingPose);
+						const items = candidate
+							? settleHands(
+									project.manifest,
+									fittingPose.solo
+										? { [fittingPose.slot]: candidate.id }
+										: { ...view.items, [fittingPose.slot]: candidate.id },
+									fittingPose.slot
+								).items
+							: view.items;
+						const selection = projectBodyFitting(
+							project,
+							items,
+							activeStoredProject()?.bodyFitting,
+							`${fittingPose.clip}/${fittingPose.direction}/${fittingPose.cell}`
+						);
+						paintedProject = selection.project;
+						const frame = bakedFrame(selection.project.manifest);
+						imageCache = {
+							...imageCache,
+							frame,
+							composition: { ...selection, cell },
+							image: composeCell(
+								selection.project,
+								selection.items,
+								fittingPose.clip,
+								fittingPose.direction,
+								fittingPose.cell,
+								frame
+							),
+							hiddenItems: [],
+							// The comparison composes unstowed, so no item is hidden by Stow here.
+							stowHidden: [],
+							loadingItems: []
+						};
+					} else if (fitting && 'layer' in fitting && fitting.layer && imageCache.image)
+						imageCache.image = addMockupLayer(imageCache.image, imageCache.frame, fitting.layer);
+					if (lower) play.rendered(imageCache);
 					renderKey = nextKey;
 					lastProject = a;
 					if (imageCache.image) {
@@ -1542,12 +1823,19 @@
 				}
 				const result = imageCache,
 					img = result?.image;
-				// Live play names hidden items in its notes, with their ways to fit (MissingItemsFit, nextLiveHidden); they also go
-				// when the items are fitted or taken off.
+				// Live play names hidden items in its toast (nextLiveHidden).
 				const hiddenIds =
 					live && p.clip
 						? [...new Set((result?.hiddenItems ?? []).map((item) => item.variantOf ?? item.id))]
 						: [];
+				const stowedAway = [...new Set((result?.stowHidden ?? []).map((item) => item.name))];
+				const nextStowNote = stowedAway.length
+					? t('worldStage.notice.hiddenWhileStowed', {
+							count: stowedAway.length,
+							names: formatList(stowedAway)
+						})
+					: '';
+				if (nextStowNote !== stowNote) stowNote = nextStowNote;
 				const hidden = nextLiveHidden(liveHidden, {
 					live,
 					moving: !!loco,
@@ -1569,37 +1857,29 @@
 							missing = { clip: p.clip, direction: p.direction, items };
 					} else if (missing) missing = null;
 				}
-				const notes = [
-					p.notice
-						? displayPresentationNotice(p.notice, view.project?.manifest.rig.animations)
-						: '',
-					live && result?.hiddenItems.length
-						? t('worldStage.notice.equippedHidden', { count: result.hiddenItems.length })
-						: ''
-				].filter(Boolean);
-				host.dataset.walkCell = live && loco?.moving && clock ? String(clock.cell) : '';
+				// Live play names hidden items in its own toast instead.
+				const notes =
+					p.notice && !(live && p.notice.kind === 'hidden-items')
+						? [displayPresentationNotice(p.notice, view.project?.manifest.rig.animations)]
+						: [];
+				host.dataset.walkCell = live && loco?.moving && play.clock ? String(play.clock.cell) : '';
 				host.dataset.attackCell = actionCell === null || !actions.attack ? '' : String(actionCell);
 				host.dataset.attackLayered = String(!!lower && imageCache?.attackLayered === true);
-				host.dataset.attackFallback = attackLayerFallback;
-				const intendedMount = loco?.intendedDirection ?? loco?.direction ?? ui.dir;
-				const mountFacing = mountSupportsFacing(intendedMount)
-					? intendedMount
-					: (loco?.direction ?? ui.dir);
-				host.dataset.mountFacing = mountVisible ? mountFacing : '';
-				const mounted = mountedPresentation(mountFacing, p);
+				host.dataset.attackFallback = play.attackFallback;
+				const legs = live ? play.legs : undefined;
+				host.dataset.attackLegs = legs
+					? `${legs.pose.direction} ${legs.backward ? 'backward' : 'forward'} ${legs.cell}`
+					: '';
+				const mountDirection = mountFacing(loco, stageDirection);
+				host.dataset.mountFacing = mountVisible ? mountDirection : '';
+				const mounted = mountedPresentation(mountDirection, p);
 				mountIssue =
 					mounted && !mounted.view ? displayMountIssue(mounted.failure, mounted.direction) : '';
-				if (mounted?.view && !ui.sheet && !document.hidden)
-					mountElapsed += live
-						? airborne(actions.jump)
-							? 0 // the mount's gait holds in the air
-							: travelDelta(velocity, dt, travelRate)
-						: ui.playing
-							? dt
-							: 0;
+				if (mounted?.view && (live || !ui.sheet) && !document.hidden)
+					mountElapsed += step ? step.mountDelta : ui.playing ? dt : 0;
 				delete host.dataset.mountLegs;
 				delete host.dataset.mountLegSource;
-				const actor = result ? prepareActor(a, p, mounted, result, source) : null;
+				const actor = result ? prepareActor(a, p, mounted, result, source, paintedProject) : null;
 				const legResult = actor?.legs;
 				if (legResult) {
 					const axial =
@@ -1620,10 +1900,7 @@
 					if (legResult.source) host.dataset.mountLegSource = legResult.source;
 				}
 				const loadings = new Set(result ? displayLoadingItems(result.loadingItems) : []);
-				if ((velocity.x || velocity.y) && !hasMoved) {
-					hasMoved = true;
-					hint = false;
-				}
+				if ((velocity.x || velocity.y) && !hasMoved) hasMoved = true;
 				// Missing artwork belongs in the stage notes. Escalate malformed data or input once a toast can show it.
 				if (
 					live &&
@@ -1638,22 +1915,24 @@
 				if (img && result) {
 					const frame = result.frame,
 						point = s
-							? s.project(position, options)
+							? s.project(play.position, options)
 							: options.zoom
 								? zoomPoint(anchor, options.zoom.anchor, options.zoom.value, options.zoom.offset)
 								: anchor;
 					const fit = fitFrame ?? frame,
-						scale = live ? shared.scale : (row?.scale ?? actorScale(fit, room, dpr)),
+						scale = live ? shared.scale : (framingRow?.scale ?? actorScale(fit, room, dpr)),
 						hero = heroNow;
 					if (hero !== experience.heroHeight) experience.heroHeight = hero;
 					const snap = (n: number) => Math.round(n * dpr) / dpr;
 					const facings = visibleFacings,
-						at = (d: DirectionName) => point.x + (row?.offsets[row.facings.indexOf(d)] ?? 0);
+						at = (d: DirectionName) =>
+							point.x +
+							(fittingPose ? focus.x - anchor.x : (row?.offsets[row.facings.indexOf(d)] ?? 0));
 					const origin = (d: DirectionName) => grounding?.facings.get(d),
-						selectedOrigin = origin((mounted?.view && mountFacing) || p.direction || ui.dir);
+						selectedOrigin = origin((mounted?.view && mountDirection) || p.direction || ui.dir);
 					const { x, y } = drawPosition(
 						{ x: frame.x + (selectedOrigin?.x ?? 0), y: frame.y + (selectedOrigin?.y ?? 0) },
-						{ x: at(ui.dir), y: point.y },
+						{ x: at(stageDirection), y: point.y },
 						scale
 					);
 					// A jump lifts the drawn actor (and its mount) off the floor point; the pivot never moves.
@@ -1663,39 +1942,40 @@
 					actorAt = live
 						? { x: point.x, y: point.y - lift - standing / 2, r: Math.max(12, standing / 5) }
 						: null;
-					picks = live
-						? []
-						: facings.map((direction) => {
-								const box =
-									mountedReach.get(direction) ?? facingReach.get(direction) ?? reach ?? fit;
-								const pivot = {
-									x: frame.x + (origin(direction)?.x ?? 0),
-									y: frame.y + (origin(direction)?.y ?? 0)
-								};
-								const drawn = drawPosition(pivot, { x: at(direction), y: point.y }, scale);
-								const left = drawn.x + (pivot.x - box.x) * scale;
-								const top = drawn.y + (pivot.y - box.y) * scale;
-								return {
-									direction,
-									...zoomBox(
-										{
-											l: left,
-											r: left + box.w * scale,
-											t: top,
-											b: top + box.h * scale
-										},
-										zoom.anchor,
-										zoom.value,
-										zoom.offset
-									)
-								};
-							});
+					picks =
+						live || fittingPose
+							? []
+							: facings.map((direction) => {
+									const box =
+										mountedReach.get(direction) ?? facingReach.get(direction) ?? reach ?? fit;
+									const pivot = {
+										x: frame.x + (origin(direction)?.x ?? 0),
+										y: frame.y + (origin(direction)?.y ?? 0)
+									};
+									const drawn = drawPosition(pivot, { x: at(direction), y: point.y }, scale);
+									const left = drawn.x + (pivot.x - box.x) * scale;
+									const top = drawn.y + (pivot.y - box.y) * scale;
+									return {
+										direction,
+										...zoomBox(
+											{
+												l: left,
+												r: left + box.w * scale,
+												t: top,
+												b: top + box.h * scale
+											},
+											zoom.anchor,
+											zoom.value,
+											zoom.offset
+										)
+									};
+								});
 					updateHover();
 					const others = facings
-						.filter((direction) => direction !== ui.dir)
+						.filter((direction) => direction !== stageDirection)
 						.map((direction) => {
 							const entry = companion(a, direction, view.cell);
-							if (entry.result.notice)
+							if (entry.result.notice && !(live && entry.result.notice.kind === 'hidden-items'))
 								notes.push(
 									displayPresentationNotice(
 										entry.result.notice,
@@ -1823,7 +2103,7 @@
 					const mountIndex = actor ? drawActor(actor, x, y - lift, scale) : null;
 					host.dataset.mountedLineup = facings
 						.filter((direction) =>
-							direction === ui.dir
+							direction === stageDirection
 								? mountIndex !== null
 								: others.some(
 										(other) =>
@@ -1838,14 +2118,14 @@
 						delete host.dataset.mount;
 						delete host.dataset.mountContact;
 					}
-					host.dataset.position = `${position.x.toFixed(2)},${position.y.toFixed(2)}`;
-					host.dataset.camera = `${camera.x.toFixed(2)},${camera.y.toFixed(2)}`;
+					host.dataset.position = `${play.position.x.toFixed(2)},${play.position.y.toFixed(2)}`;
+					host.dataset.camera = `${play.camera.x.toFixed(2)},${play.camera.y.toFixed(2)}`;
 					host.dataset.presentation = p.kind;
 					host.dataset.facing = p.direction ?? '';
 					host.dataset.clip = p.clip ?? '';
 					host.dataset.jump = live ? actions.jump.height.toFixed(3) : '';
 					host.dataset.sprint = sprinting ? 'true' : '';
-					host.dataset.cell = live ? String(cell) : '';
+					host.dataset.cell = live || fittingPose ? String(cell) : '';
 					// Where the live actor stands and how high its reach goes on screen, for framing checks.
 					host.dataset.feetY = live ? point.y.toFixed(1) : '';
 					// The gear's top as drawn now: the reach above the feet without the jump allowance, raised by the lift.
@@ -1857,18 +2137,22 @@
 				}
 				note = [...new Set(notes)].join('\n'); // each facing of the lineup can report the same thing
 				loadingNote = [...loadings].join(' · ');
-				previous = loco ?? p;
+				notesFor = `${doc.id} ${experience.mode}`;
 			}
 			if (!picks.length) updateHover();
 			paint.commit();
 			raf = requestAnimationFrame(animate);
 		};
-		raf = requestAnimationFrame(animate);
+		$effect(() => {
+			if (unifiedEditorLaunch.intent) return;
+			last = performance.now();
+			raf = requestAnimationFrame(animate);
+			return () => cancelAnimationFrame(raf);
+		});
 		return () => {
 			disposed = true;
 			experience.mountLegIssue = '';
 			experience.sceneCamera = null;
-			cancelAnimationFrame(raf);
 			canvas.removeEventListener('contextrestored', restored);
 			ground?.destroy();
 			document.removeEventListener('pointerdown', secondaryDown, true);
@@ -1881,6 +2165,7 @@
 
 <svelte:window
 	onkeyup={keyup}
+	onkeydown={elsewhereKey}
 	onblur={stop}
 	onresize={stop}
 	onpointerdowncapture={pressOutside}
@@ -1911,7 +2196,7 @@
 			},
 			onpinch: () => {
 				pad = null;
-				stick = IDLE;
+				steer(IDLE);
 				pendingTap = null;
 				secondaryTouches.clear();
 			},
@@ -1926,15 +2211,21 @@
 	role="application"
 	tabindex="0"
 	aria-label={experience.mode === 'preview'
-		? t('worldStage.characterPreviewWASDOrArrowsChangeFacing')
+		? t(
+				fitting && 'project' in fitting
+					? 'itemDrafts.fittingStage'
+					: 'worldStage.characterPreviewWASDOrArrowsChangeFacing'
+			)
 		: experience.mode === 'side'
 			? t('liveViews.stageSide')
 			: t('liveViews.stageTopDown')}
 	onkeydown={key}
-	onfocusout={() => {
+	onfocusout={(e) => {
 		if (handoff) return;
-		keys.clear();
+		// Focus moving to a control, sheet, menu or dialog leaves the held movement keys walking (elsewhereKey).
+		if (experience.mode === 'preview' || typing(e.relatedTarget)) keys.clear();
 		shifts.clear();
+		jumpKeys.clear();
 		actions.release('key');
 		actions.releaseJump('key');
 	}}
@@ -1953,69 +2244,42 @@
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
 	{#if doc.loading}<StageLoading />{/if}
 </div>
-<!-- One bottom-anchored stack: the movement hint always sits above the fallback note, whatever the note wraps to.
-     In Preview it also clears the playback bar, whose top is --playback-top. -->
-{#if mountIssue || hint || liveView || loadingNote || rendererWarning || note || doc.error}<div
-		class={['world-notes', { 'live-world-notes': liveView }]}
-		style:bottom={!liveView && experience.playbackHeight
-			? 'max(calc(var(--stage-bottom) + 16px), calc(100% - var(--playback-top) + 8px))'
-			: undefined}
-		style:--live-notes-clearance={liveView && notesAboveControls
-			? `${touchInput ? touchControlsHeight + 20 : 68}px`
-			: undefined}
-		style:max-width={liveView
-			? `${Math.min(420, notesAboveControls ? stageRoom : noteRoom)}px`
-			: undefined}
-	>
-		{#if mountIssue}<p class="world-hint" role="status">{mountIssue}</p>{/if}
-		{#if hint}<p class="world-hint">
-				{touchInput
-					? t('liveViews.hintTouch')
-					: experience.mode === 'side'
-						? t('liveViews.hintSide')
-						: t('liveViews.hintTopDown')}
-			</p>{/if}{#if loadingNote}<p class="world-coverage world-loading-items" role="status">
-				<LoaderCircle size={14} class="spin" aria-hidden="true" />{loadingNote}
-			</p>{/if}{#if liveView && rendererWarning}<p
-				class="world-coverage world-renderer-warning"
-				role="status"
-			>
-				{t(rendererWarning)}
-			</p>{/if}{#if liveView}
-			<p class={attackNote ? 'world-coverage world-live-note' : 'sr'} role="status">
-				{attackNote}
-			</p>
-		{/if}
-		{#if note}
-			<p
-				class={[
-					'world-coverage world-stage-note',
-					{ 'world-live-note': liveView && !rendererWarning, 'preview-note': !liveView }
-				]}
-			>
-				{note}
-			</p>
-		{/if}
-		{#if liveView && liveHidden}<div class="world-fit">
-				<MissingItemsFit clip={liveHidden.clip} items={liveHidden.items} variant="button" />
-			</div>{/if}
-		{#if doc.error}
-			<p class="world-live-note world-document-error" role="alert">
-				{displayNestedMessage(doc.error)}
-			</p>
-		{/if}
-	</div>{/if}
+<!-- One bottom-anchored stack of toasts (StageToasts). Live views keep it clear of the live controls; Preview keeps it above
+     the playback bar, whose top is --playback-top. -->
+<div
+	class={['world-notes', { 'live-world-notes': liveView }]}
+	style:bottom={!liveView && experience.playbackHeight
+		? 'max(calc(var(--stage-bottom) + 16px), calc(100% - var(--playback-top) + 8px))'
+		: undefined}
+	style:--live-notes-clearance={liveView && notesAboveControls
+		? `${touchInput ? touchControlsHeight + 20 : 68}px`
+		: undefined}
+	style:max-width={liveView
+		? `${Math.min(420, notesAboveControls ? stageRoom : noteRoom)}px`
+		: undefined}
+>
+	<!-- Each character and view starts afresh: its messages show again. -->
+	{#key session}<StageToasts {messages} />{/key}
+</div>
 <JoystickView
 	class="world-stick"
 	snapshot={stick}
 	size={padSize}
 	axis={experience.mode === 'side' ? 'x' : 'xy'}
-/>
+	lift={experience.mode === 'side' ? liftLane(joystickTravel(padSize)).enter : 0}
+>
+	{#snippet marker()}<ArrowBigUp aria-hidden="true" />{/snippet}
+</JoystickView>
 {#if experience.mode !== 'preview' && view.project && !ui.sheet}{#key interruptions}
 		<GameControls
 			touch={touchInput}
+			side={experience.mode === 'side'}
+			{held}
 			mounted={experience.testMount}
 			sprinting={sprintOn}
+			{stowable}
+			stowed={experience.stowed}
+			scale={clusterScale}
 			onattack={attackButton}
 			onattackrelease={() => actions.release('button')}
 			onstick={attackStick}
@@ -2028,29 +2292,19 @@
 			onmount={() => {
 				if (toggleMount()) playAudioCue('press');
 			}}
+			onstow={() => {
+				setStowed(!experience.stowed);
+				playAudioCue('press');
+			}}
 		/>{/key}
 {/if}
 
 <style>
 	/* The stage ends at the panel's top edge. Growing this overlay upward leaves both boxes in place. */
-	/* The ways to fit hidden items: buttons in the note stack, which otherwise lets pointers through to the stage. */
-	.world-fit {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		pointer-events: auto;
-	}
 	.world-notes.live-world-notes {
 		position: absolute;
 		left: var(--edge);
 		bottom: clamp(8px, calc(100% - 64px), var(--live-notes-clearance, 16px));
-	}
-	.world-document-error {
-		color: var(--bu-danger);
-	}
-	.world-stage-note {
-		white-space: pre-line;
-		overflow-wrap: anywhere;
 	}
 	/* A held right button aims at the cursor. */
 	:global(.world-stage.live.aiming) .world-input {

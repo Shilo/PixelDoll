@@ -151,6 +151,7 @@ test('the exported GDevelop runtime keeps the Main hand visible when game code e
 				setAnimationName() {},
 				setAnimationFrame() {},
 				pauseAnimation() {},
+				flipX() {},
 				setPosition() {},
 				setZOrder() {},
 				updatePreRender() {},

@@ -417,3 +417,15 @@ test('closed facts drop plain words', () => {
 	);
 	expect(text).toContain('Update: a newer version was waiting to load');
 });
+
+test('Report buttons note each shown problem once, newest first, for AI apps', async () => {
+	const { noteShownProblem, recentProblems } = await import('../../src/studio/shownProblems.ts');
+	const error = new Error('boom');
+	noteShownProblem({ message: { key: 'activity.clear' }, error });
+	noteShownProblem({ message: { key: 'activity.clear' }, error });
+	noteShownProblem({ message: { key: 'activity.cleared' } });
+	expect(recentProblems().map(({ problem }) => problem.message?.key)).toEqual([
+		'activity.cleared',
+		'activity.clear'
+	]);
+});

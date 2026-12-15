@@ -1,24 +1,30 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	// An item's actions, the same rows in the same order wherever its ⋮ opens: its Wardrobe tile (with View and edit
-	// first) and its View and edit window (without). Everyday changes first (free, then priced in the sheet that opens),
-	// then Move to slot; like every object's menu it ends with Rename, Download ZIP and Move to Trash. Rare setup and frame
-	// fixes live in the window's sections, next to what they change (docs/design/menus-and-details.md).
+	// first) and its View and edit window (without). Grouped: open it, make new art from it (free, then priced in the sheet
+	// that opens), organize it; like every object's menu it ends with Rename, Download ZIP and Move to Trash. Rare setup and
+	// frame fixes live in the window's sections, next to what they change (docs/design/menus-and-details.md).
 	import { tick } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import type { Item, Manifest } from '../lib/store/manifest.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { canEditItemAppearance } from './appearanceSource.ts';
 	import DeleteRow from './DeleteRow.svelte';
+	import OpenInEditorRow from './OpenInEditorRow.svelte';
 	import RenameRow from './RenameRow.svelte';
 	import { downloadItemZip } from './download.svelte.ts';
-	import { HEALTH_LABEL, healthOf, missingFramesNote } from './model.ts';
+	import { navigateMenu } from './experience/focus.ts';
+	import GroupIcon from './GroupIcon.svelte';
+	import { HEALTH_LABEL, healthOf, missingFramesNote, shownMissingNote } from './model.ts';
 	import { extendable } from './movePricing.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import { canRecolor, recolorItem } from './recolorItem.ts';
 	import { slotLabelMessage } from './slots.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
+	import { editorLock, itemEditIntent } from './unifiedEditorLaunch.svelte.ts';
 	import {
 		doc,
+		store,
 		ui,
 		isDemo,
 		itemSlotTargets,
@@ -50,7 +56,8 @@
 		onmove,
 		favorite,
 		ontogglefavorite,
-		ondelete
+		ondelete,
+		select
 	}: {
 		m: Manifest;
 		it: Item;
@@ -68,12 +75,20 @@
 		favorite?: boolean;
 		ontogglefavorite?: () => void;
 		ondelete: () => void;
+		/** Select…, which starts choosing several items in the list the menu opened from. */
+		select?: Snippet;
 	} = $props();
 
 	let root = $state<HTMLElement>();
 	const back = $derived(inDetails ? ('item' as const) : undefined);
 	const targets = $derived(itemSlotTargets(m, it));
+	const recolorable = $derived(canRecolor(m, it.id));
+	const appearanceEditable = $derived(canEditItemAppearance(m, it));
 	const remakeOnly = $derived(!!it.copiedFrom && !extendable(m, it.id));
+	// Checked without following playback; the row opens on the stage's frame when it is chosen.
+	const editLock = $derived(
+		editorLock(doc.id) || (itemEditIntent(it.id) ? '' : t('imageEditor.unified.unavailable'))
+	);
 	async function showTargets(show: boolean) {
 		picking = show;
 		await tick();
@@ -87,7 +102,7 @@
 		const health = healthOf(m, it);
 		if (health === 'look' || health === 'stale' || health === 'unfitted')
 			return displayMessage(HEALTH_LABEL[health]);
-		const missing = missingFramesNote(m, it);
+		const missing = store.project ? shownMissingNote(store.project, it) : missingFramesNote(m, it);
 		return missing ? displayMessage(missing) : '';
 	});
 </script>
@@ -95,11 +110,15 @@
 <div class="item-actions" bind:this={root}>
 	{#if picking}
 		<div
+			class="move-targets"
 			role="menu"
 			aria-label={t('wardrobe.moveItemTo')}
 			tabindex="-1"
 			onkeydown={(event) => {
-				if (event.key !== 'Escape') return;
+				if (event.key !== 'Escape') {
+					navigateMenu(event.currentTarget, event);
+					return;
+				}
 				event.preventDefault();
 				event.stopPropagation();
 				void showTargets(false);
@@ -109,21 +128,24 @@
 				class="row bu-action"
 				data-variant="quiet"
 				role="menuitem"
+				tabindex={-1}
 				data-trail="itemActions.moveBack"
 				onclick={() => void showTargets(false)}
 			>
-				<ChevronLeft size={16} aria-hidden="true" />{t('export.sheet.back')}
+				<ChevronLeft size={16} aria-hidden="true" />{t('wardrobe.moveItemBack')}
 			</button>
 			{#each targets as target (target.key)}
 				<button
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
+					tabindex={-1}
 					data-move-target
 					data-trail="itemActions.moveTo"
 					onclick={() => act(() => onmove(target.key))}
 				>
-					{displayMessage(slotLabelMessage(m, target.key))}
+					<GroupIcon group={target.key} surface="inline" />
+					<span class="move-target-name">{displayMessage(slotLabelMessage(m, target.key))}</span>
 				</button>
 			{/each}
 		</div>
@@ -147,42 +169,59 @@
 							hidden>{attention}</span
 						>{/if}<SurfaceChevron /></button
 				>{/if}
-			{#if canRecolor(m, it.id)}<button
-					class="row bu-action"
-					data-variant="quiet"
-					role="menuitem"
-					data-trail="itemActions.recolor"
-					onclick={() => act(() => recolorItem(it.id))}
-					><Palette size={16} aria-hidden="true" />{t('itemPane.recolor')}</button
-				>{/if}
-			{#if !isDemo() && !it.variantOf && canEditItemAppearance(m, it)}<button
+			<OpenInEditorRow
+				class="bu-action"
+				trail="itemActions.openEditor"
+				locked={editLock}
+				{act}
+				resolve={() => itemEditIntent(it.id, { facing: ui.dir, frame: ui.frame, clip: ui.anim })}
+			/>
+			<hr class="bu-separator" />
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				role="menuitem"
+				data-trail="itemActions.recolor"
+				aria-disabled={!recolorable || undefined}
+				onclick={() => {
+					if (recolorable) act(() => recolorItem(it.id));
+				}}><Palette size={16} aria-hidden="true" />{t('itemPane.recolor')}<SurfaceChevron /></button
+			>
+			{#if !isDemo() && !it.variantOf}<button
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
 					aria-haspopup="dialog"
 					data-trail="itemActions.appearance"
-					onclick={() => act(() => leave(() => openAppearance(doc.id, it.id, back)))}
+					aria-disabled={!appearanceEditable || undefined}
+					onclick={() => {
+						if (appearanceEditable) act(() => leave(() => openAppearance(doc.id, it.id, back)));
+					}}
 					><Sparkles size={16} aria-hidden="true" />{t('appearance.action')}<SurfaceChevron
 					/></button
 				>{/if}
-			{#if !isDemo() && it.prompt}
+			{#if !isDemo()}
 				<!-- The New item sheet that opens next prices the attempt before anything is spent. -->
 				<button
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
 					data-trail="itemActions.remake"
-					onclick={() =>
+					aria-disabled={!it.prompt || undefined}
+					onclick={() => {
+						if (!it.prompt) return;
 						act(() =>
 							remakeOnly
 								? openCopyForSelf(it)
 								: openNewItem(it.slot, { slot: it.slot, prompt: it.prompt })
-						)}
+						);
+					}}
 					><RefreshCw size={16} aria-hidden="true" />{openerLabel(
 						remakeOnly ? t('itemMenu.remake') : t('itemMenu.createVariant')
 					)}<SurfaceChevron /></button
 				>
 			{/if}
+			<hr class="bu-separator" />
 			{#if ontogglefavorite}<button
 					class="row bu-action"
 					data-variant="quiet"
@@ -193,20 +232,22 @@
 						? t('wardrobe.removeFavorite')
 						: t('wardrobe.addFavorite')}</button
 				>{/if}
-			{#if targets.length}
-				<button
-					class="row bu-action"
-					data-variant="quiet"
-					role="menuitem"
-					data-move-trigger
-					data-trail="itemActions.move"
-					onclick={() => void showTargets(true)}
-				>
-					<ArrowRightLeft size={16} aria-hidden="true" />{openerLabel(
-						t('wardrobe.moveItemTo')
-					)}<SurfaceChevron />
-				</button>
-			{/if}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				role="menuitem"
+				data-move-trigger
+				data-trail="itemActions.move"
+				aria-disabled={!targets.length || undefined}
+				onclick={() => {
+					if (targets.length) void showTargets(true);
+				}}
+			>
+				<ArrowRightLeft size={16} aria-hidden="true" />{openerLabel(
+					t('wardrobe.moveItemTo')
+				)}<SurfaceChevron />
+			</button>
+			{@render select?.()}
 			{#if !it.variantOf}<RenameRow
 					trail="itemActions.rename"
 					class="bu-action"
@@ -237,6 +278,18 @@
 <style>
 	.item-actions {
 		display: contents;
+	}
+	.move-targets {
+		max-block-size: min(48dvh, 22rem);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.move-target-name {
+		flex: 1;
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	/* Same 6px dot as the Wardrobe tabs and More, in the tile badge's warning color, at the trailing edge just before the
 	   chevron (the dot takes the chevron's auto margin). */

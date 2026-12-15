@@ -25,12 +25,15 @@ test('the first-open garment split (body hash only) does not invalidate a move i
 	expect(moveRigVersion(b)).toBe(moveRigVersion(a));
 });
 
-test('real rig and character changes still invalidate it', () => {
+test('rig and registration changes invalidate a move; description edits preserve the result', () => {
 	const a = record(),
 		moved = record(),
-		recast = record();
+		recast = record(),
+		appearance = record();
 	moved.manifest.rig.animations.push({ id: 'walk', cells: 8, loop: true, frames: [] } as never);
-	(recast.character as { looks: string }).looks = 'other';
+	recast.character!.id = 'c2';
+	appearance.character!.looks = 'other';
 	expect(moveRigVersion(moved)).not.toBe(moveRigVersion(a));
 	expect(moveRigVersion(recast)).not.toBe(moveRigVersion(a));
+	expect(moveRigVersion(appearance)).toBe(moveRigVersion(a));
 });

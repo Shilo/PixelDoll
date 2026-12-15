@@ -74,10 +74,10 @@ test('aborting one direction consumer leaves shared cancellation to the queue an
 	await expect(result).rejects.toBe(failure);
 });
 
-test('creation estimate covers the draw, the re-import and the rest-joint fallback, and no animation', () => {
+test('creation estimate covers only the standing draw regardless of facing plan', () => {
 	const east = { id: 'east' as const },
 		west = { id: 'west' as const };
-	for (const [directions, generated] of [
+	for (const [directions] of [
 		[[{ id: 'south' as const }, east, { id: 'north' as const }, west], 4],
 		[
 			[
@@ -91,8 +91,8 @@ test('creation estimate covers the draw, the re-import and the rest-joint fallba
 		[DIRECTIONS.map((id) => ({ id })), 8]
 	] as const) {
 		const cost = estimate({ size: 48, directions: [...directions] });
-		expect(cost.gens).toBe(2.25); // draw 1 + ceil(48² × 8 / 65536), re-import 0.25
-		expect(cost.maxGens).toBeCloseTo(cost.gens + generated * 0.1); // one standing-joint estimate per generated direction
+		expect(cost.gens).toBe(2);
+		expect(cost.maxGens).toBe(cost.gens);
 	}
 });
 

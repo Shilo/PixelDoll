@@ -6,7 +6,7 @@
 	// same spot can be compared across frames; a different box fits again.
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { on } from 'svelte/events';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import type { Img } from '../lib/image/png.ts';
 	import SurfaceHeader from './SurfaceHeader.svelte';
 	import ZoomControls from './experience/ZoomControls.svelte';
@@ -142,6 +142,7 @@
 			stage,
 			'wheel',
 			(event) => {
+				if (event.target instanceof Element && event.target.closest('[popover]')) return;
 				event.preventDefault();
 				const lines = event.deltaMode === 1 ? 16 : 1;
 				const factor = Math.exp(-event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.002));
@@ -220,6 +221,7 @@
 	}
 
 	function keydown(event: KeyboardEvent) {
+		if (event.target instanceof Element && event.target.closest('[popover]')) return;
 		if (event.altKey || event.ctrlKey || event.metaKey) return;
 		const step = event.shiftKey ? 160 : 40;
 		const pan = (dx: number, dy: number) =>

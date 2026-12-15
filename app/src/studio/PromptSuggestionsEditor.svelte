@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { ArrowDown, ArrowUp, Trash2 } from '@lucide/svelte';
 	import { tick } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import type { SuggestionListKey } from './promptSuggestionDefaults.ts';
 	import {
 		addSuggestion,
 		deleteSuggestion,
 		editSuggestion,
+		moveSuggestion,
 		effectiveSuggestions,
 		type StoredList
 	} from './promptSuggestions.ts';
@@ -62,12 +63,10 @@
 		const row = button.closest('li');
 		if (
 			!save((list) => {
-				const order = effectiveSuggestions(defaults, list).map(({ id }) => id);
-				const index = order.indexOf(suggestionId);
-				const next = index + offset;
-				if (index === -1 || next < 0 || next >= order.length) return list;
-				[order[index], order[next]] = [order[next], order[index]];
-				return { ...list, order };
+				const index = effectiveSuggestions(defaults, list).findIndex(
+					({ id }) => id === suggestionId
+				);
+				return index === -1 ? list : moveSuggestion(list, defaults, suggestionId, index + offset);
 			})
 		)
 			return;

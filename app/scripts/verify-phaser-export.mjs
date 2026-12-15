@@ -1,5 +1,5 @@
 // Real pinned engines, no PixelLab calls or application dependencies installed.
-// node --experimental-transform-types app/scripts/verify-phaser-export.mjs [--zip actual-ui-export.zip]
+// node --experimental-transform-types app/scripts/verify-phaser-export.mjs [--zip actual-ui-export.zip] [--legacy-zip earlier-export.zip]
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { unzip } from '../src/lib/store/zip.ts';
 import { bakedSheetPath } from '../src/lib/export/paths.ts';
+import { PAPERDOLL_JS } from '../src/lib/export/phaser.ts';
+import { SHEET_LAYOUT } from '../src/lib/store/manifest.ts';
 import { reviewArchives } from './export-review-fixtures.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
@@ -17,7 +19,8 @@ const { values } = parseArgs({
 		versions: { type: 'string' },
 		'vendor-dir': { type: 'string' },
 		output: { type: 'string' },
-		zip: { type: 'string', multiple: true }
+		zip: { type: 'string', multiple: true },
+		'legacy-zip': { type: 'string', multiple: true }
 	}
 });
 const versions = (values.versions ?? process.env.PHASER_VERSIONS ?? '3.80.1,3.90.0,4.1.0').split(
@@ -61,22 +64,46 @@ for (const file of values.zip ?? [])
 		fixture: false,
 		zip: new Uint8Array(await readFile(file))
 	});
+for (const file of values['legacy-zip'] ?? [])
+	archives.push({
+		label: basename(file) + ' with current shared runtime',
+		fixture: false,
+		legacy: true,
+		zip: new Uint8Array(await readFile(file))
+	});
+const embeddedRuntimePath = '/hero/phaser/PaperdollContainer.js';
+const sharedRuntimePath = '/pixeldoll-phaser/PaperdollContainer.js';
 for (const archive of archives) {
 	archive.files = await unzip(archive.zip);
 	const manifest = JSON.parse(new TextDecoder().decode(archive.files.get('manifest.json')));
+	if (!archive.legacy) assert.equal(manifest.export?.layout, SHEET_LAYOUT, archive.label);
 	archive.bakedPaths = Object.fromEntries(
 		manifest.presets.map((preset) => [
 			preset.id,
 			Object.fromEntries(
-				manifest.rig.animations.map((move) => [move.id, bakedSheetPath(preset.id, move.id)])
+				manifest.rig.animations.map((move) => {
+					const path = bakedSheetPath(preset.id, move.id);
+					const candidates = archive.legacy
+						? [path, `sprites/${path}`, path.replace(/^outfits\//, 'baked/')]
+						: [path];
+					return [move.id, candidates.find((candidate) => archive.files.has(candidate)) ?? path];
+				})
 			)
 		])
 	);
 	archive.sha256 = sha(archive.zip);
-	assert(
-		archive.files.has('phaser/PaperdollContainer.js'),
-		`${archive.label} must contain a Phaser export.`
-	);
+	if (archive.legacy)
+		assert(
+			[...archive.files.keys()].some(
+				(path) => path.startsWith('phaser/') && path.endsWith('.json')
+			),
+			`${archive.label} must contain earlier Phaser atlas files.`
+		);
+	else
+		assert(
+			archive.files.has('phaser/PaperdollContainer.js'),
+			`${archive.label} must contain a Phaser export.`
+		);
 }
 
 const browser = await chromium.launch({ headless: true }),
@@ -106,9 +133,10 @@ try {
 						label = `${bundle.version} ${renderer} ${archive.label} ${control}`;
 					page.on('pageerror', (error) => errors.push(error.message));
 					try {
-						let runtime = new TextDecoder().decode(
-							archive.files.get('phaser/PaperdollContainer.js')
-						);
+						const runtimePath = archive.legacy ? sharedRuntimePath : embeddedRuntimePath;
+						let runtime = archive.legacy
+							? PAPERDOLL_JS
+							: new TextDecoder().decode(archive.files.get('phaser/PaperdollContainer.js'));
 						if (control === 'old-duration') {
 							assert(
 								runtime.includes('duration: f.ms }'),
@@ -144,9 +172,9 @@ try {
 							assert(runtime.includes("'animationupdate', "));
 							runtime = runtime.replace("'animationupdate', ", '');
 						} else if (control === 'no-covers') {
-							assert(runtime.includes('for (const item of shownItems(m, on))'));
+							assert(runtime.includes('for (const item of shownItems(m, on, stowed))'));
 							runtime = runtime.replace(
-								'for (const item of shownItems(m, on))',
+								'for (const item of shownItems(m, on, stowed))',
 								'for (const item of on)'
 							);
 						} else if (control === 'no-hides') {
@@ -168,6 +196,7 @@ try {
 								image.data.set(applyPalette({ ...source, data: rounded.data }, table).data);`
 							);
 						}
+						const atlasRequests = [];
 						await page.route('**/*', (route) => {
 							const url = new URL(route.request().url());
 							if (url.origin !== 'https://game.test') return route.abort();
@@ -177,8 +206,10 @@ try {
 									body: '<!doctype html><html><body style="margin:0"></body></html>'
 								});
 							const name = decodeURIComponent(url.pathname.slice('/hero/'.length));
+							if (archive.legacy && name.startsWith('phaser/') && name.endsWith('.json'))
+								atlasRequests.push(name);
 							const bytes =
-								name === 'phaser/PaperdollContainer.js'
+								url.pathname === runtimePath
 									? new TextEncoder().encode(runtime)
 									: archive.files.get(name);
 							return bytes
@@ -197,8 +228,16 @@ try {
 						let data, failure;
 						try {
 							data = await page.evaluate(
-								async ({ renderer, fixture, control, bakedPaths, stateMove, turns }) => {
-									const api = await import('/hero/phaser/PaperdollContainer.js');
+								async ({
+									renderer,
+									fixture,
+									control,
+									bakedPaths,
+									stateMove,
+									turns,
+									runtimePath
+								}) => {
+									const api = await import(runtimePath);
 									return new Promise((resolve, reject) => {
 										const timeout = setTimeout(
 											() => reject(new Error('Engine initialization timeout')),
@@ -552,6 +591,20 @@ try {
 																	'equipment: unequip'
 																);
 																doll.equip('head', 'hat');
+																// shown(slot) answers as drawn: gear the clip's facing leaves out (export.omissions) is not shown
+																const omissions = doll.m.export.omissions;
+																check(doll.shown('head') === 'hat', 'shown: the worn hat');
+																doll.m.export.omissions = [
+																	{ clip: doll.anim, direction: doll.dir, items: ['hat'] }
+																];
+																doll.sync();
+																check(
+																	doll.shown('head') === undefined &&
+																		!doll.nodes.find((n) => n.slot.id === 'head').sprite.visible,
+																	'shown: gear the clip leaves out'
+																);
+																doll.m.export.omissions = omissions;
+																doll.sync();
 																doll.applyPreset(m.presets[1]);
 																check(
 																	doll.body.anims.currentFrame.index === before.index &&
@@ -592,6 +645,47 @@ try {
 																			doll.body.anims.currentFrame.textureFrame
 																	),
 																'synchronization: restart'
+															);
+															// The bundled facing rules are unit-tested against Play mode; this checks the wiring.
+															const chain = m.export?.roles?.walk ?? [];
+															const pick = doll.resolveRole('walk', dir);
+															check(
+																doll.resolveRole('toString', dir) === null &&
+																	(chain.length
+																		? !!pick &&
+																			chain.some(
+																				(c) =>
+																					c.clip === pick.clip &&
+																					c.directions.includes(pick.direction)
+																			) &&
+																			(!chain[0].directions.includes(dir) ||
+																				(pick.clip === chain[0].clip && pick.direction === dir))
+																		: pick === null),
+																'role: resolveRole picks an exported walk clip and facing, the asked facing first'
+															);
+															if (pick?.clip === move.id && pick.direction === dir) {
+																const index = doll.body.anims.currentFrame.index;
+																check(
+																	doll.playRole('walk', dir).clip === move.id &&
+																		doll.body.anims.currentFrame.index === index,
+																	'role: playRole keeps progress like play'
+																);
+															}
+															// Not a role, so this holds for any ZIP passed with --zip.
+															const rejectedAt = doll.body.anims.currentFrame.index;
+															let rejected = false;
+															try {
+																doll.playRole('not-a-role', dir);
+															} catch {
+																rejected = true;
+															}
+															check(
+																rejected &&
+																	doll.anim === move.id &&
+																	doll.dir === dir &&
+																	doll.body.anims.currentFrame.index === rejectedAt &&
+																	doll.body.anims.isPlaying,
+																'role: a role without a clip throws and keeps playback'
 															);
 															samples.push({
 																move: move.id,
@@ -644,9 +738,17 @@ try {
 																		canvas.width,
 																		canvas.height
 																	).data;
-																	for (const [row, direction] of m.rig.directions.entries()) {
+																	for (const direction of m.rig.directions) {
 																		if (move.directions && !move.directions.includes(direction.id))
 																			continue;
+																		// The manifest's reader rule, independent of the runtime: a view absent from
+																		// export.rows is its mirrorOf source's row, mirrored.
+																		const rows =
+																			m.export.rows ?? m.rig.directions.map(({ id }) => id);
+																		const mirrored = !rows.includes(direction.id);
+																		const row = rows.indexOf(
+																			mirrored ? direction.mirrorOf : direction.id
+																		);
 																		doll.play(
 																			move.id,
 																			control === 'wrong-direction' && direction.id === 'west'
@@ -685,7 +787,7 @@ try {
 																					const source =
 																						((row * size.h + y) * canvas.width +
 																							frame.cell * size.w +
-																							x) *
+																							(mirrored ? size.w - 1 - x : x)) *
 																						4;
 																					const target = (y * size.w + x) * 4,
 																						alpha = expected[source + 3] / 255;
@@ -762,7 +864,8 @@ try {
 									control,
 									bakedPaths: archive.bakedPaths,
 									stateMove: archive.state ? 'ready-stance' : null,
-									turns: !!archive.adversarial
+									turns: !!archive.adversarial,
+									runtimePath
 								}
 							);
 						} catch (error) {
@@ -801,6 +904,7 @@ try {
 							assert.equal(data.version, bundle.version);
 							assert.equal(data.renderer, renderer === 'CANVAS' ? 1 : 2);
 							assert.deepEqual(errors, []);
+							assert.deepEqual(atlasRequests, [], 'The shared runtime fetched legacy atlas JSON.');
 							results.push({ label, passed: true, ...data, errors });
 						}
 						console.log('PASS ' + label);

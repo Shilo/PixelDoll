@@ -4,6 +4,8 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { cellImg, composeCell, layerFrame } from '../../src/lib/compose/compose.ts';
 import { validate } from '../../src/lib/export/generic.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
+import { relocateItem } from '../../src/lib/items/relocate.ts';
+import { itemAnimationSlot, requireSlot } from '../../src/lib/items/slots.ts';
 import { DEFAULT_MOVE, cellHash, playlist } from '../../src/lib/rig/rig.ts';
 import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
@@ -58,59 +60,68 @@ test('publishes edited Standing as a new character without carrying move art, sk
 	expect((await appearanceSource(source, target))?.version).toBe(frozen?.version);
 });
 
-test('edits an imported padded item using its pixels and keeps the reviewed move frame and pivot', async () => {
-	const project = await fixture();
-	const { rig, items } = project.manifest;
-	const item = items.find(({ slot }) => slot === 'main_hand')!;
-	const layer = item.layers[0];
-	item.layers = [layer];
-	layer.cell = { w: 96, h: 96 };
-	layer.pivot = { x: rig.pivot.x + 16, y: rig.pivot.y + 16 };
-	const pixels = makeImg(96, 96);
-	pixels.data.set([218, 185, 143, 255], (54 * 96 + 55) * 4);
-	const originalHash = await cellHash(pixels);
-	project.images.set(originalHash, pixels);
-	layer.cells = { walk: { south: [originalHash] } };
-	item.prompt = '';
-	const source = await appearanceSource(project, {
-		projectId: 'rig-source',
-		itemId: item.id,
-		clip: 'walk'
-	});
-	expect(source?.size).toEqual({ width: 96, height: 96 });
-	expect(source?.views.map(({ hash }) => hash)).toEqual([originalHash]);
-	const changed = structuredClone(pixels);
-	changed.data.set([233, 185, 100, 255], (55 * 96 + 55) * 4);
-	const hash = await cellHash(changed);
-	const result = await editedItem(
-		project,
-		source!,
-		[{ hash, direction: 'south', image: changed }],
-		'edited-sword',
-		'Edited sword',
-		'Change the hilt',
-		[]
-	);
-	expect(result.item.coverage).toEqual(['walk/south/0']);
-	expect(layerFrame(rig, result.item.layers[0])).toEqual(layerFrame(rig, layer));
-	expect(result.item.id).not.toBe(item.id);
-	expect(result.item.layers[0].cells!.walk!.south).toEqual([hash]);
-	expect(cellImg(project, layer, 'walk', 'south', 0)).toBe(pixels);
-	const combined = {
-		manifest: { ...project.manifest, items: [...items, result.item] },
-		images: new Map([...project.images, ...result.images])
-	};
-	expect(
-		composeCell(
-			combined,
-			{ [item.slot]: result.item.id },
-			'walk',
-			'south',
-			0,
-			layerFrame(rig, layer)
-		).w
-	).toBe(96);
-});
+test.each([false, true])(
+	'edits a padded item and keeps the reviewed move frame and pivot (reassigned: %s)',
+	async (reassigned) => {
+		const project = await fixture();
+		const { rig, items } = project.manifest;
+		const item = items.find(({ slot }) => slot === 'main_hand')!;
+		const layer = item.layers[0];
+		item.layers = [layer];
+		layer.cell = { w: 96, h: 96 };
+		layer.pivot = { x: rig.pivot.x + 16, y: rig.pivot.y + 16 };
+		const pixels = makeImg(96, 96);
+		pixels.data.set([218, 185, 143, 255], (54 * 96 + 55) * 4);
+		const originalHash = await cellHash(pixels);
+		project.images.set(originalHash, pixels);
+		layer.cells = { walk: { south: [originalHash] } };
+		item.prompt = '';
+		const selected = reassigned
+			? relocateItem(project.manifest, item, requireSlot(project.manifest, 'legs'))!
+			: item;
+		const source = await appearanceSource(project, {
+			projectId: 'rig-source',
+			itemId: item.id,
+			clip: 'walk'
+		});
+		expect(source?.size).toEqual({ width: 96, height: 96 });
+		expect(source?.views.map(({ hash }) => hash)).toEqual([originalHash]);
+		const changed = structuredClone(pixels);
+		changed.data.set([233, 185, 100, 255], (55 * 96 + 55) * 4);
+		const hash = await cellHash(changed);
+		const result = await editedItem(
+			project,
+			source!,
+			[{ hash, direction: 'south', image: changed }],
+			'edited-sword',
+			'Edited sword',
+			'Change the hilt',
+			[]
+		);
+		expect(result.item.coverage).toEqual(['walk/south/0']);
+		expect(result.item.slot).toBe(selected.slot);
+		expect(result.item.drawnFor).toBe(selected.drawnFor);
+		expect(itemAnimationSlot(project.manifest, result.item).anchor).toBe('hand_r');
+		expect(layerFrame(rig, result.item.layers[0])).toEqual(layerFrame(rig, layer));
+		expect(result.item.id).not.toBe(item.id);
+		expect(result.item.layers[0].cells!.walk!.south).toEqual([hash]);
+		expect(cellImg(project, layer, 'walk', 'south', 0)).toBe(pixels);
+		const combined = {
+			manifest: { ...project.manifest, items: [...items, result.item] },
+			images: new Map([...project.images, ...result.images])
+		};
+		expect(
+			composeCell(
+				combined,
+				{ [item.slot]: result.item.id },
+				'walk',
+				'south',
+				0,
+				layerFrame(rig, layer)
+			).w
+		).toBe(96);
+	}
+);
 
 test('a standing item recolor keeps its alignment and survives unrelated body frames', async () => {
 	const project = await fixture();

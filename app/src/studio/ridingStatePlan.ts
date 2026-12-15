@@ -1,15 +1,17 @@
-import { poseCallGens } from '../lib/rig/clips.ts';
+import { stableStringify } from '../lib/image/hash.ts';
 import { authoredPoses, fromApi, hasAll, toApi } from '../lib/rig/poses.ts';
-import { DEFAULT_MOVE, type Rig } from '../lib/rig/rig.ts';
+import { DEFAULT_MOVE, matchesStanding, type Keypoint, type Rig } from '../lib/rig/rig.ts';
+import { readStandingInput } from '../lib/rig/standing-input.ts';
+import type { StoredProject } from '../lib/store/project.ts';
+import { artFacing } from '../lib/rig/sideFacing.ts';
 import type { StateGenerationSource, StateSourceFrame } from './stateGenerationSource.ts';
-import type { StateGenerationPlan } from './stateGenerationPlan.ts';
+import { ridingStateCost, type StateGenerationPlan } from './stateGenerationPlan.ts';
 
-/** Only guide a Standing cell when its joints describe that exact saved art. */
-export function ridingStatePlan(
-	rig: Rig,
-	frame: StateSourceFrame,
-	source: StateGenerationSource
-): Extract<StateGenerationPlan, { endpoint: '/animate-with-skeleton-v3' }> | undefined {
+type RidingRecord = Pick<StoredProject, 'id' | 'standingRevisions'> & {
+	manifest: Pick<StoredProject['manifest'], 'rig'>;
+};
+
+function standingCell(rig: Rig, frame: StateSourceFrame) {
 	if (
 		frame.clip !== DEFAULT_MOVE ||
 		frame.frame !== 0 ||
@@ -17,18 +19,78 @@ export function ridingStatePlan(
 	)
 		return;
 	const standing = rig.animations.find(({ id }) => id === DEFAULT_MOVE);
-	const cell = standing?.frames[0]?.cell;
-	if (cell === undefined) return;
-	const guides: NonNullable<ReturnType<typeof ridingStatePlan>>['guides'][number][] = [];
-	for (const { direction, hash } of source.views) {
+	if (standing?.cells === 1 && standing.frames[0]?.cell === 0) return standing;
+}
+
+/** The guided route works from Standing even when it has yet to have any joints fitted. */
+export const canGuideRidingState = (rig: Rig, frame: StateSourceFrame) =>
+	!!standingCell(rig, frame);
+
+export function ridingStateJoints(
+	record: RidingRecord,
+	frame: StateSourceFrame,
+	source: StateGenerationSource
+) {
+	const { rig } = record.manifest;
+	const standing = standingCell(rig, frame);
+	if (!standing) return;
+	type View = StateGenerationSource['views'][number];
+	const missing: (View & { measure: View['hash'] })[] = [];
+	const fitted: (View & { joints: Keypoint[] })[] = [];
+	// A partial quote still approves the exact fitted joints and the artwork each estimate will use.
+	const bindings = [];
+	for (const view of source.views) {
+		const { direction, hash } = view;
 		const rest = rig.rest?.[direction];
-		const measured = standing?.sources?.[direction]?.measured?.[cell];
-		const joints = hasAll(measured) ? measured : rest?.image === hash ? rest.keypoints : undefined;
-		if (!joints || !hasAll(joints)) return;
+		const saved = standing.sources?.[direction];
+		const measured = saved?.reference === hash ? saved.measured?.[0] : undefined;
+		// Garment color preparation preserves the original pose through the saved Standing binding.
+		const original =
+			rest &&
+			!rest.registrationOnly &&
+			(rest.image === hash || (!view.edited && matchesStanding(rig, standing, direction, hash)))
+				? rest
+				: undefined;
+		// Explicit generated clip poses and measurements on distinct artwork remain bound to that artwork.
+		const calibration =
+			original && (!saved || saved.route === 'import')
+				? readStandingInput(record, direction)
+				: undefined;
+		if (calibration?.status === 'stale') return;
+		const standingInput = calibration?.status === 'ready' ? calibration : undefined;
+		const joints = standingInput?.stamp.revisionId
+			? standingInput.points
+			: hasAll(measured)
+				? measured
+				: (standingInput?.points ?? original?.keypoints);
+		if (joints && hasAll(joints)) {
+			fitted.push({ ...view, joints });
+			bindings.push({ direction, hash, joints, standing: standingInput?.stamp });
+		} else {
+			const measure = original?.image ?? hash;
+			missing.push({ ...view, measure });
+			bindings.push({ direction, hash, measure });
+		}
+	}
+	return { fitted, missing, binding: stableStringify({ view: rig.view, bindings }) };
+}
+
+/** Only guide a Standing cell when its joints describe that exact saved art. */
+export function ridingStatePlan(
+	record: RidingRecord,
+	frame: StateSourceFrame,
+	source: StateGenerationSource
+): Extract<StateGenerationPlan, { endpoint: '/animate-with-skeleton-v3' }> | undefined {
+	const input = ridingStateJoints(record, frame, source);
+	if (!input || input.missing.length) return;
+	const { rig } = record.manifest;
+	const guides: NonNullable<ReturnType<typeof ridingStatePlan>>['guides'][number][] = [];
+	for (const { direction, hash, joints } of input.fitted) {
+		const artDirection = artFacing(rig, direction);
 		const [pose] = authoredPoses(
 			'ride',
 			fromApi(joints, rig.cell),
-			direction,
+			artDirection,
 			rig.cell.w,
 			'riding-state'
 		);
@@ -65,9 +127,14 @@ export function ridingStatePlan(
 			}
 		}
 		const target = toApi(pose, rig.cell);
-		guides.push({ direction, reference: hash, joints, poses: [target, target, target] });
+		guides.push({
+			direction,
+			...(artDirection !== direction && { artDirection }),
+			reference: hash,
+			joints,
+			poses: [target, target, target]
+		});
 	}
-	const generations = guides.length * poseCallGens(3);
 	return {
 		kind: 'ready',
 		endpoint: '/animate-with-skeleton-v3',
@@ -77,6 +144,6 @@ export function ridingStatePlan(
 		batches: guides.map(({ direction }) => ({ transport: 'cells', facingIds: [direction] })),
 		guides,
 		warnings: [],
-		cost: { kind: 'estimate', minGenerations: generations, maxGenerations: generations }
+		cost: ridingStateCost(guides.length)
 	};
 }

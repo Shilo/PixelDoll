@@ -28,10 +28,12 @@ export function normalize(
 	thr = 128,
 	char = Math.min(src.w, w),
 	/** Rows to raise the source by, only with explicit consent to a motion lifted to fit (liftToFit). */
-	lift = 0
+	lift = 0,
+	/** Where the source's top-left goes, when its source states it (a PixelLab paper-doll move's canvas offset). */
+	at?: readonly [number, number]
 ): Normalized {
-	const ox = Math.floor((w - src.w) / 2),
-		oy = Math.max(0, h - char - FLOOR) + Math.floor((char - src.h) / 2) - lift;
+	const ox = at ? at[0] : Math.floor((w - src.w) / 2),
+		oy = at ? at[1] : Math.max(0, h - char - FLOOR) + Math.floor((char - src.h) / 2) - lift;
 	const out = makeImg(w, h);
 	let cutPx = 0,
 		semiAlpha = 0;

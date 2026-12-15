@@ -101,6 +101,18 @@ export async function equipmentGroup(page: Page, name: string) {
 		.getByRole('button', { name: new RegExp(`^${name}\\b`) })
 		.click();
 	await expect(section(page, name)).toBeInViewport();
+	// The rail scrolls smoothly (Equipped sits above the first slot, so even Head moves): wait until the list rests.
+	let last = Number.NaN;
+	await expect
+		.poll(async () => {
+			const top = await section(page, name).evaluate(
+				(element) => element.closest('.section-list')!.scrollTop
+			);
+			const rests = top === last;
+			last = top;
+			return rests;
+		})
+		.toBe(true);
 }
 
 /** A category's section in the Wardrobe list. */
@@ -109,7 +121,9 @@ export const section = (page: Page, name: string) =>
 
 export async function newItem(page: Page, group = 'Head') {
 	await equipmentGroup(page, group);
-	await section(page, group)
+	const category = section(page, group);
+	await category.getByRole('button', { name: group, exact: true }).hover();
+	await category
 		.getByRole('button', { name: `New ${group.toLowerCase()} item`, exact: true })
 		.first()
 		.click();

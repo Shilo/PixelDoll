@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import Thumb from './Thumb.svelte';
-	import { popoverFocus } from './experience/focus.ts';
+	import { openingTrigger, popoverFocus } from './experience/focus.ts';
 	import { swallowTilePress } from './tilePress.ts';
 	import { displayMove } from './displayMove.ts';
 	import { wearClip } from './model.ts';
 	import { clipFitOffers, fitMethodLabel } from './itemFitLabels.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
-	import { Circle, CircleCheck, Sparkles } from './icons.ts';
+	import { Circle, CircleCheck, ListChecks, Sparkles } from './icons.ts';
 	import {
+		activeStoredProject,
 		doc,
 		openItemGeneration,
 		pendingMoves,
@@ -23,43 +24,51 @@
 	import { openerLabel } from './openerLabel.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
-	import { displayNestedMessage } from '../lib/i18n.ts';
+	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
 
 	// A dimmed Wardrobe tile's own menu: its item has no frames for the move or State Preview shows, so a tap offers to
 	// draw it there (priced) or to wear it anyway, instead of quietly switching Preview back to Standing.
 	let {
 		itemId = $bindable(''),
-		open = $bindable(false)
+		open = $bindable(false),
+		onedit
 	}: {
 		/** The item the menu is for. */
 		itemId?: string;
 		open?: boolean;
+		onedit?: (opener: HTMLElement | null) => void;
 	} = $props();
 	let menu = $state<HTMLElement>();
 	/** The character and move or State the menu was opened for: its price and action never follow a later change. */
 	let projectId = $state(''),
 		clip = $state('');
+	/** How the Wear row's change runs (the opener may keep its list in place). */
+	let around: (change: () => void) => void = (change) => change();
 	const m = $derived(store.project?.manifest);
 	const it = $derived(m?.items.find((item) => item.id === itemId));
 	const move = $derived(displayMove(clip, m?.rig.animations ?? []));
 	const on = $derived(!!it && doc.items[it.slot] === it.id && !doc.drafts[it.slot]);
 	/** Where Preview goes when it is put on (wear in state.svelte.ts), named on the Wear row. */
-	const shownIn = $derived(m && it && wearClip(m, it, clip));
+	const shownIn = $derived(store.project && it && wearClip(store.project, it, clip));
 	const pending = $derived(!!it && pendingMoves(projectId, it.id).some((spec) => spec.id === clip));
 	const choice = $derived(currentItemDrawing());
+	const record = $derived(activeStoredProject(projectId));
 	const fits = $derived(
 		open && m && it && !pending
 			? clipFitOffers(m, it.id, clip, {
-					redo: setupRedoMoves(store.exportRecord),
-					images: store.project?.images
+					redo: setupRedoMoves(record),
+					images: store.project?.images,
+					record
 				})
 			: null
 	);
 	const offer = $derived(fits?.[choice]);
-	const access = $derived(itemOfferAccess(m, offer?.specs ?? []));
+	const access = $derived(itemOfferAccess(m, offer?.specs ?? [], record));
+	const canGenerate = $derived(offer?.gens != null && !access.error && !ui.waitingForTab);
 
 	/** Opens the menu for an item, anchored to its tile. */
-	export function show(id: string, tile: HTMLElement) {
+	export function show(id: string, tile: HTMLElement, wrap?: (change: () => void) => void) {
+		around = wrap ?? ((change) => change());
 		itemId = id;
 		projectId = doc.id;
 		clip = ui.anim;
@@ -75,12 +84,12 @@
 				!it ||
 				pending ||
 				!fits ||
-				!Object.values(fits).some((fit) => fit?.specs.length))
+				!Object.values(fits).some((fit) => fit?.specs.length || fit?.error))
 		)
 			close();
 	});
 	function generate() {
-		if (!offer?.specs.length || access.error) return;
+		if (!canGenerate || !offer?.specs.length) return;
 		const fit = [projectId, clip, offer.specs, access.minimumTier] as const;
 		close();
 		queueQuickFit(...fit);
@@ -127,7 +136,7 @@
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
-					disabled={offer?.gens == null || !!access.error || ui.waitingForTab}
+					aria-disabled={!canGenerate || undefined}
 					data-trail="itemChoice.generate"
 					onclick={generate}
 					><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {
@@ -143,7 +152,7 @@
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
-					data-trail="itemChoice.wear"
+					data-trail="itemChoice.otherWays"
 					onclick={() => {
 						close();
 						ui.returnTo = null;
@@ -154,9 +163,10 @@
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
+					data-trail="itemChoice.wear"
 					onclick={() => {
 						close();
-						wear(it.id);
+						around(() => wear(it.id));
 					}}
 					>{#if on}<CircleCheck size={16} aria-hidden="true" />{t('common.takeOff')}{:else}<Circle
 							size={16}
@@ -165,14 +175,27 @@
 							? t('itemGeneration.wearOn', { move: displayMove(shownIn, m.rig.animations) })
 							: t('common.wear')}{/if}</button
 				>
+				{#if onedit}
+					<button
+						class="row bu-action"
+						data-variant="quiet"
+						type="button"
+						role="menuitem"
+						onclick={() => {
+							const opener = openingTrigger();
+							close();
+							onedit?.(opener);
+						}}><ListChecks size={16} aria-hidden="true" />{t('bulkEdit.select')}</button
+					>
+				{/if}
 			</div>
-			{#if access.error}<p
+			{#if offer?.error || access.error}<p
 					class="bu-notice item-choice-note"
 					data-size="compact"
 					data-tone="warning"
 					role="status"
 				>
-					{access.error}
+					{offer?.error ? displayMessage(offer.error) : access.error}
 				</p>{/if}
 		</div>
 	{/if}

@@ -3,14 +3,39 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import type { OutputBundle } from 'rolldown';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	copyReleaseFiles,
+	desktopFiles,
 	emitPwa,
 	pwaCategory,
 	revisionHtml,
 	revisionPath
 } from '../../pwa-build.ts';
+
+it('keeps vendor chunks reached by static or dynamic web imports in the web inventory', () => {
+	const src = (path: string) => fileURLToPath(new URL(`../../src/${path}`, import.meta.url));
+	const chunk = (
+		fileName: string,
+		moduleIds: string[],
+		imports: string[] = [],
+		dynamicImports: string[] = [],
+		facadeModuleId: string | null = null
+	) => ({ type: 'chunk', fileName, moduleIds, imports, dynamicImports, facadeModuleId });
+	const desktop = src('desktop/start.ts');
+	const chunks = [
+		chunk('main.js', [src('main.ts')], ['shared-static.js'], ['entry.js', 'shared-dynamic.js']),
+		chunk('entry.js', [], ['desktop.js'], [], desktop),
+		chunk('desktop.js', [desktop], ['shared-static.js', 'shared-dynamic.js', 'native-vendor.js']),
+		chunk('shared-static.js', ['node_modules/static/index.js']),
+		chunk('shared-dynamic.js', ['node_modules/dynamic/index.js']),
+		chunk('native-vendor.js', ['node_modules/native/index.js'])
+	];
+	const bundle = Object.fromEntries(chunks.map((entry) => [entry.fileName, entry])) as OutputBundle;
+	expect(desktopFiles(bundle)).toEqual(new Set(['entry.js', 'desktop.js', 'native-vendor.js']));
+});
 
 const release = { build: 'build-b', version: '0.4.12', commit: 'abc1234' };
 const scope = 'https://example.test/app/';
@@ -60,7 +85,8 @@ function worker(
 	workerBytes = bytes,
 	locksSupported = true,
 	locales = new Map<string, string>(),
-	optional = new Set<string>()
+	optional = new Set<string>(),
+	imageEditor = new Set<string>()
 ) {
 	if (!sharedLocks.has(cacheData)) {
 		const tails = new Map<string, Promise<unknown>>();
@@ -128,7 +154,8 @@ function worker(
 		path,
 		hash: createHash('sha256').update(body).digest('hex'),
 		locale: locales.get(path),
-		optional: locales.has(path) || optional.has(path) || undefined
+		imageEditor: imageEditor.has(path) || undefined,
+		optional: locales.has(path) || optional.has(path) || imageEditor.has(path) || undefined
 	}));
 	runInNewContext(
 		`const RELEASE=${JSON.stringify(workerRelease)};const FILES=${JSON.stringify(inventory)};\n${workerSource}`,
@@ -242,6 +269,9 @@ describe('PWA release construction', () => {
 	});
 
 	it('versions mutable public URLs while preserving hashed chunk identity and unrelated HTML', () => {
+		expect(revisionHtml('<img src="./brand/stacked-light.svg">', release.build)).toBe(
+			'<img src="./brand/stacked-light.svg?pd-build=build-b">'
+		);
 		const html =
 			'<script src="./appearance.js"></script><script src="./assets/main-abc.js"></script><link href="./manifest.webmanifest"><link href="https://example.test/favicon.svg"><a href="#x">x</a>';
 		expect(revisionHtml(html, release.build)).toBe(
@@ -259,6 +289,7 @@ describe('PWA release construction', () => {
 			writeFileSync(join(directory, 'assets/lazy-abc.js'), 'export default 42');
 			writeFileSync(join(directory, chunk), 'export default "audio"');
 			writeFileSync(join(directory, studioMusic), 'FLAC bytes');
+			writeFileSync(join(directory, 'og.png'), 'social preview only');
 			writeFileSync(
 				join(directory, 'manifest.webmanifest'),
 				JSON.stringify({ icons: [{ src: './icons/pwa/icon-192.png' }] })
@@ -268,6 +299,7 @@ describe('PWA release construction', () => {
 			expect(existsSync(join(directory, 'releases'))).toBe(false);
 			mkdirSync(join(source, release.version), { recursive: true });
 			writeFileSync(join(source, 'index.json'), '{"releases":[]}');
+			writeFileSync(join(source, 'desktop.json'), '{"schema":1,"platforms":{}}');
 			writeFileSync(join(source, 'schedule.json'), '{}');
 			writeFileSync(join(source, release.version, 'source.json'), '{}');
 			writeFileSync(join(source, release.version, 'notes.en.json'), '{}');
@@ -279,6 +311,7 @@ describe('PWA release construction', () => {
 			expect(existsSync(join(directory, 'releases', release.version, 'notes.en.json'))).toBe(true);
 			expect(existsSync(join(directory, 'releases', release.version, 'source.json'))).toBe(false);
 			expect(existsSync(join(directory, 'releases', 'schedule.json'))).toBe(false);
+			expect(existsSync(join(directory, 'releases', 'desktop.json'))).toBe(true);
 			expect(pwaCategory('releases/index.json')).toBe('releases');
 			expect(revisionPath('releases/index.json', release.build)).toBe('releases/index.json');
 			const result = emitPwa(directory, release, undefined, chunk);
@@ -426,6 +459,60 @@ describe('PWA worker release safety', () => {
 		expect(await app.message({ type: 'ACTIVATE', build: release.build })).toMatchObject({
 			ready: true
 		});
+	});
+
+	it('records actual editor use, retries failed optional bytes, and warms later releases only after that use', async () => {
+		const path = 'assets/UnifiedImageEditor-cached.js';
+		const data = new Map<string, Map<string, Response>>();
+		const legacy = worker(data, release, new Map([...bytes, [path, 'legacy editor']]));
+		await legacy.event('install');
+		await legacy.event('activate');
+		const next = { ...release, build: 'build-c' };
+		const editorPath = 'assets/UnifiedImageEditor-next.js';
+		const editorUrl = scope + editorPath;
+		const nextApp = worker(
+			data,
+			next,
+			new Map([...bytes, [editorPath, 'new editor']]),
+			true,
+			undefined,
+			undefined,
+			new Set([editorPath])
+		);
+		await nextApp.event('install');
+		expect(nextApp.fetched.map(({ url }) => url)).not.toContain(editorUrl);
+		const source = { id: 'client', url: scope };
+		await nextApp.message({ type: 'CACHE_IMAGE_EDITOR', build: release.build }, source);
+		await nextApp.message(
+			{ type: 'CACHE_IMAGE_EDITOR', build: next.build },
+			{ ...source, url: 'https://other.test/' }
+		);
+		expect(nextApp.fetched.map(({ url }) => url)).not.toContain(editorUrl);
+		await nextApp.event('activate');
+
+		const request = { type: 'CACHE_IMAGE_EDITOR', build: next.build };
+		nextApp.interceptNetwork(async () => new Response('invalid editor'));
+		expect(await nextApp.message(request, source)).toHaveProperty('error');
+		const cache = await nextApp.caches.open(prefix + next.build);
+		expect(await cache.match(editorUrl)).toBeUndefined();
+		nextApp.interceptNetwork(undefined);
+		expect(await nextApp.message(request, source)).toEqual({ ready: true });
+		expect(await (await cache.match(editorUrl))?.text()).toBe('new editor');
+
+		const after = { ...release, build: 'build-d' };
+		const afterPath = 'assets/UnifiedImageEditor-after.js';
+		const afterApp = worker(
+			data,
+			after,
+			new Map([...bytes, [afterPath, 'updated editor']]),
+			true,
+			undefined,
+			undefined,
+			new Set([afterPath])
+		);
+		await afterApp.event('install');
+		const afterCache = await afterApp.caches.open(prefix + after.build);
+		expect(await (await afterCache.match(scope + afterPath))?.text()).toBe('updated editor');
 	});
 
 	it('serves cached release notes on a server error but keeps a missing translation missing', async () => {

@@ -5,187 +5,187 @@
 			"kind": "new",
 			"items": [
 				{
-					"sha": "986f8002948ef94b48ba8e816eb162edd239f3eb",
+					"sha": "184b9d3d417fa5e1802fac38ebb53887a235b6d8",
 					"text": "Studio: Refine move model and frame controls"
 				},
 				{
-					"sha": "036e4b81a980a35bbd97cc8274d13ab5dfcf1a01",
+					"sha": "9823a724e2af7a10c68ec3f51f77d9b6f74346cb",
 					"text": "Studio: Offer animation models and frame counts"
 				},
 				{
-					"sha": "cd32c694c39b43ed557c6491d89158cbe79aaa4e",
+					"sha": "3f705515b22ceed21c0c5bbb0a973a08a33db063",
 					"text": "Studio: Open the blocking work from busy and failure toasts"
 				},
 				{
-					"sha": "5122ec268b3521621bd166b5d4df4cc4b71517f6",
+					"sha": "41cd90bb53d4df76a469131add3bf9c15532714c",
 					"text": "Studio: Accept a front-facing sprite with Standard"
 				},
 				{
-					"sha": "b9b91da89a5ec6b81068e3a111d500afd1a59ce6",
+					"sha": "66e2018d3c1e95d894c9d82e290fbdab79790eb3",
 					"text": "Studio: Make character direction mirroring reversible"
 				},
 				{
-					"sha": "23e470f9032665d4a46ed587e4750c5cbafbde1e",
+					"sha": "4332ab041ed83385ff926169a44ad470dd6cdd72",
 					"text": "Wardrobe: Move saved items between equipment slots"
 				},
 				{
-					"sha": "76c3e90de586ed2e1c658bbc6dadb6d47029ae66",
+					"sha": "ea2215a151fe04d0c50317976d10f73d8f6f814e",
 					"text": "Studio: Add Standard creation and direction presets"
 				},
 				{
-					"sha": "3cd372fa73617f8be8d16c51fc43e89557647e97",
+					"sha": "2efd1713e10905ba58e1e3f7cabfc44c5fb8169e",
 					"text": "Studio: Replace the base clothing switch with segments"
 				},
 				{
-					"sha": "d3eb8b32b42f6fd194e9f286e57a4354baa50eab",
+					"sha": "5058d51ea18fe547bca9a9582e5372146b4f0f19",
 					"text": "Studio: Run character creations independently"
 				},
 				{
-					"sha": "2d6d54dfbd24ee11a3bf52f342d69c4de91ad7e9",
+					"sha": "89f8bade66bb0284b2b67854a79dcd127cc50c6e",
 					"text": "Studio: Show character creation progress in the list"
 				},
 				{
-					"sha": "e63f4de81c3d961bebb05b7ad8f8dda261e771eb",
+					"sha": "4d10a9aa3f7114880c48fff7f6544fd2de986a1e",
 					"text": "Studio: Customize character and item export identities"
 				},
 				{
-					"sha": "a0bcbce35bbd07eb2d33527bb8f3d288867b9fce",
+					"sha": "3dc157a49cc40f97631bf5ab688397f6428d1b2b",
 					"text": "Studio: Keep a keyboard walk going through clicks on controls in the game views"
 				},
 				{
-					"sha": "6fe7c2b0100b5c8c63f096bce73ab34f995b1103",
+					"sha": "7829b9e4ec7a1696200150107acf5b93d1694aa9",
 					"text": "Studio: Merge PixelLab connection and usage"
 				},
 				{
-					"sha": "1246bc2d47f566f7c40a15ff4cd71bfd2c035947",
+					"sha": "994f224aad6b0210e7742e269a1069cd3e80e6b3",
 					"text": "Studio: Show native and translated language names"
 				},
 				{
-					"sha": "9336c803d79a62912eba150e35f29438b0642086",
+					"sha": "e2fbf48ab0dfe0ce7f50d1c3420be1db0bf5b8cc",
 					"text": "Studio: Use a Bronze UI language menu"
 				},
 				{
-					"sha": "2993e8b82097d5f630d034748af48ea0c60b0bd5",
+					"sha": "b8c5da893f5d7dd60ac595204b82263a6b58a410",
 					"text": "Studio: Offer reviewed item redraw alongside masked repair"
 				},
 				{
-					"sha": "04dc8842a5e1dc827d492726807599611110a79a",
+					"sha": "ded0191d0ddf2a6242b2cdabbe82c4e6733a22ad",
 					"text": "Studio: Group workspace actions in a submenu"
 				},
 				{
-					"sha": "b89b4f01d69eacd0d98bfb60cde740eb662c8208",
+					"sha": "92bf7b193884abc62d4755b82f9caf1b69c993ea",
 					"text": "Studio: Make bundled demo wardrobe offers opt-in"
 				},
 				{
-					"sha": "34550e2bd9d4abf959fe68484c04f9700c871037",
+					"sha": "16eac18c4e260637bf4285156c94a20b97533d42",
 					"text": "Studio: Distinguish character body and frame sizes"
 				},
 				{
-					"sha": "a6559d99d5655efc9caac55fed6065c5391f947f",
+					"sha": "654b0928d95645192c650dcb9131c003ed69e18c",
 					"text": "Studio: Refine More menu icons and build actions"
 				},
 				{
-					"sha": "101e48a7e85f20b0a2b9b3d6aba7ba609d0ce998",
+					"sha": "81eedcd5aa152103b5f3d22c71b67c55c9c7c49d",
 					"text": "Studio: Add shared wardrobe visibility settings"
 				},
 				{
-					"sha": "80c2f95faf04987d8d221a48c486578685ea2045",
+					"sha": "6414cce92ae0cbec158610e9f7a4c8863dab948e",
 					"text": "Studio: Use a compact compass for move redraws"
 				},
 				{
-					"sha": "459a695853f5d22297291d059e0de8897912aa22",
+					"sha": "fdb333b2ed5b24ce12504be2ba901ab13a36c73b",
 					"text": "Studio: Let users review flagged item repairs"
 				},
 				{
-					"sha": "1127afe93f9962cbdb8f9be71ae8f81a862a72b6",
+					"sha": "f882568ec934e2a18366ccd8d8a12a25f2bd548b",
 					"text": "Studio: Support Tier 1 item repair batching"
 				},
 				{
-					"sha": "8057d7673b16c921b9422ce9a50f50d6a7c17399",
+					"sha": "6ba581ac6a8ac41ca0f60dfcc4984b136b6d3e26",
 					"text": "Refine character and item reference drop zones"
 				},
 				{
-					"sha": "35c4314f5b9cf1203f2d536d689d96814f3b17be",
+					"sha": "7233564ef6a22267983513d61576613fa5f309d8",
 					"text": "Add optional character and item references"
 				},
 				{
-					"sha": "f4bf66bd34542b0c38800848273d1bd4427ddd27",
+					"sha": "06c72d47870e1b06009b6e6848d0ce1710818659",
 					"text": "Studio: Localize PixelDoll in ten languages"
 				},
 				{
-					"sha": "6650a567d2f0130474c277318735cdb6f3859102",
+					"sha": "91688a33451b493121504ec9259062233af62344",
 					"text": "Show aligned PixelLab usage in More and Activity"
 				},
 				{
-					"sha": "3fd82095ef382fc033966ed636d7950dfd33f704",
+					"sha": "20d607d732e84cb123b990b30b3d60f3c89d5500",
 					"text": "Studio: Use a shared compass for character directions"
 				},
 				{
-					"sha": "d5d787855994dd536c493705841f5f36c632200f",
+					"sha": "6fd0e4fbeefa47acff6871137aa0cc4f407891d4",
 					"text": "Studio: Configure imported and saved character directions"
 				},
 				{
-					"sha": "939bad3f6ee7361ef901d59496345a4cfec9a84a",
+					"sha": "71d71cfa32f6d99263231977fd18cd3e474db8c0",
 					"text": "Studio: Export and open isolated workspace copies"
 				},
 				{
-					"sha": "47bc7d89597daa164b5b5d615d6119c4afc755b7",
+					"sha": "4c89c7e70ff4839d0bb071502529977098c695e4",
 					"text": "Add reusable linked notice presentation"
 				},
 				{
-					"sha": "2b5c44471830274f41c3631e2f5d856c7912d7b5",
+					"sha": "19746e5c5c26eea3abfa6103a66660794c129618",
 					"text": "Make Studio mount controls available by default"
 				},
 				{
-					"sha": "79d30a35828ba0dda4f4a5ae7acfa73b0634c695",
+					"sha": "da2ca56f899955c21c47853c098594323651f65c",
 					"text": "Manage wardrobe slots inline"
 				},
 				{
-					"sha": "b8f945b19a3d3a5f33715d2c015aa2f038bd29aa",
+					"sha": "dc1ac86f5523273d74429856d61f22b05a729559",
 					"text": "Restore slots at a chosen wardrobe position atomically"
 				},
 				{
-					"sha": "8dd533a5be488490bc8688a90b830c501cc4d43d",
+					"sha": "41e42d90eccfa8d47aa0639d28b12f89829e6277",
 					"text": "Add intuitive per-character wardrobe slot management"
 				},
 				{
-					"sha": "5a93e8367aadb6324f6669f653b3d1ccdf905cc3",
+					"sha": "8ded43a55f889b142f1d93ab7dba7c3f70aec67e",
 					"text": "Support per-character equipment slot profiles and exports"
 				},
 				{
-					"sha": "2d67f1afd75879b4f3487f5b2e158f4b65c36e8a",
+					"sha": "d110aa76d6b9da8f559be9cda7e60de5419dcb7d",
 					"text": "Refine mount controls travel and experimental leg cutouts"
 				},
 				{
-					"sha": "67ed48a7ed285103be9f91f0430ca11741236c68",
+					"sha": "6c13a32ed3b6e424b4c8938ddf4813cf1c7ed5ce",
 					"text": "Simplify test mount across Studio views"
 				},
 				{
-					"sha": "e66538a818f406587a56a725423b2c4d0d03b4dd",
+					"sha": "5751525d62d331e762433ce8e6ea23e34aba6d07",
 					"text": "Add mount preview and free move-result review"
 				},
 				{
-					"sha": "8dcaed20c4d5bbbc3fe8ef6670bb534ad2d89794",
+					"sha": "8e157b4cfa205162746d6e93ca086fe93dd2f00c",
 					"text": "Studio: Submit new items with Ctrl+Enter"
 				},
 				{
-					"sha": "4d2fc3743ac0d862e897dbb0a8ddbb3a4f3d5fb8",
+					"sha": "457795386f8d97fdc11d7aac3a59cd3c1b0f4ce1",
 					"text": "Create: Drive New character controls from one table of model limits"
 				},
 				{
-					"sha": "c7a27015519236cd91f51bc8fc333a2ce8ad0cca",
+					"sha": "0d6dea733bd9ea9558e6cdaeaaaf35d5f636a47b",
 					"text": "Studio: Label the demo and offer an editable copy"
 				},
 				{
-					"sha": "5a6c43f2ee563a701d78d0ea5c0077e98495f3e1",
+					"sha": "da91ceee3b1d941109719b3afc3ddf48f2a7b30c",
 					"text": "Create: Add the Pro model and fix the Advanced and Nude controls"
 				},
 				{
-					"sha": "c5be97a30b0ab206002d32f1d6d86c10c74b164b",
+					"sha": "249a338ff0a7d5ea1c2eca7c43a2ee20dcaef40c",
 					"text": "Studio: List shared items in one grid with stacked status icons"
 				},
 				{
-					"sha": "3261504c427f86d8d23fad6f3ffec062d3cb5e90",
+					"sha": "76fd26f78b0a9940032a7573da9a2f4e4f2b3bb8",
 					"text": "Studio: Let every character wear every shared item, the demo included"
 				}
 			]
@@ -194,7 +194,7 @@
 			"kind": "improved",
 			"items": [
 				{
-					"sha": "35b8fc1faeae7751eb0a857b235648a83da426f9",
+					"sha": "719017b8c8e2ae58894a1af94d931578380261f9",
 					"text": "Reuse move thumbnails and trim outfit previews"
 				}
 			]
@@ -203,491 +203,491 @@
 			"kind": "fixed",
 			"items": [
 				{
-					"sha": "df7d50e6e62e805af3a5911bb81ce3b8b3ce79b1",
+					"sha": "eaae65a41b6392d3e6c293270261ba7c414f59bc",
 					"text": "Studio: Preserve wardrobe scroll on item drop"
 				},
 				{
-					"sha": "785cc1024628a886812a72ab444d727b33ac57c9",
+					"sha": "71a3ed57fc3ba16f4342556801621c586e53c7ff",
 					"text": "Studio: Snap frame choices when changing motion models"
 				},
 				{
-					"sha": "69b0ca58537e8be2dcd8f021a003c13c8138c2a2",
+					"sha": "b89304bfa7b6e80c656321d0972eec088712a33a",
 					"text": "Studio: Quote described moves and preserve repair prompts"
 				},
 				{
-					"sha": "4e3166723fc28947441557937a2941205244d5cb",
+					"sha": "eb144e1ae20a8e85b7297ce18de528f6f5165f9d",
 					"text": "Studio: Preserve equipped item and frames during slot moves"
 				},
 				{
-					"sha": "1d896b0b8bd23053331b73b48a2750c1b4c7cc2d",
+					"sha": "5c26b378b846af8ada935fa1cd14725869874ab2",
 					"text": "Studio: Rotate the export ID chevron when expanded"
 				},
 				{
-					"sha": "d54a3bea9677568c447af0849af454079c003058",
+					"sha": "9023d6163c64d021232c305b9e708feaad0de48b",
 					"text": "Studio: Show Details before Rename in context menus"
 				},
 				{
-					"sha": "fbf94f29b139c48da2c4f0c0689def046e6efdf4",
+					"sha": "8c150a70703f6c5aebfdbfb8f3d955b2294b8ba5",
 					"text": "Studio: Scope stopped generation work to its character and surface it"
 				},
 				{
-					"sha": "3ad9486a792935aaa610b93fd9e5e90ea1455f41",
+					"sha": "daf6e1cd0ef1766e7b0c851cfaf247a37dc4f73c",
 					"text": "Studio: Expect the reordered character model list"
 				},
 				{
-					"sha": "919b82febcf0c531643814daab219997faa33383",
+					"sha": "37def6255a0ffa7017cf73346bd4cd85564c5d82",
 					"text": "Studio: Reorder character models in the dropdown"
 				},
 				{
-					"sha": "49aee04da6576c2ec6a52248c3f9b4325fd726b8",
+					"sha": "a96290968b19e5e83183eeff63bfc563a2280669",
 					"text": "Studio: Disable reference editing for Standard"
 				},
 				{
-					"sha": "eb3cb11e158ffbc26a67515a078acb4833c4943e",
+					"sha": "32b04bcc3bc6d78f2633bff8782ad48338ec2efd",
 					"text": "Studio: Unblock failed character setup recovery"
 				},
 				{
-					"sha": "69f1e47b7a96227e85ee8845b49a33c835d1edfb",
+					"sha": "6389ba090bf8199a09a8066c5da4d11039a535f2",
 					"text": "Studio: Clamp creation cost estimates to the model body limits"
 				},
 				{
-					"sha": "fab10dbd0dbd63e2d9c0192e36c36f66f919565d",
+					"sha": "16675d96e349cf6feeb6e44e11f51cc96a685dde",
 					"text": "Studio: Clear orphaned character setup work"
 				},
 				{
-					"sha": "b91d7510567ba951ddf28b4a53b321f26e610f8f",
+					"sha": "26966ab57ad922e2d286560ef16e31823bddb309",
 					"text": "Studio: Align base clothing selector height"
 				},
 				{
-					"sha": "9ea23cbfe727dc93f78592c8783cdff41e570dff",
+					"sha": "38b482f3031d5994240e28d9bf7b684f8d97b2e0",
 					"text": "Studio: Limit opener cues to labeled actions"
 				},
 				{
-					"sha": "b0187eb661c97eb7e85305d4fbbadaceeba2e98a",
+					"sha": "0daa2bc80fd3044f90ba2cd6ee5cde68a7a7cbec",
 					"text": "Studio: Preserve character creation recovery flows"
 				},
 				{
-					"sha": "27f930e750f84462ce73197e13c6836cfdfe84f4",
+					"sha": "25fe34932b33035e0e1a6e7ab91bf98a0102f575",
 					"text": "Studio: Keep opener controls clear of view tabs"
 				},
 				{
-					"sha": "d44f876c2abdc793f504262e5179f916778358be",
+					"sha": "fd14df9038d34c4ba08e408c56ab3629cd4568e6",
 					"text": "Studio: Make the keyboard walk through clicks safe against leaked keys and stuck walks"
 				},
 				{
-					"sha": "3ebefc368ce54eacbf8dbea46f29d47d1d82f31e",
+					"sha": "5ffe54a4e66296b6e6ad98cf38c9903f0e2c47fd",
 					"text": "Studio: Mark controls that open secondary surfaces"
 				},
 				{
-					"sha": "0a25fe70908fa30c196b2b0d9a0953a9b6b81edb",
+					"sha": "e54afb9aaee9b0e9353529a83ac301b54aff64c1",
 					"text": "Ui: Keep character list columns aligned"
 				},
 				{
-					"sha": "d4ad9c669aa6a064bd289098942dca6ef0b52af7",
+					"sha": "3277d17f7d6dc3ac84533b1fe5c23d6f2aff4b83",
 					"text": "Share: Keep partial character artwork shareable"
 				},
 				{
-					"sha": "26214fd08b40009a21bba848c9ba344d118999d6",
+					"sha": "a3676526a306f02fb8045fafe7f7d2d69f089ead",
 					"text": "Pwa: Separate install prompts from installation help"
 				},
 				{
-					"sha": "78a1354b6fc2d1ae316acf43a9360cb0648c6709",
+					"sha": "7812034ae6ca6b182c5a7b75308178e36a20f947",
 					"text": "Studio: Start on Default whenever the Studio is entered or the character changes"
 				},
 				{
-					"sha": "5686875787e761045c871384984cb2bcf25f19cd",
+					"sha": "059018e7b80a5f11b21c901ee0e087b3fa2e4811",
 					"text": "I18n: Preserve localized Studio recovery errors"
 				},
 				{
-					"sha": "7733448d141be13a30c7ef076b51e919ab7d41e2",
+					"sha": "535a5cb4228f8448a8338f928f129c686b97ffe0",
 					"text": "Studio: Emphasize the paid item repair only when it is the fix"
 				},
 				{
-					"sha": "12a9dde6ffc641c99521da8376aab73150f20d96",
+					"sha": "eaa9e32faac03970196aecdb94681e4bbcd4e563",
 					"text": "Move the theme toggle below wardrobe settings"
 				},
 				{
-					"sha": "f9cfbd0e5c1a6bba85d9ee0f7978b244ad842dad",
+					"sha": "c4696c710b0c465fae3e1b9ef2d64380db3bd9b1",
 					"text": "Remember expanded menu sections until reload"
 				},
 				{
-					"sha": "076b2afcfd877dd8be082a6567409ac1c111481f",
+					"sha": "23bcf587573be935839588cf6fe5afd41fe23737",
 					"text": "Truncate the full wardrobe filter label"
 				},
 				{
-					"sha": "ccb7a9c9737a67a6e9349514645583332fa733b1",
+					"sha": "fe1e82b64aadf788ecb7256c93e5a88dccadf1c2",
 					"text": "Show pending work blocking character deletion"
 				},
 				{
-					"sha": "e2d108cad15fc4f6b3b0ffe731b324278bd48bfb",
+					"sha": "5f7a5f55d4dc999815e9cd287e852d9c538d698c",
 					"text": "Clarify shared wardrobe filters"
 				},
 				{
-					"sha": "06052e138ee1269cc0f0f5446fd6603d6a5e7264",
+					"sha": "9b0b7f665ab364028e26103e2dc71e92d3cefdc5",
 					"text": "Studio: Restore standing frames for free and stop worn items reading as lost"
 				},
 				{
-					"sha": "88f4549c928acdcc9cac8b8ca9ec5854d5002690",
+					"sha": "06a58505556c8c3d04f767b0158401ba94eda736",
 					"text": "Equipment: Keep every view when copying items between characters with one body"
 				},
 				{
-					"sha": "e9c9e02996eec6c1323750d6cef0db0882fdd975",
+					"sha": "18136ef81ce631ad9a78ece4ec463ea15bc5b62b",
 					"text": "I18n: Localize Studio recovery and keep notices visible"
 				},
 				{
-					"sha": "6fe286a76573d5ef54f617ea40b08e3639cf72bb",
+					"sha": "b436648f931222e67f645b92ec30c91e0a8d090a",
 					"text": "Studio: Refine PixelLab usage on phones"
 				},
 				{
-					"sha": "ad9718e0e43f052a58e907e960f3ca46a79711ef",
+					"sha": "f30bfddf9f753a9b7e87e1f0619658c737070a27",
 					"text": "Studio: Safeguard PixelLab key changes"
 				},
 				{
-					"sha": "37697ba9850a8166396d43f34cfa5c4e476f68ea",
+					"sha": "b69e3597e3fa0892a6a3985bce3b05abbd7f771b",
 					"text": "Studio: Restore the PixelLab usage meter in More"
 				},
 				{
-					"sha": "d72f7c3698447f62b577f9ddb31aabfd184d791a",
+					"sha": "761eeb20298a047a66c6258936daf8e987c9efa6",
 					"text": "Studio: Return to Default when selecting an outfit"
 				},
 				{
-					"sha": "9898bb88432810bb8b40ac6c82f6a8b60e30f23a",
+					"sha": "c8791666d8587ef1e5bde9c154aec82c904b09fa",
 					"text": "Studio: Keep saved wardrobe switches from blocking startup updates"
 				},
 				{
-					"sha": "0e382b0a824c18f970b0e3eb100507a6e9c9529b",
+					"sha": "4514d53458dc0cc4e98c678dcebd547f587e4c22",
 					"text": "Studio: Put current wardrobe visibility last"
 				},
 				{
-					"sha": "550b9722a832704809781d54bfbd43925549091d",
+					"sha": "c5548f43f2b359e7e91ca434b7179a28843f62af",
 					"text": "Studio: Keep wardrobe settings available across character views"
 				},
 				{
-					"sha": "61502fdb98d1eb5938dd28b4a005136ecfb504d0",
+					"sha": "21cecb737881a5e9bb745747e055a8670d6a74ec",
 					"text": "Studio: Align wardrobe character suffixes"
 				},
 				{
-					"sha": "8a60a39688992c615a1ba754dd54f0670827a6ab",
+					"sha": "8b75c200e9595152b3e506f501103dfc26327608",
 					"text": "Studio: Keep current wardrobe label visible"
 				},
 				{
-					"sha": "2a823aca098041fa224d6a302b85be76b00f679a",
+					"sha": "8c10bbc7aea0a8cd4e5874dfd8bd28913d3fc325",
 					"text": "Studio: Clarify shared wardrobe visibility controls"
 				},
 				{
-					"sha": "566225c21acde6630e5944b9dcf2647482010085",
+					"sha": "5b9658f601b8cce1505c0aadf9839141576e1bc4",
 					"text": "Studio: Synchronize character and move previews"
 				},
 				{
-					"sha": "0d46d9b7f47c3290f6f513567828187ce7644892",
+					"sha": "48e74a36092c6690b18abd93c03a589018062572",
 					"text": "Studio: Use sentence case for PixelLab usage"
 				},
 				{
-					"sha": "fec2ab23a6ed0e0930b20bfef213d540156bfbb8",
+					"sha": "232862925e2308dc674779042dcc159b09e6ce01",
 					"text": "Studio: Highlight the selected character in the switcher"
 				},
 				{
-					"sha": "5f231d774526a87387294abe0b281e07cf8d8f3e",
+					"sha": "c0f9bd2acf5c191493e6fc134bd95fb2ab30c0c5",
 					"text": "Studio: Align usage meters and show credits inline"
 				},
 				{
-					"sha": "2b47d743b5b91b2cb7e82726422bcc285aa98bf0",
+					"sha": "729db1e4f78c30333551cec3171237de33d455e8",
 					"text": "Studio: Reserve space for view tabs in the header"
 				},
 				{
-					"sha": "05c9c930674205b6d68a4dd092758cc7ceac8b41",
+					"sha": "3a606f214214faaa698fdcc14909115b054bc06e",
 					"text": "Studio: Clarify generation waiting for another tab"
 				},
 				{
-					"sha": "f56c035e273c7a2c8c0ab7a699dde43cecaca937",
+					"sha": "ba0746f44c7354f9dd2d6c949e4284e12dccf77a",
 					"text": "Studio: Keep source link readable in narrow menus"
 				},
 				{
-					"sha": "862214c3c5dd5a7620bb354fdb4c3847ca8f2fa6",
+					"sha": "51c3482380a454bca67ae9b27db94e1f14f97049",
 					"text": "Studio: Clarify repaired frame review labels"
 				},
 				{
-					"sha": "2f00c96bd907ff810ad51451005e86cb75d11482",
+					"sha": "ccaa85cb5e0266aef1ef35d304458f990b0e13c8",
 					"text": "Studio: Ignore stale API clipboard feedback"
 				},
 				{
-					"sha": "c8fcb5e845982ffeaba909c1a33d2e59850a77ea",
+					"sha": "0e5a7e71ee956073e84d83d763326a4fb417df4b",
 					"text": "Studio: Keep move redraw scope explicit"
 				},
 				{
-					"sha": "81ac52ee4466341491bb991a256217a4572c92a6",
+					"sha": "6d58aa989c1f25cd3e62b1affc599ee0866b6e08",
 					"text": "Studio: Keep export help and API endpoints selectable"
 				},
 				{
-					"sha": "c370bd5b795c8363c802a7d95abacd7d90cee7ec",
+					"sha": "758b144cc7f77e4b9f2bbf9d6974395ca8019f06",
 					"text": "Studio: Validate targeted move repairs before approval"
 				},
 				{
-					"sha": "0e9f7d061f9ee87d3d7fef40c34d94acbecc2200",
+					"sha": "a4cbabed0317898983a84ad3d4c35a6007c3fc6c",
 					"text": "Studio: Make custom move input discoverable"
 				},
 				{
-					"sha": "418f9da2f41d9bc564a2492b2d7f829f7bd54554",
+					"sha": "493a9d938f0d9d3628913492b1fec5eb16b42b5a",
 					"text": "Studio: Simplify paid move creation"
 				},
 				{
-					"sha": "957efe7e3130fc9e18449b626e16f8b9597cd96b",
+					"sha": "04e6b1ce85e3acc3a9bd49cd72922406d965cad5",
 					"text": "Studio: Prevent accidental control label selection"
 				},
 				{
-					"sha": "aebd5332bcea7b34f78c259df5846e7e7d1a34c3",
+					"sha": "eac248bf7748056b2c48d0dd5f3c45a0d804c049",
 					"text": "Detach reactive item slots before generation"
 				},
 				{
-					"sha": "8d706b1b98a1ced9508eb7ed26cf790134104e72",
+					"sha": "47209b6bed04a08f5a9bb9c5a209259654754db9",
 					"text": "Cap item reference preview height"
 				},
 				{
-					"sha": "f213647a510d63de806501a291a76cef883edbc6",
+					"sha": "2f2ef458dfe5dbee657aac271e2b4461ad4ae10e",
 					"text": "Refine reference spacing and empty item height"
 				},
 				{
-					"sha": "00a59579165401e5c96fa28ca4d36a6624ca1739",
+					"sha": "f4ab637aa95b3fd974b018432afd8f7d4e10dc7b",
 					"text": "Align reference picker heights and captions"
 				},
 				{
-					"sha": "f0cd532b42158768d6f13bacc9d55df7a6747f7a",
+					"sha": "85e6f9f41f7c985b7e0b4aa3c8d78d92dedd9e82",
 					"text": "Give reference thumbnails room to fit"
 				},
 				{
-					"sha": "973b047536c98e77fbfc3e198a0a40428eb62b02",
+					"sha": "9e433742594446171e6be1239ba2673d74c831af",
 					"text": "Make reference uploads cancel-safe and resize to fit"
 				},
 				{
-					"sha": "f5db24eca1ddb96a7ad4d235b31005d515cef5a7",
+					"sha": "bb96c0e950c16b84f8590a2a8c0da318d9b12311",
 					"text": "Align the character size guide and reference picker"
 				},
 				{
-					"sha": "427686a4f2f0d4ebf3dbc065117a3833579d165d",
+					"sha": "b4e24c66244b94410c4ca7ac889eb8bff8571677",
 					"text": "Studio: Align and simplify item context menus"
 				},
 				{
-					"sha": "d155c8c229cedabb4af37a5351e4c81b35a7e046",
+					"sha": "e454728b58aecb1d72f81648ea5eda9b33da682b",
 					"text": "Studio: Reorder character context menu actions"
 				},
 				{
-					"sha": "7865992c4e7352610ca3a9b13e1896832a2fb87f",
+					"sha": "207eb03c87018a9812f0433d5c4bde2b2d4e0329",
 					"text": "Studio: Keep pre-release export button visible"
 				},
 				{
-					"sha": "37548d41ab8991d2c6115a89ce702fb18cde0238",
+					"sha": "76eee969feefe231b64252c694f371ba431fe955",
 					"text": "Pwa: Resume verified offline downloads and preserve language intent"
 				},
 				{
-					"sha": "7ac1eede01943c652bbd41029d99f5db0509016f",
+					"sha": "49a16bc875b9d8a4fec7ed3ae7dc3b7dd234f76e",
 					"text": "Pwa: Complete offline installs on slow connections"
 				},
 				{
-					"sha": "06362e3cd4899d9682836abb1093c9e0162b8c80",
+					"sha": "90495907cf1e7fbb794836740be90813c5c13528",
 					"text": "Studio: Bound startup wait for slow locales"
 				},
 				{
-					"sha": "691e199ca552450a96991914d0d52ab4d242c490",
+					"sha": "d94f6a443ede80decbc4bb0070a526d34ccf127e",
 					"text": "Studio: Recover workspace exports and accept dropped ZIPs"
 				},
 				{
-					"sha": "e64da19b546c1a4d306e6f0952dae121f8557a89",
+					"sha": "d16cd8cdba5e7d422526a122bb77db8f38ceb610",
 					"text": "Pwa: Prevent startup reloads from interrupting play"
 				},
 				{
-					"sha": "a1ccd311a8af4b5e12c0e4e959f9c679ed9d9f0e",
+					"sha": "521243b92b01068d8c989a5f43b6f8d938654a1a",
 					"text": "Store: Keep one archive entry limit after merge"
 				},
 				{
-					"sha": "72efa7fbdfd28d0dd7ac35bbb253ed3a02c508c7",
+					"sha": "36319ea35c06681a1ef47bdb985bf712c7e70f36",
 					"text": "Export: Keep downloads available for incomplete characters"
 				},
 				{
-					"sha": "1b673109142c7808a6fae292fa5435faa7b72079",
+					"sha": "d77993faab786dec9533e87db89c4f715c7c9682",
 					"text": "Label the startup notice pre-release"
 				},
 				{
-					"sha": "556a1eb7c09c8707f1dc44ecb68e0100667e4112",
+					"sha": "369ceb12825edd9a245a9db79286763bdb3881f0",
 					"text": "Keep the beta toast clear of touch interactions"
 				},
 				{
-					"sha": "6d337d44b318faac93f3f1d6b77b7f70a96887cb",
+					"sha": "c3501861cf7e459d8d54d02d0bb974bdec4e4e78",
 					"text": "Clarify the startup beta notice"
 				},
 				{
-					"sha": "c209af776ab732b7734d7bb4ee7ff752fd5b2da5",
+					"sha": "6a6b13c9cacab27dc208e2df069498f4b94552d6",
 					"text": "Clarify move progress and saved PixelLab failures"
 				},
 				{
-					"sha": "75e84e058ab7699221da140f2c1f86c09cd09a1f",
+					"sha": "cc0373adf128d3e4199b0b32192e8e3597ec5829",
 					"text": "Rig: Preserve eight-view mirror registration"
 				},
 				{
-					"sha": "36a71e5d9fe79c25182a52469f4c30607e560c22",
+					"sha": "594f28e8c2174876922ffd05bb4d4caf65d614af",
 					"text": "Rig: Reconnect established horizontal mirrors"
 				},
 				{
-					"sha": "663e6b5d33e1345a68eac2b30d150b6f5d9b4833",
+					"sha": "842197bbcbe8cdaa562f5fa5639bad0f5922839d",
 					"text": "Studio: Separate mirror details from the direction label"
 				},
 				{
-					"sha": "8b9214ac6a41f2d8615aefc51429c13185a3755d",
+					"sha": "1db4bb4d7e21daa1a6308cda9a5355274677bba1",
 					"text": "Studio: Validate visible artwork before removing directions"
 				},
 				{
-					"sha": "db98813663efeb278915376bd2a515ad3ed8a2fc",
+					"sha": "7dc976a0aa5337f65469fac06261bf0ac78c23f6",
 					"text": "Explain item generation failures and move equipment costs"
 				},
 				{
-					"sha": "aa6279aa648df77356dee9fbbfb9287d345c9748",
+					"sha": "587e49f5a6dc4fa2a03462daf60dec55f672213b",
 					"text": "Generate first items in unsaved slots"
 				},
 				{
-					"sha": "0062bab2ab15d4d15c63391c779bf847e840df9b",
+					"sha": "3050eb75c4566288cfeb04f5ef93ec87d8002422",
 					"text": "Make contextual tier notices full-surface plan links"
 				},
 				{
-					"sha": "68d3c872cd721a41d6fe90ac0f6f906aa7e70529",
+					"sha": "d3dd4b5b96ca578f9971b83e76ec511ad8d40fb4",
 					"text": "Enforce verified PixelLab tiers with reusable notices"
 				},
 				{
-					"sha": "3cae9c97b26065ad3c9c74d66e46d54cc664a884",
+					"sha": "63fdd5a15cf01e6a2142c379bfa0f9028bb31fd7",
 					"text": "Clarify PixelLab branding with linked notices"
 				},
 				{
-					"sha": "4f8aef3340745b1593bc8b0796f4c8771d35263b",
+					"sha": "8d0aeecb50718a8846d8c704cf4bda1fdd049960",
 					"text": "Publish moves without rejecting untouched sparse views"
 				},
 				{
-					"sha": "1bab4edbffd6787b9a67e616d953b1c9922ff5a3",
+					"sha": "fdace9ed58de9a2f1a084ddac48cbf2553ebb218",
 					"text": "Open slot menus from rail and hidden rows"
 				},
 				{
-					"sha": "daf8147b4989bd94424aa30997bb3a34c761a898",
+					"sha": "09ada87597c0d92f0fd288956440d66864bf4458",
 					"text": "Align slot label ink and accent active disclosure"
 				},
 				{
-					"sha": "cf2abb09f79a9965c1ce1da635dda5f004946476",
+					"sha": "c261366a71bf2f370a8ef1903d046b8874f62a13",
 					"text": "Track not-shown navigation and align slot labels"
 				},
 				{
-					"sha": "26051e9a72a010be002f92b07be63ff616498013",
+					"sha": "b67e658e9d5218013c8b7d9c7bbe2cb770ca990d",
 					"text": "Stabilize wardrobe slot organization"
 				},
 				{
-					"sha": "0769ef80f7190fa8aa82f19b83b547cd0d7c5943",
+					"sha": "e457dc0593a14defb7be3dd19c0a4b4efe3a11c3",
 					"text": "Preserve wardrobe position while organizing slots"
 				},
 				{
-					"sha": "9caaa0e4112b21c48d7ca13b32f662bb62b39145",
+					"sha": "4b8b3df1953be2c182aea816704f145491e42fa1",
 					"text": "Require explicit activation for slot settings"
 				},
 				{
-					"sha": "f272dd1b753eaf4783710241e53f24b95ce379cb",
+					"sha": "57f659af92e01d6c4ae86c09cdeeace9db02603c",
 					"text": "Protect slot drafts and concurrent category changes"
 				},
 				{
-					"sha": "58516d8418914d51c9f626eb385b0794adba66f7",
+					"sha": "0195a53adeba1839c779615b7f5099ad777357ee",
 					"text": "Raise the schematic north mount seat"
 				},
 				{
-					"sha": "6c8eef8318268bf12cec5d5b2dbd1fae233fa245",
+					"sha": "e91a3fd62961c25b9da7e58f014f89c6e491f428",
 					"text": "Preserve standing geometry before mirrored mount fallback"
 				},
 				{
-					"sha": "0c9dbcc903452e901b687f3a974351d6a30377c1",
+					"sha": "90fc444057fdcf2bcaabb0fac5dcd3282f0e4039",
 					"text": "Refine mount presentation and resolve stored mirrored leg masks"
 				},
 				{
-					"sha": "ccf5447b7ec5b3d2303228912c4082cc14fd9e52",
+					"sha": "23ce7555d436ba5c81b65751b2386004bfb10508",
 					"text": "Studio: Restore left-aligned character list rows"
 				},
 				{
-					"sha": "677e6458df2ee9fbfcd63b9a46f71bc1a3e6ceb5",
+					"sha": "b85418bf86bb8576256a771ed9abd5923deedc46",
 					"text": "Ui: Restore compact control sizes and desktop creator fit"
 				},
 				{
-					"sha": "a14ce2b9e098ee3e1b4e5b2f419f8fa768ead7f7",
+					"sha": "9db97a65c23553cc3b8752fd60d1b0673742fe46",
 					"text": "Studio: Restore item menu hitbox boundaries"
 				},
 				{
-					"sha": "ec342c86afad8c712eb3b3aff68e788eb901b940",
+					"sha": "736c0798ea492b328db79be48bedc5299b85e7e4",
 					"text": "Studio: Let paid clicks in a second tab continue without Activity"
 				},
 				{
-					"sha": "afbbec85cfd695651a8bf14d854bb1b60376a112",
+					"sha": "f68de44db873b89806c4de6ffb85fa8db7d8a1bd",
 					"text": "Ui: Preserve responsive layouts with 48px controls"
 				},
 				{
-					"sha": "610e573e954e6b93a70a980dc3abe9d9bb5e9842",
+					"sha": "13e685bd6f8d336f81c427349b36c4366cb256cd",
 					"text": "Ui: Standardize button targets at 48px"
 				},
 				{
-					"sha": "9971d824d972a8b9028d56e6a7c90f9749075caa",
+					"sha": "be1687bb8e474b4d7ce51cb343d826c874f2a6c2",
 					"text": "Studio: Align outfit save controls and preserve focus ring"
 				},
 				{
-					"sha": "76fa73ffb4afb4337fb2d7766ea0caf0e940bea4",
+					"sha": "c8c0d01205da9ffa3ef3517d5f76c20035484c2c",
 					"text": "Ui: Smooth shared loading and progress rings"
 				},
 				{
-					"sha": "d4e6ac9d1c0d386ed7fba1170b1f633c6e0e6243",
+					"sha": "ca5842c5a85a7acc3b0c1afb9e1d2f4df737367f",
 					"text": "Studio: Refine character selection depth and transitions"
 				},
 				{
-					"sha": "0cdf2dd2b3337a739fa541ac585ca9ea5c97dd48",
+					"sha": "8aa6fdd3d4bb98b8f276bd05739b8032c9c265ba",
 					"text": "Studio: Open New item from an item in any tab"
 				},
 				{
-					"sha": "f4ea060bfef434e4d89c7ac8058553e9394acf05",
+					"sha": "fa548bd4025fc35a5e759b188faba9f3fa6151df",
 					"text": "Studio: Give character silhouettes proportional breathing room"
 				},
 				{
-					"sha": "367727fabdea1fc52dd415fb4f53662c9dd9857c",
+					"sha": "7510b0204467abb3370bd98d5739fb4410bfaae3",
 					"text": "Studio: Ground character selection and tighten silhouette gaps"
 				},
 				{
-					"sha": "7035d06c50ff37dbb3c45b18e63aec3dcd18fa22",
+					"sha": "e136cd8e052f7c1f31d4ca99a24a41968f582fd1",
 					"text": "Studio: Address review of the shared grid and its status icons"
 				},
 				{
-					"sha": "57df2032bee61f764b342515e1e6d9ff4bec2a82",
+					"sha": "cc7b4d8c20a84de2003ae2711256e941a2095495",
 					"text": "Limit overhead reflection foreshortening"
 				},
 				{
-					"sha": "5473294cc83d861b9b18e4271ada670bbf137af7",
+					"sha": "5dbee186b328182940fe1d2327b77030a420682c",
 					"text": "Studio: Put the worn and source icons first and fit four to a row"
 				},
 				{
-					"sha": "734a858f3d9d694500a713974e89514ef1533f50",
+					"sha": "4c9cc771e85337c7c0ac7307ca1fce75804501a6",
 					"text": "Studio: Rank shared item status icons by severity"
 				},
 				{
-					"sha": "18ad683e2e8ee76179800f10fc78f78e3ff6f576",
+					"sha": "2c7a89d3286a32fc273cbfbaf25f83d3521a54a3",
 					"text": "Studio: Show the no-entry glyph in the menu of a shared item that can't be worn"
 				},
 				{
-					"sha": "f552e8b16cdf0002cf1696ca769bed81a8e17123",
+					"sha": "496d4610e01707328d9b1abb1f830cdf08a9d76d",
 					"text": "Studio: Hide shared items where they have no art and warn before wearing"
 				},
 				{
-					"sha": "a477843a35c5c12c1c4ed5904cc0c1a67acd6b04",
+					"sha": "e11a230d0c13b63b2ba26202319e15002514c050",
 					"text": "Studio: Soften character selection depth and fit the trio"
 				},
 				{
-					"sha": "9b48e08904af1e417ccf8cdd244c01b5c8ca8e56",
+					"sha": "e53cf82b0ecf9efd986f4075409410fab088d334",
 					"text": "Toasts: Preserve original timeouts for pending indicators"
 				},
 				{
-					"sha": "e54d5694c4c26dc79cc54e3d505b61b2b2727382",
+					"sha": "6af9c103923c49ed3e60d9b9da3f6f28f64f8c28",
 					"text": "Pwa: Preserve update toast titles while downloading"
 				},
 				{
-					"sha": "f70a64d485eb237a18c4dd110e35122690198c07",
+					"sha": "f2ecad52e8b503a2b73875d16b013cab2b240744",
 					"text": "Pwa: Show truthful update phases and matching loading indicators"
 				},
 				{
-					"sha": "bee70fb09a591c49bec032a35b77bee8177461fa",
+					"sha": "244ea330f614b4e5e0ea6bc5c2311fc20b14a3d4",
 					"text": "Strengthen shared sprite reflections"
 				}
 			]

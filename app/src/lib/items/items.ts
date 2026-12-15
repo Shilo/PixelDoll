@@ -3,6 +3,7 @@ import {
 	creativePrompt,
 	handOf,
 	insertSlotInLadder,
+	itemAnimationSlot,
 	requireSlot,
 	slotOf,
 	specSlot,
@@ -10,6 +11,8 @@ import {
 	type SlotRef
 } from './slots.ts';
 export { SLOTS, slotOf, slotLadder } from './slots.ts';
+import { artFacing, type SideFacingAngle } from '../rig/sideFacing.ts';
+import { opaqueBox } from '../rig/normalize.ts';
 import { centroid, maskOf, simAligned } from '../image/similarity.ts';
 export { simAligned } from '../image/similarity.ts';
 // Item lab core (architecture §3.1–3.4, §4): slot ladder, call packing, prompts, per-cell extraction, gates G1–G8, fg/bg split,
@@ -33,6 +36,7 @@ import { diffLayer, type Rect } from '../image/diff.ts';
 import { makeImg, type Img } from '../image/png.ts';
 import { cutBase, over } from '../compose/compose.ts';
 import { splitFgBg } from '../compose/split.ts';
+import { itemMoveFrame, itemMovePad } from './move-frame.ts';
 import {
 	cellHash,
 	cellKey,
@@ -46,6 +50,14 @@ import {
 	type Sha256
 } from '../rig/rig.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
+import { readStandingInput, type StandingInputStamp } from '../rig/standing-input.ts';
+import {
+	equipmentBodyGuidesMatch,
+	ItemStandingChangedError,
+	type EquipmentBodyGuide,
+	type EquipmentStandingReview
+} from '../rig/standing-review.ts';
+import type { StoredProject } from '../store/project.ts';
 import { backView, fromApi, hasAll } from '../rig/poses.ts';
 import {
 	actionOf,
@@ -68,10 +80,18 @@ import type {
 	Provenance,
 	Slot
 } from '../store/manifest.ts';
-import { EDIT_MIN_FRAMES, editFrameCap, png, routes, type Req } from '../pixellab/routes.ts';
+import {
+	EDIT_MIN_FRAMES,
+	editFrameCap,
+	png,
+	proFlashImageGens,
+	routes,
+	type Req
+} from '../pixellab/routes.ts';
 import {
 	INPAINT_TIER_ONE_SIDE,
 	inpaintTier,
+	STANDING_ITEM_FLASH_MINIMUM_TIER,
 	localizedPlanRestriction,
 	requestTier,
 	workflowTier
@@ -119,9 +139,24 @@ export const ITEM_GRID_REGISTRATION_NOTICE =
  * - `anchor` (S2): edit-animation-v2 on ≤16 packed chroma cells per call, later calls carry one dressed anchor cell.
  */
 export type Method = 'skel' | 'anchor';
+export const standingItemModels = ['automatic', 'pro-flash', 'pro'] as const;
+export type StandingItemModel = (typeof standingItemModels)[number];
 export type CallKind = 'edit' | 'dress' | 'pose' | 'grid'; // grid: B14 per clip-direction fallback (inpaint-v3)
+export interface ItemCall {
+	kind: CallKind;
+	cells: string[];
+	flashGens?: number;
+}
 export const itemRoute = {
 	name: 'skeleton-posed keyframe / edit-animation-v2',
+	flash: (source: string, item: string, key: Key, seed?: number, guidance = ''): Req =>
+		routes.editImageProFlash({
+			image: png(source),
+			method: 'text',
+			description: `Add only ${item} to this pixel-art character. ${guidance}The ${KEY_NAME[key]} mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.`,
+			...(seed === undefined ? {} : { seed }),
+			no_background: true
+		}),
 	edit: (
 		framesPngB64: string[],
 		description: string,
@@ -237,6 +272,8 @@ export const meanSideGens = (w: number, h: number, top = 336) => {
  *  495x207 (351) and 495x210 (352.5) billed 15, 392x360 (376) billed 25. The sheet is quoted on these receipts so its price
  *  matches the charge; a mean between 352.5 and 376 has no receipt and is quoted 25, which never undercharges. */
 const SHEET_TOP_15 = 352.5;
+/** An edit-images-v2 canvas (item or State sheet) priced on those receipts. */
+export const editImagesGens = (w: number, h: number) => meanSideGens(w, h, SHEET_TOP_15);
 
 /** The grid layout explicit equipment repairs (regridClip) and the frozen-grid fallback inside moves are sent and priced with.
  * Keep the qualified GRID_COLS layout unless another column count is strictly cheaper: fewer gens, or the same gens on a lower
@@ -383,17 +420,20 @@ export function packGrid(
 export function cutGrid(g: Img, n: number, w: number, h: number, cols = GRID_COLS): Img[] {
 	if (g.w !== cols * w || g.h < Math.ceil(n / cols) * h || g.h % h)
 		throw new Error(`Grid ${g.w}x${g.h} does not match ${cols} columns of ${w}x${h} cells`);
-	return Array.from({ length: n }, (_, k) => {
-		const o = makeImg(w, h),
-			ox = (k % cols) * w,
-			oy = ((k / cols) | 0) * h;
-		for (let y = 0; y < h; y++)
-			o.data.set(
-				g.data.subarray(((oy + y) * g.w + ox) * 4, ((oy + y) * g.w + ox + w) * 4),
-				y * w * 4
-			);
-		return o;
-	});
+	return Array.from({ length: n }, (_, index) => cutGridCell(g, index, w, h, cols));
+}
+
+/** Read one cell from an already validated grid. */
+export function cutGridCell(g: Img, index: number, w: number, h: number, cols: number): Img {
+	const o = makeImg(w, h),
+		ox = (index % cols) * w,
+		oy = Math.floor(index / cols) * h;
+	for (let y = 0; y < h; y++)
+		o.data.set(
+			g.data.subarray(((oy + y) * g.w + ox) * 4, ((oy + y) * g.w + ox + w) * 4),
+			y * w * 4
+		);
+	return o;
 }
 /** Mask of a slot band (full width) for one cell. */
 export const bandMask = (r: Rect, w: number, h: number) => {
@@ -413,6 +453,7 @@ export function gridPrompt(o: {
 	cell: { w: number; h: number };
 	cols?: number;
 	parts?: { anim: string; n: number }[];
+	sideFacingAngle?: SideFacingAngle;
 }): string {
 	const item = creativePrompt(o.item, slotOf(o.slot)),
 		cols = o.cols ?? GRID_COLS,
@@ -424,10 +465,10 @@ export function gridPrompt(o: {
 		: `Draw the identical ${item} on every animation frame, following each frame's pose${behaviorOf(o.slot) === 'back' ? '; it never wraps around or follows the arms' : ''}; empty hands, no weapon, no effects. `;
 	return (
 		`This image is a sprite sheet: a ${cols}x${rows} grid of ${o.cell.w}x${o.cell.h} px frames of the same pixel art character, a solid ${color} mannequin. ` +
-		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${actionOf(p.anim)} animation`).join(', ')} ${facing(o.dir)}. ` +
-		`The next ${o.refs.length} frames show the reference design (${o.refs.map((d) => facing(d)).join(', ')}): ${item}. ` +
+		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${actionOf(p.anim)} animation`).join(', ')} ${facing(o.dir, o.sideFacingAngle)}. ` +
+		`The next ${o.refs.length} frames show the reference design (${o.refs.map((d) => facing(d, o.sideFacingAngle)).join(', ')}): ${item}. ` +
 		`The ${color} color is intentional (a chroma key) and must stay exactly the same ${color}. ` +
-		`Every target keeps ${facing(o.dir)} throughout the animation. Match that reference's front or back features; never turn around or swap front and back details between frames. ` +
+		`Every target keeps ${facing(o.dir, o.sideFacingAngle)} throughout the animation. Match that reference's front or back features; never turn around or swap front and back details between frames. ` +
 		instruction +
 		`Keep every other pixel, the poses, the outlines, the grid layout and the transparent background unchanged.`
 	);
@@ -572,6 +613,13 @@ export const neckY = (rig: Rig, key: string, pad = 0): number | undefined => {
 	const neck = k?.find((q) => q.label === 'NECK');
 	return neck ? neck.y * rig.cell.h + pad : undefined;
 };
+/** What splitFgBg keeps in front for a slot's cell: whole held pieces that cross the body, or hair strands below the neck. */
+export const splitFront = (slot: Slot, rig: Rig, key: string, pad = 0) =>
+	slot.class === 'held'
+		? ('held' as const)
+		: behaviorOf(slot) === 'hair'
+			? neckY(rig, key, pad)
+			: undefined;
 /** The move whose action words a pose call sends: the one with the most frames (walk in a packed idle + walk call). */
 export const callAnim = (cells: string[]) => {
 	const n = new Map<string, number>();
@@ -635,20 +683,54 @@ export interface ItemSpec {
 	dirs: DirectionName[];
 	clipDirs?: Record<string, DirectionName[]>;
 	method?: Method;
+	model?: StandingItemModel;
 	standing?: string;
 }
+
+/** Any square edit canvas Pro Flash offers (its 32-256 px custom sizes in 4 px steps), using one independently drawn
+ *  standing view. Mirror aliases reuse it locally. Custom sizes from 48 to 256 px passed QA at the presets' rate
+ *  (docs/research/2026-12-04-pro-flash-sizes/README.md). */
+export function standingItemFlashEligibility(
+	rig: Rig,
+	scope: Pick<ItemSpec, 'dirs' | 'standing' | 'anims'> | undefined,
+	slot: Slot,
+	hasReference: boolean
+) {
+	const { w, h } = rig.cell;
+	if (w !== h || w < 32 || w > 256 || w % 4)
+		return { reason: 'modelPicker.itemStanding.sizeLimit' } as const;
+	if (
+		!scope?.standing ||
+		scope.dirs.length !== 1 ||
+		rig.directions.length > 2 ||
+		!rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === scope.dirs[0])
+	)
+		return { reason: 'modelPicker.itemStanding.viewLimit' } as const;
+	if (!scope.anims.every((anim) => reusesStanding(rig, scope, anim, scope.dirs[0])))
+		return { reason: 'modelPicker.itemStanding.unavailable' } as const;
+	if (slot.class !== 'worn' && slot.class !== 'rigid')
+		return { reason: 'modelPicker.itemStanding.categoryLimit' } as const;
+	if (hasReference) return { reason: 'modelPicker.removePicture' } as const;
+	return { gens: proFlashImageGens(w) } as const;
+}
+
+export const standingItemFlashUnavailable = (
+	reason: ReturnType<
+		typeof standingItemFlashEligibility
+	>['reason'] = 'modelPicker.itemStanding.unavailable'
+) => new LocalizedError('Pro Flash is unavailable for this item.', reason);
 
 /** Calls of an item. skel: [dress the rest cells (chunked to the frame cap), pose clip × dir ...]; anchor: packed edit calls (planCalls). */
 export function planItem(
 	rig: Rig,
 	spec: Pick<
 		ItemSpec,
-		'anims' | 'dirs' | 'clipDirs' | 'method' | 'key' | 'standing' | 'reference'
+		'anims' | 'dirs' | 'clipDirs' | 'method' | 'key' | 'standing' | 'reference' | 'model'
 	> & {
 		slot?: string;
 		slotConfig?: Slot;
 	}
-): { kind: CallKind; cells: string[] }[] {
+): ItemCall[] {
 	if (spec.reference) {
 		const pad = spec.slot ? padOf(specSlot(spec), spec.method, rig.cell) : 0;
 		const width = rig.cell.w + 2 * pad;
@@ -660,6 +742,20 @@ export function planItem(
 				{ width, height }
 			);
 	}
+	const flash =
+		spec.model !== 'pro' && spec.slot && spec.key !== 'none'
+			? standingItemFlashEligibility(rig, spec, specSlot(spec), !!spec.reference)
+			: undefined;
+	const flashGens = flash?.gens;
+	if (flashGens && spec.standing) {
+		const dir = spec.dirs[0];
+		return [
+			spec.method === 'skel'
+				? { kind: 'dress', cells: [restKey(dir)], flashGens }
+				: { kind: 'edit', cells: [cellKey(spec.standing, dir, 0)], flashGens }
+		];
+	}
+	if (spec.model === 'pro-flash') throw standingItemFlashUnavailable(flash?.reason);
 	if (spec.method !== 'skel' || spec.key === 'none')
 		return planCalls(
 			rig,
@@ -771,24 +867,22 @@ export const editGens = (canvas: { w: number; h: number }) => {
 };
 export const itemGenerationMinutes = (calls: number) => 5 + Math.ceil(calls / 3) * 2;
 
-export function planGens(
-	p: { kind: CallKind; cells: string[] }[],
-	gridCell = { w: 64, h: 64 }
-): number {
+export function planGens(p: ItemCall[], gridCell = { w: 64, h: 64 }): number {
 	return p.reduce(
 		(s, c) =>
 			s +
-			(c.kind === 'pose'
-				? poseCallGens(c.cells.length)
-				: c.kind === 'grid'
-					? gridEstimate(gridCell, c.cells.length, 1).gens
-					: editGens(gridCell)),
+			(c.flashGens ??
+				(c.kind === 'pose'
+					? poseCallGens(c.cells.length)
+					: c.kind === 'grid'
+						? gridEstimate(gridCell, c.cells.length, 1).gens
+						: editGens(gridCell))),
 		0
 	);
 }
 
 export function itemPlanMinimumTier(
-	calls: { kind?: CallKind; cells: string[] }[],
+	calls: (Omit<ItemCall, 'kind'> & { kind?: CallKind })[],
 	cell: { w: number; h: number },
 	repair = false
 ): number {
@@ -807,8 +901,13 @@ export function itemPlanMinimumTier(
 			}
 			return {
 				method: 'POST' as const,
-				endpoint: call.kind === 'pose' ? '/animate-with-skeleton-v3' : '/edit-animation-v2',
-				params: {}
+				endpoint: call.flashGens
+					? '/edit-image-pro-flash'
+					: call.kind === 'pose'
+						? '/animate-with-skeleton-v3'
+						: '/edit-animation-v2',
+				params: {},
+				...(call.flashGens ? { minimumTier: STANDING_ITEM_FLASH_MINIMUM_TIER } : {})
 			};
 		})
 	);
@@ -858,6 +957,83 @@ export function canPoseItem(m: Manifest, item: Item, dirs: readonly DirectionNam
 	);
 }
 
+type ItemFitRecord = Pick<
+	StoredProject,
+	'id' | 'manifest' | 'standingRevisions' | 'skeletons' | 'bodyFitting'
+>;
+
+/** A separately drawn Standing design has its own body and joints. */
+export function itemDesignUsesRest({ rig, items }: Manifest, item: Item, direction: DirectionName) {
+	if (item.route !== 'ea2-anchor') return item.route === 'skeleton-pose';
+	const clip = rig.animations.find((entry) => entry.id === item.standing);
+	const body = items.find((entry) => entry.id === rig.baseItem)?.layers[0];
+	return !!clip && matchesStanding(rig, clip, direction, body?.cells?.[clip.id]?.[direction]?.[0]);
+}
+
+function itemFitStanding(
+	rec: ItemFitRecord,
+	item: Item,
+	direction: DirectionName,
+	source: 'design' | 'rest' = 'design'
+) {
+	if (
+		!item.dressed?.[direction] ||
+		(source === 'design' && !itemDesignUsesRest(rec.manifest, item, direction))
+	)
+		return;
+	const input = readStandingInput(rec, direction);
+	if (input.status === 'stale') throw new ItemStandingChangedError();
+	if (input.status !== 'ready') return;
+	return input;
+}
+
+export function itemFitStandingReview(
+	rec: ItemFitRecord,
+	item: Item,
+	dirs: readonly DirectionName[],
+	source: 'design' | 'rest' = 'design'
+): EquipmentStandingReview | undefined {
+	const facings: Partial<Record<DirectionName, StandingInputStamp>> = {};
+	for (const dir of dirs) {
+		const input = itemFitStanding(rec, item, dir, source);
+		if (input) facings[dir] = input.stamp;
+	}
+	if (Object.keys(facings).length)
+		return {
+			kind: 'equipment',
+			projectId: rec.id,
+			standing: item.standing ?? DEFAULT_MOVE,
+			facings
+		};
+}
+
+/** Held grids size their wrist mask using every dressed view, even when editing only one facing. */
+export function itemGridStandingDirs(m: Manifest, item: Item, dirs: readonly DirectionName[]) {
+	return dirs.length && requireSlot(m, item.slot).class === 'held'
+		? (Object.keys(item.dressed ?? {}) as DirectionName[])
+		: dirs;
+}
+
+export function assertItemBodyGuides(
+	record: Pick<ItemFitRecord, 'manifest' | 'bodyFitting'>,
+	guides: readonly EquipmentBodyGuide[]
+) {
+	if (!equipmentBodyGuidesMatch(record, guides)) throw new ItemStandingChangedError();
+}
+
+export function itemPoseBodyGuides(cells: readonly CellKey[]): EquipmentBodyGuide[] {
+	return cells.map((key) => ({ key, guide: 'pose', source: key }));
+}
+
+export function heldGridBodyGuides(
+	m: Manifest,
+	item: Item,
+	cells: readonly CellKey[]
+): EquipmentBodyGuide[] {
+	if (requireSlot(m, item.slot).class !== 'held') return [];
+	return cells.map((key) => ({ key, guide: 'skeleton' }));
+}
+
 const ITEM_POSE_INPUT_VERSION = 'item-pose-v2:';
 
 /** Plan of the existing move's pending batches. Coverage alone cannot prove that a batch used these inputs. */
@@ -867,27 +1043,49 @@ export function itemPoseBatches(
 	anim: string,
 	frames: number,
 	dirs: DirectionName[],
-	replacementSeed?: number
+	replacementSeed?: number,
+	record?: ItemFitRecord
 ) {
 	const { rig } = m;
-	const slot = requireSlot(m, item.slot);
-	const calls = itemPosePlan(rig, { ...item, slotConfig: slot }, anim, frames, dirs);
+	const slot = itemAnimationSlot(m, item);
+	const standingInputs = new Map(
+		dirs.map((dir) => [dir, record && itemFitStanding(record, item, dir)])
+	);
+	// The imported-pose assessment must use the same Standing guides as the reviewed fit.
+	const reviewedRest = { ...rig.rest };
+	for (const [dir, standing] of standingInputs) {
+		const rest = reviewedRest[dir];
+		if (rest && standing?.stamp.revisionId)
+			reviewedRest[dir] = { ...rest, keypoints: standing.points };
+	}
+	const calls = itemPosePlan(
+		{ ...rig, rest: reviewedRest },
+		{ ...item, slotConfig: slot },
+		anim,
+		frames,
+		dirs
+	);
 	const move = rig.animations.find((a) => a.id === anim);
-	if (poseBatches(frames).length < 2 || move?.cells !== frames)
-		return calls.map((call) => ({ ...call, inputs: undefined, observed: undefined, kept: false }));
+	const long = poseBatches(frames).length > 1 && move?.cells === frames;
 	const base = m.items.find((candidate) => candidate.slot === 'body');
 	const covered = new Set(item.coverage);
-	return calls.map((call) => {
+	const batches = calls.map((call) => {
 		const dir = call.cells[0].split('/')[1] as DirectionName;
+		const standing = standingInputs.get(dir);
+		const corrected = standing && standing.stamp.revisionId !== null ? standing : undefined;
+		if (!long && !corrected)
+			return { ...call, inputs: undefined, observed: undefined, kept: false };
 		const rest = rig.rest?.[dir];
 		const joints = clipKeypoints(rig, anim, dir);
-		const measured = move.sources?.[dir]?.measured;
+		const measured = move?.sources?.[dir]?.measured;
 		const indices = call.cells.map((key) => Number(key.split('/')[2]));
 		// This same projection supplies the extraction bands and frozen-grid garment masks at dispatch.
-		const observed = indices.map((index) => {
-			const points = measured?.[index];
-			return hasAll(points) ? fromApi(points!, rig.cell) : undefined;
-		});
+		const observed = long
+			? indices.map((index) => {
+					const points = measured?.[index];
+					return hasAll(points) ? fromApi(points!, rig.cell) : undefined;
+				})
+			: undefined;
 		const inputs =
 			ITEM_POSE_INPUT_VERSION +
 			stableStringify({
@@ -897,9 +1095,10 @@ export function itemPoseBatches(
 				cell: rig.cell,
 				view: call.kind === 'pose' ? rig.view : undefined,
 				restImage: rest?.image,
-				restJoints: rest?.keypoints,
+				restJoints: corrected?.points ?? rest?.keypoints,
+				standing: corrected?.stamp,
 				joints: indices.map((index) => joints?.[index]),
-				observed,
+				observed: observed ?? call.cells.map((key) => record?.skeletons?.[key]),
 				dressed: item.dressed?.[dir],
 				prompt: creativePrompt(item.prompt, slot),
 				key: item.key,
@@ -910,11 +1109,12 @@ export function itemPoseBatches(
 					band: !!slot.band,
 					split: slot.bgZ != null
 				},
-				pad: ((item.layers[0]?.cell?.w ?? rig.cell.w) - rig.cell.w) / 2
+				pad: itemMovePad(rig, item)
 			});
 		// A receipt fingerprints its request, but cannot prove which frozen body and joints the old extraction read.
 		// The continuation action cannot review replacements of these ranges, so keep the saved art and withhold the quote.
 		if (
+			long &&
 			replacementSeed === undefined &&
 			!hasCompleteCells(m, item, anim, dir) &&
 			call.cells.some((key) => {
@@ -939,6 +1139,7 @@ export function itemPoseBatches(
 		const source = item.qa?.cells[call.cells[0]]?.provenance;
 		const receipt = source === undefined ? undefined : item.provenance[source];
 		const kept =
+			long &&
 			!!receipt &&
 			!receipt.replaced &&
 			receipt.itemPoseInputs === inputs &&
@@ -951,6 +1152,14 @@ export function itemPoseBatches(
 			);
 		return { ...call, inputs, observed, kept };
 	});
+	if (record && move?.cells === frames)
+		assertItemBodyGuides(
+			record,
+			itemPoseBodyGuides(
+				batches.flatMap((call) => (call.kind === 'pose' && !call.kept ? call.cells : []))
+			)
+		);
+	return batches;
 }
 
 export const itemPoseBatchGens = (
@@ -976,16 +1185,13 @@ export function itemDesignClip(
 		return 'rest';
 }
 
-/** Can the item's saved standing design be drawn straight onto a move's own frames (the anchored route, planAnchoredMove) in
- *  `dirs`? Anchored items always can; a skeleton-pose item can too when it is on the rig cell, since a padded held layer is
- *  larger than the move's frames. */
+/** Can the saved standing design be drawn onto the frozen move frames in these views? */
 export const canAnchor = (m: Manifest, i: Item, dirs: readonly DirectionName[] = []) =>
 	i.slot !== 'body' &&
 	(i.route === 'ea2-anchor' || i.route === 'skeleton-pose') &&
 	!!i.key &&
 	!!itemDesignClip(m.rig, i, dirs) &&
 	i.baseHash === m.rig.baseHash &&
-	i.layers.every((l) => !l.cell || (l.cell.w === m.rig.cell.w && l.cell.h === m.rig.cell.h)) &&
 	!!i.dressed &&
 	dirs.every((dir) => !!i.dressed?.[dir]);
 export const anchorable = (m: Manifest) => m.items.filter((i) => canAnchor(m, i));
@@ -1028,7 +1234,8 @@ export const ITEM_SHEET_CHANGED =
 export const canSheet = (m: Manifest, i: Item, dirs: readonly DirectionName[]) =>
 	dirs.length > 0 &&
 	canAnchor(m, i, dirs) &&
-	requireSlot(m, i.slot).class !== 'held' &&
+	itemAnimationSlot(m, i).class !== 'held' &&
+	itemMovePad(m.rig, i) === 0 &&
 	[m.rig.cell.w, m.rig.cell.h].every((s) => s >= ITEM_SHEET.minCell && s <= ITEM_SHEET.maxCell) &&
 	m.rig.directions.every((d) => !!d.mirrorOf || CARDINAL.includes(d.id)) &&
 	dirs.every((d) => CARDINAL.includes(d));
@@ -1040,7 +1247,7 @@ export function itemSheetLayout(cell: { w: number; h: number }, views: number, f
 		h = views * cell.h;
 	if (views < 1 || frames < 1 || w > ITEM_SHEET.side || h > ITEM_SHEET.side || w < 32 || h < 32)
 		return undefined;
-	return { cols, rows: views, w, h, gens: meanSideGens(w, h, SHEET_TOP_15) };
+	return { cols, rows: views, w, h, gens: editImagesGens(w, h) };
 }
 /** The sheet's layout when it fits one canvas and its completed prompt (whose action text repeats once per row) fits the
  *  description limit; undefined otherwise, so the item is drawn another way. */
@@ -1134,6 +1341,7 @@ export function itemSheetPrompt(o: {
 	dirs: readonly DirectionName[];
 	frames: number;
 	cell: { w: number; h: number };
+	sideFacingAngle?: SideFacingAngle;
 }): string {
 	const item = creativePrompt(o.item, slotOf(o.slot)),
 		color = KEY_NAME[o.key],
@@ -1143,7 +1351,7 @@ export function itemSheetPrompt(o: {
 		o.dirs
 			.map(
 				(d, k) =>
-					`Row ${k + 1}: frame 1 is the reference design ${facing(d)}, then a ${o.frames}-frame ${action} animation ${facing(d)}.`
+					`Row ${k + 1}: frame 1 is the reference design ${facing(d, o.sideFacingAngle)}, then a ${o.frames}-frame ${action} animation ${facing(d, o.sideFacingAngle)}.`
 			)
 			.join(' ') +
 		` The reference shows the mannequin wearing ${item}. ` +
@@ -1259,7 +1467,7 @@ export function itemPoseGens(
 	dirs: DirectionName[],
 	slots?: SlotSource | { savedMove: Manifest; replacementSeed?: number }
 ): number {
-	const cell = item.layers[0]?.cell ?? rig.cell;
+	const cell = itemMoveFrame(rig, item);
 	if (slots && 'savedMove' in slots)
 		return itemPoseBatches(slots.savedMove, item, anim, frames, dirs, slots.replacementSeed).reduce(
 			(sum, call) => sum + (call.kept ? 0 : itemPoseBatchGens(call, cell)),
@@ -1267,7 +1475,7 @@ export function itemPoseGens(
 		);
 	return itemPosePlan(
 		rig,
-		{ ...item, slotConfig: requireSlot(slots ?? [], item.slot) },
+		{ ...item, slotConfig: itemAnimationSlot(slots ?? [], item) },
 		anim,
 		frames,
 		dirs
@@ -1308,17 +1516,18 @@ function planCalls(
 /** Frozen-frame extension also works without joints, including two-view and sparse imported characters. */
 export function planAnchoredMove(
 	rig: Rig,
-	item: Pick<Item, 'standing' | 'dressed' | 'route'>,
+	item: Pick<Item, 'standing' | 'dressed' | 'route'> & Partial<Pick<Item, 'layers'>>,
 	anim: string,
 	dirs: DirectionName[]
 ) {
 	const design = itemDesignClip(rig, item, dirs);
 	if (!design || !rig.animations.some((a) => a.id === anim))
 		throw new Error('This item needs a saved standing design and an existing move.');
+	const planRig = item.layers ? { ...rig, cell: itemMoveFrame(rig, { layers: item.layers }) } : rig;
 	return dirs.flatMap((dir) => {
 		const image = item.dressed?.[dir];
 		if (!image) throw new Error(`No saved standing design for ${dir}.`);
-		return planCalls(rig, { anims: [anim], dirs: [dir] }, true).map((cells) => ({
+		return planCalls(planRig, { anims: [anim], dirs: [dir] }, true).map((cells) => ({
 			kind: 'edit' as const,
 			cells,
 			reference: { image, cell: cellKey(design, dir, 0) as CellKey }
@@ -1326,19 +1535,28 @@ export function planAnchoredMove(
 	});
 }
 
-const facing = (d: string) =>
-	`facing ${d}${d === 'south' ? ' (front view)' : d === 'north' ? ' (back view)' : d.includes('-') ? ` (${d.startsWith('south') ? 'front' : 'back'} three-quarter view)` : ' (side view)'}`;
+export const facing = (direction: string, sideFacingAngle?: SideFacingAngle) => {
+	const horizontal = direction === 'east' || direction === 'west';
+	if (horizontal && sideFacingAngle === 22.5)
+		return `facing ${direction} with the slight turn toward the viewer shown in the supplied frame`;
+	const d = horizontal ? artFacing({ sideFacingAngle }, direction) : direction;
+	return `facing ${d}${d === 'south' ? ' (front view)' : d === 'north' ? ' (back view)' : d.includes('-') ? ` (${d.startsWith('south') ? 'front' : 'back'} three-quarter view)` : ' (side view)'}`;
+};
 /** "Cells in order: 8 cells walk facing south (front view), …" */
-export function cellsNote(cells: string[], anchor?: string): string {
+export function cellsNote(
+	cells: string[],
+	anchor?: string,
+	sideFacingAngle?: SideFacingAngle
+): string {
 	const groups: [string, number][] = [];
 	for (const k of cells) {
 		const [a, d] = k.split('/'),
-			g = `${a} ${facing(d)}`;
+			g = `${a} ${facing(d, sideFacingAngle)}`;
 		if (groups.at(-1)?.[0] === g) groups.at(-1)![1]++;
 		else groups.push([g, 1]);
 	}
 	const ref = anchor
-		? `frame 1 = reference (${anchor.split('/')[0]} ${facing(anchor.split('/')[1])}), then `
+		? `frame 1 = reference (${anchor.split('/')[0]} ${facing(anchor.split('/')[1], sideFacingAngle)}), then `
 		: '';
 	return `Cells in order: ${ref}${groups.map(([g, n]) => `${n} cells ${g}`).join(', ')}. `;
 }
@@ -1348,17 +1566,19 @@ export function itemPrompt(
 	route: Route,
 	cells: string[],
 	anchor?: string,
-	concept = false
+	concept = false,
+	sideFacingAngle?: SideFacingAngle
 ): string {
 	if (concept)
-		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells)}`;
-	if (route !== 'none') return chromaPrompt(item, route, cellsNote(cells, anchor), !!anchor);
+		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle)}`;
+	if (route !== 'none')
+		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle), !!anchor);
 	return (
 		`Add only ${item} to this pixel art character, drawn in its own colors, identical design in all frames. ` +
 		(anchor
 			? `Frame 1 already wears ${item}: copy exactly that design, colors and size onto the other frames. `
 			: '') +
-		`${cellsNote(cells, anchor)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
+		`${cellsNote(cells, anchor, sideFacingAngle)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
 	);
 }
 
@@ -2186,6 +2406,72 @@ export function translate(im: Img, dx: number, dy: number): Img {
 	return o;
 }
 
+/** Correct a small, unambiguous translation of a Try on mannequin. A cell never takes pixels from its neighbors. */
+export function registerTryOnFrame(base: Img, output: Img, key: Key): Img {
+	const { w, h } = base;
+	if (output.w !== w || output.h !== h) return output;
+	const box = opaqueBox(output);
+	// Ink at a cut edge could be clipped or belong to the adjacent cell.
+	if (!box || box.x0 === 0 || box.y0 === 0 || box.x1 === w - 1 || box.y1 === h - 1) return output;
+
+	const item = chromaMask(output, key);
+	const mannequin: [number, number][] = [];
+	const original: [number, number][] = [];
+	for (let p = 0; p < w * h; p++) {
+		const x = p % w,
+			y = Math.floor(p / w);
+		if (base.data[p * 4 + 3]) original.push([x, y]);
+		if (!item[p] && output.data[p * 4 + 3] >= 128) mannequin.push([x, y]);
+	}
+	if (mannequin.length < Math.max(16, Math.ceil(original.length * 0.15))) return output;
+
+	const errors = (dx: number, dy: number) => {
+		let count = 0;
+		for (const [x, y] of mannequin) {
+			const bx = x - dx,
+				by = y - dy;
+			if (bx < 0 || by < 0 || bx >= w || by >= h || !base.data[(by * w + bx) * 4 + 3]) count++;
+		}
+		// Equipment can occlude a body pixel. Transparent holes in the returned body are still evidence.
+		for (const [x, y] of original) {
+			const ox = x + dx,
+				oy = y + dy;
+			if (ox < 0 || oy < 0 || ox >= w || oy >= h || !output.data[(oy * w + ox) * 4 + 3]) count++;
+		}
+		return count;
+	};
+	const gain = Math.max(4, Math.ceil(mannequin.length * 0.04));
+	// Missing body pixels alone can be a redraw or occlusion. Actual key pixels must be visibly displaced.
+	const displaced = mannequin.filter(([x, y]) => !base.data[(y * w + x) * 4 + 3]).length;
+	if (displaced < gain) return output;
+	const nominal = errors(0, 0);
+	let best = nominal,
+		second = Infinity,
+		offset: [number, number] = [0, 0];
+	for (let dy = -4; dy <= 4; dy++)
+		for (let dx = -4; dx <= 4; dx++) {
+			if (!dx && !dy) continue;
+			const score = errors(dx, dy);
+			if (score < best) {
+				second = best;
+				best = score;
+				offset = [dx, dy];
+			} else second = Math.min(second, score);
+		}
+	const [dx, dy] = offset;
+	if (
+		nominal - best < gain ||
+		second - best < Math.max(2, Math.ceil(mannequin.length * 0.02)) ||
+		best > Math.floor(mannequin.length * 0.04) ||
+		box.x0 - dx < 0 ||
+		box.y0 - dy < 0 ||
+		box.x1 - dx >= w ||
+		box.y1 - dy >= h
+	)
+		return output;
+	return translate(output, -dx, -dy);
+}
+
 export function extractCell(o: {
 	key: string;
 	call: number;
@@ -2297,6 +2583,16 @@ export function extractCell(o: {
 }
 
 const cutIndices = (cut: Uint8Array) => [...cut.keys()].filter((p) => cut[p]);
+/** Move a body cut between the working canvas and body-cell coordinates. */
+export function padCutMask(cut: Uint8Array, { w, h }: { w: number; h: number }, pad: number) {
+	if (!pad) return cut;
+	const width = w + 2 * pad;
+	const out = new Uint8Array(width * (h + 2 * pad));
+	const trim = Math.max(0, -pad);
+	for (let y = trim; y < h - trim; y++)
+		out.set(cut.subarray(y * w + trim, (y + 1) * w - trim), (y + pad) * width + Math.max(0, pad));
+	return out;
+}
 const visibleBase = (c: Pick<CellOut, 'base' | 'cut'>) =>
 	c.cut ? cutBase(c.base, [cutIndices(c.cut)]) : c.base;
 
@@ -2834,11 +3130,7 @@ function evaluateQa(
 		clipPx += border;
 		if (slot.bgZ != null) {
 			const base = visibleBase(c);
-			const { fg, bg } = splitFgBg(
-					c.layer,
-					c.base,
-					behaviorOf(slot) === 'hair' ? neckY(rig, c.key, pad) : undefined
-				),
+			const { fg, bg } = splitFgBg(c.layer, c.base, splitFront(slot, rig, c.key, pad)),
 				a = makeImg(w, h),
 				b = recompose({ base, layer: c.layer });
 			over(a, bg);
@@ -3878,18 +4170,17 @@ export async function buildItem(o: {
 					? [null, null]
 					: slot.bgZ != null
 						? (({ fg, bg }) => [fg, bg])(
-								splitFgBg(
-									c.layer,
-									c.base,
-									behaviorOf(slot) === 'hair' ? neckY(rig, c.key, p) : undefined
-								)
+								splitFgBg(c.layer, c.base, splitFront(slot, rig, c.key, p))
 							)
 						: [c.layer];
 				for (const [j, l] of layers.entries())
 					((l.cells![a]![d] ??= Array(n).fill(null)) as (Sha256 | null)[])[i] = parts[j]
 						? await put(parts[j]!)
 						: null;
-				if (c?.cut) ((baseCut[a] ??= {})[d] ??= Array(n).fill(null))[i] = cutIndices(c.cut);
+				if (c?.cut)
+					((baseCut[a] ??= {})[d] ??= Array(n).fill(null))[i] = cutIndices(
+						padCutMask(c.cut, c.base, -p)
+					);
 			}
 	}
 	const item: Item = {

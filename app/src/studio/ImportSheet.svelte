@@ -1,8 +1,7 @@
 <script lang="ts">
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { onDestroy } from 'svelte';
-	import SettingsItemToggle from './SettingsItemToggle.svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import Sheet from './Sheet.svelte';
 	import { fileDrop, preventFileNavigation } from './fileDrop.ts';
 	import DirectionCompass from './DirectionCompass.svelte';
@@ -10,24 +9,30 @@
 	import { facingOf, PRESETS, presetOf, type DirectionPreset } from './characterConfig.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import ApiPreview from './ApiPreview.svelte';
-	import { libraryPlan, characterZipPlan } from './apiPlans.ts';
+	import { libraryPlan, characterZipPlan, equipmentZipPlan } from './apiPlans.ts';
 	import Sprite from './Sprite.svelte';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, getKeyRevision } from '../lib/app.svelte.ts';
 	import { composeCell } from '../lib/compose/compose.ts';
 	import {
 		availableDirectionViews,
 		configureImportedDirections,
 		directionArtwork,
-		directionProblemError,
+		importDirectionChoice,
 		editDirectionChoice
 	} from '../lib/rig/directions.ts';
 	import { displayDirection } from './displayDirection.ts';
-	import { displayDirectionList, displayDirectionProblem } from './displayDirectionProblem.ts';
+	import {
+		displayDirectionList,
+		displayDirectionProblem,
+		formatList
+	} from './displayDirectionProblem.ts';
+	import { displayMove } from './displayMove.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import type { DirectionName, RigDirection } from '../lib/rig/rig.ts';
 	import {
 		characterId,
 		downloadCharacter,
+		downloadEquipment,
 		listCharacters,
 		type LibraryCharacter
 	} from '../lib/pixellab/library.ts';
@@ -38,10 +43,13 @@
 		type CharacterImportState,
 		type ImportedCharacter
 	} from '../lib/store/import.ts';
+	import { readEquippedCharacter } from '../lib/store/pixelLabEquipment.ts';
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
-	import { rigReady } from '../lib/rig/setup.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
+	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import { firstUnifiedBodyFrame, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
 	import {
+		characterExportIdHolder,
 		ui,
 		doc,
 		store,
@@ -61,7 +69,7 @@
 		KeyRound,
 		TriangleAlert
 	} from './icons.ts';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import RichMessage from './RichMessage.svelte';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
@@ -71,8 +79,6 @@
 	let prepared = $state.raw<ImportedCharacter | null>(null);
 	let previewValid = $state(false),
 		nameInitialized = false;
-	let setupNext = $state(true);
-	const setupHint = $props.id();
 	let directionChoices = $state.raw<RigDirection[] | null>(null);
 	let facing = $state<DirectionName>('south');
 	const originalDirections = $derived(prepared?.project.manifest.rig.directions ?? []);
@@ -92,17 +98,24 @@
 			? PRESETS.filter(
 					(preset) =>
 						facingOf(preset).every(({ id, mirrorOf }) => originalIds.includes(mirrorOf ?? id)) &&
-						!directionProblemError(prepared!.project, facingOf(preset))
+						!importDirectionChoice(prepared!.project, facingOf(preset)).problem
 				)
 			: []
 	);
-	const directionError = $derived(
-		prepared && directionChoices ? directionProblemError(prepared.project, directions) : undefined
+	const directionChoice = $derived(
+		prepared && directionChoices ? importDirectionChoice(prepared.project, directions) : undefined
+	);
+	const directionError = $derived(directionChoice?.problem);
+	const leftOutMoves = $derived(
+		directionChoice?.leftOut.length && prepared
+			? formatList(
+					directionChoice.leftOut.map((id) =>
+						displayMove(id, prepared!.project.manifest.rig.animations)
+					)
+				)
+			: ''
 	);
 	const previewFacing = $derived(directions.find(({ id }) => id === facing) ?? directions[0]);
-	const needsSetup = $derived(
-		!!prepared && !rigReady({ manifest: prepared.project.manifest, ...prepared.extra })
-	);
 	let states = $state.raw<CharacterImportState[]>([]),
 		stateId = $state(''),
 		moveStates = $state.raw<string[]>([]),
@@ -146,6 +159,59 @@
 			else void importFiles(files);
 		}
 	);
+	// A character picked from PixelLab, kept through a change of standing State.
+	let picked = $state('');
+	const equipmentItems = $derived(
+		prepared?.project.manifest.items.filter((item) => item.slot !== 'body').length ?? 0
+	);
+	// PixelLab exports a paper doll's items per State, with the account's token, so every imported State's equipment is
+	// fetched and layered onto the character's ZIP. A State whose download fails comes in without its items, with a note.
+	const equipmentFetches = new Map<string, Promise<Uint8Array | null>>();
+	// The States PixelLab says another account owns: asked again only with another connection.
+	const refused = new Set<string>();
+	const notYours = (e: unknown) => errorTranslation(e)?.key === 'import.error.equipmentNotYours';
+	// The connection the cached downloads were made with: another account's equipment is never reused.
+	let equipmentRevision = -1;
+	// Moves the person turned off, kept off when a retry or another standing State brings in more.
+	const deselected = new Set<string>();
+	let fetchingEquipment = $state(false),
+		equipmentError = $state.raw<unknown>(),
+		// What the failure left out: every item, or only some States' (named when it is one).
+		equipmentLoss = $state.raw<{ state?: string; some?: boolean }>({});
+	const equipmentProblem = $derived(errorTranslation(equipmentError)?.key);
+	// The connection the shown equipment failure was met with.
+	let errorRevision = -1;
+	// Whose character it is depends on the connection: none (or a refused key) shows how to connect, another one asks
+	// PixelLab again.
+	$effect(() => {
+		const connected = !!app.key && !app.keyRejected;
+		untrack(() => {
+			if (!notYours(equipmentError)) return;
+			if (!connected) equipmentError = undefined;
+			else if (errorRevision !== getKeyRevision()) void retryEquipment();
+		});
+	});
+	/** One State's equipment download, logged with the character's other calls (`scope`, its standing State). */
+	function equipmentFor(id: string, scope: string) {
+		if (equipmentRevision !== getKeyRevision()) {
+			equipmentFetches.clear();
+			refused.clear();
+			equipmentRevision = getKeyRevision();
+		}
+		let work = equipmentFetches.get(id);
+		if (!work) {
+			work = downloadEquipment(app.key, id, reads.signal, { activityScope: zipScope(scope) });
+			equipmentFetches.set(id, work);
+			// A failure is tried again on the next request instead of kept, except another account's character: that stays
+			// until the connection changes.
+			work.catch((e) => {
+				if (equipmentFetches.get(id) !== work) return;
+				if (notYours(e)) refused.add(id);
+				else equipmentFetches.delete(id);
+			});
+		}
+		return work;
+	}
 	const reads = new AbortController();
 	const peekScope = crypto.randomUUID();
 	const listScope = (page: number) => `${peekScope}:library:${page}`;
@@ -200,6 +266,12 @@
 		}
 	});
 	function reset() {
+		picked = '';
+		equipmentFetches.clear();
+		refused.clear();
+		deselected.clear();
+		equipmentError = undefined;
+		equipmentLoss = {};
 		prepared = null;
 		directionChoices = null;
 		facing = 'south';
@@ -251,27 +323,94 @@
 		moveStates = [
 			...new Set(
 				selection === 'all'
-					? available.filter((s) => s.animations !== 0).map((s) => s.id)
+					? available
+							.filter((s) => s.animations !== 0 && s.movesCompatible !== false)
+							.map((s) => s.id)
 					: (selection ?? (stateId ? [stateId] : []))
 			)
 		];
 	}
-	function stateLabel(state: CharacterImportState) {
+	function stateLabel(state: CharacterImportState, all = states) {
 		const label = state.name || t('import.untitledState');
-		return states.filter((s) => (s.name || t('import.untitledState')) === label).length > 1
-			? `${label} (${states.indexOf(state) + 1})`
+		return all.filter((s) => (s.name || t('import.untitledState')) === label).length > 1
+			? `${label} (${all.indexOf(state) + 1})`
 			: label;
 	}
 	async function prepare(
 		data: Uint8Array,
 		selected?: string,
-		selection?: readonly string[] | 'all'
+		selection?: readonly string[] | 'all',
+		fromLibrary = !!picked
 	) {
 		bytes = data;
 		previewValid = false;
+		// Equipment read while the connection changed belongs to the previous account: prepare again with the new one.
+		const revision = getKeyRevision();
+		const stale = () => fromLibrary && revision !== getKeyRevision();
+		const standing = selected?.toLowerCase();
+		// Whether the import takes a State's pose or moves (every State until the first preview tells which fit).
+		const takes = (id: string, known: readonly CharacterImportState[]) => {
+			const state = known.find((s) => s.id.toLowerCase() === id.toLowerCase());
+			if (id.toLowerCase() === standing || !state) return true;
+			const pose = state.poseCompatible !== false && !excludedPoses.includes(state.id);
+			const moves =
+				selection === 'all'
+					? state.animations !== 0 && state.movesCompatible !== false
+					: !!selection?.includes(state.id);
+			return pose || moves;
+		};
 		try {
-			const result = await readCharacterZip(data, selected, selection, { exclude: excludedPoses });
+			const equipping = fromLibrary && selected && app.key && !app.keyRejected;
+			const read = selected
+				? await readEquippedCharacter(
+						data,
+						selected,
+						selection,
+						{ exclude: excludedPoses },
+						equipping ? (id) => equipmentFor(id, selected) : undefined,
+						// What fits was measured against the last preview's standing State: another one may fit others.
+						(id) => takes(id, prepared?.stateId?.toLowerCase() === standing ? states : []),
+						{
+							aborted: () => reads.signal.aborted,
+							fetching: (active) => {
+								if (alive) fetchingEquipment = active;
+							}
+						}
+					)
+				: {
+						result: await readCharacterZip(data, selected, selection, { exclude: excludedPoses }),
+						failures: new Map<string, unknown>(),
+						others: false
+					};
+			const { result, others } = read;
+			let equipmentFailure = read.failure;
+			const stateFailures = read.failures;
+			const failedStates = [...stateFailures.keys()];
 			if (!alive) return;
+			if (stale()) return prepare(data, selected, selection, fromLibrary);
+			// Only a State this import takes is worth a note.
+			const missed = failedStates.filter((id) => takes(id, result.states ?? []));
+			const missedState = (result.states ?? []).find(
+				(s) => missed.length === 1 && s.id.toLowerCase() === missed[0].toLowerCase()
+			);
+			if (!others && failedStates.length && !missed.length) equipmentFailure = undefined;
+			// Named for the States this import takes, one that trying again may fix first.
+			if (!others && missed.length) {
+				const reasons = missed.map((id) => stateFailures.get(id));
+				equipmentFailure = reasons.find((e) => !notYours(e)) ?? reasons[0];
+			}
+			// Whose character it is means nothing once the connection is gone or refused (lost while this preview ran).
+			if (notYours(equipmentFailure) && (!app.key || app.keyRejected)) equipmentFailure = undefined;
+			equipmentError = equipmentFailure;
+			errorRevision = revision;
+			equipmentLoss = others
+				? { some: true }
+				: missedState
+					? { state: stateLabel(missedState, result.states) }
+					: missed.length
+						? { some: true }
+						: {};
+			if (fromLibrary && result.extra.character) delete result.extra.character.verifyStanding;
 			if (prepared?.stateId !== result.stateId) {
 				directionChoices = null;
 				facing = 'south';
@@ -324,16 +463,52 @@
 		busy = true;
 		try {
 			const selected = characterId(value);
-			await prepare(
-				await downloadCharacter(selected, reads.signal, { activityScope: zipScope(selected) }),
-				selected,
-				'all'
-			);
+			const data = await downloadCharacter(selected, reads.signal, {
+				activityScope: zipScope(selected)
+			});
+			if (!alive) return;
+			// Set before the first preview: a selection that fixes a failed one still brings the equipment.
+			picked = selected;
+			await prepare(data, selected, 'all', true);
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
 			if (alive) busy = false;
 		}
+	}
+	async function retryEquipment() {
+		if (!bytes || busy || !stateId) return;
+		// Every download again, a damaged one too, but not one PixelLab keeps to another account: trying again with the same
+		// connection cannot change whose it is.
+		for (const id of [...equipmentFetches.keys()])
+			if (!refused.has(id)) equipmentFetches.delete(id);
+		fail(undefined);
+		busy = true;
+		try {
+			await prepare(bytes, stateId, withEquipmentMoves(moveStates, stateId));
+		} catch (e) {
+			if (alive) fail(e);
+		} finally {
+			if (alive) busy = false;
+		}
+	}
+	/** The selection with the moves only equipment can bring (a State PixelLab's ZIP lists without moves, so they were
+	 *  never offered), of the standing State or one whose pose fits it, unless they were turned off. */
+	function withEquipmentMoves(selection: readonly string[], standing: string) {
+		return [
+			...selection,
+			...(picked
+				? states
+						.filter(
+							(s) =>
+								s.animations === 0 &&
+								(s.id === standing || s.poseCompatible) &&
+								!deselected.has(s.id) &&
+								!selection.includes(s.id)
+						)
+						.map((s) => s.id)
+				: [])
+		];
 	}
 	async function changeState(value: string) {
 		if (!bytes || busy) return;
@@ -345,7 +520,7 @@
 		fail(undefined);
 		busy = true;
 		try {
-			await prepare(data, value, selected);
+			await prepare(data, value, withEquipmentMoves(selected, value));
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
@@ -356,6 +531,8 @@
 		if (!bytes || busy) return;
 		const data = bytes;
 		moveStates = include ? [...moveStates, id] : moveStates.filter((value) => value !== id);
+		if (include) deselected.delete(id);
+		else deselected.add(id);
 		fail(undefined);
 		busy = true;
 		try {
@@ -381,8 +558,15 @@
 			if (alive) busy = false;
 		}
 	}
-	async function save() {
+	const canImportAndEdit = $derived(
+		!workspaceCopy &&
+			prepared &&
+			!!firstUnifiedBodyFrame(prepared.project, directions, previewFacing?.id)
+	);
+
+	async function save(edit = false) {
 		if (!prepared || !previewValid || busy || directionError) return;
+		const preferred = previewFacing?.id;
 		busy = true;
 		saving = true;
 		fail(undefined);
@@ -402,15 +586,9 @@
 			await openProject(projectId);
 			if (!alive) return;
 			customize();
-			ui.sheet =
-				setupNext && !rigReady({ manifest: imported.project.manifest, ...imported.extra })
-					? 'setup'
-					: null;
-			const alias = imported.project.manifest.exportId;
-			if (
-				alias &&
-				store.projects.some((entry) => entry.id !== projectId && entry.exportId === alias)
-			)
+			ui.sheet = null;
+			const alias = store.projects.find((entry) => entry.id === projectId)?.exportId;
+			if (characterExportIdHolder(projectId, alias))
 				toast(message('renameSheet.characterIdConflict'), { tone: 'warning', report: false });
 			else
 				toast(
@@ -425,6 +603,14 @@
 							}
 						: undefined
 				);
+			if (edit) {
+				await tick();
+				const project = doc.id === projectId ? store.project : null;
+				const target =
+					project && firstUnifiedBodyFrame(project, project.manifest.rig.directions, preferred);
+				if (target) launchUnifiedEditor({ ...target, projectId, tool: 'pencil' });
+				else toast(message('imageEditor.unified.unavailable'), { tone: 'warning' });
+			}
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
@@ -471,7 +657,7 @@
 								...characters.map((ch) => ({
 									scope: `library-character-${ch.id}`,
 									label: t('import.previewNamed', { name: ch.name || t('import.character') }),
-									plan: characterZipPlan(ch.id),
+									plan: [...characterZipPlan(ch.id), ...equipmentZipPlan(ch.id)],
 									activityScope: zipScope(ch.id)
 								})),
 								{
@@ -489,7 +675,7 @@
 								{
 									scope: 'library-preview',
 									label: t('import.previewZip'),
-									plan: characterZipPlan(id),
+									plan: [...characterZipPlan(id), ...equipmentZipPlan(id)],
 									activityScope: zipScope(id)
 								}
 							]
@@ -498,6 +684,73 @@
 			/>{/if}
 	{/snippet}
 
+	{#if prepared}
+		<label class="field"
+			><span class="label">{t('import.characterName')}</span><input
+				class="bu-input input"
+				type="text"
+				bind:value={name}
+				maxlength="60"
+				disabled={busy}
+			/></label
+		>
+		{#if originalDirections.length}
+			<details>
+				<summary>{t('common.directions')}</summary>
+				<p class="muted small">
+					{t('import.directionsHint')}
+				</p>
+				<DirectionPresets
+					active={activePreset}
+					available={(preset) => availablePresets.includes(preset)}
+					disabled={busy}
+					onselect={choosePreset}
+				/>
+				{#if availablePresets.length < PRESETS.length}<p class="muted small">
+						{t('import.unavailablePresets')}
+					</p>{/if}
+				<DirectionCompass
+					label={t('import.directionsToImport')}
+					{selected}
+					available={availableDirections}
+					mirrorSources={originalIds}
+					{mirrors}
+					disabled={busy}
+					ontoggle={(dir) => changeDirection(dir, 'direction')}
+					onmirror={(dir) => changeDirection(dir, 'mirror')}
+				/>
+				<p class="sr" role="status">
+					{previewFacing
+						? t('import.previewDirection', {
+								direction: displayDirection(previewFacing.id)
+							})
+						: t('import.noDirections')}
+				</p>
+				<!-- Below the direction buttons, so turning a mirror on or off doesn't shift them. -->
+				{#if replaced.length}<p
+						class="bu-notice replace-note"
+						data-size="compact"
+						data-tone="warning"
+						role="status"
+					>
+						{t('import.replaceDirectionArt', { directions: displayDirectionList(replaced) })}
+					</p>{/if}
+				{#if previewFacing && directions.length > 1}<label class="field">
+						<span class="label">{t('import.previewDirectionLabel')}</span>
+						<select
+							class="bu-input input"
+							value={previewFacing.id}
+							disabled={busy}
+							onchange={(event) => (facing = event.currentTarget.value as DirectionName)}
+						>
+							{#each directions as direction (direction.id)}<option value={direction.id}
+									>{displayDirection(direction.id)}</option
+								>{/each}
+						</select>
+					</label>{/if}
+			</details>
+		{/if}
+	{/if}
 	{#if states.length > 1}
 		<div class="field">
 			<label class="label" for="import-standing-state">{t('import.standingState')}</label>
@@ -537,15 +790,14 @@
 	{#if states.some((state) => state.animations !== 0)}
 		<section class="state-moves" role="group" aria-labelledby="import-moves-title">
 			<h3 class="section-title" id="import-moves-title">{t('import.movesTitle')}</h3>
-			<p class="faint small">
-				{t('import.movesHint')}
-			</p>
+			{#if states.length > 1}<p class="faint small">{t('import.movesHint')}</p>{/if}
 			{#each states.filter((state) => state.animations !== 0) as state (state.id)}
 				<label class="check"
 					><input
 						type="checkbox"
 						checked={moveStates.includes(state.id)}
-						disabled={busy}
+						disabled={busy || (state.movesCompatible === false && !moveStates.includes(state.id))}
+						aria-describedby={state.movesCompatible === false ? 'import-moves-mismatch' : undefined}
 						onchange={(e) => changeMoves(state.id, e.currentTarget.checked)}
 					/><span
 						>{state.animations === null
@@ -557,6 +809,9 @@
 					></label
 				>
 			{/each}
+			{#if states.some((state) => state.movesCompatible === false)}
+				<p class="faint small" id="import-moves-mismatch">{t('import.movesMismatch')}</p>
+			{/if}
 		</section>
 	{/if}
 	{#if !prepared}
@@ -656,12 +911,7 @@
 										/>{/key}{/if}
 								<span
 									><b>{ch.name || t('import.untitledCharacter')}</b><span class="faint small"
-										>{t('import.libraryCounts', {
-											directions: t('export.count.directions', {
-												count: ch.directions
-											}),
-											moves: t('export.count.moves', { count: ch.animation_count })
-										})}</span
+										>{t('export.count.directions', { count: ch.directions })}</span
 									></span
 								>
 							</button>
@@ -743,7 +993,7 @@
 					{t('import.stalePreview')}
 				</p>
 			{:else}<p class="muted">
-					{t('import.previewSummary', {
+					{t(equipmentItems ? 'import.previewSummary' : 'import.previewSummaryNoItems', {
 						directions: t('export.count.directions', { count: directions.length }),
 						states: t('import.count.states', {
 							count: prepared.project.manifest.rig.animations.filter(
@@ -752,102 +1002,78 @@
 						}),
 						moves: t('export.count.moves', {
 							count: prepared.project.manifest.rig.animations.filter(
-								(clip) => clipKind(clip) === 'move'
+								(clip) => clipKind(clip) === 'move' && !directionChoice?.leftOut.includes(clip.id)
 							).length
 						}),
-						items: t('import.count.separateItems', {
-							count: prepared.project.manifest.items.filter((i) => i.slot !== 'body').length
-						})
+						items: t('import.count.separateItems', { count: equipmentItems })
 					})}
 				</p>{/if}
 		</div>
-		{#if preview && previewValid}
+		<!-- Another account's character still imports; PixelLab keeps its equipment to its owner, so trying again cannot help. -->
+		{#if notYours(equipmentError)}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="status"
+			>
+				<TriangleAlert size={16} aria-hidden="true" /><span
+					>{equipmentLoss.state
+						? t('import.equipment.notYoursState', { state: equipmentLoss.state })
+						: equipmentLoss.some
+							? t('import.equipment.notYoursSome')
+							: displayMessage(errorMessage(equipmentError))}</span
+				>
+			</p>
+		{:else if equipmentError !== undefined && !busy}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="status"
+			>
+				<TriangleAlert size={16} aria-hidden="true" /><span
+					>{displayMessage(errorMessage(equipmentError))}
+					{equipmentLoss.state
+						? t('import.equipment.withoutStateItems', { state: equipmentLoss.state })
+						: equipmentLoss.some
+							? t('import.equipment.withoutSomeItems')
+							: t('import.equipment.withoutItems')}</span
+				><button
+					type="button"
+					class="bu-action btn small"
+					data-variant="quiet"
+					data-trail="import.equipment.retry"
+					onclick={retryEquipment}>{t('common.tryAgain')}</button
+				>{#if equipmentProblem !== 'import.error.equipmentPending'}<ReportButton
+						error={equipmentError}
+					/>{/if}
+			</p>
+		{:else if picked && (!app.key || app.keyRejected)}<p class="faint small">
+				{t('import.equipment.connect')}
+			</p>{/if}
+		<!-- A PixelLab paper doll's body is bare: its clothes are separate items, so the tip about painted-on clothes is moot. -->
+		{#if preview && previewValid && !(prepared.format === 'pixellab' && equipmentItems)}
 			<p class="bu-notice" data-size="compact" data-tone="neutral">
 				<Info size={16} aria-hidden="true" />
-				<span>
-					{t('import.appearanceTip')}<br />
-					{t('import.appearanceTipPath')}<br />
-					{#snippet nameCode()}<code>{name.trim() || t('import.characterName')}</code>{/snippet}
-					{#snippet actionCode()}<code>{t('appearance.action')}</code>{/snippet}
-					<span class="steps"
-						><RichMessage
-							key="import.appearanceTipSteps"
-							slots={{ name: nameCode, action: actionCode }}
-						/></span
-					>
-				</span>
+				{#snippet actionCode()}<code>{t('appearance.action')}</code>{/snippet}
+				<span class="steps"
+					><RichMessage key="import.appearanceTip" slots={{ action: actionCode }} /></span
+				>
 			</p>
 		{/if}
 		{#if busy && !saving}<p class="muted" role="status">{t('import.updatingPreview')}</p>{/if}
-		<label class="field"
-			><span class="label">{t('import.characterName')}</span><input
-				class="bu-input input"
-				type="text"
-				bind:value={name}
-				maxlength="60"
-				disabled={busy}
-			/></label
-		>
-		{#if originalDirections.length}
-			<details>
-				<summary>{t('common.directions')}</summary>
-				<p class="muted small">
-					{t('import.directionsHint')}
-				</p>
-				{#if replaced.length}<p
-						class="bu-notice"
-						data-size="compact"
-						data-tone="warning"
-						role="status"
-					>
-						{t('import.replaceDirectionArt', { directions: displayDirectionList(replaced) })}
-					</p>{/if}
-				<DirectionPresets
-					active={activePreset}
-					available={(preset) => availablePresets.includes(preset)}
-					disabled={busy}
-					onselect={choosePreset}
-				/>
-				{#if availablePresets.length < PRESETS.length}<p class="muted small">
-						{t('import.unavailablePresets')}
-					</p>{/if}
-				<DirectionCompass
-					label={t('import.directionsToImport')}
-					{selected}
-					available={availableDirections}
-					mirrorSources={originalIds}
-					{mirrors}
-					disabled={busy}
-					ontoggle={(dir) => changeDirection(dir, 'direction')}
-					onmirror={(dir) => changeDirection(dir, 'mirror')}
-				/>
-				<p class="sr" role="status">
-					{previewFacing
-						? t('import.previewDirection', {
-								direction: displayDirection(previewFacing.id)
-							})
-						: t('import.noDirections')}
-				</p>
-				{#if previewFacing && directions.length > 1}<label class="field">
-						<span class="label">{t('import.previewDirectionLabel')}</span>
-						<select
-							class="bu-input input"
-							value={previewFacing.id}
-							disabled={busy}
-							onchange={(event) => (facing = event.currentTarget.value as DirectionName)}
-						>
-							{#each directions as direction (direction.id)}<option value={direction.id}
-									>{displayDirection(direction.id)}</option
-								>{/each}
-						</select>
-					</label>{/if}
-			</details>
-		{/if}
+		{#if leftOutMoves && !directionError}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="status"
+			>
+				<TriangleAlert size={16} /><span>{t('import.movesLeftOut', { moves: leftOutMoves })}</span>
+			</p>{/if}
 		{#if directionError}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				<TriangleAlert size={16} /><span>{displayDirectionProblem(directionError.translation)}</span
 				>
 			</p>{/if}
-		{#each prepared.warnings as warning, index (warning)}<p
+		{#each prepared.warnings as warning, index (index)}<p
 				class="bu-notice"
 				data-size="compact"
 				data-tone="warning"
@@ -856,23 +1082,13 @@
 					>{displayMessage(prepared.warningKeys?.[index] ?? warning)}</span
 				>
 			</p>{/each}
-		{#if needsSetup}
-			<SettingsItemToggle
-				setting="setup-after-import"
-				checked={setupNext}
-				disabled={busy}
-				aria-describedby={setupHint}
-				onchange={(event) => (setupNext = event.currentTarget.checked)}
-			>
-				<span class="row-name">{t('import.setupNext')}</span>
-			</SettingsItemToggle>
-			<p class="faint small" id={setupHint}>
-				{t('import.setupNextHint')}
-			</p>
-		{/if}
 	{/if}
 	{#if busy && (!prepared || saving)}<p class="muted" role="status">
-			{saving ? t('import.saving') : t('import.preparing')}
+			{saving
+				? t('import.saving')
+				: fetchingEquipment
+					? t('import.equipment.loading')
+					: t('import.preparing')}
 		</p>{/if}
 	{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 			<TriangleAlert size={16} /><span>{displayDirectionProblem(error)}</span
@@ -880,12 +1096,22 @@
 		</p>{/if}
 	{#snippet footer()}
 		<span class="foot-note import-note">{t('import.note')}</span>
+		{#if canImportAndEdit}
+			<button
+				class="bu-action btn"
+				data-variant="outline"
+				aria-haspopup="dialog"
+				disabled={!previewValid || busy || !name.trim() || !!directionError}
+				data-trail="import.saveAndEdit"
+				onclick={() => save(true)}>{t('imageEditor.unified.importAndEdit')}</button
+			>
+		{/if}
 		<button
 			class="bu-action btn primary"
 			data-variant="primary"
 			disabled={!prepared || !previewValid || busy || !name.trim() || !!directionError}
 			data-trail="import.save"
-			onclick={save}
+			onclick={() => save()}
 			><Download size={16} />{busy ? t('import.working') : t('import.importCharacter')}</button
 		>
 	{/snippet}
@@ -1008,6 +1234,9 @@
 		display: grid;
 		gap: 10px;
 		min-width: 0;
+	}
+	.replace-note {
+		margin-block: 12px;
 	}
 	.state-moves h3 {
 		margin: 0;

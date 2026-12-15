@@ -122,7 +122,6 @@
 }
 .experience
 	:is(
-		.mobile-random,
 		.mobile-undo,
 		.mobile-redo,
 		.mobile-share,
@@ -131,6 +130,7 @@
 		.mobile-audio,
 		.mobile-inspect,
 		.mobile-mount,
+		.mobile-stow,
 		.mobile-sep
 	) {
 	display: none !important;
@@ -277,7 +277,6 @@
    Share's popover then points at More. */
 .experience[data-overflow~='undo'] .header-undo,
 .experience[data-overflow~='redo'] .header-redo,
-.experience[data-overflow~='random'] .header-random,
 .experience[data-overflow~='share'] .header-share,
 .experience[data-overflow~='export'] .header-export,
 .experience[data-overflow~='audio'] .header-audio,
@@ -286,7 +285,6 @@
 }
 .experience[data-overflow~='undo'] .mobile-undo,
 .experience[data-overflow~='redo'] .mobile-redo,
-.experience[data-overflow~='random'] .mobile-random,
 .experience[data-overflow~='share'] .mobile-share,
 .experience[data-overflow~='export'] .mobile-export,
 .experience[data-overflow~='audio'] .mobile-audio,
@@ -310,10 +308,10 @@
 		display: none;
 	}
 	/* Phone portrait widths always start with the first four of that order in More, so the bar never flashes them. */
-	.phone-layout :is(.header-undo, .header-redo, .header-random, .header-share) {
+	.phone-layout :is(.header-undo, .header-redo, .header-share) {
 		display: none !important;
 	}
-	.phone-layout:not(.selection) :is(.mobile-undo, .mobile-redo, .mobile-random, .mobile-share) {
+	.phone-layout:not(.selection) :is(.mobile-undo, .mobile-redo, .mobile-share) {
 		display: flex !important;
 	}
 	.phone-layout:not(.selection) .mobile-sep {
@@ -448,7 +446,7 @@
 	padding: 0;
 }
 /* A narrow stage (geometry.ts compactPlayback) keeps every control a full 44 px target instead of compressing them:
-   Inspect (infrequent) moves into More, the separators and the "Still" word go (the world note says why), and the
+   Inspect (infrequent), Mount settings and Stow move into More, the separators and the "Still" word go (the world note says why), and the
    move select takes the room left. Narrower still (cycleFacing), one facing button steps through the directions so
    the bar stays one row. */
 .compact-playback .experience-playback {
@@ -464,10 +462,11 @@
 .compact-playback .playback-move {
 	flex: 1 1 auto;
 }
-.compact-playback :is(.playback-inspect, .playback-mount, .playback-still, .playback-sep) {
+.compact-playback :is(.playback-inspect, .playback-mount, .playback-stow, .playback-still),
+.compact-playback .playback-bar:not(.comparison-bar) > .playback-sep {
 	display: none !important;
 }
-.compact-playback :is(.mobile-inspect, .mobile-mount) {
+.compact-playback :is(.mobile-inspect, .mobile-mount, .mobile-stow) {
 	display: flex !important;
 }
 .facing-cycle {
@@ -549,7 +548,6 @@
 }
 .equipment-modes {
 	display: flex;
-	flex-wrap: wrap;
 	flex: none;
 	container: equipment-tabs / inline-size;
 	/* The tab row is the panel's other drag surface: a pull toward the dock edge closes the panel. */
@@ -573,9 +571,8 @@
 }
 @container equipment-tabs (max-width: 370px) {
 	.equipment-modes button {
-		flex: 1 0 auto;
-		padding-inline: 2px;
-		font-size: clamp(12px, 4cqi, 15px);
+		flex: 1 1 auto;
+		font-size: clamp(11px, 3.8cqi, 15px);
 	}
 }
 /* Work on a Wardrobe, Moves or States tab: a 6px dot 4px after its label (the flex label sets the gap and centers it),
@@ -716,6 +713,166 @@
 	width: 44px;
 	height: 44px;
 	margin: -6px -6px -6px -2px;
+}
+/* In a narrow list (a 320 or 360 px phone, a phone on its side) three header actions leave the title too little room:
+   the visible count gives way first, while its spoken count stays. */
+:is(.wardrobe .section-list, .color-sections) {
+	container: wardrobe-list / inline-size;
+}
+@container wardrobe-list (max-width: 250px) {
+	.bu-section-head .bu-section-count {
+		min-width: 0;
+		/* Takes back the header gap before it, so the title gets all of the room. */
+		margin-inline-start: -8px;
+	}
+	.bu-section-head .bu-section-count > [aria-hidden='true'] {
+		display: none;
+	}
+}
+/* Equipped's longer title and three actions need the room sooner (a 390 px phone). */
+@container wardrobe-list (max-width: 290px) {
+	.equipped-section .bu-section-head .bu-section-count {
+		min-width: 0;
+		margin-inline-start: -8px;
+	}
+	.equipped-section .bu-section-head .bu-section-count > [aria-hidden='true'] {
+		display: none;
+	}
+}
+/* Equipped: one fixed 44 by 64 px tile per shown slot on every screen, an ordinary Wardrobe item tile (same art fitting,
+   inset and caption) with a 32 px art box and room for a two-line slot name. 44 px is the touch minimum, and with 5 px
+   gaps four fit the 320 px sheet list, five a 375 px one and seven the desktop panel (measured). The grid changes only
+   when a slot is shown, hidden or moved. */
+.equipped-slots {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, 44px);
+	justify-content: space-between;
+	gap: 6px 5px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.item-tile.equipped-slot {
+	--wardrobe-art-size: 32px;
+	grid-template-rows: var(--wardrobe-art-size) minmax(var(--tile-caption-line), 1fr);
+	width: 44px;
+	/* 64 px at the default text size; one caption line taller as text grows, like an ordinary tile. */
+	height: calc(52px + var(--tile-caption-line));
+}
+/* The slot picker is as wide as the list's tile grid (Wardrobe.svelte sets it), so its tiles match the list's. */
+.studio-app .equipped-picker.menu {
+	width: min(
+		calc(var(--picker-tiles, 296px) + 14px + var(--picker-gutter, 0px)),
+		calc(100vw - 16px)
+	);
+}
+.equipped-picker .menu-surface {
+	scrollbar-gutter: stable;
+}
+/* Colors: each item's materials as palette tiles, three to a row in the desktop panel. Elsewhere a column opens once
+   another 122 px tile fits, so a wide tablet sheet adds columns instead of stretching ramps (a row still fills its
+   width), and the narrowest phones get two. A
+   tile insets its ramp like a Wardrobe tile insets its art (4 px, then a 2 px gap) over one line of name, with a dot at
+   the line's end when that color is changed; the name truncates before the dot. */
+.color-tiles {
+	display: grid;
+	grid-template-columns: repeat(
+		auto-fill,
+		minmax(clamp(80px, calc((100% - 16px) / 3), 122px), 1fr)
+	);
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.color-tile {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: 28px auto;
+	place-content: stretch;
+	place-items: stretch;
+	gap: 2px;
+	width: 100%;
+	padding: 4px;
+	/* The Studio root is 15px: Wardrobe's 10px caption, honoring a larger root font. */
+	font-size: calc(2rem / 3);
+	line-height: 1.2;
+	text-align: left;
+}
+.color-tile-ramp {
+	display: flex;
+	overflow: hidden;
+	border-radius: calc(var(--bu-radius-control) - 3px);
+}
+.color-tile-ramp > i {
+	flex: 1;
+}
+.color-tile-name {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	padding-inline: 2px;
+}
+.color-tile-name > svg {
+	flex: none;
+}
+.color-tile-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.color-tile-dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--bu-accent);
+}
+/* A Colors header opens its menu like a Wardrobe slot header, but never drags. Like Wardrobe's, the header leaves room
+   for the title's focus outline inside the scroll viewport, and [data-slot-head] keeps the title from clipping it. */
+.color-section-head {
+	padding-block: 6px;
+	column-gap: 2px;
+}
+.color-section-head .color-section-menu {
+	margin-block: 0;
+	column-gap: 6px;
+	cursor: pointer;
+}
+/* One hover and press for every color control (tiles, swatches and the well): the ramp itself brightens, then darkens. */
+:is(.color-tile:hover .color-tile-ramp, .swatch:hover) {
+	filter: brightness(1.12);
+}
+:is(.color-tile:active .color-tile-ramp, .swatch:active) {
+	filter: brightness(0.86);
+}
+/* As wide as five swatches (Original, then the presets and the well wrap in rows of five), so no row leaves a gap. The
+   title wraps inside that width rather than widening it. */
+.studio-app .color-picker.menu {
+	width: max-content;
+	max-width: calc(100vw - 16px);
+}
+.color-picker .swatches {
+	max-width: calc(5 * 44px + 4 * 6px);
+}
+@media (pointer: coarse) {
+	.color-picker .swatches {
+		max-width: calc(5 * 48px + 4 * 6px);
+	}
+}
+.color-picker .menu-surface {
+	padding: 10px 12px 12px;
+}
+.color-picker-title {
+	width: 0;
+	min-width: 100%;
+	overflow-wrap: anywhere;
+	margin: 0 0 8px;
+	font-weight: 600;
+	font-size: var(--fs-sm);
 }
 .bu-section-head[data-slot-head] > .bu-section-title {
 	overflow: visible;
@@ -947,6 +1104,12 @@
 	height: 25px;
 	min-height: 0;
 }
+@media (pointer: coarse) {
+	.tile-wrap > .tile-more {
+		min-width: 44px;
+		min-height: 44px;
+	}
+}
 /* Cover only the top and right border gaps; the left and bottom follow the visible button. */
 .tile-wrap > .tile-more::before {
 	content: '';
@@ -1019,9 +1182,6 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-.color-sections .colors {
-	gap: 10px;
 }
 .add-row {
 	display: flex;
@@ -1475,32 +1635,22 @@
 	max-width: min(420px, calc(100% - var(--stage-left) - var(--stage-right) - 2 * var(--edge)));
 	pointer-events: none;
 }
-.world-notes p {
-	margin: 0;
+/* Short screens fit stage toasts into a strip beside the touch controls as plain lines, without the surface. */
+.short-layout .stage-toast {
+	padding: 0;
+	border: 0;
+	background: none;
 }
-.world-coverage {
-	font-size: 13px;
-	color: var(--bu-muted);
-}
-/* Live views keep their coverage note on short screens unless a renderer failure needs the space. */
-.short-layout .world-coverage:not(.world-renderer-warning, .world-live-note) {
+.short-layout .stage-toast > :is(svg, .bu-notice-indicator) {
 	display: none;
 }
-.world-live-note {
-	overflow-wrap: anywhere;
+.short-layout .stage-toast .bu-small {
+	font-size: 13px;
+	line-height: 1.2;
 }
-.world-loading-items {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-.world-loading-items .spin {
-	flex: none;
-	animation: spin 1.2s linear infinite;
-}
-.world-hint {
-	max-width: 260px;
-	font-size: 14px;
+/* Short screens keep the newest two. */
+.short-layout .stage-toast-row:nth-last-child(n + 3) {
+	display: none;
 }
 .studio-app .world-stick {
 	z-index: 3;

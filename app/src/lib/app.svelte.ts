@@ -7,6 +7,7 @@ import { queue } from './pixellab/queue.ts';
 import type { ActivityContext } from './pixellab/activity.ts';
 import { SAVED_KEY, readForgetMarker, readSavedKey, watchSharedAuth } from './shared-auth.ts';
 import { workspaceCopy } from './store/workspace-mode.ts';
+import { isDesktop } from './renderer.ts';
 
 const clearSavedKey = () => {
 	try {
@@ -16,6 +17,16 @@ const clearSavedKey = () => {
 
 let keyRevision = $state(0);
 export const getKeyRevision = () => keyRevision;
+function advanceKeyRevision(key: string) {
+	const revision = ++keyRevision;
+	if (isDesktop() && !workspaceCopy)
+		void import('../desktop/spending.ts')
+			.then(({ resetSpendingForCredential }) => resetSpendingForCredential(revision, key))
+			.catch((error) =>
+				console.warn('PixelDoll could not reset automatic spending for this connection.', error)
+			);
+}
+
 const stored = workspaceCopy ? '' : readSavedKey();
 rememberDebugKey(stored);
 export const app = $state({
@@ -32,7 +43,7 @@ if (!workspaceCopy) queue.setKey(stored);
 // A credential-free Forget signal from another tab also clears this tab. Typed credentials are never shared (queue.ts).
 queue.subscribe(() => {
 	if (queue.key === app.key) return;
-	keyRevision++;
+	advanceKeyRevision(queue.key);
 	Object.assign(app, {
 		key: queue.key,
 		keyRejected: false,
@@ -57,8 +68,9 @@ import.meta.hot?.dispose(() => sharedAuth.close());
 
 function installKey(key: string, remember: boolean) {
 	sharedAuth.acknowledge(); // a fresh connection supersedes any already-persisted Forget notification
-	keyRevision++;
-	app.key = key.trim();
+	const nextKey = key.trim();
+	advanceKeyRevision(nextKey);
+	app.key = nextKey;
 	rememberDebugKey(app.key);
 	app.keyRejected = false;
 	app.balance = null; // never show another key's balance
@@ -115,7 +127,7 @@ export function forgetKey() {
 
 // A remote notification must never delete a newer saved credential written by another app.
 function clearLocalKey() {
-	keyRevision++;
+	advanceKeyRevision('');
 	app.key = '';
 	app.remembered = false;
 	app.balance = null;

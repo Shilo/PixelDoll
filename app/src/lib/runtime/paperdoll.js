@@ -17,6 +17,12 @@
  * @returns {Img}
  */
 const makeImg = (w, h) => ({ w, h, data: new Uint8ClampedArray(w * h * 4) });
+
+/** @template {object} T @template {keyof T} K
+ * @param {T | undefined | null} object @param {K} key @returns {T[K] | undefined} */
+export function ownValue(object, key) {
+	return object && Object.hasOwn(object, key) ? object[key] : undefined;
+}
 /**
  * @param {Img} im
  * @returns {Img}
@@ -38,6 +44,29 @@ export const rigFrame = (rig) => ({
 	...rig.cell,
 	...rig.pivot
 });
+/**
+ * The exported sheet row that stores a direction, and whether to draw that row flipped horizontally. An export with
+ * `export.rows` stores only those rows; a direction missing there is drawn from its `mirrorOf`
+ * source row, flipped about the layer pivot (compact exports keep every layer pivot on its cell's center).
+ * @param {Pick<Manifest, 'rig' | 'export'>} m
+ * @param {DirectionName} direction
+ * @returns {{ row: number, flipX: boolean }}
+ */
+export function sheetFacing(m, direction) {
+	const rows = sheetRows(m);
+	const row = rows.indexOf(direction);
+	if (row >= 0) return { row, flipX: false };
+	const source = m.rig.directions.find(({ id }) => id === direction)?.mirrorOf;
+	const mirrored = source ? rows.indexOf(source) : -1;
+	if (mirrored < 0) throw new Error('PixelDoll: no sheet row for direction ' + direction);
+	return { row: mirrored, flipX: true };
+}
+/**
+ * The directions stored as sheet rows, top to bottom.
+ * @param {Pick<Manifest, 'rig' | 'export'>} m
+ * @returns {DirectionName[]}
+ */
+export const sheetRows = (m) => m.export?.rows ?? m.rig.directions.map(({ id }) => id);
 /**
  * @param {Pick<Rig, 'cell' | 'pivot'>} rig
  * @param {Pick<Layer, 'cell' | 'pivot'>} l
@@ -67,13 +96,19 @@ export const bakedFrame = (m) =>
 		rigFrame(m.rig),
 		...m.items.flatMap((it) => it.layers.map((l) => layerFrame(m.rig, l)))
 	]);
+/** The base's category: saved characters call it body, exports name it after its English label. @param {Manifest} manifest */
+export function baseSlot(manifest) {
+	const base = manifest.items.find((item) => item.id === manifest.rig.baseItem);
+	if (!base) throw new Error('PixelDoll: missing base item ' + manifest.rig.baseItem);
+	return base.slot;
+}
 /**
  * @param {Manifest} m
  * @param {Preset['items']} items
  * @returns {Item[]}
  */
 export function equipped(m, items) {
-	return m.items.filter((it) => it.id === m.rig.baseItem || items[it.slot] === it.id);
+	return m.items.filter((it) => it.id === m.rig.baseItem || ownValue(items, it.slot) === it.id);
 }
 /**
  * @param {Manifest} manifest
@@ -84,9 +119,10 @@ export function resolvePreset(manifest, preset) {
 	const selected =
 		typeof preset === 'string' ? manifest.presets.find((entry) => entry.id === preset) : preset;
 	if (!selected) throw new Error('PixelDoll: unknown outfit');
-	const items = { ...selected.items, body: manifest.rig.baseItem };
+	const base = baseSlot(manifest);
+	const items = { ...selected.items, [base]: manifest.rig.baseItem };
 	for (const [slot, itemId] of Object.entries(items)) {
-		if (slot === 'body') continue;
+		if (slot === base) continue;
 		if (!validEquipment(manifest, slot, itemId))
 			throw new Error('PixelDoll: invalid equipment for ' + slot);
 	}
@@ -228,7 +264,10 @@ export function settleHands(m, items, keep) {
  */
 export const tuckers = (m, on, slot) =>
 	on.filter(
-		(c) => c.slot !== slot && (m.slots.find((s) => s.id === c.slot)?.clips ?? []).includes(slot)
+		(c) =>
+			c.slot !== slot &&
+			(m.slots.find((s) => s.id === c.slot)?.clips ?? []).includes(slot) &&
+			!c.untucks?.includes(slot)
 	);
 /**
  * @param {string} item
@@ -242,12 +281,22 @@ export const tuckedId = (item, over) =>
  */
 export const variantCovers = (item) => item.underAll ?? (item.under ? [item.under] : []);
 /**
+ * The items drawn for equipment `on`. While `stowed`, an item in a held slot draws its stowed variant (`stowed: true`)
+ * instead, or nothing when it has none; otherwise an item draws the tuck variant whose covers are all on, most covers
+ * first. Hides and hand rules read equipment, not these items.
  * @param {Manifest} m
  * @param {Item[]} on
+ * @param {boolean} [stowed]
  * @returns {Item[]}
  */
-export const shownItems = (m, on) =>
-	on.map((it) => {
+export const shownItems = (m, on, stowed = false) =>
+	on.flatMap((it) => {
+		if (stowed && m.slots.find((s) => s.id === it.slot)?.class === 'held') {
+			const look = m.items.find(
+				(variant) => variant.variantOf === it.id && variant.stowed === true
+			);
+			return look ? [look] : [];
+		}
 		const covers = new Set(
 			(it.id === m.rig?.baseItem
 				? on.filter((c) => c.baseHash === m.rig.baseHash && affectsBody(m, c))
@@ -267,14 +316,15 @@ export const shownItems = (m, on) =>
 				count = required.length;
 			}
 		}
-		return shown;
+		return [shown];
 	});
 /**
  * @param {Manifest} m
  * @param {Item} item
  */
 export const affectsBody = (m, item) =>
-	!!item.baseCut || (m.slots.find((s) => s.id === item.slot)?.clips ?? []).includes('body');
+	!!item.baseCut ||
+	(m.slots.find((s) => s.id === item.slot)?.clips?.includes(baseSlot(m)) ?? false);
 /**
  * @param {Manifest} m
  * @param {Item} item
@@ -284,7 +334,7 @@ export const affectsBody = (m, item) =>
  * @returns {number[] | null}
  */
 export function cutAt(m, item, anim, dir, cell) {
-	const stored = item.baseCut?.[anim]?.[dir];
+	const stored = ownValue(item.baseCut, anim)?.[dir];
 	if (stored) return stored[cell] ?? null;
 	const src = m.rig.directions.find((d) => d.id === dir)?.mirrorOf,
 		w = m.rig.cell.w,
@@ -419,10 +469,12 @@ export function resolveZ(slot, layer, anim, dir, cell) {
 export function compareDraws(manifest) {
 	/** @param {string} id */
 	const slotIndex = (id) => manifest.slots.findIndex((slot) => slot.id === id);
+	/** @param {string} role */
+	const roleRank = (role) => (role === 'bg' ? 0 : role === 'fg' ? 1 : 2);
 	return (left, right) =>
 		left.z - right.z ||
 		slotIndex(left.item.slot) - slotIndex(right.item.slot) ||
-		(left.layer.role === right.layer.role ? 0 : left.layer.role === 'bg' ? -1 : 1) ||
+		roleRank(left.layer.role) - roleRank(right.layer.role) ||
 		left.item.id.localeCompare(right.item.id);
 }
 /**
@@ -431,13 +483,14 @@ export function compareDraws(manifest) {
  * @param {string} anim
  * @param {DirectionName} dir
  * @param {number} cell
+ * @param {boolean} [stowed] draw held items' stowed looks (shownItems)
  * @returns {Draw[]}
  */
-export function drawList(m, items, anim, dir, cell) {
+export function drawList(m, items, anim, dir, cell, stowed = false) {
 	const on = equipped(m, items),
 		hidden = hiddenSlots(m, on);
 	const list = /** @type {Draw[]} */ ([]);
-	for (const item of shownItems(m, on)) {
+	for (const item of shownItems(m, on, stowed)) {
 		if (hidden.has(item.slot)) continue;
 		const slot = /** @type {Slot} */ (m.slots.find((s) => s.id === item.slot)),
 			under = item.variantOf ? [] : tuckers(m, on, item.slot);
@@ -445,6 +498,144 @@ export function drawList(m, items, anim, dir, cell) {
 			list.push({ item, layer, slot, z: resolveZ(slot, layer, anim, dir, cell), under });
 	}
 	return list.sort(compareDraws(m));
+}
+/** @typedef {{ clip: string, direction: DirectionName, items: string[] }} OmissionRow */
+/** Per manifest: its rows indexed by clip and facing, and the reduced outfits worked out so far.
+ *  @type {WeakMap<Manifest, { rows: OmissionRow[], index: Map<string, Set<string>>, outfits: Map<string, Preset['items'] | null> }>} */
+const omissionCache = new WeakMap();
+/**
+ * The outfit a frame of `clip` facing `dir` draws: equipped gear the export lists in `export.omissions` for that clip
+ * and facing is left out, as Play mode hides gear with frames missing there, before hides and tucks are worked out.
+ * Returns `items` itself when nothing is left out. Rows are indexed once per manifest and each reduced outfit is
+ * remembered, so a runtime that redraws every frame only looks it up. Rows name the shown item, so while `stowed` a
+ * held slot is left out when its stowed variant is listed.
+ * @param {Manifest} m
+ * @param {Preset['items']} items
+ * @param {string} clip
+ * @param {DirectionName} dir
+ * @param {boolean} [stowed]
+ * @returns {Preset['items']}
+ */
+export function exportOutfit(m, items, clip, dir, stowed = false) {
+	const rows = m.export?.omissions;
+	if (!rows?.length) return items;
+	let cache = omissionCache.get(m);
+	if (!cache || cache.rows !== rows) {
+		const index = new Map();
+		for (const row of rows)
+			index.set(JSON.stringify([row.clip, row.direction]), new Set(row.items));
+		cache = { rows, index, outfits: new Map() };
+		omissionCache.set(m, cache);
+	}
+	const omitted = cache.index.get(JSON.stringify([clip, dir]));
+	if (!omitted) return items;
+	// Equipment changes in place, so the outfit's contents (not its identity) key the result.
+	const key = JSON.stringify([clip, dir, stowed, items]);
+	// null remembers that this outfit leaves nothing out here.
+	const known = cache.outfits.get(key);
+	if (known !== undefined) return known ?? items;
+	/** @type {Preset['items'] | null} */
+	let outfit = null;
+	for (const item of shownItems(m, equipped(m, items), stowed))
+		if (item.id !== m.rig.baseItem && omitted.has(item.id))
+			(outfit ??= { ...items })[item.slot] = null;
+	if (cache.outfits.size >= 256) cache.outfits.clear();
+	cache.outfits.set(key, outfit && Object.freeze(outfit));
+	return outfit ?? items;
+}
+/**
+ * drawList for an exported doll: the outfit without the gear `export.omissions` leaves out of this clip and facing.
+ * @param {Manifest} m
+ * @param {Preset['items']} items
+ * @param {string} anim
+ * @param {DirectionName} dir
+ * @param {number} cell
+ * @param {boolean} [stowed]
+ * @returns {Draw[]}
+ */
+export const exportedDraws = (m, items, anim, dir, cell, stowed = false) =>
+	drawList(m, exportOutfit(m, items, anim, dir, stowed), anim, dir, cell, stowed);
+/**
+ * One layer cell as Play mode reads it. A stored entry is artwork or authored transparency (null); a missing entry
+ * is a gap. A facing with no cells of its own reads its mirror source's, and `source` names the facing read.
+ * @param {Project} project
+ * @param {Layer} layer
+ * @param {string} clip
+ * @param {DirectionName} direction
+ * @param {number} index
+ * @returns {{ valid: boolean, source?: DirectionName, image?: Img }}
+ */
+export function layerCell(project, layer, clip, direction, index) {
+	const { rig } = project.manifest;
+	const w = layer.cell?.w ?? rig.cell.w,
+		h = layer.cell?.h ?? rig.cell.h;
+	/** @type {DirectionName | undefined} */
+	let at = direction;
+	const seen = new Set();
+	while (at && !seen.has(at)) {
+		seen.add(at);
+		const cells = ownValue(layer.cells, clip)?.[at];
+		if (cells) {
+			if (!Object.hasOwn(cells, index)) break;
+			const hash = cells[index];
+			if (hash === null) return { valid: true, source: at };
+			if (typeof hash !== 'string') break;
+			const image = project.layerImages?.get(layer)?.get(hash) ?? project.images.get(hash);
+			const valid =
+				!!image &&
+				Number.isInteger(image.w) &&
+				Number.isInteger(image.h) &&
+				image.w > 0 &&
+				image.h > 0 &&
+				image.data.length === image.w * image.h * 4 &&
+				image.w === w &&
+				image.h === h;
+			return valid ? { valid, source: at, image } : { valid: false };
+		}
+		const from = /** @type {DirectionName} */ (at);
+		at = rig.directions.find((d) => d.id === from)?.mirrorOf;
+	}
+	return { valid: false };
+}
+/**
+ * Whether an item draws every one of `cells` of `clip` facing `direction` in Play mode: every layer has each cell, and
+ * gear with a coverage record lists the cell (or its mirror source) as covered. Incomplete gear is hidden there.
+ * @param {Manifest} manifest
+ * @param {Item} item
+ * @param {string} clip
+ * @param {DirectionName} direction
+ * @param {readonly number[]} cells
+ * @param {(layer: Layer, clip: string, direction: DirectionName, index: number) => { valid: boolean, source?: DirectionName }} cell
+ */
+export function itemComplete(manifest, item, clip, direction, cells, cell) {
+	return cells.length > 0 && !missingCells(manifest, item, clip, direction, cells, cell).length;
+}
+/**
+ * The cells of `cells` an item can't draw in Play mode (itemComplete's rule, cell by cell): all of them without layers.
+ * @param {Manifest} manifest
+ * @param {Item} item
+ * @param {string} clip
+ * @param {DirectionName} direction
+ * @param {readonly number[]} cells
+ * @param {(layer: Layer, clip: string, direction: DirectionName, index: number) => { valid: boolean, source?: DirectionName }} cell
+ */
+export function missingCells(manifest, item, clip, direction, cells, cell) {
+	if (!item.layers.length) return [...cells];
+	// Gear without a coverage record (the body, or older data) is judged by its cells alone, as export notes judge it.
+	const coverage =
+		item.id === manifest.rig.baseItem || !item.coverage ? null : new Set(item.coverage);
+	return cells.filter(
+		(index) =>
+			!item.layers.every((layer) => {
+				const c = cell(layer, clip, direction, index);
+				return (
+					c.valid &&
+					(!coverage ||
+						coverage.has(`${clip}/${direction}/${index}`) ||
+						(!!c.source && coverage.has(`${clip}/${c.source}/${index}`)))
+				);
+			})
+	);
 }
 /**
  * @param {Project} p
@@ -455,7 +646,7 @@ export function drawList(m, items, anim, dir, cell) {
  * @returns {Img | null}
  */
 export function cellImg(p, layer, anim, dir, cell) {
-	const stored = layer.cells?.[anim]?.[dir];
+	const stored = ownValue(layer.cells, anim)?.[dir];
 	if (stored) {
 		const h = stored[cell];
 		return h ? (p.layerImages?.get(layer)?.get(h) ?? p.images.get(h) ?? null) : null;
@@ -493,13 +684,14 @@ export function over(dst, src, x = 0, y = 0) {
  * @param {string} anim
  * @param {DirectionName} dir
  * @param {number} cell
+ * @param {boolean} [stowed]
  */
-export function* dollPixels(p, items, anim, dir, cell) {
+export function* dollPixels(p, items, anim, dir, cell, stowed = false) {
 	const m = p.manifest;
 	const cuts = equipped(m, items)
 		.filter((it) => it.baseCut && it.baseHash === m.rig.baseHash)
 		.map((it) => cutAt(m, it, anim, dir, cell));
-	for (const draw of drawList(m, items, anim, dir, cell)) {
+	for (const draw of drawList(m, items, anim, dir, cell, stowed)) {
 		let image = tucked(
 			p,
 			cellImg(p, draw.layer, anim, dir, cell),
@@ -522,11 +714,21 @@ export function* dollPixels(p, items, anim, dir, cell) {
  * @param {string} anim
  * @param {DirectionName} dir
  * @param {number} cell
+ * @param {Frame} [frame]
+ * @param {boolean} [stowed]
  * @returns {Img}
  */
-export function composeCell(p, items, anim, dir, cell, frame = rigFrame(p.manifest.rig)) {
+export function composeCell(
+	p,
+	items,
+	anim,
+	dir,
+	cell,
+	frame = rigFrame(p.manifest.rig),
+	stowed = false
+) {
 	const out = makeImg(frame.w, frame.h);
-	for (const draw of dollPixels(p, items, anim, dir, cell))
+	for (const draw of dollPixels(p, items, anim, dir, cell, stowed))
 		over(out, draw.image, frame.x - draw.frame.x, frame.y - draw.frame.y);
 	return out;
 }
@@ -590,7 +792,7 @@ export function actionHip(rig, clip, dir, cell) {
 		legs: segments(['HIP', 'KNEE', 'LEG']),
 		arms: segments(['SHOULDER', 'ELBOW', 'ARM'])
 	};
-	const track = rig.anchors?.hip?.[clip];
+	const track = ownValue(rig.anchors?.hip, clip);
 	const own = track?.[dir]?.[cell],
 		anchor = own ?? (mirror ? track?.[mirror]?.[cell] : undefined);
 	const candidates = /** @type {{hip: DollPoint, source: DollHipSource}[]} */ ([]);
@@ -856,6 +1058,9 @@ export function compositeAction(lower, upper, offset) {
 }
 
 /** @typedef {{clip: string, direction: DirectionName, cell: number}} DollActionCell */
+/** An action pose that may play only some of its clip's cells, such as an attack made from the walk's frames: `cells`
+ *  limits the seam and gear checks to them, as the export's precut pairs are limited to the clip it ships.
+ *  @typedef {DollActionCell & {cells?: readonly number[]}} DollActionPlay */
 
 /** @param {string} slot */
 export const actionLowerSlot = (slot) => slot === 'feet' || slot === 'legs' || slot === 'underwear';
@@ -903,39 +1108,29 @@ const actionSets = new WeakMap();
 
 /** @typedef {{fallback?: string, fragment?: DollFragment, draws?: (Draw & {image: Img, frame: Frame})[]}} DollActionPose */
 
-/** @param {Project} project @param {Item} item @param {Layer} layer @param {DollActionCell} pose */
-export function actionGearAvailable(project, item, layer, { clip, direction, cell }) {
-	if (!cellImg(project, layer, clip, direction, cell)) return false;
-	if (!item.coverage || item.slot === 'body') return true;
-	if (item.coverage.includes(`${clip}/${direction}/${cell}`)) return true;
-	const mirror = project.manifest.rig.directions.find(({ id }) => id === direction)?.mirrorOf;
-	return (
-		!!mirror &&
-		!layer.cells?.[clip]?.[direction] &&
-		item.coverage.includes(`${clip}/${mirror}/${cell}`)
-	);
-}
-
-/** @param {Project} project @param {Item} item @param {string} clip @param {DirectionName} direction @param {Iterable<number>} cells */
+/**
+ * Whether gear draws every one of `cells` in an action pose: Play mode's own rule (itemComplete), so a layered action
+ * keeps exactly the gear a full one shows, authored transparency and fully tucked cells included. Gear with no
+ * layers draws nothing and never blocks.
+ * @param {Project} project @param {Item} item @param {string} clip @param {DirectionName} direction
+ * @param {Iterable<number>} cells
+ */
 export function actionGearComplete(project, item, clip, direction, cells) {
-	for (const cell of cells)
-		if (
-			item.layers.some(
-				(layer) => !actionGearAvailable(project, item, layer, { clip, direction, cell })
-			)
-		)
-			return false;
-	return true;
+	if (!item.layers.length) return true;
+	return itemComplete(project.manifest, item, clip, direction, [...cells], (layer, c, d, i) =>
+		layerCell(project, layer, c, d, i)
+	);
 }
 
 /**
  * @param {Project} project
  * @param {Preset['items']} items
  * @param {DollActionCell} walk
- * @param {DollActionCell} action
+ * @param {DollActionPlay} action
  * @param {number} waist
+ * @param {boolean} stowed
  */
-function prepareActionSet(project, items, walk, action, waist) {
+function prepareActionSet(project, items, walk, action, waist, stowed) {
 	const manifest = project.manifest;
 	const base = rigFrame(project.manifest.rig);
 	if (walk.direction !== action.direction) return { fallback: 'direction' };
@@ -943,13 +1138,13 @@ function prepareActionSet(project, items, walk, action, waist) {
 	const cellsOf = (clip) =>
 		new Set(manifest.rig.animations.find(({ id }) => id === clip)?.frames.map(({ cell }) => cell));
 	const walkCells = cellsOf(walk.clip),
-		actionCells = cellsOf(action.clip);
+		actionCells = action.cells ? new Set(action.cells) : cellsOf(action.clip);
 	if (!walkCells.size || !actionCells.size) return { fallback: 'hip' };
 	/** @param {Item} item */
 	const isBody = (item) =>
 		item.id === manifest.rig.baseItem || item.variantOf === manifest.rig.baseItem;
 	const outfit = { ...items };
-	for (const item of shownItems(manifest, equipped(manifest, items))) {
+	for (const item of shownItems(manifest, equipped(manifest, items), stowed)) {
 		if (!actionGearComplete(project, item, action.clip, action.direction, actionCells)) {
 			if (isBody(item)) return { fallback: 'hip' };
 			outfit[item.slot] = null;
@@ -957,7 +1152,7 @@ function prepareActionSet(project, items, walk, action, waist) {
 	}
 	const worn = equipped(manifest, outfit),
 		hidden = hiddenSlots(manifest, worn);
-	for (const item of shownItems(manifest, worn)) {
+	for (const item of shownItems(manifest, worn, stowed)) {
 		if (
 			(isBody(item) || (actionLowerSlot(item.slot) && !hidden.has(item.slot))) &&
 			!actionGearComplete(project, item, walk.clip, walk.direction, walkCells)
@@ -975,7 +1170,7 @@ function prepareActionSet(project, items, walk, action, waist) {
 					/** @param {Draw} draw */
 					const belongs = ({ item }) =>
 						isBody(item) || (part === 'lower') === actionLowerSlot(item.slot);
-					const draws = [...dollPixels(project, outfit, pose.clip, pose.direction, cell)]
+					const draws = [...dollPixels(project, outfit, pose.clip, pose.direction, cell, stowed)]
 						.filter(belongs)
 						.map((draw) => ({
 							...draw,
@@ -1015,11 +1210,12 @@ function prepareActionSet(project, items, walk, action, waist) {
  * @param {Project} project
  * @param {Preset['items']} items
  * @param {DollActionCell} walk
- * @param {DollActionCell} action
+ * @param {DollActionPlay} action
  * @param {number} waist
  * @param {Frame} frame
+ * @param {boolean} [stowed]
  */
-export function composeLayeredAction(project, items, walk, action, waist, frame) {
+export function composeLayeredAction(project, items, walk, action, waist, frame, stowed = false) {
 	let sets = actionSets.get(project);
 	if (!sets) {
 		sets = new Map();
@@ -1030,12 +1226,14 @@ export function composeLayeredAction(project, items, walk, action, waist, frame)
 		walk.direction,
 		action.clip,
 		action.direction,
+		action.cells,
 		waist,
+		stowed,
 		Object.entries(items).sort()
 	]);
 	let set = sets.get(key);
 	if (!set) {
-		set = prepareActionSet(project, items, walk, action, waist);
+		set = prepareActionSet(project, items, walk, action, waist, stowed);
 		const oldest = sets.keys().next().value;
 		if (sets.size >= 8 && oldest !== undefined) sets.delete(oldest);
 		sets.set(key, set);
@@ -1067,15 +1265,16 @@ export function composeLayeredAction(project, items, walk, action, waist, frame)
 	return { image, fallback: null, frame: target };
 }
 
-/** @param {Manifest} manifest @param {Preset['items']} items @param {string} walk @param {DirectionName} facing @param {string} action */
-export function canExportLayerAction(manifest, items, walk, facing, action) {
+/** @param {Manifest} manifest @param {Preset['items']} items @param {string} walk @param {DirectionName} facing @param {string} action @param {boolean} [stowed] */
+export function canExportLayerAction(manifest, items, walk, facing, action, stowed = false) {
 	const pair = manifest.actionLayers?.pairs.find(
 		(entry) => entry.walk === walk && entry.direction === facing && entry.action === action
 	);
 	if (!pair) return false;
-	const on = equipped(manifest, items),
+	// The outfit the action draws: gear its frames leave out neither shows nor hides other slots (exportOutfit).
+	const on = equipped(manifest, exportOutfit(manifest, items, action, facing, stowed)),
 		hidden = hiddenSlots(manifest, on);
-	const worn = shownItems(manifest, on).filter((item) => !hidden.has(item.slot));
+	const worn = shownItems(manifest, on, stowed).filter((item) => !hidden.has(item.slot));
 	return !worn.some((item) => pair.blocked.includes(item.id));
 }
 
@@ -1112,11 +1311,11 @@ export function holdActionWalk(held, walk, facing) {
  * @param {DollActionCell} action
  * @param {DollActionCell | null} lower the last compatible gait cell
  * @param {boolean} layering
+ * @param {boolean} [stowed]
  */
-export function exportedActionDraws(manifest, items, action, lower, layering) {
-	const omitted = manifest.actionLayers?.omissions?.find(
-		(row) => row.clip === action.clip && row.direction === action.direction
-	)?.items;
+export function exportedActionDraws(manifest, items, action, lower, layering, stowed = false) {
+	// Play mode hides gear missing from the action's frames in both halves of a layered action.
+	const outfit = exportOutfit(manifest, items, action.clip, action.direction, stowed);
 	const offset =
 		layering && lower?.direction === action.direction
 			? exportedActionOffset(
@@ -1130,11 +1329,8 @@ export function exportedActionDraws(manifest, items, action, lower, layering) {
 			: null;
 	/** @param {DollActionCell} pose @param {'upper' | 'lower' | null} part @param {DollPoint} point */
 	const draws = (pose, part, point) =>
-		drawList(manifest, items, pose.clip, pose.direction, pose.cell)
-			.filter(
-				({ item, layer }) =>
-					!omitted?.includes(item.id) && (!part || !!layer.actionSheets?.[part]?.[pose.clip])
-			)
+		drawList(manifest, outfit, pose.clip, pose.direction, pose.cell, stowed)
+			.filter(({ layer }) => !part || !!ownValue(layer.actionSheets?.[part], pose.clip))
 			.map((draw) => ({ ...draw, ...pose, part, point }));
 	const origin = { x: 0, y: 0 };
 	return offset && lower

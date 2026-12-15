@@ -1,14 +1,19 @@
 import { flipSkeleton } from '../lib/rig/skeleton.ts';
-import { ridingStatePlan } from './ridingStatePlan.ts';
+import { ridingStateJoints, ridingStatePlan } from './ridingStatePlan.ts';
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../lib/image/hash.ts';
 import { base64ToBytes, bytesToBase64, decodePng, type Img } from '../lib/image/png.ts';
 import type { ImageReference } from '../lib/image/reference.ts';
 import { LocalizedError, message, type Message } from '../lib/message.ts';
-import { stateBatchScope } from '../lib/pixellab/activity.ts';
 import { api, API_BASE, ApiError } from '../lib/pixellab/client.ts';
 import { planRestriction, localizedPlanRestriction } from '../lib/pixellab/plans.ts';
-import { live, managedStateSubmitChildId, queue, type JobRec } from '../lib/pixellab/queue.ts';
+import {
+	managedStateSubmitChildId,
+	queue,
+	requestIdentity,
+	type JobRec
+} from '../lib/pixellab/queue.ts';
+import { stateBatchScope } from '../lib/pixellab/activity.ts';
 import { routes, type Req, type Size } from '../lib/pixellab/routes.ts';
 import { regionMarker } from '../lib/dress/regions.ts';
 import { stateColorMatcher } from '../lib/dress/stateColors.ts';
@@ -26,12 +31,26 @@ import { assignNewClipExportId } from '../lib/store/identity.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { cellBlob, imagesOf, provOf, run } from './create.ts';
+import { characterLooks } from './appearanceDescription.ts';
 import { pendingStateName, stateCaptureNameIssue } from './moveActions.svelte.ts';
 import { fromApi, stateClipName } from '../lib/rig/poses.ts';
 import { moveLabel } from './model.ts';
 import { withClipWriteLock } from './clipName.ts';
-import { doc, flushSave, openProject, syncStoredProject, toast, ui } from './state.svelte.ts';
+import { applyStandingItemJoints, measureItemJoints, quoteItemJoints } from './itemJointFit.ts';
 import {
+	assertSetupIdle,
+	doc,
+	flushSave,
+	openProject,
+	syncStoredProject,
+	toast,
+	ui,
+	withPaidStateOwnership
+} from './state.svelte.ts';
+import {
+	attemptBatchScope,
+	attemptLive,
+	claimStateBatch,
 	stateAttempts,
 	stateContinuationBatches,
 	stateRecoveryRecords,
@@ -39,10 +58,15 @@ import {
 	stateReviewReceipts
 } from './stateRecovery.ts';
 import { groundToSource } from './stateGrounding.ts';
+import { measureNewStateJoints } from './stateJointFit.ts';
+import { EST } from './movePricing.ts';
 import {
+	artworkSide,
+	customShapes,
 	localStateCost,
 	managedStateCost,
 	planStateGeneration,
+	ridingStateCost,
 	type StateGenerationCost,
 	type StateGenerationModel
 } from './stateGenerationPlan.ts';
@@ -70,6 +94,13 @@ export interface StateAttempt {
 	/** Made from the Riding pose idea, so the review checks it as a riding stance. */
 	riding?: boolean;
 	plan: ReadyStatePlan & { cost: StateGenerationCost };
+	/** Approved in the shown price: measuring the saved State's joints so gear can follow it, with the approving account. */
+	measureJoints?: ApprovedMeasuring;
+	/** The AI app's paid activity its requests are billed to, so the app's approval fences the purchase. */
+	scope?: string;
+	/** Each batch's request hash when an AI app bought the attempt in several requests: they share its paid scope, and a
+	 *  continuation sends under its own, so recovery knows each batch by its request (attemptBatchRecords). */
+	batchHashes?: string[];
 	continuation?: {
 		model: StateGenerationModel;
 		description: string;
@@ -77,6 +108,7 @@ export interface StateAttempt {
 		credential: string;
 		unqueued: number[];
 		parentId?: string;
+		parentLooks?: string;
 		reference?: { hash: string; width: number; height: number };
 	};
 }
@@ -98,10 +130,19 @@ export interface PreparedState {
 	description: string;
 	model: StateGenerationModel;
 	guided?: boolean;
+	guideBinding?: string;
 	reference?: ImageReference;
 	sourceVersion: string;
 	keyRevision: number;
-	plan: StateAttempt['plan'];
+	plan?: StateAttempt['plan'];
+	cost: StateGenerationCost;
+	jointFit?: { quote: Awaited<ReturnType<typeof quoteItemJoints>>; directions: DirectionName[] };
+	/** Generations included in `cost` to measure the new State's joints once it is saved (joint-follow.md). */
+	measureJoints?: number;
+	/** Priced without measuring the saved State's joints: an AI app buys that as its own priced step. */
+	unmeasured?: true;
+	/** See StateAttempt.scope. */
+	scope?: string;
 	parentName?: string;
 }
 
@@ -129,7 +170,23 @@ export interface StateReview {
 	ungrounded: Partial<Record<DirectionName, Img>>;
 	provenance: ReturnType<typeof provOf>[];
 	childId?: string;
+	measureJoints?: ApprovedMeasuring;
 }
+
+/** The review with each regrounded facing placed as PixelLab drew it, e.g. for a jump. */
+export function asDrawn(review: StateReview): StateReview {
+	return {
+		...review,
+		views: review.views.map((view) => ({
+			...view,
+			image: review.ungrounded[view.direction] ?? view.image
+		}))
+	};
+}
+
+/** Whether saving now gives up views that could still be fetched or made. */
+export const savesWithoutViews = (review: StateReview) =>
+	review.unfetched.length > 0 || review.canceled.length > 0 || review.unmade.length > 0;
 
 type StateErrorKey =
 	Extract<Message['key'], `stateGeneration.${string}`> extends `stateGeneration.${infer Key}`
@@ -177,6 +234,12 @@ function withStateLock<T>(token: string, work: () => Promise<T>): Promise<T> {
 
 function assertSelected(projectId: string) {
 	if (doc.id !== projectId || !projectId.startsWith('rig-')) throw changed();
+}
+
+function paidAccountCurrent(keyRevision: number) {
+	return (
+		queue.role !== 'follower' && !!app.key && !app.keyRejected && getKeyRevision() === keyRevision
+	);
 }
 
 async function readRotation(url: string) {
@@ -248,11 +311,8 @@ export async function flashShapes(reference: boolean) {
 		typeof step === 'number' &&
 		Number.isSafeInteger(step) &&
 		step >= 4
-	) {
-		for (let width = minimum.width; width <= maximum.width; width += step)
-			for (let height = minimum.height; height <= maximum.height; height += step)
-				shapes.push({ width, height });
-	}
+	)
+		shapes.push(...customShapes(minimum, maximum, step));
 	return shapes;
 }
 
@@ -282,6 +342,76 @@ export async function flashCost(plan: ReadyStatePlan): Promise<StateGenerationCo
 
 type LoadedProject = Awaited<ReturnType<typeof loadProject>>;
 
+function costWithJoints(cost: StateGenerationCost, jointFit: PreparedState['jointFit']) {
+	const generations = jointFit?.quote.generations;
+	return generations
+		? {
+				kind: 'estimate' as const,
+				minGenerations: cost.minGenerations + generations,
+				maxGenerations: cost.maxGenerations + generations
+			}
+		: cost;
+}
+
+interface ApprovedMeasuring {
+	generations: number;
+	/** continuationCredential of the account that approved it: another account never pays for it. */
+	credential: string;
+}
+
+/** A State drawn without a skeleton gets its joints measured once saved, so gear can follow it: one check per drawn facing. */
+const measuringOf = ({ endpoint, source }: { endpoint: string; source: { views: unknown[] } }) =>
+	endpoint === '/animate-with-skeleton-v3' ? undefined : +(source.views.length * EST).toFixed(2);
+
+const withMeasuring = (cost: StateGenerationCost, generations: number | undefined) =>
+	generations
+		? {
+				kind: 'estimate' as const,
+				minGenerations: +(cost.minGenerations + generations).toFixed(2),
+				maxGenerations: +(cost.maxGenerations + generations).toFixed(2)
+			}
+		: cost;
+
+async function routeRidingState(
+	rec: StoredProject,
+	project: LoadedProject['project'],
+	frame: StateSourceFrame
+) {
+	const source = stateGenerationSource(project, frame);
+	if (!source) throw missing();
+	const joints = ridingStateJoints(rec, frame, source);
+	if (!joints) throw changed();
+	const candidate = joints.missing.length ? undefined : ridingStatePlan(rec, frame, source);
+	if (!joints.missing.length && !candidate) throw changed();
+	const cost = ridingStateCost(source.views.length);
+	const quote = joints.missing.length
+		? await quoteItemJoints(
+				project,
+				joints.missing.map(({ measure }) => measure)
+			)
+		: undefined;
+	if (quote?.checks.some(({ status }) => status === 'stopped')) throw unfinished();
+	const paid = new Set(
+		quote?.checks
+			.filter(({ status }) => status === 'new' || status === 'queued')
+			.map(({ hash }) => hash)
+	);
+	return {
+		source,
+		candidate,
+		cost,
+		endpoint: '/animate-with-skeleton-v3' as const,
+		guideBinding: joints.binding,
+		parentName: undefined,
+		jointFit: quote && {
+			quote,
+			directions: joints.missing
+				.filter(({ measure }) => paid.has(measure))
+				.map(({ direction }) => direction)
+		}
+	};
+}
+
 /** Picks the route one model takes for this source and prices it; PixelLab is only read, never charged. */
 async function routeState(
 	rec: LoadedProject['rec'],
@@ -289,21 +419,16 @@ async function routeState(
 	sourceFrame: StateSourceFrame,
 	description: string,
 	model: StateGenerationModel,
-	reference?: ImageReference,
-	guided = false
+	reference?: ImageReference
 ) {
 	const source = stateGenerationSource(project, sourceFrame);
 	if (!source) throw missing();
-	if (guided) {
-		const candidate = ridingStatePlan(project.manifest.rig, sourceFrame, source);
-		if (!candidate?.cost || reference) throw changed();
-		return { source, candidate, cost: candidate.cost, managedParent: undefined };
-	}
 	let managedParent;
 	// Only Standing matches the character's own PixelLab rotations; other frames use image edits.
 	if (
 		sourceFrame.clip === DEFAULT_MOVE &&
 		sourceFrame.frame === 0 &&
+		!project.manifest.rig.sideFacingAngle &&
 		model === 'pro' &&
 		!reference &&
 		rec.character?.id &&
@@ -339,9 +464,17 @@ async function routeState(
 	const cost =
 		candidate.cost ??
 		(candidate.endpoint === '/create-character-state'
-			? managedStateCost(source.size)
+			? managedStateCost(source.size, artworkSide(source.views.map(({ image }) => image)))
 			: await flashCost(candidate));
-	return { source, candidate, cost, managedParent };
+	return {
+		source,
+		candidate,
+		cost,
+		endpoint: candidate.endpoint,
+		guideBinding: undefined,
+		parentName: managedParent?.name ?? undefined,
+		jointFit: undefined
+	};
 }
 
 /** What each model is sent: Pro Flash with a reference ignores the instructions and Pixen takes no reference. */
@@ -365,7 +498,8 @@ export async function quoteStateModels(
 	sourceFrame: StateSourceFrame,
 	description: string,
 	reference: ImageReference | undefined,
-	models: readonly StateGenerationModel[]
+	models: readonly StateGenerationModel[],
+	riding = false
 ): Promise<Partial<Record<StateGenerationModel, StateGenerationCost | null>>> {
 	assertSelected(projectId);
 	if (!app.key) throw error('Connect to PixelLab to check the route and price.', 'connect');
@@ -375,15 +509,21 @@ export async function quoteStateModels(
 		models.map(async (model) => {
 			const input = stateModelInput(model, description, reference);
 			try {
-				const routed = await routeState(
-					rec,
-					project,
-					sourceFrame,
-					input.description,
+				const routed =
+					riding && model === 'pro' && !input.reference
+						? await routeRidingState(rec, project, sourceFrame)
+						: await routeState(
+								rec,
+								project,
+								sourceFrame,
+								input.description,
+								model,
+								input.reference
+							);
+				return [
 					model,
-					input.reference
-				);
-				return [model, routed.cost] as const;
+					withMeasuring(costWithJoints(routed.cost, routed.jointFit), measuringOf(routed))
+				] as const;
 			} catch {
 				return [model, null] as const;
 			}
@@ -399,9 +539,20 @@ export async function prepareState(
 	description: string,
 	model: StateGenerationModel,
 	reference?: ImageReference,
-	guided = false
+	guided = false,
+	measure = true
 ): Promise<PreparedState> {
-	return prepareStatePlan(projectId, source, id, description, model, reference, undefined, guided);
+	return prepareStatePlan(
+		projectId,
+		source,
+		id,
+		description,
+		model,
+		reference,
+		undefined,
+		guided,
+		measure
+	);
 }
 
 async function prepareStatePlan(
@@ -412,7 +563,8 @@ async function prepareStatePlan(
 	model: StateGenerationModel,
 	reference?: ImageReference,
 	continuationToken?: string,
-	guided = false
+	guided = false,
+	measure = true
 ): Promise<PreparedState> {
 	assertSelected(projectId);
 	if (!app.key) throw error('Connect to PixelLab to check the route and price.', 'connect');
@@ -436,27 +588,28 @@ async function prepareStatePlan(
 	if (issue || (!continuationToken && (await pendingStateName(projectId, id))))
 		throw new LocalizedError('That State name is unavailable.', issue ?? 'stateCapture.takenName');
 	if (continuationToken && !rec.stateGenerations?.[continuationToken]) throw unfinished();
-	const { source, candidate, cost, managedParent } = await routeState(
-		rec,
-		project,
-		sourceFrame,
-		description,
-		model,
-		reference,
-		guided
-	);
+	if (guided && (reference || (!continuationToken && model !== 'pro'))) throw changed();
+	const { source, candidate, cost, endpoint, parentName, jointFit, guideBinding } = guided
+		? await routeRidingState(rec, project, sourceFrame)
+		: await routeState(rec, project, sourceFrame, description, model, reference);
 	await refreshBalance();
 	if (app.keyRejected || app.balanceError)
 		throw error(
 			'PixelLab could not confirm this account. Check your connection and try again.',
 			'connect'
 		);
-	const restriction = planRestriction(app.balance, {
-		method: 'POST',
-		endpoint: candidate.endpoint,
-		params: undefined
-	});
-	if (restriction) throw localizedPlanRestriction(restriction) ?? new Error(restriction);
+	const measureJoints = measure ? measuringOf({ endpoint, source }) : undefined;
+	for (const route of [
+		endpoint,
+		...(jointFit?.quote.generations || measureJoints ? ['/estimate-skeleton'] : [])
+	]) {
+		const restriction = planRestriction(app.balance, {
+			method: 'POST',
+			endpoint: route,
+			params: undefined
+		});
+		if (restriction) throw localizedPlanRestriction(restriction) ?? new Error(restriction);
+	}
 	assertSelected(projectId);
 	if (keyRevision !== getKeyRevision()) throw changed();
 	return {
@@ -465,12 +618,16 @@ async function prepareStatePlan(
 		source: { ...sourceFrame },
 		description,
 		model,
-		...(guided && { guided }),
+		...(guided && { guided, guideBinding }),
 		reference,
 		sourceVersion: source.version,
 		keyRevision,
-		plan: { ...candidate, cost },
-		parentName: managedParent?.name ?? undefined
+		plan: candidate && { ...candidate, cost },
+		cost: withMeasuring(costWithJoints(cost, jointFit), measureJoints),
+		jointFit,
+		...(measureJoints && { measureJoints }),
+		...(!measure && { unmeasured: true as const }),
+		parentName
 	};
 }
 
@@ -607,12 +764,13 @@ async function readReview(
 		token: attempt.token,
 		sourceVersion: attempt.sourceVersion,
 		endpoint: plan.endpoint,
-		provenance: records.map((record) => provOf(record))
+		provenance: records.map((record) => provOf(record)),
+		...(attempt.measureJoints && { measureJoints: attempt.measureJoints })
 	};
 }
 
-/** Resolves once the attempt is saved, so it is listed and survives a reload; `finished` settles when its views are back.
- *  A failure before then, when nothing was sent, rejects instead. */
+/** Resolves once the drawing attempt is saved; `finished` settles when its views are back. If preparation stops before
+ *  that, the form gets the error and any joint check receipts remain available for the next quote. */
 export async function startState(
 	prepared: PreparedState,
 	riding = false
@@ -620,21 +778,28 @@ export async function startState(
 	const token = crypto.randomUUID();
 	let started!: () => void;
 	const saved = new Promise<void>((resolve) => (started = resolve));
-	const finished = withStateLock(token, async () => {
-		// The saved attempt reserves its name, so the clip lock is only needed until it is written.
-		const { attempt, requests } = await withClipWriteLock(prepared.projectId, prepared.id, () =>
-			beginState(prepared, token, riding)
-		);
-		started();
-		return submitStateBatches(prepared.projectId, attempt, prepared.keyRevision, requests);
-	});
+	const finished = withPaidStateOwnership(() =>
+		withStateLock(token, async () => {
+			// The saved attempt reserves its name, so the clip lock is only needed until it is written.
+			const { attempt, requests } = await withClipWriteLock(prepared.projectId, prepared.id, () =>
+				beginState(prepared, token, riding)
+			);
+			started();
+			return submitStateBatches(prepared.projectId, attempt, prepared.keyRevision, requests);
+		})
+	);
 	await Promise.race([saved, finished]);
 	return { token, finished };
 }
 
 async function beginState(prepared: PreparedState, token: string, riding: boolean) {
 	const { projectId, source: sourceFrame, id, description, model, reference } = prepared;
-	if (prepared.keyRevision !== getKeyRevision()) throw changed();
+	const assertCurrent = () => {
+		assertSelected(projectId);
+		assertSetupIdle(projectId);
+		if (!paidAccountCurrent(prepared.keyRevision)) throw changed();
+	};
+	assertCurrent();
 	const fresh = await prepareState(
 		projectId,
 		sourceFrame,
@@ -642,16 +807,88 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		description,
 		model,
 		reference,
-		prepared.guided
+		prepared.guided,
+		!prepared.unmeasured
 	);
 	if (
 		fresh.sourceVersion !== prepared.sourceVersion ||
-		stableStringify(fresh.plan) !== stableStringify(prepared.plan)
+		fresh.guideBinding !== prepared.guideBinding ||
+		fresh.cost.maxGenerations > prepared.cost.maxGenerations ||
+		(!prepared.jointFit &&
+			(fresh.jointFit || stableStringify(fresh.plan) !== stableStringify(prepared.plan)))
 	)
 		throw changed();
 	const { rec, project } = await loadProject(projectId);
 	const source = stateGenerationSource(project, sourceFrame);
 	if (source?.version !== fresh.sourceVersion) throw changed();
+	assertCurrent();
+	const assertReviewedGuide = (current: StoredProject | undefined) => {
+		if (!current?.manifest) throw changed();
+		const activeSource = stateGenerationSource(
+			{ ...project, manifest: current.manifest },
+			sourceFrame
+		);
+		const joints =
+			activeSource?.version === prepared.sourceVersion &&
+			ridingStateJoints(current, sourceFrame, activeSource);
+		if (!joints || joints.binding !== prepared.guideBinding) throw changed();
+		return joints;
+	};
+	let plan = fresh.plan;
+	let fits: (Parameters<typeof applyStandingItemJoints>[2][number] & {
+		source: 'rest' | 'active';
+	})[] = [];
+	const applyFits = (record: StoredProject) => {
+		for (const fit of fits) applyStandingItemJoints(record, sourceFrame.clip, [fit], fit.source);
+		return record;
+	};
+	if (prepared.guided) {
+		const joints = assertReviewedGuide(rec);
+		if (joints.missing.length) {
+			const approved = prepared.jointFit?.quote;
+			if (!approved) throw changed();
+			const wanted = new Set(joints.missing.map(({ measure }) => measure));
+			const measurements = await measureItemJoints(
+				project,
+				[...wanted],
+				{ ...approved, checks: approved.checks.filter(({ hash }) => wanted.has(hash)) },
+				`state-fit:${projectId}:${sourceFrame.clip}`,
+				assertCurrent,
+				undefined,
+				true,
+				{
+					projectId,
+					admit: (current) => {
+						assertCurrent();
+						assertReviewedGuide(current);
+					}
+				}
+			);
+			fits = joints.missing.map(({ direction, hash, measure }) => {
+				const measurement = measurements.get(measure);
+				if (!measurement) throw unfinished();
+				return {
+					direction,
+					hash: measure,
+					...measurement,
+					source: measure === hash ? 'active' : 'rest'
+				};
+			});
+		}
+		const fitted = fits.length
+			? applyFits({
+					...rec,
+					manifest: structuredClone(rec.manifest),
+					skeletons: { ...rec.skeletons }
+				})
+			: rec;
+		const guidedPlan = ridingStatePlan(fitted, sourceFrame, source);
+		if (!guidedPlan?.cost) throw unfinished();
+		plan = { ...guidedPlan, cost: guidedPlan.cost };
+		if (!prepared.jointFit && stableStringify(plan) !== stableStringify(prepared.plan))
+			throw changed();
+	}
+	if (!plan) throw changed();
 	const attempt: StateAttempt = {
 		token,
 		id,
@@ -659,19 +896,23 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		...(riding && { riding }),
 		source: { ...sourceFrame },
 		sourceVersion: source.version,
-		plan: fresh.plan
+		plan,
+		...(prepared.scope && { scope: prepared.scope }),
+		...(prepared.measureJoints && {
+			measureJoints: {
+				generations: prepared.measureJoints,
+				credential: await continuationCredential(token)
+			}
+		})
 	};
 	const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
-	const requests = await stateRequests(
-		fresh.plan,
-		source,
-		id,
-		description,
-		seed,
-		reference,
-		rec.character?.looks
-	);
+	const parentLooks = characterLooks(rec);
+	const requests = await stateRequests(plan, source, id, description, seed, reference, parentLooks);
 	const blobs = new Map<string, Blob>();
+	if (requests.length > 1 && prepared.scope)
+		attempt.batchHashes = await Promise.all(
+			requests.map(async (request) => (await requestIdentity(request)).requestHash)
+		);
 	if (requests.length > 1) {
 		const savedReference = reference ? base64ToBytes(reference.base64) : undefined;
 		const hash = savedReference && (await sha256(savedReference));
@@ -683,31 +924,41 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 			seed,
 			credential: await continuationCredential(attempt.token),
 			unqueued: requests.map((_, index) => index),
-			parentId: rec.character?.id,
+			parentId: rec.character?.id || undefined,
+			parentLooks,
 			reference:
 				hash && reference ? { hash, width: reference.width, height: reference.height } : undefined
 		};
 	}
-	assertSelected(projectId);
-	if (getKeyRevision() !== prepared.keyRevision) throw changed();
+	await flushSave();
+	assertCurrent();
 	await db.updateCharacter<StoredProject>(projectId, blobs, (current) => {
+		assertCurrent();
 		if (
 			!current ||
-			stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest) ||
-			current.character?.id !== rec.character?.id ||
+			(!prepared.guided &&
+				stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest)) ||
+			(current.character?.id || undefined) !== (rec.character?.id || undefined) ||
 			Object.hasOwn(current.moveReviews ?? {}, id)
 		)
 			throw changed();
+		if (prepared.guided) assertReviewedGuide(current);
 		// Another State started meanwhile, in this tab or another, may have taken the name.
 		if (
 			stateCaptureNameIssue(
-				rec.manifest,
+				current.manifest,
 				id,
 				stateAttempts(current).map(({ id }) => id)
 			)
 		)
 			throw new LocalizedError('That State name is unavailable.', 'stateCapture.takenName');
-		return { ...current, stateGenerations: { ...current.stateGenerations, [token]: attempt } };
+		const fitted = applyFits(current);
+		if (
+			prepared.guided &&
+			stableStringify(ridingStatePlan(fitted, sourceFrame, source)) !== stableStringify(plan)
+		)
+			throw changed();
+		return { ...fitted, stateGenerations: { ...current.stateGenerations, [token]: attempt } };
 	});
 	return { attempt, requests };
 }
@@ -744,7 +995,10 @@ async function prepareContinuation(projectId: string, token: string) {
 	const keyRevision = getKeyRevision();
 	if ((await continuationCredential(attempt.token)) !== saved.credential) throw originalAccount();
 	const source = stateGenerationSource(project, attempt.source);
-	if (source?.version !== attempt.sourceVersion || rec.character?.id !== saved.parentId)
+	if (
+		source?.version !== attempt.sourceVersion ||
+		(rec.character?.id || undefined) !== saved.parentId
+	)
 		throw changed();
 	const batches = stateContinuationBatches(attempt, await db.all<JobRec>('jobs'));
 	if (!batches) throw unfinished();
@@ -783,6 +1037,7 @@ async function prepareContinuation(projectId: string, token: string) {
 	);
 	if (
 		fresh.sourceVersion !== source.version ||
+		!fresh.plan ||
 		withoutCost(fresh.plan) !== withoutCost(attempt.plan)
 	)
 		throw changed();
@@ -819,25 +1074,32 @@ export function quoteStateContinuation(projectId: string, token: string) {
 	return withStateLock(token, async () => (await prepareContinuation(projectId, token)).quote);
 }
 
-export function continueState(approved: StateContinuationQuote): Promise<StateReview> {
-	return withStateLock(approved.token, async () => {
-		const { projectId, token } = approved;
-		const { quote, rec, source, reference, attempt, saved } = await prepareContinuation(
-			projectId,
-			token
-		);
-		if (stableStringify(approved) !== stableStringify(quote)) throw changed();
-		const requests = await stateRequests(
-			attempt.plan,
-			source,
-			attempt.id,
-			saved.description,
-			saved.seed,
-			reference,
-			rec.character?.looks
-		);
-		return submitStateBatches(projectId, attempt, quote.keyRevision, requests, quote.missing);
-	});
+/** `scope`: the AI app's paid activity that bought this continuation; Studio's own sends under the attempt's scopes. */
+export function continueState(
+	approved: StateContinuationQuote,
+	scope?: string
+): Promise<StateReview> {
+	return withPaidStateOwnership(() =>
+		withStateLock(approved.token, async () => {
+			const { projectId, token, keyRevision } = approved;
+			if (!paidAccountCurrent(keyRevision)) throw changed();
+			const { quote, source, reference, attempt, saved } = await prepareContinuation(
+				projectId,
+				token
+			);
+			if (stableStringify(approved) !== stableStringify(quote)) throw changed();
+			const requests = await stateRequests(
+				attempt.plan,
+				source,
+				attempt.id,
+				saved.description,
+				saved.seed,
+				reference,
+				saved.parentLooks
+			);
+			return submitStateBatches(projectId, attempt, keyRevision, requests, quote.missing, scope);
+		})
+	);
 }
 
 async function submitStateBatches(
@@ -845,23 +1107,22 @@ async function submitStateBatches(
 	attempt: StateAttempt,
 	keyRevision: number,
 	requests: Req[],
-	remaining?: number[]
+	remaining?: number[],
+	paidScope?: string
 ) {
 	const controller = new AbortController();
 	const stop = queue.subscribe(() => {
-		if (getKeyRevision() !== keyRevision) controller.abort(changed());
+		if (!paidAccountCurrent(keyRevision)) controller.abort(changed());
 	});
 	try {
 		const submitted: JobRec[] = [];
 		for (const [index, request] of requests.entries()) {
 			if (remaining && !remaining.includes(index)) continue;
-			if (remaining) {
-				const pending = (await db.get<StoredProject>('projects', projectId))?.stateGenerations?.[
-					attempt.token
-				];
-				const ledger = pending && stateContinuationBatches(pending, await db.all<JobRec>('jobs'));
-				if (!ledger?.missing.includes(index)) throw changed();
-			}
+			// A continuation's batches go under the activity that bought it, or the State's own scopes: an AI app's earlier
+			// approval does not cover them.
+			const scope =
+				paidScope ??
+				(remaining ? stateBatchScope(attempt.token, index) : attemptBatchScope(attempt, index));
 			// States run in the background, so the character may be edited or closed meanwhile. Other edits are fine, but
 			// no further view is paid for once its source frame changed: it would be drawn from another look than the views
 			// already bought and was not what the quote approved. A State whose views all finished is still saved while it fits
@@ -872,23 +1133,35 @@ async function submitStateBatches(
 			const checked = (current: StoredProject | undefined) => {
 				controller.signal.throwIfAborted();
 				if (
-					getKeyRevision() !== keyRevision ||
+					!paidAccountCurrent(keyRevision) ||
 					!current?.stateGenerations?.[attempt.token] ||
-					Object.hasOwn(current.moveReviews ?? {}, attempt.id)
+					Object.hasOwn(current.moveReviews ?? {}, attempt.id) ||
+					stateGenerationSource({ ...project, manifest: current.manifest }, attempt.source)
+						?.version !== attempt.sourceVersion
 				)
 					throw changed();
 				return current;
 			};
-			if (attempt.continuation) {
-				await db.update<StoredProject>('projects', projectId, (stored) => {
+			const projectAdmission: db.JobProjectAdmission<JobRec> = {
+				projectId,
+				admit: (stored, records, candidate) => {
 					const current = checked(stored);
-					const continuation = current.stateGenerations?.[attempt.token]?.continuation;
-					if (!continuation?.unqueued.includes(index)) throw changed();
-					continuation.unqueued = continuation.unqueued.filter((batch) => batch !== index);
-					return current;
-				});
-			} else checked(await db.get<StoredProject>('projects', projectId));
-			if (getKeyRevision() !== keyRevision) throw changed();
+					if (attempt.continuation)
+						return claimStateBatch(
+							current,
+							attempt,
+							index,
+							records,
+							candidate,
+							!!remaining,
+							changed,
+							scope
+						);
+					if (records.some((record) => record.activityScope === candidate.activityScope))
+						throw changed();
+				}
+			};
+			if (!paidAccountCurrent(keyRevision)) throw changed();
 			submitted.push(
 				await run(
 					request,
@@ -898,7 +1171,9 @@ async function submitStateBatches(
 					false,
 					true,
 					controller.signal,
-					stateBatchScope(attempt.token, index)
+					scope,
+					undefined,
+					projectAdmission
 				)
 			);
 		}
@@ -961,16 +1236,7 @@ async function clearStateAttempt(projectId: string, token: string): Promise<void
 	assertSelected(projectId);
 	const attempt = (await db.get<StoredProject>('projects', projectId))?.stateGenerations?.[token];
 	if (!attempt) return;
-	const scopes = new Set(
-		attempt.plan.batches.map((_, index) => stateBatchScope(attempt.token, index))
-	);
-	const records = await db.all<JobRec>('jobs');
-	if (
-		records.some(
-			(record) => record.activityScope && scopes.has(record.activityScope) && live(record)
-		)
-	)
-		throw unfinished();
+	if (attemptLive(attempt, await db.all<JobRec>('jobs'))) throw unfinished();
 	await db.update<StoredProject>('projects', projectId, (record) => {
 		if (!record?.stateGenerations?.[token]) throw changed();
 		delete record.stateGenerations[token];
@@ -998,6 +1264,7 @@ export async function saveState(review: StateReview, riding = false): Promise<vo
 
 async function publishState(review: StateReview, riding: boolean): Promise<void> {
 	const { projectId, id } = review;
+	assertSetupIdle(projectId);
 	assertSelected(projectId);
 	await flushSave();
 	const { rec, project } = await loadProject(projectId);
@@ -1103,4 +1370,21 @@ async function publishState(review: StateReview, riding: boolean): Promise<void>
 	ui.frame = 0;
 	ui.tab = 'states';
 	toast(message(riding ? 'stateGeneration.savedRiding' : 'stateGeneration.saved'));
+	if (review.measureJoints) void measureApproved(projectId, id, review.token, review.measureJoints);
+}
+
+/** Measure only with the account that approved the price; another account or none leaves the State to fit from Moves. The
+ *  key revision is taken before the check, so a key changed during it is refused rather than charged. */
+async function measureApproved(
+	projectId: string,
+	stateId: string,
+	token: string,
+	{ generations, credential }: ApprovedMeasuring
+) {
+	const keyRevision = getKeyRevision();
+	const same = await continuationCredential(token).then(
+		(now) => now === credential,
+		() => false
+	);
+	return measureNewStateJoints(projectId, stateId, same ? { generations, keyRevision } : undefined);
 }

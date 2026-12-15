@@ -22,7 +22,7 @@ const CHROME_WINDOWS =
 const env: ReportEnvironment = {
 	version: '1.2.34',
 	commit: 'abc1234',
-	channel: 'pre-release',
+	channel: 'stable',
 	userAgent: CHROME_WINDOWS,
 	locale: 'en',
 	coarsePointer: false,
@@ -245,7 +245,7 @@ describe('buildReport', () => {
 			].join('\n')
 		);
 		expect(report.environment).toBe(
-			'PixelDoll 1.2.34 (pre-release, abc1234) · Chrome 131 · Windows · desktop · en · large landscape screen'
+			'PixelDoll 1.2.34 (stable, abc1234) · Chrome 131 · Windows · desktop · en · large landscape screen'
 		);
 	});
 

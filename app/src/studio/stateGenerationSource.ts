@@ -9,7 +9,7 @@ import type { Project } from '../lib/store/manifest.ts';
 export interface StateGenerationSource {
 	size: Size;
 	version: string;
-	views: { direction: DirectionName; hash: Sha256; image: Img }[];
+	views: { direction: DirectionName; hash: Sha256; image: Img; edited?: true }[];
 }
 
 /** A saved frame a State starts from: any State or Move frame, by position in its frames. */
@@ -25,7 +25,8 @@ export function stateGenerationSource(
 ): StateGenerationSource | null {
 	const { rig } = project.manifest;
 	const clip = rig.animations.find((candidate) => candidate.id === id);
-	const layer = project.manifest.items.find((item) => item.id === rig.baseItem)?.layers[0];
+	const body = project.manifest.items.find((item) => item.id === rig.baseItem);
+	const layer = body?.layers[0];
 	const cells = layer?.cells?.[id];
 	const frame = clip?.frames[position];
 	if (!clip || !cells || !frame) return null;
@@ -38,7 +39,17 @@ export function stateGenerationSource(
 		const image = project.images.get(hash);
 		if (!image || image.w !== size.width || image.h !== size.height || !opaqueBox(image))
 			return null;
-		views.push({ direction, image, hash });
+		const edited = body?.frameEdits?.some(
+			(edit) =>
+				edit.anim === id &&
+				edit.frames.some(
+					(frameEdit) =>
+						frameEdit.dir === direction &&
+						frameEdit.cell === frame.cell &&
+						frameEdit.layers.some(({ before, after }) => before !== after && after === hash)
+				)
+		);
+		views.push({ direction, image, hash, ...(edited ? { edited: true as const } : {}) });
 	}
 	if (!views.length) return null;
 	return {

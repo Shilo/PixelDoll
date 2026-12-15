@@ -133,8 +133,11 @@ export async function recoverArtwork(
 		if (track.images.some(Boolean)) index.push(track);
 		else bytes -= indexBytes;
 	}
-	for (const [facing, view] of Object.entries(manifest.rig?.rest ?? {}))
+	for (const [facing, view] of Object.entries(manifest.rig?.rest ?? {})) {
 		if (view?.image) await record('Base', 'Reference', 'Standing', facing, [view.image]);
+		if (view?.registrationImage)
+			await record('Base', 'Reference', 'Original compass view', facing, [view.registrationImage]);
+	}
 	for (const item of Array.isArray(manifest.items) ? manifest.items : []) {
 		if (!Array.isArray(item?.layers)) skipped = true;
 		for (const layer of Array.isArray(item?.layers) ? item.layers : [])
@@ -142,6 +145,12 @@ export async function recoverArtwork(
 				skipped = true;
 			}))
 				await record(item.name, layer.id, move, facing, cells);
+		for (const { move, facing, cells } of item?.stow?.layer
+			? tracks(item.stow.layer, () => {
+					skipped = true;
+				})
+			: [])
+			await record(item.name, 'Stowed', move, facing, cells);
 		for (const [facing, hash] of Object.entries(item?.dressed ?? {}))
 			if (hash) await record(item.name, 'Reference', 'Standing', facing, [hash]);
 	}

@@ -1,15 +1,21 @@
 // Moving a saved outfit to the Trash, like a move or a State: it leaves the character's saved record with an entry the
 // Trash keeps (and its notice can undo), and only its saved choices go: the items it named stay in the Wardrobe.
 import * as db from '../lib/store/db.ts';
-import type { StoredProject } from '../lib/store/project.ts';
-import { deletedEntry, quotaError, type RecentlyDeleted } from '../lib/store/recently-deleted.ts';
+import { pruneOutfitItems } from '../lib/equipment/outfit-items.ts';
+import type { DressedRecord, StoredProject } from '../lib/store/project.ts';
+import {
+	deletedEntry,
+	quotaError,
+	RECENTLY_DELETED_PREFIX,
+	type RecentlyDeleted
+} from '../lib/store/recently-deleted.ts';
 import { fixtureManifest } from '../lib/dress/project.ts';
 import { LocalizedError, message } from '../lib/message.ts';
+import { studioHooks } from '../lib/sync/connection.ts';
 import {
 	commit,
 	doc,
 	flushSave,
-	keysToPruneAndForget,
 	notifyLibraryChanged,
 	openProject,
 	pushRecovery,
@@ -70,7 +76,7 @@ export function deleteDemoOutfit(id: string) {
 const gone = () =>
 	new LocalizedError('This outfit is no longer available.', 'savedActions.outfitGone');
 
-export async function removeOutfit(id: string) {
+export async function removeOutfit(id: string, checkWrite?: db.CharacterRemovalGuard) {
 	const projectId = doc.id;
 	if (!outfitHasTrash(projectId))
 		throw new LocalizedError(
@@ -78,7 +84,6 @@ export async function removeOutfit(id: string) {
 			'savedActions.demoOutfitLocked'
 		);
 	await flushSave();
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	let name = '';
 	try {
@@ -89,16 +94,23 @@ export async function removeOutfit(id: string) {
 				if (!record?.manifest)
 					throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 				record.manifest.presets = record.manifest.presets.filter((preset) => preset.id !== id);
+				pruneOutfitItems(record.manifest, (record as DressedRecord).dress?.current);
 				record.savedAt = new Date().toISOString();
 				return record;
 			},
 			[],
-			(previous) => {
+			(previous, trash) => {
 				if (!previous?.manifest)
 					throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 				const preset = previous.manifest.presets.find((entry) => entry.id === id);
 				// Already gone (another tab): nothing is archived, so nothing else may be written or pruned either.
 				if (!preset) throw gone();
+				checkWrite?.(previous, trash);
+				if (checkWrite && !studioHooks.mayWrite(projectId))
+					throw new LocalizedError(
+						'The character changed. Wait for its edits to save before retrying.',
+						'bulkEdit.changed'
+					);
 				name = preset.name;
 				const entry = deletedEntry({
 					kind: 'outfit',
@@ -110,7 +122,8 @@ export async function removeOutfit(id: string) {
 				kept = entry;
 				return { key: entry.id, record: entry };
 			},
-			prune
+			[],
+			checkWrite ? RECENTLY_DELETED_PREFIX : undefined
 		);
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
@@ -128,4 +141,5 @@ export async function removeOutfit(id: string) {
 		actionLabel: message('common.undo'),
 		action: () => void restoreDeleted(kept!.id)
 	});
+	return kept;
 }

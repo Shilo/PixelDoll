@@ -1,6 +1,8 @@
 import {
 	enterStudio,
+	equipmentMode,
 	noDisabledHover,
+	openItemSection,
 	openStudio,
 	selectPlaybackClip
 } from './immersive-helpers.ts';
@@ -32,6 +34,7 @@ import type { StoredProject } from '../../src/lib/store/project.ts';
 import { PAPERDOLL_JS } from '../../src/lib/export/phaser.ts';
 import { runtimeTypes } from '../../src/lib/runtime/sources.ts';
 import { travelSpeed } from '../../src/studio/experience/movement.ts';
+import { compareWebGpuLayers } from './javascript-webgpu.ts';
 
 const shareClipPicker = (popover: Locator) =>
 	popover.getByRole('button', { name: /^States and moves:/ });
@@ -93,7 +96,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			db = await import(dbPath),
 			{ decodePngBytes, encodePngBytes } = await import(pngPath),
 			{ cellHash } = await import(rigPath);
-		const id = await saveCopy(state.store.project, 'Workspace Alpha');
+		const id = await saveCopy(state.store.project, 'Workspace Alpha', 'walk');
 		const saved = await db.get('projects', id);
 		const other = structuredClone(saved);
 		other.id = 'rig-workspace-beta';
@@ -509,8 +512,103 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	expect(await readSettings()).toEqual(originalSettings);
 	await sharedVisibility.uncheck();
 	await copySettings.getByRole('button', { name: 'Close', exact: true }).click();
+	await enterStudio(copy);
+	const tryOnTab = copy.getByRole('tab', { name: 'Try on', exact: true });
+	await tryOnTab.click();
+	const looksHeader = copy.locator('[data-try-on-header]');
+	await tryOnTab.hover();
+	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
+	await expect(copy.getByRole('form', { name: 'New looks', exact: true })).toBeVisible();
+	await looksHeader.getByRole('button', { name: 'Close', exact: true }).click();
 	expect(await readSettings()).toEqual(originalSettings);
 	expect(requests).toEqual([]);
+	// Exercise the packaged canvas on a body frame before giving this copy a test key.
+	const bodyProject = await copy.evaluate(async () => {
+		const state = await import('/src/studio/state.svelte.ts' as string);
+		const id = state.doc.id;
+		state.openFrames('', 'walk');
+		return id as string;
+	});
+	const savedBody = async () =>
+		(await captureWorkspaceStore(copy, [bodyProject], [])).projects[0][1] as StoredProject;
+	const beforeBody = await savedBody();
+	const frames = copy.getByRole('dialog', { name: 'Fix frames', exact: true });
+	await frames.getByRole('button', { name: 'Edit South frame 2', exact: true }).click();
+	const editor = copy.getByRole('dialog', { name: /^Image editor/ });
+	const host = editor.locator('pixiful-editor');
+	await expect(host.getByRole('application')).toBeVisible();
+	await expect(host.getByRole('button', { name: 'Joints', exact: true })).toHaveCount(0);
+	expect(
+		await host.evaluate(async (node) => {
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
+			const { layers } = controller.getState();
+			const writable = controller.capture().cels.filter(({ writable }) => writable);
+			return [
+				...new Set(
+					writable.map(({ address }) => layers.find(({ id }) => id === address.layerId)?.name)
+				)
+			];
+		})
+	).toEqual(['Body']);
+	await host.getByRole('application').press('ArrowRight');
+	const saveBody = host.getByRole('button', { name: 'Save', exact: true });
+	await expect(saveBody).toBeEnabled();
+	const fileActions: string[] = [];
+	const downloadStarted = () => fileActions.push('download');
+	const pickerOpened = () => fileActions.push('file chooser');
+	copy.on('download', downloadStarted);
+	copy.on('filechooser', pickerOpened);
+	try {
+		await saveBody.click();
+		await expect(
+			host.getByRole('button', { name: 'Save', exact: true })
+		).toHaveAccessibleDescription(/Saved to /);
+		const afterBody = await savedBody();
+		expect(afterBody.manifest.rig.baseHash).not.toBe(beforeBody.manifest.rig.baseHash);
+		expect(afterBody.bodyFitting?.guideDenials).toEqual(
+			expect.arrayContaining([expect.objectContaining({ key: 'walk/south/1' })])
+		);
+		expect(fileActions).toEqual([]);
+		await host.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
+		await expect(editor).toBeHidden();
+	} finally {
+		copy.off('download', downloadStarted);
+		copy.off('filechooser', pickerOpened);
+	}
+	await frames.getByRole('button', { name: 'Close', exact: true }).click();
+	await enterStudio(copy);
+	await equipmentMode(copy, 'Wardrobe');
+	await copy
+		.getByRole('button', { name: 'More options for Steel helmet', exact: true })
+		.first()
+		.click();
+	await copy.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const helmet = copy.locator('dialog.item-detail[open]');
+	await openItemSection(helmet, 'Quality');
+	const afterBody = await savedBody();
+	await helmet.getByRole('button', { name: /^Review fitting/ }).click();
+	const reviewFit = copy.getByRole('dialog', { name: 'Review fitting', exact: true });
+	await reviewFit.getByRole('button', { name: 'Reviewed compatible', exact: true }).click();
+	await expect(
+		reviewFit.getByRole('button', { name: 'Reviewed compatible', exact: true })
+	).toBeHidden();
+	await reviewFit.getByRole('button', { name: 'Close', exact: true }).click();
+	const approvedFit = await savedBody();
+	expect(approvedFit.manifest).toEqual(afterBody.manifest);
+	expect(
+		approvedFit.bodyFitting?.carried.find(({ itemId }) => itemId === 'helmet_steel')?.reviews
+	).toEqual([expect.objectContaining({ key: 'walk/south/1', kind: 'exact-compatible' })]);
+	expect(requests).toEqual([]);
+	await helmet.getByRole('button', { name: 'Close', exact: true }).click();
+	await copy.locator('.header-undo').click();
+	await expect.poll(savedBody).toEqual({ ...afterBody, savedAt: expect.any(String) });
+	await copy.locator('.header-redo').click();
+	await expect.poll(savedBody).toEqual({ ...approvedFit, savedAt: expect.any(String) });
+	await copy.locator('.header-undo').click();
+	await expect.poll(savedBody).toEqual({ ...afterBody, savedAt: expect.any(String) });
+	await copy.locator('.header-undo').click();
+	await expect.poll(savedBody).toEqual({ ...beforeBody, savedAt: expect.any(String) });
+	expect(await captureWorkspaceStore(page, recipientKeys, artworkKeys)).toEqual(recipient);
 	const copyKey = 'synthetic-workspace-tab-key';
 	const savedKey = 'fake-workspace-test-key-no-network';
 	let expectedCopyKey = copyKey;
@@ -527,6 +625,8 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		expect(request.headers().authorization === `Bearer ${expectedCopyKey}`).toBe(true);
 		copyRequests.push(`${request.method()} ${path}`);
 		if (path === '/v2/balance') return route.fulfill({ json: balance });
+		if (path === '/v2/edit-animation-v2')
+			return route.fulfill({ status: 400, json: { detail: 'Synthetic look failure' } });
 		await estimate;
 		return route.fulfill({ status: 400, json: { detail: 'Synthetic estimate failure' } });
 	});
@@ -549,6 +649,22 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		copy.getByRole('status').filter({ hasText: 'Workspace copy · PixelLab off' })
 	).toBeHidden();
 	expect(copyRequests).toEqual(['GET /v2/balance']);
+	await tryOnTab.hover();
+	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
+	const looksForm = copy.getByRole('form', { name: 'New looks', exact: true });
+	await looksForm.getByRole('slider', { name: 'How many looks?' }).press('Home');
+	await looksForm.getByRole('textbox', { name: 'What is this?' }).fill('Leather vest');
+	await looksForm.getByRole('button', { name: /^Create looks ·/ }).click();
+	await expect
+		.poll(() =>
+			copy.evaluate(async () => {
+				const dbPath = '/src/lib/store/db.ts';
+				const db = await import(dbPath);
+				const jobs = (await db.all('jobs')) as { tag?: string; state: string }[];
+				return jobs.filter((job) => job.tag === 'studio-item-variations').map((job) => job.state);
+			})
+		)
+		.toEqual(['failed']);
 	const job = await copy.evaluate(async () => {
 		const queuePath = '/src/lib/pixellab/queue.ts';
 		const { queue } = await import(queuePath);
@@ -559,7 +675,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	try {
 		await expect
 			.poll(() => copyRequests.filter((request) => request.startsWith('POST ')))
-			.toEqual(['POST /v2/estimate-skeleton']);
+			.toEqual(['POST /v2/edit-animation-v2', 'POST /v2/estimate-skeleton']);
 		await expect.poll(() => blocksUnload(copy)).toBe(true);
 	} finally {
 		releaseEstimate();
@@ -726,9 +842,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	await expect(
 		copy.getByRole('button', { name: 'Leather vest, missing some Walk frames' })
 	).toBeVisible();
-	const warning = copy
-		.locator('.world-coverage')
-		.filter({ hasText: '1 item hidden (missing frames)' });
+	const warning = copy.locator('.stage-toast').filter({ hasText: /1 item hidden: missing / });
 	await copy.locator('.world-stage').focus();
 	await copy.keyboard.down('s');
 	try {
@@ -810,6 +924,9 @@ async function releaseProjectTransaction(page: Page) {
 test('externally refreshed playback settings rebuild the already prepared ZIP', async ({
 	page
 }, info) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.devSyncConfig', JSON.stringify({ githubClientId: '' }));
+	});
 	await savedExport(
 		page,
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
@@ -818,6 +935,9 @@ test('externally refreshed playback settings rebuild the already prepared ZIP', 
 	await dialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
 	const button = dialog.getByRole('button', { name: /^Download ZIP/ });
 	await expect(button).toBeEnabled();
+	await expect(dialog.getByRole('button', { name: 'Commit to GitHub', exact: true })).toHaveCount(
+		0
+	);
 	await page.evaluate(async () => {
 		const path = '/src/lib/store/export-settings.ts';
 		const { saveExportSetting } = await import(path);
@@ -831,6 +951,46 @@ test('externally refreshed playback settings rebuild the already prepared ZIP', 
 	expect(manifest.rig.animations.find((move: { id: string }) => move.id === 'walk').loop).toBe(
 		false
 	);
+});
+
+test('the ZIP carries the Play mode clips and rebuilds when a Play mode choice changes', async ({
+	page
+}, info) => {
+	const id = await savedExport(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
+	const button = dialog.getByRole('button', { name: /^Download ZIP/ });
+	const exported = async () => {
+		await expect(button).toBeEnabled();
+		const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+		const files = await unzip(new Uint8Array(await readFile((await download.path())!)));
+		return JSON.parse(new TextDecoder().decode(files.get('manifest.json')!));
+	};
+	const automatic = await exported();
+	const clips: string[] = automatic.rig.animations.map((move: { id: string }) => move.id);
+	expect(clips).toContain('walk');
+	// Automatic detection walks with the walk clip, and Run falls back to it.
+	expect(automatic.export.roles.walk[0]).toEqual({ clip: 'walk', directions: ['south'] });
+	expect(automatic.export.roles.run[0]).toEqual({ clip: 'walk', directions: ['south'] });
+	const other = clips.find((clip) => clip !== 'walk' && clip !== 'default')!;
+	// Downloading closes Export. Reopen it and change the choice after the ZIP is prepared.
+	await page.getByRole('banner').getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(dialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeChecked();
+	await expect(button).toBeEnabled();
+	await page.evaluate(
+		async ({ id, other }) => {
+			const path = '/src/studio/experience/liveViews.ts';
+			const { chooseLiveRole } = await import(path);
+			chooseLiveRole(id, 'walk', other);
+		},
+		{ id, other }
+	);
+	const chosen = await exported();
+	expect(chosen.export.roles.walk[0].clip).toBe(other);
+	expect(chosen.export.roles.run[0].clip).toBe(other);
 });
 
 test('loading global preferences preserves native focus and permits settings navigation before the read completes', async ({
@@ -1095,7 +1255,10 @@ test('global Export choices survive a browser restart, character changes and dyn
 			firstExport.rig.animations.map((move: { id: string; loop: boolean }) => [move.id, move.loop])
 		).toEqual([
 			['renamed-walk', true],
-			['new-move', true]
+			['new-move', true],
+			// Play mode's attack and jump made from the walk, named after its public id, play once whatever the walk does.
+			['renamed-walk-attack', false],
+			['renamed-walk-jump', false]
 		]);
 		await page.evaluate(async (second) => {
 			const path = '/src/studio/state.svelte.ts',
@@ -1323,7 +1486,7 @@ test('two tabs merge independent Export saves and refresh on reactivation withou
 	const zip = await unzip(new Uint8Array(await readFile((await download.path())!)));
 	const manifest = JSON.parse(new TextDecoder().decode(zip.get('manifest.json')!));
 	expect(manifest.export.engines).toEqual(['generic']);
-	expect([...zip.keys()].some((name) => name.startsWith('baked/'))).toBe(false);
+	expect([...zip.keys()].some((name) => name.startsWith('outfits/'))).toBe(false);
 	expect(manifest.rig.animations.find((move: { id: string }) => move.id === 'walk').loop).toBe(
 		false
 	);
@@ -1502,11 +1665,11 @@ test('an older ZIP finishing last cannot replace the latest engine and settings 
 		)
 		.toBe(entries);
 	await dialog.getByText('Files included', { exact: true }).click();
-	await expect(dialog.locator('pre')).toContainText('generic/');
+	await expect(dialog.locator('pre')).toContainText('layers/');
 	await expect(dialog.locator('pre')).not.toContainText('unity/');
 	const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
 	const zip = await unzip(new Uint8Array(await readFile((await file.path())!)));
-	expect(file.suggestedFilename()).toMatch(/-generic\.pixeldoll\.zip$/);
+	expect(file.suggestedFilename()).toBe('Export settings test-generic.pixeldoll.zip');
 	const manifest = JSON.parse(new TextDecoder().decode(zip.get('manifest.json')!));
 	expect(manifest.export.engines).toEqual(['generic']);
 	expect(manifest.rig.animations.find((a: { id: string }) => a.id === 'walk').loop).toBe(false);
@@ -1567,12 +1730,24 @@ test('Export takes the live current look and keeps a different saved outfit in t
 		await state.openProject(state.doc.id);
 		state.setVariant(material.id, 'audit-current');
 		await state.flushSave();
-		return { x: pixel % image.w, y: Math.floor(pixel / image.w), material: material.id };
+		const owned = project.manifest.materials.filter(
+			(candidate: { owner: string }) => candidate.owner === body.id
+		);
+		return {
+			x: pixel % image.w,
+			y: Math.floor(pixel / image.w),
+			material: `${body.exportId}_${owned.indexOf(material) + 1}`
+		};
 	});
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const dialog = page.getByRole('dialog'),
 		button = dialog.getByRole('button', { name: /^Download ZIP/ });
 	await dialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
+	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
+	await dialog
+		.getByRole('checkbox', { name: 'Include dressed character sheets', exact: true })
+		.check();
+	await dialog.getByRole('button', { name: 'Back to Export', exact: true }).click();
 	await expect(button).toBeEnabled();
 	const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
 	const entries = await unzip(new Uint8Array(await readFile((await download.path())!)));
@@ -1583,8 +1758,8 @@ test('Export takes the live current look and keeps a different saved outfit in t
 	expect(
 		manifest.presets.find((p: { id: string }) => p.id === 'audit-saved').variants[sample.material]
 	).toBe('audit-saved');
-	const current = await decodePngBytes(entries.get('baked/current/walk.png')!),
-		saved = await decodePngBytes(entries.get('baked/audit-saved/walk.png')!);
+	const current = await decodePngBytes(entries.get('outfits/current/walk.png')!),
+		saved = await decodePngBytes(entries.get('outfits/audit-saved/walk.png')!);
 	expect([
 		...current.data.slice(
 			(sample.y * current.w + sample.x) * 4,
@@ -1636,7 +1811,290 @@ test('the UI exports the canonical JavaScript runtime with full dressed demo she
 	expect(manifest.export.baked).toContain('current');
 	for (const preset of manifest.export.baked)
 		for (const move of manifest.rig.animations)
-			expect(files.has(`baked/${preset}/${move.id}.png`)).toBe(true);
+			expect(files.has(`outfits/${preset}/${move.id}.png`)).toBe(true);
+});
+
+test('JavaScript ZIP plays its standalone example and matches baked pixels across renderers', async ({
+	page
+}, info) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await openStudio(page, info.project.use.baseURL!);
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog
+		.getByRole('region', { name: 'Engines and frameworks' })
+		.getByRole('radio', { name: 'JavaScript', exact: true })
+		.check();
+	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
+	await dialog
+		.getByRole('checkbox', { name: 'Include dressed character sheets', exact: true })
+		.check();
+	await dialog.getByRole('button', { name: 'Back to Export', exact: true }).click();
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		dialog.getByRole('button', { name: /^Download ZIP/ }).click()
+	]);
+	const packed = await unzip(new Uint8Array(await readFile((await download.path())!)));
+	const base = 'https://runtime.example.test/Characters%20%232/';
+	await page.context().route('https://runtime.example.test/**', async (route) => {
+		const name = new URL(route.request().url()).pathname.split('/').slice(2).join('/');
+		const data = packed.get(name);
+		const contentType = name.endsWith('.mjs')
+			? 'text/javascript'
+			: name.endsWith('.json')
+				? 'application/json'
+				: name.endsWith('.png')
+					? 'image/png'
+					: 'text/html';
+		if (data) await route.fulfill({ contentType, body: Buffer.from(data) });
+		else await route.fulfill({ status: 404 });
+	});
+	await page.goto(base + 'javascript/example.html');
+	await expect(page.getByRole('heading', { name: 'PixelDoll JavaScript example' })).toBeVisible();
+	await expect(page.getByRole('status')).toHaveText(/Adventurer/);
+	await expect(page.locator('canvas')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+	await page.getByLabel('Direction').selectOption('west');
+	await page.getByLabel('Move').selectOption('cross-punch');
+	await expect(page.getByLabel('Move')).toHaveValue('cross-punch');
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+
+	const results = await page.evaluate(async () => {
+		const moduleUrl = new URL('paperdoll.mjs', location.href).href;
+		const manifestUrl = new URL('../manifest.json', location.href).href;
+		const { loadPaperdoll, Paperdoll, applyPalette, decodePngBytes } = await import(moduleUrl);
+		const asset = await loadPaperdoll(manifestUrl);
+		const doll = new Paperdoll(asset, 'current');
+		doll.play('walk', 'west', true);
+		doll.update(
+			asset.manifest.rig.animations.find((clip: { id: string }) => clip.id === 'walk').frames[0].ms
+		);
+		const { data, w, h, x, y } = doll.frame();
+		const bakedUrl = new URL('outfits/current/walk.png', manifestUrl);
+		const baked = await decodePngBytes(new Uint8Array(await (await fetch(bakedUrl)).arrayBuffer()));
+		// The manifest's reader rule: a mirrored view the sheets do not store is its source's row, flipped.
+		const { rig, export: info } = asset.manifest;
+		const rows: string[] = info.rows ?? rig.directions.map((dir: { id: string }) => dir.id);
+		const mirror = rig.directions.find((dir: { id: string }) => dir.id === 'west').mirrorOf;
+		const flip = !rows.includes('west');
+		const row = rows.indexOf(flip ? mirror : 'west');
+		const expected = new Uint8ClampedArray(w * h * 4);
+		for (let line = 0; line < h; line++)
+			for (let column = 0; column < w; column++) {
+				const start =
+					((row * h + line) * baked.w + doll.cell * w + (flip ? w - 1 - column : column)) * 4;
+				expected.set(baked.data.subarray(start, start + 4), (line * w + column) * 4);
+			}
+		const canvas = (width: number, height: number) => {
+			const surface = document.createElement('canvas');
+			surface.width = width;
+			surface.height = height;
+			return surface;
+		};
+		const baseline = canvas(w, h);
+		baseline.getContext('2d')!.putImageData(new ImageData(expected, w, h), 0, 0);
+		const canvas2d = canvas(w, h);
+		const ctx = canvas2d.getContext('2d')!;
+		const webgl = canvas(w, h);
+		const gl = webgl.getContext('webgl2', {
+			preserveDrawingBuffer: true,
+			antialias: false
+		})!;
+		const program = gl.createProgram()!;
+		for (const [type, source] of [
+			[
+				gl.VERTEX_SHADER,
+				`#version 300 es
+				uniform vec2 size, destination, dimensions;
+				void main() {
+					vec2 corners[6] = vec2[6](vec2(0,0),vec2(1,0),vec2(0,1),vec2(0,1),vec2(1,0),vec2(1,1));
+					vec2 point = (destination + corners[gl_VertexID] * dimensions) / size;
+					gl_Position = vec4(point.x * 2.0 - 1.0, 1.0 - point.y * 2.0, 0, 1);
+				}`
+			],
+			[
+				gl.FRAGMENT_SHADER,
+				`#version 300 es
+				precision highp float;
+				uniform highp sampler2D sheet;
+				uniform vec2 size, destination, origin, dimensions;
+				uniform bool flip;
+				out vec4 color;
+				void main() {
+					vec2 local = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) - destination;
+					if (flip) local.x = dimensions.x - local.x;
+					color = texelFetch(sheet, ivec2(local + origin), 0);
+				}`
+			]
+		] as const) {
+			const shader = gl.createShader(type)!;
+			gl.shaderSource(shader, source);
+			gl.compileShader(shader);
+			if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+				throw new Error(gl.getShaderInfoLog(shader)!);
+			gl.attachShader(program, shader);
+		}
+		gl.linkProgram(program);
+		if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+			throw new Error(gl.getProgramInfoLog(program)!);
+		gl.useProgram(program);
+		gl.uniform2f(gl.getUniformLocation(program, 'size'), w, h);
+		const destination = gl.getUniformLocation(program, 'destination');
+		const dimensions = gl.getUniformLocation(program, 'dimensions');
+		const origin = gl.getUniformLocation(program, 'origin');
+		const flipped = gl.getUniformLocation(program, 'flip');
+		gl.enable(gl.BLEND);
+		gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+		const ns = 'http://www.w3.org/2000/svg';
+		const svg = document.createElementNS(ns, 'svg');
+		svg.setAttribute('width', String(w));
+		svg.setAttribute('height', String(h));
+		const dom = document.createElement('div');
+		dom.style.position = 'relative';
+		dom.style.overflow = 'hidden';
+		const cssAtlas = dom.cloneNode() as HTMLDivElement;
+		for (const draw of doll.layers()) {
+			const raw = asset.sheets.get(draw.sheet);
+			const sheet = draw.colors.size ? applyPalette(raw, draw.colors) : raw;
+			const source = canvas(sheet.w, sheet.h);
+			source.getContext('2d')!.putImageData(new ImageData(sheet.data, sheet.w, sheet.h), 0, 0);
+			const left = x + draw.x,
+				top = y + draw.y;
+			// flipX: draw the rectangle mirrored in place, as every renderer below does.
+			ctx.save();
+			ctx.translate(draw.flipX ? left + draw.w : left, top);
+			ctx.scale(draw.flipX ? -1 : 1, 1);
+			ctx.drawImage(source, draw.sx, draw.sy, draw.w, draw.h, 0, 0, draw.w, draw.h);
+			ctx.restore();
+			const texture = gl.createTexture();
+			gl.bindTexture(gl.TEXTURE_2D, texture);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+			gl.texImage2D(
+				gl.TEXTURE_2D,
+				0,
+				gl.RGBA8,
+				sheet.w,
+				sheet.h,
+				0,
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				sheet.data
+			);
+			gl.uniform2f(destination, left, top);
+			gl.uniform2f(dimensions, draw.w, draw.h);
+			gl.uniform2f(origin, draw.sx, draw.sy);
+			gl.uniform1i(flipped, draw.flipX ? 1 : 0);
+			gl.drawArrays(gl.TRIANGLES, 0, 6);
+			const url = source.toDataURL();
+			const viewport = document.createElementNS(ns, 'svg');
+			viewport.setAttribute('x', String(left));
+			viewport.setAttribute('y', String(top));
+			viewport.setAttribute('width', String(draw.w));
+			viewport.setAttribute('height', String(draw.h));
+			viewport.setAttribute('viewBox', `${draw.sx} ${draw.sy} ${draw.w} ${draw.h}`);
+			const svgImage = document.createElementNS(ns, 'image');
+			svgImage.setAttribute('href', url);
+			svgImage.setAttribute('width', String(sheet.w));
+			svgImage.setAttribute('height', String(sheet.h));
+			viewport.append(svgImage);
+			const mirror = document.createElementNS(ns, 'g');
+			if (draw.flipX)
+				mirror.setAttribute('transform', `translate(${2 * left + draw.w} 0) scale(-1 1)`);
+			mirror.append(viewport);
+			svg.append(mirror);
+			const clip = document.createElement('div');
+			clip.style.cssText = `position:absolute; overflow:hidden; left:${left}px; top:${top}px; width:${draw.w}px; height:${draw.h}px${draw.flipX ? '; transform:scaleX(-1)' : ''}`;
+			const image = new Image();
+			image.style.cssText = `position:absolute; left:${-draw.sx}px; top:${-draw.sy}px; image-rendering:pixelated`;
+			image.src = url;
+			await image.decode();
+			clip.append(image);
+			dom.append(clip);
+			const tile = clip.cloneNode() as HTMLDivElement;
+			tile.style.backgroundImage = `url(${url})`;
+			tile.style.backgroundPosition = `${-draw.sx}px ${-draw.sy}px`;
+			tile.style.backgroundRepeat = 'no-repeat';
+			cssAtlas.append(tile);
+		}
+		const workerCanvas = canvas(w, h);
+		document.body.replaceChildren();
+		for (const [name, surface] of Object.entries({
+			baseline,
+			canvas2d,
+			webgl,
+			svg,
+			dom,
+			cssAtlas,
+			workerCanvas
+		})) {
+			// Compare the displays at native resolution, with the same opaque backing and no layout scaling.
+			const holder = document.createElement('div');
+			holder.id = name;
+			holder.style.cssText = `width:${w}px; height:${h}px; background:white; overflow:hidden`;
+			surface.setAttribute(
+				'style',
+				(surface.getAttribute('style') ?? '') +
+					`;display:block; width:${w}px; height:${h}px; image-rendering:pixelated`
+			);
+			holder.append(surface);
+			document.body.append(holder);
+		}
+		const workerSrc = `
+			import { loadPaperdoll, Paperdoll } from ${JSON.stringify(moduleUrl)};
+			const doll = new Paperdoll(await loadPaperdoll(${JSON.stringify(manifestUrl)}), 'current');
+			doll.play('walk', 'west');
+			doll.update(${asset.manifest.rig.animations.find((clip: { id: string }) => clip.id === 'walk').frames[0].ms});
+			const { data, w, h } = doll.frame();
+			const canvas = new OffscreenCanvas(w, h);
+			canvas.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
+			const bitmap = canvas.transferToImageBitmap();
+			const pixels = data.slice();
+			postMessage({ pixels, bitmap }, [pixels.buffer, bitmap]);
+		`;
+		const workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }));
+		const worker = new Worker(workerUrl, { type: 'module' });
+		try {
+			const { pixels, bitmap } = await new Promise<{
+				pixels: Uint8ClampedArray;
+				bitmap: ImageBitmap;
+			}>((resolve, reject) => {
+				worker.onmessage = ({ data }) => resolve(data);
+				worker.onerror = (event) => reject(new Error(event.message));
+			});
+			workerCanvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+			bitmap.close();
+			return {
+				matchesBake: expected.every((byte, index) => byte === data[index]),
+				matchesWorker: expected.every((byte, index) => byte === pixels[index]),
+				visible: expected.filter((byte, index) => index % 4 === 3 && byte !== 0).length,
+				glError: gl.getError()
+			};
+		} finally {
+			worker.terminate();
+			URL.revokeObjectURL(workerUrl);
+		}
+	});
+	expect(results).toEqual({
+		matchesBake: true,
+		matchesWorker: true,
+		visible: expect.any(Number),
+		glError: 0
+	});
+	expect(results.visible).toBeGreaterThan(100);
+	const baseline = await decodePngBytes(await page.locator('#baseline').screenshot());
+	for (const id of ['canvas2d', 'webgl', 'svg', 'dom', 'cssAtlas', 'workerCanvas']) {
+		const output = await decodePngBytes(await page.locator('#' + id).screenshot());
+		expect(output, id).toEqual(baseline);
+	}
+	const webgpu = await page.evaluate(compareWebGpuLayers, {
+		moduleUrl: base + 'javascript/paperdoll.mjs',
+		manifestUrl: base + 'manifest.json'
+	});
+	if (webgpu === null)
+		info.annotations.push({ type: 'WebGPU', description: 'Browser has no available adapter' });
+	else expect(webgpu, 'WebGPU sheet draws match the baked outfit').toBe(0);
 });
 
 test('actual UI ZIPs materialize global playback in every engine and asset format', async ({
@@ -1696,6 +2154,9 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 	const playback = (animations: { id: string; loop: boolean }[]) =>
 		Object.fromEntries(animations.map((move) => [move.id, move.loop]));
 	const expected = { walk: false, 'cross-punch': true };
+	// The attack and jump Play mode makes from the walk (the demo has no jump and a south-only punch) ship as game
+	// clips that play once, as in Play mode, whatever the walk does; the editable project never holds them.
+	const shipped = { ...expected, 'walk-attack': false, 'walk-jump': false };
 	for (const [engine, label] of [
 		['godot', 'Godot'],
 		['unity', 'Unity'],
@@ -1712,7 +2173,12 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			const card = engine === 'phaser' ? 'Phaser' : 'RPG Maker';
 			await dialog.getByRole('button', { name: new RegExp(`^${card} version`) }).click();
 			await page.getByRole('menuitemradio', { name: label }).click();
-		} else await dialog.getByRole('radio', { name: label, exact: true }).check();
+		} else {
+			const target = dialog.getByRole('radio', { name: label, exact: true });
+			// The default radio can appear checked before the saved format has loaded.
+			await expect(target).toBeEnabled();
+			await target.check();
+		}
 		const button = dialog.getByRole('button', { name: /^Download ZIP/ });
 		if (engine === 'rpg-maker' || engine === 'rpg-maker-xp') {
 			await expect(dialog.getByText(/RPG Maker needs front, side and back views/)).toBeVisible();
@@ -1727,6 +2193,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			await expect(dialog.getByRole('radio', { name: 'RPG Maker', exact: true })).toBeChecked();
 			continue;
 		}
+		await dialog.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 		await expect(button).toBeEnabled();
 		const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
 		await download.saveAs(info.outputPath(`${engine}.pixeldoll.zip`));
@@ -1739,9 +2206,11 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 		const text = (name: string) => new TextDecoder().decode(file(name));
 		const manifest = JSON.parse(text('manifest.json'));
 		expect(manifest.export.engines).toEqual([engine]);
-		expect(playback(manifest.rig.animations)).toEqual(expected);
-		expect(playback(JSON.parse(text('project.json')).manifest.rig.animations)).toEqual(expected);
-		expect([...entries.keys()].some((name) => name.startsWith('baked/'))).toBe(false);
+		expect(playback(manifest.rig.animations)).toEqual(shipped);
+		expect(playback(JSON.parse(text('.pixeldoll/project.json')).manifest.rig.animations)).toEqual(
+			expected
+		);
+		expect([...entries.keys()].some((name) => name.startsWith('outfits/'))).toBe(false);
 		if (engine === 'godot') {
 			const layers = [...entries].filter(
 				([name, data]) =>
@@ -1764,7 +2233,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 				expect(flags, name).toEqual(wanted);
 			}
 		} else if (engine === 'unity') {
-			expect(playback(JSON.parse(text('unity/pixeldoll_unity.json')).animations)).toEqual(expected);
+			expect(playback(JSON.parse(text('unity/pixeldoll_unity.json')).animations)).toEqual(shipped);
 		} else if (engine === 'phaser-ae') {
 			// every file the game manifest must list is in the ZIP, under the folder the README suggests
 			const assets: string[] = JSON.parse(text('phaser-ae/assets.json'));
@@ -1779,7 +2248,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			expect(text('gdevelop/Paperdoll.js')).toBe(code + '\n');
 			const embedded = code.match(/\n  const m = (.+);\n  const names = /);
 			expect(embedded).not.toBeNull();
-			expect(playback(JSON.parse(embedded![1]).rig.animations)).toEqual(expected);
+			expect(playback(JSON.parse(embedded![1]).rig.animations)).toEqual(shipped);
 		} else if (engine === 'aseprite') {
 			const files = [...entries.keys()].filter((name) => name.endsWith('.aseprite'));
 			expect(files).toHaveLength(1);
@@ -2028,13 +2497,10 @@ test('Export settings persist explicit None, list and All choices, and toggle co
 		manifest = JSON.parse(new TextDecoder().decode(off.get('manifest.json')!));
 	expect(manifest.rig.animations.every((a: { loop: boolean }) => a.loop === false)).toBe(true);
 	expect(manifest.presets.length).toBeGreaterThan(1);
-	expect([...off.keys()].some((name) => name.startsWith('baked/'))).toBe(false);
+	expect([...off.keys()].some((name) => name.startsWith('outfits/'))).toBe(false);
 	expect([...off.keys()].some((name) => name.startsWith('layers/'))).toBe(true);
-	expect(
-		JSON.parse(new TextDecoder().decode(off.get('project.json')!)).manifest.rig.animations.every(
-			(move: { loop: boolean }) => !move.loop
-		)
-	).toBe(true);
+	expect([...off.keys()].some((name) => name.startsWith('.pixeldoll/'))).toBe(false);
+	expect([...off.keys()].some((name) => name.startsWith('strips/'))).toBe(false);
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	await openSettings();
 	for (let i = 0; i < count; i++) {
@@ -2043,17 +2509,32 @@ test('Export settings persist explicit None, list and All choices, and toggle co
 	}
 	await dressed.check();
 	await expect(dressed).toBeEnabled();
+	const strips = dialog.getByRole('checkbox', { name: 'Include direction strips' });
+	await expect(strips).toHaveAccessibleDescription(/For PNG \+ JSON only/);
+	await strips.check();
+	await expect(strips).toBeEnabled();
 	await back();
 	await expect(summary).toHaveText(['None', 'Current look + saved outfits']);
+	await expect(strips).toHaveCount(0);
+	await dialog.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	await dialog.getByText('Files included', { exact: true }).click();
-	await expect(dialog.locator('pre')).toContainText('baked/current/');
+	await expect(dialog.locator('pre')).toContainText('outfits/current/');
 	const on = await downloadZip();
-	expect([...on.keys()].some((name) => name.startsWith('baked/current/'))).toBe(true);
-	expect(
-		JSON.parse(new TextDecoder().decode(on.get('manifest.json')!)).rig.animations.every(
-			(a: { loop: boolean }) => a.loop === true
-		)
-	).toBe(true);
+	expect([...on.keys()].some((name) => name.startsWith('outfits/current/'))).toBe(true);
+	expect([...on.keys()].some((name) => name.startsWith('strips/') && name.endsWith('.png'))).toBe(
+		true
+	);
+	const editable: { id: string; exportId?: string; loop: boolean }[] = JSON.parse(
+		new TextDecoder().decode(on.get('.pixeldoll/project.json')!)
+	).manifest.rig.animations;
+	expect(editable.every((move) => move.loop)).toBe(true);
+	// The character's own clips loop; Play mode's attacks and jumps made from them always play once.
+	const own = new Set(editable.map((move) => move.exportId ?? move.id));
+	const shipped: { id: string; loop: boolean }[] = JSON.parse(
+		new TextDecoder().decode(on.get('manifest.json')!)
+	).rig.animations;
+	expect(shipped.filter((a) => !own.has(a.id)).length).toBeGreaterThan(0);
+	expect(shipped.every((a) => a.loop === own.has(a.id))).toBe(true);
 });
 
 test('Settings search opens the shared Export settings from the Studio menu', async ({
@@ -2071,16 +2552,27 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 47 : 46})`;
+	const placeholder = `Search (${folderAvailable ? 52 : 51})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');
 	await expect(search).toHaveAttribute('placeholder', placeholder);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await search.fill('dropbox');
+	await settings.getByRole('button', { name: /Cloud/ }).click();
+	await expect(settings.getByRole('button', { name: 'Import a downloaded copy' })).toBeVisible();
+	await page.goBack();
+	await expect(search).toBeFocused();
 	await search.fill('moving attack layers');
 	await settings.getByRole('button', { name: /Moving attack layers/ }).click();
 	const actionLayers = settings.getByRole('checkbox', { name: 'Moving attack layers' });
 	await expect(actionLayers).toBeFocused();
 	await page.setViewportSize({ width: 320, height: 640 });
+	await page.goBack();
+	await expect(search).toBeFocused();
+	await search.fill('direction strips');
+	await settings.getByRole('button', { name: /Include direction strips/ }).click();
+	await expect(settings.getByRole('checkbox', { name: 'Include direction strips' })).toBeFocused();
 	await page.goBack();
 	await expect(search).toBeFocused();
 	await search.fill('png json');
@@ -2254,10 +2746,7 @@ for (const corruption of ['unsupported-format', 'sparse-array'] as const)
 		await expect(reset).toHaveCount(0);
 		await expect(dialog.getByRole('alert')).toHaveCount(0);
 		await expect(dialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeChecked();
-		await expect(dialog.locator('.export-summary dd')).toHaveText([
-			'None',
-			'Current look + saved outfits'
-		]);
+		await expect(dialog.locator('.export-summary dd')).toHaveText(['None', 'None']);
 		await expect(dialog.getByRole('button', { name: /^Download ZIP/ })).toBeEnabled();
 		expect(
 			await page.evaluate(async () => {
@@ -2403,7 +2892,6 @@ test('quick download reports a missing module, then recovers working images afte
 		await db.put('projects', doc.id, rec);
 	});
 	await page.reload();
-	await page.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
 	const actions = page.getByRole('button', {
 		name: 'More actions for Export settings test',
 		exact: true
@@ -2433,14 +2921,11 @@ test('quick download reports a missing module, then recovers working images afte
 
 	await page.unroute(buildModule);
 	await page.reload();
-	await page.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
 	await actions.click();
 	const downloaded = page.waitForEvent('download');
 	await downloadZip.click();
 	const download = await downloaded;
-	expect(download.suggestedFilename()).toMatch(
-		/^export_settings_test_[a-f0-9]{12}-recovered-artwork\.zip$/
-	);
+	expect(download.suggestedFilename()).toBe('Export settings test-recovered-artwork.zip');
 	const files = await unzip(new Uint8Array(await readFile((await download.path())!)));
 	expect(files.has('project.json')).toBe(false);
 	expect(files.has('frames/1.png')).toBe(true);
@@ -2567,6 +3052,9 @@ test('Export navigation and settings fit phones, landscape and both themes, incl
 	});
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
+	await dialog.getByRole('checkbox', { name: 'Include dressed character sheets' }).check();
+	await dialog.getByRole('button', { name: 'Back to Export', exact: true }).click();
 	await expect(dialog.locator('.export-summary dd').nth(1)).toHaveText('Current look');
 	for (const theme of ['light', 'dark'])
 		for (const viewport of [
@@ -2965,18 +3453,13 @@ for (const auto of [false, true])
 						if (this.name === 'projects' && key === 'studio-drafts') {
 							IDBObjectStore.prototype.put = put;
 							const transaction = this.transaction;
-							Object.defineProperty(transaction, 'oncomplete', {
-								set(callback: (this: IDBTransaction, event: Event) => void) {
-									transaction.addEventListener(
-										'complete',
-										(event) => {
-											host.shareAccept.held = true;
-											host.shareAccept.release = () => callback.call(transaction, event);
-										},
-										{ once: true }
-									);
-								}
-							});
+							// update() registers completion before its read succeeds and queues this write.
+							const complete = transaction.oncomplete;
+							if (!complete) throw new Error('Missing draft transaction completion handler');
+							transaction.oncomplete = (event) => {
+								host.shareAccept.held = true;
+								host.shareAccept.release = () => complete.call(transaction, event);
+							};
 						}
 						return request;
 					};
@@ -3485,7 +3968,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 		popover.getByRole('button', { name: 'Download GIF' }).click()
 	]);
 	const gifBytes = await readFile((await gif.path())!);
-	expect(gif.suggestedFilename()).toMatch(/-walk-south\.gif$/);
+	expect(gif.suggestedFilename()).toBe('Adventurer - Walk - South.gif');
 	expect(gifBytes.subarray(0, 6).toString()).toBe('GIF89a');
 	// Only the icon-only X carries a tooltip.
 	await expect(popover.locator('[title]:not(.surface-close)')).toHaveCount(0);
@@ -3538,7 +4021,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 		popover.getByRole('button', { name: 'Download PNG' }).click()
 	]);
 	const pngBytes = await readFile((await png.path())!);
-	expect(png.suggestedFilename()).toMatch(/-walk-south\.png$/);
+	expect(png.suggestedFilename()).toBe('Adventurer - Walk - South.png');
 	expect([...pngBytes.subarray(0, 4)]).toEqual([137, 80, 78, 71]);
 	await popover.getByRole('button', { name: 'Copy PNG', exact: true }).click();
 	await expect(popover.getByRole('status')).toHaveText('PNG copied');
@@ -3604,7 +4087,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 			page.evaluate(() => (window as unknown as { __shared?: { name: string } }).__shared?.name)
 		)
 		.toBe(fallbackPng.suggestedFilename());
-	expect(fallbackPng.suggestedFilename()).toMatch(/-cross-punch-east\.png$/);
+	expect(fallbackPng.suggestedFilename()).toBe('Adventurer - Cross punch - East.png');
 	await popover.getByRole('combobox', { name: 'Direction' }).selectOption('__all_directions__');
 	await expect(
 		popover.getByRole('combobox', { name: 'Direction' }).locator('option[value="east"]')
@@ -3808,6 +4291,7 @@ test('Share resets to Standing when switching characters', async ({ page, contex
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);
@@ -3821,7 +4305,6 @@ test('Share resets to Standing when switching characters', async ({ page, contex
 		.getByLabel('Character ZIP', { exact: true })
 		.setInputFiles({ name: 'share-memory.zip', mimeType: 'application/zip', buffer: bytes });
 	await page.getByLabel('Character name', { exact: true }).fill('Share memory copy');
-	await page.getByRole('switch', { name: 'Set up the pose rig next (recommended)' }).uncheck();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Share memory copy', {
 		timeout: 30_000
@@ -3883,10 +4366,19 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	).toBeVisible();
 	await expect(dialog.getByRole('heading', { name: 'Assets', exact: true })).toBeVisible();
 	const radios = dialog.getByRole('radio');
-	await expect(radios).toHaveCount(7);
+	await expect(radios).toHaveCount(8);
 	expect(
 		await radios.evaluateAll((inputs) => inputs.map((input) => input.getAttribute('aria-label')))
-	).toEqual(['Phaser', 'Godot', 'Unity', 'GDevelop', 'RPG Maker', 'Aseprite', 'PNG + JSON']);
+	).toEqual([
+		'Phaser',
+		'Godot',
+		'Unity',
+		'GDevelop',
+		'RPG Maker',
+		'JavaScript',
+		'Aseprite',
+		'PNG + JSON'
+	]);
 	await expect(dialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeChecked();
 	await dialog.getByRole('radio', { name: 'Godot', exact: true }).focus();
 	await page.keyboard.press('ArrowRight');
@@ -3903,7 +4395,7 @@ test('export picker has accessible categories, local icons and a native GDevelop
 		expect(response.ok()).toBe(true);
 		expect(await response.text()).toContain('<svg');
 	}
-	// Changing engines prepares a complete ZIP, including baked outfits, asynchronously.
+	// Changing engines prepares a complete ZIP asynchronously.
 	await expect(dialog.getByRole('button', { name: /Download ZIP/ })).toBeEnabled({
 		timeout: 30_000
 	});
@@ -3930,7 +4422,7 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	expect(download.suggestedFilename()).toContain('-gdevelop.pixeldoll.zip');
 	const entries = await unzip(new Uint8Array(await readFile((await download.path())!)));
 	expect(entries.has('gdevelop/game.json')).toBe(true);
-	expect(entries.has('project.json')).toBe(true);
+	expect([...entries.keys()].some((name) => name.startsWith('.pixeldoll/'))).toBe(false);
 	const nativeProject = JSON.parse(
 		new TextDecoder().decode(entries.get('gdevelop/game.json')!)
 	) as { layouts: unknown[]; resources: { resources: unknown[] } };
@@ -4010,21 +4502,14 @@ test('export picker has accessible categories, local icons and a native GDevelop
 		const fileName = engine;
 		expect(rpg.suggestedFilename()).toContain(`-${fileName}.pixeldoll.zip`);
 		const rpgEntries = await unzip(new Uint8Array(await readFile((await rpg.path())!)));
-		const top = [...rpgEntries.keys()].filter((entry) => !entry.startsWith('cells/'));
+		const top = [...rpgEntries.keys()];
 		const sheets = top.filter((entry) => entry.endsWith('.png'));
 		expect(sheets.length).toBeGreaterThan(0);
 		expect(sheets.every((entry) => name.test(entry))).toBe(true);
 		expect(top.filter((entry) => !entry.endsWith('.png')).sort()).toEqual(
-			[
-				'Export notes.txt',
-				'README.txt',
-				'AGENTS.md',
-				'CLAUDE.md',
-				`docs/${fileName}.md`,
-				'project.json'
-			].sort()
+			['README.txt', 'AGENTS.md', 'CLAUDE.md'].sort()
 		);
-		expect(new TextDecoder().decode(rpgEntries.get('Export notes.txt')!)).toContain(
+		expect(new TextDecoder().decode(rpgEntries.get('README.txt')!)).toContain(
 			'RPG Maker: cross-punch is left out'
 		);
 		const image = await decodePngBytes(rpgEntries.get(sheets[0])!);
@@ -4075,6 +4560,44 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	expect(apiRequests).toEqual([]);
 });
 
+test('Export notes another saved character with the same Export ID and renames from there', async ({
+	page
+}, info) => {
+	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
+		.baseURL!;
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await page.route('https://*.pixellab.ai/**', (route) => route.abort());
+	await openStudio(page, dev);
+	// Two characters can share an Export ID, for example after Cloud Sync brings one in from another device.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+		const first = await state.copyDemo();
+		const alias = state.store.projects.find((entry) => entry.id === first)!.exportId;
+		await state.copyDemo();
+		await state.saveIdentity(state.doc.id, {}, undefined, alias);
+	});
+	if (await page.locator('.customize-action').isVisible())
+		await page.locator('.customize-action').click();
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
+	const notice = sheet.getByText('Another character in this workspace uses this Export ID.', {
+		exact: false
+	});
+	await expect(notice).toBeVisible();
+	await sheet.getByRole('button', { name: 'Rename…', exact: true }).click();
+	const rename = page.getByRole('dialog', { name: 'Rename character', exact: true });
+	await rename.locator('summary').click();
+	await rename.getByRole('textbox', { name: 'Export ID' }).fill('adventurer_rival');
+	await rename.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(rename).toHaveCount(0);
+	await expect(sheet).toBeVisible();
+	await expect(notice).toHaveCount(0);
+});
+
 test('RPG Maker walk choice updates omissions and accepted artwork findings', async ({
 	page
 }, info) => {
@@ -4117,7 +4640,7 @@ test('RPG Maker walk choice updates omissions and accepted artwork findings', as
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('radio', { name: 'Godot', exact: true }).check();
 	await expect(
-		dialog.getByText('Some artwork needs a check. See Export notes before using it.')
+		dialog.getByText('Some artwork needs a check. Review README.txt before using it.')
 	).toBeVisible();
 	await dialog.getByText('Export notes', { exact: true }).click();
 	await expect(
@@ -4139,7 +4662,7 @@ test('RPG Maker walk choice updates omissions and accepted artwork findings', as
 		dialog.getByRole('button', { name: /Download ZIP/ }).click()
 	]);
 	const entries = await unzip(new Uint8Array(await readFile((await download.path())!)));
-	const notes = new TextDecoder().decode(entries.get('Export notes.txt')!);
+	const notes = new TextDecoder().decode(entries.get('README.txt')!);
 	expect(notes).toContain('RPG Maker: walk, cross-punch are left out');
 	expect(notes).not.toContain('walk-sneak');
 	expect(notes).not.toContain('Accepted artwork findings');
@@ -4221,9 +4744,30 @@ test('a linked project folder publishes, updates after changes, pauses on game e
 	await expect(row.getByRole('status')).toHaveText('Already up to date');
 	expect(await folderText(page, manifestPath)).toBe(first);
 
+	const hasWalkStrip = () =>
+		page.evaluate(async (subfolder) => {
+			try {
+				const root = await navigator.storage.getDirectory();
+				const game = await root.getDirectoryHandle('game');
+				const character = await game.getDirectoryHandle(subfolder);
+				const strips = await character.getDirectoryHandle('strips');
+				const base = await strips.getDirectoryHandle('base');
+				for await (const name of base.keys())
+					if (/_base_walk_south_[a-f0-9]{4}_strip2\.png$/.test(name)) return true;
+				return false;
+			} catch (error) {
+				if (error instanceof DOMException && error.name === 'NotFoundError') return false;
+				throw error;
+			}
+		}, sub);
+	expect(await hasWalkStrip()).toBe(false);
+	await dialog.getByRole('checkbox', { name: 'Include direction strips' }).check();
+	await expect.poll(hasWalkStrip).toBe(true);
+	expect(await folderText(page, `game/${sub}/.pixeldoll/project.json`)).toBeNull();
+
 	// A saved change republishes by itself.
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
-	const material = await page.evaluate(async () => {
+	await page.evaluate(async () => {
 		const statePath = '/src/studio/state.svelte.ts',
 			dbPath = '/src/lib/store/db.ts',
 			state = await import(statePath),
@@ -4245,11 +4789,10 @@ test('a linked project folder publishes, updates after changes, pauses on game e
 		await state.openProject(state.doc.id);
 		state.setVariant(material, 'folder-red');
 		await state.flushSave();
-		return material;
 	});
 	await expect
 		.poll(
-			async () => JSON.parse((await folderText(page, manifestPath))!).presets[0].variants[material]
+			async () => JSON.parse((await folderText(page, manifestPath))!).presets[0].variants.base_1
 		)
 		.toBe('folder-red');
 
@@ -4354,7 +4897,7 @@ test('a project folder never replaces files changed outside PixelDoll without ap
 	);
 	expect(await folderText(page, at('manifest.json'))).toBe('my own manifest');
 	expect(await folderText(page, at('.pixeldoll-publish.json'))).toBeNull();
-	expect(await folderText(page, at('project.json'))).toBeNull();
+	expect(await folderText(page, at('README.txt'))).toBeNull();
 	// Every step below is a click, so a background update cannot land between a folder change and the next click.
 	await row.getByRole('checkbox', { name: 'Update automatically' }).uncheck();
 
@@ -4370,21 +4913,21 @@ test('a project folder never replaces files changed outside PixelDoll without ap
 	);
 
 	// A published file the user deleted is not quietly put back.
-	await changeFolder(page, at('project.json'), { remove: true });
+	await changeFolder(page, at('README.txt'), { remove: true });
 	await row.getByRole('button', { name: 'Update now' }).click();
 	await expect(row.getByRole('alert')).toContainText('Updates paused');
-	await expect(row.getByRole('alert')).toContainText('project.json');
-	expect(await folderText(page, at('project.json'))).toBeNull();
+	await expect(row.getByRole('alert')).toContainText('README.txt');
+	expect(await folderText(page, at('README.txt'))).toBeNull();
 	await row.getByRole('button', { name: 'Replace listed files' }).click();
 	await expect(row.getByRole('status')).toHaveText('Up to date');
-	expect(await folderText(page, at('project.json'))).not.toBeNull();
+	expect(await folderText(page, at('README.txt'))).not.toBeNull();
 
 	// A folder where a file belongs is never replaced: the user is asked to move it.
-	await changeFolder(page, at('project.json'), { folder: true });
+	await changeFolder(page, at('README.txt'), { folder: true });
 	await row.getByRole('button', { name: 'Update now' }).click();
 	await expect(row.getByRole('alert')).toContainText('A folder is in the way');
 	await expect(row.getByRole('button', { name: 'Replace listed files' })).toHaveCount(0);
-	await changeFolder(page, at('project.json'), { remove: true });
+	await changeFolder(page, at('README.txt'), { remove: true });
 	// After moving it away, Try again finds the file now missing, which is the user's change too.
 	await row.getByRole('button', { name: 'Try again' }).click();
 	await expect(row.getByRole('alert')).toContainText('Updates paused');
@@ -4458,7 +5001,7 @@ test.describe('quick ZIP after a deploy', () => {
 			.click();
 		await expect(page.locator('.toast')).toContainText(/download started/i);
 		const entries = await unzip(new Uint8Array(await readFile((await (await downloaded).path())!)));
-		expect(entries.has('project.json')).toBe(true);
+		expect(entries.has('.pixeldoll/project.json')).toBe(true);
 		expect([...entries.keys()].some((name) => name.endsWith('.png'))).toBe(true);
 	});
 });

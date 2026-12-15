@@ -5,10 +5,11 @@ import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Req } from '../../src/lib/pixellab/routes.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import type { SetupPlan } from '../../src/lib/rig/setup.ts';
-import type { Keypoint, Sha256 } from '../../src/lib/rig/rig.ts';
+import { cellHash, type Keypoint, type Sha256 } from '../../src/lib/rig/rig.ts';
 import type { Project, Provenance } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import {
+	setupArtwork,
 	setupCharacter,
 	setupRegistrationStuck,
 	setupResumeGens,
@@ -40,7 +41,8 @@ vi.mock('../../src/studio/create.ts', () => ({
 	latestOutcome: mocks.outcome
 }));
 vi.mock('../../src/lib/store/project.ts', () => ({ loadProject: mocks.load }));
-vi.mock('../../src/lib/rig/setup.ts', () => ({
+vi.mock('../../src/lib/rig/setup.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../src/lib/rig/setup.ts')>()),
 	setupPlan: mocks.plan,
 	attachImportedRig: mocks.attach,
 	// These characters are unmeasured, so setup measures every frame.
@@ -78,7 +80,7 @@ async function fixture(count: number) {
 	for (let index = 0; index < count; index++) {
 		const image = makeImg(64, 64);
 		image.data.set([index % 256, Math.floor(index / 256), 90, 255], 0);
-		frames.set(`sha256:${index.toString(16).padStart(64, '0')}`, image);
+		frames.set(await cellHash(image), image);
 	}
 	const rest = Object.fromEntries(
 		['south', 'east', 'north', 'west'].map((direction) => [
@@ -156,6 +158,31 @@ async function fixture(count: number) {
 	);
 	return { spec, plan, records, saved: () => saved };
 }
+
+test('an increased setup quote stops before buying checks or registration', async () => {
+	const f = await fixture(2);
+	mocks.b64.mockImplementation(async (image: Img) => btoa(String(frameId(image))));
+	await expect(setupCharacter({ ...f.spec, approvedGens: 0.25 }, () => {})).rejects.toMatchObject({
+		translation: { key: 'setup.errors.priceChanged' }
+	});
+	expect(mocks.joints).not.toHaveBeenCalled();
+	expect(mocks.run).not.toHaveBeenCalled();
+});
+
+test('changed standing registration artwork stops a quoted setup before any provider work', async () => {
+	const f = await fixture(2);
+	const original = f.saved();
+	const approvedArtwork = await setupArtwork(original);
+	const changed = await equipmentFixture();
+	const record = structuredClone(original);
+	record.manifest.rig.artOffset = { south: 4 };
+	mocks.load.mockResolvedValueOnce({ rec: record, project: changed });
+	await expect(setupCharacter({ ...f.spec, approvedArtwork }, () => {})).rejects.toMatchObject({
+		translation: { key: 'setup.errors.bodyChanged' }
+	});
+	expect(mocks.joints).not.toHaveBeenCalled();
+	expect(mocks.run).not.toHaveBeenCalled();
+});
 
 test('411 distinct setup checks use a bounded window and preserve every frame, keypoint and provenance association', async () => {
 	const f = await fixture(411),
@@ -326,9 +353,12 @@ test('a progress callback failure also drains siblings without further claims or
 
 test('setup keeps identical cached provenance requests and resume-safe flags when run again', async () => {
 	const f = await fixture(3);
-	await setupCharacter(f.spec, () => {});
+	mocks.update.mockRejectedValueOnce(new Error('Publication interrupted'));
+	await expect(setupCharacter(f.spec, () => {})).rejects.toThrow('Publication interrupted');
 	const requests = mocks.run.mock.calls.map((call) => structuredClone(call));
 	const provenance = structuredClone(mocks.attach.mock.calls[0][3]);
+	const { project } = await mocks.load();
+	mocks.load.mockResolvedValue({ rec: f.saved(), project });
 	mocks.run.mockClear();
 	mocks.attach.mockClear();
 	await setupCharacter(f.spec, () => {});
@@ -390,3 +420,84 @@ test('Resume setup is priced from the request cache: completed checks and regist
 	});
 	expect(await setupResumeGens(f.spec)).toBe(0.55);
 });
+
+test('a stopped joint check prevents pricing or starting another setup with the same check', async () => {
+	const f = await fixture(2);
+	mocks.b64.mockImplementation(async (image: Img) => btoa(String(frameId(image))));
+	mocks.outcome.mockImplementation(async ({ path }: Req) =>
+		path === '/estimate-skeleton' ? { state: 'lost' } : undefined
+	);
+	const stopped = { translation: { key: 'setup.errors.checkStopped' } };
+	await expect(setupResumeGens(f.spec)).rejects.toMatchObject(stopped);
+	await expect(setupCharacter({ ...f.spec, approvedGens: 1 }, () => {})).rejects.toMatchObject(
+		stopped
+	);
+	expect(mocks.joints).not.toHaveBeenCalled();
+	expect(mocks.run).not.toHaveBeenCalled();
+});
+
+test('setup publishes a receipt with the rig and preserves a description saved after approval', async () => {
+	const f = await fixture(2);
+	const loaded = await mocks.load();
+	const newer = { id: '', looks: 'Saved after approval' };
+	loaded.rec.character = newer;
+	f.saved().character = newer;
+	const spec = { ...f.spec, looksBaseline: 'Previously saved' };
+	await setupCharacter(spec, () => {});
+	expect(f.saved().setupReceipt).toBe(spec.activityScope);
+	expect(f.saved().character).toEqual({ id: 'managed-test', looks: newer.looks });
+	expect(
+		mocks.run.mock.calls.find(([request]) => request.path === '/create-character-v3')?.[0].body
+	).toMatchObject({
+		description: spec.looks
+	});
+	mocks.load.mockResolvedValue({ ...loaded, rec: f.saved() });
+	mocks.run.mockClear();
+	mocks.plan.mockRejectedValue(new Error('Cannot replan the already published setup'));
+	await setupCharacter(spec, () => {});
+	expect(mocks.run).not.toHaveBeenCalled();
+	expect(mocks.update).toHaveBeenCalledOnce();
+});
+
+test.each([false, true])(
+	'concurrent publication of the same setup succeeds without replacing the published result (reconnect: %s)',
+	async (reconnect) => {
+		const f = await fixture(2);
+		f.plan.reconnect = reconnect;
+		const write = mocks.update.getMockImplementation()!;
+		mocks.update.mockImplementationOnce(async (...args) => {
+			await write(...args);
+			f.saved().character!.looks = 'Saved after publication';
+			f.saved().savedAt = 'after-publication';
+		});
+		await Promise.all([setupCharacter(f.spec, () => {}), setupCharacter(f.spec, () => {})]);
+		expect(mocks.update).toHaveBeenCalledTimes(2);
+		expect(f.saved().setupReceipt).toBe(f.spec.activityScope);
+		expect(f.saved().character).toEqual({ id: 'managed-test', looks: 'Saved after publication' });
+		expect(f.saved().savedAt).toBe('after-publication');
+		expect(
+			f
+				.saved()
+				.manifest.items[0].provenance.filter(({ params }) => params.record === 'registration')
+		).toHaveLength(1);
+	}
+);
+
+test.each([false, true])(
+	'a concurrent body or standing artwork edit still blocks setup publication (reconnect: %s)',
+	async (reconnect) => {
+		const f = await fixture(2);
+		f.plan.reconnect = reconnect;
+		await expect(
+			setupCharacter(f.spec, ({ step }) => {
+				if (step !== 'check') return;
+				const rig = f.saved().manifest.rig;
+				if (reconnect) rig.rest = { south: { image: 'sha256:edited', keypoints: points(0) } };
+				else rig.baseHash = 'sha256:edited';
+			})
+		).rejects.toMatchObject({ translation: { key: 'setup.errors.characterChanged' } });
+		const rig = f.saved().manifest.rig;
+		expect(reconnect ? rig.rest?.south?.image : rig.baseHash).toBe('sha256:edited');
+		expect(f.saved().setupReceipt).toBeUndefined();
+	}
+);

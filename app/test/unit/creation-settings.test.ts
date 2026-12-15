@@ -73,7 +73,7 @@ describe('creation preferences', () => {
 		expect(saveCreationSettings(storage, 'characters', { model: 'pro' })).toBe(true);
 		expect(saveCreationSettings(storage, 'moves', { frames: 12 })).toBe(true);
 		expect(saveCreationSettings(storage, 'states', { model: 'pixen' })).toBe(true);
-		storage.setItem(creationSettingsKey('items'), JSON.stringify({ method: 'anchor' }));
+		storage.setItem(creationSettingsKey('items'), '{}');
 		expect(readCreationSettings(storage, 'characters').values).toMatchObject({
 			clothing: 'none',
 			model: 'pro'
@@ -82,7 +82,14 @@ describe('creation preferences', () => {
 		expect(readCreationSettings(storage, 'characters').values).toEqual(creationDefaults.characters);
 		expect(readCreationSettings(storage, 'moves').values.frames).toBe(12);
 		expect(readCreationSettings(storage, 'states').values.model).toBe('pixen');
-		expect(readCreationSettings(storage, 'items')).toEqual({ values: {}, valid: true });
+		expect(readCreationSettings(storage, 'items')).toEqual({
+			values: { model: 'automatic' },
+			valid: true
+		});
+		for (const model of ['pro-flash', 'pro', 'automatic'] as const) {
+			expect(saveCreationSettings(storage, 'items', { model })).toBe(true);
+			expect(readCreationSettings(storage, 'items').values.model).toBe(model);
+		}
 	});
 
 	it('rejects incompatible values without replacing the saved preferences', () => {
