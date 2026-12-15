@@ -311,6 +311,8 @@ async function addDrawnClip(projectId: string, clip: DrawnClip) {
 	const { rec, project } = await loadProject(projectId);
 	const drawn = await withDrawnClip(rec, project.images, clip);
 	const { plan, rec: planned } = await planZipMoves(projectId, drawn);
+	// The plan reads the character again and leaves out facings it no longer draws.
+	if (!drawingFits(rec.manifest, planned.manifest)) throw noLongerFits();
 	const row = plan.rows.find(
 		({ id, action }) => id === drawn.clipId && (action === 'add' || action === 'copy')
 	);
