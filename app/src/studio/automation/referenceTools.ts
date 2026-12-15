@@ -67,10 +67,14 @@ export const prepareCharacterReference: ToolHandler = async (args, signal): Prom
 		throw new AgentError('Close the open window before preparing a character reference.', 'busy');
 	if (createPresentation.id || creates.some(({ running }) => running))
 		throw new AgentError('Finish the current character creation first.', 'busy');
-	// The open screen holds its draft live; a parked one waits in formDrafts.
-	if (creatingCharacter() || formDrafts.character)
+	if (creatingCharacter())
 		throw new AgentError(
-			'A New character draft is already waiting. Open it to keep or discard it before preparing a reference.',
+			'New character is already open. Ask the user to create that character, or clear what they entered and go back, before preparing a reference.',
+			'busy'
+		);
+	if (formDrafts.character)
+		throw new AgentError(
+			'New character keeps an unfinished draft this would replace. Ask the user to open New character and create it, or clear what they entered and go back, before preparing a reference.',
 			'busy'
 		);
 

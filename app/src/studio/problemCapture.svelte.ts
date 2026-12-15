@@ -78,7 +78,9 @@ function characterFacts(area: string): ProblemFacts['character'] {
 	const manifest = store.project?.manifest;
 	if (!manifest) return undefined;
 	const base = manifest.items.find((item) => item.id === manifest.rig.baseItem);
-	const move = moving.spec && moving.projectId === doc.id ? moving.spec : undefined;
+	// New move is still setting up its own move: one running behind it is not what failed there.
+	const move =
+		area !== 'New move' && moving.spec && moving.projectId === doc.id ? moving.spec : undefined;
 	const candidate = area === 'Move review' ? store.moveReviews[ui.moveReview] : undefined;
 	const frameMove =
 		area === 'Frames'

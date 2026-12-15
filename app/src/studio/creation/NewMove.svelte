@@ -122,7 +122,6 @@
 		openFlow,
 		openImport,
 		openNewMove,
-		openProject,
 		bodyMoveQueued,
 		queueMoves,
 		withKey,
@@ -2481,7 +2480,7 @@
 				class="bu-action btn sm"
 				data-variant="outline"
 				data-trail="move.openCharacter"
-				onclick={() => void openProject(moving.projectId)}
+				onclick={() => void openFlow('move', moving.projectId)}
 				>{t('moveSheet.open', { character: holder })}</button
 			>
 		</p>{/if}

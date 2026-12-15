@@ -1134,7 +1134,7 @@
 					aria-label={t('generationDetails.settings.outline')}
 					title={t('create.form.outlineHelp')}
 					value={d.outline ?? ''}
-					onchange={(e) => (d.outline = e.currentTarget.value)}
+					onchange={(e) => (d.outline = e.currentTarget.value || undefined)}
 					>{#each OUTLINES as o (o.value)}<option value={o.value}
 							>{o.value
 								? styleText(OUTLINE_TEXT, o.value, o.label)
@@ -1148,7 +1148,7 @@
 					aria-label={t('generationDetails.settings.detail')}
 					title={t('create.form.detailHelp')}
 					value={d.detail ?? ''}
-					onchange={(e) => (d.detail = e.currentTarget.value)}
+					onchange={(e) => (d.detail = e.currentTarget.value || undefined)}
 					>{#each DETAILS as o (o.value)}<option value={o.value}
 							>{o.value
 								? styleText(DETAIL_TEXT, o.value, o.label)
