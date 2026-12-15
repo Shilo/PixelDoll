@@ -159,7 +159,7 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await paused();
 		await expect(heading('Characters')).toBeVisible();
 		await expect(loading).toBeVisible();
-		await expect(customize).toBeDisabled();
+		await expect(customize).toHaveCount(0);
 		await resume();
 		await customize.click();
 		await expect(heading('Adventurer')).toBeAttached();

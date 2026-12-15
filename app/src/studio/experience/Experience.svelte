@@ -1227,19 +1227,17 @@
 					</CharacterActions>
 				{/each}
 			</div>
-			<button
-				class="bu-action customize-action"
-				data-trail="characters.customize"
-				data-variant="primary"
-				onclick={customize}
-				aria-label={m ? t('experience.customizeName', { name }) : t('experience.customization')}
-				title={m ? t('experience.customizeName', { name }) : t('experience.customization')}
-				aria-busy={doc.loading || !!openingProjectId() || !!wheelTarget}
-				disabled={!m || !list.length}
-				><span hidden={!m}>{t('experience.customizeName', { name })}</span><ChevronRight
-					size={16}
-				/></button
-			>
+			{#if m}<button
+					class="bu-action customize-action"
+					data-trail="characters.customize"
+					data-variant="primary"
+					onclick={customize}
+					aria-label={t('experience.customizeName', { name })}
+					title={t('experience.customizeName', { name })}
+					aria-busy={doc.loading || !!openingProjectId() || !!wheelTarget}
+					disabled={!list.length}
+					><span>{t('experience.customizeName', { name })}</span><ChevronRight size={16} /></button
+				>{/if}
 		</aside>
 	{:else}
 		<div class="experience-stage" inert={g.panelOnly}>

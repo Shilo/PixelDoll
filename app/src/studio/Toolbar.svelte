@@ -340,7 +340,7 @@
 				aria-haspopup="dialog"
 				aria-label={t('settings.about')}
 				title={`v${__APP_VERSION__}\n${t('settings.about')}`}
-				disabled={preparing}
+				inert={preparing}
 				onclick={() => openSettings('about')}
 			>
 				<PixelDollLogo />
