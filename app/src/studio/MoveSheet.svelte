@@ -34,6 +34,7 @@
 	import {
 		automaticMoveEnd,
 		characterActionTemplate,
+		gaitTemplate,
 		defaultMoveFrameCount,
 		moveTemplatePrompt,
 		moveReferenceEnd,
@@ -608,6 +609,29 @@
 					.join(', ')
 			: ''
 	);
+	const templateStartBlocked = $derived(
+		!!startFrom ||
+			(!ownStart && targetDirs.some((direction) => !!frameReferences[direction]?.start))
+	);
+	const standingMotionId = $derived(
+		!templateStartBlocked && rec?.manifest.rig.sideFacingAngle !== 22.5
+			? rec?.character?.id
+			: undefined
+	);
+	const registrationPlan = $derived(
+		rec &&
+			store.project &&
+			!rec.character?.id &&
+			!replacing &&
+			!draftRegeneration &&
+			!templateStartBlocked
+			? standingRegistrationPlan(rec, store.project, targetDirs)
+			: undefined
+	);
+	// PixelLab can't run its own action here: no linked character, and the views can't be registered. The action is then
+	// drawn from its description, as any custom action is.
+	const describesPreset = $derived(ownStart && !!rec && !registrationPlan && !standingMotionId);
+	const managedPreset = $derived(describesPreset ? undefined : preset);
 	const describing = $derived(
 		!preset &&
 			((customMode && !draft?.skeletonRetry) ||
@@ -623,10 +647,10 @@
 	);
 	const fitsKept = (option: MoveAnimationModel) =>
 		keptFrames === undefined ||
-		(preset?.frames !== undefined
-			? option === 'skeleton-v3' && preset.skeleton
-				? preset.frames >= keptFrames
-				: preset.frames === keptFrames
+		(managedPreset?.frames !== undefined
+			? option === 'skeleton-v3' && managedPreset.skeleton
+				? managedPreset.frames >= keptFrames
+				: managedPreset.frames === keptFrames
 			: moveFrameCounts(option, canvas).includes(keptFrames));
 	const fitsSource = (option: MoveAnimationModel) =>
 		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
@@ -654,9 +678,9 @@
 			: (moveModels.find((option) => fitsSource(option) && fitsPreferred(option)) ??
 					redrawFallbackModel);
 	});
-	const templateChoice = $derived(preset?.native);
+	const templateChoice = $derived(managedPreset?.native);
 	const actionTemplate = $derived(characterActionTemplate(model, templateChoice));
-	const selectedSkeleton = $derived(model === 'skeleton-v3' ? preset?.skeleton : undefined);
+	const selectedSkeleton = $derived(model === 'skeleton-v3' ? managedPreset?.skeleton : undefined);
 	const offersFit = $derived(
 		model === 'skeleton-v3' &&
 			isGeneratedState(sourceClip) &&
@@ -668,7 +692,7 @@
 	const usesSavedFrames = $derived(!replacing && describing && frameChoice === undefined);
 	// Model-valid counts for this character's actual canvas; the same object prices and submits the move.
 	function framesFor(option: MoveAnimationModel) {
-		if (preset?.frames !== undefined)
+		if (managedPreset?.frames !== undefined)
 			return {
 				counts: [],
 				user: undefined,
@@ -682,7 +706,7 @@
 			keptFrames === undefined
 				? resolveMoveFramePreference(
 						option,
-						(usesSavedFrames ? savedCustomFrames : frameChoice) ?? 'auto',
+						(ownStart ? undefined : usesSavedFrames ? savedCustomFrames : frameChoice) ?? 'auto',
 						canvas
 					)
 				: undefined;
@@ -706,9 +730,9 @@
 		model: option,
 		loop: looping,
 		...(characterActionTemplate(option, templateChoice) ? { templateAction: templateChoice } : {}),
-		...(option === 'skeleton-v3' && preset?.skeleton
+		...(option === 'skeleton-v3' && managedPreset?.skeleton
 			? {
-					skeletonPreset: preset.skeleton,
+					skeletonPreset: managedPreset.skeleton,
 					...(templatePrompt.trim() ? { templatePrompt: templatePrompt.trim() } : {})
 				}
 			: {}),
@@ -750,15 +774,6 @@
 		cause?: unknown;
 	}>();
 	let motionProbe = $state(0);
-	const templateStartBlocked = $derived(
-		!!startFrom ||
-			(!ownStart && targetDirs.some((direction) => !!frameReferences[direction]?.start))
-	);
-	const standingMotionId = $derived(
-		!templateStartBlocked && rec?.manifest.rig.sideFacingAngle !== 22.5
-			? rec?.character?.id
-			: undefined
-	);
 	const managedMotionId = $derived(
 		(preset?.skeleton ||
 			(!preset && (describing || !isAuthoredAction(action) || !!MOVE_TEMPLATES[action]))) &&
@@ -817,16 +832,6 @@
 		targetDirs.every((direction) =>
 			(native ? access.actionTemplateDirections : access.templateDirections)?.includes(direction)
 		);
-	const registrationPlan = $derived(
-		rec &&
-			store.project &&
-			!rec.character?.id &&
-			!replacing &&
-			!draftRegeneration &&
-			!templateStartBlocked
-			? standingRegistrationPlan(rec, store.project, targetDirs)
-			: undefined
-	);
 	const advancedNote = $derived(
 		[
 			...(advancedOpen ? [choiceLabel('move', model)] : []),
@@ -861,13 +866,17 @@
 			action: draft?.skeletonRetry
 				? draft.skeletonRetry.review.action
 				: preset
-					? preset.authored
+					? preset.authored || (describesPreset && gaitTemplate(preset.id))
 						? preset.id
 						: undefined
 					: describing
 						? undefined
 						: action,
-			text: preset?.prompt ?? text.trim(),
+			text: preset
+				? describesPreset
+					? describedAction(preset, templatePrompt)
+					: preset.prompt
+				: text.trim(),
 			frames: baseFrames,
 			replace: replacing,
 			animation: pricesOnRegisteredCanvas({ animation })
@@ -890,7 +899,7 @@
 	);
 	// Resolve the same route as the request, without an explicit count.
 	const defaultFrames = $derived(
-		preset?.frames ?? (m ? moveFrames(m, motionFor(model, { model })) : baseFrames)
+		managedPreset?.frames ?? (m ? moveFrames(m, motionFor(model, { model })) : baseFrames)
 	);
 	const shownFrames = $derived(userFrameCount ?? defaultFrames);
 	const regeneration = $derived(draftRegeneration?.id === id ? draftRegeneration : undefined);
@@ -905,11 +914,8 @@
 		if (!manifest || !id) return '';
 		if (motion.animation.templateAction || motion.animation.skeletonPreset) {
 			const native = !!motion.animation.templateAction;
-			if (manifest.rig.sideFacingAngle === 22.5)
-				return t('moveSheet.templateUnavailableSlightTurn');
 			if (!fitsKept(option)) return t('moveSheet.templateRedrawAll');
 			if (!registrationPlan) {
-				if (!standingMotionId) return t('moveSheet.actionTemplateNeedsLink');
 				const probe = accessFor(standingMotionId);
 				if (
 					app.key &&
@@ -3300,6 +3306,9 @@
 						{:else if selectedSkeleton?.body === 'mannequin' && mannequinClipsToReview.has(selectedSkeleton.clip)}
 							<p class="faint small">{t('moveSheet.actionReviewFrames')}</p>
 						{/if}
+						{#if describesPreset}
+							<p class="faint small">{t('moveSheet.actionDescribed')}</p>
+						{/if}
 						<button type="button" class="bu-action" data-variant="quiet" onclick={customize}>
 							{t('moveSheet.customizeAction')}
 						</button>
@@ -3421,7 +3430,7 @@
 								</div>
 								{#if keptFrames !== undefined}
 									<span class="faint">{t('moveSheet.framesKept', { count: keptFrames })}</span>
-								{:else if preset?.frames !== undefined}
+								{:else if managedPreset?.frames !== undefined}
 									<span class="faint">{t('moveSheet.framesValue', { count: shownFrames })}</span>
 								{:else if frameCounts.length}
 									<div class="frame-controls">

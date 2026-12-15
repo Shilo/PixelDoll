@@ -1691,6 +1691,10 @@ function offlineCreation(config: CreationCase) {
 			await chooseSkeletonMove(move);
 			if (name === 'Idle') await expect(move.getByText(/gens for starting joints/i)).toBeVisible();
 			else await expect(move.getByText(/gens for starting joints/i)).toHaveCount(0);
+			// These views can't be registered with PixelLab, so Walk is drawn from its description instead of being blocked.
+			await expect(move.getByText('so the action is drawn from a description')).toHaveCount(
+				name === 'Walk' ? 1 : 0
+			);
 			await move.getByRole('button', { name: /^Generate / }).click();
 			if (name === 'Walk') await connect(page);
 			const row = page.getByRole('button', { name: `${name} Review move`, exact: true });

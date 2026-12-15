@@ -9822,6 +9822,8 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await expect(sheet).toHaveAccessibleName('Redraw Cross punch');
 	await expect(sheet.getByRole('combobox', { name: 'Action', exact: true })).toHaveCount(0);
 	const replacePunch = sheet.getByRole('button', { name: /^Replace Cross punch views/ });
+	// Cross punch was made from a ready-made action, so its redraw repeats that until it is turned into a description.
+	await sheet.getByRole('button', { name: 'Use as custom action', exact: true }).click();
 	await sheet.getByRole('textbox', { name: 'Describe the replacement', exact: true }).fill('');
 	await expect(replacePunch).toBeDisabled();
 	await sheet
@@ -10636,7 +10638,9 @@ test('stage makes all missing item views while explicit repair stays on the curr
 				}
 			});
 		else {
-			posts.push(r.request().method());
+			// New move reads the linked character for free to learn which ready-made actions fit it.
+			if (!(r.request().method() === 'GET' && /\/v2\/characters\/[^/]+$/.test(r.request().url())))
+				posts.push(r.request().method());
 			await r.abort();
 		}
 	});
@@ -13055,7 +13059,9 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 				}
 			});
 		else {
-			posts.push(r.request().method());
+			// New move reads the linked character for free to learn which ready-made actions fit it.
+			if (!(r.request().method() === 'GET' && /\/v2\/characters\/[^/]+$/.test(r.request().url())))
+				posts.push(r.request().method());
 			await r.abort();
 		}
 	});
@@ -13500,7 +13506,9 @@ test('bounded body color correction discloses changed checks and equipment cost 
 				}
 			});
 		else {
-			posts.push(r.request().method());
+			// New move reads the linked character for free to learn which ready-made actions fit it.
+			if (!(r.request().method() === 'GET' && /\/v2\/characters\/[^/]+$/.test(r.request().url())))
+				posts.push(r.request().method());
 			await r.abort();
 		}
 	});
