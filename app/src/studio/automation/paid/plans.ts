@@ -120,7 +120,12 @@ import {
 	namesOffHandItem
 } from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
-import { actionModels, moveActions, savedMoveAction } from '../../moveActions.ts';
+import {
+	actionModels,
+	moveActions,
+	savedMoveAction,
+	savedTemplateClip
+} from '../../moveActions.ts';
 import { standingRegistrationPlan, standingRegistrationSeed } from '../../moveRegistration.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
@@ -862,7 +867,7 @@ export async function movePlan(
 	const presetId = text(args.preset);
 	const savedClip = redraw ? manifest.rig.animations.find((move) => move.id === redraw) : undefined;
 	const hasSavedPreset = !!(
-		savedClip?.source?.template_animation_id ||
+		savedTemplateClip(savedClip) ||
 		Object.values(savedClip?.sources ?? {}).some((source) =>
 			/^(?:template-action:|managed-(?:skeleton-v3|template):)/.test(source.motion ?? '')
 		)

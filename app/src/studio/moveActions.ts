@@ -136,6 +136,12 @@ export function actionModels(action: MoveAction): MoveAnimationModel[] {
 	];
 }
 
+/** The PixelLab template a clip was imported with, until any of its views is redrawn with a motion of its own. */
+export const savedTemplateClip = (clip?: RigAnimation) =>
+	Object.values(clip?.sources ?? {}).some((source) => source.motion)
+		? undefined
+		: clip?.source?.template_animation_id;
+
 export function savedMoveAction(actions: readonly MoveAction[], clip?: RigAnimation) {
 	if (!clip) return;
 	for (const source of Object.values(clip.sources ?? {})) {
@@ -146,6 +152,6 @@ export function savedMoveAction(actions: readonly MoveAction[], clip?: RigAnimat
 		if (source.motion === `authored:${clip.id}`)
 			return actions.find((action) => action.authored && action.id === clip.id);
 	}
-	if (clip.source?.template_animation_id)
-		return actions.find((action) => action.skeleton?.clip === clip.source!.template_animation_id);
+	const template = savedTemplateClip(clip);
+	if (template) return actions.find((action) => action.skeleton?.clip === template);
 }

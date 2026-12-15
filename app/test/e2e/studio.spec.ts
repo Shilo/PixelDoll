@@ -9868,10 +9868,12 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	);
 	await expect(replace).toBeEnabled();
 	const advanced = sheet.getByRole('button', { name: /^Advanced/ });
-	await expect(advanced).toContainText('Short moves');
+	// The model stays out of sight until Advanced is open.
+	await expect(advanced).not.toContainText('Short moves');
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
 	await expect(modelPicker(sheet)).not.toBeVisible();
 	await advanced.click();
+	await expect(advanced).toContainText('Short moves');
 	await expect(sheet.getByRole('slider', { name: 'Frames', exact: true })).toHaveCount(0);
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
 	const model = modelPicker(sheet);
@@ -10005,8 +10007,9 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await expect(loop).not.toBeChecked();
 	await expect(end).toContainText('No end frame');
 	await expect(add.getByRole('button', { name: 'Ride', exact: true })).toHaveCount(0);
-	for (const name of ['Walk', 'Run']) {
-		await add.getByRole('button', { name, exact: true }).click();
+	for (const action of ['walk', 'run']) {
+		await add.getByRole('combobox', { name: 'Action', exact: true }).selectOption(action);
+		await add.getByRole('button', { name: 'Use as custom action', exact: true }).click();
 		await expect(custom).toHaveValue(/continuous even strides/);
 		await expect(loop).toBeChecked();
 		await expect(end).toContainText('Same as start');
@@ -13743,7 +13746,9 @@ test('standing-first items quote standing and draw selected custom moves togethe
 				}
 			});
 		else {
-			posts.push(r.request().method());
+			// The move window reads the linked character for free to learn which ready-made actions fit it.
+			if (!(r.request().method() === 'GET' && /\/v2\/characters\/[^/]+$/.test(r.request().url())))
+				posts.push(r.request().method());
 			await r.abort();
 		}
 	});

@@ -628,9 +628,18 @@
 			? standingRegistrationPlan(rec, store.project, targetDirs)
 			: undefined
 	);
-	// PixelLab can't run its own action here: no linked character, and the views can't be registered. The action is then
-	// drawn from its description, as any custom action is.
-	const describesPreset = $derived(ownStart && !!rec && !registrationPlan && !standingMotionId);
+	// PixelLab can't run its own action here: the linked character lacks these views, or there is none and they can't be
+	// registered. The action is then drawn from its description, as any custom action is.
+	const describesPreset = $derived.by(() => {
+		if (!ownStart || !rec || registrationPlan) return false;
+		if (!standingMotionId) return true;
+		const access = accessFor(standingMotionId)?.access;
+		return (
+			!!access &&
+			!access.templateError &&
+			!targetDirs.every((direction) => access.actionTemplateDirections?.includes(direction))
+		);
+	});
 	const managedPreset = $derived(describesPreset ? undefined : preset);
 	const describing = $derived(
 		!preset &&
@@ -1818,13 +1827,13 @@
 			moveTemplatePrompt(clip.id, clip.moveLoop ?? clip.loop)
 		);
 	}
-	// The model and optional wording a saved move was made with.
+	// The model and optional wording a saved ready-made action was made with. A described move keeps each view's own model.
 	function restoreSaved(id: string) {
 		const clip = m?.rig.animations.find((entry) => entry.id === id);
 		const route = Object.values(clip?.sources ?? {}).find(
 			(source) => source.route !== 'import'
 		)?.route;
-		if (route && route !== 'import') modelChoice = route;
+		if (route && route !== 'import' && savedMoveAction(catalog, clip)) modelChoice = route;
 		templatePrompt =
 			clip?.source?.mode === 'skeleton-v3' || clip?.source?.mode === 'template'
 				? (clip.source.action_description ?? '')
