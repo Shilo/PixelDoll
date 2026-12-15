@@ -379,8 +379,16 @@ on edited frames, so the item shows **Edited by you**. This runs locally and mak
 
 ## Add a move
 
-Open the **Moves** tab → **Add a move**. Type a motion such as "jumping in place" or pick a preset such as **Idle**, **Walk**,
-or **Slash** below the field. Typing deselects the preset; picking a preset clears the description.
+Open the **Moves** tab → **New move…** and choose an **Action**. Ready-made actions such as **Walk**, **Jump** or **High kick**
+are grouped by type and show their frame count; the list depends on the character's body. They use PixelLab's own motion
+and starting pose, so there is nothing to set up first. An action the character already has is redrawn. **Custom action**
+lets you describe any motion, such as "jumping in place". **Use as custom action** turns the chosen action into text you
+can edit. **Advanced** has the AI model and, for some actions, optional extra wording.
+
+Some attack actions can paint effects or distort limbs. The form says so before you generate, and you review every move
+before saving it.
+
+The starting frame settings below apply to custom actions.
 
 **Start from** normally uses Standing. Pick a State to use its still, or a Move to use its last saved playback frame in each drawn facing. Open **Choose a frame** to pick a different frame by thumbnail. The selected frame must have artwork and measured joints in every requested facing. It is a generation reference, not a guarantee that the first generated frame will be pixel-identical. A redraw keeps its saved starting frame unless you select another source.
 
