@@ -125,6 +125,7 @@ export type DefaultSource =
 	| 'stateSettings'
 	| 'retained'
 	| 'sourceFallback'
+	| 'bodyFallback'
 	| 'automatic'
 	| 'characterDefault'
 	| 'appearance'
@@ -137,6 +138,8 @@ const defaultReasons: Record<DefaultSource, string> = {
 	retained: 'Keeps the route this saved Move already uses in these directions.',
 	sourceFallback:
 		'The first model that fits the saved starting pose, its motion and the kept frame count.',
+	bodyFallback:
+		'V3, because the default from Studio Settings for Moves (Skeleton V3) needs a humanoid body.',
 	automatic: 'The Try On default. Automatic picks the route that can draw the requested count.',
 	characterDefault:
 		'V3 is the default: it keeps the character looking the same from every angle, which moves, items and the skeleton rig rely on.',

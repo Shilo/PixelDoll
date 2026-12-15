@@ -1094,6 +1094,25 @@ test('Move guidance names the steps, the job it fits and where the default came 
 	);
 });
 
+test('a four-legged character never defaults to the humanoid-only Skeleton V3', async () => {
+	const { rig } = fixture.record!.manifest;
+	rig.template = 'lion';
+	for (const { sources } of rig.animations)
+		for (const source of Object.values(sources ?? {})) source!.route = 'skeleton-v3';
+	const args = { characterId, prompt: 'Trot forward in place', acceptWarnings: true, dryRun: true };
+	for (const request of [args, { redraw: 'walk', ...args }]) {
+		const plan = await movePlan(request, signal);
+		expect('plan' in plan && plan.plan.price.model).toBe('v3');
+		expect(plan.modelSelection).toMatchObject({ default: { source: 'bodyFallback' } });
+	}
+	const posed = await movePlan(
+		{ redraw: 'walk', ...args, startFrom: { clip: 'walk', cell: 1 } },
+		signal
+	);
+	expect('plan' in posed && posed.plan.price.model).not.toBe('skeleton-v3');
+	expect(posed).toHaveProperty('plan');
+});
+
 test('a linked Skeleton V3 dry run discloses its free PixelLab verification', async () => {
 	fixture.app.key = 'offline-test-key';
 	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };

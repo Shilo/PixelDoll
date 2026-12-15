@@ -100,6 +100,7 @@ import {
 	moveFrames,
 	moveTemplate,
 	partialMoveTemplateIssue,
+	moveModelFitsBody,
 	redrawModelFitsSource,
 	retainedTemplateRoutes
 } from '../../movePricing.ts';
@@ -959,19 +960,25 @@ export async function movePlan(
 	const keptFrames = prior && dirs.length < drawn.length ? prior.cells : undefined;
 	const priorModels = dirs.flatMap((dir) => {
 		const route = moveModels.find((option) => option === prior?.sources?.[dir]?.route);
-		return route ? [route] : [];
+		return route && moveModelFitsBody(route, manifest.rig) ? [route] : [];
 	});
 	if (args.model !== undefined && !moveModels.some((option) => option === args.model))
 		throw new AgentError(`Choose a Move model: ${moveModels.join(', ')}.`);
 	const explicitModel = moveModels.find((option) => option === args.model);
-	let defaultModel = priorModels[0] ?? preferences.model;
-	let defaultSource: DefaultSource = priorModels.length ? 'retained' : 'settings';
+	const settingsFit = moveModelFitsBody(preferences.model, manifest.rig);
+	let defaultModel = priorModels[0] ?? (settingsFit ? preferences.model : 'v3');
+	let defaultSource: DefaultSource = priorModels.length
+		? 'retained'
+		: settingsFit
+			? 'settings'
+			: 'bodyFallback';
 	if (selectedSource && prior) {
 		const targetFrames =
 			keptFrames ?? moveFrames(manifest, { action: motionAction, frames: prior.cells });
 		defaultModel =
 			[...priorModels, 'skeleton-v3' as const, ...moveModels].find(
 				(option) =>
+					moveModelFitsBody(option, manifest.rig) &&
 					redrawModelFitsSource(option, true, motionAction) &&
 					moveFrameCounts(option, manifest.rig.cell.w).includes(targetFrames)
 			) ?? 'pixminimax';

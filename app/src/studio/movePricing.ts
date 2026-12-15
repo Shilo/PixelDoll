@@ -129,6 +129,10 @@ export const itemJointChecks = (
 export const isAuthoredAction = (action?: string): action is string =>
 	!!action && Object.hasOwn(ACTIONS, action);
 
+/** Skeleton V3 poses only a humanoid skeleton, so it is never the automatic model for another body (bodyMoveIssue). */
+export const moveModelFitsBody = (model: MoveAnimationModel, rig: Pick<Rig, 'template'>) =>
+	model !== 'skeleton-v3' || humanoidBody(rig);
+
 export const redrawModelFitsSource = (
 	model: MoveAnimationModel,
 	hasStartFrame: boolean,

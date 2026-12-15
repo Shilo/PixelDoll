@@ -355,7 +355,8 @@ async function requestedExport(
 			rpgWalk: o.rpgWalk,
 			actionLayering: o.actionLayering,
 			roles: o.roles,
-			mount: o.scope && 'itemId' in o.scope ? undefined : o.mount,
+			// One item or move ships without the riding clips mount.json names.
+			mount: o.scope && !('outfitId' in o.scope) ? undefined : o.mount,
 			exportedAt: o.exportedAt,
 			filesOnly: o.filesOnly,
 			layout: o.layout,

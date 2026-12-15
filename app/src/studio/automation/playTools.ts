@@ -70,7 +70,12 @@ export async function renderMounted(
 	imageIndex?: number,
 	stowed = false
 ) {
-	const { mountedRider } = await import('../experience/castMount.ts');
+	const [{ mountedRider }, { loadedMount }] = await Promise.all([
+		import('../experience/castMount.ts'),
+		import('../mountLink.svelte.ts')
+	]);
+	// A linked character loads on demand; the drawing below reads it synchronously.
+	await loadedMount(p);
 	const riders = dirs.map((facing) => ({
 		facing,
 		rider: mountedRider(id, p, outfit, { facing, stowed })

@@ -65,6 +65,7 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
   (`idle`, `walk`, `flyIdle`, `fly`) the mount's clip and facing, its offset from the ground point, the rider's riding
   clip, and per mount frame the rider's pivot offset and the first row (`frontFromY`) of the mount drawn over the rider.
   The mount exports separately as an ordinary character; engines play the pair themselves. Leg hiding is Studio-only.
+  A single-move or single-item ZIP has no `mount.json`, because it lacks the riding clips the file names.
 
 Creating a four-legged character uses PixelLab's quadruped template; see the Character form's Body choice. It dresses
 through the anchor item route, and the test saddle is not offered to it.

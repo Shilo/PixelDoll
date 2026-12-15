@@ -44,6 +44,7 @@ const s = vi.hoisted(() => ({
 	openSettingsAccount: vi.fn(),
 	chooseLiveRole: vi.fn(() => true),
 	chooseLiveLayering: vi.fn(() => true),
+	loadedMount: vi.fn(async () => ({ kind: 'saddle' })),
 	setRidingPose: vi.fn(() => true),
 	playRoles: {} as Record<string, { clip: string; directions: string[] }[]>,
 	jobs: [] as Record<string, unknown>[],
@@ -195,7 +196,8 @@ vi.mock('../../src/studio/experience/riderPose.ts', () => ({
 	setFlying: () => true
 }));
 vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
-	mountChoices: () => [{ id: 'rig-horse', name: 'Horse' }]
+	mountChoices: () => [{ id: 'rig-horse', name: 'Horse' }],
+	loadedMount: s.loadedMount
 }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
@@ -615,6 +617,8 @@ test('render_frames mounted shows each facing on the test mount', async () => {
 	);
 	const outfit = { body: fixture.manifest.rig.baseItem };
 	const { data, images } = await renderMounted('fixture:s2', fixture, outfit, ['south', 'east'], 2);
+	// A linked mount has to load first: the drawing reads it synchronously.
+	expect(s.loadedMount).toHaveBeenCalledWith(fixture);
 	expect(data).toMatchObject({
 		mounted: [
 			{ direction: 'south', clipId: expect.any(String) },

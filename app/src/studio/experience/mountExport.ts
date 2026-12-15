@@ -1,6 +1,7 @@
 // The rider's mount.json (lib/export/mount-pair.ts): the same placement the stage draws, for every facing the rider has,
 // on the ground and, for a flying mount, in the air. Only a linked character exports one; the test saddle is Studio-only.
 import type { MountPair, MountPairMode, MountPairModeName } from '../../lib/export/mount-pair.ts';
+import { bakedFrame } from '../../lib/compose/compose.ts';
 import { playbackClips } from '../../lib/runtime/timeline.js';
 import type { Preset, Project, RigAnimation } from '../../lib/store/manifest.ts';
 import { previewBounds } from './bounds.ts';
@@ -32,6 +33,8 @@ export function mountPair(
 	const { manifest } = project;
 	const assets = buildPresentation(project);
 	const bounds = previewBounds(project);
+	// The pivot's place in the drawn rider image; the facing's grounding correction (riderGround) is not part of it.
+	const pivot = bakedFrame(manifest);
 	const riderIds = publicIds(manifest.rig.animations),
 		mountIds = publicIds(source.mount.project.manifest.rig.animations);
 	const canFly = mountCanFly(source.mount.project);
@@ -67,8 +70,8 @@ export function mountPair(
 					return {
 						ms: frame.ms,
 						rider: {
-							x: place.riderGround.x + at.rider.x - place.ground.x,
-							y: place.riderGround.y + at.rider.y - place.ground.y
+							x: pivot.x + at.rider.x - place.ground.x,
+							y: pivot.y + at.rider.y - place.ground.y
 						},
 						frontFromY: front ? at.mount.y + Math.ceil(frame.seat.y) - place.ground.y : null
 					};

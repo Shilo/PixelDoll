@@ -7,7 +7,7 @@ import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import type { Preset, Project, RigAnimation } from '../../lib/store/manifest.ts';
 import { stableStringify } from '../../lib/image/hash.ts';
-import { liveClips } from './liveRoles.ts';
+import { liveClips, type LiveRoleChoices } from './liveRoles.ts';
 import type { MountFrame, MountView, MountViewResult } from './mounts.ts';
 import { directionInfo } from './movement.ts';
 import {
@@ -23,6 +23,8 @@ export interface MountCharacter {
 	name: string;
 	project: Project;
 	items: Preset['items'];
+	/** Its own Play clips (set in its Play settings); absent picks them automatically. */
+	roles?: LiveRoleChoices;
 }
 export interface MountMotion {
 	moving: boolean;
@@ -52,8 +54,11 @@ const flies = (clip: RigAnimation) => clipWords(clip).some(matches(FLY_WORDS));
  * among clips that do not name flight. Air clips are those that do: one naming hovering or idling holds still, any other
  * flies; either stands in for the other. Null `air` means the character cannot fly.
  */
-export function mountClips(animations: readonly RigAnimation[]) {
-	const ground = liveClips(animations.filter((clip) => !flies(clip)));
+export function mountClips(animations: readonly RigAnimation[], roles?: LiveRoleChoices) {
+	const ground = liveClips(
+		animations.filter((clip) => !flies(clip)),
+		roles
+	);
 	const air = animations.filter((clip) => clip.id !== DEFAULT_MOVE && flies(clip));
 	const hover = air.find((clip) => clipWords(clip).some(matches(HOVER_WORDS))) ?? air[0];
 	const fly = air.find((clip) => clip !== hover && clip.kind !== 'state') ?? hover;
@@ -175,7 +180,7 @@ export function characterMountView(
 	facing: DirectionName,
 	motion: MountMotion
 ): MountViewResult {
-	const key = stableStringify([mount.items, facing, motion]);
+	const key = stableStringify([mount.items, facing, motion, mount.roles ?? null]);
 	let cache = views.get(mount.project);
 	if (!cache) views.set(mount.project, (cache = new Map()));
 	const cached = cache.get(key);
@@ -192,7 +197,7 @@ function buildView(
 ): MountViewResult {
 	let assets = availability.get(mount.project);
 	if (!assets) availability.set(mount.project, (assets = buildPresentation(mount.project)));
-	const clips = mountClips(mount.project.manifest.rig.animations);
+	const clips = mountClips(mount.project.manifest.rig.animations, mount.roles);
 	const air = flying ? clips.air : null;
 	const vector = directionInfo(facing)?.vector ?? { x: 0, y: 1 };
 	const p = resolveLive(assets, {

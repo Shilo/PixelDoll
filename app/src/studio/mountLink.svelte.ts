@@ -49,7 +49,8 @@ function read(id: string, look: string) {
 
 const resolution = (id: string, look: string): MountResolution => {
 	const entry = loaded.get(id);
-	if (entry?.mount) return { kind: 'character', mount: entry.mount };
+	if (entry?.mount)
+		return { kind: 'character', mount: { ...entry.mount, roles: experience.liveRoles[id] } };
 	return entry?.failed && entry.look === look ? { kind: 'missing' } : { kind: 'loading' };
 };
 
@@ -76,7 +77,7 @@ export async function loadedMount(rider: Project): Promise<MountResolution> {
 
 setMountResolver(
 	(rider: Project) => mountCharacter(rider.manifest.rig.mount!.character),
-	() => revision.loads
+	() => [revision.loads, experience.liveRoles]
 );
 
 setMountMotion((moving) => ({

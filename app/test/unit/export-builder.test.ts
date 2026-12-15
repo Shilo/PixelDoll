@@ -120,6 +120,29 @@ test('a scoped item export keeps its public ID when another item reserves a suff
 	]);
 });
 
+test('only a ZIP with every riding clip carries mount.json', async () => {
+	const source = await project();
+	const mount = {
+		format: 'pixeldoll-mount' as const,
+		version: 1 as const,
+		mount: { name: 'Horse' },
+		facings: {}
+	};
+	const options = {
+		engine: 'generic' as const,
+		baked: false,
+		look: { items: { body: 'base' }, variants: {} },
+		settings: defaultExportSettings(),
+		mount
+	};
+	const hasMount = async (scope?: { moveId: string }) =>
+		(await buildExport(source, { ...options, scope })).entries.some(
+			({ name }) => name === 'mount.json'
+		);
+	expect(await hasMount()).toBe(true);
+	expect(await hasMount({ moveId: 'idle' })).toBe(false);
+});
+
 test('Character ZIP keeps frame edit PNGs for Restore originals beside identical engine files', async () => {
 	const source = await project();
 	const body = source.manifest.items[0];

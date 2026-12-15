@@ -10,7 +10,7 @@ export type MountResolution =
 	| { kind: 'character'; mount: MountCharacter };
 
 let resolve: (rider: Project) => MountResolution = () => ({ kind: 'saddle' });
-let loads = () => 0;
+let loads = (): unknown => 0;
 export const setMountResolver = (resolver: typeof resolve, revision: typeof loads) => {
 	resolve = resolver;
 	loads = revision;
@@ -21,7 +21,8 @@ export const setMountMotion = (current: typeof motion) => {
 	motion = current;
 };
 export const mountMotion = (moving: boolean) => motion(moving);
-/** Changes (reactively, in the Studio) whenever a linked mount finishes loading, so stills drawn while it loaded redraw. */
+/** Changes (reactively, in the Studio) whenever a linked mount finishes loading or its Play clips change, so stills
+ *  drawn before that redraw. */
 export const mountLoads = () => loads();
 /** The rider's linked mount, or the test saddle when it links none. */
 export const resolveMount = (rider: Project) =>

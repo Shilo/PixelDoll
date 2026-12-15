@@ -111,7 +111,7 @@
 		isAuthoredAction,
 		itemFitEstimate,
 		moveEstimate,
-		humanoidBody,
+		moveModelFitsBody,
 		STANDING_REGISTRATION_GENS
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
@@ -617,15 +617,17 @@
 	const fitsKept = (option: MoveAnimationModel) =>
 		keptFrames === undefined || moveFrameCounts(option, canvas).includes(keptFrames);
 	const fitsSource = (option: MoveAnimationModel) =>
+		(!m || moveModelFitsBody(option, m.rig)) &&
 		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
 	const model = $derived.by((): MoveAnimationModel => {
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
-		const automatic = automaticModel();
-		// Skeleton V3 needs a humanoid skeleton, so a four-legged body starts on V3 (bodyMoveIssue).
-		return automatic === 'skeleton-v3' && m && !humanoidBody(m.rig) ? 'v3' : automatic;
+		return automaticModel();
 	});
 	function automaticModel(): MoveAnimationModel {
-		if (!replacing) return preferences?.model ?? creationDefaults.moves.model;
+		if (!replacing) {
+			const preferred = preferences?.model ?? creationDefaults.moves.model;
+			return m && !moveModelFitsBody(preferred, m.rig) ? 'v3' : preferred;
+		}
 		const preferred =
 			keptFrames ??
 			(m && moveFrames(m, { action: describing ? undefined : action, frames: baseFrames }));

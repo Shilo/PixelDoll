@@ -38,6 +38,11 @@ describe('mountClips', () => {
 		});
 	});
 
+	it('walks with the clip chosen in the mount’s own Play settings', () => {
+		const animations = [clip('default'), clip('walk'), clip('trot')];
+		expect(mountClips(animations, { walk: 'trot' }).ground.walk[0]).toBe('trot');
+	});
+
 	it('flies with the only flight clip and reports no flight without one', () => {
 		expect(mountClips([clip('default'), clip('soaring')]).air).toEqual({
 			idle: ['soaring', 'soaring'],
