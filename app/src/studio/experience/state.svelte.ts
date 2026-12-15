@@ -6,11 +6,17 @@ import { readMountPreferences } from './mountStorage.ts';
 import { livePreferences } from './liveSettings.ts';
 import { layout } from './geometry.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
+import {
+	forgetDestinationProject,
+	openDestination,
+	rememberDestination
+} from '../startupDestination.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
 const saved = readMountPreferences();
 const liveSaved = livePreferences.read();
+export const startupDestination = openDestination();
 export const experience = $state({
-	screen: 'characters' as 'characters' | 'studio',
+	screen: (startupDestination.project ? 'studio' : 'characters') as 'characters' | 'studio',
 	mode: 'preview' as WorldMode,
 	previewPanelOpen: true,
 	/** A separate visibility choice for one compact touch visit. Null shares Preview's visibility. */
@@ -51,12 +57,20 @@ export function sharedZoom(screen: 'characters' | 'studio', fit: number) {
 		experience.zoomCeiling
 	);
 }
-export function customize() {
+export function customize(project: string) {
+	if (!project) return;
 	experience.screen = 'studio';
 	experience.mode = 'preview';
+	rememberDestination({ project });
 }
 export function characters() {
 	experience.screen = 'characters';
+	rememberDestination({});
+}
+
+export function forgetInitialCharacter() {
+	experience.screen = 'characters';
+	if (startupDestination.project) forgetDestinationProject(startupDestination.project);
 }
 export function setMode(mode: WorldMode) {
 	if (mode !== 'preview') cancelStartupUpdate();

@@ -116,7 +116,7 @@ async function discover(page: Page, release: TestRelease) {
 	return action;
 }
 
-test('startup shows workspace status during a stalled ledger read and replaces it when Studio opens', async ({
+test('startup renders Characters, Customize and New character during a stalled ledger read', async ({
 	page
 }) => {
 	const release = await testRelease('startup-ledger', '9.8.1'),
@@ -143,13 +143,66 @@ test('startup shows workspace status during a stalled ledger read and replaces i
 				return result;
 			};
 		});
-		await page.goto(server.url);
-		await expect(page.locator('html')).toHaveAttribute('data-ledger-read', 'paused');
 		const startup = page.locator('#startup-message');
-		await expect(startup.getByRole('status')).toHaveText('Opening your workspace…');
-		await page.evaluate(() => dispatchEvent(new Event('resume-ledger-read')));
-		await expect(page.locator('.customize-action')).toBeVisible();
+		const heading = (name: string) => page.getByRole('heading', { name, exact: true });
+		const paused = async () => {
+			await expect(page.locator('html')).toHaveAttribute('data-ledger-read', 'paused');
+			await expect(startup).toBeHidden();
+		};
+		const resume = () => page.evaluate(() => dispatchEvent(new Event('resume-ledger-read')));
+		const customize = page.locator('.customize-action');
+
+		await page.goto(server.url);
+		await paused();
+		await expect(heading('Characters')).toBeVisible();
+		await expect(page.getByRole('status').filter({ hasText: 'Loading characters…' })).toBeVisible();
+		await expect(customize).toBeDisabled();
+		await resume();
+		await customize.click();
+		await expect(heading('Adventurer')).toBeAttached();
 		await expect(startup).toHaveCount(0);
+
+		// A different tab can change the Characters selection without changing where Customize should resume.
+		await page.evaluate(() => localStorage.setItem('pixeldoll.studio.project', 'rig-other-tab'));
+		await page.reload();
+		await paused();
+		await expect(heading('Characters')).toHaveCount(0);
+		await expect(page.getByRole('status').filter({ hasText: 'Loading character…' })).toBeVisible();
+		await resume();
+		await expect(heading('Adventurer')).toBeAttached();
+		await expect(page.getByRole('toolbar', { name: 'Preview controls' })).toBeVisible();
+		await page.locator('.header-back').click();
+		await expect(heading('Characters')).toBeVisible();
+		await page.getByRole('button', { name: 'Add character', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		const creator = page.getByRole('dialog', { name: 'New character', exact: true });
+		await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+
+		await page.reload();
+		await paused();
+		await expect(creator.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await resume();
+		await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+		await expect(creator).toHaveClass(/\bbottom\b/);
+		await expect(creator.getByRole('status').filter({ hasText: /^Loading…$/ })).toHaveCount(0);
+		// Closing the restored form steps back within this document, not to the entry the previous document pushed.
+		await page.evaluate(() => Object.assign(window, { restoredDocument: true }));
+		await creator.getByRole('button', { name: 'Back', exact: true }).click();
+		await expect(creator).toHaveCount(0);
+		await expect(heading('Characters')).toBeVisible();
+		expect(await page.evaluate(() => 'restoredDocument' in window)).toBe(true);
+
+		await page.evaluate(() => {
+			const removed = JSON.stringify({ project: 'rig-removed' });
+			sessionStorage.setItem('pixeldoll.studio.destination', removed);
+			localStorage.setItem('pixeldoll.studio.destination', removed);
+		});
+		await page.reload();
+		await paused();
+		await resume();
+		await expect(heading('Characters')).toBeVisible();
+		await expect(customize).toBeEnabled();
 	} finally {
 		await server.close();
 	}
@@ -330,7 +383,9 @@ test('an offline launch needs no optional languages and retains a language used 
 		);
 		for (const file of deferred) expect(server.requests).not.toContain(server.scope + file.path);
 		const customize = page.locator('.customize-action');
-		const english = await customize.innerText();
+		// The label names the character once it loads.
+		const english = 'Customize Adventurer';
+		await expect(customize).toHaveText(english);
 		await context.setOffline(true);
 		await page.evaluate(() => localStorage.setItem('pixeldoll.locale', 'de'));
 		await page.reload();
@@ -357,8 +412,8 @@ test('an offline launch needs no optional languages and retains a language used 
 			.toBe(true);
 		await page.reload();
 		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-		await expect(customize).not.toHaveText(english);
-		const german = await customize.innerText();
+		const german = 'Adventurer anpassen';
+		await expect(customize).toHaveText(german);
 		await page.getByRole('button', { name: 'Figur hinzufügen', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Erstellen…', exact: true }).click();
 		const creator = page.getByRole('dialog', { name: 'Neue Figur', exact: true });
@@ -1729,9 +1784,7 @@ test('an install offer captured before the module app starts remains available f
 		const navigation = page.goto(server.url, { waitUntil: 'domcontentloaded' });
 		await moduleRequested;
 		await expect.poll(() => page.evaluate(() => !!window.__pixeldollInstall)).toBe(true);
-		await expect(page.locator('#startup-message').getByRole('status')).toHaveText(
-			'Opening your workspace…'
-		);
+		await expect(page.locator('#startup-message')).toBeHidden();
 		await expect(page.locator('.customize-action')).toHaveCount(0);
 		const captured = await page.evaluate(() => {
 			const event = new Event('beforeinstallprompt', { cancelable: true });

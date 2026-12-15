@@ -351,7 +351,7 @@
 				data-variant="primary"
 				onclick={async () => {
 					if (!(await dismissSetup())) return;
-					customize();
+					customize(doc.id);
 					ui.sheet = null;
 				}}>{t('create.sheet.startDressing')}</button
 			>

@@ -36,6 +36,7 @@
 	import { nameFrom, bodyQualityNote as plain } from './model.ts';
 	import {
 		ui,
+		doc,
 		creates,
 		createPresentation,
 		startCreate,
@@ -212,7 +213,7 @@
 		if (!id) return;
 		ui.sheet = null;
 		await openProject(id);
-		customize();
+		if (doc.id === id) customize(id);
 	}
 </script>
 

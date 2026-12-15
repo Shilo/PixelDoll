@@ -431,7 +431,12 @@ test('a shared custom category appears before adoption and stays after wearing a
 	await page.keyboard.press('Tab');
 	await expect(menuHideDemo).toBeFocused();
 	await page.keyboard.press('Tab');
-	await expect(page.getByRole('button', { name: 'Back up library', exact: true })).toBeFocused();
+	// Reloading into Customize keeps the pre-release notice, which has its own Back up library button.
+	await expect(
+		page
+			.locator('#experience-options')
+			.getByRole('button', { name: 'Back up library', exact: true })
+	).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Activity…', exact: true })).toBeFocused();
 	for (let step = 0; step < 3; step++) await page.keyboard.press('Shift+Tab');
@@ -862,7 +867,12 @@ test('the demo lists items from other characters and wears one in a saved copy o
 		await route.abort();
 	});
 	await threeCharacters(page);
-	await page.evaluate(() => localStorage.setItem('pixeldoll.studio.project', 'fixture:s2'));
+	// Customize reopens on the demo.
+	await page.evaluate(() => {
+		const demo = JSON.stringify({ project: 'fixture:s2' });
+		sessionStorage.setItem('pixeldoll.studio.destination', demo);
+		localStorage.setItem('pixeldoll.studio.destination', demo);
+	});
 	await reloadStudio(page);
 	await expect(page.locator('.project-btn')).not.toContainText('Adventurer copy');
 	await equipmentGroup(page, 'Head');

@@ -382,7 +382,8 @@ test.describe('creation safety', () => {
 				requestText: REQUEST_TEXT
 			});
 		});
-		await reloadStudio(page);
+		// The reload reopens New character on the resumed attempt, which finishes behind it.
+		await page.reload();
 		await expect
 			.poll(
 				async () =>
@@ -578,8 +579,10 @@ test('New character applies saved starting choices without writing back form edi
 		key,
 		values
 	});
-	const expectSaved = async () => {
-		const dialog = await open(page, false);
+	const expectSaved = async (restored = false) => {
+		const dialog = restored
+			? page.getByRole('dialog', { name: 'New character', exact: true })
+			: await open(page, false);
 		await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('pro');
 		await expect(dialog.getByRole('spinbutton', { name: 'Body size' })).toHaveValue('68');
 		await expect(dialog.getByRole('spinbutton', { name: 'Frame size' })).toHaveValue('112');
@@ -601,8 +604,9 @@ test('New character applies saved starting choices without writing back form edi
 		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
 	await expectSaved();
+	// The reload reopens New character, again with the saved choices.
 	await page.reload();
-	await expectSaved();
+	await expectSaved(true);
 });
 
 test('visible size fields, auto frame, preset deselection and preview positions stay consistent', async ({
@@ -1492,9 +1496,12 @@ test('compact creator toolbar keeps wider fallback-font labels and actions reada
 	context
 }, info) => {
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
-	for (const width of [320, 350, 360, 390, 900]) {
+	for (const [index, width] of [320, 350, 360, 390, 900].entries()) {
 		await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
-		const sheet = await open(page);
+		// Reloading reopens New character, so later widths start from the restored form.
+		const sheet = index
+			? (await page.reload(), page.getByRole('dialog', { name: 'New character', exact: true }))
+			: await open(page);
 		await page.addStyleTag({
 			content: '.character-sheet { font-family: Verdana, sans-serif !important; }'
 		});

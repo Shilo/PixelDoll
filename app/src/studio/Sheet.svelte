@@ -32,6 +32,7 @@
 		dirty = false,
 		wide = false,
 		screen = false,
+		showScreenActions = true,
 		overlay = false,
 		className = ''
 	}: {
@@ -65,6 +66,7 @@
 		/** A full-window screen (New character): its bar matches the top bar it covers, Back at the start and Full
 		 *  screen and More at the end, instead of the X. */
 		screen?: boolean;
+		showScreenActions?: boolean;
 		/** Overlays an existing sheet, which still owns the screen's busy state. */
 		overlay?: boolean;
 		className?: string;
@@ -171,7 +173,7 @@
 		backTo={backName}
 		{locked}
 		onclose={requestClose}
-		end={screen ? globalActions : undefined}
+		end={screen && showScreenActions ? globalActions : undefined}
 	>
 		{#snippet tools()}
 			{#if showDeveloper}{@render developer?.()}{/if}
@@ -183,7 +185,7 @@
 			{@render footer()}
 		</footer>{/if}
 	{#if !ui.settingsOverlay || overlay}<Toast />{/if}
-	{#if screen}<MoreMenu context="creator" />{/if}
+	{#if screen && showScreenActions}<MoreMenu context="creator" />{/if}
 </dialog>
 
 {#snippet globalActions()}<GlobalActions />{/snippet}

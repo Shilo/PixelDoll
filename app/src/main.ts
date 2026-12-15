@@ -17,14 +17,21 @@ if (window.top === window) {
 	} catch (error) {
 		// A page keeps a failed module for its lifetime; only a new page fetches it again. Reloading stays the user's
 		// choice: startup may already have connected to saved work.
-		const status = document.querySelector('#startup-message p');
-		if (status) {
-			// Startup may already explain a more specific failure, such as unavailable saved data.
-			if (status.getAttribute('role') !== 'alert') {
-				status.setAttribute('role', 'alert');
-				status.textContent =
-					'PixelDoll could not finish loading. Check your connection, then reload.';
-			}
+		const startup = document.getElementById('startup-message');
+		const status = startup?.querySelector('p');
+		if (startup && status) {
+			// Startup may already explain a more specific failure, such as unavailable saved data. The message is
+			// written again once shown: an alert filled while hidden is often not announced.
+			const text =
+				status.getAttribute('role') === 'alert'
+					? status.textContent
+					: 'PixelDoll could not finish loading. Check your connection, then reload.';
+			startup.hidden = false;
+			startup.style.animation = 'none';
+			startup.style.visibility = 'visible';
+			status.textContent = '';
+			status.setAttribute('role', 'alert');
+			status.textContent = text;
 			const reload = document.createElement('button');
 			reload.type = 'button';
 			reload.textContent = 'Reload';

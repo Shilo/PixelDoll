@@ -29,12 +29,23 @@
 		/>
 		<meta property="og:url" content="https://pixeldoll.app/" />
 		<script src="%BASE_URL%appearance.js"></script>
+		<!-- The app replaces the page as soon as it runs. This note appears only if it still has not after 10 seconds, such as
+		     when its script failed to load, so ordinary starts never show a loading page. -->
+		<style>
+			@keyframes startup-stalled {
+				to {
+					visibility: visible;
+				}
+			}
+		</style>
 	</head>
 	<body>
 		<div id="app">
 			<main
 				id="startup-message"
 				style="
+					visibility: hidden;
+					animation: startup-stalled 0s 10s forwards;
 					max-width: 32rem;
 					margin: 15vh auto;
 					padding: 0 1rem;
@@ -44,7 +55,7 @@
 				"
 			>
 				<h1 style="font-size: 1.4em">PixelDoll</h1>
-				<p role="status">Opening your workspace…</p>
+				<p>Still opening PixelDoll. If nothing appears, check your connection, then reload.</p>
 			</main>
 		</div>
 		<script type="module" src="/src/main.ts"></script>

@@ -396,7 +396,7 @@
 			if (!alive) return;
 			await openProject(projectId);
 			if (!alive) return;
-			customize();
+			customize(doc.id);
 			ui.sheet =
 				setupNext && !rigReady({ manifest: imported.project.manifest, ...imported.extra })
 					? 'setup'

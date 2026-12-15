@@ -1,4 +1,4 @@
-import { mount } from 'svelte';
+import { mount, unmount } from 'svelte';
 import './app.css';
 import App from './App.svelte';
 import { queue } from './lib/pixellab/queue.ts';
@@ -17,19 +17,18 @@ export async function launchStudio() {
 	};
 	addEventListener('pagehide', leave);
 	const i18n = setupI18n();
-	try {
-		// leader tab resumes the ledger; other tabs mirror it (Web Locks). Only a real open error fails here (no IndexedDB,
-		// onerror, onblocked in db.ts): a slow open (big ledger, hidden throttled tab) just takes longer.
-		await queue.connect();
-	} catch (e) {
+	// Draw the destination while IndexedDB and the queue establish ownership. Studio waits before enabling actions.
+	const connection = queue.connect().catch((error: unknown) => {
 		const status = startup?.querySelector('p');
 		if (status) {
 			status.setAttribute('role', 'alert');
 			status.textContent =
 				'PixelDoll could not open your saved work. Allow site data and check that your device has free storage, then reload.';
 		}
-		throw e;
-	}
+		throw error;
+	});
+	// The connection can fail before the language is ready. Its rejection is handled again below.
+	void connection.catch(() => {});
 	let localeTimer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		await Promise.race([
@@ -41,6 +40,19 @@ export async function launchStudio() {
 	} finally {
 		clearTimeout(localeTimer);
 	}
+	if (workspaceCopy) await connection;
+	const mounted = mount(App, { target, props: { connection } });
+	// The app now shows its own destination. The note stays available for a failure below.
+	if (startup) startup.hidden = true;
+	try {
+		await connection;
+	} catch (error) {
+		await unmount(mounted);
+		removeEventListener('pagehide', leave);
+		queue.disconnect();
+		throw error;
+	}
+	startup?.remove();
 	import.meta.hot?.dispose(() => {
 		removeEventListener('pagehide', leave);
 		queue.disconnect();
@@ -74,7 +86,4 @@ export async function launchStudio() {
 				})
 				.catch(() => {});
 	}
-
-	mount(App, { target });
-	startup?.remove();
 }

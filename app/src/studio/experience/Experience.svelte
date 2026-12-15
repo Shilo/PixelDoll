@@ -86,6 +86,7 @@
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
+	let { preparing }: { preparing: boolean } = $props();
 	let search = $state('');
 	let rows = $state<HTMLDivElement>();
 	let castDirection = $state(1);
@@ -433,7 +434,15 @@
 		void openProject(list[(Math.max(0, index) + delta + list.length) % list.length].id);
 	}
 	function selectionKey(e: KeyboardEvent) {
-		if (e.target !== selection || ui.sheet || e.ctrlKey || e.metaKey || e.altKey || e.repeat)
+		if (
+			preparing ||
+			e.target !== selection ||
+			ui.sheet ||
+			e.ctrlKey ||
+			e.metaKey ||
+			e.altKey ||
+			e.repeat
+		)
 			return;
 		const k = e.key.toLowerCase();
 		if (['a', 'w', 'arrowleft', 'arrowup', 'd', 's', 'arrowright', 'arrowdown'].includes(k)) {
@@ -500,7 +509,7 @@
 					// Customize opens on the standing move, also for the character already shown, or mounted on its Riding pose.
 					showStanding();
 					applyRiderPose();
-					enterCustomize();
+					enterCustomize(doc.id);
 				}
 			}
 			return;
@@ -808,7 +817,7 @@
 >
 	<div class="scene-backdrop" aria-hidden="true"></div>
 	<div class="scene-reading" aria-hidden="true"></div>
-	<Toolbar {panelOpen} panelSide={dockEdge} onpanel={togglePanel} onmode={changeMode} />
+	<Toolbar {preparing} {panelOpen} panelSide={dockEdge} onpanel={togglePanel} onmode={changeMode} />
 	{#if workspaceCopy}<div class="workspace-banner bu-floating" role="status">
 			{t(
 				app.key && !app.keyRejected
@@ -867,7 +876,11 @@
 				{@attach watchCaption}
 				style:top="{g.feet.y + selectionCaptionGap}px"
 			>
-				{#if list.length}
+				{#if doc.loading && !doc.id}
+					<p class="small muted" role="status">
+						{t(list.length ? 'worldStage.loadingCharacter' : 'import.loadingCharacters')}
+					</p>
+				{:else if list.length}
 					<!-- The heading sits beside the menu button: a heading is not allowed inside a button. -->
 					<h2 class="sr">{name}</h2>
 					<button
@@ -900,7 +913,7 @@
 				<ZoomControls zoom={selectionZoom} onchange={changeZoom} />
 			</div>
 		{/if}
-		<aside class="cast-library" aria-label={t('experience.yourCharacters')}>
+		<aside class="cast-library" aria-label={t('experience.yourCharacters')} inert={preparing}>
 			{#if searchVisibility.visible}<div class="cast-search">
 					<ListSearch
 						flush
@@ -998,21 +1011,29 @@
 				class="bu-action customize-action"
 				data-variant="primary"
 				onclick={customize}
-				aria-label={t('experience.customizeName', { name })}
-				title={t('experience.customizeName', { name })}
+				aria-label={m ? t('experience.customizeName', { name }) : t('experience.customization')}
+				title={m ? t('experience.customizeName', { name }) : t('experience.customization')}
 				aria-busy={doc.loading || !!openingProjectId() || !!wheelTarget}
-				disabled={!m || !list.length}
-				><span>{t('experience.customizeName', { name })}</span><ChevronRight size={16} /></button
+				disabled={preparing || !m || !list.length}
+				><span hidden={!m}>{t('experience.customizeName', { name })}</span><ChevronRight
+					size={16}
+				/></button
 			>
 		</aside>
 	{:else}
-		<div class="experience-stage" inert={g.panelOnly}>
-			<WorldStage
-				place={g}
-				stageRoom={g.stage.r - g.stage.l - 2 * g.edge}
-				onmode={changeMode}
-				bind:missing
-			/>
+		<div class="experience-stage" inert={g.panelOnly || (preparing && !!m)}>
+			{#if m}
+				<WorldStage
+					place={g}
+					stageRoom={g.stage.r - g.stage.l - 2 * g.edge}
+					onmode={changeMode}
+					bind:missing
+				/>
+			{:else if doc.loading}
+				<span class="world-loading small muted" role="status"
+					>{t('worldStage.loadingCharacter')}</span
+				>
+			{/if}
 		</div>
 		{#if experience.zoomFits.studio && experience.sceneZoom !== null}
 			<div class="scene-zoom-controls">
@@ -1168,7 +1189,7 @@
 			class="equipment-rail"
 			aria-label={t('experience.customization')}
 			hidden={!panelShown}
-			inert={!panelOpen}
+			inert={preparing || !panelOpen}
 			bind:this={rail}
 		>
 			{#if g.sheet}<span

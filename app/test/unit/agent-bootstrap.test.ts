@@ -14,7 +14,7 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({
 	setKey: auth.connect
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
-	queue: { connect: vi.fn(), disconnect: vi.fn() }
+	queue: { connect: vi.fn().mockResolvedValue(undefined), disconnect: vi.fn() }
 }));
 vi.mock('../../src/lib/store/db.ts', () => ({ askPersist: vi.fn() }));
 

@@ -33,7 +33,8 @@ import { splitBase } from '../lib/dress/regions.ts';
 import { retainSlotDirections } from '../lib/items/slots.ts';
 import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/relocate.ts';
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
-import { experience, setPanelOpen } from './experience/state.svelte.ts';
+import { experience, setPanelOpen, startupDestination } from './experience/state.svelte.ts';
+import { clearDestination, rememberDestination } from './startupDestination.ts';
 import {
 	deriveMaterials,
 	randomOutfit,
@@ -339,8 +340,22 @@ const sizeNow = (): Size => {
 	return 'expanded';
 };
 
-let panel = $state<SheetId>(null);
-export const createPresentation = $state({ id: '' });
+let panel = $state<SheetId>(startupDestination.creator === undefined ? null : 'create');
+let presentedCreate = $state('');
+export const createPresentation = {
+	get id() {
+		return presentedCreate;
+	},
+	set id(id: string) {
+		presentedCreate = id;
+		// A cleared presentation (a discarded or finished attempt) reopens an empty form, not a removed attempt.
+		if (panel === 'create') rememberCreator(id);
+	}
+};
+function rememberCreator(creator?: string) {
+	const project = experience.screen === 'studio' ? doc.id || startupDestination.project : undefined;
+	rememberDestination({ project, creator });
+}
 /** A sheet opened over New character (from More, Connect, Activity...) steps Back to it; its X leaves both. The
  *  creator keeps its draft in formDrafts and the attempt it was presenting. */
 let creatorReturn = $state<{ attempt: string } | null>(null);
@@ -388,12 +403,14 @@ export const ui = $state({
 		)
 			cancelWaitingForTab();
 		if (panel === 'move' && next !== 'move') ui.moveFormOpen = false;
+		const wasCreating = panel === 'create' || !!creatorReturn;
 		const id = createPresentation.id,
 			remembered = !next ? creatorReturn?.attempt : '';
 		if (panel === 'create' && next && next !== 'create') creatorReturn = { attempt: id };
 		else if (!next || next === 'create') creatorReturn = null;
 		leftCreatorForSheet = !!creatorReturn;
-		createPresentation.id = '';
+		// The destination follows the next sheet below; a sheet over New character still returns to this attempt.
+		presentedCreate = '';
 		// A finished attempt leaves with its screen, unless a sheet over New character can still step back to it.
 		for (const gone of new Set([id, remembered]))
 			if (gone && creatorReturn?.attempt !== gone) {
@@ -401,6 +418,8 @@ export const ui = $state({
 				if (attempt?.projectId) removeCreate(attempt);
 			}
 		panel = next;
+		if (next === 'create') rememberCreator('');
+		else if (!next && wasCreating) rememberCreator();
 	},
 	renameTarget: null as ({ projectId: string } & RenameOf) | null,
 	slotTarget: null as string | null,
@@ -449,6 +468,16 @@ let waitingNotice: ReturnType<typeof setTimeout> | undefined;
 const HANDOFF_GRACE_MS = 1500;
 let identityChannel: BroadcastChannel | undefined;
 
+/** Layout follows the window from the first frame, before saved work opens. */
+export function watchSize() {
+	const on = () => {
+		ui.size = sizeNow();
+		ui.dpr = devicePixelRatio || 1;
+	};
+	on();
+	addEventListener('resize', on);
+	return () => removeEventListener('resize', on);
+}
 export function initUi() {
 	const channel =
 		!workspaceCopy && typeof BroadcastChannel !== 'undefined'
@@ -505,10 +534,6 @@ export function initUi() {
 					.catch((error: unknown) => console.error('refresh identity', error));
 			void refreshProjects();
 		};
-	const on = () => {
-		ui.size = sizeNow();
-		ui.dpr = devicePixelRatio || 1;
-	};
 	// Backgrounded or closing: keep any unsaved outfit synchronously (an unload can abort IndexedDB), then flush the autosave
 	// debounce. pagehide covers reload/close/navigation; hidden covers mobile, where pagehide may never fire. No beforeunload,
 	// which would cost the back/forward cache.
@@ -536,7 +561,6 @@ export function initUi() {
 	};
 	addEventListener('unhandledrejection', unhandled);
 	addEventListener('error', uncaught);
-	addEventListener('resize', on);
 	addEventListener('pagehide', leave);
 	document.addEventListener('visibilitychange', hide);
 	applyTheme();
@@ -545,7 +569,6 @@ export function initUi() {
 		if (identityChannel === channel) identityChannel = undefined;
 		removeEventListener('unhandledrejection', unhandled);
 		removeEventListener('error', uncaught);
-		removeEventListener('resize', on);
 		removeEventListener('pagehide', leave);
 		document.removeEventListener('visibilitychange', hide);
 	};
@@ -1077,6 +1100,11 @@ export async function openProject(id: string, keep?: { wear?: string; quiet?: bo
 				m.rig.animations.find((a) => a.id === 'walk') ??
 				m.rig.animations[0]
 			).id;
+		if (switched && doc.id && experience.screen === 'studio')
+			rememberDestination({
+				project: id,
+				creator: panel === 'create' ? createPresentation.id : creatorReturn?.attempt
+			});
 		doc.id = id;
 		if (r.dressUnread && dressUnread !== id)
 			toast(message('state.demoOutfitsUnread'), { tone: 'danger' });
@@ -2237,6 +2265,7 @@ export async function deleteLocalWorkAndReload(): Promise<void> {
 	clearTimeout(saveT);
 	pendingSave = null;
 	savedEdits = edits;
+	clearDestination();
 	try {
 		for (const key of Object.keys(localStorage))
 			if (key.startsWith(UNSAVED)) localStorage.removeItem(key);
@@ -5499,7 +5528,7 @@ function refreshAfterCreate() {
 }
 let createResumed = false,
 	createRestoring = false;
-export async function resumeCreate() {
+export async function resumeCreate(present?: string) {
 	if (!canDriveCreate() || createResumed || createRestoring) return;
 	createRestoring = true;
 	try {
@@ -5509,9 +5538,12 @@ export async function resumeCreate() {
 		for (const record of records) {
 			const id = record.id.slice(db.CREATE_DRAFT_PREFIX.length);
 			if (creates.some((run) => run.id === id)) continue;
-			if (!halted(record)) void startCreate(record.spec, false, id);
-			else {
-				const run = addCreate(id, record.spec);
+			const show = id === present && ui.sheet === 'create';
+			const stopped = halted(record);
+			const run = show || stopped ? addCreate(id, record.spec) : undefined;
+			if (show) presentedCreate = id;
+			if (!stopped) void startCreate(record.spec, false, id);
+			else if (run) {
 				run.progress = record.progress ?? null;
 				run.error = restoredFlowError(record, STOPPED);
 			}

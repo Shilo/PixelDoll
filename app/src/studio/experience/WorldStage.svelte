@@ -1887,7 +1887,9 @@
 	<canvas class="world-sky" bind:this={sky} aria-hidden="true"></canvas>
 	<canvas class="world-ground" bind:this={floor} aria-hidden="true"></canvas>
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
-	{#if doc.loading}<span class="world-loading">{t('worldStage.loadingCharacter')}</span>{/if}
+	{#if doc.loading}<span class="world-loading small muted" role="status">
+			{t('worldStage.loadingCharacter')}</span
+		>{/if}
 </div>
 <!-- One bottom-anchored stack: the movement hint always sits above the fallback note, whatever the note wraps to.
      In Preview it also clears the playback bar, whose top is --playback-top. -->

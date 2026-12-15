@@ -29,10 +29,15 @@
 	import DirectionsSheet from './DirectionsSheet.svelte';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
-	import { experience } from './experience/state.svelte.ts';
+	import {
+		experience,
+		forgetInitialCharacter,
+		startupDestination
+	} from './experience/state.svelte.ts';
 	import {
 		ui,
 		doc,
+		DEMO,
 		store,
 		view,
 		gens,
@@ -42,6 +47,7 @@
 		reviewFailedCreate,
 		settingUp,
 		initUi,
+		watchSize,
 		claimFirstVisit,
 		generationPending,
 		refreshProjects,
@@ -73,6 +79,15 @@
 	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
 	import TipsHost from './tips/TipsHost.svelte';
+	import Sheet from './Sheet.svelte';
+
+	let { connection }: { connection: Promise<void> } = $props();
+	// Controls wait only for the queue, as before the app drew during startup. A slow or stalled character read must
+	// not lock the header, whose update control is the recovery path. A restored New character also waits for its attempt.
+	let connected = $state(false);
+	const restoreCreator = startupDestination.creator !== undefined;
+	let restoringCreator = $state(restoreCreator);
+	let openedInCustomize = startupDestination.project !== undefined;
 
 	// On-demand parts, out of the startup bundle.
 	const parts = {
@@ -108,7 +123,13 @@
 			ui.sheet = null;
 	});
 	$effect(() => {
-		if (experience.screen === 'studio' && ui.toast === previewNoticeDetails && !backingUp)
+		if (experience.screen === 'characters') openedInCustomize = false;
+		if (
+			!openedInCustomize &&
+			experience.screen === 'studio' &&
+			ui.toast === previewNoticeDetails &&
+			!backingUp
+		)
 			untrack(dismissToast);
 	});
 	$effect(() => {
@@ -132,14 +153,26 @@
 				reviewFailedCreate,
 				loadGens
 			};
-		const off = initUi();
+		let off: (() => void) | undefined;
+		let mounted = true;
+		const unwatchSize = watchSize();
 		const previewNotice = () =>
 			toast(previewNoticeDetails, { ...PREVIEW_NOTICE, action: downloadLibraryBackupWithFeedback });
 		// A first visit has no work at risk yet, so the warning waits for a later visit instead of greeting a newcomer
 		// with it. Any saved character brings it back at once.
-		const firstVisit = claimFirstVisit();
-		if (PRE_RELEASE && !workspaceCopy && !firstVisit) previewNotice();
 		void (async () => {
+			// bootstrap owns connection failures and displays the Reload action.
+			if (
+				!(await connection.then(
+					() => mounted,
+					() => false
+				))
+			)
+				return;
+			connected = true;
+			off = initUi();
+			const firstVisit = claimFirstVisit();
+			if (PRE_RELEASE && !workspaceCopy && !firstVisit) previewNotice();
 			const listed = await refreshProjects();
 			if (
 				PRE_RELEASE &&
@@ -148,13 +181,20 @@
 				(!listed || store.projects.some((p) => !p.demo))
 			)
 				previewNotice();
-			const initial = lastProject();
+			const returning = startupDestination.project;
+			// A removed character returns to Characters on the selection a normal visit would show.
+			const returnable =
+				!!returning && (!listed || store.projects.some((project) => project.id === returning));
+			const initial = returnable ? returning : lastProject();
 			const initialProject = store.projects.find((project) => project.id === initial);
-			await openProject(
-				(workspaceCopy && !initialProject) || (initialProject?.dev && !localDeveloperToolsEnabled())
-					? 'fixture:s2'
-					: initial
-			);
+			const fallback =
+				(workspaceCopy && !initialProject) ||
+				(initialProject?.dev && !localDeveloperToolsEnabled());
+			if ((fallback || (returning && !returnable)) && experience.screen === 'studio')
+				forgetInitialCharacter();
+			await openProject(fallback ? DEMO : initial);
+			if (returning && experience.screen === 'studio' && (doc.id !== returning || doc.error))
+				forgetInitialCharacter();
 			if (workspaceCopy) {
 				ui.playing = false;
 				return;
@@ -166,7 +206,8 @@
 					tone: 'danger'
 				});
 			});
-			await resumeCreate();
+			await resumeCreate(startupDestination.creator);
+			restoringCreator = false;
 			await resumeMove();
 			await resumeSetup();
 			// An unreadable character list means saved work did not load; the update controls offer recovery. refreshProjects
@@ -181,9 +222,15 @@
 					...Object.values(parts).map((load) => lazy<unknown>(load)),
 					prefetchFlows()
 				]);
-		})().catch(startupFailed);
+		})()
+			.catch(startupFailed)
+			.finally(() => {
+				if (mounted) restoringCreator = false;
+			});
 		return () => {
-			off();
+			mounted = false;
+			unwatchSize();
+			off?.();
 			delete document.documentElement.dataset.app;
 		};
 	});
@@ -198,6 +245,9 @@
 
 	// Back (browser button, Android gesture) closes an open sheet first: one history entry while any sheet is open.
 	// ponytail: not reactive on purpose (plain flag); a sheet -> sheet switch keeps the same entry.
+	// A reload can land on a sheet entry the previous document pushed. Going back from it would load that document again,
+	// so it becomes this document's base entry and a sheet restored on startup pushes its own.
+	if (history.state?.pixeldollSheet === 1) history.replaceState(null, '');
 	let sheetEntry = false;
 	$effect(() => {
 		const open = !!ui.sheet || ui.settingsOverlay;
@@ -276,6 +326,7 @@
 	const settled = $derived($queue.counts.done + $queue.counts.failed);
 	let observedFinished = new Set<string>();
 	$effect(() => {
+		if (!connected) return;
 		void settled;
 		// One balance read may serve several jobs that finished together. Link it to all their peeks.
 		const fresh = untrack(() => {
@@ -312,6 +363,7 @@
 	});
 
 	function onkey(e: KeyboardEvent) {
+		if (!connected) return;
 		// Like other apps, the settings shortcut works from anywhere, including text fields and other sheets.
 		if (isSettingsShortcut(e)) {
 			e.preventDefault();
@@ -418,9 +470,9 @@
 />
 
 <div class="studio-app" onclickcapture={rememberActivation}>
-	{#if !workspaceCopy}<PwaRuntime />{/if}
-	<Experience />
-	<TipsHost />
+	{#if !workspaceCopy && connected}<PwaRuntime />{/if}
+	<Experience preparing={!connected} />
+	{#if connected}<TipsHost />{/if}
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
 		</div>{/if}
@@ -428,7 +480,14 @@
 
 	{#if ui.sheet === 'inspect'}<Lazy load={parts.notes} />{/if}
 	{#if ui.sheet === 'connect'}<Lazy load={parts.connect} />{/if}
-	{#if ui.sheet === 'create'}<Lazy load={parts.create} />{/if}
+	{#if ui.sheet === 'create'}
+		<!-- One placeholder dialog covers both the code load and the restored attempt, so the form replaces it once. -->
+		<Lazy
+			load={parts.create}
+			pending={restoreCreator ? creatorLoading : undefined}
+			ready={!restoringCreator}
+		/>
+	{/if}
 	{#if ui.sheet === 'newitem'}<Lazy load={parts.newitem} />{/if}
 	{#if ui.sheet === 'export' || (ui.sheet === 'settings' && settingsNavigation.fromExport)}<Lazy
 			load={parts.export}
@@ -471,6 +530,19 @@
 				report={reportDialog.report}
 			/>{/key}{/if}
 </div>
+
+{#snippet creatorLoading()}
+	<Sheet
+		title={t('create.sheet.title')}
+		onclose={() => (ui.sheet = null)}
+		showScreenActions={connected}
+		className="character-sheet"
+		screen
+		wide
+	>
+		<p class="muted small" role="status">{t('common.loading')}</p>
+	</Sheet>
+{/snippet}
 
 <style>
 	.preview-risk {

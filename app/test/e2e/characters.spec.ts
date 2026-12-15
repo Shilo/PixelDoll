@@ -366,6 +366,11 @@ test.describe('first Studio render in French', () => {
 		).toHaveValue('');
 		await page.reload();
 		await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+		// The reload reopens the untouched New character form. Language is checked from Characters.
+		await page
+			.getByRole('dialog', { name: 'New character', exact: true })
+			.getByRole('button', { name: 'Back', exact: true })
+			.click();
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		const picker = page.getByRole('button', { name: 'Language', exact: true });
 		await expect(picker).toHaveAccessibleDescription('English');

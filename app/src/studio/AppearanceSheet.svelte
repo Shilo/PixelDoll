@@ -324,7 +324,7 @@
 				ui.selected = attempt.id;
 				ui.sheet = 'item';
 			} else {
-				customize();
+				customize(doc.id);
 				ui.sheet = draft.back === 'setup' ? 'setup' : null;
 			}
 		} catch (error) {

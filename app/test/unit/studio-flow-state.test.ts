@@ -118,6 +118,13 @@ function stubGlobals() {
 	vi.stubGlobal('devicePixelRatio', 1);
 	vi.stubGlobal('matchMedia', () => ({ matches: false }));
 	vi.stubGlobal('document', { querySelector: () => null });
+	// Node keeps one sessionStorage for the whole file. Each test starts as a fresh tab, as a module reload would.
+	const session = new Map<string, string>();
+	vi.stubGlobal('sessionStorage', {
+		getItem: (key: string) => session.get(key) ?? null,
+		setItem: (key: string, value: string) => void session.set(key, value),
+		removeItem: (key: string) => void session.delete(key)
+	});
 }
 // Build the module graph once outside any test's timeout; each test's fresh import after resetModules is then fast.
 beforeAll(async () => {

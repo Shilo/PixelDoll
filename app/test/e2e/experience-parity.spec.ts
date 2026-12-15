@@ -161,6 +161,12 @@ const selection = (page: Page) => page.getByRole('application', { name: /^Charac
 const modes = (page: Page) => page.getByRole('group', { name: 'Character view', exact: true });
 
 async function landing(page: Page, url = '/') {
+	// These checks start on Characters. A page already in Customize would reopen it.
+	if (page.url().startsWith('http'))
+		await page.evaluate(() => {
+			sessionStorage.removeItem('pixeldoll.studio.destination');
+			localStorage.removeItem('pixeldoll.studio.destination');
+		});
 	await page.goto(url);
 	await expect(page.locator('.customize-action')).toBeEnabled();
 }
@@ -1432,8 +1438,9 @@ touchTest(
 		await expect(adjustSeat).toHaveAttribute('aria-expanded', 'false');
 		await mountMenu.getByRole('button', { name: 'Close', exact: true }).click();
 
+		// The reload reopens Customize on the same character.
 		await page.reload();
-		await customize.click();
+		await expect(page.locator('.world-stage')).toBeVisible();
 		await page.setViewportSize({ width: 320, height: 568 });
 		await openCompactMount();
 		await adjustSeat.click();
@@ -3313,9 +3320,7 @@ test('saved light appearance applies before the application module initializes',
 		await expect.poll(() => blocked).toBeGreaterThan(0);
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 		expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('light');
-		await expect(page.locator('#startup-message').getByRole('status')).toHaveText(
-			'Opening your workspace…'
-		);
+		await expect(page.locator('#startup-message')).toBeHidden();
 		await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toHaveCount(0);
 	} finally {
 		release();
@@ -4064,8 +4069,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await customize(page);
 	await check(4, 4);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
-	await expect(page.locator('.customize-action')).toBeEnabled();
+	await landing(page);
 	// Phones touch their 44 px targets; the Characters label group keeps its own rhythm.
 	await check(4, 0);
 	await customize(page);
@@ -5773,8 +5777,9 @@ test.describe('live views actions', () => {
 		expect(
 			await page.evaluate(() => JSON.parse(localStorage.getItem('pixeldoll.liveViews')!))
 		).toEqual({ roles: { 'fixture:s2': { attack: 'walk' } } });
+		// The reload reopens Customize on the same character.
 		await page.reload();
-		await page.locator('.customize-action').click();
+		await expect(page.locator('.world-stage')).toBeVisible();
 		await page.keyboard.press('Control+,');
 		await open();
 		await expect(attack).toHaveAccessibleName('Attack: Walk');
