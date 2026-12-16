@@ -1543,12 +1543,11 @@ export const facing = (direction: string, sideFacingAngle?: SideFacingAngle) => 
 	const d = horizontal ? artFacing({ sideFacingAngle }, direction) : direction;
 	return `facing ${d}${d === 'south' ? ' (front view)' : d === 'north' ? ' (back view)' : d.includes('-') ? ` (${d.startsWith('south') ? 'front' : 'back'} three-quarter view)` : ' (side view)'}`;
 };
-/** A worn item's cell names keep "rest" and one-word gait moves ("walk", the wording the paid A/B tests chose); any other
- *  move is its gait word or "moving" (see wornActionOf), so "run-slash" never asks for a blade. */
+/** A worn item's cell names keep one-word gait moves ("walk", the wording the paid A/B tests chose); any other move is
+ *  named by wornActionOf, so "run-slash" never asks for a blade. */
 const wornCellMove = (anim: string) => {
 	const words = moveWords(anim);
-	return anim === 'rest' ||
-		(words.length === 1 && [...WALK_WORDS, ...RUN_WORDS, 'idle'].includes(words[0]))
+	return words.length === 1 && [...WALK_WORDS, ...RUN_WORDS, 'idle'].includes(words[0])
 		? anim
 		: wornActionOf(anim);
 };

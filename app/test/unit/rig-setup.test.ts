@@ -554,6 +554,8 @@ test('worn equipment requests never name a weapon move, held ones still do', () 
 		'moving, empty hands, no weapon, no effects'
 	);
 	expect(action('torso_inner', 'walk-cycle')).toBe('walking, empty hands, no weapon, no effects');
+	// the standing pose names no action and keeps its name (CI 2026-12-16: "default" became "moving")
+	expect(action('torso_inner', 'default')).toBe('default, empty hands, no weapon, no effects');
 	expect(action('main_hand', 'one-handed-pistol')).toBe('one-handed-pistol');
 	const shirt = { ...common, item: 'police shirt', slot: 'torso_inner', anim: 'one-handed-pistol' };
 	expect(gridPrompt({ ...shirt, dir: 'east', refs: ['east'], n: 3 })).not.toContain('pistol');

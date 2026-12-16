@@ -32,8 +32,10 @@ const gaitOf = (anim: string) => {
 export const actionOf = (anim: string) => gaitOf(anim) ?? anim;
 /** The move as worn (not held) equipment requests name it. A named move such as "one-handed-pistol" made the model draw
  * that weapon into shirt layers although the prompt said "no weapon" (2026-12-16 live A/B, same seeds: 4 of 4 shirts with
- * the move name, 0 of 4 with this). The body pose and the posed frames carry the motion, so a gait word is enough. */
-export const wornActionOf = (anim: string) => gaitOf(anim) ?? 'moving';
+ * the move name, 0 of 4 with this). The body pose and the posed frames carry the motion, so a gait word is enough. The
+ * standing pose ("default") and "rest" name no action and keep their own names, as before that test. */
+export const wornActionOf = (anim: string) =>
+	anim === 'default' || anim === 'rest' ? anim : (gaitOf(anim) ?? 'moving');
 
 /** Raw /animate-with-skeleton-v3: pose `first` (in pose `rest`) through `keypoints`; one output frame per entry. */
 export const rawClip = (o: {
