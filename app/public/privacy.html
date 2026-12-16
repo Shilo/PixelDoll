@@ -68,27 +68,37 @@
 			</a>
 			<h1>PixelDoll privacy policy</h1>
 			<p class="meta">
-				Last updated November 22, 2026. Applies to the PixelDoll app at https://pixeldoll.app/.
+				Last updated December 15, 2026. Applies to the PixelDoll app at https://pixeldoll.app/ and
+				to PixelDoll Desktop.
 			</p>
 
 			<p>
-				PixelDoll is a free, open-source app that runs in your browser. It has no accounts, no
-				analytics, no ads and no tracking. The developer does not receive your characters, your
-				artwork or your PixelLab key.
+				PixelDoll is a free, open-source app. You don't need an account with PixelDoll, and it has
+				no analytics, ads or tracking. The developer does not receive your characters, artwork,
+				PixelLab key or cloud files unless you share them, for example in a problem report.
 			</p>
 
 			<h2>What stays on your device</h2>
 			<p>
 				Your characters, artwork, settings and drafts are saved in your browser's storage on this
-				device. If you choose to remember your PixelLab key, it is saved there too. Clearing your
-				browser's data for pixeldoll.app, or Settings › Library › Delete local work, removes them.
+				device. PixelDoll Desktop loads the same app from pixeldoll.app and keeps its own separate
+				library on your computer. If you choose to remember your PixelLab key, it is saved there
+				too. Remembered keys and sign-ins are not encrypted by PixelDoll, so avoid saving them on a
+				shared device.
 			</p>
 
 			<h2>PixelLab</h2>
 			<p>
-				When you generate artwork, your browser sends your request and your PixelLab key directly to
-				PixelLab (https://pixellab.ai). PixelLab's own terms and privacy policy apply to those
-				requests.
+				When you connect PixelLab, the app sends your key, requests, prompts and the images they
+				need directly to PixelLab (https://pixellab.ai). PixelLab's own terms and privacy policy
+				apply.
+			</p>
+
+			<h2>AI apps (optional)</h2>
+			<p>
+				If you connect an AI app to PixelDoll Desktop, or turn on AI tools in a browser tab, it can
+				read and edit your library. What it reads, including previews of your characters, may be
+				sent to its AI provider under that provider's terms. You can turn access off in Settings.
 			</p>
 
 			<h2>Cloud Sync (optional)</h2>
@@ -96,65 +106,102 @@
 				If you connect Google Drive or Dropbox, PixelDoll copies your characters and their artwork
 				to a folder in your own account so you can restore them and use them on your other devices:
 				a "PixelDoll" folder in Google Drive, or "Apps/PixelDoll" in Dropbox. The files are ordinary
-				compressed JSON and ZIP files of PNG images that you can open without PixelDoll. Your
-				browser sends them directly to Google or Dropbox.
+				compressed JSON and ZIP files of PNG images that you can open without PixelDoll. The app
+				sends them directly to Google or Dropbox.
 			</p>
 			<ul>
 				<li>
 					<strong>Google Drive access:</strong> PixelDoll asks only for permission to see, edit,
 					create and delete the Drive files it creates itself (the drive.file scope), plus your
-					email address, which is shown next to the connection. It cannot see any other file in your
-					Drive.
+					email address and Google account ID. The email is shown next to the connection, and the ID
+					tells accounts apart. It cannot see any other file in your Drive.
 				</li>
 				<li>
 					<strong>Dropbox access:</strong> PixelDoll can read and write only its own app folder and
-					read your account's email address.
+					read your account's email address and account ID, used the same way.
 				</li>
 				<li>
-					<strong>Sign-in tokens:</strong> the sign-in is kept in this browser's storage so you stay
-					connected. Dropbox receives its tokens directly. The Google and GitHub sign-in flows use
-					the token Worker to exchange codes and refresh sign-ins. The browser sends access tokens
-					to their provider for authorized requests.
+					<strong>Sign-in tokens:</strong> your email address, account ID and sign-in are kept in
+					the app's storage on this device so you stay connected. Dropbox receives its tokens
+					directly. Google and GitHub sign-ins use the sign-in helper below.
 				</li>
 				<li>
-					<strong>Google sign-in helper:</strong> Google requires a server to finish and renew a
-					sign-in. PixelDoll uses a small stateless function on Cloudflare Workers that passes your
-					sign-in code or token to Google and returns Google's answer. It stores nothing and logs
-					nothing, and never sees your files. The browser stores the refresh token.
+					<strong>Sign-in helper:</strong> Google and GitHub require a server to finish and renew a
+					sign-in. PixelDoll uses a small function on Cloudflare Workers that passes your sign-in
+					code or token to Google or GitHub and returns the answer. It does not save or log them,
+					and never sees your files. It uses your IP address briefly to limit repeated requests.
 				</li>
 			</ul>
 			<p>
 				PixelDoll's use of information received from Google APIs adheres to the
 				<a href="https://developers.google.com/terms/api-services-user-data-policy"
 					>Google API Services User Data Policy</a
-				>, including the Limited Use requirements. Data from Google or Dropbox is used only to save
-				and sync your PixelDoll library, and is never transferred to anyone else or used for any
-				other purpose.
+				>, including the Limited Use requirements. Data from Google or Dropbox is used only to show
+				your connection and to save and sync your PixelDoll library. It is never sold or used for
+				ads, and PixelDoll does not use it to train AI models.
+			</p>
+			<p>
+				PixelDoll transfers synced characters to another service only when you choose a feature that
+				needs it: generating with PixelLab, publishing to GitHub or working with a connected AI app.
+				That service's own terms then apply, including on AI training. Your Google or Dropbox email
+				address, account ID and sign-in are not sent to these services.
 			</p>
 
-			<h2>GitHub</h2>
+			<h2>GitHub (optional)</h2>
 			<p>
-				Optional GitHub publishing uses a GitHub App with the repositories you select at
-				installation. Choosing a team library stores characters, artwork and revision history in
-				your team's private repository. Choosing Commit to GitHub sends the generated export files
-				to the repository and folder you confirm. If you select Include PixelDoll project, the
-				commit also includes the editable project and its source cells. Public repositories make the
-				exported files visible to anyone. An internal repository can be read by members of its
-				GitHub enterprise. GitHub applies its own access and retention rules.
+				GitHub publishing uses a GitHub App with the repositories you select at installation.
+				Choosing a team library stores characters, artwork and revision history in your team's
+				private repository. Choosing Commit to GitHub sends the generated export files to the
+				repository and folder you confirm. If you select Include PixelDoll project, the commit also
+				includes the editable project and its source cells. Public repositories make the exported
+				files visible to anyone. An internal repository can be read by members of its GitHub
+				enterprise. GitHub applies its own access and retention rules.
 			</p>
 			<p>
-				The token Worker exchanges and refreshes the GitHub sign-in. PixelDoll stores the refresh
-				token and current expiring access token in this browser so its tabs can share the same
-				authorization. File transfers go directly between the browser and GitHub. Git history can
-				retain earlier versions after a file is removed.
+				PixelDoll stores your GitHub account name and ID, the refresh token and the current expiring
+				access token on this device so its tabs can share the same authorization. File transfers go
+				directly between the app and GitHub. Git history can retain earlier versions after a file is
+				removed.
+			</p>
+
+			<h2>Problem reports</h2>
+			<p>
+				A report opens a prefilled, public GitHub issue that you post with your own account.
+				PixelDoll shows you the text first, and adds private details such as prompts only if you
+				tick them. The text reaches GitHub when the form opens, even if you don't post it.
+			</p>
+
+			<h2>Updates and hosting</h2>
+			<p>
+				PixelDoll checks pixeldoll.app for updates and release notes automatically. The site is
+				hosted on GitHub Pages and desktop downloads come from GitHub, so GitHub can see your IP
+				address, as with any website.
+			</p>
+
+			<h2>Protection and retention</h2>
+			<p>
+				PixelDoll connects to these online services over HTTPS and asks Google and Dropbox only for
+				the access described above. The developer keeps no copy of your data. It stays on your
+				device and in the accounts you connect until you delete it. Items moved to Trash in
+				PixelDoll are kept for up to 30 days.
 			</p>
 
 			<h2>Stopping and deleting</h2>
 			<ul>
 				<li>
-					<strong>Disconnect this device</strong> removes this browser's link to the library. The
+					<strong>Delete local work</strong> (Settings › Library) removes the characters, outfits,
+					drafts, Trash, Activity and cloud sign-ins on this device. Your PixelLab key, settings and
+					archived data from earlier versions stay.
+				</li>
+				<li><strong>Forget key</strong> removes a remembered PixelLab key from this device.</li>
+				<li>
+					<strong>Clearing your browser's data</strong> for pixeldoll.app removes everything
+					PixelDoll saved in that browser. PixelDoll Desktop keeps its data separately.
+				</li>
+				<li>
+					<strong>Disconnect this device</strong> removes this device's link to the library. The
 					cloud copy stays. For GitHub, disconnect the team library first. Then choose
-					<strong>Sign out of GitHub</strong> in Cloud Sync Settings to remove the browser's grant.
+					<strong>Sign out of GitHub</strong> in Cloud Sync Settings to remove this device's grant.
 				</li>
 				<li>
 					<strong>Manage connected apps</strong> opens your provider's account settings. Remove
@@ -173,10 +220,16 @@
 				</li>
 			</ul>
 
-			<h2>Contact</h2>
+			<h2>Terms, licenses and contact</h2>
 			<p>
-				PixelDoll is open source under the MIT license. Questions and reports:
+				The shared <a href="https://github.com/Shilo/Shilo/blob/main/TERMS.md">terms</a> also apply.
+				Where they differ on privacy, this page comes first. PixelDoll is open source under the MIT
+				license; see the <a href="./THIRD-PARTY-NOTICES.txt">license and third-party notices</a>.
+			</p>
+			<p>
+				Questions:
 				<a href="https://github.com/Shilo/PixelDoll/issues">github.com/Shilo/PixelDoll/issues</a>.
+				Issues are public, so leave out anything private.
 			</p>
 			<p><a href="./">Back to PixelDoll</a></p>
 		</main>
