@@ -44,7 +44,7 @@
 		"@shilo/bronze-ui": "https://github.com/Shilo/bronze-ui/releases/download/v0.4.1/shilo-bronze-ui-0.4.1.tgz",
 		"gifenc": "1.0.3",
 		"pixiful": "github:Shilo/pixiful#main",
-		"whisper-i18n": "3.1.0"
+		"whisper-i18n": "3.1.1"
 	},
 	"packageManager": "npm@11.19.1",
 	"engines": {
