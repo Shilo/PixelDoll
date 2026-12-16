@@ -33,7 +33,6 @@
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { installApp, pwa, requestUpdate, requestInstallHelp } from '../lib/pwa.ts';
 	import { browserDesktopPlatforms } from '../lib/desktopReleases.ts';
-	import { desktopOffer } from './desktopOffer.svelte.ts';
 	import { sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
@@ -285,7 +284,9 @@
 		{/if}
 		<!-- App actions: installation, updates, and help. On a computer, PixelDoll Desktop comes first (AI apps connect only
 		     to it); the browser's web app is named apart so the two are never taken for each other. -->
-		{#if onComputer && !browserModelContext() && desktopOffer()}
+		<!-- Not gated on a published installer: checking would fetch the release feed on every start. Until a release
+		     ships it leads to AI apps, which says so; the AI apps row above opens the same page. -->
+		{#if onComputer && !browserModelContext()}
 			<button
 				class="row bu-action"
 				data-variant="quiet"
