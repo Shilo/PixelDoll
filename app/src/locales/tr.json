@@ -91,6 +91,8 @@
 		"debugDetails": "Hata ayıklama ayrıntılarını ekle",
 		"debugDetailsHint": "Sorunların teşhis edilebilmesi için her yedeğe hata günlüklerini, istek geçmişini, taslakları, işleri ve uygulama durumunu ekler. Bu sekmedeki hatalar eklenir ve bundan sonra hatalar yeniden yüklemeler ve sekmeler arasında da saklanır. PixelLab anahtarınız asla eklenmez.",
 		"scopeDebug": "Kayıtlı karakterleri, çizimleri, arşivlenmiş verileri ve hata ayıklama ayrıntılarını yedekle.",
+		"lastBackup": "Bu cihazdaki son yedek: {date}",
+		"noBackup": "Bu cihazda henüz yedek alınmadı.",
 		"debugNotSaved": "Tarayıcı bu ayarı kaydedemedi.",
 		"backup": "Kitaplığı yedekle",
 		"downloadBackup": "Yedeği indir",
@@ -4933,6 +4935,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Çevrimiçi yedek alın ve karakterlerinizi diğer cihazlarınızda kullanın.",
+			"claudeBrowser": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi siler. Bulut Eşitleme’yi açın veya PixelDoll’u normal tarayıcınızda açın.",
 			"action": "Bulut Eşitleme",
 			"later": "Daha sonra hatırlat",
 			"stop": "Bir daha hatırlatma",

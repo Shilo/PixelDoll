@@ -1243,13 +1243,23 @@ export async function putBlob(bytes: Uint8Array, type = 'image/png'): Promise<st
 }
 export const getBlob = (key: string) => get<Blob>('blobs', key);
 
-let persistAsked = false;
-export function askPersist() {
-	if (persistAsked || workspaceCopy) return;
-	persistAsked = true;
-	// Best effort: a refused or failed request leaves storage evictable, which the app already tolerates.
-	navigator.storage?.persist?.().catch(() => {});
+let persistence: Promise<boolean | undefined> | undefined;
+let persisted: boolean | undefined;
+/** Asks once to keep this origin's storage. Best effort: a refusal leaves it evictable; the browser's answer is kept for
+ *  problem reports and the storage warning. */
+export function askPersist(): Promise<boolean | undefined> {
+	if (workspaceCopy) return Promise.resolve(undefined);
+	persistence ??= (navigator.storage?.persist?.() ?? Promise.resolve(undefined)).then(
+		(answer) => (persisted = answer),
+		(error: unknown) => {
+			console.warn('PixelDoll could not ask to keep its storage.', error);
+			return undefined;
+		}
+	);
+	return persistence;
 }
+/** Whether the browser agreed to keep this origin's storage, or undefined before it answered or when it cannot say. */
+export const storagePersisted = () => persisted;
 
 export async function selfTest() {
 	const k = 'selftest-' + Math.random();

@@ -91,6 +91,8 @@
 		"debugDetails": "Debugging-Details einschließen",
 		"debugDetailsHint": "Fügt jeder Sicherung Fehlerprotokolle, Anfrageverlauf, Entwürfe, Aufträge und den App-Zustand hinzu, damit Probleme untersucht werden können. Fehler aus diesem Tab sind enthalten, und ab jetzt werden Fehler auch über Neuladen und Tabs hinweg aufbewahrt. Dein PixelLab-Schlüssel ist nie enthalten.",
 		"scopeDebug": "Gespeicherte Figuren, Grafiken, archivierte Daten und Debugging-Details sichern.",
+		"lastBackup": "Letzte Sicherung auf diesem Gerät: {date}",
+		"noBackup": "Auf diesem Gerät wurde noch keine Sicherung erstellt.",
 		"debugNotSaved": "Der Browser konnte diese Einstellung nicht speichern.",
 		"backup": "Bibliothek sichern",
 		"downloadBackup": "Backup herunterladen",
@@ -4933,6 +4935,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
+			"claudeBrowser": "Der integrierte Browser von Claude löscht deine Figuren, wenn Claude neu startet. Aktiviere die Cloud-Synchronisierung oder öffne PixelDoll in deinem normalen Browser.",
 			"action": "Cloud-Sync",
 			"later": "Später erinnern",
 			"stop": "Nicht erinnern",

@@ -91,6 +91,8 @@
 		"debugDetails": "Inclure les détails de débogage",
 		"debugDetailsHint": "Ajoute à chaque sauvegarde les journaux d’erreurs, l’historique des requêtes, les brouillons, les tâches et l’état de l’app pour diagnostiquer les problèmes. Les erreurs de cet onglet sont incluses et, dès maintenant, elles sont aussi conservées entre rechargements et onglets. Votre clé PixelLab n’est jamais incluse.",
 		"scopeDebug": "Sauvegarder les personnages, illustrations, données archivées et détails de débogage.",
+		"lastBackup": "Dernière sauvegarde sur cet appareil : {date}",
+		"noBackup": "Aucune sauvegarde sur cet appareil pour l’instant.",
 		"debugNotSaved": "Le navigateur n’a pas pu enregistrer ce réglage.",
 		"backup": "Sauvegarder la bibliothèque",
 		"downloadBackup": "Télécharger une copie",
@@ -4933,6 +4935,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Sauvegardez vos personnages en ligne et utilisez-les sur vos autres appareils.",
+			"claudeBrowser": "Le navigateur intégré de Claude efface vos personnages au redémarrage de Claude. Activez la synchronisation cloud ou ouvrez PixelDoll dans votre navigateur habituel.",
 			"action": "Synchro cloud",
 			"later": "Me le rappeler plus tard",
 			"stop": "Ne plus rappeler",

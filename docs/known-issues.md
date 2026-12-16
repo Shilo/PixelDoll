@@ -334,6 +334,11 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 
 ## Library backups
 
+- **Browsers that refuse persistent storage can erase the library.** PixelDoll asks every browser to keep its storage,
+  but each browser decides. The browser pane in Claude's desktop app refuses and keeps site data in memory, so the library
+  is gone once Claude restarts (Claude 19.28495.1 on Windows, 2026-12-15; one user lost about 75 generations this way).
+  There the Cloud Sync reminder says so. Settings > Library shows when this device last made a backup; it counts a
+  download as soon as it starts, even if the save dialog is canceled.
 - **One backup ZIP holds up to 500 valid characters and 5,000 ZIP entries.** The `backup.json` index takes one entry.
   With no retained archives or debug files, at most 4,999 distinct artwork blobs fit. Shared artwork counts once per
   pixel hash, and each attachment takes another entry. The finished ZIP, including headers, must be at most 64 MiB

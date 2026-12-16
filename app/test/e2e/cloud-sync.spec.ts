@@ -962,12 +962,26 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		await notice.getByRole('button', { name: 'Don’t remind', exact: true }).click();
+		// Claude's desktop browser keeps site data in memory, so the reminder warns that a restart erases the library.
+		await page.addInitScript(() => {
+			const agent = `${navigator.userAgent} Claude/19.28495.1`;
+			Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+			if (navigator.storage) navigator.storage.persist = async () => false;
+		});
 		await reloadCustomize();
 		await expect(notice).toHaveCount(0);
+		// Wide enough for Settings to list its sections beside the open one.
+		await page.setViewportSize({ width: 1024, height: 768 });
 		await openCloudSync(page);
 		await settings.getByRole('button', { name: 'Show Cloud Sync reminders again' }).click();
+		// The reminder's backup download counts as this device's latest recovery point.
+		await settings.getByRole('button', { name: 'Library', exact: true }).click();
+		await expect(settings.getByText(/^Last backup on this device: /)).toBeVisible();
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();
-		await expect(notice).toBeVisible({ timeout: 15_000 });
+		await expect(reminderMessage).toHaveText(
+			'Claude’s built-in browser erases your characters when Claude restarts. Turn on Cloud Sync or open PixelDoll in your regular browser.',
+			{ timeout: 15_000 }
+		);
 	} finally {
 		await context.close();
 	}

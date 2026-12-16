@@ -91,6 +91,8 @@
 		"debugDetails": "Include debugging details",
 		"debugDetailsHint": "Adds error logs, request history, drafts, jobs and app state to every backup so problems can be diagnosed. Errors from this tab are included, and from now on errors are also kept across reloads and tabs. Your PixelLab key is never included.",
 		"scopeDebug": "Back up saved characters, artwork, archived data, and debugging details.",
+		"lastBackup": "Last backup on this device: {date}",
+		"noBackup": "No backup made on this device yet.",
 		"debugNotSaved": "The browser could not save this setting.",
 		"backup": "Back up library",
 		"downloadBackup": "Download backup",
@@ -4933,6 +4935,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Save online backups and use your characters across devices.",
+			"claudeBrowser": "Claude’s built-in browser erases your characters when Claude restarts. Turn on Cloud Sync or open PixelDoll in your regular browser.",
 			"action": "Cloud Sync",
 			"later": "Remind me later",
 			"stop": "Don’t remind",

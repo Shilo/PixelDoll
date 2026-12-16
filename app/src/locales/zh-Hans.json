@@ -87,6 +87,8 @@
 		"debugDetails": "包含调试信息",
 		"debugDetailsHint": "在每个备份中加入错误日志、请求记录、草稿、任务和应用状态，便于诊断问题。会包含此标签页的错误，从现在起还会跨刷新和标签页保留错误。绝不包含你的 PixelLab 密钥。",
 		"scopeDebug": "备份已保存的角色、图稿、归档数据和调试信息。",
+		"lastBackup": "此设备上次备份：{date}",
+		"noBackup": "此设备尚未备份。",
 		"debugNotSaved": "浏览器无法保存此设置。",
 		"backup": "备份角色库",
 		"downloadBackup": "下载备份",
@@ -4806,6 +4808,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "保存在线备份，在其他设备上也能使用你的角色。",
+			"claudeBrowser": "Claude 内置浏览器会在 Claude 重启时清除你的角色。请开启云同步，或在常用浏览器中打开 PixelDoll。",
 			"action": "云同步",
 			"later": "稍后提醒我",
 			"stop": "不再提醒",

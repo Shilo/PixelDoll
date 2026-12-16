@@ -91,6 +91,8 @@
 		"debugDetails": "Incluir detalhes de depuração",
 		"debugDetailsHint": "Adiciona logs de erro, histórico de solicitações, rascunhos, tarefas e o estado do app a cada backup para diagnosticar problemas. Os erros desta aba são incluídos e, a partir de agora, também são guardados entre recarregamentos e abas. Sua chave do PixelLab nunca é incluída.",
 		"scopeDebug": "Faça backup de personagens, artes, dados arquivados e detalhes de depuração.",
+		"lastBackup": "Último backup neste dispositivo: {date}",
+		"noBackup": "Nenhum backup feito neste dispositivo ainda.",
 		"debugNotSaved": "O navegador não conseguiu salvar esta configuração.",
 		"backup": "Fazer backup da biblioteca",
 		"downloadBackup": "Baixar backup",
@@ -4941,6 +4943,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Salve backups online e use seus personagens em outros dispositivos.",
+			"claudeBrowser": "O navegador integrado do Claude apaga seus personagens quando o Claude reinicia. Ative a Sincronização na nuvem ou abra o PixelDoll no seu navegador normal.",
 			"action": "Sincronização na nuvem",
 			"later": "Lembrar mais tarde",
 			"stop": "Não lembrar",

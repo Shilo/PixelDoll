@@ -91,6 +91,8 @@
 		"debugDetails": "Incluir detalles de depuración",
 		"debugDetailsHint": "Añade registros de errores, historial de solicitudes, borradores, trabajos y el estado de la app a cada copia de seguridad para diagnosticar problemas. Se incluyen los errores de esta pestaña y, desde ahora, también se guardan entre recargas y pestañas. Tu clave de PixelLab nunca se incluye.",
 		"scopeDebug": "Guarda personajes, ilustraciones, datos archivados y detalles de depuración.",
+		"lastBackup": "Última copia en este dispositivo: {date}",
+		"noBackup": "Aún no hay copias en este dispositivo.",
 		"debugNotSaved": "El navegador no pudo guardar este ajuste.",
 		"backup": "Hacer una copia de seguridad",
 		"downloadBackup": "Descargar copia",
@@ -4933,6 +4935,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Guarda copias en línea y usa tus personajes en otros dispositivos.",
+			"claudeBrowser": "El navegador integrado de Claude borra tus personajes cuando Claude se reinicia. Activa la sincronización en la nube o abre PixelDoll en tu navegador habitual.",
 			"action": "Sincronización en la nube",
 			"later": "Recordármelo más tarde",
 			"stop": "No recordar",

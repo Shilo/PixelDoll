@@ -87,6 +87,8 @@
 		"debugDetails": "Sertakan detail debugging",
 		"debugDetailsHint": "Menambahkan log error, riwayat permintaan, draf, pekerjaan, dan status aplikasi ke setiap cadangan agar masalah bisa didiagnosis. Error dari tab ini disertakan, dan mulai sekarang error juga disimpan antar-muat ulang dan antar-tab. Kunci PixelLab Anda tidak pernah disertakan.",
 		"scopeDebug": "Cadangkan karakter, artwork, data arsip, dan detail debugging.",
+		"lastBackup": "Cadangan terakhir di perangkat ini: {date}",
+		"noBackup": "Belum ada cadangan di perangkat ini.",
 		"debugNotSaved": "Browser tidak dapat menyimpan pengaturan ini.",
 		"backup": "Cadangkan pustaka",
 		"downloadBackup": "Unduh cadangan",
@@ -4806,6 +4808,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Cadangkan karakter secara online dan gunakan di perangkat lain.",
+			"claudeBrowser": "Browser bawaan Claude menghapus karakter Anda saat Claude dimulai ulang. Aktifkan Sinkronisasi Cloud atau buka PixelDoll di browser biasa Anda.",
 			"action": "Sinkronisasi Cloud",
 			"later": "Ingatkan saya nanti",
 			"stop": "Jangan ingatkan",

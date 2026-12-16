@@ -18,6 +18,7 @@ import {
 	type RestorePlan
 } from '../../lib/store/backup.ts';
 import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
+import { noteLibraryBackup } from '../lastBackup.svelte.ts';
 import { prepareWorkspaceExport, refreshRestoredLibrary } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, UUID_V4, type Json, type ToolHandler } from './contract.ts';
@@ -234,6 +235,7 @@ async function buildLibraryBackup(signal: AbortSignal) {
 	const credentials = keys();
 	const { bytes, characters, hasOmissions } = await exportBackup(credentials);
 	checkAbort(signal);
+	noteLibraryBackup();
 	const date = new Date().toISOString().slice(0, 10);
 	return {
 		artifact: { bytes, filename: `pixeldoll-${date}.backup.zip`, kind: 'zip' as const },
