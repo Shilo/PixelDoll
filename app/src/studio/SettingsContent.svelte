@@ -407,7 +407,12 @@
 				{
 					id: 'about',
 					label: 'settings.about',
-					terms: ['versionRow.openSource', 'versionRow.viewCommit'],
+					terms: [
+						'versionRow.openSource',
+						'versionRow.viewCommit',
+						'versionRow.privacy',
+						'versionRow.terms'
+					],
 					names: ['PixelDoll', __APP_VERSION__, __APP_COMMIT__]
 				}
 			]

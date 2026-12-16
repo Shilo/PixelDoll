@@ -88,6 +88,7 @@ export { default as FolderOpen } from '@lucide/svelte/icons/folder-open';
 export { default as Luggage } from '@lucide/svelte/icons/luggage';
 export { default as Briefcase } from '@lucide/svelte/icons/briefcase';
 export { default as FolderSync } from '@lucide/svelte/icons/folder-sync';
+export { default as FileText } from '@lucide/svelte/icons/file-text';
 export { default as FileCheck } from '@lucide/svelte/icons/file-check';
 export { default as ListChecks } from '@lucide/svelte/icons/list-checks';
 export { default as Link } from '@lucide/svelte/icons/link';

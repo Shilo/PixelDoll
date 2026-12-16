@@ -3515,6 +3515,8 @@
 		"openSource": "Quellcode",
 		"description": "Kleide deine 2D-Spielfiguren mit pixelgenauen Papierpuppen-Ebenen ein. Erstelle austauschbare, an den Einzelbildern ausgerichtete Ausrüstungsebenen und exportiere sie in jede Spiel-Engine.",
 		"viewCommit": "Commit ansehen",
+		"privacy": "Datenschutz",
+		"terms": "Nutzungsbedingungen",
 		"copyDetails": "Details kopieren",
 		"copyFailed": "App-Details konnten nicht kopiert werden.",
 		"checkForUpdates": "Nach Updates suchen",

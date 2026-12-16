@@ -3515,6 +3515,8 @@
 		"openSource": "Código abierto",
 		"description": "Viste a tus personajes de videojuegos 2D con capas de papel recortable precisas al píxel. Genera capas de equipamiento intercambiables y alineadas fotograma a fotograma y expórtalas a cualquier motor de videojuegos.",
 		"viewCommit": "Ver commit",
+		"privacy": "Privacidad",
+		"terms": "Términos",
 		"copyDetails": "Copiar detalles",
 		"copyFailed": "No se pudieron copiar los detalles de la aplicación.",
 		"checkForUpdates": "Buscar actualizaciones",

@@ -3429,6 +3429,8 @@
 		"openSource": "开源代码",
 		"description": "像装扮纸娃娃一样，为 2D 游戏角色进行像素级换装。生成逐帧对齐、可替换的装备图层，并导出到任意游戏引擎。",
 		"viewCommit": "查看提交",
+		"privacy": "隐私",
+		"terms": "条款",
 		"copyDetails": "复制详细信息",
 		"copyFailed": "无法复制应用详情。",
 		"checkForUpdates": "检查更新",

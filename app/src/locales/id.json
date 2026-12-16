@@ -3429,6 +3429,8 @@
 		"openSource": "Sumber terbuka",
 		"description": "Dandani karakter game 2D dengan lapisan boneka kertas yang presisi hingga ke piksel. Buat lapisan perlengkapan yang dapat ditukar dan selaras di setiap bingkai, lalu ekspor ke mesin game apa pun.",
 		"viewCommit": "Lihat commit",
+		"privacy": "Privasi",
+		"terms": "Ketentuan",
 		"copyDetails": "Salin detail",
 		"copyFailed": "Detail aplikasi tidak dapat disalin.",
 		"checkForUpdates": "Periksa pembaruan",

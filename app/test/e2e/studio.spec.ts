@@ -694,12 +694,16 @@ test('Settings About opens a page with build details and copies them', async ({ 
 	});
 	await source.click();
 	await commit.click();
+	await settings.getByRole('button', { name: 'Privacy', exact: true }).click();
+	await settings.getByRole('button', { name: 'Terms', exact: true }).click();
 	const targets = await opened.jsonValue();
 	const hash = targets[1]?.[0]?.split('/').at(-1);
 	expect(hash).toMatch(/^[a-f0-9]{7,40}$/i);
 	expect(targets).toEqual([
 		[repository, '_blank', 'noopener,noreferrer'],
-		[`${repository}/commit/${hash}`, '_blank', 'noopener,noreferrer']
+		[`${repository}/commit/${hash}`, '_blank', 'noopener,noreferrer'],
+		[new URL('privacy.html', page.url()).href, '_blank', 'noopener,noreferrer'],
+		['https://github.com/Shilo/Shilo/blob/main/TERMS.md', '_blank', 'noopener,noreferrer']
 	]);
 	await expect(source.locator('svg.lucide-external-link')).toBeVisible();
 	await expect(commit.locator('svg.lucide-external-link')).toBeVisible();

@@ -3515,6 +3515,8 @@
 		"openSource": "Open source",
 		"description": "Dress up your 2D game characters with pixel-perfect paper dolling. Generate swappable, frame-aligned equipment layers and export them to any game engine.",
 		"viewCommit": "View commit",
+		"privacy": "Privacy",
+		"terms": "Terms",
 		"copyDetails": "Copy details",
 		"copyFailed": "Could not copy app details.",
 		"checkForUpdates": "Check for updates",

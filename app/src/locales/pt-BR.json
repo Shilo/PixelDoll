@@ -3523,6 +3523,8 @@
 		"openSource": "Código aberto",
 		"description": "Vista seus personagens de jogos 2D com camadas de boneca de papel precisas até o pixel. Gere camadas de equipamentos intercambiáveis e alinhadas quadro a quadro e exporte-as para qualquer motor de jogos.",
 		"viewCommit": "Ver commit",
+		"privacy": "Privacidade",
+		"terms": "Termos",
 		"copyDetails": "Copiar detalhes",
 		"copyFailed": "Não foi possível copiar os detalhes do aplicativo.",
 		"checkForUpdates": "Verificar atualizações",

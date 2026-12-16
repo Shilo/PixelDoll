@@ -7,14 +7,16 @@
 	import { appBuildDetails, appCommitUrl, appVersion } from '../lib/app-build.ts';
 	import PixelDollLogo from './PixelDollLogo.svelte';
 	import { message } from '../lib/message.ts';
-	import { repository } from '../lib/repository.ts';
+	import { repository, termsUrl } from '../lib/repository.ts';
 	import {
 		Copy,
 		Download,
 		ExternalLink,
+		FileText,
 		GitCommitHorizontal,
 		Github,
 		RefreshCw,
+		Shield,
 		Sparkles
 	} from './icons.ts';
 	import { checkForUpdate, pwa, requestUpdate } from '../lib/pwa.ts';
@@ -181,6 +183,23 @@
 				<ExternalLink size={16} aria-hidden="true" />
 			</SettingsItemButton>
 		{/if}
+		<SettingsItemButton
+			aria-describedby={externalHint}
+			onclick={() =>
+				window.open(new URL('privacy.html', document.baseURI), '_blank', 'noopener,noreferrer')}
+		>
+			<Shield size={18} aria-hidden="true" />
+			<span class="row-name">{t('versionRow.privacy')}</span>
+			<ExternalLink size={16} aria-hidden="true" />
+		</SettingsItemButton>
+		<SettingsItemButton
+			aria-describedby={externalHint}
+			onclick={() => window.open(termsUrl, '_blank', 'noopener,noreferrer')}
+		>
+			<FileText size={18} aria-hidden="true" />
+			<span class="row-name">{t('versionRow.terms')}</span>
+			<ExternalLink size={16} aria-hidden="true" />
+		</SettingsItemButton>
 		<span id={externalHint} hidden>{t('noticeLink.opensInANewTab')}</span>
 	</div>
 </div>
