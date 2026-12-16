@@ -3732,7 +3732,7 @@ export async function acceptItemReview(
 ): Promise<void> {
 	const ctx = await loadProject(projectId),
 		item = ctx.rec.manifest.items.find((i) => i.id === itemId);
-	const expected = stableStringify(itemContent(reviewed)),
+	const expected = reviewContent(reviewed),
 		version = rigArtworkVersion(ctx.rec.manifest.rig, ctx.rec.character);
 	if (
 		!item ||
@@ -3741,7 +3741,7 @@ export async function acceptItemReview(
 		item.status !== 'accepted' ||
 		!item.qa ||
 		item.baseHash !== ctx.rec.manifest.rig.baseHash ||
-		stableStringify(itemContent(item)) !== expected ||
+		reviewContent(item) !== expected ||
 		(keepWithout &&
 			stableStringify(gapMoves(ctx.rec.manifest, item)) !== stableStringify(keepWithout))
 	) {
@@ -3756,13 +3756,25 @@ export async function acceptItemReview(
 		if (
 			rigArtworkVersion(current.manifest.rig, current.character) !== version ||
 			!currentItem ||
-			stableStringify(itemContent(currentItem)) !== expected
+			reviewContent(currentItem) !== expected
 		) {
 			throw itemReviewChangedError();
+		}
+		accepted.materials = currentItem.materials;
+		for (const field of OUTFIT_ITEM_FIELDS) {
+			if (currentItem[field] === undefined) delete accepted[field];
+			else Object.assign(accepted, { [field]: currentItem[field] });
 		}
 	});
 }
 
+/** Item fields the outfit autosave writes at any time: its colors and its hide and follow rules. The Studio also derives
+ *  colors on open for an item saved without them (an edited copy) and saves them later, so they are no part of a review. */
+const OUTFIT_ITEM_FIELDS = ['hides', 'follow'] as const;
+function reviewContent(item: Item) {
+	const { materials: _materials, hides: _hides, follow: _follow, ...content } = itemContent(item);
+	return stableStringify(content);
+}
 function itemReviewChangedError() {
 	return new LocalizedError(
 		'This item or its checks changed. Reopen it before accepting its current artwork.',

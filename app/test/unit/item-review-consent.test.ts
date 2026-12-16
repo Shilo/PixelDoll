@@ -153,6 +153,19 @@ test.each(['item', 'body', 'missing'] as const)(
 	}
 );
 
+test('colors derived on open and outfit rules saved meanwhile neither refuse nor revert the acceptance', async () => {
+	// An edited copy is saved without colors; the Studio derives them in memory on open, so the review carries them.
+	const stored = state.record!.manifest.items[0];
+	stored.materials = [];
+	const reviewed = { ...structuredClone(stored), materials: ['hat_1'], hides: ['hair'] };
+	state.record!.manifest.items[0].follow = 'turn';
+	await acceptItemReview('character', reviewed.id, reviewed);
+	expect(state.saved!.qa!.status).toBe('accepted');
+	expect(state.saved!.materials).toEqual([]);
+	expect(state.saved!.hides).toBeUndefined();
+	expect(state.saved!.follow).toBe('turn');
+});
+
 test('an edit racing the atomic save cannot accept a newer set of warnings', async () => {
 	const reviewed = structuredClone(state.record!.manifest.items[0]);
 	state.changedAtSave = true;
