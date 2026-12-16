@@ -72,7 +72,11 @@
 	import { loadExportBuild } from './download.svelte.ts';
 	import { WifiOff } from './icons.ts';
 	import Toast from './Toast.svelte';
-	import { canRemindAboutCloudSync } from './cloudSyncReminder.svelte.ts';
+	import {
+		canRemindAboutCloudSync,
+		notePixelLabResult,
+		remindAfterSave
+	} from './cloudSyncReminder.svelte.ts';
 	import { showCloudSignInRecovery } from './cloudSyncAttention.svelte.ts';
 	import ReportDialog from './ReportDialog.svelte';
 	import StorageRiskDialog from './StorageRiskDialog.svelte';
@@ -469,6 +473,8 @@
 	// balance after every settled job (like TopBar)
 	const settled = $derived($queue.counts.done + $queue.counts.failed);
 	let observedFinished = new Set<string>();
+	// Jobs already finished when the page opened are not new results.
+	let observedOnce = false;
 	$effect(() => {
 		void settled;
 		// One balance read may serve several jobs that finished together. Link it to all their peeks.
@@ -478,6 +484,8 @@
 			);
 			const added = finished.filter((job) => !observedFinished.has(job.id));
 			observedFinished = new Set(finished.map((job) => job.id));
+			if (observedOnce && added.some((job) => job.state === 'done')) notePixelLabResult();
+			observedOnce = true;
 			return added;
 		});
 		untrack(() =>
@@ -490,6 +498,19 @@
 				]
 			})
 		);
+	});
+	// Where a restart may erase the library, new results saved after the last backup bring the storage warning back.
+	const newestSave = $derived(
+		Math.max(
+			0,
+			...store.projects
+				.filter((project) => !project.demo && !project.dev)
+				.map((project) => Date.parse(project.savedAt) || 0)
+		)
+	);
+	$effect(() => {
+		const save = newestSave;
+		untrack(() => remindAfterSave(save));
 	});
 	// the page title shows running work
 	const running = $derived(

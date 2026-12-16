@@ -4936,6 +4936,7 @@
 		"reminder": {
 			"body": "Sauvegardez vos personnages en ligne et utilisez-les sur vos autres appareils.",
 			"claudeBrowser": "Le navigateur intégré de Claude peut effacer vos personnages au redémarrage de Claude. Activez la synchronisation cloud, sauvegardez votre bibliothèque ou ouvrez PixelDoll dans votre navigateur habituel.",
+			"claudeBrowserNewWork": "Vos nouveaux résultats ne sont pas encore sauvegardés. Le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Sauvegardez votre bibliothèque ou activez la synchronisation cloud.",
 			"action": "Synchro cloud",
 			"later": "Me le rappeler plus tard",
 			"stop": "Ne plus rappeler",

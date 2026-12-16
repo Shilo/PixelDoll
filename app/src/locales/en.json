@@ -4936,6 +4936,7 @@
 		"reminder": {
 			"body": "Save online backups and use your characters across devices.",
 			"claudeBrowser": "Claude’s built-in browser may erase your characters when Claude restarts. Turn on Cloud Sync, back up your library, or open PixelDoll in your regular browser.",
+			"claudeBrowserNewWork": "Your new results aren’t in a backup yet. Claude’s built-in browser may erase them when Claude restarts. Back up your library or turn on Cloud Sync.",
 			"action": "Cloud Sync",
 			"later": "Remind me later",
 			"stop": "Don’t remind",

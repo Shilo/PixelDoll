@@ -4936,6 +4936,7 @@
 		"reminder": {
 			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
 			"claudeBrowser": "Der integrierte Browser von Claude kann deine Figuren löschen, wenn Claude neu startet. Aktiviere die Cloud-Synchronisierung, sichere deine Bibliothek oder öffne PixelDoll in deinem normalen Browser.",
+			"claudeBrowserNewWork": "Deine neuen Ergebnisse sind noch in keiner Sicherung. Der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Sichere deine Bibliothek oder aktiviere die Cloud-Synchronisierung.",
 			"action": "Cloud-Sync",
 			"later": "Später erinnern",
 			"stop": "Nicht erinnern",

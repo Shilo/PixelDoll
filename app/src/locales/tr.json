@@ -4936,6 +4936,7 @@
 		"reminder": {
 			"body": "Çevrimiçi yedek alın ve karakterlerinizi diğer cihazlarınızda kullanın.",
 			"claudeBrowser": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi silebilir. Bulut Eşitleme’yi açın, kitaplığınızı yedekleyin veya PixelDoll’u normal tarayıcınızda açın.",
+			"claudeBrowserNewWork": "Yeni sonuçlarınız henüz bir yedekte değil. Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. Kitaplığınızı yedekleyin veya Bulut Eşitleme’yi açın.",
 			"action": "Bulut Eşitleme",
 			"later": "Daha sonra hatırlat",
 			"stop": "Bir daha hatırlatma",

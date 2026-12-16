@@ -990,6 +990,22 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		).toBeVisible();
 		await notice.getByRole('button', { name: 'Remind me later', exact: true }).click();
 		await expect(notice).toHaveCount(0);
+		// A save alone does not bring it back; a saved PixelLab result newer than the last backup does.
+		const afterSave = (result: boolean) =>
+			page.evaluate(async (result) => {
+				const path = '/src/studio/cloudSyncReminder.svelte.ts';
+				const reminder = await import(path);
+				if (result) reminder.notePixelLabResult();
+				reminder.remindAfterSave(Date.now() + 60_000);
+			}, result);
+		await afterSave(false);
+		await expect(notice).toHaveCount(0);
+		await afterSave(true);
+		await expect(reminderMessage).toHaveText(
+			'Your new results aren’t in a backup yet. Claude’s built-in browser may erase them when Claude restarts. Back up your library or turn on Cloud Sync.'
+		);
+		await notice.getByRole('button', { name: 'Remind me later', exact: true }).click();
+		await expect(notice).toHaveCount(0);
 
 		// The first new PixelLab request of the visit waits for an answer: Cancel sends nothing, Continue lets it through once.
 		const enqueue = () =>
@@ -1009,6 +1025,8 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await risk.getByRole('button', { name: 'Cancel', exact: true }).click();
 		expect(await refused).toMatch(/^Not sent/);
 		const admitted = enqueue();
+		// Cancel holds focus, so Enter never sends by accident.
+		await expect(risk.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
 		await risk.getByRole('button', { name: 'Continue anyway', exact: true }).click();
 		expect(await admitted).toBe('admitted');
 		expect(await enqueue()).toBe('admitted');

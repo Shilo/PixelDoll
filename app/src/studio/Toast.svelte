@@ -11,7 +11,11 @@
 	import PwaNotice from './PwaNotice.svelte';
 	import { pwa } from '../lib/pwa.ts';
 	import ReportButton from './ReportButton.svelte';
-	import { snoozeCloudSyncReminder, stopCloudSyncReminders } from './cloudSyncReminder.svelte.ts';
+	import {
+		newWorkNotBackedUp,
+		snoozeCloudSyncReminder,
+		stopCloudSyncReminders
+	} from './cloudSyncReminder.svelte.ts';
 	import { libraryAtRisk } from './storageRisk.svelte.ts';
 	import BackupNoticeActions from './BackupNoticeActions.svelte';
 
@@ -255,7 +259,11 @@
 			>
 				<span class="cloud-reminder-message" role="status"
 					>{t(
-						libraryAtRisk() ? 'cloudSync.reminder.claudeBrowser' : 'cloudSync.reminder.body'
+						newWorkNotBackedUp()
+							? 'cloudSync.reminder.claudeBrowserNewWork'
+							: libraryAtRisk()
+								? 'cloudSync.reminder.claudeBrowser'
+								: 'cloudSync.reminder.body'
 					)}</span
 				>
 				<BackupNoticeActions

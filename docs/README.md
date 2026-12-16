@@ -74,6 +74,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 ## Current review handoffs and research
 
+- [Storage safety in AI apps' built-in browsers](handoff/embedded-browser-storage-test.md): prompt for a Claude Desktop, Codex Desktop or T3 Code session to test whether its browser pane keeps PixelDoll's library across a restart and challenge the storage warning.
 - [Holstering held items on the back](research/2026-12-07-weapon-holstering/README.md) researches how games stow weapons, tests generated back art and plans Stow; implemented (MVP), see its implementation log.
 - [Held Try on wording](research/2026-12-04-held-try-on-wording/README.md) tests held-specific fit and design wording for Main hand and Off hand looks against the current prompt and keeps the current prompt.
 - [Cost estimate receipts](research/2026-12-04-cost-estimate-receipts.md) prices every endpoint the Cost estimate uses against live charges and records the pricing rules and remaining gaps.

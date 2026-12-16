@@ -4944,6 +4944,7 @@
 		"reminder": {
 			"body": "Salve backups online e use seus personagens em outros dispositivos.",
 			"claudeBrowser": "O navegador integrado do Claude pode apagar seus personagens quando o Claude reinicia. Ative a Sincronização na nuvem, faça backup da sua biblioteca ou abra o PixelDoll no seu navegador normal.",
+			"claudeBrowserNewWork": "Seus novos resultados ainda não estão em um backup. O navegador integrado do Claude pode apagá-los quando o Claude reinicia. Faça backup da sua biblioteca ou ative a Sincronização na nuvem.",
 			"action": "Sincronização na nuvem",
 			"later": "Lembrar mais tarde",
 			"stop": "Não lembrar",

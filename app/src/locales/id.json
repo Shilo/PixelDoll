@@ -4809,6 +4809,7 @@
 		"reminder": {
 			"body": "Cadangkan karakter secara online dan gunakan di perangkat lain.",
 			"claudeBrowser": "Browser bawaan Claude dapat menghapus karakter Anda saat Claude dimulai ulang. Aktifkan Sinkronisasi Cloud, cadangkan pustaka Anda, atau buka PixelDoll di browser biasa Anda.",
+			"claudeBrowserNewWork": "Hasil baru Anda belum ada di cadangan. Browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Cadangkan pustaka Anda atau aktifkan Sinkronisasi Cloud.",
 			"action": "Sinkronisasi Cloud",
 			"later": "Ingatkan saya nanti",
 			"stop": "Jangan ingatkan",

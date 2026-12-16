@@ -4936,6 +4936,7 @@
 		"reminder": {
 			"body": "Guarda copias en línea y usa tus personajes en otros dispositivos.",
 			"claudeBrowser": "El navegador integrado de Claude puede borrar tus personajes cuando Claude se reinicia. Activa la sincronización en la nube, guarda una copia de tu biblioteca o abre PixelDoll en tu navegador habitual.",
+			"claudeBrowserNewWork": "Tus nuevos resultados aún no están en una copia de seguridad. El navegador integrado de Claude puede borrarlos cuando Claude se reinicia. Guarda una copia de tu biblioteca o activa la sincronización en la nube.",
 			"action": "Sincronización en la nube",
 			"later": "Recordármelo más tarde",
 			"stop": "No recordar",

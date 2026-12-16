@@ -39,8 +39,12 @@
 >
 	<p>{t('storageRisk.body')}</p>
 	{#snippet actionButton(label, disabled, activate)}
-		<button class="bu-btn" data-trail="storageRisk.continue" {disabled} onclick={activate}
-			>{label}</button
+		<button
+			class="bu-btn"
+			data-variant="quiet"
+			data-trail="storageRisk.continue"
+			{disabled}
+			onclick={activate}>{label}</button
 		>
 	{/snippet}
 	{#snippet problemAction()}
