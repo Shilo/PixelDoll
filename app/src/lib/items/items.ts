@@ -2484,6 +2484,45 @@ export function registerTryOnFrame(base: Img, output: Img, key: Key): Img {
 	return translate(output, -dx, -dy);
 }
 
+/** Clears near-white px on a worn layer's outline that lie just outside the body (touching it) and have no light neighbor.
+ *  PixelLab leaves such lone highlights on the chroma mannequin's edge (2026-12-16: 39 of 41 lone white px on 32 worn items in
+ *  one library touched the body, at pants hems, waists and chins; reported as stray white px at hems; the other 2 were jacket
+ *  studs). A white garment keeps its edge (light neighbors), and details away from the body (cape trim, crown tips) stay.
+ *  Held items are not cleaned: their lone white px lie over the body, where a blade or shield glint looks the same. */
+export function dropLoneWhite(layer: Img, mask: Uint8Array, body: Img): number {
+	const { w, h, data } = layer,
+		light = (p: number, min: number) =>
+			data[p * 4 + 3] > 0 && Math.min(data[p * 4], data[p * 4 + 1], data[p * 4 + 2]) >= min;
+	const lone: number[] = [];
+	for (let y = 0; y < h; y++)
+		for (let x = 0; x < w; x++) {
+			const p = y * w + x,
+				c = data.subarray(p * 4, p * 4 + 3);
+			if (!data[p * 4 + 3] || body.data[p * 4 + 3] || !light(p, 230)) continue;
+			if (Math.max(...c) - Math.min(...c) > 25) continue;
+			let edge = false,
+				lit = false,
+				touches = false;
+			for (let dy = -1; dy <= 1; dy++)
+				for (let dx = -1; dx <= 1; dx++) {
+					if (!dx && !dy) continue;
+					const nx = x + dx,
+						ny = y + dy,
+						inside = nx >= 0 && ny >= 0 && nx < w && ny < h,
+						q = ny * w + nx;
+					if (!inside || !data[q * 4 + 3]) edge ||= !dx || !dy;
+					else lit ||= light(q, 200);
+					touches ||= inside && (!dx || !dy) && body.data[q * 4 + 3] > 0;
+				}
+			if (edge && !lit && touches) lone.push(p);
+		}
+	for (const p of lone) {
+		mask[p] = 0;
+		data.fill(0, p * 4, p * 4 + 4);
+	}
+	return lone.length;
+}
+
 export function extractCell(o: {
 	key: string;
 	call: number;
@@ -2510,6 +2549,7 @@ export function extractCell(o: {
 	const shifted = (out === o.out ? rawShift : bestShift(base, out, route)).some(Boolean);
 	let r: { layer: Img; mask: Uint8Array; stray?: number } =
 		route === 'none' ? diffLayer(base, out, band, o.useCc) : chromaLayer(out, route, base);
+	if (route !== 'none' && !o.held) r.stray = (r.stray ?? 0) + dropLoneWhite(r.layer, r.mask, base);
 	let clipY: number | undefined;
 	if (o.posed && o.clip) {
 		// head items live above the neck: detached px below the band are smears/props the pose invented (B7 live)
@@ -2557,7 +2597,21 @@ export function extractCell(o: {
 	const fx = detachedOf(base),
 		skip = qm.map((v, p) => v | (cut?.[p] ?? 0) | fx[p]);
 	const tol = o.posed ? posedTol(w, h, o.pad) : 0,
-		kk = route === 'none' ? null : keyKept(base, out, route, skip, undefined, tol);
+		// A posed stand-in is its own render of the pose, 1-3 px off the stored body in places, and the frame shows the stored
+		// body: a thin lost strip counts next to the item (a sliver of leg behind pants) but not elsewhere. Live 2026-12-16: a
+		// 2 px strip along the back of the torso failed G2 on pants that cover none of it. Holes count anywhere (keyKept).
+		kk =
+			route === 'none'
+				? null
+				: keyKept(
+						base,
+						out,
+						route,
+						skip,
+						undefined,
+						tol,
+						o.posed ? dilate(qm, w, tol + 1) : undefined
+					);
 	const cell: CellOut = {
 		key: o.key,
 		call: o.call,
