@@ -20,10 +20,12 @@ user agent and then:
 
 - shows a warning toast on every visit until a healthy Cloud Sync connection keeps a copy (even with only the demo,
   even after "Don't remind"); closing it lasts for the visit;
-- brings the warning back, worded for new results, when a PixelLab result is saved after the last backup;
+- brings a closed warning back once PixelLab work finishes, even with Cloud Sync connected, while results still wait
+  to be kept in Activity (Library backups and Cloud Sync carry neither) or while Try on looks (never in Cloud Sync) or
+  the library are newer than the last backup; its wording follows: keep first, then back up;
 - holds the first new PixelLab request of each visit in a dialog: Set up Cloud Sync (primary), Back up library, Cancel
-  (focused; Enter, Escape and the backdrop cancel) and Continue anyway (quiet). Set up Cloud Sync also cancels the
-  request.
+  (focused; Enter, Escape and the backdrop cancel) and Continue anyway (quiet; after a complete backup it becomes a
+  normal Continue). Set up Cloud Sync also cancels the request.
 
 Other browsers get only the ordinary Cloud Sync reminder. PixelDoll's AI tools (`window.pixeldoll`, WebMCP) start only
 when the browser offers `navigator.modelContext`; otherwise an agent drives the page by reading and clicking it.
