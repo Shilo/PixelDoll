@@ -120,6 +120,7 @@ jobs:
           # The Debian updater's root helper and its polkit action.
           test -x "$extracted/usr/libexec/pixeldoll/install-update"
           test -f "$extracted/usr/share/polkit-1/actions/app.pixeldoll.desktop.policy"
+          test -n "$(find "$extracted/usr/lib" -name LICENSE.txt)"
       - name: Test the shell
         working-directory: desktop
         run: |
