@@ -18,6 +18,7 @@
 		blocked = false,
 		backup,
 		actionButton,
+		stayOnTop = false,
 		onconfirm,
 		oncancel,
 		children
@@ -38,6 +39,8 @@
 		 *  page. */
 		backup?: string;
 		actionButton?: Snippet<[label: string, disabled: boolean, activate: () => void]>;
+		/** Stays above dialogs that open after it, such as the progress sheet of the request it holds back. */
+		stayOnTop?: boolean;
 		onconfirm: () => void;
 		oncancel: () => void;
 		children?: Snippet;
@@ -69,6 +72,28 @@
 			)
 				opener.focus({ preventScroll: true });
 		};
+	});
+	// A modal opened later goes above this one in the top layer and makes it inert, so it is shown again on top.
+	$effect(() => {
+		if (!stayOnTop) return;
+		const observer = new MutationObserver((changes) => {
+			const later = changes.some(
+				({ target }) =>
+					target !== dialog &&
+					target instanceof HTMLDialogElement &&
+					target.open &&
+					!dialog.contains(target)
+			);
+			if (!later || !dialog.open) return;
+			const focused = dialog.contains(document.activeElement)
+				? (document.activeElement as HTMLElement)
+				: keep;
+			dialog.close();
+			dialog.showModal();
+			focused.focus({ preventScroll: true });
+		});
+		observer.observe(document.body, { attributeFilter: ['open'], subtree: true });
+		return () => observer.disconnect();
 	});
 </script>
 

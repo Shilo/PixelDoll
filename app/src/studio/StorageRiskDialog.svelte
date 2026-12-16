@@ -44,6 +44,7 @@
 	action={t(backedUp ? 'storageRisk.continueBackedUp' : 'storageRisk.continue')}
 	busy={backingUp}
 	problem={problem ? displayNestedMessage(problem) : ''}
+	stayOnTop
 	oncancel={() => answerRisk(false)}
 	onconfirm={() => answerRisk(true)}
 >

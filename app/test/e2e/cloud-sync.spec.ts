@@ -1037,7 +1037,16 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		const admitted = enqueue();
 		// Cancel holds focus, so Enter never sends by accident.
 		await expect(risk.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+		// The held request's progress sheet opens after the warning, and must not cover it.
+		await page.evaluate(() => {
+			const sheet = document.body.appendChild(document.createElement('dialog'));
+			sheet.id = 'later-sheet';
+			sheet.style.inset = '0';
+			sheet.style.width = sheet.style.height = '100vw';
+			sheet.showModal();
+		});
 		await risk.getByRole('button', { name: 'Continue anyway', exact: true }).click();
+		await page.evaluate(() => document.getElementById('later-sheet')?.remove());
 		expect(await admitted).toBe('admitted');
 		expect(await enqueue()).toBe('admitted');
 		await expect(risk).toHaveCount(0);
