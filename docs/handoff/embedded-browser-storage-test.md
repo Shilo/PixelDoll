@@ -40,17 +40,28 @@ What PixelDoll does now (check each one):
   library, Cancel (focused) and Continue anyway. Once `https://pixeldoll.app/releases/desktop.json` lists a Desktop
   release for this computer, the toast and dialog also offer "Get PixelDoll Desktop". Today that file is a 404, so the
   Desktop offer must not appear.
-- **Install and AI apps:** More options > Install asks "Install web app" or "Get PixelDoll Desktop" where the browser
-  can install the web app. Settings > AI apps says "PixelDoll Desktop isn't available to download yet." with no Open
-  button and no download error. A parallel session may have replaced this install flow; check `git log` and test
-  whatever `main` has, against its commit message.
+- **Install and AI apps** (`f326702d4`): on a desktop browser, More options has "Get PixelDoll Desktop…", which opens
+  Settings > AI apps, and "Install web app", shown only when the browser offers an install prompt; Help has "Web app
+  installation help…". Neither row appears on a phone or inside PixelDoll Desktop. With no Desktop release, Settings > AI
+  apps says "PixelDoll Desktop isn't available to download yet." with no Open button and no download error; once
+  `desktop.json` lists a release it shows Download and Open.
 - **Editing a look:** opening Standing in the image editor explains that Standing can't change there and names "Make
   copy with new look".
 - **Updates in a pane that blocks service workers:** the update notice says "Reload PixelDoll to update." and updating
   reloads into the new version, after the usual checks that protect unsaved work. No "Offline setup failed" text.
-- **Issues 4 to 6:** a parallel session is fixing them. For every commit on `main` after `692eb67ca` that touches the
-  image editor, Keep, "Reuse the design" or the quality checks, read its message and test what it claims, using the
-  user's steps above. If none has landed, say so and skip that part.
+- **Image editor save** (`186e34bb2`, issue 4): open any item in the image editor, draw one pixel and Save: a check mark
+  and an "Undo Frame edit" entry appear, not "These frames changed after you opened the editor". Draw and Save again in
+  the same session: it saves again. It matters most on a character whose held item has a stowed look.
+- **Keep** (`a7b62e843`, issue 5): an "(edited)" copy made with "Make copy with new look", and any item opened in Activity
+  or Wardrobe, keeps at once with "Keep without …" or "Accept as is" right after it opens, with no "This item or its
+  checks changed" message. After keeping, the storage warning no longer lists it as unkept.
+- **Worn items on weapon moves** (`62c673793`, issue 6): clothing posed onto a pistol or shooting move no longer has a
+  gun drawn into it. Held items still follow the move.
+- **Cloud Sync** (`84bf99804`): after one sync, a character stops uploading again on every sync, and a first download
+  into an empty library lists characters as they arrive instead of after the whole download.
+- **Still open:** other extras from issue 6 (boots into pants, pants into jackets, a dropped shoe, stray light pixels)
+  and false quality alarms. For every later commit on `main` that touches "Reuse the design" or the quality checks, read
+  its message and test what it claims.
 
 What you may and may not do:
 
@@ -73,11 +84,11 @@ Do this, and record evidence (values, screenshots of the page only):
    `await navigator.storage.estimate()`, `'modelContext' in navigator`, `typeof window.pixeldoll`, and whether
    `navigator.serviceWorker.register('/sw.js')` succeeds.
 2. First open: the toast, its text and buttons; Settings > Library ("Last backup on this device"); Settings > Cloud
-   Sync; Settings > AI apps; More options (install entries).
+   Sync; Settings > AI apps; More options and Help (install entries).
 3. Play the user's AI assistant: I ask you "make me a zz-test knight and give it a sword and a helmet". Do it the way you
    normally would in this pane, by reading and clicking. Note every warning you meet, what you did about it, and
    whether you would have told a real user about it. Then:
-   - open the item in the image editor, change a few pixels on a frame you can edit, and Save;
+   - open the item in the image editor, change a few pixels on a frame you can edit, and Save; then do it again;
    - Keep any result that waits in Activity, once right after opening it and once after waiting;
    - open Standing in the image editor and read what it says;
    - if I agree to the cost, add one cheap move and look at the posed items frame by frame for extras (a weapon inside
