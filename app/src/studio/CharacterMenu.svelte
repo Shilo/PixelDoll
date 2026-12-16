@@ -24,6 +24,7 @@
 	import { downloadCharacterZip } from './download.svelte.ts';
 	import { Download, Eye, Scissors, Sparkles } from './icons.ts';
 	import DeleteRow from './DeleteRow.svelte';
+	import { cleansExtraParts } from '../lib/items/extra-parts.ts';
 	import DemoCopyRow from './DemoCopyRow.svelte';
 	import RenameRow from './RenameRow.svelte';
 
@@ -42,6 +43,11 @@
 		leave?: () => void;
 	} = $props();
 	const editable = $derived(id.startsWith('rig-') || id.startsWith('fixture:'));
+	// Only when some worn item could have extra parts: the check reads item records, never pixels.
+	const cleanable = $derived.by(() => {
+		const project = id === doc.id ? store.project : null;
+		return !!project?.manifest.items.some((item) => cleansExtraParts(project, item));
+	});
 	// The open character's artwork is checked here; another character's is checked when it loads.
 	const editLock = $derived.by(() => {
 		const lock = editorLock(id);
@@ -96,7 +102,7 @@
 		onclick={() => go(() => openAppearance(id))}
 		><Sparkles size={16} aria-hidden="true" />{t('appearance.action')}<SurfaceChevron /></button
 	>{/if}
-{#if id.startsWith('rig-') && id === doc.id}<button
+{#if id.startsWith('rig-') && cleanable}<button
 		class="row"
 		role="menuitem"
 		data-trail="characterMenu.removeExtraParts"
