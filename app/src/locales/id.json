@@ -3488,7 +3488,7 @@
 			"enlarge": "Perbesar",
 			"open": "Buka di editor gambar…",
 			"demoLocked": "Buat salinan yang bisa diedit untuk mengubah gambar demo",
-			"standingLocked": "Berdiri adalah pose acuan dan tidak bisa diubah di sini",
+			"standingLocked": "Berdiri adalah pose acuan dan tidak bisa diubah di sini. Untuk memberi tampilan baru pada gerakan baru, gunakan Buat salinan dengan tampilan baru",
 			"alignItem": "Sesuaikan posisi",
 			"editJoints": "Edit sendi",
 			"importAndEdit": "Impor dan edit",
@@ -4453,6 +4453,7 @@
 		"open": "Buka PixelDoll Desktop",
 		"checking": "Memeriksa unduhan desktop…",
 		"failed": "PixelDoll tidak dapat memuat unduhan desktop.",
+		"notYet": "PixelDoll Desktop belum bisa diunduh.",
 		"otherDownloads": "Unduhan lainnya",
 		"installHelp": "Bantuan instalasi",
 		"desktopOnly": "PixelDoll Desktop berjalan di komputer Windows, Mac, dan Linux.",
@@ -4463,6 +4464,12 @@
 		"firstPrompt": "Coba di aplikasi AI Anda",
 		"prompt": "Gunakan PixelDoll untuk menampilkan karakter saya dari belakang.",
 		"help": "Aplikasi AI yang terhubung dapat membaca dan mengedit pustaka Anda serta mengirim pratinjau ke penyedia AI-nya. Generasi PixelLab memakai kredit Anda dan menunggu persetujuan Anda di PixelDoll."
+	},
+	"installChoice": {
+		"title": "Pasang PixelDoll",
+		"body": "Aplikasi web membuka PixelDoll di jendelanya sendiri dan bisa dipakai offline. Aplikasi AI seperti Claude Code dan Codex hanya terhubung ke PixelDoll Desktop.",
+		"webApp": "Pasang aplikasi web",
+		"desktop": "Dapatkan PixelDoll Desktop"
 	},
 	"desktop": {
 		"downloadSaved": "Unduhan disimpan sebagai {name}.",

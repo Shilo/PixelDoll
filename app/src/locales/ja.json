@@ -3488,7 +3488,7 @@
 			"enlarge": "拡大",
 			"open": "画像エディターで開く…",
 			"demoLocked": "デモの画像を変えるには編集できるコピーを作成してください",
-			"standingLocked": "立ちポーズは基準のポーズなので、ここでは変更できません",
+			"standingLocked": "立ちポーズは基準のポーズなので、ここでは変更できません。新しい動きに新しい見た目を使うには「新しい見た目でコピー」を使ってください",
 			"alignItem": "位置合わせを調整",
 			"editJoints": "関節を編集",
 			"importAndEdit": "インポートして編集",
@@ -4453,6 +4453,7 @@
 		"open": "PixelDoll Desktopを開く",
 		"checking": "デスクトップ版のダウンロードを確認しています…",
 		"failed": "デスクトップ版のダウンロードを読み込めませんでした。",
+		"notYet": "PixelDoll Desktop はまだダウンロードできません。",
 		"otherDownloads": "ほかのダウンロード",
 		"installHelp": "インストールのヘルプ",
 		"desktopOnly": "PixelDoll DesktopはWindows、Mac、Linuxのコンピューターで動作します。",
@@ -4463,6 +4464,12 @@
 		"firstPrompt": "AI アプリで試す",
 		"prompt": "PixelDollで私のキャラクターの後ろ姿を見せて。",
 		"help": "接続したAIアプリは、ライブラリを読み取ったり編集したりでき、プレビューをAIプロバイダーに送ることがあります。PixelLabでの生成はクレジットを消費し、PixelDollでの承認を待ちます。"
+	},
+	"installChoice": {
+		"title": "PixelDollをインストール",
+		"body": "ウェブアプリは PixelDoll を専用のウィンドウで開き、オフラインでも使えます。Claude Code や Codex などのAIアプリは PixelDoll Desktop にのみ接続します。",
+		"webApp": "ウェブアプリをインストール",
+		"desktop": "PixelDoll Desktop を入手"
 	},
 	"desktop": {
 		"downloadSaved": "ダウンロードを {name} として保存しました。",

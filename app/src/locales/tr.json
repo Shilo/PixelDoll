@@ -3574,7 +3574,7 @@
 			"enlarge": "Büyüt",
 			"open": "Görsel düzenleyicide aç…",
 			"demoLocked": "Demonun çizimini değiştirmek için düzenlenebilir bir kopya oluşturun",
-			"standingLocked": "Ayakta, referans pozdur ve burada değiştirilemez",
+			"standingLocked": "Ayakta, referans pozdur ve burada değiştirilemez. Yeni hareketlere yeni bir görünüm vermek için Yeni görünümle kopya yap seçeneğini kullanın",
 			"alignItem": "Hizalamayı ayarla",
 			"editJoints": "Eklemleri düzenle",
 			"importAndEdit": "İçe aktar ve düzenle",
@@ -4569,6 +4569,7 @@
 		"open": "PixelDoll Desktop’ı açın",
 		"checking": "Masaüstü indirmeleri denetleniyor…",
 		"failed": "PixelDoll masaüstü indirmelerini yükleyemedi.",
+		"notYet": "PixelDoll Desktop henüz indirilemiyor.",
 		"otherDownloads": "Diğer indirmeler",
 		"installHelp": "Kurulum yardımı",
 		"desktopOnly": "PixelDoll Desktop Windows, Mac ve Linux bilgisayarlarda çalışır.",
@@ -4580,6 +4581,12 @@
 		"firstPrompt": "Yapay zekâ uygulamanızda deneyin",
 		"prompt": "PixelDoll ile karakterimi arkadan göster.",
 		"help": "Bağlı yapay zekâ uygulamaları kitaplığınızı okuyup düzenleyebilir ve önizlemeleri yapay zekâ sağlayıcılarına gönderebilir. PixelLab üretimleri kredilerinizi kullanır ve PixelDoll’da onayınızı bekler."
+	},
+	"installChoice": {
+		"title": "PixelDoll'u kurun",
+		"body": "Web uygulaması PixelDoll’u kendi penceresinde açar ve çevrimdışı çalışır. Claude Code ve Codex gibi yapay zekâ uygulamaları yalnızca PixelDoll Desktop’a bağlanır.",
+		"webApp": "Web uygulamasını kur",
+		"desktop": "PixelDoll Desktop’ı edinin"
 	},
 	"desktop": {
 		"downloadSaved": "İndirilen dosya {name} adıyla kaydedildi.",

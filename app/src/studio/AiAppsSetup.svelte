@@ -36,6 +36,8 @@
 	let release = $state<
 		| { state: 'checking' }
 		| { state: 'ready'; found: DesktopRelease & { download: string } }
+		// No desktop release is published yet, so nothing can be downloaded or opened.
+		| { state: 'none' }
 		| { state: 'failed' }
 	>({ state: 'checking' });
 	let controller: AbortController | undefined;
@@ -49,7 +51,9 @@
 				? t('aiApps.checking')
 				: release.state === 'failed'
 					? t('aiApps.failed')
-					: ''
+					: release.state === 'none'
+						? t('aiApps.notYet')
+						: ''
 	);
 	const supported = !!browserModelContext();
 
@@ -60,8 +64,12 @@
 		try {
 			const next = await desktopRelease(browserDesktopPlatforms(navigator), current.signal);
 			if (current.signal.aborted) return;
+			if (!next) {
+				release = { state: 'none' };
+				return;
+			}
 			// Every desktop system has an installer in each release, so one missing is a failure like any other.
-			if (!next?.download) throw new Error('No desktop download for this system');
+			if (!next.download) throw new Error('No desktop download for this system');
 			release = { state: 'ready', found: { ...next, download: next.download } };
 		} catch (error) {
 			if (current.signal.aborted) return;
@@ -144,7 +152,8 @@
 				<span class="row-name">{t(downloadLabel[os])}</span>
 			</a>
 		{/if}
-		{#if os}
+		<!-- Open waits for the release check: before any release there is nothing to open. -->
+		{#if os && (release.state === 'ready' || release.state === 'failed')}
 			<a class="bu-action settings-link" data-variant="outline" href={OPEN_LINK}>
 				<AppWindow size={18} aria-hidden="true" />
 				<span class="row-name">{t('aiApps.open')}</span>
@@ -157,9 +166,11 @@
 					>{t('aiApps.otherDownloads')}</a
 				>
 			{/if}
-			<a href={installHelp} target="_blank" rel="noopener noreferrer">{t('aiApps.installHelp')}</a>
+			{#if release.state !== 'none'}<a href={installHelp} target="_blank" rel="noopener noreferrer"
+					>{t('aiApps.installHelp')}</a
+				>{/if}
 		</p>
-		{#if os}
+		{#if os && release.state !== 'none'}
 			<p class="bu-muted small">{t('aiApps.library')}</p>
 		{/if}
 	</div>

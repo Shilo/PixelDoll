@@ -331,6 +331,11 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   - Copying an item to another character drops its stowed look.
   - By design, attacking never draws a stowed weapon (Studio Play and every runtime): the attack swings empty handed
     with the weapon on the back. A game that draws weapons to attack calls setStowed(false) first.
+- **Pixel edits stay on the frames they were made on.** The image editor and Fix frames change only the moves and
+  facings edited. Fitting an item to a new move poses its saved Standing design, which the editor keeps read-only, so a
+  hand edit (a cleaned Slash arc, a repainted sleeve) does not carry over. Those edits stay where they were made. To give new moves a
+  new look, use **Make copy with new look…**: a copy made from Standing whose views pass the fitting checks can be fitted
+  to new moves.
 
 ## Library backups
 

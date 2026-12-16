@@ -3574,7 +3574,7 @@
 			"enlarge": "Agrandir",
 			"open": "Ouvrir dans l’éditeur d’images…",
 			"demoLocked": "Faites une copie modifiable pour changer le dessin de la démo",
-			"standingLocked": "Debout est la pose de référence et ne peut pas être modifiée ici",
+			"standingLocked": "Debout est la pose de référence et ne peut pas être modifiée ici. Pour donner un nouveau look aux nouveaux mouvements, utilisez Faire une copie avec un nouveau look",
 			"alignItem": "Ajuster l’alignement",
 			"editJoints": "Modifier les articulations",
 			"importAndEdit": "Importer et modifier",
@@ -4569,6 +4569,7 @@
 		"open": "Ouvrir PixelDoll Desktop",
 		"checking": "Recherche des téléchargements pour ordinateur…",
 		"failed": "PixelDoll n’a pas pu charger les téléchargements pour ordinateur.",
+		"notYet": "PixelDoll Desktop n’est pas encore disponible au téléchargement.",
 		"otherDownloads": "Autres téléchargements",
 		"installHelp": "Aide à l’installation",
 		"desktopOnly": "PixelDoll Desktop fonctionne sur les ordinateurs Windows, Mac et Linux.",
@@ -4580,6 +4581,12 @@
 		"firstPrompt": "Essayez dans votre application d’IA",
 		"prompt": "Utilise PixelDoll pour me montrer mon personnage de dos.",
 		"help": "Les applications d’IA connectées peuvent lire et modifier votre bibliothèque et envoyer des aperçus à leur fournisseur d’IA. Les générations PixelLab utilisent vos crédits et attendent votre approbation dans PixelDoll."
+	},
+	"installChoice": {
+		"title": "Installer PixelDoll",
+		"body": "L’application web ouvre PixelDoll dans sa propre fenêtre et fonctionne hors ligne. Les applications d’IA comme Claude Code et Codex se connectent uniquement à PixelDoll Desktop.",
+		"webApp": "Installer l’application web",
+		"desktop": "Obtenir PixelDoll Desktop"
 	},
 	"desktop": {
 		"downloadSaved": "Téléchargement enregistré sous {name}.",

@@ -1645,15 +1645,17 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 		await closeSettings();
 	}
 
-	// A feed without this system's installer fails like any other load, and Open stays for installed copies.
+	// Before any desktop release there is nothing to download or open: it says so plainly instead of failing.
 	await page.evaluate(() => sessionStorage.removeItem('test.userAgent'));
 	feed = 'missing';
 	await reloadStudio(page);
 	await openAiApps();
-	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
-	await expect(settings.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
-	await expect(open).toBeVisible();
-	await expect(settings.getByRole('link', { name: 'Install help', exact: true })).toBeVisible();
+	await expect(
+		settings.getByText('PixelDoll Desktop isn’t available to download yet.')
+	).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
+	await expect(open).toHaveCount(0);
+	await expect(settings.getByRole('link', { name: 'Install help', exact: true })).toHaveCount(0);
 });
 
 test('Settings resets restore only their scope, keep work and the PixelLab key, and disable at defaults', async ({
@@ -17335,13 +17337,13 @@ test('item, move and State menus open their artwork in the image editor', async 
 	).toHaveText('Walk');
 	await close();
 
-	// Standing is the read-only reference pose: the row stays in place and says why.
+	// Standing is the read-only reference pose: the row stays in place, says why and what changes a look everywhere.
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'More actions for Standing', exact: true }).click();
 	const locked = page.getByRole('menuitem', { name: /^Open in image editor…/ });
 	await expect(locked).toHaveAttribute('aria-disabled', 'true');
 	await expect(locked).toHaveAccessibleDescription(
-		'Standing is the reference pose and can’t be changed here'
+		'Standing is the reference pose and can’t be changed here. To give new moves a new look, use Make copy with new look'
 	);
 	await locked.dispatchEvent('click');
 	await expect(editor).toHaveCount(0);

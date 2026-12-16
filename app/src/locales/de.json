@@ -3574,7 +3574,7 @@
 			"enlarge": "Vergrößern",
 			"open": "Im Bildeditor öffnen…",
 			"demoLocked": "Erstelle eine bearbeitbare Kopie, um die Grafik der Demo zu ändern",
-			"standingLocked": "Die Standpose ist die Referenzpose und kann hier nicht geändert werden",
+			"standingLocked": "Die Standpose ist die Referenzpose und kann hier nicht geändert werden. Um neuen Bewegungen einen neuen Look zu geben, nutze Kopie mit neuem Look",
 			"alignItem": "Ausrichtung anpassen",
 			"editJoints": "Gelenke bearbeiten",
 			"importAndEdit": "Importieren und bearbeiten",
@@ -4569,6 +4569,7 @@
 		"open": "PixelDoll Desktop öffnen",
 		"checking": "Desktop-Downloads werden geprüft …",
 		"failed": "PixelDoll konnte die Desktop-Downloads nicht laden.",
+		"notYet": "PixelDoll Desktop kann noch nicht heruntergeladen werden.",
 		"otherDownloads": "Weitere Downloads",
 		"installHelp": "Installationshilfe",
 		"desktopOnly": "PixelDoll Desktop läuft auf Windows-, Mac- und Linux-Computern.",
@@ -4580,6 +4581,12 @@
 		"firstPrompt": "In deiner KI-App ausprobieren",
 		"prompt": "Nutze PixelDoll, um mir meine Figur von hinten zu zeigen.",
 		"help": "Verbundene KI-Apps können deine Bibliothek lesen und bearbeiten und Vorschauen an ihren KI-Anbieter senden. PixelLab-Generierungen verbrauchen dein Guthaben und warten in PixelDoll auf deine Zustimmung."
+	},
+	"installChoice": {
+		"title": "PixelDoll installieren",
+		"body": "Die Web-App öffnet PixelDoll in einem eigenen Fenster und funktioniert offline. KI-Apps wie Claude Code und Codex verbinden sich nur mit PixelDoll Desktop.",
+		"webApp": "Web-App installieren",
+		"desktop": "PixelDoll Desktop holen"
 	},
 	"desktop": {
 		"downloadSaved": "Download als {name} gespeichert.",

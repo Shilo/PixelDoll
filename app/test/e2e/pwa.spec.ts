@@ -1970,8 +1970,18 @@ test('accepting an install prompt does not report installation until the browser
 			.locator('#experience-options')
 			.getByRole('button', { name: 'Install PixelDoll', exact: true });
 		await install.click();
+		// On a computer it first asks which app; PixelDoll Desktop leads to AI apps and keeps the browser's offer.
+		const choice = page.getByRole('alertdialog', { name: 'Install PixelDoll', exact: true });
+		await choice.getByRole('button', { name: 'Get PixelDoll Desktop', exact: true }).click();
+		await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible();
+		await expect(page.locator('html')).not.toHaveAttribute('data-pwa-prompted', 'yes');
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await install.click();
+		await choice.getByRole('button', { name: 'Install web app', exact: true }).click();
 		await expect(page.locator('html')).toHaveAttribute('data-pwa-prompted', 'yes');
 		// The native event is single-use; its disappearance does not establish that installation completed.
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		await expect(install).toHaveCount(0);
 		const helpMenu = page.getByRole('button', { name: 'Help…', exact: true });
 		await helpMenu.click();
@@ -2000,7 +2010,9 @@ test('accepting an install prompt does not report installation until the browser
 		});
 		await expect(install).toBeVisible();
 		await install.click();
+		await choice.getByRole('button', { name: 'Install web app', exact: true }).click();
 		await expect(page.locator('html')).toHaveAttribute('data-pwa-reinstall', 'shown');
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		await expect(install).toHaveCount(0);
 		await expect(helpMenu).toBeVisible();
 		await expectLoadedBuild(page, release);
@@ -2067,7 +2079,12 @@ test('an install offer captured before the module app starts remains available f
 			0
 		);
 		await menu.getByRole('button', { name: 'Install PixelDoll', exact: true }).click();
+		await page
+			.getByRole('alertdialog', { name: 'Install PixelDoll', exact: true })
+			.getByRole('button', { name: 'Install web app', exact: true })
+			.click();
 		await expect(page.locator('html')).toHaveAttribute('data-pwa-early-prompt', 'shown');
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		await expect(menu.getByRole('button', { name: 'Install PixelDoll', exact: true })).toHaveCount(
 			0
 		);

@@ -3488,7 +3488,7 @@
 			"enlarge": "放大",
 			"open": "在图像编辑器中打开…",
 			"demoLocked": "要更改演示的图像，请先制作可编辑副本",
-			"standingLocked": "站立是参考姿势，无法在此更改",
+			"standingLocked": "站立是参考姿势，无法在此更改。要让新动作使用新外观，请使用“以新外观制作副本”",
 			"alignItem": "调整对齐",
 			"editJoints": "编辑关节",
 			"importAndEdit": "导入并编辑",
@@ -4453,6 +4453,7 @@
 		"open": "打开 PixelDoll Desktop",
 		"checking": "正在检查桌面版下载…",
 		"failed": "PixelDoll 无法加载桌面版下载。",
+		"notYet": "PixelDoll Desktop 尚不能下载。",
 		"otherDownloads": "其他下载",
 		"installHelp": "安装帮助",
 		"desktopOnly": "PixelDoll Desktop 可在 Windows、Mac 和 Linux 电脑上运行。",
@@ -4463,6 +4464,12 @@
 		"firstPrompt": "在你的 AI 应用中试用",
 		"prompt": "用 PixelDoll 给我看我的角色的背面。",
 		"help": "已连接的 AI 应用可以读取和编辑你的角色库，并可能把预览发送给其 AI 服务提供商。PixelLab 生成会使用你的额度，并需要你在 PixelDoll 中批准。"
+	},
+	"installChoice": {
+		"title": "安装 PixelDoll",
+		"body": "网页应用会在单独的窗口中打开 PixelDoll，并可离线使用。Claude Code、Codex 等 AI 应用只连接 PixelDoll Desktop。",
+		"webApp": "安装网页应用",
+		"desktop": "获取 PixelDoll Desktop"
 	},
 	"desktop": {
 		"downloadSaved": "下载已保存为 {name}。",

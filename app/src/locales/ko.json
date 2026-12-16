@@ -3488,7 +3488,7 @@
 			"enlarge": "확대",
 			"open": "이미지 편집기에서 열기…",
 			"demoLocked": "데모 이미지를 바꾸려면 편집 가능한 사본을 만드세요",
-			"standingLocked": "서 있기는 기준 포즈라 여기서 바꿀 수 없어요",
+			"standingLocked": "서 있기는 기준 포즈라 여기서 바꿀 수 없어요. 새 동작에 새 모습을 쓰려면 새 모습으로 복사본 만들기를 사용하세요",
 			"alignItem": "정렬 조정",
 			"editJoints": "관절 편집",
 			"importAndEdit": "가져와서 편집",
@@ -4453,6 +4453,7 @@
 		"open": "PixelDoll Desktop 열기",
 		"checking": "데스크톱 다운로드를 확인하는 중…",
 		"failed": "데스크톱 다운로드를 불러오지 못했어요.",
+		"notYet": "PixelDoll Desktop은 아직 다운로드할 수 없어요.",
 		"otherDownloads": "다른 다운로드",
 		"installHelp": "설치 도움말",
 		"desktopOnly": "PixelDoll Desktop은 Windows, Mac, Linux 컴퓨터에서 실행돼요.",
@@ -4463,6 +4464,12 @@
 		"firstPrompt": "AI 앱에서 사용해 보세요",
 		"prompt": "PixelDoll로 내 캐릭터의 뒷모습을 보여 줘.",
 		"help": "연결된 AI 앱은 라이브러리를 읽고 편집할 수 있으며 미리보기를 AI 제공업체에 보낼 수 있어요. PixelLab 생성은 크레딧을 사용하며 PixelDoll에서 승인해야 진행돼요."
+	},
+	"installChoice": {
+		"title": "PixelDoll 설치",
+		"body": "웹 앱은 PixelDoll을 별도 창에서 열고 오프라인에서도 작동해요. Claude Code, Codex 같은 AI 앱은 PixelDoll Desktop에만 연결해요.",
+		"webApp": "웹 앱 설치",
+		"desktop": "PixelDoll Desktop 받기"
 	},
 	"desktop": {
 		"downloadSaved": "다운로드를 {name}(으)로 저장했습니다.",

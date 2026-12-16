@@ -31,7 +31,8 @@
 	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
 	import PixelLabUsage from './PixelLabUsage.svelte';
 	import { queue } from '../lib/pixellab/queue.ts';
-	import { pwa, installApp, requestUpdate, requestInstallHelp } from '../lib/pwa.ts';
+	import { pwa, requestUpdate, requestInstallHelp } from '../lib/pwa.ts';
+	import { chooseInstall } from './installChoice.svelte.ts';
 	import { sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
@@ -283,7 +284,8 @@
 				disabled={$pwa.installing}
 				data-trail="more.install"
 				onclick={() => {
-					void installApp();
+					closeOptions();
+					chooseInstall();
 				}}
 				><MonitorDown size={18} /><span class="row-name">{t('pwaRuntime.installPixelDoll')}</span
 				></button

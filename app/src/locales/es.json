@@ -3574,7 +3574,7 @@
 			"enlarge": "Ampliar",
 			"open": "Abrir en el editor de imágenes…",
 			"demoLocked": "Haz una copia editable para cambiar el dibujo de la demo",
-			"standingLocked": "De pie es la pose de referencia y no se puede cambiar aquí",
+			"standingLocked": "De pie es la pose de referencia y no se puede cambiar aquí. Para dar un nuevo aspecto a los movimientos nuevos, usa Hacer copia con nuevo aspecto",
 			"alignItem": "Ajustar la alineación",
 			"editJoints": "Editar articulaciones",
 			"importAndEdit": "Importar y editar",
@@ -4569,6 +4569,7 @@
 		"open": "Abrir PixelDoll Desktop",
 		"checking": "Buscando descargas de escritorio…",
 		"failed": "PixelDoll no pudo cargar las descargas de escritorio.",
+		"notYet": "PixelDoll Desktop aún no se puede descargar.",
 		"otherDownloads": "Otras descargas",
 		"installHelp": "Ayuda para instalar",
 		"desktopOnly": "PixelDoll Desktop funciona en computadoras con Windows, Mac y Linux.",
@@ -4580,6 +4581,12 @@
 		"firstPrompt": "Pruébalo en tu aplicación de IA",
 		"prompt": "Usa PixelDoll para mostrarme mi personaje de espaldas.",
 		"help": "Las aplicaciones de IA conectadas pueden leer y editar tu biblioteca y enviar vistas previas a su proveedor de IA. Las generaciones de PixelLab usan tus créditos y esperan tu aprobación en PixelDoll."
+	},
+	"installChoice": {
+		"title": "Instalar PixelDoll",
+		"body": "La aplicación web abre PixelDoll en su propia ventana y funciona sin conexión. Las aplicaciones de IA como Claude Code y Codex solo se conectan a PixelDoll Desktop.",
+		"webApp": "Instalar aplicación web",
+		"desktop": "Obtener PixelDoll Desktop"
 	},
 	"desktop": {
 		"downloadSaved": "Descarga guardada como {name}.",
