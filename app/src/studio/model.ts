@@ -378,25 +378,36 @@ export function itemNameFrom(desc: string): string {
 	return w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '';
 }
 
-/** Whether the free Accept as is and Keep without moves of an item wait for other work: a move or setup still running on
- *  its character, or a stopped move whose review involves the item. A move stopped elsewhere or for other items never
- *  blocks them (acceptItemReview still refuses a change that happened meanwhile). */
+/** What the free Accept as is and Keep without moves of an item wait for, or undefined when nothing: a setup running on
+ *  its character, a running move there that changes the rig (a body move publishes a new base, a joint measurement writes
+ *  the clip; either changes every item's checks) or poses this item, or a stopped move whose review involves the item. An
+ *  items-only move for other items writes only those items, so it never blocks them (Dead Zone report 3c);
+ *  acceptItemReview still refuses a change that happened meanwhile. */
 export function itemAcceptWaits(
 	item: string,
 	character: string,
 	move: {
-		spec: { items: readonly string[] } | null;
+		spec: {
+			id: string;
+			items: readonly string[];
+			itemsOnly?: boolean;
+			measureItemJoints?: boolean;
+		} | null;
 		projectId: string;
 		done: boolean;
 		error: unknown;
 	},
 	setup: { spec: { projectId: string } | null; done: boolean; error: unknown }
-): boolean {
-	const moveHere = !!move.spec && !move.done && move.projectId === character;
-	return (
-		(moveHere && (!move.error || move.spec!.items.includes(item))) ||
-		(!!setup.spec && !setup.done && !setup.error && setup.spec.projectId === character)
-	);
+): { setup: true } | { move: string; stopped: boolean } | undefined {
+	if (!!setup.spec && !setup.done && !setup.error && setup.spec.projectId === character)
+		return { setup: true };
+	const spec = move.spec;
+	if (!spec || move.done || move.projectId !== character) return undefined;
+	const posesItem = spec.items.includes(item);
+	if (move.error) return posesItem ? { move: spec.id, stopped: true } : undefined;
+	return !spec.itemsOnly || spec.measureItemJoints || posesItem
+		? { move: spec.id, stopped: false }
+		: undefined;
 }
 
 export type Health = 'clean' | 'accepted' | 'look' | 'unfitted' | 'stale' | 'demo' | 'edited';

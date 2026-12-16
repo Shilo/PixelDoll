@@ -690,8 +690,9 @@
 	const repairInProgress = () =>
 		(!!moving.spec && !moving.done) || (!!settingUp.spec && !settingUp.done);
 	const repairBusy = $derived(repairInProgress());
-	// Free local accepts wait only for work on this character that involves this item (itemAcceptWaits).
-	const acceptWaits = $derived(!!it && itemAcceptWaits(it.id, doc.id, moving, settingUp));
+	// Free local accepts wait only for work on this character that changes this item or its rig (itemAcceptWaits).
+	const acceptWait = $derived(it ? itemAcceptWaits(it.id, doc.id, moving, settingUp) : undefined);
+	const acceptWaits = $derived(!!acceptWait);
 	function repairFrames(offer: typeof repairOffer, tier: number) {
 		if (!m || !it || !offer?.specs[0] || offer.gens == null || repairBusy || tierBlocked(tier))
 			return;
@@ -805,6 +806,15 @@
 		}
 	}
 	// The pending-work notice explains a disabled action, so it shows only while one it covers is actually waiting.
+	// Names the work the notice is about: the accept's own reason, else the running move or setup a repair waits for.
+	const blockingWork = $derived(
+		acceptWait ??
+			(settingUp.spec && !settingUp.done
+				? { setup: true as const }
+				: moving.spec && !moving.done
+					? { move: moving.spec.id, stopped: false }
+					: undefined)
+	);
 	const pendingBlocks = $derived(
 		(repairBusy && (!!repairSpec || !!colorPlan)) ||
 			(acceptWaits && (it?.qa?.status === 'warn' || it?.qa?.status === 'fail'))
@@ -1282,7 +1292,11 @@
 			{/if}
 			{#if !isDemo() && pendingBlocks}
 				<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
-					{t('itemPane.pendingWorkBusy')}
+					{blockingWork && 'setup' in blockingWork
+						? t('itemPane.waitsForSetup')
+						: t(blockingWork?.stopped ? 'itemPane.waitsForStoppedMove' : 'itemPane.waitsForMove', {
+								move: displayMove(blockingWork?.move ?? '', moveRefs)
+							})}
 					<button
 						class="bu-action btn plain callout-link"
 						data-variant="quiet"
