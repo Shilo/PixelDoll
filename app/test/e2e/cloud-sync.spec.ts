@@ -170,7 +170,7 @@ async function device(
 	return context;
 }
 
-/** Connect without a sign-in page: the stored sign-in a finished sign-in would leave. */
+/** Connect without a sign-in page: a sign-in saved before encryption, which the app upgrades when it reads it. */
 async function connected(context: BrowserContext) {
 	const page = await context.newPage();
 	await openStudio(page, '/');
@@ -621,6 +621,7 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 	await settings.getByRole('button', { name: 'Delete cloud copy…', exact: true }).click();
 	const deletion = page.getByRole('alertdialog', { name: 'Delete the cloud copy?' });
 	await expect(deletion.getByText('someone@example.com')).toBeVisible();
+	cloud.email = 'replacement@example.com';
 	// Simulate another tab replacing the connection while this device is confirming deletion.
 	await page.evaluate(async () => {
 		const storePath = '/src/lib/sync/core/store.ts';
@@ -628,8 +629,7 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 		await new IndexedSyncStore().put('kv', 'credentials', {
 			provider: 'dropbox',
 			accountId: 'dbid:replacement',
-			refreshToken: 'replacement-refresh',
-			email: 'replacement@example.com'
+			refreshToken: 'replacement-refresh'
 		});
 		const channel = new BroadcastChannel('pixeldoll:sync');
 		channel.postMessage({ connected: true });
@@ -643,7 +643,10 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 	).toBeVisible();
 	await deletion.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-	await settings.getByRole('button', { name: 'Disconnect this device' }).click();
+	await Promise.all([
+		page.waitForRequest('https://api.dropboxapi.com/2/auth/token/revoke'),
+		settings.getByRole('button', { name: 'Disconnect this device' }).click()
+	]);
 	await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
 	expect(uploaded(cloud)).toBe(true); // the cloud copy stays
 	await expect(fromCloudSync.first()).toBeAttached();
@@ -679,7 +682,15 @@ test('a phone sign-in that returns to another storage context offers a safe retr
 		await connectStoredDropbox(page);
 		await page.goto('/?code=fake-code&state=already-connected');
 		await expect(recovery).toBeVisible();
-		await expect(settings.getByText('player@example.com', { exact: true })).toBeVisible();
+		// Dropbox's address is read again instead of the saved one, and nothing readable stays in storage.
+		await expect(settings.getByText('someone@example.com', { exact: true })).toBeVisible();
+		const saved = await page.evaluate(async () => {
+			const storePath = '/src/lib/sync/core/store.ts';
+			const { IndexedSyncStore } = await import(storePath);
+			return JSON.stringify(await new IndexedSyncStore().get('kv', 'credentials'));
+		});
+		expect(saved).toContain('dbid:test-account');
+		expect(saved).not.toMatch(/fake-refresh|@example/);
 		await expect(settings.getByText('Saved to the cloud', { exact: false })).toBeVisible();
 		expect(exchanges).toBe(0);
 	} finally {

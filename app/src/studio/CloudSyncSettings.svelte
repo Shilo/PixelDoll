@@ -11,6 +11,7 @@
 		prepareCloudDeletion,
 		disconnect,
 		importFolder,
+		loadAccountEmail,
 		rebuild,
 		retrySync,
 		restoreVersion,
@@ -98,6 +99,8 @@
 	const dropboxAvailable = !!SYNC_CONFIG.dropboxAppKey;
 	const githubAvailable = !!(SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint);
 	const provider = $derived($cloudSync.provider);
+	const account = $derived($cloudSync.account);
+	const synced = $derived($cloudSync.status === 'synced');
 	const readOnly = $derived(provider === 'github' && $cloudSync.readOnly);
 	const locksRequired = $derived($cloudSync.error === SYNC_LOCKS_REQUIRED);
 	let busy = $state(false);
@@ -119,6 +122,11 @@
 	let openPicker = $state<HTMLButtonElement>();
 	const characters = $derived(store.projects.filter((entry) => !entry.demo && !entry.dev));
 	const statusId = $props.id();
+
+	$effect(() => {
+		// Asked again after a successful sync, for Settings opened while offline.
+		if (provider === 'dropbox' && (account || synced)) void loadAccountEmail();
+	});
 
 	onMount(() => {
 		void start()
@@ -703,7 +711,7 @@
 	{@const targetChanged =
 		readOnly ||
 		provider !== target.provider ||
-		$cloudSync.email !== target.email ||
+		$cloudSync.account !== target.account ||
 		$cloudSync.repository !== target.repository}
 	<ConfirmDialog
 		title={t('cloudSync.rebuild')}
