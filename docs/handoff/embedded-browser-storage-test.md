@@ -69,10 +69,17 @@ Do this, and record evidence (values, screenshots of the page only):
 8. Decide: does this pane keep PixelDoll's data across an app restart, and does PixelDoll's behavior match? If the pane
    forgets data and PixelDoll did not warn, say which signal (user agent, `persist()` answer, missing on-disk folder)
    could detect it, and fix it.
+9. Cloud Sync round trip (run it even if step 5 kept everything): open Settings > Cloud Sync from the warning; I sign in
+   to Google Drive or Dropbox myself. Wait until it says the library is saved, then make one more cheap paid change and
+   keep it, and leave one result unkept. Record what Cloud Sync shows and what the warning says now (it should ask to
+   keep the unkept result first). Tell me to quit and reopen the whole app again. Then open pixeldoll.app in the pane:
+   if the browser forgot everything, sign-in is gone too, so ask me to connect Cloud Sync again. Check that every kept
+   character, item, move and outfit comes back from the cloud, that the unkept result is gone as the warning said, and
+   that nothing in the cloud was overwritten by the empty library. Name anything that came back wrong or not at all.
 
 Clean up the `zz-test` characters afterwards, unless I want to keep them for a rerun.
 
-Report: the facts from step 1, what survived the restart, what PixelDoll showed and when, what you as the assistant did
+Report: the facts from step 1, what survived each restart, what Cloud Sync brought back, what PixelDoll showed and when, what you as the assistant did
 at each warning, every problem found (severity, steps, evidence, fix or decision needed), the generations spent, and
 what you could not test.
 
