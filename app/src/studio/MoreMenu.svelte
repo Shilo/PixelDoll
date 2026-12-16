@@ -33,6 +33,7 @@
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { installApp, pwa, requestUpdate, requestInstallHelp } from '../lib/pwa.ts';
 	import { browserDesktopPlatforms } from '../lib/desktopReleases.ts';
+	import { desktopOffer } from './desktopOffer.svelte.ts';
 	import { sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
@@ -284,7 +285,7 @@
 		{/if}
 		<!-- App actions: installation, updates, and help. On a computer, PixelDoll Desktop comes first (AI apps connect only
 		     to it); the browser's web app is named apart so the two are never taken for each other. -->
-		{#if onComputer}
+		{#if onComputer && !browserModelContext() && desktopOffer()}
 			<button
 				class="row bu-action"
 				data-variant="quiet"
@@ -304,11 +305,17 @@
 				data-variant="quiet"
 				disabled={$pwa.installing}
 				data-trail="more.install"
+				aria-labelledby="install-web-app-label"
+				aria-describedby={onComputer ? 'install-web-app-notice' : undefined}
 				onclick={() => {
 					closeOptions();
 					void installApp();
 				}}
-				><AppWindow size={18} /><span class="row-name">{t('pwaRuntime.installWebApp')}</span
+				><AppWindow size={18} /><span class="row-name"
+					><span id="install-web-app-label">{t('pwaRuntime.installWebApp')}</span
+					>{#if onComputer}<span id="install-web-app-notice" class="row-reason bu-muted"
+							>{t('pwaRuntime.webAppNotice')}</span
+						>{/if}</span
 				></button
 			>
 		{/if}
@@ -411,6 +418,7 @@
 					<button
 						class="row bu-action"
 						data-variant="quiet"
+						aria-haspopup="dialog"
 						data-trail="more.installHelp"
 						onclick={requestInstallHelp}
 					>

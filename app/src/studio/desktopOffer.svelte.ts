@@ -7,8 +7,10 @@ import {
 let offer = $state<DesktopRelease>();
 let checking = false;
 let retryAt = 0;
-/** A failed check is tried again on a later ask, so a moment offline does not hide the offer for the whole visit. */
-const RETRY_MS = 60_000;
+/** A failed check is tried again on a later ask, so a moment offline does not hide the offer for the whole visit; a check
+ *  that found no installer is tried again much later, so a release published during a long visit still shows. */
+const RETRY_MS = 60_000,
+	RECHECK_MS = 10 * 60_000;
 
 /** PixelDoll Desktop for this computer once a release with its installer is published: it keeps the library on disk,
  *  unlike a browser that erases site data on restart. Checked on first ask; until then, or without an installer for this
@@ -21,6 +23,7 @@ export function desktopOffer() {
 			(release) => {
 				checking = false;
 				if (release?.download) offer = release;
+				else retryAt = Date.now() + RECHECK_MS;
 			},
 			(error: unknown) => {
 				checking = false;
