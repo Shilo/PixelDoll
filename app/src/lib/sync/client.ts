@@ -389,6 +389,7 @@ const library = {
 				applied++;
 				const [id, , next, , options] = args;
 				changedCharacters.add(id);
+				notifySoon();
 				if (options?.restoresLocalDeletion && next)
 					restoredLocalDeletions.set(id, (next as StoredProject).manifest.name);
 			}
@@ -399,7 +400,19 @@ const library = {
 	}
 };
 
+// A first download into an empty library can take minutes: show characters as they are written, not only when the
+// whole pass ends.
+let notifyTimer: ReturnType<typeof setTimeout> | undefined;
+function notifySoon() {
+	notifyTimer ??= setTimeout(() => {
+		notifyTimer = undefined;
+		notifyApplied();
+	}, 1000);
+}
+
 function notifyApplied() {
+	clearTimeout(notifyTimer);
+	notifyTimer = undefined;
 	if (!changedCharacters.size) return;
 	const ids = [...changedCharacters];
 	changedCharacters.clear();

@@ -323,10 +323,19 @@ test('a character saved on one device appears on another, and an edit there come
 	await phone.setViewportSize({ width: 390, height: 844 });
 	await openStudio(phone, '/');
 	await seedIndependentCharacter(phone, 'Existing phone character');
+	// The list shows a downloaded character while the rest of the pass, here its uploads, is still running.
+	let releaseUploads!: () => void;
+	const uploadsHeld = new Promise<void>((resolve) => (releaseUploads = resolve));
+	const holdUploads = async (route: Route) => {
+		await uploadsHeld;
+		await route.fallback();
+	};
+	await phone.route('https://content.dropboxapi.com/2/files/upload**', holdUploads);
 	await connectStoredDropbox(phone);
 	await showCharacters(phone);
 	await expect(characterActions(phone, 'Existing phone character')).toBeVisible();
 	await expect(characterActions(phone, 'Synced hero')).toBeVisible({ timeout: 30_000 });
+	releaseUploads();
 	await phone.context().setOffline(true);
 	try {
 		await renameCharacter(phone, 'Synced hero', 'Renamed on the phone');

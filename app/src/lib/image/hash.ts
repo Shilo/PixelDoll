@@ -23,6 +23,20 @@ export function stableStringify(v: unknown): string {
 		.join(',')}}`;
 }
 
+/** stableStringify for values that travel as JSON: an array hole is written as null, as JSON writes it, so a record held
+ *  in memory with holes (import restores null anchor cells as holes) hashes the same as the JSON copy another device
+ *  reads. Saved hashes elsewhere keep stableStringify, whose holes are empty. */
+export function jsonStableStringify(v: unknown): string {
+	if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+	if (Array.isArray(v)) return `[${Array.from(v, jsonStableStringify).join(',')}]`;
+	const o = v as Record<string, unknown>;
+	return `{${Object.keys(o)
+		.filter((k) => o[k] !== undefined)
+		.sort()
+		.map((k) => `${JSON.stringify(k)}:${jsonStableStringify(o[k])}`)
+		.join(',')}}`;
+}
+
 export async function selfTest() {
 	console.assert(
 		(await sha256('abc')) === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
