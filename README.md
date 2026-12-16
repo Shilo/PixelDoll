@@ -116,3 +116,4 @@ files are ready. See the [user guide](docs/user-guide.md) for setup and recovery
 
 PixelDoll is [MIT-licensed](LICENSE) and independently built. Artwork generation and bundled demo art are powered by
 [PixelLab](https://pixellab.ai). Interface icons are from [Lucide](https://lucide.dev).
+See [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md) and the [PixelDoll privacy policy](https://pixeldoll.app/privacy.html).
