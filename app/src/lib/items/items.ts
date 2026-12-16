@@ -61,6 +61,7 @@ import type { StoredProject } from '../store/project.ts';
 import { backView, fromApi, hasAll } from '../rig/poses.ts';
 import {
 	actionOf,
+	wornActionOf,
 	moveWords,
 	RUN_WORDS,
 	WALK_WORDS,
@@ -134,7 +135,7 @@ export const ITEM_GRID_REGISTRATION_NOTICE =
  * - `skel` (default on v1.3 rigs): ONE edit-animation-v2 call dresses the chroma REST VIEWS (S/E/N), then each clip ×
  *   direction poses its dressed keyframe via raw animate-with-skeleton-v3 with EXACTLY the stored keypoint sequence the base
  *   clip was rendered from (rig.animations[].sources[dir].keypoints, first frame keypoints = rig.rest[dir].keypoints): same
- *   request shape as the base, so the layers align (S3). No estimated fallback: rigs without stored sources use `anchor`.
+ *   keypoints as the base, so the layers align (S3; worn items name only the gait, see wornActionOf). No estimated fallback: rigs without stored sources use `anchor`.
  * - `anchor` (S2): edit-animation-v2 on ≤16 packed chroma cells per call, later calls carry one dressed anchor cell.
  */
 export type Method = 'skel' | 'anchor';
@@ -204,7 +205,9 @@ export const itemRoute = {
 			// B7 live: "slash" drew a blade into a helmet layer although the action said "no weapon" -> say it in the looks too
 			description: `solid ${KEY_NAME[o.key]} mannequin (chroma key color) ${held ? `holding ${item} in the ${handOf(o.slot)} hand; ${ONE_HELD}` : `wearing ${item}, empty hands, no weapon`}`,
 			// M3: a "slash" pose made the model draw a sword into a helmet layer -> unarmed unless the item is the held object
-			action: actionOf(o.anim) + (held ? '' : ', empty hands, no weapon, no effects'),
+			action: held
+				? actionOf(o.anim)
+				: `${wornActionOf(o.anim)}, empty hands, no weapon, no effects`,
 			dir: o.dir,
 			first: o.keyframePngB64,
 			rest: k(o.rest),
@@ -460,7 +463,7 @@ export function gridPrompt(o: {
 		: `Draw the identical ${item} on every animation frame, following each frame's pose${behaviorOf(o.slot) === 'back' ? '; it never wraps around or follows the arms' : ''}; empty hands, no weapon, no effects. `;
 	return (
 		`This image is a sprite sheet: a ${cols}x${rows} grid of ${o.cell.w}x${o.cell.h} px frames of the same pixel art character, a solid ${color} mannequin. ` +
-		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${actionOf(p.anim)} animation`).join(', ')} ${facing(o.dir, o.sideFacingAngle)}. ` +
+		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${(held ? actionOf : wornActionOf)(p.anim)} animation`).join(', ')} ${facing(o.dir, o.sideFacingAngle)}. ` +
 		`The next ${o.refs.length} frames show the reference design (${o.refs.map((d) => facing(d, o.sideFacingAngle)).join(', ')}): ${item}. ` +
 		`The ${color} color is intentional (a chroma key) and must stay exactly the same ${color}. ` +
 		`Every target keeps ${facing(o.dir, o.sideFacingAngle)} throughout the animation. Match that reference's front or back features; never turn around or swap front and back details between frames. ` +
@@ -1343,7 +1346,7 @@ export function itemSheetPrompt(o: {
 }): string {
 	const item = creativePrompt(o.item, slotOf(o.slot)),
 		color = KEY_NAME[o.key],
-		action = actionOf(o.anim);
+		action = wornActionOf(o.anim);
 	return (
 		`This image is a sprite sheet: a ${o.frames + 1}x${o.dirs.length} grid of ${o.cell.w}x${o.cell.h} px frames of the same pixel art character, a solid ${color} mannequin. ` +
 		o.dirs
@@ -1540,21 +1543,32 @@ export const facing = (direction: string, sideFacingAngle?: SideFacingAngle) => 
 	const d = horizontal ? artFacing({ sideFacingAngle }, direction) : direction;
 	return `facing ${d}${d === 'south' ? ' (front view)' : d === 'north' ? ' (back view)' : d.includes('-') ? ` (${d.startsWith('south') ? 'front' : 'back'} three-quarter view)` : ' (side view)'}`;
 };
+/** A worn item's cell names keep "rest" and one-word gait moves ("walk", the wording the paid A/B tests chose); any other
+ *  move is its gait word or "moving" (see wornActionOf), so "run-slash" never asks for a blade. */
+const wornCellMove = (anim: string) => {
+	const words = moveWords(anim);
+	return anim === 'rest' ||
+		(words.length === 1 && [...WALK_WORDS, ...RUN_WORDS, 'idle'].includes(words[0]))
+		? anim
+		: wornActionOf(anim);
+};
 /** "Cells in order: 8 cells walk facing south (front view), …" */
 export function cellsNote(
 	cells: string[],
 	anchor?: string,
-	sideFacingAngle?: SideFacingAngle
+	sideFacingAngle?: SideFacingAngle,
+	held = false
 ): string {
+	const move = held ? (anim: string) => anim : wornCellMove;
 	const groups: [string, number][] = [];
 	for (const k of cells) {
 		const [a, d] = k.split('/'),
-			g = `${a} ${facing(d, sideFacingAngle)}`;
+			g = `${move(a)} ${facing(d, sideFacingAngle)}`;
 		if (groups.at(-1)?.[0] === g) groups.at(-1)![1]++;
 		else groups.push([g, 1]);
 	}
 	const ref = anchor
-		? `frame 1 = reference (${anchor.split('/')[0]} ${facing(anchor.split('/')[1], sideFacingAngle)}), then `
+		? `frame 1 = reference (${move(anchor.split('/')[0])} ${facing(anchor.split('/')[1], sideFacingAngle)}), then `
 		: '';
 	return `Cells in order: ${ref}${groups.map(([g, n]) => `${n} cells ${g}`).join(', ')}. `;
 }
@@ -1565,18 +1579,19 @@ export function itemPrompt(
 	cells: string[],
 	anchor?: string,
 	concept = false,
-	sideFacingAngle?: SideFacingAngle
+	sideFacingAngle?: SideFacingAngle,
+	held = false
 ): string {
 	if (concept)
-		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle)}`;
+		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle, held)}`;
 	if (route !== 'none')
-		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle), !!anchor);
+		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle, held), !!anchor);
 	return (
 		`Add only ${item} to this pixel art character, drawn in its own colors, identical design in all frames. ` +
 		(anchor
 			? `Frame 1 already wears ${item}: copy exactly that design, colors and size onto the other frames. `
 			: '') +
-		`${cellsNote(cells, anchor, sideFacingAngle)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
+		`${cellsNote(cells, anchor, sideFacingAngle, held)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
 	);
 }
 

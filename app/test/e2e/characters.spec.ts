@@ -4483,7 +4483,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 						id: 'studio-create:rig-fixture',
 						spec: { name: 'Pending fixture', projectId: 'rig-fixture', directions: [] },
 						status: 'running',
-						requestText: 5
+						requestText: 7
 					},
 					'studio-create:rig-fixture'
 				);

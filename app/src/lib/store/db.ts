@@ -22,7 +22,7 @@ export { CREATE_DRAFT_PREFIX };
 export type StoreName = 'projects' | 'blobs' | 'jobs';
 // Bump when PixelLab request inputs change. Work saved with different inputs no longer matches its ledger records and would
 // resend paid calls, so it waits for review instead of resuming by itself.
-export const REQUEST_TEXT = 5; // 5: repair grids pack into the cheapest layout (2026-11-07)
+export const REQUEST_TEXT = 7; // 7: worn equipment no longer names the move (2026-12-16); 6 was a side-facing create under 5
 // Opened at whatever version it has: Delete local work raises the version as its fence (fenceStoredWork). A page of an
 // earlier version opens version 1 explicitly, so after a fence it fails to open instead of writing into the emptied
 // library. A future schema change must open at max(current version, its own).

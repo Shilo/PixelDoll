@@ -1293,7 +1293,8 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			c.cells,
 			c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
 			c.concept,
-			rig.sideFacingAngle
+			rig.sideFacingAngle,
+			slot.class === 'held'
 		);
 		req = itemRoute.edit(
 			frames,
