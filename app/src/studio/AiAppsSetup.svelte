@@ -156,9 +156,9 @@
 				<span class="row-name">{t(downloadLabel[os])}</span>
 			</a>
 		{/if}
-		<!-- Open waits for the release check: before any release there is nothing to open, but a failed check may hide one
-		     already installed. -->
-		{#if os && release.state !== 'checking' && release.state !== 'none'}
+		<!-- Open waits for the release check: with no release for this computer there is nothing installed to open, but a
+		     failed check may hide one already installed. -->
+		{#if os && release.state !== 'checking' && release.state !== 'none' && release.state !== 'missing'}
 			<a class="bu-action settings-link" data-variant="outline" href={OPEN_LINK}>
 				<Monitor size={18} aria-hidden="true" />
 				<span class="row-name">{t('aiApps.open')}</span>

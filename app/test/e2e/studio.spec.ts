@@ -1690,7 +1690,24 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 	const others = settings.getByRole('link', { name: 'Other downloads', exact: true });
 	await expect(others).toHaveAttribute('href', 'https://github.com/Shilo/PixelDoll/releases');
 	await expect(others).toBeFocused();
-	await expect(open).toBeVisible();
+	// Nothing for this computer is installed, so there is nothing to open (the user's report: an Open that did nothing).
+	await expect(open).toHaveCount(0);
+	await closeSettings();
+	// More offers PixelDoll Desktop only with an installer for this computer: no dead end before a release.
+	const getDesktop = page.getByRole('button', { name: 'Get PixelDoll Desktop…', exact: true });
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await expect(page.locator('#experience-options')).toBeVisible();
+	await expect(getDesktop).toHaveCount(0);
+	await closeSettings();
+	feed = 'full';
+	await reloadStudio(page);
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await getDesktop.click();
+	await expect(
+		settings
+			.getByRole('navigation', { name: 'Settings', exact: true })
+			.getByRole('button', { name: 'AI apps', exact: true })
+	).toHaveAttribute('aria-current', /.+/);
 });
 
 test('Settings resets restore only their scope, keep work and the PixelLab key, and disable at defaults', async ({
