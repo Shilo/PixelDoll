@@ -1,0 +1,125 @@
+{
+	"version": "2.6.47",
+	"date": "2026-12-16",
+	"cutoff": "2026-12-16T20:35:15.000Z",
+	"sha": "f6c16dedecab26f208b82c398b9ee5a97d330a1f",
+	"previousSha": "c793c09a591123e8845160382382307dc856169e",
+	"model": "deepseek-flash",
+	"commits": [
+		"f6c16dedecab26f208b82c398b9ee5a97d330a1f",
+		"34f34c8a8c01302b7a498d2cb10daf2fa48d36bd",
+		"21261b8b435a3e4e2d8f3a8a562e8047ffde975d",
+		"056bbfdb6113d5f1f726975f7f816c684301c834",
+		"886967a1ad45a94f89e646328a16386fb0333ff6",
+		"9fad25af80ec0fde23a76399d271197c20d58dee",
+		"c2f1b5f00352c42ec6625aac3bd31c6d7eb25c99",
+		"64929f7ebb2c45163fc659ffe9ecde1c5107da2e",
+		"7a643a9366cca5a0a72fbea54c0c3757390b3c89",
+		"9066ac98e7e7ad3a0ba0984eddddba843e804961",
+		"84bf99804fb922262e5b67ee5b24d3c35b774f13",
+		"62c6737931253159bb0e7ae7b08f829543d439d9",
+		"f326702d48a296c4643764d3435f4bb631ff46ae",
+		"186e34bb26dacbe8dd42889da4eacd2effdf1531",
+		"a7b62e843656aa9a31e325fc9b09ae23d7b23f4c",
+		"692eb67caff83a4c2923b88fa89e8e413ad84538",
+		"ad8ede999306113bea87ff1d73185baadaf7cfcb",
+		"700520a21152ba4e92e8f7e51ced32f598709668",
+		"871bd2f7f81f6aa95a329faa25e2d89457865ec5",
+		"cadcf549bb28fe4b7df203b54386b7ce4fabd83b",
+		"af63ad6cd5131aac483a8ca58a1ab8cdc22f1be1",
+		"5c6f1aa09375a6189e63c82234f4566fbfd7f484",
+		"962962604f3bf94ad01a0a7601e8cfe66fff3b05",
+		"2743089ea29ecb3ba4302015cadbecc252bee18f",
+		"a2e3bc79a09b9c74ef3561ca4fd2154bcfaca101",
+		"b070f5fbefa158f260018ed1dcae34c8c1cff5c4",
+		"8c4f78fc7e3623ac1d7ad13e7376cc42baf4895c",
+		"4435d794a3645e07ca315d37c12398b4251f771a",
+		"14d722927cc109d5f84186d4f3a1f8b6d3504326",
+		"c0a5bec4f55cfb56db8b45ae3a27721e116d4a86",
+		"146320de6af1964e027a98a7e79145cd9763b8f4",
+		"f8232cd5ff3fc20c0d83665270dd5f1256bb38a1",
+		"a6fd1f47380b39951adc71b02fc9a66d49af7587",
+		"af38cacc1f13283b3de6e3526e2c6fa88bae784c",
+		"70e135f01a6ea03a93cc79cfd26a6446ce04b3a6",
+		"9b78b8cc4c1be96110c3fa1f6c06a6d0ad79e79b",
+		"bffc33b9331cf52a4fe0598dfa027094d4593fb4",
+		"3c377c72278a32794e7c5e42d992669ace7331c9",
+		"c2b3025f90489ee0186ca0b28a15672a3af52ca3",
+		"bbcaa7c0603630e308c4780825865e01dc9e9fcc",
+		"1d99b1a0cf4f07d2c3eec23d5bdce6ca476d2297",
+		"dd6498a3ba7ade7f0bb7ebb3d0494a3e92f90a12",
+		"f20871c66e061acb918170cc6ce790c9adeec3f5",
+		"6b584dcde5d8173e6ffdee068cee8571588ef673",
+		"9d2efb4c326aa82793feb7e4c5c82bcd370c05bd",
+		"4dc3b954542cbea4503fc850e57ea5443b1f5525",
+		"bd2541d2a338668dd9076fef75f7163ee78207a2",
+		"36f7e1d624460182603894513ef9811b465f3c79",
+		"6e3610d866087640c05d32dbc37730a43a505df8",
+		"4ad97fa220e2321b605dca7b50191bd4da228553",
+		"477938d66843ae075d18a4764ad828e16f376dcc",
+		"884e8308632f3fd6571f13f44ad2f4a3581b67d6",
+		"0b0ddcb67fd220a50182eb2f39968c453469879c",
+		"a7de0b7d98f47c7d83fea4f5ed3c7f56fa28bc6b",
+		"18d7228cf7590de73a3f674648ba613b8ed7ac49",
+		"e0f11455b74d1b7363e339f23176d341e8a9712c",
+		"08d860d2cf57e4b8d9877a76f42a1079d0d41289",
+		"192d1569ef5e753a0ab0c82d89a53f259eb63eb2"
+	],
+	"notes": {
+		"headline": "More control over your creations",
+		"intro": "This update puts useful choices in your hands, whether you're polishing a character or deciding how to run PixelDoll on your computer.",
+		"highlights": [
+			{
+				"title": "Regenerate artwork from its pose",
+				"text": "You can now regenerate saved artwork from its existing pose, and copy artwork with consistent actions.",
+				"commits": [
+					"192d156",
+					"08d860d"
+				]
+			},
+			{
+				"title": "Install the web app or Desktop",
+				"text": "More now lists Get PixelDoll Desktop and Install web app as separate rows. In Settings, the desktop download leads with Download and Open for your computer.",
+				"commits": [
+					"f326702",
+					"36f7e1d"
+				]
+			},
+			{
+				"title": "Save As on macOS and Linux",
+				"text": "On macOS and Linux, Save As and project folders now work through your computer's native dialogs.",
+				"commits": [
+					"4dc3b95"
+				]
+			},
+			{
+				"title": "Add private details to reports",
+				"text": "Problem reports now offer private details like prompts, error text and input images, and nothing is added unless you tick it.",
+				"commits": [
+					"6e3610d"
+				]
+			}
+		],
+		"fixes": [
+			{
+				"text": "Keep now accepts edited item copies and items you just opened.",
+				"commits": [
+					"a7b62e8"
+				]
+			},
+			{
+				"text": "Saving in the image editor now works when a character has a damaged stowed look.",
+				"commits": [
+					"186e34b"
+				]
+			},
+			{
+				"text": "Keep and Accept as is no longer wait for another item's fit to finish.",
+				"commits": [
+					"21261b8"
+				]
+			}
+		],
+		"banner": "Inside a bright dye house, a tall dyer with braided hair refreshes a faded indigo waistcoat on a dress form beside vats of dye and a bolt of cream cloth."
+	}
+}
