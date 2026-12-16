@@ -8,6 +8,7 @@
 		selected,
 		count,
 		frames = false,
+		compact = false,
 		children
 	}: {
 		id: string;
@@ -15,15 +16,27 @@
 		selected: string | number;
 		count: number;
 		frames?: boolean;
+		/** Many small choices: the label and arrows sit above the row, so every pixel of its width holds choices. */
+		compact?: boolean;
 		children: Snippet;
 	} = $props();
 	let strip = $state<HTMLDivElement>();
 	let width = $state(0);
-	// Reserve both arrows together. Deciding from the outer width avoids a loop when they appear.
-	const minimum = $derived(frames ? 56 : 80);
-	const paged = $derived(width > 0 && count * minimum > width);
+	const gap = $derived(compact ? 4 : 8);
+	// Each choice with its gap.
+	const minimum = $derived(frames || compact ? 56 : 80);
+	// The row's 8px padding, less the gap its last choice has no use for.
+	const inset = $derived(compact ? 8 - gap : 0);
+	const paged = $derived(width > 0 && count * minimum > width - inset);
 	const arrow = 44;
-	const columns = $derived(Math.max(1, Math.floor((width - (paged ? 2 * arrow : 0)) / minimum)));
+	// Reserve both arrows together. Deciding from the outer width avoids a loop when they appear.
+	// A 320px phone narrows its compact choices a little to show five.
+	const columns = $derived(
+		Math.max(
+			compact ? 5 : 1,
+			Math.floor((width - inset - (paged && !compact ? 2 * arrow : 0)) / minimum)
+		)
+	);
 	let before = $state(false),
 		after = $state(false);
 	function measure() {
@@ -55,30 +68,27 @@
 	});
 	function page(sign: number) {
 		if (!strip) return;
-		const step = (strip.firstElementChild?.getBoundingClientRect().width ?? 0) + 8;
+		const step = (strip.firstElementChild?.getBoundingClientRect().width ?? 0) + gap;
 		strip.scrollBy({ left: sign * step * columns });
 	}
 </script>
 
+{#if compact}
+	<div class="strip-head">
+		<span class="label" aria-hidden="true">{label}</span>
+		{#if paged}{@render previous()}{@render next()}{/if}
+	</div>
+{/if}
 <div
 	class="choice-row"
 	class:frames
+	class:compact
 	bind:clientWidth={width}
 	style:--columns={columns}
 	style:--arrow-width="{arrow}px"
+	style:--gap="{gap}px"
 >
-	{#if paged}
-		<button
-			type="button"
-			class="bu-action"
-			data-variant="quiet"
-			data-trail="creation.previous"
-			aria-label={t('import.previousPage')}
-			aria-controls={id}
-			aria-disabled={!before}
-			onclick={() => page(-1)}><ChevronLeft size={18} /></button
-		>
-	{/if}
+	{#if paged && !compact}{@render previous()}{/if}
 	<div
 		class="choices"
 		class:bu-frame-strip={frames}
@@ -90,19 +100,34 @@
 	>
 		{@render children()}
 	</div>
-	{#if paged}
-		<button
-			type="button"
-			class="bu-action"
-			data-variant="quiet"
-			data-trail="creation.next"
-			aria-label={t('import.nextPage')}
-			aria-controls={id}
-			aria-disabled={!after}
-			onclick={() => page(1)}><ChevronRight size={18} /></button
-		>
-	{/if}
+	{#if paged && !compact}{@render next()}{/if}
 </div>
+
+{#snippet previous()}
+	<button
+		type="button"
+		class="bu-action"
+		data-variant="quiet"
+		data-trail="creation.previous"
+		aria-label={t('import.previousPage')}
+		aria-controls={id}
+		aria-disabled={!before}
+		onclick={() => page(-1)}><ChevronLeft size={18} /></button
+	>
+{/snippet}
+
+{#snippet next()}
+	<button
+		type="button"
+		class="bu-action"
+		data-variant="quiet"
+		data-trail="creation.next"
+		aria-label={t('import.nextPage')}
+		aria-controls={id}
+		aria-disabled={!after}
+		onclick={() => page(1)}><ChevronRight size={18} /></button
+	>
+{/snippet}
 
 <style>
 	.frames {
@@ -116,6 +141,26 @@
 		height: 48px;
 		flex: none;
 		scroll-snap-align: start;
+	}
+
+	.strip-head {
+		display: flex;
+		align-items: center;
+		min-height: 36px;
+	}
+	.strip-head > .label {
+		flex: 1;
+		min-width: 0;
+	}
+	.strip-head > button {
+		flex: 0 0 44px;
+		min-height: 36px;
+		padding: 0;
+	}
+	@media (pointer: coarse) {
+		.strip-head > button {
+			min-height: 44px;
+		}
 	}
 
 	.choice-row {
@@ -132,7 +177,7 @@
 		flex: 1;
 		display: flex;
 		align-items: stretch;
-		gap: 8px;
+		gap: var(--gap);
 		min-width: 0;
 		overflow-x: auto;
 		scrollbar-width: none;
@@ -142,7 +187,7 @@
 		scroll-padding: 4px;
 	}
 	.choices:not(.bu-frame-strip) > :global(*) {
-		flex: 1 0 calc((100% + 8px) / var(--columns) - 8px);
+		flex: 1 0 calc((100% + var(--gap)) / var(--columns) - var(--gap));
 		min-width: 0;
 		max-width: 140px;
 		scroll-snap-align: start;

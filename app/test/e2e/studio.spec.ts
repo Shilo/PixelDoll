@@ -5116,6 +5116,25 @@ test('New item Enhance describes the item alone at its canvas size, then Undo re
 	await page.keyboard.press('ArrowDown');
 	await expect(head).not.toBeChecked();
 	await expect(slots.getByRole('radio', { checked: true })).toBeFocused();
+	// Every screen shows at least five slots at once, each wide enough to tap.
+	for (const [width, height] of [
+		[320, 568],
+		[568, 320],
+		[1280, 800]
+	]) {
+		await page.setViewportSize({ width, height });
+		await expect
+			.poll(() =>
+				slots.evaluate((row) => {
+					const { left, right } = row.getBoundingClientRect();
+					return [...row.children].filter((slot) => {
+						const box = slot.getBoundingClientRect();
+						return box.left >= left && box.right <= right && box.width >= 44 && box.height >= 44;
+					}).length;
+				})
+			)
+			.toBeGreaterThanOrEqual(5);
+	}
 });
 
 test('Enhance keeps the template a new move opened with, and its settings', async ({
