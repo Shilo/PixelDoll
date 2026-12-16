@@ -1693,16 +1693,9 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 	// Nothing for this computer is installed, so there is nothing to open (the user's report: an Open that did nothing).
 	await expect(open).toHaveCount(0);
 	await closeSettings();
-	// More offers PixelDoll Desktop only with an installer for this computer: no dead end before a release.
-	const getDesktop = page.getByRole('button', { name: 'Get PixelDoll Desktop…', exact: true });
+	// More leads to the same page from its own row.
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(page.locator('#experience-options')).toBeVisible();
-	await expect(getDesktop).toHaveCount(0);
-	await closeSettings();
-	feed = 'full';
-	await reloadStudio(page);
-	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await getDesktop.click();
+	await page.getByRole('button', { name: 'Get PixelDoll Desktop…', exact: true }).click();
 	await expect(
 		settings
 			.getByRole('navigation', { name: 'Settings', exact: true })

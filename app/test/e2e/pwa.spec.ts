@@ -2003,6 +2003,12 @@ test('accepting an install prompt does not report installation until the browser
 		await expect(install).toHaveAccessibleDescription(
 			'Runs in its own window. AI apps need PixelDoll Desktop.'
 		);
+		// On a computer, PixelDoll Desktop is its own row first: it leads to AI apps and keeps the browser's offer.
+		await options.getByRole('button', { name: 'Get PixelDoll Desktop…', exact: true }).click();
+		await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible();
+		await expect(page.locator('html')).not.toHaveAttribute('data-pwa-prompted', 'yes');
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		await install.click();
 		await expect(page.locator('html')).toHaveAttribute('data-pwa-prompted', 'yes');
 		// The native event is single-use; its disappearance does not establish that installation completed.
