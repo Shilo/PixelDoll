@@ -396,6 +396,11 @@
 		"notAnOfficialApp": "Este não é um app oficial."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"one": "Partes a mais removidas de {count} item.",
+			"other": "Partes a mais removidas de {count} itens."
+		},
+		"noExtraParts": "Nenhum item vestido tem partes a mais para remover.",
 		"costEstimate": "Estimativa de custo…",
 		"adjustFrame": "Ajustar quadro…",
 		"directions": "Direções…",
@@ -574,6 +579,17 @@
 			"one": "Usa o desenho salvo para {directions}. Não precisa gerar.",
 			"other": "Usa os desenhos salvos para {directions}. Não precisa gerar."
 		},
+		"extraParts": "Partes a mais",
+		"removeExtraParts": "Remover partes a mais",
+		"removeExtraPartsDetail": {
+			"one": "Remove botas, calças ou armas desenhadas além do desenho salvo em {count} quadro.",
+			"other": "Remove botas, calças ou armas desenhadas além do desenho salvo em {count} quadros."
+		},
+		"extraPartsRemoved": {
+			"one": "Partes a mais removidas de {count} quadro de {name}.",
+			"other": "Partes a mais removidas de {count} quadros de {name}."
+		},
+		"noExtraParts": "{name} não tem partes a mais para remover.",
 		"hiddenByAnotherItem": "Oculto por outro item",
 		"hiddenByItem": "Oculto por {name}",
 		"layerHiddenHint": "Mostre este item para mudar a ordem das camadas.",

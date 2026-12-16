@@ -389,6 +389,10 @@
 		"notAnOfficialApp": "Bukan aplikasi resmi."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"other": "Bagian berlebih dihapus dari {count} item."
+		},
+		"noExtraParts": "Tidak ada item terpakai yang memiliki bagian berlebih untuk dihapus.",
 		"costEstimate": "Perkiraan biaya…",
 		"adjustFrame": "Sesuaikan frame…",
 		"directions": "Arah…",
@@ -563,6 +567,15 @@
 		"restoreStandingHint": {
 			"other": "Memakai desain tersimpan untuk {directions}. Tidak perlu pembuatan."
 		},
+		"extraParts": "Bagian berlebih",
+		"removeExtraParts": "Hapus bagian berlebih",
+		"removeExtraPartsDetail": {
+			"other": "Menghapus sepatu bot, celana, atau senjata yang tergambar di luar desain tersimpan pada {count} frame."
+		},
+		"extraPartsRemoved": {
+			"other": "Bagian berlebih dihapus dari {count} frame {name}."
+		},
+		"noExtraParts": "{name} tidak memiliki bagian berlebih untuk dihapus.",
 		"hiddenByAnotherItem": "Tertutup oleh item lain",
 		"hiddenByItem": "Tertutup oleh {name}",
 		"layerHiddenHint": "Tampilkan item ini untuk mengubah urutan lapisannya.",

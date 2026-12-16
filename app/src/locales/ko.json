@@ -389,6 +389,10 @@
 		"notAnOfficialApp": "공식 앱이 아니에요."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"other": "아이템 {count}개에서 불필요한 부분을 지웠어요."
+		},
+		"noExtraParts": "지울 불필요한 부분이 있는 착용 아이템이 없어요.",
 		"costEstimate": "비용 예상…",
 		"adjustFrame": "프레임 조정…",
 		"directions": "방향…",
@@ -563,6 +567,15 @@
 		"restoreStandingHint": {
 			"other": "{directions} 방향에 저장된 디자인을 사용해요. 생성할 필요가 없어요."
 		},
+		"extraParts": "불필요한 부분",
+		"removeExtraParts": "불필요한 부분 지우기",
+		"removeExtraPartsDetail": {
+			"other": "프레임 {count}개에서 저장된 디자인 밖에 그려진 부츠, 바지, 무기를 지워요."
+		},
+		"extraPartsRemoved": {
+			"other": "{name}: 프레임 {count}개에서 불필요한 부분을 지웠어요."
+		},
+		"noExtraParts": "지울 불필요한 부분이 없어요: {name}",
 		"hiddenByAnotherItem": "다른 아이템에 가려짐",
 		"hiddenByItem": "{name}에 가려짐",
 		"layerHiddenHint": "레이어 순서를 바꾸려면 이 아이템을 표시하세요.",

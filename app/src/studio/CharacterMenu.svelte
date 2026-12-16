@@ -6,7 +6,14 @@
 	import { t } from 'whisper-i18n/svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { doc, openAppearance, openRename, store, ui } from './state.svelte.ts';
+	import {
+		doc,
+		openAppearance,
+		openRename,
+		removeAllExtraParts,
+		store,
+		ui
+	} from './state.svelte.ts';
 	import { openSource } from '../lib/dress/project.ts';
 	import OpenInEditorRow from './OpenInEditorRow.svelte';
 	import {
@@ -15,7 +22,7 @@
 		itemEditIntent
 	} from './unifiedEditorLaunch.svelte.ts';
 	import { downloadCharacterZip } from './download.svelte.ts';
-	import { Download, Eye, Sparkles } from './icons.ts';
+	import { Download, Eye, Scissors, Sparkles } from './icons.ts';
 	import DeleteRow from './DeleteRow.svelte';
 	import DemoCopyRow from './DemoCopyRow.svelte';
 	import RenameRow from './RenameRow.svelte';
@@ -88,6 +95,13 @@
 		data-trail="characterMenu.appearance"
 		onclick={() => go(() => openAppearance(id))}
 		><Sparkles size={16} aria-hidden="true" />{t('appearance.action')}<SurfaceChevron /></button
+	>{/if}
+{#if id.startsWith('rig-') && id === doc.id}<button
+		class="row"
+		role="menuitem"
+		data-trail="characterMenu.removeExtraParts"
+		onclick={() => go(() => void removeAllExtraParts())}
+		><Scissors size={16} aria-hidden="true" />{t('itemPane.removeExtraParts')}</button
 	>{/if}
 <DemoCopyRow {id} {close} />
 <RenameRow

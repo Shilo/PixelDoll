@@ -27,7 +27,7 @@ import { opaqueBox } from '../lib/rig/normalize.ts';
 import { moveExportId } from '../lib/store/identity.ts';
 import { stateClipName } from '../lib/rig/poses.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
-import { editedCount } from '../lib/frames/history.ts';
+import { userEdited } from '../lib/frames/history.ts';
 import { message, type Message } from '../lib/message.ts';
 import type { Translate, WhisperKey, WhisperVars } from 'whisper-i18n/svelte';
 
@@ -419,7 +419,7 @@ export function healthOf(m: Manifest, it: Item): Health {
 	if (it.qa?.status === 'fail' || it.qa?.status === 'warn') return 'look';
 	if (it.designWarnings?.length || it.qa?.status === 'accepted') return 'accepted';
 	// Checks never measured frames the user replaced (Fix frames), so they cannot claim a pass.
-	if (editedCount(m, it)) return 'edited';
+	if (userEdited(m, it).length) return 'edited';
 	if (!it.qa) return 'demo';
 	return it.qa.status === 'pass' ? 'clean' : 'look';
 }

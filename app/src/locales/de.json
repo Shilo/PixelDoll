@@ -396,6 +396,11 @@
 		"notAnOfficialApp": "Keine offizielle App."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"one": "Zusätzliche Teile aus {count} Gegenstand entfernt.",
+			"other": "Zusätzliche Teile aus {count} Gegenständen entfernt."
+		},
+		"noExtraParts": "Keine getragenen Gegenstände haben zusätzliche Teile zum Entfernen.",
 		"costEstimate": "Kostenschätzung…",
 		"adjustFrame": "Frame anpassen…",
 		"directions": "Blickrichtungen…",
@@ -574,6 +579,17 @@
 			"one": "Nutzt das gespeicherte Design für {directions}. Keine Generierung nötig.",
 			"other": "Nutzt die gespeicherten Designs für {directions}. Keine Generierung nötig."
 		},
+		"extraParts": "Zusätzliche Teile",
+		"removeExtraParts": "Zusätzliche Teile entfernen",
+		"removeExtraPartsDetail": {
+			"one": "Entfernt Stiefel, Hosen oder Waffen, die in {count} Frame über das gespeicherte Design hinaus gezeichnet wurden.",
+			"other": "Entfernt Stiefel, Hosen oder Waffen, die in {count} Frames über das gespeicherte Design hinaus gezeichnet wurden."
+		},
+		"extraPartsRemoved": {
+			"one": "Zusätzliche Teile aus {count} Frame von {name} entfernt.",
+			"other": "Zusätzliche Teile aus {count} Frames von {name} entfernt."
+		},
+		"noExtraParts": "{name} hat keine zusätzlichen Teile zum Entfernen.",
 		"hiddenByAnotherItem": "Von einem anderen Gegenstand verdeckt",
 		"hiddenByItem": "Verdeckt von {name}",
 		"layerHiddenHint": "Zeige diesen Gegenstand an, um die Ebenenreihenfolge zu ändern.",

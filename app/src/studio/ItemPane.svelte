@@ -49,6 +49,7 @@
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
 	import { handSide, hidesOf, twoHanded } from '../lib/compose/compose.ts';
 	import { repairGridPlan, SLOTS } from '../lib/items/items.ts';
+	import { extraPartsMoves } from '../lib/items/extra-parts.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import {
 		gapMoves,
@@ -158,6 +159,7 @@
 		shared,
 		copyFromSource,
 		restoreFromDesign,
+		removeExtraParts,
 		openPendingWork,
 		openFrames,
 		framesBlocked,
@@ -179,6 +181,7 @@
 		Brush,
 		RefreshCw,
 		RotateCcw,
+		Scissors,
 		TriangleAlert,
 		WandSparkles,
 		Wrench
@@ -565,6 +568,13 @@
 	const restorable = $derived(
 		m && it && !isDemo() ? restorableViews(m, it).map((key) => key.split('/')[1]) : []
 	);
+	// Saved frames with parts past the standing design (or lone white hem px), which items made before that cleanup keep.
+	const extraFrames = $derived(
+		store.project && it && !isDemo()
+			? extraPartsMoves(store.project, it.id).reduce((n, move) => n + move.frames, 0)
+			: 0
+	);
+	let removingExtra = $state(false);
 	// A copy without its own standing design cannot be extended to more moves: only an item made for this character can.
 	const remakeOnly = $derived(!!m && !!it?.copiedFrom && !extendable(m, it.id));
 	// An own item without a saved design to pose has no way onto its missing moves: a new version for this character does.
@@ -1631,11 +1641,13 @@
 						label={t('itemPane.qualitySection')}
 						state={displayedHealth === 'look' || displayedHealth === 'unfitted'
 							? { text: displayMessage(HEALTH_LABEL[displayedHealth]), tone: 'warn' }
-							: displayedHealth === 'accepted'
-								? { text: displayMessage(HEALTH_LABEL.accepted), tone: 'neutral' }
-								: !fittingScopes.length && it.qa?.status === 'pass'
-									? { text: t('itemPane.passed'), tone: 'ok' }
-									: undefined}
+							: extraFrames
+								? { text: t('itemPane.extraParts'), tone: 'warn' }
+								: displayedHealth === 'accepted'
+									? { text: displayMessage(HEALTH_LABEL.accepted), tone: 'neutral' }
+									: !fittingScopes.length && it.qa?.status === 'pass'
+										? { text: t('itemPane.passed'), tone: 'ok' }
+										: undefined}
 						bind:element={sections.quality}
 						bind:open={open.quality}
 					>
@@ -1769,6 +1781,24 @@
 							{/if}
 
 							<div class="tool-list">
+								{#if extraFrames}<ToolRow
+										{...{
+											icon: Scissors,
+											label: t('itemPane.removeExtraParts'),
+											detail: t('itemPane.removeExtraPartsDetail', { count: extraFrames }),
+											aside: t('common.free'),
+											disabled: removingExtra || !!shared.adding,
+											trail: 'itemPane.removeExtraParts',
+											onclick: async () => {
+												removingExtra = true;
+												try {
+													await removeExtraParts(it.id);
+												} finally {
+													removingExtra = false;
+												}
+											}
+										}}
+									/>{/if}
 								<ToolRow
 									{...{
 										icon: Grid2x2,

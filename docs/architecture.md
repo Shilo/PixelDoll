@@ -341,6 +341,14 @@ judged again, so their parts can differ from the new frames'; G18 then marks eac
 and slash, 4-5 facings) it removed and flagged nothing, nor on three capes posed as torso outerwear; on the user's own pants,
 boots and shirts pasted into each other it removes 59-88 % of the pasted px and none of the item's, and flags each clip (a
 1-2 px band at the hem stays). Shoes under pants that reach the ankle mostly stay.
+Items saved before this trim (and `dropLoneWhite`) ran on extraction keep those parts; Remove extra parts (item pane
+Quality section, the character menu for every item, MCP `restore_frames` with `extraParts`) runs both on an accepted
+item's saved posed frames against the design extraction used (an anchored item's standing move, else its Default frame
+on the rest joints), free, as a Fix frames edit that Undo or Restore originals reverses; the character menu's run is one
+Undo step (`app/src/lib/items/extra-parts.ts`). Frames any edit touched (by hand or by an earlier run) and frames an
+inpaint grid redrew are skipped, so a second run changes nothing, and the edit does not mark an item Edited by you. Items
+are judged only when their pane is open or the action runs, never as a character opens. On the Dead Zone backup
+(2026-12-16) it cleaned 19 items, mostly pants under jackets and guns, and left no false cuts in a visual check.
 New QA records retain scalar summaries per `animation/direction`, including H4 failure/review status and the decided
 hand. Adding or replacing a complete direction reduces the current parts again: minimum kept/area ratio, maximum
 outside/CV/palette distance, and summed border/shift/stray/grip counts. Source-call mappings stay per frame. Recorded

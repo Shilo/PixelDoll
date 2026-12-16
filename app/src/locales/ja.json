@@ -389,6 +389,10 @@
 		"notAnOfficialApp": "公式アプリではありません。"
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"other": "{count}個のアイテムから余分なパーツを取り除きました。"
+		},
+		"noExtraParts": "取り除く余分なパーツがある装着中のアイテムはありません。",
 		"costEstimate": "コストの見積もり…",
 		"adjustFrame": "フレームを調整…",
 		"directions": "向き…",
@@ -563,6 +567,15 @@
 		"restoreStandingHint": {
 			"other": "{directions}向きの保存済みデザインを使います。生成は不要です。"
 		},
+		"extraParts": "余分なパーツ",
+		"removeExtraParts": "余分なパーツを取り除く",
+		"removeExtraPartsDetail": {
+			"other": "{count}フレームで、保存済みデザインの外に描かれたブーツ、パンツ、武器を取り除きます。"
+		},
+		"extraPartsRemoved": {
+			"other": "{name}の{count}フレームから余分なパーツを取り除きました。"
+		},
+		"noExtraParts": "{name}に取り除く余分なパーツはありません。",
 		"hiddenByAnotherItem": "他のアイテムで隠れています",
 		"hiddenByItem": "{name} によって隠れています",
 		"layerHiddenHint": "レイヤー順を変えるには、このアイテムを表示してください。",

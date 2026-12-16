@@ -396,6 +396,11 @@
 		"notAnOfficialApp": "Not an official app."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"one": "Removed extra parts from {count} item.",
+			"other": "Removed extra parts from {count} items."
+		},
+		"noExtraParts": "No worn items have extra parts to remove.",
 		"costEstimate": "Cost estimate…",
 		"adjustFrame": "Adjust frame…",
 		"directions": "Directions…",
@@ -574,6 +579,17 @@
 			"one": "Uses the saved design for {directions}. No generation needed.",
 			"other": "Uses the saved designs for {directions}. No generation needed."
 		},
+		"extraParts": "Extra parts",
+		"removeExtraParts": "Remove extra parts",
+		"removeExtraPartsDetail": {
+			"one": "Removes boots, pants or weapons drawn past the standing design in {count} frame.",
+			"other": "Removes boots, pants or weapons drawn past the standing design in {count} frames."
+		},
+		"extraPartsRemoved": {
+			"one": "Removed extra parts from {count} frame of {name}.",
+			"other": "Removed extra parts from {count} frames of {name}."
+		},
+		"noExtraParts": "{name} has no extra parts to remove.",
 		"hiddenByAnotherItem": "Hidden by another item",
 		"hiddenByItem": "Hidden by {name}",
 		"layerHiddenHint": "Show this item to change its layer order.",

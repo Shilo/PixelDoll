@@ -396,6 +396,11 @@
 		"notAnOfficialApp": "No es una app oficial."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"one": "Se quitaron partes de más de {count} objeto.",
+			"other": "Se quitaron partes de más de {count} objetos."
+		},
+		"noExtraParts": "Ningún objeto puesto tiene partes de más que quitar.",
 		"costEstimate": "Estimación de costo…",
 		"adjustFrame": "Ajustar marco…",
 		"directions": "Direcciones…",
@@ -574,6 +579,17 @@
 			"one": "Usa el diseño guardado para {directions}. No hace falta generar.",
 			"other": "Usa los diseños guardados para {directions}. No hace falta generar."
 		},
+		"extraParts": "Partes de más",
+		"removeExtraParts": "Quitar partes de más",
+		"removeExtraPartsDetail": {
+			"one": "Quita botas, pantalones o armas dibujados fuera del diseño guardado en {count} fotograma.",
+			"other": "Quita botas, pantalones o armas dibujados fuera del diseño guardado en {count} fotogramas."
+		},
+		"extraPartsRemoved": {
+			"one": "Se quitaron partes de más de {count} fotograma de {name}.",
+			"other": "Se quitaron partes de más de {count} fotogramas de {name}."
+		},
+		"noExtraParts": "{name} no tiene partes de más que quitar.",
 		"hiddenByAnotherItem": "Oculto por otro objeto",
 		"hiddenByItem": "Oculto por {name}",
 		"layerHiddenHint": "Muestra este objeto para cambiar el orden de sus capas.",

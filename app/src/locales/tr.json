@@ -396,6 +396,11 @@
 		"notAnOfficialApp": "Resmî bir uygulama değildir."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"one": "{count} eşyadan fazla parçalar kaldırıldı.",
+			"other": "{count} eşyadan fazla parçalar kaldırıldı."
+		},
+		"noExtraParts": "Giyilen hiçbir eşyada kaldırılacak fazla parça yok.",
 		"costEstimate": "Maliyet tahmini…",
 		"adjustFrame": "Kareyi ayarla…",
 		"directions": "Yönler…",
@@ -574,6 +579,17 @@
 			"one": "{directions} için kayıtlı tasarımı kullanır. Üretim gerekmez.",
 			"other": "{directions} için kayıtlı tasarımları kullanır. Üretim gerekmez."
 		},
+		"extraParts": "Fazla parçalar",
+		"removeExtraParts": "Fazla parçaları kaldır",
+		"removeExtraPartsDetail": {
+			"one": "{count} karede kayıtlı tasarımın dışına çizilen bot, pantolon veya silahları kaldırır.",
+			"other": "{count} karede kayıtlı tasarımın dışına çizilen bot, pantolon veya silahları kaldırır."
+		},
+		"extraPartsRemoved": {
+			"one": "Fazla parçalar kaldırıldı: {name}, {count} kare.",
+			"other": "Fazla parçalar kaldırıldı: {name}, {count} kare."
+		},
+		"noExtraParts": "Kaldırılacak fazla parça yok: {name}",
 		"hiddenByAnotherItem": "Başka bir eşya tarafından gizleniyor",
 		"hiddenByItem": "{name} tarafından gizleniyor",
 		"layerHiddenHint": "Katman sırasını değiştirmek için bu eşyayı göster.",

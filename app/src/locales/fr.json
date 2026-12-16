@@ -396,6 +396,11 @@
 		"notAnOfficialApp": "Application non officielle."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"one": "Parties en trop retirées de {count} objet.",
+			"other": "Parties en trop retirées de {count} objets."
+		},
+		"noExtraParts": "Aucun objet porté n’a de parties en trop à retirer.",
 		"costEstimate": "Estimation du coût…",
 		"adjustFrame": "Ajuster le cadre…",
 		"directions": "Directions…",
@@ -574,6 +579,17 @@
 			"one": "Utilise le dessin enregistré pour {directions}. Aucune génération nécessaire.",
 			"other": "Utilise les dessins enregistrés pour {directions}. Aucune génération nécessaire."
 		},
+		"extraParts": "Parties en trop",
+		"removeExtraParts": "Retirer les parties en trop",
+		"removeExtraPartsDetail": {
+			"one": "Retire les bottes, pantalons ou armes dessinés au-delà du dessin enregistré dans {count} image.",
+			"other": "Retire les bottes, pantalons ou armes dessinés au-delà du dessin enregistré dans {count} images."
+		},
+		"extraPartsRemoved": {
+			"one": "Parties en trop retirées de {count} image de {name}.",
+			"other": "Parties en trop retirées de {count} images de {name}."
+		},
+		"noExtraParts": "{name} n’a pas de parties en trop à retirer.",
 		"hiddenByAnotherItem": "Masqué par un autre objet",
 		"hiddenByItem": "Masqué par {name}",
 		"layerHiddenHint": "Affichez cet objet pour changer l’ordre de ses calques.",

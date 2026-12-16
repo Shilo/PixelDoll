@@ -129,6 +129,7 @@ import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixe
 import type { NewItemInput } from './itemRoute.ts';
 import type { ItemJointQuote } from './itemJointFit.ts';
 import { localizedAutomaticRepairError } from '../lib/items/items.ts';
+import { extraPartsMoves } from '../lib/items/extra-parts.ts';
 import type { Key } from '../lib/image/chroma.ts';
 import type {
 	BodyPaletteRepairPlan,
@@ -1920,10 +1921,10 @@ const artworkBlocked = (action: ArtworkAction, id: string) =>
 			: characterEditBlocked('fix frames of', id);
 /** A free artwork edit as one step, made before the edit's save writes (both records are known then). `before` and `after`
  *  are the record around the edit. `action`: the edit replaces the whole character while it is idle, so its undo does too;
- *  without it only item `itemId` changes, and only it is written back. The artwork only one side uses is copied now, in
- *  parallel: the stored record still holds the before side, so no cleanup can have swept it, and `written` holds the new
- *  images the save stores. Undefined when some of it is not stored: the edit is then saved without a step
- *  (recordArtworkStep says so). */
+ *  without it only item `itemId` (or the items `itemIds`) change, and only they are written back. The artwork only one
+ *  side uses is copied now, in parallel: the stored record still holds the before side, so no cleanup can have swept it,
+ *  and `written` holds the new images the save stores. Undefined when some of it is not stored: the edit is then saved
+ *  without a step (recordArtworkStep says so). */
 export async function prepareArtworkStep(
 	o: {
 		projectId: string;
@@ -1932,10 +1933,12 @@ export async function prepareArtworkStep(
 		after: StoredProject;
 		action?: ArtworkAction;
 		itemId?: string;
+		itemIds?: readonly string[];
 	},
 	written: ReadonlyMap<string, Blob>
 ): Promise<UndoStep | undefined> {
-	const { projectId, before, after, action, itemId } = o;
+	const { projectId, before, after, action } = o,
+		itemIds = new Set(o.itemIds ?? (o.itemId ? [o.itemId] : []));
 	// The artwork itself, not every hash-like string (a body hash or rig version names no stored image).
 	const refs = (r: StoredProject) =>
 			new Set([
@@ -1982,20 +1985,31 @@ export async function prepareArtworkStep(
 			} else
 				await db.updateCharacter<StoredProject>(projectId, blobs, (stored) => {
 					const current = db.asLoaded(stored);
-					const now = current?.manifest.items.findIndex((it) => it.id === itemId) ?? -1;
-					if (!current || now < 0) throw historyChanged();
-					// Only this item is compared and written: everything else stays as it is now.
+					if (
+						!current ||
+						current.manifest.items.filter((it) => itemIds.has(it.id)).length !== itemIds.size
+					)
+						throw historyChanged();
+					// Only these items are compared and written: everything else stays as it is now. In id order, since saving an
+					// item moves it to the end of the list.
 					const only = (r: StoredProject) => ({
 						...current,
 						manifest: {
 							...current.manifest,
-							items: r.manifest.items.filter((it) => it.id === itemId)
+							items: r.manifest.items
+								.filter((it) => itemIds.has(it.id))
+								.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 						}
 					});
 					if (artworkOf(only(current)) !== artworkOf(only(expect))) throw historyChanged();
-					const next = withLiveParts(only(target), only(expect), only(current)).manifest.items[0];
-					if (!next) throw historyChanged();
-					current.manifest.items[now] = next;
+					const next = new Map(
+						withLiveParts(only(target), only(expect), only(current)).manifest.items.map((it) => [
+							it.id,
+							it
+						])
+					);
+					if (next.size !== itemIds.size) throw historyChanged();
+					current.manifest.items = current.manifest.items.map((it) => next.get(it.id) ?? it);
 					current.savedAt = new Date().toISOString();
 					return current;
 				});
@@ -4483,6 +4497,160 @@ export async function matchStateColors(anim: string, name: string, { rethrow = f
 			error
 		});
 		return false;
+	}
+}
+/** Remove the parts one item's saved frames have past its standing design, and its lone white hem px, as one history step
+ *  (Restore originals in Fix frames also reverses it). With `batch` the caller makes the step, from the sides it is given.
+ *  Returns the frames changed, 0 when none would. */
+async function cleanExtraParts(projectId: string, itemId: string, batch?: BeforeWrite) {
+	assertSetupIdle(projectId);
+	const blocked = characterEditBlocked('fix frames of', projectId);
+	if (blocked) throw blocked;
+	const frames = await framesModule(),
+		prepared = await frames.prepareExtraParts(projectId, itemId);
+	if (!prepared) return { frames: 0, step: undefined };
+	// Preparing takes a while: check again right before the write, as replaceFrames does.
+	const save = (beforeWrite: BeforeWrite) => {
+		assertSetupIdle(projectId);
+		const blocked = characterEditBlocked('fix frames of', projectId);
+		if (blocked) throw blocked;
+		return frames.saveExtraParts(prepared, beforeWrite);
+	};
+	if (batch) {
+		await duringCharacterEdit(() => save(batch));
+		return { frames: prepared.frames, step: undefined };
+	}
+	const { step } = await duringCharacterEdit(() =>
+		withItemStep(projectId, itemId, message('itemPane.removeExtraParts'), save)
+	);
+	return { frames: prepared.frames, step };
+}
+/** Free: Remove extra parts for one item (the item pane's row). `rethrow` throws a failure instead of showing it, for a
+ *  caller that reports it. Returns the frames changed. */
+export async function removeExtraParts(itemId: string, { rethrow = false } = {}) {
+	const projectId = doc.id,
+		request = openRequest,
+		name = itemById(itemId)?.name ?? '';
+	try {
+		await flushSave();
+		const { frames, step } = await cleanExtraParts(projectId, itemId);
+		await refreshSaved(projectId, request);
+		if (!frames) toast(message('itemPane.noExtraParts', { name }));
+		else if (step)
+			toast(message('itemPane.extraPartsRemoved', { count: frames, name }), {
+				tone: 'success',
+				duration: 10000,
+				action: () => undoStep(projectId, step),
+				actionLabel: message('fixFrames.undo')
+			});
+		return frames;
+	} catch (error) {
+		if (rethrow) throw error;
+		console.error('remove extra parts', error);
+		toast(errorTranslation(error) ?? message('fixFrames.errors.saveFailed'), {
+			tone: 'danger',
+			error
+		});
+		return 0;
+	}
+}
+/** One history step for items cleaned together: their records before the first save and after the last, so Undo and
+ *  Redo write all of them at once. */
+async function recordBatch(projectId: string, batch: ExtraPartsBatch) {
+	if (!batch.before || !batch.after) return undefined;
+	const step = await prepareArtworkStep(
+		{
+			projectId,
+			label: message('itemPane.removeExtraParts'),
+			before: batch.before,
+			after: batch.after,
+			itemIds: batch.itemIds
+		},
+		batch.written
+	);
+	recordArtworkStep(projectId, step);
+	return step;
+}
+interface ExtraPartsBatch {
+	before?: StoredProject;
+	after?: StoredProject;
+	itemIds: string[];
+	written: Map<string, Blob>;
+}
+/** Free: Remove extra parts for every item of the open character that has them, as one history step. Items are judged only
+ *  when asked (never as the character opens). `rethrow` throws a failure instead of showing it, or returns it as `failed`
+ *  once some items were cleaned. Returns the items and frames changed. */
+export async function removeAllExtraParts({ rethrow = false } = {}) {
+	const projectId = doc.id,
+		request = openRequest,
+		done = { items: 0, frames: 0, changed: [] as { itemId: string; frames: number }[] },
+		batch: ExtraPartsBatch = { itemIds: [], written: new Map() };
+	let recorded = false;
+	// Each item's sides are its own save's: another tab may edit an item between two saves, and Undo must neither drop that
+	// edit nor accept it as this step's result.
+	const withOwn = (into: StoredProject | undefined, from: StoredProject, id: string) => {
+		const own = from.manifest.items.find((it) => it.id === id);
+		return !into || !own
+			? from
+			: {
+					...into,
+					manifest: {
+						...into.manifest,
+						items: into.manifest.items.map((it) => (it.id === id ? own : it))
+					}
+				};
+	};
+	const save =
+		(id: string): BeforeWrite =>
+		async ({ before, after }, written) => {
+			batch.before = withOwn(batch.before, before, id);
+			batch.after = withOwn(batch.after, after, id);
+			for (const [key, blob] of written) batch.written.set(key, blob);
+		};
+	try {
+		await flushSave();
+		const project = doc.id === projectId ? store.project : null;
+		const ids = project
+			? project.manifest.items.filter((i) => extraPartsMoves(project, i.id).length).map((i) => i.id)
+			: [];
+		for (const id of ids) {
+			// Another character opened meanwhile: what is done stays, as one step of its own history.
+			if (openRequest !== request) break;
+			const { frames } = await cleanExtraParts(projectId, id, save(id));
+			if (!frames) continue;
+			batch.itemIds.push(id);
+			done.items++;
+			done.frames += frames;
+			done.changed.push({ itemId: id, frames });
+		}
+		const step = await recordBatch(projectId, batch);
+		recorded = true;
+		await refreshSaved(projectId, request);
+		if (!done.items) toast(message('characterActions.noExtraParts'));
+		else
+			toast(message('characterActions.extraPartsRemoved', { count: done.items }), {
+				tone: 'success',
+				duration: 10000,
+				...(step && {
+					action: () => undoStep(projectId, step),
+					actionLabel: message('fixFrames.undo')
+				})
+			});
+		return done;
+	} catch (error) {
+		if (done.items && !recorded) {
+			await recordBatch(projectId, batch);
+			await refreshSaved(projectId, request);
+		}
+		// Items already cleaned stay cleaned and undoable: a caller that reports it hears both.
+		if (rethrow && !done.items) throw error;
+		if (rethrow) return { ...done, failed: error instanceof Error ? error.message : String(error) };
+		console.error('remove extra parts', error);
+		toast(errorTranslation(error) ?? message('fixFrames.errors.saveFailed'), {
+			tone: 'danger',
+			error
+		});
+		return done;
 	}
 }
 /** Restore every edited frame of an item, as one history step. Returns how many frames it restored; `rethrow` throws a

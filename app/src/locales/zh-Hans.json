@@ -389,6 +389,10 @@
 		"notAnOfficialApp": "非官方应用。"
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"other": "已从 {count} 件装备中移除多余部分。"
+		},
+		"noExtraParts": "没有穿戴中的装备需要移除多余部分。",
 		"costEstimate": "费用估算…",
 		"adjustFrame": "调整帧…",
 		"directions": "朝向…",
@@ -563,6 +567,15 @@
 		"restoreStandingHint": {
 			"other": "使用已保存的 {directions} 朝向设计，无需生成。"
 		},
+		"extraParts": "多余部分",
+		"removeExtraParts": "移除多余部分",
+		"removeExtraPartsDetail": {
+			"other": "移除 {count} 帧中画在已保存设计之外的靴子、裤子或武器。"
+		},
+		"extraPartsRemoved": {
+			"other": "已从 {name} 的 {count} 帧中移除多余部分。"
+		},
+		"noExtraParts": "{name} 没有需要移除的多余部分。",
 		"hiddenByAnotherItem": "被另一件装备遮挡",
 		"hiddenByItem": "被 {name} 遮挡",
 		"layerHiddenHint": "显示此装备后才能更改图层顺序。",
