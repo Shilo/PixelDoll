@@ -1326,9 +1326,11 @@ export async function refreshProjects(): Promise<boolean> {
 async function prepareCharacter(r: Awaited<ReturnType<typeof openSource>>) {
 	const manifest = r.project.manifest;
 	const base = manifest.items.find(({ id }) => id === manifest.rig.baseItem);
+	// Owners whose palettes are derived here rather than read: the save baseline must not count them as stored.
+	const derived = new Set(manifest.items.filter((it) => !it.materials.length).map(({ id }) => id));
 	const split = base?.regions === 'shirt-shorts' ? null : await splitBase(r.project);
 	deriveMaterials(r.project); // items without materials (new items, fresh fixtures)
-	return { r, split };
+	return { r, split, derived };
 }
 
 /** A saved character as the Studio shows it, read without opening it. */
@@ -1376,10 +1378,13 @@ export async function openProject(
 			release = await holdCharacterView(id);
 		if (request !== openRequest) return;
 		const identityRevision = openingIdentityRevision;
-		const { r, split } = await readCharacter(id);
+		const { r, split, derived } = await readCharacter(id);
 		if (request !== openRequest) return;
 		if (keep?.restore && r.record?.origin === 'dev' && !localDeveloperToolsEnabled()) return;
-		if (split?.dirty && !id.startsWith('fixture:')) await saveSplit(id, r.project.manifest, split);
+		if (split?.dirty && !id.startsWith('fixture:')) {
+			await saveSplit(id, r.project.manifest, split);
+			derived.delete(r.project.manifest.rig.baseItem);
+		}
 		if (request !== openRequest) return;
 		await flushSave(); // an edit made to the previous character while this one loaded lands before it is replaced
 		if (request !== openRequest) return;
@@ -1395,7 +1400,8 @@ export async function openProject(
 		const savedSlots = structuredClone(m.slots),
 			savedPresets = structuredClone(m.presets),
 			savedRules = structuredClone(itemRules(m.items)),
-			savedMaterials = structuredClone(m.materials);
+			// Palettes derived at open are not stored yet: as additions over this baseline, the first save keeps them.
+			savedMaterials = structuredClone(m.materials.filter(({ owner }) => !derived.has(owner)));
 		const unsaved = takeUnsaved(id, m);
 		// Recover the snapshot's edits over the saved outfit, including on a quiet Cloud Sync reload.
 		const current = unsaved?.base
@@ -4068,6 +4074,8 @@ async function refreshSaved(projectId: string, request: number) {
 			materials: structuredClone(manifest.materials),
 			current
 		};
+		// As on open: items not stored with palettes get them here, after the stored baseline, so a save keeps them.
+		deriveMaterials(fresh.project);
 		doc.rev++;
 		return;
 	}

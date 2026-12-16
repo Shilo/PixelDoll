@@ -15878,6 +15878,85 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	await expect(helmetMore).toBeFocused();
 });
 
+test('an item stored without colors keeps the colors derived at open through a recolor', async ({
+	page
+}) => {
+	await editableCopy(page);
+	// Items made by PixelLab are stored without palettes; the Studio derives them each time it opens the character.
+	const stored = () =>
+		page.evaluate(
+			() =>
+				new Promise<{ id: string; materials: string[]; variants: Record<string, string> }>(
+					(resolve, reject) => {
+						const r = indexedDB.open('pixeldoll');
+						r.onerror = () => reject(r.error);
+						r.onsuccess = () => {
+							const db = r.result,
+								q = db.transaction('projects').objectStore('projects').getAll();
+							q.onsuccess = () => {
+								db.close();
+								const rec = q.result.find((p) => p.manifest?.name === 'Adventurer copy'),
+									cape = rec.manifest.items.find((it: { name: string }) => it.name === 'Red cape');
+								resolve({
+									id: cape.id,
+									materials: rec.manifest.materials
+										.filter((m: { owner: string }) => m.owner === cape.id)
+										.map((m: { id: string }) => m.id),
+									variants: rec.dress?.current?.variants ?? {}
+								});
+							};
+						};
+					}
+				)
+		);
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve, reject) => {
+				const r = indexedDB.open('pixeldoll');
+				r.onerror = () => reject(r.error);
+				r.onsuccess = () => {
+					const db = r.result,
+						t = db.transaction('projects', 'readwrite'),
+						s = t.objectStore('projects'),
+						q = s.openCursor();
+					q.onsuccess = () => {
+						const cursor = q.result;
+						if (!cursor) return;
+						const rec = cursor.value;
+						if (rec.manifest?.name !== 'Adventurer copy') return cursor.continue();
+						const cape = rec.manifest.items.find((it: { name: string }) => it.name === 'Red cape');
+						cape.materials = [];
+						rec.manifest.materials = rec.manifest.materials.filter(
+							(m: { owner: string }) => m.owner !== cape.id
+						);
+						cursor.update(rec);
+					};
+					t.onabort = t.onerror = () => reject(t.error);
+					t.oncomplete = () => {
+						db.close();
+						resolve();
+					};
+				};
+			})
+	);
+	const { id } = await stored();
+	expect((await stored()).materials).toEqual([]);
+	await reloadStudio(page);
+	await equipmentMode(page, 'Colors');
+	const cape = page.locator(`.color-sections [data-owner="${id}"]`);
+	await cape.locator('.color-tile').first().click();
+	await page.locator('#color-picker').getByRole('radio', { name: 'moss', exact: true }).click();
+	// The first save after opening stores the derived palette instead of dropping it, so the open picker stays usable.
+	await expect.poll(async () => (await stored()).materials).not.toEqual([]);
+	const saved = await stored();
+	expect(saved.variants[saved.materials[0]]).toBe('moss');
+	await expect(cape.locator('.color-tile')).toHaveCount(saved.materials.length);
+	await expect(
+		page.locator('#color-picker').getByRole('radio', { name: 'moss', exact: true })
+	).toHaveAttribute('aria-checked', 'true');
+	await expect(page.locator('.toast', { hasText: 'Something went wrong' })).toHaveCount(0);
+});
+
 test('tile status shows on the tile and in its name, and Recolor opens the item’s colors', async ({
 	page
 }) => {
