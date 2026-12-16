@@ -2827,6 +2827,7 @@
 			"appearanceHelp": "Describe los rasgos distintivos y luego elige abajo las pistas de apariencia. Estas elecciones forman el prompt vinculado. El pelo, la ropa y el equipo se agregan después.",
 			"promptHelp": "Este texto exacto se envía al modelo seleccionado. Las líneas completas como Kind: Elf actualizan Apariencia. El resto del texto queda en Detalles; nunca se adivina un rasgo a partir de prosa.",
 			"selectToCopy": "Selecciona el texto para copiarlo.",
+			"pasteTrimmed": "Solo caben los primeros {max} caracteres, así que se omitió el final del texto pegado.",
 			"settingsChanged": "Los ajustes cambiaron. Se conservó tu texto.",
 			"noDetails": "PixelLab no devolvió detalles. Se conservó tu texto.",
 			"tooLong": "El texto mejorado es demasiado largo. Se conservó tu texto.",
@@ -4429,6 +4430,7 @@
 			"pro": "Equipo para cualquier personaje",
 			"proDetail": "Funciona con cualquier personaje compatible y puede seguir una imagen de referencia.",
 			"proLimit": "Crea un diseño cada vez.",
+			"oneLookOnly": "Crea un diseño cada vez. Pon «¿Cuántos diseños?» en 1 para usarlo.",
 			"unavailable": "Pro Flash no está disponible para este objeto.",
 			"categoryLimit": "Usa Pro Flash para objetos que lleva puestos el personaje.",
 			"sizeLimit": "Pro Flash no está disponible para este tamaño de fotograma.",
@@ -4445,7 +4447,7 @@
 		"price": {
 			"pending": "Consultando costo…",
 			"unavailable": "No disponible",
-			"unfit": "Aún sin precio",
+			"unfit": "No con estos ajustes",
 			"connect": "Conecta para consultar",
 			"varies": "Varía según el trabajo",
 			"none": "Nada que ajustar"

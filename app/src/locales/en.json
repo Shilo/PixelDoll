@@ -2827,6 +2827,7 @@
 			"appearanceHelp": "Describe distinctive features, then choose appearance hints below. These choices build the linked prompt. Hair, clothes and gear are added later.",
 			"promptHelp": "This exact text is sent to the selected model. Complete lines such as Kind: Elf update Appearance. Other text stays in Details; prose is never guessed as a trait.",
 			"selectToCopy": "Select the text to copy it.",
+			"pasteTrimmed": "Only the first {max} characters fit, so the end of the pasted text was left out.",
 			"settingsChanged": "Settings changed. Your text was kept.",
 			"noDetails": "PixelLab returned no details. Your text was kept.",
 			"tooLong": "The enhanced text is too long. Your text was kept.",
@@ -4429,6 +4430,7 @@
 			"pro": "Gear for any character",
 			"proDetail": "Works with any supported character and can follow a reference image.",
 			"proLimit": "Makes one look at a time.",
+			"oneLookOnly": "Makes one look at a time. Set How many looks? to 1 to use it.",
 			"unavailable": "Pro Flash is unavailable for this item.",
 			"categoryLimit": "Use Pro Flash for items the character wears.",
 			"sizeLimit": "Pro Flash is unavailable at this frame size.",
@@ -4445,7 +4447,7 @@
 		"price": {
 			"pending": "Checking cost…",
 			"unavailable": "Unavailable",
-			"unfit": "Not priced yet",
+			"unfit": "Not for these settings",
 			"connect": "Connect to check",
 			"varies": "Varies by job",
 			"none": "Nothing to fit"

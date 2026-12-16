@@ -200,6 +200,14 @@
 			copied = false;
 			onvalue(event.currentTarget.value);
 		}}
+		onpaste={(event) => {
+			// The browser trims a paste to maxlength without telling anyone; a long pasted prompt would lose its end unseen.
+			if (!maxlength) return;
+			const pasted = (event.clipboardData?.getData('text') ?? '').replace(/\r\n?/g, '\n'),
+				{ selectionStart, selectionEnd } = event.currentTarget;
+			if (value.length - (selectionEnd - selectionStart) + pasted.length > maxlength)
+				onmessage(message('create.form.pasteTrimmed', { max: formatNumber(maxlength) }));
+		}}
 		{onkeydown}
 		aria-keyshortcuts={keyshortcuts}
 		aria-label={label}

@@ -2827,6 +2827,7 @@
 			"appearanceHelp": "Ayırt edici özellikleri tarif edin ve aşağıdan görünüm ipuçları seçin. Bu seçimler bağlı istemi oluşturur. Saç, giysi ve ekipman daha sonra eklenir.",
 			"promptHelp": "Seçilen modele bu metin olduğu gibi gönderilir. Kind: Elf gibi tam satırlar Görünüm ayarını günceller. Diğer metin Ayrıntılar bölümünde kalır; serbest metinden özellik çıkarılmaz.",
 			"selectToCopy": "Kopyalamak için metni seçin.",
+			"pasteTrimmed": "Yalnızca ilk {max} karakter sığıyor, bu yüzden yapıştırılan metnin sonu dahil edilmedi.",
 			"settingsChanged": "Ayarlar değişti. Metniniz korundu.",
 			"noDetails": "PixelLab ayrıntı döndürmedi. Metniniz korundu.",
 			"tooLong": "Geliştirilmiş metin çok uzun. Metniniz korundu.",
@@ -4429,6 +4430,7 @@
 			"pro": "Her karakter için ekipman",
 			"proDetail": "Desteklenen her karakterle çalışır ve bir referans görselini izleyebilir.",
 			"proLimit": "Bir seferde bir görünüm oluşturur.",
+			"oneLookOnly": "Bir seferde bir görünüm oluşturur. Kullanmak için Kaç tasarım? ayarını 1 yapın.",
 			"unavailable": "Pro Flash bu eşya için kullanılamıyor.",
 			"categoryLimit": "Pro Flash’ı karakterin giydiği eşyalar için kullanın.",
 			"sizeLimit": "Pro Flash bu kare boyutunda kullanılamıyor.",
@@ -4445,7 +4447,7 @@
 		"price": {
 			"pending": "Maliyet kontrol ediliyor…",
 			"unavailable": "Kullanılamıyor",
-			"unfit": "Henüz fiyat yok",
+			"unfit": "Bu ayarlarla kullanılamaz",
 			"connect": "Görmek için bağlanın",
 			"varies": "İşe göre değişir",
 			"none": "Uyarlanacak eşya yok"

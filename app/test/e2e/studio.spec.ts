@@ -11466,6 +11466,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			);
 			const pro = models.getByRole('menuitemradio', { name: /Gear for any character, Pro/ });
 			await expect(pro).toHaveAttribute('aria-disabled', 'true');
+			await expect(
+				pro.getByText('Makes one look at a time. Set How many looks? to 1 to use it.')
+			).toBeVisible();
 			await page.keyboard.press('Escape');
 			await quantity.press('Home');
 			await model.click();
@@ -11495,6 +11498,16 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			await expect(form.getByRole('button', { name: /^Where does it go.*Legs/ })).toBeVisible();
 			await expect(
 				form.getByRole('button', { name: 'Remove reference', exact: true })
+			).toBeVisible();
+			await prompt.evaluate((field) => {
+				const clipboardData = new DataTransfer();
+				clipboardData.setData('text', 'x'.repeat(601));
+				field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+			});
+			await expect(
+				page.getByText(
+					'Only the first 600 characters fit, so the end of the pasted text was left out.'
+				)
 			).toBeVisible();
 		}
 		expect(posts).toEqual([]);
