@@ -507,6 +507,7 @@ function describeReason(s: string): { text: string; translation: Message | strin
 	if (s.startsWith('G13 ')) return appearanceFinding('G13');
 	if (s.startsWith('G14 ')) return appearanceFinding('G14');
 	if (s.startsWith('G15 ')) return appearanceFinding('G15');
+	if (s.startsWith('G18 ')) return appearanceFinding('G18');
 	if (s.startsWith('G16')) return appearanceFinding('G16');
 	if (s.startsWith('G17')) return appearanceFinding('G17');
 	if (s.startsWith('G2') && s.includes('not measurable'))
@@ -651,6 +652,7 @@ function qaReasonCodes(
 	if (q.facingReviewFrames) r.push('G14 torso consistency');
 	if (q.jointReviewFrames) r.push('J1 joint review');
 	if (q.detailReviewFrames) r.push('G15 design detail');
+	if (q.extraPartsReviewFrames) r.push('G18 extra parts');
 	if (q.heldLoopReviewClips) r.push('The held item changes shape or angle when a move loops');
 	if (q.heldHangReviewClips)
 		r.push('The held item hangs or sways instead of turning with the hand; check that it should');

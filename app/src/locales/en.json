@@ -1953,6 +1953,7 @@
 			"fill": "The item is hollow in some frames, with only its outline left; inspect its shape",
 			"lowerClothing": "Some lower clothing is missing compared with the standing design",
 			"footwear": "Footwear differs from the standing design; inspect the feet",
+			"extraParts": "Parts the standing design lacks were removed or kept in some frames; inspect the item",
 			"bodyPixels": "Some body pixels were changed by the model",
 			"missing": "The item is missing in some frames",
 			"size": "The item changes size between frames",

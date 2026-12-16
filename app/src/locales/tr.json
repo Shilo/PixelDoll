@@ -1953,6 +1953,7 @@
 			"fill": "Eşyanın içi bazı karelerde boş, yalnızca dış çizgisi kalmış; şeklini kontrol edin",
 			"lowerClothing": "Ayakta duruş tasarımına kıyasla bazı alt giysiler eksik",
 			"footwear": "Ayakkabılar ayakta duruş tasarımından farklı; ayakları inceleyin",
+			"extraParts": "Bazı karelerde ayakta duruş tasarımında olmayan parçalar kaldırıldı veya bırakıldı; öğeyi inceleyin",
 			"bodyPixels": "Model bazı gövde piksellerini değiştirdi",
 			"missing": "Eşya bazı karelerde görünmüyor",
 			"size": "Eşyanın boyutu kareler arasında değişiyor",

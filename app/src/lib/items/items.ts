@@ -98,7 +98,8 @@ import {
 } from '../pixellab/plans.ts';
 import { clipOf, summaryOf } from './qa-summary.ts';
 import { missingLowerGarment } from './garment-coverage.ts';
-import { footwearWarnings } from './footwear-review.ts';
+import { footwearWarnings, shinNearRest } from './footwear-review.ts';
+import { beyondExtent, limbsMatch, partExtent, PAST, type PartExtent } from './part-extent.ts';
 import { expectsWaistBand, waistBandEvidence } from './design-consistency.ts';
 import { torsoConsistency } from './torso-consistency.ts';
 import { importedPoseIssues } from '../rig/pose-review.ts';
@@ -1662,6 +1663,7 @@ export interface CellOut {
 	clipY?: number; // posed clip: item px at rows >= clipY are joined to the item above the band; postProcess keeps them only where the dressed keyframe has them
 	posed: boolean;
 	repaired?: boolean; // held: dressed keyframe pasted (S5 frame-0 repair)
+	beyond?: { removed: number; left: number; share: number; flicker: boolean }; // parts past the standing design (trimBeyondDesign): px removed, px left as drawn, larger share of the frame
 	cut?: Uint8Array; // base px this item hides (round 3 baseCut): PixelLab erased them under the item (ear tips under a hood)
 }
 
@@ -2329,6 +2331,145 @@ export function postProcess(
 					: 0) +
 			clipFloor(cells);
 	return { removed: removed + cells.reduce((n, c) => n + clipToStencil(c), 0), repaired };
+}
+
+/** Parts past the standing design: a clip is trimmed when one of its frames has a mostly-past part of at least minPx px per
+ *  64 × 64 px of cell area (posed hems and cuffs stray 0-4 px past their design on 24 good posed items of one user's library,
+ *  2026-12-16; both parts and drift grow with the area), then each of its frames loses its parts of half that size, so a boot
+ *  partly hidden in one frame does not flicker back. A frame with more than maxShare of its px past the design is kept as
+ *  drawn: the design no longer describes it. Removing more than reviewShare of a frame (a jacket loses full pants drawn under
+ *  it, about half its px) or keeping one is a review note. */
+export const EXTRA = { minPx: 8, maxShare: 0.75, reviewShare: 0.2 };
+/** Slots that hug the body along its parts. Belts, pauldrons, capes and custom accessories swing away from the skeleton. */
+const TRIMMED = new Set([
+	'underwear',
+	'feet',
+	'legs',
+	'torso_inner',
+	'torso_outer',
+	'arms',
+	'arm_acc'
+]);
+export const trimsBeyondDesign = (slot: Slot) =>
+	slot.class === 'worn' && slot.bgZ == null && TRIMMED.has(behaviorOf(slot));
+/**
+ * Skeleton-posed body-hugging items: removes whole parts that sit on a body part the dressed keyframe leaves bare, or past
+ * the end of the span it covers (beyondExtent PAST), which Reuse the design draws onto the bare mannequin: boots under a pants
+ * hem, pants below a jacket, a pistol past a sleeve (Dead Zone report 2026-12-16: QA accepted all three, the user cut them
+ * with a script). Parts only wider than the design (a coat flaring in a stride) stay. `designs` are the padded joints each
+ * direction's keyframe was drawn on; a frame whose limbs were not measured or do not match them keeps its parts (G18 when they
+ * are large or its clip lost them elsewhere). Frames kept from earlier runs on a partial redo (`retained` clips) are not
+ * judged again, so a clip that loses parts in its new frames is noted for review. Returns px removed.
+ */
+export function trimBeyondDesign(
+	rig: Rig,
+	slot: Slot,
+	cells: CellOut[],
+	keys: Partial<Record<DirectionName, Img>>,
+	designs: Partial<Record<DirectionName, Skeleton>>,
+	pad = 0,
+	retained = new Set<string>()
+) {
+	if (!trimsBeyondDesign(slot)) return 0;
+	const h = rig.cell.h,
+		tol = Math.max(1.5, h / 48),
+		// Area: a part and a hem's drift both grow with the cell's area.
+		min = EXTRA.minPx * Math.max(1, (h / 64) ** 2),
+		clips = new Map<string, CellOut[]>();
+	for (const c of cells)
+		if (c.posed && c.area) {
+			const k = c.key.split('/').slice(0, 2).join('/');
+			clips.set(k, [...(clips.get(k) ?? []), c]);
+		}
+	let removed = 0;
+	for (const [clip, list] of clips) {
+		const [anim, dir] = clip.split('/') as [string, DirectionName],
+			design = keys[dir],
+			joints = designs[dir],
+			extent = design && joints && partExtent(design, joints, Math.max(2, h / 24));
+		if (!extent || !Object.keys(extent).length) continue;
+		const frames = list.map((c) => {
+			const k = observedKeypoints(rig, anim, dir, +c.key.split('/')[2]),
+				pose =
+					k &&
+					(Object.fromEntries(
+						Object.entries(fromApi(k, rig.cell)).map(([l, p]) => [
+							l,
+							{ ...p, x: p.x + pad, y: p.y + pad }
+						])
+					) as Skeleton);
+			if (!pose) return { all: [], past: [], mixed: [], cuttable: false };
+			// Read only at past px, which beyondExtent always fills.
+			const nearest = new Uint8Array(c.mask.length),
+				kind = beyondExtent(c.layer, pose, extent, tol, c.base, nearest),
+				w = c.layer.w;
+			const all = components(
+				kind.map((v) => (v ? 1 : 0)),
+				w,
+				kind.length / w
+			).map((px) => {
+				const past = px.filter((p) => kind[p] === PAST);
+				// The body parts its past px sit on: boots on the shins, pants on the thighs and shins, a pistol past a forearm.
+				return { px, past: past.length, parts: new Set(past.map((p) => nearest[p])) };
+			});
+			// Mostly past (a strict majority): a coat flare that brushes a bare thigh with a few px stays whole.
+			const past = all.filter((p) => p.past * 2 > p.px.length && p.px.length * 2 >= min);
+			return {
+				all,
+				past,
+				// Partly past and left whole: a boot whose toe runs off the body.
+				mixed: all.filter((p) => p.past * 2 <= p.px.length && p.past >= min),
+				// Joints measured on the drawn frame (requested ones can sit a few px off the art) that match the design's, and a frame
+				// the design still describes.
+				cuttable:
+					hasAll(
+						rig.animations.find((a) => a.id === anim)?.sources?.[dir]?.measured?.[
+							+c.key.split('/')[2]
+						]
+					) &&
+					limbsMatch(joints, pose) &&
+					past.reduce((s, p) => s + p.px.length, 0) <= EXTRA.maxShare * c.area
+			};
+		});
+		// Body parts a trusted frame shows a whole extra part on: the other frames lose smaller parts there only.
+		const parts = new Set(
+			frames.flatMap((f) =>
+				f.cuttable ? f.past.filter((p) => p.px.length >= min).flatMap((p) => [...p.parts]) : []
+			)
+		);
+		for (const [i, c] of list.entries()) {
+			const f = frames[i],
+				cut = f.cuttable ? f.past.filter((p) => [...p.parts].every((q) => parts.has(q))) : [],
+				// Parts its clip loses elsewhere but this frame keeps (untrusted joints, or kept whole as a boot half off the body,
+				// where a quarter past is enough) would flash in against its cut frames.
+				flashing = f.all.filter(
+					(p) =>
+						!cut.includes(p) &&
+						p.past * 4 >= p.px.length &&
+						p.px.length * 2 >= min &&
+						[...p.parts].every((q) => parts.has(q))
+				),
+				left = [
+					...new Set([
+						...f.mixed,
+						...f.past.filter((p) => !cut.includes(p) && p.px.length >= min),
+						...flashing
+					])
+				].reduce((s, p) => s + p.px.length, 0),
+				n = cut.reduce((s, p) => s + p.px.length, 0),
+				area = c.area,
+				flicker = (!!n && retained.has(clip)) || flashing.length > 0;
+			if (!n && !left && !flicker) continue;
+			if (n) {
+				const keep = new Uint8Array(c.mask.length).fill(1);
+				for (const p of cut) for (const q of p.px) keep[q] = 0;
+				// No off-body cleanup after the cut: a wider tail joined through a cut boot is the design's own and stays.
+				removed += setMask(c, keep);
+			}
+			c.beyond = { removed: n, left, share: Math.max(n, left) / area, flicker };
+		}
+	}
+	return removed;
 }
 
 /**
@@ -4042,6 +4183,7 @@ export function dirGate(
 	missingLowerFrames: number;
 	footwearReviewFrames: number;
 	waistReviewFrames: number;
+	extraPartsReviewFrames: number;
 	facingReviewFrames: number;
 	detailReviewFrames: number;
 } {
@@ -4051,7 +4193,8 @@ export function dirGate(
 		footwearReview = new Set<string>(),
 		waistReview = new Set<string>(),
 		facingReview = new Set<string>(),
-		detailReview = new Set<string>();
+		detailReview = new Set<string>(),
+		extraReview = new Set<string>();
 	let maxPaletteDist = 0;
 	const result = () => ({
 		fails,
@@ -4061,7 +4204,8 @@ export function dirGate(
 		footwearReviewFrames: footwearReview.size,
 		waistReviewFrames: waistReview.size,
 		facingReviewFrames: facingReview.size,
-		detailReviewFrames: detailReview.size
+		detailReviewFrames: detailReview.size,
+		extraPartsReviewFrames: extraReview.size
 	});
 	// A cape can swing above the knees or behind the body. This check is for body-covering garments.
 	const actions = new Map<string, boolean>(),
@@ -4074,10 +4218,19 @@ export function dirGate(
 		for (const c of cells) {
 			const [anim, dir, frame] = c.key.split('/') as [string, DirectionName, string],
 				design = keys[dir];
-			if (!c.posed || !design || action(anim, dir)) continue;
+			if (!c.posed || !design) continue;
+			// Small parts kept on untrusted joints or left whole are not worth a review of their own, unless the clip lost them elsewhere.
+			if (c.beyond && (c.beyond.share > EXTRA.reviewShare || c.beyond.flicker)) {
+				extraReview.add(c.key);
+				warnings.push(
+					`G18 ${c.key}: parts past the standing design, ${c.beyond.removed} px removed and ${c.beyond.left} px left; inspect the item`
+				);
+			}
 			const rest = rig.rest?.[dir]?.keypoints,
-				observed = observedKeypoints(rig, anim, dir, +frame);
+				observed = observedKeypoints(rig, anim, dir, +frame),
+				acting = action(anim, dir);
 			if (
+				!acting &&
 				missingLowerGarment(
 					design,
 					c.layer,
@@ -4100,12 +4253,19 @@ export function dirGate(
 					c.layer,
 					fromApi(rest, rig.cell),
 					fromApi(observed, rig.cell)
+				).filter(
+					(side) =>
+						!acting || shinNearRest(fromApi(rest, rig.cell), fromApi(observed, rig.cell), side)
 				)) {
 					footwearReview.add(c.key);
 					warnings.push(
 						`G12 ${c.key}: clothing coverage near the ${side} foot differs from the standing design; inspect the footwear`
 					);
 				}
+			// Feet follow their observed ankles in every move (Dead Zone report: one shoe dropped in pistol, bow and hit moves); in
+			// an action only while the shin keeps its standing angle, since the sample below the ankle misses a kicked or lying foot.
+			// The other checks below compare body shapes that actions legitimately change.
+			if (acting) continue;
 			if (
 				expectsWaistBand(prompt) &&
 				referenceBody &&

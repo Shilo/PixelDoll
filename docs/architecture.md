@@ -289,7 +289,7 @@ that changed. It was the first route (S1) and is still the fallback (`image/diff
 | Grip side (held) | Requested wrist keypoints, or tracked hand anchors as fallback. A frame votes only within 6 px of a wrist and with a > 2 px side margin; at least half the clip's frames must decide. A decided opposite-hand clip fails (G8). Each missing-position, unclear-side or no-contact clip retains a review warning; silhouette proximity is not anatomical proof. |
 | Shape (held, locomotion) | G9 principal-axis turn relative to the forearm ≤ 30° when keypoints and a reliable axis exist. The axis is signed (pointed from the gripping wrist toward the item's centroid, so a blade reversed in the hand reads as a 180° turn) when, in both frames, the item reaches at least 10 px, its centroid lies at least a quarter of that reach from the wrist and within 45° of the axis; otherwise the unsigned axis decides; otherwise adjacent-frame aligned IoU ≥ 0.3. With keypoints, pairs containing a mask below 6 pixels retain the minimum-sample skip. Near-round masks (normalized covariance eigenvalue gap < 0.2) use IoU because a one-pixel silhouette change can swap their axis by 90°. |
 | Hanging, waving, hidden (held) | Review notes instead of failures, each only with physical evidence (2026-11-07): G9 when the item hangs below the hand along a near-vertical axis and turns in the frame by at most half the forearm's own turn (a lantern, censer or flail head); G5 when the px within half the reach of the wrist stay within 25 % and every frame keeps 70 % of the largest reach (a banner's pole or a torch's handle with a moving cloth or flame); G4 when the clip passes the same body-occlusion test as G5. An empty frame, a lost tip, counter-rotation and a strapped shield that fails to turn still fail. |
-| Locomotion or action | G5, G9 and G11-G14 apply to locomotion only; G15 also judges the authored slash for items drawn over the body. A clip is an action when its stored joints (measured, else requested; hip-relative, mirror-tolerant) show motion no idle, walk or run reaches: a joint 0.6 body heights from standing, a wrist risen 0.45, or 40 degrees more lean. Otherwise the move id's whole words decide (idle, walk, run, jog, sprint, stroll, march, trot and their forms are locomotion); unknown names stay actions. Motion size alone cannot separate runs from attacks (2026-11-07). |
+| Locomotion or action | G5, G9, G11, G13 and G14 apply to locomotion only; G12 also judges actions, but only for a foot whose shin stays within 30° of its standing direction; G15 also judges the authored slash for items drawn over the body. A clip is an action when its stored joints (measured, else requested; hip-relative, mirror-tolerant) show motion no idle, walk or run reaches: a joint 0.6 body heights from standing, a wrist risen 0.45, or 40 degrees more lean. Otherwise the move id's whole words decide (idle, walk, run, jog, sprint, stroll, march, trot and their forms are locomotion); unknown names stay actions. Motion size alone cannot separate runs from attacks (2026-11-07). |
 | Anchor spread (head items) | layer centroid − head keypoint ≤ 3 px in front/back views |
 | Framing review | border contact is reported for review; it cannot prove unseen pixels were cropped and does not trigger a G7 retry |
 | Stray px | removed and logged |
@@ -323,6 +323,24 @@ G15 (design detail, review note only; worn items in locomotion, plus the authore
 at a 64 px cell, scaled with the cell area) whose color has no match within 32 per channel anywhere in a posed frame; colors
 within 13 of the frame's body are skipped. It sees a lost or recolored detail in its own color, not one sharing a shade with
 other parts. Frozen bench: 0 of 328 locomotion frames flagged, also at 2x and 4x upscales (2026-11-07).
+Parts past the standing design (`trimBeyondDesign`, skeleton-posed Reuse the design only; underwear, feet, legs, torso
+inner and outer, arms and arm accessories): the dressed keyframe's extent along and across each body part is learned on the
+joints it was drawn on, then each posed frame's px are classed as inside, only wider (sideways flare, or off the body except
+past a forearm: a coat tail swinging behind the legs) or past (on a part the design leaves bare or beyond its covered span:
+boots under a pants hem, pants under a jacket, a pistol past a sleeve; Dead Zone report 2026-12-16). Only connected parts
+that are mostly past count; a mostly wider part that brushes a bare part stays whole. A clip is trimmed when one frame with
+trusted joints has such a part of at least 8 px per 64 × 64 px of cell area; then every frame loses its parts of half that
+size on the same body parts, so a part does not flicker and pants on the thighs never cut a cuff at a wrist. Frozen-frame
+redraws in the same run are not judged. A frame is kept as drawn when it would lose more than 75 %, its joints were requested
+but not measured on the drawn frame (a move with none measured is never trimmed), or its limbs differ from the design's by more than 1.5× or are seen end-on (under 2 px),
+and a large mixed part (a boot whose toe runs off the body) is left whole. The G18 review note marks a frame whose removed or
+kept parts exceed 20 % of it, whether or not the clip was trimmed, and a frame that keeps a part the rest of its clip lost.
+A px any covered part reaches counts as inside, so stray art where a limb crosses another (an arm over a bare thigh in a
+crouch) stays. Frames kept from an earlier run on a partial redo are not
+judged again, so their parts can differ from the new frames'; G18 then marks each frame the partial redo trimmed. On 26 good posed clips (one user's library) and the worn bench (chest, boots, tunic; walk
+and slash, 4-5 facings) it removed and flagged nothing, nor on three capes posed as torso outerwear; on the user's own pants,
+boots and shirts pasted into each other it removes 59-88 % of the pasted px and none of the item's, and flags each clip (a
+1-2 px band at the hem stays). Shoes under pants that reach the ankle mostly stay.
 New QA records retain scalar summaries per `animation/direction`, including H4 failure/review status and the decided
 hand. Adding or replacing a complete direction reduces the current parts again: minimum kept/area ratio, maximum
 outside/CV/palette distance, and summed border/shift/stray/grip counts. Source-call mappings stay per frame. Recorded

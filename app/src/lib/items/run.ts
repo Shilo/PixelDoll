@@ -61,6 +61,7 @@ import { composeCell, dropCut, layerFrame } from '../compose/compose.ts';
 import { retainItemMoves } from '../rig/moves.ts';
 import { standingMove } from '../equipment/refit.ts';
 import type { DirectionName, Keypoint, Rig } from '../rig/rig.ts';
+import type { Skeleton } from '../rig/skeleton.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
 import { paddedPoses } from '../rig/clips.ts';
 import { readStandingInput, type StandingInputResult } from '../rig/standing-input.ts';
@@ -168,6 +169,7 @@ import {
 	poseFitIssues,
 	suspiciousPoseCells,
 	postProcess,
+	trimBeyondDesign,
 	restKey,
 	unrotate,
 	canSheet,
@@ -881,6 +883,7 @@ async function dressedKeys(
 	review?: EquipmentStandingReview
 ) {
 	const keys: Partial<Record<DirectionName, Img>> = {},
+		poses: Partial<Record<DirectionName, Skeleton>> = {},
 		cuts: Cuts = {},
 		H = ctx.rec.manifest.rig.cell.h + 2 * pad,
 		cells: CellOut[] = [];
@@ -912,10 +915,17 @@ async function dressedKeys(
 				cut: cutFor(ctx, item.slot, k, false, {}, true, pad)
 			});
 		keys[d] = c.layer;
+		const joints = padSkeleton(pose, pad);
+		if (joints) poses[d] = joints;
 		if (c.cut) cuts[d] = c.cut;
 		cells.push(c);
 	}
-	return { keys, cuts, hidden: hiddenViews(cells, keys, requireSlot(ctx.rec.manifest, item.slot)) };
+	return {
+		keys,
+		poses,
+		cuts,
+		hidden: hiddenViews(cells, keys, requireSlot(ctx.rec.manifest, item.slot))
+	};
 }
 
 /** Only this request sees the drawing rules. The stored slot still owns wardrobe placement and depth. */
@@ -2229,6 +2239,7 @@ export function withH4(
 			missingLowerFrames?: number;
 			footwearReviewFrames?: number;
 			waistReviewFrames?: number;
+			extraPartsReviewFrames?: number;
 			facingReviewFrames?: number;
 			detailReviewFrames?: number;
 		},
@@ -2240,6 +2251,9 @@ export function withH4(
 		else delete summary.footwearReviewFrames;
 		if (checks.waistReviewFrames) summary.waistReviewFrames = checks.waistReviewFrames;
 		else delete summary.waistReviewFrames;
+		if (checks.extraPartsReviewFrames)
+			summary.extraPartsReviewFrames = checks.extraPartsReviewFrames;
+		else delete summary.extraPartsReviewFrames;
 		if (checks.facingReviewFrames) summary.facingReviewFrames = checks.facingReviewFrames;
 		else delete summary.facingReviewFrames;
 		if (checks.detailReviewFrames) summary.detailReviewFrames = checks.detailReviewFrames;
@@ -2924,11 +2938,19 @@ export async function poseItemClip(
 		true
 	);
 	const keys: Partial<Record<DirectionName, Img>> = {};
-	const { keys: k0, cuts, hidden } = await dressedKeys(ctx, item, pad, dirs, standingReview);
+	const {
+		keys: k0,
+		poses: designs,
+		cuts,
+		hidden
+	} = await dressedKeys(ctx, item, pad, dirs, standingReview);
 	const bodies = referenceBodies(rig, ctx.project.images);
 	Object.assign(keys, k0);
 	const posed: { kind: 'pose'; cells: CellKey[] }[] = [];
 	const usedGridGuides: EquipmentBodyGuide[] = [];
+	// Frozen-frame redraws keep their own art: only skeleton-posed frames are judged against the design.
+	const gridded = new Set<CellOut>(),
+		retained = new Set<string>();
 	const perDir = await Promise.allSettled(
 		dirs.map(async (dir, k) => {
 			const facingReview = fitStandingFacings(standingReview, [dir]);
@@ -2939,6 +2961,7 @@ export async function poseItemClip(
 				prov: Provenance[] = [];
 			const batches = plan.filter((call) => call.cells[0].split('/')[1] === dir);
 			const kept = batches.filter((call) => call.kept).flatMap((call) => call.cells);
+			if (kept.length) retained.add(`${anim}/${dir}`);
 			for (const [b, call] of batches.entries()) {
 				if (call.kept) continue;
 				const { cells, inputs } = call;
@@ -2972,6 +2995,7 @@ export async function poseItemClip(
 						onCall();
 						prov.push({ ...g.prov, ...(inputs && { itemPoseInputs: inputs }) });
 						collected.push(...g.cells);
+						for (const cell of g.cells) gridded.add(cell);
 						usedGridGuides.push(...gridBodyGuides(ctx, item, cells));
 						continue;
 					}
@@ -3091,6 +3115,16 @@ export async function poseItemClip(
 		cells = done.flatMap((r) => r.collected),
 		prov = done.flatMap((r) => r.prov);
 	if (failures.length && !cells.length) throw failure;
+	// Whole clips at once, so a part is removed from every frame that shows it (trimBeyondDesign).
+	trimBeyondDesign(
+		rig,
+		slot,
+		cells.filter((cell) => !gridded.has(cell)),
+		keys,
+		designs,
+		pad,
+		retained
+	);
 	if (!cells.length)
 		throw new LocalizedError(
 			`${item.name}: PixelLab returned no usable ${anim} frames`,
@@ -3461,6 +3495,7 @@ function mergeRetainedQa(
 		'missingLowerFrames',
 		'footwearReviewFrames',
 		'waistReviewFrames',
+		'extraPartsReviewFrames',
 		'facingReviewFrames',
 		'detailReviewFrames',
 		'rawKeyReviewFrames'

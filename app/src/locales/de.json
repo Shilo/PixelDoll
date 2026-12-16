@@ -1953,6 +1953,7 @@
 			"fill": "Der Gegenstand ist in einigen Frames hohl, nur sein Umriss ist übrig; prüfe seine Form",
 			"lowerClothing": "Im Vergleich zur Standpose fehlen Teile der Beinbekleidung",
 			"footwear": "Das Schuhwerk weicht von der Standpose ab. Prüfe die Füße",
+			"extraParts": "In einigen Frames wurden Teile, die das Standdesign nicht hat, entfernt oder behalten. Prüfe das Item",
 			"bodyPixels": "Das Modell hat einige Pixel des Grundkörpers verändert",
 			"missing": "Der Gegenstand fehlt in einigen Frames",
 			"size": "Die Größe des Gegenstands ändert sich zwischen Frames",

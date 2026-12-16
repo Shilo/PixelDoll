@@ -1958,6 +1958,7 @@
 			"fill": "O item está oco em alguns quadros, só com o contorno; confira o formato",
 			"lowerClothing": "Faltam partes da roupa da cintura para baixo em comparação com a arte da pose em pé",
 			"footwear": "Os calçados não correspondem à arte da pose em pé. Confira os pés",
+			"extraParts": "Em alguns quadros, partes que a arte da pose em pé não tem foram removidas ou mantidas. Confira o item",
 			"bodyPixels": "O modelo alterou alguns pixels do corpo",
 			"missing": "O item não aparece em alguns quadros",
 			"size": "O item muda de tamanho entre quadros",

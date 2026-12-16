@@ -1953,6 +1953,7 @@
 			"fill": "El objeto está hueco en algunos fotogramas y solo queda su contorno; revisa su forma",
 			"lowerClothing": "Falta parte de la ropa inferior en comparación con el diseño de pie",
 			"footwear": "El calzado difiere del diseño de pie; revisa los pies",
+			"extraParts": "En algunos fotogramas se quitaron o conservaron partes que el diseño de pie no tiene; revisa el objeto",
 			"bodyPixels": "El modelo cambió algunos píxeles del cuerpo",
 			"missing": "El objeto falta en algunos fotogramas",
 			"size": "El objeto cambia de tamaño entre fotogramas",

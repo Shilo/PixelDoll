@@ -1,0 +1,310 @@
+import { describe, expect, test } from 'vitest';
+import {
+	beyondExtent,
+	limbsMatch,
+	partExtent,
+	PAST,
+	WIDER
+} from '../../src/lib/items/part-extent.ts';
+import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import type { Skeleton } from '../../src/lib/rig/skeleton.ts';
+
+// A 64 px side-view stand-in: head at the top, torso, arms hanging, legs down to the ankles at y 56.
+const skeleton = (armX = 32): Skeleton => {
+	const k = (x: number, y: number) => ({ x, y, z: 0 });
+	return {
+		NOSE: k(33, 8),
+		NECK: k(32, 16),
+		'RIGHT SHOULDER': k(30, 18),
+		'LEFT SHOULDER': k(34, 18),
+		'RIGHT ELBOW': k(armX - 2, 27),
+		'LEFT ELBOW': k(armX + 2, 27),
+		'RIGHT ARM': k(armX - 2, 35),
+		'LEFT ARM': k(armX + 2, 35),
+		'RIGHT HIP': k(30, 36),
+		'LEFT HIP': k(34, 36),
+		'RIGHT KNEE': k(30, 46),
+		'LEFT KNEE': k(34, 46),
+		'RIGHT LEG': k(30, 56),
+		'LEFT LEG': k(34, 56)
+	};
+};
+const rect = (im: Img, x0: number, y0: number, x1: number, y1: number) => {
+	for (let y = y0; y < y1; y++)
+		for (let x = x0; x < x1; x++) im.data.set([40, 40, 60, 255], (y * im.w + x) * 4);
+	return im;
+};
+const count = (m: Uint8Array, kind = PAST) => m.reduce((a, b) => a + (b === kind ? 1 : 0), 0);
+const pants = () => rect(makeImg(64, 64), 27, 34, 38, 55);
+const extentOf = (design: Img, s = skeleton()) => partExtent(design, s, 2.7)!;
+
+test('pants keep their own legs but boots drawn below the hem are past them', () => {
+	const extent = extentOf(pants());
+	expect(count(beyondExtent(pants(), skeleton(), extent, 2))).toBe(0);
+	const boots = rect(pants(), 26, 55, 42, 62);
+	const extra = beyondExtent(boots, skeleton(), extent, 2);
+	// Rows 55-56 are the hem plus tolerance; the boot below it and its toe in front are past the shins.
+	expect(count(extra)).toBeGreaterThan(40);
+	for (let y = 34; y < 55; y++) for (let x = 27; x < 38; x++) expect(extra[y * 64 + x]).toBe(0);
+});
+
+test('pants drawn under a jacket that ends at the waist are past it', () => {
+	const jacket = () => rect(makeImg(64, 64), 26, 16, 39, 37),
+		extent = extentOf(jacket());
+	expect(
+		count(beyondExtent(rect(jacket(), 27, 37, 38, 56), skeleton(), extent, 2))
+	).toBeGreaterThan(100);
+	expect(count(beyondExtent(jacket(), skeleton(), extent, 2))).toBe(0);
+});
+
+test('sleeves follow a raised arm, and a pistol past the hand is past the forearm', () => {
+	const shirt = rect(rect(makeImg(64, 64), 27, 16, 38, 37), 28, 18, 36, 35),
+		extent = extentOf(shirt);
+	// Pose: the right arm points forward at shoulder height.
+	const pose = skeleton();
+	pose['RIGHT ELBOW'] = { x: 40, y: 19, z: 0 };
+	pose['RIGHT ARM'] = { x: 48, y: 19, z: 0 };
+	const layer = rect(rect(makeImg(64, 64), 27, 16, 38, 37), 30, 17, 49, 21);
+	expect(count(beyondExtent(layer, pose, extent, 2))).toBe(0);
+	const pistol = rect(rect(layer, 49, 15, 62, 19), 52, 19, 55, 23);
+	// Off the body, but past the forearm.
+	expect(
+		count(beyondExtent(pistol, pose, extent, 2, rect(makeImg(64, 64), 28, 4, 37, 58)))
+	).toBeGreaterThan(40);
+});
+
+test('a long coat flaring sideways in a stride is only wider, never past', () => {
+	const coat = () => rect(makeImg(64, 64), 26, 16, 39, 47),
+		extent = extentOf(coat());
+	const flared = rect(coat(), 39, 36, 45, 47),
+		kind = beyondExtent(flared, skeleton(), extent, 2);
+	expect(count(kind)).toBe(0);
+	expect(count(kind, WIDER)).toBeGreaterThan(20);
+	// A tail swinging behind the legs, off the body, is only wider even below the jacket's own hem.
+	const jacket = rect(makeImg(64, 64), 26, 16, 39, 37),
+		tail = rect(rect(makeImg(64, 64), 26, 16, 39, 37), 18, 37, 26, 50);
+	expect(count(beyondExtent(tail, skeleton(), extentOf(jacket), 2))).toBeGreaterThan(50);
+	expect(
+		count(beyondExtent(tail, skeleton(), extentOf(jacket), 2, rect(makeImg(64, 64), 28, 4, 37, 58)))
+	).toBe(0);
+});
+
+test('a missing joint judges nothing, and a stretched limb fails the match', () => {
+	const pose = skeleton();
+	delete pose['LEFT HIP'];
+	expect(partExtent(pants(), pose, 2.7)).toBeUndefined();
+	expect(count(beyondExtent(pants(), pose, {}, 2))).toBe(0);
+	const stretched = skeleton();
+	stretched['RIGHT LEG'] = { x: 30, y: 63, z: 0 };
+	expect(limbsMatch(skeleton(), skeleton())).toBe(true);
+	expect(limbsMatch(skeleton(), stretched)).toBe(false);
+});
+
+describe('trimBeyondDesign', async () => {
+	const { extractCell, inputCell, trimBeyondDesign, dirGate, slotOf, bandOf } =
+		await import('../../src/lib/items/items.ts');
+	const { LABELS, toApi } = await import('../../src/lib/rig/poses.ts');
+	const joints = skeleton(),
+		points = toApi(Object.fromEntries(LABELS.map((l) => [l, joints[l] ?? joints.NOSE])), {
+			w: 64,
+			h: 64
+		});
+	const rig = (frames = 2) =>
+		({
+			cell: { w: 64, h: 64 },
+			directions: [{ id: 'east' }],
+			rest: { east: { keypoints: points } },
+			animations: [
+				{
+					id: 'walk',
+					cells: frames,
+					sources: {
+						east: { keypoints: Array(frames).fill(points), measured: Array(frames).fill(points) }
+					}
+				}
+			]
+		}) as never;
+	const body = rect(makeImg(64, 64), 28, 4, 37, 58);
+	for (let p = 0; p < body.data.length; p += 4)
+		if (body.data[p + 3]) body.data.set([170, 120, 90], p);
+	const jacket = () => rect(makeImg(64, 64), 26, 16, 39, 37);
+	const frame = (i: number, pantsTo: number, pantsX = 35) =>
+		extractCell({
+			key: `walk/east/${i}`,
+			call: 0,
+			base: body,
+			out: rect(rect(inputCell(body, 'green'), 26, 16, 39, 37), 30, 37, pantsX, pantsTo),
+			route: 'green',
+			band: bandOf('torso_outer', skeleton(), 64, 'repair'),
+			posed: true
+		});
+	const mask = (c: ReturnType<typeof frame>, y0: number, y1: number) => {
+		let n = 0;
+		for (let y = y0; y < y1; y++) for (let x = 26; x < 39; x++) n += c.mask[y * 64 + x];
+		return n;
+	};
+
+	test('removes pants drawn under a jacket from every frame of the clip, and asks for a look', () => {
+		const stub = () => frame(1, 41, 32),
+			below = (c: ReturnType<typeof frame>) => mask(c, 39, 56);
+		// A 2 px wide stub (the rest hidden behind the body) is too small to remove on its own...
+		const alone = [{ ...stub(), key: 'walk/east/0' as const }];
+		trimBeyondDesign(rig(1), slotOf('torso_outer'), alone, { east: jacket() }, { east: joints });
+		expect(below(alone[0])).toBeGreaterThan(0);
+		// ...but goes with the full pants frame 0 shows, so the clip does not flicker.
+		const cells = [frame(0, 56), stub()];
+		expect(
+			trimBeyondDesign(rig(), slotOf('torso_outer'), cells, { east: jacket() }, { east: joints })
+		).toBeGreaterThanOrEqual(90);
+		for (const c of cells) {
+			expect(below(c)).toBe(0);
+			expect(mask(c, 17, 36)).toBe(19 * 13);
+		}
+		expect(cells[0].beyond).toMatchObject({ left: 0 });
+		expect(cells[0].beyond!.share).toBeGreaterThan(0.2);
+		const warnings = dirGate(slotOf('torso_outer'), cells, { east: jacket() }, rig()).warnings;
+		expect(warnings).toContainEqual(expect.stringContaining('G18 walk/east/0'));
+		expect(warnings.some((w) => w.startsWith('G18 walk/east/1'))).toBe(false);
+	});
+
+	test('keeps a tail that is mostly wider and brushes a bare thigh with a few px', () => {
+		// Behind the legs off the body (wider), touching the thigh with a 1 x 2 px corner (past).
+		const tail = extractCell({
+			key: 'walk/east/0',
+			call: 0,
+			base: body,
+			out: rect(
+				rect(rect(inputCell(body, 'green'), 26, 16, 39, 37), 16, 37, 28, 50),
+				28,
+				41,
+				29,
+				43
+			),
+			route: 'green',
+			band: bandOf('torso_outer', skeleton(), 64, 'repair'),
+			posed: true
+		});
+		expect(
+			trimBeyondDesign(rig(1), slotOf('torso_outer'), [tail], { east: jacket() }, { east: joints })
+		).toBe(0);
+		expect(dirGate(slotOf('torso_outer'), [tail], { east: jacket() }, rig(1)).warnings).toEqual([]);
+	});
+
+	test('a part on the thighs does not remove a small part on the shins of another frame', () => {
+		const thighs = frame(0, 45),
+			shin = extractCell({
+				key: 'walk/east/1',
+				call: 0,
+				base: body,
+				out: rect(rect(inputCell(body, 'green'), 26, 16, 39, 37), 31, 50, 33, 53),
+				route: 'green',
+				band: bandOf('torso_outer', skeleton(), 64, 'repair'),
+				posed: true
+			});
+		trimBeyondDesign(
+			rig(),
+			slotOf('torso_outer'),
+			[thighs, shin],
+			{ east: jacket() },
+			{ east: joints }
+		);
+		expect(mask(thighs, 39, 45)).toBe(0);
+		expect(mask(shin, 50, 53)).toBe(6);
+	});
+
+	test('notes a part one frame keeps whole while its clip loses it elsewhere', () => {
+		// Frame 1: pants on the thigh run off the body behind it, about half past and half wider, so it is kept whole.
+		const half = extractCell({
+			key: 'walk/east/1',
+			call: 0,
+			base: body,
+			out: rect(rect(inputCell(body, 'green'), 26, 16, 39, 37), 30, 38, 47, 43),
+			route: 'green',
+			band: bandOf('torso_outer', skeleton(), 64, 'repair'),
+			posed: true
+		});
+		const cells = [frame(0, 56), half];
+		trimBeyondDesign(rig(), slotOf('torso_outer'), cells, { east: jacket() }, { east: joints });
+		expect(mask(cells[0], 39, 56)).toBe(0);
+		expect(mask(half, 38, 43)).toBeGreaterThan(0);
+		expect(half.beyond).toMatchObject({ removed: 0, flicker: true });
+		expect(half.beyond!.left).toBeGreaterThan(0);
+		expect(
+			dirGate(slotOf('torso_outer'), cells, { east: jacket() }, rig()).warnings
+		).toContainEqual(expect.stringContaining('G18 walk/east/1'));
+	});
+
+	test('notes a trimmed clip that keeps frames from an earlier run', () => {
+		const cells = [frame(0, 45)];
+		trimBeyondDesign(
+			rig(1),
+			slotOf('torso_outer'),
+			cells,
+			{ east: jacket() },
+			{ east: joints },
+			0,
+			new Set(['walk/east'])
+		);
+		expect(cells[0].beyond).toMatchObject({ flicker: true });
+		expect(
+			dirGate(slotOf('torso_outer'), cells, { east: jacket() }, rig(1)).warnings
+		).toContainEqual(expect.stringContaining('G18 walk/east/0'));
+	});
+
+	test('leaves belts, accessories and frames on mismatched joints alone', () => {
+		const belt = [frame(0, 56)];
+		expect(
+			trimBeyondDesign(rig(1), slotOf('waist'), belt, { east: jacket() }, { east: joints })
+		).toBe(0);
+		const stretched = toApi(
+			Object.fromEntries(
+				LABELS.map((l) => [
+					l,
+					l === 'RIGHT LEG' ? { x: 30, y: 63, z: 0 } : (joints[l] ?? joints.NOSE)
+				])
+			),
+			{ w: 64, h: 64 }
+		);
+		const bad = rig(1) as { animations: { sources: { east: Record<string, unknown[]> } }[] };
+		bad.animations[0].sources.east.keypoints = [stretched];
+		bad.animations[0].sources.east.measured = [stretched];
+		expect(
+			trimBeyondDesign(
+				bad as never,
+				slotOf('torso_outer'),
+				[frame(0, 56)],
+				{ east: jacket() },
+				{ east: joints }
+			)
+		).toBe(0);
+		// Joints only requested, not measured on the drawn frame: kept as drawn.
+		const requested = rig(1) as { animations: { sources: { east: Record<string, unknown> } }[] };
+		delete requested.animations[0].sources.east.measured;
+		expect(
+			trimBeyondDesign(
+				requested as never,
+				slotOf('torso_outer'),
+				[frame(0, 56)],
+				{ east: jacket() },
+				{ east: joints }
+			)
+		).toBe(0);
+	});
+
+	test('notes a frame that keeps a part the rest of its clip lost', () => {
+		const r = rig() as { animations: { sources: { east: { measured: unknown[] } } }[] };
+		r.animations[0].sources.east.measured = [points, undefined];
+		const cells = [frame(0, 45), frame(1, 45)];
+		trimBeyondDesign(
+			r as never,
+			slotOf('torso_outer'),
+			cells,
+			{ east: jacket() },
+			{ east: joints }
+		);
+		expect(mask(cells[0], 39, 45)).toBe(0);
+		expect(mask(cells[1], 39, 45)).toBeGreaterThan(0);
+		const warnings = dirGate(slotOf('torso_outer'), cells, { east: jacket() }, r as never).warnings;
+		expect(warnings).toContainEqual(expect.stringContaining('G18 walk/east/1'));
+	});
+});
