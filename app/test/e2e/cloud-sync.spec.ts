@@ -1058,6 +1058,35 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 
 		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
+
+		// Once PixelDoll Desktop is released for this computer, the warning offers it: it keeps the library on disk.
+		const release = 'https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.2.0/';
+		const entry = (file: string) => ({
+			version: '1.2.0',
+			tag: 'desktop-v1.2.0',
+			url: release + file,
+			download: release + file,
+			signature: 'sig'
+		});
+		await context.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+			route.fulfill({
+				headers: { 'Access-Control-Allow-Origin': '*' },
+				json: {
+					schema: 1,
+					platforms: {
+						'windows-x86_64': entry('PixelDoll_1.2.0_x64-setup.exe'),
+						'macos-aarch64': entry('PixelDoll_1.2.0_universal.dmg'),
+						'macos-x86_64': entry('PixelDoll_1.2.0_universal.dmg'),
+						'linux-x86_64': entry('PixelDoll_1.2.0_amd64.deb')
+					}
+				}
+			})
+		);
+		await reloadCustomize();
+		const desktop = notice.getByRole('button', { name: 'Get PixelDoll Desktop', exact: true });
+		await expect(desktop).toBeVisible({ timeout: 15_000 });
+		await desktop.click();
+		await expect(settings.getByText('Version 1.2.0', { exact: true })).toBeVisible();
 	} finally {
 		await context.close();
 	}

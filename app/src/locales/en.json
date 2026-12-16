@@ -844,6 +844,7 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "Ready to update. Reloading…",
 		"readyToUpdate": "Ready to update.",
+		"reloadToUpdate": "Reload PixelDoll to update.",
 		"downloadingUpdate": "Downloading update…"
 	},
 	"pwaRuntime": {
@@ -860,6 +861,7 @@
 		"ifYourBrowserOffersInstallAppAdd": "If your browser offers Install app, Add to Dock, or Add to Home Screen, use that command. You can also open PixelDoll in a browser that supports installation.",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "Saved characters, dressing, recoloring, device import, and export work offline after the app files finish downloading. PixelLab generation, account information, and its library need a connection.",
 		"appFilesAreReadyForOfflineLaunches": "The app is ready to open offline in English. To use another language offline, open the app in that language while connected first.",
+		"offlineLaunchNeedsConnection": "This browser needs a connection to open PixelDoll.",
 		"offlineFilesAreNotReadyYetKeep": "Offline files are not ready yet. Keep PixelDoll open while connected.",
 		"openTheUpdatedAppInANew": "Open the updated app in a new tab to keep your work open here.",
 		"openUpdatedApp": "Open updated app",
@@ -4943,6 +4945,7 @@
 		"reminder": {
 			"body": "Save online backups and use your characters across devices.",
 			"claudeBrowser": "Claude’s built-in browser may erase your characters when Claude restarts. Turn on Cloud Sync, back up your library, or open PixelDoll in your regular browser.",
+			"claudeBrowserDesktop": "Claude’s built-in browser may erase your characters when Claude restarts. PixelDoll Desktop keeps them on your computer: back up your library here, then restore it there. You can also turn on Cloud Sync.",
 			"claudeBrowserNewWork": "Your new results aren’t in a backup yet. Claude’s built-in browser may erase them when Claude restarts. Back up your library or turn on Cloud Sync.",
 			"claudeBrowserKeep": "You have new results in Activity you haven’t kept yet. Until you keep them, they aren’t in a backup or Cloud Sync, and Claude’s built-in browser may erase them when Claude restarts. Keep the ones you want, then back up your library.",
 			"claudeBrowserLooks": "Cloud Sync doesn’t include Try on looks. Claude’s built-in browser may erase them when Claude restarts. Back up your library to keep them.",
@@ -5040,6 +5043,7 @@
 		"cloudSync": "Set up Cloud Sync",
 		"continue": "Continue anyway",
 		"canceled": "Not sent. Set up Cloud Sync or back up your library first.",
-		"continueBackedUp": "Continue"
+		"continueBackedUp": "Continue",
+		"desktop": "To move to PixelDoll Desktop, which keeps characters on your computer, back up your library here and restore it there."
 	}
 }

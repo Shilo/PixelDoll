@@ -9,6 +9,7 @@
 	import { acknowledgeCloudSyncSetup } from './cloudSyncReminder.svelte.ts';
 	import { syncConfigured } from '../lib/sync/config.ts';
 	import { cloudSyncConnected, cloudSyncNeedsAttention } from './cloudSyncAttention.svelte.ts';
+	import { desktopOffer } from './desktopOffer.svelte.ts';
 
 	let {
 		pending = $bindable(false),
@@ -53,6 +54,14 @@
 			<span>{t('cloudSync.reminder.action')}</span>
 		</button>{/if}
 	<LibraryBackupButton iconOnly={!atRisk} bind:pending onbackup={download} />
+	{#if atRisk && desktopOffer()}
+		<button
+			type="button"
+			class="bu-action btn sm backup-notice-desktop"
+			data-variant="outline"
+			onclick={() => openSettings('ai-apps')}>{t('installChoice.desktop')}</button
+		>
+	{/if}
 	{#if !atRisk}
 		<button type="button" class="bu-action btn sm" data-variant="quiet" onclick={onstop}>
 			{t('cloudSync.reminder.stop')}
@@ -94,7 +103,8 @@
 	.backup-notice-actions > :global(.backup-notice-choice) {
 		text-align: center;
 	}
-	.feedback {
+	.feedback,
+	.backup-notice-desktop {
 		grid-column: 1 / -1;
 	}
 	@container (max-width: 256px) {

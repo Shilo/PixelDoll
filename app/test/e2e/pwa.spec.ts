@@ -1888,11 +1888,12 @@ test('a missing current static cache is repaired online without clearing saved b
 	}
 });
 
-test('an initial worker registration failure recovers on reconnect without reloading the open app', async ({
+test('a worker registration failure allows a safe manual update and recovers on reconnect', async ({
 	page
 }) => {
-	const release = await testRelease('register', '8.8.1'),
-		server = await pwaServer(release);
+	const a = await testRelease('register', '8.8.1'),
+		b = await testRelease('register-reload', '8.8.2'),
+		server = await pwaServer(a);
 	try {
 		await page.addInitScript(() =>
 			addEventListener('beforeinstallprompt', (event) => event.stopImmediatePropagation(), {
@@ -1912,8 +1913,30 @@ test('an initial worker registration failure recovers on reconnect without reloa
 			.getByRole('button', { name: 'Installation help…', exact: true })
 			.click();
 		const help = page.getByRole('dialog', { name: 'Installation help', exact: true });
-		await expect(help).toContainText('Checks resume automatically when connected.');
+		await expect(help).toContainText('This browser needs a connection to open PixelDoll.');
 		await help.getByRole('button', { name: 'Close', exact: true }).click();
+		await enterStudio(page);
+		await equipmentMode(page, 'Outfits');
+		await page.getByRole('button', { name: 'Save current look', exact: true }).click();
+		const name = page.getByRole('textbox', { name: 'Outfit name', exact: true });
+		await name.fill('Keep this outfit');
+		server.deploy(b);
+		await page.evaluate(() => window.dispatchEvent(new Event('online')));
+		const notice = page.locator('.bu-toast').filter({ hasText: 'Update to v8.8.2' });
+		await expect(notice).toContainText('Reload PixelDoll to update.');
+		await expect(notice).not.toContainText('Offline setup failed');
+		await notice.getByRole('button', { name: /^Update to v8\.8\.2/ }).click();
+		const paused = page.getByRole('dialog', { name: 'Update paused', exact: true });
+		await expect(paused).toContainText('Save or cancel your outfit name before updating.');
+		await expect(paused.getByRole('button', { name: 'Update now', exact: true })).toHaveCount(0);
+		await expectLoadedBuild(page, a);
+		await paused.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(name).toHaveValue('Keep this outfit');
+		await page.locator('.inline-form').getByRole('button', { name: 'Save', exact: true }).click();
+		const about = await openAbout(page);
+		await about.getByRole('button', { name: 'Update to v8.8.2', exact: true }).click();
+		await expectLoadedBuild(page, b);
+		expect(await controllerBuild(page)).toBeNull();
 		await page.evaluate(() => {
 			document.documentElement.dataset.pwaDocument = 'unreloaded';
 		});
@@ -1932,8 +1955,11 @@ test('an initial worker registration failure recovers on reconnect without reloa
 			'unreloaded'
 		);
 		await page.reload();
-		await expectLoadedBuild(page, release);
-		await expect.poll(() => controllerBuild(page)).toBe(release.release.build);
+		await expectLoadedBuild(page, b);
+		await expect.poll(() => controllerBuild(page)).toBe(b.release.build);
+		await enterStudio(page);
+		await equipmentMode(page, 'Outfits');
+		await expect(page.getByRole('button', { name: /^Keep this outfit/ })).toBeVisible();
 	} finally {
 		await server.close();
 	}

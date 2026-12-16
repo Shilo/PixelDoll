@@ -821,6 +821,7 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "已可更新。正在重新加载…",
 		"readyToUpdate": "已可更新。",
+		"reloadToUpdate": "重新加载 PixelDoll 以更新。",
 		"downloadingUpdate": "正在下载更新…"
 	},
 	"pwaRuntime": {
@@ -837,6 +838,7 @@
 		"ifYourBrowserOffersInstallAppAdd": "如果你的浏览器提供“安装应用”“添加到程序坞”或“添加到主屏幕”，请使用该命令。你也可以在支持安装的浏览器中打开 PixelDoll。",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "应用文件下载完成后，已保存的角色、换装、重新上色、设备导入和导出均可离线使用。PixelLab 生成、账户信息和 PixelLab 角色库需要网络连接。",
 		"appFilesAreReadyForOfflineLaunches": "现在可以离线打开应用并使用英语。如需离线使用其他语言，请先在联网时用该语言打开应用。",
+		"offlineLaunchNeedsConnection": "此浏览器需要联网才能打开 PixelDoll。",
 		"offlineFilesAreNotReadyYetKeep": "离线文件尚未就绪。请保持 PixelDoll 打开并连接网络。",
 		"openTheUpdatedAppInANew": "在新标签页中打开更新后的应用，以便在此处保留你的工作。",
 		"openUpdatedApp": "打开更新后的应用",
@@ -4816,6 +4818,7 @@
 		"reminder": {
 			"body": "保存在线备份，在其他设备上也能使用你的角色。",
 			"claudeBrowser": "Claude 内置浏览器可能会在 Claude 重启时清除你的角色。请开启云同步、备份你的资料库，或在常用浏览器中打开 PixelDoll。",
+			"claudeBrowserDesktop": "Claude 的内置浏览器可能会在 Claude 重启时清除你的角色。PixelDoll Desktop 会把它们保存在你的电脑上：先在这里备份资料库，再在 Desktop 中恢复。你也可以开启 Cloud Sync。",
 			"claudeBrowserNewWork": "你的新结果还没有备份。Claude 内置浏览器可能会在 Claude 重启时清除它们。请备份你的资料库或开启云同步。",
 			"claudeBrowserKeep": "“活动”中有你尚未保留的新结果。在你保留之前，它们不在任何备份或云同步中，而且 Claude 内置浏览器可能会在 Claude 重启时清除它们。请先保留你想要的结果，再备份你的资料库。",
 			"claudeBrowserLooks": "云同步不包括试穿造型。Claude 内置浏览器可能会在 Claude 重启时清除它们。请备份你的资料库以保留它们。",
@@ -4912,6 +4915,7 @@
 		"cloudSync": "设置云同步",
 		"continue": "仍然继续",
 		"canceled": "未发送。请先设置云同步或备份你的资料库。",
-		"continueBackedUp": "继续"
+		"continueBackedUp": "继续",
+		"desktop": "要改用会把角色保存在电脑上的 PixelDoll Desktop，请在这里备份资料库，然后在 Desktop 中恢复。"
 	}
 }

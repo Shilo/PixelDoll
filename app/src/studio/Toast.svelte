@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { desktopOffer } from './desktopOffer.svelte.ts';
 	import { Notice, Ring } from '@shilo/bronze-ui/svelte';
 	import { Cloud } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
@@ -267,7 +268,9 @@
 									? 'cloudSync.reminder.claudeBrowserNewWork'
 									: storageWarningCopy() === 'looks'
 										? 'cloudSync.reminder.claudeBrowserLooks'
-										: 'cloudSync.reminder.claudeBrowser'
+										: desktopOffer()
+											? 'cloudSync.reminder.claudeBrowserDesktop'
+											: 'cloudSync.reminder.claudeBrowser'
 					)}</span
 				>
 				<BackupNoticeActions

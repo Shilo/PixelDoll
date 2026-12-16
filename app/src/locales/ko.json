@@ -821,6 +821,7 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "업데이트 준비 완료. 다시 불러오는 중…",
 		"readyToUpdate": "업데이트 준비 완료.",
+		"reloadToUpdate": "업데이트하려면 PixelDoll을 새로고침하세요.",
 		"downloadingUpdate": "업데이트 다운로드 중…"
 	},
 	"pwaRuntime": {
@@ -837,6 +838,7 @@
 		"ifYourBrowserOffersInstallAppAdd": "브라우저에 앱 설치, Dock에 추가, 홈 화면에 추가 명령이 있으면 사용하세요. 설치를 지원하는 브라우저에서 PixelDoll을 열 수도 있어요.",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "저장된 캐릭터, 꾸미기, 색상 변경, 기기 가져오기, 내보내기는 앱 파일 다운로드가 끝나면 오프라인에서도 작동해요. PixelLab 생성, 계정 정보, 라이브러리에는 연결이 필요해요.",
 		"appFilesAreReadyForOfflineLaunches": "이제 오프라인에서도 앱을 영어로 열 수 있어요. 다른 언어를 오프라인에서 사용하려면 인터넷에 연결된 상태에서 해당 언어로 앱을 먼저 열어 주세요.",
+		"offlineLaunchNeedsConnection": "이 브라우저에서 PixelDoll을 열려면 인터넷 연결이 필요해요.",
 		"offlineFilesAreNotReadyYetKeep": "오프라인 파일이 아직 준비되지 않았어요. 연결된 상태로 PixelDoll을 열어 두세요.",
 		"openTheUpdatedAppInANew": "작업을 여기서 계속하려면 새 탭에서 업데이트된 앱을 여세요.",
 		"openUpdatedApp": "업데이트된 앱 열기",
@@ -4816,6 +4818,7 @@
 		"reminder": {
 			"body": "온라인에 백업하고 다른 기기에서도 캐릭터를 사용하세요.",
 			"claudeBrowser": "Claude 내장 브라우저는 Claude를 다시 시작하면 캐릭터를 지울 수 있어요. 클라우드 동기화를 켜거나, 라이브러리를 백업하거나, 평소 쓰는 브라우저에서 PixelDoll을 여세요.",
+			"claudeBrowserDesktop": "Claude의 내장 브라우저는 Claude를 다시 시작할 때 캐릭터를 지울 수 있어요. PixelDoll Desktop은 캐릭터를 컴퓨터에 보관해요. 여기서 라이브러리를 백업한 뒤 Desktop에서 복원하세요. Cloud Sync를 켤 수도 있어요.",
 			"claudeBrowserNewWork": "새 결과가 아직 백업되지 않았어요. Claude 내장 브라우저는 Claude를 다시 시작하면 이를 지울 수 있어요. 라이브러리를 백업하거나 클라우드 동기화를 켜세요.",
 			"claudeBrowserKeep": "활동에 아직 보관하지 않은 새 결과가 있어요. 보관하기 전까지는 백업이나 클라우드 동기화에 포함되지 않으며, Claude 내장 브라우저는 Claude를 다시 시작하면 이를 지울 수 있어요. 원하는 결과를 보관한 다음 라이브러리를 백업하세요.",
 			"claudeBrowserLooks": "클라우드 동기화에는 입어 보기 룩이 포함되지 않아요. Claude 내장 브라우저는 Claude를 다시 시작하면 이를 지울 수 있어요. 보관하려면 라이브러리를 백업하세요.",
@@ -4912,6 +4915,7 @@
 		"cloudSync": "클라우드 동기화 설정",
 		"continue": "그래도 계속",
 		"canceled": "보내지 않았어요. 먼저 클라우드 동기화를 설정하거나 라이브러리를 백업하세요.",
-		"continueBackedUp": "계속"
+		"continueBackedUp": "계속",
+		"desktop": "캐릭터를 컴퓨터에 보관하는 PixelDoll Desktop으로 옮기려면 여기서 라이브러리를 백업하고 Desktop에서 복원하세요."
 	}
 }

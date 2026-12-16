@@ -294,7 +294,7 @@
 		{#if $pwa.available}<button
 				class="row bu-action"
 				data-variant="quiet"
-				disabled={!$pwa.ready}
+				disabled={!$pwa.ready && !$pwa.reloadOnly}
 				data-trail="more.update"
 				onclick={() => requestUpdate()}
 				><RefreshCw size={18} /><span class="row-name"

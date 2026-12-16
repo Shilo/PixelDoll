@@ -844,6 +844,7 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "Prêt pour la mise à jour. Rechargement…",
 		"readyToUpdate": "Prêt pour la mise à jour.",
+		"reloadToUpdate": "Rechargez PixelDoll pour le mettre à jour.",
 		"downloadingUpdate": "Téléchargement de la mise à jour…"
 	},
 	"pwaRuntime": {
@@ -860,6 +861,7 @@
 		"ifYourBrowserOffersInstallAppAdd": "Si votre navigateur propose « Installer l’application », « Ajouter au Dock » ou « Ajouter à l’écran d’accueil », utilisez cette commande. Vous pouvez aussi ouvrir PixelDoll dans un navigateur qui prend en charge l’installation.",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "Une fois les fichiers de l’application téléchargés, vous pouvez accéder à vos personnages enregistrés, les habiller, les recolorer, importer des fichiers depuis l’appareil et exporter hors ligne. La génération, les informations du compte PixelLab et la bibliothèque PixelLab nécessitent une connexion.",
 		"appFilesAreReadyForOfflineLaunches": "L’application peut s’ouvrir en anglais hors ligne. Pour utiliser une autre langue hors ligne, ouvrez d’abord l’application dans cette langue avec une connexion à Internet.",
+		"offlineLaunchNeedsConnection": "Ce navigateur a besoin d’une connexion pour ouvrir PixelDoll.",
 		"offlineFilesAreNotReadyYetKeep": "Les fichiers hors ligne ne sont pas encore prêts. Gardez PixelDoll ouvert tant que vous êtes connecté.",
 		"openTheUpdatedAppInANew": "Ouvrez l’application mise à jour dans un nouvel onglet pour garder votre travail ouvert ici.",
 		"openUpdatedApp": "Ouvrir l’application mise à jour",
@@ -4943,6 +4945,7 @@
 		"reminder": {
 			"body": "Sauvegardez vos personnages en ligne et utilisez-les sur vos autres appareils.",
 			"claudeBrowser": "Le navigateur intégré de Claude peut effacer vos personnages au redémarrage de Claude. Activez la synchronisation cloud, sauvegardez votre bibliothèque ou ouvrez PixelDoll dans votre navigateur habituel.",
+			"claudeBrowserDesktop": "Le navigateur intégré de Claude peut effacer vos personnages au redémarrage de Claude. PixelDoll Desktop les garde sur votre ordinateur : sauvegardez votre bibliothèque ici, puis restaurez-la là-bas. Vous pouvez aussi activer Cloud Sync.",
 			"claudeBrowserNewWork": "Vos nouveaux résultats ne sont pas encore sauvegardés. Le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Sauvegardez votre bibliothèque ou activez la synchronisation cloud.",
 			"claudeBrowserKeep": "Vous avez dans Activité de nouveaux résultats que vous n’avez pas encore gardés. Tant que vous ne les gardez pas, ils ne sont ni sauvegardés ni synchronisés, et le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Gardez ceux que vous voulez, puis sauvegardez votre bibliothèque.",
 			"claudeBrowserLooks": "La synchronisation ne comprend pas les looks d’essayage. Le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Sauvegardez votre bibliothèque pour les garder.",
@@ -5040,6 +5043,7 @@
 		"cloudSync": "Configurer la synchronisation",
 		"continue": "Continuer quand même",
 		"canceled": "Non envoyé. Configurez d’abord la synchronisation cloud ou sauvegardez votre bibliothèque.",
-		"continueBackedUp": "Continuer"
+		"continueBackedUp": "Continuer",
+		"desktop": "Pour passer à PixelDoll Desktop, qui garde les personnages sur votre ordinateur, sauvegardez votre bibliothèque ici et restaurez-la là-bas."
 	}
 }

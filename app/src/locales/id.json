@@ -821,6 +821,7 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "Siap diperbarui. Memuat ulang…",
 		"readyToUpdate": "Siap diperbarui.",
+		"reloadToUpdate": "Muat ulang PixelDoll untuk memperbarui.",
 		"downloadingUpdate": "Mengunduh pembaruan…"
 	},
 	"pwaRuntime": {
@@ -837,6 +838,7 @@
 		"ifYourBrowserOffersInstallAppAdd": "Jika browser menawarkan Pasang aplikasi, Tambahkan ke Dock, atau Tambahkan ke Layar Utama, pilih perintah tersebut. Anda juga dapat membuka PixelDoll di browser yang mendukung pemasangan.",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "Setelah file aplikasi selesai diunduh, karakter tersimpan, pemakaian perlengkapan, pewarnaan ulang, impor dari perangkat, dan ekspor bisa digunakan tanpa koneksi. Generasi PixelLab, informasi akun, dan pustaka PixelLab memerlukan koneksi.",
 		"appFilesAreReadyForOfflineLaunches": "Aplikasi siap dibuka dalam bahasa Inggris tanpa koneksi. Untuk menggunakan bahasa lain tanpa koneksi, buka dulu aplikasi dalam bahasa tersebut saat terhubung ke internet.",
+		"offlineLaunchNeedsConnection": "Browser ini memerlukan koneksi untuk membuka PixelDoll.",
 		"offlineFilesAreNotReadyYetKeep": "File untuk penggunaan offline belum siap. Biarkan PixelDoll terbuka selama Anda terhubung.",
 		"openTheUpdatedAppInANew": "Buka aplikasi yang sudah diperbarui di tab baru agar pekerjaan Anda tetap terbuka di sini.",
 		"openUpdatedApp": "Buka aplikasi yang diperbarui",
@@ -4816,6 +4818,7 @@
 		"reminder": {
 			"body": "Cadangkan karakter secara online dan gunakan di perangkat lain.",
 			"claudeBrowser": "Browser bawaan Claude dapat menghapus karakter Anda saat Claude dimulai ulang. Aktifkan Sinkronisasi Cloud, cadangkan pustaka Anda, atau buka PixelDoll di browser biasa Anda.",
+			"claudeBrowserDesktop": "Browser bawaan Claude bisa menghapus karaktermu saat Claude dimulai ulang. PixelDoll Desktop menyimpannya di komputermu: cadangkan pustakamu di sini, lalu pulihkan di sana. Kamu juga bisa menyalakan Cloud Sync.",
 			"claudeBrowserNewWork": "Hasil baru Anda belum ada di cadangan. Browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Cadangkan pustaka Anda atau aktifkan Sinkronisasi Cloud.",
 			"claudeBrowserKeep": "Anda punya hasil baru di Aktivitas yang belum Anda simpan. Sampai Anda menyimpannya, hasil itu tidak ada di cadangan maupun Sinkronisasi Cloud, dan browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Simpan yang Anda inginkan, lalu cadangkan pustaka Anda.",
 			"claudeBrowserLooks": "Sinkronisasi Cloud tidak menyertakan tampilan Coba. Browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Cadangkan pustaka Anda untuk menyimpannya.",
@@ -4912,6 +4915,7 @@
 		"cloudSync": "Siapkan Sinkronisasi Cloud",
 		"continue": "Tetap lanjutkan",
 		"canceled": "Tidak dikirim. Siapkan Sinkronisasi Cloud atau cadangkan pustaka Anda terlebih dahulu.",
-		"continueBackedUp": "Lanjutkan"
+		"continueBackedUp": "Lanjutkan",
+		"desktop": "Untuk pindah ke PixelDoll Desktop, yang menyimpan karakter di komputermu, cadangkan pustakamu di sini lalu pulihkan di sana."
 	}
 }

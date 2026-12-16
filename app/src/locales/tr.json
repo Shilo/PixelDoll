@@ -844,6 +844,7 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "Güncelleme hazır. Yeniden yükleniyor…",
 		"readyToUpdate": "Güncelleme hazır.",
+		"reloadToUpdate": "Güncellemek için PixelDoll’u yeniden yükleyin.",
 		"downloadingUpdate": "Güncelleme indiriliyor…"
 	},
 	"pwaRuntime": {
@@ -860,6 +861,7 @@
 		"ifYourBrowserOffersInstallAppAdd": "Tarayıcınız Uygulamayı yükle, Dock'a ekle veya Ana Ekrana Ekle seçeneğini sunuyorsa onu kullanın. PixelDoll'u kurulumu destekleyen bir tarayıcıda da açabilirsiniz.",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "Uygulama dosyaları indirildikten sonra kayıtlı karakterlere erişme, giydirme, renk değiştirme, cihazdan içe aktarma ve dışa aktarma çevrimdışı çalışır. PixelLab ile üretim, hesap bilgileri ve PixelLab kitaplığı için bağlantı gerekir.",
 		"appFilesAreReadyForOfflineLaunches": "Uygulamayı artık çevrimdışı olarak İngilizce açabilirsiniz. Başka bir dili çevrimdışı kullanmak için önce internete bağlıyken uygulamayı o dilde açın.",
+		"offlineLaunchNeedsConnection": "Bu tarayıcının PixelDoll’u açmak için bağlantıya ihtiyacı var.",
 		"offlineFilesAreNotReadyYetKeep": "Çevrimdışı kullanım dosyaları henüz hazır değil. Bağlantınız varken PixelDoll'u açık tutun.",
 		"openTheUpdatedAppInANew": "Çalışmanızı burada açık tutmak için güncellenen uygulamayı yeni bir sekmede açın.",
 		"openUpdatedApp": "Güncel uygulamayı açın",
@@ -4943,6 +4945,7 @@
 		"reminder": {
 			"body": "Çevrimiçi yedek alın ve karakterlerinizi diğer cihazlarınızda kullanın.",
 			"claudeBrowser": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi silebilir. Bulut Eşitleme’yi açın, kitaplığınızı yedekleyin veya PixelDoll’u normal tarayıcınızda açın.",
+			"claudeBrowserDesktop": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi silebilir. PixelDoll Desktop onları bilgisayarınızda tutar: kitaplığınızı burada yedekleyin, sonra orada geri yükleyin. Cloud Sync’i de açabilirsiniz.",
 			"claudeBrowserNewWork": "Yeni sonuçlarınız henüz bir yedekte değil. Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. Kitaplığınızı yedekleyin veya Bulut Eşitleme’yi açın.",
 			"claudeBrowserKeep": "Etkinlik bölümünde henüz saklamadığınız yeni sonuçlarınız var. Saklayana kadar bunlar ne bir yedekte ne de Bulut Eşitleme’de bulunur ve Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. İstediklerinizi saklayın, ardından kitaplığınızı yedekleyin.",
 			"claudeBrowserLooks": "Bulut Eşitleme, Dene görünümlerini içermez. Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. Saklamak için kitaplığınızı yedekleyin.",
@@ -5040,6 +5043,7 @@
 		"cloudSync": "Bulut Eşitleme’yi kur",
 		"continue": "Yine de devam et",
 		"canceled": "Gönderilmedi. Önce Bulut Eşitleme’yi kurun veya kitaplığınızı yedekleyin.",
-		"continueBackedUp": "Devam et"
+		"continueBackedUp": "Devam et",
+		"desktop": "Karakterleri bilgisayarınızda tutan PixelDoll Desktop’a geçmek için kitaplığınızı burada yedekleyin ve orada geri yükleyin."
 	}
 }

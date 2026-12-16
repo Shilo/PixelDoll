@@ -686,6 +686,7 @@
     "outfits.colorsChanged": "255ed0ad",
     "pwaNotice.readyToUpdateReloading": "d461f71a",
     "pwaNotice.readyToUpdate": "6d68315a",
+    "pwaNotice.reloadToUpdate": "c3065b68",
     "pwaNotice.downloadingUpdate": "b99a3907",
     "pwaRuntime.stillDownloading": "e6535b64",
     "pwaRuntime.automaticPaused": "2c16ab09",
@@ -700,6 +701,7 @@
     "pwaRuntime.ifYourBrowserOffersInstallAppAdd": "57363c8b",
     "pwaRuntime.savedCharactersDressingRecoloringDeviceImportAnd": "7763eb9f",
     "pwaRuntime.appFilesAreReadyForOfflineLaunches": "e631959a",
+    "pwaRuntime.offlineLaunchNeedsConnection": "5fba5499",
     "pwaRuntime.offlineFilesAreNotReadyYetKeep": "4e38be70",
     "pwaRuntime.openTheUpdatedAppInANew": "b0914a9b",
     "pwaRuntime.openUpdatedApp": "36a7b1fc",
@@ -4027,6 +4029,7 @@
     "github.working": "5f3a4848",
     "cloudSync.reminder.body": "99e0e950",
     "cloudSync.reminder.claudeBrowser": "4f1d91fb",
+    "cloudSync.reminder.claudeBrowserDesktop": "44d2f398",
     "cloudSync.reminder.claudeBrowserNewWork": "fa36ccb4",
     "cloudSync.reminder.claudeBrowserKeep": "aa3ce234",
     "cloudSync.reminder.claudeBrowserLooks": "637289ca",
@@ -4108,6 +4111,7 @@
     "storageRisk.cloudSync": "0aee47a9",
     "storageRisk.continue": "873567be",
     "storageRisk.canceled": "ee32b332",
-    "storageRisk.continueBackedUp": "31fbef16"
+    "storageRisk.continueBackedUp": "31fbef16",
+    "storageRisk.desktop": "f605fecc"
   }
 }

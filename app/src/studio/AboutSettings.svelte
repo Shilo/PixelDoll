@@ -44,7 +44,7 @@
 	const statusId = `${id}-update-status`;
 	const version = $derived(t('toolbar.version', { version: appVersion }));
 	const mode = $derived(import.meta.env.DEV ? t('versionRow.development') : undefined);
-	const ready = $derived($pwa.ready ? $pwa.available : null);
+	const ready = $derived($pwa.ready || $pwa.reloadOnly ? $pwa.available : null);
 	const checking = $derived($pwa.checking && !ready);
 	const updateAction = $derived(
 		ready

@@ -821,6 +821,7 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "更新の準備ができました。再読み込みしています…",
 		"readyToUpdate": "更新の準備ができました。",
+		"reloadToUpdate": "更新するには PixelDoll を再読み込みしてください。",
 		"downloadingUpdate": "更新をダウンロード中…"
 	},
 	"pwaRuntime": {
@@ -837,6 +838,7 @@
 		"ifYourBrowserOffersInstallAppAdd": "ブラウザーに［アプリをインストール］、［Dockに追加］、［ホーム画面に追加］などのコマンドがあれば、それを使ってください。インストールに対応したブラウザーでPixelDollを開くこともできます。",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "アプリのファイルのダウンロードが終われば、保存済みキャラクター、着せ替え、色の変更、デバイスからのインポート、エクスポートはオフラインでも使えます。PixelLabでの生成、アカウント情報、ライブラリにはインターネット接続が必要です。",
 		"appFilesAreReadyForOfflineLaunches": "オフラインでも、アプリを英語で開けます。他の言語をオフラインで使うには、先にインターネットに接続した状態で、その言語でアプリを開いてください。",
+		"offlineLaunchNeedsConnection": "このブラウザで PixelDoll を開くにはインターネット接続が必要です。",
 		"offlineFilesAreNotReadyYetKeep": "オフライン用のファイルはまだ準備できていません。接続中はPixelDollを開いたままにしてください。",
 		"openTheUpdatedAppInANew": "作業中の画面はここに残したまま、更新されたアプリを新しいタブで開きます。",
 		"openUpdatedApp": "更新されたアプリを開く",
@@ -4816,6 +4818,7 @@
 		"reminder": {
 			"body": "オンラインにバックアップして、他の端末でもキャラクターを使えます。",
 			"claudeBrowser": "Claude の内蔵ブラウザーでは、Claude を再起動するとキャラクターが消えることがあります。クラウド同期をオンにするか、ライブラリをバックアップするか、普段のブラウザーで PixelDoll を開いてください。",
+			"claudeBrowserDesktop": "Claude の内蔵ブラウザは、Claude の再起動時にキャラクターを消してしまうことがあります。PixelDoll Desktop ならパソコンに保存されます。ここでライブラリをバックアップし、Desktop で復元してください。Cloud Sync をオンにすることもできます。",
 			"claudeBrowserNewWork": "新しい結果はまだバックアップされていません。Claude の内蔵ブラウザーでは、Claude を再起動すると消えることがあります。ライブラリをバックアップするか、クラウド同期をオンにしてください。",
 			"claudeBrowserKeep": "アクティビティに、まだ残していない新しい結果があります。残すまではバックアップにもクラウド同期にも含まれず、Claude の内蔵ブラウザーでは Claude を再起動すると消えることがあります。必要な結果を残してから、ライブラリをバックアップしてください。",
 			"claudeBrowserLooks": "クラウド同期には試着ルックが含まれません。Claude の内蔵ブラウザーでは Claude を再起動すると消えることがあります。残すにはライブラリをバックアップしてください。",
@@ -4912,6 +4915,7 @@
 		"cloudSync": "クラウド同期を設定",
 		"continue": "このまま続ける",
 		"canceled": "送信していません。先にクラウド同期を設定するか、ライブラリをバックアップしてください。",
-		"continueBackedUp": "続ける"
+		"continueBackedUp": "続ける",
+		"desktop": "キャラクターをパソコンに保存する PixelDoll Desktop に移るには、ここでライブラリをバックアップし、Desktop で復元してください。"
 	}
 }

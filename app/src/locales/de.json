@@ -844,6 +844,7 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "Update bereit. Seite wird neu geladen…",
 		"readyToUpdate": "Update bereit.",
+		"reloadToUpdate": "PixelDoll neu laden, um zu aktualisieren.",
 		"downloadingUpdate": "Update wird heruntergeladen…"
 	},
 	"pwaRuntime": {
@@ -860,6 +861,7 @@
 		"ifYourBrowserOffersInstallAppAdd": "Wenn dein Browser „App installieren“, „Zum Dock hinzufügen“ oder „Zum Startbildschirm hinzufügen“ anbietet, verwende den entsprechenden Befehl. Du kannst PixelDoll auch in einem Browser öffnen, der die Installation unterstützt.",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "Sobald alle App-Dateien geladen sind, kannst du offline auf gespeicherte Figuren zugreifen, sie ausstatten und umfärben sowie Dateien vom Gerät importieren und exportieren. Für Generierungen, Kontoinformationen und die PixelLab-Bibliothek brauchst du eine Verbindung.",
 		"appFilesAreReadyForOfflineLaunches": "Die App lässt sich offline auf Englisch öffnen. Wenn du eine andere Sprache offline verwenden möchtest, öffne die App zuerst mit Internetverbindung in dieser Sprache.",
+		"offlineLaunchNeedsConnection": "Dieser Browser braucht eine Verbindung, um PixelDoll zu öffnen.",
 		"offlineFilesAreNotReadyYetKeep": "Die Offline-Dateien sind noch nicht bereit. Lass PixelDoll geöffnet und bleib online.",
 		"openTheUpdatedAppInANew": "Öffne die aktualisierte App in einem neuen Tab, damit deine Arbeit hier geöffnet bleibt.",
 		"openUpdatedApp": "Aktualisierte App öffnen",
@@ -4943,6 +4945,7 @@
 		"reminder": {
 			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
 			"claudeBrowser": "Der integrierte Browser von Claude kann deine Figuren löschen, wenn Claude neu startet. Aktiviere die Cloud-Synchronisierung, sichere deine Bibliothek oder öffne PixelDoll in deinem normalen Browser.",
+			"claudeBrowserDesktop": "Claudes integrierter Browser kann deine Figuren löschen, wenn Claude neu startet. PixelDoll Desktop speichert sie auf deinem Computer: Sichere hier deine Bibliothek und stelle sie dort wieder her. Du kannst auch Cloud Sync einschalten.",
 			"claudeBrowserNewWork": "Deine neuen Ergebnisse sind noch in keiner Sicherung. Der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Sichere deine Bibliothek oder aktiviere die Cloud-Synchronisierung.",
 			"claudeBrowserKeep": "Du hast unter Aktivität neue Ergebnisse, die du noch nicht behalten hast. Bis dahin sind sie weder in einer Sicherung noch in der Cloud-Synchronisierung, und der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Behalte die gewünschten und sichere dann deine Bibliothek.",
 			"claudeBrowserLooks": "Die Cloud-Synchronisierung enthält keine Anprobe-Looks. Der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Sichere deine Bibliothek, um sie zu behalten.",
@@ -5040,6 +5043,7 @@
 		"cloudSync": "Cloud-Synchronisierung einrichten",
 		"continue": "Trotzdem fortfahren",
 		"canceled": "Nicht gesendet. Richte zuerst die Cloud-Synchronisierung ein oder sichere deine Bibliothek.",
-		"continueBackedUp": "Weiter"
+		"continueBackedUp": "Weiter",
+		"desktop": "Um zu PixelDoll Desktop zu wechseln, das Figuren auf deinem Computer speichert, sichere hier deine Bibliothek und stelle sie dort wieder her."
 	}
 }

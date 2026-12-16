@@ -10,11 +10,17 @@
 	import { downloadLibraryBackup } from './downloadLibraryBackup.ts';
 	import { answerRisk } from './storageRisk.svelte.ts';
 	import { openSettings } from './settingsNavigation.svelte.ts';
+	import { desktopOffer } from './desktopOffer.svelte.ts';
 
 	let backingUp = $state(false);
 	// After a backup the person has a copy, so going ahead is no longer the risky choice.
 	let backedUp = $state(false);
 	let problem = $state<string | Message>();
+
+	function getDesktop() {
+		answerRisk(false);
+		openSettings('ai-apps');
+	}
 
 	function setUpCloudSync() {
 		answerRisk(false);
@@ -42,6 +48,7 @@
 	onconfirm={() => answerRisk(true)}
 >
 	<p>{t('storageRisk.body')}</p>
+	{#if desktopOffer()}<p>{t('storageRisk.desktop')}</p>{/if}
 	{#snippet actionButton(label, disabled, activate)}
 		<button
 			class="bu-btn"
@@ -61,6 +68,12 @@
 					onclick={setUpCloudSync}>{t('storageRisk.cloudSync')}</button
 				>{/if}
 			<LibraryBackupButton bind:pending={backingUp} onbackup={backup} />
+			{#if desktopOffer()}<button
+					class="bu-btn"
+					data-variant="outline"
+					disabled={backingUp}
+					onclick={getDesktop}>{t('installChoice.desktop')}</button
+				>{/if}
 		</div>
 	{/snippet}
 </ConfirmDialog>
