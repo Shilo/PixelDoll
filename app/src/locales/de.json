@@ -86,7 +86,7 @@
 	},
 	"librarySettings": {
 		"title": "Bibliothek",
-		"scope": "Sichere gespeicherte Figuren, Grafiken und archivierte Daten. Einstellungen, Entwürfe und Aufträge sind nicht enthalten.",
+		"scope": "Sichert gespeicherte Figuren, ihre Grafiken, fertige Anprobe-Looks und archivierte Daten. Ergebnisse, die du noch nicht behalten hast, Einstellungen und der Aktivitätsverlauf sind nicht enthalten.",
 		"backupWithDebug": "Enthält Debugging-Details",
 		"debugDetails": "Debugging-Details einschließen",
 		"debugDetailsHint": "Fügt jeder Sicherung Fehlerprotokolle, Anfrageverlauf, Entwürfe, Aufträge und den App-Zustand hinzu, damit Probleme untersucht werden können. Fehler aus diesem Tab sind enthalten, und ab jetzt werden Fehler auch über Neuladen und Tabs hinweg aufbewahrt. Dein PixelLab-Schlüssel ist nie enthalten.",
@@ -4937,6 +4937,8 @@
 			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
 			"claudeBrowser": "Der integrierte Browser von Claude kann deine Figuren löschen, wenn Claude neu startet. Aktiviere die Cloud-Synchronisierung, sichere deine Bibliothek oder öffne PixelDoll in deinem normalen Browser.",
 			"claudeBrowserNewWork": "Deine neuen Ergebnisse sind noch in keiner Sicherung. Der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Sichere deine Bibliothek oder aktiviere die Cloud-Synchronisierung.",
+			"claudeBrowserKeep": "Du hast unter Aktivität neue Ergebnisse, die du noch nicht behalten hast. Bis dahin sind sie weder in einer Sicherung noch in der Cloud-Synchronisierung, und der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Behalte die gewünschten und sichere dann deine Bibliothek.",
+			"claudeBrowserLooks": "Die Cloud-Synchronisierung enthält keine Anprobe-Looks. Der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Sichere deine Bibliothek, um sie zu behalten.",
 			"action": "Cloud-Sync",
 			"later": "Später erinnern",
 			"stop": "Nicht erinnern",
@@ -5030,6 +5032,7 @@
 		"body": "Der integrierte Browser von Claude behält die Daten von PixelDoll nach einem Neustart von Claude möglicherweise nicht, daher könnten neue Ergebnisse und alle Figuren hier verloren gehen. Richte zuerst die Cloud-Synchronisierung ein oder sichere deine Bibliothek. Um in deinen normalen Browser zu wechseln, erstelle hier eine Sicherung und stelle sie dort wieder her.",
 		"cloudSync": "Cloud-Synchronisierung einrichten",
 		"continue": "Trotzdem fortfahren",
-		"canceled": "Nicht gesendet. Richte zuerst die Cloud-Synchronisierung ein oder sichere deine Bibliothek."
+		"canceled": "Nicht gesendet. Richte zuerst die Cloud-Synchronisierung ein oder sichere deine Bibliothek.",
+		"continueBackedUp": "Weiter"
 	}
 }

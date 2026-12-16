@@ -74,13 +74,21 @@
 	import Toast from './Toast.svelte';
 	import {
 		canRemindAboutCloudSync,
-		notePixelLabResult,
-		remindAfterSave
+		followingFinishedWork,
+		noteFinishedWork,
+		noteStoredAtStartup,
+		noteStoredResults
 	} from './cloudSyncReminder.svelte.ts';
+	import { newestUnsyncedLook, unkeptResults } from '../lib/store/local-work.ts';
+	import { all as storedRecords, projectWrites } from '../lib/store/db.ts';
 	import { showCloudSignInRecovery } from './cloudSyncAttention.svelte.ts';
 	import ReportDialog from './ReportDialog.svelte';
 	import StorageRiskDialog from './StorageRiskDialog.svelte';
-	import { admitPost, libraryAtRisk, requestWaitingForRiskAnswer } from './storageRisk.svelte.ts';
+	import {
+		admitPost,
+		browserForgetsLibrary,
+		requestWaitingForRiskAnswer
+	} from './storageRisk.svelte.ts';
 	import { reportDialog } from './report.svelte.ts';
 	setPostAdmission(admitPost);
 	import { pendingGitHubExport } from './githubExportResume.ts';
@@ -150,7 +158,8 @@
 			!doc.loading &&
 			(experience.screen === 'characters' || experience.mode === 'preview') &&
 			// After a restart erased the library there is nothing saved left, which is when the warning matters most.
-			(libraryAtRisk() || store.projects.some((project) => !project.demo && !project.dev)) &&
+			(browserForgetsLibrary() ||
+				store.projects.some((project) => !project.demo && !project.dev)) &&
 			canRemindAboutCloudSync()
 	);
 
@@ -473,8 +482,6 @@
 	// balance after every settled job (like TopBar)
 	const settled = $derived($queue.counts.done + $queue.counts.failed);
 	let observedFinished = new Set<string>();
-	// Jobs already finished when the page opened are not new results.
-	let observedOnce = false;
 	$effect(() => {
 		void settled;
 		// One balance read may serve several jobs that finished together. Link it to all their peeks.
@@ -484,8 +491,6 @@
 			);
 			const added = finished.filter((job) => !observedFinished.has(job.id));
 			observedFinished = new Set(finished.map((job) => job.id));
-			if (observedOnce && added.some((job) => job.state === 'done')) notePixelLabResult();
-			observedOnce = true;
 			return added;
 		});
 		untrack(() =>
@@ -499,18 +504,58 @@
 			})
 		);
 	});
-	// Where a restart may erase the library, new results saved after the last backup bring the storage warning back.
-	const newestSave = $derived(
-		Math.max(
-			0,
-			...store.projects
-				.filter((project) => !project.demo && !project.dev)
-				.map((project) => Date.parse(project.savedAt) || 0)
-		)
-	);
+	// Where a restart may erase work, the storage warning comes back once PixelLab work that finished on this visit has
+	// settled, and follows whether its results are still waiting to be kept (cloudSyncReminder.svelte.ts).
+	const openedAt = Date.now();
+	const finishedSeen = new Set<string>();
+	const readStoredResults = () =>
+		storedRecords('projects').then(
+			(records) => ({ unkept: unkeptResults(records), looksAt: newestUnsyncedLook(records) }),
+			(error: unknown) => {
+				// Unknown counts as unkept: the warning then asks to keep results that may already be kept, never the reverse.
+				console.warn('PixelDoll could not check for results waiting to be kept.', error);
+				return { unkept: true, looksAt: Date.now() };
+			}
+		);
+	if (browserForgetsLibrary()) void readStoredResults().then(noteStoredAtStartup);
 	$effect(() => {
-		const save = newestSave;
-		untrack(() => remindAfterSave(save));
+		if (!browserForgetsLibrary()) return;
+		const { jobs, counts } = $queue;
+		if (counts.pending || counts.running) return;
+		// Work that finished before this page opened belongs to an earlier visit.
+		const fresh = jobs.filter(
+			(job) =>
+				job.method === 'POST' &&
+				job.state === 'done' &&
+				(job.finishedAt ?? -Infinity) >= openedAt &&
+				!finishedSeen.has(job.id)
+		);
+		if (!fresh.length) return;
+		for (const job of fresh) finishedSeen.add(job.id);
+		void readStoredResults().then(noteFinishedWork);
+	});
+	// One reread at a time, plus one more for writes made while it ran, so a burst of saves reads the store twice at most.
+	let rereading: Promise<void> | undefined;
+	let rereadAgain = false;
+	const reread = (): void => {
+		if (!followingFinishedWork()) return;
+		if (rereading) {
+			rereadAgain = true;
+			return;
+		}
+		rereading = readStoredResults()
+			.then(noteStoredResults)
+			.finally(() => {
+				rereading = undefined;
+				if (rereadAgain) {
+					rereadAgain = false;
+					reread();
+				}
+			});
+	};
+	$effect(() => {
+		projectWrites.addEventListener('write', reread);
+		return () => projectWrites.removeEventListener('write', reread);
 	});
 	// the page title shows running work
 	const running = $derived(

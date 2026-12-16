@@ -86,7 +86,7 @@
 	},
 	"librarySettings": {
 		"title": "Kitaplık",
-		"scope": "Kayıtlı karakterleri, görselleri ve arşivlenmiş verileri yedekleyin. Tercihler, taslaklar ve işler dahil edilmez.",
+		"scope": "Kaydedilmiş karakterleri, çizimlerini, tamamlanmış Dene görünümlerini ve arşivlenmiş verileri yedekler. Henüz saklamadığınız sonuçlar, tercihler ve Etkinlik geçmişi dahil değildir.",
 		"backupWithDebug": "Hata ayıklama ayrıntılarını içerir",
 		"debugDetails": "Hata ayıklama ayrıntılarını ekle",
 		"debugDetailsHint": "Sorunların teşhis edilebilmesi için her yedeğe hata günlüklerini, istek geçmişini, taslakları, işleri ve uygulama durumunu ekler. Bu sekmedeki hatalar eklenir ve bundan sonra hatalar yeniden yüklemeler ve sekmeler arasında da saklanır. PixelLab anahtarınız asla eklenmez.",
@@ -4937,6 +4937,8 @@
 			"body": "Çevrimiçi yedek alın ve karakterlerinizi diğer cihazlarınızda kullanın.",
 			"claudeBrowser": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi silebilir. Bulut Eşitleme’yi açın, kitaplığınızı yedekleyin veya PixelDoll’u normal tarayıcınızda açın.",
 			"claudeBrowserNewWork": "Yeni sonuçlarınız henüz bir yedekte değil. Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. Kitaplığınızı yedekleyin veya Bulut Eşitleme’yi açın.",
+			"claudeBrowserKeep": "Etkinlik bölümünde henüz saklamadığınız yeni sonuçlarınız var. Saklayana kadar bunlar ne bir yedekte ne de Bulut Eşitleme’de bulunur ve Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. İstediklerinizi saklayın, ardından kitaplığınızı yedekleyin.",
+			"claudeBrowserLooks": "Bulut Eşitleme, Dene görünümlerini içermez. Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. Saklamak için kitaplığınızı yedekleyin.",
 			"action": "Bulut Eşitleme",
 			"later": "Daha sonra hatırlat",
 			"stop": "Bir daha hatırlatma",
@@ -5030,6 +5032,7 @@
 		"body": "Claude’un yerleşik tarayıcısı, Claude yeniden başladıktan sonra PixelDoll verilerini tutmayabilir; bu yüzden yeni sonuçlar ve buradaki tüm karakterler kaybolabilir. Önce Bulut Eşitleme’yi kurun veya kitaplığınızı yedekleyin. Normal tarayıcınıza geçmek için burada yedek alın ve orada geri yükleyin.",
 		"cloudSync": "Bulut Eşitleme’yi kur",
 		"continue": "Yine de devam et",
-		"canceled": "Gönderilmedi. Önce Bulut Eşitleme’yi kurun veya kitaplığınızı yedekleyin."
+		"canceled": "Gönderilmedi. Önce Bulut Eşitleme’yi kurun veya kitaplığınızı yedekleyin.",
+		"continueBackedUp": "Devam et"
 	}
 }

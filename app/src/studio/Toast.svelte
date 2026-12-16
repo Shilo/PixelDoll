@@ -12,11 +12,11 @@
 	import { pwa } from '../lib/pwa.ts';
 	import ReportButton from './ReportButton.svelte';
 	import {
-		newWorkNotBackedUp,
 		snoozeCloudSyncReminder,
-		stopCloudSyncReminders
+		stopCloudSyncReminders,
+		storageWarning,
+		storageWarningCopy
 	} from './cloudSyncReminder.svelte.ts';
-	import { libraryAtRisk } from './storageRisk.svelte.ts';
 	import BackupNoticeActions from './BackupNoticeActions.svelte';
 
 	let {
@@ -253,22 +253,26 @@
 		{#if showCloudReminder}
 			<Notice
 				class="bu-toast cloud-reminder"
-				tone={libraryAtRisk() ? 'warning' : 'info'}
+				tone={storageWarning() ? 'warning' : 'info'}
 				indicator={cloudIndicator}
 				ondismiss={() => dismissCloudReminder(false)}
 			>
 				<span class="cloud-reminder-message" role="status"
 					>{t(
-						newWorkNotBackedUp()
-							? 'cloudSync.reminder.claudeBrowserNewWork'
-							: libraryAtRisk()
-								? 'cloudSync.reminder.claudeBrowser'
-								: 'cloudSync.reminder.body'
+						!storageWarning()
+							? 'cloudSync.reminder.body'
+							: storageWarningCopy() === 'keep'
+								? 'cloudSync.reminder.claudeBrowserKeep'
+								: storageWarningCopy() === 'newWork'
+									? 'cloudSync.reminder.claudeBrowserNewWork'
+									: storageWarningCopy() === 'looks'
+										? 'cloudSync.reminder.claudeBrowserLooks'
+										: 'cloudSync.reminder.claudeBrowser'
 					)}</span
 				>
 				<BackupNoticeActions
 					bind:pending={backingUp}
-					atRisk={libraryAtRisk()}
+					atRisk={storageWarning()}
 					onstop={() => dismissCloudReminder(true)}
 				/>
 			</Notice>

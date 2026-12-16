@@ -341,7 +341,12 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   macOS). Codex desktop's in-app browser does keep it on disk. In Claude's pane, until a healthy Cloud Sync connection
   keeps a copy, the Cloud Sync reminder becomes a warning on every visit (even with no characters left, and even after
   Don't remind), and the first new PixelLab request of each visit waits for the person to continue, back up or set up
-  Cloud Sync; a closed warning comes back once a PixelLab result is saved after the last backup. Cloud Sync's sign-in there is also erased on restart, so the person signs in again to get the copy back.
+  Cloud Sync. A closed warning comes back once PixelLab work finishes, even with Cloud Sync connected, while results
+  still wait to be kept (item drafts, move, state and appearance reviews, unfinished creations: no backup or Cloud Sync
+  carries them) or while Try on looks (never in Cloud Sync) or the library are newer than the last backup. A Keep made in
+  another tab updates the warning only after the next finished work or reload, and work that saves nothing, such as
+  prompt Enhance, also brings it back. Cloud Sync's sign-in there is also erased on restart, so the person signs in
+  again to get the copy back.
   Settings > Library shows when this device last made a backup; a browser download counts as soon as it starts.
 - **One backup ZIP holds up to 500 valid characters and 5,000 ZIP entries.** The `backup.json` index takes one entry.
   With no retained archives or debug files, at most 4,999 distinct artwork blobs fit. Shared artwork counts once per

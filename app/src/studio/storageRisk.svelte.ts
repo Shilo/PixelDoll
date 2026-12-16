@@ -19,10 +19,11 @@ const answered = claudeBrowser
 		})
 	: Promise.resolve();
 
+/** This browser may erase PixelDoll's data when its app restarts. */
+export const browserForgetsLibrary = () => forgetful && !workspaceCopy;
 /** A restart of the browser's app will erase the library, and no healthy Cloud Sync connection keeps a copy. */
 export const libraryAtRisk = () =>
-	forgetful &&
-	!workspaceCopy &&
+	browserForgetsLibrary() &&
 	!(syncConfigured() && cloudSyncConnected() && !cloudSyncNeedsAttention());
 
 // One answer per page load: the visit is exactly what a restart erases, so a stored "don't ask again" would vanish with it.

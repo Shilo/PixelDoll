@@ -82,7 +82,7 @@
 	},
 	"librarySettings": {
 		"title": "Pustaka",
-		"scope": "Cadangkan karakter tersimpan, karya seni, dan data arsip. Preferensi, draf, dan tugas tidak disertakan.",
+		"scope": "Mencadangkan karakter tersimpan, artnya, tampilan Coba yang sudah selesai, dan data arsip. Hasil yang belum Anda simpan, preferensi, dan riwayat Aktivitas tidak disertakan.",
 		"backupWithDebug": "Termasuk detail debugging",
 		"debugDetails": "Sertakan detail debugging",
 		"debugDetailsHint": "Menambahkan log error, riwayat permintaan, draf, pekerjaan, dan status aplikasi ke setiap cadangan agar masalah bisa didiagnosis. Error dari tab ini disertakan, dan mulai sekarang error juga disimpan antar-muat ulang dan antar-tab. Kunci PixelLab Anda tidak pernah disertakan.",
@@ -4810,6 +4810,8 @@
 			"body": "Cadangkan karakter secara online dan gunakan di perangkat lain.",
 			"claudeBrowser": "Browser bawaan Claude dapat menghapus karakter Anda saat Claude dimulai ulang. Aktifkan Sinkronisasi Cloud, cadangkan pustaka Anda, atau buka PixelDoll di browser biasa Anda.",
 			"claudeBrowserNewWork": "Hasil baru Anda belum ada di cadangan. Browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Cadangkan pustaka Anda atau aktifkan Sinkronisasi Cloud.",
+			"claudeBrowserKeep": "Anda punya hasil baru di Aktivitas yang belum Anda simpan. Sampai Anda menyimpannya, hasil itu tidak ada di cadangan maupun Sinkronisasi Cloud, dan browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Simpan yang Anda inginkan, lalu cadangkan pustaka Anda.",
+			"claudeBrowserLooks": "Sinkronisasi Cloud tidak menyertakan tampilan Coba. Browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Cadangkan pustaka Anda untuk menyimpannya.",
 			"action": "Sinkronisasi Cloud",
 			"later": "Ingatkan saya nanti",
 			"stop": "Jangan ingatkan",
@@ -4902,6 +4904,7 @@
 		"body": "Browser bawaan Claude mungkin tidak menyimpan data PixelDoll setelah Claude dimulai ulang, jadi hasil baru dan semua karakter di sini bisa hilang. Siapkan Sinkronisasi Cloud atau cadangkan pustaka Anda terlebih dahulu. Untuk pindah ke browser biasa, cadangkan di sini lalu pulihkan cadangannya di sana.",
 		"cloudSync": "Siapkan Sinkronisasi Cloud",
 		"continue": "Tetap lanjutkan",
-		"canceled": "Tidak dikirim. Siapkan Sinkronisasi Cloud atau cadangkan pustaka Anda terlebih dahulu."
+		"canceled": "Tidak dikirim. Siapkan Sinkronisasi Cloud atau cadangkan pustaka Anda terlebih dahulu.",
+		"continueBackedUp": "Lanjutkan"
 	}
 }

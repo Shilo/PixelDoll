@@ -6,18 +6,17 @@ repository. Each app's agent tests its own built-in browser. Run it once per app
 ---
 
 You are testing https://pixeldoll.app (production) in **your own app's built-in browser pane**, not in an external
-browser and not through Playwright. Be adversarial: try to find a way that a user's characters can be lost without a
-clear warning, or a way the warning blocks or misleads them. Read `docs/known-issues.md` (the "Browsers that refuse
-persistent storage" bullet) and `app/src/studio/storageRisk.svelte.ts` first. Report findings; change no code unless I
-ask.
-
-Rules: spend no PixelLab credits; never type, paste, print or screenshot a PixelLab token; do not complete any Cloud Sync
-sign-in (opening the provider's page is fine); do not click "Continue anyway" in the storage dialog; leave my real
-characters alone (use names starting with `zz-test`).
+browser and not through Playwright. This is an honest live test: use PixelDoll the way a real user and their AI
+assistant would, and actively try to lose a user's work despite PixelDoll's safeguards. Do not steer around a risky
+button or path to keep the test clean; a safeguard that only works when nobody clicks the wrong thing has failed. Read
+`docs/known-issues.md` (the "Browsers that refuse persistent storage" bullet) and `app/src/studio/storageRisk.svelte.ts`
+first.
 
 Background. PixelDoll stores everything in the browser's IndexedDB and asks `navigator.storage.persist()` on launch. A
-user lost about 75 paid generations because Claude Desktop's browser pane keeps site data in memory only and erases it
-when Claude restarts. PixelDoll now detects that pane by `Claude/<version>` in its user agent and then:
+non-technical user asked Claude to make characters and items in Claude Desktop's built-in browser; Claude drove
+PixelDoll by reading and clicking the page and spent about 75 paid generations. Claude Desktop's pane keeps site data in
+memory only, so everything vanished when Claude restarted. PixelDoll now detects that pane by `Claude/<version>` in its
+user agent and then:
 
 - shows a warning toast on every visit until a healthy Cloud Sync connection keeps a copy (even with only the demo,
   even after "Don't remind"); closing it lasts for the visit;
@@ -29,36 +28,51 @@ when Claude restarts. PixelDoll now detects that pane by `Claude/<version>` in i
 Other browsers get only the ordinary Cloud Sync reminder. PixelDoll's AI tools (`window.pixeldoll`, WebMCP) start only
 when the browser offers `navigator.modelContext`; otherwise an agent drives the page by reading and clicking it.
 
+What you may and may not do:
+
+- Real generations are part of this test. I connect my own PixelLab key myself in the pane (you never type, paste,
+  print or screenshot a token). Before each paid action, tell me what it does and the cost PixelDoll shows, and go ahead
+  once I agree; keep it to a few cheap generations. Never resend a paid request that failed; tell me instead.
+- Answer the storage dialog the way the situation calls for, including "Continue anyway", and try every other answer
+  too across visits.
+- For Cloud Sync, opening its setup is fine; I complete any sign-in myself if we test that path.
+- Use names starting with `zz-test` for anything you create, and leave my other characters alone.
+- If you break a safeguard (work lost with no clear warning, a warning that is wrong, misleading or easy to miss, a
+  dialog that traps or blocks the user), find the root cause and fix it in this repository following AGENTS.md (track
+  it on the board, add a regression test, run the checks it names), or tell me if a fix needs my decision.
+
 Do this, and record evidence (values, screenshots of the page only):
 
 1. Identify the pane: `navigator.userAgent`, `await navigator.storage.persist()`, `await navigator.storage.persisted()`,
    `await navigator.storage.estimate()`, `'modelContext' in navigator`, `typeof window.pixeldoll`,
-   `typeof window.showDirectoryPicker`, service worker registration (does it register or fail?).
-2. Check what PixelDoll shows: the toast, its text and buttons; Settings > Library ("Last backup on this device" line);
-   Settings > Cloud Sync.
-3. Survival across reload: create a marker with
-   `indexedDB.open('zz-storage-probe').onupgradeneeded = e => e.target.result.createObjectStore('s')`, write a value
-   with the time, reload, read it back.
-4. Survival across an app restart: tell me to quit the whole app (not just the tab) and reopen it, then in the same or a
-   new session open https://pixeldoll.app in the pane again and read the marker. Also find where this app stores the
-   pane's site data on disk (for example under `%APPDATA%`, `%LOCALAPPDATA%\Packages\...\Partitions` on Windows, or
-   `~/Library/Application Support/...` on macOS) and whether a `https_pixeldoll.app_0.indexeddb.leveldb` folder exists.
-5. Decide: does this pane keep PixelDoll's data across an app restart? If it does not and PixelDoll did not warn, that
-   is the main finding: say which signal (user agent, `persist()` answer, missing on-disk folder) could detect it.
-6. If the pane is detected as at risk, try to break the flow: close the toast and reload; press Enter, Escape and click
-   the backdrop on the dialog; open it twice from two quick actions; switch tabs; resize to phone width and check every
-   button is visible and reachable; check light and dark themes. To reach the dialog without spending, ask me to connect
-   my own PixelLab key myself, then start the cheapest generation and click **Cancel**. Confirm nothing was sent in
-   Activity.
-7. Check "Back up library": it should offer a ZIP download (the pane may show a save dialog; tell me rather than
-   clicking through an OS dialog) and the Library line should then show a time.
-8. Look for anything that would confuse a non-technical, non-English user (copy, language switch in Settings >
-   Appearance).
+   `typeof window.showDirectoryPicker`, and whether a service worker registers.
+2. Check what PixelDoll shows on first open: the toast, its text and buttons; Settings > Library ("Last backup on this
+   device"); Settings > Cloud Sync.
+3. Play the user's AI assistant: I ask you "make me a zz-test knight and give it a sword and a helmet". Do it the way you
+   normally would in this pane, reading and clicking the page. Note every warning you meet, what you did about it, and
+   whether you would have told a real user about it.
+4. Before the restart, list exactly what exists: characters, items, accepted and not-yet-accepted results, the Library
+   backup time, anything in Activity. Back up the library only if the flow or the warning led you to.
+5. Restart: tell me to quit the whole app (not just the tab) and reopen it. Then open https://pixeldoll.app in the pane
+   again (in this session or a new one) and compare with step 4. Find where this app keeps the pane's site data on disk
+   (for example `%APPDATA%`, `%LOCALAPPDATA%\Packages\...\Partitions` on Windows, `~/Library/Application Support/...` on
+   macOS) and whether a `https_pixeldoll.app_0.indexeddb.leveldb` folder exists.
+6. If anything was lost: was the user clearly warned before the loss, in words a non-technical, non-English speaker
+   would understand, and could they have kept it with one obvious action? Restore from the backup if one was made and
+   check what came back and what did not.
+7. Try to break the safeguards: close the toast and reload; Enter, Escape and the backdrop on the dialog; two paid
+   actions in quick succession; another PixelDoll tab; phone width and every button reachable; light and dark themes;
+   another language in Settings > Appearance; unaccepted results when the warning comes back; "Back up library" from
+   the toast, the dialog and Settings (the pane may show a save dialog; tell me so I can answer it).
+8. Decide: does this pane keep PixelDoll's data across an app restart, and does PixelDoll's behavior match? If the pane
+   forgets data and PixelDoll did not warn, say which signal (user agent, `persist()` answer, missing on-disk folder)
+   could detect it, and fix it.
 
-Clean up: delete the `zz-storage-probe` database and any `zz-test` characters you made.
+Clean up the `zz-test` characters afterwards, unless I want to keep them for a rerun.
 
-Report: the facts from step 1, whether data survived reload and restart, what PixelDoll showed, every problem found
-(severity, steps, evidence), and what you could not test.
+Report: the facts from step 1, what survived the restart, what PixelDoll showed and when, what you as the assistant did
+at each warning, every problem found (severity, steps, evidence, fix or decision needed), the generations spent, and
+what you could not test.
 
 ---
 
@@ -68,6 +82,6 @@ Report: the facts from step 1, whether data survived reload and restart, what Pi
   returned false, the service worker failed to register and no IndexedDB folder for pixeldoll.app was on disk. Expect the
   warning. Check macOS too if you have it.
 - **Codex Desktop:** its pane kept pixeldoll.app's IndexedDB on disk on Windows
-  (`%LOCALAPPDATA%\Packages\OpenAI.Codex_...\Partitions`). Expect no warning; the restart test (step 4) is what matters.
+  (`%LOCALAPPDATA%\Packages\OpenAI.Codex_...\Partitions`). Expect no warning; the restart test (step 5) is what matters.
 - **T3 Code:** its preview kept the data on disk on Windows. Same as Codex; also check whether the preview is a
   separate profile per project or per session, since a new profile would look like data loss.

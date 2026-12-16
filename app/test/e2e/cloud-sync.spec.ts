@@ -974,7 +974,25 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 
 		// Claude's desktop browser keeps site data in memory: its warning overrides Don't remind, offers no way to silence it for
 		// good, and comes back on every visit.
+		// PixelLab answers every request at once, so work that the dialog lets through finishes without spending anything.
+		const png =
+			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+		await context.route('https://api.pixellab.ai/**', (route) => {
+			const path = new URL(route.request().url()).pathname;
+			if (path.endsWith('/balance')) return route.fulfill({ json: {} });
+			if (route.request().method() === 'POST')
+				return route.fulfill({ status: 202, json: { background_job_id: 'storage-risk' } });
+			return route.fulfill({
+				json: {
+					id: path.split('/').pop(),
+					status: 'completed',
+					last_response: { images: [{ type: 'base64', base64: png }] },
+					usage: { type: 'generations', generations: 1 }
+				}
+			});
+		});
 		await page.addInitScript(() => {
+			localStorage.setItem('pixellabApiKey', 'test-only-storage-risk-key');
 			const agent = `${navigator.userAgent} Claude/19.28495.1`;
 			Object.defineProperty(navigator, 'userAgent', { get: () => agent });
 			if (navigator.storage) navigator.storage.persist = async () => false;
@@ -990,23 +1008,6 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		).toBeVisible();
 		await notice.getByRole('button', { name: 'Remind me later', exact: true }).click();
 		await expect(notice).toHaveCount(0);
-		// A save alone does not bring it back; a saved PixelLab result newer than the last backup does.
-		const afterSave = (result: boolean) =>
-			page.evaluate(async (result) => {
-				const path = '/src/studio/cloudSyncReminder.svelte.ts';
-				const reminder = await import(path);
-				if (result) reminder.notePixelLabResult();
-				reminder.remindAfterSave(Date.now() + 60_000);
-			}, result);
-		await afterSave(false);
-		await expect(notice).toHaveCount(0);
-		await afterSave(true);
-		await expect(reminderMessage).toHaveText(
-			'Your new results aren’t in a backup yet. Claude’s built-in browser may erase them when Claude restarts. Back up your library or turn on Cloud Sync.'
-		);
-		await notice.getByRole('button', { name: 'Remind me later', exact: true }).click();
-		await expect(notice).toHaveCount(0);
-
 		// The first new PixelLab request of the visit waits for an answer: Cancel sends nothing, Continue lets it through once.
 		const enqueue = () =>
 			page.evaluate(async () => {
@@ -1031,6 +1032,29 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		expect(await admitted).toBe('admitted');
 		expect(await enqueue()).toBe('admitted');
 		await expect(risk).toHaveCount(0);
+
+		// Once that work finishes the closed warning comes back, and it follows results that still wait to be kept: they are in
+		// no backup and no Cloud Sync.
+		await expect(reminderMessage).toHaveText(
+			'Your new results aren’t in a backup yet. Claude’s built-in browser may erase them when Claude restarts. Back up your library or turn on Cloud Sync.',
+			{ timeout: 30_000 }
+		);
+		// An item draft waiting for Keep.
+		const waitingReview = (waiting: boolean) =>
+			page.evaluate(async (waiting) => {
+				const path = '/src/lib/store/db.ts';
+				const db = await import(path);
+				await db.put('projects', 'studio-drafts', {
+					id: 'studio-drafts',
+					gens: waiting ? [{ phase: 'review' }] : []
+				});
+			}, waiting);
+		await waitingReview(true);
+		await expect(reminderMessage).toHaveText(
+			'You have new results in Activity you haven’t kept yet. Until you keep them, they aren’t in a backup or Cloud Sync, and Claude’s built-in browser may erase them when Claude restarts. Keep the ones you want, then back up your library.'
+		);
+		await waitingReview(false);
+		await expect(reminderMessage).toHaveText(/^Your new results aren’t in a backup yet\./);
 
 		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });

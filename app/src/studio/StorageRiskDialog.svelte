@@ -4,7 +4,7 @@
 	import { t } from 'whisper-i18n/svelte';
 	import { errorMessage, displayNestedMessage } from '../lib/i18n.ts';
 	import { syncConfigured } from '../lib/sync/config.ts';
-	import type { Message } from '../lib/message.ts';
+	import { message, type Message } from '../lib/message.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import LibraryBackupButton from './LibraryBackupButton.svelte';
 	import { downloadLibraryBackup } from './downloadLibraryBackup.ts';
@@ -12,6 +12,8 @@
 	import { openSettings } from './settingsNavigation.svelte.ts';
 
 	let backingUp = $state(false);
+	// After a backup the person has a copy, so going ahead is no longer the risky choice.
+	let backedUp = $state(false);
 	let problem = $state<string | Message>();
 
 	function setUpCloudSync() {
@@ -22,7 +24,9 @@
 	async function backup() {
 		problem = undefined;
 		try {
-			await downloadLibraryBackup();
+			// A backup that left artwork out is not a full copy: going ahead stays the risky choice.
+			if (await downloadLibraryBackup()) problem = message('librarySettings.backupOmissions');
+			else backedUp = true;
 		} catch (error) {
 			problem = errorMessage(error);
 		}
@@ -31,7 +35,7 @@
 
 <ConfirmDialog
 	title={t('storageRisk.title')}
-	action={t('storageRisk.continue')}
+	action={t(backedUp ? 'storageRisk.continueBackedUp' : 'storageRisk.continue')}
 	busy={backingUp}
 	problem={problem ? displayNestedMessage(problem) : ''}
 	oncancel={() => answerRisk(false)}
@@ -41,7 +45,7 @@
 	{#snippet actionButton(label, disabled, activate)}
 		<button
 			class="bu-btn"
-			data-variant="quiet"
+			data-variant={backedUp ? undefined : 'quiet'}
 			data-trail="storageRisk.continue"
 			{disabled}
 			onclick={activate}>{label}</button

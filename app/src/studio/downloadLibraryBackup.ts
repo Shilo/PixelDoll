@@ -38,6 +38,7 @@ const tooLarge = (error: unknown) =>
 
 export async function downloadLibraryBackup() {
 	await prepareWorkspaceExport();
+	const readAt = Date.now();
 	const keys = [app.key, readSavedKey()];
 	let debug: { name: string; data: Uint8Array }[] = [];
 	if (debugBackupOn())
@@ -63,7 +64,7 @@ export async function downloadLibraryBackup() {
 	}
 	const date = new Date().toISOString().slice(0, 10);
 	saveZip(result.bytes, `pixeldoll-${date}${debug.length ? '.debug' : ''}.backup.zip`);
-	noteLibraryBackup();
+	noteLibraryBackup(readAt);
 	return result.hasOmissions;
 }
 

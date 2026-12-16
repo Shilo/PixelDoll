@@ -3939,7 +3939,7 @@
 	{
 		"name": "export_library_backup",
 		"title": "Save a library backup",
-		"description": "Save a private library backup ZIP. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the save picker where supported. Treat it as complete only when delivery is \"verified\". A call still waiting for the user after 2 seconds returns outcome pending and an activityId. get_activity reports its result. Manage the saved file at its destination. Picker delivery requires user approval in the save dialog.",
+		"description": "Save a private library backup ZIP of saved characters, their artwork and finished Try on looks. Results still waiting to be kept or saved (item drafts, move, state and appearance reviews, unfinished creations) are not included: keep them first. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the save picker where supported. Treat it as complete only when delivery is \"verified\". A call still waiting for the user after 2 seconds returns outcome pending and an activityId. get_activity reports its result. Manage the saved file at its destination. Picker delivery requires user approval in the save dialog.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

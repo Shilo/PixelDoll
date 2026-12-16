@@ -16,9 +16,10 @@ function read() {
 let last = $state(read());
 export const lastLibraryBackup = () => last;
 
-export function noteLibraryBackup() {
+/** `at`: when the backup read the library, so work saved while it was being packed does not count as backed up. */
+export function noteLibraryBackup(at = Date.now()) {
 	if (workspaceCopy) return;
-	last = Date.now();
+	last = at;
 	try {
 		localStorage.setItem(KEY, String(last));
 	} catch (error) {

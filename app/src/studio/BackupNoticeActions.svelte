@@ -8,6 +8,7 @@
 	import { openSettings } from './settingsNavigation.svelte.ts';
 	import { acknowledgeCloudSyncSetup } from './cloudSyncReminder.svelte.ts';
 	import { syncConfigured } from '../lib/sync/config.ts';
+	import { cloudSyncConnected, cloudSyncNeedsAttention } from './cloudSyncAttention.svelte.ts';
 
 	let {
 		pending = $bindable(false),
@@ -43,7 +44,7 @@
 </script>
 
 <div class="backup-notice-actions" class:at-risk={atRisk}>
-	{#if !atRisk || syncConfigured()}<button
+	{#if !atRisk || (syncConfigured() && (!cloudSyncConnected() || cloudSyncNeedsAttention()))}<button
 			type="button"
 			class="bu-action btn sm backup-notice-choice"
 			data-variant="primary"

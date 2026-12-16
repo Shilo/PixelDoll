@@ -86,7 +86,7 @@
 	},
 	"librarySettings": {
 		"title": "Bibliothèque",
-		"scope": "Sauvegardez les personnages enregistrés, leurs images et les données archivées. Les préférences, les brouillons et les tâches ne sont pas inclus.",
+		"scope": "Sauvegarde les personnages enregistrés, leurs illustrations, les looks d’essayage terminés et les données archivées. Les résultats que vous n’avez pas encore gardés, les préférences et l’historique d’activité ne sont pas inclus.",
 		"backupWithDebug": "Inclut les détails de débogage",
 		"debugDetails": "Inclure les détails de débogage",
 		"debugDetailsHint": "Ajoute à chaque sauvegarde les journaux d’erreurs, l’historique des requêtes, les brouillons, les tâches et l’état de l’app pour diagnostiquer les problèmes. Les erreurs de cet onglet sont incluses et, dès maintenant, elles sont aussi conservées entre rechargements et onglets. Votre clé PixelLab n’est jamais incluse.",
@@ -4937,6 +4937,8 @@
 			"body": "Sauvegardez vos personnages en ligne et utilisez-les sur vos autres appareils.",
 			"claudeBrowser": "Le navigateur intégré de Claude peut effacer vos personnages au redémarrage de Claude. Activez la synchronisation cloud, sauvegardez votre bibliothèque ou ouvrez PixelDoll dans votre navigateur habituel.",
 			"claudeBrowserNewWork": "Vos nouveaux résultats ne sont pas encore sauvegardés. Le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Sauvegardez votre bibliothèque ou activez la synchronisation cloud.",
+			"claudeBrowserKeep": "Vous avez dans Activité de nouveaux résultats que vous n’avez pas encore gardés. Tant que vous ne les gardez pas, ils ne sont ni sauvegardés ni synchronisés, et le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Gardez ceux que vous voulez, puis sauvegardez votre bibliothèque.",
+			"claudeBrowserLooks": "La synchronisation ne comprend pas les looks d’essayage. Le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Sauvegardez votre bibliothèque pour les garder.",
 			"action": "Synchro cloud",
 			"later": "Me le rappeler plus tard",
 			"stop": "Ne plus rappeler",
@@ -5030,6 +5032,7 @@
 		"body": "Le navigateur intégré de Claude risque de ne pas garder les données de PixelDoll après un redémarrage de Claude : les nouveaux résultats et tous les personnages ici pourraient être perdus. Configurez d’abord la synchronisation cloud ou sauvegardez votre bibliothèque. Pour passer à votre navigateur habituel, sauvegardez ici et restaurez la sauvegarde là-bas.",
 		"cloudSync": "Configurer la synchronisation",
 		"continue": "Continuer quand même",
-		"canceled": "Non envoyé. Configurez d’abord la synchronisation cloud ou sauvegardez votre bibliothèque."
+		"canceled": "Non envoyé. Configurez d’abord la synchronisation cloud ou sauvegardez votre bibliothèque.",
+		"continueBackedUp": "Continuer"
 	}
 }
