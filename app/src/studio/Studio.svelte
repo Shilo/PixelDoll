@@ -84,8 +84,6 @@
 	import { showCloudSignInRecovery } from './cloudSyncAttention.svelte.ts';
 	import ReportDialog from './ReportDialog.svelte';
 	import StorageRiskDialog from './StorageRiskDialog.svelte';
-	import InstallChoiceDialog from './InstallChoiceDialog.svelte';
-	import { choosingInstall } from './installChoice.svelte.ts';
 	import {
 		admitPost,
 		browserForgetsLibrary,
@@ -741,5 +739,4 @@
 	{/if}
 	{#if reportDialog.open}{#key reportDialog.open}<ReportDialog {...reportDialog.open} />{/key}{/if}
 	{#if requestWaitingForRiskAnswer()}<StorageRiskDialog />{/if}
-	{#if choosingInstall()}<InstallChoiceDialog />{/if}
 </div>

@@ -15,6 +15,7 @@ export { default as Download } from '@lucide/svelte/icons/download';
 export { default as Upload } from '@lucide/svelte/icons/upload';
 export { default as Import } from '@lucide/svelte/icons/import';
 export { default as ClipboardPaste } from '@lucide/svelte/icons/clipboard-paste';
+export { default as Monitor } from '@lucide/svelte/icons/monitor';
 export { default as MonitorDown } from '@lucide/svelte/icons/monitor-down';
 export { default as BookOpen } from '@lucide/svelte/icons/book-open';
 export { default as Bug } from '@lucide/svelte/icons/bug';

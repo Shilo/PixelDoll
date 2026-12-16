@@ -150,7 +150,7 @@
 						entries: [
 							{
 								id: 'connect-ai-apps',
-								label: isDesktop() ? 'desktop.title' : 'aiApps.install',
+								label: isDesktop() ? 'desktop.title' : 'aiApps.getDesktop',
 								terms: isDesktop() ? [] : (['aiApps.browserTools'] satisfies WhisperKey[]),
 								names: isDesktop() ? ['MCP'] : ['MCP', 'WebMCP', 'Claude Code', 'Codex']
 							}

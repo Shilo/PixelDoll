@@ -72,7 +72,7 @@
 					class="bu-btn"
 					data-variant="outline"
 					disabled={backingUp}
-					onclick={getDesktop}>{t('installChoice.desktop')}</button
+					onclick={getDesktop}>{t('aiApps.getDesktop')}</button
 				>{/if}
 		</div>
 	{/snippet}

@@ -59,7 +59,7 @@
 			type="button"
 			class="bu-action btn sm backup-notice-desktop"
 			data-variant="outline"
-			onclick={() => openSettings('ai-apps')}>{t('installChoice.desktop')}</button
+			onclick={() => openSettings('ai-apps')}>{t('aiApps.getDesktop')}</button
 		>
 	{/if}
 	{#if !atRisk}

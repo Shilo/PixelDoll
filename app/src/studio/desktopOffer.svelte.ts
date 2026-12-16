@@ -5,17 +5,28 @@ import {
 } from '../lib/desktopReleases.ts';
 
 let offer = $state<DesktopRelease>();
-let asked = false;
+let checking = false;
+let retryAt = 0;
+/** A failed check is tried again on a later ask, so a moment offline does not hide the offer for the whole visit. */
+const RETRY_MS = 60_000;
 
-/** PixelDoll Desktop for this computer once a release is published: it keeps the library on disk, unlike a browser that
- *  erases site data on restart. Checked on first ask; until a release exists, or if the feed cannot be read, there is
- *  no offer and the other ways to keep work stay in place. */
+/** PixelDoll Desktop for this computer once a release with its installer is published: it keeps the library on disk,
+ *  unlike a browser that erases site data on restart. Checked on first ask; until then, or without an installer for this
+ *  computer, there is no offer and the other ways to keep work stay in place. */
 export function desktopOffer() {
-	if (!asked) {
-		asked = true;
+	if (!checking && !offer && Date.now() >= retryAt) {
+		checking = true;
+		retryAt = Infinity;
 		desktopRelease(browserDesktopPlatforms(navigator)).then(
-			(release) => (offer = release),
-			(error: unknown) => console.warn('desktop release check', error)
+			(release) => {
+				checking = false;
+				if (release?.download) offer = release;
+			},
+			(error: unknown) => {
+				checking = false;
+				retryAt = Date.now() + RETRY_MS;
+				console.warn('desktop release check', error);
+			}
 		);
 	}
 	return offer;

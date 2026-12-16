@@ -1539,34 +1539,44 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 		download: base + download,
 		signature: 'sig'
 	});
-	let feed: 'full' | 'broken' | 'missing' = 'broken';
+	let feed: 'full' | 'broken' | 'missing' | 'linux' = 'broken';
 	await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
-		feed === 'full'
+		feed === 'linux'
 			? route.fulfill({
 					headers: { 'Access-Control-Allow-Origin': '*' },
 					json: {
 						schema: 1,
 						platforms: {
-							'windows-x86_64': entry(
-								'PixelDoll_1.2.0_x64-setup.exe',
-								'PixelDoll_1.2.0_x64-setup.exe'
-							),
-							'macos-aarch64': entry(
-								'PixelDoll_1.2.0_universal.app.tar.gz',
-								'PixelDoll_1.2.0_universal.dmg'
-							),
-							'macos-x86_64': entry(
-								'PixelDoll_1.2.0_universal.app.tar.gz',
-								'PixelDoll_1.2.0_universal.dmg'
-							),
 							'linux-x86_64': entry('PixelDoll_1.2.0_amd64.deb', 'PixelDoll_1.2.0_amd64.deb')
 						}
 					}
 				})
-			: route.fulfill({
-					status: feed === 'missing' ? 404 : 500,
-					headers: { 'Access-Control-Allow-Origin': '*' }
-				})
+			: feed === 'full'
+				? route.fulfill({
+						headers: { 'Access-Control-Allow-Origin': '*' },
+						json: {
+							schema: 1,
+							platforms: {
+								'windows-x86_64': entry(
+									'PixelDoll_1.2.0_x64-setup.exe',
+									'PixelDoll_1.2.0_x64-setup.exe'
+								),
+								'macos-aarch64': entry(
+									'PixelDoll_1.2.0_universal.app.tar.gz',
+									'PixelDoll_1.2.0_universal.dmg'
+								),
+								'macos-x86_64': entry(
+									'PixelDoll_1.2.0_universal.app.tar.gz',
+									'PixelDoll_1.2.0_universal.dmg'
+								),
+								'linux-x86_64': entry('PixelDoll_1.2.0_amd64.deb', 'PixelDoll_1.2.0_amd64.deb')
+							}
+						}
+					})
+				: route.fulfill({
+						status: feed === 'missing' ? 404 : 500,
+						headers: { 'Access-Control-Allow-Origin': '*' }
+					})
 	);
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.locale', 'en');
@@ -1594,6 +1604,9 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 	await openAiApps();
 	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
 	await expect(open).toHaveAttribute('href', 'pixeldoll://open');
+	await expect(
+		settings.getByRole('link', { name: 'View releases on GitHub', exact: true })
+	).toHaveAttribute('href', 'https://github.com/Shilo/PixelDoll/releases');
 	feed = 'full';
 	await settings.getByRole('button', { name: 'Try again', exact: true }).click();
 	const windows = download('Download for Windows');
@@ -1656,6 +1669,23 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 	await expect(settings.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
 	await expect(open).toHaveCount(0);
 	await expect(settings.getByRole('link', { name: 'Install help', exact: true })).toHaveCount(0);
+
+	// A release without an installer for this computer says so and points to the release's other files; a retry that
+	// finds it puts keyboard focus there.
+	feed = 'broken';
+	await reloadStudio(page);
+	await openAiApps();
+	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
+	feed = 'linux';
+	await settings.getByRole('button', { name: 'Try again', exact: true }).click();
+	await expect(
+		settings.getByText('No PixelDoll Desktop installer is available for this computer yet.')
+	).toBeVisible();
+	await expect(settings.getByRole('link', { name: /^Download for/ })).toHaveCount(0);
+	const others = settings.getByRole('link', { name: 'Other downloads', exact: true });
+	await expect(others).toHaveAttribute('href', 'https://github.com/Shilo/PixelDoll/releases');
+	await expect(others).toBeFocused();
+	await expect(open).toBeVisible();
 });
 
 test('Settings resets restore only their scope, keep work and the PixelLab key, and disable at defaults', async ({

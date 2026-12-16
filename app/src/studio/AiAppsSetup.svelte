@@ -14,7 +14,7 @@
 	import PromptLine from './PromptLine.svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
-	import { AppWindow, Download, RotateCcw } from './icons.ts';
+	import { Download, Monitor, RotateCcw } from './icons.ts';
 
 	let { disabled = false }: { disabled?: boolean } = $props();
 	const uid = $props.id();
@@ -38,6 +38,8 @@
 		| { state: 'ready'; found: DesktopRelease & { download: string } }
 		// No desktop release is published yet, so nothing can be downloaded or opened.
 		| { state: 'none' }
+		// A release is published without an installer for this computer; its page may still list other files.
+		| { state: 'missing'; url: string }
 		| { state: 'failed' }
 	>({ state: 'checking' });
 	let controller: AbortController | undefined;
@@ -53,7 +55,9 @@
 					? t('aiApps.failed')
 					: release.state === 'none'
 						? t('aiApps.notYet')
-						: ''
+						: release.state === 'missing'
+							? t('aiApps.noInstaller')
+							: ''
 	);
 	const supported = !!browserModelContext();
 
@@ -64,13 +68,10 @@
 		try {
 			const next = await desktopRelease(browserDesktopPlatforms(navigator), current.signal);
 			if (current.signal.aborted) return;
-			if (!next) {
-				release = { state: 'none' };
-				return;
-			}
-			// Every desktop system has an installer in each release, so one missing is a failure like any other.
-			if (!next.download) throw new Error('No desktop download for this system');
-			release = { state: 'ready', found: { ...next, download: next.download } };
+			if (next === undefined) release = { state: 'none' };
+			else if (!next?.download)
+				release = { state: 'missing', url: next?.url ?? `${repository}/releases` };
+			else release = { state: 'ready', found: { ...next, download: next.download } };
 		} catch (error) {
 			if (current.signal.aborted) return;
 			console.warn('PixelDoll could not load the desktop download.', error);
@@ -140,6 +141,9 @@
 				<RotateCcw size={18} aria-hidden="true" />
 				<span class="row-name">{t('common.tryAgain')}</span>
 			</SettingsItemButton>
+			<a class="small" href="{repository}/releases" target="_blank" rel="noopener noreferrer"
+				>{t('aiApps.viewReleases')}</a
+			>
 		{:else if found}
 			<a
 				class="bu-action settings-link"
@@ -152,22 +156,31 @@
 				<span class="row-name">{t(downloadLabel[os])}</span>
 			</a>
 		{/if}
-		<!-- Open waits for the release check: before any release there is nothing to open. -->
-		{#if os && (release.state === 'ready' || release.state === 'failed')}
+		<!-- Open waits for the release check: before any release there is nothing to open, but a failed check may hide one
+		     already installed. -->
+		{#if os && release.state !== 'checking' && release.state !== 'none'}
 			<a class="bu-action settings-link" data-variant="outline" href={OPEN_LINK}>
-				<AppWindow size={18} aria-hidden="true" />
+				<Monitor size={18} aria-hidden="true" />
 				<span class="row-name">{t('aiApps.open')}</span>
 			</a>
 		{/if}
 		<p class="small links">
 			{#if found}
 				<span id="{uid}-version">{t('aiApps.version', { version: found.version })}</span>
-				<a href={found.url} target="_blank" rel="noopener noreferrer"
-					>{t('aiApps.otherDownloads')}</a
+			{/if}
+			{#if found || release.state === 'missing'}
+				<!-- With no installer for this computer, a retry lands on the other systems' downloads. -->
+				<a
+					data-reveal-focus={release.state === 'missing' || undefined}
+					href={found?.url ?? (release.state === 'missing' ? release.url : undefined)}
+					target="_blank"
+					rel="noopener noreferrer">{t('aiApps.otherDownloads')}</a
 				>
 			{/if}
-			{#if release.state !== 'none'}<a href={installHelp} target="_blank" rel="noopener noreferrer"
-					>{t('aiApps.installHelp')}</a
+			{#if release.state !== 'none' && release.state !== 'failed'}<a
+					href={installHelp}
+					target="_blank"
+					rel="noopener noreferrer">{t('aiApps.installHelp')}</a
 				>{/if}
 		</p>
 		{#if os && release.state !== 'none'}

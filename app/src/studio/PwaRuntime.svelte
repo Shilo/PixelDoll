@@ -201,7 +201,7 @@
 	{#if mode}
 		<SurfaceHeader
 			title={mode === 'install'
-				? t('pwaRuntime.installationHelp')
+				? t('pwaRuntime.webAppInstallHelp')
 				: busy
 					? t('pwaRuntime.updatingPixelDoll')
 					: updateUrl
@@ -220,7 +220,7 @@
 						class="bu-action"
 						data-variant="primary"
 						disabled={$pwa.installing}
-						onclick={install}>{t('pwaRuntime.installPixelDoll')}</button
+						onclick={install}>{t('pwaRuntime.installWebApp')}</button
 					>
 				{:else if !$pwa.installed}
 					<p>
