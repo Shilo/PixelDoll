@@ -1,7 +1,7 @@
 # Copies the current desktop installers to the latest weekly release, so the release page most people open has them. The
 # desktop-v<version> release stays the original: the site, the updater and this copy all read from it. It runs after either
-# release workflow, whatever its result, and only adds what is missing, so order, dry runs and reruns do not matter.
-# Earlier weekly releases keep the copies they had. Kept outside desktop/, where any change makes a new desktop version.
+# release workflow, whatever its result, and only changes what is missing or out of date, so order, dry runs and reruns do
+# not matter. Earlier weekly releases keep the copies they had. Kept outside desktop/, where any change makes a new desktop version.
 name: Attach desktop to weekly release
 
 on:
