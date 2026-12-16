@@ -2523,6 +2523,53 @@ export function dropLoneWhite(layer: Img, mask: Uint8Array, body: Img): number {
 	return lone.length;
 }
 
+/** Clears the pure white px PixelLab paints on the chroma mannequin's outline in a grid of Try on looks, which `dropLoneWhite`
+ *  cannot tell from a held item's glint inside one cell. Across one grid they sit at the same cell-local spots: on 2026-12-16 a
+ *  16-look Inpaint V3 grid had all 104 of its light px pure #FFFFFF, at spots repeated in up to 16 cells (shoulder, hip, feet).
+ *  A px goes only when its spot is white in at least a quarter of the cells (3 or more), it touches the background or the key,
+ *  and no light px beside it is at a spot of its own: four looks of one design kept their shared glint, which only touched the
+ *  item's own colors, and a white item keeps its edge. Returns the px cleared. */
+export function dropRepeatedWhite(cells: Img[], key: Key): number {
+	if (!cells.length) return 0;
+	const { w, h } = cells[0],
+		min = Math.max(3, Math.ceil(cells.length / 4)),
+		white = (c: Img, p: number) =>
+			c.data[p * 4 + 3] > 0 && c.data[p * 4] + c.data[p * 4 + 1] + c.data[p * 4 + 2] === 765,
+		count = new Uint16Array(w * h);
+	for (const c of cells) for (let p = 0; p < w * h; p++) if (white(c, p)) count[p]++;
+	let removed = 0;
+	for (const c of cells) {
+		const clear: number[] = [];
+		for (let y = 0; y < h; y++)
+			for (let x = 0; x < w; x++) {
+				const p = y * w + x;
+				if (count[p] < min || !white(c, p)) continue;
+				let edge = false,
+					kept = false;
+				for (let dy = -1; dy <= 1; dy++)
+					for (let dx = -1; dx <= 1; dx++) {
+						if (!dx && !dy) continue;
+						const nx = x + dx,
+							ny = y + dy,
+							q = ny * w + nx,
+							d = c.data;
+						if (nx < 0 || ny < 0 || nx >= w || ny >= h || !d[q * 4 + 3]) {
+							edge ||= !dx || !dy;
+							continue;
+						}
+						if ((!dx || !dy) && keyScore(key, d[q * 4], d[q * 4 + 1], d[q * 4 + 2]) >= KT)
+							edge = true;
+						else if (count[q] < min && Math.min(d[q * 4], d[q * 4 + 1], d[q * 4 + 2]) >= 200)
+							kept = true;
+					}
+				if (edge && !kept) clear.push(p);
+			}
+		for (const p of clear) c.data.fill(0, p * 4, p * 4 + 4);
+		removed += clear.length;
+	}
+	return removed;
+}
+
 export function extractCell(o: {
 	key: string;
 	call: number;

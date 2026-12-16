@@ -131,6 +131,7 @@ import {
 	bandMask,
 	cutGrid,
 	cutGridCell,
+	dropRepeatedWhite,
 	g2Fails,
 	automaticRepairError,
 	localizedAutomaticRepairError,
@@ -634,7 +635,11 @@ function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img)
 	const w = layout.w / layout.cols;
 	const h = layout.h / Math.ceil((plan.count + offset) / layout.cols);
 	if (!Number.isInteger(w) || !Number.isInteger(h)) throw variantOutputError();
-	return cutGridCell(image, index + offset, w, h, layout.cols);
+	const looks = Array.from({ length: plan.count }, (_, look) =>
+		cutGridCell(image, look + offset, w, h, layout.cols)
+	);
+	if (plan.spec.key !== 'none') dropRepeatedWhite(looks, plan.spec.key);
+	return looks[index];
 }
 
 async function decodedOutputFrame(ctx: RigCtx, d: Draft, k: number, key: string, sha: string) {
