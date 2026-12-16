@@ -2239,7 +2239,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	})()`));
 	await until('the stopped character create to be discarded', () => cdp.evaluate(`(() => {
 		document.querySelector('[data-trail="create.discard"]:not(:disabled)')?.click();
-		return !document.querySelector('.pending-character, dialog[open]');
+		// Review opens the New character screen, which has no pending row either: only Characters counts as discarded.
+		return !!document.querySelector('.customize-action') && !document.querySelector('.pending-character, dialog[open]');
 	})()`));
 	assert.equal(await cdp.invoke('desktop_enabled'), true);
 	assert.equal(await cdp.evaluate(`Boolean(document.querySelector('[data-tip="ai-apps"]'))`), false);
