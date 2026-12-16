@@ -4935,7 +4935,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Sauvegardez vos personnages en ligne et utilisez-les sur vos autres appareils.",
-			"claudeBrowser": "Le navigateur intégré de Claude efface vos personnages au redémarrage de Claude. Activez la synchronisation cloud ou ouvrez PixelDoll dans votre navigateur habituel.",
+			"claudeBrowser": "Le navigateur intégré de Claude peut effacer vos personnages au redémarrage de Claude. Activez la synchronisation cloud, sauvegardez votre bibliothèque ou ouvrez PixelDoll dans votre navigateur habituel.",
 			"action": "Synchro cloud",
 			"later": "Me le rappeler plus tard",
 			"stop": "Ne plus rappeler",
@@ -5023,5 +5023,12 @@
 		},
 		"returnToDesktop": "Vous êtes connecté. Revenez dans PixelDoll Desktop pour terminer la connexion de Cloud Sync.",
 		"openDesktop": "Ouvrir PixelDoll"
+	},
+	"storageRisk": {
+		"title": "Le navigateur de Claude peut effacer ceci",
+		"body": "Le navigateur intégré de Claude risque de ne pas garder les données de PixelDoll après un redémarrage de Claude : les nouveaux résultats et tous les personnages ici pourraient être perdus. Configurez d’abord la synchronisation cloud ou sauvegardez votre bibliothèque. Pour passer à votre navigateur habituel, sauvegardez ici et restaurez la sauvegarde là-bas.",
+		"cloudSync": "Configurer la synchronisation",
+		"continue": "Continuer quand même",
+		"canceled": "Non envoyé. Configurez d’abord la synchronisation cloud ou sauvegardez votre bibliothèque."
 	}
 }

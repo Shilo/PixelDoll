@@ -334,11 +334,15 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 
 ## Library backups
 
-- **Browsers that refuse persistent storage can erase the library.** PixelDoll asks every browser to keep its storage,
-  but each browser decides. The browser pane in Claude's desktop app refuses and keeps site data in memory, so the library
-  is gone once Claude restarts (Claude 19.28495.1 on Windows, 2026-12-15; one user lost about 75 generations this way).
-  There the Cloud Sync reminder says so. Settings > Library shows when this device last made a backup; it counts a
-  download as soon as it starts, even if the save dialog is canceled.
+- **Browsers that refuse persistent storage can erase the library.** PixelDoll asks every browser to keep its storage on
+  each launch; Chrome, Edge and Brave decide silently from engagement, bookmarks and installation, and Firefox asks the
+  user. The browser pane in Claude's desktop app refuses and keeps site data in memory only, so the library is gone once
+  Claude restarts (Claude 19.28495.1 on Windows, 2026-12-15; one user lost about 75 generations this way; untested on
+  macOS). Codex desktop's in-app browser does keep it on disk. In Claude's pane, until a healthy Cloud Sync connection
+  keeps a copy, the Cloud Sync reminder becomes a warning on every visit (even with no characters left, and even after
+  Don't remind), and the first new PixelLab request of each visit waits for the person to continue, back up or set up
+  Cloud Sync. Cloud Sync's sign-in there is also erased on restart, so the person signs in again to get the copy back.
+  Settings > Library shows when this device last made a backup; a browser download counts as soon as it starts.
 - **One backup ZIP holds up to 500 valid characters and 5,000 ZIP entries.** The `backup.json` index takes one entry.
   With no retained archives or debug files, at most 4,999 distinct artwork blobs fit. Shared artwork counts once per
   pixel hash, and each attachment takes another entry. The finished ZIP, including headers, must be at most 64 MiB

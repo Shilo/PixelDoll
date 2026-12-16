@@ -25,7 +25,7 @@
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
-	import { queue } from '../lib/pixellab/queue.ts';
+	import { queue, setPostAdmission } from '../lib/pixellab/queue.ts';
 	import Lazy from './Lazy.svelte';
 	import { closeUnifiedEditor, unifiedEditorLaunch } from './unifiedEditorLaunch.svelte.ts';
 	import RenameSheet from './RenameSheet.svelte';
@@ -75,7 +75,10 @@
 	import { canRemindAboutCloudSync } from './cloudSyncReminder.svelte.ts';
 	import { showCloudSignInRecovery } from './cloudSyncAttention.svelte.ts';
 	import ReportDialog from './ReportDialog.svelte';
+	import StorageRiskDialog from './StorageRiskDialog.svelte';
+	import { admitPost, libraryAtRisk, requestWaitingForRiskAnswer } from './storageRisk.svelte.ts';
 	import { reportDialog } from './report.svelte.ts';
+	setPostAdmission(admitPost);
 	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
 	import { isDesktop, studioPwaAvailable } from '../lib/renderer.ts';
@@ -142,7 +145,8 @@
 		cloudReminderReady &&
 			!doc.loading &&
 			(experience.screen === 'characters' || experience.mode === 'preview') &&
-			store.projects.some((project) => !project.demo && !project.dev) &&
+			// After a restart erased the library there is nothing saved left, which is when the warning matters most.
+			(libraryAtRisk() || store.projects.some((project) => !project.demo && !project.dev)) &&
 			canRemindAboutCloudSync()
 	);
 
@@ -668,4 +672,5 @@
 		/>
 	{/if}
 	{#if reportDialog.open}{#key reportDialog.open}<ReportDialog {...reportDialog.open} />{/key}{/if}
+	{#if requestWaitingForRiskAnswer()}<StorageRiskDialog />{/if}
 </div>

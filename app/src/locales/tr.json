@@ -4935,7 +4935,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Çevrimiçi yedek alın ve karakterlerinizi diğer cihazlarınızda kullanın.",
-			"claudeBrowser": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi siler. Bulut Eşitleme’yi açın veya PixelDoll’u normal tarayıcınızda açın.",
+			"claudeBrowser": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi silebilir. Bulut Eşitleme’yi açın, kitaplığınızı yedekleyin veya PixelDoll’u normal tarayıcınızda açın.",
 			"action": "Bulut Eşitleme",
 			"later": "Daha sonra hatırlat",
 			"stop": "Bir daha hatırlatma",
@@ -5023,5 +5023,12 @@
 		},
 		"returnToDesktop": "Oturum açtın. Cloud Sync bağlantısını bitirmek için PixelDoll Desktop’a dön.",
 		"openDesktop": "PixelDoll’u aç"
+	},
+	"storageRisk": {
+		"title": "Claude’un tarayıcısı bunu silebilir",
+		"body": "Claude’un yerleşik tarayıcısı, Claude yeniden başladıktan sonra PixelDoll verilerini tutmayabilir; bu yüzden yeni sonuçlar ve buradaki tüm karakterler kaybolabilir. Önce Bulut Eşitleme’yi kurun veya kitaplığınızı yedekleyin. Normal tarayıcınıza geçmek için burada yedek alın ve orada geri yükleyin.",
+		"cloudSync": "Bulut Eşitleme’yi kur",
+		"continue": "Yine de devam et",
+		"canceled": "Gönderilmedi. Önce Bulut Eşitleme’yi kurun veya kitaplığınızı yedekleyin."
 	}
 }

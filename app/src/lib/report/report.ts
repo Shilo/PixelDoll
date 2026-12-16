@@ -701,7 +701,7 @@ export function environmentLine(env: ReportEnvironment): string {
 		`${screenClassOf(env)} screen`,
 		...(env.storagePersisted === undefined
 			? []
-			: [env.storagePersisted ? 'persistent storage' : 'temporary storage'])
+			: [env.storagePersisted ? 'persistent storage' : 'storage persistence denied'])
 	].join(' · ');
 }
 

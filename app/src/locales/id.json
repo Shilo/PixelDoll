@@ -4808,7 +4808,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Cadangkan karakter secara online dan gunakan di perangkat lain.",
-			"claudeBrowser": "Browser bawaan Claude menghapus karakter Anda saat Claude dimulai ulang. Aktifkan Sinkronisasi Cloud atau buka PixelDoll di browser biasa Anda.",
+			"claudeBrowser": "Browser bawaan Claude dapat menghapus karakter Anda saat Claude dimulai ulang. Aktifkan Sinkronisasi Cloud, cadangkan pustaka Anda, atau buka PixelDoll di browser biasa Anda.",
 			"action": "Sinkronisasi Cloud",
 			"later": "Ingatkan saya nanti",
 			"stop": "Jangan ingatkan",
@@ -4895,5 +4895,12 @@
 		},
 		"returnToDesktop": "Kamu sudah masuk. Kembali ke PixelDoll Desktop untuk menyelesaikan koneksi Cloud Sync.",
 		"openDesktop": "Buka PixelDoll"
+	},
+	"storageRisk": {
+		"title": "Browser Claude dapat menghapus ini",
+		"body": "Browser bawaan Claude mungkin tidak menyimpan data PixelDoll setelah Claude dimulai ulang, jadi hasil baru dan semua karakter di sini bisa hilang. Siapkan Sinkronisasi Cloud atau cadangkan pustaka Anda terlebih dahulu. Untuk pindah ke browser biasa, cadangkan di sini lalu pulihkan cadangannya di sana.",
+		"cloudSync": "Siapkan Sinkronisasi Cloud",
+		"continue": "Tetap lanjutkan",
+		"canceled": "Tidak dikirim. Siapkan Sinkronisasi Cloud atau cadangkan pustaka Anda terlebih dahulu."
 	}
 }

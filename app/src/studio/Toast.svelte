@@ -11,11 +11,8 @@
 	import PwaNotice from './PwaNotice.svelte';
 	import { pwa } from '../lib/pwa.ts';
 	import ReportButton from './ReportButton.svelte';
-	import {
-		browserForgetsLibrary,
-		snoozeCloudSyncReminder,
-		stopCloudSyncReminders
-	} from './cloudSyncReminder.svelte.ts';
+	import { snoozeCloudSyncReminder, stopCloudSyncReminders } from './cloudSyncReminder.svelte.ts';
+	import { libraryAtRisk } from './storageRisk.svelte.ts';
 	import BackupNoticeActions from './BackupNoticeActions.svelte';
 
 	let {
@@ -252,16 +249,20 @@
 		{#if showCloudReminder}
 			<Notice
 				class="bu-toast cloud-reminder"
-				tone={browserForgetsLibrary() ? 'warning' : 'info'}
+				tone={libraryAtRisk() ? 'warning' : 'info'}
 				indicator={cloudIndicator}
 				ondismiss={() => dismissCloudReminder(false)}
 			>
 				<span class="cloud-reminder-message" role="status"
 					>{t(
-						browserForgetsLibrary() ? 'cloudSync.reminder.claudeBrowser' : 'cloudSync.reminder.body'
+						libraryAtRisk() ? 'cloudSync.reminder.claudeBrowser' : 'cloudSync.reminder.body'
 					)}</span
 				>
-				<BackupNoticeActions bind:pending={backingUp} onstop={() => dismissCloudReminder(true)} />
+				<BackupNoticeActions
+					bind:pending={backingUp}
+					atRisk={libraryAtRisk()}
+					onstop={() => dismissCloudReminder(true)}
+				/>
 			</Notice>
 		{/if}
 	</div>

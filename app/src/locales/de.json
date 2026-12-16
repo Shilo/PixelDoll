@@ -4935,7 +4935,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
-			"claudeBrowser": "Der integrierte Browser von Claude löscht deine Figuren, wenn Claude neu startet. Aktiviere die Cloud-Synchronisierung oder öffne PixelDoll in deinem normalen Browser.",
+			"claudeBrowser": "Der integrierte Browser von Claude kann deine Figuren löschen, wenn Claude neu startet. Aktiviere die Cloud-Synchronisierung, sichere deine Bibliothek oder öffne PixelDoll in deinem normalen Browser.",
 			"action": "Cloud-Sync",
 			"later": "Später erinnern",
 			"stop": "Nicht erinnern",
@@ -5023,5 +5023,12 @@
 		},
 		"returnToDesktop": "Du bist angemeldet. Kehre zu PixelDoll Desktop zurück, um Cloud Sync fertig zu verbinden.",
 		"openDesktop": "PixelDoll öffnen"
+	},
+	"storageRisk": {
+		"title": "Der Browser von Claude kann das löschen",
+		"body": "Der integrierte Browser von Claude behält die Daten von PixelDoll nach einem Neustart von Claude möglicherweise nicht, daher könnten neue Ergebnisse und alle Figuren hier verloren gehen. Richte zuerst die Cloud-Synchronisierung ein oder sichere deine Bibliothek. Um in deinen normalen Browser zu wechseln, erstelle hier eine Sicherung und stelle sie dort wieder her.",
+		"cloudSync": "Cloud-Synchronisierung einrichten",
+		"continue": "Trotzdem fortfahren",
+		"canceled": "Nicht gesendet. Richte zuerst die Cloud-Synchronisierung ein oder sichere deine Bibliothek."
 	}
 }

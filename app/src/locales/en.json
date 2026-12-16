@@ -4935,7 +4935,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Save online backups and use your characters across devices.",
-			"claudeBrowser": "Claude’s built-in browser erases your characters when Claude restarts. Turn on Cloud Sync or open PixelDoll in your regular browser.",
+			"claudeBrowser": "Claude’s built-in browser may erase your characters when Claude restarts. Turn on Cloud Sync, back up your library, or open PixelDoll in your regular browser.",
 			"action": "Cloud Sync",
 			"later": "Remind me later",
 			"stop": "Don’t remind",
@@ -5023,5 +5023,12 @@
 		},
 		"returnToDesktop": "You signed in. Return to PixelDoll Desktop to finish connecting Cloud Sync.",
 		"openDesktop": "Open PixelDoll"
+	},
+	"storageRisk": {
+		"title": "Claude’s browser may erase this",
+		"body": "Claude’s built-in browser may not keep PixelDoll’s data after Claude restarts, so new results and every character here could be lost. Set up Cloud Sync or back up your library first. To switch to your regular browser, back up here and restore the backup there.",
+		"cloudSync": "Set up Cloud Sync",
+		"continue": "Continue anyway",
+		"canceled": "Not sent. Set up Cloud Sync or back up your library first."
 	}
 }

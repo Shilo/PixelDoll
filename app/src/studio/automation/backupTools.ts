@@ -235,7 +235,6 @@ async function buildLibraryBackup(signal: AbortSignal) {
 	const credentials = keys();
 	const { bytes, characters, hasOmissions } = await exportBackup(credentials);
 	checkAbort(signal);
-	noteLibraryBackup();
 	const date = new Date().toISOString().slice(0, 10);
 	return {
 		artifact: { bytes, filename: `pixeldoll-${date}.backup.zip`, kind: 'zip' as const },
@@ -331,6 +330,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 				{ characters: backup.characters, hasOmissions: backup.hasOmissions }
 			);
 		}
+		if (archive === undefined) noteLibraryBackup();
 		const forms = keyForms([...credentials, ...keys()]);
 		return {
 			data: {
@@ -350,6 +350,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 	const picker = savePicker();
 	const { artifact, characters, hasOmissions, credentials } = await build();
 	const saved = await saveArtifact(picker, artifact, signal, clientName);
+	if (archive === undefined) noteLibraryBackup();
 	return {
 		data: {
 			result: 'saved',

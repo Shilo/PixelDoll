@@ -118,7 +118,7 @@ test('environment names only browser and OS families', () => {
 test('environment names the Claude app browser and whether storage is kept', () => {
 	const claude = CHROME_WINDOWS.replace(' Safari/', ' Claude/19.28495.1 Safari/');
 	expect(environmentLine({ ...env, userAgent: claude, storagePersisted: false })).toBe(
-		'PixelDoll 1.2.34 (stable, abc1234) · Chrome 131 in the Claude app · Windows · desktop · en · large landscape screen · temporary storage'
+		'PixelDoll 1.2.34 (stable, abc1234) · Chrome 131 in the Claude app · Windows · desktop · en · large landscape screen · storage persistence denied'
 	);
 	expect(environmentLine({ ...env, storagePersisted: true })).toContain('Chrome 131 · Windows');
 	expect(environmentLine({ ...env, storagePersisted: true })).toMatch(/ · persistent storage$/);

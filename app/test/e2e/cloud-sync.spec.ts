@@ -962,26 +962,60 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		await notice.getByRole('button', { name: 'Don’t remind', exact: true }).click();
-		// Claude's desktop browser keeps site data in memory, so the reminder warns that a restart erases the library.
+		await reloadCustomize();
+		await expect(notice).toHaveCount(0);
+		// Wide enough for Settings to list its sections beside the open one.
+		await page.setViewportSize({ width: 1024, height: 768 });
+		await openCloudSync(page);
+		// The reminder's backup download counts as this device's latest recovery point.
+		await settings.getByRole('button', { name: 'Library', exact: true }).click();
+		await expect(settings.getByText(/^Last backup on this device: /)).toBeVisible();
+		await settings.getByRole('button', { name: 'Close', exact: true }).click();
+
+		// Claude's desktop browser keeps site data in memory: its warning overrides Don't remind, offers no way to silence it for
+		// good, and comes back on every visit.
 		await page.addInitScript(() => {
 			const agent = `${navigator.userAgent} Claude/19.28495.1`;
 			Object.defineProperty(navigator, 'userAgent', { get: () => agent });
 			if (navigator.storage) navigator.storage.persist = async () => false;
 		});
 		await reloadCustomize();
-		await expect(notice).toHaveCount(0);
-		// Wide enough for Settings to list its sections beside the open one.
-		await page.setViewportSize({ width: 1024, height: 768 });
-		await openCloudSync(page);
-		await settings.getByRole('button', { name: 'Show Cloud Sync reminders again' }).click();
-		// The reminder's backup download counts as this device's latest recovery point.
-		await settings.getByRole('button', { name: 'Library', exact: true }).click();
-		await expect(settings.getByText(/^Last backup on this device: /)).toBeVisible();
-		await settings.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(reminderMessage).toHaveText(
-			'Claude’s built-in browser erases your characters when Claude restarts. Turn on Cloud Sync or open PixelDoll in your regular browser.',
+			'Claude’s built-in browser may erase your characters when Claude restarts. Turn on Cloud Sync, back up your library, or open PixelDoll in your regular browser.',
 			{ timeout: 15_000 }
 		);
+		await expect(notice.getByRole('button', { name: 'Don’t remind', exact: true })).toHaveCount(0);
+		await expect(
+			notice.getByRole('button', { name: 'Back up library', exact: true })
+		).toBeVisible();
+		await notice.getByRole('button', { name: 'Remind me later', exact: true }).click();
+		await expect(notice).toHaveCount(0);
+
+		// The first new PixelLab request of the visit waits for an answer: Cancel sends nothing, Continue lets it through once.
+		const enqueue = () =>
+			page.evaluate(async () => {
+				const path = '/src/lib/pixellab/queue.ts';
+				const { queue } = await import(path);
+				try {
+					await queue.enqueue({ method: 'POST', path: '/create-character-v3', body: { seed: 7 } });
+					return 'admitted';
+				} catch (error) {
+					return (error as Error).message;
+				}
+			});
+		const risk = page.getByRole('alertdialog', { name: 'Claude’s browser may erase this' });
+		const refused = enqueue();
+		await expect(risk.getByRole('button', { name: 'Back up library', exact: true })).toBeVisible();
+		await risk.getByRole('button', { name: 'Cancel', exact: true }).click();
+		expect(await refused).toMatch(/^Not sent/);
+		const admitted = enqueue();
+		await risk.getByRole('button', { name: 'Continue anyway', exact: true }).click();
+		expect(await admitted).toBe('admitted');
+		expect(await enqueue()).toBe('admitted');
+		await expect(risk).toHaveCount(0);
+
+		await reloadCustomize();
+		await expect(notice).toBeVisible({ timeout: 15_000 });
 	} finally {
 		await context.close();
 	}
