@@ -4963,7 +4963,7 @@
 		"reminder": {
 			"body": "Guarda copias en línea y usa tus personajes en otros dispositivos.",
 			"claudeBrowser": "El navegador integrado de Claude puede borrar tus personajes cuando Claude se reinicia. Activa la sincronización en la nube, guarda una copia de tu biblioteca o abre PixelDoll en tu navegador habitual.",
-			"claudeBrowserDesktop": "El navegador integrado de Claude puede borrar tus personajes cuando Claude se reinicia. PixelDoll Desktop los guarda en tu computadora: haz una copia de seguridad de tu biblioteca aquí y restáurala allí. También puedes activar Cloud Sync.",
+			"claudeBrowserDesktop": "El navegador integrado de Claude puede borrar tus personajes cuando Claude se reinicia. PixelDoll Desktop los guarda en tu computadora: haz una copia de seguridad de tu biblioteca aquí y restáurala allí. También puedes activar la sincronización en la nube.",
 			"claudeBrowserNewWork": "Tus nuevos resultados aún no están en una copia de seguridad. El navegador integrado de Claude puede borrarlos cuando Claude se reinicia. Guarda una copia de tu biblioteca o activa la sincronización en la nube.",
 			"claudeBrowserKeep": "Tienes resultados nuevos en Actividad que aún no has conservado. Hasta que lo hagas, no están en ninguna copia de seguridad ni en la sincronización en la nube, y el navegador integrado de Claude puede borrarlos cuando Claude se reinicia. Conserva los que quieras y luego guarda una copia de tu biblioteca.",
 			"claudeBrowserLooks": "La sincronización en la nube no incluye los looks de Probar. El navegador integrado de Claude puede borrarlos cuando Claude se reinicia. Guarda una copia de tu biblioteca para conservarlos.",
@@ -4978,6 +4978,8 @@
 		"rebuildHint": "Sube los personajes de este dispositivo. Es posible que algunas versiones anteriores no estén disponibles.",
 		"title": "Sincronización en la nube",
 		"intro": "Haz una copia de seguridad de tus personajes y sincronízalos entre tus dispositivos. La copia se guarda en tu propia cuenta en la nube.",
+		"keyNotRemembered": "Iniciar sesión recarga esta pestaña y tu clave de PixelLab no está recordada, así que tendrías que volver a conectar PixelLab. Recuérdala antes en este dispositivo para seguir conectado.",
+		"rememberKey": "Recordar clave de PixelLab",
 		"connectGoogle": "Conectar Google Drive",
 		"connectDropbox": "Conectar Dropbox",
 		"notConfigured": "Esta versión de PixelDoll aún no tiene configurado el inicio de sesión en la nube.",

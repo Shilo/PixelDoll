@@ -4833,7 +4833,7 @@
 		"reminder": {
 			"body": "온라인에 백업하고 다른 기기에서도 캐릭터를 사용하세요.",
 			"claudeBrowser": "Claude 내장 브라우저는 Claude를 다시 시작하면 캐릭터를 지울 수 있어요. 클라우드 동기화를 켜거나, 라이브러리를 백업하거나, 평소 쓰는 브라우저에서 PixelDoll을 여세요.",
-			"claudeBrowserDesktop": "Claude의 내장 브라우저는 Claude를 다시 시작할 때 캐릭터를 지울 수 있어요. PixelDoll Desktop은 캐릭터를 컴퓨터에 보관해요. 여기서 라이브러리를 백업한 뒤 Desktop에서 복원하세요. Cloud Sync를 켤 수도 있어요.",
+			"claudeBrowserDesktop": "Claude의 내장 브라우저는 Claude를 다시 시작할 때 캐릭터를 지울 수 있어요. PixelDoll Desktop은 캐릭터를 컴퓨터에 보관해요. 여기서 라이브러리를 백업한 뒤 Desktop에서 복원하세요. 클라우드 동기화를 켤 수도 있어요.",
 			"claudeBrowserNewWork": "새 결과가 아직 백업되지 않았어요. Claude 내장 브라우저는 Claude를 다시 시작하면 이를 지울 수 있어요. 라이브러리를 백업하거나 클라우드 동기화를 켜세요.",
 			"claudeBrowserKeep": "활동에 아직 보관하지 않은 새 결과가 있어요. 보관하기 전까지는 백업이나 클라우드 동기화에 포함되지 않으며, Claude 내장 브라우저는 Claude를 다시 시작하면 이를 지울 수 있어요. 원하는 결과를 보관한 다음 라이브러리를 백업하세요.",
 			"claudeBrowserLooks": "클라우드 동기화에는 입어 보기 룩이 포함되지 않아요. Claude 내장 브라우저는 Claude를 다시 시작하면 이를 지울 수 있어요. 보관하려면 라이브러리를 백업하세요.",
@@ -4848,6 +4848,8 @@
 		"rebuildHint": "이 기기의 캐릭터를 업로드해요. 일부 이전 버전은 사용하지 못할 수 있어요.",
 		"title": "클라우드 동기화",
 		"intro": "캐릭터를 백업하고 모든 기기에서 동기화하세요. 백업은 내 클라우드 계정에 저장돼요.",
+		"keyNotRemembered": "로그인하면 이 탭이 새로고침돼요. PixelLab 키가 기억되어 있지 않아서 PixelLab을 다시 연결해야 해요. 연결을 유지하려면 먼저 이 기기에 기억하세요.",
+		"rememberKey": "PixelLab 키 기억하기",
 		"connectGoogle": "Google Drive 연결",
 		"connectDropbox": "Dropbox 연결",
 		"notConfigured": "이 버전의 PixelDoll에는 아직 클라우드 로그인이 설정되어 있지 않아요.",

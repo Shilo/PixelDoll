@@ -3,12 +3,20 @@ import {
 	generationLogMessage,
 	generationProblemKind,
 	generationStatus,
+	isGenerationCancellation,
 	rerollLeads
 } from '../../src/studio/generationStatus.ts';
-import { paidRetryLeads } from '../../src/studio/problemSummary.ts';
+import { notSentByChoice, paidRetryLeads } from '../../src/studio/problemSummary.ts';
 import type { Gen } from '../../src/studio/state.svelte.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
-import { loggedMessage, message, type LoggedMessage, type Message } from '../../src/lib/message.ts';
+import {
+	errorMessage,
+	LocalizedError,
+	loggedMessage,
+	message,
+	type LoggedMessage,
+	type Message
+} from '../../src/lib/message.ts';
 import { automaticRepairError } from '../../src/lib/items/items.ts';
 
 type Vars = Parameters<typeof message>[1];
@@ -166,4 +174,18 @@ test('re-rolling stopped calls never leads when one may have charged or was refu
 		rerollLeads(two, [0], [record('failed', { jobs: [{ policy: true }] as JobRec['jobs'] })])
 	).toBe(true);
 	expect(rerollLeads(two, [0], [record('canceled', { errorKind: 'credits' })])).toBe(false);
+});
+
+test('a Cancel at the storage warning is a cancellation, thrown or stored', () => {
+	const refused = new LocalizedError(
+		'Not sent. Set up Cloud Sync or back up your library first.',
+		'storageRisk.canceled'
+	);
+	expect(isGenerationCancellation(refused)).toBe(true);
+	expect(isGenerationCancellation(errorMessage(refused))).toBe(true);
+	expect(notSentByChoice(errorMessage(refused))).toBe(true);
+	expect(isGenerationCancellation(new LocalizedError('Other', 'setup.errors.bodyChanged'))).toBe(
+		false
+	);
+	expect(notSentByChoice(new Error('Not sent'))).toBe(false);
 });

@@ -4978,6 +4978,8 @@
 		"rebuildHint": "Upload the characters on this device. Some earlier versions may be unavailable.",
 		"title": "Cloud Sync",
 		"intro": "Back up your characters and keep them in sync across your devices. Your backup lives in your own cloud account.",
+		"keyNotRemembered": "Signing in reloads this tab, and your PixelLab key isn’t remembered, so you’d have to connect PixelLab again. Remember it on this device first to stay connected.",
+		"rememberKey": "Remember PixelLab key",
 		"connectGoogle": "Connect Google Drive",
 		"connectDropbox": "Connect Dropbox",
 		"notConfigured": "This version of PixelDoll has no cloud sign-in set up yet.",

@@ -116,6 +116,14 @@ export async function replaceKey(
 	return true;
 }
 
+/** Remembers the connected key on this device, as Connect's Remember does, without asking for it again. */
+export function rememberKey() {
+	if (!app.key || app.remembered || workspaceCopy) return;
+	localStorage.setItem(SAVED_KEY, app.key);
+	app.remembered = true;
+	sharedAuth.changed();
+}
+
 export function forgetKey() {
 	if (!workspaceCopy) clearSavedKey();
 	clearLocalKey();

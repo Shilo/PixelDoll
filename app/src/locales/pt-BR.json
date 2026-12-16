@@ -4971,7 +4971,7 @@
 		"reminder": {
 			"body": "Salve backups online e use seus personagens em outros dispositivos.",
 			"claudeBrowser": "O navegador integrado do Claude pode apagar seus personagens quando o Claude reinicia. Ative a Sincronização na nuvem, faça backup da sua biblioteca ou abra o PixelDoll no seu navegador normal.",
-			"claudeBrowserDesktop": "O navegador integrado do Claude pode apagar seus personagens quando o Claude reinicia. O PixelDoll Desktop os guarda no seu computador: faça backup da sua biblioteca aqui e restaure-o lá. Você também pode ativar o Cloud Sync.",
+			"claudeBrowserDesktop": "O navegador integrado do Claude pode apagar seus personagens quando o Claude reinicia. O PixelDoll Desktop os guarda no seu computador: faça backup da sua biblioteca aqui e restaure-o lá. Você também pode ativar a Sincronização na nuvem.",
 			"claudeBrowserNewWork": "Seus novos resultados ainda não estão em um backup. O navegador integrado do Claude pode apagá-los quando o Claude reinicia. Faça backup da sua biblioteca ou ative a Sincronização na nuvem.",
 			"claudeBrowserKeep": "Você tem resultados novos em Atividade que ainda não manteve. Até mantê-los, eles não estão em nenhum backup nem na Sincronização na nuvem, e o navegador integrado do Claude pode apagá-los quando o Claude reinicia. Mantenha os que quiser e depois faça backup da sua biblioteca.",
 			"claudeBrowserLooks": "A Sincronização na nuvem não inclui os visuais de Provar. O navegador integrado do Claude pode apagá-los quando o Claude reinicia. Faça backup da sua biblioteca para mantê-los.",
@@ -4986,6 +4986,8 @@
 		"rebuildHint": "Envie os personagens deste dispositivo. Algumas versões anteriores podem estar indisponíveis.",
 		"title": "Sincronização na nuvem",
 		"intro": "Faça backup dos seus personagens e sincronize-os entre seus dispositivos. A cópia fica na sua própria conta na nuvem.",
+		"keyNotRemembered": "Entrar recarrega esta aba, e sua chave do PixelLab não está salva, então você teria que conectar o PixelLab de novo. Salve-a neste dispositivo antes para continuar conectado.",
+		"rememberKey": "Salvar chave do PixelLab",
 		"connectGoogle": "Conectar Google Drive",
 		"connectDropbox": "Conectar Dropbox",
 		"notConfigured": "Esta versão do PixelDoll ainda não tem login na nuvem configurado.",

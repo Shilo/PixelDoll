@@ -4963,7 +4963,7 @@
 		"reminder": {
 			"body": "Sauvegardez vos personnages en ligne et utilisez-les sur vos autres appareils.",
 			"claudeBrowser": "Le navigateur intégré de Claude peut effacer vos personnages au redémarrage de Claude. Activez la synchronisation cloud, sauvegardez votre bibliothèque ou ouvrez PixelDoll dans votre navigateur habituel.",
-			"claudeBrowserDesktop": "Le navigateur intégré de Claude peut effacer vos personnages au redémarrage de Claude. PixelDoll Desktop les garde sur votre ordinateur : sauvegardez votre bibliothèque ici, puis restaurez-la là-bas. Vous pouvez aussi activer Cloud Sync.",
+			"claudeBrowserDesktop": "Le navigateur intégré de Claude peut effacer vos personnages au redémarrage de Claude. PixelDoll Desktop les garde sur votre ordinateur : sauvegardez votre bibliothèque ici, puis restaurez-la là-bas. Vous pouvez aussi activer la synchronisation cloud.",
 			"claudeBrowserNewWork": "Vos nouveaux résultats ne sont pas encore sauvegardés. Le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Sauvegardez votre bibliothèque ou activez la synchronisation cloud.",
 			"claudeBrowserKeep": "Vous avez dans Activité de nouveaux résultats que vous n’avez pas encore gardés. Tant que vous ne les gardez pas, ils ne sont ni sauvegardés ni synchronisés, et le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Gardez ceux que vous voulez, puis sauvegardez votre bibliothèque.",
 			"claudeBrowserLooks": "La synchronisation ne comprend pas les looks d’essayage. Le navigateur intégré de Claude peut les effacer au redémarrage de Claude. Sauvegardez votre bibliothèque pour les garder.",
@@ -4978,6 +4978,8 @@
 		"rebuildHint": "Envoyez les personnages de cet appareil. Certaines versions antérieures peuvent être indisponibles.",
 		"title": "Synchronisation cloud",
 		"intro": "Sauvegardez vos personnages et synchronisez-les sur tous vos appareils. La copie reste dans votre propre compte cloud.",
+		"keyNotRemembered": "La connexion recharge cet onglet et votre clé PixelLab n’est pas mémorisée : vous devriez reconnecter PixelLab. Mémorisez-la d’abord sur cet appareil pour rester connecté.",
+		"rememberKey": "Mémoriser la clé PixelLab",
 		"connectGoogle": "Connecter Google Drive",
 		"connectDropbox": "Connecter Dropbox",
 		"notConfigured": "Cette version de PixelDoll n’a pas encore de connexion au cloud configurée.",

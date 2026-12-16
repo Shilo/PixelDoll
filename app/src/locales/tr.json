@@ -4963,7 +4963,7 @@
 		"reminder": {
 			"body": "Çevrimiçi yedek alın ve karakterlerinizi diğer cihazlarınızda kullanın.",
 			"claudeBrowser": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi silebilir. Bulut Eşitleme’yi açın, kitaplığınızı yedekleyin veya PixelDoll’u normal tarayıcınızda açın.",
-			"claudeBrowserDesktop": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi silebilir. PixelDoll Desktop onları bilgisayarınızda tutar: kitaplığınızı burada yedekleyin, sonra orada geri yükleyin. Cloud Sync’i de açabilirsiniz.",
+			"claudeBrowserDesktop": "Claude’un yerleşik tarayıcısı, Claude yeniden başladığında karakterlerinizi silebilir. PixelDoll Desktop onları bilgisayarınızda tutar: kitaplığınızı burada yedekleyin, sonra orada geri yükleyin. Bulut Eşitleme’yi de açabilirsiniz.",
 			"claudeBrowserNewWork": "Yeni sonuçlarınız henüz bir yedekte değil. Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. Kitaplığınızı yedekleyin veya Bulut Eşitleme’yi açın.",
 			"claudeBrowserKeep": "Etkinlik bölümünde henüz saklamadığınız yeni sonuçlarınız var. Saklayana kadar bunlar ne bir yedekte ne de Bulut Eşitleme’de bulunur ve Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. İstediklerinizi saklayın, ardından kitaplığınızı yedekleyin.",
 			"claudeBrowserLooks": "Bulut Eşitleme, Dene görünümlerini içermez. Claude’un yerleşik tarayıcısı, Claude yeniden başladığında bunları silebilir. Saklamak için kitaplığınızı yedekleyin.",
@@ -4978,6 +4978,8 @@
 		"rebuildHint": "Bu cihazdaki karakterleri yükleyin. Bazı önceki sürümler kullanılamayabilir.",
 		"title": "Bulut Eşitleme",
 		"intro": "Karakterlerinizi yedekleyin ve tüm cihazlarınızda eşitleyin. Yedekler kendi bulut hesabınızda saklanır.",
+		"keyNotRemembered": "Oturum açmak bu sekmeyi yeniden yükler ve PixelLab anahtarınız hatırlanmıyor, bu yüzden PixelLab’i yeniden bağlamanız gerekir. Bağlı kalmak için önce bu cihazda hatırlayın.",
+		"rememberKey": "PixelLab anahtarını hatırla",
 		"connectGoogle": "Google Drive bağla",
 		"connectDropbox": "Dropbox bağla",
 		"notConfigured": "PixelDoll’un bu sürümünde bulut girişi henüz ayarlanmadı.",

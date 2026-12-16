@@ -829,6 +829,13 @@ test('Google Drive syncs a character and recovers it from Trash on a clean devic
 	await versions.selectOption((await saved.getAttribute('value'))!);
 	await recovery.getByRole('button', { name: 'Restore Adventurer copy', exact: true }).click();
 	await expect(recovery.getByText('Version restored.', { exact: true })).toBeVisible();
+	// The device started with an empty library (as after a browser erased it): its list shows what arrived, without a reload.
+	await cleanSettings.getByRole('button', { name: 'Close', exact: true }).click();
+	await showCharacters(clean);
+	await expect(characterActions(clean, 'Existing Drive device character')).toBeVisible({
+		timeout: 30_000
+	});
+	await expect(characterActions(clean, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
 	await openStudio(second, '/');
 	await showCharacters(second);
 	await expect(characterActions(second, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });

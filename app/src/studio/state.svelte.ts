@@ -6666,7 +6666,7 @@ async function runGenOnce(
 		if (g.phase === 'review') playAudioCue('item');
 		else if (!isGenerationCancellation(g.error)) playAudioCue('failure');
 	}
-	if (g.phase === 'failed')
+	if (g.phase === 'failed' && !isGenerationCancellation(g.error))
 		toast(message('state.nameCouldNotFinishNoPaidRetry', { name: g.input.name }), {
 			tone: 'danger',
 			report: false,
@@ -7806,7 +7806,11 @@ export async function startCreate(
 				if (present && !(e instanceof LoadError) && !isGenerationCancellation(e))
 					playAudioCue('failure');
 			}
-			if (current() && (ui.sheet !== 'create' || createPresentation.id !== run.id))
+			if (
+				current() &&
+				!isGenerationCancellation(e) &&
+				(ui.sheet !== 'create' || createPresentation.id !== run.id)
+			)
 				toast(message('state.createFailedOpen', { name: spec.name }), {
 					tone: 'danger',
 					report: false,
@@ -9079,7 +9083,7 @@ export async function startSetup(spec: SetupSpec, announce = true, retryOf?: Set
 				if (announce && !(e instanceof LoadError) && !isGenerationCancellation(e))
 					playAudioCue('failure');
 			}
-			if (current() && ui.sheet !== 'setup')
+			if (current() && !isGenerationCancellation(e) && ui.sheet !== 'setup')
 				toast(message('state.setupFailedOpen'), {
 					tone: 'danger',
 					report: false,

@@ -4963,7 +4963,7 @@
 		"reminder": {
 			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
 			"claudeBrowser": "Der integrierte Browser von Claude kann deine Figuren löschen, wenn Claude neu startet. Aktiviere die Cloud-Synchronisierung, sichere deine Bibliothek oder öffne PixelDoll in deinem normalen Browser.",
-			"claudeBrowserDesktop": "Claudes integrierter Browser kann deine Figuren löschen, wenn Claude neu startet. PixelDoll Desktop speichert sie auf deinem Computer: Sichere hier deine Bibliothek und stelle sie dort wieder her. Du kannst auch Cloud Sync einschalten.",
+			"claudeBrowserDesktop": "Claudes integrierter Browser kann deine Figuren löschen, wenn Claude neu startet. PixelDoll Desktop speichert sie auf deinem Computer: Sichere hier deine Bibliothek und stelle sie dort wieder her. Du kannst auch die Cloud-Synchronisierung aktivieren.",
 			"claudeBrowserNewWork": "Deine neuen Ergebnisse sind noch in keiner Sicherung. Der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Sichere deine Bibliothek oder aktiviere die Cloud-Synchronisierung.",
 			"claudeBrowserKeep": "Du hast unter Aktivität neue Ergebnisse, die du noch nicht behalten hast. Bis dahin sind sie weder in einer Sicherung noch in der Cloud-Synchronisierung, und der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Behalte die gewünschten und sichere dann deine Bibliothek.",
 			"claudeBrowserLooks": "Die Cloud-Synchronisierung enthält keine Anprobe-Looks. Der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Sichere deine Bibliothek, um sie zu behalten.",
@@ -4978,6 +4978,8 @@
 		"rebuildHint": "Lade die Charaktere auf diesem Gerät hoch. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
 		"title": "Cloud-Synchronisierung",
 		"intro": "Sichere deine Figuren und halte sie auf allen Geräten synchron. Die Sicherung liegt in deinem eigenen Cloud-Konto.",
+		"keyNotRemembered": "Die Anmeldung lädt diesen Tab neu. Dein PixelLab-Schlüssel ist nicht gemerkt, also müsstest du PixelLab danach erneut verbinden. Merke ihn vorher auf diesem Gerät, um verbunden zu bleiben.",
+		"rememberKey": "PixelLab-Schlüssel merken",
 		"connectGoogle": "Google Drive verbinden",
 		"connectDropbox": "Dropbox verbinden",
 		"notConfigured": "In dieser Version von PixelDoll ist die Cloud-Anmeldung noch nicht eingerichtet.",

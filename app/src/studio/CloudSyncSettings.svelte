@@ -48,7 +48,17 @@
 	import { displayDate, displayError } from '../lib/i18n.ts';
 	import { openSettings } from './settingsNavigation.svelte.ts';
 	import { store } from './state.svelte.ts';
-	import { ExternalLink, LogOut, RefreshCw, TriangleAlert, Unplug, Upload } from './icons.ts';
+	import {
+		ExternalLink,
+		KeyRound,
+		LogOut,
+		RefreshCw,
+		TriangleAlert,
+		Unplug,
+		Upload
+	} from './icons.ts';
+	import { app, rememberKey } from '../lib/app.svelte.ts';
+	import { isDesktop } from '../lib/renderer.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	// Direct imports keep these brand marks in this lazy chunk; via icons.ts they land in the main bundle.
 	import GoogleDrive from './GoogleDriveIcon.svelte';
@@ -362,9 +372,29 @@
 	{#if problem}<p class="notice bad small action-problem" role="alert" bind:this={problemNotice}>
 			<TriangleAlert size={14} aria-hidden="true" />{problem}
 		</p>{/if}
+	{#snippet keyNote()}
+		<!-- Signing in reloads a browser tab, and a key that is not remembered lives only in this page. -->
+		{#if !isDesktop() && app.key && !app.remembered}
+			<p class="bu-muted settings-description">{t('cloudSync.keyNotRemembered')}</p>
+			<SettingsItemButton
+				disabled={busy}
+				onclick={(event: MouseEvent) => {
+					// This button goes away once the key is remembered, so focus moves on to the sign-in it was for.
+					const task = (event.currentTarget as HTMLElement).closest('.cloud-task');
+					void run(async () => rememberKey()).then(async () => {
+						await tick();
+						task?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+					});
+				}}
+			>
+				<KeyRound size={18} aria-hidden="true" />{t('cloudSync.rememberKey')}
+			</SettingsItemButton>
+		{/if}
+	{/snippet}
 	{#if !provider}
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.intro')}</p>
+			{@render keyNote()}
 			{#if googleAvailable}
 				<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('google')}>
 					<GoogleDrive size={18} />
@@ -452,6 +482,7 @@
 					</SettingsItemButton>
 				{/if}
 			{:else if $cloudSync.status === 'reconnect'}
+				{@render keyNote()}
 				<SettingsItemButton disabled={busy} onclick={() => connectTo(provider)}>
 					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.reconnect')}
 				</SettingsItemButton>

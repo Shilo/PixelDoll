@@ -4054,6 +4054,8 @@
     "cloudSync.rebuildHint": "f14a8c86",
     "cloudSync.title": "d4ff35ab",
     "cloudSync.intro": "f46d9469",
+    "cloudSync.keyNotRemembered": "87f9fe0b",
+    "cloudSync.rememberKey": "0d0bec4d",
     "cloudSync.connectGoogle": "4406cf53",
     "cloudSync.connectDropbox": "e0be107d",
     "cloudSync.notConfigured": "4c765e07",

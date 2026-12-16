@@ -4833,7 +4833,7 @@
 		"reminder": {
 			"body": "保存在线备份，在其他设备上也能使用你的角色。",
 			"claudeBrowser": "Claude 内置浏览器可能会在 Claude 重启时清除你的角色。请开启云同步、备份你的资料库，或在常用浏览器中打开 PixelDoll。",
-			"claudeBrowserDesktop": "Claude 的内置浏览器可能会在 Claude 重启时清除你的角色。PixelDoll Desktop 会把它们保存在你的电脑上：先在这里备份资料库，再在 Desktop 中恢复。你也可以开启 Cloud Sync。",
+			"claudeBrowserDesktop": "Claude 的内置浏览器可能会在 Claude 重启时清除你的角色。PixelDoll Desktop 会把它们保存在你的电脑上：先在这里备份资料库，再在 Desktop 中恢复。你也可以开启云同步。",
 			"claudeBrowserNewWork": "你的新结果还没有备份。Claude 内置浏览器可能会在 Claude 重启时清除它们。请备份你的资料库或开启云同步。",
 			"claudeBrowserKeep": "“活动”中有你尚未保留的新结果。在你保留之前，它们不在任何备份或云同步中，而且 Claude 内置浏览器可能会在 Claude 重启时清除它们。请先保留你想要的结果，再备份你的资料库。",
 			"claudeBrowserLooks": "云同步不包括试穿造型。Claude 内置浏览器可能会在 Claude 重启时清除它们。请备份你的资料库以保留它们。",
@@ -4848,6 +4848,8 @@
 		"rebuildHint": "上传此设备上的角色。部分旧版本可能无法使用。",
 		"title": "云同步",
 		"intro": "备份你的角色，并在各台设备上保持同步。备份保存在你自己的云存储账户中。",
+		"keyNotRemembered": "登录会重新加载此标签页。你的 PixelLab 密钥未被记住，因此需要重新连接 PixelLab。要保持连接，请先在此设备上记住它。",
+		"rememberKey": "记住 PixelLab 密钥",
 		"connectGoogle": "连接 Google Drive",
 		"connectDropbox": "连接 Dropbox",
 		"notConfigured": "此版本的 PixelDoll 尚未设置云端登录。",

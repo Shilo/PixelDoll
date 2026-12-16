@@ -3,6 +3,7 @@ import { itemGenerationMinutes } from '../lib/items/items.ts';
 import type { Gen } from './state.svelte.ts';
 import { errorTranslation, message, type LoggedMessage, type Message } from '../lib/message.ts';
 import {
+	notSentByChoice,
 	paidRetryLeads,
 	problemKind,
 	recordProblemKind,
@@ -20,7 +21,8 @@ export const GENERATION_PHASES = {
 export const activityStateMessage = (state: RecState) => message(`activity.state.${state}`);
 
 export function isGenerationCancellation(cause: unknown): boolean {
-	if (cause instanceof Error && cause.name === 'AbortError') return true;
+	if ((cause instanceof Error && cause.name === 'AbortError') || notSentByChoice(cause))
+		return true;
 	const outcome = cause instanceof Error ? errorTranslation(cause) : (cause as Message | undefined);
 	const vars = outcome?.vars;
 	const state = vars && typeof vars === 'object' && 'state' in vars ? vars.state : undefined;
