@@ -511,17 +511,6 @@ dialog select option {
 }
 
 /* ---------- progress ---------- */
-.ring {
-	flex: none;
-	display: inline-block;
-	width: 18px;
-	height: 18px;
-}
-@keyframes spin {
-	to {
-		transform: rotate(1turn);
-	}
-}
 .track {
 	height: 6px;
 	border-radius: 3px;
@@ -939,9 +928,6 @@ dialog select option {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-}
-.review-grid .spin {
-	animation: spin 1.2s linear infinite;
 }
 .reasons {
 	display: flex;

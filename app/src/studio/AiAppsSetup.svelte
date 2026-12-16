@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { onMount, tick } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
 	import { repository } from '../lib/repository.ts';
@@ -13,7 +14,7 @@
 	import PromptLine from './PromptLine.svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
-	import { AppWindow, Download, LoaderCircle, RotateCcw } from './icons.ts';
+	import { AppWindow, Download, RotateCcw } from './icons.ts';
 
 	let { disabled = false }: { disabled?: boolean } = $props();
 	const uid = $props.id();
@@ -120,7 +121,7 @@
 			role="status"
 		>
 			{#if os && release.state === 'checking'}
-				<LoaderCircle size={18} aria-hidden="true" />
+				<Ring size={18} />
 			{/if}
 			{status}
 		</p>
@@ -255,20 +256,6 @@
 		align-items: center;
 		gap: 10px;
 		min-height: 44px;
-	}
-	.checking :global(svg) {
-		flex: none;
-		animation: spin 1s linear infinite;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.checking :global(svg) {
-			animation: none;
-		}
-	}
-	@keyframes spin {
-		to {
-			rotate: 1turn;
-		}
 	}
 	.links {
 		display: flex;

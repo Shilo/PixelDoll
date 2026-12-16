@@ -1130,25 +1130,27 @@ test('update notices expire without hiding the menu action, survive interaction,
 		const downloading = page.getByRole('status').filter({ hasText: 'Downloading update…' });
 		await expect(downloading.locator('strong')).toHaveText('Update to v8.9.4');
 		await expect(downloading.locator('.bu-small')).toHaveText('Downloading update…');
-		const indicator = downloading.locator('.bu-notice-indicator .ring.spin');
+		const indicator = downloading.locator(
+			'.bu-notice-indicator .bu-ring[data-spin] > .bu-ring-arc'
+		);
 		await expect(indicator).toBeVisible();
 		await expect(downloading.locator(':scope > svg')).toHaveCount(0);
 		expect(
 			await indicator.evaluate((element) => {
 				const style = getComputedStyle(element),
-					box = element.parentElement!.getBoundingClientRect();
+					box = element.closest('.bu-ring')!.getBoundingClientRect();
 				return {
 					width: box.width,
 					height: box.height,
 					duration: style.animationDuration,
-					mask: style.maskImage
+					stroke: style.strokeWidth
 				};
 			})
 		).toMatchObject({
 			width: 20,
 			height: 20,
 			duration: '1.2s',
-			mask: expect.stringContaining('2.5px')
+			stroke: '2px'
 		});
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(indicator).toHaveCSS('animation-duration', '0s');

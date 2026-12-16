@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { t } from 'whisper-i18n/svelte';
-	import { Notice } from '@shilo/bronze-ui/svelte';
+	import { Notice, Ring } from '@shilo/bronze-ui/svelte';
 	import { pwa, requestUpdate } from '../lib/pwa.ts';
 	import { displayPwaError } from './pwaText.ts';
 	import { updateNotice } from './updateNotice.svelte.ts';
-	import PendingIndicator from './PendingIndicator.svelte';
 	let { ondismiss }: { ondismiss: () => void } = $props();
 	function dismiss() {
 		ondismiss();
@@ -12,7 +11,7 @@
 	}
 </script>
 
-{#snippet pendingIndicator()}<PendingIndicator />{/snippet}
+{#snippet pendingIndicator()}<Ring />{/snippet}
 
 {#if $pwa.available && updateNotice.visible}
 	<Notice

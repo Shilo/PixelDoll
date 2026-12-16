@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { t } from 'whisper-i18n/svelte';
-	import { Bug, Download, LoaderCircle } from './icons.ts';
+	import { Bug, Download } from './icons.ts';
 	import { debugBackupOn } from './developerMode.svelte.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 
@@ -37,11 +38,10 @@
 </script>
 
 {#snippet label()}
-	{#if pending}<LoaderCircle
+	{#if pending}<Ring size={iconOnly ? 20 : 18} />{:else}<Download
 			size={iconOnly ? 20 : 18}
-			class="backup-spinner"
 			aria-hidden="true"
-		/>{:else}<Download size={iconOnly ? 20 : 18} aria-hidden="true" />{/if}
+		/>{/if}
 	{#if !iconOnly}<span class:row-name={menu}>{t('librarySettings.backup')}</span>{/if}
 	<!-- A quiet mark says the file will also carry debug/ (Settings > Library, Developer mode). -->
 	{#if !iconOnly && debugBackupOn()}<span
@@ -89,10 +89,5 @@
 		display: inline-flex;
 		flex: none;
 		margin-inline-start: auto;
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		:global(.backup-spinner) {
-			animation: spin 1.2s linear infinite;
-		}
 	}
 </style>

@@ -5,6 +5,7 @@
      drawn look whose save failed offers a free retry. Copy names the toggle "Stow" and explains it in plain words
      ("sheathed", "put away") so each line comes at it from another angle. -->
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
 	import { followView } from '../lib/compose/follow.ts';
@@ -18,7 +19,7 @@
 	import { formatList } from './displayDirectionProblem.ts';
 	import { displayMove } from './displayMove.ts';
 	import FacingStrip from './FacingStrip.svelte';
-	import { LoaderCircle, Trash } from './icons.ts';
+	import { Trash } from './icons.ts';
 	import { doc, isDemo, store, toast, ui, view } from './state.svelte.ts';
 	import { message } from '../lib/message.ts';
 	import {
@@ -189,7 +190,7 @@
 		{/if}
 		{#if drawing}
 			<p class="small stow-progress" role="status">
-				<LoaderCircle size={14} class="spin" aria-hidden="true" />{t('itemPane.stow.drawingHelp')}
+				<Ring size={14} />{t('itemPane.stow.drawingHelp')}
 			</p>
 		{:else if !isDemo()}
 			{#if offer && 'error' in offer}<p

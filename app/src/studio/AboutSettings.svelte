@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import AffiliationNotice from './AffiliationNotice.svelte';
 	import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
@@ -21,7 +22,6 @@
 	} from './icons.ts';
 	import { checkForUpdate, pwa, requestUpdate } from '../lib/pwa.ts';
 	import { updateNotice } from './updateNotice.svelte.ts';
-	import PendingIndicator from './PendingIndicator.svelte';
 	import { toast } from './state.svelte.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
@@ -135,7 +135,7 @@
 				{#if ready}
 					<Download size={18} aria-hidden="true" />
 				{:else if checking}
-					<span class="update-indicator" aria-hidden="true"><PendingIndicator /></span>
+					<span class="update-indicator" aria-hidden="true"><Ring size={18} /></span>
 				{:else}
 					<RefreshCw size={18} aria-hidden="true" />
 				{/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Notice } from '@shilo/bronze-ui/svelte';
+	import { Notice, Ring } from '@shilo/bronze-ui/svelte';
 	import { Cloud } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
 	import { displayNestedMessage } from './nestedMessage.ts';
@@ -10,7 +10,6 @@
 	import { updateNotice } from './updateNotice.svelte.ts';
 	import PwaNotice from './PwaNotice.svelte';
 	import { pwa } from '../lib/pwa.ts';
-	import PendingIndicator from './PendingIndicator.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { snoozeCloudSyncReminder, stopCloudSyncReminders } from './cloudSyncReminder.svelte.ts';
 	import BackupNoticeActions from './BackupNoticeActions.svelte';
@@ -177,7 +176,7 @@
 	});
 </script>
 
-{#snippet pendingIndicator()}<PendingIndicator />{/snippet}
+{#snippet pendingIndicator()}<Ring />{/snippet}
 {#snippet cloudIndicator()}<Cloud size={20} />{/snippet}
 
 <svelte:document onvisibilitychange={() => (hidden = document.hidden)} />

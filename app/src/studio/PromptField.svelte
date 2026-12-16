@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	// Every prompt box: the text above, and a quiet footer inside the field's border with Copy and then Enhance. The
 	// field runs the enhancer its `spec` names (character, item, motion or still pose, with any images), keeps the
 	// text it replaced for Undo, and drops an answer that arrives after the text or its context changed.
@@ -6,7 +7,7 @@
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { message, type Message } from '../lib/message.ts';
-	import { Check, Copy, LoaderCircle, Undo2, WandSparkles } from './icons.ts';
+	import { Check, Copy, Undo2, WandSparkles } from './icons.ts';
 	import {
 		ENHANCE_INPUT_LIMIT,
 		enhanceErrorMessage,
@@ -242,7 +243,7 @@
 				disabled={enhanceOff}
 				onclick={() => void enhance()}
 			>
-				{#if busy}<LoaderCircle size={16} class="spin" />{:else}<WandSparkles size={16} />{/if}
+				{#if busy}<Ring size={16} />{:else}<WandSparkles size={16} />{/if}
 			</button>
 		{/if}
 	</div>
@@ -295,19 +296,6 @@
 		.prompt-actions button {
 			inline-size: 44px;
 			block-size: 44px;
-		}
-	}
-	.prompt-actions :global(.spin) {
-		animation: prompt-spin 0.9s linear infinite;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.prompt-actions :global(.spin) {
-			animation: none;
-		}
-	}
-	@keyframes prompt-spin {
-		to {
-			rotate: 360deg;
 		}
 	}
 </style>

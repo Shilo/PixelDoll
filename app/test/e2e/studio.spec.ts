@@ -575,7 +575,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			emptyNameBottom:
 				empty.querySelector('.bu-tile-label')!.getBoundingClientRect().bottom - emptyRect.top,
 			ring: ring && {
-				mask: getComputedStyle(element.querySelector('.generation-ring')!).maskImage,
+				stroke: getComputedStyle(element.querySelector('.generation-ring > .bu-ring-arc')!)
+					.strokeWidth,
 				width: ring.width,
 				height: ring.height,
 				top: ring.top,
@@ -614,7 +615,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 		1
 	);
 	if (running) {
-		expect(bounds.ring!.mask).toContain('2.5px');
+		expect(bounds.ring!.stroke).toBe('2.25px');
 		expect(bounds.ring!.width).toBe(24);
 		expect(bounds.ring!.height).toBe(24);
 		expect(bounds.ring!.centerX).toBeCloseTo(bounds.width / 2, 1);
@@ -806,7 +807,7 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 	await expect(world).toBeFocused();
 	await showNotification(page, 'Preparing download…', { pending: true });
 	await expect(notice).toContainText('Preparing download…');
-	await expect(notice.locator('.bu-notice-indicator .ring.spin')).toBeVisible();
+	await expect(notice.locator('.bu-notice-indicator .bu-ring[data-spin]')).toBeVisible();
 	await expect(notice.locator('.bu-notice > svg')).toHaveCount(0);
 	await showNotification(page, 'Saved changes');
 	await expect(notice.locator('.bu-notice-indicator')).toHaveCount(0);
@@ -7935,7 +7936,7 @@ test('Activity distinguishes unknown progress and credits while item guidance ke
 			.locator('.act-group li')
 			.filter({ has: page.getByText(label, { exact: true }) });
 		await expect(row.locator('.act-main .small')).toHaveText('Waiting for PixelLab');
-		await expect(row.locator('.ring')).toHaveClass(/spin/);
+		await expect(row.locator('.bu-ring[data-spin]')).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toBeDisabled();
 		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toHaveAttribute(
@@ -7951,7 +7952,7 @@ test('Activity distinguishes unknown progress and credits while item guidance ke
 		.locator('.act-group li')
 		.filter({ has: page.getByText('Reported progress fixture', { exact: true }) });
 	await expect(known.locator('.act-main .small')).toHaveText('37% · #4 in line');
-	await expect(known.locator('.ring')).not.toHaveClass(/spin/);
+	await expect(known.locator('.bu-ring:not([data-spin])')).toBeVisible();
 	await expect(known.getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();
 	await page.evaluate(() => {
 		const q = (window as unknown as { __queue: { paused: string | null; emit: () => void } })
@@ -8690,7 +8691,7 @@ test('reload restores failed create, move and setup for review without paid subm
 		}, sheet);
 		const dialog = page.getByRole('dialog', { name, exact: true });
 		await expect(dialog).toContainText('Saved terminal failure; inspect Activity');
-		await expect(dialog.locator('.steps-list .ring.spin')).toHaveCount(0);
+		await expect(dialog.locator('.steps-list .bu-ring')).toHaveCount(0);
 		await page.keyboard.press('Escape');
 	}
 	const damaged = await page.evaluate(async () => {

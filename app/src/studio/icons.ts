@@ -33,7 +33,6 @@ export { default as Languages } from '@lucide/svelte/icons/languages';
 export { default as Search } from '@lucide/svelte/icons/search';
 export { default as TriangleAlert } from '@lucide/svelte/icons/triangle-alert';
 export { default as Puzzle } from '@lucide/svelte/icons/puzzle';
-export { default as LoaderCircle } from '@lucide/svelte/icons/loader-circle';
 export { default as Sparkles } from '@lucide/svelte/icons/sparkles';
 export { default as Lightbulb } from '@lucide/svelte/icons/lightbulb';
 export { default as LayoutTemplate } from '@lucide/svelte/icons/layout-template';
