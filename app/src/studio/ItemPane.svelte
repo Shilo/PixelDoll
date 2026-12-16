@@ -18,6 +18,8 @@
 </script>
 
 <script lang="ts">
+	import { queue } from '../lib/pixellab/queue.ts';
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	// Item details (docs/design/production-experience.md): what the item is, what it looks like, and one place per job.
 	// Moves & States adds missing artwork, Quality reviews and fixes one view, Outfit sets layer order and hiding, About
 	// says how it was made. Wear is the only footer action; the rest of the item's verbs live in the ⋮ menu, as on its tile.
@@ -147,6 +149,7 @@
 		openProject,
 		startMove,
 		queueMoves,
+		characterItemJobs,
 		pendingMoves,
 		moving,
 		settingUp,
@@ -171,7 +174,6 @@
 		EyeOff,
 		Frame,
 		Grid2x2,
-		LoaderCircle,
 		Maximize,
 		Palette,
 		Brush,
@@ -364,6 +366,12 @@
 	// Work already running for this item stays visible in the list instead of leaving a lower count with no explanation.
 	const pendingMoveIds = $derived(
 		m && it ? [...new Set(pendingMoves(doc.id, it.id).map((spec) => spec.id))] : []
+	);
+	// Of those, the ones being drawn now; the rest wait their turn.
+	const drawingMoveIds = $derived(
+		characterItemJobs(doc.id, $queue.jobs)
+			.filter((job) => job.item === it?.id && job.status === 'drawing')
+			.map((job) => job.clip)
 	);
 	const savedDrawing = $derived(currentItemDrawing());
 	let picked = $state<ItemDrawing | undefined>(resumed?.choice);
@@ -1434,7 +1442,10 @@
 									{:else}
 										<div class="clip-row" data-missing={!clip.drawn || undefined}>
 											<span class="clip-mark" aria-hidden="true"
-												>{#if pending}<LoaderCircle size={16} />{:else if clip.drawn}<Check
+												>{#if pending}<Ring
+														size={16}
+														value={drawingMoveIds.includes(clip.id) ? undefined : 0}
+													/>{:else if clip.drawn}<Check
 														size={16}
 														strokeWidth={2.5}
 													/>{:else}<TriangleAlert size={16} />{/if}</span

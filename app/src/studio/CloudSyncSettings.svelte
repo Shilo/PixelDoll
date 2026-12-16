@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	// Settings › Cloud Sync: connect a provider, see whether saves reached the cloud, settle conflicts, restore an earlier
 	// version, recover from a downloaded copy, and leave. Loaded on demand, so the sync client stays out of startup.
 	import { onMount, tick } from 'svelte';
@@ -11,6 +12,7 @@
 		prepareCloudDeletion,
 		disconnect,
 		importFolder,
+		loadAccountEmail,
 		rebuild,
 		retrySync,
 		restoreVersion,
@@ -46,15 +48,7 @@
 	import { displayDate, displayError } from '../lib/i18n.ts';
 	import { openSettings } from './settingsNavigation.svelte.ts';
 	import { store } from './state.svelte.ts';
-	import {
-		ExternalLink,
-		LoaderCircle,
-		LogOut,
-		RefreshCw,
-		TriangleAlert,
-		Unplug,
-		Upload
-	} from './icons.ts';
+	import { ExternalLink, LogOut, RefreshCw, TriangleAlert, Unplug, Upload } from './icons.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	// Direct imports keep these brand marks in this lazy chunk; via icons.ts they land in the main bundle.
 	import GoogleDrive from './GoogleDriveIcon.svelte';
@@ -98,6 +92,8 @@
 	const dropboxAvailable = !!SYNC_CONFIG.dropboxAppKey;
 	const githubAvailable = !!(SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint);
 	const provider = $derived($cloudSync.provider);
+	const account = $derived($cloudSync.account);
+	const synced = $derived($cloudSync.status === 'synced');
 	const readOnly = $derived(provider === 'github' && $cloudSync.readOnly);
 	const locksRequired = $derived($cloudSync.error === SYNC_LOCKS_REQUIRED);
 	let busy = $state(false);
@@ -119,6 +115,11 @@
 	let openPicker = $state<HTMLButtonElement>();
 	const characters = $derived(store.projects.filter((entry) => !entry.demo && !entry.dev));
 	const statusId = $props.id();
+
+	$effect(() => {
+		// Asked again after a successful sync, for Settings opened while offline.
+		if (provider === 'dropbox' && (account || synced)) void loadAccountEmail();
+	});
 
 	onMount(() => {
 		void start()
@@ -416,7 +417,7 @@
 				>
 					{#if $cloudSync.status === 'syncing'}
 						<span class="sync-spinner" role="progressbar" aria-label={statusText}>
-							<LoaderCircle size={14} aria-hidden="true" />
+							<Ring size={14} />
 						</span>
 					{/if}
 					{statusText}
@@ -703,7 +704,7 @@
 	{@const targetChanged =
 		readOnly ||
 		provider !== target.provider ||
-		$cloudSync.email !== target.email ||
+		$cloudSync.account !== target.account ||
 		$cloudSync.repository !== target.repository}
 	<ConfirmDialog
 		title={t('cloudSync.rebuild')}
@@ -773,11 +774,6 @@
 		display: inline-flex;
 		vertical-align: middle;
 		margin-inline-end: 4px;
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		.sync-spinner {
-			animation: spin 1.2s linear infinite;
-		}
 	}
 	.cloud-sync hr {
 		margin-block: 0;

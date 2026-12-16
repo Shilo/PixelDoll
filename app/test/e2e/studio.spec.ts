@@ -580,7 +580,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			emptyNameBottom:
 				empty.querySelector('.bu-tile-label')!.getBoundingClientRect().bottom - emptyRect.top,
 			ring: ring && {
-				mask: getComputedStyle(element.querySelector('.generation-ring')!).maskImage,
+				stroke: getComputedStyle(element.querySelector('.generation-ring > .bu-ring-arc')!)
+					.strokeWidth,
 				width: ring.width,
 				height: ring.height,
 				top: ring.top,
@@ -619,7 +620,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 		1
 	);
 	if (running) {
-		expect(bounds.ring!.mask).toContain('2.5px');
+		expect(bounds.ring!.stroke).toBe('2.25px');
 		expect(bounds.ring!.width).toBe(24);
 		expect(bounds.ring!.height).toBe(24);
 		expect(bounds.ring!.centerX).toBeCloseTo(bounds.width / 2, 1);
@@ -699,12 +700,16 @@ test('Settings About opens a page with build details and copies them', async ({ 
 	});
 	await source.click();
 	await commit.click();
+	await settings.getByRole('button', { name: 'Privacy', exact: true }).click();
+	await settings.getByRole('button', { name: 'Terms', exact: true }).click();
 	const targets = await opened.jsonValue();
 	const hash = targets[1]?.[0]?.split('/').at(-1);
 	expect(hash).toMatch(/^[a-f0-9]{7,40}$/i);
 	expect(targets).toEqual([
 		[repository, '_blank', 'noopener,noreferrer'],
-		[`${repository}/commit/${hash}`, '_blank', 'noopener,noreferrer']
+		[`${repository}/commit/${hash}`, '_blank', 'noopener,noreferrer'],
+		[new URL('privacy.html', page.url()).href, '_blank', 'noopener,noreferrer'],
+		['https://github.com/Shilo/Shilo/blob/main/TERMS.md', '_blank', 'noopener,noreferrer']
 	]);
 	await expect(source.locator('svg.lucide-external-link')).toBeVisible();
 	await expect(commit.locator('svg.lucide-external-link')).toBeVisible();
@@ -807,7 +812,7 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 	await expect(world).toBeFocused();
 	await showNotification(page, 'Preparing download…', { pending: true });
 	await expect(notice).toContainText('Preparing download…');
-	await expect(notice.locator('.bu-notice-indicator .ring.spin')).toBeVisible();
+	await expect(notice.locator('.bu-notice-indicator .bu-ring[data-spin]')).toBeVisible();
 	await expect(notice.locator('.bu-notice > svg')).toHaveCount(0);
 	await showNotification(page, 'Saved changes');
 	await expect(notice.locator('.bu-notice-indicator')).toHaveCount(0);
@@ -1539,34 +1544,44 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 		download: base + download,
 		signature: 'sig'
 	});
-	let feed: 'full' | 'broken' | 'missing' = 'broken';
+	let feed: 'full' | 'broken' | 'missing' | 'linux' = 'broken';
 	await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
-		feed === 'full'
+		feed === 'linux'
 			? route.fulfill({
 					headers: { 'Access-Control-Allow-Origin': '*' },
 					json: {
 						schema: 1,
 						platforms: {
-							'windows-x86_64': entry(
-								'PixelDoll_1.2.0_x64-setup.exe',
-								'PixelDoll_1.2.0_x64-setup.exe'
-							),
-							'macos-aarch64': entry(
-								'PixelDoll_1.2.0_universal.app.tar.gz',
-								'PixelDoll_1.2.0_universal.dmg'
-							),
-							'macos-x86_64': entry(
-								'PixelDoll_1.2.0_universal.app.tar.gz',
-								'PixelDoll_1.2.0_universal.dmg'
-							),
 							'linux-x86_64': entry('PixelDoll_1.2.0_amd64.deb', 'PixelDoll_1.2.0_amd64.deb')
 						}
 					}
 				})
-			: route.fulfill({
-					status: feed === 'missing' ? 404 : 500,
-					headers: { 'Access-Control-Allow-Origin': '*' }
-				})
+			: feed === 'full'
+				? route.fulfill({
+						headers: { 'Access-Control-Allow-Origin': '*' },
+						json: {
+							schema: 1,
+							platforms: {
+								'windows-x86_64': entry(
+									'PixelDoll_1.2.0_x64-setup.exe',
+									'PixelDoll_1.2.0_x64-setup.exe'
+								),
+								'macos-aarch64': entry(
+									'PixelDoll_1.2.0_universal.app.tar.gz',
+									'PixelDoll_1.2.0_universal.dmg'
+								),
+								'macos-x86_64': entry(
+									'PixelDoll_1.2.0_universal.app.tar.gz',
+									'PixelDoll_1.2.0_universal.dmg'
+								),
+								'linux-x86_64': entry('PixelDoll_1.2.0_amd64.deb', 'PixelDoll_1.2.0_amd64.deb')
+							}
+						}
+					})
+				: route.fulfill({
+						status: feed === 'missing' ? 404 : 500,
+						headers: { 'Access-Control-Allow-Origin': '*' }
+					})
 	);
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.locale', 'en');
@@ -1594,6 +1609,9 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 	await openAiApps();
 	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
 	await expect(open).toHaveAttribute('href', 'pixeldoll://open');
+	await expect(
+		settings.getByRole('link', { name: 'View releases on GitHub', exact: true })
+	).toHaveAttribute('href', 'https://github.com/Shilo/PixelDoll/releases');
 	feed = 'full';
 	await settings.getByRole('button', { name: 'Try again', exact: true }).click();
 	const windows = download('Download for Windows');
@@ -1645,15 +1663,34 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 		await closeSettings();
 	}
 
-	// A feed without this system's installer fails like any other load, and Open stays for installed copies.
+	// Before any desktop release there is nothing to download or open: it says so plainly instead of failing.
 	await page.evaluate(() => sessionStorage.removeItem('test.userAgent'));
 	feed = 'missing';
 	await reloadStudio(page);
 	await openAiApps();
+	await expect(
+		settings.getByText('PixelDoll Desktop isn’t available to download yet.')
+	).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
+	await expect(open).toHaveCount(0);
+	await expect(settings.getByRole('link', { name: 'Install help', exact: true })).toHaveCount(0);
+
+	// A release without an installer for this computer says so and points to the release's other files; a retry that
+	// finds it puts keyboard focus there.
+	feed = 'broken';
+	await reloadStudio(page);
+	await openAiApps();
 	await expect(settings.getByText('PixelDoll couldn’t load desktop downloads.')).toBeVisible();
-	await expect(settings.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+	feed = 'linux';
+	await settings.getByRole('button', { name: 'Try again', exact: true }).click();
+	await expect(
+		settings.getByText('No PixelDoll Desktop installer is available for this computer yet.')
+	).toBeVisible();
+	await expect(settings.getByRole('link', { name: /^Download for/ })).toHaveCount(0);
+	const others = settings.getByRole('link', { name: 'Other downloads', exact: true });
+	await expect(others).toHaveAttribute('href', 'https://github.com/Shilo/PixelDoll/releases');
+	await expect(others).toBeFocused();
 	await expect(open).toBeVisible();
-	await expect(settings.getByRole('link', { name: 'Install help', exact: true })).toBeVisible();
 });
 
 test('Settings resets restore only their scope, keep work and the PixelLab key, and disable at defaults', async ({
@@ -8041,7 +8078,7 @@ test('Activity distinguishes unknown progress and credits while item guidance ke
 			.locator('.act-group li')
 			.filter({ has: page.getByText(label, { exact: true }) });
 		await expect(row.locator('.act-main .small')).toHaveText('Waiting for PixelLab');
-		await expect(row.locator('.ring')).toHaveClass(/spin/);
+		await expect(row.locator('.bu-ring[data-spin]')).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toBeDisabled();
 		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toHaveAttribute(
@@ -8057,7 +8094,7 @@ test('Activity distinguishes unknown progress and credits while item guidance ke
 		.locator('.act-group li')
 		.filter({ has: page.getByText('Reported progress fixture', { exact: true }) });
 	await expect(known.locator('.act-main .small')).toHaveText('37% · #4 in line');
-	await expect(known.locator('.ring')).not.toHaveClass(/spin/);
+	await expect(known.locator('.bu-ring:not([data-spin])')).toBeVisible();
 	await expect(known.getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();
 	await page.evaluate(() => {
 		const q = (window as unknown as { __queue: { paused: string | null; emit: () => void } })
@@ -8797,7 +8834,7 @@ test('reload restores failed create, move and setup for review without paid subm
 		// New character is a creation screen rather than a dialog.
 		const dialog = page.getByRole(sheet === 'create' ? 'region' : 'dialog', { name, exact: true });
 		await expect(dialog).toContainText('Saved terminal failure; inspect Activity');
-		await expect(dialog.locator('.steps-list .ring.spin')).toHaveCount(0);
+		await expect(dialog.locator('.steps-list .bu-ring')).toHaveCount(0);
 		await page.keyboard.press('Escape');
 	}
 	const damaged = await page.evaluate(async () => {
@@ -11640,6 +11677,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			);
 			const pro = models.getByRole('menuitemradio', { name: /Gear for any character, Pro/ });
 			await expect(pro).toHaveAttribute('aria-disabled', 'true');
+			await expect(
+				pro.getByText('Makes one look at a time. Set How many looks? to 1 to use it.')
+			).toBeVisible();
 			await page.keyboard.press('Escape');
 			await quantity.press('Home');
 			await model.click();
@@ -11681,6 +11721,16 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			);
 			await expect(
 				form.getByRole('button', { name: 'Remove reference', exact: true })
+			).toBeVisible();
+			await prompt.evaluate((field) => {
+				const clipboardData = new DataTransfer();
+				clipboardData.setData('text', 'x'.repeat(601));
+				field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+			});
+			await expect(
+				page.getByText(
+					'Only the first 600 characters fit, so the end of the pasted text was left out.'
+				)
 			).toBeVisible();
 		}
 		expect(posts).toEqual([]);
@@ -17577,13 +17627,13 @@ test('item, move and State menus open their artwork in the image editor', async 
 	).toHaveText('Walk');
 	await close();
 
-	// Standing is the read-only reference pose: the row stays in place and says why.
+	// Standing is the read-only reference pose: the row stays in place, says why and what changes a look everywhere.
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'More actions for Standing', exact: true }).click();
 	const locked = page.getByRole('menuitem', { name: /^Open in image editor…/ });
 	await expect(locked).toHaveAttribute('aria-disabled', 'true');
 	await expect(locked).toHaveAccessibleDescription(
-		'Standing is the reference pose and can’t be changed here'
+		'Standing is the reference pose and can’t be changed here. To give new moves a new look, use Make copy with new look'
 	);
 	await locked.dispatchEvent('click');
 	await expect(editor).toHaveCount(0);

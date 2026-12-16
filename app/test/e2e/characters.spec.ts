@@ -792,10 +792,29 @@ test('character actions download and delete an unopened character without select
 	await row.locator('.character-row').focus();
 	await page.keyboard.press('Shift+F10');
 	await menu.getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
-	await page
-		.getByRole('alertdialog')
-		.getByRole('button', { name: 'Move to Trash', exact: true })
-		.click();
+	// A storage write still running holds the deletion, so repeated Escape lands on the busy alert. Nothing may run between
+	// the presses: Playwright's checks count as user activity, which stops Chromium from forcing a dialog closed.
+	const release = await page.evaluateHandle(async () => {
+		let held = true;
+		for (const { name } of await indexedDB.databases()) {
+			const opening = indexedDB.open(name!);
+			await new Promise((resolve) => (opening.onsuccess = resolve));
+			if (!opening.result.objectStoreNames.contains('projects')) continue;
+			const projects = opening.result.transaction('projects', 'readwrite').objectStore('projects');
+			const hold = () => {
+				if (held) projects.count().onsuccess = hold;
+				else opening.result.close();
+			};
+			hold();
+		}
+		return () => (held = false);
+	});
+	const deleting = page.getByRole('alertdialog');
+	await deleting.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+	await expect(deleting.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+	for (let press = 0; press < 4; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(deleting).toBeVisible();
+	await release.evaluate((done) => done());
 	await expect(row).toHaveCount(0);
 	await expect(selected).toContainText('Adventurer');
 	expect(
@@ -3359,6 +3378,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(recovery).toBeHidden();
 	await expect(badge).toBeHidden();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
+	// Unsaved joints hold the editor open however often Escape is pressed, with no check between presses to mask a close.
+	for (let press = 0; press < 4; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(host).toBeVisible();
 
 	await host.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
@@ -4467,7 +4489,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 						id: 'studio-create:rig-fixture',
 						spec: { name: 'Pending fixture', projectId: 'rig-fixture', directions: [] },
 						status: 'running',
-						requestText: 5
+						requestText: 7
 					},
 					'studio-create:rig-fixture'
 				);

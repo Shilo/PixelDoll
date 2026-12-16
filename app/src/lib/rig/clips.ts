@@ -7,7 +7,6 @@ import { adherence, fromApi, hasAll, LABELS } from './poses.ts';
 import { routes, png, type Direction, type Req } from '../pixellab/routes.ts';
 import type { Keypoint } from './rig.ts';
 
-/** The `action` label of a clip. Base frames and item poses send the same one (same request shape, S3). */
 /** Lowercase words of a move id ("Walk_Cycle", "run-slash", "jogIn" -> walk cycle, run slash, jog in). Whole words, so
  * "rune-blast" is not a run and "walkie-talkie" not a walk (2026-11-07 audit). */
 export const moveWords = (id: string) =>
@@ -19,7 +18,7 @@ export const moveWords = (id: string) =>
 		.filter(Boolean);
 export const WALK_WORDS = ['walk', 'walking', 'walks'],
 	RUN_WORDS = ['run', 'running', 'runs'];
-export const actionOf = (anim: string) => {
+const gaitOf = (anim: string) => {
 	const w = moveWords(anim);
 	return w.includes('idle')
 		? 'breathing idle'
@@ -27,8 +26,16 @@ export const actionOf = (anim: string) => {
 			? 'walking'
 			: w.some((x) => RUN_WORDS.includes(x))
 				? 'running'
-				: anim;
+				: undefined;
 };
+/** The `action` label of a clip: base frames and held-item poses send this one; worn items send `wornActionOf`. */
+export const actionOf = (anim: string) => gaitOf(anim) ?? anim;
+/** The move as worn (not held) equipment requests name it. A named move such as "one-handed-pistol" made the model draw
+ * that weapon into shirt layers although the prompt said "no weapon" (2026-12-16 live A/B, same seeds: 4 of 4 shirts with
+ * the move name, 0 of 4 with this). The body pose and the posed frames carry the motion, so a gait word is enough. The
+ * standing pose ("default") and "rest" name no action and keep their own names, as before that test. */
+export const wornActionOf = (anim: string) =>
+	anim === 'default' || anim === 'rest' ? anim : (gaitOf(anim) ?? 'moving');
 
 /** Raw /animate-with-skeleton-v3: pose `first` (in pose `rest`) through `keypoints`; one output frame per entry. */
 export const rawClip = (o: {

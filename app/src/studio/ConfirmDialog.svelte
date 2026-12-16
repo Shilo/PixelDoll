@@ -72,12 +72,14 @@
 	});
 </script>
 
-<!-- Keys stay with the alert: Escape cancels it here, never also leaving the screen behind it. -->
+<!-- Keys stay with the alert: Escape cancels it here, never also leaving the screen behind it. While busy, closedby
+     keeps Chromium from closing it on a repeated Escape, which skips oncancel once focus has left the alert. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <dialog
 	bind:this={dialog}
 	use:backdropDismiss={dismiss}
 	class="confirm-dialog bu-dialog-surface"
+	closedby={busy ? 'none' : undefined}
 	role="alertdialog"
 	aria-labelledby="{id}-title"
 	aria-describedby={children ? `${id}-body` : undefined}

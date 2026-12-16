@@ -20,7 +20,7 @@
 	import { boundCarriedFit, unresolvedFittingScopes } from '../lib/frames/body-fit-record.ts';
 	import { equipped, handSide, hiddenSlots, twoHanded } from '../lib/compose/compose.ts';
 	import { experience } from './experience/state.svelte.ts';
-	import { edgeFade, scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
+	import { edgeFade, scrollToTop, stickyFade, Ring } from '@shilo/bronze-ui/svelte';
 	import { scrollToSection, sectionInView, stickyTopOf } from './sectionScroll.ts';
 	import {
 		HEALTH_LABEL,
@@ -1774,10 +1774,11 @@
 						>{#if view.project && seen.has(artKey)}<Thumb
 								project={view.project}
 								item={it}
-							/>{/if}{#if job}<span
-								class="bu-ring ring generation-ring"
-								style:--p={job.status === 'drawing' ? job.percent : undefined}
-							></span>{/if}</span
+							/>{/if}{#if job}<Ring
+								size={24}
+								value={job.status === 'drawing' ? job.percent : 0}
+								class="generation-ring"
+							/>{/if}</span
 					>{@render tileCaption(
 						it.name,
 						true,
@@ -1869,8 +1870,7 @@
 							{:else if x.phase === 'failed'}<CircleAlert size={24} />
 							{:else if x.phase !== 'running'}<GroupIcon group={s.key} surface="thumbnail" />{/if}
 						</span>
-						{#if x.phase === 'running'}<span class="bu-ring ring generation-ring" style:--p={p.pct}
-							></span>{/if}
+						{#if x.phase === 'running'}<Ring size={24} value={p.pct} class="generation-ring" />{/if}
 					</span>
 					{#if x.phase === 'running'}<span
 							class="generation-percent bu-muted small num"

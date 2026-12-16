@@ -434,7 +434,7 @@ function desktopTools() {
 					return {
 						...tool,
 						description:
-							'Save a private library backup ZIP. Requires user approval in the save dialog. Manage the saved file at its destination.',
+							'Save a private library backup ZIP of saved characters, their artwork and finished Try on looks; results still waiting to be kept are not included. Requires user approval in the save dialog. Manage the saved file at its destination.',
 						inputSchema: { ...tool.inputSchema, properties: {} }
 					};
 				return save

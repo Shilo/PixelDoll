@@ -6,7 +6,7 @@
 	// formDrafts.character when the screen is left and restored when it opens again, unless an attempt is shown then.
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { formatNumber, getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
-	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
+	import { Ring, SegmentedControl } from '@shilo/bronze-ui/svelte';
 	import CreationPanel from './CreationPanel.svelte';
 	import CreationName from './CreationName.svelte';
 	import PaidAction from './PaidAction.svelte';
@@ -1352,10 +1352,9 @@
 			{#if !creating.error}<ol class="steps-list">
 					{#each CREATE_STEPS as s, i (s.id)}
 						<li class:done={i < stepIx} class:now={i === stepIx}>
-							{#if i < stepIx}<Check size={16} />{:else if i === stepIx}<span
-									class="bu-ring ring spin"
-									aria-hidden="true"
-								></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}
+							{#if i < stepIx}<Check size={16} />{:else if i === stepIx}<Ring
+									size={18}
+								/>{:else}<span class="dot" aria-hidden="true"></span>{/if}
 							{displayMessage(
 								s.label
 							)}{#if i === stepIx && creating.progress && creating.progress.total > 1}<span

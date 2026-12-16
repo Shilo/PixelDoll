@@ -17,7 +17,8 @@
 		"build:pages": "node scripts/sync-runtime.mjs --check && vite build && node scripts/dist-guard.mjs",
 		"preview": "vite preview",
 		"release": "node scripts/release/main.ts",
-		"check": "node scripts/check-cache.mjs && svelte-check --tsconfig ./tsconfig.app.json --incremental && tsc -p tsconfig.node.json && tsc -p tsconfig.test.json && whisper-i18n check --usage src && prettier --check --cache .",
+		"check": "node scripts/check-cache.mjs && svelte-check --tsconfig ./tsconfig.app.json --incremental && tsc -p tsconfig.node.json && tsc -p tsconfig.test.json && npm run check:locales && prettier --check --cache .",
+		"check:locales": "whisper-i18n check",
 		"format": "prettier --write .",
 		"selftest": "npm test",
 		"test": "vitest run",
@@ -40,14 +41,19 @@
 	"dependencies": {
 		"@floating-ui/dom": "1.8.0",
 		"@lucide/svelte": "1.81.0",
-		"@shilo/bronze-ui": "https://github.com/Shilo/bronze-ui/releases/download/v0.3.18/shilo-bronze-ui-0.3.18.tgz",
+		"@shilo/bronze-ui": "https://github.com/Shilo/bronze-ui/releases/download/v0.4.2/shilo-bronze-ui-0.4.2.tgz",
 		"gifenc": "1.0.3",
 		"pixiful": "github:Shilo/pixiful#main",
-		"whisper-i18n": "3.0.1"
+		"whisper-i18n": "3.1.1"
 	},
 	"packageManager": "npm@11.19.1",
 	"engines": {
 		"node": ">=24.22.1 <25",
 		"npm": ">=11.19.1 <12"
+	},
+	"whisper-i18n": {
+		"locales": "src/locales",
+		"source": "en",
+		"usage": "src"
 	}
 }

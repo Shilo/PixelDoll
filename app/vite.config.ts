@@ -9,6 +9,7 @@ import { appVersion } from './version.ts';
 import { randomUUID } from 'node:crypto';
 import { copyReleaseFiles, pwaBuild } from './pwa-build.ts';
 import { distDir } from './dist-dir.ts';
+import { thirdPartyNotices } from './notices-build.ts';
 
 // Dev-only fixtures (s1, s4rig, s5): served at /fixtures/<name>/... by the dev server, never copied into dist.
 const DEV_FIXTURES = fileURLToPath(new URL('./dev-fixtures', import.meta.url));
@@ -299,6 +300,7 @@ export default defineConfig(({ command, mode }) => {
 			devTools(),
 			startupPreload(),
 			cloudCopy(),
+			thirdPartyNotices(),
 			agent && agentKey(envFile, apiBase),
 			desktop && desktopBuild(),
 			command === 'build' && !desktop && pwaBuild({ build, version, commit })

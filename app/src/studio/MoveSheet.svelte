@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A move under way: its progress, a failure and how to recover from it, the repair or redraw review, and the Skeleton
 	// V3 offer. New move itself is a creation screen (creation/NewMove.svelte).
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { promptSuggestionDefaults } from './promptSuggestionDefaults.ts';
@@ -1020,10 +1021,9 @@
 				{#each steps as s, i (s.id)}
 					{@const done = moving.done || i < stepIx}
 					<li class:done class:now={!moving.done && i === stepIx}>
-						{#if done}<Check size={16} />{:else if i === stepIx && !moving.error}<span
-								class="bu-ring ring spin"
-								aria-hidden="true"
-							></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}
+						{#if done}<Check size={16} />{:else if i === stepIx && !moving.error}<Ring
+								size={18}
+							/>{:else}<span class="dot" aria-hidden="true"></span>{/if}
 						{s.id === 'items'
 							? t(moving.spec?.itemMethod ? 'itemGeneration.redrawing' : 'itemGeneration.reusing')
 							: displayMessage(s.label)}{#if !moving.done && i === stepIx && moving.error}<span

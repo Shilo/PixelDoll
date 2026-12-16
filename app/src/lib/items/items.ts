@@ -61,6 +61,7 @@ import type { StoredProject } from '../store/project.ts';
 import { backView, fromApi, hasAll } from '../rig/poses.ts';
 import {
 	actionOf,
+	wornActionOf,
 	moveWords,
 	RUN_WORDS,
 	WALK_WORDS,
@@ -134,7 +135,7 @@ export const ITEM_GRID_REGISTRATION_NOTICE =
  * - `skel` (default on v1.3 rigs): ONE edit-animation-v2 call dresses the chroma REST VIEWS (S/E/N), then each clip ×
  *   direction poses its dressed keyframe via raw animate-with-skeleton-v3 with EXACTLY the stored keypoint sequence the base
  *   clip was rendered from (rig.animations[].sources[dir].keypoints, first frame keypoints = rig.rest[dir].keypoints): same
- *   request shape as the base, so the layers align (S3). No estimated fallback: rigs without stored sources use `anchor`.
+ *   keypoints as the base, so the layers align (S3; worn items name only the gait, see wornActionOf). No estimated fallback: rigs without stored sources use `anchor`.
  * - `anchor` (S2): edit-animation-v2 on ≤16 packed chroma cells per call, later calls carry one dressed anchor cell.
  */
 export type Method = 'skel' | 'anchor';
@@ -204,7 +205,9 @@ export const itemRoute = {
 			// B7 live: "slash" drew a blade into a helmet layer although the action said "no weapon" -> say it in the looks too
 			description: `solid ${KEY_NAME[o.key]} mannequin (chroma key color) ${held ? `holding ${item} in the ${handOf(o.slot)} hand; ${ONE_HELD}` : `wearing ${item}, empty hands, no weapon`}`,
 			// M3: a "slash" pose made the model draw a sword into a helmet layer -> unarmed unless the item is the held object
-			action: actionOf(o.anim) + (held ? '' : ', empty hands, no weapon, no effects'),
+			action: held
+				? actionOf(o.anim)
+				: `${wornActionOf(o.anim)}, empty hands, no weapon, no effects`,
 			dir: o.dir,
 			first: o.keyframePngB64,
 			rest: k(o.rest),
@@ -460,7 +463,7 @@ export function gridPrompt(o: {
 		: `Draw the identical ${item} on every animation frame, following each frame's pose${behaviorOf(o.slot) === 'back' ? '; it never wraps around or follows the arms' : ''}; empty hands, no weapon, no effects. `;
 	return (
 		`This image is a sprite sheet: a ${cols}x${rows} grid of ${o.cell.w}x${o.cell.h} px frames of the same pixel art character, a solid ${color} mannequin. ` +
-		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${actionOf(p.anim)} animation`).join(', ')} ${facing(o.dir, o.sideFacingAngle)}. ` +
+		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${(held ? actionOf : wornActionOf)(p.anim)} animation`).join(', ')} ${facing(o.dir, o.sideFacingAngle)}. ` +
 		`The next ${o.refs.length} frames show the reference design (${o.refs.map((d) => facing(d, o.sideFacingAngle)).join(', ')}): ${item}. ` +
 		`The ${color} color is intentional (a chroma key) and must stay exactly the same ${color}. ` +
 		`Every target keeps ${facing(o.dir, o.sideFacingAngle)} throughout the animation. Match that reference's front or back features; never turn around or swap front and back details between frames. ` +
@@ -1343,7 +1346,7 @@ export function itemSheetPrompt(o: {
 }): string {
 	const item = creativePrompt(o.item, slotOf(o.slot)),
 		color = KEY_NAME[o.key],
-		action = actionOf(o.anim);
+		action = wornActionOf(o.anim);
 	return (
 		`This image is a sprite sheet: a ${o.frames + 1}x${o.dirs.length} grid of ${o.cell.w}x${o.cell.h} px frames of the same pixel art character, a solid ${color} mannequin. ` +
 		o.dirs
@@ -1540,21 +1543,31 @@ export const facing = (direction: string, sideFacingAngle?: SideFacingAngle) => 
 	const d = horizontal ? artFacing({ sideFacingAngle }, direction) : direction;
 	return `facing ${d}${d === 'south' ? ' (front view)' : d === 'north' ? ' (back view)' : d.includes('-') ? ` (${d.startsWith('south') ? 'front' : 'back'} three-quarter view)` : ' (side view)'}`;
 };
+/** A worn item's cell names keep one-word gait moves ("walk", the wording the paid A/B tests chose); any other move is
+ *  named by wornActionOf, so "run-slash" never asks for a blade. */
+const wornCellMove = (anim: string) => {
+	const words = moveWords(anim);
+	return words.length === 1 && [...WALK_WORDS, ...RUN_WORDS, 'idle'].includes(words[0])
+		? anim
+		: wornActionOf(anim);
+};
 /** "Cells in order: 8 cells walk facing south (front view), …" */
 export function cellsNote(
 	cells: string[],
 	anchor?: string,
-	sideFacingAngle?: SideFacingAngle
+	sideFacingAngle?: SideFacingAngle,
+	held = false
 ): string {
+	const move = held ? (anim: string) => anim : wornCellMove;
 	const groups: [string, number][] = [];
 	for (const k of cells) {
 		const [a, d] = k.split('/'),
-			g = `${a} ${facing(d, sideFacingAngle)}`;
+			g = `${move(a)} ${facing(d, sideFacingAngle)}`;
 		if (groups.at(-1)?.[0] === g) groups.at(-1)![1]++;
 		else groups.push([g, 1]);
 	}
 	const ref = anchor
-		? `frame 1 = reference (${anchor.split('/')[0]} ${facing(anchor.split('/')[1], sideFacingAngle)}), then `
+		? `frame 1 = reference (${move(anchor.split('/')[0])} ${facing(anchor.split('/')[1], sideFacingAngle)}), then `
 		: '';
 	return `Cells in order: ${ref}${groups.map(([g, n]) => `${n} cells ${g}`).join(', ')}. `;
 }
@@ -1565,18 +1578,19 @@ export function itemPrompt(
 	cells: string[],
 	anchor?: string,
 	concept = false,
-	sideFacingAngle?: SideFacingAngle
+	sideFacingAngle?: SideFacingAngle,
+	held = false
 ): string {
 	if (concept)
-		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle)}`;
+		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle, held)}`;
 	if (route !== 'none')
-		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle), !!anchor);
+		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle, held), !!anchor);
 	return (
 		`Add only ${item} to this pixel art character, drawn in its own colors, identical design in all frames. ` +
 		(anchor
 			? `Frame 1 already wears ${item}: copy exactly that design, colors and size onto the other frames. `
 			: '') +
-		`${cellsNote(cells, anchor, sideFacingAngle)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
+		`${cellsNote(cells, anchor, sideFacingAngle, held)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
 	);
 }
 
@@ -2470,6 +2484,45 @@ export function registerTryOnFrame(base: Img, output: Img, key: Key): Img {
 	return translate(output, -dx, -dy);
 }
 
+/** Clears near-white px on a worn layer's outline that lie just outside the body (touching it) and have no light neighbor.
+ *  PixelLab leaves such lone highlights on the chroma mannequin's edge (2026-12-16: 39 of 41 lone white px on 32 worn items in
+ *  one library touched the body, at pants hems, waists and chins; reported as stray white px at hems; the other 2 were jacket
+ *  studs). A white garment keeps its edge (light neighbors), and details away from the body (cape trim, crown tips) stay.
+ *  Held items are not cleaned: their lone white px lie over the body, where a blade or shield glint looks the same. */
+export function dropLoneWhite(layer: Img, mask: Uint8Array, body: Img): number {
+	const { w, h, data } = layer,
+		light = (p: number, min: number) =>
+			data[p * 4 + 3] > 0 && Math.min(data[p * 4], data[p * 4 + 1], data[p * 4 + 2]) >= min;
+	const lone: number[] = [];
+	for (let y = 0; y < h; y++)
+		for (let x = 0; x < w; x++) {
+			const p = y * w + x,
+				c = data.subarray(p * 4, p * 4 + 3);
+			if (!data[p * 4 + 3] || body.data[p * 4 + 3] || !light(p, 230)) continue;
+			if (Math.max(...c) - Math.min(...c) > 25) continue;
+			let edge = false,
+				lit = false,
+				touches = false;
+			for (let dy = -1; dy <= 1; dy++)
+				for (let dx = -1; dx <= 1; dx++) {
+					if (!dx && !dy) continue;
+					const nx = x + dx,
+						ny = y + dy,
+						inside = nx >= 0 && ny >= 0 && nx < w && ny < h,
+						q = ny * w + nx;
+					if (!inside || !data[q * 4 + 3]) edge ||= !dx || !dy;
+					else lit ||= light(q, 200);
+					touches ||= inside && (!dx || !dy) && body.data[q * 4 + 3] > 0;
+				}
+			if (edge && !lit && touches) lone.push(p);
+		}
+	for (const p of lone) {
+		mask[p] = 0;
+		data.fill(0, p * 4, p * 4 + 4);
+	}
+	return lone.length;
+}
+
 export function extractCell(o: {
 	key: string;
 	call: number;
@@ -2496,6 +2549,7 @@ export function extractCell(o: {
 	const shifted = (out === o.out ? rawShift : bestShift(base, out, route)).some(Boolean);
 	let r: { layer: Img; mask: Uint8Array; stray?: number } =
 		route === 'none' ? diffLayer(base, out, band, o.useCc) : chromaLayer(out, route, base);
+	if (route !== 'none' && !o.held) r.stray = (r.stray ?? 0) + dropLoneWhite(r.layer, r.mask, base);
 	let clipY: number | undefined;
 	if (o.posed && o.clip) {
 		// head items live above the neck: detached px below the band are smears/props the pose invented (B7 live)
@@ -2543,7 +2597,21 @@ export function extractCell(o: {
 	const fx = detachedOf(base),
 		skip = qm.map((v, p) => v | (cut?.[p] ?? 0) | fx[p]);
 	const tol = o.posed ? posedTol(w, h, o.pad) : 0,
-		kk = route === 'none' ? null : keyKept(base, out, route, skip, undefined, tol);
+		// A posed stand-in is its own render of the pose, 1-3 px off the stored body in places, and the frame shows the stored
+		// body: a thin lost strip counts next to the item (a sliver of leg behind pants) but not elsewhere. Live 2026-12-16: a
+		// 2 px strip along the back of the torso failed G2 on pants that cover none of it. Holes count anywhere (keyKept).
+		kk =
+			route === 'none'
+				? null
+				: keyKept(
+						base,
+						out,
+						route,
+						skip,
+						undefined,
+						tol,
+						o.posed ? dilate(qm, w, tol + 1) : undefined
+					);
 	const cell: CellOut = {
 		key: o.key,
 		call: o.call,

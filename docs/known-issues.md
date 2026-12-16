@@ -331,9 +331,28 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   - Copying an item to another character drops its stowed look.
   - By design, attacking never draws a stowed weapon (Studio Play and every runtime): the attack swings empty handed
     with the weapon on the back. A game that draws weapons to attack calls setStowed(false) first.
+- **Pixel edits stay on the frames they were made on.** The image editor and Fix frames change only the moves and
+  facings edited. Fitting an item to a new move poses its saved Standing design, which the editor keeps read-only, so a
+  hand edit (a cleaned Slash arc, a repainted sleeve) does not carry over. Those edits stay where they were made. To give new moves a
+  new look, use **Make copy with new look…**: a copy made from Standing whose views pass the fitting checks can be fitted
+  to new moves.
 
 ## Library backups
 
+- **Browsers that refuse persistent storage can erase the library.** PixelDoll asks every browser to keep its storage on
+  each launch; Chrome, Edge and Brave decide silently from engagement, bookmarks and installation, and Firefox asks the
+  user. The browser pane in Claude's desktop app refuses and keeps site data in memory only, so the library is gone once
+  Claude restarts (Claude 19.28495.1 on Windows, 2026-12-15; one user lost about 75 generations this way; untested on
+  macOS). Codex desktop's in-app browser does keep it on disk. In Claude's pane, until a healthy Cloud Sync connection
+  keeps a copy, the Cloud Sync reminder becomes a warning on every visit (even with no characters left, and even after
+  Don't remind), and the first new PixelLab request of each visit waits for the person to continue, back up or set up
+  Cloud Sync. A closed warning comes back once PixelLab work finishes, even with Cloud Sync connected, while results
+  still wait to be kept (item drafts, move, state and appearance reviews, unfinished creations: no backup or Cloud Sync
+  carries them) or while Try on looks (never in Cloud Sync) or the library are newer than the last backup. A Keep made in
+  another tab updates the warning only after the next finished work or reload, and work that saves nothing, such as
+  prompt Enhance, also brings it back. Cloud Sync's sign-in there is also erased on restart, so the person signs in
+  again to get the copy back.
+  Settings > Library shows when this device last made a backup; a browser download counts as soon as it starts.
 - **One backup ZIP holds up to 500 valid characters and 5,000 ZIP entries.** The `backup.json` index takes one entry.
   With no retained archives or debug files, at most 4,999 distinct artwork blobs fit. Shared artwork counts once per
   pixel hash, and each attachment takes another entry. The finished ZIP, including headers, must be at most 64 MiB

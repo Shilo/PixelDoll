@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { onDestroy, tick } from 'svelte';
 	import Sheet from './Sheet.svelte';
 	import { customize } from './experience/state.svelte.ts';
@@ -488,10 +489,9 @@
 						class:now={i === step}
 						aria-current={i === step ? 'step' : undefined}
 					>
-						{#if i < step}<Check size={16} />{:else if i === step && !settingUp.error}<span
-								class="bu-ring ring spin"
-								aria-hidden="true"
-							></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}{displayMessage(
+						{#if i < step}<Check size={16} />{:else if i === step && !settingUp.error}<Ring
+								size={18}
+							/>{:else}<span class="dot" aria-hidden="true"></span>{/if}{displayMessage(
 							s.label
 						)}{#if i === step && settingUp.progress}<span class="small faint"
 								>{settingUp.progress.done}/{settingUp.progress.total}</span

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import { intl } from 'whisper-i18n';
 	import {
@@ -251,9 +252,7 @@
 >
 	{#if doc.loading && !m}
 		<div class="stage-msg">
-			<span class="bu-ring ring spin" aria-hidden="true"></span><span class="sr"
-				>{t('stage.loading')}</span
-			>
+			<Ring size={18} /><span class="sr">{t('stage.loading')}</span>
 		</div>
 	{:else if m}
 		<div class="stage-art" style:margin-bottom="{barH}px">

@@ -29,7 +29,7 @@ Use stable versioned asset names and a small Pages metadata file to map each sup
 
 ## Download and first use
 
-- In the web app and installed PWA, offer **Install PixelDoll Desktop** in **Settings → AI apps** when `releases/desktop.json` lists a verified package for the desktop visitor's OS. Keep the existing PWA install action in More. The desktop download row is hidden on mobile, ChromeOS, and in the native app.
+- In the web app and installed PWA on a computer, More shows **Get PixelDoll Desktop**, which opens **Settings → AI apps**. That page offers the download when `releases/desktop.json` lists a verified package for the visitor's OS. When the feed lists a release with nothing for this OS it says so and links the releases; before any release (a 404) it says Desktop isn't available yet. More names the PWA action **Install web app** so the two are never confused. **Get PixelDoll Desktop** is hidden on mobile and ChromeOS; **Install web app** appears wherever the browser offers an install prompt. Both are hidden in workspace copies and in the native app.
 - Load installer metadata when **AI apps** opens. Link to the matching PixelDoll GitHub release so visitors can choose their package. Package checks and downloads stay out of startup and offline precaching.
 - Use the [installation guide](../user-guide.md#install-pixeldoll-desktop) for first-run instructions and the release's `SHA256SUMS` to check the download. The native updater ships in every package.
 

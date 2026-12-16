@@ -174,10 +174,17 @@
 	function mountSurface(dialog: HTMLDialogElement) {
 		const release = claimSheetExit({ close: requestSurfaceExit });
 		const isolateKeys = (event: KeyboardEvent) => event.stopPropagation();
+		// Chromium closes on a repeated Escape without a say from oncancel; the editor still decides for itself.
+		const reopen = () => {
+			dialog.showModal();
+			requestSurfaceExit();
+		};
 		dialog.addEventListener('keydown', isolateKeys);
+		dialog.addEventListener('close', reopen);
 		dialog.showModal();
 		return () => {
 			release();
+			dialog.removeEventListener('close', reopen);
 			dialog.removeEventListener('keydown', isolateKeys);
 			dialog.close();
 		};
@@ -1296,7 +1303,7 @@
 	{@attach mountSurface}
 	oncancel={(event) => {
 		event.preventDefault();
-		requestSurfaceExit();
+		if (event.cancelable) requestSurfaceExit();
 	}}
 >
 	<div class="editor-mount" class:opening={loading || !!error} {@attach mountEditor}></div>

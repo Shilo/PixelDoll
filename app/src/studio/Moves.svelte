@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
@@ -188,11 +189,7 @@
 					label={t('moves.preview', { move: moveLabel(attempt.id) })}
 				/></span
 			>
-		{:else}<span
-				class="bu-ring ring"
-				class:spin={progress.status === 'generating'}
-				aria-hidden="true"
-			></span>{/if}
+		{:else}<Ring size={18} value={progress.status === 'generating' ? undefined : 0} />{/if}
 		<span class="move-text"
 			><b>{moveLabel(attempt.id)}</b><span class="muted small">{stateStatusText(progress)}</span
 			></span
@@ -293,7 +290,7 @@
 												: t('moves.oneDirection')
 											: t('export.count.directions', { count: nDirs })}</span
 									>{#if now}<span class="muted small item-jobs"
-											><span class="bu-ring ring spin" aria-hidden="true"></span><span
+											><Ring size={12} /><span
 												>{[
 													formatPercent(now.percent / 100),
 													t('moves.drawingItem', { item: itemName(now.item) }),
@@ -307,7 +304,7 @@
 													.join(' · ')}</span
 											></span
 										>{:else if jobs.length}<span class="muted small item-jobs"
-											><span class="bu-ring ring" aria-hidden="true"></span><span
+											><Ring size={12} value={0} /><span
 												>{moving.repairReview
 													? t('moves.waitingForRepairReview')
 													: moving.error
@@ -340,11 +337,10 @@
 							data-trail="moves.openRunning"
 							onclick={() => (ui.sheet = 'move')}
 							><span class="move-thumb"
-								><span
-									class="bu-ring ring"
-									class:spin={!moving.error && !moving.repairReview}
-									aria-hidden="true"
-								></span></span
+								><Ring
+									size={18}
+									value={moving.error || moving.repairReview ? 0 : undefined}
+								/></span
 							><span class="move-text"
 								><b>{jobName(moving.spec)}</b><span class="muted small"
 									>{moving.repairReview
@@ -371,8 +367,7 @@
 							data-variant="tile"
 							data-trail="moves.openQueued"
 							onclick={() => (ui.sheet = 'move')}
-							><span class="move-thumb"><span class="bu-ring ring" aria-hidden="true"></span></span
-							><span class="move-text"
+							><span class="move-thumb"><Ring size={18} value={0} /></span><span class="move-text"
 								><b>{jobName(q.spec)}</b><span class="muted small"
 									>{moving.repairReview
 										? t('moves.waitingForRepairReview')
@@ -388,9 +383,7 @@
 					<!-- Another tab's move and its queue: the same rows, informative and never clickable here. -->
 					{#if elsewhereRunning && matchedElsewhereRunning}
 						<div class="move-row bu-action elsewhere" data-variant="tile">
-							<span class="move-thumb"
-								><span class="bu-ring ring spin" aria-hidden="true"></span></span
-							>
+							<span class="move-thumb"><Ring size={18} /></span>
 							<span class="move-text"
 								><b>{jobName(elsewhereRunning)}</b><span class="muted small"
 									>{ownerGuidance(t('moves.inAnotherTab'), true)}</span
@@ -400,7 +393,7 @@
 					{/if}
 					{#each matchedElsewhereQueued as q, i (i)}
 						<div class="move-row bu-action elsewhere" data-variant="tile">
-							<span class="move-thumb"><span class="bu-ring ring" aria-hidden="true"></span></span>
+							<span class="move-thumb"><Ring size={18} value={0} /></span>
 							<span class="move-text"
 								><b>{jobName(q.spec)}</b><span class="muted small"
 									>{ownerGuidance(t('moves.queuedInAnotherTab'), true)}</span
@@ -488,11 +481,7 @@
 		align-items: center;
 		gap: 6px;
 	}
-	.item-jobs .ring {
-		width: 12px;
-		height: 12px;
-	}
-	.item-jobs > :not(.ring) {
+	.item-jobs > span {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;

@@ -466,7 +466,7 @@ function destinationOf(state: CloudState) {
 /** The Settings dialogs' check: the same provider, account and library as when the user was asked. */
 const sameTarget = (a: CloudState, b: CloudState) =>
 	a.provider === b.provider &&
-	a.email === b.email &&
+	a.account === b.account &&
 	a.repository === b.repository &&
 	a.folder === b.folder;
 
@@ -475,7 +475,8 @@ const localCharacters = () => store.projects.filter((entry) => !entry.demo && !e
 const manage_or_delete_cloud_copy: ToolHandler = async (args, signal, _session, clientName) => {
 	if (!syncConfigured())
 		throw new AgentError('Cloud Sync is not available in this app.', 'unsupported');
-	const { sync, state } = await client(signal);
+	const { sync, state: connected } = await client(signal);
+	let state = connected;
 	const action = args.action as 'disconnect' | 'rebuild' | 'delete';
 	if (!state.provider) throw new AgentError('Cloud Sync is not connected.', 'not_ready');
 	if (action === 'rebuild') {
@@ -500,6 +501,11 @@ const manage_or_delete_cloud_copy: ToolHandler = async (args, signal, _session, 
 	}
 	// As in Settings, deleting is bound to the connection open when it was asked for.
 	const remove = action === 'delete' ? sync.prepareCloudDeletion() : undefined;
+	if (state.provider === 'dropbox') {
+		await sync.loadAccountEmail();
+		const { account, email } = readStore(sync.cloudSync);
+		if (account === state.account) state = { ...state, email };
+	}
 	const destination = destinationOf(state);
 	await confirmIrreversible(
 		action === 'disconnect'
