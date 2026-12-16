@@ -1007,6 +1007,10 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 				}
 			});
 		});
+		// The live release list decides whether the warning offers PixelDoll Desktop; this part covers the browser-only text.
+		await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+			route.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' } })
+		);
 		await page.addInitScript(() => {
 			localStorage.setItem('pixellabApiKey', 'test-only-storage-risk-key');
 			const agent = `${navigator.userAgent} Claude/19.28495.1`;
@@ -1085,6 +1089,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 
 		// Once PixelDoll Desktop is released for this computer, the warning offers it: it keeps the library on disk.
+		await page.unroute('https://pixeldoll.app/releases/desktop.json');
 		const release = 'https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.2.0/';
 		const entry = (file: string) => ({
 			version: '1.2.0',
