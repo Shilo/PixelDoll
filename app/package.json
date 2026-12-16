@@ -1,7 +1,7 @@
 {
 	"name": "app",
 	"private": true,
-	"description": "Dress up your 2D game characters with pixel-perfect paper dolling. A 2D character and equipment editor that generates swappable, frame-aligned gear layers with PixelLab AI and exports them to any game engine.",
+	"description": "Dress up your 2D game characters with pixel-perfect paper dolling. Generate swappable, frame-aligned equipment layers with PixelLab AI and export them to any game engine.",
 	"license": "MIT",
 	"homepage": "https://pixeldoll.app/",
 	"type": "module",

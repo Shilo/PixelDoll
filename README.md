@@ -7,7 +7,7 @@
   </a>
 </h1>
 
-**Dress up your 2D game characters with pixel-perfect paper dolling.** A 2D character and equipment editor that generates swappable, frame-aligned gear layers with PixelLab AI and exports them to any game engine.
+**Dress up your 2D game characters with pixel-perfect paper dolling.** Generate swappable, frame-aligned equipment layers with PixelLab AI and export them to any game engine.
 
 **[Open PixelDoll](https://pixeldoll.app/)** · [Export formats](#export-to-your-engine-or-art-tool) · [Runtime API](#control-equipment-in-your-game) · [User guide](docs/user-guide.md) · [Brand assets](docs/brand.md)
 
