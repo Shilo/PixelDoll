@@ -59,6 +59,7 @@
 	} from './icons.ts';
 	import { app, rememberKey } from '../lib/app.svelte.ts';
 	import { isDesktop } from '../lib/renderer.ts';
+	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	// Direct imports keep these brand marks in this lazy chunk; via icons.ts they land in the main bundle.
 	import GoogleDrive from './GoogleDriveIcon.svelte';
@@ -373,15 +374,19 @@
 			<TriangleAlert size={14} aria-hidden="true" />{problem}
 		</p>{/if}
 	{#snippet keyNote()}
-		<!-- Signing in reloads a browser tab, and a key that is not remembered lives only in this page. -->
-		{#if !isDesktop() && app.key && !app.remembered}
+		<!-- Signing in reloads a browser tab, and a key that is not remembered lives only in this page. Agent mode connects
+		     again by itself, and its dev server's key must never be saved. -->
+		{#if !isDesktop() && !workspaceCopy && import.meta.env.MODE !== 'agent' && app.key && !app.remembered}
 			<p class="bu-muted settings-description">{t('cloudSync.keyNotRemembered')}</p>
 			<SettingsItemButton
-				disabled={busy}
+				disabled={busy || connectingTeam}
 				onclick={(event: MouseEvent) => {
 					// This button goes away once the key is remembered, so focus moves on to the sign-in it was for.
-					const task = (event.currentTarget as HTMLElement).closest('.cloud-task');
-					void run(async () => rememberKey()).then(async () => {
+					const task = (event.currentTarget as HTMLElement).closest('section');
+					void run(
+						async () => rememberKey(),
+						() => t('connectSheet.connectedRemembered')
+					).then(async () => {
 						await tick();
 						task?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
 					});
@@ -622,6 +627,7 @@
 			libraryActive={!!provider}
 			bind:connecting={connectingTeam}
 			onsignin={() => void run(connectGitHub)}
+			beforeSignIn={provider ? keyNote : undefined}
 		/>
 	{/if}
 	<hr class="bu-separator" />

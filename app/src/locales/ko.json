@@ -4850,6 +4850,7 @@
 		"intro": "캐릭터를 백업하고 모든 기기에서 동기화하세요. 백업은 내 클라우드 계정에 저장돼요.",
 		"keyNotRemembered": "로그인하면 이 탭이 새로고침돼요. PixelLab 키가 기억되어 있지 않아서 PixelLab을 다시 연결해야 해요. 연결을 유지하려면 먼저 이 기기에 기억하세요.",
 		"rememberKey": "PixelLab 키 기억하기",
+		"rememberKeyFailed": "이 브라우저가 키를 기억하지 못했어요. 로그인한 뒤 PixelLab을 다시 연결하세요.",
 		"connectGoogle": "Google Drive 연결",
 		"connectDropbox": "Dropbox 연결",
 		"notConfigured": "이 버전의 PixelDoll에는 아직 클라우드 로그인이 설정되어 있지 않아요.",

@@ -63,7 +63,7 @@ function track(projectId: string, token: string, id: string, finished: Promise<u
 		(cause) => {
 			stateRuns[token] = { error: errorMessage(cause) };
 			if (!isGenerationCancellation(cause)) playAudioCue('failure');
-			if (!reviewing(token))
+			if (!reviewing(token) && !isGenerationCancellation(cause))
 				toast(message('stateGeneration.failedOpen', { name }), {
 					tone: 'danger',
 					report: false,

@@ -4980,6 +4980,7 @@
 		"intro": "Haz una copia de seguridad de tus personajes y sincronízalos entre tus dispositivos. La copia se guarda en tu propia cuenta en la nube.",
 		"keyNotRemembered": "Iniciar sesión recarga esta pestaña y tu clave de PixelLab no está recordada, así que tendrías que volver a conectar PixelLab. Recuérdala antes en este dispositivo para seguir conectado.",
 		"rememberKey": "Recordar clave de PixelLab",
+		"rememberKeyFailed": "Este navegador no pudo recordar la clave. Vuelve a conectar PixelLab después de iniciar sesión.",
 		"connectGoogle": "Conectar Google Drive",
 		"connectDropbox": "Conectar Dropbox",
 		"notConfigured": "Esta versión de PixelDoll aún no tiene configurado el inicio de sesión en la nube.",

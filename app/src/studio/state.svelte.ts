@@ -181,6 +181,7 @@ import { mirroredMove, type ElsewhereMove } from './elsewhereMove.ts';
 import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 import { appearanceReviewHold } from './appearanceSource.ts';
 import { attemptBatchScope, stateAttempts } from './stateRecovery.ts';
+import { notSentByChoice } from './problemSummary.ts';
 import {
 	activityStateMessage,
 	isGenerationCancellation,
@@ -776,7 +777,9 @@ export function toast(
 	s: string | Message | Message[] | Snippet,
 	options: number | ToastOptions = 4000
 ) {
-	const o: ToastOptions = typeof options === 'number' ? { duration: options } : options;
+	let o: ToastOptions = typeof options === 'number' ? { duration: options } : options;
+	// The person's own Cancel at the storage warning is not a failure: no alarm and nothing to report.
+	if (notSentByChoice(o.error ?? s)) o = { ...o, tone: 'info', report: false };
 	if (o.tone === 'danger' || o.tone === 'warning') {
 		recordDebug(o.tone === 'danger' ? 'error' : 'warn', 'toast', [
 			toastText(o.title),
@@ -8572,7 +8575,7 @@ export async function startMove(
 				else await syncStoredProject(projectId);
 			}
 			// queued moves now run unattended: a failure that holds them says so wherever the user is
-			if (current() && ui.sheet !== 'move')
+			if (current() && !isGenerationCancellation(e) && ui.sheet !== 'move')
 				toast(message('state.moveFailedOpen', { moveName }), {
 					tone: 'danger',
 					report: false,

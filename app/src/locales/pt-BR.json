@@ -4988,6 +4988,7 @@
 		"intro": "Faça backup dos seus personagens e sincronize-os entre seus dispositivos. A cópia fica na sua própria conta na nuvem.",
 		"keyNotRemembered": "Entrar recarrega esta aba, e sua chave do PixelLab não está salva, então você teria que conectar o PixelLab de novo. Salve-a neste dispositivo antes para continuar conectado.",
 		"rememberKey": "Salvar chave do PixelLab",
+		"rememberKeyFailed": "Este navegador não conseguiu salvar a chave. Conecte o PixelLab de novo depois de entrar.",
 		"connectGoogle": "Conectar Google Drive",
 		"connectDropbox": "Conectar Dropbox",
 		"notConfigured": "Esta versão do PixelDoll ainda não tem login na nuvem configurado.",

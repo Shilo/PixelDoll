@@ -4850,6 +4850,7 @@
 		"intro": "キャラクターをバックアップし、デバイス間で同期します。バックアップはご自身のクラウドアカウントに保存されます。",
 		"keyNotRemembered": "サインインするとこのタブが再読み込みされます。PixelLab のキーが記憶されていないため、PixelLab を再接続する必要があります。接続を保つには、先にこのデバイスに記憶してください。",
 		"rememberKey": "PixelLab のキーを記憶する",
+		"rememberKeyFailed": "このブラウザーはキーを記憶できませんでした。サインイン後に PixelLab を再接続してください。",
 		"connectGoogle": "Google Drive に接続",
 		"connectDropbox": "Dropbox に接続",
 		"notConfigured": "このバージョンの PixelDoll では、クラウドへのサインインがまだ設定されていません。",

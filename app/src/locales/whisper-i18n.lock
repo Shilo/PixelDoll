@@ -4056,6 +4056,7 @@
     "cloudSync.intro": "f46d9469",
     "cloudSync.keyNotRemembered": "87f9fe0b",
     "cloudSync.rememberKey": "0d0bec4d",
+    "cloudSync.rememberKeyFailed": "f779ae79",
     "cloudSync.connectGoogle": "4406cf53",
     "cloudSync.connectDropbox": "e0be107d",
     "cloudSync.notConfigured": "4c765e07",

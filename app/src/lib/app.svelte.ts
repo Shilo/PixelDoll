@@ -7,6 +7,7 @@ import type { ActivityContext } from './pixellab/activity.ts';
 import { SAVED_KEY, readForgetMarker, readSavedKey, watchSharedAuth } from './shared-auth.ts';
 import { workspaceCopy } from './store/workspace-mode.ts';
 import { isDesktop } from './renderer.ts';
+import { LocalizedError } from './message.ts';
 
 const clearSavedKey = () => {
 	try {
@@ -119,7 +120,15 @@ export async function replaceKey(
 /** Remembers the connected key on this device, as Connect's Remember does, without asking for it again. */
 export function rememberKey() {
 	if (!app.key || app.remembered || workspaceCopy) return;
-	localStorage.setItem(SAVED_KEY, app.key);
+	try {
+		localStorage.setItem(SAVED_KEY, app.key);
+	} catch {
+		// The browser refused storage (quota or privacy settings): the key stays connected for this page only.
+		throw new LocalizedError(
+			'This browser could not remember the key. Connect PixelLab again after signing in.',
+			'cloudSync.rememberKeyFailed'
+		);
+	}
 	app.remembered = true;
 	sharedAuth.changed();
 }

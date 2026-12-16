@@ -4980,6 +4980,7 @@
 		"intro": "Sichere deine Figuren und halte sie auf allen Geräten synchron. Die Sicherung liegt in deinem eigenen Cloud-Konto.",
 		"keyNotRemembered": "Die Anmeldung lädt diesen Tab neu. Dein PixelLab-Schlüssel ist nicht gemerkt, also müsstest du PixelLab danach erneut verbinden. Merke ihn vorher auf diesem Gerät, um verbunden zu bleiben.",
 		"rememberKey": "PixelLab-Schlüssel merken",
+		"rememberKeyFailed": "Dieser Browser konnte den Schlüssel nicht merken. Verbinde PixelLab nach der Anmeldung erneut.",
 		"connectGoogle": "Google Drive verbinden",
 		"connectDropbox": "Dropbox verbinden",
 		"notConfigured": "In dieser Version von PixelDoll ist die Cloud-Anmeldung noch nicht eingerichtet.",

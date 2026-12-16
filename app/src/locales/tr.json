@@ -4980,6 +4980,7 @@
 		"intro": "Karakterlerinizi yedekleyin ve tüm cihazlarınızda eşitleyin. Yedekler kendi bulut hesabınızda saklanır.",
 		"keyNotRemembered": "Oturum açmak bu sekmeyi yeniden yükler ve PixelLab anahtarınız hatırlanmıyor, bu yüzden PixelLab’i yeniden bağlamanız gerekir. Bağlı kalmak için önce bu cihazda hatırlayın.",
 		"rememberKey": "PixelLab anahtarını hatırla",
+		"rememberKeyFailed": "Bu tarayıcı anahtarı hatırlayamadı. Oturum açtıktan sonra PixelLab’i yeniden bağlayın.",
 		"connectGoogle": "Google Drive bağla",
 		"connectDropbox": "Dropbox bağla",
 		"notConfigured": "PixelDoll’un bu sürümünde bulut girişi henüz ayarlanmadı.",

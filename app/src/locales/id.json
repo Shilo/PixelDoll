@@ -4850,6 +4850,7 @@
 		"intro": "Cadangkan karakter dan sinkronkan di semua perangkat Anda. Cadangan tersimpan di akun cloud Anda sendiri.",
 		"keyNotRemembered": "Masuk akan memuat ulang tab ini, dan kunci PixelLab Anda tidak diingat, jadi Anda harus menghubungkan PixelLab lagi. Ingat kunci di perangkat ini terlebih dahulu agar tetap terhubung.",
 		"rememberKey": "Ingat kunci PixelLab",
+		"rememberKeyFailed": "Browser ini tidak dapat mengingat kunci. Hubungkan PixelLab lagi setelah masuk.",
 		"connectGoogle": "Hubungkan Google Drive",
 		"connectDropbox": "Hubungkan Dropbox",
 		"notConfigured": "Versi PixelDoll ini belum memiliki pengaturan masuk ke cloud.",

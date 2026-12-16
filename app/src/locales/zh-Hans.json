@@ -4850,6 +4850,7 @@
 		"intro": "备份你的角色，并在各台设备上保持同步。备份保存在你自己的云存储账户中。",
 		"keyNotRemembered": "登录会重新加载此标签页。你的 PixelLab 密钥未被记住，因此需要重新连接 PixelLab。要保持连接，请先在此设备上记住它。",
 		"rememberKey": "记住 PixelLab 密钥",
+		"rememberKeyFailed": "此浏览器无法记住密钥。登录后请重新连接 PixelLab。",
 		"connectGoogle": "连接 Google Drive",
 		"connectDropbox": "连接 Dropbox",
 		"notConfigured": "此版本的 PixelDoll 尚未设置云端登录。",

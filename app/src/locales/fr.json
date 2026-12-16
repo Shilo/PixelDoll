@@ -4980,6 +4980,7 @@
 		"intro": "Sauvegardez vos personnages et synchronisez-les sur tous vos appareils. La copie reste dans votre propre compte cloud.",
 		"keyNotRemembered": "La connexion recharge cet onglet et votre clé PixelLab n’est pas mémorisée : vous devriez reconnecter PixelLab. Mémorisez-la d’abord sur cet appareil pour rester connecté.",
 		"rememberKey": "Mémoriser la clé PixelLab",
+		"rememberKeyFailed": "Ce navigateur n’a pas pu mémoriser la clé. Reconnectez PixelLab après la connexion.",
 		"connectGoogle": "Connecter Google Drive",
 		"connectDropbox": "Connecter Dropbox",
 		"notConfigured": "Cette version de PixelDoll n’a pas encore de connexion au cloud configurée.",
