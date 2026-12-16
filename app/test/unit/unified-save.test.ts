@@ -8,13 +8,17 @@ import {
 import { restoreFrameEdit } from '../../src/lib/frames/restore-frame-edit.ts';
 import { restoreOriginals } from '../../src/lib/frames/fix.ts';
 import { projectUnifiedEditor } from '../../src/lib/frames/unified-projection.ts';
-import { unifiedDraftBinding, unifiedDraftStore } from '../../src/lib/frames/unified-draft.ts';
+import {
+	unifiedDraftBinding,
+	unifiedDraftContent,
+	unifiedDraftStore
+} from '../../src/lib/frames/unified-draft.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { baseHashOf, cellHash, storedCellHashes, type Sha256 } from '../../src/lib/rig/rig.ts';
 import { validateBodyFitting } from '../../src/lib/store/body-fitting-archive.ts';
 import * as db from '../../src/lib/store/db.ts';
-import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
+import { loadProject, pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
@@ -552,4 +556,46 @@ test('edits a stowed look as its own layer of the Standing frame, apart from the
 	expect(restored.item.stow!.layer.cells!.rest.south).toEqual([lookHash]);
 	expect(restored.item.layers[0].cells!.rest.south).toEqual([handHash]);
 	expect(restored.writes).toContainEqual({ layer: 'stow', hash: lookHash });
+});
+
+test('saves an edit to an item whose stored stowed look is damaged, which the editor opens without', async () => {
+	const { manifest, images } = await equipmentFixture();
+	const handHash = manifest.items[1].layers[0].cells!.rest.south![0]!;
+	(manifest.items[1] as { stow?: unknown }).stow = { broken: true };
+	const record: StoredProject = {
+		id: 'rig-damaged-stow',
+		manifest,
+		origin: 'studio',
+		savedAt: '2026-12-07T00:00:00.000Z'
+	};
+	await db.updateCharacter(record.id, await pngBlobs(images as Map<Sha256, Img>), () => record);
+	const opened = await loadProject(record.id);
+	expect(opened.rec.manifest.items[1]).not.toHaveProperty('stow');
+
+	const edited = structuredClone(images.get(handHash)!);
+	edited.data.set([10, 200, 10, 255], (31 * 64 + 30) * 4);
+	const saved = await publishUnifiedFrameEdit(
+		opened.rec,
+		opened.project.images,
+		[
+			{
+				itemId: 'hat',
+				clip: 'rest',
+				facing: 'south',
+				cell: 0,
+				pieces: new Map([['main', edited]])
+			}
+		],
+		'damaged-stow-save',
+		undefined,
+		(live) => {
+			if (unifiedDraftContent(live) !== unifiedDraftContent(opened.rec))
+				throw new Error('The editor would refuse this save.');
+		}
+	);
+	if (saved.status !== 'applied')
+		throw new Error(saved.status, { cause: saved.status === 'conflict' ? saved.cause : undefined });
+	const current = (await db.get<StoredProject>('projects', record.id))!;
+	expect(current.manifest.items[1].layers[0].cells!.rest.south).toEqual([await cellHash(edited)]);
+	expect(current.manifest.items[1].stow).toEqual({ broken: true });
 });

@@ -1,3 +1,4 @@
+import { withoutDamagedStow } from '../compose/stow.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import * as db from '../store/db.ts';
@@ -73,11 +74,12 @@ function bucketOf(key: string, record: unknown): DraftBucket {
 	return bucket;
 }
 
-/** A recovery snapshot is only offered for the same accepted artwork and guides. */
+/** A recovery snapshot is only offered for the same accepted artwork and guides. A damaged stowed look counts as none, as
+ *  loadProject leaves it out of the copy the editor opens while the stored record keeps it. */
 export const unifiedDraftContent = (record: StoredProject) =>
 	stableStringify([
 		record.manifest.rig,
-		record.manifest.items.map(({ exportId: _exportId, ...item }) => item),
+		record.manifest.items.map(({ exportId: _exportId, ...item }) => withoutDamagedStow(item)),
 		record.bodyFitting,
 		record.skeletons,
 		record.standingRevisions

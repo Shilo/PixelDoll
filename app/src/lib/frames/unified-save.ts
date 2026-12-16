@@ -1,4 +1,5 @@
 import { hidesOf, layerFrame } from '../compose/compose.ts';
+import { withoutDamagedStow } from '../compose/stow.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import type { Img } from '../image/png.ts';
 import { recheckStow } from '../items/stow-generate.ts';
@@ -95,7 +96,13 @@ function equipmentBinding(
 	);
 	const clip = rig.animations.find(({ id }) => id === edit.clip)!;
 	const slot = manifest.slots.find(({ id }) => id === item.slot);
-	const { layers, frameEdits: _history, coverage, baseCut, ...content } = itemContent(item);
+	const {
+		layers,
+		frameEdits: _history,
+		coverage,
+		baseCut,
+		...content
+	} = itemContent(withoutDamagedStow(item));
 	const cells = (item: typeof body) =>
 		item?.layers.map((layer) => ({
 			id: layer.id,
