@@ -12,6 +12,7 @@
 	import PaidAction from './PaidAction.svelte';
 	import type { CreationSection } from './creationPanel.ts';
 	import { characterRecap, type RecapTarget } from './characterRecap.ts';
+	import { afterRiskAnswer } from '../storageRisk.svelte.ts';
 	import { formatList } from '../displayDirectionProblem.ts';
 	import ModelPicker from '../ModelPicker.svelte';
 	import Help from '../Help.svelte';
@@ -432,9 +433,12 @@
 					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 					return;
 				}
-				submitted = true;
-				formDrafts.character = undefined;
-				void startCreate(spec, true);
+				afterRiskAnswer(() => {
+					if (closed || submitted || creating) return;
+					submitted = true;
+					formDrafts.character = undefined;
+					void startCreate(spec, true);
+				});
 			},
 			createMinimumTier(spec),
 			{

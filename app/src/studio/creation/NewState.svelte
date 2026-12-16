@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import { afterRiskAnswer } from '../storageRisk.svelte.ts';
 	import { formDrafts, keepOnceChanged } from '../formDrafts.ts';
 	// A copy has a fixed source. Keep the ordinary New state draft intact.
 	type StateDraft = NonNullable<typeof formDrafts.state> & { pinned?: string; copyStem?: string };
@@ -561,7 +562,7 @@
 		// Pro Flash with a reference sends no instructions, so the Riding idea was not used.
 		const riding = ridingIdea && !flashReference;
 		const stateName = moveLabel(id);
-		withStateHandoff(() => {
+		const start = () => {
 			if (
 				experience.creation !== screen ||
 				quote !== prepared ||
@@ -585,7 +586,8 @@
 				toast(message('creation.stateStarted', { name: stateName }));
 				finish();
 			});
-		});
+		};
+		withStateHandoff(() => afterRiskAnswer(start));
 	}
 
 	const sections = $derived<CreationSection[]>([

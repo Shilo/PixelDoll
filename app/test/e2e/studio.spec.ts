@@ -3034,6 +3034,12 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	const discard = page.getByRole('alertdialog', { name: 'Discard changes?', exact: true });
 	await discard.getByRole('button', { name: 'Keep editing', exact: true }).click();
 	await expect(discard).toBeHidden();
+	// Escape asks too, however often it is pressed. A check between presses would count as user activity and stop Chromium
+	// from forcing the sheet closed.
+	for (let press = 0; press < 3; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(discard).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(discard).toBeHidden();
 	await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Brooch');
 	await editor
 		.getByRole('combobox', { name: 'Draws above', exact: true })

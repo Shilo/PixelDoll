@@ -11,6 +11,7 @@
 	import PaidAction from './PaidAction.svelte';
 	import SourceFrames from './SourceFrames.svelte';
 	import { checkedSourceFrame, type CreationSection } from './creationPanel.ts';
+	import { afterRiskAnswer } from '../storageRisk.svelte.ts';
 	import { currentItemDrawing } from '../settingsDefaults.svelte.ts';
 	import { pendingBodyMoveIds } from '../moveActions.svelte.ts';
 	import PromptField from '../PromptField.svelte';
@@ -1322,10 +1323,13 @@
 			() => {
 				if (submitting || experience.creation !== opened) return;
 				if (!validate()) return;
-				submitting = true;
-				void duringCharacterEdit(confirm)
-					.catch((error: unknown) => toast(errorMessage(error), { tone: 'warning', error }))
-					.finally(() => (submitting = false));
+				afterRiskAnswer(() => {
+					if (submitting || !validate()) return;
+					submitting = true;
+					void duringCharacterEdit(confirm)
+						.catch((error: unknown) => toast(errorMessage(error), { tone: 'warning', error }))
+						.finally(() => (submitting = false));
+				});
 			},
 			minimumTier,
 			{

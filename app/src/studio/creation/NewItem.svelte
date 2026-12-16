@@ -12,6 +12,7 @@
 	import PaidAction from './PaidAction.svelte';
 	import { itemImportShortcut, setupItemStage } from './itemStage.svelte.ts';
 	import type { CreationSection } from './creationPanel.ts';
+	import { afterRiskAnswer } from '../storageRisk.svelte.ts';
 	import PromptField from '../PromptField.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
 	import ReferenceField from '../ReferenceField.svelte';
@@ -439,7 +440,7 @@
 					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 					return;
 				}
-				void make(i, consent);
+				afterRiskAnswer(() => void make(i, consent));
 			},
 			plan.minimumTier,
 			{

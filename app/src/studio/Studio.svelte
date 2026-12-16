@@ -316,7 +316,9 @@
 	// History entries can outlive a reload, including entries created before the editor was renamed.
 	const imageEditorHistoryKey = 'frameEditor';
 	let restoreRequest = 0;
-	const sheetOpen = () => !!ui.sheet || ui.settingsOverlay || ui.releaseOverlay;
+	// The storage warning counts too: it can stand over a creation screen, which Back must not leave while a request waits.
+	const sheetOpen = () =>
+		!!ui.sheet || ui.settingsOverlay || ui.releaseOverlay || requestWaitingForRiskAnswer();
 	const historyView = () => ({
 		historySession,
 		viewEntry,

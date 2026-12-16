@@ -17,7 +17,7 @@ import { GitHubFake } from '../unit/sync/fakes/github-fake.ts';
 import { DriveFake } from '../unit/sync/fakes/drive-fake.ts';
 import { DropboxFake } from '../unit/sync/fakes/dropbox-fake.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
-import { openAccount, openStudio } from './immersive-helpers.ts';
+import { creationPanel, newItem, openAccount, openStudio } from './immersive-helpers.ts';
 
 const baseURL = `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}`;
 
@@ -1098,6 +1098,47 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(desktop).toBeVisible({ timeout: 15_000 });
 		await desktop.click();
 		await expect(settings.getByText('Version 1.2.0', { exact: true })).toBeVisible();
+	} finally {
+		await context.close();
+	}
+});
+
+test('the storage warning over New item answers browser Back and keeps the input unsent', async ({
+	browser
+}) => {
+	const context = await device(browser, new DropboxFake());
+	try {
+		const sent: string[] = [];
+		await context.route('https://api.pixellab.ai/**', (route) => {
+			if (route.request().method() === 'POST') sent.push(route.request().url());
+			return new URL(route.request().url()).pathname.endsWith('/balance')
+				? route.fulfill({ json: {} })
+				: route.abort();
+		});
+		await context.addInitScript(() => {
+			localStorage.setItem('pixellabApiKey', 'test-only-storage-risk-key');
+			const agent = `${navigator.userAgent} Claude/19.28495.1`;
+			Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+			if (navigator.storage) navigator.storage.persist = async () => false;
+		});
+		const page = await context.newPage();
+		await openStudio(page, '/');
+		await copyDemo(page);
+		await page.locator('.customize-action').click();
+		await newItem(page, 'Head');
+		const item = creationPanel(page, 'New item');
+		const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
+		await prompt.fill('iron helmet');
+		await item.getByRole('button', { name: /^Make item/ }).click();
+		const risk = page.getByRole('alertdialog', { name: 'Claude’s browser may erase this' });
+		await expect(risk).toBeVisible();
+		// Back takes the warning's safe choice; the screen under it stays, and only the next Back leaves it.
+		await page.goBack();
+		await expect(risk).toHaveCount(0);
+		await expect(prompt).toHaveValue('iron helmet');
+		await page.goBack();
+		await expect(item).toHaveCount(0);
+		expect(sent).toEqual([]);
 	} finally {
 		await context.close();
 	}

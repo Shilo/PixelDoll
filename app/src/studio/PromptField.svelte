@@ -206,7 +206,10 @@
 			const pasted = (event.clipboardData?.getData('text') ?? '').replace(/\r\n?/g, '\n'),
 				{ selectionStart, selectionEnd } = event.currentTarget;
 			if (value.length - (selectionEnd - selectionStart) + pasted.length > maxlength)
-				onmessage(message('create.form.pasteTrimmed', { max: formatNumber(maxlength) }));
+				// Always a toast: the input event that follows a paste clears a caller's own note.
+				toast(message('create.form.pasteTrimmed', { max: formatNumber(maxlength) }), {
+					tone: 'warning'
+				});
 		}}
 		{onkeydown}
 		aria-keyshortcuts={keyshortcuts}

@@ -659,7 +659,14 @@ test('New character leaves by Escape and browser Back, keeps its draft, and a re
 	// While New character is up, the cast is not interactive and Characters' list is covered.
 	await expect(page.getByRole('application')).toHaveCount(0);
 	await expect(library).toHaveCount(0);
+	// A paste cut to the limit says so, and the input event that follows the paste does not clear it.
+	await details.evaluate((field) => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData('text', 'x'.repeat(2001));
+		field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+	});
 	await details.fill('A kept knight');
+	await expect(page.getByText(/^Only the first 2,000 characters fit/)).toBeVisible();
 	// Escape inside a text field steps out of the field first; the next Escape leaves.
 	await details.press('Escape');
 	await expect(panel).toBeVisible();
