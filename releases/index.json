@@ -1,6 +1,24 @@
 {
 	"releases": [
 		{
+			"version": "2.6.47",
+			"date": "2026-12-16",
+			"features": 12,
+			"banner": true,
+			"headline": {
+				"en": "More control over your creations",
+				"de": "Mehr Kontrolle über deine Kreationen",
+				"es": "Más control sobre tus creaciones",
+				"fr": "Plus de contrôle sur vos créations",
+				"id": "Kendali lebih besar atas kreasi Anda",
+				"ja": "作品をもっと自由にコントロール",
+				"ko": "창작물을 더 세밀하게 제어",
+				"pt-BR": "Mais controle sobre suas criações",
+				"tr": "Çalışmalarınız üzerinde daha fazla kontrol",
+				"zh-Hans": "更自如地掌控你的作品"
+			}
+		},
+		{
 			"version": "2.5.71",
 			"date": "2026-12-11",
 			"features": 160,
