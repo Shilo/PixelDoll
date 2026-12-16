@@ -3554,6 +3554,31 @@ describe('move queue', () => {
 		for (const record of saved) expect(records.get(record.id)).toEqual(record);
 	});
 
+	test('a running side-facing Create counts as running work, so Delete local work keeps it', async () => {
+		const records = storage();
+		mocks.create.mockReturnValue(new Promise(() => {}));
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { runningFlow } = await vi.importActual<typeof import('../../src/lib/store/db.ts')>(
+			'../../src/lib/store/db.ts'
+		);
+		void s.startCreate({
+			description: 'body',
+			name: 'Side',
+			seed: 1,
+			size: 48,
+			view: 'side',
+			sideFacingAngle: 22.5,
+			directions: [{ id: 'east' }]
+		});
+		await vi.waitFor(() =>
+			expect([...records.keys()].some((id) => id.startsWith('studio-create:'))).toBe(true)
+		);
+		const saved = [...records.values()].find((r) => r.id?.startsWith('studio-create:'));
+		expect(saved).toMatchObject({ status: 'running', spec: { sideFacingAngle: 22.5 } });
+		// It was saved as REQUEST_TEXT + 1, which runningFlow never matched
+		expect(runningFlow(saved)).toBe(true);
+	});
+
 	test('a waiting Create starts independently after takeover restores the closed tab create', async () => {
 		const records = storage();
 		mocks.create.mockReturnValue(new Promise(() => {}));

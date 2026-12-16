@@ -7511,8 +7511,6 @@ interface CreateAttempt {
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
-// Older tabs cannot interpret the angle. Keep them from automatically resuming this paid draft as a profile.
-const createRequestText = (spec: CreateSpec) => REQUEST_TEXT + (spec.sideFacingAngle ? 1 : 0);
 async function readCreateDrafts() {
 	return (await db.all<FlowDraft<CreateSpec> & { id: string }>('projects')).filter(
 		(record) =>
@@ -7582,7 +7580,7 @@ export async function startCreate(
 			id: key,
 			spec,
 			status: 'running',
-			requestText: createRequestText(spec)
+			requestText: REQUEST_TEXT
 		});
 		const flow = await createFlow();
 		if (!current()) return;
@@ -7664,7 +7662,7 @@ export async function resumeCreate() {
 		for (const record of records) {
 			const id = record.id.slice(db.CREATE_DRAFT_PREFIX.length);
 			if (creates.some((run) => run.id === id)) continue;
-			if (!halted(record, createRequestText(record.spec))) {
+			if (!halted(record)) {
 				const projectId = queue.role === 'leader' && !queue.key ? record.spec.projectId : undefined;
 				// The Create pipeline checks the exact publication receipt before it can request anything.
 				const published =
