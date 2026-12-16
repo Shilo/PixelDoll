@@ -45,7 +45,7 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 - Problem reports (Report button, issue form, `get_problem_report`) are public: read `docs/architecture/problem-reports.md` before changing what they contain.
 - PixelLab plan policy (tier limits, tool access): edit `PLAN_JOB_LIMITS` in app/src/lib/pixellab/plans.ts; sources in docs/pixellab-plans.md
 - Studio UI: app/src/studio/
-- Localize new or changed user-facing text via [app/src/locales/](app/src/locales/); don’t hardcode it. Edit only `en.json`; after changing it, follow the `whisper-translate` skill in app/node_modules/whisper-i18n/skills/ and app/src/locales/TRANSLATING.md (`npx whisper-i18n todo`, translate, `npx whisper-i18n apply <file>`, all from app/). `npm run check:locales` must pass.
+- Localize new or changed user-facing text via [app/src/locales/](app/src/locales/); don’t hardcode it. After changing `en.json`, update the other languages with `app/node_modules/whisper-i18n/skills/whisper-translate/SKILL.md` (run its commands from app/); `npm run check:locales` must pass.
 - Dev-only pages: app/src/ui/
 - Demo fixture: app/public/fixtures/s2/
 - Chroma keys (colors, order, mannequin style, despill) were chosen by paid A/B tests; read docs/research/2026-11-09-paperdoll-video-review/chroma-key.md before changing them, and change them only after a paired live test beats them
