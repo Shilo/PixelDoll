@@ -1,6 +1,6 @@
 # PixelDoll
 
-Dress up your 2D game characters with pixel-perfect paper dolling. Generate swappable, frame-aligned equipment layers with PixelLab AI and export them to any game engine.
+Dress up your 2D game characters with pixel-perfect paper dolling. A 2D character and equipment editor that generates swappable, frame-aligned gear layers with PixelLab AI and exports them to any game engine.
 
 Tech stack: Node.js 24.22.1; npm 11.19.1; strict TypeScript 6.0.3; Svelte 5.57.3 (not SvelteKit); Vite 8.3.6; @sveltejs/vite-plugin-svelte 7.3.1; @shilo/bronze-ui 0.4.2 theme with custom CSS; Vitest 4.1.12; Playwright Test 1.65.0.
 

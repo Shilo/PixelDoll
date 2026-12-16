@@ -7,14 +7,12 @@
   </a>
 </h1>
 
-**Dress up your 2D game characters with pixel-perfect paper dolling.** Generate swappable, frame-aligned equipment layers
-with PixelLab AI and export them to any game engine.
+**Dress up your 2D game characters with pixel-perfect paper dolling.** A 2D character and equipment editor that generates swappable, frame-aligned gear layers with PixelLab AI and exports them to any game engine.
+
+**[Open PixelDoll](https://pixeldoll.app/)** · [Export formats](#export-to-your-engine-or-art-tool) · [Runtime API](#control-equipment-in-your-game) · [User guide](docs/user-guide.md) · [Brand assets](docs/brand.md)
 
 Create animated pixel-art characters with gear your game can swap at runtime. PixelDoll makes **paper dolls** by
 keeping the body and each item on separate layers that line up across frames and facing directions.
-
-**[Open PixelDoll](https://pixeldoll.app/)** · [Export formats](#export-to-your-engine-or-art-tool) ·
-[Runtime API](#control-equipment-in-your-game) · [User guide](docs/user-guide.md) · [Brand assets](docs/brand.md)
 
 Try the bundled Adventurer without an account. Choose **Customize**, swap or recolor a piece of gear, then choose
 **Export** to take it into your game. On compact layouts, find **Export** under **More options**. Connect a PixelLab key
